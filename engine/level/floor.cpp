@@ -16,10 +16,10 @@ namespace {
 
 constexpr std::size_t object_clip_hull = 1;
 constexpr float lift_before_a_fall = 48.0F;
-// A fall ends at the latest this far under the lowest point of a level.
+// A fall ends no lower than this far below the lowest point of a level.
 constexpr float under_the_level = 16.0F;
 constexpr float first_step_out_of_the_solid = 0.1F;
-// The game doubles the step for as long as it takes; a way out of a level is no longer than this.
+// The game keeps doubling the step until it is out. No way out of a level is longer than this.
 constexpr float last_step_out_of_the_solid = 65536.0F;
 
 Vec3 between(const Vec3& from, const Vec3& to, float share) {
@@ -52,7 +52,7 @@ std::optional<std::int32_t> contents_at(const LevelBsp& bsp, std::int32_t node, 
 
 using Placements = std::span<const ModelPlacement>;
 
-// Where a point is for the hull of a model that `placements` may have moved.
+// A point in the space of the hull of a model that `placements` may have moved.
 Vec3 in_the_hull(const LevelBsp& bsp, std::size_t model, const Vec3& point, Placements placements) {
     return (model < placements.size() ? placements[model].to_model(point) : point) - bsp.models[model].origin;
 }
@@ -73,12 +73,12 @@ struct Crossed {
 };
 
 struct Met {
-    // Nothing when the trace starts in the solid.
+    // Empty when the trace starts in the solid.
     std::optional<Crossed> plane;
 };
 
-// Traces a line segment down the hull's tree, the part it starts with first, and gives the
-// plane it crossed last before it entered the solid.
+// Traces a line segment down the hull's tree, the start side first, and returns the last plane it crossed before it
+// entered the solid.
 std::optional<Met> first_solid(const LevelBsp& bsp, std::int32_t node, const Vec3& from, const Vec3& to,
                                std::optional<Crossed> crossed) {
     if (node < 0) {

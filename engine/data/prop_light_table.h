@@ -15,19 +15,18 @@
 
 namespace odl::data {
 
-// A point that the game works out for a prop of one kind when it makes the prop. Lengths are in
-// world units.
+// A point that the game computes for a prop of one kind when it spawns the prop. Lengths are in world units.
 struct PropAnchor {
-    // The prop's record of D6PROP.DAT.
+    // The prop's record number in D6PROP.DAT.
     std::uint16_t kind = 0;
-    // The point is at `of_bone` times the position of a bone of the prop's model plus `of_prop`
-    // times the prop's position, offset by the rest. An empty name asks for no bone.
+    // The point is `of_bone` times the position of a bone of the prop's model, plus `of_prop` times the prop's
+    // position, plus the offsets below. An empty `bone` means no bone.
     std::string bone;
     float of_bone = 0;
     float of_prop = 0;
     // In world space, Y up.
     formats::Vec3 offset;
-    // Along the up axis, for each unit of the kind's height.
+    // Added along the up axis, per unit of the kind's height.
     float rise_by_height = 0;
     // With `a` the prop's Y angle: `ahead` along (sin a, 0, cos a), `aside` along (cos a, 0, -sin a).
     float ahead = 0;
@@ -36,67 +35,66 @@ struct PropAnchor {
     bool operator==(const PropAnchor&) const = default;
 };
 
-// A light that the game gives a prop of one kind, at an anchor, when it makes the prop.
+// A light that the game creates at an anchor when it spawns a prop of one kind.
 struct PropLight : PropAnchor {
-    // Given only when the kind's record names an emitter.
+    // Created only when the kind's record names an emitter.
     bool with_emitter = false;
     std::array<std::uint8_t, 3> colour{};
     // Linear attenuation: full intensity at the light, none at this distance from it.
     float range = 0;
-    // Baked once into the lightmap of the level's walls around the prop, where the others light
-    // the objects near them for as long as the prop is there.
+    // True: baked once into the lightmap of the level's walls around the prop. False: lights nearby objects for as
+    // long as the prop exists.
     bool on_walls = false;
 
     bool operator==(const PropLight&) const = default;
 };
 
-// How the game makes the emitter that the record of a kind of prop names by a number.
+// How the game creates the emitter that a prop kind's record names by number.
 struct PropEmitterSetup {
-    // Of the kinds of emitter of the effect table.
+    // An emitter kind of the effect table.
     std::uint16_t kind = 0;
     float scale = 1.0F;
-    // Each the number of an effect texture, in place of the kind's texture of that place.
+    // Effect texture numbers, each replacing the kind's texture in the same slot.
     std::array<std::optional<std::uint16_t>, 3> textures{};
 
     bool operator==(const PropEmitterSetup&) const = default;
 };
 
-// The lights and the emitters of props and the kinds of prop that take light in a way of their
-// own, which the importer takes from the game executable.
+// The lights and emitters of props, and the prop kinds with their own lighting rules. The importer takes them from
+// the game executable.
 struct PropLightTable {
     static constexpr std::string_view file_name = "prop_lights.odl";
     static constexpr std::size_t max_lights = 4096;
     static constexpr std::size_t max_bone_length = 31;
     static constexpr std::size_t max_kinds = 4096;
     static constexpr std::size_t max_emitter_setups = 255;
-    // The game's are 4 at most. An emitter's numbers at its scale have to stay integers.
+    // The game's scales are at most 4. The limit keeps an emitter's scaled values within integer range.
     static constexpr float max_emitter_scale = 100.0F;
 
     SourceId source;
-    // By kind, those of one kind in the order the game makes them.
+    // Sorted by kind. The lights of one kind are in the order that the game creates them.
     std::vector<PropLight> lights;
-    // The light factors the game gives an object, unless it is a prop of a kind below.
+    // The light factors of every object, except props of the kinds listed below.
     LightFactors usual;
-    // The kinds of prop that the game lights by the light factors of their models where there is
-    // no terrain, in ascending order.
+    // The prop kinds that the game lights with their model's light factors where there is no terrain, in ascending
+    // order.
     std::vector<std::uint16_t> lit_by_their_models;
     // The kinds that get no specular highlight there, in ascending order. None is in both lists.
     std::vector<std::uint16_t> without_specular;
-    // The same two lists for where there is terrain, where the game goes by other kinds.
+    // The same two lists for places with terrain, where the game uses different kinds.
     std::vector<std::uint16_t> outdoors_lit_by_their_models;
     std::vector<std::uint16_t> outdoors_without_highlight;
-    // Where the emitter is of a prop whose record names one, for the kinds that have it elsewhere
-    // than at the prop's position: in ascending order of their kinds, one for a kind.
+    // Emitter positions for the kinds whose emitter is not at the prop's position. Ascending by kind, one per kind.
     std::vector<PropAnchor> emitter_anchors;
-    // By the number that a record names an emitter with, from 1.
+    // Indexed by the emitter number in a prop's record; numbers start at 1.
     std::vector<PropEmitterSetup> emitter_setups;
 
-    // The lights of a kind, those it has only with an emitter among them when `has_emitter`.
+    // The lights of a kind. With `has_emitter`, this includes the lights that need an emitter.
     std::vector<PropLight> of(std::uint16_t kind, bool has_emitter) const;
     // The light factors of a prop where there is no terrain.
     LightFactors factors_of(std::uint16_t kind, const Model& model) const;
     PropAnchor emitter_anchor(std::uint16_t kind) const;
-    // Nothing for a number that names no emitter.
+    // Empty for a number that names no emitter.
     std::optional<PropEmitterSetup> emitter_setup(int number) const;
 
     static bool valid_light(const PropLight& light);

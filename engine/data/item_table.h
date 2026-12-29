@@ -12,9 +12,8 @@
 
 namespace odl::data {
 
-// One item, the same for every release. Numbers that name something (skills, spells,
-// effects, kinds) index the lists of the install the item was imported from; see
-// docs/formats/item-table.md.
+// One item record, with the same layout for every release. Numbers that name something (skills, spells, effects,
+// kinds) index the lists of the install the item was imported from; see docs/formats/item-table.md.
 struct ItemRecord {
     enum Category : std::uint16_t {
         Special = 0,

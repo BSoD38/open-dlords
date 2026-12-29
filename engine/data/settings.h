@@ -11,7 +11,7 @@
 
 namespace odl::data {
 
-// What the player has put right of the original, each by itself: docs/roadmap.md, Phase 4.
+// Optional fixes of the original game's behaviour, each switched on its own: docs/roadmap.md, Phase 4.
 struct Fixes {
     // Forward and a sideways key together run at 45 degrees with the body turned that way, as in the
     // Steam release. Sidestepping and going back are as the Collector's Edition has them.
@@ -20,31 +20,30 @@ struct Fixes {
     bool operator==(const Fixes&) const = default;
 };
 
-// The engine's own settings, kept as JSON beside the imported tables. The importer makes the file
-// of the game's options and keys when there is none; after that it is the player's to change.
-// docs/formats/configuration.md has its layout.
+// The engine's own settings, kept as JSON beside the imported tables. If the file is missing, the importer creates it
+// from the game's options and keys; after that the player edits it. docs/formats/configuration.md has its layout.
 struct Settings {
     static constexpr std::string_view file_name = "settings.json";
 
-    // What a key can be told to do.
+    // The actions that a key can be bound to.
     static std::span<const std::string_view> actions();
 
     formats::GameOptions options;
     Fixes fixes;
-    // The keys of every action, by the names SDL has for where they are on the keyboard.
+    // The keys bound to each action, as SDL scancode names (physical key positions).
     std::map<std::string, std::vector<std::string>, std::less<>> keys;
 
-    // With the keys of the Collector's Edition.
+    // Uses the keys of the Collector's Edition.
     Settings();
 
-    // What the text leaves out keeps the value it has here.
+    // Values that the text leaves out keep their defaults.
     static Settings parse(std::span<const std::byte> json);
     std::string serialize() const;
 
     bool operator==(const Settings&) const = default;
 };
 
-// For showing the options of the game's own file.
+// Used to show the options of the original's options file.
 std::string options_json(const formats::GameOptions& options);
 
 } // namespace odl::data

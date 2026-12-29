@@ -39,35 +39,33 @@
 
 namespace odl::scene {
 
-// The overworld with all that is on it, as it goes on and as it is drawn: around the camera the
-// blocks of its ground with their water and scenery, its monsters wherever they are, the effects and
-// the sky. Positions are in world units.
+// The overworld with everything on it, as it is simulated and drawn: the ground blocks around the camera with their
+// water and scenery, the monsters wherever they are, the effects and the sky. Positions are in world units.
 class OverworldScene {
 public:
-    // The game's number of the overworld among its segments.
+    // The overworld's segment number in the game.
     static constexpr std::size_t segment = 0;
 
-    // Without models, or unless `with_scenery`, there is nothing on the ground. With `flags` its
-    // logic goes by what has happened in the world so far. All have to outlive the scene, but for `state`,
-    // which it goes on from.
+    // Without models, or when `with_scenery` is false, there is nothing on the ground. With `flags` its logic uses
+    // what has happened in the world so far. All arguments have to outlive the scene, except `state`, which it
+    // resumes from.
     OverworldScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                    const assets::Tables& tables, const assets::ModelLibrary* models, bool with_scenery = true,
                    simulation::WorldFlags* flags = nullptr, const data::SegmentState* state = nullptr);
-    // Its simulation and its loader refer to it.
+    // Its simulation and its loader hold references to it.
     OverworldScene(const OverworldScene&) = delete;
     OverworldScene& operator=(const OverworldScene&) = delete;
 
-    // Requests the blocks within the view distance that are not loaded, the nearest first,
-    // unloads those out of range, and takes at most `most` of those that are ready.
+    // Requests the unloaded blocks within the view distance, the nearest first, unloads those out of range, and takes
+    // at most `most` of those that are ready.
     void stream(const glm::dvec3& camera, std::size_t most);
-    // Waits for all of them.
+    // Like `stream`, but takes every block in view and waits for them.
     void load_whole_view(const glm::dvec3& camera);
-    // Puts the member there whom the player leads, `style` being the way in which it holds what is in its
-    // hands and `dress` what it is dressed by: see `simulation::Simulation::lead`. Once, and not without a
-    // simulation.
+    // Adds the member that the player controls. `style` is how it holds what is in its hands and `dress` is what it
+    // is dressed by: see `simulation::Simulation::lead`. To be called once, and only when there is a simulation.
     void lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
               const level::MembersDress& dress = {});
-    // Has all go on for the last `seconds`, with a member of the party there or without.
+    // Advances the overworld by `seconds`, with or without a party member in it.
     void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
@@ -76,9 +74,9 @@ public:
     const terrain::Land& land() const { return land_; }
     const render::TerrainRenderer& ground() const { return renderer_; }
     const render::SceneryRenderer& scenery() const { return scenery_; }
-    // Null without monsters that act.
+    // Null when there are no acting monsters.
     simulation::Simulation* simulation() { return simulation_ ? &*simulation_ : nullptr; }
-    // Null where nothing happens.
+    // Null when there are no scene events.
     simulation::SceneEvents* events() { return logic_ ? logic_->events() : nullptr; }
     const simulation::SceneEvents* events() const { return logic_ ? logic_->events() : nullptr; }
     const simulation::Simulation* simulation() const { return simulation_ ? &*simulation_ : nullptr; }
@@ -90,34 +88,34 @@ public:
         formats::Vec3 centre;
         float radius = 0;
     };
-    // Those of the loaded blocks that a member of the party can use now.
+    // The props of the loaded blocks that a party member can use now.
     std::vector<PlacedProp> usable_props() const;
-    // Has a member of the party use one.
+    // Makes the party member use a prop.
     void use(std::uint32_t object);
-    // The ground.
+    // For the effects: the ground only.
     effects::Obstacle obstacle() const;
-    // For a camera: the props of the loaded blocks among them. Until something moves.
+    // The camera barriers, the props of the loaded blocks included. Valid until something moves.
     camera::Barriers barriers() const;
-    // By the hour and the weather, for a camera at a position.
+    // The fog for the hour and the weather, for a camera at `camera`.
     level::Fog fog(const glm::dvec3& camera) const;
     bool has_water() const { return has_water_; }
     // Whether there is anything on the ground.
     bool has_scenery() const { return has_scenery_; }
-    // As far as the ground is drawn in the game.
+    // The distance to which the game draws the ground.
     double game_view_distance() const;
 
-    // Of the blocks taken so far, what could not be made or shown.
+    // Counts of what could not be created or shown in the blocks taken so far.
     struct LeftOut {
         std::size_t props = 0;
         std::size_t monsters = 0;
-        // Of what the monsters wear and hold.
+        // Items that monsters wear and hold.
         std::size_t pieces = 0;
         std::size_t items = 0;
         std::size_t sprites = 0;
     };
     const LeftOut& left_out() const { return left_out_; }
 
-    // Those of the scenery, and those placed by hand.
+    // `props_shown` covers the props of the scenery, `placed_shown` those placed by hand.
     bool props_shown = true;
     bool placed_shown = true;
     bool cover_shown = true;
@@ -128,34 +126,34 @@ public:
     bool fog_shown = true;
     bool sky_shown = true;
     bool roads = true;
-    // As `render::TerrainRenderer` has them.
+    // See `render::TerrainRenderer`.
     bool textured = true;
     bool lit = true;
     // From 0 to 24.
     float hour = 12.0F;
-    // Of the Steam release, from 0 to 3.
+    // Steam release only, from 0 to 3.
     std::size_t weather = sky::fair_weather;
-    // Whether the camera is under water, which the game says by the member it follows: the fog and
-    // the sky are other ones then.
+    // Whether the camera is under water, which the game decides by the member it follows. The fog and the sky are
+    // different then.
     bool under_water = false;
-    // As far as the ground is drawn. The fog and how far off the scenery is drawn are scaled by its
-    // ratio to the game's.
+    // The ground is drawn up to this distance. The fog and the draw distance of the scenery are scaled by its ratio
+    // to the game's distance.
     double view_distance = 0;
 
 private:
-    // A monster that acts: it goes about from the start, wherever the camera is.
+    // An acting monster: it is simulated from the start, wherever the camera is.
     struct Inhabitant {
         // Its index among the actors of the simulation.
         std::size_t actor = 0;
-        // That it is placed on, and its index among the monsters of that while it is loaded.
+        // The block it is placed on, and its index among that block's monsters while the block is loaded.
         std::uint32_t block = 0;
         std::optional<std::size_t> monster = std::nullopt;
-        // Of its body, from when that is first loaded.
+        // The animations of its body, set when the body is first loaded.
         const model::AnimationSet* animations = nullptr;
         // The centre of its bounding sphere, in model space.
         glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
         model::Pose pose{};
-        // What it wears on skeletons of their own.
+        // The pieces it wears that have their own skeleton.
         struct Piece {
             // Among those of the monsters of its block.
             std::size_t index = 0;
@@ -171,28 +169,27 @@ private:
         glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
         model::AnimationSet animations;
         model::Pose pose{};
-        // What it holds and wears at a bone.
+        // The items that the inhabitant holds or wears, each attached to a bone.
         std::vector<terrain::WornPiece> pieces;
-        // Of each, the item for `PartyMember::has_lost`.
+        // For each of `pieces`, the item number to pass to `PartyMember::has_lost`.
         std::vector<std::uint16_t> items;
     };
 
     std::optional<terrain::ScenerySource> scenery_source(const assets::ModelLibrary* models,
                                                          const data::SegmentState* state);
-    // Makes the monsters that act, and gives what these play.
+    // Creates the acting monsters, and returns the `Cast` that has the animations they play.
     Cast populate(const assets::ModelLibrary& models, const data::SegmentState* state);
     void drop(std::uint32_t block);
     void take(terrain::LoadedBlock block, bool in_range);
     void add_emitters(const terrain::LoadedBlock& block);
     void add_solids(const terrain::LoadedBlock& block);
     std::optional<simulation::SolidProp> solid_of(const terrain::SceneryProp& prop) const;
-    // Draws those placed by hand on a block, and has them stand in the way, where the events have
-    // taken them.
+    // Draws the props placed by hand on a block, and makes them obstacles, at where the events have moved them.
     void show_placed(std::uint32_t block);
-    // Draws the items placed by hand on a block that still lie there, and those that something has dropped.
+    // Draws the items placed by hand on a block that still lie there, and those that have been dropped.
     void show_items_of(std::uint32_t block);
     void show_dropped_items();
-    // Finds the monsters that act among those of a block that has been loaded.
+    // Finds the acting monsters among those of a block that has been loaded.
     void settle(std::uint32_t block, terrain::Monsters monsters);
     // Shows the monsters where they are now.
     void show_inhabitants(const glm::dvec3& camera);
@@ -205,7 +202,7 @@ private:
     const simulation::Actor& actor_of(const Inhabitant& inhabitant) const {
         return simulation_->actors()[inhabitant.actor];
     }
-    // What the effects ask of the overworld, in world units: as `LevelScene::surroundings` has it.
+    // What the effects query about the overworld, in world units: see `LevelScene::surroundings`.
     effects::Surroundings surroundings() const;
     std::optional<Effects::ModelLighting> lighting_of_an_effect(const formats::Vec3& centre, float radius) const;
 
@@ -234,7 +231,7 @@ private:
 
     std::vector<Inhabitant> inhabitants_;
     std::optional<SegmentLogic> logic_;
-    // What the monsters collide with of the props are those of the loaded blocks.
+    // Monsters collide only with the props of the loaded blocks.
     std::optional<simulation::Simulation> simulation_;
     std::optional<Leader> leader_;
     // The monsters of the loaded blocks that inhabitants are placed on.

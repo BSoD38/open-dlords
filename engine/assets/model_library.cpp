@@ -22,7 +22,7 @@ const std::string model_folder = "grn_model";
 const std::string texture_cache = "CacheTex/";
 const std::string sprite_folder = "sprites/";
 
-// Nothing for a file that the game lacks or that is no such image.
+// Empty when the game lacks the file or it is not a valid image.
 template <std::invocable<std::vector<std::byte>> Read>
 std::optional<formats::Image> image_in(const Install& install, const std::string& path, Read read) {
     const auto file = install.find(path);

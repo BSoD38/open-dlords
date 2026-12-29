@@ -5,8 +5,8 @@
 
 namespace odl::importer {
 
-// Finds each table by the shape of its rows, in the one place whose address the code holds, and the
-// kit of a new member by running the one routine that gives one. The source is left unset.
+// Finds each table by the layout of its rows: the only matching place whose address the code holds. Finds
+// the starting items of a new member by running the one routine that gives them. The source is left unset.
 data::CharacterRules extract_character_rules(const PeImage& image);
 
 } // namespace odl::importer

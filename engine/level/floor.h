@@ -10,27 +10,27 @@
 
 namespace odl::level {
 
-// In level units: how far short of the plane it hits a moving object comes to rest.
+// How far in front of a hit plane a moving object stops, in level units.
 inline constexpr float rest_before_a_plane = 1.0F / 32.0F;
 
-// How far something in the collision hull of an object as wide as a person gets on a straight way.
+// The result of sweeping the collision hull of a person-sized object along a straight line.
 struct Sweep {
     formats::Vec3 end;
-    // What part of the way that is.
+    // The fraction of the line that is covered.
     float share = 1.0F;
-    // Of the plane that stops it, towards where it comes from. Nothing when it gets all the way.
+    // The normal of the plane that stops the sweep, facing the start side. Empty when the sweep reaches the end.
     std::optional<formats::Vec3> normal;
 };
-// In level units. A model that it starts in does not stop it.
+// In level units. A model that the sweep starts inside does not stop it.
 Sweep sweep(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,
             std::span<const ModelPlacement> placements = {});
 
-// Whether a straight way passes through the solid of one model of a level, in that hull, where
-// `placement` has the model. In level units.
+// Whether a straight line passes through the solid of one level model, in that hull, with the model at `placement`.
+// In level units.
 bool passes_through(const formats::LevelBsp& bsp, std::size_t model, const ModelPlacement& placement,
                     const formats::Vec3& from, const formats::Vec3& to);
 
-// The nearest place out of the solid of that hull, in level units: see `resting_position`.
+// The nearest position outside the solid of that hull, in level units: see `resting_position`.
 std::optional<formats::Vec3> out_of_the_solid(const formats::LevelBsp& bsp, const formats::Vec3& position,
                                               std::span<const ModelPlacement> placements = {});
 
@@ -44,9 +44,9 @@ std::optional<formats::Vec3> out_of_the_solid(const formats::LevelBsp& bsp, cons
 std::optional<formats::Vec3> resting_position(const formats::LevelBsp& bsp, const formats::Vec3& position,
                                               std::span<const ModelPlacement> placements = {});
 
-// Whether a point, in level units, is in the open space that the game looks for before it sets
-// a prop down (1.5C `004173f0`): in that hull of the level's first model alone, the one that
-// does not move. A point on a plane counts as behind it.
+// Whether a point, in level units, is in open space, which the game requires before it puts a prop down (1.5C
+// `004173f0`). Only that hull of the level's first model, which does not move, is tested. A point on a plane counts
+// as behind it.
 bool in_open_space(const formats::LevelBsp& bsp, const formats::Vec3& point);
 
 } // namespace odl::level

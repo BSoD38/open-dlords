@@ -18,8 +18,8 @@ namespace {
 
 using Location = Gr2File::Location;
 
-// The objects of one kind, first those of the file's own list in its order, then any that only another
-// object references.
+// All objects of one type: first those in the file's own list, in its order, then those referenced only by other
+// objects.
 class Catalogue {
 public:
     void add_all(const Gr2Object& root, std::string_view list) {
@@ -348,7 +348,7 @@ Gr2Scene::Mesh read_mesh(const Gr2Object& object, Catalogue& materials) {
     return mesh;
 }
 
-// The forms of a curve by the number in its `Format`, as Granny's table of them has them.
+// Curve formats by the number in a curve's `Format` member, as in Granny's table of formats.
 constexpr std::int64_t identity_form = 2;             // DaIdentity
 constexpr std::int64_t quantised_quaternion_form = 9; // D4nK8uC7u
 
@@ -357,7 +357,7 @@ struct Quantisation {
     float offset = 0;
 };
 
-// What a number of four bits in `ScaleOffsetTableEntries` chooses for one component of the quaternions.
+// The scale and offset that a 4-bit value in `ScaleOffsetTableEntries` selects for one quaternion component.
 Quantisation quantisation(std::uint32_t choice) {
     constexpr std::array<float, 8> scales = {1.0F, 0.5F, 0.25F, 0.25F, 0.25F, 0.125F, 0.125F, 0.125F};
     constexpr std::array<float, 8> offsets = {-0.5F, -0.25F, -0.375F, -0.125F, 0.125F, -0.125F, -0.0625F, 0.0F};
@@ -366,9 +366,9 @@ Quantisation quantisation(std::uint32_t choice) {
     return {unit * scales[choice & 7U] / 127.0F, unit * offsets[choice & 7U]};
 }
 
-// A byte for each knot, then three for each quaternion: seven bits each for three of its components.
-// The top bits of the second and third bytes name the component left out, which is what makes the
-// quaternion of unit length; the top bit of the first byte makes it negative.
+// A byte for each knot, then three for each quaternion: seven bits each for three of its components. The top bits of
+// the second and third bytes name the omitted component, which is reconstructed so that the quaternion has unit
+// length. The top bit of the first byte makes it negative.
 Gr2Scene::Curve read_quantised_quaternions(const Gr2Object& data, std::int32_t degree) {
     const auto stored = data.array("KnotsControls");
     if (stored.empty()) {
@@ -455,7 +455,7 @@ Gr2Scene::TrackGroup read_track_group(const Gr2Object& object) {
     return group;
 }
 
-// The map usages that Granny takes for diffuse colour, after the art tools it knows.
+// The map usage names that Granny treats as diffuse colour, from the art tools it knows.
 constexpr std::string_view diffuse_uses[] = {"Diffuse Color", "color", "BaseColor"};
 
 bool is_diffuse_use(std::string_view usage) {

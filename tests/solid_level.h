@@ -11,13 +11,13 @@
 
 using Planes = std::vector<odl::formats::LevelBsp::Plane>;
 
-// Of a solid behind all of them.
+// The planes of an axis-aligned box. The solid is the space behind all of them.
 inline Planes box(const odl::formats::Vec3& low, const odl::formats::Vec3& high) {
     return {{{1, 0, 0}, high.x, 0}, {{-1, 0, 0}, -low.x, 3}, {{0, 1, 0}, high.y, 1},
             {{0, -1, 0}, -low.y, 4}, {{0, 0, 1}, high.z, 2}, {{0, 0, -1}, -low.z, 5}};
 }
 
-// One model of the level for each list of solids, and `water` in the first.
+// Each list of solids becomes one model of the level. `water` goes into the first model.
 inline odl::formats::LevelBsp solid_level(const std::vector<std::vector<Planes>>& models,
                                           const std::optional<Planes>& water = std::nullopt) {
     using odl::formats::LevelBsp;

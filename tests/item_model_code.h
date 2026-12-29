@@ -17,10 +17,9 @@ struct TestItemModel {
 struct TestItemModelCode {
     std::uint8_t record_size = 84;
     bool reads_scale = true;
-    // The number from which the routine that calls the loader refuses models: by default
-    // the number of models.
+    // The routine that calls the loader rejects model numbers from this one on. Defaults to the number of models.
     std::optional<std::uint32_t> refused_from = {};
-    // The number from which the loader says it is out of room.
+    // From this model number on, the loader reports that it is out of room.
     std::uint32_t room = 64;
     std::string_view message = "DAKGRANNY_MAX_ITEMMODELS EXCEEDED";
     // A model that the loader gives the animations of two other files, as numbers 0 and 101.

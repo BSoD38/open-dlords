@@ -47,7 +47,7 @@ public:
     std::vector<Section> sections;
 
     std::span<const std::byte> bytes(Location location, std::size_t size) const;
-    // The target of the pointer stored at `location`; nothing when it is null.
+    // The target of the pointer stored at `location`. Empty when the pointer is null.
     std::optional<Location> pointer(Location location) const;
     std::string text(Location location) const;
 
@@ -90,10 +90,10 @@ bool is_number(Gr2Kind kind);
 struct Gr2Member {
     Gr2Kind kind{};
     std::string name;
-    std::optional<Gr2File::Location> type; // of what the member holds or points to
-    std::uint32_t count = 1;            // elements held in the object itself
-    std::uint32_t offset = 0;           // of the first element, from the object's start
-    std::uint32_t size = 0;             // of one element
+    std::optional<Gr2File::Location> type; // type of the value that the member holds or points to
+    std::uint32_t count = 1;            // number of elements stored inline in the object
+    std::uint32_t offset = 0;           // offset of the first element from the object's start
+    std::uint32_t size = 0;             // size of one element
 };
 
 struct Gr2Type {
@@ -135,7 +135,7 @@ public:
     const Gr2Member& member(std::string_view name) const;
 
     std::int64_t integer(std::string_view member, std::size_t index = 0) const;
-    // Any number; a normal or binormal integer comes out as the fraction it stands for.
+    // Any numeric member. Normal and binormal integers are converted to the fraction that they represent.
     float real(std::string_view member, std::size_t index = 0) const;
     std::string text(std::string_view member) const;
     Gr2Transform transform(std::string_view member) const;

@@ -26,7 +26,7 @@ private:
 
 // Count, sides and base of a roll: base plus count rolls of 1..sides.
 struct Dice {
-    // With none of the three above this, a roll is quick to make and its sum fits 32 bits.
+    // When count, sides and base are all at most this, a roll is fast and its sum fits in 32 bits.
     static constexpr std::uint32_t most = 0x7FFF;
 
     std::uint32_t count = 0;
@@ -62,9 +62,9 @@ struct TreasureListRecord {
     std::string name;
     std::array<std::uint16_t, slot_count> slots{};
 
-    // The reading used for shop stock: item numbers up to the first empty slot.
+    // How shops read the slots: item numbers up to the first empty slot.
     std::vector<std::uint16_t> stock() const;
-    // The reading used for drops: slot pairs, each a run of consecutive item numbers.
+    // How drops read the slots: in pairs, each a range of consecutive item numbers.
     std::vector<Range> ranges() const;
 
     static TreasureListRecord parse(std::span<const std::byte> record);
@@ -82,7 +82,7 @@ struct TreasureRecord {
         std::uint16_t chance = 0;
         // Gold and Item roll an item number, Experience an amount.
         Dice roll;
-        // List: D6TRLIST.DAT records. An empty one repeats the one before it.
+        // `List`: D6TRLIST.DAT record numbers. An empty entry repeats the previous one.
         std::array<std::uint32_t, 3> lists{};
         // List: percentages for the first two lists. The third takes the rest.
         std::array<std::uint16_t, 2> list_weights{};
@@ -93,8 +93,7 @@ struct TreasureRecord {
     static TreasureRecord parse(std::span<const std::byte> record);
 };
 
-// D6MONS.DAT. What the game reads of a record, less three fields that are 0 on every creature
-// of this game.
+// D6MONS.DAT. The fields of a record that the game reads, except three that are 0 for every creature in this game.
 struct MonsterRecord {
     static constexpr std::size_t size = 340;
     static constexpr std::size_t harm_types = 6;
@@ -106,31 +105,31 @@ struct MonsterRecord {
         std::uint16_t item = 0;
     };
 
-    // A spell cast, by `chance` in percent, at a target within `range` world units.
+    // A spell cast with a `chance` in percent at a target within `range` world units.
     struct NearSpell {
         std::uint16_t spell = 0;
         std::uint32_t range = 0;
         std::int8_t chance = 0;
     };
 
-    // Chances in percent for what it does next in a fight.
+    // Chances in percent for the creature's next action in a fight.
     struct Chances {
-        // 0 for one that never strikes.
+        // 0 for a creature that never attacks.
         std::int8_t strike = 0;
-        // A spell of `spells`.
+        // Casts one of `spells`.
         std::int8_t cast = 0;
         std::int8_t leap = 0;
         std::int8_t steal = 0;
         std::int8_t raise_shield = 0;
         std::int8_t step_aside = 0;
         std::int8_t step_back = 0;
-        // With `LandsAndFlies`: to take off, and to stay up.
+        // With `LandsAndFlies`: the chance to take off, and to stay airborne.
         std::int8_t fly = 0;
     };
 
     enum Flag : std::uint32_t {
         NeverRuns = 0x08,
-        // Collides with nothing, and nothing with it.
+        // Neither collides with anything nor can be collided with.
         Passable = 0x20,
         // Starts hidden: the game does not draw it until something shows it.
         Hidden = 0x40,
@@ -141,7 +140,7 @@ struct MonsterRecord {
         // Goes both in the water and out of it.
         Amphibious = 0x2000,
         PushesNobody = 0x4000,
-        // Goes after the party from anywhere, without having seen it.
+        // Chases the party from any distance, without having seen it.
         Hunts = 0x8000,
         Raft = 0x10000,
         LandsAndFlies = 0x20000,
@@ -151,9 +150,9 @@ struct MonsterRecord {
         HidesInTheGround = 0x80000,
         // Not scaled with the difficulty setting.
         Unscaled = 0x100000,
-        // Not taken away when the party is far.
+        // Not despawned when the party is far away.
         Stays = 0x400000,
-        // No creature takes it for a target.
+        // No creature targets it.
         Bystander = 0x800000,
     };
 
@@ -164,36 +163,37 @@ struct MonsterRecord {
     std::uint16_t npc = 0;
     std::uint16_t gender = 0;
     std::uint16_t race = 0;
-    // A push loses 0.08% for each unit, up to 200 units.
+    // Each unit of weight, up to 200, reduces knockback by 0.08%.
     std::int16_t weight = 0;
     std::array<std::uint16_t, 6> attributes{};
-    // Percentages against magic, fire, petrification, poison, ice and gas, as an item's six.
+    // Resistances in percent to magic, fire, petrification, poison, ice and gas, in the same order as an item's six.
     std::array<std::uint16_t, harm_types> resistances{};
-    // The count is also its level.
+    // The dice count is also the creature's level.
     Dice hit_points;
-    // What it brings to the roll of its strike or shot, and against the two rolls of one at it.
+    // `attack` is its value in the roll for its own attack or shot. `defences` are its values against the two rolls
+    // of an attack on it.
     std::int16_t attack = 0;
     std::array<std::int16_t, 2> defences{};
-    // The effect a blow leaves on it: kinds 107, 108 and 112 for 0, 1 and 2, none for the rest.
+    // The blood effect shown when it is hit: values 0, 1 and 2 give effect kinds 107, 108 and 112, other values none.
     std::uint16_t blood = 0;
-    // What it keeps over the ground while it flies, in world units; 1536 where below 1.
+    // Height above the ground while flying, in world units. A value below 1 means 1536.
     std::int16_t flying_height = 0;
     std::array<NearSpell, 2> near_spells{};
     std::uint32_t experience = 0;
-    // Above 0, it takes for a target only a party member whose progress in this quest is 1.
+    // Above 0, it only targets a party member whose progress in this quest is 1.
     std::uint16_t quest = 0;
     // D6TREAS.DAT records, 0 for none.
     std::array<std::int16_t, 2> treasures{};
-    // The cylinder that it collides by, in world units, where the radius is not 0 and the height
-    // is above 0: see `level::body_of`. A radius below 0 stands for none.
+    // The collision cylinder, in world units. `radius` and `height` are used when the radius is not 0 and the height
+    // is above 0: see `simulation::body_of`. A radius below 0 means no cylinder.
     std::int16_t height = 0;
     std::int32_t radius = 0;
-    // 0 for one that stays where it is.
+    // 0 for a creature that does not move.
     std::uint32_t speed = 0;
-    // What it is drawn as: a number in the table of bodies that the game builds in code.
+    // Its model: an index in the table of bodies that the game builds in code.
     std::int16_t body = 0;
     std::vector<Gear> gear;
-    // What it has to cast with, by kind of magic: a spell takes its level off its kind's.
+    // Its spell power per kind of magic: casting a spell subtracts the spell's level from its kind's value.
     std::array<std::uint16_t, magic_kinds> magic{};
     // Spell numbers.
     std::vector<std::uint8_t> spells;
@@ -245,7 +245,7 @@ struct PropRecord {
         // Set down on the ground when it is put in the open.
         Grounded = 0x20,
         NoShadow = 0x40,
-        // Has a path map of its own for creatures that walk on it.
+        // The prop has its own path map, for creatures that walk on it.
         HasPathMap = 0x80,
         // Its collision box reaches 4096 units further down.
         Deeper = 0x100,
@@ -278,7 +278,7 @@ struct PropRecord {
     std::int16_t model = 0;
     std::int16_t second_model = 0;
     std::uint32_t flags = 0;
-    // The cylinder that it collides by, in world units, which is twice as high as `height`.
+    // The collision cylinder, in world units. The cylinder is twice as tall as `height`.
     float radius = 0;
     float height = 0;
     // Above 0, how it breaks: 1 with effect 113 and a sound, 2 with the sound alone.

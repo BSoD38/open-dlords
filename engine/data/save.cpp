@@ -45,7 +45,7 @@ using Json = nlohmann::ordered_json;
 
 constexpr std::int32_t seconds_per_hour = 3600;
 constexpr std::int32_t hours_per_day = 24;
-// Beyond any place of the game's world, and small enough for every sum that is made with it.
+// Larger than any coordinate in the game world, and small enough that every sum made with it stays in range.
 constexpr float farthest_place = 16'777'216.0F;
 constexpr std::int32_t version_without_characters = 1;
 
@@ -68,7 +68,7 @@ bool are_somewhere(const SegmentState& segment) {
     });
 }
 
-// A number of a list that has `count` of them.
+// Reads an index into a list of `count` elements.
 std::size_t one_of(const Json& number, std::size_t count, const char* what) {
     const auto value = number.get<std::size_t>();
     if (value >= count) {
@@ -250,7 +250,7 @@ void from_json(const Json& json, Save::Member& member) {
 
 namespace {
 
-// Leaves out what is as in a fresh one, which is how it is read without it.
+// Removes the values that equal those of a default-constructed State, which the reader fills in by default.
 template <typename State>
 void leave_out_the_usual(Json& json, const char* always) {
     auto usual = Json(State());
@@ -289,9 +289,8 @@ ItemMake make_of(const formats::SavedGame::Item& item) {
     return make;
 }
 
-// shortcut: without the skills, the heraldries, the quests and what the characters know of the
-// member, which the reader of the original's saved games passes over; read them there once a game
-// of the original is to go on where it was.
+// shortcut: skills, heraldries, quests and what characters know of the member are left out, because the reader of the
+// original's saved games skips them; read them there once a loaded original game must continue where it was.
 Character character_of(const formats::SavedGame::Member& member, bool steam_release) {
     Character character;
     character.name = formats::utf8_of(member.name);
@@ -313,7 +312,7 @@ Character character_of(const formats::SavedGame::Member& member, bool steam_rele
         carried.item = item.number;
         carried.amount = std::max(item.count, 1);
         carried.worn = (item.flags & formats::SavedGame::Item::worn) != 0;
-        // One that counts never wears, and is as its record says.
+        // Stackable items have a count. They never wear, and are made as their record says.
         if (item.count > 0) {
             continue;
         }

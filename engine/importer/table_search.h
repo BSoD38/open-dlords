@@ -12,9 +12,9 @@
 
 namespace odl::importer {
 
-// The one place of the image's data that `read` makes a table of and that the code names, or
-// nothing. `read` answers nothing for a place that holds no such table. The code may name a
-// field of the first row, `named_at` bytes into it, rather than the row itself.
+// Returns the table at the only place in the image's data where `read` succeeds and whose address the code
+// holds, or nothing. `read` returns nothing for a place without such a table. The code may hold the address
+// of a field of the first row, `named_at` bytes into it, instead of the address of the row.
 template <typename Read>
 auto search_table(const PeImage& image, const std::string& file, const std::string& what, Read read,
                   std::uint32_t named_at = 0) {
@@ -41,7 +41,7 @@ auto search_table(const PeImage& image, const std::string& file, const std::stri
                 throw formats::FormatError(file + ": more than one place in the executable looks like " + what);
             }
             found = std::move(table);
-            // The later rows of a table look like a table too.
+            // Skip the later rows, which also look like a table.
             at = std::max(at, address - section.address + reader.position());
         }
     }

@@ -37,7 +37,7 @@ constexpr std::uint32_t this_level = 2;
 // Instruction of a script.
 constexpr std::uint8_t plays_an_animation = 0x5E;
 
-// A wall of two triangles that stands on the ground, 1000 wide and as high, on a bone.
+// A wall of two triangles that stands on the ground, 1000 wide and 1000 high, bound to one bone.
 model::Drawable wall() {
     model::Drawable drawable;
     drawable.models.push_back({"wall", {{"bone", std::nullopt, {}, model::identity}}});
@@ -52,7 +52,7 @@ model::Drawable wall() {
     return drawable;
 }
 
-// Takes the bone along x from place to place in a second.
+// A one-second animation that moves the bone along x through `places`.
 model::Animation slide(const std::vector<float>& places) {
     model::Animation made;
     made.duration = 1.0F;
@@ -190,7 +190,7 @@ struct World {
     }
 };
 
-// Where the one wall among the obstacles begins, for a creature that walks along z = 0.
+// The x where the only wall among the obstacles begins, for a creature that walks along z = 0.
 std::optional<float> wall_begins(simulation::Obstacles& obstacles) {
     for (float x = -1000.0F; x < 6000.0F; x += 100.0F) {
         if (!obstacles.around(1, {50.0F, 1600.0F}, {x, 0, 0}, 100.0F, 0.0F).empty()) {
@@ -372,7 +372,7 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
     CHECK(actor.animations().contains(blow));
     actor.start(animations, 300.0F, world.now);
 
-    // One without a character is struck at, and loses nothing.
+    // A leader without a character is attacked, and loses nothing.
     world.live(5.0F);
     CHECK(!leader.dead());
 
@@ -407,17 +407,17 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
     CHECK(character.hit_points == 0);
     REQUIRE(struck.size() >= 4);
     for (std::size_t i = 1; i < struck.size(); ++i) {
-        // Half a second, and the wait of its kind.
+        // At least half a second plus the attack delay of its kind.
         CHECK(struck[i] - struck[i - 1] >= 1.0 - double{frame});
     }
-    // Harm that divides by 3 four times has it stagger.
+    // Damage that can be divided by 3 four times before it reaches 0 makes the leader stagger.
     CHECK(played.contains(139));
 
     // Each blow has thrown it back, the last one too.
     CHECK(leader.movement.feet().x == doctest::Approx(place.x).epsilon(0.001));
     CHECK(leader.movement.feet().z > place.z + 4000.0F);
 
-    // Nobody minds a dead one, and it goes nowhere by itself.
+    // Nobody attacks a dead leader, and steering does not move it.
     simulation::Steering steering;
     steering.forward = true;
     world.simulation->steer(steering);
@@ -446,7 +446,7 @@ TEST_CASE("a leader with a shield takes no harm of the blows that come at its ra
     items.items.resize(1);
     items.items[0].category = data::ItemRecord::Shield;
     items.items[0].armour = 1;
-    // By the rules of the Steam release, whose guard stays up for as long as the button is held.
+    // Uses the rules of the Steam release, where the guard stays up while the button is held.
     world.simulation->fight_by(rules::Fights(true), items);
     const auto animations = lasting_a_second({0, 1, 9, blow, 21, 139});
     world.simulation->lead({30, creature_at(-2000, 200, 0).position, towards_it, world.actions});
@@ -469,7 +469,7 @@ TEST_CASE("a leader with a shield takes no harm of the blows that come at its ra
     REQUIRE(added);
     world.simulation->actors()[*added].start(animations, 300.0F, world.now);
 
-    // Only one that it faces is one to fight.
+    // Only a creature that the leader faces counts as an enemy.
     world.live(2.0F * frame);
     CHECK(played_by(&leader.playing()) == 9);
     leader.movement.face(0.0F);
@@ -562,7 +562,7 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
         simulation::Steering steering;
         steering.blocks = shield > 0;
         for (int i = 0; i < 300 && fought.effects.empty(); ++i) {
-            // A guard that has come down by itself takes a new press.
+            // After the guard drops by itself, raising it takes a new press.
             steering.blocks = shield > 0 && (leader.guards() || i % 2 == 0);
             world.simulation->steer(steering);
             const bool guarded = leader.guards();
@@ -599,7 +599,7 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
             CHECK((blocked.thrown_back > 50.0F) == (body == giant));
         }
     }
-    // One with a strike effect shows that as well, on the leader and 512 units towards the creature.
+    // A weapon with a strike effect shows it as well, on the leader and 512 units towards the creature.
     const auto with_an_effect = fights(false, man, 0, 1000, 58);
     REQUIRE(with_an_effect.effects.size() == 2);
     CHECK(with_an_effect.effects.front().kind == sparks);
@@ -767,7 +767,7 @@ TEST_CASE("the shield of a creature wears of the leader's blows, and of the Coll
         CHECK(actor->creature.worn == (steam ? std::vector<std::uint16_t>{sword, buckler}
                                              : std::vector<std::uint16_t>{sword}));
 
-        // It is as worn, and as broken, when the party comes back.
+        // The shield is still worn, or broken, when the party comes back.
         const auto broken = world.simulation->state();
         actor = &begin(&worn);
         CHECK(condition() == worn.creatures[0].shield_condition);
@@ -900,7 +900,7 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     kind.experience = 70;
     kind.hit_points = {0, 0, 10};
     kind.blood = 1;
-    // Blows push its kind nowhere, so that it stays in reach.
+    // Attacks do not knock back this kind, so that it stays in reach.
     constexpr std::uint16_t stands_firm = 500;
     const auto add = [&](const level::Creature& made) {
         const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions);
@@ -925,7 +925,7 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
             world.live(frame);
         }
     };
-    // One that the scripts keep nothing of strikes nobody.
+    // A leader without a character hits nobody.
     strike_for(3.0F);
     CHECK(!actors[ahead].life.dead());
 
@@ -940,11 +940,12 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
         bled.insert(bled.end(), effects.begin(), effects.end());
         REQUIRE(world.now - from < 30.0);
     }
-    // Each of its blows takes 4 of the 10 hit points, and the third lands after the wait of the second:
-    // 0.8 seconds for the first swing, 0.61 for one with this Agility, and 0.65 until it lands.
+    // Each hit takes 4 of the 10 hit points. The third hit lands after the attack delay of the second swing: 0.8
+    // seconds for the first swing, 0.61 for one with this Agility, and 0.65 until it lands.
     CHECK(world.now - from >= 2.06 - 2.0 * double{frame});
     CHECK(played.contains(11));
-    // Each blow shows the blood of its kind, between it and the leader whom it has turned to by the last.
+    // Each hit shows the blood of the creature's kind, between the creature and the leader. By the last hit the
+    // creature has turned to the leader.
     REQUIRE(bled.size() == 3);
     const auto& last = bled.back();
     const auto feet = actors[ahead].creature.position;
@@ -959,7 +960,7 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     CHECK(character.hit_points == 20);
     CHECK(!actors[behind].life.dead());
 
-    // What it wears for blows strikes in place of its fists: here once, for all 10 hit points.
+    // An equipped melee weapon replaces the fists: here one hit takes all 10 hit points.
     auto& sword = items.items.emplace_back();
     sword.category = data::ItemRecord::Weapon;
     sword.reach = 1536;
@@ -985,8 +986,8 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     CHECK(world.now - armed_from < 1.6);
     CHECK(shown == std::set<int>{108, 125});
     CHECK(character.experience == 140);
-    // The blow that kills it throws it back, away from the leader: by half of what its speed of 3072 and 128
-    // for each hit point is over that of 480 with which it stops.
+    // The killing hit knocks the creature back, away from the leader. The distance is half of the amount by which its
+    // speed of 3072, plus 128 for each hit point, exceeds 480, the speed at which it stops.
     CHECK(world.simulation->actors()[ahead].creature.position == firm.position);
     world.live(2.0F);
     const auto lies_at = world.simulation->actors()[next].creature.position;
@@ -1242,7 +1243,7 @@ TEST_CASE("a switch that is used turns its prop where its record says so, and wa
     CHECK(simulation.use(1, world.now));
     CHECK(!props[1].on());
 
-    // On already, it does not do so again.
+    // The prop is already on, so switching it on does not play its turn-on animation again.
     props[1].turn(true, world.now);
     world.live(2.0F);
     CHECK(simulation.use(1, world.now));
@@ -1306,7 +1307,7 @@ TEST_CASE("creatures collide with a prop that moves where it is now, and with no
         world.live(1.0F);
         CHECK(wall_begins(obstacles) == *at_first + 3000.0F);
         CHECK(played_by(simulation.props()[0].playing()) == animation::on);
-        // Without an animation for it, it is back at once.
+        // Without a turn-off animation, the prop is back at once.
         simulation.props()[0].turn(false, world.now);
         CHECK(simulation.props()[0].playing() == nullptr);
         world.live(0.2F);
@@ -1378,7 +1379,7 @@ TEST_CASE("the leader breaks a prop with one swing, whose blow may be broken off
     world.simulation->add_props(given);
     const auto in_pieces = [&] { return world.simulation->props()[0].shows_second_model(); };
 
-    // Nobody is there to swing at it.
+    // There is no leader to swing at it.
     CHECK(world.simulation->can_break(crate));
     CHECK(!world.simulation->can_break(chest));
     CHECK(!world.simulation->use(crate, world.now));
@@ -1393,7 +1394,7 @@ TEST_CASE("the leader breaks a prop with one swing, whose blow may be broken off
     CHECK(leader.animations().contains(10));
     CHECK(!world.simulation->use(chest, world.now));
 
-    // Harm breaks the swing off, and the wait of it goes on.
+    // Damage interrupts the swing, but its attack delay goes on.
     CHECK(world.simulation->use(crate, world.now));
     world.live(0.1F);
     CHECK(!leader.as_member().strikes);
@@ -1435,12 +1436,13 @@ TEST_CASE("the leader breaks a prop with one swing, whose blow may be broken off
 
 namespace {
 
-// A world where things have treasure, and a leader who picks it up.
+// A world with treasure, and a leader who picks it up.
 struct WorldWithTreasure : World {
     enum : std::uint16_t { fist = 1, sword, key, potion, gold, altar, bomb, relic, all = relic };
     data::ItemTable items;
     data::ItemModelTable item_models;
-    // The first is that of the creature and the chest, and those from 282 on that of what breaks.
+    // The first record is that of the creature and the chest, and the records from 282 on are those of breakable
+    // props.
     formats::RecordTable treasures = treasures_of(std::vector<TreasureEntries>(
         285, {{formats::TreasureRecord::Item, potion}, {formats::TreasureRecord::Gold, gold},
               {formats::TreasureRecord::Experience, 50}}));
@@ -1492,7 +1494,7 @@ struct WorldWithTreasure : World {
         }
         return numbers;
     }
-    // One that a door crushes to death with a touch, `sword` in its hand and `key` on its belt.
+    // Adds a creature that any touch of a door kills, with `sword` in its hand and `key` on its belt.
     simulation::Actor& add_a_victim() {
         auto victim = creature_at(-2000, 0, 1);
         victim.worn = {sword, key};
@@ -1532,7 +1534,7 @@ TEST_CASE("a container drops its treasure before it as it opens, where the leade
     }
     world.live(1.0F);
 
-    // It has dropped it for good, also for a party that has been away.
+    // The drop is permanent, also when the party leaves and comes back.
     const auto left = world.simulation->state();
     CHECK(left.dropped.size() == 2);
     world.begin(false, &left);
@@ -1594,7 +1596,7 @@ TEST_CASE("what the leader finds in the Steam release is made by the level of it
     };
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
-        // A chest and a crate with one thing each, and a chest of a level that always gives a better one in time.
+        // Opens a new chest of level 10, up to 200 times, until its item has a grade above 6.
         bool better = false;
         for (int i = 0; i < 200 && !better; ++i) {
             WorldWithTreasure world;
@@ -1662,7 +1664,7 @@ TEST_CASE("the dead of the Collector's Edition let fall what they held, and what
         CHECK(item.seconds_left == doctest::Approx(60.0).epsilon(0.01));
     }
 
-    // The party comes back to a body that is still there.
+    // The corpse is still there when the party comes back.
     world.live(2.0F);
     const auto left = world.simulation->state();
     world.begin(false, &left);
@@ -1686,7 +1688,7 @@ TEST_CASE("the dead of the Steam Edition keep what they had on them until a memb
     CHECK(world.lying().empty());
     CHECK(body->holds == had);
     CHECK(!world.simulation->has_lost(*body, 1));
-    // Nobody searches it while it still falls.
+    // A corpse cannot be searched while it is still falling.
     CHECK(!body->can_be_searched());
     CHECK(!world.simulation->take_from(*body, 0));
     world.live(30.0F, 0.5F);
@@ -1742,7 +1744,7 @@ TEST_CASE("an item that the level has is taken once, with what its trap and its 
     CHECK(world.simulation->items().changes() != before);
     CHECK(world.flags.get(segment, 9) == 1);
     CHECK(world.flags.get(0, 37) == 1);
-    // This one bursts, and nobody has it.
+    // The bomb explodes, and nobody gets it.
     CHECK(!world.simulation->pick_up(id_of(world.bomb)));
     world.live(frame);
     REQUIRE(world.simulation->blow_effects().size() == 1);

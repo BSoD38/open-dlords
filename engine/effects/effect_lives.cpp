@@ -44,8 +44,8 @@ constexpr float creeps_under_the_ground = 128.0F;
 constexpr float most_rising = 512.0F;
 constexpr float seconds_once_a_swarm_stopped = 2.0F;
 constexpr float whirl_seconds = 3.5F;
-// A kind that turns to its target aims this share of the target's height up, for as long as the
-// cosine of the angle it has to turn by is no less than this.
+// A homing kind aims at this fraction of the target's height, as long as the cosine of the angle it has to
+// turn by is at least this.
 constexpr float aimed_up_its_target = 0.75F;
 constexpr float least_homing_cosine = 0.83F;
 constexpr float stopped_this_near_a_creature = 256.0F;
@@ -66,7 +66,7 @@ float distance_between(const Vec3& a, const Vec3& b) {
     return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 }
 
-// From the line up the middle of a body.
+// The distance from `point` to the vertical centre line of a body.
 float distance_to(const Body& body, const Vec3& point) {
     const float up = std::clamp(point.y - body.position.y, 0.0F, std::max(body.height, 0.0F));
     return distance_between(point, {body.position.x, body.position.y + up, body.position.z});
@@ -121,7 +121,7 @@ Vec3 moved_towards(const Vec3& camera, const Vec3& point, float distance) {
             camera.z + (point.z - camera.z) * left};
 }
 
-// 1.5C: the speeds from the table at `005d4ef0`, the rest from the routine of each kind.
+// 1.5C: the speeds come from the table at `005d4ef0`, the rest from the routine of each kind.
 std::optional<Life> life_of(EffectKind kind, unsigned burst_frames, unsigned other_burst_frames) {
     switch (kind.number) {
     case 102: {
@@ -161,7 +161,7 @@ std::optional<Life> life_of(EffectKind kind, unsigned burst_frames, unsigned oth
         return Life{row_missile_speed, std::nullopt, 0.0F, LitKind::Burst, true};
     case 106:
         return Life{model_missile_speed, std::nullopt, 0.0F, LitKind::Burst, true};
-    // The models of a creature's statuses: the game ends one with its status.
+    // Status models: the game removes each one when its status ends.
     case 1:
     case 6:
     case 10:
@@ -190,7 +190,7 @@ std::optional<Life> life_of(EffectKind kind, unsigned burst_frames, unsigned oth
     case 54:
     case 55:
         return held(Follows::Feet);
-    // The same models for which the game looks for no status: they fade out at once.
+    // Models of the same family for which the game checks no status: they start fading at once.
     case 2:
     case 3:
     case 4:
@@ -231,7 +231,7 @@ std::optional<Life> life_of(EffectKind kind, unsigned burst_frames, unsigned oth
                     .homing = true,
                     .seconds_once_stopped = seconds_once_a_swarm_stopped,
                     .creeps_under = creeps_under_the_ground};
-    // Until the effect system ends it: with the last of its bubbles, or of its emitters.
+    // These last until the effect system ends them, when the last of their bubbles or emitters is gone.
     case 43:
         return Life{};
     case 107:
@@ -276,7 +276,7 @@ std::optional<Life> life_of(EffectKind kind, unsigned burst_frames, unsigned oth
     case 135:
     case 136:
         return Life{.at_its_source = true, .stream = true};
-    // What is over at once and leaves its emitters.
+    // Kinds that end at once and leave only their emitters.
     case 21:
     case 68:
     case 95:
@@ -366,7 +366,7 @@ void EffectLives::advance(float seconds, const Obstacle& obstacle, const Vec3& c
     alive_ = std::move(still_alive);
 }
 
-// 1.5C `0051df20` turns it and `0051e240` flies it.
+// 1.5C `0051df20` turns a homing effect and `0051e240` moves it.
 bool EffectLives::home(Effect& effect, const Life& life, float seconds, const Obstacle& obstacle,
                        const Surroundings& around) const {
     if (effect.stopped) {
@@ -387,9 +387,9 @@ bool EffectLives::home(Effect& effect, const Life& life, float seconds, const Ob
     const Vec3 to = along(effect.position, effect.direction, life.speed * seconds);
     const auto stopped_at = obstacle ? obstacle(effect.position, to) : std::nullopt;
     effect.position = stopped_at.value_or(to);
-    // shortcut: of the creatures only its own target stops it, by the line up its middle, where
-    // the game tests the model of every creature near the flight; test them all once effects
-    // hit creatures.
+    // shortcut: the only creature that stops it is its own target, tested against the target's vertical
+    // centre line, while the game tests the model of every creature near the flight; test them all once
+    // effects hit creatures.
     bool stopped = stopped_at.has_value() ||
                    (body && body->alive && distance_to(*body, effect.position) <= stopped_this_near_a_creature);
     if (life.creeps_under) {
@@ -397,7 +397,7 @@ bool EffectLives::home(Effect& effect, const Life& life, float seconds, const Ob
             effect.position.y +=
                 seconds * std::min(*ground - *life.creeps_under - effect.position.y, most_rising);
         }
-        // What the world stopped has no target from then on.
+        // A creeping effect that the world stopped no longer homes.
         effect.astray = effect.astray || stopped_at.has_value();
         stopped = false;
     }
@@ -469,7 +469,8 @@ void EffectLives::live(Effect effect, float seconds, const Obstacle& obstacle, c
         }
     };
     const auto leave = [&](const Vec3& at, float seconds_after) { leave_from(at, at, seconds_after); };
-    // The game moves a missile that leaves something before it makes what it leaves.
+    // If a missile leaves another effect, the game moves the position towards the camera before it creates
+    // that effect.
     const auto where_it_leaves = [&](const Vec3& at) {
         return life.then && !life.leaves_in_place ? moved_towards(camera, at, nearer_the_camera) : at;
     };
@@ -504,8 +505,8 @@ void EffectLives::live(Effect effect, float seconds, const Obstacle& obstacle, c
         return;
     }
     if (life.beam) {
-        // The game cuts a beam to its target where it is stopped and leaves it cut, and aims one
-        // of a set reach anew every frame.
+        // As in the game, a beam to a target that is blocked stays shortened, and a beam with a set reach
+        // is aimed anew every frame.
         const Vec3 to =
             life.beam_reach > 0.0F ? along(effect.position, effect.direction, life.beam_reach) : effect.end;
         effect.end = obstacle ? obstacle(effect.position, to).value_or(to) : to;

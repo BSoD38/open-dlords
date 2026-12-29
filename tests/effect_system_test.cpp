@@ -120,7 +120,7 @@ TEST_CASE("a fire missile is a glow under a sprite with a trail of smoke, and tw
         for (const auto& puff : puffs) {
             CHECK(puff.texture == 110);
             CHECK(puff.blend == Blend::Alpha);
-            // One shrinks to between a half and all of its first size.
+            // A puff shrinks to between a half and all of its first size.
             CHECK(puff.half_width <= 256.0F);
             CHECK(puff.half_width >= 128.0F);
             CHECK(puff.centre.y == 100.0F);
@@ -131,7 +131,7 @@ TEST_CASE("a fire missile is a glow under a sprite with a trail of smoke, and tw
                   [](const Billboard& a, const Billboard& b) { return a.centre.z < b.centre.z; });
         CHECK(std::is_sorted(puffs.begin(), puffs.end(),
                              [](const Billboard& a, const Billboard& b) { return a.opacity < b.opacity; }));
-        // The first was left a thirtieth of a second into the flight.
+        // The first puff was left a thirtieth of a second into the flight.
         CHECK(puffs.front().opacity == doctest::Approx((0.35F - 0.25F + 2.0F * step) / 0.35F).epsilon(0.03));
         CHECK(puffs.front().half_width < 256.0F);
         CHECK(puffs.back().opacity > 0.9F);
@@ -148,7 +148,7 @@ TEST_CASE("a fire missile is a glow under a sprite with a trail of smoke, and tw
         }
         CHECK(emitter_of_kind(effects, 41)->textures == std::vector<std::uint16_t>{108});
         CHECK(emitter_of_kind(effects, 42)->textures == std::vector<std::uint16_t>{110});
-        // They left particles all along the path, not only where a long step ended.
+        // The emitters left particles all along the path, not only where a long step ended.
         const auto& particles = emitter_of_kind(effects, 41)->particles;
         const auto farthest_back = std::min_element(
             particles.begin(), particles.end(),
@@ -598,7 +598,7 @@ TEST_CASE("a kind of rings is three flat quads, one above another, that widen, s
         check_ring(fading[0], 0, 2.0F);
         CHECK(fading[0].opacity == doctest::Approx(128.0F / 255.0F).epsilon(0.02));
         CHECK(fading[2].opacity > fading[0].opacity);
-        // Nearly as wide as it gets, 11,434.7 units.
+        // The ring is nearly at its maximum width, 11,434.7 units.
         CHECK(fading[0].half_width > 11400.0F);
         CHECK(drawn_at(26, 3.05F).size() == 2);
         CHECK(drawn_at(26, 3.2F).empty());
@@ -788,7 +788,7 @@ TEST_CASE("lightning grows from over its start to where it ends in 0.3 s, bends 
             }
             before = bolts;
             if (i == 5) {
-                // Each bends first at a time of its own.
+                // Each bolt first bends at its own time.
                 const auto bent = std::count_if(bolts.begin(), bolts.end(), [](const effects::Lightning& bolt) {
                     return bolt.end_tangent != Vec3{};
                 });
@@ -859,7 +859,7 @@ TEST_CASE("a stream sends sprites at its target that grow on the way, land at th
     REQUIRE(billboards_of(effects).size() == 1);
     const auto first_frame = billboards_of(effects)[0].frame;
 
-    // One every fortieth of a second, 4,096 units a second, none yet at the end of its reach.
+    // One sprite every fortieth of a second, flying 4,096 units a second. None has reached the end of its reach yet.
     effects.advance(0.48F, {}, camera);
     auto drawn = billboards_of(effects);
     REQUIRE(drawn.size() == 20);
@@ -886,8 +886,8 @@ TEST_CASE("a stream sends sprites at its target that grow on the way, land at th
         CHECK(part.half_height == part.half_width);
     }
 
-    // It sways up to 512 units to either side of its target, and what lands drifts off, any way
-    // but down, shrinking to half its size as it fades out over half a second.
+    // The effect sways up to 512 units to either side of its target. A particle that lands drifts off in any
+    // direction but down, and shrinks to half its size as it fades out over half a second.
     float farthest_aside = 0.0F;
     float highest_fading = 0.0F;
     bool fading_seen = false;
@@ -913,7 +913,7 @@ TEST_CASE("a stream sends sprites at its target that grow on the way, land at th
     // 0.75 s in flight and 0.5 s fading out.
     CHECK(static_cast<double>(billboards_of(effects).size()) == doctest::Approx(50).epsilon(0.05));
 
-    // It sends them for three seconds, and is over with the last of them.
+    // The effect emits for three seconds, and ends with its last particle.
     effects.advance(1.0F, {}, camera);
     CHECK(effects.alive().size() == 1);
     const auto left = billboards_of(effects).size();
@@ -935,7 +935,7 @@ TEST_CASE("what stops a part of a stream makes it land there, at its full size")
     for (const auto& part : drawn) {
         // What has landed drifts no farther than 512 units.
         CHECK(part.centre.z < 1000.0F + 513.0F);
-        // In flight it is no larger there than a third of the way to its full size.
+        // A particle in flight is at most a third of the way to its full size here, so a larger one has landed.
         if (part.half_width > 128.0F + 512.0F / 3.0F + 20.0F) {
             CHECK(part.half_width == doctest::Approx(320.0F + 320.0F * part.opacity).epsilon(0.02));
             ++landed;
@@ -981,7 +981,7 @@ TEST_CASE("the streams differ in their textures, sizes, speeds and in how their 
         // 2,048 units a second.
         CHECK(mist.front().centre.z == doctest::Approx(1000.0F + 1.5F * 2048.0F).epsilon(0.05));
 
-        // Also when it was sent the nearest first.
+        // The order also holds when the oldest sprites are the nearest ones.
         EffectSystem back(table(), frames());
         REQUIRE(back.launch(EffectKind{24}, to, from));
         back.advance(1.51F, {}, camera);
@@ -1017,8 +1017,8 @@ TEST_CASE("the streams differ in their textures, sizes, speeds and in how their 
         CHECK(drawn_at(41, 0.51F).size() == 34);
     }
     SUBCASE("one kind goes straight up, slows down and sinks at the end") {
-        // The first, 0.94 s old, has risen 12,288 x (1 - e^(-0.25 x 0.94)) units and has sunk by
-        // 1,024 a second since it flew three quarters of its reach, at 0.75 s.
+        // The first sprite, 0.94 s old, has risen 12,288 x (1 - e^(-0.25 x 0.94)) units and has sunk by 1,024 a
+        // second since it flew three quarters of its reach, at 0.75 s.
         const auto risen = drawn_at(135, 0.99F);
         REQUIRE(!risen.empty());
         float highest = 0.0F;
@@ -1040,7 +1040,7 @@ TEST_CASE("a cloud is sprites that appear around a place, then rise and fade out
     REQUIRE(effects.launch(EffectKind{33}, at, at));
     effects.advance(4.0F, {}, camera);
     const auto drawn = billboards_of(effects);
-    // One every 0.035 s, there for three seconds; the youngest are too faint to be drawn.
+    // One every 0.035 s, each lasting three seconds. The youngest are too faint to be drawn.
     CHECK(static_cast<double>(drawn.size()) == doctest::Approx(84).epsilon(0.04));
     bool appearing = false;
     bool rising = false;
@@ -1296,7 +1296,7 @@ TEST_CASE("the model of a status on a creature turns with it, and the model of a
     CHECK(models[2].number == 26);
     REQUIRE(models[2].transform);
     CHECK(*models[2].transform == on_the_shield);
-    // One that is on no socket stands at the feet, at the scale of its kind.
+    // A model on no socket stands at the feet, at the scale of its kind.
     CHECK_FALSE(models[3].transform);
     CHECK(models[3].position == standing.position);
     CHECK(models[3].scale == 7.5F);
@@ -1368,7 +1368,7 @@ TEST_CASE("rings rise over a creature, a new one every second, each for three se
         const float transparency = ring == 0 ? 106.25F * 0.5F - 21.25F : 85.0F * risen_for;
         CHECK(drawn[static_cast<std::size_t>(ring)].opacity ==
               doctest::Approx((255.0F - transparency) / 255.0F).epsilon(0.03));
-        // Each a frame on from the one under it: forty frames gone by, of four.
+        // Each ring is one frame ahead of the one below it. Forty frames have passed, in a texture of four.
         CHECK(drawn[static_cast<std::size_t>(ring)].frame == (40 + ring) % 4);
     }
     effects.advance(100.0F, {}, camera, around);
@@ -1418,13 +1418,13 @@ TEST_CASE("bubbles rise from under the top of the creature they are from to the 
         CHECK(std::abs(bubble.centre.y - from.y) <= 64.0F);
         CHECK(std::abs(bubble.centre.z - from.z) <= 64.0F);
     }
-    // Then 32 a second, and each rises at 1,024 units a second.
+    // Then 32 bubbles a second, and each rises at 1,024 units a second.
     const float lowest = std::ranges::min(drawn, {}, [](const Billboard& b) { return b.centre.y; }).centre.y;
     effects.advance(0.5F, {}, camera, around);
     drawn = billboards_of(effects);
     CHECK(drawn.size() == 3 + 16);
     CHECK(std::ranges::max(drawn, {}, [](const Billboard& b) { return b.centre.y; }).centre.y >= lowest + 512.0F);
-    // 32 in all, and one is gone at the surface, 1,300 units up: the effect with the last.
+    // 32 bubbles in all. Each one disappears at the surface, 1,300 units up, and the effect ends with the last one.
     effects.advance(1.0F, {}, camera, around);
     drawn = billboards_of(effects);
     CHECK(!drawn.empty());
@@ -1475,7 +1475,7 @@ TEST_CASE("a swarm is one emitter that goes with it and stays where it stops, un
     CHECK(emitter->textures == std::vector<std::uint16_t>{20, 21, 22});
     CHECK(emitter->size == 20);
     CHECK(emitter->position == effects.alive()[0].position);
-    // It is not aimed along the flight.
+    // The emitter is not aimed along the flight.
     CHECK(emitter->direction == Vec3{0.0F, 1.0F, 0.0F});
     effects.advance(2.0F, {}, camera, around);
     REQUIRE(effects.alive().size() == 1);
@@ -1521,7 +1521,7 @@ TEST_CASE("blood is two emitters that go with the creature, one spraying back fo
     REQUIRE(drops != nullptr);
     CHECK(spray->textures == std::vector<std::uint16_t>{113});
     CHECK(drops->textures == std::vector<std::uint16_t>{113});
-    // Back along the way it was launched, within a unit to each side, and nearly level.
+    // The spray goes back against the launch direction, within a unit to each side, and nearly level.
     CHECK(spray->direction.z < 0.0F);
     CHECK(std::abs(spray->direction.y) < 0.2F);
     CHECK(spray->speed >= 768);

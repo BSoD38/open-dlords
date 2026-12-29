@@ -54,7 +54,7 @@ public:
 
     // Where the code lies when the range is cut into `scale` parts.
     std::uint32_t point(std::uint32_t scale);
-    // To follow `point` with the same scale.
+    // Must follow `point`, with the same scale.
     void take(std::uint32_t start, std::uint32_t share, std::uint32_t scale);
     // A value below `limit`, coded with a uniform distribution.
     std::uint32_t plain(std::uint32_t limit);
@@ -90,7 +90,7 @@ std::uint32_t next_value_or(Oodle1Table& table, RangeDecoder& coder, Fresh&& fre
     return value;
 }
 
-// The same, with a fresh value below `limit` that the coder itself gives.
+// Like `next_value_or`, but the coder decodes a new value below `limit` itself.
 inline std::uint32_t next_value(Oodle1Table& table, RangeDecoder& coder, std::uint32_t limit) {
     return next_value_or(table, coder, [&] { return coder.plain(limit); });
 }

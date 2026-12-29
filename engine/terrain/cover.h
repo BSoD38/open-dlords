@@ -19,16 +19,16 @@ namespace odl::terrain {
 // A sprite of the overworld's ground cover as the game makes it (1.5C `005112f0`): a
 // cylindrical billboard aligned to the camera's view direction.
 struct CoverSprite {
-    // Its index among the game's sprite kinds.
+    // The index of the sprite kind.
     std::uint16_t kind = 0;
     // Its centre, in world units from the overworld's corner: half its height above the ground
     // where the file leaves the height to the game.
     formats::Vec3 position;
     float width = 0;
     float height = 0;
-    // What `shade_under` gives at its position.
+    // The value of `shade_under` at its position.
     std::uint8_t shade = 0;
-    // Every second sprite of a cell of the game's has its texture mirrored horizontally.
+    // The game mirrors the texture horizontally on every second sprite in one of its cells.
     bool mirrored = false;
 
     bool operator==(const CoverSprite&) const = default;
@@ -39,15 +39,15 @@ struct Cover {
     static constexpr float cell_size = 4096.0F;
 
     std::vector<CoverSprite> sprites;
-    // Sprites the game refuses: of a kind its table does not have, or more than a cell holds.
+    // Sprites that the game refuses: their kind is not in its table, or their cell is full.
     std::size_t refused = 0;
-    // Sprites whose texture cannot be had.
+    // Sprites whose texture cannot be loaded.
     std::size_t without_texture = 0;
 };
 
-// What the ground cover is made by: the game's sprite kinds, and the height-to-width ratio of
-// the image of a kind, an integer as the game divides the two. Nothing when the image cannot be
-// had.
+// What the ground cover is created from: the game's sprite kinds, and the height-to-width ratio of
+// the image of a kind, as the integer division that the game does. Empty when the image cannot be
+// loaded.
 struct CoverTables {
     std::span<const data::SpriteKind> kinds;
     std::function<std::optional<std::uint32_t>(std::size_t kind)> height_per_width;
@@ -57,8 +57,8 @@ struct CoverTables {
 Cover cover_of(std::span<const formats::TerrainObject> objects, std::size_t block, const formats::TerrainGrid& grid,
                const CoverTables& tables, const ShadeAt& shade_at, const Rules& rules);
 
-// The phase lead over the wind's sway of a sprite at a position, in 1/1024 of a turn
-// (1.5C `0052ac20`).
+// How far the sway of a sprite at a position leads the wind's phase, in 1/1024 of a turn (1.5C
+// `0052ac20`).
 float cover_phase_lead(const formats::Vec3& position);
 
 // How far from the camera the game draws a sprite at a view distance of `view_distance`: at
@@ -69,11 +69,11 @@ struct CoverDrawDistance {
 };
 CoverDrawDistance cover_draw_distance(float view_distance);
 
-// What a sprite that far from the camera keeps of its texture's alpha, out of 255.
+// How much of its texture's alpha a sprite at `distance` from the camera keeps, out of 255.
 std::uint8_t cover_opacity(const CoverDrawDistance& draw_distance, float distance);
 
-// The wind in the ground cover (1.5C `0052afa0`, Steam `0054fcd0`): its gust takes a step of
-// (r + 128) / 2 a second, r being any integer from 0 to 127.
+// The wind in the ground cover (1.5C `0052afa0`, Steam `0054fcd0`): its gust advances by (r + 128)
+// / 2 a second, where r is an integer from 0 to 127.
 inline constexpr model::WindPace cover_wind{(63.5 + 128.0) / 2.0, 1.25, 0.35};
 
 struct CoverSway {

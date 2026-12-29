@@ -14,15 +14,15 @@ namespace odl::data {
 // How the game draws the triangles of a model that use a texture.
 struct TextureTraits {
     enum Flag : std::uint8_t {
-        AlphaTested = 0x01,   // alpha-tested
+        AlphaTested = 0x01,
         AlphaBlended = 0x02,  // alpha-blended in a later pass, sorted back to front
         DoubleSided = 0x04, // double-sided: no back-face culling
         Unlit = 0x08,    // ignores lighting: drawn at its own brightness
-        Sorted = 0x10,   // flags the mesh; the game is not known to read the flag
-        Foliage = 0x20,  // the game notes it while it draws and does nothing with it
+        Sorted = 0x10,   // set on the mesh; the game is not known to read the flag
+        Foliage = 0x20,  // the game records it while drawing and does nothing with it
     };
 
-    // A texture coordinate scrolls by this much a second for each unit of scroll.
+    // Texture coordinate offset per second for each unit of scroll.
     static constexpr float scroll_rate = 0.2F;
 
     std::uint8_t flags = 0;
@@ -39,9 +39,8 @@ struct TextureTraits {
 // In words, as the tools show them.
 std::string description_of(const TextureTraits& traits);
 
-// The rules by which the game reads a texture's traits from its file name: tags at the
-// start of a name, the same in every release, and the names that the executable lists,
-// which the importer takes from it.
+// The rules by which the game derives a texture's traits from its file name: tags at the start of a name, the same in
+// every release, and names listed in the executable, which the importer takes from it.
 struct TextureRules {
     struct Named {
         // Without an extension, in the letter case of the executable.

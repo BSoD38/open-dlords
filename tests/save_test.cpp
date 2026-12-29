@@ -55,7 +55,7 @@ Character some_character() {
     return character;
 }
 
-// Everything in it is other than in a fresh one, but for the second creature.
+// Every value differs from a fresh segment, except in the second creature.
 SegmentState some_segment() {
     SegmentState segment;
     segment.number = 7;
@@ -175,12 +175,12 @@ TEST_CASE("a saved game of this engine comes back from its JSON as it was") {
     CHECK(Save::read(std::as_bytes(std::span(json)), {}) == save);
     CHECK(parsed(Save().serialize()) == Save());
 
-    // The usual is left out, as in one from before there was any of it.
+    // Default values are not written, so saved games from before these fields existed still load.
     CHECK(count_of(json, "\"condition\"") == 1);
     CHECK(count_of(json, "\"make\"") == 2);
     CHECK(count_of(json, "\"shield_condition\"") == 1);
 
-    // One that a later program of the same version adds to.
+    // A saved game with an extra field, as a later program of the same version might write.
     json.insert(json.find('{') + 1, R"("fog": [1, 2], )");
     CHECK(parsed(json) == save);
 }
@@ -217,7 +217,7 @@ TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {
     CHECK(save.serialize().find("creatures") == std::string::npos);
     CHECK(parsed(save.serialize()) == save);
 
-    // One from before the segments were kept.
+    // An older saved game without a `segments` field.
     auto older = Save().serialize();
     const auto at = older.find("\"segments\"");
     REQUIRE(at != std::string::npos);
@@ -294,7 +294,7 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     CHECK(save.members[0].heading == 256.0F);
     CHECK(save.flags == std::vector<Save::Flag>{{7, 12, -1}});
 
-    // The member as its sheet has it without its gear, and its texts in UTF-8.
+    // The member has its sheet values without the gear bonuses, and its texts are UTF-8.
     Character character;
     character.name = "Gr\xC3\xBCn";
     character.race = 1;
@@ -311,7 +311,7 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     character.carried = {{120, 1, false, 0}, {165, 1, true}, {60, 3, false}};
     CHECK(save.members[0].character == character);
 
-    // The Steam release has how they are made as well, but for one that has yet to be rolled.
+    // The Steam release also stores how an item is made, unless that has not been rolled yet (quality 6).
     auto steams = original(0, {500000, 0, 600000});
     steams.release = SavedGame::Release::Steam;
     steams.members[1].items = {{.number = 191, .condition = 125, .quality = 3, .grade = 5,
@@ -323,7 +323,8 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
                                           {401, 1, false, 200},
                                           {60, 3, false}});
 
-    // The footprint of the second and the third begins a cell before their origin, where the first ends.
+    // Levels 1 and 2 have their origin where the footprint of level 0 ends, and their footprints begin one cell
+    // before it.
     save = Save::from_original(original(7, {13.5F * 1024, -300, 21 * 1024}), table);
     CHECK(save.level == 1);
     CHECK(save.members[0].position == Vec3{3.5F * 1024, -300, 1024});
@@ -350,7 +351,7 @@ TEST_CASE("a file is replaced as a whole") {
     CHECK(odl::formats::read_file(file) == after);
     CHECK(std::distance(std::filesystem::directory_iterator(folder.path), {}) == 1);
 
-    // The new one cannot be written, and the old one stays.
+    // The new file cannot be written, so the old file stays.
     std::filesystem::create_directory(folder.path / "quick.json.new");
     CHECK_THROWS(odl::formats::replace_file(file, before));
     CHECK(odl::formats::read_file(file) == after);

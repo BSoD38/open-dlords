@@ -128,7 +128,7 @@ Mesh build_mesh(const Gr2Scene::Mesh& source, std::size_t model, const Model& bo
     return mesh;
 }
 
-// The index in a pose's skinning matrices of that of the first bone of a model.
+// The index in `Pose::skin_matrices` of the first bone of a model.
 std::size_t first_skin_matrix_of(const Drawable& drawable, std::size_t model) {
     std::size_t first = 1;
     for (std::size_t i = 0; i < model && i < drawable.models.size(); ++i) {
@@ -137,7 +137,7 @@ std::size_t first_skin_matrix_of(const Drawable& drawable, std::size_t model) {
     return first;
 }
 
-// For each bone index a vertex of the mesh can hold, that bone's skinning matrix in a pose.
+// The skinning matrix of a pose for each bone index that a vertex of the mesh can hold.
 std::array<const Matrix*, 256> skin_matrices_of(const Drawable& drawable, const Pose& pose, const Mesh& mesh) {
     std::array<const Matrix*, 256> matrices;
     matrices.fill(&identity);
@@ -212,7 +212,7 @@ private:
 
     const Mesh& mesh_;
     std::array<const Matrix*, 256> matrices_;
-    // The pose leaves the vertices in bind pose.
+    // Whether the pose leaves the vertices in bind pose.
     bool stored_;
 };
 
@@ -278,7 +278,8 @@ Drawable Drawable::build(const Gr2Scene& scene, const data::TextureRules& rules,
 }
 
 void Drawable::add_leaves(Foliage first, std::optional<Foliage> second) {
-    // The sway's phase advances from bone to bone of a model, and by half a turn more over all of them.
+    // The phase lead of the leaves increases from bone to bone of a model, plus another half turn
+    // spread over all the bones.
     constexpr float lead_of_a_bone = 96.0F;
     constexpr float lead_over_a_model = 512.0F;
     constexpr std::string_view of_the_first = "LeafBase";

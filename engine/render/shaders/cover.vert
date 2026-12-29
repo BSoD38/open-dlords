@@ -4,9 +4,9 @@
 #include "cover_frame.glsl"
 #include "fog.glsl"
 
-// A sprite, one per instance: its centre relative to the block's origin, which is on the ground's
-// grid, its phase lead on the wind's sway, half its width and height, its shade out of 255, and 1
-// when its texture is mirrored.
+// One instance per sprite. place_and_lead: the centre relative to the block's origin, which is on
+// the ground's grid, and the phase lead over the wind's sway. shape: half width, half height, the
+// shade out of 255, and 1 when the texture is mirrored.
 layout(location = 0) in vec4 place_and_lead;
 layout(location = 1) in vec4 shape;
 
@@ -18,7 +18,7 @@ layout(location = 3) out float out_fog_factor;
 const float turn = 6.283185307179586 / 1024.0;
 const float whole = 255.0;
 const float cell_size = 1024.0;
-// How far a sprite's top moves along the view direction, for each unit it moves sideways.
+// The amplitude of a sprite top's sway along the view direction, relative to the sideways amplitude.
 const float sway_in_depth = 1.5;
 const float depth_ahead = 768.0;
 
@@ -47,7 +47,7 @@ void main() {
 
     bool from_the_start = first_edge != (shape.w != 0.0);
     out_coordinates = vec2(from_the_start ? 0.0 : batch.uv_extent.x, top ? 0.0 : batch.uv_extent.y);
-    // The lights reach the sprite as they reach the ground at its foot.
+    // The ground lights affect the sprite as they affect the ground under it.
     vec3 cell_corner = vec3(floor(place_and_lead.x / cell_size) * cell_size, place_and_lead.y - shape.y,
                             floor(place_and_lead.z / cell_size) * cell_size);
     vec2 lit = lit_under_ground_lights(batch.origin + cell_corner, shape.z);

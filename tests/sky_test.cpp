@@ -36,7 +36,7 @@ constexpr std::array<std::size_t, 24> cloud_kinds{1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 
 constexpr std::array<std::size_t, 24> drawing_order{12, 15, 5,  0,  13, 22, 10, 21, 16, 20, 9, 3,
                                                     18, 2,  14, 19, 17, 23, 11, 4,  1,  7,  6, 8};
 
-// `order` is of all the clouds, of which a frame draws those near enough to be visible.
+// `order` lists all the clouds. A frame draws only those near enough to be visible.
 void check_drawn_in(const Clouds& clouds, std::span<const std::size_t> order) {
     const auto all = clouds.all();
     const auto quads = clouds.quads();
@@ -497,7 +497,7 @@ TEST_CASE("a frame draws the clouds sorted by height, the highest first") {
 }
 
 TEST_CASE("a cloud lies horizontal, its edge that is farther from the camera hanging lower") {
-    // One cloud alone decides what the others are: a field of textures of one size.
+    // Both textures have the same size, so all clouds do too.
     const std::array<sky::CloudTexture, 2> same{{{512, 512}, {512, 512}}};
     const Clouds clouds(Random(12345), same);
     const auto all = clouds.all();

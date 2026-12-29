@@ -22,7 +22,7 @@ public:
         std::uint32_t weight = 0;
     };
 
-    // Halves the weights first once they have reached the limit.
+    // The sum of the weights. Halves them first if it has reached `weight_limit`.
     std::uint32_t total();
     Entry entry_at(std::uint32_t point) const;
     std::uint16_t value(std::uint32_t index) const { return values_[index]; }
@@ -124,7 +124,7 @@ std::uint32_t next_value_or(Oodle0Table& table, ArithmeticDecoder& coder, Fresh&
     return value;
 }
 
-// The same, with a fresh value below `limit` that the coder itself gives.
+// Like `next_value_or`, but the coder decodes a new value below `limit` itself.
 inline std::uint32_t next_value(Oodle0Table& table, ArithmeticDecoder& coder, std::uint32_t limit) {
     return next_value_or(table, coder, [&] { return coder.plain(limit); });
 }

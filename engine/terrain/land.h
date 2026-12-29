@@ -14,28 +14,29 @@
 
 namespace odl::terrain {
 
-// The ground and the water of the whole overworld, in world units. A block is read when something
-// on it is first asked for: 77 MB once all were. Any thread may ask, as creatures look for ways on
-// threads of their own.
+// The ground and water of the whole overworld, in world units. A block is read the first time
+// something on it is requested; all blocks together take 77 MB. Safe to call from any thread, as
+// creatures run pathfinding on threads of their own.
 class Land {
 public:
     struct Block {
         formats::TerrainGrid grid;
         formats::TerrainQuadtree quadtree;
     };
-    // May throw: such a block is flat, at a height of 0 and without water.
+    // May throw: the block is then flat, at a height of 0 and without water.
     using ReadBlock = std::function<Block(std::size_t number)>;
 
     explicit Land(ReadBlock read) : read_(std::move(read)) {}
 
-    // Of a place outside the overworld, the nearest.
+    // The block at a position. For a position outside the overworld, the nearest block.
     static std::uint32_t block_at(double x, double z);
     double height_at(double x, double z) const;
     bool under_water(const formats::Vec3& feet) const;
-    // As `ShadeAt` has it.
+    // Same contract as `ShadeAt`.
     std::optional<std::uint8_t> shade_at(std::int32_t x, std::int32_t z) const;
-    // The ground for a creature that steps to `feet`. Where the props of a block are not among the
-    // obstacles, one that is over the ground is on one of them, and stays as high.
+    // The floor height for a creature that steps to `feet`. In a block whose props are not among
+    // the obstacles, a creature more than one step above the ground is taken to stand on a prop and
+    // keeps its height.
     float floor_under(const formats::Vec3& feet, const simulation::Obstacles& obstacles) const;
 
 private:

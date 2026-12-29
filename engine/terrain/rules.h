@@ -4,17 +4,17 @@
 
 namespace odl::terrain {
 
-// Where the two releases draw the overworld differently.
+// The drawing values of the overworld that differ between the two releases.
 struct Rules {
     // How far a tile's texture coordinates stay from the edges of its texture (1.5C `00536760`,
     // Steam `00566cb0`).
     float texture_inset;
-    // What lights the ground without daylight, and what full daylight adds to it, out of 255
-    // (1.5C `0051ac40`, Steam `0053e960`).
+    // The light on the ground without daylight, and what full daylight adds to it, out of 255 (1.5C
+    // `0051ac40`, Steam `0053e960`).
     float night_light;
     float daylight_gain;
     float red_sky_light;
-    // Whether the sunlight on an object is mixed with a blue of the sky, the more the nearer the
+    // Whether the sunlight on an object is blended with a sky blue, more strongly the closer the
     // hour is to midnight (Steam `004a4800`).
     bool sky_lights_objects;
     // How far the wind sways the ground cover, in world units (1.5C `0052afa0`, Steam
@@ -22,18 +22,20 @@ struct Rules {
     // Steam `00532f80`).
     float cover_sway;
     std::size_t cover_per_cell;
-    // Whether a light source tints the ground and its cover a pale blue, the less the nearer
-    // the hour is to noon (Steam `005612a0`, `00566cb0`). In the other release it raises the
-    // shade of the ground and shows the ground's own colour (1.5C `0052f350`, `00536760`).
+    // Whether a light source tints the ground and its cover a pale blue, more weakly the closer the
+    // hour is to noon (Steam `005612a0`, `00566cb0`). When false, it raises the ground's shade and
+    // shows the ground's own colour (1.5C `0052f350`, `00536760`).
     bool light_sources_tint;
-    // What the scenery's routine does to some props (Steam `00563820`). A tree is as wide to what
-    // walks into it as its kind's radius times its scale and this, where that is wider: 0 for a
-    // tree that is as wide as its kind. And the props of one place are made at half scale.
+    // Special cases of the scenery routine (Steam `00563820`). A tree's collision radius is its
+    // kind's radius times its scale times `tree_widening`, when that is larger than the kind's
+    // radius. 0 means trees are never widened. `halves_a_place` creates the props of one area at
+    // half scale.
     float tree_widening;
     bool halves_a_place;
-    // While the camera is under water: where the fog of the ground ends, and how far Direct3D's
-    // fog reaches to either side of the camera. At 0 that fog goes from the camera to half the
-    // segment's own end (1.5C `00442b90`, Steam `00451a40`).
+    // While the camera is under water: `fog_end_under_water` is where the ground fog ends, and
+    // `device_fog_under_water` how far Direct3D's fog reaches on either side of the camera. At 0,
+    // Direct3D's fog runs from the camera to half the segment's own end distance (1.5C `00442b90`,
+    // Steam `00451a40`).
     float fog_end_under_water;
     float device_fog_under_water;
 };

@@ -4,7 +4,7 @@ const float water_lean = 0.02;
 const vec3 water_specular = vec3(0.5, 0.45, 0.35);
 const float water_min_opacity = 0.75;
 
-// The colour of the game's water before lighting, and its opacity. `rotation` is the cosine and the
+// rgb: the colour of the game's water before lighting; a: its opacity. `rotation` is the cosine and the
 // sine of the angle the waves are rotated by.
 vec4 water_surface(sampler2D bump_map, sampler2D reflection, vec2 wave_coordinates, vec2 rotation,
                    vec3 towards_camera) {

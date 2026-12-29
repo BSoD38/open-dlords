@@ -10,16 +10,16 @@
 
 namespace odl::formats {
 
-// gameopt.dat of the Collector's Edition and config.dat of the Steam release: what the player set
-// on the options screen. A slider goes from 0 to 100. docs/formats/configuration.md has what the
-// game does with each. What a release does not keep has the other's value when it is new.
+// gameopt.dat of the Collector's Edition and config.dat of the Steam release: what the player set on the options
+// screen. A slider goes from 0 to 100. docs/formats/configuration.md says what the game does with each setting. A
+// setting that a release does not store keeps its default value.
 struct GameOptions {
     static constexpr std::size_t collectors_size = 84;
     static constexpr std::size_t steam_size = 100;
 
     // 0 easy, 1 normal, 2 hard, and 3 for the Steam release's hardest.
     std::uint32_t monster_difficulty = 1;
-    // 0 fewer, 1 as they are, 2 more.
+    // 0 fewer, 1 normal, 2 more.
     std::uint32_t random_encounters = 1;
     bool target_cone = false;
     bool compass = true;
@@ -46,13 +46,13 @@ struct GameOptions {
     bool shield_block = true;
     bool auto_swap_weapon = false;
 
-    // The size of the file tells the release.
+    // The file size identifies the release.
     static GameOptions parse(std::span<const std::byte> file);
     bool operator==(const GameOptions&) const = default;
 };
 
-// The DirectInput code of a key by the name the game's console has for it: a letter, a digit or a
-// K_ name. Several names can be one key.
+// The DirectInput code of a key, from its name in the game's console: a letter, a digit or a K_ name. Several names
+// can refer to one key.
 std::optional<std::uint8_t> key_code(std::string_view name);
 // MOUSE1 to MOUSE3 are bound like keys.
 constexpr std::uint8_t first_mouse_button_code = 0xf0;
@@ -65,11 +65,11 @@ struct KeyScript {
         std::string command;
         bool operator==(const Binding&) const = default;
     };
-    // What its `bind`, `unbind` and `unbindall` lines leave, a command to a key.
+    // The bindings left after running its `bind`, `unbind` and `unbindall` lines, one command per key.
     std::vector<Binding> bindings;
-    // The files its `exec` lines name, with the .kbd the game ends them in.
+    // The files named by its `exec` lines, with the .kbd extension that the game gives them.
     std::vector<std::string> executes;
-    // Its other lines, word by word.
+    // Its other lines, split into words.
     std::vector<std::vector<std::string>> others;
 
     static KeyScript parse(std::span<const std::byte> file);

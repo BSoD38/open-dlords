@@ -12,8 +12,8 @@ namespace odl::formats {
 // The TERRDATA files of one folder, read a block at a time.
 class TerrainFiles {
 public:
-    // The folder that holds the overworld: the game's own in the Collector's Edition, its
-    // Spoke0 in the Steam Edition.
+    // The folder that holds the overworld: the game folder in the Collector's Edition, its Spoke0 folder in the Steam
+    // release.
     static std::optional<std::filesystem::path> find(const std::filesystem::path& game_directory);
 
     explicit TerrainFiles(const std::filesystem::path& directory);

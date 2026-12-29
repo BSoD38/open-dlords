@@ -6,14 +6,13 @@
 #include <cstdint>
 #include <span>
 
-// How the Collector's Edition works its numbers out (docs/systems/character-growth.md,
-// combat.md and spells.md).
+// The formulas of the Collector's Edition (docs/systems/character-growth.md, combat.md and spells.md).
 namespace odl::rules::collectors {
 
-// The total that a member has earned when it reaches a level.
+// The total experience that a member needs to reach a level.
 int experience_of_level(int level);
 int level_of(int experience);
-// Points to spend, on top of those that the experience itself is.
+// Points to spend that a level grants, in addition to the experience itself.
 int bonus_points_for_reaching(int level);
 
 struct Origin {
@@ -21,19 +20,19 @@ struct Origin {
     bool woman = false;
 };
 
-// The points that the next one of an attribute costs, from the value that it has now.
+// The point cost of raising an attribute by one from `value`.
 int attribute_price(const data::CharacterRules& rules, Origin origin, data::Attribute attribute, int value);
-// The points that the next level of a skill costs, from the one that it has now.
+// The point cost of the next skill level after `level`.
 int skill_price(const data::CharacterRules& rules, std::span<const std::uint8_t> classes, std::size_t skill,
                 int level, int intellect);
 
 int most_hit_points(int vitality);
 int parry(int dexterity, int agility);
 int blow_interval_ms(int agility);
-// In percent, against a number from 0 to 99 that is not above it.
+// The chance to hit, in percent. A roll from 0 to 99 hits when it is not above this value.
 int chance_to_hit(int attack, int defence);
 
-// A radius, a count or a duration of a spell. `surplus` is the skill less the level of the spell.
+// The radius, count or duration of a spell. `surplus` is the skill level minus the spell level.
 float grown(float base, float step, int surplus, float multiplier);
 
 } // namespace odl::rules::collectors

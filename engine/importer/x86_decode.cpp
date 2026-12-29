@@ -259,7 +259,7 @@ std::uint32_t StackReleases::of(std::uint32_t routine) {
 
 namespace {
 
-// The entries of a routine's jump table, which goes on for as long as they lead into the routine.
+// The entries of a routine's jump table. It ends at the first entry that does not lead into the routine.
 std::vector<std::uint32_t> jump_targets(const PeImage& image, std::uint32_t table, std::uint32_t entry) {
     std::vector<std::uint32_t> targets;
     for (; image.section_at(table) != nullptr && image.section_at(table + 3) != nullptr; table += 4) {

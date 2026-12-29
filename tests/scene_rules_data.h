@@ -31,7 +31,7 @@ inline odl::data::SceneRules test_scene_rules() {
     return rules;
 }
 
-// The tables as the game keeps them, and the code that names them.
+// The tables in the game's layout, and the code that references them.
 struct TestSceneRulesImage {
     std::vector<std::byte> code;
     std::vector<std::byte> data;

@@ -41,15 +41,15 @@ using formats::Terrain;
 
 namespace {
 
-// As far over the ground as the camera of a level is over its floor at a waypoint. The camera
-// stands for a member of the party whose feet are this far under it.
+// The camera height above the ground, equal to a level camera's height above the floor at a waypoint. The camera
+// represents a party member whose feet are this far below it.
 constexpr double camera_height_over_ground = 144.0 * 16.0;
 constexpr float nearest = 32.0F;
 constexpr std::size_t blocks_taken_a_frame = 4;
 constexpr double min_view_distance = 8.0 * Terrain::cell_size;
 constexpr double max_view_distance = 4096.0 * Terrain::cell_size;
 
-// What is read of the game.
+// Data read from the game.
 struct Game {
     explicit Game(const TerrainOptions& options)
         : install(options.game_dir, report), tables(assets::Tables::read(install, options.import_dir)) {
@@ -127,7 +127,7 @@ public:
         }
     }
 
-    // The nearest character that the camera looks at hears it, if that is near enough.
+    // Speaks to the nearest character that the camera looks at, which hears it only if near enough.
     void speak() {
         auto* simulation = scene.simulation();
         if (simulation == nullptr || !scene.monsters_shown) {
@@ -152,9 +152,9 @@ public:
     Fly look;
     glm::dvec3 camera_position{0.0};
     bool party_light_shown = true;
-    // Whether the creatures take the camera for a member of the party.
+    // Whether creatures treat the camera as a party member.
     bool noticed = true;
-    // For the title; 0 before any were counted.
+    // Frame rate for the window title; 0 until measured.
     long frames_a_second = 0;
 
     void move(glm::vec3 along) {
@@ -169,8 +169,8 @@ public:
         look = start_look_;
     }
 
-    // Places the camera where the party arrives by an entry, looking along the entry's heading;
-    // over the centre of the overworld when the game has no arrivals.
+    // Places the camera at an arrival entry, facing the entry's heading, or over the centre of the overworld when the
+    // game has no arrivals.
     void move_camera_to(std::size_t arrival) {
         look = {};
         if (arrivals_.empty()) {
@@ -227,7 +227,7 @@ public:
         scene.advance(seconds, camera_position, noticed ? std::optional(simulation::member_at(feet())) : std::nullopt);
     }
 
-    // After a frame was drawn: how many of the loaded blocks were visible, and of their props.
+    // For the last drawn frame: how many of the loaded blocks, and of their props, were visible.
     std::string blocks_shown() const {
         const auto& ground = scene.ground();
         const auto& scenery = scene.scenery();

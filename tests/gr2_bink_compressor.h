@@ -143,8 +143,8 @@ private:
         }
     }
 
-    // The magnitudes of the already coded neighbours of a value pick the table that codes it. The first
-    // row has none above it and takes the row itself for that, two samples back.
+    // The magnitudes of the already coded neighbours of a value pick the table that codes it. The first row has no
+    // row above it, so it uses itself, two samples back, instead.
     std::uint32_t context(const Band& band, std::uint32_t x, std::uint32_t y) const {
         const auto above = [&](std::uint32_t column) {
             return y != 0 ? at(band, column, y - 1) : at(band, column < 2 ? 0 : column - 2, 0);

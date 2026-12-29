@@ -325,7 +325,7 @@ TEST_CASE("Playback eases what it plays in and what that replaces out") {
         CHECK(0.0F == weight(Role::Next, 4.7));
         CHECK(0.5F == weight(Role::Next, 4.875));
         CHECK(1.0F == weight(Role::Next, 5.0));
-        // Queued with less time left than its easing takes.
+        // Queued when the time left is shorter than the ease.
         REQUIRE(playback.queue(set, 0, 4.875, 0.25F));
         CHECK(playback.find(Role::Next)->started == 4.875);
         CHECK(0.0F == weight(Role::Next, 4.875));
@@ -368,7 +368,7 @@ TEST_CASE("Playback eases what it plays in and what that replaces out") {
         CHECK(12.875F == weight(Role::Over, 4.75));
         CHECK(0.0F == weight(Role::Over, 5.0));
 
-        // The time that is left to it is shorter than the easing of what replaces it.
+        // The current animation has less time left than the replacement takes to ease in.
         REQUIRE(playback.play_over(set, 11, 4.875, 0.25F));
         CHECK(playback.find(Role::Leaving)->ends == 5.0);
         CHECK(playback.find(Role::Over)->number == 11);
@@ -458,7 +458,7 @@ TEST_CASE("pose_at poses a model by what it plays at a time") {
     CHECK(x_at(playback, 1.0) == doctest::Approx(0.0F));
     CHECK(x_at(playback, 1.5) == doctest::Approx(4.0F));
     CHECK(x_at(playback, 2.99) == doctest::Approx(15.92F));
-    // Played once with nothing queued, it leaves the skeleton's own pose behind.
+    // An animation played once, with nothing queued, leaves the skeleton in its own pose when it ends.
     CHECK(x_at(playback, 3.0) == doctest::Approx(10.0F));
     CHECK(x_at(playback, 40.0) == doctest::Approx(10.0F));
 
@@ -484,7 +484,7 @@ TEST_CASE("pose_at poses a model by what it plays at a time") {
     }
     SUBCASE("from one animation to the next over the time asked for") {
         REQUIRE(playback.play(set, 102, 3.5, 0, 0.5F));
-        // The old one, at 22 and 24, has the weights 1 and 0.12875 against 0 and 0.5.
+        // The old animation, at 22 and 24, has the weights 1 and 0.12875 against 0 and 0.5.
         CHECK(x_at(playback, 3.5) == doctest::Approx(22.0F));
         CHECK(x_at(playback, 3.75) == doctest::Approx((0.12875F * 23.0F + 0.5F * 21.0F) / 0.62875F));
         CHECK(x_at(playback, 4.0) == doctest::Approx(22.0F));

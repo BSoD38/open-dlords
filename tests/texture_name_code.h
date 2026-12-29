@@ -10,7 +10,7 @@
 
 struct TestTextureName {
     std::string_view name;
-    // What the routine adds to its word of flags for the name, apart from the surface.
+    // The bits that the routine sets in its flags word for the name, not counting the surface.
     std::uint8_t flags = 0;
     // 1 for an alpha-tested surface, 2 for an alpha-blended one.
     std::uint8_t surface = 0;

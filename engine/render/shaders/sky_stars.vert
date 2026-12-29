@@ -3,13 +3,13 @@
 // docs/systems/sky-drawing.md#the-stars
 layout(push_constant) uniform Frame {
     mat4 view_projection;
-    vec4 fog;      // rgb: its colour of 255; a: the intensity of the stars
+    vec4 fog;      // rgb: the fog colour, out of 255; a: the intensity of the stars
     vec2 extent;   // in pixels
-    float size;    // of a star, in whole pixels
-    uint clock;    // 256 to the time between two twinkles
+    float size;    // the size of a star, in whole pixels
+    uint clock;    // in units of 1/256 of the time between two twinkles
 } frame;
 
-// xyz: the direction from the camera, unit length; w: the brightness of 255.
+// xyz: the unit direction from the camera; w: the brightness, out of 255.
 layout(location = 0) in vec4 star;
 
 layout(location = 0) flat out vec3 out_colour;
@@ -37,7 +37,7 @@ void main() {
         out_colour = vec3(0.0);
         return;
     }
-    // Corners snapped to whole pixels, so that the rasterizer's rounding gives every star as many.
+    // Corners are snapped to whole pixels, so that rasterizer rounding gives every star the same pixel count.
     vec2 corner = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
     vec2 at = (clip.xy / clip.w * 0.5 + 0.5) * frame.extent;
     vec2 first = floor(at - 0.5 * (frame.size - 1.0));

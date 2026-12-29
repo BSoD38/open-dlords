@@ -11,7 +11,7 @@
 
 namespace odl::simulation {
 
-// What the player has a member of the party do.
+// The player's input for a party member.
 struct Steering {
     bool forward = false;
     bool back = false;
@@ -23,19 +23,18 @@ struct Steering {
     // To be set once for each jump, and once for each swing at what is ahead.
     bool jumps = false;
     bool strikes = false;
-    // For as long as the button for its guard is held.
+    // True while the block button is held.
     bool blocks = false;
-    // What its speeds on the ground are taken times.
+    // A multiplier of the speeds on the ground.
     float pace = 1;
-    // How far it turns to the right and how far its look goes down, both in units of angle.
+    // The turn to the right and the downward look, both in units of angle.
     float turn = 0;
     float look = 0;
 };
 
-// How a member of the party gets about, in world units: walks, runs, jumps, falls and swims. How is
-// in docs/systems/party-movement.md.
-// shortcut: one without skills, who can neither dodge nor jump sideways; ask for the skill once
-// characters can be made.
+// How a party member moves, in world units: walking, running, jumping, falling and swimming. See
+// docs/systems/party-movement.md.
+// shortcut: assumes no skills, so no dodging and no sideways jump; check the skill once characters can be made.
 class PartyMovement {
 public:
     enum class Motion : std::uint8_t { Stands, Walks, Runs, StepsBack, StepsLeft, StepsRight, Jumps, Falls, Swims };
@@ -46,10 +45,10 @@ public:
     PartyMovement(const formats::Vec3& feet, float heading, const Body& body);
 
     void update(float seconds, const Steering& steering, const Paths& paths);
-    // A door pushes or carries it to a place, or an event has it be there.
+    // Sets the position, when a door or an event moves it.
     void put(const formats::Vec3& feet) { feet_ = feet; }
     void face(float heading) { heading_ = heading; }
-    // A blow throws it back, by so much a second at first.
+    // Knocks it back. `velocity` is the initial velocity.
     void push(const formats::Vec3& velocity) { push_.add(velocity); }
 
     const formats::Vec3& feet() const { return feet_; }
@@ -58,7 +57,7 @@ public:
     float heading() const { return heading_; }
     // How far to the right of its heading the body is drawn, in the same units.
     float body_turn() const { return body_turn_; }
-    // Where it is drawn: it comes up a step more slowly than its feet do.
+    // The position to draw it at: after a step up, it rises more slowly than its feet.
     formats::Vec3 drawn_feet() const { return {feet_.x, feet_.y - behind_, feet_.z}; }
     // Above 0 it looks down.
     float look() const { return look_; }
@@ -67,7 +66,7 @@ public:
     // Its feet are in water that is too shallow to swim in.
     bool wades() const { return in_water_ && !swims_; }
     bool in_the_air() const { return !swims_ && !grounded_; }
-    // How far it fell before it landed with the last update.
+    // How far it fell before it landed in the last update. Empty when it did not land.
     std::optional<float> landed_after() const { return landed_after_; }
 
 private:
@@ -80,10 +79,10 @@ private:
     void take_off(const Steering& steering, const Paths& paths);
     void leave_the_ground();
     void land(const Floor& floor);
-    // Along the ground, and out of what stands in the way.
+    // Moves along the ground and stays out of obstacles.
     formats::Vec3 across(const formats::Vec3& by, float highest_step, const Paths& paths) const;
     formats::Vec3 velocity() const;
-    // Of the liquid that it stands in: how far its surface is over the feet.
+    // How far the surface of `liquid` is above the feet. 0 when the feet are not in it.
     float depth_in(Liquid liquid, const Paths& paths) const;
     // Nobody runs in water (1.5C `00490760`, Steam `004af370`).
     bool can_run(const Steering& steering) const { return steering.runs && !in_water_; }
@@ -100,9 +99,9 @@ private:
     Push push_;
     bool grounded_ = true;
     formats::Vec3 floor_normal_{0.0F, 1.0F, 0.0F};
-    // How long it has been sliding down what is too steep to stand on.
+    // How long it has been sliding down ground that is too steep to stand on.
     float sliding_ = 0;
-    // Of a jump, until it is over or the head has hit something.
+    // The current jump, until it ends or the head hits something.
     struct Jump {
         float rise = 0;
         float drag = 0;
@@ -111,11 +110,11 @@ private:
     std::optional<Jump> jump_;
     float in_the_air_for_ = 0;
     float highest_ = 0;
-    // How far it is drawn under its feet.
+    // How far below its feet it is drawn.
     float behind_ = 0;
     bool in_water_ = false;
     bool swims_ = false;
-    // What a jump in the water gives it.
+    // The upward speed from a jump in water.
     float buoyed_up_ = 0;
     Motion motion_ = Motion::Stands;
     std::optional<float> landed_after_;

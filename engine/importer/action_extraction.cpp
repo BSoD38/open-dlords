@@ -27,17 +27,19 @@ constexpr std::string_view over_message = "SetDAKModelPartAnimation: AddAnimatio
 constexpr std::uint64_t step_limit = 10'000;
 constexpr std::uint32_t max_stack_arguments = 16;
 
-// A creature that is not of the party. Its record, wherever it is, points to an object that points
-// to its model's object: with each filled with one byte, the offsets of the pointers do not matter.
+// A creature number outside the party. Its record points to an object, which points to the object of the
+// creature's model. Each of the two is filled with one repeated byte, so the offsets of the pointers do not
+// matter.
 constexpr std::uint32_t creature = 9;
 constexpr std::uint32_t byte_of_record = 0x60606060;
 constexpr std::uint32_t byte_of_object = 0x70707070;
 constexpr std::uint32_t object_size = 0x1000;
 // The part of the record that both routines read before they ask for the creature's idle animation.
 constexpr std::uint32_t record_reach = 0x10;
-// Within this of what they read first lies all of the record.
+// The whole record lies within this distance of the address the routines read first.
 constexpr std::uint32_t farthest_in_record = 0x1000;
-// No body of the game's, and what the stub for the routine that picks an idle animation returns.
+// A body number that the game does not have, and the value that the stub for the idle animation picker
+// returns.
 constexpr std::uint32_t other_body = byte_of_record & 0xFFFF;
 constexpr std::uint32_t idle = 0x7FF0;
 constexpr std::uint32_t seeds_tried = 32;
@@ -50,12 +52,12 @@ struct Routines {
     std::vector<std::uint32_t> whole_body;
     std::vector<std::uint32_t> next;
     std::vector<std::uint32_t> over;
-    // Has a creature do a single action, and puts it in a state.
+    // The routine that makes a creature do a single action, and the one that puts it in a state.
     std::array<std::uint32_t, 2> actions{};
 };
 
-// The routine for single actions is the one that plays animations over the body and has the same
-// played on what the creature wears; that for states is one it calls.
+// The single-action routine plays an animation on the body and also has it played on what the creature
+// wears. The state routine is one that it calls.
 Routines find_routines(Code& code) {
     Routines routines{code.routines_saying(whole_body_message), code.routines_saying(next_message),
                       code.routines_saying(over_message), {}};
@@ -86,7 +88,8 @@ Routines find_routines(Code& code) {
     throw FormatError("actions: no routine in the executable has a creature do an action");
 }
 
-// Runs a routine for a creature of any body that stands idle, out of a fight, and notes what it plays.
+// Runs an action routine for an idle, out-of-combat creature of any body, and records the animations it
+// plays.
 class Creature {
 public:
     Creature(Code& code, const Routines& routines, std::uint32_t routine, bool mirrored)
@@ -178,7 +181,7 @@ private:
             calls_.push_back({to, machine_.reg(X86Machine::EDX), machine_.read_u32(stack),
                               std::bit_cast<float>(machine_.read_u32(stack + 4))});
         };
-        // The first call is for the animation that the creature stands in.
+        // The first call asks for the animation that the creature stands in.
         const std::uint32_t result = called_ ? 0 : idle;
         called_ = true;
         if (contains(routines_.whole_body, target)) {
@@ -249,13 +252,14 @@ private:
     std::optional<std::uint32_t> body_at_;
     bool called_ = false;
     std::vector<Call> calls_;
-    // Where the run has stored a number in the game's memory, outside of the creature's.
+    // The addresses in the game's memory, outside the creature's, that the run stored a number to.
     std::vector<std::uint32_t> stores_;
-    // Those of them that what an action plays goes by: the state of the game's random numbers.
+    // For each action, those of the stored addresses that affect which animation plays: the state of the
+    // game's random number generator.
     std::map<std::uint32_t, std::vector<std::uint32_t>> chance_at_;
 };
 
-// What a creature plays for an action, and what it plays mirrored.
+// The animations a creature plays for an action, each with its mirrored variant.
 ActionTable::Plays plays_of(Creature& usual, Creature& mirrored, std::uint32_t action, std::uint32_t body) {
     auto plays = usual.plays(action, body);
     const auto other_way = mirrored.plays(action, body);

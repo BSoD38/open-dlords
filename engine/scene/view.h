@@ -10,7 +10,7 @@
 
 namespace odl::scene {
 
-// What a scene is drawn from.
+// The camera that a scene is drawn with.
 struct Camera {
     // From camera-relative positions to Vulkan's clip space.
     glm::mat4 view_projection{1.0F};
@@ -18,7 +18,7 @@ struct Camera {
     glm::dvec3 position{0.0};
 };
 
-// A member of the party, by the light that the game gives each.
+// A party member, as needed for the light that the game gives each one.
 struct LightBearer {
     // In the units of the scene.
     formats::Vec3 feet;
@@ -28,7 +28,7 @@ struct LightBearer {
 
 inline constexpr render::Colour background{0.16F, 0.18F, 0.22F, 1.0F};
 
-// The game clears to the colour of the fog, where there is one.
+// The game clears the screen to the fog colour, where there is fog.
 inline render::Colour clear_colour(const std::optional<level::Fog>& fog) {
     return fog ? render::Colour{fog->colour[0], fog->colour[1], fog->colour[2], 1.0F} : background;
 }

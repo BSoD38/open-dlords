@@ -6,8 +6,8 @@ namespace odl::model {
 
 namespace {
 
-// What the game gives Granny: the weights that let an animation played over the base outweigh it,
-// and the curves of the easing.
+// The values that the game passes to Granny: large weights that let an animation over the base
+// outweigh it, and the easing curves.
 constexpr float weight_over = 100.0F;
 constexpr float weight_held = 50.0F;
 constexpr double seconds_to_leave = 0.5;
@@ -16,7 +16,7 @@ constexpr std::array<float, 4> smooth_rise{0.0F, 0.0F, 1.0F, 1.0F};
 constexpr std::array<float, 4> smooth_fall{1.0F, 1.0F, 0.0F, 0.0F};
 constexpr std::array<float, 4> sharp_rise{0.0F, 0.0F, sharp_tangent, 1.0F};
 constexpr std::array<float, 4> sharp_fall{1.0F, sharp_tangent, 0.0F, 0.0F};
-// Granny leaves out an animation that weighs no more.
+// Granny ignores an animation whose weight is at most this.
 constexpr float least_weight = 0.001F;
 
 std::optional<Playback::Ease> easing(double from, double to, const std::array<float, 4>& values) {

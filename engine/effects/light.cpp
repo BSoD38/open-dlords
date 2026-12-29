@@ -15,7 +15,7 @@ constexpr float min_extra = 16.0F;
 constexpr float radii = 32.0F;
 constexpr float extras = 16.0F;
 
-// One of `count` whole numbers from 0.
+// Maps `drawn`, in [0, 1), to a whole number from 0 to `count - 1`.
 float one_of(float count, float drawn) {
     return std::clamp(std::floor(drawn * count), 0.0F, count - 1.0F);
 }
@@ -36,7 +36,7 @@ level::Colour of_one(const std::array<float, 3>& colour) {
     return {colour[0] / full, colour[1] / full, colour[2] / full};
 }
 
-// The game hands the ground and the objects whole numbers.
+// The game passes whole numbers to the ground and object lighting.
 std::array<float, 3> whole(const std::array<float, 3>& colour) {
     return {std::trunc(colour[0]), std::trunc(colour[1]), std::trunc(colour[2])};
 }

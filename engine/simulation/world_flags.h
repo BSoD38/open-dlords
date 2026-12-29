@@ -8,13 +8,13 @@
 
 namespace odl::simulation {
 
-// What has happened in the world: the state flags of every segment. The scene logic of a segment
-// sets its own, and the scripts of characters read and set any.
+// The state of the world: the state flags of every segment. The scene logic of a segment sets its own flags, and
+// character scripts read and set any.
 class WorldFlags {
 public:
     static constexpr std::size_t segments = 64;
 
-    // 0 for a flag that there is not.
+    // 0 for a flag that does not exist.
     std::int32_t get(std::int32_t segment, std::int32_t flag) const {
         return exists(segment, flag) ? flags_[index_of(segment, flag)] : std::int32_t{0};
     }

@@ -137,7 +137,7 @@ TEST_CASE("an emitter emits a particle for each interval gone by while it lasts,
     REQUIRE(full.make(0, {}));
     take_steps(full, 1);
     CHECK(full.particle_count() == 5);
-    // Each is emitted as far along its path as the time it was due before the step's end.
+    // Each particle starts advanced along its path by the time between its due time and the end of the step.
     const auto& particles = full.alive()[0].particles;
     CHECK(particles[0].position.y == 0.0F);
     CHECK(particles[4].position.y == doctest::Approx(600.0F * 4.0F * 0.0005F));
@@ -283,8 +283,7 @@ TEST_CASE("a particle of a ring circles its emitter at its distance and its heig
     take_steps(emitters, 45);
     REQUIRE(emitters.alive()[0].particles.size() >= 2);
     for (const auto& particle : emitters.alive()[0].particles) {
-        // One more than the spread of the kind at the most: the first number of its direction,
-        // of unit length, is added.
+        // At most the spread of the kind plus one: the first component of its direction, a unit vector, is added.
         CHECK(particle.radius >= 1.0F);
         CHECK(particle.radius <= 21.0F);
         CHECK(std::abs(particle.height) <= 21.0F);
@@ -371,7 +370,7 @@ TEST_CASE("a particle of a kind drawn as rings is a ring of sprites around the w
     auto kind = jet();
     kind.flags = effects::emitter_flag::cone | effects::emitter_flag::rings;
     kind.max_particles = 2;
-    // As many sprites to a ring, and next to no cone.
+    // `spread` is also the number of sprites in a ring. 4 gives next to no cone.
     kind.spread = 4;
     // How fast a ring widens.
     kind.jitter = 100;
@@ -387,7 +386,7 @@ TEST_CASE("a particle of a kind drawn as rings is a ring of sprites around the w
     take_steps(emitters, 12);
     const auto& particles = emitters.alive()[0].particles;
     REQUIRE(particles.size() == 2);
-    // Each at its emitter's speed, and one turning the other way from the next.
+    // Each particle moves at its emitter's speed, and consecutive particles spin in opposite directions.
     CHECK(particles[0].speed == 600.0F);
     CHECK(particles[1].speed == 600.0F);
     CHECK(particles[0].spin == 3.0F);
@@ -633,7 +632,7 @@ TEST_CASE("a lasting emitter emits until it is stopped, and its particles leave 
     setup.lasting = true;
     const auto id = emitters.make(0, {}, setup);
     REQUIRE(id);
-    // Ten lives of a particle, where the kind's emitter lasts less than one step.
+    // Ten particle lifetimes, although the kind's emitter lasts less than one step.
     take_steps(emitters, 360);
     REQUIRE(emitters.alive().size() == 1);
     CHECK(emitters.alive()[0].kind == 0);
@@ -775,7 +774,7 @@ TEST_CASE("the particles are billboards of their size and their texture, the lat
     take_steps(emitters, 1);
     std::vector<Billboard> early;
     emitters.billboards(early, {});
-    // Nothing of the two particles that have not started to fade in.
+    // The two particles that have not started to fade in are not drawn.
     CHECK(emitters.particle_count() == 3);
     CHECK(early.size() == 1);
     take_steps(emitters, 3);

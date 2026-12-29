@@ -20,36 +20,36 @@ constexpr float running = 1.75F;
 constexpr float back_speed = 960.0F;
 constexpr float sideways_speed = 1500.0F;
 constexpr float sideways_on_the_move = 0.5F;
-// Of one without the skill, by which it goes back, and sideways while it does nothing else.
+// The speed factor of a member without the skill, for moving backwards and for moving only sideways.
 constexpr float nimbleness = 1.1F;
-// Of the forward speed, for each of the two speeds of a diagonal (Steam `00405b90`, `00405f00`).
+// Each of the two speeds of a diagonal, as a share of the forward speed (Steam `00405b90`, `00405f00`).
 constexpr float share_on_a_diagonal = 0.7071F * 0.9F;
-// How far the body turns to the side it goes to, in units of angle (1.5C `00404050`, Steam `00405f00`).
+// How far the body turns towards the direction of movement, in units of angle (1.5C `00404050`, Steam `00405f00`).
 constexpr float body_turn_going_forward = 48.0F;
 constexpr float body_turn_going_back = 64.0F;
 constexpr float body_turn_on_a_diagonal = 128.0F;
-// Units of angle a second, and on a diagonal this share of what is left where that is more
-// (1.5C `00404830`, Steam `00406ba0`).
+// The body turn rate, in units of angle per second. On a diagonal, the rate is `body_turn_ease_on_a_diagonal` times
+// the remaining angle, if that is faster (1.5C `00404830`, Steam `00406ba0`).
 constexpr float body_turn_rate = 256.0F;
 constexpr float body_turn_ease_on_a_diagonal = 8.0F;
-// It sets off with at least 16 units a frame, at 30 frames a second.
+// The minimum speed when it starts to move: 16 units per frame at 30 frames per second.
 constexpr float least_speed = 480.0F;
 constexpr float next_to_nothing = 1.0F;
-// Without a key held it still takes steps down to this speed, or twice that from a run.
+// With no movement key held, it still counts as walking while faster than this, or twice this after a run.
 constexpr float stands_below = 150.0F;
-// How fast a speed becomes the one that is wanted, as a share of what is left, a second.
+// How fast a speed approaches the wanted speed: the share of the difference per second.
 constexpr float ease_on_the_ground = 5.0F;
 constexpr float ease_in_the_air = 6.0F;
 constexpr float ease_of_a_descent = 2.0F;
 constexpr float in_water = 0.66F;
 constexpr float push_in_water = 0.5F;
 
-// What it steps up onto while it is in the air.
+// The highest step that it can get onto while in the air.
 constexpr float highest_step_in_the_air = 384.0F;
-// However slowly it goes, it keeps to a floor that falls away by this much.
+// Even at low speed, it stays on a floor that drops by up to this much.
 constexpr float keeps_to_the_floor = 32.0F;
 
-// Jumps: how fast one rises, a second, and what the drop that sets in at once is a share of.
+// Jumps: the upward speeds, in world units per second, and the shares of `drop_in_a_jump` that pull a jump down.
 constexpr float rise_of_a_jump = 2560.0F;
 constexpr float rise_of_a_running_jump = 3200.0F;
 constexpr float speed_of_a_running_jump = 1.35F;
@@ -59,21 +59,22 @@ constexpr float drop_in_a_jump = 4096.0F;
 constexpr float drop_in_a_fall = 12288.0F;
 constexpr float jumps_from = 256.0F;
 
-// Ground steeper than 45 degrees does not hold it.
+// It slides on ground that is steeper than 45 degrees.
 constexpr float steepest = 0.7071F;
 constexpr float slide_speed = 8192.0F;
 constexpr float longest_slide = 0.5F;
 
-// It swims where the surface is over this share of its height.
+// It swims when the water surface is higher than this share of its height.
 constexpr float swims_from = 0.8F;
 constexpr float drift = 500.0F;
 constexpr float jump_in_water = 3072.0F;
 constexpr float ease_of_a_jump_in_water = 2.0F;
-// How much less one is under that does so already: rounding does not have it stand and swim in turn.
+// A member that already swims keeps swimming until the water is this much lower. This stops rounding from switching
+// it between standing and swimming.
 constexpr float slack_of_a_swimmer = 128.0F;
 constexpr float over_lava = 16.0F;
 
-// How far under its feet one that has come up a step is drawn, and how fast that is made up for.
+// After a step up, it is drawn at most this far below its feet, and this is how fast it catches up.
 constexpr float most_behind = 192.0F;
 constexpr float least_to_catch_up_by = 1556.0F;
 constexpr float catching_up = 1.5F;
@@ -85,7 +86,7 @@ float eased(float value, float target, float ease, float seconds) {
     return target + (value - target) * std::exp(-ease * seconds);
 }
 
-// How far one drops between two moments of a fall, whose speed goes by the square of twice the time.
+// The distance fallen between two moments of a fall. The fall speed is `drop` times the square of twice the time.
 float drop_between(float drop, float from, float to) {
     return drop * 4.0F / 3.0F * (to * to * to - from * from * from);
 }
@@ -202,7 +203,7 @@ void PartyMovement::take_off(const Steering& steering, const Paths& paths) {
     }
     const bool runs = steering.forward && can_run(steering);
     leave_the_ground();
-    // One that stands goes forward too.
+    // A standing jump also goes forward.
     jump_ = runs ? Jump{rise_of_a_running_jump, drop_in_a_jump * drag_of_a_running_jump,
                         forward_speed * running * speed_of_a_running_jump}
                  : Jump{rise_of_a_jump, drop_in_a_jump * drag_of_a_jump, forward_speed};
@@ -276,8 +277,8 @@ void PartyMovement::fly(float seconds, const Paths& paths) {
 
 void PartyMovement::swim(float seconds, float depth, const Paths& paths) {
     const float float_at = feet_.y + depth - body_.height * swims_from;
-    // shortcut: a jump takes it out of the water, onto a bank as high as the jump goes; have it pull
-    // itself up once it can climb ledges.
+    // shortcut: a jump takes it out of the water onto a bank as high as the jump goes; have it pull itself up once it
+    // can climb ledges.
     const float reaches = buoyed_up_ > 0.0F ? jump_in_water / ease_of_a_jump_in_water : Walk::highest_step;
     feet_ = across(velocity() * (in_water * seconds) + push_.step(seconds) * push_in_water, reaches, paths);
     float climb = -look_ * forward_speed_ / 256.0F * seconds;

@@ -30,10 +30,9 @@ struct TestModelCode {
     bool reads_scale = true;
     // How many of a model's three light factors the code reads from the table.
     std::uint32_t factors_read = 3;
-    // The number from which the routine that calls the loader refuses models: by default
-    // the number of models.
+    // The routine that calls the loader rejects model numbers from this one on. Defaults to the number of models.
     std::optional<std::uint32_t> refused_from = {};
-    // The number from which the loader says it is out of room.
+    // From this model number on, the loader reports that it is out of room.
     std::uint32_t room = 64;
 };
 

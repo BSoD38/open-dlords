@@ -17,67 +17,68 @@
 
 namespace odl::simulation {
 
-// The item that a member no longer has once what is drawn of it is to go: 0 for what is its own, like its hair.
+// The item number of a drawn attachment that disappears when the member loses that item. 0 for an attachment that
+// is part of the body, such as hair.
 std::uint16_t item_it_can_lose(const level::Attachment& drawn, std::span<const std::uint16_t> worn);
 
-// A member of the party, and what it plays.
+// A party member and its animations.
 class PartyMember {
 public:
-    // `body` is a number of the table of bodies, and `style` the way in which it holds what is in its hands
-    // (rules::way_of_holding). The table of actions has to outlive it.
+    // `body` is an index into the body table, and `style` is its weapon stance (rules::way_of_holding). The table of
+    // actions has to outlive it.
     PartyMember(std::size_t body, const formats::Vec3& feet, float heading, const data::ActionTable& actions,
                 std::uint8_t style = 0);
 
-    // Has it play what it is doing, once its model is there. The animations have to outlive it.
+    // Starts its animation, once its model is loaded. The animations have to outlive it.
     void start(const model::AnimationSet& animations, double now);
-    // Has it go on for the last `seconds` before `now`.
+    // Advances it by `seconds`, up to `now`.
     void update(float seconds, double now, const Steering& steering, const Paths& paths);
 
-    // The numbers of the animations that it may play.
+    // The ids of the animations that it may play.
     std::set<std::uint8_t> animations() const;
     const model::Playback& playing() const { return playback_; }
-    // As those that draw it have it.
+    // The member as a `level::Creature`, for drawing.
     level::Creature drawn() const;
     Member as_member() const {
         return {movement.feet(), movement.body(), character, swings_ && until_ready_ > 0.0F, foe_};
     }
-    // It loses hit points and reels by the rules of a release, or dies when none are left. One without a
+    // It loses hit points and staggers by the rules of a release, or dies when none are left. A member without a
     // character loses none.
     void lose(std::int32_t hit_points, const rules::Fights& fights);
-    // It feels a blow that does it no harm, and reels as of the least.
+    // A blow that does no damage still staggers it, like a blow of 0 damage.
     void feel(const rules::Fights& fights);
-    // What comes of the last `seconds` with its head under water, `most` being those for which it can hold its
-    // breath. Out of the water it has all of it again at once. For one with a character alone.
+    // Advances its breathing by `seconds`. `most` is how long it can hold its breath, in seconds. Out of the water
+    // the breath refills at once. Requires a character.
     enum class Breath : std::uint8_t { Lasts, Bubbles, Drowns };
     Breath breathe(float seconds, bool under_water, std::int32_t most);
-    // In seconds, and more than it can hold for one that drowns.
+    // The breath used up, in seconds. It reaches the maximum or more when the member drowns.
     std::int32_t breath_spent() const;
-    // Whether it no longer wears an item: see `item_it_can_lose`.
+    // Whether the member no longer wears an item. `item` comes from `item_it_can_lose`.
     bool has_lost(std::uint16_t item) const { return item != 0 && character != nullptr && !character->wears(item); }
     bool dead() const { return character != nullptr && character->hit_points <= 0; }
-    // Has it swing at what is ahead, if it is on its feet and its wait is over. It waits `wait` seconds
-    // after a blow at the least, and the times of its swings are divided by `quickness` (rules::Fights).
+    // Swings at what is ahead, if it is on its feet and the attack delay is over. `wait` is the minimum delay after
+    // an attack, in seconds. Swing times are divided by `quickness` (rules::Fights).
     void strike(float wait, float quickness);
-    // Has it break the prop of a number with one swing, if it could strike.
+    // Swings once to break the prop with this number, if it can attack.
     void strike_at(std::uint32_t prop);
-    // Has it hold its guard up by the rules of a release while the button for it is `held`: the guard
-    // goes up once it is on its feet and its wait is over, and who reels loses it. A guard that goes up at
-    // a press comes down by itself after a time.
+    // Raises the guard by the rules of a release while the block button is `held`. The guard goes up once the member
+    // is on its feet and the attack delay is over. Staggering lowers it. A guard raised by a press lowers by itself
+    // after a time.
     void hold_guard(bool held, const rules::Guard& rules);
     bool guards() const { return guards_; }
-    // The number of the creature that it has ahead to fight, which has it stand as in a fight.
+    // The number of the creature ahead that is its foe. With a foe it takes the fighting stance.
     void face(std::optional<std::uint32_t> foe) { foe_ = foe; }
-    // Whether a blow of its lands with this update, once, and what its swing adds to the reach of its weapon.
+    // Whether its attack hits in this update (true only once), and the extra reach of that swing.
     bool take_blow() { return std::exchange(blow_lands_, false); }
-    // The prop that this blow is for. Nothing for one that is for whomever it meets.
+    // The prop that this blow is for. Nothing when the blow is for whatever creature it hits.
     std::optional<std::uint32_t> prop_struck() const { return struck_prop_; }
     float more_reach() const { return more_reach_; }
-    // The way of holding a weapon that its animations and its swings are those of.
+    // The weapon stance that its animations and swings belong to.
     std::uint8_t style() const { return style_; }
     std::size_t body() const { return body_; }
 
     PartyMovement movement;
-    // What it is, has and knows, which has to outlive it. Null for one that the scripts keep nothing of.
+    // Its character sheet, which has to outlive it. Null for a member that the scripts store nothing about.
     data::Character* character = nullptr;
 
 private:
@@ -93,24 +94,24 @@ private:
     const data::ActionTable* actions_;
     const model::AnimationSet* animations_;
     model::Playback playback_;
-    // What it did last, of the actions that go on for as long as it moves so.
+    // The last action started, of those that last as long as the movement does.
     std::optional<std::size_t> action_;
     float until_idle_;
     std::size_t idle_row_ = 0;
     std::size_t idle_ = 0;
     std::minstd_rand random_;
-    // The seconds until it has got over a blow and over the harm done to it last, and the action that it
-    // reels with from the next update on.
+    // The seconds until it recovers from a stagger and from the last damage, and the stagger action to start in the
+    // next update.
     float until_recovered_ = 0;
     float until_steady_ = 0;
     std::optional<std::size_t> reels_;
-    // The swing of its row that comes next, and the one that it starts with the next update.
+    // The index of the next swing in the combo, and the swing to start in the next update.
     std::size_t next_swing_ = 0;
     std::optional<std::size_t> starts_swing_;
-    // Whether it is a swing that its wait follows.
+    // Whether the current swing is an attack with a delay after it.
     bool swings_ = false;
-    // The seconds until its wait is over, for which its swing still keeps it, and after those in which the
-    // next of the row follows; then those until its blow lands, and what the swing adds to its reach.
+    // The seconds until the attack delay is over, until the swing itself ends, and after that until the combo ends.
+    // Then the seconds until the blow hits, and the extra reach of the swing.
     float until_ready_ = 0;
     float until_swung_ = 0;
     float until_row_ends_ = 0;
@@ -118,8 +119,9 @@ private:
     float more_reach_ = 0;
     bool blow_lands_ = false;
     std::optional<std::uint32_t> struck_prop_;
-    // Whether its guard is up, is to go up once it can, and whether the button was held at the last call;
-    // the seconds until one that went up at a press comes down, and the step that the keys ask for behind it.
+    // Whether the guard is up, whether it should go up when possible, and whether the button was held at the last
+    // call. Then the seconds until a guard raised by a press lowers, and the guard step that the movement keys ask
+    // for.
     bool guards_ = false;
     bool raises_guard_ = false;
     bool held_guard_ = false;

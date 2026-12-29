@@ -12,8 +12,8 @@ using data::ItemRecord;
 
 namespace {
 
-// shortcut: the normal difficulty, which counts three times in how rare the best are; take that of the game once
-// it has one.
+// The chance of quality 4, and then of quality 5, in percent.
+// shortcut: assumes normal difficulty, which adds 3; use the game's difficulty once it has one.
 constexpr int chance_of_the_best = 5 + 3;
 
 constexpr int different_attributes = 5;
@@ -21,10 +21,10 @@ constexpr int armour = 7;
 constexpr int harm = 12;
 constexpr int first_resistance = 15;
 constexpr int resistances = 6;
-// What gear adds to: the parry, the strike, critical blows, the attack delay, the influence and the power.
+// The kinds of the combat bonuses: parry, strike, critical blows, attack delay, influence and power.
 constexpr std::array<int, 6> of_gear{8, 9, 10, 11, 14, 13};
 
-// 1 when it comes out lowest.
+// Can also lower `grade`. Returns 1 for the lowest result.
 int rolled_quality(int& grade, std::minstd_rand& random) {
     const auto comes_up = [&](int percent) { return below(random, 100) >= 100 - percent; };
     if (grade < 3) {

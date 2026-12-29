@@ -20,7 +20,7 @@ using formats::FormatError;
 
 namespace {
 
-// What a loader says when a number is past the room the game has for models.
+// The message a loader logs when a number exceeds the game's model capacity.
 constexpr std::string_view out_of_room_message = "DAKGRANNY_MAX_PROPMODELS EXCEEDED";
 constexpr std::string_view item_out_of_room_message = "DAKGRANNY_MAX_ITEMMODELS EXCEEDED";
 constexpr std::string_view effect_out_of_room_message = "DAKGRANNY_MAX_EFXMODELS EXCEEDED";
@@ -68,10 +68,10 @@ public:
                     return true;
                 };
                 if (release == 4 && (!file_routine || target == *file_routine)) {
-                    // The file routine takes what it keeps the model in, which starts with the
-                    // name of the model's file, a number and the name of the file of an
-                    // animation: first 0 and the model's own, or the one that an effect's model
-                    // plays instead, then the others.
+                    // The file routine takes the record that keeps the model, which starts with the file
+                    // name of the model, then an animation number and the file name of that animation.
+                    // Animation 0 comes first, with the model's own file, or the file that an effect's
+                    // model plays instead. The others follow.
                     const auto name = m.text(m.read_u32(stack), ModelTable::max_file_length);
                     const auto animation = m.reg(X86Machine::EDX);
                     const auto kept = m.text(m.reg(X86Machine::ECX), ModelTable::max_file_length);
@@ -101,7 +101,8 @@ public:
                         return done();
                     }
                 } else if (release == 0 && !file_routine) {
-                    // Before it loads anything the loader only clears memory, or complains.
+                    // Before it loads anything, the loader only calls routines to clear memory or to log
+                    // the out of room message.
                     load.out_of_room = m.reg(X86Machine::ECX) == message_;
                     if (!load.out_of_room) {
                         return true;
@@ -196,8 +197,8 @@ std::uint32_t table_holding(const PeImage& image, std::uint32_t size_of_record, 
 
 void read_numbers(const PeImage& image, std::vector<Model>& models) {
     const auto table = table_holding(image, record_size, models, "models");
-    // The game reads a model's scale and its three light factors straight from the table, each by
-    // the field's address in record 0 and the model's offset.
+    // The game reads a model's scale and its three light factors straight from the table, at the address of
+    // the field in record 0 plus the model's offset.
     if (!code_mentions(image, table + scale_offset)) {
         throw FormatError("models: the game reads a model's scale in a way the importer does not know");
     }
@@ -231,8 +232,8 @@ ModelTable table_loaded_by(const PeImage& image, Loader& loader) {
     return table;
 }
 
-// The models of a loader whose table has a name and a scale for each. The loader is passed the
-// scale or reads it itself, by the field's address in record 0 and the model's offset.
+// The models of a loader whose table has a name and a scale for each. The loader is passed the scale, or
+// reads it itself at the address of the field in record 0 plus the model's offset.
 std::vector<Model> models_with_scales(const PeImage& image, Loader& loader, const std::string& what) {
     auto models = models_loaded_by(loader, what);
     const auto table = table_holding(image, short_record_size, models, what);

@@ -11,7 +11,7 @@ layout(set = 0, binding = 1) uniform sampler2D image;
 layout(location = 0) in vec2 coordinates;
 layout(location = 1) in vec3 position;
 layout(location = 2) in vec3 interpolated_normal;
-// Of an instance in the sun.
+// Only set for instances lit by the sun.
 layout(location = 3) flat in Sun sun;
 
 layout(location = 0) out vec4 colour;

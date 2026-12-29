@@ -12,8 +12,8 @@ namespace {
 
 constexpr VkFormat texture_format = VK_FORMAT_R8G8B8A8_UNORM;
 
-// To be filled or to be sampled, once the commands that may use the layers have completed. From
-// `VK_IMAGE_LAYOUT_UNDEFINED` their contents are discarded.
+// Transitions layers so that they can be copied into or sampled, after the commands that may use them
+// have completed. A transition from `VK_IMAGE_LAYOUT_UNDEFINED` discards their contents.
 void change_layout(VkCommandBuffer commands, const Image& image, VkImageLayout from, VkImageLayout to,
                    std::uint32_t first_layer, std::uint32_t layer_count) {
     const bool filled = from == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;

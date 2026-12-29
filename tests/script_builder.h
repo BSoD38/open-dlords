@@ -7,8 +7,7 @@
 #include <utility>
 #include <vector>
 
-// The code of a character, with 10 bytes from one instruction to the next: `goto` to the nth has
-// the target 10 * n.
+// A character script with 10 bytes per instruction: a `goto` to the nth instruction has the target 10 * n.
 struct ScriptBuilder {
     using Operand = odl::formats::NpcOperand;
 
@@ -25,7 +24,7 @@ struct ScriptBuilder {
         }
         return then(opcode, std::move(operands));
     }
-    // An `if`: the instruction that follows it is done when it does not hold.
+    // An `if`: the next instruction runs when the condition is false.
     ScriptBuilder& when(Operand left, std::int32_t comparison, std::int32_t right) {
         return then(0x03, {std::move(left), {Operand::Kind::Comparison, comparison, 0, {}},
                            {Operand::Kind::Word, right, 0, {}}});

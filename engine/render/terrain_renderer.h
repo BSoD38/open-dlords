@@ -20,8 +20,8 @@
 
 namespace odl::render {
 
-// Draws blocks of the overworld: their ground, each tile with its texture and its piece of road
-// in daylight, and their water. World space is the game's, left-handed with Y up and in world
+// Draws blocks of the overworld: the ground, lit by daylight, where each tile has its texture and
+// road piece, and the water. World space is the game's, left-handed with Y up and in world
 // units. A block is drawn camera-relative, so that a position far from the world's origin is
 // drawn as precisely as one near it.
 class TerrainRenderer {
@@ -31,9 +31,9 @@ public:
         // uploaded one at a time, as blocks come to need them.
         std::uint32_t texture_count = 0;
         std::uint32_t texture_size = 0;
-        // The pieces of road, all of one size. Without any no road is drawn.
+        // The road pieces' textures, all of one size. If empty, no road is drawn.
         std::span<const formats::Image> roads;
-        // Without it no water is drawn.
+        // If null, no water is drawn.
         const level::WaterTextures* water = nullptr;
     };
 
@@ -42,24 +42,24 @@ public:
     TerrainRenderer(const TerrainRenderer&) = delete;
     TerrainRenderer& operator=(const TerrainRenderer&) = delete;
 
-    // Replaces what was loaded before, blocks and textures too. Throws a RenderError, and
-    // keeps nothing, for images that do not fit together or more textures than the device's
-    // limit of array layers.
+    // Replaces what was loaded before, including blocks and textures. Throws a RenderError, and
+    // keeps nothing loaded, if the images do not fit together or there are more textures than the
+    // device's maximum number of array layers.
     void load(const Textures& images);
 
-    // Setting a texture or a block and dropping a block wait for nothing: the GPU has what was
-    // uploaded from the next frame on.
+    // Setting a texture or a block and dropping a block do not wait for the GPU. The GPU sees the
+    // uploaded data from the next frame on.
 
     bool has_texture(std::uint32_t number) const;
-    // By its mip levels, as `terrain::ground_mip_levels` gives them, or by its pixels alone, RGB565
-    // in rows from the top, whose mip levels are then generated here.
+    // Takes either the mip levels, as `terrain::ground_mip_levels` gives them, or only the pixels,
+    // RGB565 in rows from the top, and then generates the mip levels here.
     void set_texture(std::uint32_t number, std::span<const std::vector<std::uint16_t>> levels);
     void set_texture(std::uint32_t number, std::span<const std::uint16_t> pixels);
 
-    // `origin` is the block's corner of lowest x and z. Replaces a block of the same number. A
-    // mesh without points is a block without ground. Throws a RenderError, and keeps the block
-    // it has, for a mesh that is not a block's whole grid and whole water quads or that
-    // references a texture not set.
+    // `origin` is the block's corner with the lowest x and z. Replaces a block of the same number.
+    // A mesh without points means a block without ground. Throws a RenderError, and keeps the old
+    // block, if the mesh is not a block's whole grid with whole water quads, or if it references a
+    // texture that is not set.
     void set_block(std::uint32_t number, const glm::dvec3& origin, const terrain::GroundMesh& mesh);
     void drop_block(std::uint32_t number);
     bool has_block(std::uint32_t number) const { return blocks_.contains(number); }
@@ -70,14 +70,14 @@ public:
     // the camera's world position. Blocks whose ground is outside the view frustum are culled.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& view_projection,
               const glm::dvec3& camera_position);
-    // How many blocks the last `draw` drew the ground of.
+    // The number of blocks whose ground the last `draw` drew.
     std::size_t visible_blocks() const { return visible_blocks_; }
     // To be called inside the render pass, after everything that is to be seen through the water.
     void draw_water(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& view_projection,
                     const glm::dvec3& camera_position,
                     const level::WaterMotion& motion = {});
 
-    // Without the one the ground is white, without the other ground and water are at full
+    // Without `textured` the ground is white. Without `lit` the ground and water are at full
     // brightness.
     bool textured = true;
     bool lit = true;
@@ -85,7 +85,7 @@ public:
     // How far a tile's texture is inset from each of its edges, as a fraction of its size.
     float texture_inset = 0.0F;
     terrain::DayColours day;
-    // They light the ground and, where the release has them raise the ground's shade, the water.
+    // They light the ground and, in a release where they raise the ground's shade, the water too.
     GroundLights lights;
     // In world units.
     std::optional<level::Fog> fog;

@@ -40,12 +40,12 @@ struct Texture {
 
     std::string name;
     Source source = Source::Missing;
-    // Those of a plain texture when the image is missing.
+    // The traits of a plain texture when the image is missing.
     data::TextureTraits traits;
     formats::Image image;
 
-    // The game draws such a texture with an alpha channel that Granny never writes: the unpacker
-    // fills the channels an image has and hands over a fourth it only allocated.
+    // Whether the game reads an alpha channel that Granny never writes: Granny's unpacker fills only
+    // the channels that the image has, and leaves the fourth allocated but uninitialised.
     bool alpha_is_undefined() const { return source == Source::File && traits.keeps_alpha() && !image.has_alpha; }
     bool operator==(const Texture&) const = default;
 };
@@ -69,8 +69,8 @@ struct Mesh {
     std::vector<Batch> batches;
     // Rigidly bound to one bone. Only such a mesh scrolls its texture coordinates.
     bool rigid = true;
-    // Indices of the bones of its model that it is bound to, the first alone when it is rigid.
-    // Nullopt for a bone the model does not have, which leaves the mesh in bind pose.
+    // Indices of the model's bones that the mesh is bound to. A rigid mesh is bound to the first
+    // alone. Nullopt for a bone that the model does not have, which leaves the mesh in bind pose.
     std::vector<std::optional<std::size_t>> bones;
     // For each vertex of a skinned mesh: this many weights out of 255, and for each of them the
     // index in `bones` of its bone.
@@ -118,46 +118,46 @@ struct Pose {
     std::vector<Matrix> bones;
 };
 
-// What the game draws of a Granny file.
+// The parts of a Granny file that the game draws.
 struct Drawable {
-    // Gives the image file of a name, as the game has it in its CacheTex folder.
+    // Returns the image file of a name from the game's CacheTex folder.
     using ImageSource = std::function<std::optional<formats::Image>(std::string_view name)>;
 
     std::vector<Texture> textures;
     std::vector<Mesh> meshes;
     std::vector<Model> models;
-    // In the order of their models and of the bones in them.
+    // Ordered by model, then by bone.
     std::vector<Leaf> leaves;
-    // The file's first animation, which the game starts on a model it has just made. Nothing when
-    // the file has none, or none that Granny plays on the first model.
+    // The file's first animation, which the game starts on a newly created model. Empty when the file
+    // has none, or Granny does not play it on the first model.
     std::optional<Animation> animation;
 
     static Drawable build(const formats::Gr2Scene& scene, const data::TextureRules& rules, const ImageSource& cache);
 
-    // Gives the substitute of a swap, as the game reads it from its folder. Nothing when the
-    // game has none.
+    // Returns the substitute image of a swap, read from the swap's folder. Empty when the game has
+    // none.
     using SwapSource = std::function<std::optional<formats::Image>(const data::TextureSwap& swap)>;
-    // Replaces each texture by that of the first of `swaps` that names it (1.5C `00472900`). The
-    // texture keeps its traits, and black is the colour key of the substitute of an alpha-tested
-    // one (1.5C `00472990`). It stays as it is when the substitute is missing or not of the same
-    // dimensions. Gives how many textures were replaced.
+    // Replaces each texture with the substitute of the first of `swaps` that names it (1.5C
+    // `00472900`). The texture keeps its traits. In the substitute of an alpha-tested texture, black
+    // is the colour key (1.5C `00472990`). A texture is left unchanged when the substitute is missing
+    // or has other dimensions. Returns the number of textures replaced.
     std::size_t swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& substitutes) {
         return swap_textures(swaps, substitutes, SubstituteGives::All);
     }
-    // What the game takes of a substitute: all of it, or for a member of the party its colours
-    // alone, which leaves the texture its alpha (1.5C `00472ae0`, Steam `004866f0`).
+    // Which parts of a substitute are used: all of it, or, for a party member, only its colours, so
+    // that the texture keeps its own alpha (1.5C `00472ae0`, Steam `004866f0`).
     enum class SubstituteGives { All, Colours };
     std::size_t swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& substitutes,
                               SubstituteGives gives);
 
-    // Gives every model its leaves as the game draws them: one of `first` at each bone whose name
-    // starts with LeafBase and, where there is a `second`, one of it at each whose name starts with
+    // Adds leaves to every model, as the game draws them: one of `first` at each bone whose name
+    // starts with LeafBase and, if there is a `second`, one of it at each bone whose name starts with
     // BLeafBase. The match is case-sensitive.
     void add_leaves(Foliage first, std::optional<Foliage> second = std::nullopt);
-    // The leaves that the game's table gives a model of `entry`: of its sprite kinds, each as
-    // large as the kind is for a model at the table's scale. `sprites` gives the image of a file
-    // of the game's sprites. A second kind without an image is skipped, and without the first
-    // there are no leaves.
+    // Adds the leaves that the model table entry `entry` specifies. Their sprite kinds come from
+    // `kinds`, and each leaf has the size that its kind has for a model at the table's scale.
+    // `sprites` returns the image of a file of the game's sprites. A second kind without an image is
+    // skipped, and without the first there are no leaves.
     void add_leaves_of(const data::Model& entry, const data::SpriteKindTable& kinds, const ImageSource& sprites);
     // The centre of each leaf in `pose`, in model space.
     std::vector<formats::Vec3> leaf_positions(const Pose& pose) const;
@@ -167,32 +167,32 @@ struct Drawable {
     // The index in `Pose::skin_matrices` of the matrix of a leaf's bone.
     std::size_t skin_matrix_of(const Leaf& leaf) const;
 
-    // The pose `seconds` into `playing`, played `loops` times as `Animation::local_pose` counts
-    // them. The game plays an animation on the first model alone: the bones of the others keep
-    // their own local transforms, and so do those of the first without an animation.
+    // The pose `seconds` into `playing`, played `loops` times as `Animation::local_pose` counts them.
+    // The game plays an animation on the first model only: the bones of the other models keep their
+    // own local transforms, as do those of the first model when there is no animation.
     Pose pose(const Animation* playing, float seconds, std::uint32_t loops = 0) const;
-    // The pose with the bones of the first model at those local transforms.
+    // The pose with the bones of the first model at these local transforms.
     Pose pose(std::span<const formats::Gr2Transform> local_pose) const;
     // The pose at the start of the file's own animation: how the game shows a model it has just made.
     Pose initial_pose() const { return pose(animation ? &*animation : nullptr, 0.0F); }
 
     // How many skinning matrices a pose of this drawable has.
     std::size_t skin_matrix_count() const;
-    // The index in `Pose::skin_matrices` of the matrix for the vertices of `mesh` bound to the
-    // bone at index `bone_index` of its `bones`: a rigid mesh as a whole is bound to that of index 0.
-    // It is 0, the identity, for a bone that the mesh or its model does not have.
+    // The index in `Pose::skin_matrices` of the matrix for the vertices of `mesh` that are bound to
+    // the bone at index `bone_index` of its `bones`. A rigid mesh is bound as a whole to index 0.
+    // Returns 0, the identity, for a bone that the mesh or its model does not have.
     std::size_t skin_matrix_of(const Mesh& mesh, std::size_t bone_index) const;
 
     // The vertices of a mesh skinned to the pose, each by the weights of its bones.
     std::vector<Vertex> skinned_vertices(const Pose& pose, std::size_t mesh) const;
-    // Their positions alone.
+    // The same, positions only.
     std::vector<formats::Vec3> skinned_positions(const Pose& pose, std::size_t mesh) const;
     // The positions of the vertices at those indices, in the order given. Throws std::out_of_range
     // for a mesh or a vertex that is not there.
     std::vector<formats::Vec3> skinned_positions(const Pose& pose, std::size_t mesh,
                                                  std::span<const std::uint32_t> vertices) const;
-    // The index of the first bone of that name in the first model. Nothing when the model has no
-    // such bone. The match is case-sensitive, as Granny's FindBoneByName is.
+    // The index of the first bone of that name in the first model. Empty when the model has no such
+    // bone. The match is case-sensitive, as in Granny's FindBoneByName.
     std::optional<std::size_t> bone_of(std::string_view name) const;
     // The position of that bone in `pose`, in model space.
     std::optional<formats::Vec3> bone_position(const Pose& pose, std::string_view name) const;

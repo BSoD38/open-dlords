@@ -27,8 +27,8 @@ constexpr std::size_t name_size = 0x50;
 constexpr std::size_t size_offset = 0x58;
 constexpr std::size_t sway_offset = 0x5C;
 
-// The file name that the routine at `entry` formats into `pattern` for a kind, if that is
-// the first call it makes.
+// The file name that the routine at `entry` formats into `pattern` for a kind, if formatting it is the
+// first call it makes.
 std::optional<std::uint32_t> name_of_kind(const PeImage& image, std::uint32_t entry, std::uint32_t pattern,
                                           std::uint32_t kind) {
     try {

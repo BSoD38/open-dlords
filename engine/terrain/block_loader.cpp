@@ -12,7 +12,7 @@ namespace odl::terrain {
 
 namespace {
 
-// The worker rests while this many blocks wait to be taken, so that they do not pile up.
+// The worker pauses while this many loaded blocks wait to be taken, so that they do not pile up.
 constexpr std::size_t max_ready = 8;
 
 } // namespace
@@ -28,7 +28,7 @@ BlockSource BlockSource::reading(formats::TerrainFiles files) {
 
 namespace {
 
-// The bones that the lights and the emitters of props are at.
+// The names of the bones that the lights and emitters of props are attached to.
 std::vector<std::string> bones_with_lights(const std::optional<ScenerySource>& scenery) {
     std::vector<std::string> names;
     const auto add = [&](const data::PropAnchor& anchor) {
@@ -154,16 +154,18 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
     constexpr auto cells = static_cast<std::int32_t>(Terrain::cells_per_block);
     constexpr auto side = static_cast<std::int32_t>(Terrain::blocks_per_side);
 
-    // The models that the block brings are kept apart until the block is whole.
+    // Models first read for this block are cached separately and merged into the loader's caches
+    // once the whole block has loaded.
     struct Meeting {
         BoundsVertices& known;
         const std::function<std::optional<model::Drawable>(std::size_t)>& read;
         std::vector<SceneryModel>& brought;
         BoundsVertices met{};
 
-        // Of the first model of each that is read, where they are wanted.
+        // If set, receives the bone names of the first model of each drawable that is read.
         Bones* bones = nullptr;
-        // The bones whose positions are wanted, and where those of a model that is read go.
+        // If set, the bones whose positions are wanted, and where the positions for each model that
+        // is read are stored.
         const std::vector<std::string>* light_bone_names = nullptr;
         LightBones* light_bones = nullptr;
 

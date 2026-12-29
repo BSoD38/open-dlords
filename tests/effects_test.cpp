@@ -179,12 +179,12 @@ TEST_CASE("the lives of the kinds of effect that are not lit, by the game's numb
     for (const int number : {128, 129, 130, 131}) {
         CHECK(life(number) == Life{4096.0F, std::nullopt, 0.0F, std::nullopt});
     }
-    // What these leave is put where they stop.
+    // The effect that one of these leaves behind is placed where it stops.
     CHECK(life(97) == Life{16384.0F, std::nullopt, 0.0F, LitKind::Burst, true});
     CHECK(life(101) == life(97));
     CHECK(life(106) == Life{10000.0F, std::nullopt, 0.0F, LitKind::Burst, true});
-    // What is on a creature: what the game ends with a status, at a socket or level with the
-    // feet, and what fades out at once.
+    // Effects on a creature: those that the game ends with a status, at a socket or at foot height, and those that
+    // fade out at once.
     for (const int number : {1, 6, 10, 12, 18, 37, 38, 40, 77}) {
         CHECK(life(number) == Life{.fading_seconds = 2.0F, .follows = Follows::Socket, .held = true});
     }
@@ -318,7 +318,7 @@ TEST_CASE("a stream stays where it was launched, aimed at its target, until it i
     EffectLives effects(burst_frames);
     const auto stream = effects.launch(EffectKind{24}, from, to);
     REQUIRE(stream);
-    // A cloud may be made where it is aimed.
+    // A cloud may be launched with its target as its origin.
     REQUIRE(effects.launch(EffectKind{33}, to, to));
     effects.advance(100.0F, wall_at(5000.0F), {});
     REQUIRE(effects.alive().size() == 2);
@@ -562,7 +562,7 @@ TEST_CASE("every effect has a number of its own, and one that ends is recorded w
     effects.advance(0.1F, wall_at(2048.0F), camera);
     CHECK(effects.endings().empty());
     effects.advance(2.6F, wall_at(2048.0F), camera);
-    // The burst's time has run out, and the swirl's: it ends where it stood, under the flare it leaves.
+    // The burst and the swirl have expired. The swirl ends where it stood, under the flare that it leaves.
     REQUIRE(effects.endings().size() == 2);
     CHECK(effects.endings()[0].kind == LitKind::Burst);
     CHECK(effects.endings()[1] == effects::Ending{LitKind::Swirl, swirl, {500.0F, 0.0F, 0.0F}});
@@ -778,11 +778,11 @@ TEST_CASE("one kind creeps on at half the speed for thirty seconds, 128 units un
     fly(1.0F);
     REQUIRE(effects.alive().size() == 1);
     CHECK(effects.alive()[0].position.z == doctest::Approx(1024.0F));
-    // It closes the distance by its own length every second.
+    // The remaining distance shrinks by a factor of e every second.
     CHECK(effects.alive()[0].position.y == doctest::Approx(372.0F + 1628.0F * std::exp(-1.0F)).epsilon(0.02));
     fly(9.0F);
     CHECK(effects.alive()[0].position.y == doctest::Approx(372.0F).epsilon(0.01));
-    // A wall holds it back without ending its flight, and it turns to nothing from then on.
+    // A wall holds it back without ending its flight, and it stops homing from then on.
     CHECK_FALSE(effects.alive()[0].astray);
     fly(10.0F, wall_at(12000.0F));
     CHECK(effects.alive()[0].position.z == doctest::Approx(12000.0F));

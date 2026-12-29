@@ -36,7 +36,7 @@ struct TestBodyCode {
     std::string_view message = "DAKGRANNY_MAX_MODELINFO EXCEEDED";
     // The style routine references the message as the set-up does.
     bool style_routine_complains = true;
-    // What the style routine passes on when told to take a style's animations away.
+    // Whether the style routine also passes file names on when it removes a style's animations.
     bool taking_away_hands_on_files = false;
 };
 
@@ -160,7 +160,7 @@ inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32
     }
     code.label("styles_done").hex("5F 5E 5B  C2 08 00");
 
-    // Takes the old style's animations away and gives the new style's.
+    // Removes the animations of the old style and adds those of the new one.
     code.label("swap_style").hex("53 57  8B D9  8B FA  6A 00  FF 74 24 10").call("styles");
     code.hex("6A 01  FF 74 24 14  8B D7  8B CB").call("styles").hex("5F 5B  C2 08 00");
 

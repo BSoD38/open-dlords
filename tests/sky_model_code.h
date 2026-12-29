@@ -9,12 +9,11 @@
 #include <vector>
 
 struct TestSkyCode {
-    // What the routine compares the clock with before it takes the sky for that of the day, of
-    // dusk and of the night.
+    // The routine compares the clock with these to choose the sky of day, dusk or night.
     std::uint32_t start_of_day = 600;
     std::uint32_t start_of_dusk = 1800;
     std::uint32_t start_of_night = 2000;
-    // What ends the table.
+    // The value that follows the table and ends it.
     std::uint32_t after_table = 20;
 };
 
@@ -23,8 +22,8 @@ inline std::vector<std::string_view> test_sky_models() {
             "DOME_EMBER.GR2", "DOME_EMBER.GR2", "DOME_ROSE.GR2", "DOME_GREY.GR2"};
 }
 
-// A caller, a routine shaped like the game's that takes the sky from the clock and the name of a
-// file from a table by the sky and the weather, and after them the names and the table.
+// Builds test code: a caller; a routine like the game's, which picks a sky from the clock and looks up a file name in
+// a table by sky and weather; then the names and the table.
 inline std::vector<std::byte> build_sky_code(std::uint32_t address, const std::vector<std::string_view>& files,
                                              const TestSkyCode& shape = {}) {
     constexpr std::uint32_t clock = 0x00500000;

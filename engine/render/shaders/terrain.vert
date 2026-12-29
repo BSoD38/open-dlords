@@ -10,7 +10,7 @@ layout(push_constant) uniform Block {
 
 layout(location = 0) in float height;
 layout(location = 1) in uvec4 noise_and_shade;
-// Of the tile that this point is the centre of: texture (two bytes), road, laying.
+// For the tile centred on this point: texture (two bytes), road, laying (orientation).
 layout(location = 2) in uvec4 tile;
 
 // The point's position within a tile along x and z, from 0 to 1: in xy for a tile of even index
@@ -18,7 +18,7 @@ layout(location = 2) in uvec4 tile;
 // at 0 in the other, and values this small interpolate between the points without loss.
 layout(location = 0) out vec4 out_within;
 layout(location = 1) out vec3 out_light;
-// A triangle takes these from its provoking vertex, the centre of its tile.
+// Flat outputs: a triangle takes them from its provoking vertex, which is the centre of its tile.
 // 1 along an axis where the tile's index is odd.
 layout(location = 2) flat out vec2 out_odd_tile;
 layout(location = 3) flat out uvec2 out_textures;
@@ -27,7 +27,7 @@ layout(location = 6) flat out vec2 out_laid_from;
 layout(location = 7) flat out mat2 out_road_laid;
 layout(location = 9) flat out vec2 out_road_laid_from;
 
-// A block's grid, as odl::formats::Terrain has it.
+// A block's grid, as in odl::formats::Terrain.
 const int points_per_side = 129;
 const float cell_size = 1024.0;
 const float cells_per_tile = 2.0;
@@ -46,7 +46,7 @@ vec2 tile_texture_coordinates(vec2 within, uint laying) {
     return at;
 }
 
-// A texture's coordinates are `from` + `laid` * (the position within the tile, from 0 to 1 along
+// A texture's coordinates are `from` + `uv_transform` * (the position within the tile, from 0 to 1 along
 // x and z), with the texture inset from its edges by the frame's inset.
 void lay(uint laying, out mat2 uv_transform, out vec2 from) {
     float kept = 1.0 - 2.0 * frame.shown.z;

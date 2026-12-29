@@ -363,7 +363,8 @@ TEST_CASE("alpha_tested_mip_levels preserves the alpha-test coverage of an image
         CHECK(levels[2] == image(1, 1, {255, 0, 0, 0}));
     }
     SUBCASE("a level with too much coverage has its alpha scaled down, half way to too little coverage") {
-        // Of the 4 pixels below, 128 and 45 would both pass the alpha test, and a quarter of the image does.
+        // Of the 4 pixels below, 128 and 45 would both pass the alpha test, but only a quarter of the image passes
+        // it.
         const auto levels = alpha_tested_mip_levels(row({255, 0, 90, 0, 0, 0, 0, 0}), 40);
         REQUIRE(levels.size() == 4);
         CHECK(alphas_of(levels[1]) == std::vector<int>{76, 27, 0, 0});

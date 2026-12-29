@@ -20,75 +20,73 @@
 
 namespace odl::simulation {
 
-// Whether a creature is ever more than a body: awake, or to be woken.
+// Whether the creature is ever active: awake, or able to be woken.
 bool acts(const level::Creature& creature);
 
-// The kinds of the effect that one who is hurt shows, by the number in the record of its kind; a member
-// shows the first (1.5C `0041ba50`).
+// Blood effect kinds, indexed by the number in the creature's record. A party member uses the first (1.5C
+// `0041ba50`).
 inline constexpr std::array<std::uint8_t, 3> kinds_of_blood{107, 108, 112};
 
-// A creature that acts, and what it plays.
+// An active creature and its animations.
 class Actor {
 public:
     // The table has to outlive it.
     Actor(const level::Creature& creature, const formats::MonsterRecord& kind, std::optional<CharacterScript> script,
           const data::ActionTable& actions);
 
-    // Has it play what it is doing, once its model is there. The animations have to outlive it.
+    // Starts the animation of its current action, once its model is loaded. The animations have to outlive it.
     // `radius` is that of its bounding sphere, in world units.
     void start(const model::AnimationSet& animations, float radius, double now);
-    // Has it go on for the last `seconds` before `now`.
+    // Advances it by `seconds`, up to `now`.
     void update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
                 const std::optional<Member>& member);
 
-    // Has it fight by the rules of a release, with the item that it fights with: null for none. The items
-    // have to outlive it.
-    // shortcut: only one with a weapon for blows strikes; have the others shoot and throw.
+    // Sets up its combat stats by the rules of a release, and its weapon: null for none. The items must outlive it.
+    // shortcut: only a creature with a melee weapon attacks; have the others shoot and throw.
     void arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon,
              const data::ItemTable& items);
-    // What a saved game has of it, and how it goes on from there: once it is armed, and before it starts.
+    // Saving and restoring. Call `resume` after `arm` and before `start`.
     data::CreatureState state() const;
     void resume(const data::CreatureState& was);
-    // What a blow of its does to a member.
+    // The result of its attack on a member.
     rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member) {
         return fights.blow(fighter_, weapon_, member, random_);
     }
-    // A blow of a member's meets it, and provokes it: `at_its_guard` when it holds its shield up towards that
-    // member. Nothing for one that no blow strikes.
+    // A member's blow hits it and provokes it. `at_its_guard`: its shield is raised towards that member. Nothing when
+    // no blow can hit it.
     std::optional<rules::Blow> be_struck(const rules::Fights& fights, const rules::Fighter& member,
                                          const rules::Weapon& weapon, bool at_its_guard);
     const rules::Fighter& fighter() const { return fighter_; }
-    // The kind of the effect that its blows show on whom they meet.
+    // The kind of the effect that its attacks show on their target.
     std::optional<std::uint8_t> hit_effect() const { return hit_effect_; }
     int level() const { return fighter_.level; }
-    // What its death is worth to those who brought it about.
+    // The experience for killing it.
     std::int32_t worth() const { return worth_; }
     // The first record of its treasure.
     std::int16_t treasure() const { return treasure_; }
-    // Whether it has died since this was last asked.
+    // Whether it has died since the last call.
     bool take_death() { return std::exchange(died_, false); }
-    // Whether a member can take what is on its body.
+    // Whether a member can loot its corpse.
     bool can_be_searched() const { return !holds.empty() && is_seen() && until_searched_ <= 0.0F; }
-    // A door crushes it, which costs it hit points at most twice a second.
+    // A door crushes it, which damages it at most twice a second.
     void crush(bool heavy);
-    // The kind of the effect that it shows of the harm done to it since this was last asked. Nothing for
-    // none, and for a kind that shows none.
+    // The blood effect for damage taken since the last call. Nothing when it took none, or its kind shows none.
     std::optional<std::uint8_t> take_blood() { return std::exchange(hurt_, false) ? blood_ : std::nullopt; }
 
-    // The numbers of the animations that it may play.
+    // The ids of the animations that it may play.
     const std::set<std::uint8_t>& animations() const { return numbers_; }
-    // Null while it is in its model's pose, as creatures that only stand are.
+    // Null while it is in the default pose of its model, as creatures that only stand are.
     const model::Playback* playing() const { return playback_ == as_made_ ? nullptr : &playback_; }
     bool is_seen() const { return !life.hidden() && !life.gone(); }
     formats::Vec3 middle() const;
-    // Puts it among the obstacles where it is, or takes it from them.
+    // Adds it to the obstacles at its position, or removes it from them.
     void stand_in_the_way(Obstacles& obstacles) const;
 
     level::Creature creature;
     ActingCreature life;
-    // The items on its body once it is dead, which lies there for as long as it has any.
+    // The items on its corpse. The corpse stays while it has any.
     std::vector<std::uint16_t> holds;
-    // Whether it has moved, appeared or vanished since somebody last cleared this.
+    // Set when it moves, appears or vanishes, until the caller clears it.
     bool moved = false;
 
 private:
@@ -98,7 +96,7 @@ private:
     const data::ActionTable* actions_;
     const model::AnimationSet* animations_;
     std::set<std::uint8_t> numbers_;
-    // The action that it does or did last, and when that comes to its end, for one that does.
+    // Its current or last action, and when that action ends, if it does.
     std::size_t action_ = 0;
     std::optional<double> done_at_;
     model::Playback playback_;
@@ -111,17 +109,17 @@ private:
     std::int32_t worth_ = 0;
     std::int16_t treasure_ = 0;
     bool died_ = false;
-    // The seconds until its body can be searched, once it is dead.
+    // The seconds until its corpse can be searched.
     float until_searched_ = 0;
     rules::Fights rules_{false};
     rules::Fighter fighter_;
     rules::Weapon weapon_;
-    // Null without one, and for one that never wears.
+    // Null when it has no shield, or one that never wears.
     const data::ItemRecord* shield_ = nullptr;
     std::uint16_t shield_item_ = 0;
     std::optional<std::int32_t> shield_condition_;
     std::optional<std::uint8_t> hit_effect_;
-    // The seconds until it can be crushed again, and until it is over the harm done to it last.
+    // The seconds until it can be crushed again, and until it has recovered from the last damage.
     float until_crushed_again_ = 0;
     float until_steady_ = 0;
 };

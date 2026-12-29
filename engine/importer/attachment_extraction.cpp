@@ -30,7 +30,7 @@ constexpr std::uint64_t step_limit = 100'000;
 constexpr std::uint32_t page_size = 4096;
 // The routine that dresses a creature has at least this many call sites of the attach routine.
 constexpr std::size_t fewest_attachments_of_the_dresser = 4;
-// A creature that the game takes for a monster, and the next.
+// Two consecutive monster creature numbers, one odd and one even.
 constexpr std::uint32_t odd_creature = 9;
 constexpr std::uint32_t even_creature = 10;
 // Numbers that none of the game's tables holds; the first fits the 16 bits a creature keeps
@@ -43,17 +43,18 @@ constexpr std::uint32_t none = 0xFFFFFFFF;
 constexpr std::uint32_t hair_stack_bytes = 12;
 // The routines that pick a model for a member of the party take its sex on the stack.
 constexpr std::uint32_t sex_stack_bytes = 4;
-// The address that the stub for every callee of a creature's maker returns for its object.
+// The fake object address that the stubs return for every callee of the routine that makes a creature's
+// object.
 constexpr std::uint32_t made_at = 0x60000000;
 constexpr std::uint32_t made_size = 0x4000;
 constexpr std::size_t max_pages_missed = 64;
-// Past any stride of the game's tables of models.
+// Larger than the stride of any of the game's model tables.
 constexpr std::uint32_t widest_record = 64;
 
 struct NotAsExpected {};
 
-// The game indexes a table of names for a socket's bone without a bounds check, so the
-// table is as long as names follow one another.
+// The game indexes a table of socket bone names without a bounds check, so the table ends where the run of
+// consecutive names ends.
 std::vector<std::string> sockets_of(const PeImage& image) {
     const X86Machine memory(image);
     std::vector<std::string> longest;
@@ -89,8 +90,8 @@ struct Run {
     std::vector<std::uint32_t> loads;
 };
 
-// Runs a routine that takes two arguments in registers and is to call nothing. Throws what the
-// machine throws, and NotAsExpected for a routine that calls another.
+// Runs a routine that takes two arguments in registers and must call nothing. Passes on what the machine
+// throws, and throws NotAsExpected if the routine calls another.
 Run run(const PeImage& image, std::uint32_t entry, std::uint32_t first, std::uint32_t second,
         const std::function<void(X86Machine&)>& prepare = {}) {
     X86Machine machine(image);
@@ -116,7 +117,7 @@ Run run(const PeImage& image, std::uint32_t entry, std::uint32_t first, std::uin
     return done;
 }
 
-// Nothing for a routine that does not return as `run` expects, or reads unmapped memory.
+// Returns nothing if the routine does not behave as `run` expects, or reads unmapped memory.
 std::optional<Run> run_in_the_image(const PeImage& image, std::uint32_t entry, std::uint32_t first,
                                     std::uint32_t second, const std::function<void(X86Machine&)>& prepare = {}) {
     try {
@@ -199,8 +200,8 @@ std::optional<std::vector<std::optional<std::uint8_t>>> shields_picked_by(const 
 
 using Hair = AttachmentTable::Hair;
 
-// What a routine that picks the hair of a creature returns for a body and each kind of helm: an
-// item. Its three stack arguments are what a creature of the party has picked.
+// The hair that a routine picks for a body, as an item for each kind of helm. Its three stack arguments are
+// the chosen look of a party creature.
 std::optional<Hair> hair_picked_by(const PeImage& image, std::uint32_t entry, std::uint32_t body, data::Look look) {
     const auto picked = [look](X86Machine& machine) {
         const auto stack = machine.reg(X86Machine::ESP) - hair_stack_bytes;
@@ -220,8 +221,8 @@ std::optional<Hair> hair_picked_by(const PeImage& image, std::uint32_t entry, st
     return hair;
 }
 
-// The same for each body, for a creature that has picked nothing: none for a body that the game
-// does not know.
+// The same for each body, for a creature with no chosen look. Returns nothing if the routine gives hair to
+// a body that the game does not know.
 std::optional<std::vector<Hair>> hair_picked_by(const PeImage& image, std::uint32_t entry,
                                                 const std::vector<std::uint32_t>& bodies) {
     std::vector<Hair> picked;
@@ -236,7 +237,7 @@ std::optional<std::vector<Hair>> hair_picked_by(const PeImage& image, std::uint3
     return all_alike || picked.back() != Hair{} ? std::nullopt : std::optional(picked);
 }
 
-// The bodies that some look gives other hair than a creature has that picked none.
+// The bodies for which some look gives different hair than no chosen look.
 std::vector<AttachmentTable::PickedHair> hair_of_the_looks(const PeImage& image, std::uint32_t picker,
                                                            const std::vector<Hair>& unpicked) {
     std::vector<AttachmentTable::PickedHair> picked;
@@ -260,7 +261,7 @@ std::vector<AttachmentTable::PickedHair> hair_of_the_looks(const PeImage& image,
     return picked;
 }
 
-// The one among `candidates` that `picked_by` takes for what is sought.
+// The result of the only candidate that `picked_by` accepts.
 template <typename Picked, typename PickedBy>
 Picked picked_by_one_of(const std::vector<std::uint32_t>& candidates, const PickedBy& picked_by, const char* what) {
     std::optional<Picked> found;
@@ -278,9 +279,9 @@ Picked picked_by_one_of(const std::vector<std::uint32_t>& candidates, const Pick
     return *found;
 }
 
-// What the routine at `maker` leaves of the object it makes for a creature of a body. Every
-// routine it calls is replaced by a stub that returns the same zeroed memory, and what it
-// reads of the game's memory is zeroed too: `pages` grows by the pages it reads.
+// The contents of the object that `maker` makes for a creature of `body`. Every routine it calls is
+// replaced by a stub that returns the same zeroed memory, and the game memory it reads is zeroed too.
+// `pages` collects the pages it reads.
 std::optional<std::vector<std::byte>> made_by(Code& code, std::uint32_t maker, std::uint32_t creature,
                                               std::uint32_t body, std::set<std::uint32_t>& pages) {
     while (pages.size() <= max_pages_missed) {
@@ -308,8 +309,8 @@ std::optional<std::vector<std::byte>> made_by(Code& code, std::uint32_t maker, s
     return std::nullopt;
 }
 
-// Whether the game draws the odd creatures of each body mirrored: what the maker of a
-// creature's object marks in the object of an odd creature and not in that of an even one.
+// Whether the game draws each body's odd-numbered creatures mirrored: what the routine that makes a
+// creature's object marks in an odd creature's object but not in an even one's.
 std::optional<std::vector<bool>> mirrored_by(Code& code, std::uint32_t maker,
                                              const std::vector<std::uint32_t>& bodies) {
     std::set<std::uint32_t> pages;
@@ -377,14 +378,14 @@ struct Found {
     std::int32_t given = 0;
 };
 
-// The records of a lookup's table that the routine can reach. It loads a record's body, the
-// record's model when the body is the one sought, and what it returns when the model is too.
+// The records of a lookup's table that the routine can reach. It loads a record's body, then the record's
+// model if the body matches, then the replacement model if the model matches too.
 std::vector<Found> records_of(const PeImage& image, const Lookup& lookup) {
     const auto unknown =
         FormatError("attachments: a table of models that the game reads in a way the importer does not know");
     const std::uint32_t stride =
         lookup.records.size() > 1 ? lookup.records[1] - lookup.records[0] : widest_record;
-    // The address nearest above `record` that `loads` has and `known` does not.
+    // The lowest address above `record`, within one record, that is in `loads` and not in `known`.
     const auto next_read = [&](std::uint32_t record, const std::vector<std::uint32_t>& loads,
                                const std::set<std::uint32_t>& known) -> std::optional<std::uint32_t> {
         std::optional<std::uint32_t> nearest;
@@ -428,8 +429,8 @@ std::vector<Found> records_of(const PeImage& image, const Lookup& lookup) {
     return found;
 }
 
-// The tables of the models shown in place of an item's: one that a single routine reads, and
-// one of pairs of shoulder pieces that two routines read, each for one side.
+// The tables of the models shown in place of an item's model: one that a single routine reads, and one of
+// pairs of shoulder pieces that two routines read, one for each side.
 void read_replacements(const PeImage& image, const std::vector<std::uint32_t>& candidates, AttachmentTable& table) {
     std::map<std::vector<std::uint32_t>, std::vector<Lookup>> by_table;
     for (const auto entry : candidates) {
@@ -470,11 +471,11 @@ void read_replacements(const PeImage& image, const std::vector<std::uint32_t>& c
     }
 }
 
-// A routine that looks a model up for a member of the party, by its people and its sex, and returns
-// the model unchanged when its table does not have it.
+// A routine that looks up a model for a party member by race and sex, and returns the model unchanged if
+// its table does not have it.
 struct MembersLookup {
     std::uint32_t entry = 0;
-    // The addresses of the models that its table has.
+    // The addresses of the models in its table.
     std::vector<std::uint32_t> models_at;
 };
 
@@ -500,7 +501,7 @@ std::optional<MembersLookup> members_lookup_at(const PeImage& image, std::uint32
 
 struct MembersModels {
     std::vector<AttachmentTable::MembersModel> models;
-    // Where the routine loads what it returns for the first of them.
+    // The address from which the routine loads the replacement for the first of them.
     std::uint32_t first_given_at = 0;
 };
 
@@ -534,8 +535,8 @@ MembersModels members_models_of(const PeImage& image, const MembersLookup& looku
     return found;
 }
 
-// The tables of the models that a member of the party shows in place of an item's: one of helms that a
-// single routine reads, and one of pairs of shoulder pieces that two routines read, each for one side.
+// The tables of the models that a party member shows in place of an item's model: one of helms that a
+// single routine reads, and one of pairs of shoulder pieces that two routines read, one for each side.
 void read_members_models(Code& code, const std::vector<std::uint32_t>& candidates, AttachmentTable& table) {
     const auto& image = code.image();
     std::map<std::vector<std::uint32_t>, std::vector<MembersLookup>> by_table;
@@ -582,8 +583,8 @@ struct Dressing {
     std::uint32_t dresser = 0;
 };
 
-// The routine that attaches an item to a creature says so when it is passed no item, and the
-// routine that dresses a creature calls it for one place after another.
+// The routine that attaches an item to a creature logs a message when it gets no item. The routine that
+// dresses a creature calls it once for each slot.
 Dressing dressing_routines(Code& code) {
     const auto& image = code.image();
     for (const auto& mention : routines_mentioning(image, find_text(image, attach_message), Code::longest_routine)) {
@@ -597,8 +598,7 @@ Dressing dressing_routines(Code& code) {
     throw FormatError("attachments: no routine in the executable dresses a creature");
 }
 
-// The callees of the dresser's callees that take the stack arguments of the picker
-// of a body's hair.
+// The routines called by the dresser's callees that take as many stack arguments as the hair picker.
 std::vector<std::uint32_t> hair_pickers(Code& code, const std::vector<std::uint32_t>& called_by_the_dresser) {
     std::vector<std::uint32_t> pickers;
     for (const auto routine : called_by_the_dresser) {

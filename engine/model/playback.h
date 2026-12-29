@@ -16,47 +16,48 @@
 
 namespace odl::model {
 
-// The animations that the game's table of models gives a model, by the numbers it plays them by.
+// The animations that the game's model table lists for a model, by the numbers that the game plays
+// them by.
 struct AnimationSet {
-    // Gives the Granny file of a name as the table spells it. Nothing when the game has none.
+    // Returns the Granny file of a name as the table spells it. Empty when the game has none.
     using SceneSource = std::function<std::optional<formats::Gr2Scene>(std::string_view file)>;
 
     std::map<std::uint8_t, Animation> animations;
-    // The number of the first that the table lists, which a new object of the model plays.
-    // Nothing when the table lists none or the first is not among `animations`.
+    // The number of the first animation that the table lists, which a new object of the model plays.
+    // Empty when the table lists none or the first is not in `animations`.
     std::optional<std::uint8_t> first;
 
-    // Those of `entry`, bound to the first model of its file. One whose file the game lacks, or
-    // that Granny does not play on the model, is left out.
+    // The animations of `entry`, bound to the first model of its file. An animation whose file the
+    // game lacks, or that Granny does not play on the model, is left out.
     static AnimationSet of(const data::Model& entry, const Model& model, const SceneSource& scenes);
 
     const Animation* find(std::uint8_t number) const;
 };
 
-// Leaves `drawable` with the animation that a new object of the model plays, looping (1.5C
-// `0050e610`): the first that the table lists for the model. A model that the table lists none
-// for keeps the animation of its own file, and one whose first Granny does not play has none.
+// Sets `drawable` to the looping animation that a new object of the model plays (1.5C `0050e610`):
+// the first that the table lists for the model. A model with none listed keeps the animation of its
+// own file. If Granny does not play the first one, the model has no animation.
 void bind_starting_animation(Drawable& drawable, const data::Model& entry, const AnimationSet::SceneSource& scenes);
 
-// The animations that an object plays at once, which are blended by their weights. Times are
-// seconds of the clock that the object's animations run by.
+// The animations that an object plays at once, blended by their weights. Times are in seconds of the
+// clock that runs the object's animations.
 struct Playback {
     static constexpr double never = std::numeric_limits<double>::infinity();
 
     enum class Role : std::uint8_t {
-        // The animation that the whole body is in.
+        // The main animation of the whole body.
         Base,
-        // Takes the place of the base when that ends.
+        // Replaces the base when the base ends.
         Next,
         // Played once over the base, on the bones that it has tracks for.
         Over,
-        // The same, looping until something ends it.
+        // Like `Over`, but loops until ended.
         Held,
-        // Was one of these, and is being eased out.
+        // Had one of these roles and is being eased out.
         Leaving,
     };
 
-    // A weight's factor over time: a cubic Bezier curve of four values.
+    // A weight factor over time: a cubic Bezier curve with four values.
     struct Ease {
         double from = 0;
         double to = 0;
@@ -76,10 +77,10 @@ struct Playback {
         float weight = 1;
         std::optional<Ease> in = std::nullopt;
         std::optional<Ease> out = std::nullopt;
-        // How many seconds of the animation go by in one of the clock.
+        // Playback rate: seconds of animation per second of the clock.
         float speed = 1;
 
-        // How far it is eased in, or not yet eased out: from 0 to 1.
+        // The easing factor from 0 to 1: rises while easing in, falls while easing out.
         float eased(double now) const;
         // 0 before it starts and once it has ended.
         float weight_at(double now) const;
@@ -88,25 +89,26 @@ struct Playback {
 
     std::vector<Layer> layers;
 
-    // Each plays an animation of `set` from `now`, eased in over `ease` seconds as what had its role
-    // is eased out. For a number that the set lacks it changes nothing and gives false.
+    // The functions below play an animation of `set` from `now`, easing it in over `ease` seconds
+    // while easing out the animation that had the same role. For a number that the set lacks, they
+    // change nothing and return false.
 
-    // As the base (1.5C `0046f6a0`), dropping what was to follow. Played `loops` times, it is eased
-    // out over the same time at its end.
+    // Plays as the base (1.5C `0046f6a0`) and drops the queued animation. With `loops` above 0 it
+    // plays that many times and is eased out over `ease` seconds at its end.
     bool play(const AnimationSet& set, std::uint8_t number, double now, std::uint32_t loops = 0, float ease = 0,
               float speed = 1);
-    // To loop from the end of the base (1.5C `00470770`), eased in over the last `ease` seconds
-    // before: at once when the base has ended, and never when it loops without end. False as well
-    // without a base.
+    // Queues an animation that loops from the end of the base (1.5C `00470770`), eased in over the
+    // last `ease` seconds of the base. It starts at once if the base has ended, and never if the
+    // base loops forever. Also returns false without a base.
     bool queue(const AnimationSet& set, std::uint8_t number, double now, float ease = 0);
-    // Over the base, once (1.5C `004701e0`) or until it is let go (1.5C `004704e0`).
+    // Play over the base: once (1.5C `004701e0`), or held until `let_go` (1.5C `004704e0`).
     bool play_over(const AnimationSet& set, std::uint8_t number, double now, float ease = 0);
     bool hold_over(const AnimationSet& set, std::uint8_t number, double now, float ease = 0);
-    // Eases out what is held over the base.
+    // Eases out the held animation.
     void let_go(double now, float ease);
     void stop() { layers.clear(); }
-    // Drops the animations and the easing that have ended by `now`, and makes what was to follow
-    // the base the base.
+    // Drops the animations and easing that have ended by `now`. If the base has ended, the queued
+    // animation becomes the base.
     void update(double now);
 
     const Layer* find(Role role) const;
@@ -119,8 +121,8 @@ private:
     void leave(Role role, double now, float ease);
 };
 
-// The pose of `drawable` at `now` by what its first model plays: the rest pose of its skeletons
-// when it plays nothing.
+// The pose of `drawable` at `now` from the animations playing on its first model. The rest pose of
+// its skeletons when nothing is playing.
 Pose pose_at(const Drawable& drawable, const AnimationSet& set, const Playback& playback, double now);
 
 } // namespace odl::model

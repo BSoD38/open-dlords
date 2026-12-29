@@ -31,7 +31,8 @@ struct DeviceOptions {
     std::function<VkSurfaceKHR(VkInstance)> make_surface;
     // Enables the validation layer, with synchronization validation, if it is installed.
     bool validate = false;
-    // Substring of the name of the GPU to use. Empty: a hardware GPU before a software one.
+    // Substring of the name of the GPU to use. If empty, a hardware GPU is preferred over a
+    // software one.
     std::string device_name;
 };
 
@@ -47,7 +48,7 @@ struct MemoryUse {
 
 class Device {
 public:
-    // The version of Vulkan that it asks the instance for.
+    // The Vulkan version requested from the instance.
     static constexpr std::uint32_t api_version = VK_API_VERSION_1_1;
 
     explicit Device(const DeviceOptions& options);
@@ -74,24 +75,24 @@ public:
     VkFormat depth_format() const;
     // The maximum anisotropy of a sampler; 1 when anisotropic filtering is unsupported.
     float max_anisotropy() const { return max_anisotropy_; }
-    // The nanoseconds from one of the queue's GPU timestamps to a later one. Nothing when the
-    // queue does not support timestamps.
+    // The nanoseconds from one of the queue's GPU timestamps to a later one. Empty when the queue
+    // does not support timestamps.
     std::optional<double> nanoseconds_between(std::uint64_t earlier, std::uint64_t later) const;
-    // What follows is for the render thread only.
+    // The functions from here on are for the render thread only.
 
     // Records commands that are submitted ahead of the next frame, in recording order, without
-    // waiting for them. Commands that throw are dropped.
+    // waiting for them. If `commands` throws, what it recorded is discarded.
     void record(const std::function<void(VkCommandBuffer)>& commands) const;
-    // Submits a frame's commands after what was recorded. One frame is in flight at a time.
+    // Submits a frame's commands after those from `record`. One frame is in flight at a time.
     void submit_frame(const VkSubmitInfo& frame) const;
     void await_frame() const;
-    // Submits commands immediately, after what was recorded, and waits until the GPU is idle.
+    // Submits commands immediately, after those from `record`, and waits until the GPU is idle.
     void run(const std::function<void(VkCommandBuffer)>& commands) const;
     void wait_idle() const;
 
-    // Destroys a buffer or an image once the GPU has completed all that may use it: what was
-    // recorded or submitted before, and the frame in flight. Immediately when there is none
-    // of that. `Buffer` and `Image` do this for what they own.
+    // Destroys a buffer or an image once the GPU has completed all work that may use it: commands
+    // recorded or submitted before, and the frame in flight. Destroys it immediately when there is
+    // no such work. `Buffer` and `Image` call this for what they own.
     void defer_destroy(VkBuffer buffer, VmaAllocation allocation, VkDeviceSize bytes) const;
     void defer_destroy(VkImage image, VkImageView view, VmaAllocation allocation) const;
 
@@ -109,8 +110,8 @@ private:
         std::vector<VkCommandBuffer> commands;
         std::vector<Deferred> deferred;
         VkDeviceSize deferred_bytes = 0;
-        // The batch is completed when its fence, if it has one, is signaled and that many
-        // frames are completed.
+        // The batch is complete when its fence, if it has one, is signaled and `frames_required`
+        // frames have completed.
         VkFence fence = VK_NULL_HANDLE;
         std::uint64_t frames_required = 0;
 
@@ -144,7 +145,7 @@ private:
     std::atomic<std::uint32_t> validation_messages_{0};
 
     mutable Batch pending_;
-    // In submission order; one is released only after those before it.
+    // In submission order. A batch is released only after all earlier ones.
     mutable std::deque<Batch> submitted_;
     mutable std::vector<VkFence> spare_fences_;
     VkFence frame_done_ = VK_NULL_HANDLE;

@@ -19,19 +19,19 @@ namespace action = level::creature_action;
 const model::AnimationSet no_animations;
 
 constexpr float hard_landing = 2048.0F;
-// It passes the time after two to four seconds in which it does nothing.
+// An idle animation plays after two to four seconds of doing nothing.
 constexpr float least_time_until_idle = 2.0F;
 constexpr std::size_t more_milliseconds_until_idle = 2000;
-// The actions that pass the time, in the order of a row; after a row comes either of the two at random
-// (1.5C `00490760`).
+// The idle actions, played in the order of a sequence. After a sequence, either of the two follows at random (1.5C
+// `00490760`).
 constexpr std::array<std::array<std::size_t, 4>, 2> idles{{{32, 37, 33, 39}, {38, 33, 32, 39}}};
-// The game passes over these two for one with an empty hand.
+// The game skips these two for a member with an empty hand.
 constexpr bool needs_a_full_hand(std::size_t idle) {
     return idle == 37 || idle == 38;
 }
 
-// A swing: its action, the seconds after which its blow lands, those for which it keeps the member, those
-// after them in which a click has the next of the row follow at once, and what it adds to the reach.
+// A swing: its action, the seconds until its blow hits, the seconds that it occupies the member, the seconds after
+// those in which a click starts the next swing of the combo at once, and its extra reach.
 struct Swing {
     std::size_t action = 0;
     float lands_after = 0;
@@ -39,11 +39,11 @@ struct Swing {
     float followed_within = 0;
     float more_reach = 0;
 };
-// The rows by the way of holding (1.5C `0042cbb0`, styles 0x15 to 0x18; the Steam release has the same
-// numbers): of an empty hand, of one hand, of both hands, of a weapon in each hand, and of a staff or a pole.
-// shortcut: no skill counts, so that the blow that ends a row for one with 5 in the skill of its weapon
-// never comes, and the second weapon of a pair deals none; the rows of a member that steps aside or back
-// and of one that knows Kung Fu are in the same routine. Add them with what a member can learn.
+// The combos by weapon stance (1.5C `0042cbb0`, styles 0x15 to 0x18; the Steam release has the same numbers): empty
+// hand, one hand, two hands, a weapon in each hand, and staff or pole.
+// shortcut: skills are ignored, so the finishing blow of a member with 5 in the skill of its weapon never happens,
+// and the second weapon of a pair deals no damage. The same routine has the combos for stepping aside or back and for
+// Kung Fu. Add them once members can learn these.
 constexpr std::array<Swing, 2> punches{{{101, 0.65F, 0.8F, 0.3F, 256.0F}, {102, 0.5F, 0.0F, 0.0F, 0.0F}}};
 constexpr std::array<Swing, 3> one_handed{
     {{101, 0.43F, 0.4F, 0.4F, 256.0F}, {102, 0.36F, 0.4F, 0.4F, 0.0F}, {103, 0.33F, 0.5F, 0.4F, 0.0F}}};
@@ -157,7 +157,7 @@ bool PartyMember::on_its_feet() const {
     return motion != Motion::Jumps && motion != Motion::Falls && motion != Motion::Swims;
 }
 
-// 1.5C `00442420`, Steam `0044ab40`: forward before any other, and back before or after sideways.
+// 1.5C `00442420`, Steam `0044ab40`: forward has priority. `back_before_sideways` decides between back and sideways.
 std::optional<std::size_t> PartyMember::step_behind_the_guard(const Steering& steering) const {
     const bool sideways = steering.left != steering.right;
     if (steering.forward != steering.back && (steering.forward || !sideways || guard_.back_before_sideways)) {
@@ -172,7 +172,7 @@ std::optional<std::size_t> PartyMember::step_behind_the_guard(const Steering& st
 std::size_t PartyMember::action_now() const {
     using Motion = PartyMovement::Motion;
     if (guards_) {
-        // One that no key moves any more steps on as it went.
+        // When the member still moves but no movement key is held, keep the step that matches the movement.
         switch (movement.motion()) {
         case Motion::Stands: return action::guard;
         case Motion::Walks:
@@ -246,7 +246,7 @@ void PartyMember::feel(const rules::Fights& fights) {
     }
 }
 
-// 1.5C `0041b760`: a light blow only keeps it from striking, and shows over what it does.
+// 1.5C `0041b760`: a light stagger only delays the next attack, and its animation plays over the current one.
 void PartyMember::reel(const rules::Reeling& reeling) {
     using How = rules::Reeling::How;
     until_blow_.reset();
@@ -262,7 +262,7 @@ void PartyMember::reel(const rules::Reeling& reeling) {
     until_recovered_ = std::max(until_recovered_, reeling.seconds);
 }
 
-// 1.5C `00443af0` for the click, and `0048ed70` for who is able to.
+// 1.5C `00443af0` handles the click, and `0048ed70` decides who is able to attack.
 bool PartyMember::gets_ready_to_strike() {
     if (dead() || until_recovered_ > 0.0F || !on_its_feet() || (guards_ && !guard_.while_held)) {
         return false;
@@ -274,7 +274,7 @@ bool PartyMember::gets_ready_to_strike() {
     return until_ready_ <= 0.0F;
 }
 
-// 1.5C `0049a4a0` for the times of a row.
+// Combo timings: 1.5C `0049a4a0`.
 void PartyMember::strike(float wait, float quickness) {
     if (!gets_ready_to_strike()) {
         return;
@@ -328,8 +328,8 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         blow_lands_ = true;
     }
     const bool reels_on = until_recovered_ > 0.0F && !dead();
-    // 1.5C `00424d70`, which the game calls once the member can act (`0048ed70`) and for a press on the
-    // ground alone (`00443a40`); `00497f80` takes the guard down when its time is over.
+    // 1.5C `00424d70` raises the guard. The game calls it only once the member can act (`0048ed70`), and only for a
+    // press on the ground (`00443a40`). `00497f80` lowers the guard when its time is over.
     const bool was_up = guards_;
     const bool can_raise = raises_guard_ && on_its_feet() && until_ready_ <= 0.0F;
     guards_ = !dead() && !reels_on && !movement.swims() && (guards_ || can_raise);

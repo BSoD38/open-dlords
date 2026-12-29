@@ -1,4 +1,4 @@
-// The light that an instance in the sun has of its own: docs/systems/model-drawing.md#the-sun.
+// The per-instance light of a sunlit instance: docs/systems/model-drawing.md#the-sun.
 struct Sun {
     vec4 position; // w: its range
     vec3 colour;

@@ -8,29 +8,29 @@
 #include <array>
 #include <cstdint>
 
-// What the keys and the mouse have the leader of the party and the camera do. The keys are those of
-// the settings, by where they are on the keyboard: docs/systems/party-movement.md.
+// Turns keyboard and mouse input into commands for the party leader and the camera. The settings give the
+// keys, by their physical position on the keyboard: docs/systems/party-movement.md.
 class Controls {
 public:
     enum class Command { None, Use, Doors, Save, Load, Leave };
 
-    // Refuses a key that SDL has no such name for.
+    // Throws for a key name that SDL does not know.
     explicit Controls(const odl::data::Settings& settings);
 
-    // Gives what an event asks for at once, and keeps the rest for `take`.
+    // Returns the command that an event triggers immediately, and accumulates the other input for `take`.
     Command handle(const SDL_Event& event);
 
     struct Input {
         odl::simulation::Steering steering;
-        // Of the camera round the leader, in units of angle.
+        // Camera rotation around the leader, 1024 to a full turn.
         float swing = 0;
         bool holds_the_swing = false;
-        // In steps of the wheel, above 0 to come nearer.
+        // In mouse wheel steps. Positive moves the camera closer.
         float zoom = 0;
     };
-    // What the last `seconds` are to bring.
+    // The input for the last `seconds`.
     Input take(float seconds);
-    // No key is held any more, as far as it knows: something else has the keys.
+    // Releases all held keys, because something else now receives the keyboard.
     void let_go() {
         held_ = {};
         holds_the_block_button_ = false;
@@ -67,7 +67,7 @@ private:
     bool holds_the_block_button_ = false;
     Input next_;
     bool runs_diagonally_ = false;
-    // By the keys, in units of angle a second.
+    // Turn and look rates from the keys, in angle units per second.
     float turn_rate_ = 0;
     float look_rate_ = 0;
 };

@@ -26,7 +26,7 @@ namespace {
 constexpr float level_units_per_world_unit = 1.0F / level::world_units_per_level_unit;
 constexpr float nearest = 32.0F;
 constexpr float farthest_in_a_level = 960000.0F;
-// Under a waypoint or an arrival.
+// The maximum distance to search for a floor below a waypoint or an arrival.
 constexpr float farthest_floor = 4096.0F;
 constexpr std::size_t blocks_taken_a_frame = 4;
 constexpr float reach = 2048.0F;
@@ -35,7 +35,7 @@ constexpr float in_front = 0.5F;
 constexpr float turn = 2.0F * std::numbers::pi_v<float>;
 constexpr float aside_seconds = 5.0F;
 constexpr float gain_seconds = 5.0F;
-// An item that is nearer than this goes before everything else (1.5C `00494bf0`).
+// An item on the ground that is nearer than this takes priority over everything else (1.5C `00494bf0`).
 constexpr float at_the_feet = 512.0F;
 
 float radians(float units) { return units * turn / data::SegmentArrival::heading_units_per_turn; }
@@ -45,7 +45,7 @@ struct Arrival {
     float heading = 0;
 };
 
-// Where the party arrives in the segment of a level, if that is on this level.
+// The party's arrival point in the level's segment, if it lies on this level.
 std::optional<Arrival> arrival_on(const assets::Level& level, const data::SegmentTable& segments) {
     const auto arrival = level.place ? segments.segment(level.place->segment).arrival_by(0) : std::nullopt;
     if (!arrival || level.bsp.models.empty()) {
@@ -59,7 +59,7 @@ std::optional<Arrival> arrival_on(const assets::Level& level, const data::Segmen
     return inside ? std::optional(Arrival{feet, static_cast<float>(arrival->heading)}) : std::nullopt;
 }
 
-// Some levels begin with waypoints that nothing leads to, outside their walls.
+// In some levels, the first waypoints are outside the walls and have no links.
 Arrival first_linked_waypoint(const assets::Level& level) {
     for (const auto& waypoint : level.navigation.nodes) {
         const auto link = std::ranges::find_if(
@@ -184,7 +184,7 @@ void Play::enter_the_overworld() {
 void Play::stand(Spot spot, bool onto_the_ground) {
     end_search();
     if (level_ == nullptr) {
-        // The props that one can stand on come with their blocks.
+        // The props that can be stood on are loaded with their terrain blocks.
         overworld_->load_whole_view({spot.feet.x, spot.feet.y, spot.feet.z});
     }
     if (const auto floor = !spot.swims && (onto_the_ground || level_ == nullptr)
@@ -206,7 +206,7 @@ void Play::stand(Spot spot, bool onto_the_ground) {
                 worn.push_back(static_cast<std::uint16_t>(carried.item));
             }
         }
-        // shortcut: every member has the looks that come first; take them from the member once it has any.
+        // shortcut: every member gets the default looks; read them from the member once it stores any.
         const level::MembersDress dress{character_.race, character_.woman, {}, worn};
         if (level_ != nullptr) {
             level_->lead(body, spot.feet, spot.heading, style, dress);
@@ -359,7 +359,7 @@ void Play::follow(float seconds, bool holds_the_swing) {
 
 void Play::advance(float seconds, const Controls::Input& input) {
     auto steering = input.steering;
-    // 1.5C `00443af0`: with nobody ahead to fight, the blow is for what breaks there.
+    // 1.5C `00443af0`: with no enemy ahead, the attack goes to a breakable prop there.
     if (steering.strikes && !leader().as_member().foe) {
         if (const auto prop = what_is_ahead(false).prop; prop && simulation().can_break(*prop)) {
             use(*prop);

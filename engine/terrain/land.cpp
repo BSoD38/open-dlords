@@ -19,7 +19,7 @@ double within(double place) { return std::clamp(place, 0.0, overworld_size - 1.0
 
 struct PlaceInBlock {
     std::uint32_t block = 0;
-    // From its corner of lowest x and z.
+    // Relative to the block's corner of lowest x and z.
     float x = 0;
     float z = 0;
 };

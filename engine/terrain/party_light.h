@@ -15,17 +15,17 @@ struct PartyLight {
     std::array<float, 3> colour{};
     float ground_radius = 0;
     float object_range = 0;
-    // Whether the hour mixes `light_source_tint` into the colour, the more the nearer it is to
-    // midnight, and the objects then take half of the colour.
+    // Whether `light_source_tint` is blended into the colour by the hour, more strongly the closer
+    // to midnight. The objects then receive half of the colour.
     bool by_the_hour = false;
 
     // The light's colour at an hour of the day, from 0 to 24.
     std::array<float, 3> colour_at(float hour) const;
-    // The light on the ground: ahead of the member, who is at `feet` and faces along
-    // (sin heading, 0, cos heading).
+    // The light on the ground, ahead of the member, who stands at `feet` and faces along (sin
+    // heading, 0, cos heading).
     GroundLight on_ground(const formats::Vec3& feet, float heading, float hour) const;
-    // The light on the objects around, a special one: over the member's head and a step to the
-    // side of the direction to `camera`, the camera position.
+    // A special light on the surrounding objects: above the member's head, offset to the side of
+    // the direction to the camera position `camera`.
     ObjectLight on_objects(const formats::Vec3& feet, const formats::Vec3& camera, float hour) const;
 };
 

@@ -24,7 +24,7 @@ constexpr std::uint32_t format_version = 1;
 struct Tag {
     std::string_view text;
     std::uint8_t flags = 0;
-    // Whether a name with the tag is still looked up among the listed names.
+    // Whether a name with this tag is also looked up among the listed names.
     bool looked_up = false;
 };
 
@@ -59,7 +59,7 @@ char at(std::string_view file, std::size_t index) {
     return index < file.size() ? file[index] : '\0';
 }
 
-// A sign letter, of which only N counts, and a digit. The game takes any character for a digit.
+// A sign letter, where only N counts, and then a digit. The game accepts any character as a digit.
 int scroll_at(std::string_view file, std::size_t sign) {
     const int amount = static_cast<signed char>(at(file, sign + 1)) - '0';
     return formats::lower(at(file, sign)) == 'n' ? -amount : amount;

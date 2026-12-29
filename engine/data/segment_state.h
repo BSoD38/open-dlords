@@ -13,9 +13,9 @@
 
 namespace odl::data {
 
-// How a creature behaves, and whom it minds. The script of a character reads it and changes it.
+// A creature's behaviour mode and targeting. A character's script reads and changes it.
 struct Behaviour {
-    // The modes. In any other, which only scripts ask for, a creature stays where it is.
+    // Values of `mode`. Scripts can set other values; a creature then stays where it is.
     static constexpr std::int32_t goes_about = 0;
     static constexpr std::int32_t stays = -1;
     static constexpr std::int32_t waking = 12;
@@ -24,9 +24,9 @@ struct Behaviour {
     std::int32_t mode = goes_about;
     // Whether it stays where it is once it has woken.
     bool stays_awake_in_place = false;
-    // Whether the member of the party is its target, which it goes after and faces.
+    // Whether it targets the party member. It chases and faces its target.
     bool has_target = false;
-    // A character minds nobody but those its script tells it to until something provokes it.
+    // A character targets nobody, except as its script tells it to, until something provokes it.
     bool provoked = false;
     // Takes no target by itself.
     bool ignores = false;
@@ -34,21 +34,21 @@ struct Behaviour {
     bool operator==(const Behaviour&) const = default;
 };
 
-// How far the script of a character has come: see `simulation::CharacterScript`.
+// The execution state of a character's script: see `simulation::CharacterScript`.
 struct ScriptState {
-    // A time at which the script goes on by itself.
+    // A point where the script resumes by itself after `seconds`.
     struct Wait {
         // The index of an instruction.
         std::size_t next = 0;
         float seconds = 0;
-        // It greets the member, unless they have gone by then.
+        // A greeting. It runs only if the member is still `linked`.
         bool greets = false;
 
         bool operator==(const Wait&) const = default;
     };
 
     struct Destination {
-        // The level's number in its segment, or a negative number for the open.
+        // The level's number in its segment, or a negative number for outdoors.
         std::int32_t level = 0;
         // A waypoint's id, or else a position in world units from the level's origin.
         std::optional<std::uint16_t> waypoint;
@@ -57,9 +57,9 @@ struct ScriptState {
         bool operator==(const Destination&) const = default;
     };
 
-    // What the script has asked of its character so far, besides how it is to behave.
+    // Orders that the script has given its character, other than its behaviour.
     struct Orders {
-        // Where it goes and then stays. Without one it strolls about.
+        // Where the character goes and then stays. Without one it wanders.
         std::optional<Destination> destination;
         // The heading that it turns to while it stands.
         std::optional<float> facing;
@@ -67,17 +67,17 @@ struct ScriptState {
         bool flees = false;
         bool gone = false;
         bool cannot_be_hurt = false;
-        // shortcut: it fades out and in at once; fade it over a while once the renderer blends
-        // the bodies of creatures.
+        // shortcut: the character vanishes and reappears instantly; fade it over time once the renderer can blend the
+        // meshes of creatures.
         bool unseen = false;
 
         bool operator==(const Orders&) const = default;
     };
 
-    // What the character says to the member of the party, without the marks of its topics.
+    // A line that the character says to the party member, with the topic markers removed.
     struct Line {
         std::string text;
-        // A short one over its head, which is no part of a conversation.
+        // A short line shown over its head, outside a conversation.
         bool overhead = false;
 
         bool operator==(const Line&) const = default;
@@ -88,10 +88,10 @@ struct ScriptState {
     std::array<std::optional<std::size_t>, 17> handlers{};
     float greets_within = 4096.0F;
     float lets_go_beyond = 10240.0F;
-    // Whether the member takes part in what the character does, and has gone away since.
+    // `linked`: the member is engaged with the character. `left`: the member has since gone beyond `lets_go_beyond`.
     bool linked = false;
     bool left = false;
-    // What the next update begins with, or this one ends with.
+    // Pending events, which the next update handles at its start, or the current update at its end.
     bool goes = false;
     bool alone = false;
     bool spoken_to = false;
@@ -107,16 +107,16 @@ struct ScriptState {
     bool talks = false;
     // Offers no topics, between the parts of a long speech.
     bool holds_topics = false;
-    // The topics that it offers to everybody.
+    // The topics that it offers to everyone.
     std::vector<std::string> offered;
-    // Where it goes on once the member has read what it said.
+    // Where the script continues once the member has read what the character said.
     std::optional<std::size_t> awaits;
     bool read = false;
     bool done = false;
     std::optional<std::string> asked;
     // What the member asked about last.
     std::string keyword;
-    // A message that it puts together from parts.
+    // The message being built from parts.
     std::string in_parts;
     std::vector<Line> lines;
     std::optional<std::int32_t> shown_quest;
@@ -127,18 +127,18 @@ struct ScriptState {
 struct CreatureState {
     // Its number among the objects of its level or of the overworld.
     std::uint32_t object = 0;
-    // The floor under it, in world units.
+    // Position of its feet on the floor, in world units.
     formats::Vec3 position;
     float heading = 0;
     std::int32_t hit_points = 0;
     std::size_t action = 0;
-    // The seconds that it still lies there, once it is dead: 0 when it is gone.
+    // Once dead: the seconds that the corpse remains, 0 when it is gone.
     std::optional<float> lies_for;
-    // The items on its body then.
+    // The loot on its corpse.
     std::vector<std::uint16_t> holds;
-    // What is left of the durability of its shield: nothing for all of it.
+    // The durability points that its shield has left. Empty when it has all of them.
     std::optional<std::int32_t> shield_condition;
-    // Under the ground, unseen until it wakes.
+    // Hidden underground until it wakes.
     bool hides = false;
     Behaviour behaviour;
     std::optional<ScriptState> script;
@@ -152,12 +152,12 @@ struct LevelState {
         std::uint32_t door = 0;
         // See `level::Door::open_at`.
         float position = 0;
-        // How far it still goes, for one on its way that stops before its end.
+        // Only for a moving door that stops before its end: the distance it still has to go.
         std::optional<float> left;
 
         bool operator==(const Door&) const = default;
     };
-    // One at a door, where creatures pass or not.
+    // A waypoint at a door. `shut` tells whether creatures are blocked there.
     struct Waypoint {
         std::uint16_t id = 0;
         bool shut = false;
@@ -171,40 +171,40 @@ struct LevelState {
         // In world units.
         formats::Vec3 position;
         float heading = 0;
-        // The seconds until it is gone, for one that does not stay.
+        // Seconds until it despawns. Empty for an item that stays.
         std::optional<float> seconds_left;
-        // Whether stars rise from it, as from what a prop held.
+        // Whether it emits star particles, as items dropped by a prop do.
         bool stars = false;
-        // Nothing for one that is made as its record says.
+        // Empty for an item that is made as its record says.
         std::optional<ItemMake> make{};
 
         bool operator==(const Dropped&) const = default;
     };
 
-    // In its segment, from 1, and 0 on the overworld.
+    // Level number in its segment, from 1; 0 is the overworld.
     std::size_t number = 0;
-    // The doors that are not shut, and the waypoints that are not as they are with every door shut.
+    // Only the doors that are not shut, and the waypoints that differ from their state with every door shut.
     std::vector<Door> doors;
     std::vector<Waypoint> waypoints;
     std::vector<CreatureState> creatures;
-    // The props in pieces, by their numbers among the objects of the level.
+    // Broken props, by their numbers among the objects of the level.
     std::vector<std::uint32_t> broken;
-    // Likewise the items placed there that somebody has picked up.
+    // The placed items that have been picked up, numbered the same way.
     std::vector<std::uint32_t> taken;
     std::vector<Dropped> dropped;
 
     bool operator==(const LevelState&) const = default;
 };
 
-// What has become of a segment that the party has been in, besides its state flags: what differs from
-// the scene tables of the game, whose records count from 1 and the traps from 0.
+// The saved changes of a segment that the party has been in, other than its state flags: what differs from the game's
+// scene tables. Records are numbered from 1, traps from 0.
 struct SegmentState {
     struct Trigger {
         std::int32_t number = 0;
         bool active = false;
-        // The value that its flag had when last looked at.
+        // The value of its flag when last checked.
         std::int32_t last_seen = 0;
-        // None when they are those of the table.
+        // Empty when unchanged from the table.
         std::vector<std::int32_t> arguments;
 
         bool operator==(const Trigger&) const = default;
@@ -212,7 +212,7 @@ struct SegmentState {
     struct Area {
         std::int32_t number = 0;
         bool active = false;
-        // Whether the member of the party is in it.
+        // Whether the party member is in it.
         bool inside = false;
 
         bool operator==(const Area&) const = default;
@@ -228,7 +228,7 @@ struct SegmentState {
     struct Prop {
         formats::SceneObjectId prop;
         std::optional<bool> shown;
-        // From where it was made: where it is, and where its walk ends.
+        // Relative to where it was spawned: its current position, and the destination of its walk.
         formats::Vec3 offset;
         formats::Vec3 walks_to;
         // In world units a second. It stands still at 0.
@@ -238,24 +238,24 @@ struct SegmentState {
     };
     // Who sets off an event.
     struct Occupant {
-        // Halfway up, in world units from the origin of the level.
+        // At half the actor's height, in world units from the origin of the level.
         formats::Vec3 position;
-        // None for the member of the party.
+        // Empty for the party member.
         std::optional<formats::SceneObjectId> creature;
 
         bool operator==(const Occupant&) const = default;
     };
-    // An event that goes on once time has passed or a door has arrived.
+    // An event that resumes once time has passed or a door has finished moving.
     struct Waiting {
-        // The index of its trigger, and in its event that of the instruction it waits at.
+        // The index of its trigger, and the index in its event of the instruction it waits at.
         std::size_t trigger = 0;
         std::size_t at = 0;
-        // None for an event that nobody set off.
+        // Empty for an event that nobody set off.
         std::optional<Occupant> actor;
         float seconds_left = 0;
         // What a door instruction waits for.
         std::optional<formats::SceneObjectId> door;
-        // The flag that it waits to be clear, of a door that goes on and on.
+        // For a door that keeps moving: the event waits until this flag is clear.
         std::optional<std::int32_t> while_set = {};
 
         bool operator==(const Waiting&) const = default;
@@ -265,14 +265,14 @@ struct SegmentState {
     std::vector<Trigger> triggers;
     std::vector<Area> areas;
     std::vector<Switch> switches;
-    // Those that are over, and the traps that have been dealt with.
+    // The numbers of finished specials, and of traps that have been dealt with.
     std::vector<std::int32_t> specials;
     std::vector<std::size_t> traps;
     std::vector<Prop> props;
     std::vector<Waiting> waiting;
-    // The creatures that events have woken on levels that nobody has been on since.
+    // Creatures that events have woken on levels that nobody has visited since.
     std::vector<formats::SceneObjectId> woken;
-    // Those that the party has been on.
+    // The levels that the party has visited.
     std::vector<LevelState> levels;
 
     bool operator==(const SegmentState&) const = default;

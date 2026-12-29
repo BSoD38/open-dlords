@@ -52,7 +52,7 @@ TEST_CASE("Settings") {
         settings.keys["camera"] = {};
         const auto json = settings.serialize();
         CHECK(parsed(json) == settings);
-        // In the order of the actions, for whoever reads the file.
+        // The JSON lists the keys in the order of the actions, for a person who reads the file.
         CHECK(json.find("\"forward\"") < json.find("\"back\""));
         CHECK(json.find("\"options\"") < json.find("\"keys\""));
     }
@@ -94,7 +94,7 @@ TEST_CASE("the keys of the game become those of the engine's actions") {
         CHECK(settings.keys["camera_nearer"] == Keys{"Home"});
         CHECK(settings.keys["menu"] == Keys{"Q"});
         CHECK(settings.keys["camera"] == Keys{"`"});
-        // Nothing gave these a key.
+        // The imported file binds no key to these actions.
         CHECK(settings.keys["back"] == Settings().keys["back"]);
         CHECK(settings.keys["camera_farther"] == Settings().keys["camera_farther"]);
     }
@@ -107,7 +107,7 @@ TEST_CASE("the keys of the game become those of the engine's actions") {
                   true);
         CHECK(settings.keys["use"] == Keys{"E"});
         CHECK(settings.keys["attack"] == Keys{"Keypad 1"});
-        // There the command turns a mode on and off, and no key holds the guard up.
+        // In the Steam release the command toggles a mode and no key holds the guard up.
         CHECK(settings.keys["block"] == Settings().keys["block"]);
         CHECK(settings.keys["camera_nearer"] == Keys{"Delete"});
         CHECK(settings.keys["menu"] == Keys{"Escape"});

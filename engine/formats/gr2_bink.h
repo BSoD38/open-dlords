@@ -11,7 +11,7 @@ namespace odl::formats::gr2 {
 // whose coefficients are coded with the entropy coder of one of the two section compression schemes.
 enum class BinkCoder {
     Arithmetic, // the coder and tables of Oodle0
-    Range,      // those of Oodle1
+    Range,      // the coder and tables of Oodle1
 };
 
 namespace bink_flags {
@@ -43,8 +43,8 @@ struct BinkPlane {
     };
 
     static constexpr std::uint32_t levels = 4;
-    // Where the stream's bands lie among the samples: the low-pass band of the last level first, then for
-    // each level from the last to the first its three high-pass bands.
+    // Where each band lies in `samples`. The first is the low-pass band of the last level. Then come three high-pass
+    // bands per level, from the last level to the first.
     static constexpr std::size_t band_count = 1 + 3 * levels;
     Band band(std::size_t index) const;
 };

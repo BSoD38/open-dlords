@@ -9,19 +9,18 @@
 
 namespace odl::importer {
 
-// What the loader's runs tell about the routine that changes the settings while a segment
-// runs.
+// What the emulation of the segment loader reveals about the frame routine, which changes the settings
+// while a segment is running.
 struct FrameCode {
     std::uint32_t segment_variable = 0;
     // The loader calls the colour routine too, between these two addresses.
     std::uint32_t loader_start = 0;
     std::uint32_t loader_end = 0;
     FogColourCode colour;
-    // The routine that sets the view distance and those it has do so, each given the one
-    // number.
+    // The view distance routine and the routines it calls to apply it. Each takes the same single number.
     std::vector<std::uint32_t> view_distance_routines;
-    // The fog routine, which takes the colour rule in ECX, and those it passes its five
-    // numbers on to.
+    // The fog routine, which takes the colour rule in ECX, and the routines it passes its five numbers on
+    // to.
     std::uint32_t fog_routine = 0;
     std::vector<std::uint32_t> fog_number_routines;
 };

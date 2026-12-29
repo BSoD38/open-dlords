@@ -32,8 +32,8 @@ enum ObjectFlag : std::uint16_t {
     Marked = 0x04,
 };
 
-// Both files start with their own header size, the block counts along x and z and the cell
-// count along a block's edge. The game takes the last three for granted.
+// Both files start with their own header size, the block counts along x and z and the cell count along a block's
+// edge. The game assumes the last three without checking them.
 std::uint32_t read_shape(ByteReader& reader, std::size_t header_size, const char* file) {
     const auto first_block = reader.read<std::uint32_t>();
     const auto blocks_x = reader.read<std::uint32_t>();
@@ -79,7 +79,7 @@ TerrainGrid TerrainGrid::parse(std::span<const std::byte> block) {
         point.height = reader.read<float>();
         point.water_height = reader.read<float>();
         point.shade = reader.read<std::uint8_t>();
-        // The game keeps the light of passing light sources in this byte.
+        // At run time, the game stores the light that light sources cast on the point in this byte.
         reader.read<std::uint8_t>();
     }
     return grid;

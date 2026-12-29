@@ -24,9 +24,9 @@
 
 namespace odl::assets {
 
-// The tables that a game is made by.
+// The data tables of a game.
 struct Tables {
-    // What the importer takes out of its executable.
+    // The tables that the importer extracts from the executable.
     data::ActionTable actions;
     data::AttachmentTable attachments;
     data::BodyTable bodies;
@@ -42,15 +42,15 @@ struct Tables {
     data::SpriteKindTable sprite_kinds;
     data::TextureRules texture_rules;
 
-    // What its own files have; nothing for a file that it lacks or that cannot be read.
+    // The tables in the game's own files. Empty for a file that is missing or cannot be read.
     std::optional<formats::RecordTable> prop_kinds;
     std::optional<formats::RecordTable> monsters;
     std::optional<formats::RecordTable> treasures;
     std::optional<formats::RecordTable> treasure_lists;
     std::optional<formats::NpcPak> scripts;
 
-    // `import_dir` is filled when it does not hold an import of this game. Throws when the game
-    // cannot be imported.
+    // Fills `import_dir` when it does not hold an import of this game. Throws when the game cannot
+    // be imported.
     static Tables read(const Install& install, const std::filesystem::path& import_dir);
 
     level::GearTables gear() const { return {items, item_models, attachments, body_textures}; }

@@ -48,9 +48,9 @@ bool bounding_boxes_overlap(const LevelBsp::Model& model, const Stretch& stretch
            !apart(stretch.from.z, stretch.to.z, model.mins.z + model.origin.z, model.maxs.z + model.origin.z);
 }
 
-// Traces the line segment down the BSP tree, split wherever it crosses a node's plane, the part
-// it starts with first. Gives the fraction of the whole that lies before the first solid leaf,
-// with `starts` and `ends` the fractions of the whole at which this piece starts and ends.
+// Traces the line segment down the BSP tree, split at every node plane it crosses, the start side first. Returns the
+// fraction of the whole segment that lies before the first solid leaf. `starts` and `ends` are the fractions of the
+// whole at which this piece starts and ends.
 std::optional<float> first_solid(const LevelBsp& bsp, std::int32_t node, const Stretch& stretch, float starts,
                                  float ends) {
     if (node < 0) {
@@ -88,8 +88,8 @@ std::optional<float> first_solid(const LevelBsp& bsp, std::int32_t node, const S
     return first_solid(bsp, split.children[starts_behind ? 0 : 1], {crossing, stretch.to}, crosses, ends);
 }
 
-// The same of one model of the level. A model that has moved is traced with the two points
-// transformed into the space of its file (`0044df80`).
+// The same for one model of the level. For a model that has moved, the two points are transformed into the space of
+// its file (`0044df80`).
 std::optional<float> first_solid_of(const LevelBsp& bsp, std::size_t number, const Vec3& from, const Vec3& to,
                                     std::span<const ModelPlacement> placements) {
     const auto& model = bsp.models[number];
@@ -129,7 +129,7 @@ bool may_reach(const LevelBsp::Model& model, const ModelPlacement& placement, co
     return bounding_boxes_overlap(model, {centre - around, centre + around});
 }
 
-// Where an anchor of a prop's kind is, in world units. Nothing at a bone that the prop's model
+// The position of an anchor of a prop's kind, in world units. Empty when the anchor is a bone that the prop's model
 // does not have.
 std::optional<Vec3> position_of(const data::PropAnchor& anchor, const PlacedProp& prop,
                                 const formats::PropRecord& kind, const BonePosition& bone_position) {
@@ -149,8 +149,7 @@ std::optional<Vec3> position_of(const data::PropAnchor& anchor, const PlacedProp
            Vec3{0.0F, anchor.rise_by_height * height, 0.0F} + ahead * anchor.ahead + aside * anchor.aside;
 }
 
-// The lights of a prop's kind that fall on walls, or those that fall on objects, each with its
-// position in level units.
+// Either the wall lights or the object lights of a prop's kind, each with its position in level units.
 std::vector<std::pair<data::PropLight, Vec3>> lights_of(const data::PropLightTable& table, const PlacedProp& prop,
                                                         const formats::PropRecord& kind,
                                                         const BonePosition& bone_position,
@@ -318,9 +317,9 @@ ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const Po
             {source, at_centre.range,
              {colour[0] * factors.diffuse, colour[1] * factors.diffuse, colour[2] * factors.diffuse}});
     }
-    // A special main light gives a smaller share of ambient light, besides that of the others.
-    // Of the others each channel takes the most that one of them gives, not what the most
-    // intense gives, so that nothing jumps where another becomes the most intense.
+    // A special main light adds a smaller share of ambient light, on top of that of the other lights. For the other
+    // lights, each channel takes the maximum over them, not the value of the strongest light, so that nothing jumps
+    // when another light becomes the strongest.
     const auto& first = reaching.front();
     Colour most{};
     for (const auto& light : reaching | std::views::drop(first.special ? 1 : 0)) {

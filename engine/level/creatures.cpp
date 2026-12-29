@@ -12,7 +12,7 @@ using formats::MonsterRecord;
 
 namespace {
 
-// The body of statues, and what tells their poses apart.
+// The body index of statues, and the instance values that select their poses.
 constexpr std::int16_t statue_body = 35;
 constexpr std::uint32_t statue_instance = 99;
 constexpr std::uint32_t second_statue_instance = 98;

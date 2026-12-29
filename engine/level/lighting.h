@@ -22,17 +22,17 @@ namespace odl::level {
 // Red, green and blue, 1 being full.
 using Colour = std::array<float, 3>;
 
-// A light of a level as it lights the objects there, in level units.
+// A light of a level as it affects the objects there, in level units.
 struct PointLight {
     formats::Vec3 position;
     // Linear attenuation: full intensity at the light, none at this distance from it.
     float range = 0;
     Colour colour{1.0F, 1.0F, 1.0F};
-    // A light of the level's files lights only what it has line of sight to. One that a prop
-    // carries lights through walls.
+    // A light of the level's files only lights what it has line of sight to. A light that a prop carries passes
+    // through walls.
     bool occluded_by_walls = true;
-    // The game keeps a special light on an object besides the others, as the main one, and
-    // gives the object a specular highlight from it. The party's light is one.
+    // The game keeps an object's special light apart from the others, as the main light, and gives the object a
+    // specular highlight from it. The party's light is special.
     bool special = false;
 
     bool operator==(const PointLight&) const = default;
@@ -40,12 +40,11 @@ struct PointLight {
 
 std::vector<PointLight> point_lights(const formats::LevelLights& lights);
 
-// Gives the world-space position of a bone of a prop's model, in world units, if the model has it.
+// Returns the world position of a bone of a prop's model, in world units, or nothing when the model has no such bone.
 using BonePosition = std::function<std::optional<formats::Vec3>(std::string_view bone)>;
 
-// The lights that the game gives a prop of `kind` when it makes the prop (`0050e7e0`), as `table`
-// has them: those that light the objects near the prop. A light at a bone that the prop's model
-// does not have is skipped.
+// The lights that the game gives a prop of `kind` when it creates the prop (`0050e7e0`), from `table`: those that
+// light the objects near the prop. A light at a bone that the prop's model does not have is skipped.
 std::vector<PointLight> carried_lights(const data::PropLightTable& table, const PlacedProp& prop,
                                        const formats::PropRecord& kind, const BonePosition& bone_position);
 
@@ -62,9 +61,9 @@ struct CarriedEmitter {
     bool operator==(const CarriedEmitter&) const = default;
 };
 
-// Nothing for a prop whose kind names no emitter that `table` has, and for an emitter at a bone
-// that the prop's model does not have. One with `PlacedProp::emitter_stopped` does not emit until
-// an event has it do so.
+// The emitter that a prop carries. Empty when the prop's kind names no emitter in `table`, or places it
+// at a bone that the prop's model does not have. With `PlacedProp::emitter_stopped`, the emitter stays
+// off until an event starts it.
 std::optional<CarriedEmitter> carried_emitter(const data::PropLightTable& table, const PlacedProp& prop,
                                               const formats::PropRecord& kind, const BonePosition& bone_position);
 
@@ -78,8 +77,8 @@ bool has_line_of_sight(const formats::LevelBsp& bsp, const formats::Vec3& from, 
 formats::Vec3 trace(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,
                     std::span<const ModelPlacement> placements = {});
 
-// Traces as `trace` does, faster when each line lies near the one before: it tests only the
-// models of the level around them. The level and the placements must outlive it unchanged.
+// Same as `trace`, but faster when each line lies near the previous one: it tests only the level models around the
+// lines. The level and the placements must outlive it and not change.
 class NearbyTrace {
 public:
     NearbyTrace(const formats::LevelBsp& bsp, std::span<const ModelPlacement> placements)
@@ -90,19 +89,19 @@ public:
 private:
     const formats::LevelBsp* bsp_;
     std::span<const ModelPlacement> placements_;
-    // The box of the lines that the models in `nearby_` are enough for.
+    // The models in `nearby_` are sufficient for lines inside this box.
     formats::Vec3 low_;
     formats::Vec3 high_;
     std::vector<std::size_t> nearby_;
     bool looked_ = false;
 };
 
-// What a light with linear attenuation gives at the centre of an object it reaches.
+// What a light with linear attenuation contributes at the centre of an object that it reaches.
 struct LightAtCentre {
-    // At least the shortest range that a light is summed with.
+    // At least the minimum range that a light is summed with.
     float range = 0;
     Colour colour{};
-    // The length of the colour, by which the game picks an object's lights.
+    // The length of the colour vector, which the game uses to pick an object's lights.
     float strength = 0;
 };
 
@@ -115,7 +114,7 @@ struct ObjectLighting {
         // Index into the level's lights.
         std::size_t source = 0;
         float range = 0;
-        // What the object takes of the light at the light's full intensity.
+        // The light's contribution to the object at the light's full intensity.
         Colour colour{};
 
         bool operator==(const Light&) const = default;
@@ -145,14 +144,14 @@ std::vector<InReach> lights_in_reach(std::span<const PointLight> lights, const f
                                      const formats::Vec3& centre, float radius,
                                      std::span<const ModelPlacement> placements = {});
 
-// Has the shares go from what they were to what they are now within `seconds_to_fade`, for a wall
-// comes between a light and an object at once. A light that `before` lacks keeps its share: it
-// has just come in range, where it is dim.
+// Moves each share from its value in `before` towards its value in `now`, at a rate of the full range in
+// `seconds_to_fade`, because a wall can block a light from one moment to the next. A light that is not in `before`
+// keeps its share: it has just come into range, where it is dim.
 inline constexpr float seconds_to_fade = 0.4F;
 void fade(std::vector<InReach>& now, std::span<const InReach> before, float seconds);
 
-// The lighting of an object by all the lights in its reach, the most intense at its centre first,
-// but for the main light: the most intense special one, if there is any.
+// The lighting of an object from all the lights in reach, sorted by intensity at its centre, strongest first. The
+// main light, the strongest special light if there is one, comes before all others.
 ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const PointLight> lights,
                            const formats::Vec3& centre, float radius, const data::LightFactors& factors);
 

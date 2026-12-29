@@ -26,7 +26,7 @@ constexpr std::uint32_t lightning_fragment_code[] = {
 };
 
 constexpr std::size_t fewest_instances = 1024;
-// Two for each of the 24 points of its curve, and its two tips.
+// Per bolt: two vertices for each of the 24 points of its curve, plus its two tips.
 constexpr std::uint32_t lightning_vertices = 50;
 
 // billboard.vert
@@ -79,8 +79,8 @@ VkPipelineColorBlendAttachmentState blending(effects::Blend blend) {
     auto state = alpha_blended(VK_BLEND_FACTOR_ZERO);
     state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
     if (blend == effects::Blend::Additive) {
-        // The game's second factor is the alpha of its render target, which has none and so
-        // reads as 1.
+        // The game's destination blend factor is the alpha of its render target. That target has no
+        // alpha channel, so the factor reads as 1.
         state.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
     } else if (blend == effects::Blend::Multiply) {
         state.srcColorBlendFactor = VK_BLEND_FACTOR_DST_COLOR;
@@ -186,7 +186,7 @@ void BillboardRenderer::set_texture(std::uint16_t number, std::span<const format
     const auto sampler = number == effects::lightning_texture ? repeating_sampler_ : sampler_;
     texture.set = make_set(device_, pool_, set_layout_, frame_data_.handle(), sampled(sampler, texture.frames));
     texture.count = static_cast<std::uint32_t>(frames.size());
-    // The game's corners are at the first and the last texel of the texture, not past the last.
+    // The game maps the quad's corners to the first and last texel, not to the texture's far edge.
     const auto width = static_cast<float>(frames.front().width);
     const auto height = static_cast<float>(frames.front().height);
     texture.uv_extent = {(width - 1.0F) / width, (height - 1.0F) / height};
@@ -243,7 +243,7 @@ void BillboardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const 
         const glm::vec3 across(billboard.across.x, billboard.across.y, billboard.across.z);
         const glm::vec3 up(billboard.up.x, billboard.up.y, billboard.up.z);
         const bool along_its_axes = across != glm::vec3(0.0F) || up != glm::vec3(0.0F);
-        // shortcut: a quad along its own axes is clipped by the view's frustum, not at the game's
+        // shortcut: a quad along its own axes is clipped only by the view frustum, not at the game's
         // two depths; give the pixel shader the view depth if a beam or a ring shows too near.
         if (!along_its_axes && (depth < nearest || depth > farthest)) {
             continue;
@@ -266,8 +266,8 @@ void BillboardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const 
 
     FrameData frame{};
     frame.view_projection = to_clip;
-    // The rows of a perspective projection that give x and y hold the camera's right and up axes,
-    // each times how far a unit along it moves a vertex in clip space. Vulkan's y points down.
+    // The x and y rows of a perspective projection hold the camera's right and up axes, each scaled
+    // by how far one unit along it moves a vertex in clip space. Vulkan's y points down.
     frame.clip_per_unit = {glm::length(glm::vec3(to_clip[0][0], to_clip[1][0], to_clip[2][0])),
                            glm::length(glm::vec3(to_clip[0][1], to_clip[1][1], to_clip[2][1])), 0.0F, 0.0F};
     std::memcpy(frame_data_.data(), &frame, sizeof(frame));

@@ -17,23 +17,24 @@ using formats::Gr2Scene;
 
 constexpr std::size_t highest_degree = 3;
 constexpr std::size_t widest_curve = 9;
-// Of a track group's flags: its tracks are sorted by name.
+// A track group flag: its tracks are sorted by name.
 constexpr std::int32_t sorted_tracks = 2;
-// What the weights on a bone are made up to with its own transform.
+// The minimum total weight on a bone. The bone's own transform makes up the difference.
 constexpr float least_total_weight = 0.2F;
 
-// The knots and controls that the evaluation of a curve reads around one time: twice the degree
-// in knots, with the time between the two central ones, and the control of each but the last ones.
+// The knots and control points around one time that evaluating a curve reads: twice the degree in knots,
+// with the time between the two central ones, and a control point index for each knot. The first degree +
+// 1 indices are used.
 struct Window {
     std::array<float, 2 * highest_degree> knots{};
     std::array<std::size_t, 2 * highest_degree> control_points{};
-    // Assembled across an end of the curve.
+    // Whether the window reaches past an end of the curve.
     bool gathered = false;
 };
 
 Window window(std::span<const float> knots, std::size_t degree, std::size_t span, Wrap wrap) {
     const std::size_t count = knots.size();
-    // The last knot of a curve whose end wraps is the first of its next loop.
+    // If the end of the curve wraps, its last knot is the first of the next loop.
     const std::size_t own = wrap.end ? count - 1 : count;
     const auto first = static_cast<std::ptrdiff_t>(span) - static_cast<std::ptrdiff_t>(degree);
     Window window;
@@ -61,8 +62,8 @@ Window window(std::span<const float> knots, std::size_t degree, std::size_t span
     return window;
 }
 
-// How far `t` is along the way between two knots. Two equal knots have nothing of the curve
-// between them, and count for nothing.
+// The fraction of the way from one knot to the next at `t`. Two equal knots have no span between them and
+// give 0.
 float along(float from, float to, float t) {
     return to != from ? (t - from) / (to - from) : 0.0F;
 }
@@ -136,7 +137,8 @@ const Gr2Scene::TransformTrack* track_named(const Gr2Scene::TrackGroup& group, s
                                         [&](const Gr2Scene::TransformTrack& track) { return track.name == name; });
         return found == tracks.end() ? nullptr : &*found;
     }
-    // Granny binary-searches a sorted group, and of several tracks of one name finds the one it lands on.
+    // Granny binary-searches a sorted group. Among several tracks with one name it returns the one that
+    // the search lands on.
     std::size_t first = 0;
     std::size_t left = tracks.size();
     while (left > 0 && first < tracks.size()) {
@@ -175,7 +177,7 @@ void sample(const Gr2Scene::Curve& curve, float seconds, Wrap wrap, std::span<fl
     }
     const std::span knots(curve.knots.data(), count);
     const auto degree = static_cast<std::size_t>(curve.degree);
-    // Granny looks from the second knot on for the first that the time has not passed.
+    // Granny searches from the second knot on for the first one that is not before the time.
     const auto reached = std::lower_bound(knots.begin() + 1, knots.end(), seconds);
     const std::size_t span = std::min(static_cast<std::size_t>(reached - knots.begin()), count - 1);
     const Window around = window(knots, degree, span, wrap);
@@ -184,8 +186,8 @@ void sample(const Gr2Scene::Curve& curve, float seconds, Wrap wrap, std::span<fl
     for (std::size_t i = 0; i <= degree; ++i) {
         std::ranges::copy(control(around.control_points[i]), control_points[i].begin());
     }
-    // Only where it has assembled a window does Granny flip each quaternion into the hemisphere
-    // of the one before; elsewhere the file has them so.
+    // Granny flips each quaternion into the hemisphere of the previous one only in a window that reaches
+    // past an end; elsewhere the file already stores them that way.
     if (dimension == 4 && around.gathered) {
         for (std::size_t i = 1; i <= degree; ++i) {
             const auto& before = control_points[i - 1];

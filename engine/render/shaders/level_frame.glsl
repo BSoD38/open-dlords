@@ -4,11 +4,11 @@
 
 struct MovingLight {
     vec4 position;  // xyz: its position; w: its radius
-    vec4 colour; // rgb; a: what a face away from it gets back of the range
+    vec4 colour; // rgb; a: how much of the range lost to the face's plane distance is given back
 };
 
 layout(std140, set = 1, binding = 0) uniform Frame {
-    vec4 fog_colour;      // a: the share of its fog that a wall takes, 0 without fog
+    vec4 fog_colour;      // a: the fraction of the fog that applies to a wall, 0 without fog
     vec4 fog;             // start and end by depth, then start and end by distance
     vec2 lightmap_texel;  // the size of one lightmap texel, in its texture coordinates
     float lightmap_offset; // in texels
@@ -22,7 +22,8 @@ vec3 axis(uint number) {
     return vec3(number == 0u ? 1.0 : 0.0, number == 1u ? 1.0 : 0.0, number == 2u ? 1.0 : 0.0);
 }
 
-// The most that any moving light gives a point of a face with that plane and those lightmap axes.
+// The brightest light, per channel, that any moving light gives `point` on a face with this `normal` and lightmap
+// axes `along_s` and `along_t`.
 vec3 moving_light(vec3 point, vec3 normal, vec3 along_s, vec3 along_t) {
     vec3 most = vec3(0.0);
     for (uint i = 0u; i < frame.light_count; ++i) {

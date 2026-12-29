@@ -96,7 +96,7 @@ TEST_CASE("a level scene draws its walls, and its doors where they have moved") 
     check_colour(open, 0.5F, -0.5F, background);
     check_colour(open, 0.5F, 0.5F, green);
 
-    // Another level takes the place of the one before, with its doors as they are asked for.
+    // A second level replaces the first, with its doors opened as requested.
     auto other = level_with_a_door();
     other.textures = {{plain(1, 0, 255, 0)}, {plain(1, 255, 0, 0)}};
     scene.load(std::move(other), 1.0F);
@@ -119,7 +119,7 @@ TEST_CASE("a member of the party lights a level scene's dark walls, unless the s
     check_colour(drawing.draw(scene), -0.5F, 0.0F, black);
     const scene::LightBearer bearer{{0.0F, 10.0F, 300.0F}, 0.0F};
     CHECK(colour_at(drawing.draw(scene, bearer), -0.5F, 0.0F)[0] > 128);
-    // The light of a frame is not in the next.
+    // The bearer's light does not carry over to the next frame.
     check_colour(drawing.draw(scene), -0.5F, 0.0F, black);
     scene.lit = false;
     check_colour(drawing.draw(scene), -0.5F, 0.0F, red);

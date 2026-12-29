@@ -8,11 +8,11 @@ layout(location = 2) in vec4 glow;
 
 layout(location = 0) out vec4 colour;
 
-// The game's alpha test keeps a pixel of lightning from this alpha.
+// The minimum alpha at which the game's alpha test keeps a pixel of lightning.
 const float least_alpha = 25.0 / 255.0;
 
 void main() {
-    // The core is the upper half of the texture, white where it is opaque, and the glow the lower.
+    // The texture's upper half is the core, which is white where opaque. The lower half is the glow.
     vec4 core_texel = texture(frames, vec3(coordinates.x, coordinates.y * 0.5, 0.0));
     vec4 glow_texel = texture(frames, vec3(coordinates.x, coordinates.y * 0.5 + 0.5, 0.0));
     float core_alpha = core_texel.a * core.a;

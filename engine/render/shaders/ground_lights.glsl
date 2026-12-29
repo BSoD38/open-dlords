@@ -1,8 +1,8 @@
-// What the light sources of `frame.ground_lights` make of the ground, as odl::terrain has it in
+// Applies the light sources of `frame.ground_lights` to the ground, as odl::terrain does in
 // ground_light.h. To be included after the `frame` uniform block.
 
-// A point's shade as the lights raise it, and how much of them reaches the point, both out of
-// 255: odl::terrain::lit.
+// x: the point's shade, raised by the lights; y: how much light reaches the point. Both are out
+// of 255: odl::terrain::lit.
 vec2 lit_by_ground_lights(vec3 from_camera, float shade) {
     float light = 0.0;
     int count = int(frame.ground_lights.rules.x);
@@ -18,8 +18,8 @@ vec2 lit_by_ground_lights(vec3 from_camera, float shade) {
     return vec2(shade, light);
 }
 
-// The same for what stands on the ground: odl::terrain::lit_under. `corner` is the grid's point
-// at the corner of its cell, at the height of the ground under it.
+// The same for an object standing on the ground: odl::terrain::lit_under. `corner` is the grid
+// point at the corner of the object's cell, at the height of the ground under the object.
 vec2 lit_under_ground_lights(vec3 corner, float shade) {
     const float cell_size = 1024.0;
     if (frame.ground_lights.rules.x == 0.0) {
@@ -37,8 +37,8 @@ vec2 lit_under_ground_lights(vec3 corner, float shade) {
     return vec2(max(shade, floor(raised / 16.0)), own.y);
 }
 
-// A colour of the ground out of 255, in a daylight out of 255, with `light` of the light sources
-// on it: odl::terrain::ground_colour, out of 1.
+// The ground colour `own` in daylight `day`, with `light` from the light sources, all out of 255:
+// odl::terrain::ground_colour, but returned out of 1.
 vec3 ground_colour(vec3 own, vec3 day, float light) {
     vec3 lit = own * day / 255.0;
     float weight = light * frame.ground_lights.rules.y;

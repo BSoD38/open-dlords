@@ -18,15 +18,15 @@ struct Lightning {
     formats::Vec3 end;
     formats::Vec3 start_tangent;
     formats::Vec3 end_tangent;
-    // The length of the curve that the texture covers once.
+    // The length of curve that one repeat of the texture covers.
     float texture_length = 1.0F;
     // The texture coordinate at its start.
     float texture_start = 0;
     // From 0 to 1.
     float opacity = 1.0F;
-    // Of its core, and of its glow at its start.
+    // The colour of the core, and of the glow at the start.
     std::array<float, 3> colour{};
-    // Of its glow at its end.
+    // The colour of the glow at the end.
     std::array<float, 3> end_colour{};
 };
 

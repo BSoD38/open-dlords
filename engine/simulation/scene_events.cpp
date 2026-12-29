@@ -19,10 +19,10 @@ using formats::Vec3;
 
 namespace {
 
-// Instructions that one update or one use of a prop runs at most: triggers can call each other in a circle.
+// The maximum number of instructions per update or per use of a prop: triggers can call each other in a circle.
 constexpr int most_steps = 4096;
 
-// For the level of a walk: its place is counted from where the prop is.
+// A level operand of a prop walk: the target is relative to where the prop is.
 constexpr std::int32_t from_where_it_is = -2;
 
 // The record of that number, counted from 1.
@@ -62,7 +62,7 @@ bool moves_two_doors(std::uint16_t opcode) {
     return opcode == EventScripts::OpenDoors || opcode == EventScripts::ShutDoors;
 }
 
-// Takes out of `all` those whose object is on a level.
+// Removes the entries of `all` whose object is on `level`, and returns them.
 template <typename Entry, typename Object>
 std::vector<Entry> on_level(std::vector<Entry>& all, std::uint32_t level, Object object) {
     const auto first = std::stable_partition(all.begin(), all.end(), [&](const Entry& entry) {
@@ -138,7 +138,7 @@ data::SegmentState SceneEvents::state() const {
     return state;
 }
 
-// Passes over what the tables do not have: a saved game may be of other ones.
+// Skips records that the tables do not have: the saved game may come from different tables.
 void SceneEvents::resume(const data::SegmentState& state) {
     for (const auto& was : state.triggers) {
         if (auto* trigger = record_of(tables_.triggers.triggers, was.number)) {
@@ -293,7 +293,7 @@ void SceneEvents::pass_time(float seconds) {
 }
 
 void SceneEvents::walk_props(float seconds) {
-    // A walk is over when less than this is left of it.
+    // A walk ends when less than this distance is left.
     constexpr float near_enough = 1.0F;
     for (auto& [id, prop] : props_) {
         if (prop.speed <= 0.0F) {
@@ -332,7 +332,7 @@ void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end) {
         outcome_.waypoints.push_back({door, static_cast<std::uint16_t>(*waypoint), !open});
     }
     if (auto* direction = instruction.opcode == EventScripts::MoveDoor ? argument(trigger, instruction, 5) : nullptr) {
-        // The next move of a door that is at an end goes the other way.
+        // A door that has reached an end moves the other way next time.
         *direction = open == at_the_end ? 1 : 0;
     }
     steps_left_ = most_steps;
@@ -464,8 +464,8 @@ SceneEvents::SentDoor SceneEvents::order_of(Trigger& trigger, const EventScripts
     if (opcode == EventScripts::MoveDoor) {
         const auto limit = static_cast<float>(operand(3));
         sent.open = operand(5) == 0;
-        // The game adds the speed up once a frame until the limit is reached: the door goes for
-        // that many frames, which at the 35 ms of a speed is this far.
+        // The game adds the speed once per frame until it reaches the limit, so the door moves a whole number of such
+        // steps. A speed is the distance per 35 ms frame.
         sent.at_most = sent.speed > 0.0F ? std::ceil(limit / sent.speed) * sent.speed : limit;
     }
     if (opcode == EventScripts::RotateDoor) {
@@ -539,7 +539,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
         case EventScripts::OpenDoors:
         case EventScripts::ShutDoors:
         case EventScripts::MoveDoor:
-        // No trigger of either release runs an event with this one.
+        // No trigger of either release runs an event with this opcode.
         case EventScripts::RotateDoor:
             if (send_door(trigger, instruction, at - 1, actor)) {
                 return;
@@ -572,9 +572,9 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
             }
             break;
         case EventScripts::ChangeProp:
-            // shortcut: of the changes to a prop only the first, which shows and hides it
-            // (docs/systems/carried-emitters.md#an-event-changes-a-prop). Add each of the others
-            // with what it needs: collisions, opacity, what can be used.
+            // shortcut: of the changes that an event can make to a prop, only the first is done, which shows and
+            // hides it (docs/systems/carried-emitters.md#an-event-changes-a-prop). Add each of the others with what
+            // it needs: collisions, opacity, what can be used.
             if (operand(1) == 1 && operand(0) > 0) {
                 const auto prop = SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(0)));
                 props_[prop.value].shown = operand(2) != 0;

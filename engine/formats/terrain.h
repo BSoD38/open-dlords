@@ -41,7 +41,7 @@ struct TerrainGridHeader {
 struct TerrainGrid {
     struct Point {
         float height = 0;
-        // Of the water's surface, which the game draws over tiles marked as water.
+        // Height of the water surface, which the game draws over tiles marked as water.
         float water_height = 0;
         std::uint8_t shade = 0;
 
@@ -77,9 +77,9 @@ struct TerrainQuadtree {
     static constexpr std::uint8_t road_pieces = 14;
 
     struct Node {
-        // The larger, the farther away the game still draws the node's four children.
+        // The larger this value, the farther from the camera the game still draws the node's four children.
         float roughness = 0;
-        // Among the node's corners, the midpoints of its edges and its centre.
+        // The highest ground among the node's corners, edge midpoints and centre.
         float highest = 0;
 
         bool operator==(const Node&) const = default;
@@ -115,7 +115,7 @@ struct TerrainQuadtree {
     // is rows along x.
     std::array<std::vector<Node>, level_count> levels;
     std::vector<Tile> tiles;
-    // One per node of level 1: the game draws it as its four tiles however far away it is.
+    // One flag per node of level 1. The game draws a flagged node as its four tiles at any distance.
     std::vector<bool> always_tiles;
 
     static TerrainQuadtree parse(std::span<const std::byte> block);
@@ -127,7 +127,7 @@ struct TerrainQuadtree {
     const Tile& tile(std::size_t x, std::size_t z) const { return tiles[z * tiles_per_side + x]; }
 };
 
-// TERRDATA.TEX: a texture for each mix of four grounds that a tile shows.
+// TERRDATA.TEX: a texture for each combination of four ground types that a tile shows.
 struct TerrainTextureIndex {
     static constexpr std::size_t size = 0x5004;
     static constexpr std::size_t capacity = 2560;
@@ -203,15 +203,15 @@ struct TerrainPlacement {
     // Counted from 1. The game keeps a handle for each placement under this number.
     std::int32_t id = 0;
     std::int32_t number = 0; // a D6PROP.DAT record, an item or a D6MONS.DAT record
-    // The game makes the object only when Present is set and Gone is not. The bits 0x02,
-    // 0x04, 0x08 and 0x20 each set a flag of a monster.
+    // The game creates the object only when `Present` is set and `Gone` is not. The bits 0x02, 0x04, 0x08 and 0x20
+    // each set a flag of a monster.
     std::uint16_t flags = 0;
-    // What the game passes to the routine that makes a monster.
+    // Passed to the game's routine that spawns a monster.
     std::uint16_t spawn_option = 0;
     std::int32_t spawn_flags = 0;
     Vec3 position; // in world units
     Vec3 angles;
-    // Where a saved game keeps what became of the object, or -1.
+    // Where a saved game records the object's state, or -1.
     std::int32_t saved_state = -1;
 
     static std::vector<TerrainPlacement> parse(std::span<const std::byte> file);

@@ -86,14 +86,14 @@ TEST_CASE("collectors rules: the numbers of a fighter") {
     CHECK(chance_to_hit(0, 200) == 5);
     CHECK(chance_to_hit(40, 20) == 68);
     CHECK(chance_to_hit(120, 40) == 95);
-    // Past 100 the second part of the formula takes away.
+    // Above 100, the second part of the formula is subtracted.
     CHECK(chance_to_hit(200, 40) == 82);
     CHECK(chance_to_hit(300, 0) == 5);
 }
 
 namespace {
 
-// How 10,000 blows end, and the least and the most harm of those that get through.
+// The outcomes of 10,000 attacks, and the minimum and maximum damage of those that do damage.
 struct Tally {
     std::map<odl::rules::Blow::End, int> ends;
     int least = 1 << 30;
@@ -133,8 +133,8 @@ TEST_CASE("a blow of the Collector's Edition gets through by the smaller of its 
     member.parry = 20;
     const odl::rules::Weapon sword{{1, 4, 1}, 0, 1};
 
-    // The chance against the parry is 50, so 51 numbers of the hundred get through, and all of them
-    // get through the armour, against which it is 68.
+    // The chance against the parry is 50, so 51 rolls out of 100 pass it, and all of them also pass the armour,
+    // against which the chance is 68.
     const auto warded = tally(fights, creature, sword, member);
     CHECK(about(warded.of(End::Parried), 4900));
     CHECK(warded.of(End::Stopped) == 0);
@@ -175,7 +175,7 @@ TEST_CASE("a blow pushes by its force, the harder the bigger the one that strike
     CHECK(push_of(hit, goblin, creature(20)) == doctest::Approx(1536.0F + 512.0F));
     CHECK(push_of({Blow::End::Hit, 0, 4}, member, goblin) == push_of(hit, member, goblin));
     CHECK(push_of({Blow::End::Hit, 90, 90}, member, goblin) == doctest::Approx(5120.0F));
-    // A member weighs 150, and a creature is counted as of 200 at most.
+    // A member weighs 150, and a creature's weight counts as at most 200.
     CHECK(push_of(hit, goblin, member) == doctest::Approx(2048.0F * 0.88F));
     CHECK(push_of(hit, member, creature(20, 10000)) == doctest::Approx(3584.0F * 0.84F));
     CHECK(push_of(hit, creature(giant), goblin) == doctest::Approx(3584.0F + 2048.0F));
@@ -241,7 +241,7 @@ TEST_CASE("the claws of a few bodies and the strike effects of weapons show on w
         blade.strike_effect = static_cast<std::uint16_t>(effect);
         CHECK(hit_effect_of(blade, creature) == kind);
     }
-    // A member needs the skill for it, which has another number in each release.
+    // A member needs a skill for the strike effect. The index of the skill differs between the releases.
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         const auto shows = [&](std::uint8_t skill, int level) {
@@ -277,7 +277,7 @@ TEST_CASE("a shield and armour throw sparks, and a blow that gets through and do
     }
     CHECK(Blow{Blow::End::Blocked}.throws_sparks());
     CHECK(Blow{Blow::End::Stopped}.throws_sparks());
-    // The weak arm of a member takes its blow of 1 to nothing.
+    // With a damage bonus of -100%, the member's 1 damage becomes 0.
     odl::rules::Fighter member;
     member.member = true;
     member.strike = 100;
@@ -328,8 +328,8 @@ TEST_CASE("a blow of the Steam release goes by the levels, and a creature does m
     member.member = true;
     const odl::rules::Weapon club{{0, 0, 10}, 0, 1};
 
-    // One level above its target a creature all but never misses. Its 10 are taken times the
-    // difficulty, 1.25 to 1.75, and without armour up to 1 comes off.
+    // One level above its target, a creature almost never misses. Its 10 damage is multiplied by the difficulty
+    // factor, 1.25 to 1.75, and without armour up to 1 is subtracted.
     const auto sure = tally(fights, creature, club, member);
     CHECK(sure.of(End::Missed) < 100);
     CHECK(sure.of(End::Dodged) == 0);
@@ -469,7 +469,7 @@ TEST_CASE("what a member wears is armour to it and adds to its parry, by the rul
     for (std::int32_t worn = 1; worn <= 7; ++worn) {
         character.carried.push_back({worn, 1, true});
     }
-    // What is carried and not worn, and what the table does not have, count for nothing.
+    // Items that are carried but not worn, and items missing from the table, do not count.
     character.carried.push_back({8, 1, false});
     character.carried.push_back({9, 1, true});
 
@@ -487,8 +487,8 @@ TEST_CASE("what a member wears is armour to it and adds to its parry, by the rul
     CHECK(odl::rules::Fights(false).member(character, items).parry == plain.parry);
     character.carried.pop_back();
 
-    // The Steam release: a shield and bracers are armour too, every weapon adds what it has, and what
-    // adds to the parry there adds to the dodge here.
+    // The Steam release: a shield and bracers are armour too, every weapon adds its bonuses, and what adds to the
+    // parry in the Collector's Edition adds to the dodge here.
     const odl::rules::Fights steam(true);
     const auto unskilled = steam.member(character, items);
     CHECK(unskilled.armour == 4 + 1 + 2 + 3 + (1 + 1 + 2 + 1));
@@ -497,13 +497,14 @@ TEST_CASE("what a member wears is armour to it and adds to its parry, by the rul
     CHECK(unskilled.shield == 2);
     // The doublet, the belt and the bracers are of the qualities 2, 1 and 1.
     CHECK(unskilled.armour_quality == 1);
-    // Leather that it has no skill with takes its quality off, twice two hundredths for the second
-    // skill of armour.
+    // Leather without the skill for it lowers `armour_skill` by 0.02 times the quality, times 2 as the second armour
+    // skill.
     CHECK(unskilled.armour_skill == doctest::Approx(0.9 - 0.04 * 2));
-    // Its skill with leather counts whole, and those next to it by half: 3 and 2 of 4, less the quality.
+    // The leather skill counts fully and the neighbouring skills by half, rounded down: 3 and 2 here. The quality is
+    // subtracted from that.
     character.skills = {{11, 1}, {12, 3}, {13, 4}};
     CHECK(steam.member(character, items).armour_skill == doctest::Approx(0.9 + 0.04 * 1.5));
-    // Half of what it knows counts, 5 at the most, and the whole is from a quarter to one and a half.
+    // The rest of the skill counts by half, at most 5, and `armour_skill` is clamped to 0.25 to 1.5.
     item(2).skill = 15;
     item(6).skill = 15;
     character.skills[15] = 40;
@@ -527,11 +528,11 @@ TEST_CASE("a member of the Steam release dodges by what it wears, and its armour
     member.member = true;
     member.armour = 40;
     const odl::rules::Weapon club{{0, 0, 100}, 0, 1};
-    // 40 by 1.1 for its level and by 1.1 for the quality: a third comes off.
+    // Armour 40, divided by 1.1 for the level and by 1.1 for the quality, takes a third off.
     CHECK(tally(fights, striker, club, member).least == 67);
     member.armour_skill = 0.5;
     CHECK(tally(fights, striker, club, member).least == 84);
-    // The difficulty takes 1 or 2 off the quality, which counts up to 10: then the half that is left.
+    // The difficulty takes 1 or 2 off the quality, which counts up to 10. `armour_skill` is still a half.
     member.armour_quality = 12;
     CHECK(tally(fights, striker, club, member).least == 91);
     CHECK(tally(fights, striker, club, member).of(End::Dodged) == 0);
@@ -555,7 +556,7 @@ TEST_CASE("a shield wards off every blow that gets to one who holds its guard up
         REQUIRE(open.of(End::Hit) > 3000);
         CHECK(open.of(End::Blocked) == 0);
 
-        // A parry, a miss and a dodge come first, as often as without it.
+        // A parry, a miss and a dodge come before the block, as often as without a shield.
         auto behind_it = member;
         behind_it.shield = 1;
         behind_it.guards = true;
@@ -572,7 +573,7 @@ TEST_CASE("a shield wards off every blow that gets to one who holds its guard up
         behind_it.guards = false;
         CHECK(tally(fights, creature, sword, behind_it).of(End::Blocked) == 0);
     }
-    // Of the Steam release a creature strikes back at once of every other blow at its shield.
+    // Steam release: a creature strikes back at once after half of the blows at its shield.
     odl::rules::Fighter shielded;
     shielded.shield = 1;
     shielded.guards = true;
@@ -624,7 +625,7 @@ TEST_CASE("a member holds its breath by its Vitality and its Athletics, and wate
     character.skills[18] = 9;
     CHECK(collectors.most_breath(character) == 110);
 
-    // A tenth of its 100 hit points and 1 to 10 more.
+    // Drowning damage: a tenth of the 100 hit points plus 1 to 10.
     std::minstd_rand random;
     std::set<int> harms;
     for (int i = 0; i < 1000; ++i) {
@@ -652,7 +653,7 @@ TEST_CASE("a member waits by its Agility after a blow, swings quicker with its l
         auto paid = character;
         fights.pay(paid, 70);
         CHECK(paid.experience == 70);
-        // The Collector's Edition spends what a kill brings.
+        // In the Collector's Edition a kill also adds to the points to spend.
         CHECK(paid.points == (steam ? 100 : 170));
     }
 }
@@ -661,10 +662,10 @@ TEST_CASE("the harder a blow, the worse and the longer its target reels, by the 
     using odl::rules::Fights;
     using odl::rules::Harm;
     using How = odl::rules::Reeling::How;
-    // Each way that it comes out over many rolls, with its milliseconds.
+    // The distinct results over many rolls, each with its duration in milliseconds.
     using Ways = std::set<std::pair<std::optional<How>, long>>;
     std::minstd_rand random(1);
-    // Of a human body, unless another is given.
+    // `body` defaults to a human one.
     const auto ways = [&](bool steam, const Harm& harm, bool shaken = false, std::size_t body = 30) {
         Ways seen;
         for (int i = 0; i < 200; ++i) {
@@ -683,7 +684,7 @@ TEST_CASE("the harder a blow, the worse and the longer its target reels, by the 
         CHECK(of(9) == Ways{{How::Plainly, 600}, {How::Hard, 1200}});
         CHECK(of(27) == Ways{{How::Hard, 1300}});
         CHECK(of(100000) == Ways{{How::Hard, 1500}});
-        // One hurt a moment before reels of what is much for the hit points that it has left alone.
+        // A target hurt a moment ago staggers only from damage that is large compared with its remaining hit points.
         CHECK(ways(false, {2, 1000, 1000}, true) == steadily);
         CHECK(ways(false, {1003, 1000, 5000}, true) == Ways{{How::Hard, 1500}});
         CHECK(Fights(false).seconds_shaken() == 3.0F);
@@ -830,8 +831,8 @@ TEST_CASE("a new member of the Collector's Edition has its race's attributes and
 TEST_CASE("a new member is given the kit of everyone and that of its class, and wears what can be worn") {
     using odl::data::Character;
     using odl::data::ItemRecord;
-    // Of the kits of the test: 12 a potion, 14 a second sword that does not show, 15 a crystal, 21 to 23
-    // armour, 30 a sword, 31 a staff, 32 a dagger and 33 a knife to throw.
+    // The items in the test's kits: 12 is a potion, 14 a second sword without the `ShownOnCharacter` flag,
+    // 15 a crystal, 21 to 23 armour, 30 a sword, 31 a staff, 32 a dagger and 33 a throwing knife.
     odl::data::ItemTable items;
     items.items.resize(33);
     const auto item = [&](std::size_t number) -> ItemRecord& { return items.items[number - 1]; };
@@ -855,8 +856,8 @@ TEST_CASE("a new member is given the kit of everyone and that of its class, and 
         const auto of_class = [&](std::uint8_t number) {
             return odl::rules::new_character(rules, items, steam, {"", 0, false, number}, random);
         };
-        // It takes the first armour off for that of its class, and the Steam release puts the second
-        // sword nowhere.
+        // The fighter takes off the first armour to wear that of its class. In the Steam release the second sword is
+        // not worn at all.
         const auto fighter = of_class(1);
         CHECK(fighter.carried ==
               Carried{{21, 1, false}, {22, 1, true}, {12, 3, false}, {30, 1, true}, {23, 1, true}, {14, 1, !steam}});
@@ -867,13 +868,13 @@ TEST_CASE("a new member is given the kit of everyone and that of its class, and 
         CHECK(mage.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}, {31, 1, true}, {15, 200, false}});
         CHECK(odl::rules::way_of_holding(mage, items) == 5);
 
-        // A class without a kit has that of everyone, and its fists.
+        // A class without its own kit has only the common kit, and fights with its fists.
         const auto adept = of_class(3);
         CHECK(adept.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}});
         CHECK(odl::rules::weapon_in_hand(adept, items) == nullptr);
         CHECK(odl::rules::way_of_holding(adept, items) == 0);
 
-        // A second weapon for blows that shows is in the other hand; one to throw is in neither.
+        // A second visible melee weapon is in the other hand. A throwing weapon is in neither.
         auto rogue = of_class(4);
         CHECK(rogue.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}, {32, 1, true}, {32, 1, true},
                                        {33, 50, true}});
@@ -881,7 +882,7 @@ TEST_CASE("a new member is given the kit of everyone and that of its class, and 
         CHECK(odl::rules::way_of_holding(rogue, items) == 3);
         rogue.carried[4].worn = false;
         CHECK(odl::rules::way_of_holding(rogue, items) == 1);
-        // A weapon held in a way that no body has is none to go by.
+        // A weapon whose stance no body has is ignored.
         item(32).stance = 7;
         CHECK(odl::rules::way_of_holding(rogue, items) == 0);
         item(32).stance = 1;
@@ -920,7 +921,7 @@ TEST_CASE("a new member of the Steam release has rolled points, the skills of it
     CHECK(rogue.skills == std::map<std::uint8_t, std::int32_t>{{2, 1}, {4, 1}, {11, 1}});
     CHECK(rogue.hit_points == 10 + 2 * 14 + 9);
 
-    // Twice 3 to 6, and seldom a third time.
+    // Two rolls of 3 to 6, and rarely a third.
     int thrice = 0;
     for (int i = 0; i < 2000; ++i) {
         const int points = odl::rules::new_character(rules, no_items, true, {}, random).attribute_points;
@@ -1014,7 +1015,7 @@ TEST_CASE("a treasure record yields what each of its entries rolls by its chance
         CHECK(odl::rules::rolled_treasure(none, tables, false, random).items.empty());
     }
 
-    // One pair of the list or the other, and then any item from the first of it to the second.
+    // One of the two pairs of the list, then any item from the pair's first to its second.
     std::map<std::uint16_t, int> drawn;
     std::map<std::uint16_t, int> drawn_by_the_lucky;
     std::size_t by_chance = 0;
@@ -1132,7 +1133,7 @@ TEST_CASE("a few items set a flag of a segment as they are picked up") {
     CHECK(!odl::rules::flag_of_a_pickup(item, 0, 0));
     item.pickup_trigger = 0x8007;
     CHECK(odl::rules::flag_of_a_pickup(item, 3, 0) == odl::rules::PickupFlag{0, 37});
-    // One counts only where the game has placed it.
+    // This pickup trigger counts only for an item that the game has placed.
     item.pickup_trigger = 0x8003;
     CHECK(odl::rules::flag_of_a_pickup(item, 45, 100139) == odl::rules::PickupFlag{45, 130});
     CHECK(!odl::rules::flag_of_a_pickup(item, 45, 100140));
@@ -1202,8 +1203,8 @@ TEST_CASE("an item that somebody finds is made the better the higher the level o
     auto next = rolled(2);
     CHECK(about(next[2], 900));
     CHECK(about(next[3], 100));
-    // One in ten keeps the level 10 and is of the better ones; the rest falls to 7, 8 or 9, of which as many
-    // are as twice the level and 5 more go beyond what the ten leave.
+    // 10% keep grade 10 and get quality 3 or better. The others drop to a grade g of 7, 8 or 9, and 2g - 5 in 100
+    // still get quality 3 or better.
     auto high = rolled(99);
     CHECK(about(high[1], 7110));
     CHECK(about(high[2], 790));
@@ -1335,21 +1336,22 @@ TEST_CASE("a shield wears of the blows at it that are harder than it is, and bre
         }
         return left;
     };
-    // The Collector's Edition: up to the rating nothing. Beyond it the shield takes 0 to 10 off and wears by
-    // less than what is left, which counts for 2 at the least.
+    // Collector's Edition: damage up to the rating does not wear the shield. Otherwise a rating of 4 takes 0 to 10
+    // off the damage, and the shield loses a random number of points below the remaining damage, or below 2.
     CHECK(after(false, 4, 100).untouched == 10000);
     CHECK(about(after(false, 5, 100).untouched, 4767));
     const auto hard = after(false, 20, 100);
     CHECK(hard.least == 100 - 19);
     CHECK(hard.most == 100);
     CHECK(hard.broken == 0);
-    // Of 100 points 20 are left: it breaks unless a number of the hundred is below 70 less what it loses.
+    // With 20 of 100 points left, a shield that loses points breaks unless a roll below 100 is under 70 minus the
+    // loss.
     const auto weak = after(false, 5, 20);
     CHECK(weak.untouched > 4500);
     CHECK(about(weak.broken, (10000 - weak.untouched) * 31 / 100));
     CHECK(after(false, 200, 20).broken > 9000);
 
-    // The Steam release: never broken, and the better for a member that knows shields.
+    // Steam release: the shield stays at 0 points instead of breaking, and wears less with a higher Shield skill.
     const auto worn = after(true, 200, 20);
     CHECK(worn.broken > 8000);
     CHECK(worn.least == 0);
@@ -1376,14 +1378,15 @@ TEST_CASE("a worn shield of the Steam release lets a share of some blows through
     member.guards = true;
     const odl::rules::Weapon club{{0, 0, 1000}, 0, 1};
     CHECK(tally(fights, creature, club, member).of(End::Hit) == 0);
-    // Half of it is left: 60 of a hundred stay out at once, and 60 of the rest; 30 to 59 percent come off.
+    // At half condition the shield blocks 60% of the blows completely, and then 60% of the others. The rest lose 30
+    // to 59% of their damage.
     member.shield_left = 50.0F;
     const auto half = tally(fights, creature, club, member);
     const int met = half.of(End::Hit) + half.of(End::Blocked);
     CHECK(about(half.of(End::Hit), met * 16 / 100));
     CHECK(half.least >= 400);
     CHECK(half.most <= 1750 * 7 / 10);
-    // Nothing is left of it: nothing comes off.
+    // At condition 0 it still blocks 10% of the blows completely, and takes no damage off the others.
     member.shield_left = 0.0F;
     const auto none = tally(fights, creature, club, member);
     CHECK(about(none.of(End::Hit), (none.of(End::Hit) + none.of(End::Blocked)) * 9 / 10));

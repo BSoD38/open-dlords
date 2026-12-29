@@ -5,9 +5,9 @@
 
 namespace odl::importer {
 
-// Finds the routine that reads a texture's traits from its name, takes the names it lists
-// with what it gives each, and tries made-up names on it: it has to read every one as
-// TextureRules does. The source is left unset.
+// Finds the routine that derives a texture's traits from its name. Records the names it compares against
+// and what it gives for each, then runs it on made-up names, which it must all read as `TextureRules` does.
+// The source is left unset.
 data::TextureRules extract_texture_rules(const PeImage& image);
 
 } // namespace odl::importer

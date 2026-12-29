@@ -174,7 +174,7 @@ TEST_CASE("a nearby trace stops where a trace does, wherever the lines go and th
             CHECK(nearby(from, to) == level::trace(bsp, from, to, placements));
         }
     }
-    // Of the two in the way it is the nearer that stops a line: the door, not the wall.
+    // With two obstacles in the way, the nearer one stops the line: the door, not the wall.
     CHECK(level::NearbyTrace(bsp, shut)({150, 0, 30}, {-50, 0, 30}).x == doctest::Approx(110.0F));
     CHECK(level::NearbyTrace(bsp, open)({130, 0, 20}, {130, 0, -20}).z == doctest::Approx(0.0F));
 }
@@ -199,7 +199,7 @@ TEST_CASE("sees tests a model that has moved at its current placement") {
     SUBCASE("a door that has rotated about its hinge lies along another line") {
         const level::Door door{1, 0, level::Door::Kind::Rotating, 1, 256.0F, {100, 0, 0}};
         const auto open = level::placements(bsp, std::span(&door, 1), std::vector<float>{256.0F});
-        // It now extends from x = 100 to x = 160, between z = -10 and z = 0.
+        // The door now extends from x = 100 to x = 160, between z = -10 and z = 0.
         CHECK(has_line_of_sight(bsp, before, behind, open));
         CHECK_FALSE(has_line_of_sight(bsp, {130, 0, -30}, {130, 0, 30}, open));
         CHECK(has_line_of_sight(bsp, {130, 0, -30}, {130, 0, 30}));
@@ -253,7 +253,7 @@ TEST_CASE("lighting_of takes every light in reach of an object, the most intense
     CHECK(lighting.lights[1].colour == level::Colour{1.33F, 1.33F, 1.33F});
     CHECK(lighting.lights[2].source == 1);
     CHECK(lighting.lights[2].colour == level::Colour{0.665F, 0.665F, 0.665F});
-    // In each channel a third of the most that one light leaves there, times the ambient factor of a half.
+    // In each channel: a third of the maximum that a single light leaves there, times the ambient factor of a half.
     CHECK(lighting.ambient[0] == doctest::Approx(0.975F * 0.33F * 0.5F));
     CHECK(lighting.ambient[1] == doctest::Approx(0.5F * 0.33F * 0.5F));
     CHECK(lighting.ambient[2] == doctest::Approx(0.5F * 0.33F * 0.5F));
@@ -284,7 +284,7 @@ TEST_CASE("lighting_of takes a light that reaches an object's bounding sphere, e
 
     CHECK(lighting_of(lights, open, {0, 0, 0}, 0.0F, usual).lights.empty());
     CHECK(lighting_of(lights, open, {0, 0, 0}, 99.0F, usual).lights.empty());
-    // Just reaching it is not enough.
+    // A sphere that only just touches the light's range is not lit.
     CHECK(lighting_of(lights, open, {0, 0, 0}, 100.0F, usual).lights.empty());
 
     const auto lighting = lighting_of(lights, open, {0, 0, 0}, 150.0F, usual);
@@ -419,7 +419,8 @@ TEST_CASE("the light on an object changes smoothly as it moves among lights that
         }
         before = now;
     }
-    // Four lights change by less than their factor over their range in a step, and so does the ambient light.
+    // In one step, each of the four lights changes by less than the light factor divided by the light's range, and so
+    // does the ambient light.
     CHECK(most < 0.03F);
     CHECK(most > 0.0F);
 }

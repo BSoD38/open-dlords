@@ -10,9 +10,8 @@
 
 namespace odl::data {
 
-// The models the Steam release draws as the sky, which the importer takes from the game
-// executable: one for each weather under each of the skies the game tells apart. Empty for the
-// Collector's Edition, which has no sky of models.
+// The models that the Steam release draws as the sky, one for each combination of sky and weather. The importer takes
+// them from the game executable. Empty for the Collector's Edition, which does not use models for the sky.
 struct SkyModelTable {
     static constexpr std::string_view file_name = "sky_models.odl";
     static constexpr std::size_t weathers = 4;

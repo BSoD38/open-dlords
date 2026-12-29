@@ -24,20 +24,18 @@ inline constexpr float world_units_per_level_unit = 16.0F;
 // where the file has it.
 inline constexpr std::uint8_t prop_keeps_its_place = 0x02;
 
-// A prop of a level's object file as the game makes it.
+// A prop of a level's object file, as the game creates it.
 struct PlacedProp {
-    // Its record of D6PROP.DAT and the number of its model in the model table.
+    // Its record index in D6PROP.DAT and the index of its model in the model table.
     std::uint16_t kind = 0;
     std::size_t model = 0;
-    // Where the game puts it, in world units, and its rotation as the level's file has it, in
-    // the game's units of angle.
+    // Its final position in world units, and its rotation from the level's file in the game's units of angle.
     formats::Vec3 position;
     formats::Vec3 angles;
     // The world transform (model-to-world matrix), in world units relative to the level's
     // origin: see `model::world_transform`.
     model::Matrix transform = model::identity;
-    // The game makes such a prop and does not draw it: one that its record hides, or of a kind
-    // that starts switched off.
+    // The game creates the prop but does not draw it: its record hides it, or its kind starts switched off.
     bool hidden = false;
     // The model that takes the place of `model` once the prop is opened or broken (1.5C
     // `0053b310`), drawn by the same transform: a crate in pieces.
@@ -61,9 +59,9 @@ struct PlacedProps {
     std::size_t set_down = 0;
 };
 
-// A prop of a kind that the game sets down (`PropRecord::Grounded`) and that the file has in
-// the open space of `bsp` is where it comes to rest there (1.5C `0050e7e0`): see
-// `resting_position`. One with nothing under it stays where the file has it.
+// A prop of a kind that the game puts on the floor (`PropRecord::Grounded`), and that the file has in the open space
+// of `bsp`, is moved to where it comes to rest there (1.5C `0050e7e0`): see `resting_position`. A prop with nothing
+// under it stays where the file has it.
 PlacedProps placed_props(const formats::LevelObjects& objects, const formats::RecordTable& kinds,
                          const data::ModelTable& models, const formats::LevelBsp& bsp);
 
@@ -76,24 +74,23 @@ struct BoundingSphere {
     bool operator==(const BoundingSphere&) const = default;
 };
 
-// Where a position of a model's space is in the world, in world units, by the model's world
-// transform.
+// Transforms a model-space position by the model's world transform into world space, in world units.
 formats::Vec3 world_position(const model::Matrix& transform, const formats::Vec3& in_model_space);
 
-// The skinned positions in `pose` of the vertices that the game computes a model's bounds
-// from, in model space. A mesh named NOCOLL_, or of a model so named, is excluded.
+// The skinned vertex positions in `pose`, in model space, from which the game computes a model's bounds. Meshes named
+// NOCOLL_, and the meshes of models so named, are excluded.
 std::vector<formats::Vec3> bounds_vertices(const model::Drawable& drawable, const model::Pose& pose);
 
-// The triangles that creatures collide with, three corners each, of a model in `pose` with world
-// transform `transform`, in world units: those of the same meshes.
+// The triangles that creatures collide with, three vertices each, of a model in `pose` with world transform
+// `transform`, in world units. They come from the same meshes as the bounds.
 std::vector<formats::Vec3> solid_triangles(const model::Drawable& drawable, const model::Pose& pose,
                                            const model::Matrix& transform);
-// The height of the highest of `triangles` at a point, among those that are no higher there than `most`.
+// The height of the highest of `triangles` at a point, among those no higher than `most` there.
 std::optional<float> surface_at(std::span<const formats::Vec3> triangles, float x, float z, float most);
 
-// The bounding sphere of a model with world transform `transform`, as the game computes it when
-// it places the object (`004691e0`): around the bounding box of its measured vertices in world
-// space. A model with no such vertices has no sphere.
+// The bounding sphere of a model with world transform `transform`, as the game computes it when it places the object
+// (`004691e0`): around the world-space bounding box of the vertices from `bounds_vertices`. A model without such
+// vertices has no sphere.
 std::optional<BoundingSphere> bounding_sphere_of(std::span<const formats::Vec3> bounds_vertices,
                                                  const model::Matrix& transform);
 std::optional<BoundingSphere> bounding_sphere_of(const model::Drawable& drawable, const model::Pose& pose,

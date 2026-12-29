@@ -19,8 +19,8 @@ using Quadtree = formats::TerrainQuadtree;
 
 constexpr std::size_t tiles_per_block = Quadtree::tiles_per_side * Quadtree::tiles_per_side;
 constexpr std::size_t cells_per_tile = 2;
-// Cells from a tile's corner to the eight points round it, from the corner of lowest x and z
-// towards higher x first.
+// Cell offsets of the eight points on a tile's edge, starting at the corner of lowest x and z and
+// going towards higher x first.
 constexpr std::array<std::array<std::size_t, 2>, 8> round_a_tile{
     {{0, 0}, {1, 0}, {2, 0}, {2, 1}, {2, 2}, {1, 2}, {0, 2}, {0, 1}}};
 

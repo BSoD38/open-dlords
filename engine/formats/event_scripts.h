@@ -53,7 +53,7 @@ struct EventScripts {
         std::uint16_t opcode = 0;
         // The event waits here until the action has finished.
         bool queued = false;
-        // Each one picks an argument of the trigger that runs the event.
+        // Indices into the arguments of the trigger that runs the event.
         std::vector<std::uint16_t> arguments;
         // The instruction a jump opcode continues at when its test passes.
         std::optional<std::size_t> jump;
@@ -62,7 +62,7 @@ struct EventScripts {
     struct Event {
         std::string name;
         std::string description;
-        // A name starting with '!' marks a state flag or a record of a scene table.
+        // An argument whose name starts with '!' refers to a state flag or to a record of a scene table.
         std::vector<std::string> arguments;
         std::vector<Instruction> instructions;
     };

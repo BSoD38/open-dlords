@@ -10,24 +10,23 @@
 #include <map>
 #include <string>
 
-// What the game shows the player of its state, drawn with Dear ImGui between `begin_frame` and
-// `draw` of an `odl::platform::Overlay`: who the new member of the party is, a conversation, the
-// quests, what the member carries and has got, what is on a body, its hit points, and what characters say
-// over their heads.
-// shortcut: stand-ins in English with nothing of the game's own interface; the UI layer of
-// docs/roadmap.md takes their place.
+// The player-facing UI, drawn with Dear ImGui between `begin_frame` and `draw` of an
+// `odl::platform::Overlay`: new member creation, conversations, quests, the inventory, recently received
+// loot, a corpse's loot, hit points, and the text over characters' heads.
+// shortcut: English stand-ins with nothing of the game's own interface; the UI layer of docs/roadmap.md takes
+// their place.
 class Ui {
 public:
-    // Reads the names that the game has for things. The game has to outlive it.
+    // Reads the game's names for items, monsters, quests and so on. `game` has to outlive this object.
     explicit Ui(const Game& game);
 
-    // Asks the player who the member is that a new game starts with.
+    // Opens the window where the player creates the starting member of a new game.
     void make_a_member() { window_ = Window::NewMember; }
-    // True for an event that a window takes, which is then not the game's.
+    // Returns true when a window consumes the event, so that the game must ignore it.
     bool handle(const SDL_Event& event, Play& play);
-    // Lays out the frame, and does what the player asks for in it.
+    // Lays out the UI for this frame and performs what the player asks for.
     void show(Play& play);
-    // Whether a window has the mouse. It has the keys too, unless it shows what is on a body.
+    // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot.
     bool is_open() const { return takes_keys() || searches_; }
 
 private:
@@ -45,7 +44,7 @@ private:
     void show_hit_points(const Play& play) const;
 
     const odl::data::ItemTable* item_table_;
-    // In UTF-8, by their numbers in the game's files.
+    // UTF-8 names, keyed by their ids in the game's files.
     Names strings_;
     Names items_;
     Names monsters_;

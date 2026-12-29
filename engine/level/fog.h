@@ -5,22 +5,22 @@
 
 namespace odl::level {
 
-// The fog that a segment's settings make in a level, in level units. The game fogs walls by a
-// point's view-space depth, and everything else by the point's distance from the camera.
+// The fog of a level, from its segment's settings, in level units. The game fogs walls by a point's view-space depth,
+// and everything else by the point's distance from the camera.
 struct Fog {
     Colour colour{};
     float wall_start = 0;
     float wall_end = 0;
     float start = 0;
     float end = 0;
-    // The share of its fog that a wall takes, from 0 to 1 (1.5C `00604b88`).
+    // The fraction of the fog that applies to walls, from 0 to 1 (1.5C `00604b88`).
     float wall_opacity = 1;
 
-    // What a point keeps of its own colour at fog coordinate `along`: all of it up to the start,
-    // linearly less from there, nothing from the end on. The game's formula leaves everything
-    // unfogged when the end is before the start.
+    // The fraction of its own colour that a point keeps at fog coordinate `along`: all of it up to the start,
+    // linearly less from there, none from the end on. The game's formula leaves everything unfogged when the end is
+    // before the start.
     static float factor(float start, float end, float along);
-    // What a wall keeps of its own colour where the whole fog would leave it `factor`.
+    // The fraction of its own colour that a wall keeps, where `factor` is the fraction under the full fog.
     float on_wall(float factor) const { return 1.0F - (1.0F - factor) * wall_opacity; }
 
     bool operator==(const Fog&) const = default;

@@ -39,7 +39,7 @@ struct EffectKind {
     bool operator==(const EffectKind&) const = default;
 };
 
-// What the game draws anew for the light of an effect in every frame: each from 0 to below 1.
+// Random values that the game rolls every frame for the light of an effect, each in [0, 1).
 struct Flicker {
     float tint = 0;
     float shade = 0;
@@ -73,7 +73,7 @@ struct Light {
     bool operator==(const Light&) const = default;
 };
 
-// `brightness` goes from 0 to 1: `Effect::brightness`. None at 0.
+// `brightness` goes from 0 to 1: `Effect::brightness`. Returns nothing at 0.
 std::optional<Light> light_of(LitKind kind, float brightness, const Flicker& flicker);
 
 } // namespace odl::effects

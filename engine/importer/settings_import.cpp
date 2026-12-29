@@ -17,8 +17,8 @@ struct Command {
     std::string_view steam;
 };
 
-// The Collector's Edition kept the names of commands it gave another job: the labels of its
-// keyboard screen tell what each does. docs/formats/configuration.md has both tables.
+// The Collector's Edition reused some command names for other functions: the labels of its keyboard screen
+// tell what each does. docs/formats/configuration.md has both tables.
 constexpr std::array commands{
     Command{"forward", "+forward", "+forward"},
     Command{"back", "+back", "+back"},
@@ -29,7 +29,7 @@ constexpr std::array commands{
     Command{"look_up", "+lookup", "+lookup"},
     Command{"look_down", "+lookdown", "+lookdown"},
     Command{"jump", "jump", "jump"},
-    // In the Steam release it turns a mode of point and click on and off, and the mouse alone blocks.
+    // In the Steam release `+blockbutton` toggles a point and click mode, and only the mouse blocks.
     Command{"block", "+blockbutton", ""},
     Command{"attack", "+actionbutton", "+actionbutton"},
     Command{"use", "run_toggle", "object_action"},

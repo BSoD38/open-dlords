@@ -13,9 +13,9 @@ namespace odl::render {
 class Buffer {
 public:
     // `mapped` memory stays mapped for the CPU to write for the buffer's lifetime, and is slow
-    // to read back: what the GPU writes for the CPU goes `mapped_readback`. A discrete GPU reads
-    // host-visible memory across the bus each time it draws from it, so static data that is
-    // drawn from in every frame goes `device_local` (device-local), by `device_local_buffer`.
+    // to read back: use `mapped_readback` for data that the GPU writes for the CPU. A discrete GPU
+    // reads host-visible memory across the bus each time it draws from it, so put static data that
+    // is drawn every frame in `device_local` (device-local) memory, with `device_local_buffer`.
     enum class Memory { mapped, mapped_readback, device_local };
 
     Buffer() = default;
@@ -43,7 +43,7 @@ private:
 // for: its copy is submitted with the next commands.
 Buffer device_local_buffer(const Device& device, std::span<const std::byte> bytes, VkBufferUsageFlags usage);
 
-// Reallocates a mapped buffer that is too small, without keeping its contents. Whether it did.
+// Reallocates a mapped buffer that is too small, without keeping its contents. Returns whether it did.
 bool make_room(const Device& device, Buffer& buffer, VkDeviceSize bytes, VkBufferUsageFlags usage);
 
 class Image {

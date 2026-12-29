@@ -22,7 +22,7 @@
 
 namespace odl::assets {
 
-// Which level it is of which segment. The levels of a segment count from 1.
+// Identifies a level within a segment. The levels of a segment count from 1.
 struct LevelPlace {
     std::size_t segment = 0;
     std::size_t number = 0;
@@ -40,37 +40,39 @@ struct Level {
     formats::LevelNavigation navigation;
     std::vector<level::PointLight> lights;
     std::vector<level::Door> doors;
-    // Of a level with water, when the game has the textures.
+    // Set for a level with water, when the game has the textures.
     std::optional<level::WaterTextures> water;
-    // None of these in a library without tables.
+    // Empty in a library without tables.
     level::PlacedProps props;
     level::PlacedCreatures creatures;
     level::PlacedItems items;
 
-    // Nothing for a level that no segment has.
+    // Empty for a level that belongs to no segment.
     std::optional<LevelPlace> place;
-    // Where its origin is in the world, in world units.
+    // The level's origin in world units.
     double x = 0;
     double z = 0;
-    // What the segment sets while the party is on the level.
+    // The segment's settings while the party is on the level.
     std::optional<data::SegmentSettings> settings;
 };
 
 // The levels of a game.
 class LevelLibrary {
 public:
-    // Both have to outlive it. Without tables a level has its walls and doors and nothing else.
+    // `install` and `tables` must outlive the library. Without tables, levels have no props,
+    // creatures or items.
     explicit LevelLibrary(const Install& install, const Tables* tables = nullptr);
 
-    // Of all the levels that the game has files for.
+    // The names of all levels that the game has files for.
     const std::vector<std::string>& names() const { return names_; }
-    // The index of the level of that name, written with or without .bsp and in any case.
+    // The index of the level of that name, given with or without .bsp and in any case.
     std::size_t find(std::string_view name) const;
 
-    // A level as the segment has it: one level can be in several, with other objects in each.
+    // Loads a level as it is in that segment. A level can be in several segments, with different
+    // objects in each.
     Level load(const LevelPlace& place) const;
-    // By its name alone: as the segment has it that goes by the objects of the same name, or else
-    // the first that has it, or none.
+    // Loads a level without a given segment: as in the segment whose object file has the level's
+    // name, or else as in the first segment that has the level, or else with no segment.
     Level load(std::size_t index) const;
 
 private:

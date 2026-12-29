@@ -14,23 +14,22 @@ namespace odl::data {
 enum class SpellSchool : std::uint8_t { Arcane, Celestial, Nether, Rune, Creatures, count };
 
 struct Spell {
-    // What a creature casts it for.
+    // Why a creature casts the spell.
     enum Purpose : std::uint8_t { Harms = 0, Heals = 2, Helps = 7, Arms = 8, Summons = 10 };
 
     std::uint16_t number = 0;
     SpellSchool school = SpellSchool::Arcane;
-    // What the skill of the caster is measured against. 0 for a spell that the Steam release does
-    // not use.
+    // The spell's level, compared with the caster's skill. 0 for a spell that the Steam release does not use.
     std::uint8_t level = 0;
-    // Among the spells of its school and level.
+    // Position among the spells of its school and level.
     std::uint8_t place = 0;
     Purpose purpose = Harms;
     bool aims_at_an_enemy = false;
-    // A creature casts it only at a target that nothing stands before.
+    // A creature casts it only with a clear line to the target.
     bool needs_a_clear_way = false;
-    // Of a creature. That of a member is the item's.
+    // Cast time when a creature casts it. For a member, the item gives the cast time.
     std::uint16_t cast_time_ms = 0;
-    // The level of a member who can learn it, in the Steam release; 0 for one that is not learned.
+    // Steam release: the member level needed to learn it; 0 for a spell that cannot be learned.
     std::uint8_t learned_at_level = 0;
     // Number of an action, or -1.
     std::int16_t caster_action = -1;
@@ -38,11 +37,11 @@ struct Spell {
     bool operator==(const Spell&) const = default;
 };
 
-// What it takes to make a spell: reagents of the Nether, or the stones of a rune spell.
+// What making a spell costs: Nether reagents, or the stones of a rune spell.
 struct SpellRecipe {
     struct Part {
         std::uint8_t kind = 0;
-        // Of a reagent, the chance in percent that it is used up. Of a stone, the charges it gives.
+        // For a reagent: the chance in percent that it is consumed. For a stone: the charges that it gives.
         std::uint16_t amount = 0;
 
         bool operator==(const Part&) const = default;
@@ -63,8 +62,8 @@ struct SpellTable {
 
     SourceId source;
     std::vector<Spell> spells;
-    // In the Collector's Edition the reagents that make the item of the spell, which are always
-    // used up. In the Steam release the one that a cast asks for.
+    // Collector's Edition: the reagents that craft the spell's item, which are always consumed. Steam release: the
+    // one reagent that casting the spell requires.
     std::vector<SpellRecipe> reagents;
     // Empty in the Steam release.
     std::vector<SpellRecipe> stones;
@@ -73,7 +72,7 @@ struct SpellTable {
 
     static SpellTable parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;
-    // Throws a FormatError for a table that makes no sense.
+    // Throws a FormatError for an invalid table.
     void require_sense() const;
 
     bool operator==(const SpellTable&) const = default;

@@ -98,9 +98,9 @@ enum Function : std::uint8_t {
     Bit = 0x34,
 };
 
-// The events that a script has handlers for: a blow of the member's has met the character, the
-// member has gone away, asks about a topic, nobody is left, the member has spoken to the
-// character, and has ended the conversation.
+// The events that a script has handlers for: a member's blow has hit the character, the member has walked away, the
+// member asks about a topic, nobody is left, the member has spoken to the character, and the member has ended the
+// conversation.
 constexpr std::size_t attacked = 0;
 constexpr std::size_t member_gone = 1;
 constexpr std::size_t asked_about = 9;
@@ -108,16 +108,16 @@ constexpr std::size_t nobody_left = 11;
 constexpr std::size_t spoken_to = 12;
 constexpr std::size_t done_talking = 13;
 constexpr std::size_t most_waits = 16;
-// What it keeps of what it has said for somebody to take.
+// The maximum number of said lines kept until `take_lines` is called.
 constexpr std::size_t most_lines = 16;
 constexpr char topic_mark = '~';
-// Whom an instruction is about: itself, in place of a member of the party.
+// An operand value that stands for the character itself.
 constexpr std::int32_t itself = -2;
 
-// The modes in which a character greets nobody, but for the scripts of `greets_in_any_mode`.
+// In this mode, and when dormant, a character greets nobody, unless its script is one of `greets_in_any_mode`.
 constexpr std::int32_t passed_over = 17;
 
-// Scripts that the game's code names (1.5C `00493850`, `004937c0`, `004939a0`).
+// Scripts that the game's code treats specially (1.5C `00493850`, `004937c0`, `004939a0`).
 bool greets_in_any_mode(std::int32_t script) {
     return script == 8 || script == 22 || script == 81 || script == 83 || script == 86 || script == 93;
 }
@@ -125,19 +125,20 @@ bool greets_unseen(std::int32_t script) {
     constexpr std::array scripts{8, 15, 22, 25, 57, 81, 83, 86, 90, 137};
     return std::ranges::find(scripts, script) != scripts.end();
 }
-// A mimic only from where a chest can be opened (1.5C `00494bf0`).
+// The maximum distance at which a character hears the member. The mimic script only hears from where a chest can be
+// opened (1.5C `00494bf0`).
 float hears_within(std::int32_t script) { return script == 139 ? 2048.0F : 4096.0F; }
 bool hears_unseen(std::int32_t script) { return script != 8 && greets_unseen(script); }
 bool never_lets_go(std::int32_t script) {
     return script == 7 || script == 9 || script == 52 || (script >= 101 && script <= 103);
 }
 
-// What the game answers for the distance to a target when there is none.
+// What the game returns as the distance to a target when there is none.
 constexpr std::int32_t range_without_target = 1000;
-// The bits of a character that no blow strikes, and of one that does not listen.
+// Character bits: no blow can hit it, and it does not listen.
 constexpr std::uint32_t unstruck = 1U << 2U;
 constexpr std::uint32_t deaf = 1U << 3U;
-// The party is there, and far away.
+// The party distance when there is no member: far away.
 constexpr std::int32_t party_range = 1'000'000;
 // Ranges are in cells.
 constexpr float range_unit = 1024.0F;
@@ -148,7 +149,7 @@ constexpr std::int32_t no_destination = -2;
 constexpr std::int32_t no_facing = -1;
 // Positions are in tenths of a cell.
 constexpr float position_unit = range_unit / 10.0F;
-// One that runs on for longer without a wait goes on with the next update.
+// A script that executes this many instructions without a wait continues in the next update.
 constexpr int longest_run = 1000;
 
 std::int32_t wrapped(std::int64_t number) { return static_cast<std::int32_t>(static_cast<std::uint32_t>(number)); }
@@ -438,7 +439,7 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
                            : comparison == 1 ? left != right
                            : comparison == 2 ? left < right
                                              : left > right;
-        // What follows is the jump that is taken when the condition fails.
+        // The next instruction is the jump that is taken when the condition fails.
         if (holds == (instruction.opcode == formats::npc_opcode_if)) {
             next_ = *next_ + 1;
         }
@@ -477,7 +478,7 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
             state_.handlers[event] = index_of(operand(1));
         }
         break;
-    // The others are of members that there are not.
+    // 1 to 7 name other party members, who do not exist yet.
     case DropWaits:
         if (const auto whose = operand(0); whose < 1 || whose > 7) {
             state_.waits.clear();
@@ -575,7 +576,7 @@ std::int32_t CharacterScript::call(const NpcOperand& function, const Situation& 
                                          : otherwise;
     };
     const auto* member = character_of(situation);
-    // Of the member alone: nothing is known of anybody else.
+    // Only the member can be asked about: the result is 0 without one, or for any other `who`.
     const auto of_member = [&](std::int32_t who, auto&& what) {
         return member != nullptr && who > itself ? static_cast<std::int32_t>(what(*member)) : 0;
     };
@@ -602,7 +603,7 @@ std::int32_t CharacterScript::call(const NpcOperand& function, const Situation& 
     case HitPoints: return 1;
     case TargetRange: return range_or(situation.behaviour.has_target, range_without_target);
     case PartyRange: return range_or(true, party_range);
-    // Of any member for -1.
+    // The argument -1 means any member.
     case IsLinked: return state_.linked && argument() <= 0 ? 1 : 0;
     case WorldFlag: return situation.flags.get(argument(0), argument(1));
     case MemberFlag: return state_.member_flags[index % state_.member_flags.size()];
@@ -614,7 +615,7 @@ std::int32_t CharacterScript::call(const NpcOperand& function, const Situation& 
     case HasItem:
     case PartyHasItem: return member != nullptr && member->carries(argument()) ? 1 : 0;
     case Quest: return quest(argument(1));
-    // With 0: whether nobody has begun the quest.
+    // With a value of 0, this asks whether nobody has started the quest.
     case QuestOfParty: return quest(argument()) == argument(1) ? 1 : 0;
     case Gender: return of_member(argument(), [](const data::Character& who) { return who.woman ? 1 : 0; });
     case Race: return of_member(argument(), [](const data::Character& who) { return who.race; });

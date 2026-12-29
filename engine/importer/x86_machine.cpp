@@ -45,7 +45,7 @@ std::string missing_memory_message(std::uint32_t address) {
     return text;
 }
 
-// Of the low byte only, as the parity flag is defined.
+// The x86 parity flag covers only the low byte.
 bool even_parity(std::uint32_t value) {
     return std::popcount(value & 0xFF) % 2 == 0;
 }
@@ -684,7 +684,7 @@ void X86Machine::divide(std::uint32_t divisor, int bytes, bool is_signed) {
     if (is_signed) {
         const auto by = std::int64_t{static_cast<std::int32_t>(divisor)};
         const auto of = static_cast<std::int64_t>(dividend);
-        // The one quotient that C++ cannot form.
+        // INT64_MIN / -1 overflows in C++.
         if (of == std::numeric_limits<std::int64_t>::min() && by == -1) {
             throw no_quotient;
         }

@@ -148,7 +148,7 @@ TEST_CASE("a body is pushed out of what stands beside it, or has no room") {
     const auto away = simulation::out_of_the_way(world.paths, 0, body, {-800, rest, 0}, {-600, rest, 0}, step);
     REQUIRE(away);
     check_near(*away, {-apart, rest, 0});
-    // From its very middle it goes back to where it came from.
+    // A body at the creature's exact centre is pushed back to where it came from.
     const auto back = simulation::out_of_the_way(world.paths, 0, body, {-800, rest, 0}, {0, rest, 0}, step);
     REQUIRE(back);
     check_near(*back, {-apart, rest, 0});
@@ -182,7 +182,7 @@ TEST_CASE("a body is pushed across a wall only when it is well inside it") {
     const auto back = pushed_from(-400, -100);
     REQUIRE(back);
     check_near(*back, wall + Vec3{-body.radius, 0, 0});
-    // A step that ends behind the wall is not made good on its far side.
+    // A step that ends behind the wall is not corrected: the body is not pushed out on the far side.
     CHECK(!pushed_from(-400, 10));
     const auto out = pushed_from(-100, 10);
     REQUIRE(out);

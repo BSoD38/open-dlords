@@ -17,7 +17,7 @@ enum class SkillGroup : std::uint8_t { Hidden, Weapons, Defence, Magic, Thief, G
 
 struct Race {
     std::array<std::uint8_t, attribute_count> attributes{};
-    // Each point makes the attribute cheaper to raise, and each below 0 dearer.
+    // A positive value makes the attribute cheaper to raise, a negative value more expensive.
     std::array<std::int8_t, attribute_count> affinities{};
     // Magic, fire, petrification, poison, ice, gas.
     std::array<std::uint8_t, 6> resistances{};
@@ -27,7 +27,7 @@ struct Race {
 
 struct Skill {
     float price_factor = 1;
-    // The skill that this one builds on, and the level of it that is asked for: 0 for none.
+    // The prerequisite skill and its required level: 0 for none.
     std::uint8_t required_skill = 0;
     std::uint8_t required_level = 0;
     SkillGroup group = SkillGroup::Hidden;
@@ -40,10 +40,10 @@ struct Skill {
 // An item that a new member is given.
 struct KitItem {
     std::uint16_t item = 0;
-    // How many of it, or its charges: 0 for one of an item that is not counted.
+    // The quantity, or the number of charges. 0 for a single item that is not counted.
     std::int32_t amount = 0;
-    // The Steam release: where it is put, a place among what is worn for what can be worn and a quick slot
-    // for what can be used. -1 for nowhere, so that it is carried and no more.
+    // Steam release only: where the item is put. An equipment slot for a wearable item, a quick slot for a usable
+    // one. -1 for neither: the item is only carried.
     std::int16_t placement = 0;
 
     bool operator==(const KitItem&) const = default;
@@ -56,7 +56,7 @@ struct CharacterClass {
 
         bool operator==(const LeastSkill&) const = default;
     };
-    // A skill that the class learns at a part of its price.
+    // A skill that the class learns for a fraction of its price.
     struct FavouredSkill {
         std::uint8_t skill = 0;
         float price_factor = 1;
@@ -68,17 +68,15 @@ struct CharacterClass {
     std::vector<LeastSkill> least_skills;
     std::vector<FavouredSkill> favoured_skills;
     std::vector<std::uint8_t> skills;
-    // What a new member of the class is given on top of the kit of everyone, once it has taken off these
-    // items of that kit.
+    // The class's starting items, added to the common `kit` after the items in `takes_off` are removed from it.
     std::vector<KitItem> kit;
     std::vector<std::uint16_t> takes_off;
 
     bool operator==(const CharacterClass&) const = default;
 };
 
-// What the making and the growth of a member go by, which the importer takes from the game
-// executable. The Steam release has the affinities and does not read them, and has neither prices
-// of its own for a skill nor what a class asks for.
+// The rules for creating and levelling up a member, which the importer takes from the game executable. The Steam
+// release has the affinities but does not read them, and it has no per-skill prices and no class requirements.
 struct CharacterRules {
     static constexpr std::string_view file_name = "character_rules.odl";
     static constexpr std::size_t race_count = 8;
@@ -90,15 +88,15 @@ struct CharacterRules {
     // On top of those of the race.
     std::array<std::int8_t, attribute_count> woman_affinities{};
     std::vector<Skill> skills;
-    // The numbers of the skills as the game lists them.
+    // Skill numbers in the order the game lists them.
     std::vector<std::uint8_t> skill_order;
     std::vector<CharacterClass> classes;
-    // What every new member is given.
+    // The items that every new member is given.
     std::vector<KitItem> kit;
 
     static CharacterRules parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;
-    // Throws a FormatError for a table that makes no sense.
+    // Throws a FormatError for an invalid table.
     void require_sense() const;
 
     bool operator==(const CharacterRules&) const = default;

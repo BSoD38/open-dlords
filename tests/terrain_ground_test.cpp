@@ -146,7 +146,7 @@ TEST_CASE("a tile's texture coordinates are inset from the texture's edge, by mo
     CHECK(within(terrain::collectors_rules, 0.5F, 1.0F) == std::array<float, 2>{0.5F, 1.0F / 512.0F});
     CHECK(within(terrain::steam_rules, 0.0F, 0.0F) == std::array<float, 2>{1.0F / 32.0F, 31.0F / 32.0F});
     CHECK(within(terrain::steam_rules, 1.0F, 0.5F) == std::array<float, 2>{31.0F / 32.0F, 0.5F});
-    // What is left of the texture is mapped linearly over the tile.
+    // The part of the texture inside the inset is mapped linearly over the tile.
     CHECK(within(terrain::steam_rules, 0.25F, 0.75F) == std::array<float, 2>{8.5F / 32.0F, 8.5F / 32.0F});
     // A rotated texture is inset as much.
     CHECK(terrain::tile_texture_coordinates(0.0F, 0.0F, 1, false, 1.0F / 32.0F) ==
@@ -276,12 +276,12 @@ TEST_CASE("the height of the water at a position is between those at its tile's 
     CHECK(water(4 * 1024.0F, 6 * 1024.0F) == water_at(4, 6));
     REQUIRE(water(4.5F * 1024.0F, 7.5F * 1024.0F));
     CHECK(*water(4.5F * 1024.0F, 7.5F * 1024.0F) == doctest::Approx(500.0F + 4.5F + 15.0F));
-    // Of the points between the corners the water has none.
+    // The water ignores the grid points between the corners.
     grid.points[7 * points + 5].water_height = 9000.0F;
     CHECK(*water(5 * 1024.0F, 7 * 1024.0F) == doctest::Approx(500.0F + 5.0F + 14.0F));
     CHECK(!water(3.9F * 1024.0F, 7 * 1024.0F));
     CHECK(!water(5 * 1024.0F, 8.1F * 1024.0F));
-    // The far edges are of the last tile.
+    // The block's far edges belong to the last tile.
     CHECK(water(formats::Terrain::block_size, formats::Terrain::block_size) == water_at(128, 128));
 }
 
@@ -297,7 +297,7 @@ TEST_CASE("a block's ground is the points of its grid, and the centre point of a
     auto& plain = tree.tiles[63 * tiles + 63];
     plain.texture = 600;
     plain.quarter_turns = 2;
-    // The game keeps no texture for such a piece, and draws no road.
+    // The game has no texture for a road piece with this number, and draws no road.
     tree.tiles[9].road = TerrainQuadtree::Road{TerrainQuadtree::road_pieces, 1, true};
 
     const auto mesh = terrain::build_ground(grid, tree, noise);
@@ -394,7 +394,7 @@ TEST_CASE("a ground texture's mip levels are each the mean of the one above, to 
     CHECK(levels[0] == pixels);
     // Half red is 128 of 255, which is nearest to 16 of 31.
     CHECK(levels[1] == std::vector<std::uint16_t>{0x8000, white, green, blue});
-    // Of the level above before its quantisation to 16 bits: 96, 128 and 128 of 255.
+    // Averaged from the previous mip level before its quantisation to 16 bits: 96, 128 and 128 of 255.
     CHECK(levels[2] == std::vector<std::uint16_t>{0x6410});
 
     CHECK(terrain::ground_mip_levels(std::vector<std::uint16_t>{blue}) ==

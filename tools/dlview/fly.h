@@ -24,7 +24,7 @@ struct Fly {
     float pitch = 0; // radians above the horizon
 
     glm::vec3 ahead() const;
-    // From camera-relative positions to Vulkan's clip space, for a frame of aspect ratio `aspect`.
+    // The matrix from camera-relative positions to Vulkan's clip space, for a frame of aspect ratio `aspect`.
     glm::mat4 view_projection(const Lens& lens, float aspect) const;
     // `along` holds how far to go to the right, up and ahead.
     void move(glm::vec3 along);
@@ -32,16 +32,16 @@ struct Fly {
     void face(glm::vec3 target);
 };
 
-// The mouse and the keys that move a camera.
+// Mouse and keyboard input that moves a camera.
 class FlyingInput {
 public:
-    // In the camera's units a second.
+    // `speed` is in camera units per second.
     explicit FlyingInput(float speed) : speed_(speed) {}
 
-    // Turns the camera as it is dragged, and changes the speed by the wheel.
+    // Mouse drag turns the camera; the wheel changes the speed.
     void handle(const SDL_Event& event, Fly& camera);
-    // Turns the camera by the arrows held for `seconds`, and returns how far the other keys held
-    // move it to the right, up and ahead.
+    // Turns the camera according to the arrow keys held for `seconds`. Returns the movement (right, up, ahead) from
+    // the other held keys.
     glm::vec3 hold(float seconds, Fly& camera) const;
 
 private:

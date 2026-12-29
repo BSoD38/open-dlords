@@ -16,7 +16,7 @@
 
 namespace odl::importer {
 
-// A routine read memory that is not in the image, on the stack or mapped.
+// A routine read an address that is not in the image, not on the stack and not mapped.
 class X86MissingMemory : public formats::FormatError {
 public:
     explicit X86MissingMemory(std::uint32_t missing_address);
@@ -24,8 +24,8 @@ public:
     std::uint32_t address;
 };
 
-// Emulates the subset of 32-bit x86 that the game's table-building routines are made of.
-// Anything else stops with a FormatError that names the instruction.
+// Emulates the subset of 32-bit x86 that the game's table-building routines use. Any other instruction
+// throws a FormatError that names it.
 class X86Machine {
 public:
     enum Register { EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI };
@@ -36,7 +36,7 @@ public:
         std::uint32_t value = 0;
     };
 
-    // False lets the call go ahead.
+    // A hook returns false to let the call run.
     using CallHook = std::function<bool(X86Machine&, std::uint32_t target)>;
     using StoreHook = std::function<void(std::uint32_t address, std::uint32_t value)>;
     using LoadHook = std::function<void(std::uint32_t address)>;
@@ -46,13 +46,13 @@ public:
     // Runs the function at `entry`, without arguments, until it returns. A machine can run
     // one function after another.
     void call(std::uint32_t entry, std::uint64_t step_limit);
-    // For a hook: ends the run after the current instruction. The function is left where it was.
+    // For hooks: ends the run after the current instruction. The function is not unwound.
     void stop() { stopped_ = true; }
     // The address of the current instruction.
     std::uint32_t instruction() const { return instruction_; }
 
-    // Every CALL then runs `hook`, which can stand in for the callee. It then leaves the
-    // registers and the stack as the callee would have.
+    // Runs `hook` on every CALL. A hook can stand in for the callee; it must then leave the registers and
+    // the stack as the callee would have.
     void replace_calls(CallHook hook) { call_hook_ = std::move(hook); }
     // Runs `hook` after every four-byte store that an instruction makes outside the stack.
     void watch_stores(StoreHook hook) { store_hook_ = std::move(hook); }
@@ -65,10 +65,10 @@ public:
     void set_reg(Register index, std::uint32_t value) { regs_[index] = value; }
     std::vector<std::byte> read(std::uint32_t address, std::size_t size) const;
     std::uint32_t read_u32(std::uint32_t address) const { return read_value(address, 4); }
-    // The zero-terminated text at `address`: nothing when it is longer than `most` or runs into
+    // The zero-terminated text at `address`. Returns nothing if it is longer than `most` or runs into
     // memory that is not there.
     std::optional<std::string> text(std::uint32_t address, std::size_t most) const;
-    // The same of the text that the pointer at `address` points to.
+    // Like `text`, for the string that the pointer at `address` points to.
     std::optional<std::string> pointed_text(std::uint32_t address, std::size_t most) const;
     void write_u32(std::uint32_t address, std::uint32_t value);
     // Every REP STOS that ran, in order.

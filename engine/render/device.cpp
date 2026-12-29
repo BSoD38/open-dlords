@@ -12,7 +12,7 @@ namespace odl::render {
 
 namespace {
 
-// Pending commands are submitted without a frame once they defer the destruction of more than this.
+// Pending commands are submitted without a frame once more than this many bytes of buffers await destruction.
 constexpr VkDeviceSize flush_after_bytes = VkDeviceSize{32} << 20;
 
 constexpr const char* validation_layer = "VK_LAYER_KHRONOS_validation";
@@ -428,7 +428,7 @@ void Device::run(const std::function<void(VkCommandBuffer)>& commands) const {
     try {
         commands(buffer);
         check(vkEndCommandBuffer(buffer), "end commands");
-        // Only now, so that what the commands recorded on their way is submitted ahead of them too.
+        // Flush only now, so that anything `commands` itself passed to `record` is submitted first too.
         flush();
         VkSubmitInfo submit{};
         submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -512,7 +512,7 @@ void Device::release_completed() const {
     }
 }
 
-// Only when the device is idle.
+// Call only when the device is idle.
 void Device::release_all() const {
     frames_completed_ = frames_submitted_;
     for (auto& batch : submitted_) {

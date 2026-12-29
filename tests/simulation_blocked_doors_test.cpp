@@ -52,7 +52,7 @@ struct Doorway {
             simulation.update(frame, now, std::nullopt);
         }
     }
-    // How often the door comes and goes back in the time.
+    // Returns how many times the door reverses within `seconds`.
     int turns_in(float seconds) {
         int turns = 0;
         float way = 0.0F;
@@ -270,8 +270,8 @@ TEST_CASE("a door hurts a creature twice a second at most, which flinches, unles
         CHECK(actor.life.dead() == can_be_hurt);
     }
 
-    // Of a creature with hit points to spare a second blow at once takes too little to flinch at. Its kind
-    // shows nothing when it is hurt.
+    // A creature with many hit points does not flinch at a second crush that follows at once, as it takes too little
+    // damage. Its kind shows nothing when it is hurt.
     kind.hit_points.base = 30000;
     kind.blood = 3;
     simulation::Actor giant(creature, kind, std::nullopt, actions);

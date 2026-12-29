@@ -24,8 +24,8 @@ bool ActiveProp::can_turn() const {
     return made_.second_model || has(made_.model, prop_animation::on) || has(made_.model, prop_animation::turning_on);
 }
 
-// By the actions that open and shut it, or straight to how it is then where the model has no
-// animation in between. The game never mends what shows its second model.
+// Plays the turn-on or turn-off action, or jumps to the end state when the model has no animation for the transition.
+// The game never repairs a prop that shows its second model.
 void ActiveProp::turn(bool on, double now) {
     on_ = on;
     changed_ = true;
@@ -51,7 +51,7 @@ void ActiveProp::update(double now) {
     playback_.update(now);
     moves_ = !playback_.holds_still(animations);
     const auto* playing = playback_.find(model::Playback::Role::Base);
-    // Back in the pose that its model is in by itself.
+    // Back in the default pose of its model.
     if (!on_ && !moves_ && playing != nullptr && playing->number == animations.first) {
         turned_ = false;
         moves_ = made_.model.loops();

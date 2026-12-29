@@ -29,12 +29,12 @@ struct Window {
 // Width over height.
 float aspect(VkExtent2D size);
 
-// `options` with what a device needs to draw to the window, which must outlive the device.
+// `options` plus what a device needs to draw to the window. The window must outlive the device.
 render::DeviceOptions for_window(render::DeviceOptions options, const Window& window);
 
-// Where the data imported from the game's executable is kept, among the user's own files.
+// The folder among the user's files for data imported from the game's executable.
 std::filesystem::path default_import_dir();
-// Where the player's saved games are kept, among the same.
+// The folder among the user's files for saved games.
 std::filesystem::path save_dir();
 
 } // namespace odl::platform

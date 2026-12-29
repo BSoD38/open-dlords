@@ -14,8 +14,8 @@ namespace odl::assets {
 // Throws for a game without an overworld.
 formats::TerrainFiles overworld_files(const Install& install);
 
-// What the scenery of the overworld is made by, with its ground cover and its inhabitants. All it
-// is made from has to outlive the loader that it is for. Nothing for a game without kinds of props.
+// What the overworld's scenery, ground cover and inhabitants are created from. Everything passed in
+// must outlive the loader that uses the result. Empty for a game without prop kinds.
 std::optional<terrain::ScenerySource> scenery_source(const Install& install, const Tables& tables,
                                                      const ModelLibrary& models, const terrain::Rules& rules);
 

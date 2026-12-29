@@ -81,12 +81,12 @@ constexpr std::uint32_t full_opacity = 255;
 // The entry numbers the arrival routine is run with. The last stands for every number
 // that has no position of its own.
 constexpr std::uint32_t entry_numbers = 256;
-// The fake addresses given to the levels, so that a load from one shows which it is.
+// The fake addresses given to the levels, so that a load from one shows which level it is.
 constexpr std::uint32_t level_objects = 0x90000000;
 constexpr std::uint32_t level_object_size = 0x01000000;
 
 using Origin = std::array<float, 3>;
-// Far apart and far from every position in the game, to tell the three axes by.
+// Far apart and far from every position in the game, so that the three axes can be told apart.
 constexpr Origin axis_markers{0x1p24F, 0x1p25F, 0x1p26F};
 constexpr std::int64_t marker_reach = 1 << 23;
 
@@ -169,7 +169,8 @@ public:
 
     LoaderRun run(std::uint32_t segment) {
         X86Machine machine(image_);
-        // The terrain segments store the party's position through a pointer that nothing has set.
+        // The terrain segments store the party's position through an uninitialized pointer, so page 0 is
+        // mapped.
         machine.map(0, page_size);
         machine.write_u32(segment_variable_, segment);
 
@@ -215,8 +216,8 @@ public:
                 one_number_calls.push_back({target, float_at(m, stack)});
             }
             m.set_reg(X86Machine::ESP, stack + routine.code.stack_release);
-            // To the loader, -1 is a container that was allocated and a segment without
-            // saved objects, which is when it goes on to read the object files.
+            // The loader takes -1 both for a container that was allocated and for a segment without saved
+            // objects, in which case it goes on to read the object files.
             m.set_reg(X86Machine::EAX, 0xFFFFFFFF);
             return true;
         });
@@ -237,7 +238,7 @@ public:
         return result;
     }
 
-    // Of the routines the loader has called so far.
+    // Searches the routines that the loader has called so far.
     ArrivalCode arrival_code() const {
         std::optional<ArrivalCode> found;
         for (const auto& [target, routine] : routines_) {
@@ -264,7 +265,7 @@ public:
         return *found;
     }
 
-    // Of the routines the loader has called so far, and after it has set the fog.
+    // Searches the routines that the loader has called so far. Call it after the loader has set the fog.
     FogColourCode fog_colour_code() const {
         const auto unknown = FormatError("segment table: the loader does not colour the fog in a way the importer knows");
         if (!colour_variables_ || colour_variables_->size() != 1) {
@@ -306,7 +307,7 @@ public:
                         found.push_back(target);
                     }
                 } catch (const FormatError&) {
-                    // A routine the decoder cannot read is not one of those looked for.
+                    // A routine that the decoder cannot read is not a match.
                 }
             }
             return found;
@@ -377,8 +378,8 @@ private:
         return *variable;
     }
 
-    // The view distance is part of the projection, so the routine that sets it has the
-    // zoom set again, by way of one more routine. The loader calls the zoom routine too.
+    // The view distance is part of the projection, so the routine that sets it also has the zoom set again,
+    // through one more routine. The loader calls the zoom routine too.
     bool calls_through_one_routine(std::uint32_t from, std::uint32_t to) {
         const auto& between = calls_of(from);
         return std::any_of(between.begin(), between.end(), [&](std::uint32_t routine) {
@@ -416,7 +417,7 @@ private:
             };
             const bool loads_segment = std::find(code.loaded_globals.begin(), code.loaded_globals.end(),
                                                  segment_variable_) != code.loaded_globals.end();
-            // Each of the first three builds a file name with a pattern of its own.
+            // Each of the first three builds a file name from its own pattern.
             Routine routine{Routine::Other, code};
             if (pushes(level_pattern_)) {
                 routine.kind = Routine::LevelReader;
@@ -450,7 +451,7 @@ private:
     std::uint32_t water_pattern_;
     std::uint32_t segment_variable_;
     std::optional<std::uint32_t> level_table_;
-    // The globals that could hold the colour rule, once the loader has set a fog.
+    // The candidate globals for the colour rule, filled once the loader has set a fog.
     std::optional<std::vector<std::uint32_t>> colour_variables_;
     std::optional<std::uint32_t> fog_routine_;
     std::optional<std::uint32_t> view_distance_routine_;
@@ -531,7 +532,7 @@ Segment segment_from(const LoaderRun& run, std::uint32_t number) {
     return segment;
 }
 
-// Where the loader keeps whether a segment has no random encounters, and the first of their
+// The loader's globals for random encounters: the flag for a segment without them, and the first of their
 // four numbers.
 struct EncounterGlobals {
     std::uint32_t off = 0;
@@ -586,9 +587,9 @@ std::uint32_t level_object(std::uint32_t level) {
     return level_objects + level * level_object_size;
 }
 
-// The routine adds the origin of a level to the position it holds for a segment. No level is
-// mapped at first, so the faulting load of an origin shows which level and at which offset,
-// and the routine is run again with that origin mapped.
+// The routine adds the origin of a level to the position it holds for a segment. No level is mapped at
+// first, so the faulting load of an origin shows which level and offset it reads. The routine is then run
+// again with that origin mapped.
 ArrivalRuns run_arrival(const PeImage& image, const ArrivalCode& code, std::uint32_t segment,
                         std::span<const Origin> origins) {
     std::map<std::uint32_t, std::uint32_t> origin_address_by_level;
@@ -699,7 +700,7 @@ void add_arrivals(const PeImage& image, const ArrivalCode& code, SegmentTable& t
         return FormatError("segment table: segment " + std::to_string(number) +
                            " places the party in a way the importer does not know (" + cause.what() + ")");
     };
-    // A segment without terrain or levels has nowhere to arrive.
+    // A segment without terrain or levels has no place to arrive at.
     const auto has_a_place = [](const Segment& segment) {
         return segment.settings && (segment.settings->terrain || !segment.levels.empty());
     };
@@ -751,8 +752,8 @@ void add_arrivals(const PeImage& image, const ArrivalCode& code, SegmentTable& t
     }
 }
 
-// The table ends with the last rule that a segment goes by or that colours the fog unlike
-// a number without a rule.
+// The table is cut after the last rule that a segment uses, or whose fog colour differs from that of a
+// number without a rule.
 void add_fog_colours(FogColours colours, SegmentTable& table) {
     std::size_t rules = 0;
     const auto goes_by = [&rules](const std::optional<SegmentSettings>& settings) {
@@ -776,8 +777,8 @@ void add_fog_colours(FogColours colours, SegmentTable& table) {
     table.daylight = colours.daylight;
 }
 
-// A routine that runs to its end and announces the segment it was given is the loader.
-// What it does after that either makes a table or is something the importer has to learn.
+// A routine that runs to its end and announces the segment it was given is the loader. If what it does
+// after that does not make a table, the importer needs to be extended.
 std::optional<SegmentTable> table_from(const PeImage& image, std::uint32_t entry, std::uint32_t message_push) {
     std::optional<SegmentLoader> loader;
     LoaderRun first;

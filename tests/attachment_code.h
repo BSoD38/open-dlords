@@ -25,7 +25,7 @@ struct TestShoulderPair {
     std::int32_t left = 0;
 };
 
-// A model that a member of the party shows otherwise, and its row in the table of what it shows.
+// A model that looks different on a party member, and its row in the table of replacement models.
 struct TestMembersModel {
     std::int32_t model = 0;
     std::uint32_t row = 0;
@@ -33,8 +33,8 @@ struct TestMembersModel {
 
 inline constexpr std::size_t test_peoples = 16;
 
-// What a member of a people and a sex shows of the helm of a row, and of the right or the left piece of
-// the pair of a row.
+// The invented model number that a member of a race and sex shows for the helm, or for the right or left shoulder
+// piece, of a table row.
 inline std::uint32_t test_members_helm(std::uint32_t row, std::size_t people, std::size_t sex) {
     return static_cast<std::uint32_t>(100 + row * 40 + people * 2 + sex);
 }
@@ -44,7 +44,7 @@ inline std::uint32_t test_members_shoulder(bool left, std::uint32_t row, std::si
 
 struct TestHair {
     std::uint32_t body = 0;
-    // By the kind of helm, the first for a bare head.
+    // The hair item for each helm kind. The first is for a bare head.
     std::array<std::uint32_t, 6> items{};
 };
 
@@ -63,7 +63,7 @@ struct TestVariantSlot {
 
 inline constexpr std::array<std::string_view, 5> test_armour_parts = {"Torso", "Legs", "Hands", "Feet", "Waist"};
 inline constexpr std::size_t test_armour_kinds = 18;
-// What the routine that names the textures of a head replaces, and where the substitutes lie.
+// The texture names that the routine for head textures replaces, and the folder of the substitutes.
 inline constexpr std::string_view test_face_texture = "Face";
 inline constexpr std::string_view test_scalp_texture = "Scalp";
 inline constexpr std::string_view test_head_folder = "heads/";
@@ -80,42 +80,41 @@ inline std::string test_armour_substitute(std::size_t kind, std::size_t part) {
 struct TestAttachments {
     std::vector<std::string_view> sockets = {"HandRBase",  "HandLBase", "ArmGuard",     "ArmGuardHigh", "CrownTop",
                                              "PauldronR",  "PauldronL", "PauldronLowR", "PauldronLowL"};
-    // The bodies whose odd creatures the maker does not mirror.
+    // Bodies whose odd-numbered creatures the routine that makes the object does not mirror.
     std::vector<std::uint32_t> never_mirrored = {2, 5};
-    // The socket of a shield, that of the bodies listed, and the bodies that have none.
+    // The shield socket, the other one that the listed bodies use, and the bodies without one.
     std::uint8_t shield = 2;
     std::uint8_t other_shield = 3;
     std::vector<std::uint32_t> with_the_other_shield = {1, 4};
     std::vector<std::uint32_t> without_shield = {6};
-    // The socket of a left shoulder and that of the bodies listed. A right shoulder's is the
-    // one before.
+    // The left shoulder socket, and the low one that the listed bodies use. The right shoulder socket is the one
+    // before the left.
     std::uint8_t left_shoulder = 6;
     std::uint8_t low_left_shoulder = 8;
     std::vector<std::uint32_t> with_low_shoulders = {3, 4};
-    // The last is behind the first, which is of the same body and model.
+    // The last entry is never reached: the first has the same body and model.
     std::vector<TestReplacement> replacements = {{1, 40, 41}, {3, 40, 43}, {3, 12, 13}, {1, 40, 99}};
     std::vector<TestShoulderPair> pairs = {{0, 20, 21, 22}, {3, 20, 23, 24}};
-    // The helms and the pairs of shoulder pieces that a member of the party shows by its people and its
-    // sex. The last helm is behind the first, which is of the same model.
+    // The helms and the pairs of shoulder pieces that depend on a party member's race and sex. The last helm is never
+    // reached: the first has the same model.
     std::vector<TestMembersModel> members_helms = {{50, 0}, {52, 1}, {50, 1}};
     std::vector<TestMembersModel> members_shoulders = {{20, 1}, {60, 0}};
-    // The bodies that have hair when their creature has picked none.
+    // The hair of each body that has hair, for a creature that has not picked its looks.
     std::vector<TestHair> hair = {{1, {30, 31, 0, 30, 0, 30}}, {4, {32, 0, 0, 33, 0, 0}}, {5, {4, 0, 9, 0, 0, 0}}};
-    // The body whose hair goes by what its creature has picked: the skin, twice the way the hair
-    // is worn and three times its colour are added to each item.
+    // The body whose hair depends on the looks its creature picked: the skin, twice the hair style and three times
+    // the hair colour are added to each item.
     std::uint32_t hair_by_the_looks = 5;
-    // The bodies that a member of the party can have, and what their heads take by the skin and
-    // by the colour of the hair.
+    // The bodies that a party member can have, and their head textures by skin and by hair colour.
     std::vector<std::uint32_t> members = {1, 5};
     std::array<std::string_view, 3> faces = {"FaceFair", "FaceTan", "FaceGrey"};
     std::array<std::string_view, 4> scalps = {"ScalpBlack", "ScalpBlond", "ScalpBrown", "ScalpRed"};
     std::string_view bare_torso = "?K00Torso";
-    // The bodies whose armour is not named as that of the others is.
+    // The armour letter and folder of most bodies. `armour_bodies` lists the exceptions.
     char armour_letter = 'm';
     std::string_view armour_folder = "armour/man/";
     std::vector<TestArmourBody> armour_bodies = {{3, 'e', "armour/elf/"}, {5, 'w', "armour/woman/"},
                                                  {6, 'e', "armour/elf/"}};
-    // Of the bodies from `first_body_with_variants` on, the slots that have substitutes.
+    // The slots that have substitutes, for each body from `first_body_with_variants` on.
     std::vector<std::map<std::size_t, TestVariantSlot>> variants = {
         {{0, {"wolfhead", {"wolfheadgrey"}}}},
         {{0, {"bearhead", {"bearheadscar", "bearheadold"}}}, {3, {"bearfeet", {"", "bearfeetmud"}}}},
@@ -148,8 +147,8 @@ struct TestAttachmentCode {
 
 inline constexpr std::uint32_t attachment_replacements_at = 0x80;
 inline constexpr std::uint32_t attachment_pairs_at = 0x140;
-// What the head of the member was last named with, and the substitutes of a face by the skin
-// and of a scalp by the colour of the hair.
+// The skin and hair colour that the member's head was last textured with, then the face substitutes by skin and the
+// scalp substitutes by hair colour.
 inline constexpr std::uint32_t head_named_last_at = 0x180;
 inline constexpr std::uint32_t head_faces_at = 0x188;
 inline constexpr std::uint32_t head_scalps_at = 0x194;
@@ -314,8 +313,8 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     };
     // MOV EDX, item / MOV ECX, ESI / CALL attach
     const auto attach = [&code](std::uint32_t item) { code.hex("BA").u32(item).hex("8B CE").call("attach"); };
-    // A loop over the records of a table, which returns a field of the record of the body in
-    // ECX and the model in EDX, and the model where there is none.
+    // A loop over the records of a table. It returns a field of the record that matches the body in ECX and the model
+    // in EDX, or the model when none matches.
     const auto lookup = [&code](const std::string& name, std::uint32_t table, std::uint8_t record_size,
                                 std::size_t records, std::uint32_t given_at) {
         code.label(name).hex("33 C0");
@@ -412,9 +411,8 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         code.hex("5E  C3");
     }
 
-    // ECX = member, EDX = its object, and on the stack the body, the skin and the colour of the
-    // hair. It replaces the face when the skin is not the one it was last called with, and the
-    // scalp when the colour is not.
+    // ECX = member, EDX = its object, and on the stack the body, the skin and the colour of the hair. It replaces the
+    // face when the skin differs from the last call, and the scalp when the hair colour does.
     const auto name_head = [&](const std::string& label) {
         // MOV EAX, [ESP + 4]
         code.label(label).hex("8B 44 24 04");
@@ -448,10 +446,9 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     code.label("replace_texture").hex("C2 04 00");
     code.label("free_image").hex("C3");
 
-    // ECX = body, EDX = skin, and on the stack the kind of armour, the part of the body and the
-    // output buffers for the names of the texture, of the folder and of the substitute. EAX = the
-    // set of the body, which for skin 1 is the last one and for skin 2 the one before, whatever
-    // the body.
+    // ECX = body, EDX = skin, and on the stack the kind of armour, the part of the body and the output buffers for
+    // the names of the texture, of the folder and of the substitute. EAX = the armour set of the body. Whatever the
+    // body, skin 1 selects the last set and skin 2 the one before it.
     const auto name_armour = [&](const std::string& label) {
         code.label(label).hex("53 56 57  33 C0");
         for (std::size_t i = 0; i < attachments.armour_bodies.size(); ++i) {
@@ -517,8 +514,8 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     }
     code.hex("5E  C2 04 00");
 
-    // A loop over the models of a table, which returns a field of the row of the model in ECX for the
-    // people in EDX and the sex on the stack, and the model where there is none.
+    // A loop over the models of a table. It returns a field of the row for the model in ECX, the race in EDX and the
+    // sex on the stack, or the model when none matches.
     const auto members_lookup = [&code](const std::string& name, const std::string& models, std::size_t count,
                                         std::string_view load_the_field, const std::string& rows,
                                         std::uint32_t given_at) {

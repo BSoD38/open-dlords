@@ -7,12 +7,12 @@
 
 namespace odl::simulation {
 
-// What a blow throws a body back by, in world units (1.5C `00543b70` and `005419f0`).
-// shortcut: along the ground alone; have it lift and drop who is in the air once something pushes hard enough
-// up or down for that to show.
+// The knockback of a body, in world units (1.5C `00543b70` and `005419f0`).
+// shortcut: horizontal only; lift and drop a body in the air once something pushes hard enough up or down for that to
+// show.
 class Push {
 public:
-    // It goes on with what is under way.
+    // Adds to the knockback that is in progress.
     void add(const formats::Vec3& velocity) {
         constexpr float fastest = 8192.0F;
         const auto both = velocity_ + formats::Vec3{velocity.x, 0.0F, velocity.z};
@@ -21,9 +21,10 @@ public:
 
     bool over() const { return velocity_ == formats::Vec3{}; }
 
-    // How far it carries the body in the next `seconds`.
+    // The distance that it carries the body in the next `seconds`.
     formats::Vec3 step(float seconds) {
-        // It loses twice the way that it goes, until that is 16 units a frame, at 30 frames a second.
+        // The speed decays exponentially at a rate of 2 per second. The knockback stops below 16 units per frame at
+        // 30 frames per second.
         constexpr float ease = 2.0F;
         constexpr float slowest = 480.0F;
         const auto left = velocity_ * std::exp(-ease * seconds);

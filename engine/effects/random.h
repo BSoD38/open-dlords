@@ -10,8 +10,8 @@ class Random {
 public:
     explicit Random(std::uint32_t seed = 1) : state_(seed) {}
 
-    // A whole number from 0 to below `count`; 0 for a count that is not positive. The game takes
-    // a 16-bit fraction of the count in the same way.
+    // A whole number from 0 to below `count`; 0 if `count` is not positive. The game scales a 16-bit
+    // fraction by the count in the same way.
     std::int32_t below(std::int32_t count) {
         state_ = state_ * 1664525U + 1013904223U;
         if (count <= 0) {

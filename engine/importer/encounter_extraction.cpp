@@ -22,13 +22,13 @@ using formats::FormatError;
 namespace {
 
 constexpr std::uint32_t farthest_cell_from_entry = 0x1000;
-// The layouts that the importer knows, the same in both releases. A list ends at a record
-// whose segment is −1, which is also the level of a place outside every level.
+// The layouts that the importer knows, the same in both releases. A list ends at a record whose segment is
+// −1. The level of a place outside every level is −1 too.
 constexpr std::uint32_t none = 0xFFFFFFFF;
 constexpr std::uint32_t box_record_size = 32;
 constexpr std::uint32_t level_record_size = 40;
 
-// Every place where 25 numbers in a row name each cell once.
+// Every address of 25 consecutive numbers that name each cell exactly once.
 std::vector<std::uint32_t> cell_orders(const PeImage& image) {
     constexpr std::uint32_t every_cell = (1U << EncounterTable::cell_count) - 1;
     std::vector<std::uint32_t> found;
@@ -68,7 +68,7 @@ std::optional<Place> place_at(const PeImage& image, std::uint32_t address) {
                  level == none ? std::nullopt : std::optional(static_cast<std::uint8_t>(level))};
 }
 
-// Each of these answers nothing where the address holds no such thing.
+// Each of these returns nothing if the address does not hold such data.
 
 std::optional<std::vector<EncounterBox>> boxes_at(const PeImage& image, std::uint32_t address) {
     try {
@@ -105,7 +105,8 @@ std::optional<std::vector<LevelEncounters>> levels_at(const PeImage& image, std:
         for (; image.number_at(address) != none; address += level_record_size) {
             const auto place = place_at(image, address);
             const auto table = image.number_at(address + 8);
-            // A record can hold a box of its own, which no record of either release has.
+            // A record can hold a box of its own. No record of either release does, so this is not
+            // supported.
             const bool boxed = image.number_at(address + 12) != 0;
             if (!place || table >= EncounterTable::max_tables || boxed || levels.size() == EncounterTable::max_levels) {
                 return std::nullopt;
@@ -158,7 +159,7 @@ std::set<std::uint32_t> without_repeats(const std::vector<std::uint32_t>& addres
     return {addresses.begin(), addresses.end()};
 }
 
-// What the routine at `maker` goes by, if it is the one that makes the creatures.
+// The tables that the routine at `maker` uses, if it is the one that spawns the creatures.
 std::optional<EncounterTable> table_made_by(Code& code, std::uint32_t maker, std::uint32_t order) {
     const auto& image = code.image();
     const auto word_tables = without_repeats(code.flow(maker).indexed_word_tables);
@@ -190,7 +191,8 @@ std::optional<EncounterTable> table_made_by(Code& code, std::uint32_t maker, std
         return std::nullopt;
     }
 
-    // The routine that decides on an encounter asks for the boxes of its own before it calls this one.
+    // The caller that decides whether an encounter happens checks boxes of its own before it calls this
+    // routine.
     std::set<std::uint32_t> quiet_boxes;
     for (const auto& [caller, sites] : code.callers_of(maker)) {
         for (const auto callee : code.routines_called_by(caller)) {
@@ -206,7 +208,8 @@ std::optional<EncounterTable> table_made_by(Code& code, std::uint32_t maker, std
     }
     table.quiet_boxes = *boxes_at(image, *quiet_boxes.begin());
 
-    // The game never rolls on table 0, which is how the tables of the land are told from those of the water.
+    // The game never rolls on table 0. The tables of the land start with an empty table and those of the
+    // water do not, which tells them apart.
     auto land = *word_tables.begin();
     auto water = *word_tables.rbegin();
     if (starts_with_an_empty_table(image, water)) {
@@ -238,7 +241,7 @@ std::optional<EncounterTable> table_made_by(Code& code, std::uint32_t maker, std
 EncounterTable extract_encounters(const PeImage& image) {
     Code code(image);
     for (const auto order : cell_orders(image)) {
-        // The game also reads the order from its second cell on.
+        // The game also addresses the order from its second cell (`order + 4`).
         for (const auto& mention : routines_mentioning(image, {order, order + 4}, farthest_cell_from_entry)) {
             if (auto table = table_made_by(code, mention.entry, order)) {
                 return std::move(*table);

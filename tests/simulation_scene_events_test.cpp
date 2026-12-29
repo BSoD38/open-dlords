@@ -37,7 +37,7 @@ EventScripts::Instruction instruction(std::uint16_t opcode, std::vector<std::uin
     return {opcode, false, std::move(arguments), jump};
 }
 
-// One that takes time.
+// An instruction that takes time.
 EventScripts::Instruction waits(std::uint16_t opcode, std::vector<std::uint16_t> arguments) {
     return {opcode, true, std::move(arguments), std::nullopt};
 }
@@ -66,10 +66,10 @@ EventScripts events() {
     add("jump if inside", {instruction(EventScripts::JumpIfPartyInArea, {0}, 3),
                            instruction(EventScripts::SetState, {1, 3}), instruction(EventScripts::End),
                            instruction(EventScripts::SetState, {2, 3})});
-    // Passes over what it does not know, and jumps on.
+    // Skips an unknown opcode, then jumps forward.
     add("jump", {instruction(29, {0, 1}), instruction(EventScripts::Jump, {}, 3),
                  instruction(EventScripts::SetState, {1, 3}), instruction(EventScripts::SetState, {2, 3})});
-    // Each sets a flag once it goes on: for a wait the second of two.
+    // Each sets a flag once it resumes. `wait` sets one flag before the wait and one after.
     add("wait", {instruction(EventScripts::SetState, {1, 3}), waits(EventScripts::Wait, {0}),
                  instruction(EventScripts::SetState, {2, 3})});
     add("open", {waits(EventScripts::OpenDoor, {0, 1, 2, 3}), instruction(EventScripts::SetState, {4, 5})});
@@ -94,7 +94,7 @@ struct Scene {
     std::vector<SceneEvents::Occupant> occupants;
     std::set<std::uint32_t> gone;
 
-    // Each gives the number of the record.
+    // `trigger` and `area` return the number of the new record.
     std::int16_t trigger(std::string event, std::initializer_list<std::int32_t> arguments, std::int16_t state = 0,
                          SceneRepeat repeat = SceneRepeat::Always, Condition condition = Condition::Always) {
         SceneTriggers::Trigger made;
@@ -107,7 +107,7 @@ struct Scene {
         tables.triggers.triggers.push_back(made);
         return static_cast<std::int16_t>(tables.triggers.triggers.size());
     }
-    // From 0 to 100 along every axis.
+    // The area spans 0 to 100 on every axis.
     std::int16_t area(std::int16_t state, std::int16_t of_trigger, Watch watch = Watch::PartyMember,
                       SceneRepeat repeat = SceneRepeat::Always) {
         SceneBounds::Area made;
@@ -135,7 +135,7 @@ struct Scene {
     }
 
     void start(const data::SegmentState* state = nullptr) { running.emplace(segment, tables, scripts, flags, state); }
-    // Goes on from what has become of the segment, as when the party comes back to it.
+    // Restarts from the current state of the segment, as when the party comes back to it.
     void start_again() {
         const auto state = running->state();
         start(&state);
@@ -147,7 +147,7 @@ struct Scene {
         }
         running->update(seconds, level, occupants, [&](SceneObjectId id) { return gone.contains(id.value); });
     }
-    // Has a trigger run that follows a flag.
+    // Toggles a flag, which runs the triggers that follow it.
     void change(std::int32_t number) {
         flags.set(segment, number, flag(number) == 0 ? 1 : 0);
         update();
@@ -188,7 +188,7 @@ TEST_CASE("a member of the party who comes into an area wakes a creature") {
     scene.update();
     CHECK(scene.woken() == Ids{200007, 200009});
     CHECK(scene.woken().empty());
-    // Once and for all.
+    // It does not happen again.
     scene.update();
     CHECK(scene.woken().empty());
 }
@@ -213,7 +213,7 @@ TEST_CASE("an area without a trigger has its flag say whether someone is inside"
     scene.member_at(500);
     scene.update();
     CHECK(scene.flag(3) == 0);
-    // It is off since someone was inside.
+    // Flag 4 is set: the area is off because someone was inside.
     CHECK(scene.flag(4) == 1);
     CHECK(scene.woken() == Ids{200008, 200009});
 }
@@ -509,7 +509,7 @@ TEST_CASE("an event that sets a switch has the triggers of its flag run even if 
 
 TEST_CASE("scene logic that is broken or runs in circles comes to an end") {
     Scene scene;
-    // One that calls itself, and others that name records that there are not.
+    // A trigger that runs itself, and areas that name records that do not exist.
     scene.area(0, scene.trigger("run", {1}));
     scene.area(0, 99);
     scene.area(-7, 0);
@@ -520,12 +520,12 @@ TEST_CASE("scene logic that is broken or runs in circles comes to an end") {
         scene.area(0, scene.trigger(event, {-5, 1, 1, 1}));
         scene.area(0, scene.trigger(event, {5000, 1, 1, 1}));
     }
-    // A ring that never comes back to where it began.
+    // A loop of switches that never leads back to the first one.
     scene.add_switch(prop, 7, 2);
     scene.add_switch({200021}, 8, 3);
     scene.add_switch({200022}, 8, 2);
     scene.add_switch({200023}, -99, 77);
-    // Arguments past the last.
+    // Arguments out of range.
     scene.scripts.events[0].instructions[0].arguments = {31, 32, 60000};
     scene.area(0, scene.trigger("wake", {1}));
     scene.member_at(50);
@@ -562,7 +562,7 @@ TEST_CASE("an event sends a door on its way and goes on once it has arrived") {
         CHECK(scene.flag(5) == 0);
         scene.running->door_arrived(door, opens, true);
         CHECK(scene.flag(5) == 1);
-        // The waypoint at it is shut with the door.
+        // The waypoint at the door closes with it.
         CHECK(scene.running->take_outcome(this_level).waypoints ==
               std::vector<SceneEvents::DoorWaypoint>{{door, 12, !opens}});
     }
@@ -615,7 +615,7 @@ TEST_CASE("a door is moved a limited way, and the other way once it is at an end
     CHECK(scene.running->take_outcome(this_level).waypoints ==
           std::vector<SceneEvents::DoorWaypoint>{{door, 12, false}});
     CHECK(!sent().open);
-    // One that was blocked has turned round.
+    // A door that was blocked turns round again.
     scene.running->door_arrived(door, true, false);
     CHECK(sent().open);
 }
@@ -627,7 +627,7 @@ TEST_CASE("an event puts whoever set it off elsewhere in the segment, or the who
     scene.trigger("all go", {1, 2, 3, -1, 0}, 10);
     const SceneEvents::Moved there{std::nullopt, 3, {100, 200, 300}, true};
 
-    // Nobody set this one off.
+    // No party member ran this trigger.
     scene.change(9);
     CHECK(!scene.running->take_party_move());
     CHECK(scene.running->take_outcome(this_level).moved.empty());
@@ -687,7 +687,7 @@ TEST_CASE("an event sends a prop on a walk, from where it is or from where its w
     scene.change(9);
     scene.update(this_level, 4.0F);
     CHECK(up() == 50);
-    // With less than one unit left it is there.
+    // With less than one unit left, the prop is at its destination.
     scene.update(this_level, 0.95F);
     CHECK(scene.running->prop_offset(prop) == formats::Vec3{0, 60, 0});
     scene.running->take_outcome(this_level);
@@ -717,7 +717,7 @@ TEST_CASE("an event takes the box of an area to a height over a prop, and the bo
     Scene scene;
     CHECK(scene.area(0, 0, Watch::NamedCreature) == 1);
     scene.trigger("walk", {200020, 0, 100, 0, -2, 1000}, 8);
-    // The box, and then flag 21 for a member outside of it or 22 for one inside.
+    // The area moves to the prop. Then flag 21 is set for a member outside the area, or flag 22 for one inside.
     scene.trigger("area to prop", {200020, 1, -20}, 9);
     scene.trigger("jump if inside", {1, 21, 22, 1}, 9);
     const auto member_is_inside = [&](float height) {
@@ -730,7 +730,7 @@ TEST_CASE("an event takes the box of an area to a height over a prop, and the bo
     };
     scene.start();
 
-    // Nobody has said where the prop is: the box stays from 0 to 100.
+    // The position of the prop is unknown, so the area stays at 0 to 100.
     CHECK(member_is_inside(50));
     scene.running->place_prop(prop, {0, 500, 0});
     CHECK_FALSE(member_is_inside(50));
@@ -806,7 +806,7 @@ TEST_CASE("a segment goes on from its state: what is over stays over, and what i
     CHECK(scene.flag(20) == 1);
     CHECK(scene.flag(21) == 1);
 
-    // Everything would happen once more in one that begins anew.
+    // In a segment that starts anew, everything would happen again.
     scene.start_again();
     scene.update();
     CHECK(scene.woken().empty());
@@ -827,7 +827,7 @@ TEST_CASE("a segment goes on from its state: what is over stays over, and what i
 TEST_CASE("a segment goes on with its switches, traps and props as they were, and shows them so") {
     Scene scene;
     scene.add_switch(prop, 30);
-    // It is on in the table, and its flag is for the game to clear.
+    // The switch is on in the table, and the game has to clear its flag.
     scene.add_switch({200021}, 31, 0, true);
     formats::SceneTraps::Trap trap;
     trap.object = {200022};

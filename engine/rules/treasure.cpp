@@ -43,7 +43,7 @@ std::uint16_t from_a_list(const TreasureRecord::Entry& entry, const formats::Rec
     return static_cast<std::uint16_t>(range.first + below(random, range.last - range.first + 1));
 }
 
-// Some bodies have a record of their own where that of the creature names none (1.5C `00492930`).
+// Some bodies have their own treasure record, used when the creature's record names none (1.5C `00492930`).
 std::size_t first_treasure(const Belongings& had, std::minstd_rand& random) {
     if (had.treasure != 0) {
         return static_cast<std::size_t>(std::max<std::int16_t>(had.treasure, 0));

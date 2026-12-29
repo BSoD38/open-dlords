@@ -8,10 +8,10 @@
 
 namespace odl::effects {
 
-// A model of the effect table as an effect shows it, in world units.
+// A model from the effect table, as drawn for an effect. World units.
 struct EffectModel {
-    // Of a model that is animated as a prop is: whether it is turned on, or off again, and for
-    // how long it has been.
+    // For a model that is animated like a prop: whether it is switched on (or off again), and for how long
+    // it has been.
     struct Turned {
         bool on = false;
         float seconds = 0;
@@ -25,8 +25,8 @@ struct EffectModel {
     formats::Vec3 angles;
     float scale = 1.0F;
     float opacity = 1.0F;
-    // Of a model on a socket of a body: its world transform, as `model::world_transform` gives
-    // one, in place of the position, the angles and the scale.
+    // Set for a model on a body socket: its world transform, as `model::world_transform` gives one. It is
+    // used instead of the position, the angles and the scale.
     std::optional<std::array<float, 16>> transform{};
     // The id of the effect that shows it.
     std::uint32_t effect = 0;

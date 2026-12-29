@@ -12,8 +12,8 @@
 
 namespace odl::formats {
 
-// save/*.sav of the Collector's Edition and save/*.svg of the Steam release
-// (docs/formats/saved-games.md). A file that has a byte this reader cannot place is an error.
+// save/*.sav of the Collector's Edition and save/*.svg of the Steam release (docs/formats/saved-games.md). Parsing
+// fails if the file has a byte that this reader cannot account for.
 struct SavedGame {
     static constexpr std::size_t segments = 64;
     static constexpr std::size_t flags_per_segment = 256;
@@ -21,7 +21,7 @@ struct SavedGame {
 
     enum class Release : std::uint8_t { Collectors, Steam };
 
-    // What the list of the saved games shows of a member.
+    // A party member's summary, as shown in the list of saved games.
     struct Listed {
         std::string name;
         std::int32_t slot = 0;
@@ -40,12 +40,12 @@ struct SavedGame {
         static constexpr std::uint16_t worn = 1;
         static constexpr std::uint16_t identified = 4;
 
-        std::size_t place = 0; // in the pack
+        std::size_t place = 0; // index in the pack
         std::int16_t number = 0;
         std::uint16_t flags = 0;
         std::int32_t condition = 0;
         std::int32_t count = 0;
-        // The Collector's Edition has none of these.
+        // The Collector's Edition does not store the bonuses, the quality and the grade.
         struct Bonus {
             std::int16_t kind = 0;
             std::int16_t amount = 0;
@@ -60,24 +60,24 @@ struct SavedGame {
         std::string name;
         std::int16_t gender = 0;
         std::int16_t race = 0;
-        std::array<std::int8_t, 5> classes{}; // in the order taken, negative until the quest for it is done
+        std::array<std::int8_t, 5> classes{}; // in the order taken; negative while the class's quest is not done
         std::int16_t condition = 0;
         std::array<Attribute, 6> attributes;
         std::int16_t hit_points = 0;
         std::int16_t most_hit_points = 0;
-        std::int16_t mana = 0; // none in the Collector's Edition
+        std::int16_t mana = 0; // Steam release only
         std::int16_t most_mana = 0;
         std::int32_t gold = 0;
         std::int32_t experience = 0;
-        std::int32_t skill_points = 0; // in the Collector's Edition the points for everything
+        std::int32_t skill_points = 0; // Collector's Edition: these are also spent on attributes
         std::int32_t attribute_points = 0;
         std::int16_t level = 0;
         std::vector<Item> items;
         Vec3 position;
-        float heading = 0; // 1024 to a full turn, and not kept below one
+        float heading = 0; // 1024 units to a full turn; not wrapped, so it can exceed 1024
     };
 
-    // The state file of a segment that the party has been in.
+    // Record counts from the state file of a segment that the party has visited.
     struct Segment {
         std::int32_t number = 0;
         std::size_t objects = 0;
@@ -101,7 +101,7 @@ struct SavedGame {
 
     Release release = Release::Collectors;
     std::int32_t version = 0;
-    std::string title; // like every text of the file in the game's code page, not UTF-8
+    std::string title; // in the game's code page, not UTF-8, like all text in the file
     std::string date;
     bool network_game = false;
     std::vector<Listed> listed;
@@ -112,9 +112,9 @@ struct SavedGame {
 
     std::int32_t segment = 0;
     Vec3 position;
-    std::int32_t played = 0; // the slot of a member
-    std::int32_t clock = 0; // in seconds of the game's time
-    std::vector<std::byte> flags; // of each segment in turn
+    std::int32_t played = 0; // the slot of the leader
+    std::int32_t clock = 0; // game time in seconds
+    std::vector<std::byte> flags; // state flags, `flags_per_segment` for each segment in order
     std::array<std::int16_t, characters> character_conditions{};
     std::array<std::uint32_t, characters> character_bits{};
     std::array<std::int32_t, 32> timers_ms{};

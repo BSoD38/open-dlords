@@ -98,7 +98,7 @@ TEST_CASE("placed_props hides a prop of a kind that starts switched off, whateve
     CHECK_FALSE(hidden(3));
     CHECK(hidden(4));
     CHECK(hidden(5));
-    // The game stops the emitter only of a prop that its record hides.
+    // The game stops the emitter of a prop only when the prop's record hides it.
     CHECK_FALSE(placed.props[0].emitter_stopped);
     CHECK(placed.props[4].emitter_stopped);
     CHECK(placed.props[5].emitter_stopped);
@@ -125,11 +125,11 @@ TEST_CASE("placed_props gives a prop the model that takes the place of its first
     CHECK(placed.props[0].second_model == std::size_t{2});
     CHECK_FALSE(placed.props[1].second_model);
     CHECK(placed.props[2].second_model == std::size_t{1});
-    // A second model that the table has no file for, or does not have, or a negative one.
+    // No second model: the model table has no file or no entry for it, or its number is negative.
     CHECK_FALSE(placed.props[3].second_model);
     CHECK_FALSE(placed.props[4].second_model);
     CHECK_FALSE(placed.props[5].second_model);
-    // The second model stands as the first does.
+    // The second model has the same transform as the first.
     CHECK(placed.props[0].transform == model::world_transform({0, 0, 0}, {}, 2.0F));
     CHECK(placed.props[2].transform == model::world_transform({0, 0, 0}, {}, 7.0F));
 }
@@ -245,7 +245,7 @@ TEST_CASE("bounding_sphere_of excludes what is named NOCOLL_, and a model with n
     CHECK(sphere->centre == formats::Vec3{0.5F, 0.5F, -0.5F});
     CHECK(sphere->radius == doctest::Approx(std::sqrt(3.0F) / 2.0F));
 
-    // Only a prefix of the name counts, in upper case.
+    // Only an upper-case `NOCOLL_` at the start of a name excludes a mesh.
     drawable.meshes[1].name = "glow_NOCOLL_";
     drawable.models[1].name = "nocoll_far";
     const auto wide = level::bounding_sphere_of(drawable, pose, model::identity);

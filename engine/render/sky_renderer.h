@@ -19,8 +19,8 @@
 
 namespace odl::render {
 
-// Neither tests depth nor writes it: to be drawn before everything else of a frame
-// (docs/systems/sky-drawing.md).
+// Draws the sky. It neither tests nor writes depth, so it is to be drawn before everything else
+// in a frame (docs/systems/sky-drawing.md).
 class SkyRenderer {
 public:
     SkyRenderer(const Device& device, VkRenderPass render_pass);
@@ -30,7 +30,7 @@ public:
 
     void set_stars(std::span<const sky::Star> stars);
 
-    // Waits until the GPU has finished with the textures it had.
+    // Waits until the GPU has finished with the previous textures.
     void set_textures(const sky::Textures& images);
 
     // A model of the sky and the textures of its file, which its parts index. A part whose texture
@@ -39,13 +39,13 @@ public:
         const sky::Dome* dome = nullptr;
         std::span<const model::Texture> textures;
     };
-    // Waits until the GPU has finished with the models it had.
+    // Waits until the GPU has finished with the previous models.
     void set_domes(std::span<const DomeModel> models);
 
     struct Stars {
         // As `sky::star_intensity` gives it.
         float intensity = 0;
-        // Of 255.
+        // Out of 255.
         std::array<std::uint8_t, 3> fog{};
         // The time that drives the twinkling.
         double seconds = 0;
@@ -54,7 +54,7 @@ public:
         // An index into the models of `set_domes`.
         std::size_t model = 0;
         float opacity = 1.0F;
-        // The one light on it; its position is relative to the viewer.
+        // The only light on the model. Its position is relative to the viewer.
         terrain::Sunlight light;
     };
     struct View {
@@ -62,21 +62,21 @@ public:
         glm::mat4 view_projection{1.0F};
         // The models of the sky, drawn before everything else and each over the one before.
         std::span<const Dome> domes;
-        // Where the viewer that they are around is, camera-relative.
+        // The position of the viewer that the domes surround, camera-relative.
         glm::vec3 viewer{0.0F};
         std::optional<Stars> stars;
-        // The direction from the camera, unit length.
+        // The unit direction from the camera to the moon.
         std::optional<glm::vec3> moon;
         // In the order they are to be drawn.
         std::span<const sky::CloudQuad> clouds;
-        // Of 255.
+        // Out of 255.
         std::array<float, 3> cloud_light{255.0F, 255.0F, 255.0F};
         bool red_sky_clouds = false;
     };
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const View& view);
 
-    // In pixels, in a frame of that many lines: the game's one pixel below 1,440 lines.
+    // The star size in pixels in a frame `height` pixels high: one pixel, as in the game, below 1,440.
     static std::uint32_t star_size(std::uint32_t height);
 
 private:

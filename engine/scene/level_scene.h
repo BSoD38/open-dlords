@@ -38,28 +38,26 @@
 
 namespace odl::scene {
 
-// A level with all that is in it, as it goes on and as it is drawn: its walls, doors and water, and
-// lit by its lights the props, the monsters with what they wear and hold, and the items, the effects
-// and, over a level under it, the sky. Positions are in level units from the level's origin. A level
-// has to be loaded before anything else is asked of the scene.
+// A level with everything in it, as it is simulated and drawn: walls, doors and water; props, monsters with what they
+// wear and hold, and items, all lit by the level's lights; effects; and, over a level under it, the sky. Positions
+// are in level units from the level's origin. A level has to be loaded before anything else is asked of the scene.
 class LevelScene {
 public:
-    // Without tables and models a level is empty and without fog or sky. All have to outlive it.
+    // Without tables and models a level is empty and without fog or sky. All arguments have to outlive the scene.
     LevelScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                const assets::Tables* tables, const assets::ModelLibrary* models);
 
-    // Replaces the level it had. `doors` is how far open the doors are, from 0 for shut to 1.
-    // `logic` is that of the level's segment where other levels of it go by it too, and has to
-    // outlive the level; without it the scene has one of its own. With `state` the level goes on from
-    // there, and `doors` is 0.
+    // Replaces the current level. `doors` is how far open the doors are, from 0 for shut to 1. `logic` is the logic
+    // of the level's segment, where other levels of the segment share it, and has to outlive the level. Without it
+    // the scene creates its own. With `state` the level resumes from it, and `doors` is 0.
     void load(assets::Level level, float doors = 0.0F, SegmentLogic* logic = nullptr,
               const data::LevelState* state = nullptr);
-    // Puts the member there whom the player leads, `feet` being in world units, `style` the way in which
-    // it holds what is in its hands and `dress` what it is dressed by: see `simulation::Simulation::lead`.
-    // Once for a level, and not without tables and models.
+    // Adds the member that the player controls. `feet` is in world units, `style` is how it holds what is in its
+    // hands and `dress` is what it is dressed by: see `simulation::Simulation::lead`. To be called once per level,
+    // and only with tables and models.
     void lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
               const level::MembersDress& dress = {});
-    // Has all go on for the last `seconds`, with a member of the party there or without.
+    // Advances the level by `seconds`, with or without a party member in it.
     void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
@@ -68,126 +66,123 @@ public:
     const assets::Level& level() const { return level_; }
     simulation::Simulation& simulation() { return *simulation_; }
     const simulation::Simulation& simulation() const { return *simulation_; }
-    // For how long the scene has gone on, over all its levels.
+    // The total time the scene has run, over all its levels.
     double seconds() const { return seconds_; }
     // Null without tables and models.
     Effects* effects() { return effects_ ? &*effects_ : nullptr; }
     const Effects* effects() const { return effects_ ? &*effects_ : nullptr; }
     // The walls and the doors, in world units.
     effects::Obstacle obstacle() const;
-    // What the effects ask of the level, in world units. A creature goes by its number among the
-    // creatures, as its actor has it, and the member whom the player leads by any number of the
-    // party's. Until another level is loaded.
+    // What the effects query about the level, in world units. A creature is identified by its creature number, as its
+    // actor has it, and the leader by any party member's number. Valid until another level is loaded.
     effects::Surroundings surroundings() const;
-    // For a camera, in world units: the props among them. Until something moves.
+    // The camera barriers, props included, in world units. Valid until something moves.
     camera::Barriers barriers() const;
-    // By the hour and the weather. A level that no segment has is without.
+    // The fog for the hour and the weather. Empty for a level that belongs to no segment.
     std::optional<level::Fog> fog() const;
     bool under_the_sky() const { return under_the_sky_; }
     bool has_water() const { return has_water_; }
 
-    // Every prop of the level, those that are not drawn, as the locks of doors are, among them.
+    // Every prop of the level, including those that are not drawn, such as the locks of doors.
     struct PlacedProp {
-        // Its number among the objects of the level.
+        // Its object number in the level.
         std::uint32_t object = 0;
-        // That it is made with. Nothing for one without a model.
+        // The bounding sphere it is created with. Empty for a prop without a model.
         std::optional<level::BoundingSphere> sphere;
     };
     std::span<const PlacedProp> placed_props() const { return placed_props_; }
-    // Those that a member of the party can use, with the spheres that they have now, in world units.
+    // The props that a party member can use, with their current bounding spheres, in world units.
     std::vector<PlacedProp> usable_props() const;
-    // Has the member use one. What it does not set off in the game turns on and off all the same.
+    // Makes the party member use a prop. A prop that triggers nothing in the game still turns on or off.
     void use(std::uint32_t object);
-    // Of those that are drawn now.
+    // The number of props that are drawn now.
     std::size_t prop_count() const;
     std::size_t monster_count() const { return end_of_monsters_ - first_monster_; }
     std::size_t item_count() const { return objects_.size() - first_item_; }
     // Whether a monster wears or holds anything.
     bool has_gear() const { return !pieces_.empty() || !bare_bodies_.empty(); }
-    // Of the last frame.
+    // In the last frame.
     std::size_t visible_props() const { return visible_props_; }
 
     bool props_shown = true;
     bool monsters_shown = true;
-    // What the monsters wear and hold, and the texture swaps that it applies to their bodies.
+    // What the monsters wear and hold, and the texture swaps that this applies to their bodies.
     bool gear_shown = true;
     bool items_shown = true;
     bool water_shown = true;
     bool fog_shown = true;
     bool sky_shown = true;
-    // As `render::LevelRenderer` has them. Unlit objects are in a light of the view's own.
+    // See `render::LevelRenderer`. When `lit` is false, objects get the view's own light.
     bool textured = true;
     bool lit = true;
     float lightmap_offset = 0.0F;
     // From 0 to 24.
     float hour = 12.0F;
-    // Of the Steam release, from 0 to 3.
+    // Steam release only, from 0 to 3.
     std::size_t weather = sky::fair_weather;
-    // Whether the camera is under water, which the game says by the member it follows: the fog and
-    // the sky are other ones then.
+    // Whether the camera is under water, which the game decides by the member it follows. The fog and the sky are
+    // different then.
     bool under_water = false;
 
 private:
     class Loading;
 
-    // What lights an object, by the indices of the lights in `lights_`.
+    // What lights an object, as indices into `lights_`.
     struct Lit {
         std::optional<level::BoundingSphere> sphere;
         data::LightFactors factors;
-        // Of the lasting lights: what it is lit by, and what that is to become.
+        // Permanent lights only: `lit_by` is what lights the object now, and `in_reach` is what that fades towards.
         std::vector<level::InReach> lit_by = {};
         std::vector<level::InReach> in_reach = {};
     };
-    // A monster that does more than stand, or the member whom the player leads.
+    // A monster that does more than stand, or the leader.
     struct ActingMonster {
-        // Its index among the actors of the simulation. Nothing for the leader.
+        // Its index among the actors of the simulation. Empty for the leader.
         std::optional<std::size_t> actor;
         // Its index in `objects_`.
         std::size_t object = 0;
         // The centre of its bounding sphere, in model space.
         glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
-        // Those of `pieces_` that it wears on skeletons of their own.
+        // The indices of those `pieces_` it wears that have their own skeleton.
         std::vector<std::size_t> pieces{};
     };
-    // How the prop of the same index among the simulation's is shown.
+    // How the simulation's prop with the same index is drawn.
     struct ActiveModels {
         // Its index in `objects_`.
         std::size_t object = 0;
-        // The renderer's indices of its model and of the one that takes its place while it is on.
+        // The renderer's indices of its model and of the model that replaces it while it is on.
         std::size_t model = 0;
         std::size_t second_model = 0;
     };
-    // What an event shows and hides of a prop: the emitter of one that carries one, the model of
-    // any other.
+    // What an event shows and hides of a prop: the emitter of a prop that carries one, else the model.
     struct Showable {
         // Its number among the objects of the level.
         std::uint32_t object = 0;
-        // Its index in `objects_`. Nothing for one without a model.
+        // Its index in `objects_`. Empty for a prop without a model.
         std::optional<std::size_t> drawn_as = std::nullopt;
         bool shown = true;
         std::optional<level::CarriedEmitter> emitter = std::nullopt;
-        // While it emits.
+        // Set while the emitter emits.
         std::optional<effects::Emitters::Id> emitting = std::nullopt;
     };
-    // An object that a monster wears or holds.
+    // An item that a monster wears or holds.
     struct Piece {
         // The index in `objects_` of the monster.
         std::size_t monster = 0;
         // The renderer's index of its model.
         std::size_t model = 0;
-        // The bone of the body's first model it is attached to. Without one it has a skeleton of
-        // its own and shares the body's world transform.
+        // The bone of the body's first model it is attached to. Without one it has its own skeleton and uses the
+        // body's world transform.
         std::optional<std::size_t> bone;
         float scale_relative_to_body = 1.0F;
-        // The number of its model in the table of item models, that of the item, and whether the monster no
-        // longer has it.
+        // Its model's index in the table of item models, its item number, and whether the monster no longer has it.
         std::size_t item_model = 0;
         std::uint16_t item = 0;
         bool lost = false;
-        // That skeleton's while the monster is in a pose of its own.
+        // The pose of its own skeleton while the monster has its own pose.
         const model::Pose* pose = nullptr;
     };
-    // The pose of the props or the monsters that show one model and play the same.
+    // A pose shared by the props or monsters that have the same model and playback.
     struct OwnPose {
         std::size_t model = 0;
         model::Playback playback;
@@ -197,10 +192,10 @@ private:
     };
 
     void load_objects();
-    // The renderer's index of an item's model, which is read when it is first asked for. Nothing for one that
-    // cannot be shown.
+    // The renderer's index of an item's model, which is loaded when it is first asked for. Empty for one that cannot
+    // be shown.
     std::optional<std::size_t> item_model(std::size_t number);
-    // Makes the items the last of the objects, as they lie there now.
+    // Rebuilds the item objects, at the end of `objects_`, from where the items lie now.
     void show_items();
     const model::AnimationSet& animations_of(std::size_t model) const;
     void place_level_models();
@@ -218,7 +213,7 @@ private:
     void find_lights_of_all();
     void fade_lights(float seconds);
 
-    // The lights that join those of the level for a frame: the party's and those of the effects.
+    // The per-frame lights added to those of the level: the party's and those of the effects.
     void gather_lights(const Camera& camera, const std::optional<LightBearer>& bearer);
     void light_objects(const std::vector<bool>& visible);
     void draw_objects(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera, const glm::mat4& to_clip,
@@ -228,7 +223,7 @@ private:
     effects::ParticleLighting lighting_of_particles(const formats::Vec3& emitter) const;
     render::ModelRenderer::Instance worn_by(const render::ModelRenderer::Instance& body, const Piece& piece) const;
 
-    // Only for a level of a segment.
+    // Only for a level that belongs to a segment.
     data::FogColour::Rgb fog_colour() const;
     // One for each of the level's models, or none in a level without doors.
     const std::vector<level::ModelPlacement>& placements() const { return simulation_->doors().placements(); }
@@ -251,29 +246,29 @@ private:
     bool has_water_ = false;
     bool under_the_sky_ = false;
     std::optional<SegmentLogic> own_logic_;
-    // It reads the level, the logic and the models.
+    // Reads the level, the logic and the models.
     std::optional<simulation::Simulation> simulation_;
     double seconds_ = 0.0;
     std::minstd_rand flickering_;
     unsigned flicker_ = 0;
 
-    // The props, from `first_monster_` on the monsters, from `end_of_monsters_` on the member whom the
-    // player leads, and from `first_item_` on the items.
+    // The props, then the monsters from `first_monster_`, the leader from `end_of_monsters_`, and the items from
+    // `first_item_`.
     std::vector<render::ModelRenderer::Instance> objects_;
     std::size_t first_monster_ = 0;
     std::size_t end_of_monsters_ = 0;
     std::size_t first_item_ = 0;
-    // Which items those are, and what `LyingItems::changes` was then.
+    // The ids of the shown items, and the value of `LyingItems::changes` when they were shown.
     std::vector<std::uint32_t> shown_items_;
     std::uint32_t item_changes_ = 0;
     std::map<std::size_t, std::optional<std::size_t>> item_models_;
     EmittersOfItems emitters_of_items_;
     // One for each of `objects_`.
     std::vector<Lit> lit_objects_;
-    // The renderer's indices of the models of props and of monsters that move without being told to.
+    // The renderer's indices of the prop models and monster models that animate on their own.
     std::vector<std::size_t> moving_props_;
     std::vector<std::size_t> moving_monsters_;
-    // By the renderer's index of each model that has any.
+    // Keyed by renderer model index, for the models that have animations.
     std::unordered_map<std::size_t, model::AnimationSet> animations_;
     std::vector<PlacedProp> placed_props_;
     // One for each prop of the level.
@@ -281,18 +276,18 @@ private:
     std::vector<ActiveModels> active_props_;
     std::vector<ActingMonster> acting_monsters_;
     std::vector<Piece> pieces_;
-    // The monsters whose bodies get texture swaps from what they wear: by the index of each in
-    // `objects_`, the renderer's index of its body without the swaps.
+    // The monsters whose bodies get texture swaps from what they wear: maps the index of each in `objects_` to the
+    // renderer's index of its body without the swaps.
     std::unordered_map<std::size_t, std::size_t> bare_bodies_;
     std::vector<std::unique_ptr<OwnPose>> own_poses_;
 
-    // Every light of the level and of what its props carry, and after those the ones of the frame.
+    // Every light of the level and of its props, followed by the per-frame lights.
     std::vector<level::PointLight> lights_;
     std::size_t lasting_lights_ = 0;
-    // Those of all the objects of the frame.
+    // The lights of all the objects in the frame.
     std::vector<render::Light> object_lights_;
     std::vector<render::ModelRenderer::Instance> held_;
-    // What the frame draws.
+    // The instances drawn in this frame.
     std::vector<render::ModelRenderer::Instance> drawn_;
     std::size_t visible_props_ = 0;
     // One for each of the level's models, or none in a level without doors.

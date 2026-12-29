@@ -12,7 +12,7 @@
 namespace odl::render {
 
 using Colour = std::array<float, 4>;
-// Records what a frame draws. Called inside the target's render pass.
+// Records a frame's draw commands. Called inside the target's render pass.
 using DrawFrame = std::function<void(VkCommandBuffer commands, VkExtent2D extent)>;
 
 // No colour-space conversion, as in the game: texel values reach the framebuffer unchanged, and
@@ -22,8 +22,8 @@ using DrawFrame = std::function<void(VkCommandBuffer commands, VkExtent2D extent
 struct DrawTimes {
     // CPU time spent recording the frame's commands.
     double cpu = 0;
-    // GPU time from the start of the frame's commands to their end. Nothing when the device
-    // has no timestamps.
+    // GPU time from the start of the frame's commands to their end. Empty when the device has no
+    // timestamps.
     std::optional<double> gpu;
 };
 

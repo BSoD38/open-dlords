@@ -11,7 +11,7 @@ namespace odl::platform {
 
 Overlay::Overlay(SDL_Window* window, const render::Device& device, VkRenderPass render_pass) : device_(device) {
     ImGui::CreateContext();
-    // Nothing of it is kept from one run to the next.
+    // No ImGui settings or log are saved between runs.
     ImGui::GetIO().IniFilename = nullptr;
     ImGui::GetIO().LogFilename = nullptr;
     ImGui_ImplVulkan_InitInfo info{};
@@ -22,7 +22,7 @@ Overlay::Overlay(SDL_Window* window, const render::Device& device, VkRenderPass 
     info.QueueFamily = device.queue_family();
     info.Queue = device.queue();
     info.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE;
-    // One frame is in flight at a time, and this is the least that it takes.
+    // One frame is in flight at a time, and 2 is the minimum that ImGui accepts.
     info.MinImageCount = 2;
     info.ImageCount = 2;
     info.PipelineInfoMain.RenderPass = render_pass;

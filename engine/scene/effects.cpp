@@ -17,7 +17,7 @@ namespace odl::scene {
 
 namespace {
 
-// The game draws a new flicker for the light of an effect with every frame it draws.
+// The game picks a new flicker for the light of an effect in every frame it draws.
 constexpr double flickers_per_second = 60.0;
 
 } // namespace
@@ -78,8 +78,8 @@ std::optional<effects::Emitters::Id> Effects::add_emitter(std::size_t kind, cons
 }
 
 std::optional<effects::Emitters::Id> Effects::add_emitter(const level::CarriedEmitter& emitter) {
-    // shortcut: every emitter takes every step, where the game runs one only while its prop is
-    // drawn; skip those out of view if a level with hundreds of them costs too much.
+    // shortcut: every emitter is simulated in every step, while the game runs one only while its prop is drawn; skip
+    // those out of view if a level with hundreds of them costs too much.
     // The game gives the emitter of a prop this direction.
     return effects_.emitters().make(
         emitter.setup.kind, emitter.position,
@@ -153,7 +153,7 @@ void Effects::gather_billboards(const render::BillboardRenderer::View& view, con
 }
 
 void Effects::show_the_frame(const formats::Vec3& camera) {
-    // Those out of view too, so that turning to one waits for no file.
+    // Loads textures for out-of-view emitters too, so that turning to one does not wait for a file.
     for (const auto& emitter : effects_.emitters().alive()) {
         for (const auto texture : emitter.textures) {
             load_texture(texture);
@@ -183,7 +183,7 @@ void Effects::show_the_frame(const formats::Vec3& camera) {
     }
 }
 
-// As the game has a prop turn on and off (1.5C `0044a9a0`).
+// Turns a model on and off as the game does for a prop (1.5C `0044a9a0`).
 void Effects::act(const effects::EffectModel& shown, std::size_t index) {
     const auto& drawable = model_renderer_.drawable(index);
     const auto [animations, first_of_its_model] = animations_.try_emplace(index);

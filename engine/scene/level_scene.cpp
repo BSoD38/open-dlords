@@ -39,14 +39,14 @@ formats::Vec3 vec3(const glm::dvec3& position) {
 
 } // namespace
 
-// Makes the objects of a level. The renderer gets a model with the first of the objects that share it.
+// Creates the objects of a level. A model is added to the renderer with the first of the objects that share it.
 class LevelScene::Loading {
 public:
     explicit Loading(LevelScene& scene)
         : scene_(scene), level_(scene.level_), tables_(*scene.tables_), models_(*scene.models_),
           cast_(scene.install_, *scene.tables_, *scene.models_) {}
 
-    // With the lights and the emitters that they carry, and on the walls the light that they paint there.
+    // Adds the props with their lights and emitters, and paints their wall lights onto the walls.
     void add_props() {
         std::size_t left_out = level_.props.refused + level_.props.without_model;
         std::vector<simulation::ModelledProp> made;
@@ -93,7 +93,7 @@ public:
         report(left_out, "props left out, they cannot be made or their models shown");
     }
 
-    // Each in its body's standing animation until it acts.
+    // Each monster plays its body's standing animation until it acts.
     void add_monsters() {
         const auto& creatures = level_.creatures.creatures;
         std::vector<std::optional<std::size_t>> actors;
@@ -166,17 +166,17 @@ public:
 
 private:
     struct Loaded {
-        // The whole drawable, until the renderer takes it.
+        // The whole drawable, until it is moved into the renderer.
         model::Drawable whole;
         // The renderer's index of it.
         std::optional<std::size_t> number;
-        // The meshes without their textures, in the model's initial pose: what the bounds are computed from.
+        // The meshes without their textures, in the model's initial pose, used to compute the bounds.
         model::Drawable shape;
         model::Pose pose;
-        // What an object of it may play, until the renderer takes it.
+        // The animations that an object of this model may play, until they are moved into the renderer.
         model::AnimationSet animations;
     };
-    // Nothing for one that cannot be shown.
+    // Empty for a model that cannot be shown.
     template <typename Key>
     using Cache = std::map<Key, std::optional<Loaded>>;
 
@@ -237,8 +237,7 @@ private:
             [&](const model::Model& model) { return cast_.animations(body, model); });
     }
 
-    // A model whose animation moves it joins `moving`, where there is one: the game keeps the
-    // animation of an object playing.
+    // An animated model is added to `moving`, if given: the game keeps an object's animation playing.
     std::size_t number_of(Loaded& model, std::vector<std::size_t>* moving) {
         if (!model.number) {
             model.number = scene_.object_renderer_.add(std::move(model.whole));
@@ -258,7 +257,7 @@ private:
         scene_.lit_objects_.push_back({level::bounding_sphere_of(model.shape, model.pose, transform), factors});
     }
 
-    // Gives the emitter that the prop carries.
+    // Adds the lights of a prop and returns the emitter that it carries.
     std::optional<level::CarriedEmitter> add_lights_of(const level::PlacedProp& prop, const formats::PropRecord& kind,
                                                        const Loaded* model) {
         const auto bone_position = [&](std::string_view bone) {
@@ -273,7 +272,7 @@ private:
         return level::carried_emitter(tables_.prop_lights, prop, kind, bone_position);
     }
 
-    // Without an actor, the leader.
+    // Without an actor, the monster is the leader.
     void start(std::optional<std::size_t> actor, std::size_t monster) {
         const auto& sphere = scene_.lit_objects_[monster].sphere;
         const auto& object = scene_.objects_[monster];
@@ -293,7 +292,7 @@ private:
         scene_.acting_monsters_.push_back(std::move(acting));
     }
 
-    // Of the monster added last. False for one that cannot be shown.
+    // Adds a piece to the monster added last. False for a piece that cannot be shown.
     bool add_piece(const level::Attachment& attachment, const level::Creature& creature, const Loaded& body,
                    std::size_t monster, bool acts) {
         if (!attachment.socket) {
@@ -350,7 +349,7 @@ LevelScene::LevelScene(const render::Device& device, VkRenderPass render_pass, c
 }
 
 void LevelScene::load(assets::Level level, float doors, SegmentLogic* logic, const data::LevelState* state) {
-    // The monsters look for ways in the level that they are in, on other threads.
+    // Destroyed first: the monsters run pathfinding in the current level on other threads.
     simulation_.reset();
     level_ = std::move(level);
     const auto& place = level_.place;
@@ -513,7 +512,7 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
     show_active_props();
     show_what_events_say();
     give_own_poses();
-    // After the creatures, which the effects on them follow.
+    // Advanced after the creatures, because the effects on them follow them.
     if (effects_) {
         effects_->advance(seconds, obstacle(), in_world_units(vec3(camera)), surroundings());
     }
@@ -586,7 +585,7 @@ void LevelScene::draw_objects(VkCommandBuffer commands, VkExtent2D extent, const
         std::count(visible.begin(), visible.begin() + static_cast<std::ptrdiff_t>(first_monster_), true));
     const bool dressed = monsters_shown && gear_shown;
     if (dressed) {
-        // What a creature holds can be visible when its body is culled, and is lit as the body.
+        // What a creature holds can be visible when its body is culled, and is lit like the body.
         held_.clear();
         for (const auto& piece : pieces_) {
             held_.push_back(worn_by(objects_[piece.monster], piece));
@@ -654,8 +653,8 @@ effects::ParticleLighting LevelScene::lighting_of_particles(const formats::Vec3&
         lighting.least = {255.0F, 255.0F, 255.0F};
         return lighting;
     }
-    // shortcut: a door cuts a light off or lets it through at once, fade it as for the objects
-    // when a lit emitter stands near one.
+    // shortcut: a door blocks or unblocks a light instantly; fade it as for the objects when a lit emitter stands
+    // near a door.
     for (const auto& light : level::lights_in_reach(lights_, level_.bsp, emitter * level_units_per_world_unit,
                                                     level_units_per_world_unit, placements())) {
         if (light.share > 0.0F) {
@@ -734,7 +733,7 @@ std::vector<LevelScene::PlacedProp> LevelScene::usable_props() const {
     std::vector<PlacedProp> usable;
     for (const auto& [object, sphere] : placed_props_) {
         const auto* prop = active_prop(object);
-        // Without a leader, as in the viewer, using what is broken makes it whole again.
+        // Without a leader, as in the viewer, using a broken prop repairs it.
         if (prop != nullptr && prop->broken() && simulation_->leader() != nullptr) {
             continue;
         }
@@ -796,7 +795,7 @@ void LevelScene::gather_lights(const Camera& camera, const std::optional<LightBe
     }
 }
 
-// Those culled are not drawn, and are left unlit.
+// Culled objects are not drawn, and are left unlit.
 void LevelScene::light_objects(const std::vector<bool>& visible) {
     object_lights_.clear();
     std::vector<level::ObjectLighting> lightings(objects_.size());
@@ -868,7 +867,7 @@ void LevelScene::place_level_models() {
     }
 }
 
-// Shows a monster where it has gone.
+// Moves a monster's drawn object to where the monster is now.
 void LevelScene::place(const ActingMonster& monster) {
     auto* actor = monster.actor ? &simulation_->actors()[*monster.actor] : nullptr;
     if (actor != nullptr && !std::exchange(actor->moved, false)) {
@@ -902,9 +901,9 @@ std::size_t LevelScene::prop_count() const {
 }
 
 void LevelScene::show_what_events_say() {
-    // shortcut: a prop that an event sends on a walk stays where the level has it, and nobody
-    // says where the props of a level were made; follow `Simulation::walked_props` as the
-    // overworld does once the party gets to a level that has one.
+    // shortcut: a prop that an event moves stays where the level has it, and the simulation is not told where the
+    // props of a level are; follow `Simulation::walked_props` as the overworld does once the party gets to a level
+    // with such a prop.
     for (const auto& [object, shown] : simulation_->take_shown_props()) {
         const auto prop = std::ranges::find(showable_props_, object, &Showable::object);
         if (prop == showable_props_.end()) {
@@ -920,7 +919,7 @@ void LevelScene::show_what_events_say() {
     }
 }
 
-// Has the active props show the model that they do now.
+// Makes each active prop show its current model.
 void LevelScene::show_active_props() {
     const auto props = simulation_->props();
     for (std::size_t i = 0; i < props.size(); ++i) {
@@ -934,8 +933,8 @@ void LevelScene::show_active_props() {
     }
 }
 
-// Those that show one model and play the same share a pose, and one that holds still is computed
-// once. It lasts until `give_own_poses` is called again.
+// Objects with the same model and playback share a pose, and a still pose is computed only once. The pose lasts until
+// `give_own_poses` is called again.
 const model::Pose* LevelScene::own_pose(std::size_t model, const model::Playback& playback) {
     auto found = std::ranges::find_if(
         own_poses_, [&](const auto& own) { return own->model == model && own->playback == playback; });
@@ -953,7 +952,7 @@ const model::Pose* LevelScene::own_pose(std::size_t model, const model::Playback
     return &own.pose;
 }
 
-// Gives the props that have been turned and the monsters that act their poses of the moment.
+// Gives the turned props and the acting monsters their current poses.
 void LevelScene::give_own_poses() {
     for (auto& own : own_poses_) {
         own->used = false;

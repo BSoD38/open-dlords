@@ -21,7 +21,7 @@ bool in_a_fight(std::uint8_t stance) {
     return among(stance, {creature_stance::fighting, creature_stance::fighting_with_bow});
 }
 
-// Looks around and turns on the spot.
+// Idle animations: looking around and turning on the spot.
 bool passes_the_time(std::uint8_t number) {
     return among(number, {70, 71, 73, 74, 75, 85, 86});
 }
@@ -30,7 +30,7 @@ bool steps_in_a_fight(std::uint8_t number) {
     return among(number, {45, 46});
 }
 
-// Before an action over the body the game takes the body out of a fight's stance and steps.
+// Before an animation over the body, the game takes the body out of the fighting stance and fighting steps.
 void make_way(Playback& playback, const model::AnimationSet& set, const data::ActionTable& table,
               const Performer& creature, double now) {
     const auto* base = playback.find(Role::Base);

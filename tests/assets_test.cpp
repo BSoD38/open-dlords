@@ -34,7 +34,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// A folder of a game whose files the tests write, and what an install of it reports.
+// A game folder whose files the tests write, and the messages that an install of it reports.
 struct GameFolder {
     TemporaryDirectory folder;
     std::vector<std::string> reports;
@@ -253,7 +253,7 @@ TEST_CASE("the scenery of the overworld needs kinds of props, and its inhabitant
 
 namespace {
 
-// Two levels of the same geometry, the first of which two segments have.
+// Two levels with the same geometry. Two segments use the first.
 struct LevelFolder : GameFolder {
     Tables tables;
 

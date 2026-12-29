@@ -67,7 +67,7 @@ const char* opcode_name(std::uint16_t opcode) {
     case EventScripts::JumpIfState: return "jump-if-state";
     case EventScripts::OpenDoor: return "open-door";
     case EventScripts::ShutDoor: return "shut-door";
-    // Printed after "wait", as every instruction is that takes time.
+    // Every instruction that takes time is printed after "wait", so this one reads "wait for".
     case EventScripts::Wait: return "for";
     case EventScripts::SetState: return "set-state";
     case EventScripts::ToggleState: return "toggle-state";

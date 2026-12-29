@@ -79,8 +79,8 @@ void SkyModels::advance(float seconds, std::size_t sky, std::size_t weather) {
     if (wanted == heading_for) {
         return;
     }
-    // A model more than half faded in is taken for the one in place when the sky changes again, but
-    // not when the weather does.
+    // A model more than half faded in counts as the current one when the sky changes again, but not when the weather
+    // changes.
     if (incoming_ && weather == incoming_->weather && fade_ > 0.5F) {
         shown_ = *incoming_;
     }

@@ -17,14 +17,14 @@ namespace {
 using formats::Terrain;
 
 constexpr std::int32_t last_point = static_cast<std::int32_t>(Terrain::blocks_per_side * Terrain::cells_per_block) - 1;
-// The radius and the height of a kind that does not give its own.
+// The default radius and height, for a kind that does not give its own.
 constexpr float unsized = 512.0F;
-// A large bush, whose bounding sphere the game makes of its kind's radius and height.
+// A large bush. The game builds its bounding sphere from its kind's radius and height.
 constexpr std::uint16_t wide_bush = 17;
-// The kinds that `Rules::tree_widening` is for, in ascending order.
+// The kinds that `Rules::tree_widening` applies to, in ascending order.
 constexpr std::array<std::int16_t, 13> widening_trees{16, 18, 21, 22, 23, 60, 65, 66, 67, 68, 70, 73, 74};
 
-// The place that `Rules::halves_a_place` is for.
+// The area that `Rules::halves_a_place` applies to.
 bool halved(const formats::Vec3& position) {
     return position.x >= 836608.0F && position.x <= 844800.0F && position.z >= 1548288.0F &&
            position.z <= 1559552.0F;
@@ -50,7 +50,7 @@ bool inside(const formats::Vec3& position, const Corner& corner) {
     return along(position.x, corner.x) && along(position.z, corner.z);
 }
 
-// Nothing for a position off the overworld.
+// Empty for a position outside the overworld.
 std::optional<std::size_t> block_at(const formats::Vec3& position) {
     for (std::size_t block = 0; block < Terrain::block_count; ++block) {
         if (inside(position, corner_of(block))) {
@@ -65,8 +65,8 @@ bool made(const formats::TerrainPlacement& placement) {
     return (placement.flags & TerrainPlacement::Present) != 0 && (placement.flags & TerrainPlacement::Gone) == 0;
 }
 
-// The bounding sphere the game gives an object and its share of the daylight. `unmeasured` is
-// the radius of an object without vertices to bound.
+// Sets the bounding sphere that the game gives an object, and its share of the daylight.
+// `unmeasured` is the radius for an object without vertices.
 void measure(SceneryProp& thing, const std::vector<formats::Vec3>& bounds_vertices, float unmeasured,
              const ShadeAt& shade_at, const formats::TerrainGrid& grid, const Corner& corner) {
     if (const auto sphere = level::bounding_sphere_of(bounds_vertices, thing.transform)) {
@@ -90,7 +90,7 @@ struct Asked {
     float widening = 1;
 };
 
-// What the routine that makes a prop does with one of the overworld (1.5C `0050e7e0`).
+// What the game's prop creation routine does with an overworld prop (1.5C `0050e7e0`).
 void make(Scenery& scenery, const Asked& asked, const Corner& corner, const formats::TerrainGrid& grid,
           const SceneryTables& tables, const ShadeAt& shade_at) {
     if (asked.number <= 0 || static_cast<std::size_t>(asked.number) > tables.kinds.count()) {
@@ -333,7 +333,7 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
 
 namespace {
 
-// Two placements that the game's code names, which it makes with no flags.
+// Two placements that the game's code refers to specifically. It creates them without flags.
 bool made_without_flags(const formats::TerrainPlacement& placement) {
     return (placement.id == 0x158 && placement.number == 0xD4) || (placement.id == 700 && placement.number == 0x395);
 }

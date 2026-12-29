@@ -13,9 +13,9 @@
 struct TestEncounterCode {
     bool reads_water_tables = true;
     bool asks_for_quiet_boxes = true;
-    // As the Steam release reads the cells after the first.
+    // Reads the cell order from the second cell on, as the Steam release does.
     bool reads_order_from_second_cell = false;
-    // The fourth number of the first level's record: whether it holds only within a box of its own.
+    // The fourth field of the first level record: whether the record applies only inside its own box.
     std::uint32_t first_level_boxed = 0;
 };
 
@@ -46,9 +46,8 @@ inline odl::data::EncounterTable test_encounters() {
     return table;
 }
 
-// A routine shaped like the game's that decides on an encounter, the one it calls to make the
-// creatures, the three that those two ask about a place, and after them the tables as the game
-// lays them out.
+// A routine shaped like the game's that decides on an encounter, the one it calls to make the creatures, the three
+// that those two call about a position, and after them the tables as the game lays them out.
 inline std::vector<std::byte> build_encounter_code(std::uint32_t address, const odl::data::EncounterTable& table,
                                                    const TestEncounterCode& shape = {}) {
     Assembler code(address);

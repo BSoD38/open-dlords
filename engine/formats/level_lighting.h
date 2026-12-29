@@ -57,7 +57,7 @@ struct LevelLights {
 
     std::vector<Light> lights;
 
-    // An empty colour or intensity file stands for a missing one.
+    // An empty span for the colour or intensity file means that the file is missing.
     static LevelLights parse(std::span<const std::byte> positions_file, std::span<const std::byte> colours_file,
                              std::span<const std::byte> intensities_file);
 };

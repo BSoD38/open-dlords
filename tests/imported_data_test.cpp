@@ -194,7 +194,7 @@ TEST_CASE("ActionTable file") {
         auto endless = file;
         endless[26] = std::byte{1};
         CHECK_THROWS_WITH_AS(ActionTable::parse(endless), "actions: too many actions", FormatError);
-        // The animation of the first action, after the number of its plays and its way.
+        // The animation number of the first action, which follows its play count and its `Way`.
         auto past_the_last = file;
         past_the_last[24 + 4 + 2] = std::byte{0};
         CHECK_THROWS_WITH_AS(ActionTable::parse(past_the_last), "actions: an animation's number that is too large",
@@ -938,7 +938,7 @@ TEST_CASE("BodyTextureTable file") {
         CHECK(*table.armour(0, 1, BodyTextureTable::Torso) == TextureSwap{"mTorso", "armour/man/", "m1Torso"});
         CHECK(*table.armour(1, 18, BodyTextureTable::Feet) == TextureSwap{"eFeet", "armour/elf/", "e18Feet"});
         CHECK(*table.armour(2, 4, BodyTextureTable::Waist) == TextureSwap{"mWaist", "armour/man/", "m4Waist"});
-        // A body past the table's and one that is none have what the other bodies have.
+        // A body past the end of the table, or a negative one, uses the textures of the other bodies.
         CHECK(*table.armour(3, 2, BodyTextureTable::Legs) == TextureSwap{"eLegs", "armour/elf/", "e2Legs"});
         CHECK(*table.armour(-1, 2, BodyTextureTable::Legs) == TextureSwap{"eLegs", "armour/elf/", "e2Legs"});
         CHECK(table.armour(1, 4, BodyTextureTable::Waist) == nullptr);
@@ -1696,7 +1696,7 @@ TEST_CASE("EncounterTable gives a place its table") {
         CHECK(table.table_at(0, std::nullopt, 5.0F, 15.0F * block + 5.0F) == 2);
         CHECK(table.table_at(0, std::nullopt, 1.5F * block, 14.5F * block) == 0);
         CHECK(table.table_at(0, std::nullopt, 15.5F * block, 100.0F) == 2);
-        // A level of the overworld's segment goes by the block it stands on.
+        // A level of the overworld's segment uses the table of the block it stands on.
         CHECK(table.table_at(0, 4, 1.5F * block, 14.5F * block) == 0);
         // Past the blocks the overworld is a segment like the others.
         table.overworld.fill(2);

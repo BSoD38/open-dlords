@@ -20,7 +20,7 @@ using formats::FormatError;
 using formats::LevelBsp;
 using formats::Vec3;
 
-// The game keeps the door of an id in a table this long (`00408e70`).
+// The size of the game's table of doors indexed by id (`00408e70`).
 constexpr std::uint32_t id_count = 0x800;
 
 template <typename Number>

@@ -18,10 +18,10 @@ using data::SkillGroup;
 constexpr std::array<std::int16_t, data::attribute_count> of_a_woman{-2, 2, 0, 1, -1, 0};
 constexpr std::int32_t points_of_the_collectors_edition = 10000;
 constexpr std::uint8_t rogue = 4;
-// The Steam release's quest of the messenger, which is open from the start.
+// The messenger quest of the Steam release, which is open from the start.
 constexpr std::size_t messenger_quest = 82;
 
-// Steam `004f6620`: twice 3 to 6, and one time in twenty a third such roll.
+// Steam `004f6620`: two rolls of 3 to 6, plus a third such roll one time in twenty.
 std::int32_t rolled_attribute_points(std::minstd_rand& random) {
     const auto below = [&](std::uint32_t count) { return static_cast<std::int32_t>((random() >> 8) % count); };
     const auto roll = [&] { return 3 + below(4); };
@@ -38,8 +38,8 @@ bool starts_with(const data::CharacterRules& rules, std::uint8_t first_class, st
            (group != SkillGroup::Thief || first_class == rogue) && (!of_classes || of_its_class);
 }
 
-// 1.5C `00509fe0`, Steam `0052cf40`: armour, a weapon, a shield and a belt are put on, in the Steam release
-// unless the kit places them nowhere.
+// 1.5C `00509fe0`, Steam `0052cf40`: equips armour, weapons, shields and belts, except items that the kit gives no
+// placement, which only the Steam release has.
 void give(data::Character& character, const std::vector<data::KitItem>& kit, const data::ItemTable& items) {
     using data::ItemRecord;
     constexpr std::uint16_t belt = 2;

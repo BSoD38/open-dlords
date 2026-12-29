@@ -17,7 +17,7 @@ using formats::Vec3;
 using formats::world_units_per_level_unit;
 
 constexpr float units = 1.0F / world_units_per_level_unit;
-// A plane that rises more steeply than this is no floor (1.5C `00406e90`).
+// A surface whose normal has a y below this is too steep to be a floor (1.5C `00406e90`).
 constexpr float least_floor = 0.2F;
 constexpr int most_planes = 6;
 constexpr float next_to_nothing = 0.01F;
@@ -39,7 +39,7 @@ Vec3 upright(const Vec3& normal) {
     return length > next_to_nothing ? Vec3{normal.x / length, 0.0F, normal.z / length} : normal;
 }
 
-// What is left of a way along all the planes that have been met.
+// Clips the movement `way` against all planes hit so far.
 Vec3 along(const Vec3& way, const std::array<Vec3, most_planes>& planes, std::size_t count) {
     const auto clear_of_all = [&](const Vec3& next) {
         return std::all_of(planes.begin(), planes.begin() + static_cast<std::ptrdiff_t>(count),
@@ -64,8 +64,8 @@ Vec3 along(const Vec3& way, const std::array<Vec3, most_planes>& planes, std::si
     return clear_of_all(next) ? next : Vec3{};
 }
 
-// Slides the feet and the head, whichever is stopped first stopping both. On a way over the ground
-// what leans is as good as upright. In level units.
+// Sweeps the feet and the head together: whichever hits first stops both. For horizontal movement, leaning surfaces
+// count as vertical. In level units.
 Vec3 slide_through(const Paths& paths, Vec3 feet, const Vec3& from_feet_to_head, Vec3 way) {
     const auto doors = paths.obstacles().doors();
     const auto wanted = way;
@@ -121,8 +121,8 @@ float headroom(const Paths& paths, const Body& body, const Vec3& feet, float ris
         return 0.0F;
     }
     if (paths.level() == nullptr) {
-        // shortcut: under a prop the head stops up to one rise short of it, sweep the triangles for
-        // where it touches once that shows.
+        // shortcut: under a prop, the head stops up to one `rise` short of it; sweep the triangles for the contact
+        // point once that is noticeable.
         const float head = feet.y + body.height;
         const auto over = paths.obstacles().surface_at(feet.x, feet.z, head + rise);
         return over && *over > head ? 0.0F : rise;
@@ -207,7 +207,8 @@ std::optional<Vec3> out_of_the_way(const Paths& paths, std::uint32_t number, con
     const bool refused = std::ranges::any_of(obstacles, [&](const Obstacle& obstacle) {
         constexpr float slack = 1.0F;
         const float before = depth_in(obstacle, from);
-        // Only a body that is well inside a wall is pushed across its line: out of a gate that came down on it.
+        // A body may cross the line of an obstacle only when it is deep inside it, e.g. to get out of a gate that
+        // came down on it.
         const bool through_it =
             before < body.radius * 0.5F && cross_each_other(from, place, obstacle.from, obstacle.to);
         return through_it || depth_in(obstacle, place) > std::max(before, 0.0F) + slack;

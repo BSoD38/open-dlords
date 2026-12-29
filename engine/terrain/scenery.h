@@ -27,34 +27,34 @@
 
 namespace odl::terrain {
 
-// A prop of the overworld as the game makes it: one of its scenery (1.5C `00531aa0`) or one
-// placed by hand (`00530c70`).
+// A prop of the overworld as the game creates it: part of its scenery (1.5C `00531aa0`) or placed
+// by hand (`00530c70`).
 struct SceneryProp {
-    // Its record of D6PROP.DAT and the number of its model in the model table.
+    // The prop's record in D6PROP.DAT and the index of its model in the model table.
     std::uint16_t kind = 0;
     std::size_t model = 0;
-    // In world units from the overworld's corner: on the ground where the file leaves the height
-    // to the game.
+    // In world units from the overworld's corner. The prop is on the ground when the file leaves
+    // the height to the game.
     formats::Vec3 position;
-    // Its world transform, from model space: see `model::world_transform`.
+    // The world transform (model-to-world matrix): see `model::world_transform`.
     model::Matrix transform = model::identity;
-    // The prop's bounding sphere as the game computes it, in world units, and what `shade_under`
-    // gives at the sphere's centre.
+    // The prop's bounding sphere as the game computes it, in world units. `shade` is the value of
+    // `shade_under` at its centre.
     formats::Vec3 centre;
     float radius = 0;
     std::uint8_t shade = 0;
-    // The height of the ground under the sphere's centre: of its block's nearest edge, for a
-    // centre over another block.
+    // The ground height under the sphere's centre. If the centre is over another block, the height
+    // at the nearest edge of the prop's block.
     float ground = 0;
-    // What it takes of the light on it, where its kind does not take what an object usually does.
+    // The share of light the prop receives, set only when its kind differs from the usual object.
     std::optional<data::LightFactors> factors;
     // Its kind has no specular highlight from a light that gives an object one.
     bool without_highlight = false;
-    // Of a prop or an item placed by hand, the number that the scene logic knows it by.
+    // Props and items placed by hand only: the id that the scene logic uses for it.
     std::uint32_t object = 0;
-    // In the game's units of angle, of a prop placed by hand.
+    // The heading, set for props placed by hand only. 1024 units are a full turn.
     float heading = 0;
-    // How many times its kind's radius it is wide to what walks into it.
+    // The collision radius as a multiple of the kind's radius.
     float widening = 1.0F;
 
     bool operator==(const SceneryProp&) const = default;
@@ -62,46 +62,45 @@ struct SceneryProp {
 
 struct Scenery {
     std::vector<SceneryProp> props;
-    // The lights that the game gives its props when it makes them, which light the objects near
-    // them: those of a prop that starts switched off too.
+    // The lights that the game gives its props when it creates them, which light nearby objects.
+    // This includes the lights of props that start switched off.
     std::vector<ObjectLight> lights;
-    // The particle emitters that the game gives them likewise.
+    // The particle emitters that the game gives its props in the same way.
     std::vector<level::CarriedEmitter> emitters;
     // Props the game refuses: of a kind its table does not have, or of a model it does not have.
     std::size_t refused = 0;
-    // Props with nothing to draw: of a kind without a model, or of a model that cannot be had.
+    // Props with nothing to draw: their kind has no model, or the model cannot be loaded.
     std::size_t without_model = 0;
-    // Props the game makes and does not draw: of a kind that starts switched off.
+    // Props that the game creates and does not draw: their kind starts switched off.
     std::size_t switched_off = 0;
 };
 
-// The shade of a point of the overworld's grid, counted in cells from the overworld's corner.
-// Nothing for a point that cannot be had.
+// Returns the shade of a point of the overworld's grid, given in cells from the overworld's corner.
+// Empty when the point cannot be read.
 using ShadeAt = std::function<std::optional<std::uint8_t>(std::int32_t x, std::int32_t z)>;
 
-// What an object whose centre is over a position has of the daylight, out of 255: the shade of
-// the grid's point at the corner of the position's cell, weighted with those of the eight points
-// round it (1.5C `00532dd0`). A point that cannot be had counts as the centre one. `x` and `z`
-// are in world units from the overworld's corner.
+// The daylight that an object receives when its centre is over a position, out of 255: a weighted
+// average of the shade at the corner of the position's grid cell and at the eight points around it
+// (1.5C `00532dd0`). A point that cannot be read counts as the corner point. `x` and `z` are in
+// world units from the overworld's corner.
 std::uint8_t shade_under(const ShadeAt& shade_at, float x, float z);
-// The same interpolated between the grid's points, so that it does not jump under what moves.
+// The same, interpolated between grid points so that it does not jump under moving objects.
 std::uint8_t smooth_shade_under(const ShadeAt& shade_at, float x, float z);
 
-// What the scenery is made by: the game's kinds of prop and its models, and for a model of the
-// table the vertices its bounds are computed from (`level::bounds_vertices`), null when the
-// model cannot be had.
+// What the scenery is created from: the game's prop kinds and models. `bounds_vertices` returns the
+// vertices that the bounds of a model are computed from (`level::bounds_vertices`), or null when
+// the model cannot be loaded.
 struct SceneryTables {
     const formats::RecordTable& kinds;
     const data::ModelTable& models;
     std::function<const std::vector<formats::Vec3>*(std::size_t model)> bounds_vertices;
-    // The kinds of prop that the game lights by the numbers of their models where there is
-    // terrain, in ascending order.
+    // The prop kinds that the game lights by model number on terrain, in ascending order.
     std::span<const std::uint16_t> lit_by_their_models{};
-    // Likewise the kinds that have no specular highlight there.
+    // Likewise the kinds that get no specular highlight there.
     std::span<const std::uint16_t> without_highlight{};
-    // The lights that props carry, null for none, and for a model of the table the position of
-    // one of its bones in model space, in the pose that its bounds are computed from: nothing
-    // for a model that cannot be had or has no bone of that name.
+    // `lights` are the lights that props carry, null for none. `bone_position` returns the
+    // model-space position of a bone in the pose that the model's bounds are computed from, or
+    // nothing when the model cannot be loaded or has no such bone.
     const data::PropLightTable* lights = nullptr;
     std::function<std::optional<formats::Vec3>(std::size_t model, std::string_view bone)> bone_position{};
 };
@@ -111,8 +110,8 @@ Scenery scenery_of(std::span<const formats::TerrainObject> objects, std::size_t 
                    const formats::TerrainGrid& grid, const SceneryTables& tables, const ShadeAt& shade_at,
                    const Rules& rules = collectors_rules);
 
-// The props among what is placed on the overworld by hand that lie in block `block`: the game
-// makes those of a block when it loads the block, at the scale of their models alone.
+// The props placed by hand in block `block`. The game creates them when it loads the block, scaled
+// only by the scale of their models.
 Scenery placed_scenery_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                           const formats::TerrainGrid& grid, const SceneryTables& tables, const ShadeAt& shade_at);
 
@@ -120,10 +119,10 @@ Scenery placed_scenery_of(std::span<const formats::TerrainPlacement> placements,
 struct WornPiece {
     // The index in `Monsters::monsters` of the monster that has it.
     std::size_t monster = 0;
-    // The number of its model in the table of item models.
+    // The index of its model in the item model table.
     std::size_t model = 0;
-    // The bone of the body's first model that it is attached to. Without one it has the body's
-    // skeleton as its own and shares the body's world transform.
+    // The bone of the body's first model that the object is attached to. Empty when the object uses
+    // the body's skeleton and shares the body's world transform.
     std::optional<std::size_t> bone;
     // See `model::size_against_body`.
     float scale_relative_to_body = 1.0F;
@@ -140,58 +139,58 @@ struct DressedMonster {
     bool operator==(const DressedMonster&) const = default;
 };
 
-// The monsters among what is placed on the overworld by hand that the game draws in a block, as
-// it makes them when it loads the block: `kind` is a monster's record of D6MONS.DAT and `model`
-// its body, a number of the table of bodies. See `level::spawned`.
+// The monsters placed by hand that the game draws in a block, as it creates them when it loads the
+// block. `kind` is the monster's record in D6MONS.DAT and `model` its index in the body table. See
+// `level::spawned`.
 struct Monsters {
     std::vector<SceneryProp> monsters;
-    // The number of each: see `level::Creature::number`.
+    // The number of each monster: see `level::Creature::number`.
     std::vector<std::uint32_t> numbers;
     // What they wear and hold, in the order of the monsters.
     std::vector<WornPiece> pieces;
     // Those whose bodies get texture swaps from what they wear, in the order of the monsters.
     std::vector<DressedMonster> dressed;
-    // Monsters that the game's table does not have.
+    // Monsters that are not in the game's table.
     std::size_t refused = 0;
-    // Monsters whose bodies cannot be had.
+    // Monsters whose bodies cannot be loaded.
     std::size_t without_model = 0;
-    // Monsters the game makes and does not draw: see `level::Creature::unseen`.
+    // Monsters that the game creates and does not draw: see `level::Creature::unseen`.
     std::size_t unseen = 0;
-    // Worn objects that cannot be drawn: on a body without the bone, or of a model that cannot
-    // be had.
+    // Worn or held objects that cannot be drawn: the body lacks the bone, or the model cannot be
+    // loaded.
     std::size_t pieces_skipped = 0;
 };
 
 struct MonsterTables {
     const formats::RecordTable& monsters;
     const data::BodyTable& bodies;
-    // For a body the vertices its bounds are computed from as a monster of it starts to stand,
-    // null when the body cannot be had.
+    // Returns the vertices that the bounds of a body are computed from when a monster of it starts
+    // to stand, or null when the body cannot be loaded.
     std::function<const std::vector<formats::Vec3>*(std::size_t body)> bounds_vertices;
-    // What the monsters wear, and which of them are mirrored. Without it they are bare and as
-    // their bodies are, and the two that follow are not called.
+    // What the monsters wear, and which of them are mirrored. Without it they wear nothing and are
+    // not mirrored, and `bone_of` and `piece_can_be_had` are not called.
     const level::GearTables* gear = nullptr;
-    // The index of a bone of a body's first model, nothing for a body without it.
+    // Returns the index of a bone of a body's first model, or nothing for a body without that bone.
     std::function<std::optional<std::size_t>(std::size_t body, std::string_view bone)> bone_of{};
-    // Whether the model of an item can be had: as an object held, or with `worn_by` as what a body
-    // of that number wears on its own skeleton.
+    // Whether the model of an item can be loaded: as a held object, or with `worn_by` as something
+    // that the body with that index wears with a skeleton of its own.
     std::function<bool(std::size_t item_model, std::optional<std::size_t> worn_by)> piece_can_be_had{};
-    // Whether a body can be had with texture swaps applied. Without it no monster gets them.
+    // Whether a body can be loaded with texture swaps applied. Without it no monster gets them.
     std::function<bool(std::size_t body, const std::vector<data::TextureSwap>& swaps)> dressed_can_be_had{};
 };
 
-// The game numbers the monsters of the overworld as it makes them, by what the party has met.
-// Here the monsters among `placements` are numbered in their order, from the first the game
-// gives a placed monster.
+// The game numbers overworld monsters as it creates them, so the numbers depend on what the party
+// has met. Here the monsters among `placements` are numbered in their order, starting from the
+// first number that the game gives a placed monster.
 Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                             const formats::TerrainGrid& grid, const MonsterTables& tables, const ShadeAt& shade_at);
 
 // The height of the ground at a point, in world units from the overworld's corner.
 using GroundAt = std::function<float(float x, float z)>;
 
-// The same monsters as creatures, those of every block and those that are not drawn as well.
+// The same monsters as creatures, from every block, including those that are not drawn.
 struct PlacedCreature {
-    // The block that it is placed on, which it may leave.
+    // The block that the creature is placed on. It may leave that block.
     std::size_t block = 0;
     level::Creature creature;
 };
@@ -199,13 +198,13 @@ std::vector<PlacedCreature> placed_creatures_of(std::span<const formats::Terrain
                                                 const formats::RecordTable& monsters, const data::BodyTable& bodies,
                                                 const level::GearTables* gear, const GroundAt& ground);
 
-// Likewise the items: `kind` is an item's number and `model` that of its model in the table of
-// item models. See `level::lying`.
+// Likewise for items: `kind` is the item's number and `model` the index of its model in the item
+// model table. See `level::lying`.
 struct Items {
     std::vector<SceneryProp> items;
-    // Items that the game's table does not have.
+    // Items that are not in the game's table.
     std::size_t refused = 0;
-    // Items with nothing to draw: without a model, or of a model that cannot be had.
+    // Items with nothing to draw: they have no model, or it cannot be loaded.
     std::size_t without_model = 0;
 };
 
@@ -218,13 +217,13 @@ struct ItemTables {
 Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                       const formats::TerrainGrid& grid, const ItemTables& tables, const ShadeAt& shade_at);
 
-// The same items as they lie there, those of every block and those that are not drawn as well.
+// The same items as lying items, from every block, including those that are not drawn.
 std::vector<level::LyingItem> placed_items_of(std::span<const formats::TerrainPlacement> placements,
                                               const data::ItemTable& items, const data::ItemModelTable& models,
                                               const GroundAt& ground);
 
-// How far from the camera the game still draws an object at a view distance of `view_distance`:
-// it fades the object out over the range before that (1.5C `0048df40`).
+// How far from the camera the game draws objects for a view distance of `view_distance`. It fades
+// them out from `fade_start` to `fade_end` (1.5C `0048df40`).
 struct PropDrawDistance {
     float fade_start = 0;
     float fade_end = 0;

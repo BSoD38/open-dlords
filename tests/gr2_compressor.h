@@ -78,7 +78,8 @@ inline std::uint32_t group_shift(std::uint32_t length_symbol) {
     return (3 - std::min(length_symbol / 16, 3u)) * 8;
 }
 
-// What a run's twelve bytes say, but for the distinct distances, which each compression counts its own way.
+// The settings that a run's 12 bytes hold, except the number of distinct distances, which each compression counts
+// differently.
 inline RunSettings settings_of(const std::vector<Token>& tokens) {
     RunSettings settings;
     std::set<std::uint32_t> literals;

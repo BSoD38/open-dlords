@@ -11,8 +11,8 @@
 
 namespace odl::data {
 
-// The animation that the game plays for each action it asks a creature for, a step, a blow or a
-// death, by the action's number. The importer takes it from the game executable.
+// The animations for each creature action (a step, an attack, a death), indexed by action number. The importer takes
+// them from the game executable.
 struct ActionTable {
     static constexpr std::string_view file_name = "actions.odl";
     static constexpr std::size_t max_actions = 256;
@@ -20,33 +20,33 @@ struct ActionTable {
     enum class Way : std::uint8_t {
         // The whole body, looping until something else is played.
         Loop,
-        // The whole body, once, and then the animation that follows, looping.
+        // The whole body, once, and then the `next` animation, looping.
         Once,
-        // Once over the animation the body is in, on the bones that it has curves for.
+        // Plays once, layered over the current animation, on the bones that it has curves for.
         Over,
-        // The same, looping until something ends it.
+        // Like `Over`, but loops until something ends it.
         Held,
     };
 
     struct Play {
         Way way = Way::Loop;
-        // Nothing for the animation that the creature stands in.
+        // Empty for the creature's stance animation.
         std::optional<std::uint8_t> animation;
-        // What a mirrored creature plays instead, the same for most actions.
+        // The animation for a mirrored creature. The same as `animation` for most actions.
         std::optional<std::uint8_t> mirrored;
-        // After `Once`: nothing for the animation that the creature stands in.
+        // Follows `Once`. Empty for the creature's stance animation.
         std::optional<std::uint8_t> next;
-        // The seconds over which the animation is eased in, and the one after it.
+        // Blend-in times in seconds, for the animation and for `next`.
         float ease = 0;
         float next_ease = 0;
 
         bool operator==(const Play&) const = default;
     };
-    // The game picks one of them at random.
+    // The game picks one at random.
     using Plays = std::vector<Play>;
 
     struct Action {
-        // What bodies of these numbers play instead.
+        // Used instead for these bodies.
         struct Exception {
             std::vector<std::uint16_t> bodies;
             Plays plays;
@@ -54,7 +54,7 @@ struct ActionTable {
             bool operator==(const Exception&) const = default;
         };
 
-        // Empty for a number that is no action of a creature.
+        // Empty for a number that is not a creature action.
         Plays plays;
         std::vector<Exception> exceptions;
 
@@ -64,7 +64,7 @@ struct ActionTable {
     SourceId source;
     std::vector<Action> actions;
 
-    // Empty for a number that is no action of a creature.
+    // Empty for a number that is not a creature action.
     const Plays& plays(std::size_t action, std::size_t body) const;
 
     static ActionTable parse(std::span<const std::byte> file);

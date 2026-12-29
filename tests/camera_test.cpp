@@ -121,7 +121,7 @@ TEST_CASE("the camera comes round the shorter way as the member turns, whatever 
         member.heading = 24.0F;
         run(follower, member, {}, 0.1F, each);
         places.push_back(follower.position());
-        // Behind one who faces along z.
+        // Behind a member who faces along z.
         CHECK(follower.position().z < -2300.0F);
         run(follower, member, {}, 3.0F, each);
         CHECK(follower.position().x == doctest::Approx(-2432.0F * std::sin(24.0F * 6.2831853F / 1024.0F)));
@@ -136,7 +136,7 @@ TEST_CASE("the camera stays off the wall behind the member, and goes back when t
     run(follower, member, wall_at(-1000.0F), 2.0F);
     CHECK(follower.position().z > -900.0F);
     CHECK(follower.position().z < -500.0F);
-    // It is raised, and looks down on the member.
+    // The camera is raised, and looks down on the member.
     CHECK(follower.position().y > 1580.0F + 300.0F);
     run(follower, member, {}, 5.0F);
     CHECK(follower.position().z == doctest::Approx(-2432.0F).epsilon(0.001));
@@ -260,7 +260,7 @@ TEST_CASE("the camera stays under a ceiling, never goes through a wall, and is a
     run(follower, member, barriers, 3.0F);
     CHECK(follower.position().y == doctest::Approx(1000.0F));
 
-    // A wall comes between the two from one frame to the next.
+    // A wall appears between the camera and the member from one frame to the next.
     camera::FollowCamera cut_off;
     run(cut_off, member, {}, 1.0F);
     CHECK(cut_off.position().z < -2000.0F);

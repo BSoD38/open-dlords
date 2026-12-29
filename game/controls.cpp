@@ -9,8 +9,8 @@
 
 namespace {
 
-// What a count of the mouse comes to over the seven frames that the game spreads it over, each
-// half of the one before (1.5C `0049d6a0`).
+// The game spreads each mouse count over seven frames, each applying half as much as the one before. This is the
+// total (1.5C `0049d6a0`).
 constexpr float share_of_a_count = 0.8F * (2.0F - 1.0F / 64.0F) / 7.0F;
 // In units of angle, 1024 to a full turn.
 constexpr float turn_of_a_count = 1.5F * share_of_a_count;
@@ -23,7 +23,8 @@ constexpr float ease_of_keys = 5.0F;
 
 Controls::Controls(const odl::data::Settings& settings) : runs_diagonally_(settings.fixes.run_diagonally) {
     constexpr std::array<std::pair<std::string_view, Action>, 18> actions{{
-        // Before the others, which win a key that a player has for both: the game's own keys know neither.
+        // Listed first, so that any other action wins a key that the player binds to both: the original game has
+        // neither of these two.
         {"quick_save", Action::QuickSave},
         {"quick_load", Action::QuickLoad},
         {"forward", Action::Forward},
@@ -149,7 +150,7 @@ Controls::Input Controls::take(float seconds) {
     next_.steering.back = held(Action::Back);
     next_.steering.left = held(Action::Left);
     next_.steering.right = held(Action::Right);
-    // No key has a member walk: docs/systems/party-movement.md.
+    // No key makes a member walk: docs/systems/party-movement.md.
     next_.steering.runs = true;
     next_.steering.runs_diagonally = runs_diagonally_;
     next_.steering.blocks = holds_the_block_button_ || held(Action::Block);

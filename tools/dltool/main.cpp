@@ -585,7 +585,7 @@ int cmd_scene_rules(std::span<const std::string> args) {
     return 0;
 }
 
-// Names of a run of D6STRING.DAT, or nothing for those that the user gave no file for.
+// Names from a range of ids in D6STRING.DAT. Without a file from the user, only the numbers are given.
 class StringNames {
 public:
     explicit StringNames(std::span<const std::string> file) {
@@ -994,7 +994,7 @@ int cmd_attachments(std::span<const std::string> args) {
         std::cout << "body " << pair.body << "\tpair " << pair.model << "\tright " << pair.right << "\tleft "
                   << pair.left << '\n';
     }
-    // The hair of a look, where it is not the hair of the same skin and colour worn the way before.
+    // The hair of each look, except where it equals the previous hair style's for the same skin and colour.
     for (const auto& picked : table.picked_hair) {
         for (std::size_t number = 0; number < picked.of_a_look.size(); ++number) {
             const auto look = odl::data::Look::numbered(number);
@@ -1010,7 +1010,7 @@ int cmd_attachments(std::span<const std::string> args) {
             std::cout << '\n';
         }
     }
-    // A model as a man and as a woman of each people show it.
+    // For each model, what the men and women of each race show in its place.
     const auto list = [](const char* what, const std::vector<odl::data::AttachmentTable::MembersModel>& models) {
         for (const auto& of_a_model : models) {
             std::cout << "member's " << what << ' ' << of_a_model.model << "\tshown as";
@@ -1059,7 +1059,7 @@ int cmd_bodytextures(std::span<const std::string> args) {
             std::cout << '\n';
         }
     }
-    // A member's textures by its skin: of the armour, those that are not the ones of skin 0.
+    // A member's textures by skin. For armour, only kind 0 and the textures that differ from skin 0 are printed.
     for (const auto& member : table.members) {
         for (std::size_t skin = 0; skin < member.armour.size(); ++skin) {
             for (std::size_t kind = 0; kind < member.armour[skin].size(); ++kind) {

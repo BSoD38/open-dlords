@@ -13,7 +13,7 @@
 
 namespace odl::importer {
 
-// What the routines of an image call, each followed once.
+// The call graph of an image. Each routine is decoded only once.
 class Code {
 public:
     static constexpr std::uint32_t longest_routine = 0x4000;
@@ -32,8 +32,8 @@ public:
     std::uint32_t stack_release_of(std::uint32_t target);
 
 private:
-    // The nearest routine that starts at or before `site` and makes a call from there on, at most
-    // `within` bytes farther.
+    // The nearest routine that starts at or before `site` and has a call site between `site` and `within`
+    // bytes after it.
     std::optional<std::uint32_t> routine_calling_at(const PeImage::Section& section, std::uint32_t site,
                                                     std::uint32_t within);
 

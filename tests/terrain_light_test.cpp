@@ -109,7 +109,7 @@ TEST_CASE("the Collector's Edition shows the ground's own colour where a light s
     CHECK(terrain::ground_colour(collectors_rules, own, day, 0, 0.0F) == Rgb{100.0F, 100.0F, 12.0F});
     CHECK(terrain::ground_colour(collectors_rules, own, day, 0, 0.0F) == terrain::in_daylight(own, day));
     CHECK(terrain::ground_colour(collectors_rules, own, day, 255, 0.0F) == Rgb{200.0F, 100.0F, 50.0F});
-    // A fifth of its own colour and four fifths of its colour in the light of the day.
+    // A fifth of the ground's own colour and four fifths of its colour in daylight.
     CHECK(terrain::ground_colour(collectors_rules, own, day, 51, 0.0F) == Rgb{120.0F, 100.0F, 19.0F});
 
     SUBCASE("whatever the hour") {
@@ -238,7 +238,8 @@ TEST_CASE("an object of the overworld takes every light that reaches it besides 
         CHECK(lit.lights[1].source == 0);
         CHECK(lit.lights[2].source == 2);
         CHECK(lit.lights[3].source == 3);
-        // Four fifths of it reach the centre: a third of that, by the ambient factor, and 0.7 of it.
+        // Four fifths of the special light reach the centre. Its ambient light is a third of that, times the ambient
+        // factor, times 0.7.
         check_colour(lit.ambient, {0.8F * 0.1155F, 0.64F * 0.1155F, 0.48F * 0.1155F});
         check_colour(lit.specular, {0.4F, 0.32F, 0.24F});
     }

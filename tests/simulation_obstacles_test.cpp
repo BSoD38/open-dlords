@@ -106,7 +106,7 @@ struct Way {
     }
 };
 
-// Has it walk until it is there, gives up or a minute has gone by.
+// Updates `walk` until it arrives, gives up, or a minute has passed.
 Way way_of(Walk& walk, const simulation::Paths& paths) {
     Way way{{walk.position}};
     for (int i = 0; i < 1800 && walk.on_its_way(); ++i) {
@@ -202,7 +202,7 @@ TEST_CASE("a creature has in its way the others and the round props that are at 
     const auto around = [&](std::uint32_t number, const Vec3& feet, float reach) {
         return obstacles.around(number, person, feet, Walk::highest_step, reach);
     };
-    // 300 to the prop and as much to the other creature.
+    // The prop and the other creature are each 300 away.
     CHECK(around(1, {0, 0, 0}, 299).empty());
     const auto both = around(1, {0, 0, 0}, 301);
     REQUIRE(both.size() == 2);
@@ -211,14 +211,14 @@ TEST_CASE("a creature has in its way the others and the round props that are at 
     CHECK(both[0].radius == 200.0F);
     CHECK(both[1].from == Vec3{1000, 0, 0});
     CHECK(both[1].radius == 300.0F);
-    // Over the prop, over both, and with the head under both.
+    // Above the prop, above both, and with the head below both.
     CHECK(around(1, {0, 501, 0}, 301).size() == 1);
     CHECK(around(1, {0, 1001, 0}, 301).empty());
     CHECK(around(1, {0, -1601, 0}, 301).empty());
     CHECK(around(1, {0, -1599, 0}, 301).size() == 2);
     CHECK(obstacles.around(1, {}, {1000, 100, 0}, Walk::highest_step, 301).empty());
 
-    // It has moved.
+    // A creature that has moved is no longer found at its old place.
     obstacles.set_creature(2, {200, 1000}, {0, 0, 5000});
     CHECK(around(1, {0, 0, 0}, 301).size() == 1);
     obstacles.drop_props(0);
@@ -243,8 +243,8 @@ TEST_CASE("a creature has in its way what of a prop's triangles is between what 
     // Within the box round this triangle, and far from its sides.
     CHECK(count(solid({{-2000, 1000, -2000}, {-2000, 1000, 3000}, {3000, 1000, -2000}}), 0) == 0);
 
-    // The outline of a triangle is cut at both heights: at 768 the gable is as wide as 232 / 1000 of
-    // its base, and at 1600 the funnel as 1600 / 4000 of its top.
+    // The outline of a triangle is cut at both heights: at 768 the gable is 232/1000 as wide as its base, and at 1600
+    // the funnel is 1600/4000 as wide as its top.
     const auto width_of = [](const SolidProp& prop) {
         float left = 0.0F;
         float right = 0.0F;
@@ -453,7 +453,7 @@ TEST_CASE("two creatures that meet pass each other") {
     }
     CHECK(nearest > 798.0F);
     CHECK(nearest < 1500.0F);
-    // 201 without the other: they do not dodge to the same side.
+    // A walker alone takes 201 frames. The limit fails if both dodge to the same side.
     CHECK(frames < 215);
     CHECK(one.distance_to({12000, 0, 0}) <= Walk::arrival);
     CHECK(other.distance_to({0, 0, 0}) <= Walk::arrival);
@@ -470,7 +470,7 @@ TEST_CASE("a creature that cannot get on gives up, and one that can still get ne
     CHECK(walk.position.x > 500.0F);
     CHECK(walk.position.x < 1101.0F);
 
-    // Nearer it does not get: it stands still for half a second.
+    // It cannot get any nearer: after standing still for half a second it gives up.
     const auto there = walk.position;
     REQUIRE(walk.go_to({9000, 0, walk.position.z}, paths));
     const auto still = way_of(walk, paths);
@@ -491,7 +491,7 @@ TEST_CASE("a creature walks out of the prop that it stands in, across its middle
         CHECK(walk.distance_to({goal, 0, 0}) <= Walk::arrival);
         CHECK(way.length() < 6400.0F);
     }
-    // From its rim it goes round it, as from anywhere else.
+    // A walker that starts on the rim goes round the nest, as from anywhere else.
     auto walk = walker_at({1350, 0, 0});
     REQUIRE(walk.go_to({-6000, 0, 0}, paths));
     const auto way = way_of(walk, paths);
@@ -513,7 +513,7 @@ TEST_CASE("a creature that stands in another does not walk through it") {
 
 TEST_CASE("on the overworld a creature stays on its side of the water's edge") {
     Obstacles obstacles;
-    // Knee-deep as far as 2000, then as deep as a person's chest, along a lake of 4000 by 3000.
+    // A lake 4000 long and 3000 wide, with its surface 1000 above the ground.
     const auto paths = in_the_open(obstacles, [](const Vec3& place) {
         return place.x > 4000.0F && place.x < 8000.0F && std::abs(place.z) < 1500.0F && place.y < 1000.0F;
     });
@@ -541,7 +541,7 @@ TEST_CASE("on the overworld a creature stays on its side of the water's edge") {
     CHECK(std::ranges::all_of(swum.places, in_the_lake));
     CHECK(walk.position.x > 7000.0F);
 
-    // A tall one wades through.
+    // A tall body wades through.
     walk = walker_at({0, 0, 0});
     walk.body.height = 2100.0F;
     REQUIRE(walk.go_to({12000, 0, 0}, paths));
@@ -629,7 +629,7 @@ TEST_CASE("a line stops at the side of a prop that is nearest, whichever way tha
         CHECK(nearest->y == doctest::Approx(200.0F));
     }
 
-    // Over the post, and onto its top.
+    // A line above the post hits the board behind it, and a line straight down hits the post's top.
     const auto at_the_board = meets({0.0F, 600.0F, -300.0F}, {3000.0F, 600.0F, -300.0F});
     REQUIRE(at_the_board);
     CHECK(at_the_board->x == doctest::Approx(2000.0F));

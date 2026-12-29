@@ -278,7 +278,7 @@ TEST_CASE("a door that is sent goes by itself at its own speed, and tells when i
     CHECK(!doors.moving());
     CHECK(doors.take_arrivals().empty());
 
-    // One that is where it is sent has arrived at once.
+    // A door that is already at its destination arrives at once.
     doors.send(0, {false, 4.0F});
     CHECK(!doors.update(step));
     CHECK(doors.take_arrivals() == Arrivals{{7, false, true}});
@@ -335,7 +335,7 @@ TEST_CASE("of two doors that are sent together, both turn back when one is block
     doors.update(step, second_is_held);
     CHECK(heights() == std::vector{8.0F, 4.0F});
 
-    // One that is sent alone afterwards goes on when the other is blocked again.
+    // A door that is then sent on its own keeps moving when the other is blocked again.
     doors.send(0, {true, 4.0F});
     for (int i = 0; i < 6; ++i) {
         doors.update(step, second_is_held);
@@ -369,7 +369,7 @@ TEST_CASE("a door that is sent to go on and on starts again from shut once it is
     CHECK(!doors.moving());
     CHECK(doors.take_arrivals().empty());
 
-    // One that is blocked waits.
+    // A blocked door waits.
     const auto held = [&](const Door&, const std::vector<ModelPlacement>& next, const formats::Vec3&) {
         return next[1].translation.y > 20.0F ? level::Clearance::Blocked : level::Clearance::Free;
     };
@@ -383,7 +383,7 @@ TEST_CASE("a door that is sent to go on and on starts again from shut once it is
     CHECK(!doors.update(step));
     CHECK(height() == 32.0F);
 
-    // Towards shut it stays there.
+    // Sent towards shut with `on_and_on`, the door stays shut.
     doors.send(0, {false, 16.0F, std::nullopt, true});
     for (int i = 0; i < 4; ++i) {
         doors.update(step);

@@ -31,15 +31,15 @@ vec3 normalized_or_zero(vec3 direction) {
     return size > 0.0 ? direction / size : vec3(0.0);
 }
 
-// A light where it meets a surface: what reaches the point of it, the direction towards it, and
-// the cosine of its angle of incidence, which is not below 0.
+// A light at a surface point: the light that reaches the point, the direction towards the light,
+// and the cosine of the angle of incidence, clamped to at least 0.
 struct Incident {
     vec3 colour;
     vec3 direction;
     float n_dot_l;
 };
 
-// `normal`, the surface normal, is of unit length, here and below.
+// `normal` is the unit surface normal, here and below.
 Incident incident(Light light, vec3 position, vec3 normal) {
     vec3 direction = light.position.xyz;
     float attenuation = 1.0;
@@ -51,7 +51,7 @@ Incident incident(Light light, vec3 position, vec3 normal) {
     return Incident(light.colour.rgb * attenuation, direction, max(dot(normal, direction), 0.0));
 }
 
-// How much of its specular colour a main light from `light_direction` adds.
+// The fraction of the specular colour that a main light from `light_direction` adds.
 float highlight(vec3 light_direction, vec3 position, vec3 normal) {
     vec3 halfway = (light_direction + normalized_or_zero(frame.camera_position.xyz - position)) * 0.5;
     float specular = clamp(dot(normal, halfway), 0.0, 1.0);
@@ -60,13 +60,12 @@ float highlight(vec3 light_direction, vec3 position, vec3 normal) {
     return specular * specular;
 }
 
-// In place of a lighting index.
+// The lighting index that means no lighting.
 const uint no_lighting = 0xFFFFFFFFu;
 
-// The sun is the main light, without a specular highlight. `beside` is the lighting of what
-// lights the instance besides the sun, or `no_lighting`: its ambient light is added to the sun's,
-// and where the alpha of that is not 0 the first of its lights is the main light in the sun's
-// place.
+// The sun is the main light, without a specular highlight. `beside` is the index of the lighting
+// other than the sun, or `no_lighting`. Its ambient light is added to the sun's. If the alpha of
+// that ambient light is not 0, its first light is the main light instead of the sun.
 Lit lit_by_the_sun(Sun sun, uint beside, vec3 position, vec3 normal) {
     vec3 to_sun = sun.position.xyz - position;
     vec3 from_the_sun = sun.colour * (max(sun.position.w - length(to_sun), 0.0) / sun.position.w);

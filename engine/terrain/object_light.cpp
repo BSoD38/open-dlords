@@ -8,8 +8,8 @@ namespace odl::terrain {
 namespace {
 
 constexpr float min_range = 1.0F;
-// What the ambient light takes of a light at the object's centre, and how much of that a
-// special main light adds.
+// The share of a special light's intensity at the object's centre that goes into ambient light, and
+// the factor applied to that share for a special main light.
 constexpr float in_ambient = 0.33F;
 constexpr float ambient_under_a_special_light = 0.7F;
 

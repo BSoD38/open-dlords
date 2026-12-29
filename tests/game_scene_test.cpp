@@ -56,8 +56,8 @@ bool is_awake_in_gear(const level::Creature& creature) {
     return !creature.unseen && !creature.hides && !creature.dormant && !creature.dead && !creature.gear.empty();
 }
 
-// The first of a game that has a door, water, an item, a prop with an emitter and a monster in
-// its gear that is awake.
+// The first level of the game that has a door, water, an item, a prop with an emitter, and an awake monster that
+// wears gear.
 assets::Level level_with_everything(const Game& game) {
     const auto emits = [&](const level::PlacedProp& prop) {
         const auto kind = formats::PropRecord::parse(game.tables.prop_kinds->record(prop.kind));
@@ -171,7 +171,7 @@ RELEASE_TEST_CASE("game data: a level scene shows the objects of its level, as t
                   }
               }) != unchanged);
 
-        // The monsters alone, with somebody beside one of them and with somebody far away.
+        // Only monsters are shown, once with a member beside one of them and once with the member far away.
         const auto monsters_alone = [](scene::LevelScene& watched) {
             watched.props_shown = watched.items_shown = watched.water_shown = false;
             watched.effects()->clear();
@@ -233,8 +233,8 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene the effects 
         const auto alive_and_seen = [](const simulation::Actor& actor) {
             return actor.is_seen() && !actor.life.dead();
         };
-        // Rings about its feet, a status over its head, the vines and a shield on the socket of
-        // its body's.
+        // Effects on a creature: rings around its feet, a status over its head, vines, and a shield on the shield
+        // socket of its body.
         const auto check_goes_with = [&](scene::Effects& effects, simulation::Actor& actor,
                                          const std::function<void(float seconds)>& advance,
                                          const std::function<void()>& draw) {
@@ -327,7 +327,7 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
         };
         data::Character member;
         member.hit_points = 30000;
-        // Gives how many things the member got.
+        // Returns the number of things the member got.
         const auto takes_all = [&](simulation::Simulation& simulation, std::size_t index,
                                    const std::function<void(float seconds)>& advance,
                                    const std::function<void()>& draw) {
@@ -504,7 +504,7 @@ RELEASE_TEST_CASE("game data: the overworld scene has the blocks around the came
         CHECK(!scene.simulation()->actors().empty());
         scene.advance(0.0F, here, std::nullopt);
         CHECK(scene.effects().particles() != 0);
-        // Upright, and so not to be seen from above.
+        // Sprites stand upright, so a camera that looks straight down does not see them.
         CHECK(scene.scenery().sprite_count() != 0);
         const auto usual = drawn();
         const auto check_hides = [&](const std::string& what, bool scene::OverworldScene::*part) {
@@ -528,7 +528,7 @@ RELEASE_TEST_CASE("game data: the overworld scene has the blocks around the came
         scene.props_shown = scene.placed_shown = scene.fog_shown = true;
         CHECK(drawn() == usual);
 
-        // Blocks come and go with the camera, those of the monster that is farthest off too.
+        // Blocks load and unload as the camera moves, including the block of the farthest monster.
         const auto away = [&](const simulation::Actor& actor) {
             return std::hypot(actor.creature.position.x - here.x, actor.creature.position.z - here.z);
         };

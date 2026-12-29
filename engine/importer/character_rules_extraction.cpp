@@ -37,7 +37,7 @@ constexpr std::size_t fewest_skills = 16;
 constexpr std::size_t fewest_rows = 16;
 constexpr std::size_t classes_without_requirements = 5;
 
-// Each of these reads a table, or answers nothing where there is none.
+// Each of these reads a table and reports failure if the data is not such a table.
 
 template <typename Numbers>
 bool read_numbers(ByteReader& reader, Numbers& numbers, std::int32_t least, std::int32_t most) {
@@ -107,7 +107,7 @@ struct SkillList {
 };
 
 std::optional<std::vector<ListedSkill>> read_listed_skills(ByteReader& reader, Release release) {
-    // By the number that the release has for the group, after the hidden one of -1.
+    // Indexed by each release's number for the group. The hidden group, -1, is not listed.
     using enum SkillGroup;
     constexpr std::array collectors_groups{Weapons, Defence, General, Magic, Thief, Special};
     constexpr std::array steam_groups{Weapons, Defence, Magic, Thief, General, Special};
@@ -132,7 +132,7 @@ std::optional<std::vector<ListedSkill>> read_listed_skills(ByteReader& reader, R
         skills.push_back({static_cast<std::uint8_t>(number), is_first ? Hidden : groups[static_cast<std::size_t>(group)],
                           of_classes != 0});
     }
-    // Nothing marks the end. The numbers have no gap.
+    // The list has no end marker. The skill numbers have no gaps.
     const bool complete = std::all_of(listed.begin(), listed.begin() + static_cast<std::ptrdiff_t>(skills.size()),
                                       [](bool is) { return is; });
     return skills.size() < fewest_skills || !complete ? std::nullopt : std::optional(skills);
@@ -163,7 +163,7 @@ struct ClassRow {
     Value value{};
 };
 
-// Rows of a class and a skill of it, those of a class together, which end with a class of 0.
+// Rows of a class and one of its skills. The rows of a class are together, and a class of 0 ends the list.
 template <typename Value, typename Accept>
 std::optional<std::vector<ClassRow<Value>>> read_class_rows(ByteReader& reader, Accept accept) {
     std::vector<ClassRow<Value>> rows;
@@ -236,12 +236,12 @@ std::optional<Requirements> read_requirements(ByteReader& reader) {
     return found;
 }
 
-// Where a member stands in for the one that a routine is run for, and how much of it there is.
+// The address and size of the fake member that a routine is run on.
 constexpr std::uint32_t member_at = 0x70000000;
 constexpr std::uint32_t member_size = 0x2000;
 constexpr std::uint64_t kit_step_limit = 4096;
 constexpr std::uint32_t most_item = 0xFFFF;
-// What tells a routine to give the kit of the member's class, and is no item.
+// A value, not an item, that tells the routine to give the starting items of the member's class.
 constexpr std::uint32_t of_its_class = 0x80000000;
 
 struct Kit {
@@ -254,11 +254,12 @@ struct Kit {
     bool operator==(const Kit&) const = default;
 };
 
-// What the routine at `entry` gives a member through `giver`, or through whatever it calls first when
-// there is none yet: the kit of everyone with no class, else that of the class, which the routine reads
-// from a member whose every byte is the number of the class. A class may first look for an item that
-// the member has, to take it off; what a routine calls after that works out the member's numbers, and
-// ends the kit. Nothing for a routine that does anything else.
+// The items that the routine at `entry` gives a member through `giver`. If `giver` is 0, the first routine
+// that it calls to give an item becomes the giver. With `of_class` 0 these are the items that every member
+// gets. Otherwise they are the items of the class: every byte of the fake member is set to the class
+// number, which the routine reads as the class. A class may first look for an item that the member has, to
+// remove it. Any other call works out the member's stats and ends the list. Returns nothing if the routine
+// does anything else.
 std::optional<Kit> kit_given_by(Code& code, std::uint32_t entry, std::uint8_t of_class, std::uint32_t giver,
                                 const std::vector<KitItem>& had) {
     X86Machine machine(code.image());
@@ -288,7 +289,8 @@ std::optional<Kit> kit_given_by(Code& code, std::uint32_t entry, std::uint8_t of
             m.stop();
             return true;
         }
-        // A callee keeps none of these, and what looks for an item answers with where it is.
+        // A callee preserves none of these registers. 0 in EAX is also the answer to a search for an item:
+        // the item's position.
         m.set_reg(X86Machine::ESP, stack + release);
         m.set_reg(X86Machine::EAX, 0);
         m.set_reg(X86Machine::ECX, 0);
@@ -307,13 +309,13 @@ std::optional<Kit> kit_given_by(Code& code, std::uint32_t entry, std::uint8_t of
 
 struct StartingKit {
     Kit of_everyone;
-    // By the number of the class.
+    // Indexed by class number.
     std::vector<Kit> of_classes;
 
     bool operator==(const StartingKit&) const = default;
 };
 
-// Nothing for a routine that gives every class the same.
+// Returns nothing if the routine gives every class the same items.
 std::optional<StartingKit> starting_kit_given_by(Code& code, std::uint32_t entry) {
     const auto of_everyone = kit_given_by(code, entry, 0, 0, {});
     if (!of_everyone || of_everyone->items.empty()) {
@@ -338,7 +340,7 @@ std::optional<StartingKit> starting_kit_given_by(Code& code, std::uint32_t entry
     return goes_by_the_class ? std::optional(kit) : std::nullopt;
 }
 
-// The kit of the one routine that gives one to everyone and another to each of some classes.
+// The starting items from the only routine that gives items to everyone and other items to some classes.
 StartingKit find_starting_kit(const PeImage& image) {
     Code code(image);
     std::optional<StartingKit> found;
@@ -370,7 +372,7 @@ CharacterRules extract_character_rules(const PeImage& image) {
     rules.races = races.races;
     rules.woman_affinities = races.woman_affinities;
 
-    // The code names the state of a skill and the level that is asked for, not the start of a row.
+    // The code holds the addresses of a skill's state and required level, not of the start of a row.
     const auto list = find_table(image, file, "the list of skills", read_skill_list, 4);
     const auto prices = find_table(image, file, "the prices of the skills", read_prices, 8);
     if (prices.size() != list.skills.size()) {

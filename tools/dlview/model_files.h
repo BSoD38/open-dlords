@@ -14,8 +14,7 @@
 #include <string_view>
 #include <vector>
 
-// The Granny files of a game's models, to show one after another, and what the game's tables have
-// about each.
+// The game's Granny model files, for browsing, with what the game's tables say about each.
 class ModelFiles {
 public:
     // All three have to outlive it.
@@ -26,28 +25,28 @@ public:
     const std::vector<std::filesystem::path>& files() const { return files_; }
     // The index in `files` of a file given by its name, with or without `.gr2`. Throws when there is none.
     std::size_t find(std::string_view name) const;
-    // What `files()[index]` holds, with the leaves of the first model of the tables that is made of it.
+    // Loads `files()[index]`, with the leaves of the first model in the tables that uses this file and has leaves.
     odl::model::Drawable load(std::size_t index) const;
 
-    // The files whose animations may go with a model, besides its own.
+    // Animation files that may apply to a model, besides the animation in the model's own file.
     struct Animations {
         struct Entry {
             std::filesystem::path file;
-            // What the game plays it by on a creature's body.
+            // The animation number on a creature's body.
             std::optional<std::uint8_t> number;
         };
         std::vector<Entry> entries;
-        // The game's table of models lists them, and a new object of the model plays the first.
-        // Otherwise they are the viewer's guess: the files named like a `_basemodel` file.
+        // True: the game's tables list these files, and a new object of the model plays the first. False: the viewer
+        // guessed them from the name of a `_basemodel` file.
         bool listed = false;
     };
-    // For a model that no body is made of.
+    // For a model that no body uses.
     Animations animations_of(std::size_t index) const;
-    // A body's animations in the order of their numbers, with those of a way of holding a
-    // weapon over them. Those whose file the game does not have are left out.
+    // A body's animations in number order. Those of the weapon stance `style`, if given, override them. Animations
+    // whose file is missing are left out.
     Animations animations_of_body(std::size_t body, std::optional<std::uint8_t> style) const;
 
-    // The bodies of the game's table that are made of the model of `files()[index]`.
+    // The bodies in the game's body table that use the model of `files()[index]`.
     std::vector<std::size_t> bodies_of(std::size_t index) const;
     // The index in `files` of a body's model. Throws when the game has no file for the body.
     std::size_t file_of_body(std::size_t body) const;

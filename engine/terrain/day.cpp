@@ -12,9 +12,9 @@ constexpr double red_sky_north = 786432.0;
 constexpr std::uint8_t red_sky_fog_colour = 5;
 constexpr float least_light = 32.0F;
 constexpr float full = 255.0F;
-// What the night takes from red and green, and what the water's light is lifted by.
+// How much the night takes from red and green, and by how much the water's light is lifted.
 constexpr float night_shift = 32.0F;
-// The numbers for the ground count ten world units each (`00551c30`).
+// The ground fog distances are in units of ten world units (`00551c30`).
 constexpr float world_units_per_ground_fog_unit = 10.0F;
 
 } // namespace

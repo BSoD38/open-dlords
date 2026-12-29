@@ -4,9 +4,9 @@
 
 #include <SDL3/SDL.h>
 
-// Whether a key that is held down is to do its work only once: any but those that step through
-// something or launch an effect.
+// Whether to ignore a key-repeat event. True for every repeated key except those that step through something or
+// launch an effect.
 bool is_unwanted_repeat(const SDL_KeyboardEvent& key);
 
-// The viewer's exit code once it has drawn: 3 when Vulkan's validation layer found fault.
+// The viewer's exit code after drawing: 3 if the Vulkan validation layer reported messages.
 int finish(const odl::render::Device& device);

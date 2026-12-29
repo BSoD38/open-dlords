@@ -27,15 +27,16 @@ public:
     LevelRenderer& operator=(const LevelRenderer&) = delete;
 
     // Replaces the level loaded before. `textures[i]` holds the mip levels of texture i, largest
-    // first; one that no batch uses may be empty. Throws a RenderError, and keeps the level it
-    // has, when the parts do not fit together. Without `water` the level's water is not drawn.
+    // first; the entry of a texture that no batch uses may be empty. Throws a RenderError, and
+    // keeps the previous level, if the parts do not fit together. Without `water` the level's water
+    // is not drawn.
     void load(const level::LevelMesh& mesh, std::span<const std::vector<formats::Image>> textures,
               const level::WaterTextures* water = nullptr);
 
     // To be called inside the render pass, once per frame. `to_clip` transforms level space
     // to Vulkan's clip space, and leaves the view depth in w. `model_transforms[i]` moves
-    // model i of the level from its position in the file to its current one; a model without
-    // one stays as the file has it.
+    // model i of the level from its position in the file to its current one. A model without a
+    // transform stays where it is in the file.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip,
               std::span<const glm::mat4> model_transforms = {});
 
@@ -45,13 +46,14 @@ public:
                     const glm::vec3& camera_position,
                     const level::WaterMotion& motion = {});
 
-    // Without the one the walls are white, without the other at full brightness.
+    // Without `textured` the walls are white. Without `lit` they are at full brightness.
     bool textured = true;
     bool lit = true;
-    // The offset of the lightmap from where the game maps it, in texels, along both of a face's
-    // lightmap axes. `level::lightmap_correction` puts the samples where they were taken.
+    // An offset added to the game's lightmap coordinates, in texels, along both of a face's
+    // lightmap axes. `level::lightmap_correction` puts the samples where the level compiler took
+    // them.
     float lightmap_offset = 0.0F;
-    // Each applies wherever it is brighter than the lightmap. Those past
+    // Each applies wherever it is brighter than the lightmap. Lights beyond
     // `level::max_moving_lights` are ignored.
     std::vector<level::MovingLight> lights;
     std::optional<level::Fog> fog;

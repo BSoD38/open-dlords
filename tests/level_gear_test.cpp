@@ -183,7 +183,7 @@ TEST_CASE("how far a monster strikes is the reach of its weapon, or how far that
     CHECK(reach({{6, 100, 2}}, {2}) == 9000.0F);
     CHECK(reach({{2, 100, 3}, {1, 100, 1}}, {3, 1}) == 1500.0F);
     CHECK(reach({}, {}) == 0.0F);
-    // Its rolls have not brought it, it is no weapon, it is in the other hand, or there is no such item.
+    // No reach: the monster did not roll the item, it is not a weapon, it is in the other hand, or it does not exist.
     CHECK(reach({{1, 100, 1}}, {}) == 0.0F);
     CHECK(reach({{1, 100, 3}}, {3}) == 0.0F);
     CHECK(reach({{2, 100, 1}}, {1}) == 0.0F);
@@ -215,7 +215,7 @@ TEST_CASE("a creature shows what it wears where the game attaches it") {
         CHECK(shown(made, {Sword}, 0, {{1, 100, Sword}}) == std::vector<Attachment>{{Sword, 1, level::RightHand}});
         CHECK(shown(made, {Sword}, 0, {{4, 100, Sword}, {2, 100, Sword}, {1, 100, Sword}}) ==
               std::vector<Attachment>{{Sword, 1, level::LeftHand}});
-        // One that the record keeps for shooting stays out of the hands.
+        // A weapon that the record keeps for shooting stays out of the hands.
         CHECK(shown(made, {Sword}, 0, {{6, 100, Sword}, {1, 100, Sword}}).empty());
     }
     SUBCASE("a shield at the socket of the body, where the body has one") {
@@ -230,7 +230,7 @@ TEST_CASE("a creature shows what it wears where the game attaches it") {
     SUBCASE("a pair of shoulder pieces as the model of each side, the left before the right") {
         CHECK(shown(made, {Pauldrons}) ==
               std::vector<Attachment>{{Pauldrons, 14, std::uint8_t{12}}, {Pauldrons, 13, std::uint8_t{11}}});
-        // A body that the game has no pieces of its own for shows the item's model on both.
+        // A body without shoulder pieces of its own shows the item's model on both shoulders.
         CHECK(shown(made, {Pauldrons}, 1) ==
               std::vector<Attachment>{{Pauldrons, 6, std::uint8_t{17}}, {Pauldrons, 6, std::uint8_t{16}}});
         CHECK(shown(made, {ArmBands}) == std::vector<Attachment>{{ArmBands, 13, level::RightUpperArm},
@@ -321,7 +321,7 @@ Tables wardrobe() {
     made.attachments.bodies.assign(83, {true, std::uint8_t{2}, 12, 11, {}});
     made.attachments.bodies[78].hair = {Locks, Braids, 0, Locks, 0, Locks};
     made.attachments.bodies[81].hair = {Braids, 0, 0, 0, 0, 0};
-    // Of a body that the game does not dress as the party.
+    // Hair for a body that the game does not dress like a party member.
     made.attachments.bodies[0].hair = {Locks, Locks, Locks, Locks, Locks, Locks};
     made.attachments.other_bodies = {true, std::uint8_t{2}, 12, 11, {}};
 
@@ -428,7 +428,7 @@ TEST_CASE("a member of the party has the hair of its looks") {
     CHECK(level::hair_of(78, {1, 2, 3}, 6, gear) == std::nullopt);
     CHECK(level::hair_of(78, {}, 0, gear) == at_the_socket);
     CHECK(level::hair_of(78, {1, 2, 2}, 1, gear) == in_place);
-    // Looks that the game does not offer, and a body whose hair goes by no looks.
+    // Looks that the game does not offer, and a body whose hair does not depend on looks.
     CHECK(level::hair_of(78, {3, 2, 3}, 0, gear) == at_the_socket);
     CHECK(level::hair_of(81, {1, 2, 3}, 0, gear) == in_place);
     CHECK(level::hair_of(80, {1, 2, 3}, 0, gear) == std::nullopt);
@@ -503,7 +503,7 @@ TEST_CASE("a member of the party wears a kind of armour on each part of its body
 
     CHECK(armour({}) == level::WornArmour{});
     CHECK(armour({1, 2, 4, 5}) == level::WornArmour{2, 3, 0, 18, 7});
-    // Of two on one part the later, and none for a kind past those the game has.
+    // Of two items on one part, the later one counts. A kind past the game's last one gives no armour.
     CHECK(armour({1, 6, 3}) == level::WornArmour{9, 0, 0, 0, 0});
     // A ring and a helm cover no part.
     CHECK(armour({7, 8, 9}) == level::WornArmour{});
@@ -610,7 +610,7 @@ TEST_CASE("a monster swaps textures on its body by what it wears") {
         CHECK(swaps(made, {Mark}, 82, 813) ==
               Swaps{{"PCZM_DEFAULT_TORSO", "textures/monster/", "PCZM_DarkLeather_Torso"}});
         CHECK(swaps(made, {Jerkin, Mark}, 81, 814) == Swaps{brane, {"mTorso", "armour/m/", "m3Torso"}});
-        // The one it talks as counts before its record.
+        // The character that the creature talks as takes precedence over its record.
         CHECK(swaps(made, {Mark}, 82, 813, 99) == scarred);
     }
     SUBCASE("none of its mark without the mark, for another creature, or when the mark is shown") {

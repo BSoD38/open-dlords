@@ -19,12 +19,12 @@ struct TestEffectCode {
     bool steam_registers = false;
     // What the set-up routine stores as the number of the second kind.
     std::uint32_t second_number = 1;
-    // What it stores for the way the first kind blends, when not the kind's own.
+    // If set, the blend value that it stores for the first kind instead of that kind's own.
     std::optional<std::uint32_t> first_blend;
     bool set_up_calls = false;
 };
 
-// By the number of the texture; a path the game would spell, or nothing.
+// Indexed by texture number: a path that the game would build, or empty.
 inline std::vector<std::string_view> test_effect_textures() {
     return {"",
             "sparks\\ember.al8",

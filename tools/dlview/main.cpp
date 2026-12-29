@@ -59,7 +59,7 @@ struct Options {
     std::string animation;
     std::optional<std::size_t> body;
     std::optional<std::uint8_t> style;
-    // What a member of the party of that body has picked of its looks.
+    // The looks chosen for a party member with that body.
     std::optional<data::Look> look;
     std::optional<std::size_t> action;
     std::optional<std::string> level;
@@ -474,15 +474,15 @@ public:
 
     std::size_t index() const { return index_; }
     float seconds = 0;
-    // The wind in the leaves goes on while an animation starts anew.
+    // Not reset when an animation restarts, so that the wind in the leaves continues.
     double wind_seconds = 0;
-    // Played once at a time, an animation holds its ends; otherwise it loops forever, as the
-    // game has the animation of a model it has just made do.
+    // True: an animation plays once and holds its first and last frames. False: it loops forever, as the game plays
+    // the animation of a newly created model.
     bool once = false;
 
-    // Loads a model and says what it holds; a file that cannot be read shows nothing. With a
-    // direction, goes on that way past the files that hold nothing to draw. A model that
-    // bodies are made of is shown as `body`, or as the first of them.
+    // Loads a model and prints what it holds; a file that cannot be read shows nothing. If `direction` is not 0,
+    // skips files with nothing to draw, stepping forward (positive) or backward (negative). A model that bodies use
+    // is shown as `body`, or as the first of those bodies.
     void show(std::size_t wanted, int direction, std::optional<std::size_t> body = {}) {
         const std::size_t count = files_.files().size();
         model::Drawable drawable;
@@ -518,7 +518,7 @@ public:
         place_in_grid();
     }
 
-    // A look is of one body, so with one the model is made anew.
+    // A look applies to one body, so with a look the model is reloaded.
     void next_body() {
         if (bodies_.size() > 1 && look_) {
             show(index_, 0, bodies_[(body_ + 1) % bodies_.size()]);
@@ -535,7 +535,7 @@ public:
         list_animations(style ? armed_stance : 0);
     }
 
-    // No style, then each of them.
+    // Cycles through no style and then each style.
     void next_style() {
         const std::size_t next = style_ ? *style_ + 1U : 0;
         hold(next < data::BodyTable::style_count ? std::optional(static_cast<std::uint8_t>(next)) : std::nullopt);
@@ -563,7 +563,8 @@ public:
         }
     }
 
-    // Has the body do an action of the game's table. False when it has none of that number.
+    // Makes the body perform an action from the game's action table. Returns false when the body cannot do that
+    // action.
     bool act(std::size_t action) {
         if (!can_do(action)) {
             return false;
@@ -666,7 +667,7 @@ public:
 private:
     // How long an animation played once stays at its end before the viewer starts it again.
     static constexpr float rest_at_end = 1.0F;
-    // The number of a body's stance with its weapon in hand, which every style has its own of.
+    // The animation number of a body's armed stance. Each weapon style has its own animation for it.
     static constexpr std::uint8_t armed_stance = simulation::creature_stance::fighting;
 
     static std::string name(const ModelFiles::Animations::Entry& entry) {
@@ -684,7 +685,7 @@ private:
         std::vector<model::Pose> poses;
     };
 
-    // False for a body that no member of the party has.
+    // Returns false for a body that no party member can have.
     bool give_looks(model::Drawable& drawable, std::size_t body) const {
         const auto swaps = level::texture_swaps_of_member(static_cast<std::int32_t>(body), *look_, {},
                                                           tables_.body_textures);
@@ -735,9 +736,8 @@ private:
         list_animations(0);
     }
 
-    // Lists the animations that go with the model and starts the one a new object is in: of a
-    // body the one with the number `first`, of another model with animations in the game's
-    // table the first of them.
+    // Lists the model's animations and starts the default one. For a body, that is animation number `first`. For
+    // another model with animations in the game's table, it is the first listed.
     void list_animations(std::uint8_t first) {
         set_.reset();
         if (hair_) {
@@ -760,7 +760,7 @@ private:
         play(start == others_.entries.end() ? 0 : static_cast<std::size_t>(start - others_.entries.begin()) + 1);
     }
 
-    // A square grid about the centre, in model space, whose Z is up.
+    // Places the crowd in a square grid around the centre, in model space, where Z is up.
     void place_in_grid() {
         const auto side = static_cast<std::size_t>(std::ceil(std::sqrt(static_cast<double>(crowd_))));
         const float apart = orbit_.radius() * 1.2F;
@@ -870,20 +870,20 @@ private:
     std::size_t crowd_;
     std::optional<data::Look> look_;
     std::optional<Hair> hair_;
-    // Of each instance of a crowd; a single instance uses the renderer's pose.
+    // One pose per crowd instance; a single instance uses the renderer's pose.
     std::vector<model::Pose> poses_;
     std::vector<render::ModelRenderer::Instance> instances_;
     std::size_t index_ = 0;
-    // The bodies made of the model, and the index among them of the one on show.
+    // The bodies that use the model. `body_` is the index of the one shown.
     std::vector<std::size_t> bodies_;
     std::size_t body_ = 0;
     std::optional<std::uint8_t> style_;
     ModelFiles::Animations others_;
     std::size_t playing_ = 0;
     std::optional<model::Animation> other_;
-    // The animations of the body on show, read once it does an action.
+    // The animations of the shown body, loaded the first time it performs an action.
     std::optional<model::AnimationSet> set_;
-    // What the body plays while it does actions, in place of one animation.
+    // The current action. While set, the body plays actions instead of a single animation.
     std::optional<std::size_t> action_;
     model::Playback playback_;
     bool fighting_ = false;

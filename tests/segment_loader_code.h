@@ -54,12 +54,12 @@ struct TestLevelSettings {
     std::optional<std::uint32_t> fog_colour = 3;
     // Each is start, end, Direct3D's start and end, and the fifth number.
     std::vector<std::array<float, 5>> fog{{1024.0F, 7370.0F, 12384.0F, 33179.0F, 1.0F}};
-    // With an opacity the colour rule and the numbers go to the fog routine itself, and
-    // else the rule into its global and the numbers to the routine that takes them alone.
+    // With an opacity, the colour rule and the numbers go to the fog routine. Without one, the rule is stored in its
+    // global and the numbers go to the routine that takes only them.
     std::optional<std::uint32_t> fog_opacity;
 };
 
-// Whether creatures turn up at random, and the four numbers they go by.
+// Whether random encounters are on, and their four parameters.
 struct TestEncounters {
     bool on = false;
     std::array<std::uint32_t, 4> numbers{9000, 6000, 200000, 25000};
@@ -71,7 +71,7 @@ struct TestSegment {
     std::optional<TestSettings> settings = TestSettings{};
     std::optional<TestArrival> arrival;
     std::optional<TestLevelSettings> level_settings;
-    // The loader sets those of `TestEncounters{}` first, for every segment.
+    // The loader first sets the values of `TestEncounters{}` for every segment.
     std::optional<TestEncounters> encounters;
 };
 
@@ -101,7 +101,7 @@ struct TestLoader {
 };
 
 constexpr std::uint32_t first_test_segment = 4;
-// Of a level's origin inside the level, such that the origin lies across two pages.
+// Offset of a level's origin inside the level data, chosen so that the origin straddles two pages.
 constexpr std::uint32_t test_origin_offset = 0x2FF8;
 constexpr std::array<const char*, 3> test_water_textures{"sky.bmp", "pool00.bmp", "lava00.bmp"};
 
@@ -130,17 +130,15 @@ inline std::vector<TestSegment> test_segments() {
     };
 }
 
-// A caller and a routine shaped like the game's segment loader, with one case for each of
-// `segments` from `first_test_segment` on. It logs its segment number, takes the segments
-// below the first for terrain, where it stores through an unset pointer, reads levels
-// through one routine and, when another routine returns -1, object files through a third.
-// Each kind of setting goes through a routine of its own. One more routine sets where the
-// party arrives: by entry number in segment 0, at one position in the other terrain segments,
-// and from a level's origin elsewhere. The last works out the colour of the fog, between
-// the two colours of the rule by the daylight of the hour, and passes it to a renderer that
-// it reaches through a pointer that nothing has set. A frame routine, which the caller
-// calls unless `frame_called` is false, asks for the level under the party, changes the
-// settings by it and calls the colour routine.
+// Builds test code: a caller and a routine like the game's segment loader, with one case for each of `segments` from
+// `first_test_segment` on. The loader logs its segment number and treats the segments below the first as terrain,
+// where it stores through an unset pointer. It reads levels through one routine and, when another routine returns -1,
+// object files through a third. Each kind of setting goes through its own routine. One more routine sets where the
+// party arrives: by entry number in segment 0, at one position in the other terrain segments, and relative to a
+// level's origin elsewhere. The last routine computes the fog colour, between the two colours of the rule according
+// to the daylight of the hour, and passes it to a renderer that it reaches through a pointer that nothing has set. A
+// frame routine, which the caller calls unless `frame_called` is false, asks for the level under the party, changes
+// the settings according to it and calls the colour routine.
 inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t data_address,
                                        const std::vector<TestSegment>& segments,
                                        const TestSettings& terrain = test_terrain_settings(),
@@ -159,7 +157,7 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
     };
     const auto entry_variable = global();
     const auto arrival_flag = global();
-    // Apart, as the Steam release has them.
+    // Not adjacent to the other arrival globals, as in the Steam release.
     const auto arrival_z = global();
     const auto arrival_heading = global();
     const auto arrival_x = global();
@@ -275,7 +273,7 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
     }
     code.hex("8b 0d").u32(unset_pointer) // mov ecx,[unset pointer]
         .hex("89 01"); // mov [ecx],eax
-    // A number as large as a view distance, for a routine that sets none.
+    // A float in the range of a view distance, passed to a routine that does not set the view distance.
     push(1024.0F);
     code.call("scale model");
     set_fog(terrain);

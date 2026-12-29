@@ -2,11 +2,11 @@
 
 namespace odl::model {
 
-// A wind of the game's at one moment.
+// The state of one of the game's winds at one moment.
 struct Wind {
-    // The sine of the gust, which swells and dies away in turn: -1 to 1.
+    // The sine of the gust, which rises and falls: -1 to 1.
     float gust = 0;
-    // The phase of the sway of what the wind moves, in 1/1024 of a turn.
+    // The sway phase of the things that the wind moves, in 1/1024 of a turn.
     float phase = 0;
 
     bool operator==(const Wind&) const = default;
@@ -16,12 +16,13 @@ struct Wind {
 struct WindPace {
     // The gust's angular rate, in 1/1024 of a turn per second.
     double gust = 0;
-    // The sway's phase advances by 256 a second over `calm - quickening x gust`, which has to stay above 0.
+    // The sway's phase advances by 256 / (`calm` - `quickening` x gust) a second. The divisor has to stay
+    // above 0.
     double calm = 1;
     double quickening = 0;
 };
 
-// The wind `seconds` after it began, independent of how the time was stepped.
+// The wind `seconds` after it began. The result does not depend on the time steps.
 Wind wind_at(const WindPace& pace, double seconds);
 
 inline constexpr WindPace leaf_wind{159.5 / 6.0, 1.8, 1.0};

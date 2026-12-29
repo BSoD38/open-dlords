@@ -78,7 +78,7 @@ struct Running {
     std::minstd_rand random;
     Behaviour behaviour;
     simulation::WorldFlags flags;
-    // Nobody for a start.
+    // No member at first.
     std::optional<CharacterScript::Member> member;
     data::Character sheet;
 
@@ -86,7 +86,7 @@ struct Running {
                      CharacterScript::Texts texts = {})
         : script(builder.code, instance, number, std::move(texts)) {}
 
-    // A member with a sheet comes, as near as it hears them and no nearer than it greets them.
+    // Brings a member with a sheet near enough to be heard, but too far to be greeted.
     void meet() { member = CharacterScript::Member{5000.0F, true, false, &sheet}; }
 
     const CharacterScript::Orders& after(float seconds) {
@@ -98,7 +98,7 @@ struct Running {
         after(seconds);
         return behaviour.mode;
     }
-    // Every action that it asks for in so many updates.
+    // Returns the actions that the script requests over `updates` updates.
     std::vector<std::size_t> actions_in(int updates, float seconds = 0.1F) {
         std::vector<std::size_t> actions;
         for (int i = 0; i < updates; ++i) {
@@ -111,7 +111,7 @@ struct Running {
     }
 };
 
-// What `flag(0)` is after a script: the mode that it sets in the end.
+// Returns `flag(0)` after the script: appended code sets the mode to the flag's value.
 std::int32_t mode_by(ScriptBuilder builder) {
     const auto set = static_cast<std::int32_t>(builder.code.size());
     for (std::int32_t value = -3; value <= 3; ++value) {
@@ -140,7 +140,7 @@ TEST_CASE("a character's script waits for a player where it talks to one") {
         CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
         CHECK(running.mode_after(100.0F) == Behaviour::goes_about);
     }
-    // What it says to nobody it says and goes on with, a moment later.
+    // A line said to nobody does not block the script, which goes on a moment later.
     Running aside(ScriptBuilder().then(0x4D, {0}).then(SetMode, {-1}));
     CHECK(aside.mode_after(0.0F) == Behaviour::goes_about);
     CHECK(aside.mode_after(0.1F) == -1);
@@ -193,7 +193,7 @@ TEST_CASE("a character's script jumps to the case of a value, or else to the fir
 }
 
 TEST_CASE("a character's script asks about itself, and finds nobody near") {
-    // The mode that it is given when what it asks for is what is expected.
+    // Returns whether script function `function` returns `expected`: the script plays action 5 if so.
     const auto answers = [](std::uint8_t function, std::vector<std::int16_t> arguments, std::int32_t expected,
                             const ScriptBuilder& before = {}, float later = 0.0F) {
         auto builder = before;
@@ -226,7 +226,7 @@ TEST_CASE("a character's script asks about itself, and finds nobody near") {
     CHECK(answers(0x1A, {-2}, 1));
     CHECK(answers(0x2A, {0}, -1));
     CHECK(answers(0x09, {0}, 0));
-    // The party is far, however far the script looks.
+    // The party counts as farther away than any distance that the script can ask about.
     ScriptBuilder far;
     far.when(ScriptBuilder::call(0x2F), 3, std::numeric_limits<std::int16_t>::max()).go_to(3).then(PlayAction, {5});
     Running running(far);
@@ -287,7 +287,7 @@ TEST_CASE("a character's script has it turn, run, do an action and go away") {
 }
 
 TEST_CASE("a script that is broken ends, or goes on with the next update") {
-    // No instruction starts there.
+    // No instruction starts at the jump target.
     Running lost(ScriptBuilder().go_to(1).then(SetMode, {-1}));
     lost.script = CharacterScript({{0, 3, 0x07, {{formats::NpcOperand::Kind::Target, 7, 0, {}}}},
                                    {10, 3, 0x26, {{formats::NpcOperand::Kind::Word, -1, 0, {}}}}}, 0);
@@ -296,12 +296,12 @@ TEST_CASE("a script that is broken ends, or goes on with the next update") {
 
     CHECK(Running(ScriptBuilder()).mode_after(0.0F) == Behaviour::goes_about);
 
-    // Never waits.
+    // A loop that never waits.
     Running endless(ScriptBuilder().then(AddToFlag, {0, std::numeric_limits<std::int32_t>::max()}).go_to(0));
     for (int i = 0; i < 10; ++i) {
         endless.after(1.0F);
     }
-    // Flags past the last.
+    // Flag, bit and timer indexes out of range.
     CHECK(Running(ScriptBuilder().then(SetFlag, {-1, 1}).then(SetFlag, {4000, 1}).then(SetBit, {99, 1})
                       .then(SetTimer, {-7, 1}).then(SetMode, {-1})).mode_after(0.0F) == -1);
 }
@@ -372,7 +372,7 @@ TEST_CASE("whom a character's script greets depends on how near they are, and wh
     provoked.provoked = true;
     CHECK(!greets(near, 0, provoked));
     CHECK(greets(near, 0, provoked, ScriptBuilder().then(SetBit, {0, 1})));
-    // By asking for it.
+    // The script can also request the greeting with `Greet`.
     CHECK(greets(far_away, 101, {}, ScriptBuilder().then(Greet)));
 }
 
@@ -397,9 +397,9 @@ TEST_CASE("a character's script drops its waits when told to") {
     const auto script = [](std::int32_t whose) {
         return ScriptBuilder().then(DropWaits, {whose}).then(Delay, {100}).then(PlayAction, {1}).then(End);
     };
-    // Its own, before the one that follows.
+    // `DropWaits` with 0 drops the character's own waits so far, but not the `Delay` after it.
     CHECK(Running(script(0)).actions_in(5) == Actions{1});
-    // The greeting, before it is given.
+    // `DropWaits` with -1 also drops a greeting that has not happened yet.
     ScriptBuilder dropping;
     dropping.then(PlayAction, {1}).then(Delay, {100}).then(DropWaits, {-1}).then(PlayAction, {2}).then(End);
     Running running(dropping);
@@ -449,7 +449,7 @@ TEST_CASE("a character's script does not wake one that is dormant by its mode al
         CHECK(running.mode_after(0.2F) == mode);
         CHECK(!running.behaviour.stays_awake_in_place);
     }
-    // One that is awake stands up from what it does, when that changes its mode.
+    // An awake creature whose mode changes stands up from what it does (action 0).
     Running awake(ScriptBuilder().then(SetMode, {0}).then(Delay, {100}).then(SetMode, {-1}));
     awake.after(0.0F);
     CHECK(awake.script.take_action() == std::nullopt);
@@ -460,7 +460,6 @@ TEST_CASE("a character's script does not wake one that is dormant by its mode al
 TEST_CASE("a character's script sets it on the member of the party, and calls it off") {
     const auto after = [](const ScriptBuilder& script, std::optional<CharacterScript::Member> member,
                           Behaviour behaviour = {}) {
-        // Out of the way of the greeting.
         Running running(ScriptBuilder().then(End));
         running.script = CharacterScript(script.code, 0, 0);
         running.behaviour = behaviour;
@@ -494,11 +493,11 @@ TEST_CASE("a character's script sets it on the member of the party, and calls it
     CHECK(!after(ScriptBuilder().then(FightFoe), std::nullopt).has_target);
     CHECK(Running(ScriptBuilder().then(Flee, {1})).after(0.0F).flees);
 
-    // Within so many cells, seen or not.
+    // `FindTarget` finds a member within that many cells, seen or not.
     CHECK(after(ScriptBuilder().then(FindTarget, {0, 5}), CharacterScript::Member{5119.0F}).has_target);
     CHECK(!after(ScriptBuilder().then(FindTarget, {0, 5}), CharacterScript::Member{5120.0F}, fighting).has_target);
     CHECK(!after(ScriptBuilder().then(FindTarget, {12, 5}), near).has_target);
-    // Whoever is noticed.
+    // With -2, it targets whoever is noticed.
     const auto noticing = after(ScriptBuilder().then(FindTarget, {-2, 0}), near, ignoring);
     CHECK(noticing.has_target);
     CHECK(noticing.provoked);
@@ -562,7 +561,7 @@ TEST_CASE("a character hears a member who speaks to it in its reach and sight, u
     CHECK(!hears({2049.0F, true, false}, 139));
     CHECK(!hears(near, 0, ScriptBuilder().then(SetBit, {3, 1})));
 
-    // One with nothing to say takes no notice.
+    // A script with nothing to say accepts `speak` but does not stay with the member.
     Running silent(ScriptBuilder().then(End));
     silent.after(0.0F);
     CHECK(silent.script.speak(near));
@@ -624,11 +623,11 @@ TEST_CASE("a character's script says a message, and goes on once the member has 
     CHECK(known.size() == 3);
     running.script.read_on();
     CHECK(running.mode_after(0.0F) == 8);
-    // One that the script does not have is empty, and is still to be read.
+    // A message that the script does not have gives an empty line, which still waits to be read.
     CHECK(running.script.take_lines() == Lines{{"", false}});
     CHECK(running.script.waits_to_be_read());
 
-    // It takes back what nobody has read yet.
+    // `TakeBackMessages` withdraws a message that nobody has read yet.
     Running taken(ScriptBuilder()
                       .then(HandleEvent, {12, 30})
                       .then(Message, {message(0)})
@@ -663,7 +662,7 @@ TEST_CASE("what a character says over its head it goes on from by itself") {
     CHECK(running.sheet.acquaintances[87].topics.front().word == "Lord Davenmor");
     CHECK(running.mode_after(0.1F) == -1);
 
-    // It keeps the last of what nobody takes.
+    // Only the latest lines are kept when nobody takes them.
     ScriptBuilder chatty;
     for (std::int32_t i = 0; i < 40; ++i) {
         chatty.then(Blurb, {message(i % 2)});
@@ -699,7 +698,7 @@ TEST_CASE("a character's script is told of each blow of the member's, and can ha
         CHECK(running.script.take_lines().empty());
     }
 
-    // One without a handler takes no notice.
+    // A script without a handler ignores the attack.
     Running silent(ScriptBuilder().then(Delay, {30000}));
     silent.member = running.member;
     silent.script.be_attacked();
@@ -741,14 +740,15 @@ TEST_CASE("a member asks a character about what it has spoken of, and ends the c
     running.script.read_on();
     running.after(0.0F);
     CHECK(!running.script.waits_to_be_read());
-    // What it offers by itself, then what it has a word to say about, by the alphabet.
+    // Topics: first what the script offers itself, then the member's words that it has an answer for, in alphabetical
+    // order.
     CHECK(running.script.topics(running.sheet) == Topics{{"Rumours", false}, {"FARGROVE", false}, {"Letter", false}});
 
     running.script.ask("fargrove");
     running.after(0.0F);
     CHECK(running.script.take_lines().back() == Line{"A town.", false});
     CHECK(running.script.topics(running.sheet) == Topics{{"Rumours", false}, {"Letter", false}, {"FARGROVE", true}});
-    // Asking reads what was said.
+    // Asking counts as having read what was said.
     running.script.ask("LETTER");
     running.after(0.0F);
     CHECK(!running.script.waits_to_be_read());
@@ -817,7 +817,7 @@ TEST_CASE("a character's script gives and takes items and sets quests, and asks 
     // No quest has such a number.
     CHECK(answers(0x21, {-1, 256}, 0, ScriptBuilder().then(SetQuest, {-1, 256, 1}).then(SetQuest, {-1, -1, 1})));
 
-    // What it keeps of the member for itself, and for another character.
+    // Member bits that a script keeps for itself, and for another character.
     CHECK(answers(0x09, {3}, 1, ScriptBuilder().then(SetMemberBitWithOthers, {-2, 3, 1})));
     CHECK(answers(0x20, {-2, 3}, 1, ScriptBuilder().then(SetMemberBit, {3, 1})));
     CHECK(answers(0x20, {52, 3}, 1, ScriptBuilder().then(SetMemberBitWithOthers, {52, 3, 1})));

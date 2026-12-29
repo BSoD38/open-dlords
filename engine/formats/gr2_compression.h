@@ -24,7 +24,7 @@ struct RunSettings {
     std::uint32_t distinct_lengths_after(std::uint32_t length_symbol) const;
 };
 
-// What follows a copy or a literal is coded in the context of the previous length symbol: 0 is a literal.
+// The next item is coded in the context of the previous length symbol. Symbol 0 is a literal.
 inline constexpr std::uint32_t length_symbols = 65;
 std::uint32_t copy_length(std::uint32_t length_symbol);
 

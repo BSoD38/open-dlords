@@ -425,7 +425,7 @@ bool inside_geometry(const LevelBsp& bsp, const odl::data::SegmentLevel& level, 
     return !bsp.vertices.empty() && within(&Vec3::x) && within(&Vec3::y) && within(&Vec3::z);
 }
 
-// Reads the Granny files of a folder of the game by the names that its tables spell them with.
+// Reads the Granny files of a game folder by the file names as the game's tables spell them.
 odl::model::AnimationSet::SceneSource scenes_of(const fs::path& folder) {
     return [folder](std::string_view name) -> std::optional<Gr2Scene> {
         const auto file = find_file_ignoring_case(folder, odl::data::ModelTable::opened_file(name));
@@ -433,7 +433,7 @@ odl::model::AnimationSet::SceneSource scenes_of(const fs::path& folder) {
     };
 }
 
-// A model of the table as a new prop of it is, without its textures.
+// Model `number` of the table as a new prop shows it, without textures.
 odl::model::Drawable prop_drawable(const fs::path& folder, const odl::data::ModelTable& models, std::size_t number) {
     const auto file = find_file_ignoring_case(folder, odl::data::ModelTable::opened_file(models.models[number].file));
     REQUIRE(file);
@@ -734,7 +734,7 @@ RELEASE_TEST_CASE("game data: the options and the keys of the game read, and mak
             CHECK(odl::importer::sdl_key_name(binding.key).has_value());
         }
 
-        // The file that the game's start-up never runs, and the one it would have run.
+        // The game's start-up never runs `autoexec.kbd`, which would have run `cheats.kbd`.
         const auto autoexec = KeyScript::parse(read_file(game_file(root, R"(autoexec\.kbd)")));
         CHECK(autoexec.bindings.empty());
         CHECK(autoexec.executes == std::vector<std::string>{"cheats.kbd"});
@@ -959,7 +959,7 @@ RELEASE_TEST_CASE("game data: the files of every level parse and agree with each
         CHECK(leaves_by_contents[-3] == 2877);
         CHECK(leaves_by_contents[-4] == 11);
         CHECK(leaves_by_contents[-5] == 0);
-        // All but one are in the water of one level, which takes the flag away.
+        // All but one of these waypoints are in the water of one level, where the flag does not apply.
         CHECK(marked_as_kept_to == 50);
         CHECK(kept_to == 1);
     }
@@ -1096,8 +1096,8 @@ RELEASE_TEST_CASE("game data: the walls of every level make a mesh, textured and
             CHECK(mesh.faces_with_too_large_a_lightmap == 0);
             drawn += mesh.drawn_faces;
 
-            // Every wall has samples and lies at least one of them inside its own on every side,
-            // so that bilinear filtering reads nothing of the lightmaps laid beside the wall's.
+            // Every wall has samples and lies at least one sample inside its lightmap rectangle on every side, so
+            // that bilinear filtering reads nothing of the neighbouring lightmaps.
             const auto light = tally_light(bsp, lightmaps, mesh);
             CHECK(light.lit == mesh.drawn_faces);
             CHECK(light.found_in_the_lightmap == light.lit);
@@ -1218,8 +1218,7 @@ RELEASE_TEST_CASE("game data: every level lies in a fog that its segments set, a
             }
             levels_in_fog += in_fog ? 1 : 0;
 
-            // A member of the party at each waypoint, which floats where the light starts from,
-            // facing each of four headings.
+            // A member at each waypoint, which is where the light starts from, facing each of four headings.
             const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
             for (const auto& node : navigation.nodes) {
                 const Vec3 feet{node.position.x, node.position.y - 64.0F, node.position.z};
@@ -1300,7 +1299,7 @@ RELEASE_TEST_CASE("game data: every level's water is half its liquid faces, lit,
                 continue;
             }
 
-            // All of it is in the level's first model, which no door moves.
+            // All the water is in the level's first model, which no door moves.
             REQUIRE(!bsp.models.empty());
             std::size_t triangles = 0;
             std::size_t faces = 0;
@@ -2036,7 +2035,7 @@ RELEASE_TEST_CASE("game data: every block of the overworld builds a ground mesh,
 
 RELEASE_TEST_CASE("game data: the imported scene rules have the rows that the triggers name") {
     using odl::data::SceneRules;
-    // The instructions that name a row of a table, and which of their arguments does.
+    // Event instructions that name a table row, with the index of the argument that names it.
     const std::map<std::uint16_t, std::size_t> door_sound{{EventScripts::OpenDoor, 3},   {EventScripts::ShutDoor, 3},
                                                           {EventScripts::OpenDoors, 4},  {EventScripts::ShutDoors, 4},
                                                           {EventScripts::MoveDoor, 6}, {EventScripts::RotateDoor, 4}};
@@ -2115,8 +2114,8 @@ RELEASE_TEST_CASE("game data: the imported skills and spells are the ones that i
         });
         CHECK(asks == (steam ? 0 : 30));
 
-        // The kit of a new member: every item of it is one of the game, and each of the four classes that a
-        // member starts as adds a weapon for blows to that of everyone, which has none.
+        // The kit of a new member: every item of it exists in the game, and each of the four classes that a member
+        // starts as adds a melee weapon to the common kit, which has none.
         const auto weapons_of = [&](const std::vector<odl::data::KitItem>& kit) {
             return std::count_if(kit.begin(), kit.end(), [&](const odl::data::KitItem& given) {
                 REQUIRE(given.item >= 1);
@@ -2210,9 +2209,9 @@ TEST_CASE("game data: the imported encounters name monsters and levels of the ga
                 without_the_level.insert(level.segment);
             }
         }
-        // The list has levels that the loader reads none of.
+        // The list names levels that the loader never reads.
         CHECK(without_the_level == std::multiset<std::uint8_t>{32, 33, 39, 39});
-        // Four segments that the loader leaves to their encounters have no table: nothing is made on their land.
+        // Four segments have encounters on but get no table from the loader: nothing spawns there.
         std::set<std::uint8_t> on_without_a_table;
         for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
             if (segments.segment(number).encounters.on && !with_a_table.contains(static_cast<std::uint8_t>(number))) {
@@ -2220,7 +2219,7 @@ TEST_CASE("game data: the imported encounters name monsters and levels of the ga
             }
         }
         CHECK(on_without_a_table == std::set<std::uint8_t>{1, 2, 3, 34});
-        // Table 13 is one that only an event gives a place.
+        // Only an event assigns table 13 to a place.
         CHECK(named.size() == 45);
         CHECK(!named.contains(13));
 
@@ -2245,7 +2244,7 @@ TEST_CASE("game data: the imported encounters name monsters and levels of the ga
                 CHECK(std::all_of(row.begin(), row.end(), is_a_monster));
             }
         }
-        // Past its blocks the overworld has the table of its own entry.
+        // Outside its blocks, the overworld uses the table of its own entry.
         CHECK(table.table_at(0, std::nullopt, 17.0F * EncounterTable::block_size, 0.0F) == 1);
         tables.push_back(table);
     }
@@ -2809,7 +2808,7 @@ RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the 
         CHECK(kinds_made.size() == 206);
         CHECK(bounds_vertices.size() == 205);
         CHECK(models_with_animations == 15);
-        // Those that the animation they start in moves.
+        // The models that their starting animation moves.
         CHECK(models_that_move == 10);
         CHECK(lit_by_their_models == 38);
         // The lights that the props carry: the Steam release has its camp fires besides.
@@ -2838,7 +2837,7 @@ RELEASE_TEST_CASE("game data: the imported bodies name files of the game and cov
     using odl::data::Body;
     using odl::data::BodyTable;
     using odl::data::ModelTable;
-    // The records before it are not of this game, and their bodies are those of another table.
+    // Earlier records do not belong to this game, and their bodies index another table.
     constexpr std::size_t first_monster_of_the_game = 385;
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
@@ -3008,9 +3007,9 @@ RELEASE_TEST_CASE("game data: the imported actions play animations that bodies h
         CHECK(mirrored == 8);
         CHECK(with_exceptions == 19);
         CHECK(by_chance == std::vector<std::size_t>{12});
-        // The game asks for a few that no body has a file for.
+        // The game asks for a few animations that no body has a file for.
         CHECK(missing.size() == 14);
-        // Standing is what every body does by its stance.
+        // Every body stands by using its stance.
         CHECK(table.plays(odl::level::creature_action::stand, 0).at(0).way == Way::Loop);
         CHECK_FALSE(table.plays(odl::level::creature_action::stand, 0).at(0).animation);
         CHECK(table.plays(odl::level::creature_action::walk, 0).at(0).animation == 1);
@@ -3036,7 +3035,7 @@ RELEASE_TEST_CASE("game data: a creature goes from one action into the next with
         const auto drawable = odl::model::Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
         const auto set = odl::model::AnimationSet::of(body.model, drawable.models.at(0), scenes_of(*folder));
 
-        // The farthest that a vertex moves within a sixtieth of a second.
+        // The maximum distance that a vertex moves within a sixtieth of a second.
         const auto farthest_step = [&](const ActionTable& actions, Playback& playback) {
             constexpr double frame = 1.0 / 60.0;
             const odl::simulation::Performer creature{wolf, false, odl::simulation::creature_stance::at_ease};
@@ -3359,7 +3358,7 @@ RELEASE_TEST_CASE("game data: the props of every level are made of models the ga
               (steam ? 1 : 0));
         CHECK(models_of_the_blank_level.size() == (steam ? 12 : 0));
         CHECK(props == (steam ? 3740 : 3650));
-        // 79 by their records, and the others of kinds that start switched off.
+        // 79 are hidden by their records, and the others because their kinds start switched off.
         CHECK(hidden == 362);
         CHECK(switched_off == 283);
         CHECK(tilted == 120);
@@ -3445,7 +3444,7 @@ RELEASE_TEST_CASE("game data: the animations that the model table lists play on 
         CHECK(played == listed);
         CHECK(numbers_listed == std::set<std::uint8_t>{90, 91, 92, 93, 100, 101, 102, 103});
         CHECK(moving_while_off == 22);
-        // Those without animations in the table that their own file moves: traps, wheels, wards.
+        // Models with no animations in the table that their own file animates: traps, wheels, wards.
         CHECK(moving_at_first == (steam ? 26 : 24));
 
         std::size_t kinds_with_a_second = 0;
@@ -3581,14 +3580,14 @@ RELEASE_TEST_CASE("game data: the props of a level that the game sets down come 
                 }
             }
         }
-        // The one kind that the game sets down wherever it is, and then raises.
+        // No level has a prop with the flag that makes the game raise it after setting it down.
         CHECK(raised_once_set_down == 0);
         CHECK(of_such_a_kind == (steam ? 1948 : 1875));
         CHECK(kept_in_place == 15);
         CHECK(in_the_solid == (steam ? 530 : 502));
         // Every other one has a floor under it.
         CHECK(set_down == of_such_a_kind - kept_in_place - in_the_solid);
-        // Most are stored where the game leaves them, to the last bit.
+        // Most are stored exactly where the game leaves them.
         CHECK(at_rest_as_stored == (steam ? 1100 : 1082));
         CHECK(raised == 76);
         CHECK(farthest_rise < 0.001F);
@@ -3756,8 +3755,8 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
         CHECK(unseen == 0);
         CHECK(hiding == 8);
         CHECK(keep_their_place == 14);
-        // Most are stored a little over the floor. Those stored in the solid come out of it: a few
-        // by the side of a wall, the others upwards, six of them from deep under a church's floor.
+        // Most are stored slightly above the floor. Those stored in solid geometry are moved out: a few sideways out
+        // of a wall, the others upwards, six of them from deep under a church's floor.
         CHECK(moved_aside == 3);
         CHECK(raised == 21);
         CHECK(lowered == 207);
@@ -3787,7 +3786,7 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
 
 namespace {
 
-// What creatures collide with of the props of a game's levels.
+// The collision shapes of the props in a game's levels, as creatures see them.
 class SolidPropsOfLevels {
 public:
     explicit SolidPropsOfLevels(const std::filesystem::path& root)
@@ -3908,7 +3907,7 @@ RELEASE_TEST_CASE("game data: a member of the party gets about in every level, a
                 CAPTURE(start.z / world_units_per_level_unit);
                 CHECK(!in_a_wall);
                 CHECK(farthest > 512.0F);
-                // Out of a prop at the most.
+                // At most the step out of a prop.
                 CHECK(longest_step < 1500.0F);
                 moved += farthest > 2048.0F;
             }
@@ -4053,7 +4052,7 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
                     for (const auto action : script->actions()) {
                         CHECK(!actions.plays(action, creature.body).empty());
                     }
-                    // Nothing sends one out of its level, however it goes on.
+                    // The script never sends the creature out of its level, however long it runs.
                     auto alone = *script;
                     std::set<std::uint16_t> waypoints;
                     odl::simulation::Behaviour behaviour;
@@ -4605,7 +4604,7 @@ RELEASE_TEST_CASE("game data: the monsters placed on the overworld stand on its 
         CHECK(bodies_measured.size() == 37);
         CHECK(lying == items_to_make);
         CHECK(item_models_measured.size() == 4);
-        // On what is built there, whose ground is not the same in the two releases.
+        // The items lie on what is built there, whose height differs between the releases.
         CHECK(lowest_item == doctest::Approx(steam ? 297.104F : 266.85F).epsilon(0.001));
         CHECK(highest_item == doctest::Approx(steam ? 2157.02F : 2191.39F).epsilon(0.001));
     }
@@ -4684,8 +4683,8 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
             }
             return found->second;
         };
-        // What a member of each people that the player can pick shows of a helm and of shoulder pieces is
-        // a model that the game has, and its body has the bones of all that it can show.
+        // For each people that the player can pick, the helm and shoulder models that a member shows exist, and its
+        // body has the bones for all that it can show.
         constexpr std::size_t peoples_to_pick = 7;
         CHECK(attachments.members_helms.size() == 24);
         CHECK(attachments.members_right_shoulders.size() == 16);
@@ -5002,11 +5001,11 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
             }
             return found->second;
         };
-        // The thrall guard is named as a thrall of the party is, and of those textures its model
-        // has the boots and the belt alone.
+        // The thrall guard is named like a thrall of the party, but of those textures its model has only the boots
+        // and the belt.
         constexpr std::int32_t thrall_guard = 78;
-        // The kind and the part that each item of armour puts a texture on, by what a monster
-        // of a body that the game dresses as the party shows of it.
+        // The (armour kind, part) pairs that items texture, according to what a monster shows of them if its body is
+        // one that the game dresses as the party.
         std::set<std::pair<std::size_t, std::size_t>> worn_as;
         const auto* dressed_as_the_party = textures.member(80);
         REQUIRE(dressed_as_the_party != nullptr);
@@ -5075,7 +5074,7 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
                                                                            {kind, kind, kind, kind, kind}, textures);
                     const auto armour = std::span(swaps).last(BodyTextureTable::armour_parts);
                     for (std::size_t i = 0; i < armour.size(); ++i) {
-                        // The parts come last first.
+                        // The parts are in reverse order.
                         const std::pair<std::size_t, std::size_t> worn{kind, armour.size() - 1 - i};
                         if (!has_a_file(armour[i])) {
                             kinds_without_a_file.insert(kind);
@@ -5312,7 +5311,7 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
                     }
                 }
             }
-            // Nothing gets darker, and no sample changes that no light raised.
+            // Painting never darkens a sample, and samples change only where a light raised them.
             CHECK((raised_here != 0) == (mesh.lightmap.rgba != unpainted));
             CHECK(std::ranges::equal(unpainted, mesh.lightmap.rgba,
                                      [](std::byte before, std::byte after) { return before <= after; }));
@@ -5467,7 +5466,7 @@ RELEASE_TEST_CASE("game data: the imported prop lights are of kinds the game has
             const auto kind = PropRecord::parse(kinds.record(listed));
             REQUIRE(kind.model > 0);
             const auto& light = models.model(static_cast<std::size_t>(kind.model)).light;
-            // None is a model with the light factors that most have.
+            // None of these models has the usual light factors.
             CHECK(light.diffuse >= 0.6F);
             kinds_of_bush += light == odl::data::LightFactors{0.6F, 0.0F, 1.9F};
         }
@@ -5550,7 +5549,7 @@ RELEASE_TEST_CASE("game data: every kind of prop that names an emitter has one o
             namespace emitter_flag = odl::effects::emitter_flag;
             circling += (effects.emitters[setup.kind].flags & (emitter_flag::ring | emitter_flag::sphere)) != 0;
         }
-        // One whose particles circle it, which one prop of the overworld has and none of a level.
+        // One emitter kind has circling particles. One prop of the overworld uses it, and no level prop.
         CHECK(circling == 1);
 
         std::set<std::int16_t> named;
@@ -6260,7 +6259,7 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
             REQUIRE(billboard.half_width > 0.0F);
         }
 
-        // Everything that can be launched, flown into a wall and left to end.
+        // Launches every effect that can be launched into a wall and runs it until it ends.
         EffectSystem effects(table, frames_of_texture);
         const auto wall = [](const Vec3& from, const Vec3& to) -> std::optional<Vec3> {
             if (from.z > 6000.0F || to.z <= 6000.0F) {
@@ -6358,7 +6357,7 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
             REQUIRE(model.opacity <= 1.0F);
             models_drawn.insert(model.number);
         }
-        // All but the two that no kind of effect shows and the pointer.
+        // All models except the pointer and the two that no kind of effect shows.
         CHECK(models_drawn.size() == 27);
         // The four shields by their socket, and the vines turned on.
         CHECK(std::ranges::any_of(models, [&](const auto& model) { return model.transform == on_the_shield; }));
@@ -6396,7 +6395,7 @@ TEST_CASE("game data: the two releases have the same kinds of particle emitter, 
     }
     CHECK(lit_only_there == 2);
     CHECK(steam.emitters == collectors.emitters);
-    // One more texture, after all of the other release's.
+    // The Steam release has one more texture, after all those of the Collector's Edition.
     REQUIRE(steam.textures.size() == collectors.textures.size() + 1);
     CHECK(!steam.textures.back().empty());
     steam.textures.pop_back();

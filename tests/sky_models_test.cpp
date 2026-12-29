@@ -27,7 +27,7 @@ void advance(SkyModels& models, float seconds, const Model& wanted) {
     models.advance(seconds, wanted.sky, wanted.weather);
 }
 
-// Under the fair sky of the day, with the dusk's that far into fading in over it.
+// The fair day sky, with the dusk sky `quarters` quarters of the way through fading in over it.
 SkyModels fading_to_dusk(int quarters) {
     SkyModels models;
     advance(models, 1.0F, fair_dusk);

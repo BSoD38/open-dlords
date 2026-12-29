@@ -12,7 +12,7 @@ namespace {
 using formats::Vec3;
 
 constexpr float full = 255.0F;
-// Above the member's position.
+// Offsets from the member's position.
 constexpr float ground_light_height = 1024.0F;
 constexpr float ground_light_ahead = 1280.0F;
 constexpr float head_height = 1766.0F;

@@ -18,7 +18,7 @@ layout(push_constant) uniform Bolt {
     vec3 end_colour;
 } bolt;
 
-// Along the bolt in textures and across it from 0 to 1.
+// x: the distance along the bolt, in texture lengths; y: the position across it, from 0 to 1.
 layout(location = 0) out vec2 out_coordinates;
 layout(location = 1) out vec4 out_core;
 layout(location = 2) out vec4 out_glow;
@@ -26,7 +26,7 @@ layout(location = 2) out vec4 out_glow;
 const int points = 24;
 const float tip_share = 0.0025;
 const float glow_opacity_at_the_end = 128.0 / 255.0;
-// Half the width of a bolt in world units, by the share of its curve before.
+// x: a fraction of the curve's length; y: half the bolt's width there, in world units.
 const int width_count = 5;
 const vec2 half_widths[width_count] =
     vec2[](vec2(0.0, 61.44), vec2(0.2, 307.2), vec2(0.5, 204.8), vec2(0.8, 614.4), vec2(1.0, 122.88));

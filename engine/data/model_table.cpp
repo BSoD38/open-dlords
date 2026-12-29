@@ -36,7 +36,7 @@ const Model& ModelTable::model(std::size_t number) const {
     return models[number];
 }
 
-// Nothing that leads out of the folder the file is looked up in.
+// Rejects a name that could point outside the folder it is looked up in.
 bool ModelTable::valid_file(std::string_view name) {
     const bool plain = std::all_of(name.begin(), name.end(), [](char c) {
         return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.';

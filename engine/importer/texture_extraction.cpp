@@ -21,7 +21,7 @@ using formats::same_ignoring_case;
 
 namespace {
 
-// A tag that only the routine compares a name with.
+// A tag that only this routine compares names with.
 constexpr std::string_view sought_tag = "GSRT";
 constexpr std::uint32_t farthest_tag_from_entry = 0x200;
 constexpr std::uint64_t step_limit = 100'000;
@@ -48,7 +48,7 @@ constexpr GameFlag game_flags[] = {
     {0x01, TextureTraits::AlphaTested},  {0x02, TextureTraits::DoubleSided}, {0x08, TextureTraits::AlphaBlended},
     {0x10, TextureTraits::Foliage}, {0x20, TextureTraits::Sorted},   {0x40, TextureTraits::Unlit},
 };
-// Of the three pixel formats the game makes textures in.
+// Two of the three pixel formats that the game makes textures in.
 constexpr std::uint32_t format_with_alpha = 0;
 constexpr std::uint32_t format_without_alpha = 2;
 
@@ -76,8 +76,8 @@ class NameRoutine {
 public:
     NameRoutine(const PeImage& image, std::uint32_t entry) : image_(image), entry_(entry) {}
 
-    // Runs the routine on a name that equals nothing, to see every text it compares a name
-    // with. False when the routine does not behave like the one sought.
+    // Runs the routine on a name that matches nothing, to see every text that it compares a name with.
+    // False if the routine does not behave like the one sought.
     bool learn() {
         const auto run = run_on("~", true);
         const bool plain = run && run->flags == 0 && run->format == format_without_alpha && run->scroll_u == 0 &&
@@ -91,7 +91,7 @@ public:
                 comparers.push_back(comparison.routine);
             }
         }
-        // The one that counts characters is passed the length of every tag.
+        // The comparison with a character count is passed the length of every tag.
         const auto counts = [&](std::uint32_t comparer) {
             return std::all_of(run->comparisons.begin(), run->comparisons.end(), [&](const Comparison& comparison) {
                 return comparison.routine != comparer || comparison.count == comparison.text.size();
@@ -236,8 +236,8 @@ private:
     std::vector<std::string> names_;
 };
 
-// Names that show whether the routine reads tags, letter case, extensions and the scroll
-// amounts as TextureRules does.
+// Names that show whether the routine handles tags, letter case, extensions and scroll amounts as
+// `TextureRules` does.
 std::vector<std::string> names_to_try(const TextureRules& rules) {
     constexpr std::string_view rest = "_wall.tga";
     std::vector<std::string> names{"", "~", "wall.tga", "SCRA", "SCRGN", "scrxp4"};

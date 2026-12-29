@@ -30,8 +30,8 @@
 
 namespace odl::terrain {
 
-// Where the blocks of an overworld are read. A loader calls these from its own thread, one at
-// a time.
+// The callbacks that read the blocks of an overworld. A loader calls them from its own thread, one
+// at a time.
 struct BlockSource {
     std::size_t texture_count = 0;
     std::function<formats::TerrainGrid(std::size_t block)> grid;
@@ -39,51 +39,52 @@ struct BlockSource {
     // A square texture, RGB565, top row first.
     std::function<std::vector<std::uint16_t>(std::size_t number)> texture;
     std::function<std::vector<formats::TerrainObject>(std::size_t block)> objects;
-    // What is placed on the overworld by hand, all of it.
+    // All objects placed by hand on the overworld.
     std::vector<formats::TerrainPlacement> placements{};
 
     static BlockSource reading(formats::TerrainFiles files);
 };
 
-// What the scenery is made by. A loader calls `model` and `sprite` from its own thread, once for
-// a model and once for a sprite kind.
+// The tables and callbacks that the scenery is created from. A loader calls `model` once for each
+// model and `sprite` once for each sprite kind, from its own thread.
 struct ScenerySource {
     formats::RecordTable kinds;
     data::ModelTable models;
-    // Reads a model of the table. Nothing when it cannot be had.
+    // Reads a model of the model table. Empty when it cannot be loaded.
     std::function<std::optional<model::Drawable>(std::size_t model)> model;
-    // The sprite kinds of the ground cover, and a reader of the image of one. Without a reader
-    // the blocks have no ground cover.
+    // The sprite kinds of the ground cover, and a callback that reads the image of a kind. Without
+    // the callback the blocks have no ground cover.
     std::vector<data::SpriteKind> sprites;
     std::function<std::optional<formats::Image>(std::size_t kind)> sprite;
     Rules rules = collectors_rules;
-    // The lights that props carry, and the kinds of prop that take light in a way of their own
-    // where there is terrain.
+    // The lights that props carry, and the prop kinds that are lit differently on terrain.
     data::PropLightTable prop_lights{};
-    // What the monsters and the items among what is placed by hand are made by. Without it the
-    // blocks have neither. A loader calls `body` and `item_model` as it calls `model`.
+    // The data that the monsters and items placed by hand are created from. Without it the blocks
+    // have neither. A loader calls `body` and `item_model` in the same way as `model`.
     struct Inhabitants {
         formats::RecordTable monsters;
         data::BodyTable bodies;
         data::ItemTable items;
         data::ItemModelTable item_models;
-        // Reads the model of a body with the animation a monster of it stands in as its own.
+        // Reads the model of a body, with the standing animation of its monsters as the model's own
+        // animation.
         std::function<std::optional<model::Drawable>(std::size_t body)> body;
         std::function<std::optional<model::Drawable>(std::size_t model)> item_model;
-        // What the monsters wear, and which of them are mirrored. Without it they are bare and
-        // as their bodies are.
+        // What the monsters wear, and which of them are mirrored. Without it they wear nothing and
+        // are not mirrored.
         std::optional<data::AttachmentTable> attachments{};
-        // Reads the model of an item for a body that wears it on its own skeleton, with the
-        // animation a monster of the body stands in. A loader calls it once for the two.
+        // Reads the model of an item that a body wears with a skeleton of its own, with the
+        // standing animation of the body's monsters. A loader calls it once for each pair of item
+        // model and body.
         std::function<std::optional<model::Drawable>(std::size_t model, std::size_t body)> worn{};
         // The texture swaps that a body gets from what a monster wears.
         data::BodyTextureTable body_textures{};
-        // Reads the model of a body as `body` does, with texture swaps applied. A loader calls
-        // it once for a body and its swaps.
+        // Reads the model of a body as `body` does, with texture swaps applied. A loader calls it
+        // once for each combination of body and swaps.
         std::function<std::optional<model::Drawable>(std::size_t body, const std::vector<data::TextureSwap>& swaps)>
             dressed{};
-        // What the monsters of a body play when they do more than stand, bound to `model`: the
-        // first of the body, or of an item that they wear on their own skeleton.
+        // The animations that monsters of a body play besides standing, bound to `model`: the first
+        // model of the body, or of an item that they wear with a skeleton of its own.
         std::function<model::AnimationSet(std::size_t body, const model::Model& model)> animations{};
     };
     std::optional<Inhabitants> inhabitants{};
@@ -96,62 +97,62 @@ struct GroundTexture {
 };
 
 struct SceneryModel {
-    // In the game's table of models, of bodies or of item models.
+    // The index in the game's model table, body table or item model table.
     std::size_t number = 0;
     model::Drawable drawable;
-    // Of a body: see `ScenerySource::Inhabitants::animations`.
+    // Bodies only: see `ScenerySource::Inhabitants::animations`.
     model::AnimationSet animations{};
 };
 
 struct WornModel {
-    // In the game's tables of item models and of bodies.
+    // Indices in the game's item model table and body table.
     std::size_t item_model = 0;
     std::size_t body = 0;
     model::Drawable drawable;
-    // The body's, bound to this model.
+    // The body's animations, bound to this model.
     model::AnimationSet animations{};
 };
 
 struct DressedBody {
-    // In the game's table of bodies.
+    // The index in the game's body table.
     std::size_t body = 0;
     std::vector<data::TextureSwap> swaps;
     model::Drawable drawable;
 };
 
 struct CoverTexture {
-    // Its index among the game's sprite kinds.
+    // The index of the sprite kind.
     std::size_t kind = 0;
     formats::Image image;
 };
 
 struct LoadedBlock {
     std::uint32_t number = 0;
-    // Why the block could not be loaded. It then has nothing else.
+    // Why the block could not be loaded. All other fields except `number` are then empty.
     std::optional<std::string> failure;
     GroundMesh mesh;
-    // Those of its tiles that no block loaded before it has brought. A texture comes once, so
-    // it is to be kept even when its block no longer is.
+    // The textures of the block's tiles that no earlier block has delivered. Each texture is
+    // delivered only once, so keep it after its block is unloaded.
     std::vector<GroundTexture> textures;
-    // None from a loader without a source of scenery.
+    // Empty from a loader without a scenery source.
     Scenery scenery;
-    // The props among what is placed on it by hand. None from such a loader either.
+    // The props placed by hand on the block. Also empty from such a loader.
     Scenery placed;
-    // The models of the props of both, which come once as the textures do.
+    // The models of the props in both. Like the textures, each is delivered only once.
     std::vector<SceneryModel> models;
-    // The monsters and the items among what is placed on it by hand, with the bodies and the
-    // models they bring. None from a loader whose source has no inhabitants.
+    // The monsters and items placed by hand on the block, with the body and item models that they
+    // need and no earlier block has delivered. Empty from a loader whose source has no inhabitants.
     Monsters monsters;
     Items items;
     std::vector<SceneryModel> bodies;
-    // Of the items and of what the monsters hold.
+    // The models of the items and of what the monsters hold.
     std::vector<SceneryModel> item_models;
-    // Of what the monsters wear on their own skeletons.
+    // The models of the worn items that have skeletons of their own.
     std::vector<WornModel> worn;
-    // The bodies of the monsters with texture swaps, with the swaps applied.
+    // The bodies of the monsters that have texture swaps, with the swaps applied.
     std::vector<DressedBody> dressed;
     Cover cover;
-    // The textures of its ground cover, which come once as well.
+    // The textures of the block's ground cover, each delivered only once as well.
     std::vector<CoverTexture> images;
 };
 
@@ -165,13 +166,14 @@ public:
     BlockLoader(const BlockLoader&) = delete;
     BlockLoader& operator=(const BlockLoader&) = delete;
 
-    // The blocks to load, in priority order. They replace those requested before: a block not
-    // begun is dropped, and one that is being loaded, waits to be taken or could not be loaded is
-    // not loaded again.
+    // Sets the blocks to load, in priority order, replacing the previous request. Blocks not yet
+    // started are dropped. A block that is being loaded, is waiting to be taken or could not be
+    // loaded is not loaded again.
     void request(std::span<const std::uint32_t> blocks);
-    // The blocks that are ready, in the order they were loaded, at most `most` of them.
+    // Returns at most `most` of the loaded blocks, in the order they were loaded.
     std::vector<LoadedBlock> take(std::size_t most);
-    // Waits until a block is ready or nothing is left to load. False when nothing is ready.
+    // Waits until a block is ready or nothing is left to load. Returns false when no block is
+    // ready.
     bool wait();
 
 private:
@@ -184,29 +186,29 @@ private:
     const std::optional<ScenerySource> scenery_;
     // Owned by the worker thread.
     std::vector<bool> textures_set_;
-    // The vertices that the bounds of each model met so far are computed from; none for a model
-    // that cannot be had.
+    // For each model seen so far, the vertices that its bounds are computed from. Empty for a model
+    // that cannot be loaded.
     using BoundsVertices = std::unordered_map<std::size_t, std::optional<std::vector<formats::Vec3>>>;
     BoundsVertices bounds_vertices_;
     BoundsVertices body_bounds_vertices_;
     BoundsVertices item_model_bounds_vertices_;
-    // The bones that a prop's light can be at, and the model-space positions of those that
-    // each model met so far has.
+    // The names of the bones that a prop's light can be attached to, and for each model seen so
+    // far, the model-space positions of those bones that it has.
     const std::vector<std::string> light_bone_names_;
     using LightBones = std::unordered_map<std::size_t, std::vector<std::pair<std::string, formats::Vec3>>>;
     LightBones light_bones_;
-    // The names of the bones of the first model of each body met so far.
+    // The bone names of the first model of each body seen so far.
     using Bones = std::unordered_map<std::size_t, std::vector<std::string>>;
     Bones bones_of_bodies_;
-    // Whether each model worn on a body's skeleton that was met so far can be had, by the
-    // numbers of the model and of the body.
+    // Whether each item model worn with a skeleton of its own could be loaded, by model index and
+    // body index, for those seen so far.
     using Worn = std::map<std::pair<std::size_t, std::size_t>, bool>;
     Worn worn_;
-    // Whether each body with texture swaps that was met so far can be had.
+    // Whether each body with texture swaps seen so far could be loaded.
     using Dressed = std::map<std::pair<std::size_t, std::vector<data::TextureSwap>>, bool>;
     Dressed dressed_;
-    // The height-to-width ratio of the image of each sprite kind met so far; none for a kind
-    // whose image cannot be had.
+    // The height-to-width ratio of the image of each sprite kind seen so far. Empty for a kind
+    // whose image cannot be loaded.
     std::unordered_map<std::size_t, std::optional<std::uint32_t>> height_per_width_;
 
     std::mutex mutex_;

@@ -23,7 +23,7 @@
 
 namespace odl::scene {
 
-// Out of 1, where the game's table has it out of 255.
+// Converts a colour from the range 0 to 255, as in the game's table, to 0 to 1.
 level::Colour as_colour(const data::FogColour::Rgb& rgb);
 
 // The sky of a game: the Steam release's models of it, the stars, the moon and the clouds.
@@ -31,7 +31,7 @@ class Sky {
 public:
     Sky(const render::Device& device, VkRenderPass render_pass, const assets::Install& install);
 
-    // The models that the Steam release draws as the sky; the sky has none before.
+    // Loads the models that the Steam release draws as the sky. The sky has none before this call.
     void load_models(const assets::Tables& tables, const assets::ModelLibrary& library);
 
     void advance(float seconds);
@@ -44,13 +44,13 @@ public:
         double z = 0;
         // From 0 to 24.
         float hour = 12.0F;
-        // As the segment table has it for the hour.
+        // From the segment table for the hour.
         float daylight = 1.0F;
-        // Of the Steam release, from 0 to 3.
+        // Steam release only, from 0 to 3.
         std::size_t weather = sky::fair_weather;
-        // Out of 255.
+        // 0 to 255.
         std::array<std::uint8_t, 3> fog{};
-        // Whether the camera is: then the game draws no stars, no moon and no clouds.
+        // Whether the camera is under water: the game then draws no stars, no moon and no clouds.
         bool under_water = false;
     };
     // To be called inside the render pass before anything else is drawn. `view_projection` takes
@@ -68,10 +68,10 @@ private:
 
     data::SkyModelTable sky_models_;
     std::vector<sky::Dome> domes_;
-    // For each file of the table, the index of its dome. Nothing for one that could not be read.
+    // The dome index for each file of the table. Empty for a file that could not be read.
     std::vector<std::optional<std::size_t>> dome_of_file_;
     data::LightFactors light_factors_;
-    // Nothing before the first frame.
+    // Empty before the first frame.
     std::optional<sky::SkyModels> models_in_the_sky_;
     float seconds_since_drawn_ = 0.0F;
 };

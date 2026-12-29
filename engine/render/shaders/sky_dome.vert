@@ -3,9 +3,9 @@
 // docs/systems/sky-drawing.md#the-steam-releases-sky-of-models
 layout(push_constant) uniform Frame {
     mat4 view_projection;
-    vec4 viewer; // xyz: camera-relative
+    vec4 viewer; // xyz: the viewer's camera-relative position
     vec4 light;  // xyz: its position, relative to the viewer; w: its range
-    vec4 colour; // rgb: the light's; a: the model's opacity
+    vec4 colour; // rgb: the light's colour; a: the model's opacity
 } frame;
 
 // Relative to the viewer.

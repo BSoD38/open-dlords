@@ -46,9 +46,8 @@ class FrameRoutine {
 public:
     FrameRoutine(const PeImage& image, const FrameCode& code) : image_(image), code_(code) {}
 
-    // The frame routine goes by the segment number and calls the colour routine once, at
-    // `site`. Of the call targets from which a run reaches that call site, the first is
-    // the routine's entry.
+    // The frame routine branches on the segment number and calls the colour routine once, at `site`. The
+    // routine's entry is the first call target from which a run reaches that call site.
     void find(std::uint32_t segment_with_levels) {
         std::optional<std::pair<std::uint32_t, std::uint32_t>> found;
         for (const auto& section : image_.sections()) {
@@ -91,7 +90,7 @@ public:
 private:
     FrameRun run_from(std::uint32_t entry, std::uint32_t site, std::uint32_t segment, std::uint32_t level) {
         X86Machine machine(image_);
-        // The routine reads the party's position through a pointer that nothing has set.
+        // The routine reads the party's position through an uninitialized pointer, so page 0 is mapped.
         machine.map(0, page_size);
         machine.write_u32(code_.segment_variable, segment);
         FrameRun run;
@@ -156,7 +155,7 @@ private:
     StackReleases stack_releases_{image_};
 };
 
-// The settings of a level are the segment's own with what the run set in their place.
+// The settings of a level are those of the segment, with the values that the run set in their place.
 std::optional<SegmentSettings> settings_from(const FrameRun& run, const SegmentSettings& of_segment) {
     if (!run.reached_the_colour_routine) {
         throw FormatError("it does not come to the colour of the fog");

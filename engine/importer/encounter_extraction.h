@@ -5,9 +5,9 @@
 
 namespace odl::importer {
 
-// Finds the routine that makes the creatures of a random encounter through the order in
-// which they take their cells, and reads the tables that it, the routines it calls and the
-// routine that calls it go by. The source is left unset.
+// Finds the routine that spawns the creatures of a random encounter, by searching for the order in which
+// they fill their cells. Reads the tables that this routine, its callees and its caller use. The source is
+// left unset.
 data::EncounterTable extract_encounters(const PeImage& image);
 
 } // namespace odl::importer

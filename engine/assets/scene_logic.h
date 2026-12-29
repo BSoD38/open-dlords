@@ -18,10 +18,10 @@ struct SceneLogic {
     simulation::SceneTables tables;
     formats::EventScripts scripts;
 };
-// Nothing when a file of it cannot be read.
+// Empty when one of its files cannot be read.
 std::optional<SceneLogic> scene_logic(const Install& install, std::size_t segment);
 
-// The script of a creature that acts. Nothing when it has none, or none that can be read.
+// The script of a creature that acts. Empty when it has none or it cannot be read.
 std::optional<simulation::CharacterScript> character_script(const Install& install, const Tables& tables,
                                                             const level::Creature& creature,
                                                             const formats::MonsterRecord& kind);

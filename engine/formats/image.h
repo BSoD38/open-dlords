@@ -13,7 +13,7 @@ struct Image {
 
     std::uint32_t width = 0;
     std::uint32_t height = 0;
-    // Without it every alpha is 255.
+    // When false, every alpha is 255.
     bool has_alpha = false;
     std::vector<std::byte> rgba;
 
@@ -27,7 +27,7 @@ Image read_bmp(std::span<const std::byte> file);
 // byte is zero in every pixel.
 Image read_bmp_with_alpha(std::span<const std::byte> file);
 Image read_tga(std::span<const std::byte> file);
-// Tells the two apart by how the file starts.
+// Reads a BMP or a TGA, detected from the start of the file.
 Image read_image(std::span<const std::byte> file);
 
 // A BMP of 8 bits per pixel without its palette: the palette index of each pixel, rows top to bottom.
@@ -40,7 +40,7 @@ struct IndexedImage {
 };
 IndexedImage read_indexed_bmp(std::span<const std::byte> file);
 
-// Not compressed. An image without alpha is written without it.
+// An uncompressed PNG. An image without alpha is written without an alpha channel.
 std::vector<std::byte> encode_png(const Image& image);
 
 } // namespace odl::formats

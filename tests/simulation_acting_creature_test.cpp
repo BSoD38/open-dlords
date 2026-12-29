@@ -28,7 +28,7 @@ namespace {
 constexpr float units = formats::world_units_per_level_unit;
 constexpr float frame = 1.0F / 30.0F;
 constexpr std::int32_t this_level = 2;
-// The radii of two bodies of the usual size, and a little.
+// Slightly more than the sum of the radii of two bodies of the usual size.
 constexpr float beside_it = 781.0F;
 
 constexpr std::uint8_t delay = 0x21;
@@ -57,9 +57,9 @@ struct Living {
     simulation::ActingCreature creature;
     std::minstd_rand random;
     simulation::WorldFlags flags;
-    // Nobody for a start.
+    // No member at first.
     std::optional<simulation::Member> member;
-    // The time of each action that it has started, and the action.
+    // Each action that the creature has started, with its start time.
     std::vector<std::pair<float, std::size_t>> actions;
     // When each of its blows landed.
     std::vector<float> blows;
@@ -123,7 +123,7 @@ TEST_CASE("a creature with nothing to do strolls from waypoint to waypoint witho
     CHECK(passed.size() == 4);
     CHECK(living.started() == Started{action::walk});
 
-    // A slow one turns back before it is quite there.
+    // A slow creature turns back before it fully reaches the waypoint.
     Living slow(creature_at(-200, 0), kind_of(16));
     float nearest_to_the_end = 1000 * units;
     while (slow.now < 60.0F) {
@@ -224,7 +224,7 @@ TEST_CASE("a character stands a quarter of a second after it has arrived") {
 }
 
 TEST_CASE("a character's script learns when it is there, and sends it on") {
-    // To waypoint 1, and once that is within 40 units, after a while to 0 and for good.
+    // Walks to waypoint 1, waits until it is within 40 units, pauses, then walks to waypoint 0 for good.
     ScriptBuilder script;
     script.then(go_to_waypoint, {this_level, 101}).then(delay, {100});
     script.when(ScriptBuilder::call(0x13, {40}), 0, 1).go_to(1);
@@ -252,7 +252,7 @@ TEST_CASE("a character that its script holds in place, or sends to where it cann
 }
 
 TEST_CASE("a character is at its destination only in the level that it is in") {
-    // Does an action once it is within a very long way.
+    // Plays an action once the destination is within a very large distance.
     ScriptBuilder script;
     script.then(set_mode, {-1}).then(go_to_waypoint, {this_level, 103}).then(delay, {100});
     script.when(ScriptBuilder::call(0x13, {32000}), 0, 1).go_to(6);
@@ -266,7 +266,7 @@ TEST_CASE("a character is at its destination only in the level that it is in") {
     };
     CHECK(does_it(this_level));
     CHECK(!does_it(this_level + 1));
-    // Without a destination it is where it wants to be.
+    // With no destination, the creature counts as already there.
     auto nowhere = script;
     nowhere.code[1].operands[1].value = 0;
     Living living(creature_at(-200, 0), kind_of(0), nowhere);
@@ -378,7 +378,7 @@ TEST_CASE("a monster goes after whom it has seen, runs the most of the way and f
     living.live(0.5F);
     CHECK(living.creature.behaviour().has_target);
     CHECK(living.creature.fights());
-    // Another way than the straight one, and no longer in sight, but it goes on.
+    // The member is now off the straight path and out of sight, but the creature keeps its target.
     living.member = member_at(200, 0);
     living.live(30.0F);
     CHECK(living.creature.behaviour().has_target);
@@ -509,7 +509,7 @@ TEST_CASE("a monster holds its shield up by its chance and by what its target do
     namespace action = level::creature_action;
     constexpr std::size_t blow = 10;
     struct Fought {
-        // Of 600 seconds: how often it held its shield up and struck.
+        // Counted over 600 seconds: how often it raised its shield and how often it attacked.
         int guards = 0;
         int blows = 0;
         float longest = 0;
@@ -552,7 +552,7 @@ TEST_CASE("a monster holds its shield up by its chance and by what its target do
     };
     const auto number = level::first_placed_creature;
     CHECK(fight(0, true, number).guards == 0);
-    // It does not before one that neither strikes nor minds it.
+    // It does not guard against a member who neither attacks nor targets it.
     CHECK(fight(100, false, std::nullopt).guards == 0);
     CHECK(fight(100, false, number + 1).guards == 0);
 
@@ -561,8 +561,9 @@ TEST_CASE("a monster holds its shield up by its chance and by what its target do
     CHECK(always.shortest >= 1.0F - 2.0F * frame);
     CHECK(always.longest <= 2.0F + 2.0F * frame);
     CHECK(always.longest - always.shortest > 0.8F);
-    // Each time that it thinks of it, it does so four times in five, two in three and one in two. It thinks
-    // before each blow, but for the one that it strikes as soon as its guard is down.
+    // The chance to guard is 4/5 when the member attacks and targets the monster, 2/3 when the member only targets
+    // it, and 1/2 when the member only attacks. The monster decides before each of its attacks, except the one it
+    // makes as soon as its guard is down.
     const auto share = [](const Fought& fought) {
         return static_cast<float>(fought.guards) / static_cast<float>(fought.blows);
     };
@@ -608,7 +609,8 @@ TEST_CASE("a monster loses its guard when it reels, dies or answers a blow, whic
         living.live(2.0F * frame);
         CHECK(living.started() == Started{blow});
     });
-    // One that has just struck need not wait for its next blow either, but the one on its way still lands.
+    // A monster that has just attacked also need not wait for its next attack, but the attack in progress still
+    // lands.
     auto made = creature_at(-1000, 300);
     made.heading = 256.0F;
     made.reach = 1536.0F;
@@ -671,7 +673,8 @@ TEST_CASE("a member's blow meets a creature that is in front of it, in reach, at
         member.feet = {at.x - west, at.y + up, at.z};
         return living.creature.away_from_a_blow(member, heading, reach, living.paths);
     };
-    // To its edge, and twice the angle in units of 1024 to a turn.
+    // The result is the distance to the creature's edge plus twice the angle off the heading, in units of 1024 to a
+    // turn.
     REQUIRE(away(1500.0F, 0.0F, 256.0F, 1536.0F));
     CHECK(is_near(*away(1500.0F, 0.0F, 256.0F, 1536.0F), 988.0F, 1.0F));
     CHECK(is_near(*away(1500.0F, 0.0F, 356.0F, 1536.0F), 1188.0F, 1.0F));
@@ -712,7 +715,8 @@ TEST_CASE("a character's script hears of the blow that provokes it, and of each 
     constexpr std::uint8_t handle_event = 0x18;
     constexpr std::uint8_t be_vulnerable = 0x45;
     constexpr std::uint8_t set_bit = 0x69;
-    // Whether a blow harms it, whether it fights then, and whether its handler of blows has held it in place.
+    // Returns whether the hit harms the creature, whether it fights then, and whether its script's hit handler has
+    // made it stay.
     const auto struck = [&](std::uint8_t first, std::initializer_list<std::int32_t> words) {
         ScriptBuilder script;
         script.then(handle_event, {0, 40}).then(first, words).then(delay, {30000}).then(end).then(set_mode, {-1});
@@ -727,7 +731,7 @@ TEST_CASE("a character's script hears of the blow that provokes it, and of each 
     CHECK(struck(set_bit, {1, 1}) == std::tuple(true, true, true));
     CHECK(struck(be_vulnerable, {1}) == std::tuple(false, true, true));
     CHECK(struck(set_bit, {2, 1}) == std::tuple(false, false, true));
-    // One that its script has set on the party already.
+    // A creature that its script has already made attack the party.
     CHECK(struck(attack, {}) == std::tuple(true, true, false));
 }
 
@@ -767,7 +771,7 @@ TEST_CASE("a monster of a kind that never runs walks, and stalks only when near"
         return from;
     };
     CHECK(is_near(stalks_from(1), 4096.0F, 150.0F));
-    // A big one.
+    // A big creature.
     CHECK(is_near(stalks_from(8), 8192.0F, 150.0F));
 }
 
@@ -837,7 +841,7 @@ TEST_CASE("a push throws a creature back, dead or alive, but through no wall and
     constexpr float way = (3360.0F - 480.0F) / 2.0F;
     CHECK(pushed({-1000, 0, 0}, {3360, 0, 0}).x == doctest::Approx(way).epsilon(0.03));
     CHECK(pushed({-1000, 0, 0}, {0, 0, 3360}, true).z == doctest::Approx(way).epsilon(0.03));
-    // The wall is 90 units of the level away, and the edge of the pit is.
+    // The wall is 90 level units away, and so is the edge of the pit.
     const auto to_the_wall = pushed({-100, 0, 0}, {8192, 0, 0});
     CHECK(to_the_wall.x >= 0.0F);
     CHECK(to_the_wall.x <= 90.0F * units);
@@ -863,7 +867,7 @@ TEST_CASE("a dormant creature does nothing until something wakes it") {
     living.live(5.0F);
     CHECK(living.creature.behaviour().mode == simulation::Behaviour::goes_about);
     CHECK(living.from(living.member->feet) < beside_it);
-    // Only one that is dormant wakes.
+    // Only a dormant creature wakes.
     Living awake(creature_at(-200, 0), kind_of(64));
     awake.creature.wake();
     CHECK(!awake.creature.behaviour().has_target);
@@ -885,7 +889,7 @@ TEST_CASE("a creature that hides comes out of the ground when somebody is near")
     living.member = member_at(-740, 300);
     living.live(1.0F);
     CHECK(living.creature.hidden());
-    // Whether it sees them or not.
+    // The creature need not see the member.
     living.member = member_at(-750, 300);
     living.live(1.0F);
     CHECK(!living.creature.hidden());
@@ -924,7 +928,7 @@ TEST_CASE("a creature that hides comes out of the ground when somebody is near")
 TEST_CASE("a character wakes when it has got up") {
     auto made = creature_at(-200, 0);
     made.dormant = true;
-    // Once somebody is within 4 cells, seen or not, it gets up.
+    // The creature gets up once a member is within 4 cells, seen or not.
     ScriptBuilder script;
     script.then(delay, {500}).then(0x2C, {0, 4}).when(ScriptBuilder::call(0x16), 1, -1).go_to(0).then(0x5E, {78});
     const auto awake_as = [&](std::int32_t number, const ScriptBuilder& code) {
@@ -955,7 +959,7 @@ TEST_CASE("a character wakes when it has got up") {
 TEST_CASE("a character asleep gets up when it is spoken to, and one asleep without a script hears nobody") {
     auto made = creature_at(-200, 0);
     made.dormant = true;
-    // Sleeps on, and gets up and attacks whoever speaks to it.
+    // The creature sleeps on until someone speaks to it; then it gets up and attacks.
     ScriptBuilder script;
     script.then(0x18, {12, 30}).then(delay, {500}).go_to(1).then(0x14).then(0x5E, {78}).then(0xFF);
     script.code.back().opcode = formats::npc_opcode_end;
@@ -1026,7 +1030,7 @@ TEST_CASE("a character minds nobody until its script sets it on them") {
     CHECK(attacking.creature.fights());
     CHECK(attacking.from(attacking.member->feet) < beside_it);
 
-    // One that stays where it is only turns to them.
+    // A creature in stay mode only turns to the member.
     Living staying(creature_at(-200, 0), kind_of(64), ScriptBuilder().then(set_mode, {-1}).then(0x14));
     staying.member = member_at(-600, 0);
     staying.live(5.0F);

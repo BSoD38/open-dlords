@@ -11,12 +11,12 @@
 
 namespace odl::render {
 
-// The light sources on the overworld's ground for a frame, as the renderers of the ground and of
-// what covers it take them. A frame shows the first `GroundLightsData::max_lights` of them.
+// One frame's light sources on the overworld's ground, as the ground and ground cover renderers
+// take them. Only the first `GroundLightsData::max_lights` of them are shown.
 struct GroundLights {
     terrain::Rules rules = terrain::collectors_rules;
     std::vector<terrain::GroundLight> sources;
-    // From 0 to 24.
+    // The hour of the day, from 0 to 24.
     float hour = 0;
 };
 

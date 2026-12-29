@@ -20,15 +20,15 @@ struct Sprite {
     float half_height = 0;
     Blend blend = Blend::Additive;
     float frames_per_second = 1.0F / 0.033F;
-    // The frames it shows in turn; every frame of its texture when there are none.
+    // The frames to play in order; all frames of the texture when empty.
     std::span<const std::uint8_t> sequence{};
-    // A burst shows its frames once, and its life is as long as they take.
+    // A burst plays its frames once, and its effect lasts as long as that takes.
     bool once = false;
-    // Fades out as its effect's life does.
+    // Fades out along with its effect.
     bool fades = false;
 };
 
-// Behind the sprite, a frame of its texture picked anew every time it is drawn.
+// Drawn behind the sprite, with a random frame of its texture every time it is drawn.
 struct Glow {
     std::uint16_t texture = 0;
     float half_width = 0;
@@ -37,8 +37,7 @@ struct Glow {
     float alpha = 0;
 };
 
-// Sprites one behind another along the way a missile flies, each on a frame picked anew every
-// time it is drawn.
+// Sprites in a line along a missile's flight direction, each with a random frame every time it is drawn.
 struct Row {
     std::uint16_t texture = 0;
     float half_size = 0;
@@ -47,24 +46,24 @@ struct Row {
 
 // A strip from the effect to where its beam ends, turned about the beam to face the camera.
 struct Beam {
-    // 0 for a strip of its colour alone.
+    // 0 for an untextured strip of one colour.
     std::uint16_t texture = 0;
     float half_width = 0;
     std::array<float, 3> colour{};
     Blend blend = Blend::Additive;
 };
 
-// A model of the effect table, at the effect and pointing the way it flies.
+// A model from the effect table, placed at the effect and facing its flight direction.
 struct Model {
     std::uint16_t number = 0;
-    // In place of the scale that the table has for the model.
+    // Replaces the scale that the table has for the model.
     float scale = 1.0F;
     float height_above = 0;
     float nearer_the_camera = 0;
-    // Drawn by the socket of a body that its effect is on, at the body's scale.
+    // Drawn with the transform of the body socket that the effect is on, at the body's scale.
     bool on_a_socket = false;
-    // Its scale is for each unit of the radius of the creature it is on, and it is animated as a
-    // prop that is turned on, and off once its effect fades out.
+    // Its scale is per unit of the radius of the creature it is on. It is animated like a prop: switched
+    // on, and off once the effect fades out.
     bool grips = false;
 };
 
@@ -76,26 +75,26 @@ struct LightningColours {
 struct Trail {
     std::uint16_t texture = 0;
     Blend blend = Blend::Alpha;
-    // The most a puff rises, in world units a second.
+    // The maximum rise speed of a puff, in world units a second.
     float rise = 0;
     float seconds = 0;
     float growth = 1.0F;
     float half_size = 0;
-    // Between two puffs.
+    // Seconds between two puffs.
     float interval = 0;
     float opacity = 1.0F;
 };
 
-// Sprites sent one after another from the effect towards its target: they grow as they fly, land
-// where something stops them or at the end of their reach, and fade out as they drift away. Or,
-// as a cloud, sprites that appear around a place and rise as they fade out.
+// Sprites emitted one after another from the effect towards its target. They grow as they fly, land where
+// something stops them or at the end of their reach, then drift away and fade out. A cloud is different:
+// sprites appear around a point and rise as they fade out.
 struct Stream {
-    // The second and the third are 0 for a kind of one texture.
+    // The second and third are 0 for a kind with one texture.
     std::array<std::uint16_t, 3> textures{};
-    // What the size of a part of each texture is multiplied by.
+    // Size multiplier for the parts of each texture.
     std::array<float, 3> scales{1.0F, 1.0F, 1.0F};
     Blend blend = Blend::Alpha;
-    // Between two parts.
+    // Seconds between two parts.
     float interval = 0;
     float first_half_size = 0;
     float last_half_size = 0;
@@ -103,9 +102,9 @@ struct Stream {
     float speed = 0;
     // Out of 255.
     float opacity = 255.0F;
-    // It sends parts for this long.
+    // It emits parts for this many seconds.
     float seconds = 0;
-    // World units a second that a part rises by over the last quarter of its reach.
+    // The vertical speed, in world units a second, added over the last quarter of a part's reach.
     float lift = 0;
     float reach = 0;
     float fading_seconds = 0;
@@ -115,7 +114,7 @@ struct Stream {
     // Its parts fly straight up.
     bool upwards = false;
     bool cloud = false;
-    // A part of the second texture keeps its frame.
+    // Parts with the second texture do not animate.
     bool second_stays = false;
 };
 
@@ -127,10 +126,10 @@ struct Follower {
 
 // Where the emitters that follow an effect are aimed.
 enum class Aim : std::uint8_t {
-    // Back along the way a missile flies or a beam runs.
+    // Backwards along the missile's flight direction or the beam.
     Behind,
     Ahead,
-    // Level, and turning: the second one the other way.
+    // Horizontal and rotating; the second emitter points the opposite way.
     Round,
     Nowhere,
 };
@@ -146,7 +145,7 @@ struct Look {
     std::optional<Glow> glow;
     std::optional<Sprite> sprite;
     std::optional<Row> row;
-    // The texture of flat rings that widen around the effect, one above another.
+    // The texture of flat rings, stacked one above another, that widen around the effect.
     std::uint16_t rings = 0;
     // The texture of flat rings that rise over a creature, a new one every second.
     std::uint16_t rising_rings = 0;
@@ -158,18 +157,18 @@ struct Look {
     std::optional<Stream> stream;
     std::array<std::optional<Follower>, 2> in_flight;
     Aim aim = Aim::Behind;
-    // The first of those sprays back along the way the effect was launched, and the effect is over
-    // once both are gone.
+    // The first `in_flight` emitter sprays back against the launch direction, and the effect ends once both
+    // emitters are gone.
     bool sprays_back = false;
-    // How long after the effect starts those are made.
+    // Delay after the effect starts before the `in_flight` emitters are created.
     float in_flight_after = 0;
     std::array<std::optional<Follower>, 2> where_it_ends;
-    // Out of 255: the opacity that the glow reaches over its first second, and the sprite
-    // twice that. Nothing when the kind is drawn in full from the start.
+    // The glow fades in over its first second up to this opacity (out of 255), and the sprite up to twice
+    // that. 0 when the kind is drawn at full opacity from the start.
     float fades_in_to = 0;
-    // How far behind the effect its glow and its sprite are drawn.
+    // How far behind the effect its glow and sprite are drawn.
     float behind = 0;
-    // How far behind it are the emitters that follow it, and its trail.
+    // How far behind the effect its following emitters and its trail are.
     float tail = 0;
 };
 
@@ -198,12 +197,12 @@ constexpr std::array<std::uint16_t, 6> rising_ring_textures{1, 2, 16, 17, 18, 19
 constexpr int rising_ring_count = 3;
 constexpr float rising_ring_half_size = 768.0F;
 constexpr float over_the_feet = 128.0F;
-// A second apart, which is how long a ring rises by this.
+// The height between two rising rings. They start a second apart, and a ring rises this far in a second.
 constexpr float between_rising_rings = 256.0F;
 constexpr float rising_rings_turned_per_second = 64.0F;
 constexpr float seconds_per_rising_ring_frame = 0.0625F;
 constexpr float ring_appearing_seconds = 0.25F;
-// How transparent a ring is, out of 255, when it has risen for a second.
+// The transparency, out of 255, that a ring gains each second it rises.
 constexpr float ring_fading_per_second = 85.0F;
 
 constexpr std::uint16_t bubble_texture = 136;
@@ -218,16 +217,17 @@ constexpr float least_water_over_a_bubble = 1.0F;
 constexpr std::uint32_t party_members = 8;
 
 constexpr float beam_opacity = 145.0F / whole;
-// A beam is cut into quads this many times as long as its half width.
+// A beam is split into quads about this many half widths long.
 constexpr float beam_quad_lengths = 128.0F;
 constexpr std::uint16_t beam_texture = 101;
 
 constexpr Vec3 over_its_start{0.0F, 32.0F, 0.0F};
 constexpr float lightning_growing_seconds = 0.3F;
 constexpr float lightning_fading_seconds = 0.1F;
-// The share of its way that a bolt covers from the start.
+// The fraction of its full length that a bolt covers when it first appears.
 constexpr float lightning_first_reach = 0.2F;
-// The tangents change this often, each by up to this share of the way on every axis.
+// The tangents of a bolt change at this interval. Each is offset on every axis by up to this fraction of
+// the bolt's length.
 constexpr float seconds_between_tangents = 0.19F;
 constexpr float tangent_spread = 0.2F;
 constexpr float end_tangent_length = 0.9F;
@@ -237,13 +237,13 @@ constexpr float scrolling = 49.2921F;
 constexpr float scrolling_exponent = 0.5169F;
 
 constexpr float stream_frames_per_second = 18.0F;
-// A stream sways from side to side of its target.
+// The point a stream is aimed at sways from side to side of its target.
 constexpr float sway_reach = 512.0F;
 constexpr float sway_speed = 1024.0F;
 constexpr float grown_at_share_of_the_way = 0.75F;
 constexpr float lifted_past_share_of_reach = 0.75F;
 constexpr float slowing = 0.25F;
-// A cloud is made where the effect is, goes to its target and stays once it is this near.
+// A cloud starts at the effect, moves to its target and stays there once it is within this distance.
 constexpr float cloud_speed = 2048.0F;
 constexpr float cloud_arrives_within = 1024.0F;
 constexpr int cloud_radius = 3072;
@@ -259,14 +259,14 @@ Sprite burst_of(std::uint16_t texture) {
     return {texture, 1536.0F, 1536.0F, Blend::Alpha, 1.0F / seconds_per_burst_frame, {}, true};
 }
 
-// Two emitters where the effect is, which is then over.
+// Spawns two emitters at the effect, which then ends at once.
 Look puff_of(std::uint16_t texture) {
     Look look;
     look.where_it_ends = {Follower{43, {texture}, 0.75F}, Follower{45, {texture}, 0.75F}};
     return look;
 }
 
-// A wide glow and a sprite that fade in behind the missile, and one emitter with it.
+// A wide glow and a sprite that fade in behind the missile, and one emitter that follows it.
 Look faint_missile_of(std::uint16_t glow, std::uint16_t sprite, std::uint16_t particles) {
     Look look;
     look.glow = {glow, 3072.0F, 3072.0F, 0.0F};
@@ -281,7 +281,7 @@ std::array<float, 3> out_of_whole(const std::array<float, 3>& colour) {
     return {colour[0] / whole, colour[1] / whole, colour[2] / whole};
 }
 
-// A coloured beam for 2.4 seconds, with two emitters where it ends.
+// A coloured beam for 2.4 seconds, with two emitters at its end.
 Look beam_of(float half_width, std::array<float, 3> colour, std::uint16_t particles, std::uint16_t other) {
     Look look;
     look.beam = {beam_texture, half_width, out_of_whole(colour)};
@@ -290,7 +290,7 @@ Look beam_of(float half_width, std::array<float, 3> colour, std::uint16_t partic
     return look;
 }
 
-// Lightning for as long, with two larger emitters once it has reached where it ends.
+// Lightning for as long as a beam, with two larger emitters at its end once the bolt has reached it.
 Look lightning_of(std::array<float, 3> start, std::array<float, 3> end, std::uint16_t particles) {
     Look look;
     look.lightning = {out_of_whole(start), out_of_whole(end)};
@@ -300,7 +300,7 @@ Look lightning_of(std::array<float, 3> start, std::array<float, 3> end, std::uin
     return look;
 }
 
-// Small sprites that grow, fast and far.
+// A stream of small sprites that grow, fast and with a long reach.
 Look spray_of(std::uint16_t texture, Blend blend, float speed, float seconds, float reach) {
     Look look;
     look.stream = Stream{.textures = {texture},
@@ -315,7 +315,7 @@ Look spray_of(std::uint16_t texture, Blend blend, float speed, float seconds, fl
     return look;
 }
 
-// A spray of three textures, the parts of each at a size of their own.
+// A spray of three textures, with a separate part size for each.
 Look mixed_spray_of(std::array<std::uint16_t, 3> textures, std::array<float, 3> scales, float speed,
                     float reach) {
     Look look = spray_of(textures[0], Blend::Alpha, speed, 2.5F, reach);
@@ -324,7 +324,7 @@ Look mixed_spray_of(std::array<std::uint16_t, 3> textures, std::array<float, 3> 
     return look;
 }
 
-// Large, half transparent sprites that sink at the end of a short way.
+// Large, half transparent sprites with a short reach that sink near its end.
 Look mist_of(std::uint16_t texture, float seconds, float reach) {
     Look look;
     look.stream = Stream{.textures = {texture},
@@ -358,7 +358,7 @@ std::size_t texture_place(std::uint8_t variant) {
     return variant < 2 ? 0U : variant - 1U;
 }
 
-// Two emitters where a creature is hurt, which stay with it.
+// Two emitters on a hurt creature, which follow it.
 Look blood_of(std::uint16_t texture) {
     Look look;
     look.in_flight = {Follower{11, {texture}, 1.0F}, Follower{47, {texture}, 1.0F}};
@@ -382,7 +382,7 @@ Look row_missile_of(std::uint16_t texture) {
     return look;
 }
 
-// Kinds one after another with models one after another.
+// A range of consecutive kinds that use consecutive models, starting at `first_model`.
 struct ModelRun {
     std::uint8_t first_kind = 0;
     std::uint8_t last_kind = 0;
@@ -770,8 +770,8 @@ void EffectSystem::flow(Shown& shown, const Effect& effect, float seconds, const
     const float away = length(aim);
 
     if (const int due = parts_by(after) - parts_by(before); due > 0 && before < stream.seconds) {
-        // The game moves the cloud and the sway only in a frame that sends a part: at 60 frames
-        // a second that is this share of the time.
+        // The game advances the cloud and the sway only in frames that emit a part. At 60 frames a second,
+        // `moving` scales the time by the fraction of frames that do.
         const float moving = before * std::min(Emitters::step_seconds / stream.interval, 1.0F);
         Vec3 origin = effect.position;
         Vec3 heading{0.0F, 1.0F, 0.0F};
@@ -796,7 +796,8 @@ void EffectSystem::flow(Shown& shown, const Effect& effect, float seconds, const
             part.direction = heading;
             part.speed = stream.speed;
             part.grown_at = grown_at;
-            // Those of one slice of time start as far apart as they would have flown.
+            // Parts emitted in the same time slice are spaced by the distance that one flies between two of
+            // them.
             part.position = origin + heading * (static_cast<float>(sent) * stream.interval * stream.speed);
             if (stream.cloud) {
                 const Vec3 out = along_the_ground(static_cast<float>(random_.below(1024)));
@@ -842,7 +843,7 @@ void EffectSystem::flow(Shown& shown, const Effect& effect, float seconds, const
         const auto stopped_at = obstacle ? obstacle(from, part.position) : std::nullopt;
         if (stopped_at || part.flown > stream.reach) {
             part.position = stopped_at.value_or(part.position);
-            // It drifts off any way but down.
+            // It drifts back the way it came, scattered sideways and upwards.
             const Vec3 scattered =
                 part.direction * -1.0F + Vec3{offset(1024), static_cast<float>(random_.below(512)), offset(1024)};
             const float size = length(scattered);
@@ -855,14 +856,14 @@ void EffectSystem::flow(Shown& shown, const Effect& effect, float seconds, const
     });
 }
 
-// 1.5C `0051ede0` sends them and `0051eaa0` makes one.
+// 1.5C `0051ede0` emits the bubbles and `0051eaa0` creates one.
 void EffectSystem::bubble(Shown& shown, const Effect& effect, float seconds, const Surroundings& around) {
     for (auto& bubble : shown.bubbles) {
         bubble.position.y += bubble_speed * seconds;
         bubble.under -= bubble_speed * seconds;
     }
     std::erase_if(shown.bubbles, [](const Bubble& bubble) { return !(bubble.under > 0.0F); });
-    // Before this slice of time.
+    // `shown.seconds` does not include this time slice yet.
     const int due = std::min(first_bubbles + static_cast<int>(bubbles_per_second * shown.seconds), most_bubbles);
     if (shown.bubbles_sent >= due) {
         return;
@@ -888,8 +889,8 @@ void EffectSystem::bubble(Shown& shown, const Effect& effect, float seconds, con
     }
 }
 
-// What the game writes into the kind of the emitter that sprays back, before it makes the emitter
-// (1.5C `00523640`).
+// For the emitter that sprays back, the game overwrites values in the emitter kind before it creates the
+// emitter (1.5C `00523640`).
 EmitterSetup EffectSystem::setup_of(std::size_t follower, const Effect& effect, const std::optional<Vec3>& aimed) {
     const Look look = look_of(effect.kind);
     const Follower& made = *look.in_flight[follower];
@@ -1074,7 +1075,7 @@ void EffectSystem::lightning(std::vector<Lightning>& to) const {
         const Vec3 start = shown.position + over_its_start;
         const float grown = std::min(shown.seconds / lightning_growing_seconds, 1.0F);
         const Vec3 way = (shown.end - start) * std::lerp(lightning_first_reach, 1.0F, grown * grown);
-        // The start turns only once the bolt has grown.
+        // The start tangent only begins to change once the bolt is fully grown.
         const float turned_to = grown < 1.0F ? 0.0F : shown.seconds_turning / seconds_between_tangents;
         const auto& [tangent, next_tangent] = shown.start_tangents;
         const float texture_length = shortest_texture_length + length(way) * texture_length_per_unit;
@@ -1103,7 +1104,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             glow_alpha = std::trunc(std::min(shown.seconds, 1.0F) * look.fades_in_to);
             sprite_alpha = glow_alpha * 2.0F;
         }
-        // The game draws neither before the glow has an opacity of 1 of 255.
+        // The game draws neither the glow nor the sprite until the glow's opacity reaches 1 out of 255.
         const bool faded_in = !(look.fades_in_to > 0.0F) || glow_alpha >= 1.0F;
         if (look.glow && faded_in && frames_of(look.glow->texture) != 0) {
             to.push_back({at, look.glow->half_width, look.glow->half_height, look.glow->texture, shown.glow_frame,
@@ -1125,7 +1126,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             if (age < 0.0F || age > ring_seconds) {
                 continue;
             }
-            // What the game's steps add up to: the speed falls off by its own share every second.
+            // The closed form of the game's per-frame steps: the speed decays exponentially.
             const float radius =
                 first_ring_radius + first_ring_speed / ring_slowing * (1.0F - std::exp(-ring_slowing * age));
             const float fading = std::max(age - (ring_seconds - ring_fading_seconds), 0.0F);
@@ -1136,7 +1137,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             to.push_back({moved_towards(camera, centre, ring_nearer_the_camera), radius, radius, look.rings, 0,
                           alpha / whole, Blend::Alpha, false, {1.0F, 1.0F, 1.0F}, {up.z, 0.0F, -up.x}, up});
         }
-        // 1.5C `00521470` has them rise and `00521800` draws them.
+        // 1.5C `00521470` moves the rising rings and `00521800` draws them.
         const auto ring_frames = look.rising_rings != 0 ? frames_of(look.rising_rings) : std::uint16_t{0};
         const int rings_risen = static_cast<int>(shown.seconds);
         for (int ring = 0; ring_frames != 0 && ring <= std::min(rings_risen, rising_ring_count - 1); ++ring) {
@@ -1174,7 +1175,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             const float reach = length(shown.end - shown.position);
             const Vec3 to_camera = camera - shown.position;
             const Vec3 beside = to_camera - shown.direction * dot(to_camera, shown.direction);
-            // The game draws no beam that the camera looks straight along.
+            // The game does not draw a beam that the camera looks straight along.
             if (reach > 0.0F && length(beside) > 0.0F) {
                 const Vec3 across = cross(beside * (1.0F / length(beside)), shown.direction);
                 const int quads = std::max(static_cast<int>(reach / (beam.half_width * beam_quad_lengths)), 1);
@@ -1198,7 +1199,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             }
         }
     }
-    // The game draws the streams after everything else of the effects.
+    // The game draws streams after all other parts of the effects.
     for (const auto& shown : shown_) {
         const Look look = look_of(shown.kind);
         if (!look.stream) {

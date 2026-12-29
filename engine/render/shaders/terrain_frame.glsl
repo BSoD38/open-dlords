@@ -16,7 +16,7 @@ layout(std140, set = 1, binding = 0) uniform Frame {
 
 #include "ground_lights.glsl"
 
-// A colour out of 255 in a light out of 255, truncated to an integer the way the game does.
+// A colour lit by a light, both out of 255, truncated to an integer the way the game does.
 vec3 in_daylight(vec3 colour, vec3 day) {
     return frame.day.a != 0.0 ? floor(colour * day / 255.0) / 255.0 : vec3(1.0);
 }

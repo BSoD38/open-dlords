@@ -23,7 +23,7 @@ using formats::FormatError;
 
 namespace {
 
-// What both routines say when a slot is past the room the game has for models.
+// The message both routines log when a slot exceeds the game's model capacity.
 constexpr std::string_view out_of_room_message = "DAKGRANNY_MAX_MODELINFO EXCEEDED";
 constexpr std::uint32_t farthest_message_from_entry = 0x40;
 constexpr std::uint64_t step_limit = 1'000'000;
@@ -34,7 +34,7 @@ constexpr std::uint32_t slot = 0x200;
 // The offset of the scale in a slot's record, the same in both releases. The file name is
 // at its start.
 constexpr std::uint32_t scale_offset = 0x4200;
-// The game sets up every number it has no body for as body 0.
+// The game sets up every number without a body as body 0.
 constexpr std::size_t bodies_like_body_0_that_end_the_table = 64;
 
 using Animations = std::map<std::uint8_t, std::string>;
@@ -49,8 +49,8 @@ std::vector<Model::Animation> in_order(const Animations& animations) {
     return list;
 }
 
-// Runs the game's routines for a slot that holds nothing yet and records what they pass to
-// their callees: each animation's file to one, the sprite kind of the leaves to another.
+// Runs the game's routines for an empty slot and records what they pass to their callees: each animation's
+// file to one, the sprite kind of the leaves to another.
 class Routines {
 public:
     struct SetUp {
@@ -60,8 +60,7 @@ public:
 
     explicit Routines(const PeImage& image) : image_(image) {}
 
-    // Whether `entry` sets up a body's model. A routine that does is the one that every
-    // later call runs.
+    // Returns whether `entry` sets up a body's model. If it does, later `set_up` calls run it.
     bool take_set_up(std::uint32_t entry) {
         set_up_ = entry;
         file_routine_.reset();
@@ -69,8 +68,8 @@ public:
         return first.finished && !first.body.model.file.empty() && !first.body.model.animations.empty();
     }
 
-    // Whether `entry` gives a body the animations of a style when told to, and none when
-    // told to take them away.
+    // Returns whether `entry` gives a body the animations of a style when told to add them, and none when
+    // told to remove them.
     bool take_style_routine(std::uint32_t entry) {
         if (entry == set_up_) {
             return false;
@@ -127,7 +126,7 @@ public:
                     return done();
                 }
                 if (for_the_slot && release == 4) {
-                    // With the files named, the routine goes on to make the object.
+                    // Once the files are named, the routine goes on to create the object, so stop here.
                     m.stop();
                     return true;
                 }
@@ -152,7 +151,7 @@ public:
                 return {};
             }
             if (file->empty()) {
-                // A number the game names no model for is no body, whatever else it gets.
+                // A number with no model file is not a body, even if other things are set for it.
                 result.body = {};
             } else {
                 result.body.model.file = *file;
@@ -215,8 +214,8 @@ private:
         return animations;
     }
 
-    // The file routine takes the slot's record, an animation's number and its file name.
-    // It is the first routine the set-up passes a file name to in that way.
+    // The file routine takes the slot's record, an animation number and a file name. It is the first
+    // routine that the setup passes a file name to in this way.
     bool keeps_a_file(const X86Machine& m, std::uint32_t target, std::uint32_t release, bool for_the_slot) {
         if (file_routine_) {
             return target == *file_routine_;

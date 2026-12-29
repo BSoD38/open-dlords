@@ -28,15 +28,15 @@ namespace {
 using formats::Terrain;
 
 constexpr double block_size = Terrain::block_size;
-// The scenery draws the member whom the player leads as the monster of a block beyond the last,
-// with a body of its own that no block brings.
+// The scenery draws the leader as the monster of a block past the last one, with a body number of its own that no
+// block uses.
 constexpr std::uint32_t leaders_block = Terrain::block_count;
 constexpr std::size_t leaders_body = std::numeric_limits<std::size_t>::max();
-// Likewise what has been dropped as items of that block, their models numbered from here on.
+// Likewise, dropped items are drawn as items of that block, with their models numbered from here.
 constexpr std::size_t models_of_dropped_items = std::size_t{1} << 20U;
 // A block is unloaded only this far beyond the distance within which blocks are loaded.
 constexpr double unload_margin = block_size / 4.0;
-// Among the obstacles, those placed by hand on a block are apart from its scenery.
+// Marks the obstacle keys of the props placed by hand on a block, to keep them apart from those of its scenery.
 constexpr std::uint32_t placed_solids = 0x80000000;
 
 data::SegmentSettings overworld_settings(const data::SegmentTable& segments) {
@@ -140,7 +140,7 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
 }
 
 void OverworldScene::stream(const glm::dvec3& camera, std::size_t most) {
-    // To the nearest of a block and of the monsters that have left it.
+    // The distance of a block is the shorter one, to the block or to a monster that has left it.
     std::array<double, Terrain::block_count> distances{};
     for (std::uint32_t block = 0; block < Terrain::block_count; ++block) {
         distances[block] = distance_to(block, camera);
@@ -277,8 +277,8 @@ void OverworldScene::show_placed(std::uint32_t block) {
             solids.push_back(std::move(*solid));
         }
     }
-    // shortcut: the lights and the emitters of a prop that the events take elsewhere stay where
-    // they were made, have them follow once one that has any walks.
+    // shortcut: the lights and emitters of a prop that events move stay where they were created; move them too once a
+    // prop with lights or emitters walks.
     scenery_.set_placed(block, props, placed.lights);
     simulation_->obstacles().set_props(block | placed_solids, std::move(solids));
 }
@@ -363,7 +363,7 @@ void OverworldScene::add_emitters(const terrain::LoadedBlock& block) {
 }
 
 std::optional<simulation::SolidProp> OverworldScene::solid_of(const terrain::SceneryProp& prop) const {
-    // shortcut: one whose model moves blocks where it was at first, have it follow as in a level
+    // shortcut: a prop with a moving model collides in its initial pose; have the collision follow it as in a level
     // once one stands in somebody's way.
     const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
     const auto& model = scenery_.model(prop.model);
@@ -480,7 +480,7 @@ void OverworldScene::show_inhabitants(const glm::dvec3& camera) {
     }
 }
 
-// shortcut: what it wears in place of its hair is left out, which takes a pose of its own; add it once a
+// shortcut: what the member wears in place of its hair is left out, because it needs a pose of its own; add it once a
 // member has looks.
 void OverworldScene::lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
                           const level::MembersDress& dress) {
@@ -508,7 +508,7 @@ void OverworldScene::lead(std::size_t body, const formats::Vec3& feet, float hea
             ++left_out_.pieces;
             continue;
         }
-        // Numbers of its own, which no block gives a model.
+        // Model numbers of its own, which no block uses.
         const auto own_number = leaders_body - pieces.size();
         items.push_back(simulation::item_it_can_lose(attachment, dress.worn));
         scenery_.set_item_model(own_number, std::move(*model));
@@ -608,21 +608,21 @@ void OverworldScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Cam
     if (water_shown) {
         renderer_.draw_water(commands, extent, view_projection, position, level::WaterMotion::at(seconds_));
     }
-    // Where there is terrain the game lights a lit particle by the light of the day.
+    // Where there is terrain the game lights a lit particle with the daylight.
     const effects::ParticleLighting by_day{renderer_.day.ground, {}};
     effects_.draw(commands, extent, {view_projection, position, 1.0F}, renderer_.fog,
                   [&](const formats::Vec3& centre, float radius) { return lighting_of_an_effect(centre, radius); },
                   [&](const formats::Vec3&) { return by_day; });
 }
 
-// The game gives the model of an effect no sunlight.
+// The game applies no sunlight to the model of an effect.
 std::optional<Effects::ModelLighting> OverworldScene::lighting_of_an_effect(const formats::Vec3& centre,
                                                                             float radius) const {
     if (!lit) {
         return std::nullopt;
     }
-    // shortcut: the lights that props carry are left out; have the scenery renderer give those in
-    // reach once something flies here whose model is lit.
+    // shortcut: the lights that props carry are left out; have the scenery renderer provide those in reach once an
+    // effect with a lit model flies here.
     std::vector<level::PointLight> lights;
     for (const auto& light : scenery_.object_lights) {
         lights.push_back({light.position, light.range, light.colour, false, light.special});
@@ -674,7 +674,7 @@ effects::Surroundings OverworldScene::surroundings() const {
             return socket_transform(scenery_.body(leaders_body), leader_->pose.bones,
                                     placed(simulation_->leader()->drawn()), sockets, socket);
         }
-        // One that plays nothing, or is too far off to be posed, has no pose here.
+        // A creature that plays no animation, or is too far away to be posed, has no pose here.
         const auto* inhabitant = inhabitant_of(creature);
         if (inhabitant == nullptr || !inhabitant->monster) {
             return std::nullopt;
@@ -738,7 +738,7 @@ data::FogColour::Rgb OverworldScene::fog_colour(const glm::dvec3& camera) const 
 
 level::Fog OverworldScene::fog(const glm::dvec3& camera) const {
     const auto fog = terrain::fog_of(settings_at(camera), as_colour(fog_colour(camera)));
-    // A longer view does not clear the water.
+    // A longer view distance does not push back the fog under water.
     return under_water ? fog : terrain::stretched(fog, static_cast<float>(view_distance / game_view_distance()));
 }
 

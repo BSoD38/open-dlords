@@ -13,7 +13,7 @@ namespace {
 
 const model::AnimationSet no_animations;
 
-// How a door crushes (1.5C `00497f80`).
+// The damage of a door that crushes a creature (1.5C `00497f80`).
 constexpr formats::Dice crushing{1, 5, 1};
 constexpr formats::Dice heavy_crushing{3, 6, 12};
 constexpr float time_between_crushes = 0.5F;
@@ -28,7 +28,7 @@ std::int32_t roll(const formats::Dice& dice, std::minstd_rand& random) {
     return sum;
 }
 
-// A roll of so many or more stands for one that is as good as unkillable (1.5C `00492b60`).
+// A hit point roll this high or higher marks a practically unkillable creature (1.5C `00492b60`).
 std::int32_t hit_points_of(const formats::MonsterRecord& kind, std::minstd_rand& random) {
     constexpr std::int32_t beyond_counting = 32500;
     constexpr std::int32_t instead = 32000;
@@ -194,7 +194,8 @@ void Actor::start(const model::AnimationSet& animations, float radius, double no
         playback_ = as_made_;
         return;
     }
-    // It is in the pose from the start: the easing is over, and so is the fall of a dead one.
+    // Start the animation in the past, so that it is already in the pose: the blend-in is over, and so is the fall of
+    // a corpse.
     const double already = life.dead() ? 10.0 : 1.0;
     act(playback_, animations, *actions_, action_, {creature.body, creature.mirrored}, now - already);
 }

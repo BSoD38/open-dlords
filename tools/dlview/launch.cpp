@@ -16,10 +16,10 @@ using namespace odl;
 
 namespace {
 
-// How far ahead of the camera a kind that stays is put, in world units.
+// How far ahead of the camera a stationary effect is placed, in world units.
 constexpr float staying_ahead = 2048.0F;
-// A beam and a stream start under the camera, which sees nothing of a beam that it looks straight
-// along and little past a stream that starts where it is.
+// Beams and streams start below the camera: a beam seen end-on is invisible, and a stream that starts at the camera
+// blocks most of the view.
 constexpr formats::Vec3 under_the_camera{0.0F, -256.0F, 0.0F};
 constexpr float beam_ahead = 16384.0F;
 constexpr float stream_ahead = 4096.0F;
@@ -33,7 +33,7 @@ constexpr std::uint8_t bubbles = 43;
 // `Bip01 Spine2`, where the game puts the effect of most statuses.
 constexpr std::uint8_t chest_socket = 24;
 
-// Where the game puts the effect of a status (1.5C `00451d60`), by the kind of the effect.
+// The socket where the game attaches a status effect of this kind (1.5C `00451d60`).
 std::optional<std::uint8_t> socket_of(effects::EffectKind kind, const LaunchedOn& on) {
     switch (kind.number) {
     case 13:

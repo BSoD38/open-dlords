@@ -15,7 +15,7 @@ struct TestPropCode {
     // The sine, the cosine and the square root come from routines shaped like a C library's
     // rather than from x87 instructions.
     bool library_functions = false;
-    // Kind 6's light is given the number that sets a light apart from the others.
+    // Kind 6's light gets the number that marks a light as special.
     bool special_light = false;
     // The routine that is passed the lights stores nothing.
     bool keeps_lights = true;
@@ -36,12 +36,12 @@ struct TestPropCode {
     bool sets_factors = true;
     // That routine gives kind 6 its second and third factors swapped.
     bool factors_out_of_order = false;
-    // Its code path to kind 6's factors holds an instruction that the importer does not support.
+    // The factor routine's code path for kind 6 holds an instruction that the importer does not support.
     bool unknown_factor_instruction = false;
-    // It zeroes the diffuse factor of kind 2, not the specular one.
+    // The factor routine zeroes the diffuse factor of kind 2 instead of the specular one.
     bool takes_light_off = false;
-    // It takes another branch where there is terrain, and tests for terrain by comparing the
-    // global with 0 in memory, not by loading it.
+    // The factor routine takes another branch where there is terrain, and tests for terrain by comparing the global
+    // with 0 in memory instead of loading it.
     bool lights_outdoors = true;
     bool compares_for_terrain = false;
     // A third branch, on one more global, in which every prop has factors of its own.
@@ -228,7 +228,7 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     // pop edi; pop esi; mov esp,ebp; pop ebp; ret 0xC
     code.label("done").hex("5F  5E  8B E5  5D  C2 0C 00").hex("CC CC");
 
-    // Each makes an indirect call through memory, which no reader of the code can follow.
+    // Each makes an indirect call through memory, which static analysis cannot follow.
     code.label("load_record").hex("FF 15").u32(outside).hex("C3");
     code.label("complain").hex("FF 15").u32(outside).hex("C3");
     code.label("find_bone").hex("FF 15").u32(outside).hex("C2 08 00");

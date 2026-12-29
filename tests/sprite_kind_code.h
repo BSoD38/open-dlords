@@ -28,9 +28,9 @@ inline std::vector<TestSpriteKind> test_sprite_kinds() {
     return {{"REED_A.AL8", 900.0F, 0.5F}, {"MOSS_64.BMP", 4.5F, 1.0F}, {"THISTLE.AL8", 1280.0F, 0.25F}};
 }
 
-// A caller, a routine shaped like the game's that puts the file name of the kind in ECX
-// into a path, a routine that reads the size and the sway of a kind, and after them the
-// format string of the path and the table of kinds, which a record without a name ends.
+// Builds test code: a caller; a routine like the game's, which puts the file name of the kind in ECX into a path; a
+// routine that reads the size and the sway of a kind; then the format string of the path and the table of kinds,
+// which a record without a name ends.
 inline std::vector<std::byte> build_sprite_code(std::uint32_t address, const std::vector<TestSpriteKind>& kinds,
                                                 const TestSpriteCode& shape = {}) {
     constexpr std::size_t record_size = 0x60;

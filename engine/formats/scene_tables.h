@@ -11,7 +11,7 @@
 
 namespace odl::formats {
 
-// The game numbers the records of a scene table from 1 in file order, traps from 0.
+// Scene table records are numbered from 1 in file order, except traps, which are numbered from 0.
 
 // Every segment owns this many state flags. Nothing in the game data writes flag 0.
 constexpr std::size_t scene_state_count = 256;
@@ -25,7 +25,7 @@ struct SceneObjectId {
 
     std::uint32_t value = 0;
 
-    // A number without a level is of the terrain in segment 0, and of the first level in any other.
+    // An id without a level part means the terrain in segment 0, and the first level in any other segment.
     static SceneObjectId in_segment(std::int32_t segment, std::uint32_t value) {
         return {segment != 0 && value < ids_per_level ? ids_per_level + value : value};
     }
@@ -58,11 +58,11 @@ struct SceneBounds {
     };
 
     struct Area {
-        // Follows the occupancy when the area has no trigger.
+        // Without a trigger, this state flag follows whether the area is occupied.
         std::int16_t state = 0;
         // The box is relative to this level's origin, or to the world for terrain.
         std::int16_t level = terrain;
-        // Above 0: the trigger run for the creatures inside.
+        // Above 0: the trigger run for the creatures inside the area.
         std::int16_t trigger = 0;
         bool active = false;
         SceneRepeat repeat = SceneRepeat::Always;
@@ -116,13 +116,13 @@ struct SceneSwitches {
     };
 
     struct Switch {
-        // Of `flags`: its prop turns on and off with it.
+        // Bit of `flags`: the prop turns on and off together with the switch.
         static constexpr std::uint8_t turns_prop = 0x01;
 
         SceneObjectId object;
         // The next switch of a ring that changes together, or 0.
         std::uint32_t next = 0;
-        // 0 and up: the state flag that follows the switch. Below 0: minus the trigger it runs.
+        // 0 and up: the state flag that follows the switch. Below 0: the negated number of the trigger that it runs.
         std::int16_t target = 0;
         std::int16_t sound = 0;  // replaces the prop's own sound when not 0
         std::int16_t key = 0;    // item number, 0 for none
@@ -152,7 +152,7 @@ struct SceneTraps {
         std::int16_t treasure = 0; // D6TREAS.DAT record, 0 for none
         std::int16_t state = 0;    // above 0: the state flag set once the trap is dealt with
         std::int8_t level = 0;
-        // The trap gives way after going off more than twice its level.
+        // True: the trap counts as dealt with after going off more than twice its level.
         bool wears_out = false;
         std::int8_t harmless_chance = 0; // percent
         std::int8_t ambush_chance = 0;   // percent, rolled only when the trap is harmless
@@ -172,9 +172,10 @@ struct SceneTriggers {
 
     enum class Condition : std::uint8_t {
         Always = 0,
-        // Run by an area: only when a party member enters. Following a state flag: only when it is set.
+        // For a trigger run by an area: runs only when a party member enters. For a trigger that follows a state
+        // flag: runs only when the flag is set.
         Rising = 1,
-        // Following a state flag: only when it is cleared.
+        // For a trigger that follows a state flag: runs only when the flag is cleared.
         Falling = 2,
     };
 

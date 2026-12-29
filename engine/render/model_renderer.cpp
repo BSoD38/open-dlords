@@ -81,21 +81,21 @@ struct BatchData {
     float alpha_factor = 0;
     std::uint32_t skin_matrix = 0;
     std::uint32_t lighting = 0;
-    // What follows is for a skinned mesh alone, of which a draw call draws one instance.
+    // The fields below are only for skinned meshes, which are drawn one instance per draw call.
     std::uint32_t first_skin_matrix = 0;
     glm::mat4 transform{1.0F};
     glm::vec4 sphere{0.0F};
     float shade = 0;
 };
 
-// In place of a lighting index: model_lighting.glsl.
+// The lighting index that means no lighting: model_lighting.glsl.
 constexpr std::uint32_t no_lighting = 0xFFFFFFFF;
 
 // The per-instance vertex data of a rigid mesh's draw call.
 struct InstanceData {
     glm::mat4 transform{1.0F};
     std::uint32_t first_skin_matrix = 0;
-    // Of an instance in the sun.
+    // Used only for a sunlit instance.
     glm::vec4 sphere{0.0F};
     float shade = 0;
 };
@@ -139,7 +139,7 @@ glm::vec3 pointing(const glm::vec3& direction) {
     return size > 0.0F ? direction / size : glm::vec3(0.0F);
 }
 
-// A bounding sphere is scaled up by this factor for culling, against rounding in the test.
+// A bounding sphere is scaled up by this factor for culling, to allow for rounding errors in the test.
 constexpr float culling_margin = 1.001F;
 
 // An upper bound on the factor by which the matrix scales any vector.
@@ -154,19 +154,19 @@ float max_scale(const glm::mat3& matrix) {
 
 // Which instances of a model one draw call of a rigid mesh may cover.
 enum class InstancingGroup : std::uint32_t {
-    // Those in the model's pose and the view's light: all of them.
+    // Instances in the model's pose, lit by the view's light. One draw call can cover all of them.
     All,
-    // Those in the model's pose and the sun: all of them, as an instance's sunlight is part
-    // of its per-instance data.
+    // Instances in the model's pose, lit by the sun. One draw call can cover all of them, as each
+    // instance's sunlight is part of its per-instance data.
     AllSunlit,
-    // Those in poses of their own: a few, so that the skinning matrices a draw call reads
-    // lie close together.
+    // Instances with their own poses. A draw call covers only a few, so that the skinning matrices
+    // it reads lie close together.
     OwnPoses,
     OwnPosesSunlit,
-    // One with a lighting of its own: none other. A lighting index that varied per instance
-    // would have the GPU read the lighting anew for every fragment.
+    // An instance with its own lighting: one per draw call. A lighting index that varied per
+    // instance would make the GPU read the lighting again for every fragment.
     None,
-    // Likewise one in the sun with lights besides it.
+    // Likewise a sunlit instance with `beside` lights.
     NoneSunlit,
     kinds,
 };
@@ -391,7 +391,7 @@ void ModelRenderer::make_pipelines(VkRenderPass render_pass) {
 
 VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, Shape shape, bool sunlit, bool double_sided,
                                         bool blended, bool mirrored) {
-    // The shaders' specialisation constant of that name.
+    // The value of the shaders' `sunlit` specialisation constant.
     const VkBool32 sunlit_constant = sunlit ? VK_TRUE : VK_FALSE;
     const VkSpecializationMapEntry entry{0, 0, sizeof(sunlit_constant)};
     const VkSpecializationInfo constants{1, &entry, sizeof(sunlit_constant), &sunlit_constant};
@@ -427,7 +427,7 @@ VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, Shape shape, b
     // push constants of its draw call.
     if (shape == Shape::Skinned) {
         info.vertex_shader = skinned_vertex_code;
-        // It starts with the vertex as it is stored.
+        // `SkinnedVertex` starts with the `model::Vertex` as it is stored.
         bindings[0].stride = sizeof(SkinnedVertex);
         const std::uint32_t matrices = offsetof(SkinnedVertex, skin_matrices);
         const std::uint32_t weights = offsetof(SkinnedVertex, weights);
@@ -505,7 +505,7 @@ std::vector<ModelRenderer::InstanceLighting> ModelRenderer::write_lighting(const
     std::vector<LightData> lights;
     std::vector<InstanceLighting> numbers(drawn.size());
     std::optional<std::uint32_t> of_the_view;
-    // `first_is_main` is of what lights an instance besides the sun.
+    // `first_is_main` applies only to a sunlit instance's `beside` lights.
     const auto begin = [&](const glm::vec3& ambient, const glm::vec3& specular, std::size_t light_count,
                            bool first_is_main = false) {
         lightings.push_back({glm::vec4(ambient, first_is_main ? 1.0F : 0.0F), glm::vec4(specular, 0.0F),
@@ -554,7 +554,7 @@ std::vector<std::uint32_t> ModelRenderer::write_skin_matrices(std::span<const In
                                                               std::span<const std::uint32_t> drawn) {
     constexpr auto not_written = std::numeric_limits<std::uint32_t>::max();
     std::vector<std::uint32_t> first(drawn.size(), 0);
-    // Of the instances in their model's pose, by model.
+    // By model: the first matrix index of the pose shared by the instances in their model's pose.
     std::vector<std::uint32_t> of_the_model(loaded_.size(), not_written);
     std::unordered_map<const model::Pose*, std::uint32_t> of_its_own;
     std::size_t count = 0;
@@ -601,7 +601,7 @@ Image ModelRenderer::upload(const model::Texture& texture) {
     using Source = model::Texture::Source;
     // The game creates one mip level for a texture from a model's file and the full mip chain for
     // an image file. It creates one for a leaf's texture as well, which then shimmers in the
-    // distance: mip levels that preserve the alpha-tested coverage show what that comes to.
+    // distance, so a leaf's texture gets mip levels here that preserve the alpha-tested coverage.
     if (texture.source == Source::Sprite) {
         const auto drawn_from = static_cast<std::uint8_t>(masked_reference);
         return upload_texture(device_, formats::alpha_tested_mip_levels(texture.image, drawn_from));
@@ -794,7 +794,8 @@ void ModelRenderer::set_pose(Loaded& loaded, model::Pose pose) {
         lowest_of_all = glm::min(lowest_of_all, lowest[i]);
         highest_of_all = glm::max(highest_of_all, highest[i]);
     }
-    // The game's bounds of a model exclude its leaves, which must not be culled for that.
+    // The game's bounds of a model exclude its leaves. They are included here so that the leaves
+    // are not wrongly culled.
     const auto leaf_positions = drawable.leaf_positions(loaded.pose);
     for (std::size_t i = 0; i < drawable.leaves.size(); ++i) {
         const glm::vec3 half_extent(drawable.leaves[i].size * model::Leaf::extent);
@@ -942,7 +943,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         group.first = grouped;
         grouped += std::exchange(group.count, 0);
     }
-    // An instance's index in the instance buffer is its index here.
+    // An instance's index in the instance buffer is its index in `drawn`.
     std::vector<std::uint32_t> drawn(visible_instances.size());
     std::vector<std::uint32_t> instance_of(instances.size(), none);
     for (std::size_t i = 0; i < visible_instances.size(); ++i) {
@@ -994,11 +995,11 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
 
     using data::TextureTraits;
     VkPipeline bound = VK_NULL_HANDLE;
-    // The model whose vertex buffer is bound, and whether at its skinned vertices.
+    // The model whose vertex buffer is bound, and whether it is bound at its skinned vertices.
     std::pair<const Loaded*, bool> bound_vertices{nullptr, false};
     const Loaded* bound_model = nullptr;
-    // For `instance_count` contiguous instances from `first_instance`, all with one lighting: of
-    // a skinned mesh, one instance.
+    // Draws a batch for `instance_count` contiguous instances from `first_instance` that share one
+    // lighting. For a skinned mesh, `instance_count` is 1.
     const auto draw_batch = [&](const Loaded& loaded, std::size_t mesh, const model::Batch& batch,
                                 std::uint32_t first_index, bool in_blended_pass, std::uint32_t first_instance,
                                 std::uint32_t instance_count) {
@@ -1011,7 +1012,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         const bool sunlit = lighting[first_instance].by_the_sun;
         const Pipelines& kind = pipelines_[skinned ? 1 : 0][sunlit ? 1 : 0];
         const bool turned_round = mirrored[drawn[first_instance]];
-        // The alpha-blended pass culls by the model alone.
+        // In the alpha-blended pass, face culling ignores the texture's `DoubleSided` trait.
         const VkPipeline pipeline = in_blended_pass ? (turned_round ? kind.blended_mirrored : kind.blended)
                                     : traits.has(TextureTraits::DoubleSided) ? kind.double_sided
                                     : turned_round                           ? kind.single_sided_mirrored
@@ -1075,7 +1076,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             }
         }
     };
-    // The leaves of contiguous instances, all with one lighting.
+    // Draws the leaves of contiguous instances that share one lighting.
     const auto draw_leaves = [&](const Loaded& loaded, std::uint32_t first_instance, std::uint32_t instance_count) {
         if (loaded.leaf_batches.empty()) {
             return;
@@ -1114,9 +1115,9 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             draw_meshes(loaded, true, group.first + done, std::min(most, group.count - done));
             draw_leaves(loaded, group.first + done, std::min(most, group.count - done));
         }
-        // One instance per draw call, so that the skinning matrices an instance's vertices
-        // read stay close together, and without instancing, which costs the GPU more for
-        // these than it saves in draw calls.
+        // Skinned meshes are drawn one instance per draw call. This keeps the skinning matrices that
+        // an instance's vertices read close together, and instancing would cost the GPU more here
+        // than the saved draw calls gain.
         for (std::uint32_t done = 0; loaded.skinned && done < group.count; ++done) {
             draw_meshes(loaded, false, group.first + done, 1);
         }
@@ -1166,7 +1167,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
                 to_clip * object.transform * (mesh.rigid ? mesh_transform_of(object, queued.mesh) : glm::mat4(1.0F));
             const auto see = [&](std::uint32_t vertex, const formats::Vec3& position) {
                 const auto clip = placed_to_clip * glm::vec4(to_glm(position), 1.0F);
-                // Reversed depth falls with distance.
+                // With reversed depth, z / w decreases with distance.
                 const float seen = clip.w != 0.0F ? -clip.z / clip.w : 0.0F;
                 depth[vertex] = triangle_order == TriangleOrder::Game ? seen : -seen;
             };

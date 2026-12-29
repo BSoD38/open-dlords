@@ -132,8 +132,8 @@ VkSurfaceFormatKHR choose_format(const Device& device) {
     return formats.front();
 }
 
-// A present mode that does not wait for vsync, if the surface has one: one that does not
-// tear before one that does.
+// A present mode that does not wait for vsync, if the surface has one, preferring one without
+// tearing. Otherwise FIFO.
 VkPresentModeKHR fastest_present_mode(const Device& device) {
     std::uint32_t count = 0;
     check(vkGetPhysicalDeviceSurfacePresentModesKHR(device.physical(), device.surface(), &count, nullptr),

@@ -15,7 +15,7 @@ struct Orbit {
     void frame(const odl::model::Drawable& drawable, const odl::model::Pose& pose);
     // Orbits a sphere `times` as large about the same centre.
     void widen(float times) { radius_ *= times; }
-    // Of the bounding sphere that is orbited.
+    // Radius of the orbited bounding sphere.
     float radius() const { return radius_; }
 
 private:

@@ -16,55 +16,56 @@ using formats::MonsterRecord;
 using formats::Vec3;
 
 constexpr float time_between_choices = 1.0F;
-// Between when it finds no way to its target and when it looks for one again.
+// The delay before it searches for a path to its target again, after it found none.
 constexpr float time_between_tries = 0.5F;
-// A creature that strolls sets out again before it is quite there.
+// A strolling creature picks its next destination when it is this close to the current one.
 constexpr float almost_there = 1024.0F;
 constexpr float time_to_stand = 0.25F;
 // World units a second.
 constexpr float climbing_speed = 2048.0F;
 
-// What a creature sees (1.5C `004957e0`). Units of angle count to either side.
+// Sight (1.5C `004957e0`). Angles are in units of angle to either side.
 constexpr float time_between_looks = 0.1F;
 constexpr std::uint32_t looks_at_once = 8;
 constexpr float farthest_seen = 49152.0F;
 constexpr float half_the_view = 288.0F;
 constexpr float noticed_from_behind = 4096.0F;
-// It forgets a target that is farther away and that it no longer notices when it finds no way there.
+// When it finds no path, it gives up a target that is farther away than this and that it no longer notices.
 constexpr float worth_waiting_for = 24576.0F;
 
-// It breaks into a run from this far away, and walks the rest.
+// It starts to run when its target is `runs_from` away or farther, and walks again when nearer than `walks_from`.
 constexpr float runs_from = 4096.0F;
 constexpr float walks_from = 1536.0F;
 constexpr float time_between_runs = 4.0F;
-// A kind that never runs stalks its target only when it is nearer than this, a big one from twice as far.
+// A creature that never runs uses the stalking walk only when its target is nearer than this, or for a big body twice
+// this.
 constexpr float stalks_from = 4096.0F;
 constexpr std::array<std::size_t, 14> big_bodies{8, 16, 25, 35, 36, 40, 44, 63, 69, 72, 73, 74, 79, 83};
 
-// How near it goes (1.5C `0053ae90`, and `0049a0b6` for one that only wants to talk).
+// How close it approaches (1.5C `0053ae90`, and `0049a0b6` for one that only wants to talk).
 constexpr float least_radius = 512.0F;
 constexpr float hit_through = 1024.0F;
 constexpr float talking_distance = 2560.0F;
 constexpr float next_to_it = 64.0F;
-// A blow meets what is no farther than this to either side of where the creature faces (1.5C `00417e90`).
+// An attack hits only within this angle to either side of where the creature faces (1.5C `00417e90`).
 constexpr float half_the_arc_of_a_blow = 144.0F;
 
-// It chooses what to do in a fight while its target is no farther to either side than this (1.5C `00492010`).
+// It chooses its next action in a fight only while its target is within this angle to either side (1.5C `00492010`).
 constexpr float half_the_arc_of_a_choice = 192.0F;
 constexpr float time_between_thoughts_of_a_shield = 0.5F;
 constexpr float time_after_a_guard = 0.2F;
 
-// One that hides is this far under the ground with its head, and rises by so many world units a second.
+// A hiding creature has its head this far under the ground. It rises at this speed, in world units per second.
 constexpr float deep_enough = 512.0F;
 constexpr float rising_speed = 768.0F;
 constexpr float time_to_come_out = 1.0F;
 constexpr float hears_steps_within = 4096.0F;
 constexpr float hears_steps_in_the_open_within = 8192.0F;
 constexpr float time_to_come_to = 0.1F;
-// How long a dead one lies there (1.5C `0041ba50`).
+// How long a corpse stays (1.5C `0041ba50`).
 constexpr float time_to_lie = 5.0F;
-// Scripts that the game's code names (1.5C `00449fb0`): once the character has got up, the one
-// has it go about at once, and the other has it stay where it is.
+// Scripts that the game's code treats specially (1.5C `00449fb0`). After the character gets up, the mimic script
+// makes it roam at once, and the other script makes it stay where it is.
 constexpr std::int32_t script_of_mimics = 139;
 constexpr std::int32_t script_that_stays = 93;
 
@@ -170,7 +171,7 @@ void ActingCreature::answer() {
     if (dead()) {
         return;
     }
-    // Its blow that is on its way still lands.
+    // An attack in progress still hits.
     until_ready_ = until_blow_.value_or(0.0F);
     until_shield_ = time_after_a_guard;
     if (guards()) {
@@ -341,7 +342,7 @@ std::optional<float> ActingCreature::away_as_a_foe(const Member& member, float h
 
 bool ActingCreature::be_struck() {
     const bool struck = !script_ || script_->can_be_struck();
-    // Its script hears of every blow that cannot strike it, and of the one that provokes it.
+    // The script is told of every blow that cannot hit the creature, and of the blow that provokes it.
     if (script_ && !(struck && behaviour_.provoked)) {
         script_->be_attacked();
     }
@@ -419,7 +420,7 @@ void ActingCreature::update(float seconds, const Surroundings& around) {
     height_ += std::clamp(walk_.position.y - height_, -climbed, climbed);
 }
 
-// shortcut: it stops where there is no floor in reach; have it fall once creatures can.
+// shortcut: knockback stops where there is no floor in reach; have it fall once creatures can.
 void ActingCreature::be_thrown_back(float seconds, const Paths& paths) {
     constexpr float in_water = 0.5F;
     const auto& from = walk_.position;
@@ -503,7 +504,7 @@ bool ActingCreature::raises_shield(const Surroundings& around) {
     if (thinks_of_it || !strikes_ || !reaches(target)) {
         until_shield_ = time_between_thoughts_of_a_shield;
     }
-    // It never does before one that minds somebody else and does not strike.
+    // It never raises its shield against a member that has another foe and is not attacking.
     const std::size_t strikes = target.strikes ? 1 : 0;
     const std::size_t minds_it = target.foe == walk_.number ? 2 + strikes : 0;
     return thinks_of_it && random_below(around.random, 1 + strikes + minds_it) != 0;

@@ -45,10 +45,10 @@ constexpr std::array named_keys{
 constexpr std::array<std::uint8_t, 26> letter_codes{0x1e, 0x30, 0x2e, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17,
                                                     0x24, 0x25, 0x26, 0x32, 0x31, 0x18, 0x19, 0x10, 0x13,
                                                     0x1f, 0x14, 0x16, 0x2f, 0x11, 0x2d, 0x15, 0x2c};
-// The two characters of each key of the top row, from code 2 on.
+// The unshifted and shifted characters of each top-row key, starting at key code 2.
 constexpr std::string_view top_row = "1!2@3#4$5%6^7&8*9(0)-_=+";
 
-// As on the options screen of the Collector's Edition, which offers neither 1 nor 4.
+// Resolutions by the index that the Collector's Edition stores. Its options screen offers neither index 1 nor 4.
 constexpr std::array<std::pair<std::uint32_t, std::uint32_t>, 8> collectors_screens{
     {{800, 600}, {640, 480}, {800, 600}, {1024, 768}, {1280, 960}, {1280, 1024}, {1600, 1200}, {2048, 1536}}};
 

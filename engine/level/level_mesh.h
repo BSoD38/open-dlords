@@ -13,10 +13,10 @@
 
 namespace odl::level {
 
-// Texture flags of a face that the game hands to its water and does not draw as a wall.
+// Texture flags of the faces that the game passes to its water renderer and does not draw as walls.
 constexpr std::uint32_t liquid_flags = 0x8000 | 0x2000;
-// The one of them that makes water of a face, when the face's normal is its plane's. The water
-// is double-sided, and the face with the opposite normal is skipped.
+// The flag among these that makes a face water, if the face's normal is its plane's normal. Water is double-sided, so
+// the face with the opposite normal is skipped.
 constexpr std::uint32_t water_flag = 0x8000;
 // The game's wave bump map covers this many level units in each direction, and wraps.
 constexpr float wave_texture_span = 1024.0F;
@@ -34,19 +34,18 @@ constexpr float lightmap_correction = 0.25F;
 std::array<float, 2> texture_coordinates(const formats::LevelBsp::TextureInfo& info, formats::Vec3 point,
                                          std::uint32_t texture_size);
 
-// A lightmap sample as the game has it once a level is loaded.
+// A lightmap sample as the game stores it once a level is loaded.
 std::uint16_t brightened(std::uint16_t sample);
 
 struct Vertex {
     formats::Vec3 position; // in level units
-    // Of water: the vertex's coordinates in the wave bump map of a level placed at the world
-    // origin, from its x and z.
+    // Water only: the vertex's UV in the wave bump map, from its x and z, as for a level placed at the world origin.
     std::array<float, 2> texture_coordinates{};
     // In texels of the mesh's lightmap, as the game maps a face's samples: grid point k of the
     // face lies on the edge between samples k - 1 and k.
     std::array<float, 2> lightmap_coordinates{};
-    // The normal of the face's plane, and the axes (0 = x, 1 = y, 2 = z) that the face's
-    // lightmap runs along: the inputs of a moving light on the face.
+    // The normal of the face's plane, and the axes (0 = x, 1 = y, 2 = z) that the face's lightmap runs along. A
+    // moving light needs both to light the face.
     formats::Vec3 normal{};
     std::array<std::uint16_t, 2> lightmap_axes{};
 
@@ -66,7 +65,7 @@ struct Batch {
 // The rectangle of a face's samples in the mesh's lightmap atlas.
 struct LightmapPatch {
     std::uint32_t face = 0;
-    // Of the face's first sample, in texels.
+    // The position of the face's first sample, in texels.
     std::uint32_t x = 0;
     std::uint32_t y = 0;
     // In samples.
@@ -86,18 +85,18 @@ struct LevelMesh {
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;
     std::vector<Batch> batches; // of the walls: sorted by model, then by texture
-    // The water of every model, after the walls. The game leaves a door's water where the file
-    // has it. A vertex samples the lightmap at the height of its face's highest vertex.
+    // The water of all models, after the walls. The game leaves a door's water where the file has it. A water vertex
+    // samples the lightmap at the height of the highest vertex of its face.
     std::uint32_t first_water_index = 0;
     std::uint32_t water_index_count = 0;
-    // The lightmap atlas: the samples of every face drawn, packed side by side and brightened.
-    // A face without samples has its lightmap coordinates at the centre of a white patch.
+    // The lightmap atlas: the samples of every drawn face, brightened and packed side by side. The lightmap
+    // coordinates of a face without samples point to the centre of a white patch.
     formats::Image lightmap;
-    // Of the faces drawn that have samples, sorted by face.
+    // One for each drawn face that has samples, sorted by face.
     std::vector<LightmapPatch> patches;
     std::size_t drawn_faces = 0; // walls
     std::size_t water_faces = 0;
-    // Faces with a liquid flag, those drawn as water among them.
+    // Faces with a liquid flag, including those drawn as water.
     std::size_t liquid_faces = 0;
     std::size_t faces_without_texture = 0;
     std::size_t faces_with_too_large_a_lightmap = 0;

@@ -19,7 +19,7 @@ inline constexpr float door_units_per_turn = 1024.0F;
 // An event gives a door's speed as the amount the door moves in this time (`0045ae10`).
 inline constexpr float seconds_per_door_speed = 0.035F;
 
-// The transform of a model of a level: a point p of the file is at rotation · p + translation.
+// The transform of a level model: a point p of the file is at rotation · p + translation.
 struct ModelPlacement {
     std::array<float, 9> rotation{1.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 1.0F}; // row-major
     formats::Vec3 translation;
@@ -35,7 +35,7 @@ struct Door {
     enum class Kind : std::uint8_t { Sliding = 1, Rotating = 2 };
 
     std::uint32_t model = 0;
-    // What an event names the door by, together with the level's slot in its segment.
+    // The id by which events refer to the door, together with the level's slot in its segment.
     std::uint32_t id = 0;
     Kind kind = Kind::Sliding;
     // 0, 1 or 2 for x, y or z: the axis the door slides along or rotates about.
@@ -45,13 +45,14 @@ struct Door {
     float open_at = 0;
     // A point on the axis of rotation of a rotating door.
     formats::Vec3 hinge;
-    // One of the few that hurt those they crush more than others do.
+    // One of the few doors that do more crushing damage than the others.
     bool heavy = false;
 
-    // Such a door has no open and no shut: whichever it is moved towards, it rotates in the one
-    // direction and its position stays within one turn.
+    // A door with no open or shut state. Whichever way it is sent, it rotates in the same direction, and its position
+    // stays within one turn.
     bool rotates_endlessly() const;
-    // The position of a door that was at `position` and has moved by `amount`, which is not negative.
+    // The new position of a door at `position` after it moves by `amount` towards open or shut. `amount` is not
+    // negative.
     float nearer_open(float position, float amount) const;
     float nearer_shut(float position, float amount) const;
 
@@ -60,9 +61,8 @@ struct Door {
     bool operator==(const Door&) const = default;
 };
 
-// The doors of a level in the order of its entities: as in the game, every entity that names a
-// model. Throws a FormatError when one lacks what the game reads of it or holds what the game
-// cannot use.
+// The doors of a level, in entity order. As in the game, every entity that names a model is a door. Throws a
+// FormatError when an entity lacks a value that the game reads or has one that the game cannot use.
 std::vector<Door> doors_of(const formats::LevelBsp& bsp);
 
 // The game's code names the heavy doors by their ids (1.5C `0045ae10`): six of one level.
@@ -73,10 +73,10 @@ void mark_heavy(std::span<Door> doors, std::size_t segment, std::size_t level);
 std::vector<ModelPlacement> placements(const formats::LevelBsp& bsp, std::span<const Door> doors,
                                        std::span<const float> positions);
 
-// What becomes of a door's next move when somebody may be in its way.
+// Whether a door can make its next move, when somebody may be in its way.
 enum class Clearance : std::uint8_t { Free, Waits, Blocked };
-// Asked before each move: `next` has the models with the door moved, and `by` is how far one that
-// slides goes, in level units.
+// Called before each move. `next` holds the model placements with the door moved. `by` is how far a sliding door
+// moves, in level units.
 using AskClearance = std::function<Clearance(const Door& door, const std::vector<ModelPlacement>& next,
                                              const formats::Vec3& by)>;
 
@@ -86,24 +86,24 @@ public:
     // What most of the game's triggers give a door.
     static constexpr float usual_speed = 4.0F;
 
-    // What a door is sent to do.
+    // An order to move a door.
     struct Order {
         bool open = false;
         // How far it moves in `seconds_per_door_speed`.
         float speed = usual_speed;
-        // It goes no farther than this, and when it is blocked it turns round for good.
+        // The maximum distance to move. When blocked, the door reverses and keeps the new direction.
         std::optional<float> at_most = {};
-        // It never arrives: once it is open it starts again from shut, and one that is blocked
-        // waits. It goes until `stop`, or until it is sent again.
+        // The door never arrives: once open it starts again from shut, and when blocked it waits. It moves until
+        // `stop` or a new order.
         bool on_and_on = false;
     };
-    // A door that has done what it was sent to do.
+    // A door that has finished its order.
     struct Arrival {
         // The id of the door.
         std::uint32_t door = 0;
-        // The way it went last.
+        // True if it last moved towards open.
         bool open = false;
-        // Whether it is as far that way as it goes.
+        // Whether it reached the end of its travel in that direction.
         bool at_the_end = false;
 
         bool operator==(const Arrival&) const = default;
@@ -114,32 +114,32 @@ public:
     MovingDoors(const formats::LevelBsp& bsp, std::vector<Door> doors, float open);
 
     std::optional<std::size_t> with_id(std::uint32_t id) const;
-    // One by itself, as an event has it: one that rotates endlessly then does so either way. With
-    // `partner`, that one goes along, and both turn back when either is blocked.
+    // Sends one door, as an event does. A door that rotates endlessly then rotates whether `order.open` is true or
+    // false. A `partner` door moves with it, and both turn back when either is blocked.
     void send(std::size_t door, const Order& order, std::optional<std::size_t> partner = std::nullopt);
-    // Has one stay where it is.
+    // Stops a door where it is.
     void stop(std::size_t door);
-    // All of them at once, at the usual speed.
+    // Opens or shuts all doors at the usual speed.
     void open(bool wanted);
-    // Whether any is, or is to be.
+    // Whether any door is open or has been sent open.
     bool are_open() const;
-    // Whether any is still on its way. One that never arrives does not count.
+    // Whether any door is still moving. A door with `on_and_on` does not count.
     bool moving() const { return moving_; }
     // False when none has moved.
     bool update(float seconds, const AskClearance& ask = {});
-    // Of those that were sent by themselves, since the last call.
+    // The arrivals, since the last call, of doors moved with `send`.
     std::vector<Arrival> take_arrivals() { return std::exchange(arrivals_, {}); }
 
-    // Those that are not shut, or are on their way for a distance.
+    // The doors to save: those not shut, and those with an `at_most` distance left to move.
     std::vector<data::LevelState::Door> state() const;
-    // Has one that the level has be there, and stay.
+    // Moves one of the level's doors to a given state and stops it there.
     void put(const data::LevelState::Door& where);
 
     // None for a level without doors.
     const std::vector<ModelPlacement>& placements() const { return placements_; }
 
-    // A door that is blocked goes all the way back. In the game it then comes again, for as long
-    // as somebody is in its way, and can crush a creature to death; without this it stays there.
+    // A blocked door goes all the way back. In the game it then tries again, for as long as somebody is in its way,
+    // and can crush a creature to death. With this false, it stays back.
     bool blocked_try_again = true;
 
 private:
@@ -150,9 +150,9 @@ private:
         bool opens = false;
         Course course = Course::Forth;
         float speed = usual_speed;
-        // Sent by itself, and not yet arrived.
+        // Moved with `send` and not yet arrived.
         bool sent = false;
-        // Of an order that goes no farther.
+        // The distance left to move, for an order with `at_most`.
         std::optional<float> left = {};
         std::optional<std::size_t> partner = {};
         bool on_and_on = false;

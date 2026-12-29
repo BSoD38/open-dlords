@@ -39,7 +39,7 @@ struct Spells {
     std::vector<Spell> spells;
 };
 
-// Each of these reads a table, or answers nothing where there is none.
+// Each of these reads a table, or returns nothing if the data is not such a table.
 
 std::optional<Spell> read_spell(ByteReader& reader, Release release) {
     const auto in = [](std::int16_t value, std::int16_t least, std::int16_t most) {
@@ -101,7 +101,7 @@ std::optional<Spells> read_spells(ByteReader& reader) {
     return std::nullopt;
 }
 
-// `read_part` answers a kind, or -1 for none, and an amount. Parts that are not there come last.
+// `read_part` returns a kind, or -1 for none, and an amount. Empty parts come last.
 template <typename ReadPart>
 std::optional<std::vector<SpellRecipe>> read_recipes(ByteReader& reader, ReadPart read_part) {
     std::vector<SpellRecipe> recipes;

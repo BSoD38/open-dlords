@@ -31,7 +31,7 @@ constexpr std::uint32_t names_of_a_slot = 1 + BodyTextureTable::variants_of_a_sl
 constexpr std::uint32_t variant_table_size = 4 * names_of_a_slot * BodyTextureTable::variant_slots;
 constexpr std::uint32_t longest_routine = 0x4000;
 constexpr std::uint64_t step_limit = 100'000;
-// A body that none of the game's tables holds.
+// A body number that is in none of the game's tables.
 constexpr std::uint32_t other_body = 0x7FF0;
 // The routine that names a substitute takes two numbers and three text buffer pointers on the stack.
 constexpr std::uint32_t naming_stack_bytes = 20;
@@ -42,13 +42,12 @@ constexpr std::uint32_t text_room = 0x100;
 constexpr std::uint32_t head_stack_bytes = 12;
 constexpr std::uint32_t replacing_stack_bytes = 4;
 constexpr std::uint64_t head_step_limit = 1'000'000;
-// What the game makes the path of a substitute with.
+// The format string that the game builds the path of a substitute texture with.
 constexpr std::string_view path_format = "%s%s.bmp";
 
-// What the routine at `entry` names for a kind of armour and a part of a body, by the skin, which
-// is 0 for a creature that is not of the party: nothing when it is not one that names the
-// texture, the folder and the substitute. A routine of the Steam release calls its stack check
-// as it returns.
+// Runs the routine at `entry` for a kind of armour, a part of a body and a skin (0 for a creature outside
+// the party) and returns the texture it names, the folder and the substitute. Returns nothing if `entry` is
+// not a routine that names these. The routine of the Steam release calls its stack check as it returns.
 std::optional<TextureSwap> named_by(const PeImage& image, std::uint32_t entry, std::uint32_t body,
                                     std::uint32_t kind, std::uint32_t part, std::uint32_t skin = 0) {
     try {
@@ -93,7 +92,7 @@ std::optional<BodyTextureTable::ArmourSet> armour_named_by(const PeImage& image,
     return set;
 }
 
-// Returns the routine that names them.
+// Reads the armour textures and returns the routine that names them.
 std::uint32_t read_armour(const PeImage& image, const X86Flow& dresser, std::size_t body_count,
                           BodyTextureTable& table) {
     auto candidates = dresser.call_targets;
@@ -141,11 +140,11 @@ std::uint32_t read_armour(const PeImage& image, const X86Flow& dresser, std::siz
     return *naming;
 }
 
-// What the routine at `entry` has the game put on the head of a member of the party, in the
-// game's order: nothing when it is not one that names textures so. Each routine it calls is
-// replaced. The one that is handed the format of a path gets the folder and the substitute, and
-// one that takes a single argument on the stack gets the name of the texture to replace. The
-// game names again only what changed since it last did, so another look goes first.
+// The texture swaps that the routine at `entry` makes on the head of a party member, in the game's order.
+// Returns nothing if `entry` does not name textures this way. Every routine it calls is replaced. The call
+// that gets the format of a path supplies the folder and the substitute, and a call with one stack argument
+// supplies the name of the texture to replace. The game only renames what changed since the last time, so a
+// different look is applied first.
 std::optional<std::vector<TextureSwap>> head_named_by(Code& code, std::uint32_t entry, std::uint32_t body,
                                                       std::uint32_t skin, std::uint32_t colour) {
     const auto text_at = [](const X86Machine& machine, std::uint32_t pointer) {
@@ -177,7 +176,7 @@ std::optional<std::vector<TextureSwap>> head_named_by(Code& code, std::uint32_t 
                 as_expected = false;
             }
             m.set_reg(X86Machine::ESP, stack + release);
-            // What a routine that loads an image hands back.
+            // The return value expected from a routine that loads an image.
             m.set_reg(X86Machine::EAX, texts_at);
             return true;
         });
@@ -279,7 +278,7 @@ void read_members(Code& code, std::uint32_t dresser, std::uint32_t naming, std::
     }
 }
 
-// The name that an entry of a table points to, which can be no name at all.
+// The name that a table entry points to. Returns nothing if it is not a valid name.
 std::optional<std::string> name_at(const X86Machine& memory, std::uint32_t entry) {
     const auto name = memory.pointed_text(entry, BodyTextureTable::max_name);
     return name && BodyTextureTable::valid_name(*name) ? name : std::nullopt;
@@ -302,9 +301,9 @@ bool mentioned_by(const PeImage& image, std::uint32_t routine, std::string_view 
     return false;
 }
 
-// The routine that dresses a creature indexes a table of names with a register for a variant's
-// texture, and walks the table of one body until it reaches the table's end: the table holds
-// those of one body after another, each slot's texture before its substitutes.
+// The routine that dresses a creature indexes a table of names with a register for the texture of a
+// variant, and walks the table of one body until it reaches the end of the table. The table stores one body
+// after another, and for each slot the original texture followed by its substitutes.
 void read_variants(const PeImage& image, std::uint32_t routine, const X86Flow& dresser, BodyTextureTable& table) {
     if (!mentioned_by(image, routine, variant_folder)) {
         throw FormatError("body textures: the routine that dresses a creature names no folder of variants");

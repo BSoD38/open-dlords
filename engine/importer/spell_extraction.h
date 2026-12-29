@@ -5,8 +5,8 @@
 
 namespace odl::importer {
 
-// Finds each table by the shape of its rows, in the one place whose address the code holds.
-// The source is left unset.
+// Finds each table by the layout of its rows: the only matching place whose address the code holds. The
+// source is left unset.
 data::SpellTable extract_spells(const PeImage& image);
 
 } // namespace odl::importer

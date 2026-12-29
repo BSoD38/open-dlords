@@ -102,7 +102,7 @@ std::vector<std::byte> segment_file(const Sizes& sizes, std::int32_t number, boo
     if (level) {
         file.fill(4 + 0x800, 7);
     }
-    // Event 5 waits, then event 2.
+    // Waiting events: first 5, then 2.
     file.i32(5).i32(0).fill(0x100, 0);
     for (int event = 0; event < 128; ++event) {
         file.i16(event == 5 ? 2 : -1);
@@ -353,7 +353,7 @@ TEST_CASE("a saved game that is cut short, too long or at odds with itself is re
         const auto settings_at = segment_at + offset_at(file, segment_at + 14 * 4);
         CHECK_THROWS_AS(SavedGame::parse(changed(settings_at, 1)), FormatError);
 
-        // The second event names the first as the one after it.
+        // The second event's next event is the first, which makes a loop.
         const auto next_events = settings_at + 4 + 20 + 0x40 + 4 + 0x400 + 0x20 + 0x900 + 8 + 0x100;
         auto ring = file;
         put(ring, next_events + 2 * 2, ByteBuilder().i16(5).bytes);

@@ -8,7 +8,7 @@ layout(push_constant) uniform Frame {
 // xyz: camera-relative; w: the texture index.
 layout(location = 0) in vec4 position_and_texture;
 layout(location = 1) in vec2 coordinates;
-// a: the factor on the texture's alpha.
+// rgb: the light; a: multiplies the texture's alpha.
 layout(location = 2) in vec4 light;
 
 layout(location = 0) out vec2 out_coordinates;

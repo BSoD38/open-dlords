@@ -47,7 +47,8 @@ int total_at(int level, double growth) {
 constexpr double real_growth = 1.5;
 constexpr double shown_growth = 1.6;
 
-// From level 6 on each level adds half of the attribute, once more for every five levels.
+// From level 6 on, each level adds half of the attribute. From level 11 it adds that twice, from level 16 three
+// times, and so on.
 int late_growth(int level, int attribute) {
     int total = 0;
     for (int reached = last_level_at_full_growth + 1; reached <= level; ++reached) {

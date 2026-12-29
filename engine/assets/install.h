@@ -16,28 +16,29 @@ namespace odl::assets {
 // when something in it is first asked for. Any thread may use it.
 class Install {
 public:
-    // Told of what cannot be read and is gone without.
+    // Receives a message about something that cannot be read and is skipped.
     using Report = std::function<void(const std::string& message)>;
 
     // Throws when there is no such folder.
     Install(std::filesystem::path directory, Report report);
 
     const std::filesystem::path& directory() const { return directory_; }
-    // By the name of its executable.
+    // Detected by the name of the executable.
     bool is_steam_release() const { return find("DLSteamEdition.exe").has_value(); }
 
-    // A file or a folder, by its path from the game's folder with a `/` between its parts. An
-    // empty path is the game's folder.
+    // The path of a file or folder, given relative to the game's folder with `/` between its parts.
+    // An empty path is the game's folder.
     std::optional<std::filesystem::path> find(std::string_view path) const;
     // Throws when there is no such file.
     std::vector<std::byte> read(std::string_view path) const;
-    // The files of a folder with names that end so, in the order of their names in lower case.
+    // The files in a folder whose names end with `ending`, ignoring case, sorted by their names in
+    // lower case.
     std::vector<std::filesystem::path> files_in(std::string_view folder, std::string_view ending) const;
 
     void report(const std::string& message) const { report_(message); }
 
 private:
-    // By name in lower case.
+    // The entries, keyed by name in lower case.
     using Folder = std::map<std::string, std::filesystem::path, std::less<>>;
 
     const Folder& folder(const std::filesystem::path& path) const;

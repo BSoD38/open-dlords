@@ -29,7 +29,7 @@ constexpr std::uint32_t cloud_field_steps = 0x1800;
 constexpr std::uint32_t cloud_height_steps = 0x400;
 constexpr float lowest_cloud = 1024.0F;
 constexpr double cloud_units_a_pixel = 2048.0 / 256.0;
-// How far a cloud's far edge hangs down for each texel of its texture's height, at the field's end.
+// How far a cloud's far edge sags, for each texel of its texture's height, at the edge of the cloud field.
 constexpr double cloud_sag_a_pixel = 128.0 / 256.0;
 constexpr double cloud_fade_start = 1536.0;
 
@@ -154,7 +154,8 @@ void Clouds::respawn(Cloud& cloud) {
 }
 
 void Clouds::sort() {
-    // As the game sorts, from index order each time: clouds of one height keep its order.
+    // Sorts as the game does, starting from index order every time, so that clouds of equal height get the game's
+    // order.
     std::iota(order_.begin(), order_.end(), std::size_t{0});
     for (std::size_t i = 0; i < order_.size(); ++i) {
         for (std::size_t j = i + 1; j < order_.size(); ++j) {

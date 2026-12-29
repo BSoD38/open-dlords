@@ -12,9 +12,8 @@
 
 namespace odl::data {
 
-// How much an object takes of the light on it, as docs/systems/model-drawing.md sums it.
+// How strongly light affects an object; docs/systems/model-drawing.md says how these are combined.
 struct LightFactors {
-    // Of the diffuse light on a face.
     float diffuse = 0;
     float specular = 0;
     float ambient = 0;
@@ -33,19 +32,18 @@ struct Model {
         bool operator==(const Animation&) const = default;
     };
 
-    // As the executable spells it, which is not how the game opens it: see opened_file.
-    // Empty for a number without a model.
+    // As spelled in the executable. The game opens a different name: see opened_file. Empty for a number without a
+    // model.
     std::string file;
-    // The scale an object of the model starts with.
+    // The initial scale of an object with this model.
     float scale = 1;
-    // An object starts in the first one.
+    // A new object starts with the first one.
     std::vector<Animation> animations;
     // The sprite kind drawn at each bone whose name starts with LeafBase.
     std::optional<std::uint16_t> leaves;
     // The sprite kind drawn at each bone whose name starts with BLeafBase.
     std::optional<std::uint16_t> second_leaves;
-    // The game lights a prop by these only if the prop is of one of some kinds. The model of a
-    // body has none of its own.
+    // The game uses these only for props of certain kinds. The model of a body has none of its own.
     LightFactors light;
 
     bool operator==(const Model&) const = default;
@@ -63,8 +61,8 @@ struct ModelTable {
     const Model& model(std::size_t number) const;
 
     static bool valid_file(std::string_view name);
-    // The name in the folder grn_model that the game opens for a model or an animation: one
-    // that does not end in .gr2 gets a 2 for its last character, which turns .grn into .gr2.
+    // The file name that the game opens in grn_model for a model or an animation. A name that does not end in .gr2
+    // has its last character replaced by 2, which turns .grn into .gr2.
     static std::string opened_file(std::string_view name);
     static bool valid_model(const Model& model);
     static ModelTable parse(std::span<const std::byte> file);

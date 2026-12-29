@@ -11,7 +11,7 @@
 
 namespace odl::render {
 
-// `source_alpha` is what the source's alpha is multiplied by in the alpha of the render target.
+// `source_alpha` is the blend factor for the source alpha in the render target's alpha channel.
 VkPipelineColorBlendAttachmentState alpha_blended(VkBlendFactor source_alpha = VK_BLEND_FACTOR_ONE);
 
 struct PipelineInfo {
@@ -26,22 +26,22 @@ struct PipelineInfo {
     VkFrontFace front_face = VK_FRONT_FACE_CLOCKWISE;
     bool depth_test = true;
     bool depth_write = true;
-    // Depth is reversed: the nearer, the greater.
+    // Reversed depth: a nearer fragment has a greater value.
     VkCompareOp depth_compare = VK_COMPARE_OP_GREATER_OR_EQUAL;
-    // All channels are written, whatever its write mask.
+    // `make_pipeline` writes all colour channels and ignores this state's write mask.
     VkPipelineColorBlendAttachmentState blend{};
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkRenderPass render_pass = VK_NULL_HANDLE;
 };
 
-// Its viewport and its scissor are dynamic: `set_viewport`.
+// The viewport and scissor are dynamic state: set them with `set_viewport`.
 VkPipeline make_pipeline(const Device& device, const PipelineInfo& info);
 
-// Sets the scissor rectangle as well: both are the whole of the extent.
+// Sets both the viewport and the scissor rectangle to the whole extent.
 void set_viewport(VkCommandBuffer commands, VkExtent2D extent);
 
-// A set holds a uniform buffer at binding 0, unless there are no stages that read it, and then
-// textures that the fragment shader samples.
+// Binding 0 is a uniform buffer, followed by `textures` textures that the fragment shader
+// samples. If `uniform_buffer_stages` is 0 there is no uniform buffer.
 VkDescriptorSetLayout make_set_layout(const Device& device, VkShaderStageFlags uniform_buffer_stages,
                                       std::uint32_t textures);
 
@@ -53,11 +53,13 @@ VkDescriptorPool make_descriptor_pool(const Device& device, std::uint32_t sets,
 
 VkDescriptorImageInfo sampled(VkSampler sampler, const Image& image);
 
-// A set of a layout of `make_set_layout`: `uniform_buffer` is null for a layout without one.
+// Allocates and writes a descriptor set for a layout from `make_set_layout`. `uniform_buffer` is
+// null for a layout without one.
 VkDescriptorSet make_set(const Device& device, VkDescriptorPool pool, VkDescriptorSetLayout layout,
                          VkBuffer uniform_buffer, std::span<const VkDescriptorImageInfo> textures);
 
-// Pools for sets of a uniform buffer and one texture, as many as the sets come to need.
+// Descriptor pools for sets with one uniform buffer and one texture. Pools are added as more sets
+// are needed.
 struct GrowingDescriptorPool {
     std::vector<VkDescriptorPool> pools;
     std::size_t sets = 0;

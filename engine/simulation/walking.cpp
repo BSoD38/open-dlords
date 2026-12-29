@@ -19,11 +19,11 @@ namespace {
 
 using formats::Vec3;
 
-// Bits of a waypoint's flags in the file. The game skips one with any of `not_picked` on a stroll.
+// Bits of the flags of a waypoint in the file. A stroll never picks a waypoint with any bit of `not_picked`.
 constexpr std::uint16_t door_shut = 0x01;
 constexpr std::uint16_t hazard = 0x02;
-// A creature goes all the way to a waypoint with either before it turns off its way. Water takes
-// the first away.
+// A creature must reach a waypoint with either flag before it may leave its route. `kept_to_when_dry` has no effect
+// on a waypoint in water.
 constexpr std::uint16_t kept_to_when_dry = 0x08;
 constexpr std::uint16_t kept_to_always = 0x10;
 constexpr std::uint16_t not_picked = 0x31;
@@ -32,7 +32,7 @@ constexpr std::int32_t water_contents = -3;
 constexpr std::int32_t lava_contents = -5;
 
 constexpr float far_enough = 18432.0F;
-// A creature is at a waypoint when that is nearer than this, or than its radius and half as much again.
+// A creature has reached a waypoint when it is nearer than this, or than its radius plus `reach_beyond_the_radius`.
 constexpr float reach_of_a_waypoint = 384.0F;
 constexpr float reach_beyond_the_radius = 512.0F;
 // World units a second for each unit of a record's speed.
@@ -45,47 +45,47 @@ constexpr float between_looks_at_the_ground = 512.0F;
 constexpr float near_the_top = 0.85F;
 
 constexpr float time_between_looks = 0.25F;
-// It gives up when it has been held for so long (1.5C `00496700`).
+// It gives up after it has been blocked for this long (1.5C `00496700`).
 constexpr float patience = 0.5F;
-// How far ahead of itself it minds what is in its way, and how far off it keeps from that.
+// How far ahead it checks for obstacles, and the clearance that it keeps from them.
 constexpr float looks_ahead = 3072.0F;
 constexpr float margin = 48.0F;
-// How much nearer a step may bring it to what it stands in: rounding does.
+// How much closer a step may bring it to an obstacle that it overlaps. This allows for rounding.
 constexpr float slack_of_a_step = 1.0F;
-// The grid that it looks for a way round on, with itself at the centre.
+// The search grid for a way around obstacles, centred on the creature.
 constexpr float cell_size = 256.0F;
 constexpr int cells_to_the_edge = 24;
 constexpr int cells_across = 2 * cells_to_the_edge + 1;
 constexpr float to_the_edge = cell_size * static_cast<float>(cells_to_the_edge);
-// Ways that turn out to lead into a wall, off a floor or into water before it takes none.
+// The number of routes that may fail, at a wall, at a gap in the floor or at water, before the search gives up.
 constexpr int most_ways_tried = 12;
-// How far round a place where such a way turns out to end it looks at what is in the way there.
+// When a route fails, the obstacles within this distance of the failure point are added to the grid.
 constexpr float looked_at_again = 1024.0F;
-// Between when it asks for a way round and when it takes it.
+// The time from the start of a search to the use of its result.
 constexpr float time_to_search = 0.1F;
-// What each cell to one side of the straight way costs over one to the other, so that two that
-// meet do not step to the same side again and again.
+// The extra cost of each cell on one side of the straight line, so that two creatures that meet do not keep stepping
+// to the same side.
 constexpr float cost_of_the_dearer_side = 0.25F * cell_size;
 
 float flat_distance(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.z - b.z); }
 
 float distance(const Vec3& a, const Vec3& b) { return length(a - b); }
 
-// The place that is `distance` away on the way to another, or that other if it is nearer.
+// The point `distance` away from `from` towards `to`, or `to` if that is nearer.
 Vec3 towards(const Vec3& from, const Vec3& to, float distance) {
     const float part = std::min(distance / std::max(flat_distance(from, to), distance), 1.0F);
     return {from.x + (to.x - from.x) * part, from.y, from.z + (to.z - from.z) * part};
 }
 
-// Of the grid round `centre`.
+// The position of a cell of the grid centred on `centre`.
 Vec3 place_of(const Vec3& centre, int column, int row) {
     return {centre.x + cell_size * static_cast<float>(column - cells_to_the_edge), centre.y,
             centre.z + cell_size * static_cast<float>(row - cells_to_the_edge)};
 }
 
-// Makes obstacles so wide that a creature may be anywhere outside of them. A prop that it stands
-// in is not in its way, so that it gets out whichever way it goes. Anything else that it is in
-// already only keeps it from going further in, by more than `slack`.
+// Inflates the obstacles by the creature's own size, so that it may be anywhere outside of them. A prop that it
+// overlaps is ignored, so that it can get out in any direction. Any other obstacle that it overlaps only stops it
+// from going further in, by more than `slack`.
 std::vector<Obstacle> as_wide_as_the_way(std::vector<Obstacle> obstacles, const Vec3& position, float half_the_way,
                                          float slack) {
     for (auto& obstacle : obstacles) {
@@ -119,7 +119,7 @@ bool clear_of(const std::vector<Obstacle>& obstacles, const Vec3& from, const Ve
     });
 }
 
-// Whether a step brings a creature nearer to an obstacle than it was, and than `clearance`.
+// Whether a step brings a creature nearer to an obstacle than it was, and closer than `clearance`.
 bool bumps(const Obstacles& obstacles, std::uint32_t number, const Body& body, const Vec3& from, const Vec3& to,
            float clearance) {
     const float slack = clearance > 0.0F ? 0.0F : slack_of_a_step;
@@ -130,7 +130,7 @@ bool bumps(const Obstacles& obstacles, std::uint32_t number, const Body& body, c
 
 enum class Cell : std::uint8_t { Unknown, Open, Taken };
 
-// Takes the cells of the grid round `centre`, row by row, whose own centres are in obstacles.
+// Marks as taken the cells of the grid round `centre` whose centres are inside obstacles.
 void take(std::vector<Cell>& cells, const std::vector<Obstacle>& obstacles, const Vec3& centre) {
     const auto cells_from = [](float low, float high, float at) {
         const auto cell = [&](float place) {
@@ -157,7 +157,7 @@ void take(std::vector<Cell>& cells, const std::vector<Obstacle>& obstacles, cons
     }
 }
 
-// What a creature looks for a way round by, on a thread of its own.
+// The input of a search for a way around, which runs on its own thread.
 struct Search {
     std::uint32_t number = 0;
     Body body;
@@ -168,9 +168,9 @@ struct Search {
     Obstacles obstacles;
 };
 
-// The cells of the shortest way to where the creature goes, or to where the way there leaves the
-// grid, or as near as there is one: the last first, without the centre. Finds out of the cells
-// that it comes to whether they are in walls or in water.
+// The cells of the shortest way to the destination, or to the edge of the grid when the destination is outside it, or
+// else to the nearest reachable cell. Last cell first, without the centre cell. Checks the cells that it visits for
+// walls and water.
 std::vector<int> shortest_way(std::vector<Cell>& cells, const Search& search) {
     const auto& centre = search.from;
     const auto& to = search.to;
@@ -238,8 +238,8 @@ std::vector<int> shortest_way(std::vector<Cell>& cells, const Search& search) {
     return way;
 }
 
-// Walks straight on from `feet` to `place`, as high as the floor is on the way. False when a wall,
-// water, a gap or an obstacle is in the way: `feet` is then where it got to.
+// Walks straight from `feet` to `place`, following the height of the floor. False when a wall, water, a gap or an
+// obstacle is in the way; `feet` is then where it got to.
 bool walk(const Search& search, Vec3& feet, const Vec3& place) {
     const auto start = feet;
     const float length = flat_distance(start, place);
@@ -257,8 +257,8 @@ bool walk(const Search& search, Vec3& feet, const Vec3& place) {
     return true;
 }
 
-// The detour is the end of the first straight part of the shortest way round what is in the way, or
-// of the way to where that gets nearest. A creature that is there already gets no further.
+// The detour is the end of the first straight part of the shortest way around the obstacle, or of the way to the
+// closest reachable cell. When the creature is already at that cell, the result is `barred`.
 WayOn way_on(const Search& search) {
     const auto& from = search.from;
     auto feet = from;
@@ -287,7 +287,7 @@ WayOn way_on(const Search& search) {
         if (way.empty()) {
             break;
         }
-        // It can go straight to the first cell, and up to some other.
+        // It can walk straight to the first cell. Find the farthest cell that it can walk straight to.
         auto straight = way.begin();
         for (auto left = way.end() - straight; left > 1;) {
             const auto half = left / 2;
@@ -304,7 +304,7 @@ WayOn way_on(const Search& search) {
     return {.detour = std::nullopt, .barred = true};
 }
 
-// Of the leaf where a point is, in level units.
+// The contents of the BSP leaf that contains `point`, in level units.
 std::int32_t contents_at(const formats::LevelBsp& bsp, const Vec3& point) {
     if (bsp.nodes.empty()) {
         return formats::LevelBsp::ClipNode::empty;
@@ -344,8 +344,8 @@ Paths::Paths(const formats::LevelBsp& bsp, const formats::LevelNavigation& navig
         const auto contents = contents_at(bsp, node.position);
         waypoint.in_water = contents == water_contents;
         waypoint.in_lava = contents == lava_contents || (node.flags & hazard) != 0;
-        // shortcut: the game lets water take the flag away in level 2 of segment 47 alone, the one
-        // level that has it in water; tell the levels apart if another ever does.
+        // shortcut: the game lets water clear this flag only in level 2 of segment 47, the one level with such a
+        // waypoint in water; tell the levels apart if another ever has one.
         waypoint.kept_to =
             (node.flags & kept_to_always) != 0 || ((node.flags & kept_to_when_dry) != 0 && !waypoint.in_water);
         for (const auto link : node.links) {
@@ -538,7 +538,7 @@ std::optional<Vec3> Paths::footing(const Vec3& feet, const Obstacles& obstacles)
         return Vec3{feet.x, std::max(ground, surface.value_or(ground)), feet.z};
     }
     constexpr float units = 1.0F / level::world_units_per_level_unit;
-    // From inside a step the shortest way out may be sideways, so it is looked for from above as well.
+    // From inside a step the shortest way out may be sideways, so search from above too.
     for (const float lift : {0.0F, Walk::highest_step}) {
         const Vec3 from = Vec3{feet.x, feet.y + lift, feet.z} * units;
         const auto rest = level::resting_position(*bsp_, from, obstacles.doors());
@@ -579,7 +579,7 @@ bool Walk::go_to(const Vec3& place, const Paths& paths) {
             return false;
         }
         route = std::move(*way);
-        // The game goes to the first waypoint unless it can go straight to the next.
+        // The first waypoint is skipped only when the creature can walk straight to the next one, as in the game.
         if (route.empty() || paths.kept_to(*from) || !paths.walkable(position, paths.position(route.back()))) {
             route.push_back(*from);
         }
@@ -587,7 +587,7 @@ bool Walk::go_to(const Vec3& place, const Paths& paths) {
     const auto next = [](const std::vector<std::size_t>& way) {
         return way.empty() ? std::nullopt : std::optional(way.back());
     };
-    // What it knows of its way holds for as long as it goes to the same place next.
+    // Keep the detour and search state while the next point of the route stays the same.
     if (!goal_ || next(route) != next(route_)) {
         way_on_ = {};
         way_to_come_ = {};
@@ -624,13 +624,13 @@ void Walk::look_ahead(const Vec3& next, const Paths& paths) {
     }
     const auto in_the_way = as_wide_as_the_way(obstacles.around(number, body, position, highest_step, looks_ahead),
                                                position, body.radius + margin, 0.0F);
-    // This goes by the props and creatures at the height where it stands now. What holds it, or
-    // what it goes round, may be further up or down, or water.
+    // This check uses only the props and creatures at the creature's current height. What blocks it, or what it goes
+    // around, may be higher or lower, or be water.
     if (!held() && !way_on_.detour && clear_of(in_the_way, position, towards(position, next, looks_ahead))) {
         way_on_ = {};
         return;
     }
-    // From where it is by the time that it takes the way.
+    // Search from where the creature will be when it takes the result.
     auto from = position;
     if (const auto later = towards(position, way_on_.detour.value_or(next), reach_in(time_to_search));
         !way_on_.barred && clear_of(in_the_way, position, later)) {
@@ -679,8 +679,8 @@ bool Walk::update(float seconds, const Paths& paths) {
         const auto ahead = towards(position, aim, step);
         auto stands = paths.footing(ahead);
         if (!stands) {
-            // shortcut: where a level has no floor in reach, at a corner that is cut or a gap that is
-            // crossed, it goes straight on; look for the way round these too if that shows.
+            // shortcut: where a level has no floor in reach, at a cut corner or a gap, it walks straight on; find a
+            // way around these too if that becomes noticeable.
             const float climb = (paths.standing_height(next) - position.y) * std::min(step / distance, 1.0F);
             stands = Vec3{ahead.x, position.y + climb, ahead.z};
         }

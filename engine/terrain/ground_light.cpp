@@ -21,7 +21,7 @@ float reaching(const GroundLight& light, const Vec3& point) {
     return light.radius > 0.0F && distance <= light.radius ? 1.0F - distance / light.radius : 0.0F;
 }
 
-// The weight out of 255 of what a light source blends into the ground.
+// The blend weight, out of 255, of what a light source shows on the ground.
 float blended(const Rules& rules, std::uint8_t light, float hour) {
     return rules.light_sources_tint ? static_cast<float>(light) * (1.0F - share_of_the_day(hour))
                                     : static_cast<float>(light);

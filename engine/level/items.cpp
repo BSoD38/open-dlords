@@ -9,9 +9,9 @@ namespace odl::level {
 
 namespace {
 
-// What the game gives an item as it makes it lie in the world, by the item's model or its number
-// (1.5C `0050e1b0`, Steam `00531a40`): stars over what is small and matters, a key, a ring, a
-// gem, and smoke over one crystal.
+// The emitter that the game gives an item when it puts it in the world, chosen by the item's model or id (1.5C
+// `0050e1b0`, Steam `00531a40`): stars over small, important items such as keys, rings and gems, and smoke over one
+// crystal.
 std::optional<data::PropEmitterSetup> emitter_of(std::uint16_t item, std::size_t model) {
     constexpr std::array<std::size_t, 13> with_blue_stars{12, 17, 21, 22, 23, 26, 54, 55, 64, 134, 137, 139, 141};
     constexpr data::PropEmitterSetup other_stars{blue_stars.kind, 1.0F, {{120}}};

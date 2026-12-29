@@ -21,12 +21,11 @@ constexpr std::uint32_t first_race = 1300;
 constexpr std::uint32_t first_class = 1400;
 constexpr std::uint32_t first_sex = 1500;
 constexpr std::uint32_t first_heraldry = 2400;
-// What a new member can be of them: docs/systems/character-growth.md.
+// How many of each a new member can choose from: docs/systems/character-growth.md.
 constexpr std::uint8_t races_offered = 7;
 constexpr std::uint8_t classes_offered = 4;
 constexpr std::uint8_t heraldries_offered = 5;
-// The text pak has ten numbers for each quest from here: its title, and in the Steam release
-// what is to be done two after that.
+// From this id on, the text pak has ten ids per quest: the title and, in the Steam release, the task two ids later.
 constexpr std::uint32_t first_quest_text = 10000;
 constexpr std::uint32_t texts_of_a_quest = 10;
 constexpr std::uint32_t task_of_a_quest = 2;
@@ -68,7 +67,7 @@ std::string name_of(const std::map<std::uint32_t, std::string>& names, std::uint
     return found != names.end() ? found->second : "#" + std::to_string(number);
 }
 
-// A choice among things that the game names one after another.
+// A combo box for `count` choices whose names have consecutive string ids.
 void choose(const char* label, std::uint8_t& chosen, std::uint8_t first, std::uint8_t count,
             const std::map<std::uint32_t, std::string>& names, std::uint32_t first_name) {
     if (!ImGui::BeginCombo(label, name_of(names, first_name + chosen).c_str())) {
@@ -82,7 +81,7 @@ void choose(const char* label, std::uint8_t& chosen, std::uint8_t first, std::ui
     ImGui::EndCombo();
 }
 
-// Of the bonuses of an item, by their kinds from 1 on.
+// The names of the item bonuses. The first one is for kind 1.
 constexpr std::array<const char*, 20> bonus_names{
     "strength", "intellect", "dexterity", "agility", "vitality", "honor", "armour", "parry", "strike",
     "critical blows", "attack delay", "% harm", "power", "influence", "magic resistance", "fire resistance",
@@ -310,7 +309,7 @@ void Ui::show_items(const data::Character& member) {
     window_ = open ? window_ : Window::None;
 }
 
-// shortcut: all on one page, where the game shows four of the ten at a time.
+// shortcut: shows everything on one page, while the game shows four of the ten at a time.
 void Ui::show_body(const simulation::Actor& body, Play& play) {
     const auto& display = ImGui::GetIO().DisplaySize;
     bool open = true;

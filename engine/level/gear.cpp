@@ -25,9 +25,9 @@ constexpr std::uint16_t hair = 6;
 constexpr std::uint16_t shoulder_pair = 7;
 constexpr std::uint16_t right_shoulder = 8;
 constexpr std::uint16_t left_shoulder = 9;
-// The variant of the body that a pair of shoulder pieces worn on the upper arms shows.
+// The `body_variant` of shoulder pieces that are worn on the upper arms.
 constexpr std::uint16_t on_the_upper_arms = 6;
-// Weapons of any other kind shoot or are thrown.
+// Weapons of any other kind are ranged, thrown or magic. Some magic weapons can be used in melee.
 constexpr std::uint16_t melee_weapon = 0;
 // The kind of key or special item that is a gem.
 constexpr std::uint16_t gem = 1;
@@ -39,12 +39,12 @@ constexpr std::array<std::int32_t, 4> party_like_bodies{78, 80, 81, 82};
 constexpr std::int32_t body_with_variants = 25;
 
 struct MarkedLook {
-    // A creature that talks as one of these, or is of one of these records, has the look.
+    // A creature that has one of these NPC ids, or one of these monster records, has the look.
     std::array<std::uint16_t, 2> npcs;
     std::uint16_t record;
     std::array<std::array<std::string_view, 2>, 2> substitutes;
 };
-// The first that fits counts.
+// The first matching entry wins.
 constexpr std::array<MarkedLook, 3> marked_looks{{
     {{50, 99},
      0,
@@ -58,12 +58,11 @@ constexpr std::array<std::array<std::string_view, 2>, 2> eyes_named_otherwise{{
     {"PCHF_DEFAULT_EYES_O", "PCHF_DEFAULT_FACE_EYES_O"},
     {"PCUM_DEFAULT_EYES_O", "PCUM_DEFAULT_FACEA_EYES_"},
 }};
-// The placements of a record's gear that say which hand a weapon is for, and the one of a
-// weapon that is not held.
+// The gear placements of a monster record for a weapon in either hand, and the one for a weapon that is not held.
 constexpr std::uint8_t in_the_right_hand = 1;
 constexpr std::uint8_t in_the_left_hand = 2;
 constexpr std::uint8_t ranged = 6;
-// The game keeps where it put the piece of a placement in sixteen entries.
+// The game tracks the chosen piece of each placement in sixteen entries.
 constexpr std::size_t placements = 16;
 // The sockets for which the game takes one side of a pair of shoulder pieces.
 constexpr std::array<std::uint8_t, 3> right_side{16, 11, RightUpperArm};
@@ -71,8 +70,8 @@ constexpr std::array<std::uint8_t, 3> left_side{17, 12, LeftUpperArm};
 
 enum class Hand { Right, Left, None };
 
-// The hand of the first piece of the record's gear that is this item with a placement for a
-// weapon: the right one when there is none.
+// The hand for an item, from the first piece of the record's gear that is this item with a weapon placement. The
+// right hand when there is none.
 Hand hand_of(const MonsterRecord& record, std::uint16_t item) {
     for (const auto& piece : record.gear) {
         if (piece.item != item) {
@@ -95,7 +94,7 @@ bool is_one_of(const std::array<std::uint8_t, 3>& sockets, std::uint8_t socket) 
     return std::find(sockets.begin(), sockets.end(), socket) != sockets.end();
 }
 
-// The items a creature has of those it wears, in their order.
+// Visits, in order, the first `max_worn` worn items that are in the item table.
 template <typename Visit> void each_worn(std::span<const std::uint16_t> worn, const GearTables& tables, Visit&& visit) {
     for (std::size_t slot = 0; slot < std::min(worn.size(), max_worn); ++slot) {
         const auto number = worn[slot];
@@ -204,7 +203,7 @@ std::vector<Attachment> attachments_of(const MonsterRecord& record, std::span<co
         }
         shown.push_back({number, static_cast<std::uint16_t>(model), socket});
     };
-    // What the helm that is shown leaves of the hair.
+    // Set by the shown helm, which decides how much of the hair is left.
     std::uint16_t helm_kind = 0;
     each_worn(worn, tables, [&](std::uint16_t number, const ItemRecord& item) {
         if (!item.has(ItemRecord::ShownOnCharacter)) {
@@ -372,8 +371,7 @@ std::vector<data::TextureSwap> texture_swaps_of(const MonsterRecord& record, std
     using Table = data::BodyTextureTable;
     const std::int32_t body = record.body;
     const bool as_the_party = dressed_as_the_party(body);
-    // The variant that the item worn on each part of the body names: of two items on one part,
-    // that of the later.
+    // The variant named by the item worn on each part of the body: when two items cover one part, the later wins.
     std::array<std::uint16_t, Table::armour_parts> armour{};
     std::array<std::uint16_t, Table::variant_slots> variants{};
     bool marked = false;
@@ -438,8 +436,8 @@ std::vector<data::TextureSwap> texture_swaps_of_member(std::int32_t body, data::
     if (member == nullptr || !look.valid()) {
         return {};
     }
-    // The game replaces the textures of the parts and then those of the head, one after another:
-    // of two for one texture the later counts there.
+    // The game replaces the textures of the body parts and then those of the head, one after another, so there the
+    // later of two swaps for one texture wins.
     std::vector<data::TextureSwap> swaps;
     const auto& head = member->head[look.skin][look.hair_colour];
     for (auto named = head.rbegin(); named != head.rend(); ++named) {

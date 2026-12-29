@@ -17,7 +17,7 @@ constexpr float distance_of_a_step = 256.0F;
 constexpr float height_of_the_focus = 1580.0F;
 constexpr float height_under_a_ceiling = 512.0F;
 constexpr float most_raise = 768.0F;
-// Of the member's height, where it looks.
+// The height the camera looks at, as a fraction of the member's height.
 constexpr float looked_at = 0.825F;
 constexpr float too_far_to_move = 16384.0F;
 constexpr float margin = 200.0F;
@@ -26,7 +26,7 @@ constexpr float from_the_surface = 200.0F;
 constexpr float farther_in_a_swing = 1024.0F;
 constexpr float swing_of_a_walk = 4.0F;
 
-// What a second takes off the way that is left, for each.
+// Exponential easing rates per second: the remaining difference is multiplied by exp(-rate * seconds).
 constexpr float ease_of_yaw = 8.0F;
 constexpr float ease_of_pitch = 12.0F;
 constexpr float ease_of_zoom = 7.5F;
@@ -35,7 +35,7 @@ constexpr float ease_of_raise = 2.5F;
 constexpr float ease_of_place = 14.0F;
 constexpr float ease_of_tilt = 24.0F;
 constexpr float ease_of_tilt_in_the_open = 4.0F;
-// 0.9 a frame, at 60 frames a second.
+// The remaining swing is multiplied by 0.9 per frame at 60 frames a second.
 constexpr float ease_of_swing = 6.3F;
 
 float eased(float value, float target, float ease, float seconds) {
@@ -44,16 +44,16 @@ float eased(float value, float target, float ease, float seconds) {
 
 float radians(float units) { return units * 2.0F * std::numbers::pi_v<float> / units_per_turn; }
 
-// Behind the member and over it. Looking up brings the camera down more slowly.
+// The camera's offset from its focus point: behind the member and above. Looking up lowers the camera more slowly.
 Vec3 behind(float yaw, float pitch, float distance) {
     const float along = std::cos(radians(pitch < 0.0F ? pitch * 0.75F : pitch)) * distance;
     const float up = std::sin(radians(pitch < 0.0F ? pitch * 0.5F : pitch)) * distance;
     return {-std::sin(radians(yaw)) * along, up, -std::cos(radians(yaw)) * along};
 }
 
-// For how much of the way from the focus to a place the camera has room, itself and what it sees at
-// its edges. It looks `margin` past the place: else what is just behind that holds the camera off in one
-// frame and not in the next (1.5C `0050c4d0`).
+// The fraction, 0 to 1, of the way from `focus` to `place` that has room for the camera, including what it sees at
+// its edges. The check extends `margin` past `place`. Otherwise something just behind `place` would block the camera
+// in one frame and not in the next (1.5C `0050c4d0`).
 float room_on_the_way(const Vec3& focus, const Vec3& place, const Barriers& barriers) {
     const auto way = place - focus;
     const float distance = length(way);
@@ -75,7 +75,7 @@ float room_on_the_way(const Vec3& focus, const Vec3& place, const Barriers& barr
     return std::max(room - margin, 0.0F) / distance;
 }
 
-// Keeps a place off the surface of the water, on the side of it that the member's head is on.
+// Moves a position away from the water surface, to the side that the member's head is on.
 void keep_off_the_surface(Vec3& place, const Vec3& head, const Barriers& barriers) {
     if (!barriers.under_water) {
         return;
@@ -134,8 +134,8 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
         keep_off_the_surface(focus, head, barriers);
         return focus;
     };
-    // By the room that it has when it is not raised: by its own distance it would rise over a low wall, go
-    // back there, come down and be cut off again without end.
+    // The raise depends on the room at the unraised position and the full zoom distance. With the current distance it
+    // would oscillate without end: rise over a low wall, move back out, come down and be blocked again.
     const auto unraised = focus_raised_by(0.0F);
     const float room = room_on_the_way(unraised, unraised + behind(yaw_, pitch_, zoomed_), barriers);
     follow(raise_, (1.0F - room) * most_raise, ease_of_raise);

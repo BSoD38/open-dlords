@@ -22,11 +22,11 @@ constexpr float whole = 255.0F;
 constexpr float faint_share = 0.2F;
 constexpr float dim_share = 0.35F;
 constexpr float half_opaque_share = 0.5F;
-// Between the lines traced to find which way a surface faces.
+// The offset between the lines traced to find which way a surface faces.
 constexpr float apart = 8.0F;
 constexpr std::uint32_t circles = emitter_flag::ring | emitter_flag::sphere;
 constexpr std::int32_t angle_units_per_turn = 1024;
-// The game turns a circling particle by 3.14 for pi (1.5C `00485130`).
+// The game uses 3.14 for pi when it turns a circling particle (1.5C `00485130`).
 constexpr float circling_radians_per_unit = 6.28F / 1024.0F;
 constexpr float quarter_turn = 1.57F;
 constexpr float sphere_flatness = 0.25F;
@@ -47,8 +47,8 @@ Vec3 any_direction(Random& random, bool level) {
     return normalized_or({x, level ? 0.0F : y, z}, {1.0F, 0.0F, 0.0F});
 }
 
-// Which way the surface faces that stops the line from one point to another at `hit`: towards
-// where the line comes from. Found from where it stops two lines beside the first.
+// The normal of the surface that stops the line from `from` to `to` at `hit`, pointing towards `from`.
+// Found from where the surface stops two other lines next to the first.
 Vec3 facing(const Obstacle& obstacle, const Vec3& from, const Vec3& to, const Vec3& hit) {
     const Vec3 back = normalized_or(from - to, {0.0F, 1.0F, 0.0F});
     const Vec3 not_along = std::abs(back.y) < 0.9F ? Vec3{0.0F, 1.0F, 0.0F} : Vec3{1.0F, 0.0F, 0.0F};
@@ -67,7 +67,7 @@ Vec3 facing(const Obstacle& obstacle, const Vec3& from, const Vec3& to, const Ve
     return dot(normal, back) < 0.0F ? normal * -1.0F : normal;
 }
 
-// Where a particle that circles its emitter is at an angle of its way round (1.5C `00485130`).
+// The position of a circling particle at a given angle of its orbit (1.5C `00485130`).
 Vec3 circling(const Emitter& emitter, std::uint32_t flags, const Particle& particle, float angle) {
     const float turned = angle * circling_radians_per_unit;
     Vec3 out{std::sin(turned), 0.0F, std::cos(turned)};
@@ -242,7 +242,7 @@ Particle Emitters::emitted(Emitter& emitter, const data::EmitterKind& kind, floa
     };
     const bool rings = (kind.flags & emitter_flag::rings) != 0;
     if (rings) {
-        // One ring turns one way and the next the other.
+        // Successive rings turn in opposite directions.
         particle.speed = static_cast<float>(emitter.speed);
         particle.spin = static_cast<float>(emitter.speed_range);
         emitter.speed_range = -emitter.speed_range;
@@ -287,7 +287,8 @@ Particle Emitters::emitted(Emitter& emitter, const data::EmitterKind& kind, floa
             particle.position = particle.position + way * static_cast<float>(distance);
         }
     }
-    // The game sets the fade before the speed and the size, so that neither changes yet.
+    // The game applies the fade before it sets the speed and the size, so the first fade must change
+    // neither.
     const float speed = particle.speed;
     const float size = particle.size;
     fade(emitter, kind, particle);
@@ -311,7 +312,7 @@ bool Emitters::age(Emitter& emitter, const data::EmitterKind& kind, Particle& pa
         }
         EmitterSetup setup;
         setup.direction = direction;
-        // Made among the emitters alive, then set aside until the step is over.
+        // `make` appends to `alive_`. Move the new emitter to `made` until the step is over.
         if (make(*kind.next, particle.position, setup)) {
             made.push_back(std::move(alive_.back()));
             alive_.pop_back();
@@ -387,7 +388,7 @@ void Emitters::step(const Obstacle& obstacle) {
     // An emitter made in this step takes its first step in the next one.
     const std::size_t count = alive_.size();
     for (std::size_t i = 0; i < count; ++i) {
-        // By value: making the next kind of emitter can move the emitters.
+        // Moved out by value: creating the next kind of emitter can reallocate `alive_`.
         Emitter emitter = std::move(alive_[i]);
         const auto& kind = kinds_[emitter.kind];
         emitter.seconds_since_a_particle += step_seconds;
@@ -431,11 +432,12 @@ void Emitters::run(Id id, float seconds, const Obstacle& obstacle) {
     std::ranges::move(alone, std::back_inserter(alive_));
 }
 
-// A particle of such a kind is a ring of sprites around the way it flies, which widens with its
-// age and turns (1.5C `00489cd0`).
+// For a kind drawn as rings, each particle is a turning ring of sprites around its flight direction, which
+// widens with age (1.5C `00489cd0`).
 void Emitters::ring(std::vector<Billboard>& to, const Emitter& emitter, const data::EmitterKind& kind,
                     const Particle& particle, const Vec3& centre) const {
-    // Not of unit length: a ring is as narrow one way as its particle flies steeply.
+    // Deliberately not normalized: the steeper the particle flies, the narrower the ring is along this
+    // axis.
     const Vec3 across{particle.direction.z, 0.0F, -particle.direction.x};
     const Vec3 upright = normalized_or(cross(particle.direction, across), {0.0F, 0.0F, 0.0F});
     const float radius = ring_radius(emitter, particle);
@@ -481,7 +483,7 @@ void Emitters::billboards(std::vector<Billboard>& to, const Vec3& camera, float 
             Vec3 low = shown.front().centre;
             Vec3 high = low;
             for (const auto& [particle, centre] : shown) {
-                // To the corners of its sprite, whichever way the view turns it.
+                // The distance to the corners of the sprite, for any view orientation.
                 const float reach = std::abs(particle->size) * std::numbers::sqrt2_v<float> +
                                     (rings ? ring_radius(emitter, *particle) : 0.0F);
                 low = {std::min(low.x, centre.x - reach), std::min(low.y, centre.y - reach),

@@ -20,7 +20,7 @@ struct SegmentSettings {
     // A file of the waterart folder. Empty when the segment keeps the texture in use.
     std::string water_texture;
     float view_distance = 0.0F;
-    // The game's number for the rule that colours the fog: one of the table's `fog_colours`.
+    // Number of the game's fog colour rule: an index into the table's `fog_colours`.
     std::uint8_t fog_colour = 0;
     // For the geometry the game transforms itself. Outside the terrain the Collector's
     // Edition scales the end by the view distance over 71680.
@@ -66,17 +66,17 @@ struct SegmentArrival {
     bool operator==(const SegmentArrival&) const = default;
 };
 
-// The creatures the game makes around the party at random (1.5C `004653f0`). The option of
-// the game adds to each number. Times are in milliseconds.
+// Random encounters: creatures that the game spawns around the party (1.5C `004653f0`). The game's encounter option
+// adds to each number. Times are in milliseconds.
 struct SegmentEncounters {
     bool on = false;
-    // From one check by the clock to the next.
+    // Time between two timed checks.
     std::int32_t wait = 0;
-    // How far the party walks from one check to the next, in world units.
+    // Distance that the party walks between two checks, in world units.
     std::int32_t way = 0;
-    // From the end of a fight to the next check by the clock.
+    // Time from the end of a fight to the next timed check.
     std::int32_t wait_after_fight = 0;
-    // After creatures were made, the time that does not count towards the next ones.
+    // After creatures spawn, this much time does not count towards the next check.
     std::int32_t rest = 0;
 
     bool operator==(const SegmentEncounters&) const = default;
@@ -94,12 +94,12 @@ struct Segment {
     std::vector<SegmentLevel> levels;
     // None for a segment number the loader does nothing for.
     std::optional<SegmentSettings> settings;
-    // What the loader sets with them.
+    // Set by the loader together with `settings`.
     SegmentEncounters encounters;
-    // Where the party arrives unless something else places it. None where the loader
-    // leaves the party's position as it was.
+    // Where the party arrives unless something else places it. Empty where the loader leaves the party's position
+    // unchanged.
     std::optional<SegmentArrival> arrival;
-    // Arrivals that go by the entry number the game holds, in ascending order of number.
+    // Arrivals selected by the game's current entry number, sorted by number.
     std::vector<SegmentEntry> entries;
 
     // The arrival for an entry number: its own, or else the segment's.
@@ -111,8 +111,7 @@ struct Segment {
     bool operator==(const Segment&) const = default;
 };
 
-// What one of the game's colour rules makes of the fog: red, green and blue, without
-// daylight and in full daylight.
+// The fog colour of one of the game's colour rules: RGB without daylight and in full daylight.
 struct FogColour {
     using Rgb = std::array<std::uint8_t, 3>;
 
@@ -136,9 +135,9 @@ struct SegmentTable {
 
     SourceId source;
     std::vector<Segment> segments;
-    // By the number of the colour rule.
+    // Indexed by colour rule number.
     std::vector<FogColour> fog_colours;
-    // How much daylight there is at each full hour, from 0 to 1.
+    // The amount of daylight at each full hour, from 0 to 1.
     std::array<float, hours_per_day> daylight{};
 
     const Segment& segment(std::size_t number) const;

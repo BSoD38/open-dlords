@@ -239,8 +239,8 @@ private:
     BinkPlane& plane_;
 };
 
-// The 9/7 wavelet's two filters, in 16.16 fixed point. A row or column is too short for them below a length
-// that differs between the two directions; a shorter one is reconstructed from sums and differences alone.
+// The two filters of the 9/7 wavelet, in 16.16 fixed point. A row or column shorter than the limit for its direction
+// is reconstructed from sums and differences alone.
 constexpr std::uint32_t shortest_filtered_row = 12;
 constexpr std::uint32_t shortest_filtered_column = 10;
 
@@ -254,7 +254,8 @@ constexpr std::int32_t difference_0 = -0xDA4A;
 constexpr std::int32_t difference_1 = 0x1C52;
 constexpr std::int32_t difference_2 = -0x09AF;
 
-// Rounds to the nearest integer, in the two steps Granny takes, which differ from one where a sum wraps.
+// Rounds a 16.16 value to the nearest integer in the same two steps as Granny. The result differs from a single step
+// when a sum wraps.
 std::int16_t in_65536ths(std::uint32_t sum) {
     const auto sign_of = [](std::uint32_t value) { return static_cast<std::int32_t>(value) >> 31; };
     const std::uint32_t nudged = sum + static_cast<std::uint32_t>(sign_of(sum) ^ 0x7FFF);

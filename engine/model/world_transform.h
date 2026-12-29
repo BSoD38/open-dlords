@@ -7,12 +7,12 @@ namespace odl::model {
 
 inline constexpr float angle_units_per_turn = 1024.0F;
 
-// The world transform the game gives an object of a model (`00470130`), still in model-space
-// axes: the game rotates the whole about X afterwards, as it does every model. `position` and
+// The world transform that the game gives a model instance (`00470130`), still in model-space axes:
+// the game afterwards rotates the result about X, as it does for every model. `position` and
 // `angles` are the object's, in world space.
 //
-// The object is rotated about model-space X by its X angle, then about model-space Z, which is
-// the world's up axis, by its Y angle, then about model-space Y by its Z angle.
+// The object is rotated about model-space X by its X angle, then about model-space Z, which is the
+// world's up axis, by its Y angle, then about model-space Y by its Z angle.
 Matrix world_transform(const formats::Vec3& position, const formats::Vec3& angles, float scale);
 
 // A world transform with the model-space X axis negated, which is how the game places an object

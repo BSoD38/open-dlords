@@ -12,25 +12,25 @@
 
 struct TestActionCode {
     std::string_view over_message = "SetDAKModelPartAnimation: AddAnimation Failure %d";
-    // How often the routine for single actions has the body play action 2.
+    // The number of loops that the routine for single actions passes for action 2.
     std::uint8_t times = 1;
-    // The number of the routine for states' first action.
+    // The first action number that the routine for states handles.
     std::uint8_t first_state = 3;
-    // Of a state's animation, and how often it is played, 0 for without end.
+    // The animation of the resting state and how many times it plays, 0 for endlessly.
     std::uint32_t resting = 52;
     std::uint8_t resting_times = 0;
 };
 
 inline constexpr std::uint32_t test_action_memory_size = 0x2000;
 
-// Two routines shaped like the game's that have a creature do an action, by numbers that they jump
-// by or compare, the routines that they call, and the messages that these are known by. `memory`
-// is that of the creatures' records and of the state of the random numbers.
+// Two routines shaped like the game's that make a creature perform an action, chosen by a jump table or by comparing
+// the action number. Also the routines that they call, and the messages that identify those. `memory` is the address
+// of the creature records and of the random number state.
 inline std::vector<std::byte> build_action_code(std::uint32_t address, std::uint32_t memory,
                                                 const TestActionCode& shape = {}) {
     const std::uint32_t seed = memory + 0x1800;
     Assembler code(address);
-    // PUSH ease; PUSH loops; MOV EDX, animation or, for the one it stands in, EBP; MOV ECX, EDI; CALL
+    // PUSH ease; PUSH loops; MOV EDX, animation, or EBP for the idle animation; MOV ECX, EDI; CALL
     const auto play = [&](const std::string& routine, std::uint8_t loops, float ease,
                           std::optional<std::uint32_t> animation) {
         code.hex("68").u32(std::bit_cast<std::uint32_t>(ease)).hex("6A").u8(loops);
@@ -62,7 +62,7 @@ inline std::vector<std::byte> build_action_code(std::uint32_t address, std::uint
     look();
     // CMP EBX, 2; JA others; JMP [EBX * 4 + table]
     code.hex("83 FB 02  0F 87").relative("others").hex("FF 24 9D").absolute("table");
-    // Over the body, but for the bodies 3 and 5. CMP ESI, 3; JE; CMP ESI, 5; JE
+    // Plays over the current animation, except for bodies 3 and 5. CMP ESI, 3; JE; CMP ESI, 5; JE
     code.label("action 0").hex("83 FE 03  0F 84").relative("whole").hex("83 FE 05  0F 84").relative("whole");
     play("over", 1, 0.5F, 33);
     play_on_what_is_worn();

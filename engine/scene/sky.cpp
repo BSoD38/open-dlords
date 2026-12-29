@@ -10,7 +10,7 @@ namespace odl::scene {
 
 namespace {
 
-// The game scatters from whatever state its random number generator is in: any odd seeds do.
+// The game scatters stars and clouds from whatever state its random number generator is in, so any odd seeds will do.
 constexpr std::uint32_t star_seed = 12345;
 constexpr std::uint32_t cloud_seed = 54321;
 
@@ -66,7 +66,7 @@ void Sky::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& vie
     if (!domes_.empty()) {
         const std::size_t sky = sky::sky_at(moment.hour, red_sky);
         const std::size_t weather = std::min(moment.weather, sky::weather_count - 1);
-        // The view opens under the sky of its hour, where the game fades to it from the fair sky of the day.
+        // The first frame shows the sky of its hour; the game instead fades to it from the fair sky of the day.
         if (!models_in_the_sky_) {
             models_in_the_sky_.emplace(sky::SkyModels::Model{sky, weather});
         }

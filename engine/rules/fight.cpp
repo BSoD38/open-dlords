@@ -17,12 +17,12 @@ namespace {
 
 using formats::MonsterRecord;
 
-// The wait of every creature after a blow, on top of that of its record (1.5C `0042cbb0`).
+// A delay that every creature adds to the attack delay of its record (1.5C `0042cbb0`).
 constexpr double wait_of_a_blow_ms = 500.0;
 
 double percent(std::minstd_rand& random) { return below(random, 10000) / 100.0; }
 
-// The factor of the normal difficulty in the Steam release, drawn anew at each use (`0047a790`).
+// The multiplier of the normal difficulty in the Steam release, rolled again at each use (`0047a790`).
 double difficulty(std::minstd_rand& random) {
     double factor = 1.25;
     factor += below(random, 10) == 0 ? 0.25 : 0.0;
@@ -56,8 +56,8 @@ int skill_of(const data::Character& member, int skill) {
     return has != member.skills.end() ? has->second : 0;
 }
 
-// Steam `0041e5a0`: what a piece adds to the factor of a member's armour, by the five skills of armour.
-// One with a skill near that of the piece counts for less the further off it is.
+// Steam `0041e5a0`: what an armour piece adds to the member's armour multiplier, based on the five armour skills. A
+// skill near that of the piece counts less the further away it is.
 double skill_with(const data::ItemRecord& piece, int quality, const data::Character& member) {
     constexpr int cloth = 11;
     constexpr int plate = 15;
@@ -72,7 +72,7 @@ double skill_with(const data::ItemRecord& piece, int quality, const data::Charac
     return 0.02 * (asked - 10) * (known <= 0 ? known : std::min(known * 0.5, 5.0));
 }
 
-// 1.5C `00426d60`: one number serves the parry and the armour.
+// 1.5C `00426d60`: one roll is used for both the parry and the armour check.
 Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) {
     const int drawn = below(random, 100);
     if (drawn > collectors::chance_to_hit(attacker.strike, target.parry)) {
@@ -81,7 +81,7 @@ Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighte
     int harm = roll(weapon.harm, random);
     if (const int share = harm * attacker.more_harm; share != 0) {
         harm += share / 100;
-        // The rest of the share is the chance of one more.
+        // The remainder of the share is the percent chance of one more point.
         if (below(random, 100) < std::abs(share) % 100) {
             harm += share < 0 ? -1 : 1;
         }
@@ -99,7 +99,7 @@ Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighte
     return {Blow::End::Hit, harm, harm};
 }
 
-// What the body of the one that strikes adds to its push.
+// Extra knockback from the body of the attacker.
 float added_push(std::size_t body) {
     switch (body) {
     case 41: return 1.0F;
@@ -132,7 +132,7 @@ float added_push(std::size_t body) {
     }
 }
 
-// What a body takes of a push.
+// The share of knockback that a target's body takes.
 float share_of_a_push(std::size_t body) {
     switch (body) {
     case 8: return 0.5F;
@@ -162,7 +162,8 @@ float share_of_a_push(std::size_t body) {
     }
 }
 
-// Steam `0042b0d0`: of the harm that comes at a raised shield, in percent. A whole one stops all of it.
+// Steam `0042b0d0`: how much of a blow's damage gets through a raised shield, in percent. A shield in full
+// condition blocks all of it.
 int share_let_through(const Fighter& target, std::minstd_rand& random) {
     if (below(random, 100) < 10 * (static_cast<int>(target.shield_left) / 10 + 1)) {
         return 0;
@@ -175,7 +176,7 @@ int share_let_through(const Fighter& target, std::minstd_rand& random) {
     return below(random, 100) < stopped ? 0 : 100 - stopped / 2 - below(random, stopped / 2);
 }
 
-// Steam `0042b0d0`, and `00427eb0` for what the armour takes off.
+// Steam `0042b0d0`, and `00427eb0` for the damage that armour absorbs.
 Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) {
     const int apart = attacker.level - target.level;
     const double gap = apart + 10 * (apart / 3);
@@ -184,7 +185,7 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     if (attacker.member != target.member) {
         base += attacker.member ? -5.0 * factor : 5.0 * factor;
     }
-    // A creature whose record has a parry below 0 is easier to strike by as much.
+    // A creature with a negative parry in its record is easier to hit by that amount.
     const int easier = !target.member && target.agility < 0 ? -target.agility : 0;
     const double aim = 0.2 * (attacker.dexterity + attacker.skill + easier) / (1.0 + (attacker.level - 1) / 100.0);
     if (percent(random) < std::clamp(100.0 - (base + gap + aim), 0.0, 95.0)) {
@@ -266,7 +267,7 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
     int qualities = 0;
     double skill = 0.9;
     each_worn(character, items, [&](const ItemRecord& item, const data::Character::Carried& carried) {
-        // In the Collector's Edition the one weapon in the hand adds what it has, and no other.
+        // Collector's Edition: of the weapons, only the one in hand adds its bonuses.
         if (!steam_release_ && item.category == ItemRecord::Weapon &&
             (&item != in_hand || std::exchange(hand_counted, true))) {
             return;
@@ -274,7 +275,7 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
         const bool piece = item.category == ItemRecord::Armour ||
                            (item.category == ItemRecord::Jewellery &&
                             (item.kind == belt || (steam_release_ && item.kind == bracers)));
-        // A shield that is not raised is armour in the Steam release alone.
+        // Only the Steam release counts a lowered shield as armour.
         const float left = percent_left(item, carried.condition);
         if (steam_release_ && (piece || item.category == ItemRecord::Shield)) {
             fighter.armour += worn_rating(item.armour, left);
@@ -393,7 +394,7 @@ std::int32_t Fights::condition_after(const Blow& blow, const HeldShield& shield,
     if (steam_release_ || lost == 0) {
         return left;
     }
-    // One that is worn by more than half may break at any blow.
+    // A shield with less than half of its durability left can break whenever it wears.
     return below(random, item.durability) < item.durability / 2 + left ? left : 0;
 }
 
@@ -561,7 +562,7 @@ std::optional<Reeling> Fights::reeling(const Harm& harm, bool shaken, std::size_
         }
     }
     hardness = std::min(hardness, 6);
-    // The goblins and one beast are thrown on their backs.
+    // Only the goblins and one beast can be thrown on their backs.
     constexpr std::size_t goblin = 20;
     constexpr std::size_t goblin_mage = 31;
     constexpr std::size_t goblin_mage_of_flame = 155;
@@ -573,7 +574,7 @@ std::optional<Reeling> Fights::reeling(const Harm& harm, bool shaken, std::size_
     if (body == borloth && hardness >= 4 && below(random, 3) == 0) {
         return Reeling{How::ThrownDown, 4.0F};
     }
-    // Where one way borders on the next, a coin decides.
+    // At the boundary between two stagger levels, a coin flip decides.
     const bool coin = below(random, 2) != 0;
     const int plain = steam_release_ ? 3 : 2;
     auto how = How::Hard;

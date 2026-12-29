@@ -18,7 +18,7 @@ constexpr std::size_t moved_creature = 0x12;
 constexpr std::int32_t no_event = -1;
 constexpr std::size_t event_queue = 128;
 
-// The offsets in the sheet of a member where the two releases part.
+// Offsets in a member's sheet that differ between the two releases.
 struct SheetLayout {
     std::size_t gold;
     std::size_t experience;
@@ -30,7 +30,7 @@ struct SheetLayout {
 
 struct Layout {
     std::size_t bytes_per_pixel;
-    std::int32_t first_level; // the segments before it are the overworld
+    std::int32_t first_level; // segments below this number are overworld segments
     std::size_t archive_header;
     std::size_t terrain_files;
     std::size_t terrain_offsets;
@@ -123,7 +123,8 @@ void require_all_read(const ByteReader& reader) {
     }
 }
 
-// A count, that many records of one size, each after its number, and what the header says of both.
+// Reads a record count, then that many records of `record` bytes, each preceded by its number. The count must equal
+// the one in the header.
 std::size_t read_table(ByteReader& reader, std::int32_t offset, std::int32_t count, std::size_t record) {
     require_here(reader, offset);
     const auto records = read_size(reader);

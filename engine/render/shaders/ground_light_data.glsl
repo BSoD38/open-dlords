@@ -8,7 +8,7 @@ struct GroundLight {
 };
 
 struct GroundLights {
-    vec4 rules; // x: how many lights; y: how much of a point's light is blended in; z: 1 where that is the tint
+    vec4 rules; // x: light count; y: the weight of a point's light in the blend; z: 1 to blend towards the tint
     vec4 tint;  // out of 255
     GroundLight lights[max_ground_lights];
 };

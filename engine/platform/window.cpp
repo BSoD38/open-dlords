@@ -8,10 +8,10 @@
 #include <stdexcept>
 #include <string>
 
-// Mesa's drivers keep a little memory that they take once, or on threads of their own. They are
-// unloaded before the leak check of a sanitizer build runs, which then cannot see that the
-// memory was still in use. This hides what the engine's own threads leak too. SDL's X11 start-up
-// leaves some memory as well.
+// Mesa's drivers keep a little memory that they allocate once, or on threads of their own. They are
+// unloaded before the leak check of a sanitizer build runs, so the check cannot see that the memory
+// is still in use. These suppressions also hide leaks from the engine's own threads. SDL's X11
+// start-up leaves some memory allocated as well.
 extern "C" const char* __lsan_default_suppressions() {
     return "leak:pthread_once\nleak:asan_thread_start\nleak:SDL_InitSubSystem\n";
 }

@@ -116,7 +116,7 @@ TEST_CASE("A creature leaves its stance in a fight for what it does over its bod
         CHECK(base_under(62, action, {0, false, 62}) == 0);
         CHECK(base_under(74, action, fighter) == 0);
         CHECK(base_under(74, action, {0, false, 152}) == 152);
-        // One of the animations in which it looks around is not among them.
+        // Animation 72, one of those in which it looks around, is not replaced.
         CHECK(base_under(72, action, fighter) == 72);
         CHECK(base_under(45, action, fighter) == 1);
         CHECK(base_under(1, action, fighter) == 1);

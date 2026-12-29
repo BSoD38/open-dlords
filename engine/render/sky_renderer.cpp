@@ -39,7 +39,7 @@ constexpr double clock_parts_a_twinkle = 256.0;
 constexpr float whole = 255.0F;
 constexpr std::size_t vertices_per_quad = 6;
 constexpr std::uint32_t quad_textures = 3;
-// The texture index after the two of the clouds: sky_quad.frag.
+// The moon's texture index, after those of the two cloud textures: sky_quad.frag.
 constexpr float moon_texture = 2.0F;
 
 // sky_stars.vert
@@ -200,7 +200,7 @@ void SkyRenderer::make_pipelines(VkRenderPass render_pass) {
         {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(model::Vertex, normal)},
         {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(model::Vertex, texture_coordinates)},
     }};
-    // As the game culls every model that is not mirrored: a model of the sky is seen from inside.
+    // The same culling as the game's for every model that is not mirrored. A sky model is seen from inside.
     dome_pipeline_ = make_pipeline(device_, {.vertex_shader = dome_vertex_code,
                                              .fragment_shader = dome_fragment_code,
                                              .bindings = std::span(&dome, 1),

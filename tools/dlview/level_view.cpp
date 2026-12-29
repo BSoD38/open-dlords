@@ -33,10 +33,10 @@ using namespace odl;
 
 namespace {
 
-// Waypoints float 64 level units over the floor, about a third of a door's height.
+// Waypoints are 64 level units above the floor, about a third of a door's height.
 constexpr float camera_height_over_waypoint = 80.0F;
-// The camera stands for a member of the party whose feet are this far under it, which puts the
-// light that they carry at the height of a waypoint when the camera is at one.
+// The camera represents a party member whose feet are this far below it. When the camera is at a waypoint, this puts
+// the member's light at waypoint height.
 constexpr float camera_height_over_feet = 64.0F + camera_height_over_waypoint;
 // How far ahead of the camera a prop can be operated, in level units.
 constexpr float reach = 640.0F;
@@ -45,7 +45,7 @@ formats::Vec3 vec3(const glm::vec3& position) { return {position.x, position.y, 
 
 formats::Vec3 in_world_units(const formats::Vec3& position) { return position * level::world_units_per_level_unit; }
 
-// What is read of the game.
+// Data read from the game.
 struct Game {
     explicit Game(const LevelOptions& options)
         : install(options.game_dir, report),
@@ -56,7 +56,7 @@ struct Game {
     }
 
     assets::Install install;
-    // None of the tables and the models when the props are not wanted.
+    // Tables and models are empty when props are turned off.
     std::optional<assets::Tables> tables;
     std::optional<assets::ModelLibrary> models;
     assets::LevelLibrary levels{install, tables ? &*tables : nullptr};
@@ -89,7 +89,7 @@ public:
     scene::LevelScene scene;
     Fly camera;
     bool party_light_shown = true;
-    // Whether the creatures take the camera for a member of the party.
+    // Whether creatures treat the camera as a party member.
     bool noticed = true;
 
     void show(std::size_t index, bool where_the_options_say) {
@@ -117,7 +117,7 @@ public:
         }
     }
 
-    // Goes on past the levels that cannot be shown.
+    // Skips levels that cannot be shown.
     void show_next(bool forwards) {
         const auto& names = library_.names();
         auto wanted = index_;
@@ -176,8 +176,7 @@ public:
         simulation.open_doors(!simulation.doors().are_open());
     }
 
-    // Uses the nearest prop that can be used and that the camera looks at from within reach, or
-    // speaks to a character that is nearer.
+    // Uses the nearest usable prop that the camera looks at within reach, or speaks to a character if one is nearer.
     void use_what_is_ahead() {
         auto& simulation = scene.simulation();
         const auto ahead = vec3(camera.ahead());
@@ -199,8 +198,8 @@ public:
         }
     }
 
-    // Turns every prop that can be on, or all of them off when none is left to turn on. Unlike
-    // when one is used, nothing comes of it.
+    // Turns on every prop that can be turned on, or turns all of them off if none is left to turn on. Unlike using a
+    // prop, this triggers nothing.
     void operate_every_prop() {
         const auto props = scene.simulation().props();
         const bool on = std::ranges::any_of(
@@ -332,7 +331,7 @@ private:
         return link != waypoint.links.end() ? std::optional(static_cast<std::size_t>(*link)) : std::nullopt;
     }
 
-    // Some levels begin with waypoints that nothing leads to, outside their walls.
+    // In some levels, the first waypoints are outside the walls and have no links.
     std::size_t first_linked_waypoint() const {
         for (std::size_t i = 0; i < waypoints().size(); ++i) {
             if (first_link_of(waypoints()[i])) {

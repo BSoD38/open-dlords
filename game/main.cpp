@@ -26,7 +26,7 @@ using namespace odl;
 
 namespace {
 
-// Seconds. A longer pause of the program does not have the leader walk on through it.
+// In seconds. Caps a frame's time step, so that the leader does not walk on through a longer stall.
 constexpr float longest_frame = 0.1F;
 
 struct Options {
@@ -143,7 +143,7 @@ data::Save saved_in(const std::filesystem::path& file, const Game& game) {
     return data::Save::read(formats::read_file(file), game.tables.segments);
 }
 
-// A game that cannot be saved or loaded goes on.
+// A failed save or load is reported, and the game continues.
 template <typename Work>
 void or_say_why_not(const Work& work) {
     try {
@@ -174,7 +174,7 @@ int play(const Options& options) {
     if (!start.save) {
         ui.make_a_member();
     }
-    // The mouse turns the leader, unless a window has it.
+    // True while a window has the mouse cursor. Otherwise the mouse turns the leader.
     bool mouse_is_free = true;
 
     std::uint64_t shown = 0;

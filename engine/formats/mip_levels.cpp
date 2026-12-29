@@ -90,7 +90,8 @@ std::vector<Image> alpha_tested_mip_levels(const Image& image, std::uint8_t refe
     while (plain.width > 1 || plain.height > 1) {
         plain = halved_by_alpha(plain);
         const auto wanted = static_cast<std::size_t>(cover * static_cast<double>(plain.rgba.size() / 4) + 0.5);
-        // The least scale between the two that passes at least `count` pixels, to one part in a thousand.
+        // The smallest alpha scale between `from` and `to` at which at least `count` pixels pass the test, to one
+        // part in a thousand.
         const auto least_drawing = [&](std::size_t count, double from, double to) {
             for (int step = 0; step < 18; ++step) {
                 const double middle = (from + to) / 2.0;

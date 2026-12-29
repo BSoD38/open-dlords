@@ -118,7 +118,7 @@ TEST_CASE("act has a prop play the animation of an action") {
         simulation::act(playback, of_a_head, PropAction::TalkShort, head, 8.0);
         CHECK(playback.find(Role::Base)->number == 90);
         CHECK(playback.find(Role::Base)->ends == 10.0);
-        // The one that follows is not eased in.
+        // The `Next` layer does not blend in.
         CHECK(*playback.find(Role::Next) == Layer{Role::Next, 102, 10.0});
         const auto before = playback;
         simulation::act(playback, of_a_head, PropAction::TalkLong, head, 8.25);

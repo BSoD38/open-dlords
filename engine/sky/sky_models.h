@@ -16,7 +16,7 @@
 // docs/systems/sky-drawing.md#the-steam-releases-sky-of-models
 namespace odl::sky {
 
-// The skies of data::SkyModelTable that the game shows (Steam `00533680`).
+// Indices into data::SkyModelTable of the skies that the game shows (Steam `00533680`).
 inline constexpr std::size_t day_sky = 0;
 inline constexpr std::size_t dusk_sky = 1;
 inline constexpr std::size_t night_sky = 2;
@@ -29,16 +29,15 @@ inline constexpr std::size_t weather_count = 4;
 // `hour` goes from 0 to 24.
 std::size_t sky_at(float hour, bool under_red_sky);
 
-// The weather once the hour has changed: now and then the game draws it anew.
+// The weather after the hour changes: now and then the game picks a new one.
 std::size_t weather_after_an_hour(Random& random, std::size_t weather);
 
-// The colour of the fog by rule `number` of a segment table's. Under an overcast sky the first
-// two rules give a grey of their blue (Steam `004455c0`). A number without a rule gives black.
+// The fog colour from rule `number` of a segment table. Under an overcast sky the first two rules give a grey derived
+// from their blue component (Steam `004455c0`). A number without a rule gives black.
 data::FogColour::Rgb fog_colour(std::span<const data::FogColour> rules, std::size_t number, float daylight,
                                 std::size_t weather);
 
-// Which models of the table are in the sky: the one in place and, while the sky changes, the one
-// that fades in over it.
+// The sky models that are shown: the current one and, during a change, the one that fades in over it.
 class SkyModels {
 public:
     struct Model {
@@ -50,16 +49,16 @@ public:
 
     static constexpr float fade_seconds = 5.0F;
 
-    // A segment starts under the fair sky of the day, whatever the hour.
+    // A segment starts with the fair day sky, whatever the hour.
     SkyModels() = default;
     explicit SkyModels(const Model& shown) : shown_(shown) {}
 
-    // A frame, `seconds` after the one before, under the sky and the weather of now.
+    // Advances by one frame, `seconds` after the previous one, with the current sky and weather.
     void advance(float seconds, std::size_t sky, std::size_t weather);
 
     const Model& shown() const { return shown_; }
     const std::optional<Model>& incoming() const { return incoming_; }
-    // Of the incoming model, from 0 to 1.
+    // Opacity of the incoming model, 0 to 1.
     float opacity() const { return incoming_ ? fade_ : 0.0F; }
 
 private:
@@ -68,7 +67,7 @@ private:
     float fade_ = 0;
 };
 
-// A model of the sky as the game places it: around the viewer, in world axes and units.
+// A sky model as the game places it: around the viewer, in world axes and units.
 struct Dome {
     // A range of the indices drawn with one texture of the model's file.
     struct Part {
@@ -86,18 +85,17 @@ struct Dome {
     std::vector<model::Vertex> vertices;
     std::vector<std::uint32_t> indices;
     std::vector<Part> parts;
-    // Of the sphere around its bounding box.
+    // Radius of the sphere around its bounding box.
     float radius = 0;
 };
 
 Dome dome_of(const model::Drawable& drawable);
 
-// The one light on a model of the sky, at the viewer: `position` is left at the origin. `day` is
-// what the game lights the ground by, out of 255 (Steam `004a4800`).
+// The only light on a sky model, placed at the viewer: `position` stays at the origin. `day` is the colour the game
+// lights the ground with, 0 to 255 (Steam `004a4800`).
 terrain::Sunlight dome_light(const Dome& dome, const std::array<float, 3>& day, std::size_t weather,
                              const data::LightFactors& factors);
-// The same while the camera is under water, whatever the hour and the weather: `fog` is the colour
-// of the fog there.
+// The same for a camera under water, whatever the hour and the weather. `fog` is the fog colour there.
 terrain::Sunlight dome_light_under_water(const Dome& dome, const data::FogColour::Rgb& fog,
                                          const data::LightFactors& factors);
 

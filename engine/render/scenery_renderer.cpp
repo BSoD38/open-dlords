@@ -102,9 +102,9 @@ SceneryRenderer::Props SceneryRenderer::make_props(std::uint32_t block, const st
                               prop.radius, prop.shade, prop.ground, prop.without_highlight});
         made.low = glm::min(made.low, glm::min(centre - double{prop.radius}, position));
         made.high = glm::max(made.high, glm::max(centre + double{prop.radius}, position));
-        // The leaves of a tree extend beyond the bounding sphere the game gives it. A model in its
-        // current pose: an animation is assumed to move a vertex by no more than the diameter of
-        // the prop's bounding sphere.
+        // Uses the renderer's bounding sphere too, as a tree's leaves extend beyond the game's. It
+        // is for the model's current pose: an animation is assumed to move a vertex by no more than
+        // the diameter of the prop's bounding sphere.
         const bool moves = moving_models_.contains(static_cast<std::uint32_t>(model->second));
         extend_bounds(made, position, rotation_scale, models_.bounding_sphere(model->second),
                       moves ? 2.0 * double{prop.radius} : 0.0);
@@ -194,8 +194,8 @@ void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terra
                         worn.size() < poses.pieces.size() ? poses.pieces[worn.size()] : nullptr});
     }
     for (const auto& piece : worn) {
-        // In the body's current pose. An animation is assumed to move a bone by no more than the
-        // diameter of the body's bounding sphere.
+        // The bounds are for the body's current pose. An animation is assumed to move a bone by no
+        // more than the diameter of the body's bounding sphere.
         const auto& monster = made.props[piece.monster];
         auto rotation_scale = monster.rotation_scale;
         if (piece.bone) {
@@ -274,7 +274,7 @@ std::size_t SceneryRenderer::count_visible(const View& view, std::size_t first, 
 
 std::size_t SceneryRenderer::add_worn_instances(const View& view) {
     const auto first_piece = instances_.size();
-    // Their models, where they are animated as the bodies are.
+    // The models of the pieces with their own skeleton, which are animated like the bodies.
     std::vector<std::uint32_t> animated;
     for (const auto& worn : worn_) {
         const auto& piece = *worn.piece;
@@ -300,7 +300,7 @@ void SceneryRenderer::advance(float seconds) {
 }
 
 void SceneryRenderer::find_lights_in_reach(const Props& props) {
-    // A light on the ground counts for an object by the grid's points round the object's centre.
+    // A ground light lights an object through the grid points around the object's centre, hence the extra reach.
     constexpr double round_a_centre = 3.0 * double{formats::Terrain::cell_size};
     lights_in_reach_.clear();
     ground_lights_in_reach_.clear();
@@ -376,7 +376,7 @@ void SceneryRenderer::add_instances(const Props& props, const glm::mat4& view_pr
         instance.model = prop.model;
         instance.pose = prop.pose;
         instance.transform = prop.rotation_scale;
-        // In model-space axes, as `model::world_transform` leaves it.
+        // The translation is in model-space axes, as `model::world_transform` produces it.
         instance.transform[3] = glm::vec4(static_cast<float>(from_camera.x), static_cast<float>(-from_camera.z),
                                           static_cast<float>(from_camera.y), 1.0F);
         if (!lit) {
@@ -464,7 +464,7 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
     for (const auto& own : own_lit_) {
         light_count += own.beside ? own.beside->lights.size() : 0;
     }
-    // The instances keep spans of it, so it must not grow.
+    // The instances keep spans into `own_suns_`, so it must not reallocate.
     own_suns_.reserve(light_count);
     for (const auto& own : own_lit_) {
         const glm::vec3 centre(own.prop->centre - camera_position);

@@ -18,7 +18,7 @@ struct X86Routine {
     std::vector<std::uint32_t> pushed_constants;
     // Tables of four-byte entries that an instruction indexes with a register.
     std::vector<std::uint32_t> indexed_tables;
-    // Those of them that hold the targets of an indirect JMP.
+    // The subset of `indexed_tables` that holds the targets of an indirect JMP.
     std::vector<std::uint32_t> jump_tables;
     std::vector<std::uint32_t> call_targets;
     // Addresses that a MOV loads a 32-bit register from.
@@ -27,7 +27,7 @@ struct X86Routine {
 
 X86Routine x86_read_routine(const PeImage& image, std::uint32_t entry);
 
-// The `stack_release` of each routine asked for, which is read once.
+// Caches `stack_release`, so that each routine is read only once.
 class StackReleases {
 public:
     explicit StackReleases(const PeImage& image) : image_(image) {}
@@ -39,14 +39,14 @@ private:
     std::unordered_map<std::uint32_t, std::uint32_t> known_;
 };
 
-// What a control-flow traversal from a function's entry finds, as far as each RET. An indirect JMP
-// is followed to each entry of the table it is indexed into.
+// What a control-flow traversal from a function's entry finds, as far as each RET. An indirect JMP is
+// followed to each entry of the jump table that it indexes.
 struct X86Flow {
-    // False when a path through the routine could not be followed to a RET: it leaves by an
-    // indirect JMP, makes an indirect CALL, or holds what cannot be decoded.
+    // False when a path through the routine could not be followed to a RET: it leaves by an indirect JMP,
+    // makes an indirect CALL, or contains something that cannot be decoded.
     bool whole = true;
     std::size_t instructions = 0;
-    // Bytes of arguments that the RET met last pops off the stack.
+    // Bytes of arguments that the last visited RET pops off the stack.
     std::uint32_t stack_release = 0;
     std::vector<std::uint32_t> call_targets;
     // The address of the CALL to each of `call_targets`.
@@ -54,14 +54,14 @@ struct X86Flow {
     // Tables of four-byte entries that an instruction indexes with a register, once for
     // each instruction that does.
     std::vector<std::uint32_t> indexed_tables;
-    // The same of tables of two-byte entries.
+    // The same for tables of two-byte entries.
     std::vector<std::uint32_t> indexed_word_tables;
     // Immediates that a CMP compares something with.
     std::vector<std::uint32_t> compared_numbers;
     // Addresses whose content a MOV loads into a 32-bit register or a CMP compares with an
     // immediate: what the routine may branch on.
     std::vector<std::uint32_t> consulted_globals;
-    // Whether it holds the x87 instruction for each.
+    // Whether the routine contains the x87 instruction for sine, cosine and square root.
     bool sine = false;
     bool cosine = false;
     bool square_root = false;

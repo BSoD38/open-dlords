@@ -18,29 +18,29 @@ namespace odl::simulation {
 class LyingItems {
 public:
     struct Item {
-        // Its own, for as long as it lies there.
+        // Unique id of the item while it lies there.
         std::uint32_t id = 0;
         level::LyingItem lying;
-        // Nothing for one that stays.
+        // Empty for an item that never disappears.
         std::optional<float> seconds_left{};
-        // Nothing for one that is made as its record says.
+        // Empty for an item that is made as its record says.
         std::optional<data::ItemMake> make{};
     };
 
-    // Those that the level or the overworld has from the start, but for what somebody has taken.
+    // Adds the items that the level or overworld has from the start, except those already taken.
     void place(std::span<const level::LyingItem> items);
     void drop(const level::LyingItem& item, std::optional<float> seconds_left,
               std::optional<data::ItemMake> make = std::nullopt);
     std::optional<Item> take(std::uint32_t id);
-    // Has those go whose time is over. `member` is where the party is.
+    // Removes the items that disappear. `member` is the position of the party.
     void pass_time(float seconds, const std::optional<formats::Vec3>& member, const data::ItemTable& items);
 
     std::span<const Item> all() const { return items_; }
     const Item* find(std::uint32_t id) const;
-    // Another number whenever one has come or gone.
+    // Changes whenever an item is added or removed.
     std::uint32_t changes() const { return changes_; }
 
-    // What a saved game has of them. It has to be told before they are placed.
+    // Saving and restoring. Call `resume` before `place`.
     void put_into(data::LevelState& state) const;
     void resume(const data::LevelState& state, const data::ItemTable& items, const data::ItemModelTable& models);
 

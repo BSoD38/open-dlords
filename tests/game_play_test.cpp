@@ -53,7 +53,7 @@ SDL_Event mouse(float right, float down) {
 
 constexpr float frame = 1.0F / 60.0F;
 
-// Has the leader stand in front of the character with a script, facing it.
+// Moves the leader in front of the character that runs `script`, facing it.
 void stand_before(Play& play, std::int32_t script) {
     const auto actors = std::as_const(play).simulation().actors();
     const auto whom = std::ranges::find_if(actors, [&](const auto& actor) {
@@ -68,7 +68,7 @@ void stand_before(Play& play, std::int32_t script) {
     play.load(save);
 }
 
-// Has the leader turn to the nearest creature with the body that lives, and swing.
+// Turns the leader to the nearest living creature with this body, and swings.
 void strike_at_the_nearest(Play& play, std::size_t body) {
     const auto& leader = play.leader();
     const auto feet = leader.movement.feet();
@@ -104,7 +104,7 @@ TEST_CASE("the keys of the game steer the leader for as long as they are held") 
     input = controls.take(frame);
     CHECK(!input.steering.forward);
     CHECK(input.steering.left);
-    // Another window has the keys now, and is told when they are let go.
+    // The window loses keyboard focus, so it will not receive the key releases.
     SDL_Event lost{};
     lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
     controls.handle(lost);
@@ -121,7 +121,7 @@ TEST_CASE("a jump is asked for once, a leader always runs, and a key does what t
     CHECK(!input.steering.jumps);
     CHECK(input.steering.runs);
 
-    // The left button and the action key strike, once for each time they go down.
+    // The left button and the action key attack once per press.
     SDL_Event click{};
     click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
     click.button.button = SDL_BUTTON_LEFT;
@@ -198,7 +198,8 @@ TEST_CASE("every key the importer can name is one that SDL knows") {
 
 TEST_CASE("the mouse turns the leader, or the camera round it, and the keys do so more and more") {
     Controls controls{data::Settings()};
-    // Seven frames of a count, each half of the one before, a seventh of their sum and 0.8 of that.
+    // The turn per mouse count: seven frame weights, each half of the one before, summed, divided by 7 and multiplied
+    // by 0.8.
     constexpr float of_a_count = 0.8F * 127.0F / 64.0F / 7.0F;
     controls.handle(mouse(10.0F, -5.0F));
     controls.handle(mouse(10.0F, 0.0F));
@@ -299,7 +300,7 @@ RELEASE_TEST_CASE("game data: the play scene has the leader go about with the ca
             play->move_doors();
             play->advance(frame, {});
             CHECK(std::as_const(*play).simulation().doors().are_open() == level.has_value());
-            // The way out of the inn is ahead, and an event of it has the party go to the overworld.
+            // The inn's exit is ahead, and using it runs an event that sends the party to the overworld.
             if (level) {
                 const float heading = play->leader().movement.heading();
                 REQUIRE(play->level() != nullptr);
@@ -421,7 +422,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         CHECK(play->character() == elf);
         CHECK(play->leader().body() == 66);
 
-        // A game from before there were characters.
+        // A saved game without a character, as older saves have.
         saved.members.front().character.reset();
         play->load(saved);
         CHECK(play->character().name == "Adventurer");
@@ -503,7 +504,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         CHECK(play->talk() == nullptr);
         CHECK(!play->asides().empty());
 
-        // He does not give another to one who comes back, in a saved game either.
+        // He does not give a second letter to a member who comes back, also in a saved game.
         speak_to(37);
         REQUIRE(play->talk() != nullptr);
         play->ask("Letter");
@@ -534,7 +535,7 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
         const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
-        // Facing the way from the gate into the hall.
+        // Places the leader at `place`, facing from the gate into the hall.
         const auto go_near = [&](const formats::Vec3& place, bool with_the_attack) {
             auto save = play->save();
             save.members.front().position = place;
@@ -673,13 +674,13 @@ RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messen
         wait(0.5F);
         REQUIRE(flag_is_set(6));
 
-        // A saved game that is made and loaded on the way changes nothing of what follows.
+        // Saving and loading on the way changes nothing that follows.
         const auto json = play->save().serialize();
         play->load(data::Save::parse(std::as_bytes(std::span(json))));
         CHECK(play->character().carries(120));
 
-        // The goblin waits for the party at each place that he leads it to, and at the last calls
-        // the others, for whom the gate of the sewer goes up.
+        // The goblin waits for the party at each place that he leads it to. At the last one he calls the others, for
+        // whom the gate of the sewer goes up.
         const auto goblin = with_object(330);
         const auto gate_is_up = [&] { return there().prop_offset(331) == formats::Vec3{0.0F, 2048.0F, 0.0F}; };
         for (int i = 0; i < 60 * 60 && there().prop_offset(331) == formats::Vec3{}; ++i) {
@@ -728,7 +729,7 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         wait(10.0F);
         CHECK(play->character().hit_points == whole);
 
-        // Before the gate of the sewer, prop 331, with the state that the goblins attack in.
+        // In front of the sewer gate, prop 331, with the state set that makes the goblins attack.
         auto before_the_gate = play->save();
         before_the_gate.members.front().position = {1074438.0F, 0.0F, 1355257.0F};
         before_the_gate.flags.push_back({0, 7, 1});
@@ -746,7 +747,7 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         CHECK(losses.size() > 3);
         CHECK(std::ranges::all_of(losses, [](int lost) { return lost > 0; }));
 
-        // Once it is over the push of the last blow, a dead member goes nowhere and saves no game, and a saved
+        // After the knockback of the last hit, a dead member does not move and saves no game, and loading a saved
         // game brings it back.
         wait(1.5F);
         const auto fell_at = play->leader().movement.feet();
@@ -780,7 +781,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member holds the shield of
             return static_cast<int>(base->number);
         };
         CHECK(rules::Fights(game.install.is_steam_release()).member(play->character(), game.tables.items).shield > 0);
-        // Each step behind a new press: the guard of the Collector's Edition comes down after a second or two.
+        // Each step presses block anew, as the guard of the Collector's Edition drops after a second or two.
         const auto behind_a_new_guard = [&](Controls::Input input) {
             plays_after(0.05F, {});
             input.steering.blocks = true;
@@ -797,7 +798,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member holds the shield of
         going = {};
         going.steering.back = true;
         CHECK(behind_a_new_guard(going) == 29);
-        // Nobody is there to fight beside the messenger, so one without a guard stands at ease.
+        // There is no enemy beside the messenger, so a member without a raised guard stands at ease.
         const bool stays_up = game.install.is_steam_release();
         Controls::Input held;
         held.steering.blocks = true;
@@ -841,7 +842,7 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin's blow at the raised sh
             REQUIRE(waited < 60.0F);
             const auto& leader = play->leader();
             Controls::Input input;
-            // A guard that has come down by itself takes a new press.
+            // After the guard drops by itself, raising it takes a new press.
             input.steering.blocks = leader.guards() || std::fmod(waited, 0.1F) < 0.05F;
             if (const auto* foe = nearest_foe()) {
                 input.steering.turn = std::remainder(
@@ -915,7 +916,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
-        // The fighter that a game starts with wears its kit, and holds the weapon of it in one hand.
+        // The starting fighter wears its kit and holds the kit's weapon in one hand.
         const auto worn = std::ranges::count_if(play->character().carried, [](const auto& each) { return each.worn; });
         CHECK(worn >= 5);
         CHECK(worn < std::ssize(play->character().carried));
@@ -923,10 +924,11 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         REQUIRE(held != nullptr);
         CHECK(held->reach > 0);
         CHECK(play->leader().style() == 1);
-        // What it wears of that kit is armour to it.
+        // The worn kit items give it armour.
         const rules::Fights fights(game.install.is_steam_release());
         CHECK(fights.member(play->character(), game.tables.items).armour > 0);
-        // Before the gate of the sewer with the state that the goblins attack in, and as one that outlasts them.
+        // In front of the sewer gate with the state that makes the goblins attack, and with enough hit points to
+        // outlast them.
         auto before_the_gate = play->save();
         before_the_gate.members.front().position = {1074438.0F, 0.0F, 1355257.0F};
         before_the_gate.members.front().character->hit_points = 30000;
@@ -938,12 +940,12 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         };
         REQUIRE(dead() == 0);
         constexpr std::size_t goblin = 20;
-        // A goblin advances on somebody with its whole body, and holds nothing over it.
+        // A goblin approaches with a full-body animation, with nothing held on its upper body.
         const auto& stalks = game.tables.actions.plays(level::creature_action::stalk, goblin);
         REQUIRE(stalks.size() == 1);
         CHECK(stalks.front().way == data::ActionTable::Way::Loop);
         CHECK(stalks.front().animation == std::optional<std::uint8_t>(46));
-        // The animations of its row of three swings, and of the two chops of a goblin.
+        // The animations seen of the leader's three-swing combo and of a goblin's two chops.
         std::set<int> swung;
         std::set<int> chopped;
         using Role = model::Playback::Role;
@@ -954,7 +956,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
             const auto* layer = layer_of(playback, Role::Over);
             return layer != nullptr ? int{layer->number} : -1;
         };
-        // What the goblins do with their whole bodies, since when each lies on its back, and whose blood shows.
+        // The goblins' full-body animations, when each fell on its back, and who has bled.
         std::set<int> done;
         std::vector<std::optional<double>> fell(actors.size());
         std::set<std::uint32_t> bled;
@@ -969,7 +971,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
                     continue;
                 }
                 chopped.insert(over(actor.playing()));
-                // None holds an animation over its body: one that did would be seen in it whatever else it does.
+                // No goblin has a `Held` layer in any frame.
                 CHECK(layer_of(actor.playing(), Role::Held) == nullptr);
                 const auto* base = layer_of(actor.playing(), Role::Base);
                 if (base == nullptr) {
@@ -983,7 +985,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
                 if (base->number == on_its_back) {
                     fell[i] = base->started;
                 }
-                // One on its back starts no chop for 1.75 seconds.
+                // A goblin on its back starts no chop for 1.75 seconds.
                 const auto* chop = layer_of(actor.playing(), Role::Over);
                 if (fell[i] && chop != nullptr && chop->started > *fell[i]) {
                     CHECK(chop->started - *fell[i] >= 1.75 - 2.0 * double{frame});
@@ -998,18 +1000,18 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
                 }
             }
         }
-        // A light blow shows over its body as well.
+        // A light hit also plays on the `Over` layer.
         constexpr int winces = 42;
         swung.erase(-1);
         swung.erase(winces);
         chopped.erase(-1);
         CHECK(swung == std::set<int>{175, 176, 177});
-        // The second chop follows the first alone where that has not pushed the leader out of reach.
+        // The second chop follows only if the first has not knocked the leader out of reach.
         CHECK(chopped.contains(121));
         chopped.erase(121);
         chopped.erase(122);
         CHECK(chopped.empty());
-        // They take a blow, are thrown on their backs, and die in either way.
+        // The goblins take hits, are thrown on their backs, and die with one of two animations.
         constexpr int takes_a_blow = 40;
         constexpr int falls = 41;
         CHECK(done.contains(takes_a_blow));
@@ -1052,7 +1054,7 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin that was struck dead st
             }
             return dead;
         };
-        // Takes the leader 1500 units from a place, facing it, and has it use what is there.
+        // Places the leader 1500 units from `place`, facing it, and has it use what is there.
         const auto use = [&](data::Save save, const formats::Vec3& place, float heading) {
             const float faces = heading * 6.2831853F / 1024.0F;
             save.members.front().position = place - formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 1500.0F;
@@ -1119,7 +1121,7 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin that was struck dead st
         CHECK(the_dead().contains(*dead.begin()));
         CHECK(there().prop_offset(331) == gate_is_up);
 
-        // Another member begins in a world where nothing has happened yet.
+        // Playing as a new member resets the world.
         auto anew = play->save().members.front().character;
         play->play_as(*anew);
         CHECK(the_dead().empty());
@@ -1157,7 +1159,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member breaks one crate as it 
             REQUIRE(!play->leader().movement.in_the_air());
             REQUIRE(length(play->leader().movement.feet() - save.members.front().position) < 100.0F);
         };
-        // Gives how often the dust of what breaks was seen.
+        // Returns how often the dust of something breaking was seen.
         const auto wait = [&] {
             int dust = 0;
             for (int i = 0; i < 60; ++i) {
@@ -1178,7 +1180,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member breaks one crate as it 
         CHECK(wait() == 1);
         CHECK(broken() == std::vector{struck});
 
-        // There is nothing left to break, or to make whole.
+        // Nothing is left to break or to restore.
         play->advance(frame, strikes);
         CHECK(wait() == 0);
         play->use_what_is_ahead();
@@ -1241,7 +1243,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member opens a chest on the ov
         const auto held = dropped();
         REQUIRE(held.size() == 2);
 
-        // Each is picked up from where it lies, and the other lies there still in a game that is loaded.
+        // Each is picked up separately, and after a load the other still lies there.
         const auto gold = play->character().gold;
         const auto carried = play->character().carried.size();
         stand_before(held.front().lying.position, towards_it, 0.0F);
@@ -1257,7 +1259,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member opens a chest on the ov
         CHECK(play->character().gold > gold);
         CHECK(play->character().carried.size() == carried + 1);
 
-        // It holds nothing more.
+        // The chest is empty.
         stand_before(placed->position, towards_it, 1500.0F);
         play->use_what_is_ahead();
         wait(120);
@@ -1277,7 +1279,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member at the bottom of the se
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
         auto save = play->save();
         save.members.front().position = {1998848.0F, 0.0F, 1712128.0F};
-        // One that has little breath.
+        // A member with little breath.
         save.members.front().character->attributes[data::Vitality] = 0;
         save.members.front().character->hit_points = 1;
         play->load(save);
@@ -1301,7 +1303,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member at the bottom of the se
         target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
                       play->clear_colour());
 
-        // A load gives it no breath back, and leaves it where it swam.
+        // Loading gives no breath back, and leaves the member where it swam.
         auto up_in_the_water = play->save();
         up_in_the_water.members.front().position.y += 5000.0F;
         const auto json = up_in_the_water.serialize();
@@ -1327,9 +1329,9 @@ RELEASE_TEST_CASE("game data: in the play scene a member that jumps at the shut 
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
-        // Prop 331, in a wall along x, from which a passage 1,500 wide leads on along z.
+        // Prop 331 is in a wall along x, and a passage 1,500 wide leads from it along z.
         const formats::Vec3 gate{1074438.0F, 0.0F, 1352257.0F};
-        // Gives where the member ends, from the gate.
+        // Returns where the member ends up, relative to the gate.
         const auto runs_and_jumps = [&](const formats::Vec3& from, float heading, float seconds, float frame_time) {
             auto save = play->save();
             save.members.front().position = gate + from;
@@ -1397,7 +1399,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             }
             return by_a_window;
         };
-        // Gives the number of windows on show.
+        // Returns the number of visible windows.
         const auto shown_after = [&](int frames) {
             for (int i = 0; i < frames; ++i) {
                 play->advance(frame, controls.take(frame));
@@ -1439,7 +1441,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CHECK(shown_after(1) == 0);
         }
 
-        // A conversation opens its window by itself. Space reads on, and Escape ends it.
+        // A conversation opens its window by itself. Space advances the text, and Escape ends the conversation.
         stand_before(*play, 37);
         shown_after(3);
         play->use_what_is_ahead();
@@ -1458,7 +1460,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->talk() == nullptr);
         CHECK(!ui.is_open());
 
-        // The window over a body takes the mouse, and leaves the keys to the leader.
+        // The window of a corpse takes the mouse, and the keys still control the leader.
         auto with_a_body = at_the_start;
         auto& body = with_a_body.segments.front().levels.front().creatures.front();
         const auto& member = with_a_body.members.front();

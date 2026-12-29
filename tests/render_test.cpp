@@ -1202,7 +1202,7 @@ TEST_CASE("several models are drawn, each once per instance with that instance's
             },
             blue);
     };
-    // A rigid one and a skinned one.
+    // A rigid and a skinned model.
     CHECK(scene.renderer.add(square(255, 0)) == 0);
     CHECK(scene.renderer.add(square(0, 255, true)) == 1);
     CHECK(scene.renderer.count() == 2);
@@ -1399,7 +1399,7 @@ TEST_CASE("several models are drawn, each once per instance with that instance's
             CAPTURE(i);
             check_colour(seen, x_of(i % in_a_row), i < in_a_row ? 0.75F : 0.25F, i < 11 ? red : background);
             check_colour(seen, x_of(i % in_a_row), i < in_a_row ? -0.25F : -0.75F, yellow);
-            // Beside a small one, where the larger model would reach.
+            // Beside a small instance, where the larger model would reach.
             check_colour(seen, x_of(i % in_a_row) + 0.13F, i < in_a_row ? -0.25F : -0.75F, background);
         }
     }
@@ -2024,7 +2024,8 @@ TEST_CASE("an instance in sunlight is lit by what lights it besides the sun as w
     check_colour(drawn, -0.5F, 0.5F, {180, 80, 30});
     check_colour(drawn, 0.5F, 0.5F, {100, 50, 25});
 
-    // The same instance drawn by the sun and what is beside it, and by all of it as its own lighting.
+    // Draws one instance lit by the sun with its additions, and again with `all_of_it` as its own lighting. Both must
+    // look the same.
     const auto check_same = [&](const ModelRenderer::Instance& in_the_sun, const render::Lighting& all_of_it) {
         auto with_its_own = in_the_sun;
         with_its_own.sunlit.reset();
@@ -2056,7 +2057,7 @@ TEST_CASE("an instance in sunlight is lit by what lights it besides the sun as w
     auto among = at(0.25F, -0.25F);
     among.sunlit->radius = 1.5F;
     among.sunlit->shade = 0.75F;
-    // One near the instance and to its side, more intense than a surface shows, and a dim one from afar.
+    // One light near the instance and to its side, brighter than a surface can show, and a dim one from afar.
     const std::vector<render::Light> two{
         {among.sunlit->centre + glm::vec3(0.6F, 0.2F, -1.0F), 3.0F, {0.4F, 0.8F, 1.6F}},
         {glm::normalize(glm::vec3(0.3F, 0.0F, -0.954F)), 0.0F, {0.1F, 0.2F, 0.05F}}};
@@ -2451,7 +2452,7 @@ TEST_CASE("a leaf is lit as a surface whose normal points at the camera") {
         check_colour(draw({copy}), 0.0F, 0.0F, {97, 48, 24});
         copy.sunlit->shade = 0.5F;
         check_colour(draw({copy}), 0.0F, 0.0F, {48, 24, 12});
-        // Of a sphere of radius 2, 3 in front with a range of 8: 0.6181 at the corners.
+        // A bounding sphere of radius 2, with the light 3 in front and a range of 8: 0.6181 at the corners.
         copy.sunlit = {{0.0F, 0.0F, 0.0F}, 2.0F, 1.0F};
         check_colour(draw({copy}), 0.0F, 0.0F, {124, 62, 31});
     }
@@ -2594,7 +2595,7 @@ TEST_CASE("a model is visible while its leaves are, and its bounding sphere incl
         [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, view, copies); },
         blue);
     CHECK(scene.renderer.drawn() == 2);
-    // The leaf of the first, whose trunk is outside the frame, and the trunk of the third.
+    // Visible: the leaf of the first copy, whose trunk is outside the frame, and the trunk of the third.
     check_colour(drawn, -0.6F, 0.0F, red);
     check_colour(drawn, 0.9F, 0.0F, white);
 
@@ -3265,7 +3266,7 @@ TEST_CASE("a moving light shows on a level's wall wherever it exceeds the wall's
     check_colour(drawn, 0.0F, 0.0F, {255, 128, 64});
     check_colour(drawn, 0.75F, 0.0F, {159, 80, 40});
     check_colour(drawn, 0.0F, -0.75F, {159, 80, 40});
-    // The longer step and half the shorter: 0.625 of 2.
+    // The distance counts as the longer offset plus half the shorter: 0.5 + 0.125 = 0.625, out of a range of 2.
     check_colour(drawn, 0.5F, 0.25F, {175, 88, 44});
     check_colour(drawn, -0.25F, 0.5F, {175, 88, 44});
 
@@ -3501,7 +3502,7 @@ constexpr std::uint16_t blue565 = 0x001F;
 constexpr std::uint16_t white565 = 0xFFFF;
 constexpr std::uint16_t black565 = 0;
 
-// Leaves every point of the ground its shade.
+// Noise that does not change the shade of any point of the ground.
 const formats::IndexedImage no_noise{1, 1, {128}};
 
 TerrainGrid level_ground(std::uint8_t shade = 255, float height = 0.0F, float water_height = 0.0F) {
@@ -4128,7 +4129,7 @@ TEST_CASE("a terrain renderer rejects inconsistent data and keeps what it has lo
 
 namespace {
 
-// What the ground shows of a point without noise under a white texture, as the rules have it.
+// The expected colour of a ground point under a white texture without noise, computed by the rules.
 Rgb lit_ground(const render::GroundLights& lights, const std::array<float, 3>& day, const formats::Vec3& point,
                std::uint8_t shade) {
     const auto lit = terrain::lit(lights.rules, lights.sources, point, shade);
@@ -5037,7 +5038,7 @@ TEST_CASE("the monsters and the items placed on a block are drawn with it, and e
         return;
     }
     SceneryScene scene(*graphics);
-    // One number, in three of the game's tables.
+    // The same number in three tables: models, bodies and item models.
     scene.renderer.set_model(7, sheet(1.0F, 1.0F));
     scene.renderer.set_body(7, sheet(1.0F, 1.0F, red));
     scene.renderer.set_item_model(7, sheet(1.0F, 1.0F, green));
@@ -5148,7 +5149,7 @@ TEST_CASE("a scenery monster is posed by its body's animation, and all monsters 
                                      prop_at(4, from_far(-600.0F, 0.0F, 0.0F), 300.0F)});
     scene.look_straight_at(far_east, far_north, 1000.0F);
 
-    // The sliding ones are this far to the right of their positions.
+    // The sliding quads are this far to the right of their positions.
     const auto check_slid_by = [&](float slid) {
         CAPTURE(slid);
         const auto drawn = scene.draw();
@@ -5208,7 +5209,7 @@ TEST_CASE("a scenery prop is posed by the animation its model starts in, and all
     scene.renderer.set_placed(40, {prop_at(3, from_far(-600.0F, 0.0F, -500.0F), 300.0F)});
     scene.look_straight_at(far_east, far_north, 1000.0F);
 
-    // The sliding ones are this far to the right of their positions.
+    // The sliding quads are this far to the right of their positions.
     const auto check_slid_by = [&](float slid) {
         CAPTURE(slid);
         const auto drawn = scene.draw();
@@ -5500,7 +5501,7 @@ TEST_CASE("a scenery renderer rejects a monster of a body and an item of a model
     scene.renderer.set_items(0, {prop_at(2, from_far(500.0F, 0.0F, 500.0F), 400.0F)});
     scene.look_straight_at(far_east, far_north, 1000.0F);
 
-    // A number that is a model's, or the model of an item's, is not a body's for that.
+    // A number that is a model's or an item model's is not thereby a body's.
     CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(0, {prop_at(1, from_far(-500.0F, 0.0F, -500.0F), 400.0F),
                                                          prop_at(5, from_far(0.0F, 0.0F, 0.0F), 400.0F)}),
                          "block 0 has something of body 5, which the scenery was not given", render::RenderError);
@@ -6280,7 +6281,7 @@ TEST_CASE("the ground cover of a block outside the view frustum, or wholly beyon
     CHECK(scene.renderer.visible_sprites() == 0);
 
     SUBCASE("it is drawn while the wind may bring the top of one of its sprites near enough") {
-        // By one and a half times 256 for a kind that sways fully.
+        // The wind can bring the top nearer by up to one and a half times 256 for a kind that sways fully.
         scene.renderer.set_cover(far_block, two_of(2));
         scene.renderer.view_distance = 500.0F;
         scene.draw();
@@ -6862,7 +6863,7 @@ sky::Dome wall_in_the_north(float half, float distance, const formats::Vec3& nor
     return dome;
 }
 
-// As far as the frame of a `SkyScene` reaches at that distance.
+// A wall large enough to cover the frame of a `SkyScene`.
 sky::Dome wall_over_the_frame(const formats::Vec3& normal = {0.0F, 0.0F, -1.0F}) {
     return wall_in_the_north(2000.0F, 1000.0F, normal);
 }
@@ -6874,7 +6875,7 @@ terrain::Sunlight light_at_the_viewer(const level::Colour& colour, float range =
     return light;
 }
 
-// From so far behind the viewer that every point of a wall in the north takes all of it.
+// A light so far behind the viewer that every point of a wall in the north gets all of it.
 terrain::Sunlight even_light(const level::Colour& colour = {1.0F, 1.0F, 1.0F}) {
     terrain::Sunlight light;
     light.position = {0.0F, 0.0F, -1.0e7F};
@@ -7518,7 +7519,7 @@ TEST_CASE("lightning is a strip along its curve that adds the core and the glow 
     }
     SUBCASE("the top of its texture is up when it runs from left to right, and down when it runs back") {
         auto texture = lightning_halves(255, 0);
-        // Nothing in the lower half of the core.
+        // The lower half of the core is transparent.
         for (std::size_t texel = 64 * 16; texel < 64 * 32; ++texel) {
             texture.rgba[texel * 4 + 3] = std::byte{0};
         }
@@ -7572,7 +7573,7 @@ TEST_CASE("a billboard is hidden by what is nearer in the depth buffer") {
     scene.look_at_it();
     render::BillboardRenderer billboards(*graphics, scene.target.render_pass());
     billboards.set_texture(1, std::vector{plain(4, 200, 100, 50)});
-    // One behind the sprite and wider than it, one before its top right quarter.
+    // One billboard behind the sprite and wider than it, and one in front of its top right quarter.
     const formats::Vec3 behind{scene.centre.x, scene.centre.y, scene.centre.z + 500.0F};
     const formats::Vec3 before{scene.centre.x + 125.0F, scene.centre.y + 125.0F, scene.centre.z - 500.0F};
     const std::vector<effects::Billboard> both{billboard(behind, 1200.0F, 600.0F, 1),

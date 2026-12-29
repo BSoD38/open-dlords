@@ -5,22 +5,21 @@
 
 namespace odl::data {
 
-// How well one item is made, which the Steam release alone rolls (docs/formats/item-table.md#item-instances).
+// The rolled quality of an individual item, in the Steam release only (docs/formats/item-table.md#item-instances).
 struct ItemMake {
-    // Up to five.
     struct Bonus {
-        // 1 to 6 for the attributes, 7 for armour, and so on.
+        // What the bonus adds to: 1 to 6 are the attributes, 7 is armour, and so on.
         std::int16_t kind = 0;
         std::int16_t amount = 0;
 
         bool operator==(const Bonus&) const = default;
     };
 
-    // 1 to 5, which colours the name.
+    // 1 to 5. Sets the colour of the item's name.
     std::int16_t quality = 1;
-    // Up to 10, by which the item counts in a fight and which the bonuses grow with. 0 counts as 1.
+    // Up to 10. Scales the item's effect in combat and the size of its bonuses. 0 counts as 1.
     std::int16_t grade = 0;
-    std::vector<Bonus> bonuses;
+    std::vector<Bonus> bonuses; // at most five
 
     bool operator==(const ItemMake&) const = default;
 };

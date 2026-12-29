@@ -477,7 +477,7 @@ TEST_CASE("X86Machine") {
         CHECK(u32_at(machine, 0x402004) == static_cast<std::uint32_t>(-2));
         CHECK(u32_at(machine, 0x402008) == 3);
         CHECK(u32_at(machine, 0x40200C) == static_cast<std::uint32_t>(-3));
-        // Ties round to even, and the remainder is left.
+        // Ties round to even, and the remainder is stored too.
         CHECK(u32_at(machine, 0x402010) == 2);
         CHECK(float_at(machine, 0x402020) == 0.5F);
 
@@ -705,10 +705,10 @@ std::uint32_t test_value(std::uint32_t item) {
     return item * 1000 + 7;
 }
 
-// The game clears its record and fills nothing in.
+// The item whose record the game clears and never fills in.
 constexpr std::uint32_t undefined_item = 9;
 
-// What the third item lies in the world as; every other one that exists as model 1.
+// The world model of the third item. Every other item that exists uses model 1.
 constexpr std::uint32_t model_of_the_third_item = 3;
 
 // A caller followed by a routine shaped like the game's: per item, clear the record and
@@ -747,7 +747,7 @@ std::vector<std::byte> executable_with_code(const std::vector<std::byte>& code) 
 }
 
 constexpr std::uint32_t model_memory_address = 0x418000;
-// A slot's record, to past the scale at its end.
+// The memory for a slot's record, large enough to include the scale at its end.
 constexpr std::uint32_t body_memory_size = 0x5000;
 
 std::vector<std::byte> game_executable(const std::vector<TestModel>& models = test_models(),
@@ -842,7 +842,7 @@ constexpr std::uint32_t attachment_code_address = 0x408000;
 constexpr std::uint32_t attachment_data_address = 0x409000;
 constexpr std::uint32_t creatures_in_the_image = 0x40A000;
 
-// With the bodies' code, whose set-up routine the maker of a creature's object calls.
+// Includes the code for the bodies, whose set-up routine is called by the routine that makes a creature's object.
 PeImage image_with_attachments(const TestAttachments& attachments, const TestAttachmentCode& shape = {},
                                std::uint32_t creatures = creatures_in_the_image) {
     const auto body_code = build_body_code(code_address, 0x403000, test_bodies(), test_styles());
@@ -975,7 +975,7 @@ BodyTextureTable body_textures_as_imported(const TestAttachments& attachments, s
         }
         table.variants.push_back(std::move(variants));
     }
-    // A set by its number in the code: 0 is that of the other bodies.
+    // `set` is the number of the armour set in the code. 0 is the set of the other bodies.
     const auto swap_named = [&](std::size_t set, std::size_t kind, std::size_t part) {
         const char letter = set == 0 ? attachments.armour_letter : attachments.armour_bodies[set - 1].letter;
         const auto folder = set == 0 ? attachments.armour_folder : attachments.armour_bodies[set - 1].folder;
@@ -2044,8 +2044,8 @@ TEST_CASE("extract_attachments") {
         shape.dresser_picks_hair = false;
         CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_count), none,
                              FormatError);
-        // A routine that gives every body the same hair, or hair to a body the game does not
-        // have, is not the one.
+        // A routine that gives every body the same hair, or gives hair to a body the game does not have, is not taken
+        // for the hair routine.
         auto bald = attachments;
         bald.hair.clear();
         CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(bald), body_count), none, FormatError);
@@ -2083,7 +2083,7 @@ TEST_CASE("extract_body_textures") {
         CHECK(table.armour_set_of == expected.armour_set_of);
         CHECK(table.armour_set_of_other_bodies == expected.armour_set_of_other_bodies);
 
-        // That of the other bodies, of the elves and of the women.
+        // The armour sets of the other bodies, of the elves and of the women.
         REQUIRE(table.armour_sets.size() == 3);
         CHECK(table.armour_set_of == std::vector<std::uint16_t>{0, 0, 0, 1, 0, 2, 1});
         CHECK(*table.armour(0, 1, BodyTextureTable::Torso) == TextureSwap{"mTorso", "armour/man/", "mK01Torso"});
@@ -2130,7 +2130,8 @@ TEST_CASE("extract_body_textures") {
         CHECK(man->armour[0][18] == table.armour_sets[0][17]);
         CHECK(man->armour[1][7][BodyTextureTable::Hands] == TextureSwap{"eHands", "armour/elf/", "eK07Hands"});
         CHECK(man->armour[2][7][BodyTextureTable::Hands] == TextureSwap{"wHands", "armour/woman/", "wK07Hands"});
-        // The head is named again only with what changed, so each look is asked for after another.
+        // The head routine only replaces what has changed since its last call, so each look is requested after a
+        // different one.
         CHECK(man->head[0][0] ==
               std::vector<TextureSwap>{{"Face", "heads/", "FaceFair"}, {"Scalp", "heads/", "ScalpBlack"}});
         CHECK(woman->head[2][3] ==
@@ -2347,7 +2348,7 @@ TEST_CASE("import") {
             AttachmentTable::parse(odl::formats::read_file(imported.path / AttachmentTable::file_name));
         CHECK(attachments.source == odl::data::SourceId::of(executable));
         CHECK(attachments.sockets.size() == 9);
-        // A rule for each body of the table of bodies.
+        // One rule for each entry of the body table.
         REQUIRE(attachments.bodies.size() == 7);
         CHECK(!attachments.rules(5).mirrored_when_odd);
         CHECK(attachments.shoulder_pairs.size() == 2);
@@ -2445,7 +2446,7 @@ TEST_CASE("import") {
                                  game_executable(test_models(), test_bodies(), model_of_the_third_item, attachments));
         CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
                              "import: a body has hair that the game does not have", FormatError);
-        // The hair of its looks, where a member of the party picks them.
+        // The same for the hair that a party member's looks pick.
         attachments.hair.back().items[0] = item_count;
         odl::formats::write_file(game.path / "DLords.EXE",
                                  game_executable(test_models(), test_bodies(), model_of_the_third_item, attachments));

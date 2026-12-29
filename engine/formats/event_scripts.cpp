@@ -102,7 +102,7 @@ EventScripts EventScripts::parse(std::span<const std::byte> declarations, std::s
     const auto names = reader.read_bytes(max_events * name_size);
     const auto first_arguments = read_u32_table(reader);
     const auto argument_counts = read_u32_table(reader);
-    // The game reads no further; what follows describes the events to their editor.
+    // The game reads no further. The rest is description text for the event editor.
     const auto description_offsets = read_u32_table(reader);
     const auto descriptions = reader.read_bytes(reader.read<std::uint32_t>());
     reader.read<std::uint32_t>();

@@ -5,10 +5,10 @@
 
 namespace odl::importer {
 
-// Finds the routine that names the file of an effect texture by its number, through the routine
-// that keeps the textures and says so when it cannot load one, and runs it for one number after
-// another. Finds the routine that sets up the kinds of particle emitter, a run of stores without
-// a call or a branch, and runs it. The source is left unset.
+// Finds the routine that returns the file name of an effect texture for its number. It is found through the
+// routine that stores the textures, which logs a message when it cannot load one. Runs it for successive
+// numbers. Also finds the routine that sets up the kinds of particle emitter, a run of stores without a
+// call or a branch, and runs it. The source is left unset.
 data::EffectTable extract_effects(const PeImage& image);
 
 } // namespace odl::importer

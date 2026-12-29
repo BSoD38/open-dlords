@@ -13,11 +13,11 @@
 
 namespace odl::terrain {
 
-// The values that the game's noise image, `terrmap/RGBBUMPMAP.BMP`, adds to the red, green and
-// blue of the grid point at cell (x, z) of a block (1.5C `00536760`). The game counts the cells
-// from the corner of the blocks it holds, which comes to the same for an image whose dimensions
-// divide a block's. It reads the blue of one row in an image's height from past the image's
-// end; here the image wraps to its start.
+// The values that the game's noise image, `terrmap/RGBBUMPMAP.BMP`, adds to the red, green and blue of the
+// grid point at cell (x, z) of a block (1.5C `00536760`). The game counts cells from the corner of the
+// blocks it has loaded, which gives the same result when the image dimensions divide those of a block. For
+// one row in each image height, the game reads the blue from past the end of the image; here the image
+// wraps to its start.
 std::array<std::uint8_t, 3> noise_at(const formats::IndexedImage& noise, std::size_t x, std::size_t z);
 
 // A point's own colour, red, green and blue out of 255: its shade offset by the noise.
@@ -49,7 +49,7 @@ struct GroundPoint {
     std::uint8_t shade = 0;
     std::uint16_t texture = 0;   // a number of TERRDATA.TEX
     std::uint8_t road = no_road; // a frame of roadway/roadway.al8
-    // The texture's orientation, and `road_shift` bits up the road's.
+    // The orientation of the texture, and that of the road shifted left by `road_shift` bits.
     std::uint8_t orientation = 0;
 
     bool operator==(const GroundPoint&) const = default;
@@ -57,19 +57,19 @@ struct GroundPoint {
 
 struct WaterVertex {
     formats::Vec3 position;
-    // The height and the shade of the ground's point under it: `water_colour` of the shade is
-    // its colour before the daylight.
+    // The height and shade of the ground point below. `water_colour` of the shade is the vertex colour
+    // before daylight.
     float ground = 0;
     std::uint8_t shade = 0;
 
     bool operator==(const WaterVertex&) const = default;
 };
 
-// The height of the ground at a point of a block, `x` and `z` world units from the block's corner
-// of lowest x and z: on the triangle of a tile's fan that lies under the point (1.5C `00533c80`).
-// A point outside the block is clamped to its nearest edge.
+// The ground height at a point of a block, `x` and `z` world units from the block's corner of lowest x and
+// z. It is taken on the triangle of the tile's fan under the point (1.5C `00533c80`). A point outside the
+// block is clamped to its nearest edge.
 float height_at(const formats::TerrainGrid& grid, float x, float z);
-// Likewise that of the water's surface, over a tile that has water.
+// Likewise the height of the water surface. Empty on a tile without water.
 std::optional<float> water_height_at(const formats::TerrainGrid& grid, const formats::TerrainQuadtree& quadtree,
                                      float x, float z);
 
@@ -92,8 +92,8 @@ struct GroundMesh {
 
     // Row-major along x, `points_per_side` to a row; a point's position follows from its index.
     std::vector<GroundPoint> points;
-    // Four for each tile with water, tile after tile: the corners at higher z before those at
-    // lower z, each time the one at lower x first.
+    // Four vertices for each tile with water, tile after tile: the two corners at higher z, then the two
+    // at lower z, each pair with the lower x first.
     std::vector<WaterVertex> water;
     std::size_t road_tiles = 0;
 

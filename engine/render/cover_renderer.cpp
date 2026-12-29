@@ -24,10 +24,10 @@ constexpr std::uint32_t fragment_code[] = {
 #include "cover.frag.inc"
 };
 
-// Out of 255: the alpha-test reference from which the game draws a pixel of a sprite.
+// The game's alpha-test reference for a sprite's pixels, out of 255.
 constexpr std::uint8_t drawn_from = 40;
-// The farthest the top of a sprite moves for each unit the wind sways it: along the view
-// direction, when it is not displaced sideways.
+// The maximum distance that a sprite's top moves per unit of wind sway. It is reached along the
+// view direction, when the sideways displacement is zero.
 constexpr double swayed_by = 1.5;
 
 // cover_frame.glsl
@@ -148,7 +148,7 @@ void CoverRenderer::set_kind(std::size_t number, const formats::Image& image, fl
     kind.image = upload_texture(device_, formats::alpha_tested_mip_levels(image, drawn_from));
     kind.set = make_set(device_, pool_, set_layout_, frame_data_.handle(), sampled(sampler_, kind.image));
     kind.sway = sway;
-    // The game's corners are at the first and the last texel of the texture, not past the last.
+    // The game maps the quad's corners to the first and last texel, not to the texture's far edge.
     const auto width = static_cast<float>(image.width);
     const auto height = static_cast<float>(image.height);
     kind.uv_extent = {(width - 1.0F) / width, (height - 1.0F) / height};

@@ -11,7 +11,7 @@ layout(push_constant) uniform Water {
 } water;
 
 layout(location = 0) in vec3 position;
-// Of the ground's point under it.
+// The height and shade of the ground point under this vertex.
 layout(location = 1) in float ground;
 layout(location = 2) in uint shade;
 
@@ -28,7 +28,7 @@ void main() {
     out_to_camera = -(position + water.from_camera.xyz);
     vec3 ground_point = vec3(position.x, ground, position.z) + water.from_camera.xyz;
     float lit_shade = lit_by_ground_lights(ground_point, float(shade)).x;
-    // odl::terrain::water_colour. The half keeps a whole quotient from coming out just under it.
+    // odl::terrain::water_colour. Adding 0.5 keeps floor() from rounding an exact quotient down by one.
     vec3 own = floor((frame.water.rgb * lit_shade + 0.5) / 255.0);
     out_light = in_daylight(own, frame.water_day.rgb);
 }

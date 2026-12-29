@@ -160,7 +160,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
                           std::move(sky_models), std::move(effects), std::move(actions), std::move(encounters),
                           std::move(scene_rules), std::move(character_rules), std::move(spells));
 
-    // The settings are the player's once they are there.
+    // Never overwrite existing settings: they belong to the player.
     if (const auto settings = output_dir / data::Settings::file_name; !fs::exists(settings)) {
         const bool steam = formats::lower(formats::text_of(executable_path.filename())) == "dlsteamedition.exe";
         const auto text = import_settings(game_dir, steam).serialize();

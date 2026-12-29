@@ -31,16 +31,16 @@ std::vector<std::uint32_t> call_targets_up_to(const PeImage& image, const PeImag
 // also yields spurious targets, so each one still has to be verified.
 std::vector<std::uint32_t> call_targets_in(const PeImage& image, const PeImage::Section& section);
 
-// One of the values looked for, where code holds it, and the entry of a routine that may be the
-// one that does.
+// A use of one of the searched values in code: the value, the address that holds it, and the entry of a
+// routine that may contain it.
 struct Mention {
     std::uint32_t value = 0;
     std::uint32_t address = 0;
     std::uint32_t entry = 0;
 };
 
-// Every mention of `values` in the executable sections with each CALL target from which it is at
-// most `farthest` bytes away, nearest first.
+// Every mention of `values` in the executable sections, paired with each CALL target at most `farthest`
+// bytes before it, nearest first.
 std::vector<Mention> routines_mentioning(const PeImage& image, const std::vector<std::uint32_t>& values,
                                          std::uint32_t farthest);
 

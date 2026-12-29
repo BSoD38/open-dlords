@@ -10,11 +10,11 @@
 
 namespace odl::render {
 
-// What follows uploads images with the next commands submitted and waits for nothing: a shader
-// samples them from the next frame on.
+// The functions below upload images with the next commands submitted, without waiting. A shader
+// can sample them from the next frame on.
 
 // Whether the images can be the mip levels of one texture, largest first: each half the width
-// and height of the one before, clamped to one pixel.
+// and height of the one before, but at least one pixel.
 bool can_upload(std::span<const formats::Image> levels);
 
 // A texture with those mip levels, ready to be sampled. Throws a RenderError for images
@@ -36,7 +36,7 @@ void fill_rgb565(const Device& device, const Image& texture_array, std::uint32_t
                  std::span<const std::vector<std::uint16_t>> levels);
 
 // A texture array of images of one size, each with a full mip chain down to one pixel. Throws a
-// RenderError for none, for images that differ in size, or for more than the device supports.
+// RenderError for an empty list, for images that differ in size, or for more than the device supports.
 Image upload_texture_array(const Device& device, std::span<const formats::Image> images);
 
 } // namespace odl::render

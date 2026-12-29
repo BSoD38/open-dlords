@@ -9,7 +9,7 @@ namespace odl::importer {
 
 namespace {
 
-// From a message that is pushed to the CALL it is an argument of.
+// The maximum distance from the push of a message to the CALL that takes it as an argument.
 constexpr std::uint32_t farthest_call_from_message = 16;
 constexpr std::uint32_t routine_alignment = 16;
 
@@ -31,7 +31,8 @@ const X86Flow& Code::flow(std::uint32_t entry) {
 std::optional<std::uint32_t> Code::routine_calling_at(const PeImage::Section& section, std::uint32_t site,
                                                       std::uint32_t within) {
     auto entries = call_targets_up_to(image_, section, site);
-    // The game's compilers align every routine, unlike what a scan mistakes for a call's target.
+    // Try aligned addresses first: the game's compilers align every routine, but a false call target found
+    // by the scan need not be aligned.
     std::stable_partition(entries.begin(), entries.end(),
                           [](std::uint32_t entry) { return entry % routine_alignment == 0; });
     for (const auto entry : entries) {

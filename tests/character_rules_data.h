@@ -12,8 +12,8 @@
 #include <string>
 #include <vector>
 
-// The Steam release has no prices for its skills, no favoured ones and nothing that a class asks for, and
-// it alone says where an item of a kit is put.
+// The Steam release has no skill prices, no favoured skills and no class requirements. Only the Steam release says
+// where a kit item is put.
 inline odl::data::CharacterRules test_character_rules(bool steam = false) {
     using namespace odl::data;
     CharacterRules rules;
@@ -65,9 +65,9 @@ inline odl::data::CharacterRules test_character_rules(bool steam = false) {
     return rules;
 }
 
-// A caller and a routine shaped like the game's, which gives the member in ECX the kit of everyone when
-// EDX is 0 and else that of its class, the byte at 0x2E of the member; then the routine that gives an
-// item, the one that looks for an item and the one that works out the member's numbers. It can lie anywhere.
+// A caller and a routine shaped like the game's, which gives the member in ECX the common kit when EDX is 0, and
+// otherwise the kit of its class, the byte at 0x2E of the member. Then come the routine that gives an item, the one
+// that looks for an item and the one that computes the member's stats. The code can lie at any address.
 inline std::vector<std::byte> build_kit_code(const odl::data::CharacterRules& rules, bool steam) {
     Assembler code(0);
     const auto give = [&](const std::vector<odl::data::KitItem>& kit) {

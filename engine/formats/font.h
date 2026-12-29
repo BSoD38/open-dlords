@@ -9,7 +9,8 @@
 
 namespace odl::formats {
 
-// The colours of a font: the same 256 in 32 rows from dark to full, as RGB565. Text is drawn with the last row.
+// A font's palette: 32 rows of the same 256 colours, from darkest to full brightness, as RGB565. Text is drawn with
+// the last row.
 struct FontPalette {
     static constexpr std::size_t row_count = 32;
     static constexpr std::size_t colours_per_row = 256;
@@ -19,7 +20,7 @@ struct FontPalette {
 
     // A .p16 file.
     static FontPalette parse(std::span<const std::byte> data);
-    // What the game makes of DEEP6.PAL for a font without a .p16.
+    // The palette that the game builds from DEEP6.PAL for a font without a .p16 file.
     static FontPalette shades_of(std::span<const std::byte> deep6_pal);
 
     std::span<const std::uint16_t> row(std::size_t index) const;
@@ -50,8 +51,8 @@ struct BitmapFont {
 
     static BitmapFont parse(std::span<const std::byte> data);
 
-    // Every glyph at the top left of its cell, `sheet_columns` to a row. The outline is black, and a pixel of
-    // the Mask kind white.
+    // An image of all glyphs, each at the top left of its cell, `sheet_columns` cells to a row. The outline is black,
+    // and the pixels of the Mask kind are white.
     Image sheet(const FontPalette& palette) const;
 };
 
@@ -63,7 +64,7 @@ struct AtlasFont {
         std::uint32_t y = 0;
         std::uint32_t width = 0;
         std::uint32_t height = 0;
-        // How many rows the top of the glyph is above the line that text is drawn at.
+        // Number of pixel rows by which the top of the glyph is above the text line.
         std::int32_t ascent = 0;
     };
 

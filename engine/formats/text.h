@@ -32,7 +32,7 @@ constexpr bool starts_with_ignoring_case(std::string_view text, std::string_view
 
 // The game's texts are in Windows-1252.
 inline std::string utf8_of(std::string_view game_text) {
-    // What the bytes from 0x80 to 0x9F stand for; one that stands for nothing is left as it is.
+    // The code points of the bytes 0x80 to 0x9F. An undefined byte keeps its own value.
     constexpr char16_t specials[32] = {0x20AC, 0x81,   0x201A, 0x192,  0x201E, 0x2026, 0x2020, 0x2021,
                                        0x2C6,  0x2030, 0x160,  0x2039, 0x152,  0x8D,   0x17D,  0x8F,
                                        0x90,   0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
@@ -55,7 +55,7 @@ inline std::string utf8_of(std::string_view game_text) {
     return utf8;
 }
 
-// The number that the whole text spells. Never an infinity or a NaN.
+// Parses the whole text as a number. Never returns an infinity or a NaN.
 template <typename Number>
     requires std::integral<Number> || std::floating_point<Number>
 std::optional<Number> number_from(std::string_view text) {

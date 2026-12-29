@@ -321,7 +321,7 @@ TEST_CASE("GameOptions") {
         CHECK(options.speech_volume == 30);
         CHECK(options.sound_volume == 45);
         CHECK(options.ambient_volume == 55);
-        // What only the Steam release keeps is as it is at first.
+        // Options that only the Steam release stores keep their defaults.
         CHECK(options.toon_shader == GameOptions().toon_shader);
         CHECK(options.shield_block == GameOptions().shield_block);
     }

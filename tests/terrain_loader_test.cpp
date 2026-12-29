@@ -230,7 +230,7 @@ TEST_CASE("a block that fails to load comes with the reason, once, and the other
     CHECK_FALSE(blocks[0].failure);
     CHECK(blocks[1].failure == "a block that cannot be read");
     CHECK_FALSE(blocks[2].failure);
-    // The texture that the unreadable block read comes with the next block that has it.
+    // A texture that the unreadable block had read is delivered with the next block that uses it.
     CHECK(textures_of(blocks[0]) == std::vector<std::uint32_t>{1, 2});
     CHECK(textures_of(blocks[1]).empty());
     CHECK(textures_of(blocks[2]) == std::vector<std::uint32_t>{3, 4});
@@ -403,7 +403,7 @@ TEST_CASE("a loader gives each block the lights that its props carry, at the bon
     CHECK(third.placed.lights[0].range == 2000.0F);
     CHECK(third.placed.lights[0].colour == level::Colour{1.0F, 1.0F, 1.0F});
 
-    // The model of the fourth block's prop came with the third: its bone is known still.
+    // The model of the fourth block's prop was delivered with the third block. Its bone is still known.
     const auto& fourth = blocks[1];
     REQUIRE(fourth.scenery.lights.size() == 1);
     CHECK(fourth.scenery.lights[0].position.x == doctest::Approx(4.0 * Terrain::block_size + 5000.0));
@@ -459,7 +459,7 @@ TEST_CASE("a loader gives each block the props placed on it, and a model once fo
     CHECK(fourth.placed.props[0].model == 1);
     CHECK(fourth.placed.props[0].position.y == 950.0F);
     CHECK_FALSE(fourth.placed.props[0].factors.has_value());
-    // One at height 0 is set on the block's ground.
+    // A prop at height 0 is put on the block's ground.
     CHECK(fourth.placed.props[1].position.y == 400.0F);
     REQUIRE(fourth.models.size() == 1);
     CHECK(fourth.models[0].number == 1);
@@ -592,7 +592,7 @@ TEST_CASE("a prop at a block's edge is lit by the shade of the block beside it t
     const auto blocks = all_of(loader);
     REQUIRE(blocks.size() == 1);
     REQUIRE(blocks[0].scenery.props.size() == 1);
-    // Its own point and five round it have block 17's 170, three have block 16's 160.
+    // The prop's grid point and five around it have block 17's shade, 170. Three have block 16's, 160.
     CHECK(blocks[0].scenery.props[0].shade == 168);
     CHECK(reads.grids_read() == std::vector<std::size_t>{17, 16});
 }
@@ -802,7 +802,7 @@ TEST_CASE("a loader gives each block the monsters and the items placed on it, an
     CHECK(third.bodies[0].drawable.meshes.size() == 1);
     REQUIRE(third.item_models.size() == 1);
     CHECK(third.item_models[0].number == 1);
-    // The prop of the same number has the model of that number, which is another.
+    // The prop with the same number uses the prop model of that number, which is a different model.
     CHECK(third.placed.props.size() == 1);
     REQUIRE(third.models.size() == 1);
     CHECK(third.models[0].number == 1);
@@ -871,7 +871,7 @@ TEST_CASE("a loader dresses the monsters of a block, and delivers what they wear
     CHECK(third.worn[0].body == 1);
     CHECK(third.worn[0].drawable.meshes.size() == 1);
 
-    // The second monster of the list is the odd one.
+    // The second monster of the list has an odd number.
     const auto& fourth = blocks[1];
     REQUIRE(fourth.monsters.monsters.size() == 1);
     CHECK(fourth.monsters.monsters[0].transform ==

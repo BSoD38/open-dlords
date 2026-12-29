@@ -13,7 +13,7 @@ using formats::Vec3;
 constexpr float min_radius = 1.0F;
 constexpr float min_range = 1.0F;
 
-// Of the party's light, above the member's position and in level units.
+// For the party's light, in level units. Heights are above the member's position.
 constexpr float wall_light_height = 64.0F;
 constexpr float wall_light_ahead = 80.0F;
 constexpr float min_extra = 32.0F;

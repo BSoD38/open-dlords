@@ -18,73 +18,72 @@
 
 namespace odl::assets {
 
-// The models of a game with their textures, and their animations. Any thread may read them.
+// The models of a game with their textures and animations. Any thread may read them.
 class ModelLibrary {
 public:
-    // Both have to outlive it. Throws for a game without a folder of models.
+    // `install` and `tables` must outlive the library. Throws for a game without a model folder.
     ModelLibrary(const Install& install, const Tables& tables);
 
-    // The file the game opens for a name of one of its tables, none for an empty one.
+    // The file that the game opens for a name from one of its tables. Empty for an empty name.
     std::optional<std::filesystem::path> file_of(std::string_view name) const;
-    // What a file holds, without the leaves that the game's tables give some models.
+    // The contents of a file, without the leaves that the game's tables give some models.
     model::Drawable load(const std::filesystem::path& file) const;
-    // The first animation of a file, bound to `model`. Nothing when the file has no animation,
-    // or none that Granny plays on the model.
+    // The first animation of a file, bound to `model`. Empty when the file has no animation, or
+    // Granny does not play it on the model.
     std::optional<model::Animation> animation(const std::filesystem::path& file, const model::Model& model) const;
 
-    // Those that follow give nothing when the game has no file for the model.
+    // The functions below return nothing when the game has no file for the model.
 
-    // A model of the table as a prop of it is drawn, a tree with its leaves, with the animation
+    // A model of the model table as drawn for a prop (a tree with its leaves), with the animation
     // that a new prop plays (`model::bind_starting_animation`).
     std::optional<model::Drawable> load_model(std::size_t number) const;
-    // The same for a model of another table.
+    // The same for an entry of another model table.
     std::optional<model::Drawable> load_model(const data::Model& entry) const;
-    // An item as it lies in the world, by its number among the item models.
+    // An item as it lies in the world, by its index in the item model table.
     std::optional<model::Drawable> load_item_model(std::size_t number) const;
-    // A body as the game makes a monster of it: its model, whose animation is the one the game
-    // plays by the number 0 on a body in the style it is set up in, which a monster stands in.
-    // The model keeps its file's own where the body has no such animation that Granny plays on
-    // it.
+    // A body as the game creates a monster of it. Its animation is the standing one: number 0 in
+    // the body's initial style. If the body has no such animation that Granny plays on the model,
+    // the model keeps its file's own animation.
     std::optional<model::Drawable> load_body(std::size_t body) const;
-    // The body with a monster's texture swaps applied, which the game reads from the folders
-    // the swaps name.
+    // The body with a monster's texture swaps applied. The substitute textures come from the
+    // folders that the swaps name.
     std::optional<model::Drawable> load_dressed_body(std::size_t body, std::span<const data::TextureSwap> swaps) const;
-    // Applies the texture swaps of a member of the party to the model of its body. Gives how
-    // many textures were replaced.
+    // Applies the texture swaps of a party member to its body model. Returns the number of textures
+    // replaced.
     std::size_t dress_member(model::Drawable& body, std::span<const data::TextureSwap> swaps) const;
-    // An item as a body wears it in place of hair: on a skeleton of its own, which the animation
-    // that a monster of the body stands in poses as it poses the body's.
+    // An item that a body wears in place of hair. It has its own skeleton, which the standing
+    // animation of the body's monsters poses as it poses the body's.
     std::optional<model::Drawable> load_worn(std::size_t item_model, std::size_t body) const;
 
     // The models that the Steam release draws as the sky.
     struct SkyModels {
         std::vector<model::Drawable> models;
-        // For each file of the table, the index of its model. Nothing for one that cannot be read.
+        // For each file of the table, the index of its model. Empty for one that cannot be read.
         std::vector<std::optional<std::size_t>> of_file;
     };
     SkyModels load_sky_models() const;
 
     // The animations that the table lists for a model, bound to `model`, the first of its file.
     model::AnimationSet prop_animations(std::size_t number, const model::Model& model) const;
-    // The same for a model of another table.
+    // The same for an entry of another model table.
     model::AnimationSet animations(const data::Model& entry, const model::Model& model) const;
-    // Those of a body in a way of holding a weapon, bound to `model`, the first of its file: those
-    // of `numbers` alone, or all without any.
+    // The animations of a body for a weapon stance, bound to `model`, the first of its file. Only
+    // those in `numbers`, or all of them if `numbers` is empty.
     model::AnimationSet body_animations(std::size_t body, std::optional<std::uint8_t> style, const model::Model& model,
                                         const std::set<std::uint8_t>& numbers = {}) const;
 
-    // Gives a model the leaves that `entry` has for it.
+    // Adds the leaves that `entry` specifies to a model.
     void add_leaves(model::Drawable& drawable, const data::Model& entry) const;
     // The image of a file of the game's sprites. Throws when it cannot be read.
     formats::Image sprite(std::string_view file) const;
 
 private:
-    // Reads the game's Granny file of a name as its tables spell it.
+    // Returns a reader of the game's Granny files by the names that its tables use.
     model::AnimationSet::SceneSource scenes() const;
-    // Gives `drawable` the animation that a monster of a body stands in, where the game has the
-    // file and Granny plays it on the drawable's first model.
+    // Gives `drawable` the standing animation of a body's monsters, if the game has the file and
+    // Granny plays it on the drawable's first model.
     void bind_standing_animation(model::Drawable& drawable, const data::Body& body) const;
-    // Reads a substitute texture from the folder its swap names.
+    // Returns a reader of substitute textures from the folders that the swaps name.
     model::Drawable::SwapSource substitutes() const;
 
     const Install* install_;

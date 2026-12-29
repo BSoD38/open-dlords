@@ -27,9 +27,9 @@ struct SceneTables {
 };
 
 // Runs the scene logic of a segment: docs/systems/scene-logic.md.
-// shortcut: of what an event does, only what concerns flags, records of the scene tables, dormant
-// creatures, doors, props that walk and where the party is gets done; specials about the clock and
-// about items never hold, and a switch needs no key. Add each with what it needs.
+// shortcut: events only do what concerns flags, records of the scene tables, dormant creatures, doors, walking props
+// and the party's position. Specials about the clock and about items never hold, and a switch needs no key. Add each
+// with what it needs.
 class SceneEvents {
 public:
     using Occupant = data::SegmentState::Occupant;
@@ -37,17 +37,17 @@ public:
         formats::SceneObjectId prop;
         bool on = false;
     };
-    // A prop that an event shows or hides. One with an emitter emits or not instead.
+    // A prop that an event shows or hides. For a prop with an emitter, this turns emission on or off instead.
     struct ShownProp {
         formats::SceneObjectId prop;
         bool shown = false;
 
         bool operator==(const ShownProp&) const = default;
     };
-    // A door on its way: what `level::MovingDoors::send` takes.
+    // A door that is told to move: the arguments of `level::MovingDoors::send`.
     struct SentDoor {
         formats::SceneObjectId door;
-        // The other of two that go together.
+        // The second door of a pair that moves together.
         std::optional<formats::SceneObjectId> with;
         bool open = false;
         float speed = 0;
@@ -64,7 +64,7 @@ public:
 
         bool operator==(const DoorWaypoint&) const = default;
     };
-    // One who is put elsewhere in the segment.
+    // A creature or the party, moved elsewhere in the segment.
     struct Moved {
         // None for the party.
         std::optional<formats::SceneObjectId> creature;
@@ -87,8 +87,8 @@ public:
 
         bool operator==(const Journey&) const = default;
     };
-    // The treasure that comes out of a prop that a member has opened: a record of D6TREAS.DAT, and the level
-    // of what kept it shut.
+    // The treasure in a prop that a party member has opened: a record of D6TREAS.DAT, and the level of the prop's
+    // lock or trap.
     struct Treasure {
         formats::SceneObjectId prop;
         std::size_t record = 0;
@@ -101,48 +101,49 @@ public:
         std::vector<formats::SceneObjectId> woken;
         // The props that turn on or off with their switches.
         std::vector<SwitchedProp> switched;
-        // The props whose traps have been dealt with, or have turned out harmless.
+        // The props whose traps or locks have been dealt with. A container among them opens.
         std::vector<formats::SceneObjectId> opened;
         std::vector<Treasure> treasures;
         std::vector<SentDoor> doors;
-        // Doors that stay where they are.
+        // Doors that stop where they are.
         std::vector<formats::SceneObjectId> stopped;
         std::vector<DoorWaypoint> waypoints;
         std::vector<Moved> moved;
         std::vector<ShownProp> shown;
-        // The props that have gone on along their walks: `prop_offset` says how far.
+        // The props that have moved along their walk paths: `prop_offset` says how far.
         std::vector<formats::SceneObjectId> walked;
     };
 
-    // `scripts` and `flags` have to outlive it. With `state` it goes on from there, and what became of the
-    // props is an outcome again for each level.
+    // `scripts` and `flags` have to outlive it. With `state`, it resumes from that state, and each level's outcome
+    // reports the changes to its props again.
     SceneEvents(std::int32_t segment, SceneTables tables, const formats::EventScripts& scripts, WorldFlags& flags,
                 const data::SegmentState* state = nullptr);
-    // Without its number and its levels.
+    // The saved state, without the segment number and the levels.
     data::SegmentState state() const;
     std::int32_t segment() const { return segment_; }
 
-    // Has the last `seconds` pass. `level` is the number of the level that the occupants are on, or
-    // `SceneBounds::terrain`. `gone` tells whether a creature is dead or no longer there.
+    // Advances by `seconds`. `level` is the number of the level that the occupants are on, or `SceneBounds::terrain`.
+    // `gone` tells whether a creature is dead or no longer there.
     void update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
                 const std::function<bool(formats::SceneObjectId)>& gone);
-    // The member of the party uses a prop, and with it the trap that it has the first time. False
-    // when it is no switch either.
+    // The party member uses a prop, which also springs its trap the first time. False when the prop has no armed trap
+    // and is no switch.
     bool operate(formats::SceneObjectId prop);
-    // Whether that is a switch or has a trap that has not been dealt with.
+    // Whether the prop is a switch or has a trap that is still armed.
     bool can_operate(formats::SceneObjectId prop) const;
-    // A door has done what `SentDoor` had it do: see `level::MovingDoors::Arrival`.
+    // A door has finished the move of its `SentDoor`: see `level::MovingDoors::Arrival`.
     void door_arrived(formats::SceneObjectId door, bool open, bool at_the_end);
-    // The doors of a level that events wait for, sent as at first. They are no outcome any more.
+    // The door moves that events wait for in a level, with their original parameters. They are removed from the
+    // outcome.
     std::vector<SentDoor> take_doors_under_way(std::uint32_t level);
-    // As an event sets a switch: for the one that the party's arrival in the segment turns.
+    // Sets a switch as an event does. Used for the switch that the party's arrival in the segment sets.
     void turn_switch(std::int32_t number, bool on) { turn_by_event(number, on); }
-    // Says where a prop was made, in world units from the origin of its level, for the events that
-    // go by where it is. One that nobody has told of walks all the same.
+    // Sets the position where a prop was placed, in world units from the origin of its level, for events that depend
+    // on it. A prop without a known position can still walk relative to where it is.
     void place_prop(formats::SceneObjectId prop, const formats::Vec3& position);
-    // How far the events have taken a prop from where it was made.
+    // How far events have moved a prop from where it was placed.
     formats::Vec3 prop_offset(formats::SceneObjectId prop) const;
-    // What has happened since the last call to the objects of a level, which is 0 for the terrain.
+    // What has happened to the objects of a level since the last call. Level 0 is the terrain.
     Outcome take_outcome(std::uint32_t level);
     std::optional<Moved> take_party_move() { return std::exchange(party_move_, std::nullopt); }
     std::optional<Journey> take_journey() { return std::exchange(journey_, std::nullopt); }
@@ -154,19 +155,19 @@ private:
     void test_specials(const std::function<bool(formats::SceneObjectId)>& gone);
     void follow_flags();
     bool inside(const formats::SceneBounds::Area& area, const Occupant& occupant) const;
-    // None for an event that nobody set off.
+    // Empty for an event that nobody triggered.
     using Actor = std::optional<Occupant>;
     using Waiting = data::SegmentState::Waiting;
 
-    // A prop that an event goes by or has moved.
+    // A prop that an event depends on or has moved.
     struct Prop {
         std::optional<formats::Vec3> made_at;
-        // From where it was made: where it is, and where its walk ends.
+        // Relative to where it was placed: its current offset, and the offset where its walk ends.
         formats::Vec3 offset;
         formats::Vec3 walks_to;
-        // In world units a second. It stands still at 0.
+        // In world units per second. 0 when it stands still.
         float speed = 0;
-        // As an event had it last.
+        // The visibility that an event set last.
         std::optional<bool> shown;
     };
 
@@ -174,17 +175,17 @@ private:
     void pass_time(float seconds);
     void walk_props(float seconds);
     void run(Trigger& trigger, const Actor& actor, std::size_t from = 0);
-    // Runs a trigger as one that is not to run again, if its record says so.
+    // Runs a trigger, then disables it unless its record says that it repeats.
     void fire(Trigger& trigger, const Actor& actor);
     // False when the event has nothing to wait for.
     bool send_door(Trigger& trigger, const formats::EventScripts::Instruction& instruction, std::size_t at,
                    const Actor& actor);
     static SentDoor order_of(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
-    // The prop of a switch turns with it, if it is one that does.
+    // Switches the prop of a switch too, if the switch has one that changes with it.
     void show_switch(const formats::SceneSwitches::Switch& one, bool on);
-    // Has a switch and those of its ring take a position, and the flag of the first follow it.
+    // Sets a switch and the others of its ring to a position. The flag of the first switch follows.
     void turn(std::int32_t number, bool on);
-    // As an event does it: triggers that follow the flag run even if it was so before.
+    // Sets a switch as an event does: triggers that watch the flag run even if the flag already had that value.
     void turn_by_event(std::int32_t number, bool on);
 
     std::int32_t flag(std::int32_t number) const { return flags_->get(segment_, number); }
@@ -195,7 +196,7 @@ private:
     SceneTables tables_;
     const formats::EventScripts* scripts_;
     WorldFlags* flags_;
-    // Of every trigger the value that its flag had when last looked at.
+    // For each trigger, the value of its flag at the last check.
     std::vector<std::int32_t> last_seen_;
     // Of every area, whether the member of the party was in it.
     std::vector<bool> was_inside_;
@@ -203,7 +204,7 @@ private:
     std::optional<Occupant> member_;
     int steps_left_ = 0;
     std::vector<Waiting> waiting_;
-    // By the values of their ids.
+    // Keyed by object id.
     std::map<std::uint32_t, Prop> props_;
     Outcome outcome_;
     std::optional<Moved> party_move_;

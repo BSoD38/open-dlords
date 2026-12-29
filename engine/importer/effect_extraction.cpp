@@ -29,7 +29,8 @@ constexpr std::uint32_t farthest_mention_from_entry = 0x400;
 constexpr std::uint64_t naming_step_limit = 10'000;
 constexpr std::uint32_t text_at = 0x7E000000;
 constexpr std::uint32_t text_room = 0x200;
-// Numbers tried to tell the routine that names the textures from the others.
+// How many numbers are tried to recognise the routine that names the textures, and how many of them it must
+// name.
 constexpr std::uint32_t numbers_tried = 16;
 constexpr std::uint32_t numbers_to_name = 8;
 
@@ -162,8 +163,8 @@ EmitterKind kind_at(const X86Machine& memory, std::uint32_t record) {
     return kind;
 }
 
-// The kinds that the routine at `entry` sets up: records whose first number is their place in
-// the table. Empty when it sets up no such table.
+// The kinds that the routine at `entry` sets up: records whose first number is their index in the table.
+// Empty if it sets up no such table.
 std::vector<EmitterKind> kinds_set_up_by(const PeImage& image, std::uint32_t entry) {
     try {
         X86Machine machine(image);
@@ -196,8 +197,8 @@ std::vector<EmitterKind> kinds_set_up_by(const PeImage& image, std::uint32_t ent
     }
 }
 
-// A routine that happens to store two numbers that look like the start of a table is no match
-// for the routine that sets up the game's: the longest table found is the one.
+// Returns the longest table found, because an unrelated routine can store two numbers that look like the
+// start of a table.
 std::vector<EmitterKind> emitter_kinds(const PeImage& image) {
     std::vector<EmitterKind> longest;
     for (const auto& section : image.sections()) {

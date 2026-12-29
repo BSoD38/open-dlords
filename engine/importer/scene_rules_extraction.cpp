@@ -29,10 +29,10 @@ constexpr std::uint32_t shortest_interval = 100;
 constexpr std::uint32_t longest_interval = 60'000;
 constexpr std::uint32_t most_harm = 1000;
 constexpr std::uint32_t end_of_beams = 0xFFFFFFFF;
-// Of the doors, after the silent row.
+// The number of door rows, after the silent first row, that have both sounds.
 constexpr std::size_t rows_with_both_sounds = 5;
 
-// Each of these reads a table, or answers nothing where there is none.
+// Each of these reads a table, or returns nothing if the data is not such a table.
 
 std::optional<std::vector<Hazard>> read_hazards(ByteReader& reader, std::uint8_t kinds) {
     std::vector<Hazard> hazards;
@@ -125,7 +125,7 @@ std::optional<std::vector<BeamKind>> read_beams(ByteReader& reader) {
 
 std::optional<std::vector<DoorSounds>> read_door_sounds(ByteReader& reader) {
     std::vector<DoorSounds> rows;
-    // Nothing marks the end: what follows is no row, or empty.
+    // The table has no end marker: what follows it is not a row, or is an empty row.
     while (rows.size() < SceneRules::max_rows && reader.remaining() >= 6) {
         DoorSounds sounds;
         sounds.way = reader.read<std::uint16_t>();
@@ -161,7 +161,7 @@ std::optional<ChessPuzzle> read_chess(ByteReader& reader) {
     for (auto& row : chess.squares) {
         std::generate(row.begin(), row.end(), read_place);
     }
-    // The men stand in rows along z that lie side by side along x.
+    // The chess pieces stand in rows along z that lie side by side along x.
     const auto& corner = chess.squares[0][0];
     const float across = chess.squares[1][0].x - corner.x;
     const float along = chess.squares[0][1].z - corner.z;

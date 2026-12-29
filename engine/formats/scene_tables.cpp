@@ -171,7 +171,7 @@ SceneTriggers SceneTriggers::parse(std::span<const std::byte> data) {
     for (auto& reader : counted_records(data, record_size, max_triggers, table)) {
         Trigger trigger;
         trigger.event = c_string(reader.read_bytes(name_size));
-        // Code offset and event number: the game looks both up by name.
+        // Code offset and event number, skipped: the game looks both up by name.
         reader.read_bytes(6);
         trigger.state = read_state(reader, table);
         trigger.active = read_bool(reader);

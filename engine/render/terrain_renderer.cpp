@@ -36,7 +36,7 @@ constexpr std::uint32_t water_fragment_code[] = {
 
 static_assert(sizeof(GroundPoint) == 12);
 static_assert(sizeof(WaterVertex) == 20);
-// terrain.vert positions a point by its vertex index, and reads what covers a tile in this layout.
+// terrain.vert positions a point by its vertex index, and reads a tile's texture and road in this layout.
 static_assert(Terrain::points_per_side == 129 && Terrain::cell_size == 1024.0F);
 static_assert(offsetof(GroundPoint, road) == offsetof(GroundPoint, texture) + 2 &&
               offsetof(GroundPoint, orientation) == offsetof(GroundPoint, texture) + 3);
@@ -58,7 +58,7 @@ struct FrameData {
     GroundLightsData ground_lights;
 };
 
-// The ground's shaders read the first two of these alone.
+// The ground's shaders read only `to_clip` and `from_camera`.
 struct BlockData {
     glm::mat4 to_clip;
     glm::vec4 from_camera;
@@ -261,7 +261,7 @@ void TerrainRenderer::load(const Textures& images) {
                                      {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sets * textures_per_set}});
 
         ground_ = make_rgb565_texture_array(device_, images.texture_size, images.texture_count);
-        // Where no piece of road was given, one transparent pixel stands in for them all.
+        // With no road textures, one transparent pixel is used in their place.
         const formats::Image nothing{1, 1, true, std::vector<std::byte>(4)};
         roads_ = upload_texture_array(device_, images.roads.empty() ? std::span(&nothing, 1) : images.roads);
         ground_set_ = make_set(device_, pool_, set_layout_, VK_NULL_HANDLE,

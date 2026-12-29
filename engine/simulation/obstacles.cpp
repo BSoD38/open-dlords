@@ -17,12 +17,12 @@ using formats::MonsterRecord;
 using formats::PropRecord;
 using formats::Vec3;
 
-// Two objects touch at this part of the sum of their radii (1.5C `004681c0`).
+// Two objects collide at this fraction of the sum of their radii (1.5C `004681c0`).
 constexpr float touching = 0.7F;
-// The widest creatures step over more than others: dragons out of the nests they lie in.
+// Very wide creatures can step over more, so that dragons get out of their nests.
 constexpr float step_for_its_width = 0.5F;
 constexpr float usual_radius = 512.0F;
-// Of a creature.
+// The default height of a creature.
 constexpr float usual_height = 1648.0F;
 
 float flat_distance(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.z - b.z); }
@@ -33,7 +33,7 @@ struct Outline {
     std::size_t count = 0;
 };
 
-// Keeps of an outline what is over a height, or under it for a `side` of -1.
+// Clips an outline to the part above `height`, or below it when `side` is -1.
 Outline cut(const Outline& outline, float height, float side) {
     Outline kept;
     for (std::size_t i = 0; i < outline.count; ++i) {
@@ -73,7 +73,7 @@ void add_outlines(std::vector<Obstacle>& obstacles, std::span<const Vec3> triang
     }
 }
 
-// The shares below are of a line from `from` along `way`, at which it first meets something.
+// The `meets` functions return the fraction of the line from `from` to `from + way` at which it first hits.
 std::optional<float> meets(const Vec3& from, const Vec3& way, const Vec3& a, const Vec3& b, const Vec3& c) {
     const auto side = b - a;
     const auto other_side = c - a;
@@ -91,7 +91,7 @@ std::optional<float> meets(const Vec3& from, const Vec3& way, const Vec3& a, con
     return within ? std::optional(share) : std::nullopt;
 }
 
-// Of an upright cylinder that stands at `centre`. One that the line starts in does not count.
+// The same for an upright cylinder at `centre`. A cylinder that the line starts in does not count.
 std::optional<float> meets(const Vec3& from, const Vec3& way, const Body& body, const Vec3& centre) {
     float enters = 0.0F;
     float leaves = 1.0F;
@@ -159,8 +159,8 @@ std::optional<SolidProp> solid_prop(const PropRecord& kind, const Vec3& position
     SolidProp prop;
     if ((kind.flags & PropRecord::Round) != 0) {
         body.radius *= widening;
-        // The game has the whole height, which reaches through the floors over some. Creatures go
-        // round a low one all the same.
+        // The game uses the full height, which for some props reaches through the floor above. Creatures go around a
+        // low prop all the same.
         float top = position.y + usual_height;
         for (const auto& vertex : level::bounds_vertices(drawable, pose)) {
             top = std::max(top, level::world_position(transform, vertex).y);

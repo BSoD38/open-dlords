@@ -162,8 +162,8 @@ struct Dump {
     }
 };
 
-// Reads every structure that the file's own structure leads to, each once as each type it is
-// referenced as. The waiting list stands in for recursion, which a file could make as deep as it likes.
+// Reads every structure reachable from the file's root, once for each type that it is referenced as. A waiting list
+// replaces recursion, whose depth a file could make arbitrarily large.
 class Walk {
 public:
     explicit Walk(const Gr2File& file) {

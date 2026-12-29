@@ -104,7 +104,7 @@ TEST_CASE("an object is lit by the shade of the grid point under it, weighted wi
     const auto around_5_5 = shades({{{4, 4}, 10}, {{5, 4}, 20}, {{6, 4}, 30}, {{4, 5}, 40}, {{5, 5}, 200},
                                     {{6, 5}, 60}, {{4, 6}, 70}, {{5, 6}, 80}, {{6, 6}, 90}},
                                    0);
-    // Half its own, and a sixteenth of each of the eight: 100 + 400 / 16.
+    // Half the point's own shade, plus a sixteenth of each of the eight around it: 100 + 400 / 16.
     CHECK(terrain::shade_under(around_5_5, 5.0F * 1024.0F, 5.0F * 1024.0F) == 125);
 
     SUBCASE("the point is the corner of lowest x and z of the cell the position is in") {
@@ -729,7 +729,7 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
     };
     const auto made = terrain::placed_monsters_of(placements, block, grid, tables, everywhere_40);
     REQUIRE(made.monsters.size() == 2);
-    // The odd one has its first axis negated.
+    // The monster with the odd number is mirrored: its first axis is negated.
     CHECK(made.monsters[0].transform ==
           model::mirrored(model::world_transform(made.monsters[0].position, {0, 200, 0}, 2.0F)));
     CHECK(made.monsters[1].transform == model::world_transform(made.monsters[1].position, {}, 2.0F));
@@ -773,7 +773,7 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
         }
         CHECK(creatures[1].creature.mirrored);
         CHECK(creatures[1].creature.gear.size() == 3);
-        // Nor is one that the table lacks, or that is off the overworld.
+        // A monster that the table lacks, or that is off the overworld, is not placed either.
         CHECK(terrain::placed_creatures_of(std::vector{placed_monster(9, {1, 0, 1}), placed_monster(0, {1, 0, 1}),
                                                        placed_monster(1, {-5.0e6F, 0, 1})},
                                            monsters, bodies, nullptr, [](float, float) { return 0.0F; })
@@ -1139,7 +1139,7 @@ TEST_CASE("a sprite of a kind the game does not have is refused, and one whose i
     CHECK(cover.without_texture == 2);
     REQUIRE(cover.sprites.size() == 1);
     CHECK(cover.sprites[0].kind == 2);
-    // None of the others took a slot in its cell before it.
+    // The refused sprites take no slot in the cell, so this one is not mirrored.
     CHECK(!cover.sprites[0].mirrored);
 }
 
@@ -1213,7 +1213,7 @@ TEST_CASE("the ground cover's fade starts at 0.66 of the view distance and ends 
     const terrain::CoverDrawDistance even{1000.0F, 1510.0F};
     CHECK(cover_opacity(even, 0.0F) == 255);
     CHECK(cover_opacity(even, 1000.0F) == 255);
-    // Each two units take 1 of 255, and what is less than a whole step is not taken.
+    // Every two units of distance lower the opacity by 1 of 255. A partial step does not count.
     CHECK(cover_opacity(even, 1001.9F) == 255);
     CHECK(cover_opacity(even, 1002.1F) == 254);
     CHECK(cover_opacity(even, 1255.0F) == 128);

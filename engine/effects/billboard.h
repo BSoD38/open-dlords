@@ -17,18 +17,18 @@ struct Billboard {
     formats::Vec3 centre;
     float half_width = 0;
     float half_height = 0;
-    // The number of the effect texture, or 0 for none: the quad is of its colour alone.
+    // The number of the effect texture, or 0 for none: a flat quad of one colour.
     std::uint16_t texture = 0;
     std::uint16_t frame = 0;
     // From 0 to 1.
     float opacity = 1.0F;
     Blend blend = Blend::Additive;
-    // A particle fades out over the last fifth of the distance that effects are drawn to.
+    // Fades out over the last fifth of the effect draw distance, as particles do.
     bool fades_far_away = false;
-    // What the colour of its texture is multiplied by: the light on a particle that is lit.
+    // Multiplies the texture colour: the light on a lit particle.
     std::array<float, 3> colour{1.0F, 1.0F, 1.0F};
-    // Unit vectors along its width and up its height, for a quad that lies flat or runs along a
-    // beam. Both zero for one that faces the camera.
+    // Unit vectors along the width and the height of a quad that lies flat or runs along a beam. Both zero
+    // for a quad that faces the camera.
     formats::Vec3 across{};
     formats::Vec3 up{};
 

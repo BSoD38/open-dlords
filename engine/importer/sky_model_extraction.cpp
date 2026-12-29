@@ -19,8 +19,7 @@ using formats::FormatError;
 
 namespace {
 
-// The clock, as hours times 100 plus minutes, at which the sky becomes that of the day, of dusk and
-// of the night.
+// The times, as hours times 100 plus minutes, at which the sky changes to that of day, dusk and night.
 constexpr std::array<std::uint32_t, 3> changes_of_sky = {600, 1800, 2000};
 constexpr std::uint32_t farthest_compare_from_entry = 0x400;
 

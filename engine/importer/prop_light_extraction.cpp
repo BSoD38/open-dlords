@@ -27,7 +27,7 @@ using formats::Vec3;
 
 namespace {
 
-// What the routine that makes a prop says when it cannot load the record of the prop's kind.
+// The message that the routine that makes a prop logs when it cannot load the record of the prop's kind.
 constexpr std::string_view failure_message = "DEEP6: Error Loading PROP RECNO# %d";
 constexpr std::uint32_t farthest_message_from_entry = 0x100;
 constexpr std::uint64_t step_limit = 200'000;
@@ -36,8 +36,8 @@ constexpr std::uint32_t max_kinds = 4096;
 // The routine takes a slot and a kind in registers, and on the stack the prop's position, its
 // three angles and whether to set it on the ground.
 constexpr std::uint32_t maker_stack_bytes = 12;
-// The routine that keeps a light takes a position and a colour in registers, and on the stack the
-// range and two numbers more, the second of them 0 for a light like any other.
+// The routine that stores a light takes a position and a colour in registers, and on the stack the range
+// and two more numbers, the second of them 0 for an ordinary light.
 constexpr std::uint32_t light_stack_bytes = 12;
 // The routine that paints a light on the walls takes a position in a register, and on the
 // stack the light's range, a number that is 0, and the red, green and blue of the light, each
@@ -59,8 +59,8 @@ constexpr std::uint32_t height_offset = 0x28;
 constexpr std::uint32_t emitter_offset = 0x3C;
 constexpr std::uint32_t has_its_own_size = 0x02;
 
-// A routine that is skipped returns 0, and what is run reads and writes there as it would
-// whatever it had asked for.
+// A skipped routine returns 0. Memory is mapped there so that the code that is run can read and write
+// through it as it would through whatever it had asked for.
 constexpr std::uint32_t nothing_size = 0x10000;
 constexpr std::uint32_t scratch = 0x10000000;
 constexpr std::uint32_t scratch_size = 0x1000;
@@ -68,16 +68,15 @@ constexpr std::uint32_t record = scratch;
 constexpr std::uint32_t place_argument = scratch + 0x100;
 constexpr std::uint32_t angles_argument = scratch + 0x110;
 
-// A routine no longer than this whose every path can be followed, and that calls only such
-// routines, computes something and is run.
+// A routine with at most this many instructions, whose every path can be followed and that calls only such
+// routines or math functions of the C library, computes something and is run.
 constexpr std::size_t longest_run_routine = 256;
 constexpr int deepest_run_calls = 2;
-// As much as can be followed of a routine of the C library that passes a number to an x87
-// instruction or to another routine for it.
+// The maximum number of instructions of a C library routine that applies an x87 instruction to a number,
+// itself or through another routine.
 constexpr std::size_t longest_library_routine = 32;
 
-// An object marks in one field that it is a prop, and holds its slot in the low word of
-// that field.
+// One field of an object marks it as a prop and holds its slot in the low word.
 constexpr std::uint32_t is_a_prop = 0x08000000;
 constexpr std::uint32_t slot = 5;
 constexpr std::uint32_t thing = scratch;
@@ -86,9 +85,9 @@ constexpr std::uint32_t thing_fields = scratch_size / 4;
 constexpr std::uint32_t farthest_kind_from_entry = 0x1000;
 
 constexpr float quarter_turn = 256.0F;
-// How far a probe moves what it moves.
+// The amount by which a probe changes one argument.
 constexpr float step = 1024.0F;
-// The rounding error of the game's arithmetic shows below this.
+// Positions are rounded to a multiple of this, which removes the rounding error of the game's arithmetic.
 constexpr float finest = 1.0F / 4096.0F;
 
 struct NotAsExpected {};
@@ -99,7 +98,7 @@ struct Probe {
     float radius = 0;
     float height = 0;
     Vec3 bone;
-    // The number that the record names an emitter by, 0 for none.
+    // The number by which the record refers to an emitter, 0 for none.
     std::uint16_t emitter = 0;
 };
 
@@ -108,14 +107,15 @@ struct Made {
     Vec3 place;
     std::uint32_t colour = 0;
     float range = 0;
-    // The bone asked for before it, if one was.
+    // The bone looked up before it, if any.
     std::string bone;
     bool on_walls = false;
-    // Of the emitter. Its scale is not above 0 past the end of the game's table of them.
+    // Set for the emitter only. Its scale is not above 0 for a number past the end of the game's table of
+    // emitters.
     std::optional<data::PropEmitterSetup> emitter = std::nullopt;
 };
 
-// The emitter by the arguments of a call of the routine that makes one.
+// Reads the emitter from the arguments of a call of the routine that makes one.
 data::PropEmitterSetup emitter_by(const X86Machine& machine, std::uint32_t stack) {
     data::PropEmitterSetup setup;
     setup.scale = std::bit_cast<float>(machine.read_u32(stack + 16));
@@ -207,7 +207,8 @@ public:
         return found->second;
     }
 
-    // Runs what computes something, emulates the C library, and skips the rest.
+    // Runs routines that compute something, emulates the math functions of the C library and skips the
+    // rest.
     bool on_plain_call(X86Machine& machine, std::uint32_t target) {
         const auto part = part_of(target);
         if (part == Part::Run) {
@@ -574,8 +575,8 @@ private:
         std::optional<data::PropAnchor> emitter;
     };
 
-    // The lights of a kind and where its emitter is, each with how its position follows the
-    // routine's arguments: found by changing one argument at a time.
+    // The lights of a kind and the position of its emitter, each with how it depends on the arguments of
+    // the routine: found by changing one argument at a time.
     Anchors anchors_of(std::uint32_t kind, bool emitter) {
         Probe still;
         still.emitter = emitter ? 1 : 0;
@@ -618,7 +619,7 @@ private:
                 return Vec3{(made.place.x - rest.x) / step, (made.place.y - rest.y) / step,
                             (made.place.z - rest.z) / step};
             };
-            // The same share of a position along each axis, and no cross terms.
+            // The same fraction of the position along each axis, and no cross terms.
             const auto share = [&](const std::array<std::vector<Made>, 3>& moved) {
                 const std::array rows{per_step(moved[0][i]), per_step(moved[1][i]), per_step(moved[2][i])};
                 const float taken = rows[0].x;
@@ -645,7 +646,7 @@ private:
             }
             light.rise_by_height = rounded(by_height.y);
 
-            // A 90-degree rotation takes what is ahead to the side and what is aside to the back.
+            // A 90-degree rotation turns a forward offset sideways and a sideways offset backwards.
             const Vec3 turned = quarter[i].place;
             const float aside = ((rest.x - turned.x) + (rest.z - turned.z)) / 2.0F;
             const float ahead = ((rest.z - turned.z) - (rest.x - turned.x)) / 2.0F;
@@ -676,8 +677,8 @@ private:
         return anchors;
     }
 
-    // The emitters that the records name by the numbers from 1, as the routine makes them for a
-    // prop of `kind`.
+    // The emitters that the records refer to by numbers from 1, as the routine makes them for a prop of
+    // `kind`.
     std::vector<data::PropEmitterSetup> emitter_setups(std::uint32_t kind) {
         std::vector<data::PropEmitterSetup> setups;
         Probe probe;
@@ -717,7 +718,7 @@ private:
     Callees callees_{image_};
 };
 
-// The routine that sets, before the game draws a prop, the prop's light factors.
+// The routine that sets the light factors of a prop before the game draws it.
 class FactorSetter {
 public:
     FactorSetter(const PeImage& image, std::uint32_t kinds) : image_(image), kinds_(kinds) {}
@@ -747,8 +748,8 @@ public:
     }
 
     void fill(PropLightTable& table) {
-        // The game has the three numbers hold the usual factors whenever it has not just set them
-        // for a prop, from the start on.
+        // The three globals hold the usual factors from startup, and whenever the game has not just set
+        // them for a prop.
         const X86Machine untouched(image_);
         const auto number = [&](std::uint32_t factor) {
             return std::bit_cast<float>(untouched.read_u32(factors_ + factor * 4));
@@ -761,8 +762,8 @@ public:
         table.lit_by_their_models = indoors.by_their_models;
         table.without_specular = indoors.without_specular;
 
-        // Where there is terrain the routine takes another branch, on a global of the game's that
-        // is initially 0.
+        // Where there is terrain, the routine takes another branch, chosen by a game global that is
+        // initially 0.
         std::optional<KindsLit> outdoors;
         std::set<std::uint32_t> tried;
         for (const auto global : flow_of(entry_).consulted_globals) {
@@ -811,11 +812,12 @@ private:
         bool operator==(const KindsLit&) const = default;
     };
 
-    // Every field of the object passes for the one that marks it as a prop in the slot, and
-    // encodes its own field index.
+    // A fake value for a field of the object: every field looks like the mark of a prop in the slot, and
+    // also encodes its own field index.
     static constexpr std::uint32_t field_mark(std::uint32_t field) { return is_a_prop | field << 16 | slot; }
 
-    // The address a run copied three consecutive fields of the object to, in order, and which.
+    // The address that a run copied three consecutive fields of the object to, in order, and the first of
+    // those fields.
     static std::optional<Copied> own_numbers(const std::vector<Store>& stores) {
         std::vector<Copied> copies;
         for (const auto& store : stores) {
@@ -838,8 +840,7 @@ private:
 
     const X86Flow& flow_of(std::uint32_t target) { return callees_.flow_of(target); }
 
-    // Which kinds take the light on them in a way of their own, with one global of the game's
-    // set to 1 or with none.
+    // Which kinds are lit in a special way, with one global of the game set to 1 or with none.
     KindsLit kinds_lit(std::optional<std::uint32_t> raised) {
         KindsLit lit;
         std::optional<std::vector<Store>> elsewhere;
@@ -888,7 +889,7 @@ private:
         return callees_.on_plain_call(machine, target);
     }
 
-    // What the routine stores for a prop of a kind.
+    // The stores that the routine makes for a prop of a kind.
     std::vector<Store> run(std::uint32_t kind, std::optional<std::uint32_t> raised) {
         X86Machine machine(image_);
         machine.map(0, nothing_size);

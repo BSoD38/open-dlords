@@ -130,7 +130,7 @@ TEST_CASE("the body of a member turns to the side that it goes to") {
     run(member, steering, world.paths, 1.0F);
     CHECK(member.body_turn() == -48.0F);
 
-    // The other way and further when it goes back, and not at all when it only steps aside.
+    // Going back, the body turns the other way and further. It does not turn when the member only sidesteps.
     steering.forward = false;
     steering.back = true;
     run(member, steering, world.paths, 1.0F);
@@ -139,7 +139,7 @@ TEST_CASE("the body of a member turns to the side that it goes to") {
     run(member, steering, world.paths, 1.0F);
     CHECK(member.body_turn() == 0.0F);
 
-    // Nor in the air.
+    // The body does not turn in the air either.
     steering = forward(true);
     steering.right = true;
     run(member, steering, world.paths, 1.0F);
@@ -243,13 +243,13 @@ TEST_CASE("a push throws a member back until a wall or its own end stops it, on 
         run(member, steering, world.paths, 3.0F, each);
         return member.feet();
     };
-    // Half of what it loses of its speed, until that is 480.
+    // The push carries the member half of the speed it loses before it stops at 480.
     constexpr float way = (3360.0F - 480.0F) / 2.0F;
     CHECK(pushed_by({3360, 0, 0}, frame).x == doctest::Approx(way).epsilon(0.02));
     CHECK(pushed_by({3360, 0, 0}, 1.0F / 200.0F).x == doctest::Approx(way).epsilon(0.02));
-    // The part of it that goes up is lost.
+    // The vertical part of a push is lost.
     CHECK(pushed_by({3360, 2000, 0}, frame) == pushed_by({3360, 0, 0}, frame));
-    // Two at once are as one of both together, and none is faster than 8192.
+    // Pushes at the same time add up, to at most 8192.
     auto twice = world.member_at(start);
     twice.push({3360, 0, 0});
     twice.push({3360, 0, 0});
@@ -507,7 +507,8 @@ TEST_CASE("a member swings in the row of its way of holding, and each blow lands
         float lands_after = 0;
         float more_reach = 0;
     };
-    // What a click after `seconds` brings: nothing while the member is not ready.
+    // Each of `clicks` is the seconds before a click. Returns the swing that each click starts, or nothing while the
+    // member is not ready.
     const auto fight = [&](float quickness, std::vector<float> clicks, bool jumps = false, std::uint8_t style = 0) {
         simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table, style);
         CHECK(member.style() == style);
@@ -547,19 +548,19 @@ TEST_CASE("a member swings in the row of its way of holding, and each blow lands
         return swung && swung->animation == animation && swung->more_reach == more_reach &&
                std::abs(swung->lands_after - lands_after) <= 2.0F * frame;
     };
-    // The first keeps it for 0.8 seconds; a click in the 0.3 after them has the second follow, and one
-    // after those the first again.
+    // The first swing keeps the member busy for 0.8 seconds. A click in the 0.3 seconds after that gives the second
+    // swing, and a later click gives the first again.
     auto swung = fight(1.0F, {0.1F, 0.4F, 0.5F, 0.3F, 0.4F, 1.3F});
     REQUIRE(swung.size() == 6);
     CHECK(is(swung[0], 175, 0.65F, 256.0F));
     CHECK(!swung[1]);
     CHECK(is(swung[2], 176, 0.5F, 0.0F));
-    // The second keeps it for its wait alone.
+    // The second swing keeps the member busy only for the attack delay.
     CHECK(!swung[3]);
     CHECK(is(swung[4], 175, 0.65F, 256.0F));
     CHECK(is(swung[5], 175, 0.65F, 256.0F));
 
-    // Twice as quick, by which the wait is no shorter.
+    // Swinging twice as fast does not shorten the attack delay.
     swung = fight(2.0F, {0.1F, 0.3F, 0.2F});
     CHECK(is(swung[0], 175, 0.325F, 256.0F));
     CHECK(!swung[1]);
@@ -567,8 +568,9 @@ TEST_CASE("a member swings in the row of its way of holding, and each blow lands
 
     CHECK(!fight(1.0F, {0.1F}, true)[0]);
 
-    // With a weapon in one hand the row is of three, each of which keeps it for less than its wait: a
-    // click after 0.4 seconds has the next follow, and the one after the third waits like the first.
+    // With a weapon in one hand the combo has three swings, each of which keeps the member busy for less than the
+    // attack delay. A click after 0.4 seconds continues the combo, and after the third swing the member waits as
+    // after the first.
     swung = fight(1.0F, {0.1F, 0.3F, 0.15F, 0.45F, 0.45F, 0.2F}, false, 1);
     REQUIRE(swung.size() == 6);
     CHECK(is(swung[0], 175, 0.43F, 256.0F));
@@ -619,8 +621,8 @@ TEST_CASE("a light blow keeps a member from striking and shows over what it does
         return played != nullptr ? static_cast<int>(played->number) : -1;
     };
 
-    // The swing of an empty hand lands after 0.65 seconds, unless harm comes first: here such as divides
-    // by 3 once, with which it walks on.
+    // A fist swing lands after 0.65 seconds, unless damage comes first. This damage can be divided by 3 once before
+    // it reaches 0, and the member keeps walking.
     member.strike(wait, 1.0F);
     CHECK(!blow_lands_within(0.3F));
     member.lose(2, fights);
@@ -640,7 +642,7 @@ TEST_CASE("a light blow keeps a member from striking and shows over what it does
     member.strike(wait, 1.0F);
     CHECK(blow_lands_within(0.7F));
 
-    // Harm that divides by 3 four times stops it for 1.3 seconds.
+    // Damage that can be divided by 3 four times before it reaches 0 stops the member for 1.3 seconds.
     blow_lands_within(3.0F);
     member.strike(wait, 1.0F);
     CHECK(!blow_lands_within(0.3F));
@@ -694,7 +696,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
             }
             member.start(set, now);
         }
-        // Whether a blow of its lands within the seconds.
+        // Returns whether an attack of the member lands within `seconds`.
         bool live(float seconds, const rules::Guard& rules, Steering steering = {}) {
             bool lands = false;
             for (float left = seconds; left > frame / 2.0F; left -= frame) {
@@ -740,7 +742,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
     };
 
     SUBCASE("in the Collector's Edition") {
-        // Its paces are measured behind a guard that stays up.
+        // The walking speeds are measured with a guard that stays up.
         const auto timed = collectors.guard();
         CHECK(timed.seconds == 1.0F);
         CHECK(timed.more_seconds == 1.0F);
@@ -754,7 +756,8 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         CHECK(member.guards());
         CHECK(fighting.plays() == 21);
 
-        // It walks behind it at 0.45 of its speed, steps aside at 0.6 and back as ever, and does not jump.
+        // With the guard up, the member walks at 0.45 of its speed, sidesteps at 0.6 and walks back at full speed,
+        // and it does not jump.
         CHECK(fighting.speed(rules, going(&Steering::forward)) == doctest::Approx(2688.0F * 0.45F).epsilon(0.02));
         CHECK(fighting.plays() == 45);
         CHECK(fighting.playing_speed() == 1.0F);
@@ -762,7 +765,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         CHECK(fighting.plays() == 45);
         CHECK(fighting.speed(rules, going(&Steering::right)) == doctest::Approx(1650.0F * 0.6F).epsilon(0.02));
         CHECK(fighting.plays() == 27);
-        // One that goes back and sideways steps aside.
+        // Moving diagonally backwards uses the sidestep.
         fighting.live(0.5F, rules, going(&Steering::back, &Steering::right));
         CHECK(fighting.plays() == 27);
         CHECK(fighting.speed(rules, going(&Steering::left)) == doctest::Approx(1650.0F * 0.6F).epsilon(0.02));
@@ -774,7 +777,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         fighting.live(frame, rules, going(&Steering::jumps));
         CHECK(!member.movement.in_the_air());
 
-        // No swing starts behind it.
+        // No swing starts while the guard is up.
         member.strike(wait, 1.0F);
         CHECK(!fighting.live(1.0F, rules, blocks));
         CHECK(member.guards());
@@ -786,7 +789,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         CHECK(fighting.speed(rules, forward(true)) == doctest::Approx(4704.0F).epsilon(0.02));
         fighting.live(1.0F, rules);
 
-        // A press while it swings has the guard go up when its wait is over.
+        // A press during a swing raises the guard once the attack delay is over.
         member.strike(wait, 1.0F);
         fighting.live(0.4F, rules, blocks);
         CHECK(!member.guards());
@@ -795,7 +798,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         fighting.live(0.2F, rules, blocks);
         CHECK(member.guards());
 
-        // Who reels loses it, and has to press again.
+        // Staggering lowers the guard, and raising it again takes a new press.
         member.lose(2, collectors);
         fighting.live(1.0F, rules, blocks);
         CHECK(!member.guards());
@@ -803,7 +806,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         fighting.live(frame, rules, blocks);
         CHECK(member.guards());
 
-        // It comes down by itself after one to two seconds, and takes a new press then too.
+        // The guard drops by itself after one to two seconds, and then also needs a new press.
         for (int press = 0; press < 20; ++press) {
             fighting.live(frame, timed);
             fighting.live(0.95F, timed, blocks);
@@ -814,7 +817,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         fighting.live(1.0F, timed, blocks);
         CHECK(!member.guards());
 
-        // Without the rules of a fight nobody asks for it.
+        // Without combat rules, the block input has no effect.
         Fighting peaceful(table, world);
         peaceful.member.update(frame, frame, blocks, world.paths);
         CHECK(!peaceful.member.guards());
@@ -826,14 +829,14 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         auto& member = fighting.member;
         fighting.live(frame, rules, blocks);
         CHECK(member.guards());
-        // It stays up, and its steps play faster than they are.
+        // The guard stays up, and the step animations play faster than normal speed.
         CHECK(fighting.speed(rules, going(&Steering::forward)) == doctest::Approx(2688.0F * 0.75F).epsilon(0.02));
         CHECK(fighting.playing_speed() == 1.675F);
         CHECK(fighting.speed(rules, going(&Steering::right)) == doctest::Approx(1650.0F * 0.75F).epsilon(0.02));
         CHECK(fighting.playing_speed() == 1.5F);
         CHECK(fighting.speed(rules, going(&Steering::back)) == doctest::Approx(1056.0F * 0.9F).epsilon(0.02));
         CHECK(fighting.playing_speed() == 1.35F);
-        // One that goes back and sideways steps back.
+        // Moving diagonally backwards uses the back step.
         fighting.live(0.5F, rules, going(&Steering::back, &Steering::right));
         CHECK(fighting.plays() == 29);
         fighting.live(1.0F, rules, blocks);
@@ -841,7 +844,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         CHECK(fighting.plays() == 21);
         CHECK(fighting.playing_speed() == 1.0F);
 
-        // It jumps behind it.
+        // The member can jump with the guard up.
         fighting.live(frame, rules, going(&Steering::jumps));
         CHECK(member.movement.in_the_air());
         CHECK(member.guards());
@@ -850,7 +853,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         CHECK(!member.movement.in_the_air());
         CHECK(fighting.plays() == 21);
 
-        // A swing takes it down, and it is up again once the wait is over while the button is held.
+        // A swing lowers the guard, which goes up again after the attack delay while the button is held.
         member.strike(wait, 1.0F);
         fighting.live(frame, rules, blocks);
         CHECK(!member.guards());
@@ -859,7 +862,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         fighting.live(0.2F, rules, blocks);
         CHECK(member.guards());
 
-        // So it is after it has reeled.
+        // The same happens after a stagger.
         member.lose(100, steam);
         fighting.live(frame, rules, blocks);
         CHECK(!member.guards());
@@ -931,7 +934,7 @@ TEST_CASE("what a member plays follows from how it moves") {
     CHECK(plays_after({}, 1.5F) == 0);
     CHECK(plays_after({}, 2.0F) == 132);
     CHECK(plays_after(forward(), frame) == 1);
-    // From here on it does the game's actions in their order, none of them over its body.
+    // From here on the member plays the game's idle animations in order, none of them on the `Over` layer.
     std::vector<int> idles;
     int before = 1;
     for (int i = 0; i < 60 * 60; ++i) {
@@ -949,7 +952,7 @@ TEST_CASE("what a member plays follows from how it moves") {
         const std::vector<int> row{idles[i], idles[i + 1], idles[i + 2]};
         CHECK((row == std::vector<int>{132, 133, 139} || row == std::vector<int>{133, 132, 139}));
     }
-    // One that holds something passes the time with what takes a full hand as well.
+    // A member who holds something also plays an idle animation that needs a full hand.
     simulation::PartyMember armed(30, {0, rest, 0}, 0.0F, table, 1);
     armed.start(set, 0.0);
     std::set<int> of_the_armed;
@@ -961,7 +964,7 @@ TEST_CASE("what a member plays follows from how it moves") {
 
     CHECK(member.drawn().body == 30);
     CHECK(member.drawn().position == member.movement.feet());
-    // It is drawn turned as its body is, here to the left of where it heads.
+    // The drawn heading includes the turn of the body, here to the left of the movement heading.
     auto aside = forward();
     aside.left = true;
     plays_after(aside, 1.0F);

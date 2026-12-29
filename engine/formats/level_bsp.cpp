@@ -146,8 +146,7 @@ bool is_clip_node_or_contents(std::int32_t child, const LevelBsp& bsp) {
     return child < 0 || is_index(child, bsp.clip_nodes.size());
 }
 
-// Every node comes after its parent and has only one, so that a walk down a tree ends and meets no
-// node twice.
+// Checks that each node has one parent and comes after it, so that a tree walk terminates and visits no node twice.
 template <typename Node>
 void check_trees(const std::vector<Node>& nodes, const char* message) {
     std::vector<bool> has_parent(nodes.size());

@@ -19,16 +19,16 @@ namespace {
 using formats::Vec3;
 
 constexpr float longest_step = 1.0F / 30.0F;
-// Between when creatures learn where the props that move are now.
+// The time between updates of the collision shapes of moving props.
 constexpr float time_between_moves_of_props = 0.1F;
-// How far under where an event puts a creature the ground may be.
+// How far below a position the ground is searched for.
 constexpr float farthest_ground = 4096.0F;
 
-// The blocks of a level's obstacles: one for the props that never move, and one for each that does.
+// The obstacle blocks of a level: one for all the props that never move, and one for each prop that does.
 constexpr std::uint32_t still_props = 0;
 constexpr std::uint32_t block_of(std::size_t moving) { return static_cast<std::uint32_t>(moving) + 1; }
 
-// One side of a blow, as the effects of it need it.
+// What the effects of a blow need to know about the attacker or the target.
 struct Side {
     std::uint32_t number = 0;
     std::size_t body = 0;
@@ -53,14 +53,14 @@ Side side_of(const PartyMember& member) {
             movement.body().height,    movement.heading(), level::MembersShield};
 }
 
-// 1.5C `00426d60`: a guard wards off what comes from within an eighth of a turn of where it faces.
+// 1.5C `00426d60`: a guard blocks what comes from within an eighth of a turn to either side of where it faces.
 bool is_at_the_guard_of(const Side& struck, const Vec3& from) {
     constexpr float half_the_arc = 128.0F;
     return std::abs(std::remainder(heading_towards(struck.feet, from) - struck.heading, heading_units_per_turn)) <
            half_the_arc;
 }
 
-// The way that a heading faces, 1 long.
+// The unit vector along a heading.
 Vec3 way_of(float heading) {
     const float angle = heading * 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
     return {std::sin(angle), 0.0F, std::cos(angle)};
@@ -86,7 +86,7 @@ std::vector<std::uint16_t> attached_to(const level::Creature& creature) {
     return attached;
 }
 
-// Straight from one place towards another, 1 long.
+// The unit vector from one place towards another.
 Vec3 way_towards(const Vec3& from, const Vec3& to) {
     const auto way = to - from;
     const float apart = length(way);
@@ -264,7 +264,7 @@ void Simulation::update(float seconds, double now, const std::optional<Member>& 
     for (float left = seconds; left > 0.0F;) {
         const float taken = std::min(left, longest_step);
         left -= taken;
-        // Nobody minds a leader that is dead.
+        // Creatures ignore a dead leader.
         const auto alive = leader_ && !leader_->dead() ? std::optional(leader_->as_member()) : std::nullopt;
         step(taken, now - left, leader_ ? alive : member);
     }
@@ -282,15 +282,16 @@ void Simulation::update(float seconds, double now, const std::optional<Member>& 
     }
 }
 
-// What a door touches: one who stands on it goes with it, and it pushes away one whom it meets.
-// One it cannot push blocks it, and is crushed. A door that rotates waits instead.
+// What a door does to those in its way: it carries those standing on it, and pushes those that it meets. One that it
+// cannot push blocks it and is crushed. A rotating door waits instead.
 level::Clearance Simulation::clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                            const Vec3& by) {
     constexpr float units = 1.0F / level::world_units_per_level_unit;
-    // How far under the feet it is that one stands on, in level units (1.5C `00452400`).
+    // How far under the feet a door is checked for, to tell whether someone stands on it, in level units (1.5C
+    // `00452400`).
     constexpr float underfoot = 4.0F;
     struct Met {
-        // Nothing for the leader.
+        // Null for the leader.
         Actor* actor;
         Vec3 feet;
         Body body;
@@ -325,7 +326,8 @@ level::Clearance Simulation::clear_the_way(const level::Door& door, const std::v
     bool blocked = false;
     for (auto& who : met) {
         const auto to = pushed(paths_, who.body, who.feet, by * level::world_units_per_level_unit);
-        // One who rides and is held up slips off, except between the door and a ceiling.
+        // A rider that cannot move with the door slips off it, unless the door moves up and would crush it against
+        // the ceiling.
         if (!to && !(who.rides && by.y <= 0.0F)) {
             blocked = true;
             // shortcut: the leader has no hit points to lose until characters can be made.
@@ -462,9 +464,9 @@ void Simulation::strike(Actor& actor) {
                            rules::push_of(blow, actor.fighter(), target));
 }
 
-// 1.5C `00417e90` for whom it meets.
+// Picks the target of the leader's blow (1.5C `00417e90`).
 void Simulation::strike_ahead() {
-    // The item that the game has an empty hand hold.
+    // The item id that the game gives an empty hand.
     constexpr std::size_t empty_hand = 1;
     if (!fights_ || leader_->character == nullptr || leader_->dead() || items_->count() < empty_hand) {
         return;
@@ -506,7 +508,7 @@ void Simulation::strike_ahead() {
 }
 
 // 1.5C `00496ac0`, Steam `004ac530`.
-// shortcut: Breath of Air does not keep it full, ask for it once a member has statuses.
+// shortcut: Breath of Air does not keep the breath full; check for it once a member has statuses.
 void Simulation::breathe(float seconds) {
     constexpr std::uint8_t bubbles = 43;
     constexpr float under_its_top = 192.0F;
@@ -543,13 +545,13 @@ void Simulation::break_prop(std::uint32_t object, double now) {
         const auto& at = prop.prop().position;
         blow_effects_.push_back({dust, at, at + up});
     }
-    // It is out of the way of what falls out of it.
+    // Update collision first, so that the broken prop does not block the items that fall out of it.
     until_props_move_ = 0.0F;
     move_solids(0.0F, now);
     drop_from_a_broken_prop(prop);
 }
 
-// shortcut: an item is where it lands at once, have it fly there once something else falls through the air.
+// shortcut: an item appears where it lands at once; make it fly there once something else falls through the air.
 void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, const Vec3& by,
                       std::optional<float> seconds_left, bool with_stars, std::optional<data::ItemMake> make) {
     constexpr float over_a_floor = 1.0F;
@@ -672,7 +674,7 @@ bool Simulation::can_be_picked_up(const LyingItems::Item& item) const {
 }
 
 // 1.5C `0042a810`, Steam `004365b0`.
-// shortcut: one that is consumed harms nobody round it, have it do so once effects do harm.
+// shortcut: an item that is consumed hurts nobody around it; make it do so once effects deal damage.
 std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
     constexpr std::uint8_t bursts = 102;
     const auto* found = lying_.find(id);
@@ -740,7 +742,7 @@ void Simulation::run_events(float seconds, const std::optional<Member>& member) 
     });
 }
 
-// Has the events of the segment take effect here.
+// Applies what the events of the segment did in this level.
 void Simulation::see_to_the_outcome(double now) {
     const auto outcome = events_->take_outcome(id_of(0).level());
     for (const auto id : outcome.woken) {
@@ -784,8 +786,8 @@ void Simulation::see_to_the_outcome(double now) {
     for (const auto& moved : outcome.moved) {
         const auto found = std::ranges::find_if(
             actors_, [&](const Actor& actor) { return id_of(actor.creature.object) == moved.creature; });
-        // shortcut: a creature stays where it is when an event has it go to another level of the
-        // segment; hand it over once several levels go on at a time.
+        // shortcut: a creature stays where it is when an event sends it to another level of the segment; move it
+        // there once several levels run at a time.
         if (found == actors_.end() || moved.level != level_) {
             continue;
         }
@@ -801,7 +803,7 @@ void Simulation::send(const SceneEvents::SentDoor& sent) {
         doors_.send(*door, {sent.open, sent.speed, sent.at_most, sent.on_and_on},
                     sent.with ? doors_.with_id(sent.with->record()) : std::nullopt);
     } else if (!sent.on_and_on) {
-        // The game takes a door that the level does not have for one that has arrived.
+        // The game treats a door that the level does not have as already arrived.
         events_->door_arrived(sent.door, sent.open, true);
     }
 }
@@ -833,7 +835,7 @@ bool Simulation::can_use(std::uint32_t object) const {
     return events_ != nullptr && events_->can_operate(id_of(object));
 }
 
-// Has creatures collide with the props that move where those are now.
+// Updates the collision shapes of the props that move.
 void Simulation::move_solids(float seconds, double now) {
     until_props_move_ -= seconds;
     if (until_props_move_ > 0.0F) {

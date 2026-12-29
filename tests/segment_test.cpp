@@ -429,7 +429,7 @@ TEST_CASE("extract_segment_table") {
         const auto nowhere = with([](TestLevelSettings& settings) { settings.from_level = 3; });
         CHECK(!nowhere.levels[1].settings);
 
-        // What the routine leaves alone stays the segment's.
+        // Settings that the frame routine does not set keep the segment's values.
         const auto farther = with([](TestLevelSettings& settings) {
             settings.view_distances = {131072.0F, 131072.0F};
             settings.fog_colour.reset();
@@ -489,13 +489,13 @@ TEST_CASE("extract_segment_table") {
                               {0, 0, 0, 0, 0, 0}};
         five_rules.daylight.fill(0.5F);
         const auto trimmed = extract_segment_table(image_with_loader(test_segments(), five_rules));
-        // The test segments go by the rules 0 to 2 and one of their levels by rule 3. The
-        // fifth rule is black, as is a number without a rule.
+        // The test segments use rules 0 to 2, and one of their levels uses rule 3. The fifth rule is black, as is a
+        // number without a rule.
         CHECK(trimmed.fog_colours ==
               std::vector<FogColour>{{{0, 0, 0}, {255, 255, 255}}, {}, {{1, 2, 3}, {1, 2, 3}}, {}});
         CHECK(trimmed.daylight[23] == 0.5F);
 
-        // A rule that no segment goes by and that is black ends the table before it.
+        // The table is cut off before a black rule that no segment uses.
         auto one_segment = test_segments();
         one_segment.resize(1);
         one_segment[0].settings->fog_colour = 0;
@@ -602,7 +602,7 @@ TEST_CASE("extract_segment_table") {
         settings = {};
         settings.fog_colour = 0x100;
         fails_with(settings, unknown);
-        // The last number the colour routine is run with stands for those without a rule.
+        // 0xFF is the last rule number that the colour routine is run with. It stands for all numbers without a rule.
         settings = {};
         settings.fog_colour = 0xFF;
         fails_with(settings, unknown);

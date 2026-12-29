@@ -197,9 +197,9 @@ TEST_CASE("lighting_of has a special light as the main light, before those that 
     CHECK(lighting.lights[1].source == 2);
     CHECK(lighting.lights[2].source == 0);
     CHECK(lighting.lights[3].source == 1);
-    // A quarter of the special light is left at the centre. It gives 0.7 of the ambient light
-    // that another main light would, besides the most that the others leave there in each
-    // channel, and the highlight is the second factor of that quarter.
+    // A quarter of the special light is left at the centre. It gives 0.7 times the ambient light that another main
+    // light would, added to the per-channel maximum of the others. The highlight is that quarter times the second
+    // factor.
     const float share = 0.33F * 0.5F;
     const float lesser = share * 0.7F;
     check_colour(lighting.ambient, {0.25F * lesser + 0.975F * share, 0.125F * lesser + 0.5F * share, 0.0625F * lesser + 0.5F * share});

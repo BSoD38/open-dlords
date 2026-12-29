@@ -13,8 +13,8 @@
 
 namespace odl::formats {
 
-// What a Granny file holds, taken out of its structures by their names. Where one object refers to
-// another, it does so by the other's index in the scene's list.
+// The contents of a Granny file, read from its structures by member name. Objects refer to each other by index into
+// the scene's lists.
 struct Gr2Scene {
     struct ArtTool {
         std::string name;
@@ -34,18 +34,18 @@ struct Gr2Scene {
             std::vector<std::byte> pixels;
         };
 
-        std::string file; // as the art tool knew it
+        std::string file; // path as stored by the art tool
         std::uint32_t width = 0;
         std::uint32_t height = 0;
         std::int32_t encoding = 0;
         std::int32_t sub_format = 0;
-        // The pixel format of an uncompressed level: where red, green, blue and alpha lie in a pixel.
+        // The pixel format of an uncompressed level: the position and size of red, green, blue and alpha in a pixel.
         std::uint32_t bytes_per_pixel = 0;
         std::array<std::int32_t, 4> component_shifts{};
         std::array<std::int32_t, 4> component_bits{};
-        std::vector<MipLevel> mip_levels; // of the first image, as the file holds them, largest first
+        std::vector<MipLevel> mip_levels; // the mip levels of the texture's first image, as stored, largest first
 
-        // The base name of `file`, which is what the game knows a texture by.
+        // The base name of `file`. The game identifies textures by it.
         std::string_view name() const;
         // False for a record that only names a file.
         bool has_pixels() const { return !mip_levels.empty() && !mip_levels.front().pixels.empty(); }
@@ -152,8 +152,8 @@ struct Gr2Scene {
     std::vector<TrackGroup> track_groups;
     std::vector<Animation> animations;
 
-    // The diffuse texture Granny gives for a material: that of the first of its maps with a diffuse
-    // usage whose material, or one below it, has a texture.
+    // The diffuse texture of a material, chosen as Granny does: from the first map with a diffuse usage whose
+    // material, or a material below it, has a texture.
     std::optional<std::size_t> diffuse_texture(std::size_t material) const;
 
     static Gr2Scene read(const Gr2File& file);
