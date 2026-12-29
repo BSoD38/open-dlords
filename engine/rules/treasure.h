@@ -49,11 +49,11 @@ struct Remains {
     std::vector<std::uint16_t> on_the_body;
 };
 // 1.5C `0053dd80`, Steam `00571230`.
-Remains remains_of(const Belongings& had, const TreasureTables& tables, bool steam_release,
+Remains remains_of(const Belongings& had, const TreasureTables& tables, bool steam_version,
                    std::minstd_rand& random);
 // The items that drop once the corpse disappears (1.5C `0053e050`). The Steam release has dropped them all before
 // that.
-std::vector<std::uint16_t> left_by_a_body(const Belongings& had, const data::ItemTable& items, bool steam_release);
+std::vector<std::uint16_t> left_by_a_body(const Belongings& had, const data::ItemTable& items, bool steam_version);
 
 // How long an item that a creature drops stays on the ground, in seconds. Nothing for an item that never disappears
 // (1.5C `0053cc90`, Steam `00570060`).
@@ -72,7 +72,7 @@ std::optional<PickupFlag> flag_of_a_pickup(const data::ItemRecord& item, std::in
 
 // How many of an item, or how much gold, a member gets by picking it up (1.5C `0044be20`, Steam `0045ed20`).
 // shortcut: an item with charges comes as one item; give it the charges once something uses them up.
-std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& member, bool steam_release,
+std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& member, bool steam_version,
                               std::minstd_rand& random);
 
 } // namespace odl::rules

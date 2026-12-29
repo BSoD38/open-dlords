@@ -311,7 +311,7 @@ ItemMake make_of(const formats::SavedGame::Item& item) {
 
 // shortcut: skills, heraldries, quests and what characters know of the member are left out, because the reader of the
 // original's saved games skips them; read them there once a loaded original game must continue where it was.
-Character character_of(const formats::SavedGame::Member& member, bool steam_release) {
+Character character_of(const formats::SavedGame::Member& member, bool steam_version) {
     Character character;
     character.name = formats::utf8_of(member.name);
     character.race = static_cast<std::uint8_t>(
@@ -337,7 +337,7 @@ Character character_of(const formats::SavedGame::Member& member, bool steam_rele
             continue;
         }
         carried.condition = item.condition;
-        if (steam_release && item.quality != ItemRecord::rolled_quality) {
+        if (steam_version && item.quality != ItemRecord::rolled_quality) {
             carried.make = make_of(item);
         }
     }
@@ -356,8 +356,8 @@ Save Save::parse(std::span<const std::byte> json) {
         }
         Save save;
         const auto release = file.at("release").get<std::string>();
-        save.steam_release = release == release_name(true);
-        if (release != release_name(save.steam_release)) {
+        save.steam_version = release == release_name(true);
+        if (release != release_name(save.steam_version)) {
             throw formats::FormatError("saved game: no release is called " + release);
         }
         save.segment = file.at("segment").get<std::size_t>();
@@ -387,7 +387,7 @@ Save Save::from_original(const formats::SavedGame& game, const SegmentTable& seg
         throw formats::FormatError("saved game: the member that is played is not in it");
     }
     Save save;
-    save.steam_release = game.release == formats::SavedGame::Release::Steam;
+    save.steam_version = game.release == formats::SavedGame::Release::Steam;
     save.segment = static_cast<std::size_t>(game.segment);
     auto position = member->position;
     if (save.segment != 0) {
@@ -409,7 +409,7 @@ Save Save::from_original(const formats::SavedGame& game, const SegmentTable& seg
         position.z -= static_cast<float>(on->z) * SegmentLevel::cell_size;
     }
     save.members = {{position, std::fmod(member->heading, float{SegmentArrival::heading_units_per_turn}),
-                     character_of(*member, save.steam_release)}};
+                     character_of(*member, save.steam_version)}};
     if (!is_somewhere(save.members.front())) {
         throw formats::FormatError("saved game: its members are nowhere");
     }
@@ -432,7 +432,7 @@ Save Save::read(std::span<const std::byte> file, const SegmentTable& segments) {
 std::string Save::serialize() const {
     Json file;
     file["version"] = version;
-    file["release"] = release_name(steam_release);
+    file["release"] = release_name(steam_version);
     file["segment"] = segment;
     file["level"] = level;
     file["hour"] = hour;

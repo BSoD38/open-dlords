@@ -632,7 +632,7 @@ bool Simulation::use_item(std::size_t place) {
     if (!fights_ || !leader_ || leader_->character == nullptr || !leader_->can_use_items()) {
         return false;
     }
-    const rules::Inventory inventory(fights_->are_of_the_steam_release(), *items_);
+    const rules::Inventory inventory(fights_->is_steam_version(), *items_);
     if (!inventory.can_use(*leader_->character, place)) {
         return false;
     }
@@ -650,7 +650,7 @@ void Simulation::breathe(float seconds) {
     }
     const auto& movement = leader_->movement;
     const float height = movement.body().height;
-    const float bent = height / 2.0F * movement.look() / (fights_->are_of_the_steam_release() ? 248.0F : 256.0F);
+    const float bent = height / 2.0F * movement.look() / (fights_->is_steam_version() ? 248.0F : 256.0F);
     const auto head = raised(movement.feet(), height - under_its_top - bent);
     switch (leader_->breathe(seconds, paths_.liquid_at(head) == Liquid::Water,
                              fights_->most_breath(*leader_->character))) {
@@ -708,7 +708,7 @@ void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, co
 }
 
 std::optional<data::ItemMake> Simulation::make_of_a_find(std::uint16_t item, int level) {
-    return fights_ && fights_->are_of_the_steam_release()
+    return fights_ && fights_->is_steam_version()
                ? rules::rolled_make(items_->item(item), level, random_)
                : std::nullopt;
 }
@@ -765,7 +765,7 @@ bool Simulation::has_lost(const Actor& actor, std::size_t item_model) const {
     if (std::ranges::find(actor.creature.gear, item_model, &level::Attachment::model) == actor.creature.gear.end()) {
         return true;
     }
-    return actor.life.dead() && treasures_ && fights_ && !fights_->are_of_the_steam_release() &&
+    return actor.life.dead() && treasures_ && fights_ && !fights_->is_steam_version() &&
            std::ranges::any_of(actor.creature.gear, [&](const level::Attachment& gear) {
                return gear.socket && gear.item != 0 && gear.model == item_model &&
                       !items_->item(gear.item).has(data::ItemRecord::BoundToOwner);
@@ -778,7 +778,7 @@ void Simulation::leave_remains(Actor& actor) {
     }
     const auto attached = attached_to(actor.creature);
     auto remains = rules::remains_of({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached},
-                                     *treasures_, fights_->are_of_the_steam_release(), random_);
+                                     *treasures_, fights_->is_steam_version(), random_);
     drop_beside(actor, remains.beside);
     actor.holds = std::move(remains.on_the_body);
 }
@@ -790,7 +790,7 @@ void Simulation::leave_the_rest(const Actor& actor) {
     const auto attached = attached_to(actor.creature);
     drop_beside(actor,
                 rules::left_by_a_body({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached},
-                                    *items_, fights_->are_of_the_steam_release()));
+                                    *items_, fights_->is_steam_version()));
 }
 
 // 1.5C `0053d540`, Steam `005709b0`.
@@ -848,7 +848,7 @@ Simulation::Got Simulation::give_to_the_leader(std::uint16_t number, std::option
     const auto& item = items_->item(number);
     auto& member = *leader_->character;
     const auto amount =
-        rules::amount_picked_up(item, member, fights_ && fights_->are_of_the_steam_release(), random_);
+        rules::amount_picked_up(item, member, fights_ && fights_->is_steam_version(), random_);
     const bool gold = item.category == data::ItemRecord::Gold;
     if (gold) {
         member.gold += amount;

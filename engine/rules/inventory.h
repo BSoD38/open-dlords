@@ -31,7 +31,7 @@ public:
     enum class Hand : std::uint8_t { Main, Second };
 
     // `items` has to outlive this object.
-    Inventory(bool steam_release, const data::ItemTable& items) : steam_release_(steam_release), items_(&items) {}
+    Inventory(bool steam_version, const data::ItemTable& items) : steam_version_(steam_version), items_(&items) {}
 
     // Whether the member can put on an item that it does not wear yet (Steam `004f9a00` and `004f9ba0`). Only the
     // Steam release lets the player choose the second hand.
@@ -57,7 +57,7 @@ private:
     void put_on_weapon(data::Character& member, std::size_t place, Hand hand) const;
     void limit_health_and_mana(data::Character& member) const;
 
-    bool steam_release_;
+    bool steam_version_;
     const data::ItemTable* items_;
 };
 

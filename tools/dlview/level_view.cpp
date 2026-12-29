@@ -70,7 +70,7 @@ public:
                 game.models ? &*game.models : nullptr),
           party_light_shown(options.party_light), noticed(options.noticed), library_(game.levels), options_(options),
           tables_(game.tables ? &*game.tables : nullptr),
-          steam_release_(game.install.is_steam_release()), lens_(steam_release_, options.field_of_view) {
+          steam_version_(game.install.is_steam_version()), lens_(steam_version_, options.field_of_view) {
         scene.monsters_shown = options.monsters;
         scene.gear_shown = options.gear;
         scene.items_shown = options.items;
@@ -81,7 +81,7 @@ public:
         scene.lit = options.lit;
         scene.lightmap_offset = options.lightmaps_where_taken ? level::lightmap_correction : 0.0F;
         scene.hour = std::clamp(options.hour, 0.0F, 24.0F);
-        if (steam_release_) {
+        if (steam_version_) {
             scene.weather = std::min(options.weather, sky::weather_count - 1);
         }
     }
@@ -165,7 +165,7 @@ public:
     }
 
     void step_weather(bool forwards) {
-        if (!steam_release_) {
+        if (!steam_version_) {
             return;
         }
         scene.weather = (scene.weather + (forwards ? 1 : sky::weather_count - 1)) % sky::weather_count;
@@ -313,7 +313,7 @@ public:
         }
         if (scene.under_the_sky()) {
             shown += scene.sky_shown ? ", under the sky" : ", sky hidden";
-            if (steam_release_) {
+            if (steam_version_) {
                 shown += ", weather " + std::to_string(scene.weather);
             }
         }
@@ -349,7 +349,7 @@ private:
     const assets::LevelLibrary& library_;
     const LevelOptions& options_;
     const assets::Tables* tables_;
-    const bool steam_release_;
+    const bool steam_version_;
     const Lens lens_;
     Fly start_;
     std::size_t index_ = 0;

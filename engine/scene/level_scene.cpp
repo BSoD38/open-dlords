@@ -357,8 +357,8 @@ private:
 
 LevelScene::LevelScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                        const assets::Tables* tables, const assets::ModelLibrary* models)
-    : install_(install), tables_(tables), models_(models), steam_release_(install.is_steam_release()),
-      party_light_(steam_release_ ? level::steam_party_light : level::collectors_party_light),
+    : install_(install), tables_(tables), models_(models), steam_version_(install.is_steam_version()),
+      party_light_(steam_version_ ? level::steam_party_light : level::collectors_party_light),
       renderer_(device, render_pass), object_renderer_(device, render_pass), sky_(device, render_pass, install) {
     if (tables_ != nullptr && models_ != nullptr) {
         effects_.emplace(device, render_pass, install, tables_->effects, models_);
@@ -407,7 +407,7 @@ void LevelScene::start(float doors, SegmentLogic* logic, const data::LevelState*
     simulation_.emplace(level_.bsp, level_.navigation, level::MovingDoors(level_.bsp, level_.doors, doors),
                         static_cast<std::uint32_t>(place ? place->number : 0), logic->flags(), logic->events());
     if (tables_ != nullptr) {
-        simulation_->fight_by(rules::Fights(install_.is_steam_release()), tables_->items);
+        simulation_->fight_by(rules::Fights(install_.is_steam_version()), tables_->items);
         if (tables_->treasures && tables_->treasure_lists) {
             simulation_->drop_by({*tables_->treasures, *tables_->treasure_lists, tables_->items},
                                  tables_->item_models);
@@ -841,7 +841,7 @@ std::optional<level::Fog> LevelScene::fog() const {
     if (!level_.settings) {
         return std::nullopt;
     }
-    const auto wall_end = steam_release_ ? level::WallFogEnd::AsSet : level::WallFogEnd::ByViewDistance;
+    const auto wall_end = steam_version_ ? level::WallFogEnd::AsSet : level::WallFogEnd::ByViewDistance;
     return under_water ? level::fog_under_water(*level_.settings, as_colour(fog_colour()), wall_end)
                        : level::fog_of(*level_.settings, as_colour(fog_colour()), wall_end);
 }

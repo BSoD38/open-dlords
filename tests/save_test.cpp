@@ -113,7 +113,7 @@ SegmentState some_segment() {
 
 Save some_save() {
     Save save;
-    save.steam_release = true;
+    save.steam_version = true;
     save.segment = 7;
     save.level = 2;
     save.hour = 21.25F;
@@ -300,7 +300,7 @@ TEST_CASE("a saved game that this engine did not make, or of another version, is
 TEST_CASE("a saved game of the original becomes one of this engine") {
     const auto table = two_levels();
     auto save = Save::from_original(original(0, {500000, 0, 600000}), table);
-    CHECK(!save.steam_release);
+    CHECK(!save.steam_version);
     CHECK(save.segment == 0);
     CHECK(save.level == 0);
     CHECK(save.hour == 21.25F);
@@ -415,7 +415,7 @@ RELEASE_TEST_CASE("game data: the saved games of the original become ones of thi
             }
             const auto file = odl::formats::read_file(entry.path());
             const auto save = Save::read(file, table);
-            CHECK(save.steam_release == is_steam);
+            CHECK(save.steam_version == is_steam);
             CHECK((save.level == 0) == (save.segment == 0));
             const auto flags = SavedGame::parse(file).flags;
             CHECK(save.flags.size() == flags.size() - static_cast<std::size_t>(std::ranges::count(flags, std::byte{0})));

@@ -342,8 +342,8 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
             }
             draw();
             const auto fallen = simulation.items().all().size() - lying;
-            CHECK((fallen == 0) == game.install.is_steam_release());
-            CHECK(actor.holds.empty() == !game.install.is_steam_release());
+            CHECK((fallen == 0) == game.install.is_steam_version());
+            CHECK(actor.holds.empty() == !game.install.is_steam_version());
             CHECK(!actor.can_be_searched());
             for (int step = 0; step < 21; ++step) {
                 advance(0.1F);
@@ -385,7 +385,7 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
                           },
                           blue);
                   }) != 0);
-        CHECK((most_items == items) == game.install.is_steam_release());
+        CHECK((most_items == items) == game.install.is_steam_version());
         CHECK(in_a_level.item_count() == items);
 
         scene::OverworldScene outside(*graphics, target.render_pass(), game.install, game.tables, &game.models);

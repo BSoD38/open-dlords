@@ -41,7 +41,7 @@ struct Save {
         bool operator==(const Flag&) const = default;
     };
 
-    bool steam_release = false;
+    bool steam_version = false;
     std::size_t segment = 0;
     std::size_t level = 0; // from 1, and 0 on the overworld
     float hour = 12.0F;

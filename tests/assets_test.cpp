@@ -90,9 +90,9 @@ TEST_CASE("an install finds and reads files whatever the case of their paths") {
 
 TEST_CASE("an install tells which release it is by its executable, and needs a folder") {
     GameFolder game;
-    CHECK(!game.install().is_steam_release());
+    CHECK(!game.install().is_steam_version());
     game.add("dlsteamedition.EXE");
-    CHECK(game.install().is_steam_release());
+    CHECK(game.install().is_steam_version());
     CHECK_THROWS_AS(Install(game.folder.path / "nowhere", nullptr), std::runtime_error);
 }
 

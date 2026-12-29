@@ -58,7 +58,7 @@ public:
     void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& view_projection, const Moment& moment);
 
 private:
-    Sky(const render::Device& device, VkRenderPass render_pass, bool steam_release, const sky::Textures& images);
+    Sky(const render::Device& device, VkRenderPass render_pass, bool steam_version, const sky::Textures& images);
 
     render::SkyRenderer renderer_;
     sky::Rules rules_;

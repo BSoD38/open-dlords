@@ -188,7 +188,7 @@ void Actor::wear_shield(std::int32_t condition) {
     }
     shield_condition_ = condition;
     fighter_.shield_left = rules::percent_left(*shield_, condition);
-    if (condition > 0 || rules_.are_of_the_steam_release()) {
+    if (condition > 0 || rules_.is_steam_version()) {
         return;
     }
     std::erase(creature.worn, shield_item_);

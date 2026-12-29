@@ -17,8 +17,8 @@ constexpr glm::vec3 up{0.0F, 1.0F, 0.0F};
 
 } // namespace
 
-Lens::Lens(bool steam_release, std::optional<float> field_of_view)
-    : zoom_(steam_release ? odl::camera::steam_zoom : odl::camera::collectors_zoom), field_of_view_(field_of_view) {}
+Lens::Lens(bool steam_version, std::optional<float> field_of_view)
+    : zoom_(steam_version ? odl::camera::steam_zoom : odl::camera::collectors_zoom), field_of_view_(field_of_view) {}
 
 float Lens::vertical_field_of_view(float aspect) const {
     return field_of_view_.value_or(odl::camera::vertical_field_of_view(zoom_, aspect));

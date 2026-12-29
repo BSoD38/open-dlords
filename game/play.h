@@ -203,7 +203,7 @@ private:
     const Game& game_;
     const bool blocked_doors_try_again_;
     float hour_;
-    const bool steam_release_;
+    const bool steam_version_;
     const odl::rules::Inventory inventory_;
     bool swaps_weapons_ = false;
     std::minstd_rand random_{std::random_device{}()};

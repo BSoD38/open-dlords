@@ -7,7 +7,7 @@
 
 // A camera's field of view: the game's, or one the viewer sets.
 struct Lens {
-    Lens(bool steam_release, std::optional<float> field_of_view);
+    Lens(bool steam_version, std::optional<float> field_of_view);
 
     // In radians, for a frame of aspect ratio `aspect` (width over height).
     float vertical_field_of_view(float aspect) const;

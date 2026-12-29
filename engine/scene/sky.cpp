@@ -22,7 +22,7 @@ level::Colour as_colour(const data::FogColour::Rgb& rgb) {
 }
 
 Sky::Sky(const render::Device& device, VkRenderPass render_pass, const assets::Install& install)
-    : Sky(device, render_pass, install.is_steam_release(), assets::sky_textures(install)) {}
+    : Sky(device, render_pass, install.is_steam_version(), assets::sky_textures(install)) {}
 
 void Sky::load_models(const assets::Tables& tables, const assets::ModelLibrary& library) {
     sky_models_ = tables.sky_models;
@@ -41,9 +41,9 @@ void Sky::load_models(const assets::Tables& tables, const assets::ModelLibrary& 
     renderer_.set_domes(models);
 }
 
-Sky::Sky(const render::Device& device, VkRenderPass render_pass, bool steam_release, const sky::Textures& images)
-    : renderer_(device, render_pass), rules_(steam_release ? sky::steam_rules : sky::collectors_rules),
-      day_rules_(steam_release ? terrain::steam_rules : terrain::collectors_rules),
+Sky::Sky(const render::Device& device, VkRenderPass render_pass, bool steam_version, const sky::Textures& images)
+    : renderer_(device, render_pass), rules_(steam_version ? sky::steam_rules : sky::collectors_rules),
+      day_rules_(steam_version ? terrain::steam_rules : terrain::collectors_rules),
       clouds_(sky::Random(cloud_seed), {{{images.clouds[0].width, images.clouds[0].height},
                                          {images.clouds[1].width, images.clouds[1].height}}}) {
     renderer_.set_textures(images);

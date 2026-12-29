@@ -71,7 +71,7 @@ public:
     Stage(const render::Device& device, VkRenderPass render_pass, const Game& game, const TerrainOptions& options)
         : scene(device, render_pass, game.install, game.tables, game.models ? &*game.models : nullptr, options.props),
           party_light_shown(options.party_light), noticed(options.noticed),
-          steam_release_(game.install.is_steam_release()), lens_(steam_release_, options.field_of_view),
+          steam_version_(game.install.is_steam_version()), lens_(steam_version_, options.field_of_view),
           emit_(options.emit), attachments_(game.tables.attachments) {
         scene.placed_shown = options.placed;
         scene.cover_shown = options.cover;
@@ -85,7 +85,7 @@ public:
         scene.lit = options.lit;
         scene.roads = options.roads;
         scene.hour = std::clamp(options.hour, 0.0F, 24.0F);
-        if (steam_release_) {
+        if (steam_version_) {
             scene.weather = std::min(options.weather, sky::weather_count - 1);
         }
         if (options.view_distance) {
@@ -197,7 +197,7 @@ public:
     void step_hour(float hours) { scene.hour = std::fmod(scene.hour + hours + 24.0F, 24.0F); }
 
     void step_weather(bool forwards) {
-        if (steam_release_) {
+        if (steam_version_) {
             scene.weather = (scene.weather + (forwards ? 1 : sky::weather_count - 1)) % sky::weather_count;
         }
     }
@@ -309,7 +309,7 @@ public:
         if (!scene.sky_shown) {
             shown += ", sky hidden";
         }
-        if (steam_release_) {
+        if (steam_version_) {
             shown += ", weather " + std::to_string(scene.weather);
         }
         if (terrain::under_red_sky(camera_position.x, camera_position.z)) {
@@ -339,7 +339,7 @@ private:
         return {ahead.x, ahead.y, ahead.z};
     }
 
-    const bool steam_release_;
+    const bool steam_version_;
     const Lens lens_;
     const std::optional<std::size_t> emit_;
     const data::AttachmentTable& attachments_;

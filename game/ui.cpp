@@ -118,7 +118,7 @@ Ui::Ui(const Game& game)
     : item_table_(&game.tables.items), strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
       items_(names_in<formats::StringTable>(game, "iname.dat")),
       monsters_(names_in<formats::StringTable>(game, "mname.dat")),
-      quests_(names_in<formats::TextPak>(game, game.install.is_steam_release() ? "QUESTTEXT.PAK" : "TEXTPAK.000")) {}
+      quests_(names_in<formats::TextPak>(game, game.install.is_steam_version() ? "QUESTTEXT.PAK" : "TEXTPAK.000")) {}
 
 bool Ui::handle(const SDL_Event& event, Play& play) {
     const bool had_mouse = is_open();

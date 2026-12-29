@@ -241,7 +241,7 @@ private:
     const assets::Install& install_;
     const assets::Tables* tables_;
     const assets::ModelLibrary* models_;
-    const bool steam_release_;
+    const bool steam_version_;
     const level::PartyLight party_light_;
     render::LevelRenderer renderer_;
     render::ModelRenderer object_renderer_;

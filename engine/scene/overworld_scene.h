@@ -220,7 +220,7 @@ private:
     const assets::Install& install_;
     const assets::Tables& tables_;
     const assets::ModelLibrary* models_;
-    const bool steam_release_;
+    const bool steam_version_;
     const terrain::Rules rules_;
     const terrain::PartyLight party_light_;
     const data::SegmentSettings settings_;

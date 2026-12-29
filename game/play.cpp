@@ -98,8 +98,8 @@ level::MembersDress dress_of(const data::Character& member, const data::ItemTabl
 
 Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start)
     : device_(device), render_pass_(render_pass), game_(game),
-      blocked_doors_try_again_(start.blocked_doors_try_again), hour_(start.hour), steam_release_(game.install.is_steam_release()),
-      inventory_(steam_release_, game.tables.items) {
+      blocked_doors_try_again_(start.blocked_doors_try_again), hour_(start.hour), steam_version_(game.install.is_steam_version()),
+      inventory_(steam_version_, game.tables.items) {
     const auto& segments = game.tables.segments;
     character_ = new_member();
     if (start.save) {
@@ -117,13 +117,13 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
 }
 
 data::Character Play::new_member() {
-    return rules::new_character(game_.tables.character_rules, game_.tables.items, steam_release_,
+    return rules::new_character(game_.tables.character_rules, game_.tables.items, steam_version_,
                                 {.name = "Adventurer"}, random_);
 }
 
-std::int32_t Play::most_hit_points() const { return rules::Fights(steam_release_).most_hit_points(character_); }
+std::int32_t Play::most_hit_points() const { return rules::Fights(steam_version_).most_hit_points(character_); }
 
-std::int32_t Play::most_breath() const { return rules::Fights(steam_release_).most_breath(character_); }
+std::int32_t Play::most_breath() const { return rules::Fights(steam_version_).most_breath(character_); }
 
 std::int32_t Play::breath() const { return std::max(most_breath() - leader().breath_spent(), 0); }
 
@@ -338,7 +338,7 @@ data::Save Play::save() {
         throw std::runtime_error("the game cannot be saved once " + character_.name + " is dead");
     }
     data::Save save;
-    save.steam_release = steam_release_;
+    save.steam_version = steam_version_;
     if (level_ != nullptr) {
         const auto& place = level_->level().place;
         if (!place) {
@@ -364,7 +364,7 @@ data::Save Play::save() {
 }
 
 void Play::load(const data::Save& save) {
-    if (save.steam_release != steam_release_) {
+    if (save.steam_version != steam_version_) {
         throw std::runtime_error("the saved game is of the other release of the game");
     }
     const auto& member = save.members.front();
@@ -402,7 +402,7 @@ void Play::play_as(data::Character character) {
 }
 
 void Play::play_as(const rules::Choice& choice) {
-    play_as(rules::new_character(game_.tables.character_rules, game_.tables.items, steam_release_, choice, random_));
+    play_as(rules::new_character(game_.tables.character_rules, game_.tables.items, steam_version_, choice, random_));
 }
 
 float Play::scene_units() const { return level_ != nullptr ? level_units_per_world_unit : 1.0F; }
@@ -653,7 +653,7 @@ scene::Camera Play::view(float aspect) const {
     const float farthest = level_ != nullptr ? farthest_in_a_level : static_cast<float>(overworld_->view_distance);
     const auto ahead = camera_.ahead();
     return {render::ModelRenderer::perspective(
-                camera::vertical_field_of_view(steam_release_ ? camera::steam_zoom : camera::collectors_zoom, aspect),
+                camera::vertical_field_of_view(steam_version_ ? camera::steam_zoom : camera::collectors_zoom, aspect),
                 aspect, nearest * scene_units(), farthest * scene_units()) *
                 glm::lookAtLH(glm::vec3(0.0F), glm::vec3(ahead.x, ahead.y, ahead.z), glm::vec3(0.0F, 1.0F, 0.0F)),
             camera_position()};

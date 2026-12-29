@@ -24,7 +24,7 @@ public:
 
     const std::filesystem::path& directory() const { return directory_; }
     // Detected by the name of the executable.
-    bool is_steam_release() const { return find("DLSteamEdition.exe").has_value(); }
+    bool is_steam_version() const { return find("DLSteamEdition.exe").has_value(); }
 
     // The path of a file or folder, given relative to the game's folder with `/` between its parts.
     // An empty path is the game's folder.

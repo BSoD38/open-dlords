@@ -367,7 +367,7 @@ RELEASE_TEST_CASE("game data: the imported item table covers every item the data
         bool bows_fire_ammunition = true;
         bool gold_amounts_ordered = true;
         bool flags_fit_categories = true;
-        bool steam_fields_fit_release = true;
+        bool steam_fields_fit_version = true;
         bool ranges_ordered = true;
         for (std::size_t number = 1; number <= items.count(); ++number) {
             const auto& item = items.item(number);
@@ -421,9 +421,9 @@ RELEASE_TEST_CASE("game data: the imported item table covers every item the data
                 ++spells_with_mana_cost;
             }
             if (steam) {
-                steam_fields_fit_release &= item.quality <= ItemRecord::rolled_quality && item.lowest_rolled_quality <= 5;
+                steam_fields_fit_version &= item.quality <= ItemRecord::rolled_quality && item.lowest_rolled_quality <= 5;
             } else {
-                steam_fields_fit_release &= item.weight == 0 && item.cooldown_ms == 0 && item.quality == 0;
+                steam_fields_fit_version &= item.weight == 0 && item.cooldown_ms == 0 && item.quality == 0;
             }
         }
         // Every strike effect of a weapon is one that its blows show.
@@ -437,7 +437,7 @@ RELEASE_TEST_CASE("game data: the imported item table covers every item the data
         CHECK(bows_fire_ammunition);
         CHECK(gold_amounts_ordered);
         CHECK(flags_fit_categories);
-        CHECK(steam_fields_fit_release);
+        CHECK(steam_fields_fit_version);
         CHECK(ranges_ordered);
         CHECK((spells_with_mana_cost > 50) == steam);
 

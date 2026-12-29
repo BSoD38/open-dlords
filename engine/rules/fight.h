@@ -169,8 +169,8 @@ struct Guard {
 // Steam release's armour skills; add each once fighters can have it.
 class Fights {
 public:
-    explicit Fights(bool steam_release) : steam_release_(steam_release) {}
-    bool are_of_the_steam_release() const { return steam_release_; }
+    explicit Fights(bool steam_version) : steam_version_(steam_version) {}
+    bool is_steam_version() const { return steam_version_; }
 
     // The stats of a newly created creature. The Steam release rolls its attributes and scales it by difficulty.
     Fighter creature(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
@@ -232,25 +232,25 @@ public:
                                    std::minstd_rand& random) const {
         return shock(harm, shaken, body_type, random).reeling;
     }
-    float seconds_shaken() const { return steam_release_ ? 0.1F : 3.0F; }
+    float seconds_shaken() const { return steam_version_ ? 0.1F : 3.0F; }
     // How long a corpse with no loot stays (1.5C `0041ba50`, Steam `00427eb0`).
     // shortcut: five body types should disappear as soon as they have fallen; handle them once corpses fade out.
-    float seconds_a_body_lies() const { return steam_release_ ? 15.0F : 5.0F; }
+    float seconds_a_body_lies() const { return steam_version_ ? 15.0F : 5.0F; }
     Guard guard() const {
-        return steam_release_ ? Guard{{0.75F, 1.675F}, {0.75F, 1.5F}, {0.9F, 1.35F}, true, true}
+        return steam_version_ ? Guard{{0.75F, 1.675F}, {0.75F, 1.5F}, {0.9F, 1.35F}, true, true}
                               : Guard{{0.45F}, {0.6F}, {1.0F}, false, false, 1.0F, 1.0F};
     }
     // A member takes its fighting stance when an enemy is within this distance, and within this angle to
     // either side of where it faces (1.5C `00494910` as called by `00442700`, Steam `004a9e60` and `0044b450`).
     // In world units, and in units of 1024 to a full turn.
-    float reach_of_a_fight() const { return steam_release_ ? 32768.0F : 24576.0F; }
-    float arc_of_a_fight() const { return steam_release_ ? 192.0F : 128.0F; }
+    float reach_of_a_fight() const { return steam_version_ ? 32768.0F : 24576.0F; }
+    float arc_of_a_fight() const { return steam_version_ ? 192.0F : 128.0F; }
 
 private:
     void set_condition(data::Character& member, std::size_t place, std::int32_t left) const;
     float wait_after(double of_the_attack_ms, const formats::MonsterRecord& kind, std::minstd_rand& random) const;
 
-    bool steam_release_;
+    bool steam_version_;
 };
 
 } // namespace odl::rules

@@ -161,20 +161,20 @@ std::size_t treasure_of_a_broken_prop(std::size_t kind, std::size_t segment, std
     return in_a_late_segment && below(random, 3) != 0 ? record + 1 : record;
 }
 
-Remains remains_of(const Belongings& had, const TreasureTables& tables, bool steam_release,
+Remains remains_of(const Belongings& had, const TreasureTables& tables, bool steam_version,
                    std::minstd_rand& random) {
     auto pack = rolled_treasure(first_treasure(had, random), tables, false, random).items;
     pack.resize(std::min(pack.size(), room_of_a_pack - std::min(had.worn.size(), room_of_a_pack)));
-    return steam_release ? steam_remains(had, pack, tables.items, random)
+    return steam_version ? steam_remains(had, pack, tables.items, random)
                          : collectors_remains(had, pack, tables.items);
 }
 
-std::vector<std::uint16_t> left_by_a_body(const Belongings& had, const data::ItemTable& items, bool steam_release) {
+std::vector<std::uint16_t> left_by_a_body(const Belongings& had, const data::ItemTable& items, bool steam_version) {
     std::vector<std::uint16_t> left;
     for (const auto number : had.worn) {
         const auto* item = found(items, number);
         const bool fell = has(had.attached, number) && item != nullptr && !item->has(ItemRecord::BoundToOwner);
-        if (!steam_release && item != nullptr && item->has(ItemRecord::QuestItem) && !fell) {
+        if (!steam_version && item != nullptr && item->has(ItemRecord::QuestItem) && !fell) {
             left.push_back(number);
         }
     }
@@ -217,7 +217,7 @@ std::optional<PickupFlag> flag_of_a_pickup(const data::ItemRecord& item, std::in
     }
 }
 
-std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& member, bool steam_release,
+std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& member, bool steam_version,
                               std::minstd_rand& random) {
     constexpr std::uint8_t alchemy = 37;
     constexpr std::uint32_t most = 1'000'000;
@@ -232,7 +232,7 @@ std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Characte
     }
     int amount = std::max(quantity, 1);
     const auto skill = member.skills.find(alchemy);
-    if (!steam_release && item.category == ItemRecord::Reagent && skill != member.skills.end()) {
+    if (!steam_version && item.category == ItemRecord::Reagent && skill != member.skills.end()) {
         const int more = 5 * std::clamp(skill->second, 0, 1000);
         for (int limit = more; below(random, more + value) < limit; limit /= 2) {
             ++amount;

@@ -58,7 +58,7 @@ void give(data::Character& character, const std::vector<data::KitItem>& kit, con
 
 } // namespace
 
-data::Character new_character(const data::CharacterRules& rules, const data::ItemTable& items, bool steam_release,
+data::Character new_character(const data::CharacterRules& rules, const data::ItemTable& items, bool steam_version,
                               const Choice& choice, std::minstd_rand& random) {
     data::Character character;
     character.name = choice.name;
@@ -79,7 +79,7 @@ data::Character new_character(const data::CharacterRules& rules, const data::Ite
         give(character, of_its_class.kit, items);
     }
     const int vitality = character.attributes[data::Vitality];
-    if (!steam_release) {
+    if (!steam_version) {
         character.points = points_of_the_collectors_edition;
         character.hit_points = collectors::most_hit_points(vitality);
         return character;

@@ -295,7 +295,7 @@ RELEASE_TEST_CASE("game data: the play scene has the leader go about with the ca
             CHECK(play->leader().movement.heading() == faced);
             CHECK(play->save().flags == saved.flags);
             auto elsewhere = saved;
-            elsewhere.steam_release = !saved.steam_release;
+            elsewhere.steam_version = !saved.steam_version;
             CHECK_THROWS_AS(play->load(elsewhere), std::runtime_error);
             elsewhere = saved;
             elsewhere.segment = 63;
@@ -383,7 +383,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
             return;
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
-        const bool steam = game.install.is_steam_release();
+        const bool steam = game.install.is_steam_version();
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
         const auto first = play->character();
@@ -453,7 +453,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
             return;
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
-        const bool steam = game.install.is_steam_release();
+        const bool steam = game.install.is_steam_version();
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
         const auto wait = [&] {
@@ -794,7 +794,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member holds the shield of
             REQUIRE(base != nullptr);
             return static_cast<int>(base->number);
         };
-        CHECK(rules::Fights(game.install.is_steam_release()).member(play->character(), game.tables.items).shield > 0);
+        CHECK(rules::Fights(game.install.is_steam_version()).member(play->character(), game.tables.items).shield > 0);
         // Each step presses block anew, as the guard of the Collector's Edition drops after a second or two.
         const auto behind_a_new_guard = [&](Controls::Input input) {
             plays_after(0.05F, {});
@@ -813,7 +813,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member holds the shield of
         going.steering.back = true;
         CHECK(behind_a_new_guard(going) == 29);
         // There is no enemy beside the messenger, so a member without a raised guard stands at ease.
-        const bool stays_up = game.install.is_steam_release();
+        const bool stays_up = game.install.is_steam_version();
         Controls::Input held;
         held.steering.blocks = true;
         CHECK(plays_after(1.6F, held) == (stays_up ? 21 : 0));
@@ -939,7 +939,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         CHECK(held->reach > 0);
         CHECK(play->leader().style() == 1);
         // The worn kit items give it armour.
-        const rules::Fights fights(game.install.is_steam_release());
+        const rules::Fights fights(game.install.is_steam_version());
         CHECK(fights.member(play->character(), game.tables.items).armour > 0);
         // In front of the sewer gate with the state that makes the goblins attack, and with enough hit points to
         // outlast them.
@@ -1039,7 +1039,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
               }) == dead());
         CHECK(play->character().experience > 0);
         CHECK(play->character().points - before_the_gate.members.front().character->points ==
-              (game.install.is_steam_release() ? 0 : play->character().experience));
+              (game.install.is_steam_version() ? 0 : play->character().experience));
     }
 }
 

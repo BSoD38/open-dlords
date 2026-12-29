@@ -66,7 +66,7 @@ struct PlaceOnBody {
     int room = 1;
 };
 
-std::optional<PlaceOnBody> place_on_body(const ItemRecord& item, bool steam_release) {
+std::optional<PlaceOnBody> place_on_body(const ItemRecord& item, bool steam_version) {
     constexpr int shields = 100;
     constexpr int jewellery = 200;
     constexpr std::uint16_t trinket = 0;
@@ -77,19 +77,19 @@ std::optional<PlaceOnBody> place_on_body(const ItemRecord& item, bool steam_rele
     constexpr std::uint16_t right_shoulder = 9;
     switch (item.category) {
     case ItemRecord::Armour:
-        if (steam_release && item.kind == robes) {
+        if (steam_version && item.kind == robes) {
             return PlaceOnBody{torso};
         }
-        if (steam_release && item.kind >= shoulder_pair && item.kind <= right_shoulder) {
+        if (steam_version && item.kind >= shoulder_pair && item.kind <= right_shoulder) {
             return PlaceOnBody{shoulder_pair};
         }
         return PlaceOnBody{item.kind};
     case ItemRecord::Shield: return PlaceOnBody{shields};
     case ItemRecord::Jewellery:
         if (item.kind == trinket) {
-            return steam_release ? std::nullopt : std::optional(PlaceOnBody{jewellery + trinket, 2});
+            return steam_version ? std::nullopt : std::optional(PlaceOnBody{jewellery + trinket, 2});
         }
-        return PlaceOnBody{jewellery + item.kind, item.kind != ring ? 1 : steam_release ? 2 : 4};
+        return PlaceOnBody{jewellery + item.kind, item.kind != ring ? 1 : steam_version ? 2 : 4};
     default: return std::nullopt;
     }
 }
@@ -158,10 +158,10 @@ bool Inventory::can_put_on(const Character& member, std::size_t place, Hand hand
     constexpr std::uint16_t bracers = 4;
     const auto* item = item_at(member, place);
     if (item == nullptr || member.carried[place].worn ||
-        (item->category != ItemRecord::Weapon && !place_on_body(*item, steam_release_))) {
+        (item->category != ItemRecord::Weapon && !place_on_body(*item, steam_version_))) {
         return false;
     }
-    if (!steam_release_) {
+    if (!steam_version_) {
         return hand == Hand::Main;
     }
     const auto has_skill = [&](int skill) { return skill_of(member, skill) > 0; };
@@ -209,18 +209,18 @@ void Inventory::put_on(Character& member, std::size_t place, Hand hand) const {
         limit_health_and_mana(member);
         return;
     }
-    if (steam_release_ && item.category == ItemRecord::Shield) {
+    if (steam_version_ && item.category == ItemRecord::Shield) {
         auto hands = hands_of(member, *items_);
         remove(hands.second);
         if (hands.main != nullptr && record_of(*hands.main, *items_)->has(ItemRecord::TwoHanded)) {
             remove(hands.main);
         }
     }
-    const auto on_body = *place_on_body(item, steam_release_);
+    const auto on_body = *place_on_body(item, steam_version_);
     int there = 0;
     for (auto& carried : member.carried) {
         const auto* worn = carried.worn ? record_of(carried, *items_) : nullptr;
-        const auto its_place = worn != nullptr ? place_on_body(*worn, steam_release_) : std::nullopt;
+        const auto its_place = worn != nullptr ? place_on_body(*worn, steam_version_) : std::nullopt;
         // The first ones worn stay, and the last one makes room.
         if (its_place && its_place->number == on_body.number && ++there >= on_body.room) {
             carried.worn = false;
@@ -247,7 +247,7 @@ void Inventory::put_on_weapon(Character& member, std::size_t place, Hand hand) c
     };
     if (!is_for_melee(weapon)) {
         remove(ranged);
-        if (!steam_release_) {
+        if (!steam_version_) {
             remove(second);
             member.ranged_in_hand = main == nullptr;
         }
@@ -257,11 +257,11 @@ void Inventory::put_on_weapon(Character& member, std::size_t place, Hand hand) c
     if (weapon.has(ItemRecord::TwoHanded) && hand == Hand::Main) {
         remove(main);
         remove(second);
-        if (steam_release_) {
+        if (steam_version_) {
             take_off_shield();
         }
     }
-    if (!steam_release_ && main != nullptr && weapon.kind == melee_weapon && skill_of(member, light_dual) > 0) {
+    if (!steam_version_ && main != nullptr && weapon.kind == melee_weapon && skill_of(member, light_dual) > 0) {
         const auto& held = *record_of(*main, *items_);
         const bool can_pair_medium = skill_of(member, medium_dual) > 0;
         if (held.has(ItemRecord::TwoHanded)) {
@@ -276,7 +276,7 @@ void Inventory::put_on_weapon(Character& member, std::size_t place, Hand hand) c
     }
     if (hand == Hand::Second) {
         remove(second);
-        if (steam_release_) {
+        if (steam_version_) {
             take_off_shield();
         } else {
             remove(ranged);
@@ -287,7 +287,7 @@ void Inventory::put_on_weapon(Character& member, std::size_t place, Hand hand) c
         main = &own;
     }
     own.worn = true;
-    if (!steam_release_) {
+    if (!steam_version_) {
         member.ranged_in_hand = false;
     }
     if (second != nullptr && second < main) {
@@ -304,7 +304,7 @@ void Inventory::take_off(Character& member, std::size_t place) const {
     if (item->category == ItemRecord::Weapon) {
         const auto hands = hands_of(member, *items_);
         member.ranged_in_hand =
-            hands.ranged != nullptr && (steam_release_ ? member.ranged_in_hand : hands.main == nullptr);
+            hands.ranged != nullptr && (steam_version_ ? member.ranged_in_hand : hands.main == nullptr);
     }
     limit_health_and_mana(member);
 }
@@ -312,13 +312,13 @@ void Inventory::take_off(Character& member, std::size_t place) const {
 void Inventory::swap_weapons(Character& member) const {
     const auto hands = hands_of(member, *items_);
     // The Steam release does not swap the ranged weapon for bare hands.
-    if (hands.ranged != nullptr && (!steam_release_ || !member.ranged_in_hand || hands.main != nullptr)) {
+    if (hands.ranged != nullptr && (!steam_version_ || !member.ranged_in_hand || hands.main != nullptr)) {
         member.ranged_in_hand = !member.ranged_in_hand;
     }
 }
 
 void Inventory::limit_health_and_mana(Character& member) const {
-    const Fights rules(steam_release_);
+    const Fights rules(steam_version_);
     member.hit_points = std::min(member.hit_points, rules.most_hit_points(member));
     member.mana = std::min(member.mana, rules.most_mana(member));
 }
@@ -330,7 +330,7 @@ bool Inventory::can_use(const Character& member, std::size_t place) const {
     }
     const bool restores_mana =
         item->use_effect == ItemRecord::RestoreMagic || item->use_effect == ItemRecord::RestoreMana;
-    return item->use_effect == ItemRecord::RestoreHealth || (steam_release_ && restores_mana);
+    return item->use_effect == ItemRecord::RestoreHealth || (steam_version_ && restores_mana);
 }
 
 float Inventory::use(Character& member, std::size_t place, std::minstd_rand& random) const {
@@ -338,13 +338,13 @@ float Inventory::use(Character& member, std::size_t place, std::minstd_rand& ran
     constexpr float busy = 1.8F;
     constexpr float busy_with_a_crystal = 1.5F;
     const auto& item = *item_at(member, place);
-    const Fights rules(steam_release_);
+    const Fights rules(steam_version_);
     const bool heals = item.use_effect == ItemRecord::RestoreHealth;
     const int most = heals ? rules.most_hit_points(member) : rules.most_mana(member);
     int amount = item.use_parameter;
     if (amount == 0) {
         amount = most;
-    } else if (steam_release_) {
+    } else if (steam_version_) {
         const int least_percent = !heals ? 35 : amount <= 50 ? 15 : amount <= 250 ? 35 : 50;
         amount = std::max(amount, most * least_percent / 100);
     }

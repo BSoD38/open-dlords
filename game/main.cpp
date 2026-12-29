@@ -194,7 +194,7 @@ int play(const Options& options) {
         start.save = saved_in(options.load, game);
     }
     Play play(device, target.render_pass(), game, start);
-    const auto saves = platform::save_dir() / (game.install.is_steam_release() ? "steam" : "collectors");
+    const auto saves = platform::save_dir() / (game.install.is_steam_version() ? "steam" : "collectors");
     Controls controls(
         data::Settings::parse(formats::read_file(options.import_dir / data::Settings::file_name)));
     platform::Overlay overlay(window.handle, device, target.render_pass());
