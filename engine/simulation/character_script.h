@@ -74,7 +74,6 @@ public:
     bool speak(const Member& member);
     // Whether a blow can hit it. The script of one that cannot be hit is still told of each blow (1.5C `00418600`).
     bool can_be_struck() const;
-    // A member's blow has hit it.
     void be_attacked() { state_.attacked = true; }
     // The member has read its last message, and the script continues.
     void read_on() { state_.read = waits_to_be_read(); }

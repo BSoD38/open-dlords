@@ -57,7 +57,6 @@ struct Living {
     simulation::ActingCreature creature;
     std::minstd_rand random;
     simulation::WorldFlags flags;
-    // No member at first.
     std::optional<simulation::Member> member;
     // Each action that the creature has started, with its start time.
     std::vector<std::pair<float, std::size_t>> actions;

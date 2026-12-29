@@ -30,7 +30,6 @@ enum ItemFlag : std::uint32_t {
 
 // In world units.
 inline constexpr float item_over_the_ground = 128.0F;
-// The height of an item's emitter above the item.
 inline constexpr float item_emitter_height = 64.0F;
 
 // Bit of the first option byte of an item in a level's object file: an item whose type gives it no emitter gets a
@@ -69,7 +68,6 @@ struct Lying {
     Refused refused = Refused::NoSuchItem;
 };
 
-// Empty when the item has no emitter.
 std::optional<CarriedEmitter> carried_emitter(const LyingItem& item);
 
 // The item with this id. `position` is where the game has it once it is put down.

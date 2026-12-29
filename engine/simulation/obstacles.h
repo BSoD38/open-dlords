@@ -75,7 +75,6 @@ public:
     void set_doors(std::vector<level::ModelPlacement> placements) {
         doors_ = std::make_shared<const std::vector<level::ModelPlacement>>(std::move(placements));
     }
-    // Sets the position of the creature with this number.
     void set_creature(std::uint32_t number, const Body& body, const formats::Vec3& position);
     void drop_creature(std::uint32_t number) { creatures_.erase(number); }
 

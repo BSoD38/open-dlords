@@ -34,7 +34,6 @@ bool finds_better_treasure(const data::Character& member);
 // The treasure record of a prop that breaks (1.5C `0042a6f0`, Steam `00436490`).
 std::size_t treasure_of_a_broken_prop(std::size_t kind, std::size_t segment, std::minstd_rand& random);
 
-// What a creature carried.
 struct Belongings {
     // The first treasure record of the creature's record. Items from the second one are never dropped.
     std::int16_t treasure = 0;

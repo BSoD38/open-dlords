@@ -119,7 +119,6 @@ std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fi
 // `005755b0`).
 float push_of(const Blow& blow, const Fighter& striker, const Fighter& target);
 
-// A shield that blocks a blow.
 struct HeldShield {
     const data::ItemRecord& item;
     std::int32_t condition = 0;

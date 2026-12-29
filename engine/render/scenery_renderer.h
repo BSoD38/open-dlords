@@ -180,7 +180,6 @@ private:
     struct Props {
         std::vector<Prop> props;
         std::vector<OwnLight> own_light;
-        // The lights that the props carry.
         std::vector<terrain::ObjectLight> lights;
         // The bounding box of the props' bounding spheres and of everything drawn for them.
         glm::dvec3 low{0.0};

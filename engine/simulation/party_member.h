@@ -21,7 +21,6 @@ namespace odl::simulation {
 // is part of the body, such as hair.
 std::uint16_t item_it_can_lose(const level::Attachment& drawn, std::span<const std::uint16_t> worn);
 
-// A party member and its animations.
 class PartyMember {
 public:
     // `body` is an index into the body table, and `style` is its weapon stance (rules::way_of_holding). The table of
@@ -34,7 +33,6 @@ public:
     // Advances it by `seconds`, up to `now`.
     void update(float seconds, double now, const Steering& steering, const Paths& paths);
 
-    // The ids of the animations that it may play.
     std::set<std::uint8_t> animations() const;
     const model::Playback& playing() const { return playback_; }
     // The member as a `level::Creature`, for drawing.

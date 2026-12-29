@@ -57,7 +57,6 @@ inline constexpr std::size_t stalk = 63;
 inline constexpr std::size_t fall_down = 76;
 // Gets up from the ground. A dormant character is awake when this action ends.
 inline constexpr std::size_t get_up = 78;
-// The poses of statues.
 inline constexpr std::size_t statue = 81;
 inline constexpr std::size_t second_statue = 83;
 inline constexpr std::size_t swim = 99;

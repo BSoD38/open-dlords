@@ -37,7 +37,6 @@ struct Skill {
     bool operator==(const Skill&) const = default;
 };
 
-// An item that a new member is given.
 struct KitItem {
     std::uint16_t item = 0;
     // The quantity, or the number of charges. 0 for a single item that is not counted.

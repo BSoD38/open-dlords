@@ -35,7 +35,6 @@ public:
     SegmentLogic& operator=(const SegmentLogic&) = delete;
 
     simulation::WorldFlags& flags() { return *flags_; }
-    // Null when there are no events.
     simulation::SceneEvents* events() { return events_ ? &*events_ : nullptr; }
     const simulation::SceneEvents* events() const { return events_ ? &*events_ : nullptr; }
 

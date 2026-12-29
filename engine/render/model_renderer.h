@@ -226,7 +226,6 @@ private:
         VkDescriptorSet white_set = VK_NULL_HANDLE;
         // Has a batch for the blended pass.
         bool blended = false;
-        // Has a skinned mesh.
         bool skinned = false;
     };
 

@@ -10,7 +10,6 @@
 
 namespace odl::scene {
 
-// The camera that a scene is drawn with.
 struct Camera {
     // From camera-relative positions to Vulkan's clip space.
     glm::mat4 view_projection{1.0F};

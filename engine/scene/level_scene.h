@@ -99,7 +99,6 @@ public:
     std::size_t prop_count() const;
     std::size_t monster_count() const { return end_of_monsters_ - first_monster_; }
     std::size_t item_count() const { return objects_.size() - first_item_; }
-    // Whether a monster wears or holds anything.
     bool has_gear() const { return !pieces_.empty() || !bare_bodies_.empty(); }
     // In the last frame.
     std::size_t visible_props() const { return visible_props_; }
@@ -284,10 +283,8 @@ private:
     // Every light of the level and of its props, followed by the per-frame lights.
     std::vector<level::PointLight> lights_;
     std::size_t lasting_lights_ = 0;
-    // The lights of all the objects in the frame.
     std::vector<render::Light> object_lights_;
     std::vector<render::ModelRenderer::Instance> held_;
-    // The instances drawn in this frame.
     std::vector<render::ModelRenderer::Instance> drawn_;
     std::size_t visible_props_ = 0;
     // One for each of the level's models, or none in a level without doors.

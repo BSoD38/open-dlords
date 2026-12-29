@@ -111,7 +111,6 @@ struct Stream {
     float speed_once_landed = 1024.0F;
     // A part loses a quarter of its speed a second.
     bool slows = false;
-    // Its parts fly straight up.
     bool upwards = false;
     bool cloud = false;
     // Parts with the second texture do not animate.
@@ -149,7 +148,6 @@ struct Look {
     std::uint16_t rings = 0;
     // The texture of flat rings that rise over a creature, a new one every second.
     std::uint16_t rising_rings = 0;
-    // Bubbles that rise to the surface of the water.
     bool bubbles = false;
     std::optional<Beam> beam;
     std::optional<LightningColours> lightning;

@@ -257,7 +257,6 @@ private:
         scene_.lit_objects_.push_back({level::bounding_sphere_of(model.shape, model.pose, transform), factors});
     }
 
-    // Adds the lights of a prop and returns the emitter that it carries.
     std::optional<level::CarriedEmitter> add_lights_of(const level::PlacedProp& prop, const formats::PropRecord& kind,
                                                        const Loaded* model) {
         const auto bone_position = [&](std::string_view bone) {
@@ -919,7 +918,6 @@ void LevelScene::show_what_events_say() {
     }
 }
 
-// Makes each active prop show its current model.
 void LevelScene::show_active_props() {
     const auto props = simulation_->props();
     for (std::size_t i = 0; i < props.size(); ++i) {

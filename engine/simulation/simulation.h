@@ -93,7 +93,6 @@ public:
     void lead(PartyMember leader);
     // The leader's input from the next update on. Turning and jumping apply only once.
     void steer(const Steering& steering) { steering_ = steering; }
-    // Null when there is no leader.
     PartyMember* leader() { return leader_ ? &*leader_ : nullptr; }
     const PartyMember* leader() const { return leader_ ? &*leader_ : nullptr; }
 
@@ -152,7 +151,6 @@ public:
     std::span<ActiveProp> props() { return props_; }
     std::span<const ActiveProp> props() const { return props_; }
     const level::MovingDoors& doors() const { return doors_; }
-    // Whether a door moved with the last update.
     bool doors_moved() const { return doors_moved_; }
     // What creatures collide with. The props of the overworld blocks are added and removed here.
     Obstacles& obstacles() { return obstacles_; }

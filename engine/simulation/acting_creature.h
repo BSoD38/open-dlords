@@ -127,7 +127,6 @@ public:
     // Whether its script has removed it, or its corpse has disappeared.
     bool gone() const { return (script_ && script_->orders().gone) || (until_gone_ && *until_gone_ <= 0.0F); }
     bool can_be_hurt() const { return !dead() && !gone() && !(script_ && script_->orders().cannot_be_hurt); }
-    // Whether its shield is raised.
     bool guards() const { return until_guard_falls_ > 0.0F; }
     // Whether it is in its fighting stance.
     bool fights() const { return behaviour_.has_target && behaviour_.provoked; }
@@ -162,7 +161,6 @@ private:
     void move(float seconds, const Surroundings& around, const std::optional<formats::Vec3>& sent_to);
     // The destination that its script sends it to, if that is in this level.
     std::optional<formats::Vec3> destination(const Surroundings& around) const;
-    // Whether it is as close to its target as it wants to be.
     bool is_near_enough(const Member& member) const;
     void choose_way(const Surroundings& around, const std::optional<formats::Vec3>& destination);
     void choose_pace();

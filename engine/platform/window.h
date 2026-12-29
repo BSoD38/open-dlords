@@ -26,7 +26,6 @@ struct Window {
     SDL_Window* handle;
 };
 
-// Width over height.
 float aspect(VkExtent2D size);
 
 // `options` plus what a device needs to draw to the window. The window must outlive the device.

@@ -48,7 +48,6 @@ public:
     // Saving and restoring. Call `resume` after `arm` and before `start`.
     data::CreatureState state() const;
     void resume(const data::CreatureState& was);
-    // The result of its attack on a member.
     rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member) {
         return fights.blow(fighter_, weapon_, member, random_);
     }
@@ -66,14 +65,12 @@ public:
     std::int16_t treasure() const { return treasure_; }
     // Whether it has died since the last call.
     bool take_death() { return std::exchange(died_, false); }
-    // Whether a member can loot its corpse.
     bool can_be_searched() const { return !holds.empty() && is_seen() && until_searched_ <= 0.0F; }
     // A door crushes it, which damages it at most twice a second.
     void crush(bool heavy);
     // The blood effect for damage taken since the last call. Nothing when it took none, or its kind shows none.
     std::optional<std::uint8_t> take_blood() { return std::exchange(hurt_, false) ? blood_ : std::nullopt; }
 
-    // The ids of the animations that it may play.
     const std::set<std::uint8_t>& animations() const { return numbers_; }
     // Null while it is in the default pose of its model, as creatures that only stand are.
     const model::Playback* playing() const { return playback_ == as_made_ ? nullptr : &playback_; }

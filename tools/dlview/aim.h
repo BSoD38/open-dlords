@@ -6,7 +6,6 @@
 #include <optional>
 #include <span>
 
-// What the camera points at.
 struct Aimed {
     odl::simulation::Actor* actor = nullptr;
     // Distance from the eye.

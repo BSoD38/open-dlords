@@ -48,6 +48,5 @@ std::optional<LaunchedOn> creature_ahead(std::span<odl::simulation::Actor> actor
 void launch(odl::scene::Effects& effects, odl::effects::EffectKind kind, const odl::formats::Vec3& camera,
             const odl::formats::Vec3& ahead, const odl::effects::Obstacle& obstacle,
             const std::optional<LaunchedOn>& on = std::nullopt);
-// Creates a particle emitter of kind `kind`.
 void emit(odl::scene::Effects& effects, std::size_t kind, const odl::formats::Vec3& camera,
           const odl::formats::Vec3& ahead, const odl::effects::Obstacle& obstacle);

@@ -69,7 +69,6 @@ public:
     const std::string& name() const { return name_; }
 
     bool validating() const { return messenger_ != VK_NULL_HANDLE; }
-    // The number of messages the validation layer has reported.
     std::uint32_t validation_messages() const { return validation_messages_; }
 
     VkFormat depth_format() const;

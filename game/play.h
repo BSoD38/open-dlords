@@ -79,7 +79,6 @@ public:
     void use_what_is_ahead();
     // Opens or closes every door of the level.
     void move_doors();
-    // Null when the leader is not in a conversation.
     const Talk* talk() const { return talk_ ? &*talk_ : nullptr; }
     // `read_on`: the leader has read what was said. `ask`: asks about a topic. `end_talk`: ends the conversation.
     void read_on();
@@ -144,7 +143,6 @@ private:
     odl::simulation::Simulation& simulation() {
         return level_ != nullptr ? level_->simulation() : *overworld_->simulation();
     }
-    // Creates a new game's starting member.
     odl::data::Character new_member();
     // Null when there are no scene events here.
     odl::simulation::SceneEvents* events();

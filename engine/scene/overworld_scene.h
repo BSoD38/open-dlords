@@ -76,7 +76,6 @@ public:
     const render::SceneryRenderer& scenery() const { return scenery_; }
     // Null when there are no acting monsters.
     simulation::Simulation* simulation() { return simulation_ ? &*simulation_ : nullptr; }
-    // Null when there are no scene events.
     simulation::SceneEvents* events() { return logic_ ? logic_->events() : nullptr; }
     const simulation::SceneEvents* events() const { return logic_ ? logic_->events() : nullptr; }
     const simulation::Simulation* simulation() const { return simulation_ ? &*simulation_ : nullptr; }
@@ -90,7 +89,6 @@ public:
     };
     // The props of the loaded blocks that a party member can use now.
     std::vector<PlacedProp> usable_props() const;
-    // Makes the party member use a prop.
     void use(std::uint32_t object);
     // For the effects: the ground only.
     effects::Obstacle obstacle() const;
@@ -99,7 +97,6 @@ public:
     // The fog for the hour and the weather, for a camera at `camera`.
     level::Fog fog(const glm::dvec3& camera) const;
     bool has_water() const { return has_water_; }
-    // Whether there is anything on the ground.
     bool has_scenery() const { return has_scenery_; }
     // The distance to which the game draws the ground.
     double game_view_distance() const;
@@ -191,7 +188,6 @@ private:
     void show_dropped_items();
     // Finds the acting monsters among those of a block that has been loaded.
     void settle(std::uint32_t block, terrain::Monsters monsters);
-    // Shows the monsters where they are now.
     void show_inhabitants(const glm::dvec3& camera);
     void show_leader();
     // Puts one where it is now, with the ground's shade there. `centre` is that of its bounding
@@ -241,7 +237,6 @@ private:
     std::map<std::pair<std::size_t, std::size_t>, model::AnimationSet> worn_animations_;
     terrain::BlockLoader loader_;
     Effects effects_;
-    // The emitters of the props of each block that has any.
     std::map<std::uint32_t, std::vector<effects::Emitters::Id>> block_emitters_;
     // Those placed by hand on each loaded block, where the block has them.
     struct Placed {

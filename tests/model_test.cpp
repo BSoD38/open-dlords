@@ -134,7 +134,6 @@ std::vector<Vec3> positions_of(const Drawable& drawable, std::size_t mesh = 0) {
     return positions;
 }
 
-// The value of a one-dimensional curve at a time.
 float value_of(const Gr2Scene::Curve& curve, float seconds, model::Wrap wrap) {
     std::array<float, 1> value{-99.0F};
     model::sample(curve, seconds, wrap, value);

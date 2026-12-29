@@ -60,7 +60,6 @@ float highlight(vec3 light_direction, vec3 position, vec3 normal) {
     return specular * specular;
 }
 
-// The lighting index that means no lighting.
 const uint no_lighting = 0xFFFFFFFFu;
 
 // The sun is the main light, without a specular highlight. `beside` is the index of the lighting

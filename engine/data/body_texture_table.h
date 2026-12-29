@@ -30,7 +30,6 @@ struct TextureSwap {
 // importer takes them from the game executable.
 struct BodyTextureTable {
     static constexpr std::string_view file_name = "body_textures.odl";
-    // What a piece of armour covers.
     enum ArmourPart : std::uint8_t { Torso, Legs, Hands, Feet, Waist };
     static constexpr std::size_t armour_parts = 5;
     // An item's `body_variant` names a kind of armour from 1 to this.
@@ -76,7 +75,6 @@ struct BodyTextureTable {
 
     SourceId source;
     std::vector<ArmourSet> armour_sets;
-    // The armour set of each body, by body number.
     std::vector<std::uint16_t> armour_set_of;
     // The armour set of bodies past the end of `armour_set_of`.
     std::uint16_t armour_set_of_other_bodies = 0;

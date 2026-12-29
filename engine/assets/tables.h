@@ -24,7 +24,6 @@
 
 namespace odl::assets {
 
-// The data tables of a game.
 struct Tables {
     // The tables that the importer extracts from the executable.
     data::ActionTable actions;

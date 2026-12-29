@@ -452,7 +452,6 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     return options;
 }
 
-// The models of a game.
 struct Models {
     explicit Models(const Options& options)
         : install(options.game_dir, report), tables(assets::Tables::read(install, options.import_dir)) {}

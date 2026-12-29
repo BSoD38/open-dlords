@@ -25,7 +25,6 @@ namespace {
 
 // The folder that the routine which dresses a creature takes the textures of its variants from.
 constexpr std::string_view variant_folder = "grn_texture/monster/";
-// The first body of the table of variants.
 constexpr std::int32_t first_body_with_variants = 24;
 constexpr std::uint32_t names_of_a_slot = 1 + BodyTextureTable::variants_of_a_slot;
 constexpr std::uint32_t variant_table_size = 4 * names_of_a_slot * BodyTextureTable::variant_slots;

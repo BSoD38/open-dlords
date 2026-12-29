@@ -60,7 +60,6 @@ struct GearTables {
 // Returns a number from 0 to 99.
 using Roll = std::function<std::uint32_t()>;
 
-// A `Roll` that gives the same sequence for the same seed.
 Roll seeded_roll(std::uint32_t seed);
 
 // The items a monster starts with, from its record (1.5C `00492700`, `00492790`). Each gear piece is kept with the

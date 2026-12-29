@@ -176,7 +176,6 @@ struct Drawable {
     // The pose at the start of the file's own animation: how the game shows a model it has just made.
     Pose initial_pose() const { return pose(animation ? &*animation : nullptr, 0.0F); }
 
-    // How many skinning matrices a pose of this drawable has.
     std::size_t skin_matrix_count() const;
     // The index in `Pose::skin_matrices` of the matrix for the vertices of `mesh` that are bound to
     // the bone at index `bone_index` of its `bones`. A rigid mesh is bound as a whole to index 0.

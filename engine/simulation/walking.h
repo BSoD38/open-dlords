@@ -20,7 +20,6 @@ namespace odl::simulation {
 // A full turn in the game's units of angle, which a creature's heading is in.
 inline constexpr float heading_units_per_turn = 1024.0F;
 
-// The heading from `from` towards `to`.
 float heading_towards(const formats::Vec3& from, const formats::Vec3& to);
 
 // From 0 to `count` - 1.
@@ -62,7 +61,6 @@ public:
     Liquid liquid_at(const formats::Vec3& place) const;
     // Creatures use the waypoint at a door only while the door is open. This sets all doors at once.
     void open_doors(bool open);
-    // Sets the door at the waypoint with this id.
     void shut_door_at(std::uint16_t id, bool shut);
     // The waypoints whose state differs from that with all doors shut.
     std::vector<data::LevelState::Waypoint> changed_waypoints() const;
@@ -169,7 +167,6 @@ struct Walk {
     bool on_its_way() const { return goal_.has_value(); }
     // Whether something blocks it.
     bool held() const { return held_ > 0.0F; }
-    // The distance left to the destination. 0 without a destination.
     float left_to_go() const { return goal_ ? distance_to(*goal_) : 0.0F; }
     float distance_to(const formats::Vec3& place) const;
     formats::Vec3 eyes() const { return {position.x, position.y + eye_height, position.z}; }

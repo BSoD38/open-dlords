@@ -86,7 +86,6 @@ public:
     // What most of the game's triggers give a door.
     static constexpr float usual_speed = 4.0F;
 
-    // An order to move a door.
     struct Order {
         bool open = false;
         // How far it moves in `seconds_per_door_speed`.
@@ -117,7 +116,6 @@ public:
     // Sends one door, as an event does. A door that rotates endlessly then rotates whether `order.open` is true or
     // false. A `partner` door moves with it, and both turn back when either is blocked.
     void send(std::size_t door, const Order& order, std::optional<std::size_t> partner = std::nullopt);
-    // Stops a door where it is.
     void stop(std::size_t door);
     // Opens or shuts all doors at the usual speed.
     void open(bool wanted);

@@ -110,7 +110,6 @@ struct Bound {
 // The helm socket. The game puts an effect on it 256 units higher.
 inline constexpr std::uint8_t helm_socket = 10;
 
-// The position in a world transform.
 formats::Vec3 position_of(const std::array<float, 16>& transform);
 // The position of an effect on a socket of a creature's body (1.5C `0051f1b0`).
 formats::Vec3 place_on(const Body& body, std::uint32_t creature, std::optional<std::uint8_t> socket,

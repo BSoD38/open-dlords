@@ -72,7 +72,6 @@ public:
     model::AnimationSet body_animations(std::size_t body, std::optional<std::uint8_t> style, const model::Model& model,
                                         const std::set<std::uint8_t>& numbers = {}) const;
 
-    // Adds the leaves that `entry` specifies to a model.
     void add_leaves(model::Drawable& drawable, const data::Model& entry) const;
     // The image of a file of the game's sprites. Throws when it cannot be read.
     formats::Image sprite(std::string_view file) const;

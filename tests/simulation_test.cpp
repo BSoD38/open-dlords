@@ -1436,7 +1436,6 @@ TEST_CASE("the leader breaks a prop with one swing, whose blow may be broken off
 
 namespace {
 
-// A world with treasure, and a leader who picks it up.
 struct WorldWithTreasure : World {
     enum : std::uint16_t { fist = 1, sword, key, potion, gold, altar, bomb, relic, all = relic };
     data::ItemTable items;

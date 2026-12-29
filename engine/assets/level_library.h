@@ -56,7 +56,6 @@ struct Level {
     std::optional<data::SegmentSettings> settings;
 };
 
-// The levels of a game.
 class LevelLibrary {
 public:
     // `install` and `tables` must outlive the library. Without tables, levels have no props,

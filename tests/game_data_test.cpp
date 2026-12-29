@@ -3465,7 +3465,6 @@ RELEASE_TEST_CASE("game data: the animations that the model table lists play on 
             const auto* shown_on = &meet(first)->animations;
             if (second != 0 && second < table.models.size() && meet(second)) {
                 ++kinds_with_a_second;
-                // The second model is made at the scale of the first.
                 CHECK(table.models[second].scale == table.models[first].scale);
                 shown_on = &meet(second)->animations;
                 CHECK(meet(first)->animations.animations.empty());

@@ -212,7 +212,6 @@ struct SegmentState {
     struct Area {
         std::int32_t number = 0;
         bool active = false;
-        // Whether the party member is in it.
         bool inside = false;
 
         bool operator==(const Area&) const = default;

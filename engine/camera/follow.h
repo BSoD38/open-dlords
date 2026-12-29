@@ -19,7 +19,6 @@ struct Followed {
     bool in_the_air = false;
 };
 
-// What blocks a camera.
 struct Barriers {
     // The first point where a straight line from `from` to `to` is blocked. Empty when the line is clear.
     std::function<std::optional<formats::Vec3>(const formats::Vec3& from, const formats::Vec3& to)> obstacle;

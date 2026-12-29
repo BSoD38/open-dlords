@@ -78,7 +78,6 @@ struct Running {
     std::minstd_rand random;
     Behaviour behaviour;
     simulation::WorldFlags flags;
-    // No member at first.
     std::optional<CharacterScript::Member> member;
     data::Character sheet;
 

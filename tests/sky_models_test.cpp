@@ -20,7 +20,6 @@ constexpr Model fair_day{sky::day_sky, sky::fair_weather};
 constexpr Model fair_dusk{sky::dusk_sky, sky::fair_weather};
 constexpr Model fair_night{sky::night_sky, sky::fair_weather};
 
-// A quarter of the fade.
 constexpr float quarter = SkyModels::fade_seconds / 4.0F;
 
 void advance(SkyModels& models, float seconds, const Model& wanted) {

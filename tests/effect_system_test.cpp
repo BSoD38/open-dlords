@@ -1404,7 +1404,6 @@ TEST_CASE("bubbles rise from under the top of the creature they are from to the 
     REQUIRE(effects.launch(EffectKind{43}, {}, {}, {creature, {}}));
     effects.advance(step, {}, camera, around);
     auto drawn = billboards_of(effects);
-    // Three at once.
     REQUIRE(drawn.size() == 3);
     const Vec3 from = standing.position + Vec3{0.0F, 1600.0F - 128.0F, 0.0F};
     for (const auto& bubble : drawn) {
