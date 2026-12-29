@@ -3,6 +3,7 @@
 #include "engine/formats/vec3.h"
 #include "engine/simulation/collision.h"
 #include "engine/simulation/obstacles.h"
+#include "engine/simulation/push.h"
 #include "engine/simulation/walking.h"
 
 #include <cstdint>
@@ -48,6 +49,8 @@ public:
     // A door pushes or carries it to a place, or an event has it be there.
     void put(const formats::Vec3& feet) { feet_ = feet; }
     void face(float heading) { heading_ = heading; }
+    // A blow throws it back, by so much a second at first.
+    void push(const formats::Vec3& velocity) { push_.add(velocity); }
 
     const formats::Vec3& feet() const { return feet_; }
     const Body& body() const { return body_; }
@@ -90,6 +93,7 @@ private:
     // In world units a second.
     float forward_speed_ = 0;
     float sideways_speed_ = 0;
+    Push push_;
     bool grounded_ = true;
     formats::Vec3 floor_normal_{0.0F, 1.0F, 0.0F};
     // How long it has been sliding down what is too steep to stand on.

@@ -393,7 +393,7 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
             CHECK(before - character.hit_points <= 30);
             struck.push_back(world.now);
             // Three quarters up its body, and 212 units in front of it: it looks along the z axis.
-            const auto up_its_body = place + formats::Vec3{0.0F, 0.75F * leader.movement.body().height, 0.0F};
+            const auto up_its_body = leader.movement.feet() + formats::Vec3{0.0F, 0.75F * leader.movement.body().height, 0.0F};
             CHECK(blood.front().kind == 107);
             CHECK(blood.front().creature == level::first_party_member);
             CHECK(blood.front().from == up_its_body);
@@ -412,14 +412,20 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
     // Harm that divides by 3 four times has it stagger.
     CHECK(played.contains(139));
 
-    // Nobody minds a dead one, and it goes nowhere.
+    // Each blow has thrown it back, the last one too.
+    CHECK(leader.movement.feet().x == doctest::Approx(place.x).epsilon(0.001));
+    CHECK(leader.movement.feet().z > place.z + 4000.0F);
+
+    // Nobody minds a dead one, and it goes nowhere by itself.
     simulation::Steering steering;
     steering.forward = true;
     world.simulation->steer(steering);
     world.live(frame);
     CHECK(played_by(&leader.playing()) == 12);
+    world.live(2.0F);
+    const auto lies_at = leader.movement.feet();
     world.live(3.0F);
-    CHECK(leader.movement.feet() == place);
+    CHECK(leader.movement.feet() == lies_at);
     CHECK(!actor.life.fights());
     CHECK(character.hit_points == 0);
 }
@@ -510,6 +516,7 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
         formats::Vec3 leaders_feet;
         formats::Vec3 creatures_feet;
         float creature_is_tall = 0;
+        float thrown_back = 0;
     };
     const auto fights = [&](bool steam, std::size_t body, std::int16_t shield, std::int16_t armour) {
         World world;
@@ -558,11 +565,12 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
             fought.effects.assign(effects.begin(), effects.end());
             fought.lost_its_guard = guarded && !leader.guards();
         }
-        world.live(frame);
-        fought.winced = leader.playing().find(Playback::Role::Over) != nullptr;
         fought.leaders_feet = leader.movement.feet();
         fought.creatures_feet = actor.creature.position;
         fought.creature_is_tall = actor.life.tall();
+        world.live(frame);
+        fought.winced = leader.playing().find(Playback::Role::Over) != nullptr;
+        fought.thrown_back = leader.movement.feet().z - fought.leaders_feet.z;
         CHECK(character.hit_points == 10000);
         return fought;
     };
@@ -582,6 +590,7 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
                   blocked.creatures_feet + formats::Vec3{0.0F, 0.75F * blocked.creature_is_tall, 0.0F});
             CHECK(blocked.winced == (body == giant && !steam));
             CHECK(blocked.lost_its_guard == (body == giant && !steam));
+            CHECK((blocked.thrown_back > 50.0F) == (body == giant));
         }
     }
     for (const std::size_t body : {man, giant}) {
@@ -598,6 +607,7 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
         CHECK(before_it.to.y == doctest::Approx(at.y));
         CHECK(before_it.to.z == doctest::Approx(at.z));
         CHECK(stopped.winced == (body == giant));
+        CHECK((stopped.thrown_back > 50.0F) == (body == giant));
     }
 }
 
@@ -678,13 +688,17 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     kind.experience = 70;
     kind.hit_points = {0, 0, 10};
     kind.blood = 1;
+    // Blows push its kind nowhere, so that it stays in reach.
+    constexpr std::uint16_t stands_firm = 500;
     const auto add = [&](const level::Creature& made) {
         const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions);
         REQUIRE(added);
         world.simulation->actors()[*added].start(animations, 300.0F, world.now);
         return *added;
     };
-    const auto ahead = add(creature_at(-2000, 0, 1));
+    auto firm = creature_at(-2000, 0, 1);
+    firm.kind = stands_firm;
+    const auto ahead = add(firm);
     auto made = creature_at(-2000, 0, 2);
     made.position.z += 2400.0F;
     kind.hit_points = {0, 0, 1};
@@ -751,6 +765,13 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     }
     CHECK(world.now - armed_from < 1.6);
     CHECK(character.experience == 140);
+    // The blow that kills it throws it back, away from the leader: by half of what its speed of 3072 and 128
+    // for each hit point is over that of 480 with which it stops.
+    CHECK(world.simulation->actors()[ahead].creature.position == firm.position);
+    world.live(2.0F);
+    const auto lies_at = world.simulation->actors()[next].creature.position;
+    CHECK(lies_at.x == doctest::Approx(firm.position.x).epsilon(0.001));
+    CHECK(firm.position.z - lies_at.z == doctest::Approx((3072.0F + 1280.0F - 480.0F) / 2.0F).epsilon(0.03));
 }
 
 TEST_CASE("the radius of a creature's model is what it cuts corners by") {

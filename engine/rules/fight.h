@@ -36,6 +36,11 @@ struct Fighter {
     // The rating of the shield that it wears, and whether it holds its guard up towards the one that strikes.
     int shield = 0;
     bool guards = false;
+    // For the push of a blow. The kind is the record of a creature, and its body is as in the table of bodies.
+    int weight = 150;
+    bool pushes = true;
+    std::size_t kind = 0;
+    std::size_t body = 0;
 };
 
 struct Weapon {
@@ -52,6 +57,8 @@ struct Blow {
     End end = End::Hit;
     // The hit points that it takes off. A hit can take none.
     int harm = 0;
+    // The harm that it would do past a shield and armour, by which it pushes.
+    int force = 0;
 
     bool throws_sparks() const { return end == End::Blocked || end == End::Stopped; }
 
@@ -86,6 +93,9 @@ Sparks sparks_of(std::size_t body);
 // Whether the blow of one of a body has its target reel even when a shield or armour stops it (1.5C `00426d60`,
 // Steam `0042b0d0`).
 bool is_felt_though_stopped(std::size_t body);
+// How fast a blow throws its target back, in world units a second, and 0 for one that does not (1.5C `00426890`
+// and `00543ca0`, Steam `00425d20` and `005755b0`).
+float push_of(const Blow& blow, const Fighter& striker, const Fighter& target);
 
 // How a member holds up its guard (1.5C `00443e00`, `00442420` and `00497f80`; Steam `0044bf70`, `0044ab40`
 // and `004064b0`).

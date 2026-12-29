@@ -700,6 +700,32 @@ TEST_CASE("a monster forgets whom it has no way to once it no longer notices the
     CHECK(minds(1500, -1300, MonsterRecord::Hunts));
 }
 
+TEST_CASE("a push throws a creature back, dead or alive, but through no wall and into no pit") {
+    const auto pushed = [](const Vec3& from, const Vec3& push, bool dead = false) {
+        auto still = kind_of(0);
+        still.radius = 512;
+        still.height = 1600;
+        Living living(creature_at(from.x, from.z), still);
+        if (dead) {
+            living.creature.die();
+        }
+        living.creature.push(push);
+        living.live(3.0F);
+        return living.creature.position() - creature_at(from.x, from.z).position;
+    };
+    constexpr float way = (3360.0F - 480.0F) / 2.0F;
+    CHECK(pushed({-1000, 0, 0}, {3360, 0, 0}).x == doctest::Approx(way).epsilon(0.03));
+    CHECK(pushed({-1000, 0, 0}, {0, 0, 3360}, true).z == doctest::Approx(way).epsilon(0.03));
+    // The wall is 90 units of the level away, and the edge of the pit is.
+    const auto to_the_wall = pushed({-100, 0, 0}, {8192, 0, 0});
+    CHECK(to_the_wall.x >= 0.0F);
+    CHECK(to_the_wall.x <= 90.0F * units);
+    const auto to_the_pit = pushed({310, 0, 0}, {8192, 0, 0});
+    CHECK(to_the_pit.x > 60.0F * units);
+    CHECK(to_the_pit.x <= 90.0F * units);
+    CHECK(to_the_pit.y == 0.0F);
+}
+
 TEST_CASE("a dormant creature does nothing until something wakes it") {
     auto made = creature_at(-200, 0);
     made.dormant = true;

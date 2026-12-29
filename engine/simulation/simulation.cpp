@@ -56,13 +56,18 @@ Simulation::BlowEffect blood_of(const Side& hurt, std::uint8_t kind) {
     return {kind, from, from + Vec3{std::sin(angle), 0.0F, std::cos(angle)} * before_it, hurt.number};
 }
 
+// Straight from one place towards another, 1 long.
+Vec3 way_towards(const Vec3& from, const Vec3& to) {
+    const auto way = to - from;
+    const float apart = length(way);
+    return apart > 0.0F ? way * (1.0F / apart) : Vec3{};
+}
+
 // 1.5C `00426340`.
 Simulation::BlowEffect sparks_between(const Side& striker, const Side& struck, std::optional<std::uint8_t> shield) {
     constexpr std::uint8_t sparks = 109;
     const auto where = rules::sparks_of(struck.body);
-    const auto way = striker.feet - struck.feet;
-    const float apart = length(way);
-    const auto at = struck.feet + (apart > 0.0F ? way * (where.apart / apart) : Vec3{}) +
+    const auto at = struck.feet + way_towards(struck.feet, striker.feet) * where.apart +
                     Vec3{0.0F, striker.chest().y - striker.feet.y - where.lower, 0.0F};
     Simulation::BlowEffect effect{sparks, at, at};
     if (shield) {
@@ -328,6 +333,8 @@ void Simulation::strike(Actor& actor) {
             leader_->feel(*fights_);
         }
     }
+    leader_->movement.push(way_towards(actor.creature.position, movement.feet()) *
+                           rules::push_of(blow, actor.fighter(), target));
 }
 
 // 1.5C `00417e90` for whom it meets.
@@ -352,9 +359,14 @@ void Simulation::strike_ahead() {
     if (met == nullptr) {
         return;
     }
-    const auto blow = met->be_struck(*fights_, fights_->member(*leader_->character, *items_), fights_->weapon(held));
+    const auto striker = fights_->member(*leader_->character, *items_);
+    const auto blow = met->be_struck(*fights_, striker, fights_->weapon(held));
     if (blow && blow->throws_sparks()) {
         blow_effects_.push_back(sparks_between(side_of(*leader_), side_of(*met), std::nullopt));
+    }
+    if (blow) {
+        met->life.push(way_towards(leader_->movement.feet(), met->creature.position) *
+                       rules::push_of(*blow, striker, met->fighter()));
     }
     if (met->life.dead()) {
         fights_->pay(*leader_->character, met->worth());

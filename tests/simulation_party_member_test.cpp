@@ -234,6 +234,44 @@ TEST_CASE("a member does not turn while it jumps, and does not jump again before
     CHECK(member.feet().y - high < 30.0F);
 }
 
+TEST_CASE("a push throws a member back until a wall or its own end stops it, on top of where it goes") {
+    const World world({ground, box({-4000, 0, -400}, {4000, 200, -300})});
+    const Vec3 start{0, rest, 0};
+    const auto pushed_by = [&](const Vec3& push, float each, const Steering& steering = {}) {
+        auto member = world.member_at(start);
+        member.push(push);
+        run(member, steering, world.paths, 3.0F, each);
+        return member.feet();
+    };
+    // Half of what it loses of its speed, until that is 480.
+    constexpr float way = (3360.0F - 480.0F) / 2.0F;
+    CHECK(pushed_by({3360, 0, 0}, frame).x == doctest::Approx(way).epsilon(0.02));
+    CHECK(pushed_by({3360, 0, 0}, 1.0F / 200.0F).x == doctest::Approx(way).epsilon(0.02));
+    // The part of it that goes up is lost.
+    CHECK(pushed_by({3360, 2000, 0}, frame) == pushed_by({3360, 0, 0}, frame));
+    // Two at once are as one of both together, and none is faster than 8192.
+    auto twice = world.member_at(start);
+    twice.push({3360, 0, 0});
+    twice.push({3360, 0, 0});
+    twice.push({3360, 0, 0});
+    run(twice, {}, world.paths, 3.0F);
+    CHECK(twice.feet().x == doctest::Approx((8192.0F - 480.0F) / 2.0F).epsilon(0.02));
+
+    const auto at_the_wall = pushed_by({0, 0, -20000}, frame);
+    CHECK(at_the_wall.z < 0.0F);
+    CHECK(at_the_wall.z > -300.0F * units);
+    const auto on_its_way = pushed_by({3360, 0, 0}, frame, forward());
+    CHECK(on_its_way.x == doctest::Approx(way).epsilon(0.02));
+    CHECK(on_its_way.z > 7000.0F);
+
+    // It stands while it is pushed.
+    auto member = world.member_at(start);
+    member.push({3360, 0, 0});
+    run(member, {}, world.paths, 0.2F);
+    CHECK(member.feet().x > 400.0F);
+    CHECK(member.motion() == Motion::Stands);
+}
+
 TEST_CASE("a ceiling ends a jump") {
     const World world({ground, box({-4000, 120, -4000}, {4000, 200, 4000})});
     auto member = world.member_at({0, rest, 0});

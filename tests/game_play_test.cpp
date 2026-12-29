@@ -718,7 +718,9 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         CHECK(losses.size() > 3);
         CHECK(std::ranges::all_of(losses, [](int lost) { return lost > 0; }));
 
-        // A dead member goes nowhere and saves no game, and a saved game brings it back.
+        // Once it is over the push of the last blow, a dead member goes nowhere and saves no game, and a saved
+        // game brings it back.
+        wait(1.5F);
         const auto fell_at = play->leader().movement.feet();
         Controls::Input forward;
         forward.steering.forward = true;
@@ -991,7 +993,11 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         swung.erase(winces);
         chopped.erase(-1);
         CHECK(swung == std::set<int>{175, 176, 177});
-        CHECK(chopped == std::set<int>{121, 122});
+        // The second chop follows the first alone where that has not pushed the leader out of reach.
+        CHECK(chopped.contains(121));
+        chopped.erase(121);
+        chopped.erase(122);
+        CHECK(chopped.empty());
         // They take a blow, are thrown on their backs, and die in either way.
         constexpr int takes_a_blow = 40;
         constexpr int falls = 41;

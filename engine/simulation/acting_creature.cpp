@@ -1,5 +1,6 @@
 #include "engine/simulation/acting_creature.h"
 
+#include "engine/simulation/collision.h"
 #include "engine/simulation/creature_animation.h"
 
 #include <algorithm>
@@ -354,6 +355,28 @@ std::size_t ActingCreature::gait() const {
 }
 
 void ActingCreature::update(float seconds, const Surroundings& around) {
+    act(seconds, around);
+    if (!push_.over()) {
+        be_thrown_back(seconds, around.paths);
+    }
+    const float climbed = climbing_speed * seconds;
+    height_ += std::clamp(walk_.position.y - height_, -climbed, climbed);
+}
+
+// shortcut: it stops where there is no floor in reach; have it fall once creatures can.
+void ActingCreature::be_thrown_back(float seconds, const Paths& paths) {
+    constexpr float in_water = 0.5F;
+    const auto& from = walk_.position;
+    const auto way = push_.step(seconds) * (paths.liquid_at(from) == Liquid::Water ? in_water : 1.0F);
+    const auto along = slide(paths, walk_.body, from, way, Walk::highest_step);
+    const auto beside = out_of_the_way(paths, walk_.number, walk_.body, from, along, Walk::highest_step);
+    const auto to = beside ? paths.footing(*beside) : std::nullopt;
+    if (to && paths.allows(*to, walk_.body.height, walk_.medium)) {
+        walk_.position = *to;
+    }
+}
+
+void ActingCreature::act(float seconds, const Surroundings& around) {
     if (until_gone_) {
         *until_gone_ -= seconds;
         return;
@@ -414,8 +437,6 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
     const bool on_its_way = walk_.on_its_way();
     if (on_its_way) {
         const bool patient = walk_.update(seconds, around.paths);
-        const float climbed = climbing_speed * seconds;
-        height_ += std::clamp(walk_.position.y - height_, -climbed, climbed);
         if (!walk_.on_its_way()) {
             until_choice_ = patient ? 0.0F : time_between_choices;
         }

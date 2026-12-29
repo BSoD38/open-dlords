@@ -42,6 +42,7 @@ constexpr float ease_on_the_ground = 5.0F;
 constexpr float ease_in_the_air = 6.0F;
 constexpr float ease_of_a_descent = 2.0F;
 constexpr float in_water = 0.66F;
+constexpr float push_in_water = 0.5F;
 
 // What it steps up onto while it is in the air.
 constexpr float highest_step_in_the_air = 384.0F;
@@ -209,7 +210,7 @@ void PartyMovement::take_off(const Steering& steering, const Paths& paths) {
 }
 
 void PartyMovement::walk(float seconds, const Paths& paths) {
-    auto by = velocity() * seconds;
+    auto by = velocity() * seconds + push_.step(seconds);
     const auto& up = floor_normal_;
     // By how much the ground rises on the way.
     const float rise = -(by.x * up.x + by.z * up.z) / up.y;
@@ -245,7 +246,7 @@ void PartyMovement::walk(float seconds, const Paths& paths) {
 void PartyMovement::fly(float seconds, const Paths& paths) {
     const float from = in_the_air_for_;
     in_the_air_for_ += seconds;
-    feet_ = across(velocity() * seconds, highest_step_in_the_air, paths);
+    feet_ = across(velocity() * seconds + push_.step(seconds), highest_step_in_the_air, paths);
     const float climb = jump_ ? jump_->rise * seconds - drop_between(jump_->drag, from, in_the_air_for_)
                               : -drop_between(drop_in_a_fall, from, in_the_air_for_);
     if (climb > 0.0F) {
@@ -278,7 +279,7 @@ void PartyMovement::swim(float seconds, float depth, const Paths& paths) {
     // shortcut: a jump takes it out of the water, onto a bank as high as the jump goes; have it pull
     // itself up once it can climb ledges.
     const float reaches = buoyed_up_ > 0.0F ? jump_in_water / ease_of_a_jump_in_water : Walk::highest_step;
-    feet_ = across(velocity() * (in_water * seconds), reaches, paths);
+    feet_ = across(velocity() * (in_water * seconds) + push_.step(seconds) * push_in_water, reaches, paths);
     float climb = -look_ * forward_speed_ / 256.0F * seconds;
     if (depth >= body_.height) {
         climb -= drift * seconds;

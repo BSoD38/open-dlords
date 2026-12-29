@@ -296,10 +296,31 @@ above 1 falls on its back one time in two, action 76, and lies for 1.75 seconds.
 
 ### The push
 
-A blow pushes its target away by 128 × the harm + 3,072 for a member, or 1,536 for a
-creature, 5,120 at the most. A big attacker pushes harder, a big target moves less, down to a
-sixteenth. **An attacker whose record has the flag `0x4000` pushes nobody**. The records that
-[a blast](event-instructions.md#a-blast) does not move are not pushed by a blow either.
+A blow that does harm pushes its target straight away from the one that strikes, the blow that
+kills it too. How hard, from the harm that it does:
+
+1. 128 × the harm + 3,072 for a member and for the bodies of the table, or 1,536 for any other
+   creature, 5,120 at the most.
+2. More for a big attacker:
+
+   | Body of the attacker | More |
+   |---|---|
+   | 41 | 1 |
+   | 16, 44, 63, 149, 150 | 1,024 |
+   | 8, 34, 40, 46, 51, 73, 147, 148, 151 | 2,048 |
+   | 25, 35, 36, 61, 69, 72, 74, 79, 83, 146, 152 | 3,072 |
+
+3. A big target takes a share of it alone, that of [a blast](event-instructions.md#a-blast),
+   with a sixteenth for bodies 149 and 150 as well. The bodies and the records that a blast
+   does not move are not pushed by a blow either.
+4. 0.08 % goes for each unit of the target's weight, of which 200 count at most. A member
+   weighs 150, whoever it is.
+
+What is left is a speed, which carries the target on and wears off as a blast's does: some
+1,200 units for a light blow of a member on a goblin, and 600 for one of a goblin on a member.
+On the ground nothing lifts the target, in water it goes half as far, and walls stop it. **An
+attacker whose record has the flag `0x4000` pushes nobody.** A big attacker pushes with a blow
+that a shield blocks or armour stops as well, by the harm that it would have done.
 
 ### Harm round a point
 
@@ -423,7 +444,8 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
   lost: harm puts it off by up to 30 % of its time, then 20, then 10.
 - **Weapons wear** from level 5 on, and so does armour, which then gives less with its
   condition. At 0 a piece stays and does nothing.
-- The push is the same.
+- The push is the same, by the harm before armour takes its share: a blow of which nothing is
+  left pushes too.
 - **The guard** is up for as long as the block button is held. Its count runs out after one to
   two seconds as in the Collector's Edition, but the button asks for it again in every frame
   that it is held, so that it goes up again at once, and by itself after a flinch. The action
@@ -448,6 +470,8 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 - Collector's Edition: the skills of a trap's missile are read from the memory before the
   first member.
 - Both: a trap's missile is always blocked by a raised shield, whatever way the shield faces.
+- Both: the creature that a level places first pushes as hard as a member, by the look of an
+  index that is one too high.
 - Steam: the sheet shows a critical bonus of the gear (0xE8 of the item) that the blow never
   reads, and nothing reads the power bonus (0xEA).
 - Steam: Kung Fu counts twice for the hit.
@@ -460,8 +484,8 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
   weapon, so only the stance of an item could.
 - What the action button does with a prop whose kind has flag `0x4000` in front of the member: it calls
   `004acd10` in place of a swing.
-- What sets the object flags `0x8000` and `0x9000`: the first gives an attacker S −5, and who has either of
-  the second's is not pushed and does not reel. In the air, by the look of it.
+- What sets the object flag `0x8000`: it gives an attacker S −5, and who has it, or `0x1000` as a
+  member that hangs on a ledge does, is not pushed and does not reel.
 - In the Steam release, the range of a missile's speed and whether it learns that it hit.
 - Whether a held key presses the block button again and again, as a keyboard repeats a key.
   The command sets the bit of a press each time that it runs (`004156f0`); the mouse sets it
@@ -506,6 +530,9 @@ What counts so far:
 - **The guard of a member**, by the rule of each release, and its stance of a fight. A shield
   with a rating blocks every blow that comes at the raised guard from within an eighth of a
   turn of where the member faces.
+- **The push** (`odl::rules::push_of` and `odl::simulation::Push`), of a member and of
+  creatures, dead or alive. It wears off as in the game at 30 frames a second, whatever the
+  frame rate is.
 
 Not as in the game:
 
@@ -517,11 +544,13 @@ Not as in the game:
   its way of holding whichever way it moves: a row never gets to the blow that ends it, the
   second weapon of a pair deals none, and one that knows Kung Fu has fists like any other.
   The style of a blow adds its reach and nothing else, a hit adds no effect, and there is no
-  killing blow, no push and no wear.
+  killing blow and no wear.
+- A push goes along the ground alone, also in the air. A creature is not pushed off a ledge: it
+  stops where there is no floor within a step. The first creature of a level pushes like any
+  other, and monster 744 is not pushed when it dies.
 - A member cannot put a weapon on or take it off, and shoots and throws nothing.
-- A blow that a shield blocks wears nothing, and a big attacker makes the member reel through
-  it but does not push it. A shield is of its whole condition, so that in the Steam release it
-  blocks every blow and lets no share of one through. No spell shields.
+- A blow that a shield blocks wears nothing. A shield is of its whole condition, so that in the
+  Steam release it blocks every blow and lets no share of one through. No spell shields.
 - One with a bow stands as any other does in a fight: no member holds a bow yet.
 - The guard of the Steam release stays up without a break, where the game takes it down and
   puts it up again every second or two.

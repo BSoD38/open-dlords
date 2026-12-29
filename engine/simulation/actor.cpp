@@ -63,6 +63,8 @@ Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, s
 void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon) {
     constexpr std::uint16_t for_blows = 0;
     fighter_ = fights.creature(kind, random_);
+    fighter_.kind = creature.kind;
+    fighter_.body = creature.body;
     worth_ = static_cast<std::int32_t>(kind.experience);
     rules_ = fights;
     hit_points_ = most_hit_points_ = fights.hit_points(kind, hit_points_, random_);

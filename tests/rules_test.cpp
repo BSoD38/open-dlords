@@ -107,6 +107,7 @@ Tally tally(const odl::rules::Fights& fights, const odl::rules::Fighter& attacke
         const auto blow = fights.blow(attacker, weapon, target, random);
         ++all.ends[blow.end];
         CHECK((blow.harm == 0 || blow.end == odl::rules::Blow::End::Hit));
+        CHECK(blow.force >= blow.harm);
         if (blow.harm > 0) {
             all.least = std::min(all.least, blow.harm);
             all.most = std::max(all.most, blow.harm);
@@ -147,6 +148,52 @@ TEST_CASE("a blow of the Collector's Edition gets through by the smaller of its 
     // The accuracy of the weapon counts twice against the armour: 45 in place of 40.
     const auto aimed = tally(fights, creature, {{1, 4, 1}, 5, 1}, member);
     CHECK(about(aimed.of(End::Stopped), 2300));
+}
+
+TEST_CASE("a blow pushes by its force, the harder the bigger the one that strikes and the lighter its target") {
+    using odl::rules::Blow;
+    using odl::rules::Fighter;
+    using odl::rules::push_of;
+    constexpr std::size_t giant = 8;
+    constexpr std::size_t dragon = 63;
+    constexpr std::size_t immovable = 36;
+    const auto creature = [](std::size_t body, int weight = 0) {
+        Fighter fighter;
+        fighter.weight = weight;
+        fighter.body = body;
+        return fighter;
+    };
+    Fighter member;
+    member.member = true;
+    const auto goblin = creature(20);
+    const Blow hit{Blow::End::Hit, 2, 4};
+
+    CHECK(push_of(hit, member, goblin) == doctest::Approx(3072.0F + 512.0F));
+    CHECK(push_of(hit, goblin, creature(20)) == doctest::Approx(1536.0F + 512.0F));
+    CHECK(push_of({Blow::End::Hit, 0, 4}, member, goblin) == push_of(hit, member, goblin));
+    CHECK(push_of({Blow::End::Hit, 90, 90}, member, goblin) == doctest::Approx(5120.0F));
+    // A member weighs 150, and a creature is counted as of 200 at most.
+    CHECK(push_of(hit, goblin, member) == doctest::Approx(2048.0F * 0.88F));
+    CHECK(push_of(hit, member, creature(20, 10000)) == doctest::Approx(3584.0F * 0.84F));
+    CHECK(push_of(hit, creature(giant), goblin) == doctest::Approx(3584.0F + 2048.0F));
+    CHECK(push_of(hit, member, creature(giant)) == doctest::Approx(3584.0F / 2.0F));
+    CHECK(push_of(hit, member, creature(dragon)) == doctest::Approx(3584.0F / 16.0F));
+    CHECK(push_of(hit, member, creature(immovable)) == 0.0F);
+
+    auto firm = goblin;
+    firm.kind = 740;
+    CHECK(push_of(hit, member, firm) == 0.0F);
+    auto gentle = goblin;
+    gentle.pushes = false;
+    CHECK(push_of(hit, gentle, member) == 0.0F);
+    CHECK(push_of({Blow::End::Hit}, member, goblin) == 0.0F);
+    for (const auto end : {Blow::End::Blocked, Blow::End::Stopped}) {
+        CHECK(push_of({end, 0, 4}, goblin, member) == 0.0F);
+        CHECK(push_of({end, 0, 4}, creature(giant), member) > 0.0F);
+    }
+    for (const auto end : {Blow::End::Missed, Blow::End::Parried, Blow::End::Dodged}) {
+        CHECK(push_of({end}, creature(giant), member) == 0.0F);
+    }
 }
 
 TEST_CASE("a shield and armour throw sparks, and a blow that gets through and does nothing throws none") {

@@ -84,9 +84,6 @@ Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighte
     if (drawn > collectors::chance_to_hit(attacker.strike, target.parry)) {
         return {Blow::End::Parried};
     }
-    if (target.guards && target.shield > 0) {
-        return {Blow::End::Blocked};
-    }
     int harm = roll(weapon.harm, random);
     if (const int share = harm * attacker.more_harm; share != 0) {
         harm += share / 100;
@@ -95,13 +92,80 @@ Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighte
             harm += share < 0 ? -1 : 1;
         }
     }
+    if (target.guards && target.shield > 0) {
+        return {Blow::End::Blocked, 0, harm};
+    }
     if (drawn > collectors::chance_to_hit(attacker.strike + 2 * weapon.accuracy, target.armour)) {
-        return {Blow::End::Stopped};
+        return {Blow::End::Stopped, 0, harm};
     }
     if (!attacker.member && target.member && harm > 1) {
         harm -= below(random, 2);
     }
-    return {Blow::End::Hit, std::max(harm, 0)};
+    harm = std::max(harm, 0);
+    return {Blow::End::Hit, harm, harm};
+}
+
+// What the body of the one that strikes adds to its push.
+float added_push(std::size_t body) {
+    switch (body) {
+    case 41: return 1.0F;
+    case 16:
+    case 44:
+    case 63:
+    case 149:
+    case 150: return 1024.0F;
+    case 8:
+    case 34:
+    case 40:
+    case 46:
+    case 51:
+    case 73:
+    case 147:
+    case 148:
+    case 151: return 2048.0F;
+    case 25:
+    case 35:
+    case 36:
+    case 61:
+    case 69:
+    case 72:
+    case 74:
+    case 79:
+    case 83:
+    case 146:
+    case 152: return 3072.0F;
+    default: return 0.0F;
+    }
+}
+
+// What a body takes of a push.
+float share_of_a_push(std::size_t body) {
+    switch (body) {
+    case 8: return 0.5F;
+    case 16: return 0.25F;
+    case 25:
+    case 40:
+    case 44:
+    case 73: return 0.125F;
+    case 35:
+    case 46:
+    case 51:
+    case 63:
+    case 69:
+    case 74:
+    case 83:
+    case 147:
+    case 148:
+    case 149:
+    case 150:
+    case 152: return 0.0625F;
+    case 36:
+    case 61:
+    case 72:
+    case 79:
+    case 146: return 0.0F;
+    default: return 1.0F;
+    }
 }
 
 // Steam `0042b0d0`, and `00427eb0` for what the armour takes off.
@@ -123,12 +187,6 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     if (percent(random) < dodge) {
         return {Blow::End::Dodged};
     }
-    // shortcut: a shield of its whole condition, which blocks every blow; one that is worn lets some of
-    // the harm through by its rating. Roll for it once an item has a condition of its own.
-    if (target.guards && target.shield > 0) {
-        return {Blow::End::Blocked};
-    }
-
     const int quality = std::max(weapon.quality, 1);
     double harm = roll(weapon.harm, random) + static_cast<int>(attacker.strength / 10.0 * quality) - quality;
     if (attacker.member && below(random, 10000) < 300 + 100 * attacker.dexterity / 7) {
@@ -137,7 +195,12 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     if (!attacker.member && target.member) {
         harm *= factor;
     }
-    auto left = static_cast<int>(harm);
+    const auto force = static_cast<int>(harm);
+    // shortcut: a shield of its whole condition, which blocks every blow; one that is worn lets some of
+    // the harm through by its rating. Roll for it once an item has a condition of its own.
+    if (target.guards && target.shield > 0) {
+        return {Blow::End::Blocked, 0, force};
+    }
 
     const int keeps = static_cast<int>(difficulty(random) + 0.5);
     const int armour_quality =
@@ -146,9 +209,8 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
         std::max(target.armour * (1.0 + std::max(-5.0 * weapon.accuracy, -75.0) / 100.0) * target.armour_skill, 0.0);
     const double share =
         std::clamp(armour / (1.0 + target.level / 10.0) / (1.0 + armour_quality / 10.0) - gap, 0.0, 75.0);
-    const auto off = static_cast<int>(std::floor(left * share / 100.0));
-    left -= off > 0 ? off : below(random, 2);
-    return {Blow::End::Hit, std::max(left, 0)};
+    const auto off = static_cast<int>(std::floor(force * share / 100.0));
+    return {Blow::End::Hit, std::max(force - (off > 0 ? off : below(random, 2)), 0), force};
 }
 
 } // namespace
@@ -159,6 +221,8 @@ Fighter Fights::creature(const MonsterRecord& kind, std::minstd_rand& random) co
     fighter.strike = kind.attack;
     fighter.parry = kind.defences[0];
     fighter.armour = kind.defences[1];
+    fighter.weight = kind.weight;
+    fighter.pushes = (kind.flags & MonsterRecord::PushesNobody) == 0;
     if (steam_release_) {
         const bool scaled = (kind.flags & MonsterRecord::Unscaled) == 0;
         const int tougher = scaled ? static_cast<int>((difficulty(random) - 1.0) * 10.0 + 0.5) : 0;
@@ -294,6 +358,20 @@ bool is_felt_though_stopped(std::size_t body) {
     constexpr std::array<std::size_t, 20> big{8,  16, 25, 35, 36, 40, 44, 51,  61,  63,
                                               69, 72, 73, 74, 79, 83, 146, 149, 150, 152};
     return std::ranges::find(big, body) != big.end();
+}
+
+float push_of(const Blow& blow, const Fighter& striker, const Fighter& target) {
+    constexpr std::array<std::size_t, 9> never_pushed{500, 501, 544, 552, 569, 605, 606, 740, 744};
+    const bool felt = blow.end == Blow::End::Hit || (blow.throws_sparks() && is_felt_though_stopped(striker.body));
+    if (!felt || blow.force <= 0 || !striker.pushes ||
+        std::ranges::find(never_pushed, target.kind) != never_pushed.end()) {
+        return 0.0F;
+    }
+    const float added = added_push(striker.body);
+    const float least = striker.member || added > 0.0F ? 3072.0F : 1536.0F;
+    const float push = std::min(128.0F * static_cast<float>(blow.force) + least, 5120.0F) + added;
+    const auto weight = static_cast<float>(std::min(target.weight, 200));
+    return push * share_of_a_push(target.body) * (1.0F - 0.0008F * weight);
 }
 
 const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items) {

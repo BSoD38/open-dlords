@@ -140,8 +140,7 @@ struct MonsterRecord {
         Swims = 0x800,
         // Goes both in the water and out of it.
         Amphibious = 0x2000,
-        // A blow does not push it.
-        Unpushable = 0x4000,
+        PushesNobody = 0x4000,
         // Goes after the party from anywhere, without having seen it.
         Hunts = 0x8000,
         Raft = 0x10000,

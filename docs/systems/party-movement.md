@@ -198,7 +198,7 @@ Not as in the game:
 - It loses hit points to [the blows of creatures](combat.md#what-the-code-here-does) alone:
   not to a fall, to water or to a door. One that is struck reels for as long as a creature
   would, and stands meanwhile. Without hit points it dies and stays where it fell, and no
-  creature minds it any more.
+  creature minds it any more. A blow [pushes](combat.md#the-push) it, on top of where it goes.
 - It [swings](combat.md#what-the-code-here-does) the weapon of its kit, or its fists, at what
   is ahead, and plays that over what its legs do. It holds its [guard](combat.md#a-blow) up
   and stands as in a fight by the rule of each release.

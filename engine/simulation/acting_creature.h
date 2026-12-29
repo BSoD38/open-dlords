@@ -3,6 +3,7 @@
 #include "engine/formats/data_tables.h"
 #include "engine/level/creatures.h"
 #include "engine/simulation/character_script.h"
+#include "engine/simulation/push.h"
 #include "engine/simulation/walking.h"
 #include "engine/simulation/world_flags.h"
 
@@ -88,6 +89,8 @@ public:
     void die();
     // It loses others, and does nothing else for as long as it reels: its blow that is on its way never lands.
     void flinch(float seconds, bool thrown_down = false);
+    // A blow throws it back, dead or alive, by so much a second at first.
+    void push(const formats::Vec3& velocity) { push_.add(velocity); }
     // A door pushes or carries it to a place.
     void put(const formats::Vec3& feet);
     // To be called when it has done an action to its end.
@@ -130,6 +133,8 @@ public:
     bool be_struck();
 
 private:
+    void act(float seconds, const Surroundings& around);
+    void be_thrown_back(float seconds, const Paths& paths);
     void look(float seconds, const Surroundings& around);
     bool notices() const;
     void follow_script(float seconds, const Surroundings& around, const std::optional<formats::Vec3>& sent_to);
@@ -145,6 +150,7 @@ private:
     void start(std::size_t action);
 
     Walk walk_;
+    Push push_;
     // Follows that of the floor under it, which has steps.
     float height_ = 0;
     std::optional<CharacterScript> script_;

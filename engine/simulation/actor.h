@@ -50,6 +50,7 @@ public:
     // A blow of a member's meets it, and provokes it. Nothing for one that no blow strikes.
     std::optional<rules::Blow> be_struck(const rules::Fights& fights, const rules::Fighter& member,
                                          const rules::Weapon& weapon);
+    const rules::Fighter& fighter() const { return fighter_; }
     // What its death is worth to those who brought it about.
     std::int32_t worth() const { return worth_; }
     // A door crushes it, which costs it hit points at most twice a second.
