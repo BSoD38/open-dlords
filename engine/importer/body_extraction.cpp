@@ -15,7 +15,7 @@
 
 namespace odl::importer {
 
-using data::Body;
+using data::BodyType;
 using data::BodyTable;
 using data::Model;
 using data::ModelTable;
@@ -28,14 +28,14 @@ constexpr std::string_view out_of_room_message = "DAKGRANNY_MAX_MODELINFO EXCEED
 constexpr std::uint32_t farthest_message_from_entry = 0x40;
 constexpr std::uint64_t step_limit = 1'000'000;
 constexpr std::uint32_t animation_numbers = 0x100;
-// Both routines take a slot and a body in registers and two more arguments on the stack.
+// Both routines take a slot and a body type in registers and two more arguments on the stack.
 constexpr std::uint32_t stack_bytes = 8;
 constexpr std::uint32_t slot = 0x200;
 // The offset of the scale in a slot's record, the same in both releases. The file name is
 // at its start.
 constexpr std::uint32_t scale_offset = 0x4200;
-// The game sets up every number without a body as body 0.
-constexpr std::size_t bodies_like_body_0_that_end_the_table = 64;
+// The game sets up every number without a body type as body type 0.
+constexpr std::size_t copies_of_body_type_0_that_end_the_table = 64;
 
 using Animations = std::map<std::uint8_t, std::string>;
 
@@ -55,20 +55,20 @@ class Routines {
 public:
     struct SetUp {
         bool finished = false;
-        Body body;
+        BodyType body_type;
     };
 
     explicit Routines(const PeImage& image) : image_(image) {}
 
-    // Returns whether `entry` sets up a body's model. If it does, later `set_up` calls run it.
+    // Returns whether `entry` sets up a body type's model. If it does, later `set_up` calls run it.
     bool take_set_up(std::uint32_t entry) {
         set_up_ = entry;
         file_routine_.reset();
         const auto first = set_up(0);
-        return first.finished && !first.body.model.file.empty() && !first.body.model.animations.empty();
+        return first.finished && !first.body_type.model.file.empty() && !first.body_type.model.animations.empty();
     }
 
-    // Returns whether `entry` gives a body the animations of a style when told to add them, and none when
+    // Returns whether `entry` gives a body type the animations of a style when told to add them, and none when
     // told to remove them.
     bool take_style_routine(std::uint32_t entry) {
         if (entry == set_up_) {
@@ -91,7 +91,7 @@ public:
         return gives;
     }
 
-    SetUp set_up(std::uint32_t body_number) {
+    SetUp set_up(std::uint32_t body_type) {
         SetUp result;
         Animations animations;
         std::optional<std::uint32_t> record;
@@ -111,7 +111,7 @@ public:
                         if (style >= BodyTable::style_count) {
                             throw NotAsExpected{};
                         }
-                        result.body.style = static_cast<std::uint8_t>(style);
+                        result.body_type.style = static_cast<std::uint8_t>(style);
                     }
                     return done();
                 }
@@ -137,26 +137,26 @@ public:
                     if (kind == 0 || kind > 0xFFFF || second > 0xFFFF) {
                         throw NotAsExpected{};
                     }
-                    result.body.model.leaves = static_cast<std::uint16_t>(kind);
+                    result.body_type.model.leaves = static_cast<std::uint16_t>(kind);
                     if (second != 0) {
-                        result.body.model.second_leaves = static_cast<std::uint16_t>(second);
+                        result.body_type.model.second_leaves = static_cast<std::uint16_t>(second);
                     }
                     return done();
                 }
                 return false;
             });
-            run(machine, set_up_, body_number, 0, 0);
+            run(machine, set_up_, body_type, 0, 0);
             const auto file = record ? machine.text(*record, ModelTable::max_file_length) : std::string();
             if (!file) {
                 return {};
             }
             if (file->empty()) {
-                // A number with no model file is not a body, even if other things are set for it.
-                result.body = {};
+                // A number with no model file is not a body type, even if other things are set for it.
+                result.body_type = {};
             } else {
-                result.body.model.file = *file;
-                result.body.model.scale = std::bit_cast<float>(machine.read_u32(*record + scale_offset));
-                result.body.model.animations = in_order(animations);
+                result.body_type.model.file = *file;
+                result.body_type.model.scale = std::bit_cast<float>(machine.read_u32(*record + scale_offset));
+                result.body_type.model.animations = in_order(animations);
             }
         } catch (const FormatError&) {
             return {};
@@ -167,8 +167,8 @@ public:
         return result;
     }
 
-    std::vector<Model::Animation> style(std::uint32_t body_number, std::uint32_t style_number) {
-        const auto animations = run_style_routine(body_number, style_number, true);
+    std::vector<Model::Animation> style(std::uint32_t body_type, std::uint32_t style_number) {
+        const auto animations = run_style_routine(body_type, style_number, true);
         if (!animations) {
             throw FormatError("bodies: a style the importer cannot make sense of");
         }
@@ -176,10 +176,10 @@ public:
     }
 
 private:
-    static void run(X86Machine& machine, std::uint32_t entry, std::uint32_t body_number, std::uint32_t first,
+    static void run(X86Machine& machine, std::uint32_t entry, std::uint32_t body_type, std::uint32_t first,
                     std::uint32_t second) {
         machine.set_reg(X86Machine::ECX, slot);
-        machine.set_reg(X86Machine::EDX, body_number);
+        machine.set_reg(X86Machine::EDX, body_type);
         const auto stack = machine.reg(X86Machine::ESP) - stack_bytes;
         machine.set_reg(X86Machine::ESP, stack);
         machine.write_u32(stack, first);
@@ -187,7 +187,7 @@ private:
         machine.call(entry, step_limit);
     }
 
-    std::optional<Animations> run_style_routine(std::uint32_t body_number, std::uint32_t style_number, bool give) {
+    std::optional<Animations> run_style_routine(std::uint32_t body_type, std::uint32_t style_number, bool give) {
         Animations animations;
         try {
             X86Machine machine(image_);
@@ -205,7 +205,7 @@ private:
                 m.set_reg(X86Machine::ESP, stack + 4);
                 return true;
             });
-            run(machine, *style_routine_, body_number, style_number, give ? 1 : 0);
+            run(machine, *style_routine_, body_type, style_number, give ? 1 : 0);
         } catch (const FormatError&) {
             return std::nullopt;
         } catch (const NotAsExpected&) {
@@ -256,26 +256,26 @@ std::vector<Mention> routines_that_complain(const PeImage& image) {
     return routines_mentioning(image, find_text(image, out_of_room_message), farthest_message_from_entry);
 }
 
-std::vector<Body> bodies_set_up_by(Routines& routines) {
-    std::vector<Body> bodies;
-    std::size_t like_body_0 = 0;
-    for (std::uint32_t number = 0; like_body_0 < bodies_like_body_0_that_end_the_table; ++number) {
+std::vector<BodyType> body_types_set_up_by(Routines& routines) {
+    std::vector<BodyType> body_types;
+    std::size_t copies_of_body_type_0 = 0;
+    for (std::uint32_t number = 0; copies_of_body_type_0 < copies_of_body_type_0_that_end_the_table; ++number) {
         const auto set_up = routines.set_up(number);
-        if (!set_up.finished || !ModelTable::valid_model(set_up.body.model)) {
-            throw FormatError("bodies: a body the importer cannot make sense of");
+        if (!set_up.finished || !ModelTable::valid_model(set_up.body_type.model)) {
+            throw FormatError("bodies: a body type the importer cannot make sense of");
         }
-        if (bodies.size() == BodyTable::max_bodies) {
-            throw FormatError("bodies: more bodies than the importer takes");
+        if (body_types.size() == BodyTable::max_body_types) {
+            throw FormatError("bodies: more body types than the importer takes");
         }
-        bodies.push_back(set_up.body);
-        like_body_0 = number > 0 && bodies.back() == bodies.front() ? like_body_0 + 1 : 0;
+        body_types.push_back(set_up.body_type);
+        copies_of_body_type_0 = number > 0 && body_types.back() == body_types.front() ? copies_of_body_type_0 + 1 : 0;
     }
-    bodies.resize(bodies.size() - like_body_0);
-    return bodies;
+    body_types.resize(body_types.size() - copies_of_body_type_0);
+    return body_types;
 }
 
 void read_styles(Routines& routines, BodyTable& table) {
-    for (std::uint32_t number = 0; number < table.bodies.size(); ++number) {
+    for (std::uint32_t number = 0; number < table.body_types.size(); ++number) {
         BodyTable::StyleSet set;
         for (std::uint32_t style = 0; style < BodyTable::style_count; ++style) {
             set[style] = routines.style(number, style);
@@ -287,16 +287,16 @@ void read_styles(Routines& routines, BodyTable& table) {
             }
             known = table.style_sets.insert(table.style_sets.end(), std::move(set));
         }
-        table.bodies[number].style_set = static_cast<std::uint8_t>(known - table.style_sets.begin());
+        table.body_types[number].style_set = static_cast<std::uint8_t>(known - table.style_sets.begin());
     }
 }
 
-// Leaves `routines` with the routine that sets up a body's model, and returns its entry address.
+// Leaves `routines` with the routine that sets up a body type's model, and returns its entry address.
 std::uint32_t take_set_up(Routines& routines, const std::vector<Mention>& candidates) {
     const auto set_up = std::find_if(candidates.begin(), candidates.end(),
                                      [&](const Mention& mention) { return routines.take_set_up(mention.entry); });
     if (set_up == candidates.end()) {
-        throw FormatError("bodies: no routine in the executable sets up a body's model");
+        throw FormatError("bodies: no routine in the executable sets up a body type's model");
     }
     return set_up->entry;
 }
@@ -314,10 +314,10 @@ BodyTable extract_bodies(const PeImage& image) {
     take_set_up(routines, candidates);
     if (std::none_of(candidates.begin(), candidates.end(),
                      [&](const Mention& mention) { return routines.take_style_routine(mention.entry); })) {
-        throw FormatError("bodies: no routine in the executable gives a body the animations of a style");
+        throw FormatError("bodies: no routine in the executable gives a body type the animations of a style");
     }
     BodyTable table;
-    table.bodies = bodies_set_up_by(routines);
+    table.body_types = body_types_set_up_by(routines);
     read_styles(routines, table);
     return table;
 }

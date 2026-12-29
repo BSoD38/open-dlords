@@ -274,10 +274,10 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
                                                                 *inhabitants->attachments,
                                                                 inhabitants->body_textures})
                               : std::nullopt;
-        const auto bone_of = [&](std::size_t body, std::string_view bone) -> std::optional<std::size_t> {
-            auto names = bones_of_bodies_.find(body);
-            if (names == bones_of_bodies_.end()) {
-                names = bones_met.find(body);
+        const auto bone_of = [&](std::size_t body_type, std::string_view bone) -> std::optional<std::size_t> {
+            auto names = bones_of_body_types_.find(body_type);
+            if (names == bones_of_body_types_.end()) {
+                names = bones_met.find(body_type);
                 if (names == bones_met.end()) {
                     return std::nullopt;
                 }
@@ -306,16 +306,16 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
             return found->second;
         };
         Dressed dressed_met;
-        const auto dressed_can_be_had = [&](std::size_t body, const std::vector<data::TextureSwap>& swaps) {
-            const std::pair wearing(body, swaps);
+        const auto dressed_can_be_had = [&](std::size_t body_type, const std::vector<data::TextureSwap>& swaps) {
+            const std::pair wearing(body_type, swaps);
             auto found = dressed_.find(wearing);
             if (found == dressed_.end()) {
                 found = dressed_met.find(wearing);
                 if (found == dressed_met.end()) {
-                    auto drawable = inhabitants->dressed ? inhabitants->dressed(body, swaps) : std::nullopt;
+                    auto drawable = inhabitants->dressed ? inhabitants->dressed(body_type, swaps) : std::nullopt;
                     found = dressed_met.emplace(wearing, drawable.has_value()).first;
                     if (drawable) {
-                        block.dressed.push_back({body, swaps, std::move(*drawable)});
+                        block.dressed.push_back({body_type, swaps, std::move(*drawable)});
                     }
                 }
             }
@@ -323,7 +323,8 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
         };
         block.monsters = placed_monsters_of(
             source_.placements, block.number, grid,
-            {inhabitants->monsters, inhabitants->bodies, [&](std::size_t body) { return bodies.bounds_vertices(body); },
+            {inhabitants->monsters, inhabitants->bodies,
+             [&](std::size_t body_type) { return bodies.bounds_vertices(body_type); },
              gear ? &*gear : nullptr, bone_of, piece_can_be_had, dressed_can_be_had},
             shade_at);
         block.items = placed_items_of(source_.placements, block.number, grid,
@@ -331,21 +332,21 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
                                        [&](std::size_t model) { return item_models.bounds_vertices(model); }},
                                       shade_at);
         if (inhabitants->animations) {
-            const auto animate = [&](auto& loaded, std::size_t body) {
+            const auto animate = [&](auto& loaded, std::size_t body_type) {
                 if (!loaded.drawable.models.empty()) {
-                    loaded.animations = inhabitants->animations(body, loaded.drawable.models.front());
+                    loaded.animations = inhabitants->animations(body_type, loaded.drawable.models.front());
                 }
             };
             for (auto& body : block.bodies) {
                 animate(body, body.number);
             }
             for (auto& worn : block.worn) {
-                animate(worn, worn.body);
+                animate(worn, worn.body_type);
             }
         }
         body_bounds_vertices_.merge(bodies.met);
         item_model_bounds_vertices_.merge(item_models.met);
-        bones_of_bodies_.merge(bones_met);
+        bones_of_body_types_.merge(bones_met);
         worn_.merge(worn_met);
         dressed_.merge(dressed_met);
     }

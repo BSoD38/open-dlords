@@ -34,31 +34,32 @@ std::optional<std::size_t> Cast::add(simulation::Simulation& simulation, const l
         creature.weapon != 0 && creature.weapon <= items.count() ? &items.item(creature.weapon) : nullptr);
     if (actor) {
         const auto& numbers = simulation.actors()[*actor].animations();
-        played_[creature.body].insert(numbers.begin(), numbers.end());
+        played_[creature.body_type].insert(numbers.begin(), numbers.end());
     }
     return actor;
 }
 
 void Cast::add(const simulation::PartyMember& member) {
     const auto numbers = member.animations();
-    played_[member.body()].insert(numbers.begin(), numbers.end());
-    styles_[member.body()] = member.style();
+    played_[member.body_type()].insert(numbers.begin(), numbers.end());
+    styles_[member.body_type()] = member.style();
 }
 
-model::AnimationSet Cast::animations(std::size_t body, const model::Model& model) const {
-    const auto numbers = played_.find(body);
+model::AnimationSet Cast::animations(std::size_t body_type, const model::Model& model) const {
+    const auto numbers = played_.find(body_type);
     if (numbers == played_.end()) {
         return {};
     }
     try {
         const auto& bodies = tables_->bodies;
-        const auto of_a_member = styles_.find(body);
-        const bool has_styles = bodies.body(body).style_set < bodies.style_sets.size();
+        const auto of_a_member = styles_.find(body_type);
+        const bool has_styles = bodies.body_type(body_type).style_set < bodies.style_sets.size();
         const auto style =
-            of_a_member != styles_.end() && has_styles ? std::optional(of_a_member->second) : bodies.body(body).style;
-        return models_->body_animations(body, style, model, numbers->second);
+            of_a_member != styles_.end() && has_styles ? std::optional(of_a_member->second)
+                                                        : bodies.body_type(body_type).style;
+        return models_->body_animations(body_type, style, model, numbers->second);
     } catch (const std::exception& error) {
-        install_->report("the animations of body " + std::to_string(body) + ": " + error.what());
+        install_->report("the animations of body type " + std::to_string(body_type) + ": " + error.what());
         return {};
     }
 }

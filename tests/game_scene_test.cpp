@@ -239,7 +239,8 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene the effects 
                                          const std::function<void(float seconds)>& advance,
                                          const std::function<void()>& draw) {
             const auto number = actor.creature.number;
-            const auto shield = game.tables.attachments.rules(static_cast<std::int32_t>(actor.creature.body)).shield;
+            const auto shield =
+                game.tables.attachments.rules(static_cast<std::int32_t>(actor.creature.body_type)).shield;
             effects.launch(effects::EffectKind{50}, {}, {}, {number, number});
             effects.launch(effects::EffectKind{14}, {}, {}, {number, number, effects::helm_socket});
             effects.launch(effects::EffectKind{30}, {}, {}, {number, number});

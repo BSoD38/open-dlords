@@ -51,7 +51,7 @@ inline std::vector<std::byte> build_action_code(std::uint32_t address, std::uint
         // CMP WORD [ESI + valid], 0; JE out
         code.hex("66 83 BE").u32(memory + 4).hex("00  0F 84");
     };
-    // MOV EDI, [ESI + object]; MOV EDI, [EDI + 0x10]; MOVSX ESI, WORD [ESI + body]; CALL idle; MOV EBP, EAX
+    // MOV EDI, [ESI + object]; MOV EDI, [EDI + 0x10]; MOVSX ESI, WORD [ESI + body type]; CALL idle; MOV EBP, EAX
     const auto look = [&] {
         code.hex("8B BE").u32(memory).hex("8B 7F 10  0F BF B6").u32(memory + 10).call("idle").hex("8B E8");
     };
@@ -62,7 +62,7 @@ inline std::vector<std::byte> build_action_code(std::uint32_t address, std::uint
     look();
     // CMP EBX, 2; JA others; JMP [EBX * 4 + table]
     code.hex("83 FB 02  0F 87").relative("others").hex("FF 24 9D").absolute("table");
-    // Plays over the current animation, except for bodies 3 and 5. CMP ESI, 3; JE; CMP ESI, 5; JE
+    // Plays over the current animation, except for body types 3 and 5. CMP ESI, 3; JE; CMP ESI, 5; JE
     code.label("action 0").hex("83 FE 03  0F 84").relative("whole").hex("83 FE 05  0F 84").relative("whole");
     play("over", 1, 0.5F, 33);
     play_on_what_is_worn();

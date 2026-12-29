@@ -8,7 +8,7 @@
 namespace odl::importer {
 
 // Finds the two routines that make a creature perform an action, and runs them for every action, for each
-// of the first `body_count` bodies and for one body that the game does not know. The source is left unset.
-data::ActionTable extract_actions(const PeImage& image, std::size_t body_count);
+// of the first `body_type_count` body types and for one that the game does not know. The source is left unset.
+data::ActionTable extract_actions(const PeImage& image, std::size_t body_type_count);
 
 } // namespace odl::importer

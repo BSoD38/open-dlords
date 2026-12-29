@@ -139,7 +139,7 @@ TEST_CASE("MonsterRecord") {
     CHECK(monster.radius == -96);
     CHECK(monster.experience == 47008);
     CHECK(monster.treasures == std::array<std::int16_t, 2>{74, 0});
-    CHECK(monster.body == 25);
+    CHECK(monster.body_type == 25);
     CHECK(monster.flags == 0x400000);
     CHECK((monster.flags & MonsterRecord::Stays) != 0);
     CHECK(monster.sound_set == 28);

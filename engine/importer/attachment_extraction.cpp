@@ -34,12 +34,12 @@ constexpr std::size_t fewest_attachments_of_the_dresser = 4;
 constexpr std::uint32_t odd_creature = 9;
 constexpr std::uint32_t even_creature = 10;
 // Numbers that none of the game's tables holds; the first fits the 16 bits a creature keeps
-// its body in.
-constexpr std::uint32_t other_body = 0x7FF0;
+// its body type in.
+constexpr std::uint32_t other_body_type = 0x7FF0;
 constexpr std::uint32_t no_model = 0x7FF1;
 constexpr std::uint32_t untouched = 0x7FF2;
 constexpr std::uint32_t none = 0xFFFFFFFF;
-// The routine that picks a body's hair takes three more arguments on the stack.
+// The routine that picks a body type's hair takes three more arguments on the stack.
 constexpr std::uint32_t hair_stack_bytes = 12;
 // The routines that pick a model for a member of the party take its sex on the stack.
 constexpr std::uint32_t sex_stack_bytes = 4;
@@ -129,13 +129,13 @@ std::optional<Run> run_in_the_image(const PeImage& image, std::uint32_t entry, s
     }
 }
 
-std::vector<std::uint32_t> bodies_and_one_past(std::size_t body_count) {
-    std::vector<std::uint32_t> bodies(body_count + 1);
-    for (std::size_t i = 0; i < body_count; ++i) {
-        bodies[i] = static_cast<std::uint32_t>(i);
+std::vector<std::uint32_t> body_types_and_one_past(std::size_t body_type_count) {
+    std::vector<std::uint32_t> body_types(body_type_count + 1);
+    for (std::size_t i = 0; i < body_type_count; ++i) {
+        body_types[i] = static_cast<std::uint32_t>(i);
     }
-    bodies.back() = other_body;
-    return bodies;
+    body_types.back() = other_body_type;
+    return body_types;
 }
 
 struct Shoulders {
@@ -143,15 +143,15 @@ struct Shoulders {
     std::uint8_t right = 0;
 };
 
-// What a routine that picks the socket of a shoulder returns for each body: the left one's when
+// What a routine that picks the socket of a shoulder returns for each body type: the left one's when
 // its second argument is 0, the right one's when it is 1.
 std::optional<std::vector<Shoulders>> shoulders_picked_by(const PeImage& image, std::uint32_t entry,
-                                                          const std::vector<std::uint32_t>& bodies,
+                                                          const std::vector<std::uint32_t>& body_types,
                                                           std::size_t socket_count) {
     std::vector<Shoulders> picked;
-    for (const auto body : bodies) {
-        const auto left = run_in_the_image(image, entry, body, 0);
-        const auto right = run_in_the_image(image, entry, body, 1);
+    for (const auto body_type : body_types) {
+        const auto left = run_in_the_image(image, entry, body_type, 0);
+        const auto right = run_in_the_image(image, entry, body_type, 1);
         if (!left || !right || left->result >= socket_count || right->result >= socket_count ||
             left->result == right->result) {
             return std::nullopt;
@@ -161,32 +161,32 @@ std::optional<std::vector<Shoulders>> shoulders_picked_by(const PeImage& image, 
     return picked;
 }
 
-// What a routine that picks the socket of a shield returns for each body: -1 for a body that has
-// none. It is passed a creature, whose body is its first load from the game's memory.
+// What a routine that picks the socket of a shield returns for each body type: -1 for a body type that has
+// none. It is passed a creature, whose body type is its first load from the game's memory.
 std::optional<std::vector<std::optional<std::uint8_t>>> shields_picked_by(const PeImage& image, std::uint32_t entry,
-                                                                          const std::vector<std::uint32_t>& bodies,
+                                                                          const std::vector<std::uint32_t>& body_types,
                                                                           std::size_t socket_count) {
-    std::uint32_t body_at = 0;
+    std::uint32_t body_type_at = 0;
     try {
         const auto loads = run(image, entry, odd_creature, untouched).loads;
         if (loads.empty()) {
             return std::nullopt;
         }
-        body_at = loads.front();
+        body_type_at = loads.front();
     } catch (const X86MissingMemory& missing) {
-        body_at = missing.address;
+        body_type_at = missing.address;
     } catch (const FormatError&) {
         return std::nullopt;
     } catch (const NotAsExpected&) {
         return std::nullopt;
     }
     std::vector<std::optional<std::uint8_t>> picked;
-    for (const auto body : bodies) {
+    for (const auto body_type : body_types) {
         const auto socket = run_in_the_image(image, entry, odd_creature, untouched, [&](X86Machine& machine) {
-            if (image.section_at(body_at) == nullptr) {
-                machine.map(body_at, 4);
+            if (image.section_at(body_type_at) == nullptr) {
+                machine.map(body_type_at, 4);
             }
-            machine.write_u32(body_at, body);
+            machine.write_u32(body_type_at, body_type);
         });
         if (!socket || (socket->result >= socket_count && socket->result != none)) {
             return std::nullopt;
@@ -200,9 +200,10 @@ std::optional<std::vector<std::optional<std::uint8_t>>> shields_picked_by(const 
 
 using Hair = AttachmentTable::Hair;
 
-// The hair that a routine picks for a body, as an item for each kind of helm. Its three stack arguments are
+// The hair that a routine picks for a body type, as an item for each kind of helm. Its three stack arguments are
 // the chosen look of a party creature.
-std::optional<Hair> hair_picked_by(const PeImage& image, std::uint32_t entry, std::uint32_t body, data::Look look) {
+std::optional<Hair> hair_picked_by(const PeImage& image, std::uint32_t entry, std::uint32_t body_type,
+                                   data::Look look) {
     const auto picked = [look](X86Machine& machine) {
         const auto stack = machine.reg(X86Machine::ESP) - hair_stack_bytes;
         machine.set_reg(X86Machine::ESP, stack);
@@ -212,7 +213,7 @@ std::optional<Hair> hair_picked_by(const PeImage& image, std::uint32_t entry, st
     };
     Hair hair{};
     for (std::uint32_t helm = 0; helm < hair.size(); ++helm) {
-        const auto item = run_in_the_image(image, entry, body, helm, picked);
+        const auto item = run_in_the_image(image, entry, body_type, helm, picked);
         if (!item || item->result > 0xFFFF) {
             return std::nullopt;
         }
@@ -221,13 +222,13 @@ std::optional<Hair> hair_picked_by(const PeImage& image, std::uint32_t entry, st
     return hair;
 }
 
-// The same for each body, for a creature with no chosen look. Returns nothing if the routine gives hair to
-// a body that the game does not know.
+// The same for each body type, for a creature with no chosen look. Returns nothing if the routine gives hair to
+// a body type that the game does not know.
 std::optional<std::vector<Hair>> hair_picked_by(const PeImage& image, std::uint32_t entry,
-                                                const std::vector<std::uint32_t>& bodies) {
+                                                const std::vector<std::uint32_t>& body_types) {
     std::vector<Hair> picked;
-    for (const auto body : bodies) {
-        const auto hair = hair_picked_by(image, entry, body, data::Look{});
+    for (const auto body_type : body_types) {
+        const auto hair = hair_picked_by(image, entry, body_type, data::Look{});
         if (!hair) {
             return std::nullopt;
         }
@@ -237,25 +238,25 @@ std::optional<std::vector<Hair>> hair_picked_by(const PeImage& image, std::uint3
     return all_alike || picked.back() != Hair{} ? std::nullopt : std::optional(picked);
 }
 
-// The bodies for which some look gives different hair than no chosen look.
+// The body types for which some look gives different hair than no chosen look.
 std::vector<AttachmentTable::PickedHair> hair_of_the_looks(const PeImage& image, std::uint32_t picker,
                                                            const std::vector<Hair>& unpicked) {
     std::vector<AttachmentTable::PickedHair> picked;
-    // The last is the body past the table.
-    for (std::size_t body = 0; body + 1 < unpicked.size(); ++body) {
-        AttachmentTable::PickedHair of_the_body{static_cast<std::int32_t>(body), {}};
+    // The last is the body type past the table.
+    for (std::size_t body_type = 0; body_type + 1 < unpicked.size(); ++body_type) {
+        AttachmentTable::PickedHair of_the_body_type{static_cast<std::int32_t>(body_type), {}};
         bool differs = false;
         for (std::size_t number = 0; number < data::Look::count; ++number) {
             const auto hair =
-                hair_picked_by(image, picker, static_cast<std::uint32_t>(body), data::Look::numbered(number));
+                hair_picked_by(image, picker, static_cast<std::uint32_t>(body_type), data::Look::numbered(number));
             if (!hair) {
                 throw FormatError("attachments: a look with hair that is no item");
             }
-            of_the_body.of_a_look[number] = *hair;
-            differs = differs || *hair != unpicked[body];
+            of_the_body_type.of_a_look[number] = *hair;
+            differs = differs || *hair != unpicked[body_type];
         }
         if (differs) {
-            picked.push_back(of_the_body);
+            picked.push_back(of_the_body_type);
         }
     }
     return picked;
@@ -279,11 +280,11 @@ Picked picked_by_one_of(const std::vector<std::uint32_t>& candidates, const Pick
     return *found;
 }
 
-// The contents of the object that `maker` makes for a creature of `body`. Every routine it calls is
+// The contents of the object that `maker` makes for a creature of `body_type`. Every routine it calls is
 // replaced by a stub that returns the same zeroed memory, and the game memory it reads is zeroed too.
 // `pages` collects the pages it reads.
 std::optional<std::vector<std::byte>> made_by(Code& code, std::uint32_t maker, std::uint32_t creature,
-                                              std::uint32_t body, std::set<std::uint32_t>& pages) {
+                                              std::uint32_t body_type, std::set<std::uint32_t>& pages) {
     while (pages.size() <= max_pages_missed) {
         X86Machine machine(code.image());
         machine.map(made_at, made_size);
@@ -296,7 +297,7 @@ std::optional<std::vector<std::byte>> made_by(Code& code, std::uint32_t maker, s
             return true;
         });
         machine.set_reg(X86Machine::ECX, creature);
-        machine.set_reg(X86Machine::EDX, body);
+        machine.set_reg(X86Machine::EDX, body_type);
         try {
             machine.call(maker, step_limit);
             return machine.read(made_at, made_size);
@@ -309,15 +310,15 @@ std::optional<std::vector<std::byte>> made_by(Code& code, std::uint32_t maker, s
     return std::nullopt;
 }
 
-// Whether the game draws each body's odd-numbered creatures mirrored: what the routine that makes a
+// Whether the game draws each body type's odd-numbered creatures mirrored: what the routine that makes a
 // creature's object marks in an odd creature's object but not in an even one's.
 std::optional<std::vector<bool>> mirrored_by(Code& code, std::uint32_t maker,
-                                             const std::vector<std::uint32_t>& bodies) {
+                                             const std::vector<std::uint32_t>& body_types) {
     std::set<std::uint32_t> pages;
     std::optional<std::size_t> mark;
     std::vector<std::vector<std::byte>> odd;
-    for (const auto body : bodies) {
-        auto made = made_by(code, maker, odd_creature, body, pages);
+    for (const auto body_type : body_types) {
+        auto made = made_by(code, maker, odd_creature, body_type, pages);
         if (!made) {
             return std::nullopt;
         }
@@ -325,7 +326,7 @@ std::optional<std::vector<bool>> mirrored_by(Code& code, std::uint32_t maker,
         if (mark) {
             continue;
         }
-        const auto even = made_by(code, maker, even_creature, body, pages);
+        const auto even = made_by(code, maker, even_creature, body_type, pages);
         if (!even) {
             return std::nullopt;
         }
@@ -352,7 +353,7 @@ std::optional<std::vector<bool>> mirrored_by(Code& code, std::uint32_t maker,
     return mirrored;
 }
 
-// A routine that looks a body and a model up in a table and returns the model unchanged when
+// A routine that looks a body type and a model up in a table and returns the model unchanged when
 // the table does not have the pair.
 struct Lookup {
     std::uint32_t entry = 0;
@@ -361,7 +362,7 @@ struct Lookup {
 };
 
 std::optional<Lookup> lookup_at(const PeImage& image, std::uint32_t entry) {
-    const auto missed = run_in_the_image(image, entry, other_body, no_model);
+    const auto missed = run_in_the_image(image, entry, other_body_type, no_model);
     if (!missed || missed->result != no_model || missed->loads.empty()) {
         return std::nullopt;
     }
@@ -372,14 +373,14 @@ std::optional<Lookup> lookup_at(const PeImage& image, std::uint32_t entry) {
 }
 
 struct Found {
-    std::int32_t body = 0;
+    std::int32_t body_type = 0;
     std::int32_t model = 0;
     std::uint32_t given_at = 0;
     std::int32_t given = 0;
 };
 
-// The records of a lookup's table that the routine can reach. It loads a record's body, then the record's
-// model if the body matches, then the replacement model if the model matches too.
+// The records of a lookup's table that the routine can reach. It loads a record's body type, then the record's
+// model if the body type matches, then the replacement model if the model matches too.
 std::vector<Found> records_of(const PeImage& image, const Lookup& lookup) {
     const auto unknown =
         FormatError("attachments: a table of models that the game reads in a way the importer does not know");
@@ -399,23 +400,23 @@ std::vector<Found> records_of(const PeImage& image, const Lookup& lookup) {
     };
     std::vector<Found> found;
     for (const auto record : lookup.records) {
-        const auto body = image.number_at(record);
+        const auto body_type = image.number_at(record);
         std::set<std::uint32_t> known(lookup.records.begin(), lookup.records.end());
-        const auto with_the_body = run_in_the_image(image, lookup.entry, body, no_model);
-        if (!with_the_body || with_the_body->result != no_model) {
+        const auto with_the_body_type = run_in_the_image(image, lookup.entry, body_type, no_model);
+        if (!with_the_body_type || with_the_body_type->result != no_model) {
             throw unknown;
         }
-        const auto model_at = next_read(record, with_the_body->loads, known);
+        const auto model_at = next_read(record, with_the_body_type->loads, known);
         if (!model_at) {
             throw unknown;
         }
         const auto model = image.number_at(*model_at);
-        known.insert(with_the_body->loads.begin(), with_the_body->loads.end());
-        const auto with_both = run_in_the_image(image, lookup.entry, body, model);
+        known.insert(with_the_body_type->loads.begin(), with_the_body_type->loads.end());
+        const auto with_both = run_in_the_image(image, lookup.entry, body_type, model);
         if (!with_both) {
             throw unknown;
         }
-        // An earlier record of the same body and model shadows this one.
+        // An earlier record of the same body type and model shadows this one.
         const auto given_at = next_read(record, with_both->loads, known);
         if (!given_at) {
             continue;
@@ -423,7 +424,7 @@ std::vector<Found> records_of(const PeImage& image, const Lookup& lookup) {
         if (image.number_at(*given_at) != with_both->result) {
             throw unknown;
         }
-        found.push_back({static_cast<std::int32_t>(body), static_cast<std::int32_t>(model), *given_at,
+        found.push_back({static_cast<std::int32_t>(body_type), static_cast<std::int32_t>(model), *given_at,
                          static_cast<std::int32_t>(with_both->result)});
     }
     return found;
@@ -453,7 +454,7 @@ void read_replacements(const PeImage& image, const std::vector<std::uint32_t>& c
         throw FormatError("attachments: no routines in the executable give the model shown in place of an item's");
     }
     for (const auto& found : records_of(image, *single)) {
-        table.replacements.push_back({found.body, found.model, found.given});
+        table.replacements.push_back({found.body_type, found.model, found.given});
     }
     const auto one = records_of(image, sides->front());
     const auto other = records_of(image, sides->back());
@@ -461,12 +462,13 @@ void read_replacements(const PeImage& image, const std::vector<std::uint32_t>& c
         throw FormatError("attachments: the two sides of the shoulder pieces do not come from one table");
     }
     for (std::size_t i = 0; i < one.size(); ++i) {
-        if (one[i].body != other[i].body || one[i].model != other[i].model || one[i].given_at == other[i].given_at) {
+        if (one[i].body_type != other[i].body_type || one[i].model != other[i].model ||
+            one[i].given_at == other[i].given_at) {
             throw FormatError("attachments: the two sides of the shoulder pieces do not come from one table");
         }
         // A record holds the right side's model before the left side's.
         const bool one_is_right = one[i].given_at < other[i].given_at;
-        table.shoulder_pairs.push_back({one[i].body, one[i].model, one_is_right ? one[i].given : other[i].given,
+        table.shoulder_pairs.push_back({one[i].body_type, one[i].model, one_is_right ? one[i].given : other[i].given,
                                         one_is_right ? other[i].given : one[i].given});
     }
 }
@@ -616,13 +618,13 @@ std::vector<std::uint32_t> hair_pickers(Code& code, const std::vector<std::uint3
     return pickers;
 }
 
-std::vector<bool> mirrored_bodies(Code& code, const std::vector<std::uint32_t>& bodies) {
+std::vector<bool> mirrored_body_types(Code& code, const std::vector<std::uint32_t>& body_types) {
     const auto set_up = body_set_up_routine(code.image());
     for (const auto& [maker, calls] : code.callers_of(set_up)) {
         if (calls < 2) {
             continue;
         }
-        if (auto mirrored = mirrored_by(code, maker, bodies)) {
+        if (auto mirrored = mirrored_by(code, maker, body_types)) {
             return *mirrored;
         }
     }
@@ -631,41 +633,41 @@ std::vector<bool> mirrored_bodies(Code& code, const std::vector<std::uint32_t>& 
 
 } // namespace
 
-AttachmentTable extract_attachments(const PeImage& image, std::size_t body_count) {
-    if (body_count > AttachmentTable::max_bodies) {
-        throw FormatError("attachments: more bodies than the importer takes");
+AttachmentTable extract_attachments(const PeImage& image, std::size_t body_type_count) {
+    if (body_type_count > AttachmentTable::max_body_types) {
+        throw FormatError("attachments: more body types than the importer takes");
     }
     AttachmentTable table;
     table.sockets = sockets_of(image);
     Code code(image);
-    const auto bodies = bodies_and_one_past(body_count);
+    const auto body_types = body_types_and_one_past(body_type_count);
     const auto dressing = dressing_routines(code);
     const auto pickers = code.routines_called_by(dressing.dresser);
     const auto shoulders = picked_by_one_of<std::vector<Shoulders>>(
         pickers,
-        [&](std::uint32_t entry) { return shoulders_picked_by(image, entry, bodies, table.sockets.size()); },
-        "picks the sockets of a body's shoulders");
+        [&](std::uint32_t entry) { return shoulders_picked_by(image, entry, body_types, table.sockets.size()); },
+        "picks the sockets of a body type's shoulders");
     const auto shields = picked_by_one_of<std::vector<std::optional<std::uint8_t>>>(
-        pickers, [&](std::uint32_t entry) { return shields_picked_by(image, entry, bodies, table.sockets.size()); },
-        "picks the socket of a body's shield");
+        pickers, [&](std::uint32_t entry) { return shields_picked_by(image, entry, body_types, table.sockets.size()); },
+        "picks the socket of a body type's shield");
     std::uint32_t hair_picker = 0;
     const auto hair = picked_by_one_of<std::vector<Hair>>(
         hair_pickers(code, pickers),
         [&](std::uint32_t entry) {
-            auto picked = hair_picked_by(image, entry, bodies);
+            auto picked = hair_picked_by(image, entry, body_types);
             hair_picker = picked ? entry : hair_picker;
             return picked;
         },
-        "picks a body's hair");
+        "picks a body type's hair");
     table.picked_hair = hair_of_the_looks(image, hair_picker, hair);
-    const auto mirrored = mirrored_bodies(code, bodies);
+    const auto mirrored = mirrored_body_types(code, body_types);
     const auto rules_of = [&](std::size_t i) {
-        return AttachmentTable::BodyRules{mirrored[i], shields[i], shoulders[i].left, shoulders[i].right, hair[i]};
+        return AttachmentTable::BodyTypeRules{mirrored[i], shields[i], shoulders[i].left, shoulders[i].right, hair[i]};
     };
-    for (std::size_t i = 0; i < body_count; ++i) {
-        table.bodies.push_back(rules_of(i));
+    for (std::size_t i = 0; i < body_type_count; ++i) {
+        table.body_types.push_back(rules_of(i));
     }
-    table.other_bodies = rules_of(body_count);
+    table.other_body_types = rules_of(body_type_count);
     const auto called_to_attach = code.routines_called_by(dressing.attach);
     read_replacements(image, called_to_attach, table);
     read_members_models(code, called_to_attach, table);

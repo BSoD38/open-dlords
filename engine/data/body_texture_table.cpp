@@ -31,17 +31,17 @@ bool whole(const BodyTextureTable::Variants::Slot& slot) {
 
 void require_whole(const BodyTextureTable& table) {
     if (table.armour_sets.size() > BodyTextureTable::max_armour_sets ||
-        table.armour_set_of.size() > BodyTextureTable::max_bodies ||
-        table.variants.size() > BodyTextureTable::max_bodies ||
-        table.members.size() > BodyTextureTable::max_bodies) {
+        table.armour_set_of.size() > BodyTextureTable::max_body_types ||
+        table.variants.size() > BodyTextureTable::max_body_types ||
+        table.members.size() > BodyTextureTable::max_body_types) {
         throw FormatError("body texture table: more than the table takes");
     }
     const auto has_its_set = [&table](std::uint16_t set) { return set < table.armour_sets.size(); };
     const bool no_armour = table.armour_sets.empty() && table.armour_set_of.empty() &&
-                           table.armour_set_of_other_bodies == 0;
-    if (!no_armour && (!has_its_set(table.armour_set_of_other_bodies) ||
+                           table.armour_set_of_other_body_types == 0;
+    if (!no_armour && (!has_its_set(table.armour_set_of_other_body_types) ||
                        !std::all_of(table.armour_set_of.begin(), table.armour_set_of.end(), has_its_set))) {
-        throw FormatError("body texture table: a body with armour that the table does not have");
+        throw FormatError("body texture table: a body type with armour that the table does not have");
     }
     for (const auto& set : table.armour_sets) {
         for (const auto& kind : set) {
@@ -103,13 +103,13 @@ std::uint32_t read_count(ByteReader& reader, std::size_t most) {
 
 } // namespace
 
-const TextureSwap* BodyTextureTable::armour(std::int32_t body, std::size_t kind, ArmourPart part) const {
+const TextureSwap* BodyTextureTable::armour(std::int32_t body_type, std::size_t kind, ArmourPart part) const {
     if (kind < 1 || kind > armour_kinds || part >= armour_parts) {
         return nullptr;
     }
-    const auto set = body >= 0 && static_cast<std::size_t>(body) < armour_set_of.size()
-                         ? armour_set_of[static_cast<std::size_t>(body)]
-                         : armour_set_of_other_bodies;
+    const auto set = body_type >= 0 && static_cast<std::size_t>(body_type) < armour_set_of.size()
+                         ? armour_set_of[static_cast<std::size_t>(body_type)]
+                         : armour_set_of_other_body_types;
     if (set >= armour_sets.size()) {
         return nullptr;
     }
@@ -117,15 +117,17 @@ const TextureSwap* BodyTextureTable::armour(std::int32_t body, std::size_t kind,
     return swap.substitute.empty() ? nullptr : &swap;
 }
 
-const BodyTextureTable::Member* BodyTextureTable::member(std::int32_t body) const {
+const BodyTextureTable::Member* BodyTextureTable::member(std::int32_t body_type) const {
     const auto found = std::find_if(members.begin(), members.end(),
-                                    [body](const Member& member) { return member.body == body; });
+                                    [body_type](const Member& member) { return member.body_type == body_type; });
     return found != members.end() ? &*found : nullptr;
 }
 
-std::optional<TextureSwap> BodyTextureTable::variant(std::int32_t body, VariantSlot slot, std::size_t variant) const {
-    const auto found = std::find_if(variants.begin(), variants.end(),
-                                    [body](const Variants& of_a_body) { return of_a_body.body == body; });
+std::optional<TextureSwap> BodyTextureTable::variant(std::int32_t body_type, VariantSlot slot,
+                                                     std::size_t variant) const {
+    const auto found = std::find_if(variants.begin(), variants.end(), [body_type](const Variants& of_a_body_type) {
+        return of_a_body_type.body_type == body_type;
+    });
     if (found == variants.end() || slot >= variant_slots || variant < 1 || variant > variants_of_a_slot) {
         return std::nullopt;
     }
@@ -170,15 +172,15 @@ BodyTextureTable BodyTextureTable::parse(std::span<const std::byte> file) {
             }
         }
     }
-    table.armour_set_of_other_bodies = reader.read<std::uint16_t>();
-    table.armour_set_of.resize(read_count(reader, max_bodies));
+    table.armour_set_of_other_body_types = reader.read<std::uint16_t>();
+    table.armour_set_of.resize(read_count(reader, max_body_types));
     for (auto& set : table.armour_set_of) {
         set = reader.read<std::uint16_t>();
     }
     table.variant_folder = read_text(reader);
-    table.variants.resize(read_count(reader, max_bodies));
+    table.variants.resize(read_count(reader, max_body_types));
     for (auto& variants : table.variants) {
-        variants.body = reader.read<std::int32_t>();
+        variants.body_type = reader.read<std::int32_t>();
         for (auto& slot : variants.slots) {
             slot.original = read_text(reader);
             for (auto& substitute : slot.substitutes) {
@@ -186,9 +188,9 @@ BodyTextureTable BodyTextureTable::parse(std::span<const std::byte> file) {
             }
         }
     }
-    table.members.resize(read_count(reader, max_bodies));
+    table.members.resize(read_count(reader, max_body_types));
     for (auto& member : table.members) {
-        member.body = reader.read<std::int32_t>();
+        member.body_type = reader.read<std::int32_t>();
         for (std::size_t skin = 0; skin < Look::skins; ++skin) {
             for (auto& kind : member.armour[skin]) {
                 for (auto& swap : kind) {
@@ -221,16 +223,16 @@ std::vector<std::byte> BodyTextureTable::serialize() const {
             }
         }
     }
-    append(file, armour_set_of_other_bodies, 2);
+    append(file, armour_set_of_other_body_types, 2);
     append(file, armour_set_of.size(), 4);
     for (const auto set : armour_set_of) {
         append(file, set, 2);
     }
     append_text(file, variant_folder);
     append(file, variants.size(), 4);
-    for (const auto& of_a_body : variants) {
-        append(file, static_cast<std::uint32_t>(of_a_body.body), 4);
-        for (const auto& slot : of_a_body.slots) {
+    for (const auto& of_a_body_type : variants) {
+        append(file, static_cast<std::uint32_t>(of_a_body_type.body_type), 4);
+        for (const auto& slot : of_a_body_type.slots) {
             append_text(file, slot.original);
             for (const auto& substitute : slot.substitutes) {
                 append_text(file, substitute);
@@ -239,7 +241,7 @@ std::vector<std::byte> BodyTextureTable::serialize() const {
     }
     append(file, members.size(), 4);
     for (const auto& member : members) {
-        append(file, static_cast<std::uint32_t>(member.body), 4);
+        append(file, static_cast<std::uint32_t>(member.body_type), 4);
         for (std::size_t skin = 0; skin < Look::skins; ++skin) {
             for (const auto& kind : member.armour[skin]) {
                 for (const auto& swap : kind) {

@@ -71,8 +71,8 @@ of the two items is kept.
 - **Creatures.** At spawn the two treasure records of the monster record are rolled into the
   creature's inventory, which holds 10 items with what it wears. Items from the second record
   are flagged `0x40` in the inventory, and nobody ever gets those: they are not dropped. A
-  creature without a first record whose body is 87 to 90 gets a random record instead: 168 to
-  175 for bodies 87 to 89, 202 to 210 for 90.
+  creature without a first record whose body type is 87 to 90 gets a random record instead: 168 to
+  175 for body types 87 to 89, 202 to 210 for 90.
 - **One routine** picks a single entry of a creature's first treasure record. It considers
   kinds 1 and 3, and kind 2 only when its chance is below 100, and it accepts the item only
   if bit 0 of the item's flags is clear and its category is one of 1, 4, 5, 7, 8, 9, 11, 14,
@@ -92,7 +92,7 @@ shops never run out of. Beside the body fall:
 - an item with a text or a [trigger](../formats/item-table.md) of its own for when it is
   picked up;
 - whatever there is no more room for;
-- everything of bodies 53, 56, 85, 156 and 157, which are gone 0.1 seconds after they have
+- everything of body types 53, 56, 85, 156 and 157, which are gone 0.1 seconds after they have
   fallen, in both releases.
 
 Two seconds after its death the body can be searched: using it opens a window with what it

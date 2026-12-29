@@ -51,11 +51,11 @@ void make_way(Playback& playback, const model::AnimationSet& set, const data::Ac
 
 } // namespace
 
-std::set<std::uint8_t> animations_of(const std::set<std::size_t>& actions, std::size_t body,
+std::set<std::uint8_t> animations_of(const std::set<std::size_t>& actions, std::size_t body_type,
                                      const data::ActionTable& table) {
     std::set<std::uint8_t> numbers;
     for (const auto action : actions) {
-        for (const auto& play : table.plays(action, body)) {
+        for (const auto& play : table.plays(action, body_type)) {
             const auto at_ease = creature_stance::at_ease;
             numbers.insert(
                 {play.animation.value_or(at_ease), play.mirrored.value_or(at_ease), play.next.value_or(at_ease)});
@@ -66,7 +66,7 @@ std::set<std::uint8_t> animations_of(const std::set<std::size_t>& actions, std::
 
 bool act(Playback& playback, const model::AnimationSet& set, const data::ActionTable& table, std::size_t action,
          const Performer& creature, double now, float chance, float speed) {
-    const auto& plays = table.plays(action, creature.body);
+    const auto& plays = table.plays(action, creature.body_type);
     if (plays.empty()) {
         return false;
     }

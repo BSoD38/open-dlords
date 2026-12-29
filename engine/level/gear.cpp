@@ -35,8 +35,8 @@ constexpr std::uint16_t gem = 1;
 constexpr std::uint16_t belt = 2;
 // A special item that is not shown: a creature that has it gets texture swaps.
 constexpr std::uint16_t mark = 936;
-constexpr std::array<std::int32_t, 4> party_like_bodies{78, 80, 81, 82};
-constexpr std::int32_t body_with_variants = 25;
+constexpr std::array<std::int32_t, 4> party_like_body_types{78, 80, 81, 82};
+constexpr std::int32_t body_type_with_variants = 25;
 
 struct MarkedLook {
     // A creature that has one of these NPC ids, or one of these monster records, has the look.
@@ -53,7 +53,7 @@ constexpr std::array<MarkedLook, 3> marked_looks{{
     {{0, 0}, 813, {{{"PCZM_DEFAULT_TORSO", "PCZM_DarkLeather_Torso"}, {}}}},
 }};
 // The routine that replaces a texture of a member of the party (1.5C `00472bd0`) knows the eyes
-// of two bodies by other names than the ones it is asked for.
+// of two body types by other names than the ones it is asked for.
 constexpr std::array<std::array<std::string_view, 2>, 2> eyes_named_otherwise{{
     {"PCHF_DEFAULT_EYES_O", "PCHF_DEFAULT_FACE_EYES_O"},
     {"PCUM_DEFAULT_EYES_O", "PCUM_DEFAULT_FACEA_EYES_"},
@@ -181,8 +181,8 @@ int shield_rating(std::span<const std::uint16_t> worn, const data::ItemTable& it
 
 std::vector<Attachment> attachments_of(const MonsterRecord& record, std::span<const std::uint16_t> worn,
                                        const GearTables& tables) {
-    const std::int32_t body = record.body;
-    const auto& rules = tables.attachments.rules(body);
+    const std::int32_t body_type = record.body_type;
+    const auto& rules = tables.attachments.rules(body_type);
     std::vector<Attachment> shown;
     const auto attach = [&](std::uint16_t number, const ItemRecord& item, std::optional<std::uint8_t> socket) {
         if (shown.size() == max_attachments || (socket && *socket >= tables.attachments.sockets.size())) {
@@ -191,13 +191,13 @@ std::vector<Attachment> attachments_of(const MonsterRecord& record, std::span<co
         std::int32_t model = item.world_model;
         const bool of_a_pair = item.category == ItemRecord::Armour && item.kind == shoulder_pair && socket;
         if (of_a_pair && is_one_of(right_side, *socket)) {
-            const auto* pair = tables.attachments.shoulder_pair(body, model);
+            const auto* pair = tables.attachments.shoulder_pair(body_type, model);
             model = pair != nullptr ? pair->right : model;
         } else if (of_a_pair && is_one_of(left_side, *socket)) {
-            const auto* pair = tables.attachments.shoulder_pair(body, model);
+            const auto* pair = tables.attachments.shoulder_pair(body_type, model);
             model = pair != nullptr ? pair->left : model;
         } else {
-            model = tables.attachments.shown_as(body, model);
+            model = tables.attachments.shown_as(body_type, model);
         }
         if (model < 1 || tables.models.find(static_cast<std::size_t>(model)) == nullptr) {
             return;
@@ -251,15 +251,15 @@ std::vector<Attachment> attachments_of(const MonsterRecord& record, std::span<co
             break;
         }
     });
-    if (dressed_as_the_party(body) && shown.size() < max_attachments) {
-        if (const auto own = hair_of(body, {}, helm_kind, tables)) {
+    if (dressed_as_the_party(body_type) && shown.size() < max_attachments) {
+        if (const auto own = hair_of(body_type, {}, helm_kind, tables)) {
             shown.push_back(*own);
         }
     }
     return shown;
 }
 
-std::vector<Attachment> attachments_of_member(std::int32_t body, const MembersDress& dress,
+std::vector<Attachment> attachments_of_member(std::int32_t body_type, const MembersDress& dress,
                                               const GearTables& tables) {
     constexpr std::uint16_t magic_weapon = 3;
     const auto& table = tables.attachments;
@@ -322,7 +322,7 @@ std::vector<Attachment> attachments_of_member(std::int32_t body, const MembersDr
             break;
         }
     }, dress.worn.size());
-    if (const auto own = hair_of(body, dress.look, helm_kind, tables); own && shown.size() < max_attachments) {
+    if (const auto own = hair_of(body_type, dress.look, helm_kind, tables); own && shown.size() < max_attachments) {
         shown.push_back(*own);
     }
     if (helm_in_place_of_hair) {
@@ -351,14 +351,15 @@ WornArmour armour_of_member(std::span<const std::uint16_t> worn, const GearTable
     return armour;
 }
 
-std::optional<Attachment> hair_of(std::int32_t body, data::Look look, std::size_t helm_kind, const GearTables& tables) {
-    const auto& by_helm = tables.attachments.hair(body, look);
+std::optional<Attachment> hair_of(std::int32_t body_type, data::Look look, std::size_t helm_kind,
+                                  const GearTables& tables) {
+    const auto& by_helm = tables.attachments.hair(body_type, look);
     const auto number = helm_kind < by_helm.size() ? by_helm[helm_kind] : std::uint16_t{0};
     if (number == 0 || number > tables.items.count()) {
         return std::nullopt;
     }
     const auto& item = tables.items.item(number);
-    const auto model = tables.attachments.shown_as(body, item.world_model);
+    const auto model = tables.attachments.shown_as(body_type, item.world_model);
     const bool in_place = item.has(ItemRecord::WornInPlaceOfHair);
     if (model < 1 || tables.models.find(static_cast<std::size_t>(model)) == nullptr ||
         (!in_place && Hair >= tables.attachments.sockets.size())) {
@@ -368,15 +369,16 @@ std::optional<Attachment> hair_of(std::int32_t body, data::Look look, std::size_
                       in_place ? std::nullopt : std::optional<std::uint8_t>(Hair)};
 }
 
-bool dressed_as_the_party(std::int32_t body) {
-    return std::find(party_like_bodies.begin(), party_like_bodies.end(), body) != party_like_bodies.end();
+bool dressed_as_the_party(std::int32_t body_type) {
+    return std::find(party_like_body_types.begin(), party_like_body_types.end(), body_type) !=
+           party_like_body_types.end();
 }
 
 std::vector<data::TextureSwap> texture_swaps_of(const MonsterRecord& record, std::uint16_t kind,
                                                 std::span<const std::uint16_t> worn, const GearTables& tables) {
     using Table = data::BodyTextureTable;
-    const std::int32_t body = record.body;
-    const bool as_the_party = dressed_as_the_party(body);
+    const std::int32_t body_type = record.body_type;
+    const bool as_the_party = dressed_as_the_party(body_type);
     // The variant named by the item worn on each part of the body: when two items cover one part, the later wins.
     std::array<std::uint16_t, Table::armour_parts> armour{};
     std::array<std::uint16_t, Table::variant_slots> variants{};
@@ -421,14 +423,15 @@ std::vector<data::TextureSwap> texture_swaps_of(const MonsterRecord& record, std
     }
     if (as_the_party) {
         for (std::size_t part = 0; part < armour.size(); ++part) {
-            if (const auto* swap = tables.textures.armour(body, armour[part], static_cast<Table::ArmourPart>(part))) {
+            if (const auto* swap =
+                    tables.textures.armour(body_type, armour[part], static_cast<Table::ArmourPart>(part))) {
                 swaps.push_back(*swap);
             }
         }
-    } else if (body == body_with_variants) {
+    } else if (body_type == body_type_with_variants) {
         // The game takes the face and the eyes from the record and not from what is worn.
         for (std::size_t slot = Table::Head; slot < Table::Face; ++slot) {
-            if (auto swap = tables.textures.variant(body, static_cast<Table::VariantSlot>(slot), variants[slot])) {
+            if (auto swap = tables.textures.variant(body_type, static_cast<Table::VariantSlot>(slot), variants[slot])) {
                 swaps.push_back(std::move(*swap));
             }
         }
@@ -436,9 +439,10 @@ std::vector<data::TextureSwap> texture_swaps_of(const MonsterRecord& record, std
     return swaps;
 }
 
-std::vector<data::TextureSwap> texture_swaps_of_member(std::int32_t body, data::Look look, const WornArmour& armour,
+std::vector<data::TextureSwap> texture_swaps_of_member(std::int32_t body_type, data::Look look,
+                                                       const WornArmour& armour,
                                                        const data::BodyTextureTable& textures) {
-    const auto* member = textures.member(body);
+    const auto* member = textures.member(body_type);
     if (member == nullptr || !look.valid()) {
         return {};
     }
@@ -461,9 +465,9 @@ std::vector<data::TextureSwap> texture_swaps_of_member(std::int32_t body, data::
     return swaps;
 }
 
-bool mirrored(std::uint32_t creature_number, std::int32_t body, const data::AttachmentTable& attachments) {
+bool mirrored(std::uint32_t creature_number, std::int32_t body_type, const data::AttachmentTable& attachments) {
     return creature_number >= first_placed_creature && creature_number % 2 == 1 &&
-           attachments.rules(body).mirrored_when_odd;
+           attachments.rules(body_type).mirrored_when_odd;
 }
 
 } // namespace odl::level

@@ -2835,23 +2835,24 @@ RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the 
     }
 }
 
-RELEASE_TEST_CASE("game data: the imported bodies name files of the game and cover the bodies of its monsters") {
-    using odl::data::Body;
+RELEASE_TEST_CASE("game data: the imported body types name files of the game and cover the body types of its "
+                  "monsters") {
+    using odl::data::BodyType;
     using odl::data::BodyTable;
     using odl::data::ModelTable;
-    // Earlier records do not belong to this game, and their bodies index another table.
+    // Earlier records do not belong to this game, and their body types index another table.
     constexpr std::size_t first_monster_of_the_game = 385;
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
         const auto table = BodyTable::parse(read_file(imported / BodyTable::file_name));
-        REQUIRE(table.bodies.size() == 162);
+        REQUIRE(table.body_types.size() == 162);
         REQUIRE(table.style_sets.size() == 7);
-        CHECK(table.body(2) == Body{});
-        CHECK(table.body(41).model.file == "WOLF_basemodel.grn");
-        CHECK(table.body(41).model.scale == 7.6F);
-        CHECK(table.body(79).model.leaves == 29);
-        CHECK(table.body(162) == table.body(0));
+        CHECK(table.body_type(2) == BodyType{});
+        CHECK(table.body_type(41).model.file == "WOLF_basemodel.grn");
+        CHECK(table.body_type(41).model.scale == 7.6F);
+        CHECK(table.body_type(79).model.leaves == 29);
+        CHECK(table.body_type(162) == table.body_type(0));
 
         const auto folder = find_file_ignoring_case(root, "grn_model");
         REQUIRE(folder);
@@ -2872,17 +2873,17 @@ RELEASE_TEST_CASE("game data: the imported bodies name files of the game and cov
         std::vector<std::size_t> without_file;
         std::vector<std::size_t> without_an_animation;
         std::size_t set_up_in_a_style = 0;
-        for (std::size_t number = 0; number < table.bodies.size(); ++number) {
-            const auto& body = table.bodies[number];
+        for (std::size_t number = 0; number < table.body_types.size(); ++number) {
+            const auto& body_type = table.body_types[number];
             CAPTURE(number);
-            if (body.model.file.empty()) {
+            if (body_type.model.file.empty()) {
                 without_model.push_back(number);
                 continue;
             }
-            if (!shipped(body.model.file)) {
+            if (!shipped(body_type.model.file)) {
                 without_file.push_back(number);
             }
-            const auto& animations = body.model.animations;
+            const auto& animations = body_type.model.animations;
             // A new creature plays the animation with the number 0.
             REQUIRE(!animations.empty());
             CHECK(animations.front().number == 0);
@@ -2890,9 +2891,9 @@ RELEASE_TEST_CASE("game data: the imported bodies name files of the game and cov
                              [&](const auto& animation) { return shipped(animation.file); })) {
                 without_an_animation.push_back(number);
             }
-            set_up_in_a_style += body.style.has_value();
+            set_up_in_a_style += body_type.style.has_value();
         }
-        // No monster of the game has one of these bodies.
+        // No monster of the game has one of these body types.
         CHECK(without_model == std::vector<std::size_t>{2, 12, 13, 127});
         CHECK(without_file == std::vector<std::size_t>{3, 4, 5});
         CHECK(without_an_animation == std::vector<std::size_t>{3, 4, 5, 6});
@@ -2908,20 +2909,20 @@ RELEASE_TEST_CASE("game data: the imported bodies name files of the game and cov
         }
 
         const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
-        std::set<std::int16_t> bodies_of_monsters;
+        std::set<std::int16_t> body_types_of_monsters;
         for (std::size_t number = first_monster_of_the_game; number <= monsters.count(); ++number) {
             CAPTURE(number);
-            const auto body = MonsterRecord::parse(monsters.record(number)).body;
-            REQUIRE(body > 0);
-            REQUIRE(static_cast<std::size_t>(body) < table.bodies.size());
-            CHECK(shipped(table.body(static_cast<std::size_t>(body)).model.file));
-            bodies_of_monsters.insert(body);
+            const auto body_type = MonsterRecord::parse(monsters.record(number)).body_type;
+            REQUIRE(body_type > 0);
+            REQUIRE(static_cast<std::size_t>(body_type) < table.body_types.size());
+            CHECK(shipped(table.body_type(static_cast<std::size_t>(body_type)).model.file));
+            body_types_of_monsters.insert(body_type);
         }
-        CHECK(bodies_of_monsters.size() == 139);
+        CHECK(body_types_of_monsters.size() == 139);
     }
 }
 
-RELEASE_TEST_CASE("game data: the bodies' animations bind to the models they are played on") {
+RELEASE_TEST_CASE("game data: the body types' animations bind to the models they are played on") {
     using odl::data::BodyTable;
     using odl::data::ModelTable;
     for (const auto& root : install_dirs<Release>()) {
@@ -2932,10 +2933,10 @@ RELEASE_TEST_CASE("game data: the bodies' animations bind to the models they are
         REQUIRE(folder);
         std::size_t played = 0;
         std::size_t without_tracks = 0;
-        // Every sixteenth body, with the animations of the style it is set up in.
-        for (std::size_t number = 9; number < table.bodies.size(); number += 16) {
-            const auto& body = table.bodies[number];
-            const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(body.model.file));
+        // Every sixteenth body type, with the animations of the style it is set up in.
+        for (std::size_t number = 9; number < table.body_types.size(); number += 16) {
+            const auto& body_type = table.body_types[number];
+            const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(body_type.model.file));
             if (!file) {
                 continue;
             }
@@ -2943,7 +2944,7 @@ RELEASE_TEST_CASE("game data: the bodies' animations bind to the models they are
             const auto scene = Gr2Scene::parse(read_file(*file));
             REQUIRE(!scene.models.empty());
             const auto model = odl::model::Drawable::build(scene, {}, [](std::string_view) { return std::nullopt; }).models.at(0);
-            for (const auto& animation : table.animations(body, body.style)) {
+            for (const auto& animation : table.animations(body_type, body_type.style)) {
                 const auto animation_file = find_file_ignoring_case(*folder, ModelTable::opened_file(animation.file));
                 REQUIRE(animation_file);
                 CAPTURE(animation.file);
@@ -2961,7 +2962,7 @@ RELEASE_TEST_CASE("game data: the bodies' animations bind to the models they are
     }
 }
 
-RELEASE_TEST_CASE("game data: the imported actions play animations that bodies have, but for a few") {
+RELEASE_TEST_CASE("game data: the imported actions play animations that body types have, but for a few") {
     using odl::data::ActionTable;
     using odl::data::BodyTable;
     using Way = ActionTable::Way;
@@ -2971,9 +2972,9 @@ RELEASE_TEST_CASE("game data: the imported actions play animations that bodies h
         const auto table = ActionTable::parse(read_file(imported / ActionTable::file_name));
         const auto bodies = BodyTable::parse(read_file(imported / BodyTable::file_name));
         std::set<std::uint8_t> known;
-        for (const auto& body : bodies.bodies) {
+        for (const auto& body_type : bodies.body_types) {
             for (std::uint8_t style = 0; style < BodyTable::style_count; ++style) {
-                for (const auto& animation : bodies.animations(body, style)) {
+                for (const auto& animation : bodies.animations(body_type, style)) {
                     known.insert(animation.number);
                 }
             }
@@ -3009,9 +3010,9 @@ RELEASE_TEST_CASE("game data: the imported actions play animations that bodies h
         CHECK(mirrored == 8);
         CHECK(with_exceptions == 19);
         CHECK(by_chance == std::vector<std::size_t>{12});
-        // The game asks for a few animations that no body has a file for.
+        // The game asks for a few animations that no body type has a file for.
         CHECK(missing.size() == 14);
-        // Every body stands by using its stance.
+        // Every body type stands by using its stance.
         CHECK(table.plays(odl::level::creature_action::stand, 0).at(0).way == Way::Loop);
         CHECK_FALSE(table.plays(odl::level::creature_action::stand, 0).at(0).animation);
         CHECK(table.plays(odl::level::creature_action::walk, 0).at(0).animation == 1);
@@ -3031,11 +3032,11 @@ RELEASE_TEST_CASE("game data: a creature goes from one action into the next with
         const auto folder = find_file_ignoring_case(root, "grn_model");
         REQUIRE(folder);
         constexpr std::size_t wolf = 41;
-        const auto& body = bodies.body(wolf);
-        const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(body.model.file));
+        const auto& body_type = bodies.body_type(wolf);
+        const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(body_type.model.file));
         REQUIRE(file);
         const auto drawable = odl::model::Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
-        const auto set = odl::model::AnimationSet::of(body.model, drawable.models.at(0), scenes_of(*folder));
+        const auto set = odl::model::AnimationSet::of(body_type.model, drawable.models.at(0), scenes_of(*folder));
 
         // The maximum distance that a vertex moves within a sixtieth of a second.
         const auto farthest_step = [&](const ActionTable& actions, Playback& playback) {
@@ -3678,7 +3679,7 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
         float farthest_aside = 0.0F;
         float farthest_rise = 0.0F;
         float farthest_fall = 0.0F;
-        std::set<std::size_t> bodies_made;
+        std::set<std::size_t> body_types_made;
         std::size_t lying = 0;
         std::set<std::size_t> models_lain_as;
         std::map<std::uint16_t, std::size_t> emitters_of_items;
@@ -3704,7 +3705,7 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
                 unseen += creature->unseen;
                 hiding += creature->hides;
                 CHECK(!creature->dead);
-                bodies_made.insert(creature->body);
+                body_types_made.insert(creature->body_type);
                 turned += creature->heading != 0.0F;
                 if ((object.options[0] & odl::level::KeepsPosition) != 0) {
                     ++keep_their_place;
@@ -3765,18 +3766,18 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
         CHECK(farthest_aside == doctest::Approx(204.8F));
         CHECK(farthest_rise == doctest::Approx(1585.0F).epsilon(0.001));
         CHECK(farthest_fall == doctest::Approx(7358.76F).epsilon(0.001));
-        CHECK(bodies_made.size() == 74);
+        CHECK(body_types_made.size() == 74);
         CHECK(lying == (steam ? 40 : 33));
         // By their texture: blue stars over keys, gems and the like, and the smoke of the one
         // crystal whose record asks for it.
         CHECK(emitters_of_items == std::map<std::uint16_t, std::size_t>{{107, 14}, {128, 1}});
         CHECK(smoking_by_their_records == 1);
         CHECK(models_lain_as.size() == (steam ? 30 : 23));
-        const auto body_has_a_file = [&](std::size_t body) {
-            const auto& file = bodies.body(body).model.file;
+        const auto body_type_has_a_file = [&](std::size_t body_type) {
+            const auto& file = bodies.body_type(body_type).model.file;
             return !file.empty() && find_file_ignoring_case(*folder, ModelTable::opened_file(file)).has_value();
         };
-        CHECK(std::all_of(bodies_made.begin(), bodies_made.end(), body_has_a_file));
+        CHECK(std::all_of(body_types_made.begin(), body_types_made.end(), body_type_has_a_file));
         const auto item_model_has_a_file = [&](std::size_t model) {
             return find_file_ignoring_case(*folder, ModelTable::opened_file(item_models.find(model)->file))
                 .has_value();
@@ -4051,7 +4052,7 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
                     script.emplace(odl::formats::disassemble_npc_script(scripts.bytecode(kind.npc)),
                                    static_cast<std::int32_t>(creature.instance));
                     for (const auto action : script->actions()) {
-                        CHECK(!actions.plays(action, creature.body).empty());
+                        CHECK(!actions.plays(action, creature.body_type).empty());
                     }
                     // The script never sends the creature out of its level, however long it runs.
                     auto alone = *script;
@@ -4533,11 +4534,12 @@ RELEASE_TEST_CASE("game data: the monsters placed on the overworld stand on its 
                 return &found->second;
             };
         };
-        BoundsVertices bodies_measured;
+        BoundsVertices body_types_measured;
         BoundsVertices item_models_measured;
         const odl::terrain::MonsterTables monster_tables{
             monsters, bodies,
-            measuring(bodies_measured, [&](std::size_t body) { return bodies.body(body).model.file; })};
+            measuring(body_types_measured,
+                      [&](std::size_t body_type) { return bodies.body_type(body_type).model.file; })};
         const odl::terrain::ItemTables item_tables{
             items, item_models,
             measuring(item_models_measured, [&](std::size_t model) { return item_models.find(model)->file; })};
@@ -4602,7 +4604,7 @@ RELEASE_TEST_CASE("game data: the monsters placed on the overworld stand on its 
         CHECK(on_the_ground == 56);
         CHECK(under_the_ground == 2);
         CHECK(blocks_with_monsters == 38);
-        CHECK(bodies_measured.size() == 37);
+        CHECK(body_types_measured.size() == 37);
         CHECK(lying == items_to_make);
         CHECK(item_models_measured.size() == 4);
         // The items lie on what is built there, whose height differs between the releases.
@@ -4651,18 +4653,18 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         REQUIRE(folder);
 
         CHECK(attachments.sockets.size() == 28);
-        CHECK(attachments.bodies.size() == bodies.bodies.size());
+        CHECK(attachments.body_types.size() == bodies.body_types.size());
         CHECK(attachments.replacements.size() == 15);
         CHECK(attachments.shoulder_pairs.size() == 7);
-        CHECK(attachments.other_bodies.mirrored_when_odd);
-        CHECK(std::count_if(attachments.bodies.begin(), attachments.bodies.end(),
+        CHECK(attachments.other_body_types.mirrored_when_odd);
+        CHECK(std::count_if(attachments.body_types.begin(), attachments.body_types.end(),
                             [](const auto& rules) { return !rules.mirrored_when_odd; }) == 51);
-        const auto has_hair = [](const AttachmentTable::BodyRules& rules) {
+        const auto has_hair = [](const AttachmentTable::BodyTypeRules& rules) {
             return rules.hair != decltype(rules.hair){};
         };
-        CHECK(std::count_if(attachments.bodies.begin(), attachments.bodies.end(), has_hair) == 7);
-        CHECK(!has_hair(attachments.other_bodies));
-        for (const auto& rules : attachments.bodies) {
+        CHECK(std::count_if(attachments.body_types.begin(), attachments.body_types.end(), has_hair) == 7);
+        CHECK(!has_hair(attachments.other_body_types));
+        for (const auto& rules : attachments.body_types) {
             for (const auto item : rules.hair) {
                 CHECK((item == 0 || (items.item(item).category == odl::data::ItemRecord::Armour &&
                                      items.item(item).kind == 6)));
@@ -4675,12 +4677,12 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
             return file ? std::optional(Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr)) : std::nullopt;
         };
         std::map<std::size_t, Drawable> bodies_built;
-        const auto body_of = [&](std::size_t body) -> const Drawable& {
-            auto found = bodies_built.find(body);
+        const auto body_of = [&](std::size_t body_type) -> const Drawable& {
+            auto found = bodies_built.find(body_type);
             if (found == bodies_built.end()) {
-                auto drawable = built(bodies.body(body).model.file);
+                auto drawable = built(bodies.body_type(body_type).model.file);
                 REQUIRE(drawable);
-                found = bodies_built.emplace(body, std::move(*drawable)).first;
+                found = bodies_built.emplace(body_type, std::move(*drawable)).first;
             }
             return found->second;
         };
@@ -4702,7 +4704,7 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         }
         for (std::size_t people = 0; people < peoples_to_pick; ++people) {
             for (const bool woman : {false, true}) {
-                const auto& body = body_of(odl::data::party_body(people, woman));
+                const auto& body = body_of(odl::data::party_body_type(people, woman));
                 for (const auto socket :
                      {odl::level::RightHand, odl::level::LeftHand, odl::level::Helm, odl::level::MembersShield,
                       odl::level::RightShoulder, odl::level::LeftShoulder, odl::level::RightUpperArm,
@@ -4728,9 +4730,9 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
             }
             found->second = true;
             if (worn_by) {
-                const auto& body = bodies.body(*worn_by);
+                const auto& body_type = bodies.body_type(*worn_by);
                 found->second = false;
-                for (const auto& animation : bodies.animations(body, body.style)) {
+                for (const auto& animation : bodies.animations(body_type, body_type.style)) {
                     const auto file = animation.number == 0
                                           ? find_file_ignoring_case(*folder, ModelTable::opened_file(animation.file))
                                           : std::nullopt;
@@ -4746,10 +4748,10 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         };
         const auto textures = BodyTextureTable::parse(read_file(imported / BodyTextureTable::file_name));
         CHECK(textures.armour_sets.size() == 9);
-        CHECK(textures.armour_set_of.size() == bodies.bodies.size());
+        CHECK(textures.armour_set_of.size() == bodies.body_types.size());
         REQUIRE(textures.variants.size() == 2);
-        CHECK(textures.variants[0].body == 24);
-        CHECK(textures.variants[1].body == 25);
+        CHECK(textures.variants[0].body_type == 24);
+        CHECK(textures.variants[1].body_type == 25);
         const odl::level::GearTables gear{items, item_models, attachments, textures};
 
         // Whether each texture swap of a monster replaces a texture of its body: the game applies
@@ -4764,11 +4766,11 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         };
         const auto substitute_of = [&](const TextureSwap& swap) { return substitute_in(root, swap); };
         std::map<std::pair<std::size_t, std::vector<TextureSwap>>, bool> looks;
-        const auto can_be_dressed = [&](std::size_t body, const std::vector<TextureSwap>& swaps) {
-            const auto [found, is_new] = looks.try_emplace({body, swaps}, false);
+        const auto can_be_dressed = [&](std::size_t body_type, const std::vector<TextureSwap>& swaps) {
+            const auto [found, is_new] = looks.try_emplace({body_type, swaps}, false);
             if (is_new) {
                 const auto file =
-                    find_file_ignoring_case(*folder, ModelTable::opened_file(bodies.body(body).model.file));
+                    find_file_ignoring_case(*folder, ModelTable::opened_file(bodies.body_type(body_type).model.file));
                 REQUIRE(file);
                 auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), rules, cached);
                 const auto before = drawable.textures;
@@ -4826,14 +4828,14 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
                 }
                 if (!creature.swaps.empty()) {
                     ++in_the_levels.with_other_textures;
-                    without_a_texture += !can_be_dressed(creature.body, creature.swaps);
+                    without_a_texture += !can_be_dressed(creature.body_type, creature.swaps);
                 }
                 if (creature.shield > 0) {
                     ++with_a_shield;
-                    const auto& body = bodies.body(creature.body);
-                    const auto had = bodies.animations(body, body.style);
+                    const auto& body_type = bodies.body_type(creature.body_type);
+                    const auto had = bodies.animations(body_type, body_type.style);
                     const auto wanted = odl::simulation::animations_of({odl::level::creature_action::guard},
-                                                                       creature.body, actions);
+                                                                       creature.body_type, actions);
                     without_a_guard += !std::ranges::all_of(wanted, [&](std::uint8_t number) {
                         return std::ranges::any_of(
                             had, [&](const auto& animation) { return animation.number == number; });
@@ -4847,11 +4849,11 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
                     if (piece.socket) {
                         const auto& bone = attachments.sockets.at(*piece.socket);
                         in_the_levels.bones.insert(bone);
-                        without_a_bone += !body_of(creature.body).bone_of(bone);
+                        without_a_bone += !body_of(creature.body_type).bone_of(bone);
                         without_a_model += !can_be_had(piece.model, std::nullopt);
                     } else {
                         ++in_the_levels.on_their_own_skeleton;
-                        without_a_model += !can_be_had(piece.model, creature.body);
+                        without_a_model += !can_be_had(piece.model, creature.body_type);
                     }
                 }
             }
@@ -4880,18 +4882,18 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         const odl::terrain::MonsterTables tables{
             monsters,
             bodies,
-            [&](std::size_t body) -> const std::vector<Vec3>* {
-                auto found = bounds_vertices.find(body);
+            [&](std::size_t body_type) -> const std::vector<Vec3>* {
+                auto found = bounds_vertices.find(body_type);
                 if (found == bounds_vertices.end()) {
-                    const auto& drawable = body_of(body);
-                    found = bounds_vertices.emplace(body,
+                    const auto& drawable = body_of(body_type);
+                    found = bounds_vertices.emplace(body_type,
                                                     odl::level::bounds_vertices(drawable, drawable.initial_pose()))
                                 .first;
                 }
                 return &found->second;
             },
             &gear,
-            [&](std::size_t body, std::string_view bone) { return body_of(body).bone_of(bone); },
+            [&](std::size_t body_type, std::string_view bone) { return body_of(body_type).bone_of(bone); },
             can_be_had,
             can_be_dressed};
         std::set<std::size_t> blocks;
@@ -4995,15 +4997,15 @@ RELEASE_TEST_CASE("game data: every monster that strikes has the animations of e
                 if (weapon.kind != 0) {
                     continue;
                 }
-                const auto& body = bodies.body(creature->body);
-                const auto had = bodies.animations(body, body.style);
+                const auto& body_type = bodies.body_type(creature->body_type);
+                const auto had = bodies.animations(body_type, body_type.style);
                 const auto has_all = [&](const std::set<std::size_t>& of) {
                     return std::ranges::all_of(
-                        odl::simulation::animations_of(of, creature->body, actions), [&](std::uint8_t wanted) {
+                        odl::simulation::animations_of(of, creature->body_type, actions), [&](std::uint8_t wanted) {
                             return std::ranges::any_of(had, [&](const auto& one) { return one.number == wanted; });
                         });
                 };
-                odl::rules::Attacker who{.body_type = creature->body,
+                odl::rules::Attacker who{.body_type = creature->body_type,
                                          .kind = creature->kind,
                                          .instance = creature->instance,
                                          .weapon = creature->weapon,
@@ -5012,7 +5014,7 @@ RELEASE_TEST_CASE("game data: every monster that strikes has the animations of e
                                          .bites = weapon.has(ItemRecord::Bite)};
                 strike.insert(id);
                 if (!has_all(odl::rules::attack_actions(who))) {
-                    without_a_move.insert(creature->body);
+                    without_a_move.insert(creature->body_type);
                 }
                 who.leaps = true;
                 if (kind.chances.leap > 0 && !has_all(odl::rules::attack_actions(who))) {
@@ -5067,11 +5069,11 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
             return Gr2Scene::parse(read_file(*file));
         };
 
-        // The nine bodies that the player picks from, and the four of the monsters that the game
+        // The nine body types that the player picks from, and the four of the monsters that the game
         // dresses as the party.
         std::vector<std::int32_t> with_looks;
         for (const auto& member : textures.members) {
-            with_looks.push_back(member.body);
+            with_looks.push_back(member.body_type);
         }
         CHECK(with_looks == std::vector<std::int32_t>{30, 32, 33, 49, 64, 65, 66, 75, 76, 78, 80, 81, 82});
 
@@ -5086,13 +5088,13 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
         // The thrall guard is named like a thrall of the party, but of those textures its model has only the boots
         // and the belt.
         constexpr std::int32_t thrall_guard = 78;
-        // The (armour kind, part) pairs that items texture, according to what a monster shows of them if its body is
-        // one that the game dresses as the party.
+        // The (armour kind, part) pairs that items texture, according to what a monster shows of them if its body type
+        // is one that the game dresses as the party.
         std::set<std::pair<std::size_t, std::size_t>> worn_as;
         const auto* dressed_as_the_party = textures.member(80);
         REQUIRE(dressed_as_the_party != nullptr);
         MonsterRecord wearer;
-        wearer.body = 80;
+        wearer.body_type = 80;
         for (std::size_t item = 1; item <= items.count(); ++item) {
             const std::array<std::uint16_t, 1> worn{static_cast<std::uint16_t>(item)};
             for (const auto& swap : odl::level::texture_swaps_of(wearer, 0, worn, gear)) {
@@ -5109,9 +5111,9 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
         std::set<int> kinds_without_a_file;
         std::set<std::pair<std::size_t, std::size_t>> worn_without_a_file;
         for (const auto& member : textures.members) {
-            CAPTURE(member.body);
-            auto drawable = Drawable::build(scene_of(bodies.body(static_cast<std::size_t>(member.body)).model.file),
-                                            rules, cached);
+            CAPTURE(member.body_type);
+            auto drawable = Drawable::build(
+                scene_of(bodies.body_type(static_cast<std::size_t>(member.body_type)).model.file), rules, cached);
             const auto before = drawable.textures;
             // The game puts the colours alone of a substitute in two masks, and in nothing else
             // that is not opaque all over.
@@ -5137,7 +5139,7 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
             const auto has_a_file = [&](const TextureSwap& swap) { return substitute_of(swap).has_value(); };
             const auto to_replace = [&](std::span<const TextureSwap> swaps) {
                 return static_cast<std::size_t>(std::count_if(swaps.begin(), swaps.end(), [&](const TextureSwap& swap) {
-                    return has_a_file(swap) && (member.body != thrall_guard || swap.original.ends_with("_BOOTS") ||
+                    return has_a_file(swap) && (member.body_type != thrall_guard || swap.original.ends_with("_BOOTS") ||
                                                 swap.original.ends_with("_BELT"));
                 }));
             };
@@ -5146,13 +5148,13 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
                 for (std::uint8_t colour = 0; colour < Look::hair_colours; ++colour) {
                     CAPTURE(int{colour});
                     const auto bare =
-                        odl::level::texture_swaps_of_member(member.body, {skin, 0, colour}, {}, textures);
+                        odl::level::texture_swaps_of_member(member.body_type, {skin, 0, colour}, {}, textures);
                     CHECK(std::all_of(bare.begin(), bare.end(), has_a_file));
                     CHECK(dressed_with(bare) == to_replace(bare));
                 }
                 for (std::uint8_t kind = 1; kind <= BodyTextureTable::armour_kinds; ++kind) {
                     CAPTURE(int{kind});
-                    const auto swaps = odl::level::texture_swaps_of_member(member.body, {skin, 0, 0},
+                    const auto swaps = odl::level::texture_swaps_of_member(member.body_type, {skin, 0, 0},
                                                                            {kind, kind, kind, kind, kind}, textures);
                     const auto armour = std::span(swaps).last(BodyTextureTable::armour_parts);
                     for (std::size_t i = 0; i < armour.size(); ++i) {
@@ -5182,24 +5184,24 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
         std::map<std::pair<std::int32_t, std::uint16_t>, bool> hair_had;
         std::size_t without_a_model = 0;
         for (const auto& picked : attachments.picked_hair) {
-            CAPTURE(picked.body);
-            with_hair_to_pick.push_back(picked.body);
-            const auto& body = bodies.body(static_cast<std::size_t>(picked.body));
+            CAPTURE(picked.body_type);
+            with_hair_to_pick.push_back(picked.body_type);
+            const auto& body_type = bodies.body_type(static_cast<std::size_t>(picked.body_type));
             for (std::size_t number = 0; number < picked.of_a_look.size(); ++number) {
                 for (std::size_t helm = 0; helm < AttachmentTable::helm_kinds; ++helm) {
                     const auto item = picked.of_a_look[number][helm];
                     if (item == 0) {
                         continue;
                     }
-                    const auto [found, is_new] = hair_had.try_emplace({picked.body, item}, false);
+                    const auto [found, is_new] = hair_had.try_emplace({picked.body_type, item}, false);
                     if (is_new) {
-                        const auto hair = odl::level::hair_of(picked.body, Look::numbered(number), helm, gear);
+                        const auto hair = odl::level::hair_of(picked.body_type, Look::numbered(number), helm, gear);
                         if (hair) {
                             const auto worn =
                                 Drawable::build(scene_of(item_models.find(hair->model)->file), {}, nullptr);
                             found->second = !worn.meshes.empty();
                             // Hair in place of the body's own is skinned to the body's skeleton.
-                            for (const auto& animation : bodies.animations(body, body.style)) {
+                            for (const auto& animation : bodies.animations(body_type, body_type.style)) {
                                 if (!hair->socket && animation.number == 0) {
                                     found->second = !worn.models.empty() &&
                                                     odl::model::Animation::bind(scene_of(animation.file), 0,
@@ -5233,8 +5235,8 @@ TEST_CASE("game data: the two releases dress their creatures alike") {
     const auto attachments = AttachmentTable::parse(read_file(imported / AttachmentTable::file_name));
     const auto other_attachments = AttachmentTable::parse(read_file(other / AttachmentTable::file_name));
     CHECK(attachments.sockets == other_attachments.sockets);
-    CHECK(attachments.bodies == other_attachments.bodies);
-    CHECK(attachments.other_bodies == other_attachments.other_bodies);
+    CHECK(attachments.body_types == other_attachments.body_types);
+    CHECK(attachments.other_body_types == other_attachments.other_body_types);
     CHECK(attachments.replacements == other_attachments.replacements);
     CHECK(attachments.shoulder_pairs == other_attachments.shoulder_pairs);
     CHECK(attachments.picked_hair == other_attachments.picked_hair);
@@ -5246,7 +5248,7 @@ TEST_CASE("game data: the two releases dress their creatures alike") {
     const auto other_textures = BodyTextureTable::parse(read_file(other / BodyTextureTable::file_name));
     CHECK(textures.armour_sets == other_textures.armour_sets);
     CHECK(textures.armour_set_of == other_textures.armour_set_of);
-    CHECK(textures.armour_set_of_other_bodies == other_textures.armour_set_of_other_bodies);
+    CHECK(textures.armour_set_of_other_body_types == other_textures.armour_set_of_other_body_types);
     CHECK(textures.variant_folder == other_textures.variant_folder);
     CHECK(textures.variants == other_textures.variants);
     CHECK(textures.members == other_textures.members);
@@ -6654,7 +6656,7 @@ RELEASE_TEST_CASE("game data: the models that many parts of the world have are c
         const auto in_parts = [&](std::size_t least) {
             return odl::assets::frequent_models(game.install, game.tables, least);
         };
-        const auto [every_prop, every_body] = in_parts(1);
+        const auto [every_prop, every_body_type] = in_parts(1);
         const odl::assets::LevelLibrary levels(game.install, &game.tables);
         const auto inn = levels.load(levels.find("Inn21"));
         CHECK(!inn.props.props.empty());
@@ -6663,10 +6665,10 @@ RELEASE_TEST_CASE("game data: the models that many parts of the world have are c
         }));
         CHECK(!inn.creatures.creatures.empty());
         CHECK(std::ranges::all_of(inn.creatures.creatures,
-                                  [&](const auto& creature) { return every_body.contains(creature.body); }));
+                                  [&](const auto& creature) { return every_body_type.contains(creature.body_type); }));
 
         const auto frequent = in_parts(5);
-        CHECK(!frequent.bodies.empty());
+        CHECK(!frequent.body_types.empty());
         CHECK(frequent.props.size() < every_prop.size());
         CHECK(std::ranges::includes(every_prop, frequent.props));
         const auto is_frequent = [&](std::uint32_t flag) {
@@ -6685,7 +6687,7 @@ RELEASE_TEST_CASE("game data: the models that many parts of the world have are c
     }
 }
 
-RELEASE_TEST_CASE("game data: the bodies of party members stay in memory with all their animations") {
+RELEASE_TEST_CASE("game data: the body types of party members stay in memory with all their animations") {
     for (const auto& root : install_dirs<Release>()) {
         const LoadedGame game(root);
         const odl::assets::ModelLibrary from_files(game.install, game.tables);
@@ -6698,12 +6700,12 @@ RELEASE_TEST_CASE("game data: the bodies of party members stay in memory with al
         const auto& bodies = game.tables.bodies;
         for (std::size_t race = 0; race <= 7; ++race) {
             for (const bool woman : {false, true}) {
-                const auto number = odl::data::party_body(race, woman);
+                const auto number = odl::data::party_body_type(race, woman);
                 CAPTURE(number);
-                const auto& body = bodies.body(number);
-                CHECK(resident.is_resident(resident.file_of(body.model.file).value()));
+                const auto& body_type = bodies.body_type(number);
+                CHECK(resident.is_resident(resident.file_of(body_type.model.file).value()));
                 for (std::uint8_t style = 0; style < odl::data::BodyTable::style_count; ++style) {
-                    CHECK(std::ranges::all_of(bodies.animations(body, style),
+                    CHECK(std::ranges::all_of(bodies.animations(body_type, style),
                                               [&](const auto& animation) { return kept(animation.file); }));
                 }
             }
@@ -6752,9 +6754,9 @@ RELEASE_TEST_CASE("game data: the models of the tables that the game has files f
         CHECK(all_right(models.size(), [&](std::size_t number) {
             return library.load_model(number).has_value() == has_file(models[number].file);
         }));
-        const auto& bodies = game.tables.bodies.bodies;
-        CHECK(all_right(bodies.size(), [&](std::size_t body) {
-            return library.load_body(body).has_value() == has_file(bodies[body].model.file);
+        const auto& body_types = game.tables.bodies.body_types;
+        CHECK(all_right(body_types.size(), [&](std::size_t body_type) {
+            return library.load_body(body_type).has_value() == has_file(body_types[body_type].model.file);
         }));
         const auto sky = library.load_sky_models();
         CHECK(sky.of_file.size() == game.tables.sky_models.files.size());

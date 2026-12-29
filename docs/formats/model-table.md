@@ -143,7 +143,7 @@ The twelve models with snow-covered leaves in the Steam release belong to the pr
 overworld and not the object files of the levels.
 
 One creature has leaves as well. The routine that sets up the
-[bodies](body-table.md#what-the-set-up-does) of creatures gives one of them the sprite kind
+[body types](body-table.md#what-the-set-up-does) of creatures gives one of them the sprite kind
 29, whose texture is `TREANTA.AL8`, with the scale 10.
 
 ### Light

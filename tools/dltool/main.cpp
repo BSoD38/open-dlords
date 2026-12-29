@@ -302,8 +302,8 @@ int cmd_table(std::span<const std::string> args) {
                     std::cout << ' ' << int{value};
                 }
             };
-            std::cout << monster.name << "\ttype " << monster.type << "\tnpc " << monster.npc << "\tbody "
-                      << monster.body << "\tflags " << std::hex << monster.flags << std::dec << "\thp ";
+            std::cout << monster.name << "\ttype " << monster.type << "\tnpc " << monster.npc << "\tbody type "
+                      << monster.body_type << "\tflags " << std::hex << monster.flags << std::dec << "\thp ";
             roll(monster.hit_points);
             std::cout << "\texp " << monster.experience;
             list("attributes", monster.attributes);
@@ -876,9 +876,9 @@ int cmd_actions(std::span<const std::string> args) {
         print_plays(action.plays);
         std::cout << '\n';
         for (const auto& exception : action.exceptions) {
-            std::cout << "  bodies";
-            for (const auto body : exception.bodies) {
-                std::cout << ' ' << body;
+            std::cout << "  body types";
+            for (const auto body_type : exception.body_types) {
+                std::cout << ' ' << body_type;
             }
             print_plays(exception.plays);
             std::cout << '\n';
@@ -907,13 +907,13 @@ int cmd_bodies(std::span<const std::string> args) {
         throw std::runtime_error("expected <bodies.odl>");
     }
     const auto table = odl::data::BodyTable::parse(read_file(args[0]));
-    for (std::size_t number = 0; number < table.bodies.size(); ++number) {
-        const auto& body = table.bodies[number];
-        const auto& model = body.model;
+    for (std::size_t number = 0; number < table.body_types.size(); ++number) {
+        const auto& body_type = table.body_types[number];
+        const auto& model = body_type.model;
         std::cout << number << '\t' << (model.file.empty() ? "-" : model.file) << "\tscale " << model.scale
-                  << "\tstyles " << int{body.style_set};
-        if (body.style) {
-            std::cout << "\tstyle " << int{*body.style};
+                  << "\tstyles " << int{body_type.style_set};
+        if (body_type.style) {
+            std::cout << "\tstyle " << int{*body_type.style};
         }
         if (model.leaves) {
             std::cout << "\tleaves " << *model.leaves;
@@ -972,7 +972,7 @@ int cmd_attachments(std::span<const std::string> args) {
     for (std::size_t number = 0; number < table.sockets.size(); ++number) {
         std::cout << "socket " << number << '\t' << table.sockets[number] << '\n';
     }
-    const auto print = [](const odl::data::AttachmentTable::BodyRules& rules) {
+    const auto print = [](const odl::data::AttachmentTable::BodyTypeRules& rules) {
         std::cout << "\tshield " << (rules.shield ? std::to_string(*rules.shield) : "-") << "\tshoulders "
                   << int{rules.left_shoulder} << ' ' << int{rules.right_shoulder} << "\thair";
         for (const auto item : rules.hair) {
@@ -980,18 +980,18 @@ int cmd_attachments(std::span<const std::string> args) {
         }
         std::cout << (rules.mirrored_when_odd ? "\tmirrored when odd" : "") << '\n';
     };
-    for (std::size_t number = 0; number < table.bodies.size(); ++number) {
-        std::cout << "body " << number;
-        print(table.bodies[number]);
+    for (std::size_t number = 0; number < table.body_types.size(); ++number) {
+        std::cout << "body type " << number;
+        print(table.body_types[number]);
     }
-    std::cout << "other bodies";
-    print(table.other_bodies);
+    std::cout << "other body types";
+    print(table.other_body_types);
     for (const auto& replacement : table.replacements) {
-        std::cout << "body " << replacement.body << "\tmodel " << replacement.model << "\tshown as "
+        std::cout << "body type " << replacement.body_type << "\tmodel " << replacement.model << "\tshown as "
                   << replacement.shown_as << '\n';
     }
     for (const auto& pair : table.shoulder_pairs) {
-        std::cout << "body " << pair.body << "\tpair " << pair.model << "\tright " << pair.right << "\tleft "
+        std::cout << "body type " << pair.body_type << "\tpair " << pair.model << "\tright " << pair.right << "\tleft "
                   << pair.left << '\n';
     }
     // The hair of each look, except where it equals the previous hair style's for the same skin and colour.
@@ -1002,7 +1002,7 @@ int cmd_attachments(std::span<const std::string> args) {
                 picked.of_a_look[number] == picked.of_a_look[number - odl::data::Look::hair_colours]) {
                 continue;
             }
-            std::cout << "body " << picked.body << "\tskin " << int{look.skin} << "\thair style "
+            std::cout << "body type " << picked.body_type << "\tskin " << int{look.skin} << "\thair style "
                       << int{look.hair_style} << "\thair colour " << int{look.hair_colour} << "\thair";
             for (const auto item : picked.of_a_look[number]) {
                 std::cout << ' ' << item;
@@ -1032,13 +1032,13 @@ int cmd_bodytextures(std::span<const std::string> args) {
     }
     const auto table = odl::data::BodyTextureTable::parse(read_file(args[0]));
     for (std::size_t set = 0; set < table.armour_sets.size(); ++set) {
-        std::cout << "armour " << set << "\tbodies";
-        for (std::size_t body = 0; body < table.armour_set_of.size(); ++body) {
-            if (table.armour_set_of[body] == set) {
-                std::cout << ' ' << body;
+        std::cout << "armour " << set << "\tbody types";
+        for (std::size_t body_type = 0; body_type < table.armour_set_of.size(); ++body_type) {
+            if (table.armour_set_of[body_type] == set) {
+                std::cout << ' ' << body_type;
             }
         }
-        std::cout << (table.armour_set_of_other_bodies == set ? " and the others" : "") << '\n';
+        std::cout << (table.armour_set_of_other_body_types == set ? " and the others" : "") << '\n';
         for (std::size_t kind = 0; kind < table.armour_sets[set].size(); ++kind) {
             for (std::size_t part = 0; part < table.armour_sets[set][kind].size(); ++part) {
                 const auto& swap = table.armour_sets[set][kind][part];
@@ -1049,7 +1049,7 @@ int cmd_bodytextures(std::span<const std::string> args) {
     }
     for (const auto& variants : table.variants) {
         for (std::size_t slot = 0; slot < variants.slots.size(); ++slot) {
-            std::cout << "variants of body " << variants.body << "\tslot " << slot << '\t'
+            std::cout << "variants of body type " << variants.body_type << "\tslot " << slot << '\t'
                       << (variants.slots[slot].original.empty() ? "-" : variants.slots[slot].original);
             for (const auto& substitute : variants.slots[slot].substitutes) {
                 if (!substitute.empty()) {
@@ -1066,16 +1066,16 @@ int cmd_bodytextures(std::span<const std::string> args) {
                 for (std::size_t part = 0; part < member.armour[skin][kind].size(); ++part) {
                     const auto& swap = member.armour[skin][kind][part];
                     if (kind == 0 || swap != member.armour[0][kind][part]) {
-                        std::cout << "member of body " << member.body << "\tskin " << skin << "\tkind " << kind
-                                  << "\tpart " << part << '\t' << swap.original << '\t' << swap.folder
+                        std::cout << "member of body type " << member.body_type << "\tskin " << skin << "\tkind "
+                                  << kind << "\tpart " << part << '\t' << swap.original << '\t' << swap.folder
                                   << swap.substitute << '\n';
                     }
                 }
             }
             for (std::size_t colour = 0; colour < member.head[skin].size(); ++colour) {
                 for (const auto& swap : member.head[skin][colour]) {
-                    std::cout << "head of body " << member.body << "\tskin " << skin << "\thair colour " << colour
-                              << '\t' << swap.original << '\t' << swap.folder << swap.substitute << '\n';
+                    std::cout << "head of body type " << member.body_type << "\tskin " << skin << "\thair colour "
+                              << colour << '\t' << swap.original << '\t' << swap.folder << swap.substitute << '\n';
                 }
             }
         }
@@ -1312,18 +1312,19 @@ constexpr Command commands[] = {
      "List the textures, the kinds of particle emitter and the models of the effects of an imported table",
      cmd_effects},
     {"bodies", "<bodies.odl>",
-     "List the bodies of an imported body table with their animations, then the animations of each style", cmd_bodies},
+     "List the body types of an imported body table with their animations, then the animations of each style",
+     cmd_bodies},
     {"models", "<models.odl>",
      "List the models of an imported model table with their light factors, animations and leaves", cmd_models},
     {"itemmodels", "<item_models.odl>",
      "List the models of items of an imported table, with the scale each is drawn at", cmd_itemmodels},
     {"attachments", "<attachments.odl>",
      "List an imported table of attachments: the bone of each socket, the sockets, the hair and the mirroring "
-     "of each body, and the models shown in place of an item's",
+     "of each body type, and the models shown in place of an item's",
      cmd_attachments},
     {"bodytextures", "<body_textures.odl>",
-     "List an imported table of body textures: the textures of each kind of armour by the bodies that show "
-     "them, and the variants of the bodies that have their own",
+     "List an imported table of body textures: the textures of each kind of armour by the body types that "
+     "show them, and the variants of the body types that have their own",
      cmd_bodytextures},
     {"proplights", "<prop_lights.odl>",
      "List the lights of an imported table of prop lights: the kind of prop, what a light falls on, its colour, "

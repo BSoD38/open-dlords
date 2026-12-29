@@ -35,9 +35,9 @@ level::Roll rolls(std::vector<std::uint32_t> numbers, std::size_t* made = nullpt
     };
 }
 
-MonsterRecord record_with(std::vector<MonsterRecord::Gear> gear, std::int16_t body = 0) {
+MonsterRecord record_with(std::vector<MonsterRecord::Gear> gear, std::int16_t body_type = 0) {
     MonsterRecord record;
-    record.body = body;
+    record.body_type = body_type;
     record.gear = std::move(gear);
     return record;
 }
@@ -82,7 +82,7 @@ struct Tables {
     level::GearTables gear() const { return {items, models, attachments, textures}; }
 };
 
-// Body 0 has a shield and its shoulders high; body 1 has no shield, its shoulders low, a sword
+// Body type 0 has a shield and its shoulders high; body type 1 has no shield, its shoulders low, a sword
 // of its own and no shoulder pieces of its own, and is never mirrored.
 Tables tables() {
     Tables made;
@@ -109,16 +109,16 @@ Tables tables() {
     for (std::size_t i = 0; i <= level::Gem; ++i) {
         made.attachments.sockets.push_back("Socket" + std::to_string(i));
     }
-    made.attachments.bodies = {{true, std::uint8_t{3}, 12, 11}, {false, std::nullopt, 17, 16}};
-    made.attachments.other_bodies = {true, std::uint8_t{2}, 12, 11};
+    made.attachments.body_types = {{true, std::uint8_t{3}, 12, 11}, {false, std::nullopt, 17, 16}};
+    made.attachments.other_body_types = {true, std::uint8_t{2}, 12, 11};
     made.attachments.replacements = {{1, 1, 11}};
     made.attachments.shoulder_pairs = {{0, 6, 13, 14}};
     return made;
 }
 
-std::vector<Attachment> shown(const Tables& tables, std::vector<std::uint16_t> worn, std::int16_t body = 0,
+std::vector<Attachment> shown(const Tables& tables, std::vector<std::uint16_t> worn, std::int16_t body_type = 0,
                               std::vector<MonsterRecord::Gear> gear = {}) {
-    return level::attachments_of(record_with(std::move(gear), body), worn, tables.gear());
+    return level::attachments_of(record_with(std::move(gear), body_type), worn, tables.gear());
 }
 
 } // namespace
@@ -218,7 +218,7 @@ TEST_CASE("a creature shows what it wears where the game attaches it") {
         // A weapon that the record keeps for shooting stays out of the hands.
         CHECK(shown(made, {Sword}, 0, {{6, 100, Sword}, {1, 100, Sword}}).empty());
     }
-    SUBCASE("a shield at the socket of the body, where the body has one") {
+    SUBCASE("a shield at the socket of the body type, where the body type has one") {
         CHECK(shown(made, {Buckler}) == std::vector<Attachment>{{Buckler, 2, std::uint8_t{3}}});
         CHECK(shown(made, {Buckler}, 1).empty());
         CHECK(shown(made, {Buckler}, 9) == std::vector<Attachment>{{Buckler, 2, std::uint8_t{2}}});
@@ -230,7 +230,7 @@ TEST_CASE("a creature shows what it wears where the game attaches it") {
     SUBCASE("a pair of shoulder pieces as the model of each side, the left before the right") {
         CHECK(shown(made, {Pauldrons}) ==
               std::vector<Attachment>{{Pauldrons, 14, std::uint8_t{12}}, {Pauldrons, 13, std::uint8_t{11}}});
-        // A body without shoulder pieces of its own shows the item's model on both shoulders.
+        // A body type without shoulder pieces of its own shows the item's model on both shoulders.
         CHECK(shown(made, {Pauldrons}, 1) ==
               std::vector<Attachment>{{Pauldrons, 6, std::uint8_t{17}}, {Pauldrons, 6, std::uint8_t{16}}});
         CHECK(shown(made, {ArmBands}) == std::vector<Attachment>{{ArmBands, 13, level::RightUpperArm},
@@ -287,7 +287,7 @@ enum Garment : std::uint16_t {
     Mark = 936,
 };
 
-// Bodies 78 and 81 have hair of their own; body 80 has textures of armour of its own, and body
+// Body types 78 and 81 have hair of their own; body type 80 has textures of armour of its own, and body type
 // 25 has variants.
 Tables wardrobe() {
     Tables made;
@@ -318,12 +318,12 @@ Tables wardrobe() {
     for (std::size_t i = 0; i <= level::Hair; ++i) {
         made.attachments.sockets.push_back("Socket" + std::to_string(i));
     }
-    made.attachments.bodies.assign(83, {true, std::uint8_t{2}, 12, 11, {}});
-    made.attachments.bodies[78].hair = {Locks, Braids, 0, Locks, 0, Locks};
-    made.attachments.bodies[81].hair = {Braids, 0, 0, 0, 0, 0};
-    // Hair for a body that the game does not dress like a party member.
-    made.attachments.bodies[0].hair = {Locks, Locks, Locks, Locks, Locks, Locks};
-    made.attachments.other_bodies = {true, std::uint8_t{2}, 12, 11, {}};
+    made.attachments.body_types.assign(83, {true, std::uint8_t{2}, 12, 11, {}});
+    made.attachments.body_types[78].hair = {Locks, Braids, 0, Locks, 0, Locks};
+    made.attachments.body_types[81].hair = {Braids, 0, 0, 0, 0, 0};
+    // Hair for a body type that the game does not dress like a party member.
+    made.attachments.body_types[0].hair = {Locks, Locks, Locks, Locks, Locks, Locks};
+    made.attachments.other_body_types = {true, std::uint8_t{2}, 12, 11, {}};
 
     const auto armour = [](const std::string& letter) {
         constexpr std::array<const char*, 5> parts = {"Torso", "Legs", "Hands", "Feet", "Waist"};
@@ -341,7 +341,7 @@ Tables wardrobe() {
     made.textures.armour_set_of[80] = 1;
     made.textures.variant_folder = "textures/monster/";
     data::BodyTextureTable::Variants ogre;
-    ogre.body = 25;
+    ogre.body_type = 25;
     ogre.slots[data::BodyTextureTable::Head] = {"ogrehead", {"ogreheadhair"}};
     ogre.slots[data::BodyTextureTable::Chest] = {"ogrechest", {"", "", "ogrechestfur"}};
     ogre.slots[data::BodyTextureTable::Belt] = {"ogrebelt", {"", "ogrebeltrope"}};
@@ -350,16 +350,16 @@ Tables wardrobe() {
     return made;
 }
 
-std::vector<data::TextureSwap> swaps(const Tables& tables, std::vector<std::uint16_t> worn, std::int16_t body,
+std::vector<data::TextureSwap> swaps(const Tables& tables, std::vector<std::uint16_t> worn, std::int16_t body_type,
                                      std::uint16_t kind = 400, std::uint16_t npc = 0) {
-    auto record = record_with({}, body);
+    auto record = record_with({}, body_type);
     record.npc = npc;
     return level::texture_swaps_of(record, kind, worn, tables.gear());
 }
 
 } // namespace
 
-TEST_CASE("a monster of a body that the game dresses as the party has the hair of its body") {
+TEST_CASE("a monster of a body type that the game dresses as the party has the hair of its body type") {
     const auto made = wardrobe();
     using Shown = std::vector<Attachment>;
     const Attachment helm{OpenHelm, 3, level::Helm};
@@ -384,7 +384,7 @@ TEST_CASE("a monster of a body that the game dresses as the party has the hair o
     SUBCASE("beside the hair it wears") {
         CHECK(shown(made, {Mane}, 78) == Shown{{Mane, 4, std::nullopt}, {Locks, 5, level::Hair}});
     }
-    SUBCASE("none where its body has none, and none on a body that is not dressed so") {
+    SUBCASE("none where its body type has none, and none on a body type that is not dressed so") {
         CHECK(shown(made, {}, 80).empty());
         CHECK(shown(made, {}, 82).empty());
         CHECK(shown(made, {}, 0).empty());
@@ -398,7 +398,7 @@ TEST_CASE("a monster of a body that the game dresses as the party has the hair o
     }
     SUBCASE("none that is no item, has no model or has no socket in the table") {
         auto changed = made;
-        changed.attachments.bodies[78].hair[0] = Mark + 1;
+        changed.attachments.body_types[78].hair[0] = Mark + 1;
         CHECK(shown(changed, {}, 78).empty());
         changed = made;
         changed.items.items[Locks - 1U].world_model = 0;
@@ -413,8 +413,8 @@ TEST_CASE("a monster of a body that the game dresses as the party has the hair o
 TEST_CASE("a member of the party has the hair of its looks") {
     auto made = wardrobe();
     AttachmentTable::PickedHair picked;
-    picked.body = 78;
-    picked.of_a_look.fill(made.attachments.bodies[78].hair);
+    picked.body_type = 78;
+    picked.of_a_look.fill(made.attachments.body_types[78].hair);
     picked.of_a_look[data::Look{1, 2, 3}.number()] = {Braids, 0, Locks, 0, 0, Mark + 1};
     made.attachments.picked_hair = {picked};
     const auto gear = made.gear();
@@ -428,7 +428,7 @@ TEST_CASE("a member of the party has the hair of its looks") {
     CHECK(level::hair_of(78, {1, 2, 3}, 6, gear) == std::nullopt);
     CHECK(level::hair_of(78, {}, 0, gear) == at_the_socket);
     CHECK(level::hair_of(78, {1, 2, 2}, 1, gear) == in_place);
-    // Looks that the game does not offer, and a body whose hair does not depend on looks.
+    // Looks that the game does not offer, and a body type whose hair does not depend on looks.
     CHECK(level::hair_of(78, {3, 2, 3}, 0, gear) == at_the_socket);
     CHECK(level::hair_of(81, {1, 2, 3}, 0, gear) == in_place);
     CHECK(level::hair_of(80, {1, 2, 3}, 0, gear) == std::nullopt);
@@ -478,7 +478,7 @@ TEST_CASE("a member of the party shows what it wears by rules of its own") {
         CHECK(worn_by({crown, 2}) ==
               std::vector<Attachment>{{2, 2, level::MembersShield}, {crown, 12, std::nullopt}});
     }
-    SUBCASE("its shield at a socket of its own, whatever its body, and a light in its other hand") {
+    SUBCASE("its shield at a socket of its own, whatever its body type, and a light in its other hand") {
         CHECK(level::attachments_of_member(1, {2, false, {}, std::vector<std::uint16_t>{2, 12}}, gear) ==
               std::vector<Attachment>{{2, 2, level::MembersShield}, {12, 10, level::LeftHand}});
     }
@@ -513,7 +513,7 @@ TEST_CASE("a member of the party swaps textures on its body by its looks and its
     using data::TextureSwap;
     auto made = wardrobe();
     data::BodyTextureTable::Member member;
-    member.body = 30;
+    member.body_type = 30;
     for (std::size_t skin = 0; skin < member.armour.size(); ++skin) {
         for (std::size_t kind = 0; kind < member.armour[skin].size(); ++kind) {
             for (std::size_t part = 0; part < member.armour[skin][kind].size(); ++part) {
@@ -529,7 +529,7 @@ TEST_CASE("a member of the party swaps textures on its body by its looks and its
                          {"face", "heads/", "later"}};
     made.textures.members = {member};
 
-    SUBCASE("the later of the game's first, with the eyes of two bodies by the names of their textures") {
+    SUBCASE("the later of the game's first, with the eyes of two body types by the names of their textures") {
         const auto swaps = level::texture_swaps_of_member(30, {1, 6, 2}, {2, 0, 19, 18, 1}, made.textures);
         CHECK(swaps == std::vector<TextureSwap>{{"face", "heads/", "later"},
                                                 {"pchf_default_eyes_o", "heads/", "other"},
@@ -548,7 +548,7 @@ TEST_CASE("a member of the party swaps textures on its body by its looks and its
         CHECK(swaps[0] == TextureSwap{"part4", "skin0/", "kind0"});
         CHECK(swaps[4] == TextureSwap{"part0", "skin0/", "kind0"});
     }
-    SUBCASE("none for a body that no member has, and none for looks that the game does not offer") {
+    SUBCASE("none for a body type that no member has, and none for looks that the game does not offer") {
         CHECK(level::texture_swaps_of_member(31, {1, 0, 2}, {}, made.textures).empty());
         CHECK(level::texture_swaps_of_member(30, {3, 0, 0}, {}, made.textures).empty());
         CHECK(level::texture_swaps_of_member(30, {0, 7, 0}, {}, made.textures).empty());
@@ -561,7 +561,7 @@ TEST_CASE("a monster swaps textures on its body by what it wears") {
     using Swaps = std::vector<TextureSwap>;
     const auto made = wardrobe();
 
-    SUBCASE("those of its armour on a body that the game dresses as the party, part after part") {
+    SUBCASE("those of its armour on a body type that the game dresses as the party, part after part") {
         CHECK(swaps(made, {Sash, Gauntlets, Breeches, Jerkin}, 78) ==
               Swaps{{"mTorso", "armour/m/", "m3Torso"},
                     {"mLegs", "armour/m/", "m8Legs"},
@@ -582,7 +582,7 @@ TEST_CASE("a monster swaps textures on its body by what it wears") {
         CHECK(swaps(made, {Clogs}, 78).empty());
         CHECK(swaps(made, {Ring, OpenHelm, Mane}, 78).empty());
     }
-    SUBCASE("the variants of the one body that has them, by its hair and what it wears") {
+    SUBCASE("the variants of the one body type that has them, by its hair and what it wears") {
         CHECK(swaps(made, {Mane}, 25) == Swaps{{"ogrehead", "textures/monster/", "ogreheadhair"}});
         CHECK(swaps(made, {Sash, Jerkin, Mane}, 25) == Swaps{{"ogrehead", "textures/monster/", "ogreheadhair"},
                                                              {"ogrechest", "textures/monster/", "ogrechestfur"},
@@ -591,11 +591,11 @@ TEST_CASE("a monster swaps textures on its body by what it wears") {
         CHECK(swaps(made, {Hauberk, Breeches}, 25).empty());
         CHECK(swaps(made, {}, 25).empty());
     }
-    SUBCASE("none on any other body") {
+    SUBCASE("none on any other body type") {
         CHECK(swaps(made, {Mane, Jerkin, Sash}, 24).empty());
         CHECK(swaps(made, {Mane, Jerkin, Sash}, 0).empty());
         auto with_others = made;
-        with_others.textures.variants.front().body = 26;
+        with_others.textures.variants.front().body_type = 26;
         CHECK(swaps(with_others, {Mane}, 26).empty());
         CHECK(swaps(with_others, {Mane}, 25).empty());
     }
@@ -630,7 +630,7 @@ TEST_CASE("a monster swaps textures on its body by what it wears") {
     }
 }
 
-TEST_CASE("a monster of an odd number is drawn mirrored unless its body is never mirrored") {
+TEST_CASE("a monster of an odd number is drawn mirrored unless its body type is never mirrored") {
     const auto made = tables();
     CHECK(level::mirrored(9, 0, made.attachments));
     CHECK(!level::mirrored(10, 0, made.attachments));
@@ -652,7 +652,7 @@ TEST_CASE("a monster is made with its number, mirrored and dressed where the gea
     const formats::Vec3 place{100.0F, 20.0F, -40.0F};
     const formats::Vec3 turned{0.0F, 300.0F, 0.0F};
 
-    SUBCASE("an even one as its body is, with what its record's gear gives it") {
+    SUBCASE("an even one as its body type is, with what its record's gear gives it") {
         const auto creature = level::spawned({1, place, turned, 0, 12}, monsters, bodies, false, nowhere, &gear);
         REQUIRE(creature);
         CHECK(creature->number == 12);
@@ -683,7 +683,7 @@ TEST_CASE("a monster is made with its number, mirrored and dressed where the gea
         // And not all alike.
         CHECK(std::adjacent_find(dressed.begin(), dressed.end(), std::not_equal_to<>()) != dressed.end());
     }
-    SUBCASE("bare and as its body is without them") {
+    SUBCASE("bare and as its body type is without them") {
         const auto creature = level::spawned({1, place, turned, 0, 13}, monsters, bodies, false, nowhere);
         CHECK(creature->number == 13);
         CHECK(!creature->mirrored);
@@ -694,7 +694,7 @@ TEST_CASE("a monster is made with its number, mirrored and dressed where the gea
         const auto clothes = wardrobe();
         const auto dressing = clothes.gear();
         auto many_bodies = bodies;
-        many_bodies.bodies.resize(83, bodies.bodies.front());
+        many_bodies.body_types.resize(83, bodies.body_types.front());
         std::vector<MonsterOf> records(814, MonsterOf{81, 0, 0, 0, {{7, 100, Jerkin}, {8, 100, Mark}}});
         records[0] = {25, 0, 0, 0, {{7, 100, Mane}, {8, 0, Jerkin}}};
         records[1] = {78, 0, 0, 0, {}};

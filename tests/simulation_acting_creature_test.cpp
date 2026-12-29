@@ -865,10 +865,10 @@ TEST_CASE("a long weapon does not reach somebody out of sight or high above") {
 }
 
 TEST_CASE("a monster of a kind that never runs walks, and stalks only when near") {
-    const auto stalks_from = [](std::size_t body) {
+    const auto stalks_from = [](std::size_t body_type) {
         auto made = creature_at(-1000, 300);
         made.heading = 256.0F;
-        made.body = body;
+        made.body_type = body_type;
         Living slow(made, kind_of(64, MonsterRecord::NeverRuns));
         slow.member = member_at(-200, 300);
         while (slow.started() != Started{action::walk, action::stalk}) {

@@ -13,7 +13,7 @@ struct FrequentModels {
     // Indices in the model table: what props are drawn as, whole and broken, shut and open.
     std::set<std::size_t> props;
     // Indices in the body table.
-    std::set<std::size_t> bodies;
+    std::set<std::size_t> body_types;
 };
 
 // Those in at least `least_parts` parts, by the game's object files. A file that cannot be read counts as empty.

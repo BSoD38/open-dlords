@@ -81,7 +81,7 @@ TEST_CASE("act has a creature play the animations of an action") {
         REQUIRE(simulation::act(playback, set, table, dodge, creature, 3.0));
         CHECK(playback.find(Role::Base)->number == 27);
     }
-    SUBCASE("over the body or, for some bodies, with all of it") {
+    SUBCASE("over the body or, for some body types, with all of it") {
         REQUIRE(simulation::act(playback, set, table, strike, creature, 1.0));
         CHECK(playback.find(Role::Base)->number == 0);
         CHECK(playback.find(Role::Over)->number == 10);

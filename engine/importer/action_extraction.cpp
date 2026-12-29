@@ -38,9 +38,9 @@ constexpr std::uint32_t object_size = 0x1000;
 constexpr std::uint32_t record_reach = 0x10;
 // The whole record lies within this distance of the address the routines read first.
 constexpr std::uint32_t farthest_in_record = 0x1000;
-// A body number that the game does not have, and the value that the stub for the idle animation picker
+// A body type that the game does not have, and the value that the stub for the idle animation picker
 // returns.
-constexpr std::uint32_t other_body = byte_of_record & 0xFFFF;
+constexpr std::uint32_t other_body_type = byte_of_record & 0xFFFF;
 constexpr std::uint32_t idle = 0x7FF0;
 constexpr std::uint32_t seeds_tried = 32;
 
@@ -88,7 +88,7 @@ Routines find_routines(Code& code) {
     throw FormatError("actions: no routine in the executable has a creature do an action");
 }
 
-// Runs an action routine for an idle, out-of-combat creature of any body, and records the animations it
+// Runs an action routine for an idle, out-of-combat creature of any body type, and records the animations it
 // plays.
 class Creature {
 public:
@@ -112,13 +112,13 @@ public:
         machine_.map(record_ - record_reach, 2 * record_reach);
         fill(record_ - record_reach, 2 * record_reach, byte_of_record);
         run(0);
-        if (!body_at_) {
-            throw FormatError("actions: a routine that does not look at the body of the creature");
+        if (!body_type_at_) {
+            throw FormatError("actions: a routine that does not look at the body type of the creature");
         }
     }
 
-    ActionTable::Plays plays(std::uint32_t action, std::uint32_t body) {
-        machine_.write_u32(*body_at_, (byte_of_record & 0xFFFF0000) | body);
+    ActionTable::Plays plays(std::uint32_t action, std::uint32_t body_type) {
+        machine_.write_u32(*body_type_at_, (byte_of_record & 0xFFFF0000) | body_type);
         ActionTable::Plays plays;
         const auto add = [&] {
             if (const auto play = run(action); play && std::find(plays.begin(), plays.end(), *play) == plays.end()) {
@@ -163,7 +163,7 @@ private:
             first_load_ = address;
         }
         if (record_ != 0 && !called_ && address >= record_ - record_reach && address < record_ + record_reach) {
-            body_at_ = address;
+            body_type_at_ = address;
         }
     }
 
@@ -215,7 +215,7 @@ private:
             return std::nullopt;
         }
         if (call.animation > 0xFF) {
-            throw FormatError("actions: an action with an animation that no body can have");
+            throw FormatError("actions: an action with an animation that no body type can have");
         }
         return static_cast<std::uint8_t>(call.animation);
     }
@@ -249,7 +249,7 @@ private:
     X86Machine machine_;
     std::optional<std::uint32_t> first_load_;
     std::uint32_t record_ = 0;
-    std::optional<std::uint32_t> body_at_;
+    std::optional<std::uint32_t> body_type_at_;
     bool called_ = false;
     std::vector<Call> calls_;
     // The addresses in the game's memory, outside the creature's, that the run stored a number to.
@@ -260,9 +260,9 @@ private:
 };
 
 // The animations a creature plays for an action, each with its mirrored variant.
-ActionTable::Plays plays_of(Creature& usual, Creature& mirrored, std::uint32_t action, std::uint32_t body) {
-    auto plays = usual.plays(action, body);
-    const auto other_way = mirrored.plays(action, body);
+ActionTable::Plays plays_of(Creature& usual, Creature& mirrored, std::uint32_t action, std::uint32_t body_type) {
+    auto plays = usual.plays(action, body_type);
+    const auto other_way = mirrored.plays(action, body_type);
     if (plays.size() != other_way.size()) {
         throw FormatError("actions: an action that a mirrored creature does in another way");
     }
@@ -274,9 +274,9 @@ ActionTable::Plays plays_of(Creature& usual, Creature& mirrored, std::uint32_t a
 
 } // namespace
 
-ActionTable extract_actions(const PeImage& image, std::size_t body_count) {
-    if (body_count > other_body) {
-        throw FormatError("actions: more bodies than the importer takes");
+ActionTable extract_actions(const PeImage& image, std::size_t body_type_count) {
+    if (body_type_count > other_body_type) {
+        throw FormatError("actions: more body types than the importer takes");
     }
     Code code(image);
     const auto routines = find_routines(code);
@@ -286,7 +286,7 @@ ActionTable extract_actions(const PeImage& image, std::size_t body_count) {
         Creature usual(code, routines, routine, false);
         Creature mirrored(code, routines, routine, true);
         for (std::uint32_t number = 0; number < ActionTable::max_actions; ++number) {
-            auto plays = plays_of(usual, mirrored, number, other_body);
+            auto plays = plays_of(usual, mirrored, number, other_body_type);
             if (plays.empty()) {
                 continue;
             }
@@ -295,17 +295,17 @@ ActionTable extract_actions(const PeImage& image, std::size_t body_count) {
                 throw FormatError("actions: two routines in the executable have a creature do the same action");
             }
             action.plays = std::move(plays);
-            for (std::uint32_t body = 0; body < body_count; ++body) {
-                auto of_body = plays_of(usual, mirrored, number, body);
-                if (of_body == action.plays) {
+            for (std::uint32_t body_type = 0; body_type < body_type_count; ++body_type) {
+                auto of_body_type = plays_of(usual, mirrored, number, body_type);
+                if (of_body_type == action.plays) {
                     continue;
                 }
                 const auto alike = std::find_if(action.exceptions.begin(), action.exceptions.end(),
-                                                [&](const auto& exception) { return exception.plays == of_body; });
+                                                [&](const auto& exception) { return exception.plays == of_body_type; });
                 if (alike != action.exceptions.end()) {
-                    alike->bodies.push_back(static_cast<std::uint16_t>(body));
+                    alike->body_types.push_back(static_cast<std::uint16_t>(body_type));
                 } else {
-                    action.exceptions.push_back({{static_cast<std::uint16_t>(body)}, std::move(of_body)});
+                    action.exceptions.push_back({{static_cast<std::uint16_t>(body_type)}, std::move(of_body_type)});
                 }
             }
         }

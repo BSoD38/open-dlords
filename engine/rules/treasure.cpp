@@ -43,15 +43,15 @@ std::uint16_t from_a_list(const TreasureRecord::Entry& entry, const formats::Rec
     return static_cast<std::uint16_t>(range.first + below(random, range.last - range.first + 1));
 }
 
-// Some bodies have their own treasure record, used when the creature's record names none (1.5C `00492930`).
+// Some body types have their own treasure record, used when the creature's record names none (1.5C `00492930`).
 std::size_t first_treasure(const Belongings& had, std::minstd_rand& random) {
     if (had.treasure != 0) {
         return static_cast<std::size_t>(std::max<std::int16_t>(had.treasure, 0));
     }
-    if (had.body >= 87 && had.body <= 89) {
+    if (had.body_type >= 87 && had.body_type <= 89) {
         return static_cast<std::size_t>(168 + below(random, 8));
     }
-    return had.body == 90 ? static_cast<std::size_t>(202 + below(random, 9)) : 0;
+    return had.body_type == 90 ? static_cast<std::size_t>(202 + below(random, 9)) : 0;
 }
 
 bool triggers_something(const ItemRecord& item) { return (item.pickup_trigger & 0x8000U) != 0; }
@@ -73,8 +73,9 @@ Remains collectors_remains(const Belongings& had, std::span<const std::uint16_t>
 Remains steam_remains(const Belongings& had, std::span<const std::uint16_t> pack, const data::ItemTable& items,
                       std::minstd_rand& random) {
     constexpr std::uint16_t thrown = 1;
-    constexpr std::array<std::size_t, 5> bodies_that_hold_nothing{53, 56, 85, 156, 157};
-    const bool holds = std::ranges::find(bodies_that_hold_nothing, had.body) == bodies_that_hold_nothing.end();
+    constexpr std::array<std::size_t, 5> body_types_that_hold_nothing{53, 56, 85, 156, 157};
+    const bool holds =
+        std::ranges::find(body_types_that_hold_nothing, had.body_type) == body_types_that_hold_nothing.end();
     Remains remains;
     const auto leave = [&](std::uint16_t number, const ItemRecord& item) {
         const bool on_the_body = holds && item.pickup_text == 0 && !triggers_something(item) &&

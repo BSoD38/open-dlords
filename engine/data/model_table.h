@@ -43,7 +43,7 @@ struct Model {
     std::optional<std::uint16_t> leaves;
     // The sprite kind drawn at each bone whose name starts with BLeafBase.
     std::optional<std::uint16_t> second_leaves;
-    // The game uses these only for props of certain kinds. The model of a body has none of its own.
+    // The game uses these only for props of certain kinds. The model of a body type has none of its own.
     LightFactors light;
 
     bool operator==(const Model&) const = default;

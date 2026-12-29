@@ -14,12 +14,12 @@
 struct TestBodyAnimation {
     std::uint8_t number = 0;
     std::string_view file;
-    // The routine overwrites the start of the name with the body's prefix before it passes it on.
+    // The routine overwrites the start of the name with the body type's prefix before it passes it on.
     bool prefixed = false;
 };
 
-struct TestBody {
-    // Empty for a body whose set-up names no model.
+struct TestBodyType {
+    // Empty for a body type whose set-up names no model.
     std::string_view file;
     float scale = 1;
     std::vector<TestBodyAnimation> animations;
@@ -40,7 +40,7 @@ struct TestBodyCode {
     bool taking_away_hands_on_files = false;
 };
 
-inline std::vector<TestBody> test_bodies() {
+inline std::vector<TestBodyType> test_body_types() {
     return {{"guard_base.grn", 7.5F, {{0, "guard_idle.grn"}, {1, "guard_walk.grn"}, {40, "guard_hit.grn"}}},
             {"MANA_base.gr2", 7.2F, {{1, "MANA_walk.grn", true}, {0, "MANA_idle.grn", true}, {70, "MANA_look.grn"}}},
             {},
@@ -59,15 +59,15 @@ inline TestStyles test_styles() {
     return styles;
 }
 
-// The offset in `build_body_code` of the routine that sets up the model of a body.
+// The offset in `build_body_code` of the routine that sets up the model of a body type.
 inline constexpr std::uint32_t body_set_up_at = 16;
 
-// A routine that sets up the model of a body, one that gives a body the animations of a
+// A routine that sets up the model of a body type, one that gives a body type the animations of a
 // style or takes them away and one that swaps a style for another, each called once from a
 // routine before them, and after them the routines they call and their strings. A slot's
 // record is at the address `memory`, whatever the slot.
 inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32_t memory,
-                                              const std::vector<TestBody>& bodies, const TestStyles& styles,
+                                              const std::vector<TestBodyType>& body_types, const TestStyles& styles,
                                               const TestBodyCode& shape = {}) {
     Assembler code(address);
     const auto text = [&code](std::string_view characters) {
@@ -92,20 +92,20 @@ inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32
 
     code.label("set_up");
     complain_past_the_room();
-    // EBX = slot, EDI = body, ESI = record
+    // EBX = slot, EDI = body type, ESI = record
     code.hex("53 56 57  8B D9  8B FA  BE").u32(memory).call("prepare");
-    code.hex("81 FF").u32(static_cast<std::uint32_t>(bodies.size())).hex("72 02  33 FF");
+    code.hex("81 FF").u32(static_cast<std::uint32_t>(body_types.size())).hex("72 02  33 FF");
     code.hex("FF 24 BD").absolute("bodies");
-    for (std::size_t number = 0; number < bodies.size(); ++number) {
-        const auto& body = bodies[number];
+    for (std::size_t number = 0; number < body_types.size(); ++number) {
+        const auto& body_type = body_types[number];
         code.label(name_of("body", number));
-        if (!body.file.empty()) {
+        if (!body_type.file.empty()) {
             code.hex("B9").absolute(name_of("file", number)).hex("8B D6").call("copy_text");
         }
         // MOV dword ptr [ESI + 0x4200], scale
-        code.hex("C7 86 00 42 00 00").u32(std::bit_cast<std::uint32_t>(body.scale));
-        for (std::size_t i = 0; i < body.animations.size(); ++i) {
-            const auto& animation = body.animations[i];
+        code.hex("C7 86 00 42 00 00").u32(std::bit_cast<std::uint32_t>(body_type.scale));
+        for (std::size_t i = 0; i < body_type.animations.size(); ++i) {
+            const auto& animation = body_type.animations[i];
             if (animation.prefixed) {
                 code.hex("68").absolute(name_of("prefix", number));
                 hand_on(name_of("animation", number, i), animation.number);
@@ -115,13 +115,13 @@ inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32
                 code.call("keep_file");
             }
         }
-        if (body.style && body.style_by_swap) {
-            code.hex("6A").u8(*body.style).hex("6A 00  8B D7  8B CB").call("swap_style");
-        } else if (body.style) {
-            code.hex("6A 01  6A").u8(*body.style).hex("8B D7  8B CB").call("styles");
+        if (body_type.style && body_type.style_by_swap) {
+            code.hex("6A").u8(*body_type.style).hex("6A 00  8B D7  8B CB").call("swap_style");
+        } else if (body_type.style) {
+            code.hex("6A 01  6A").u8(*body_type.style).hex("8B D7  8B CB").call("styles");
         }
-        if (body.leaves != 0) {
-            code.hex("68").u32(std::bit_cast<std::uint32_t>(body.scale)).hex("6A 00  BA").u32(body.leaves);
+        if (body_type.leaves != 0) {
+            code.hex("68").u32(std::bit_cast<std::uint32_t>(body_type.scale)).hex("6A 00  BA").u32(body_type.leaves);
             code.hex("8B CB").call("set_leaves");
         }
         code.jump("make");
@@ -134,9 +134,9 @@ inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32
     if (shape.style_routine_complains) {
         complain_past_the_room();
     }
-    // ESI = record, EDI = the body's prefix, EAX = style, EBX = whether to give
+    // ESI = record, EDI = the body type's prefix, EAX = style, EBX = whether to give
     code.hex("53 56 57  BE").u32(memory);
-    code.hex("81 FA").u32(static_cast<std::uint32_t>(bodies.size())).hex("72 02  33 D2");
+    code.hex("81 FA").u32(static_cast<std::uint32_t>(body_types.size())).hex("72 02  33 D2");
     code.hex("8B 3C 95").absolute("prefixes").hex("8B 44 24 10  8B 5C 24 14");
     code.hex("83 F8 06  0F 87").relative("styles_done").hex("FF 24 85").absolute("style_places");
     for (std::size_t style = 0; style < styles.size(); ++style) {
@@ -182,7 +182,7 @@ inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32
     code.label("complain").hex("C3  00");
 
     code.label("bodies");
-    for (std::size_t number = 0; number < bodies.size(); ++number) {
+    for (std::size_t number = 0; number < body_types.size(); ++number) {
         code.absolute(name_of("body", number));
     }
     code.label("style_places");
@@ -190,19 +190,19 @@ inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32
         code.absolute(name_of("style", style));
     }
     code.label("prefixes");
-    for (std::size_t number = 0; number < bodies.size(); ++number) {
+    for (std::size_t number = 0; number < body_types.size(); ++number) {
         code.absolute(name_of("prefix", number));
     }
     code.label("message");
     text(shape.message);
-    for (std::size_t number = 0; number < bodies.size(); ++number) {
+    for (std::size_t number = 0; number < body_types.size(); ++number) {
         code.label(name_of("file", number));
-        text(bodies[number].file);
+        text(body_types[number].file);
         code.label(name_of("prefix", number));
-        text(bodies[number].prefix);
-        for (std::size_t i = 0; i < bodies[number].animations.size(); ++i) {
+        text(body_types[number].prefix);
+        for (std::size_t i = 0; i < body_types[number].animations.size(); ++i) {
             code.label(name_of("animation", number, i));
-            text(bodies[number].animations[i].file);
+            text(body_types[number].animations[i].file);
         }
     }
     for (std::size_t style = 0; style < styles.size(); ++style) {

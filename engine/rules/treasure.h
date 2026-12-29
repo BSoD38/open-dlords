@@ -37,7 +37,7 @@ std::size_t treasure_of_a_broken_prop(std::size_t kind, std::size_t segment, std
 struct Belongings {
     // The first treasure record of the creature's record. Items from the second one are never dropped.
     std::int16_t treasure = 0;
-    std::size_t body = 0;
+    std::size_t body_type = 0;
     std::span<const std::uint16_t> worn{};
     // The worn items that are attached to a bone of its body.
     std::span<const std::uint16_t> attached{};

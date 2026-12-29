@@ -57,9 +57,9 @@ struct Options {
     fs::path game_dir;
     std::string model;
     std::string animation;
-    std::optional<std::size_t> body;
+    std::optional<std::size_t> body_type;
     std::optional<std::uint8_t> style;
-    // The looks chosen for a party member with that body.
+    // The looks chosen for a party member with that body type.
     std::optional<data::Look> look;
     std::optional<std::size_t> action;
     std::optional<std::string> level;
@@ -175,11 +175,11 @@ int usage() {
                  "  --no-roads            Show the overworld without its roads\n"
                  "  --no-vsync            Show the overworld's frames as fast as they are drawn, not at\n"
                  "                        the display's rate, and report the frame rate on leaving\n"
-                 "  --body <number>       Show the model of a creature's body, by its number in the\n"
-                 "                        game's table, with the animations the game plays on it\n"
-                 "  --style <0-6>         Give a body the animations of a way of holding a weapon\n"
-                 "  --skin <0-2>          Give a body that a member of the party can have the skin that\n"
-                 "                        the player picks, with the textures of its head\n"
+                 "  --body <number>       Show the model of a creature's body type, by its number in\n"
+                 "                        the game's table, with the animations the game plays on it\n"
+                 "  --style <0-6>         Give a body type the animations of a way of holding a weapon\n"
+                 "  --skin <0-2>          Give a body type that a member of the party can have the skin\n"
+                 "                        that the player picks, with the textures of its head\n"
                  "  --hair-style <0-6>    Give it the hair worn that way\n"
                  "  --hair-colour <0-3>   Give it hair of that colour\n"
                  "  --action <number>     Have a body do an action of the game's table\n"
@@ -208,8 +208,8 @@ int usage() {
                  "                        animation, to see how drawing many creatures performs\n\n"
                  "In the window: drag to rotate, wheel to zoom, Left and Right for the model before and\n"
                  "after, Page Up and Page Down to go by 25, Up and Down for the animations that go\n"
-                 "with the model, O to play them once at a time, B for the next body made of the\n"
-                 "model, S for the next way of holding a weapon, A and Shift+A to have a body do the\n"
+                 "with the model, O to play them once at a time, B for the next body type made of\n"
+                 "the model, S for the next way of holding a weapon, A and Shift+A to have a body do the\n"
                  "next and the previous action of the game's table, D to do it again, F to have it stand\n"
                  "in a fight or at ease, Space to stop time, R to reset the view, L for lighting, T for\n"
                  "the sorting of alpha-blended triangles, U for textures of undefined alpha, Escape to\n"
@@ -365,7 +365,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         } else if (arg == "--animation") {
             options.animation = value();
         } else if (arg == "--body") {
-            options.body = number<std::size_t>(value(), "a body's number");
+            options.body_type = number<std::size_t>(value(), "a body type's number");
         } else if (arg == "--style") {
             options.style = number<std::uint8_t>(value(), "a style's number");
         } else if (arg == "--skin" || arg == "--hair-style" || arg == "--hair-colour") {
@@ -403,8 +403,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     if (options.list_devices) {
         return options;
     }
-    const bool names_a_model_twice = names.size() == 2 && options.body;
-    const bool names_a_model = names.size() == 2 || options.body;
+    const bool names_a_model_twice = names.size() == 2 && options.body_type;
+    const bool names_a_model = names.size() == 2 || options.body_type;
     const bool flying = options.level || options.overworld;
     const bool for_a_level_only =
         options.waypoint || options.lightmaps_where_taken || options.doors || options.props_on;
@@ -480,9 +480,9 @@ public:
     bool once = false;
 
     // Loads a model and prints what it holds; a file that cannot be read shows nothing. If `direction` is not 0,
-    // skips files with nothing to draw, stepping forward (positive) or backward (negative). A model that bodies use
-    // is shown as `body`, or as the first of those bodies.
-    void show(std::size_t wanted, int direction, std::optional<std::size_t> body = {}) {
+    // skips files with nothing to draw, stepping forward (positive) or backward (negative). A model that body types use
+    // is shown as `body_type`, or as the first of those body types.
+    void show(std::size_t wanted, int direction, std::optional<std::size_t> body_type = {}) {
         const std::size_t count = files_.files().size();
         model::Drawable drawable;
         std::string description;
@@ -502,32 +502,33 @@ public:
         index_ = wanted;
         std::cout << formats::text_of(files_.files()[index_].filename()) << " (" << index_ + 1 << " of " << count
                   << "): " << description;
-        bodies_ = files_.bodies_of(index_);
-        const auto found = body ? std::find(bodies_.begin(), bodies_.end(), *body) : bodies_.begin();
-        const auto shown = found == bodies_.end() ? 0 : static_cast<std::size_t>(found - bodies_.begin());
+        body_types_ = files_.body_types_of(index_);
+        const auto found =
+            body_type ? std::find(body_types_.begin(), body_types_.end(), *body_type) : body_types_.begin();
+        const auto shown = found == body_types_.end() ? 0 : static_cast<std::size_t>(found - body_types_.begin());
         const bool has_looks =
-            look_ && !bodies_.empty() && !drawable.models.empty() && give_looks(drawable, bodies_[shown]);
+            look_ && !body_types_.empty() && !drawable.models.empty() && give_looks(drawable, body_types_[shown]);
         renderer_.load(std::move(drawable));
         hair_.reset();
         if (has_looks) {
-            wear_hair(bodies_[shown]);
+            wear_hair(body_types_[shown]);
         }
-        take_body(shown);
+        take_body_type(shown);
         orbit_.frame(renderer_.drawable(), pose(0));
         place_in_grid();
     }
 
-    // A look applies to one body, so with a look the model is reloaded.
-    void next_body() {
-        if (bodies_.size() > 1 && look_) {
-            show(index_, 0, bodies_[(body_ + 1) % bodies_.size()]);
-        } else if (bodies_.size() > 1) {
-            take_body((body_ + 1) % bodies_.size());
+    // A look applies to one body type, so with a look the model is reloaded.
+    void next_body_type() {
+        if (body_types_.size() > 1 && look_) {
+            show(index_, 0, body_types_[(body_type_ + 1) % body_types_.size()]);
+        } else if (body_types_.size() > 1) {
+            take_body_type((body_type_ + 1) % body_types_.size());
         }
     }
 
     void hold(std::optional<std::uint8_t> style) {
-        if (bodies_.empty()) {
+        if (body_types_.empty()) {
             return;
         }
         style_ = style;
@@ -648,8 +649,8 @@ public:
     std::string title() const {
         auto title = formats::text_of(files_.files()[index_].filename()) + " (" + std::to_string(index_ + 1) +
                      " of " + std::to_string(files_.files().size()) + ")";
-        if (!bodies_.empty()) {
-            title += ", body " + std::to_string(bodies_[body_]);
+        if (!body_types_.empty()) {
+            title += ", body type " + std::to_string(body_types_[body_type_]);
             title += style_ ? " in style " + std::to_string(*style_) : "";
         }
         if (action_) {
@@ -666,7 +667,7 @@ public:
 private:
     // How long an animation played once stays at its end before the viewer starts it again.
     static constexpr float rest_at_end = 1.0F;
-    // The animation number of a body's armed stance. Each weapon style has its own animation for it.
+    // The animation number of a body type's armed stance. Each weapon style has its own animation for it.
     static constexpr std::uint8_t armed_stance = simulation::creature_stance::fighting;
 
     static std::string name(const ModelFiles::Animations::Entry& entry) {
@@ -684,11 +685,11 @@ private:
         std::vector<model::Pose> poses;
     };
 
-    // Returns false for a body that no party member can have.
-    bool give_looks(model::Drawable& drawable, std::size_t body) const {
-        const auto swaps = level::texture_swaps_of_member(static_cast<std::int32_t>(body), *look_, {},
+    // Returns false for a body type that no party member can have.
+    bool give_looks(model::Drawable& drawable, std::size_t body_type) const {
+        const auto swaps = level::texture_swaps_of_member(static_cast<std::int32_t>(body_type), *look_, {},
                                                           tables_.body_textures);
-        std::cout << "  body " << body;
+        std::cout << "  body type " << body_type;
         if (swaps.empty()) {
             std::cout << " is not one that a member of the party has: it keeps its looks\n";
             return false;
@@ -699,8 +700,8 @@ private:
         return true;
     }
 
-    void wear_hair(std::size_t body) {
-        const auto worn = level::hair_of(static_cast<std::int32_t>(body), *look_, 0, tables_.gear());
+    void wear_hair(std::size_t body_type) {
+        const auto worn = level::hair_of(static_cast<std::int32_t>(body_type), *look_, 0, tables_.gear());
         if (!worn) {
             std::cout << "  no hair\n";
             return;
@@ -712,10 +713,10 @@ private:
             if (worn->socket) {
                 hair.bone = renderer_.drawable().bone_of(tables_.attachments.sockets[*worn->socket]);
                 hair.scale = model::size_against_body(tables_.item_models.find(worn->model)->scale,
-                                                      tables_.bodies.body(body).model.scale);
+                                                      tables_.bodies.body_type(body_type).model.scale);
                 drawable = hair.bone ? library_.load_item_model(worn->model) : std::nullopt;
             } else {
-                drawable = library_.load_worn(worn->model, body);
+                drawable = library_.load_worn(worn->model, body_type);
                 hair.poses.resize(poses_.size());
             }
             if (!drawable || drawable->models.empty()) {
@@ -729,28 +730,28 @@ private:
         }
     }
 
-    void take_body(std::size_t index) {
-        body_ = index;
-        style_ = bodies_.empty() ? std::nullopt : tables_.bodies.body(bodies_[index]).style;
+    void take_body_type(std::size_t index) {
+        body_type_ = index;
+        style_ = body_types_.empty() ? std::nullopt : tables_.bodies.body_type(body_types_[index]).style;
         list_animations(0);
     }
 
-    // Lists the model's animations and starts the default one. For a body, that is animation number `first`. For
+    // Lists the model's animations and starts the default one. For a body type, that is animation number `first`. For
     // another model with animations in the game's table, it is the first listed.
     void list_animations(std::uint8_t first) {
         set_.reset();
         if (hair_) {
             hair_->set.reset();
         }
-        if (bodies_.empty()) {
+        if (body_types_.empty()) {
             others_ = files_.animations_of(index_);
             play(others_.listed && !others_.entries.empty() ? 1 : 0);
             return;
         }
-        others_ = files_.animations_of_body(bodies_[body_], style_);
-        std::cout << "  body " << bodies_[body_] << " of " << tables_.bodies.bodies.size();
-        if (bodies_.size() > 1) {
-            std::cout << ", one of " << bodies_.size() << " made of this model";
+        others_ = files_.animations_of_body(body_types_[body_type_], style_);
+        std::cout << "  body type " << body_types_[body_type_] << " of " << tables_.bodies.body_types.size();
+        if (body_types_.size() > 1) {
+            std::cout << ", one of " << body_types_.size() << " made of this model";
         }
         std::cout << (style_ ? ", in style " + std::to_string(*style_) : std::string()) << ": "
                   << others_.entries.size() << " animations\n";
@@ -800,9 +801,9 @@ private:
 
     const model::AnimationSet& body_animations() {
         if (!set_) {
-            set_ = library_.body_animations(bodies_[body_], style_, renderer_.drawable().models.front());
+            set_ = library_.body_animations(body_types_[body_type_], style_, renderer_.drawable().models.front());
             if (hair_ && !hair_->bone) {
-                hair_->set = library_.body_animations(bodies_[body_], style_,
+                hair_->set = library_.body_animations(body_types_[body_type_], style_,
                                                       renderer_.drawable(hair_->model).models.front());
             }
         }
@@ -811,14 +812,14 @@ private:
 
     simulation::Performer performer() {
         const bool can_fight = fighting_ && body_animations().find(armed_stance) != nullptr;
-        return {bodies_[body_], false, can_fight ? armed_stance : simulation::creature_stance::at_ease};
+        return {body_types_[body_type_], false, can_fight ? armed_stance : simulation::creature_stance::at_ease};
     }
 
     bool can_do(std::size_t action) {
-        if (bodies_.empty() || renderer_.drawable().models.empty()) {
+        if (body_types_.empty() || renderer_.drawable().models.empty()) {
             return false;
         }
-        const auto& plays = tables_.actions.plays(action, bodies_[body_]);
+        const auto& plays = tables_.actions.plays(action, body_types_[body_type_]);
         return std::any_of(plays.begin(), plays.end(), [&](const data::ActionTable::Play& play) {
             return body_animations().find(play.animation.value_or(performer().stance)) != nullptr;
         });
@@ -873,14 +874,14 @@ private:
     std::vector<model::Pose> poses_;
     std::vector<render::ModelRenderer::Instance> instances_;
     std::size_t index_ = 0;
-    // The bodies that use the model. `body_` is the index of the one shown.
-    std::vector<std::size_t> bodies_;
-    std::size_t body_ = 0;
+    // The body types that use the model. `body_type_` is the index of the one shown.
+    std::vector<std::size_t> body_types_;
+    std::size_t body_type_ = 0;
     std::optional<std::uint8_t> style_;
     ModelFiles::Animations others_;
     std::size_t playing_ = 0;
     std::optional<model::Animation> other_;
-    // The animations of the shown body, loaded the first time it performs an action.
+    // The animations of the shown body type, loaded the first time it performs an action.
     std::optional<model::AnimationSet> set_;
     // The current action. While set, the body plays actions instead of a single animation.
     std::optional<std::size_t> action_;
@@ -900,7 +901,7 @@ void apply(const Options& options, render::ModelRenderer& renderer) {
 void open(Stage& stage, const Options& options, const Models& models, std::size_t index,
           std::optional<std::size_t> animation) {
     stage.once = options.once;
-    stage.show(index, 0, options.body);
+    stage.show(index, 0, options.body_type);
     if (options.style) {
         stage.hold(options.style);
     }
@@ -908,7 +909,8 @@ void open(Stage& stage, const Options& options, const Models& models, std::size_
         stage.play_file(models.files.files()[*animation]);
     }
     if (options.action && !stage.act(*options.action)) {
-        throw std::runtime_error("the model on show is not a body with an action " + std::to_string(*options.action));
+        throw std::runtime_error("the model on show is not a body type with an action " +
+                                 std::to_string(*options.action));
     }
 }
 
@@ -1022,7 +1024,7 @@ int show(const Options& options, const Models& models, std::size_t index,
                     name_window();
                     break;
                 case SDLK_B:
-                    stage.next_body();
+                    stage.next_body_type();
                     name_window();
                     break;
                 case SDLK_A:
@@ -1183,7 +1185,7 @@ int main(int argc, char** argv) {
         if (files.files().empty()) {
             throw std::runtime_error("no models in " + formats::text_of(options->game_dir));
         }
-        const auto index = options->body            ? files.file_of_body(*options->body)
+        const auto index = options->body_type       ? files.file_of_body(*options->body_type)
                            : options->model.empty() ? 0
                                                     : files.find(options->model);
         const auto animation = options->animation.empty() ? std::optional<std::size_t>()

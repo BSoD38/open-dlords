@@ -36,7 +36,7 @@ are all characters with a script, seven of them with a speed of 0.
 The small movements of somebody waiting, looking around and shifting the weight (actions 32
 to 39), are those of the player's own character (`00490760`). No monster has them.
 
-Ten monsters of one level are **statues**: a creature of body 35 with the instance number 99
+Ten monsters of one level are **statues**: a creature of body type 35 with the instance number 99
 starts in action 81, and one with 98 in action 83, in the pose at once (`0049c220`).
 
 ## The modes of a creature
@@ -153,8 +153,8 @@ its script has sent somewhere does not start to run because its target is far aw
 is provoked and goes after them; it runs when its script says so alone (`00497f80`, Steam
 `004b1470`). As a creature walks up to its target it stalks: its movement is of kind 17, for which
 the game asks for state 63, the advance of a fight, animation 46 (`00497f80`, Steam `004b2f90`). A
-body without that animation walks. One that never runs, by flag `0x08` of its record, stalks within
-4,096 units, 14 large bodies within 8,192, and walks when it is farther away.
+body type without that animation walks. One that never runs, by flag `0x08` of its record, stalks
+within 4,096 units, 14 large body types within 8,192, and walks when it is farther away.
 
 **How near.** It stops where it could strike (`0053ae90`): the distance seen from above is
 less than its radius and 0.75 of the other's, each taken as 512 at least, and the reach of
@@ -180,7 +180,7 @@ creature stands where its blow left it and turns with its target.
 [charmed](statuses.md#the-conditions). n is 1,
 1 more when its target is swinging or shooting, and 2 more when that target has this very
 creature for its own. When random below n + 1 is 0 it takes no step, and if its target is then
-farther than 6,000 units away it closes in again. Else it stops closing in, but for body 9, and
+farther than 6,000 units away it closes in again. Else it stops closing in, but for body type 9, and
 
 - one time in four it steps back, when random below 100 is below the chance at 0x120 of [its
   record](../formats/data-tables.md#what-a-creature-does-in-a-fight);
@@ -262,7 +262,7 @@ level 2 of segment 47, where the loader takes the flag from every waypoint in wa
 The routine that moves it (`00497f80`) goes by these rules:
 
 - It walks 28 world units a second for each unit of its record's
-  [speed](../formats/data-tables.md#d6monsdat), and runs 1.75 times as fast, body 73 three
+  [speed](../formats/data-tables.md#d6monsdat), and runs 1.75 times as fast, body type 73 three
   times. It runs when its script says so or [after somebody](#going-after-somebody), and
   never when its record has flag `0x08`.
 - It has arrived within 32 world units. It stands a quarter of a second later.
@@ -270,7 +270,7 @@ The routine that moves it (`00497f80`) goes by these rules:
   where 1024 are a full turn. The speed grows from nothing to that in the first second of a
   turn, and starts anew when it turns the other way. While it faces 45 degrees or more away
   from its way it turns without a step.
-- Bodies 36 and 51 turn up to 512 units a second, 25 and 45 up to 768, and 16 up to 1024.
+- Body types 36 and 51 turn up to 512 units a second, 25 and 45 up to 768, and 16 up to 1024.
 - It is set down on the floor as it goes, by the routine that [sets down any
   object](monsters-and-items.md#setting-an-object-down). That one raises it by 768 world
   units first, so it steps onto whatever is no higher. It is drawn rising by 2048 world
@@ -312,7 +312,7 @@ that the player leads take some away here.
 
 One that is hurt [flinches](combat.md#the-flinch) (`0041ba50`, `0041b760`), which is action
 11, and stands still for as long as it reels. The blow that it had on its way does not land.
-A few bodies are thrown on their backs instead, which is action 76. The blow
+A few body types are thrown on their backs instead, which is action 76. The blow
 [pushes](combat.md#the-push) it as well, also the one that kills it.
 
 One without hit points dies, with action 12, and lets go of what it holds over its body. It is
@@ -424,7 +424,7 @@ Not as in the game:
 - A creature without a way to where its script sends it stays, and looks again each second.
 - A creature forgets somebody it has no way to only when it does not notice them just then.
   In the game it would forget them and notice them again, over and over.
-- A dead creature is gone at once after its five seconds. The game fades it, and five bodies
+- A dead creature is gone at once after its five seconds. The game fades it, and five body types
   go after a tenth of a second.
 - A creature steps aside or back while it waits after a blow alone. The steps that the game has
   it take on its way are left out: the way around is this engine's own, and they would go by
@@ -443,7 +443,7 @@ It does not do:
   character, leave each other alone.
 - A stroll on the overworld, which nothing there needs. A creature free to stroll stands.
 - Using the switches of the overworld.
-- The faster run of body 73.
+- The faster run of body type 73.
 - Swimming and flying: the one creature that swims in a level moves on the floor. The one
   on the overworld is held in place by its script. The height that a flyer keeps and the
   [flags](../formats/data-tables.md#the-flags-of-a-creature) for it are read and not used.

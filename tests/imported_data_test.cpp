@@ -171,7 +171,7 @@ TEST_CASE("ActionTable file") {
         CHECK(loaded.source == table.source);
         CHECK(loaded.actions == table.actions);
     }
-    SUBCASE("gives what a body plays for an action") {
+    SUBCASE("gives what a body type plays for an action") {
         CHECK(table.plays(2, 0) == table.actions[2].plays);
         CHECK(table.plays(2, 300) == table.actions[2].exceptions[0].plays);
         CHECK(table.plays(2, 4) == table.actions[2].exceptions[1].plays);
@@ -216,9 +216,9 @@ TEST_CASE("ActionTable file") {
         auto unknown_way = table;
         unknown_way.actions[0].plays[0].way = static_cast<Way>(4);
         refused(unknown_way);
-        auto of_no_body = table;
-        of_no_body.actions[2].exceptions[0].bodies.clear();
-        refused(of_no_body);
+        auto of_no_body_type = table;
+        of_no_body_type.actions[2].exceptions[0].body_types.clear();
+        refused(of_no_body_type);
         auto without_plays = table;
         without_plays.actions[2].exceptions[0].plays.clear();
         refused(without_plays);
@@ -726,8 +726,8 @@ TEST_CASE("AttachmentTable file") {
     AttachmentTable table;
     table.source = {977, 0x1020304050607080ULL};
     table.sockets = {"HandRBase", "HandLBase", "Bip01 Spine2", "CrownTop"};
-    table.bodies = {{true, std::uint8_t{2}, 3, 1, {317, 318, 0, 317, 0, 65535}}, {false, std::nullopt, 1, 0, {}}};
-    table.other_bodies = {true, std::uint8_t{3}, 2, 1, {}};
+    table.body_types = {{true, std::uint8_t{2}, 3, 1, {317, 318, 0, 317, 0, 65535}}, {false, std::nullopt, 1, 0, {}}};
+    table.other_body_types = {true, std::uint8_t{3}, 2, 1, {}};
     table.replacements = {{1, 40, 41}, {3, -1, 43}, {1, 40, 99}};
     table.shoulder_pairs = {{0, 20, 21, 22}, {0, 20, 77, 78}};
     AttachmentTable::PickedHair picked{0, {}};
@@ -748,11 +748,11 @@ TEST_CASE("AttachmentTable file") {
                                  4 * (4 + AttachmentTable::peoples * 2 * 4));
         const auto loaded = AttachmentTable::parse(file);
         CHECK(loaded.picked_hair == table.picked_hair);
-        CHECK(loaded.bodies[0].hair == std::array<std::uint16_t, 6>{317, 318, 0, 317, 0, 65535});
+        CHECK(loaded.body_types[0].hair == std::array<std::uint16_t, 6>{317, 318, 0, 317, 0, 65535});
         CHECK(loaded.source == table.source);
         CHECK(loaded.sockets == table.sockets);
-        CHECK(loaded.bodies == table.bodies);
-        CHECK(loaded.other_bodies == table.other_bodies);
+        CHECK(loaded.body_types == table.body_types);
+        CHECK(loaded.other_body_types == table.other_body_types);
         CHECK(loaded.replacements == table.replacements);
         CHECK(loaded.shoulder_pairs == table.shoulder_pairs);
         CHECK(loaded.members_helms == table.members_helms);
@@ -767,20 +767,20 @@ TEST_CASE("AttachmentTable file") {
         CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 70, 0, false) == 70);
         CHECK(AttachmentTable::shown_on_a_member(table.members_left_shoulders, 20, 0, true) == 24);
     }
-    SUBCASE("has for a body past its list what the code has for any other") {
-        CHECK(table.rules(1) == table.bodies[1]);
-        CHECK(table.rules(2) == table.other_bodies);
-        CHECK(table.rules(-1) == table.other_bodies);
+    SUBCASE("has for a body type past its list what the code has for any other") {
+        CHECK(table.rules(1) == table.body_types[1]);
+        CHECK(table.rules(2) == table.other_body_types);
+        CHECK(table.rules(-1) == table.other_body_types);
     }
-    SUBCASE("gives the hair of a look, and of a body that goes by no look the hair of its rules") {
+    SUBCASE("gives the hair of a look, and of a body type that goes by no look the hair of its rules") {
         CHECK(table.hair(0, curly_red) == AttachmentTable::Hair{900, 901, 0, 900, 0, 900});
         CHECK(table.hair(0, {}) == AttachmentTable::Hair{});
-        CHECK(table.hair(1, curly_red) == table.bodies[1].hair);
-        CHECK(table.hair(7, curly_red) == table.other_bodies.hair);
+        CHECK(table.hair(1, curly_red) == table.body_types[1].hair);
+        CHECK(table.hair(7, curly_red) == table.other_body_types.hair);
         // A look that the game does not offer.
-        CHECK(table.hair(0, {3, 0, 0}) == table.bodies[0].hair);
-        CHECK(table.hair(0, {0, 7, 0}) == table.bodies[0].hair);
-        CHECK(table.hair(0, {0, 0, 4}) == table.bodies[0].hair);
+        CHECK(table.hair(0, {3, 0, 0}) == table.body_types[0].hair);
+        CHECK(table.hair(0, {0, 7, 0}) == table.body_types[0].hair);
+        CHECK(table.hair(0, {0, 0, 4}) == table.body_types[0].hair);
         for (std::size_t number = 0; number < odl::data::Look::count; ++number) {
             CHECK(odl::data::Look::numbered(number).number() == number);
             CHECK(odl::data::Look::numbered(number).valid());
@@ -816,32 +816,33 @@ TEST_CASE("AttachmentTable file") {
         CHECK_THROWS_WITH_AS(AttachmentTable::parse(endless), "attachment table: more than the table takes",
                              FormatError);
     }
-    SUBCASE("rejects a body that is neither mirrored nor not, and one with a socket it does not have") {
-        const std::size_t other_bodies = 24 + 4 + (1 + 9) + (1 + 9) + (1 + 12) + (1 + 8);
+    SUBCASE("rejects a body type that is neither mirrored nor not, and one with a socket it does not have") {
+        const std::size_t other_body_types = 24 + 4 + (1 + 9) + (1 + 9) + (1 + 12) + (1 + 8);
         auto neither = file;
-        neither[other_bodies] = std::byte{2};
+        neither[other_body_types] = std::byte{2};
         CHECK_THROWS_WITH_AS(AttachmentTable::parse(neither),
-                             "attachment table: a body that is neither mirrored nor not", FormatError);
+                             "attachment table: a body type that is neither mirrored nor not", FormatError);
         for (const std::size_t field : {1U, 2U, 3U}) {
             auto past_the_sockets = file;
-            past_the_sockets[other_bodies + field] = std::byte{4};
+            past_the_sockets[other_body_types + field] = std::byte{4};
             CHECK_THROWS_WITH_AS(AttachmentTable::parse(past_the_sockets),
-                                 "attachment table: a body with a socket that the table does not have", FormatError);
+                                 "attachment table: a body type with a socket that the table does not have",
+                                 FormatError);
         }
         auto without_shield = file;
-        without_shield[other_bodies + 1] = std::byte{0xFF};
-        CHECK(!AttachmentTable::parse(without_shield).other_bodies.shield);
+        without_shield[other_body_types + 1] = std::byte{0xFF};
+        CHECK(!AttachmentTable::parse(without_shield).other_body_types.shield);
     }
     SUBCASE("holds only what makes sense") {
-        const std::string unfit = "attachment table: a body with a socket that the table does not have";
+        const std::string unfit = "attachment table: a body type with a socket that the table does not have";
         auto changed = table;
-        changed.bodies[0].shield = 4;
+        changed.body_types[0].shield = 4;
         CHECK_THROWS_WITH_AS(changed.serialize(), unfit.c_str(), FormatError);
         changed = table;
-        changed.bodies[1].left_shoulder = 4;
+        changed.body_types[1].left_shoulder = 4;
         CHECK_THROWS_WITH_AS(changed.serialize(), unfit.c_str(), FormatError);
         changed = table;
-        changed.other_bodies.right_shoulder = 200;
+        changed.other_body_types.right_shoulder = 200;
         CHECK_THROWS_WITH_AS(changed.serialize(), unfit.c_str(), FormatError);
 
         changed = table;
@@ -863,22 +864,22 @@ TEST_CASE("AttachmentTable file") {
         changed.sockets.assign(AttachmentTable::max_sockets + 1, "Base");
         CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
         changed.sockets.pop_back();
-        changed.bodies.assign(AttachmentTable::max_bodies, table.bodies[1]);
+        changed.body_types.assign(AttachmentTable::max_body_types, table.body_types[1]);
         changed.replacements.assign(AttachmentTable::max_replacements, {1, 2, 3});
         changed.shoulder_pairs.assign(AttachmentTable::max_replacements, {1, 2, 3, 4});
         const auto loaded = AttachmentTable::parse(changed.serialize());
         CHECK(loaded.sockets.size() == AttachmentTable::max_sockets);
-        CHECK(loaded.bodies.size() == AttachmentTable::max_bodies);
-        changed.bodies.push_back(table.bodies[1]);
+        CHECK(loaded.body_types.size() == AttachmentTable::max_body_types);
+        changed.body_types.push_back(table.body_types[1]);
         CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
-        changed.bodies.pop_back();
+        changed.body_types.pop_back();
         changed.replacements.push_back({1, 2, 3});
         CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
         changed.replacements.pop_back();
         changed.shoulder_pairs.push_back({1, 2, 3, 4});
         CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
         changed.shoulder_pairs.pop_back();
-        changed.picked_hair.assign(AttachmentTable::max_bodies + 1, {});
+        changed.picked_hair.assign(AttachmentTable::max_body_types + 1, {});
         CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
         changed.picked_hair.clear();
         changed.members_left_shoulders.assign(AttachmentTable::max_replacements + 1, {});
@@ -905,15 +906,15 @@ TEST_CASE("BodyTextureTable file") {
     table.armour_sets = {armour_set("m", "armour/man/"), armour_set("e", "armour/elf/")};
     table.armour_sets[1][3][BodyTextureTable::Waist] = {};
     table.armour_set_of = {0, 1, 0};
-    table.armour_set_of_other_bodies = 1;
+    table.armour_set_of_other_body_types = 1;
     table.variant_folder = "textures/monster/";
     BodyTextureTable::Variants bear;
-    bear.body = 25;
+    bear.body_type = 25;
     bear.slots[BodyTextureTable::Head] = {"bearhead", {"bearheadscar", "", "bearheadold"}};
     bear.slots[BodyTextureTable::Eyes] = {"beareyes", {"", "", "", "", "", "", "", "beareyesshut"}};
     table.variants = {bear};
     BodyTextureTable::Member man;
-    man.body = 2;
+    man.body_type = 2;
     for (std::size_t skin = 0; skin < man.armour.size(); ++skin) {
         const auto of_the_skin = armour_set("m" + std::to_string(skin), "armour/man/");
         man.armour[skin][0] = of_the_skin[0];
@@ -928,7 +929,7 @@ TEST_CASE("BodyTextureTable file") {
         CHECK(loaded.source == table.source);
         CHECK(loaded.armour_sets == table.armour_sets);
         CHECK(loaded.armour_set_of == table.armour_set_of);
-        CHECK(loaded.armour_set_of_other_bodies == 1);
+        CHECK(loaded.armour_set_of_other_body_types == 1);
         CHECK(loaded.variant_folder == table.variant_folder);
         CHECK(loaded.variants == table.variants);
         CHECK(loaded.members == table.members);
@@ -938,7 +939,7 @@ TEST_CASE("BodyTextureTable file") {
         CHECK(*table.armour(0, 1, BodyTextureTable::Torso) == TextureSwap{"mTorso", "armour/man/", "m1Torso"});
         CHECK(*table.armour(1, 18, BodyTextureTable::Feet) == TextureSwap{"eFeet", "armour/elf/", "e18Feet"});
         CHECK(*table.armour(2, 4, BodyTextureTable::Waist) == TextureSwap{"mWaist", "armour/man/", "m4Waist"});
-        // A body past the end of the table, or a negative one, uses the textures of the other bodies.
+        // A body type past the end of the table, or a negative one, uses the textures of the other body types.
         CHECK(*table.armour(3, 2, BodyTextureTable::Legs) == TextureSwap{"eLegs", "armour/elf/", "e2Legs"});
         CHECK(*table.armour(-1, 2, BodyTextureTable::Legs) == TextureSwap{"eLegs", "armour/elf/", "e2Legs"});
         CHECK(table.armour(1, 4, BodyTextureTable::Waist) == nullptr);
@@ -947,7 +948,7 @@ TEST_CASE("BodyTextureTable file") {
         CHECK(table.armour(0, 1, static_cast<BodyTextureTable::ArmourPart>(5)) == nullptr);
         CHECK(BodyTextureTable{}.armour(0, 1, BodyTextureTable::Torso) == nullptr);
     }
-    SUBCASE("gives the textures of a body that a member of the party has") {
+    SUBCASE("gives the textures of a body type that a member of the party has") {
         REQUIRE(table.member(2) != nullptr);
         CHECK(table.member(2)->armour[2][18][BodyTextureTable::Feet] ==
               TextureSwap{"m2Feet", "armour/man/", "m218Feet"});
@@ -956,7 +957,7 @@ TEST_CASE("BodyTextureTable file") {
         CHECK(table.member(1) == nullptr);
         CHECK(table.member(-1) == nullptr);
     }
-    SUBCASE("gives the texture of a variant of a body that has them") {
+    SUBCASE("gives the texture of a variant of a body type that has them") {
         CHECK(*table.variant(25, BodyTextureTable::Head, 1) ==
               TextureSwap{"bearhead", "textures/monster/", "bearheadscar"});
         CHECK(*table.variant(25, BodyTextureTable::Head, 3) ==
@@ -996,9 +997,9 @@ TEST_CASE("BodyTextureTable file") {
             change(changed);
             CHECK_THROWS_WITH_AS(changed.serialize(), why, FormatError);
         };
-        const char* no_armour = "body texture table: a body with armour that the table does not have";
+        const char* no_armour = "body texture table: a body type with armour that the table does not have";
         refused(no_armour, [](BodyTextureTable& changed) { changed.armour_set_of[1] = 2; });
-        refused(no_armour, [](BodyTextureTable& changed) { changed.armour_set_of_other_bodies = 2; });
+        refused(no_armour, [](BodyTextureTable& changed) { changed.armour_set_of_other_body_types = 2; });
         refused(no_armour, [](BodyTextureTable& changed) { changed.armour_sets.clear(); });
         const char* unnamed = "body texture table: a texture of armour without the names it takes";
         refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[0][0][0].original.clear(); });
@@ -1013,10 +1014,10 @@ TEST_CASE("BodyTextureTable file") {
         refused(no_variant, [](BodyTextureTable& changed) { changed.variants[0].slots[0].original.clear(); });
         refused(no_variant, [](BodyTextureTable& changed) { changed.variants[0].slots[7].substitutes[7] = ".."; });
         refused("body texture table: more than the table takes", [](BodyTextureTable& changed) {
-            changed.armour_set_of.assign(BodyTextureTable::max_bodies + 1, 0);
+            changed.armour_set_of.assign(BodyTextureTable::max_body_types + 1, 0);
         });
         refused("body texture table: more than the table takes", [](BodyTextureTable& changed) {
-            changed.members.assign(BodyTextureTable::max_bodies + 1, {});
+            changed.members.assign(BodyTextureTable::max_body_types + 1, {});
         });
         const char* no_skin = "body texture table: a texture of a member without the names it takes";
         refused(no_skin, [](BodyTextureTable& changed) { changed.members[0].armour[2][0][1].original = "m/Legs"; });
@@ -1065,29 +1066,29 @@ TEST_CASE("BodyTable file") {
     BodyTable::StyleSet women;
     women[1] = {{9, "woman_guard.grn"}};
     table.style_sets = {men, women};
-    const Body wolf{{"wolf_base.grn", 7.6F, {{0, "wolf_idle.grn"}, {15, "wolf_bite.grn"}}, {}, {}, {}}, {}, 0};
-    const Body guard{
+    const BodyType wolf{{"wolf_base.grn", 7.6F, {{0, "wolf_idle.grn"}, {15, "wolf_bite.grn"}}, {}, {}, {}}, {}, 0};
+    const BodyType guard{
         {"guard.GR2", 7.2F, {{0, "man_idle.grn"}, {9, "man_wait.grn"}, {40, "man_hit.grn"}}, {}, {}, {}}, 1, 0};
-    const Body witch{{"witch.GR2", 7.0F, {{0, "woman_idle.grn"}}, {}, {}, {}}, {}, 1};
-    const Body walker{{"oak_walker.GR2", 10.0F, {}, 2, {}, {}}, {}, 0};
-    table.bodies = {wolf, Body{}, guard, witch, walker};
+    const BodyType witch{{"witch.GR2", 7.0F, {{0, "woman_idle.grn"}}, {}, {}, {}}, {}, 1};
+    const BodyType walker{{"oak_walker.GR2", 10.0F, {}, 2, {}, {}}, {}, 0};
+    table.body_types = {wolf, BodyType{}, guard, witch, walker};
     const auto file = table.serialize();
 
-    SUBCASE("survives a round trip and numbers bodies from 0") {
+    SUBCASE("survives a round trip and numbers body types from 0") {
         CHECK(file.size() == 24 + 4 + 50 + 24 + 4 + 52 + 9 + 59 + 34 + 25);
         const auto loaded = BodyTable::parse(file);
         CHECK(loaded.source == table.source);
-        CHECK(loaded.bodies == table.bodies);
+        CHECK(loaded.body_types == table.body_types);
         CHECK(loaded.style_sets == table.style_sets);
-        CHECK(loaded.body(1) == Body{});
-        CHECK(loaded.body(4) == walker);
+        CHECK(loaded.body_type(1) == BodyType{});
+        CHECK(loaded.body_type(4) == walker);
     }
-    SUBCASE("a number past the end has body 0") {
-        CHECK(table.body(5) == wolf);
-        CHECK(table.body(4000) == wolf);
-        CHECK_THROWS_WITH_AS(BodyTable{}.body(0), "body table: no bodies", FormatError);
+    SUBCASE("a number past the end has body type 0") {
+        CHECK(table.body_type(5) == wolf);
+        CHECK(table.body_type(4000) == wolf);
+        CHECK_THROWS_WITH_AS(BodyTable{}.body_type(0), "body table: no body types", FormatError);
     }
-    SUBCASE("puts the animations of a style over a body's own") {
+    SUBCASE("puts the animations of a style over a body type's own") {
         CHECK(table.animations(guard, {}) == guard.model.animations);
         CHECK(table.animations(guard, 1) ==
               Animations{{0, "man_idle.grn"}, {9, "man_guard.grn"}, {10, "man_cut.grn"}, {40, "man_hit.grn"}});
@@ -1108,23 +1109,23 @@ TEST_CASE("BodyTable file") {
         CHECK_THROWS_AS(BodyTable::parse(truncated), FormatError);
         auto longer = file;
         longer.push_back(std::byte{0});
-        CHECK_THROWS_WITH_AS(BodyTable::parse(longer), "body table: more data than the bodies take", FormatError);
+        CHECK_THROWS_WITH_AS(BodyTable::parse(longer), "body table: more data than the body types take", FormatError);
         auto endless_sets = file;
         endless_sets[26] = std::byte{1};
         CHECK_THROWS_WITH_AS(BodyTable::parse(endless_sets), "body table: too many sets of styles", FormatError);
         auto endless = file;
         endless[24 + 4 + 50 + 24 + 2] = std::byte{1};
-        CHECK_THROWS_WITH_AS(BodyTable::parse(endless), "body table: too many bodies", FormatError);
+        CHECK_THROWS_WITH_AS(BodyTable::parse(endless), "body table: too many body types", FormatError);
         auto other_style = file;
         other_style[file.size() - 2] = std::byte{7};
-        CHECK_THROWS_WITH_AS(BodyTable::parse(other_style), "body table: a body or a style that makes no sense",
+        CHECK_THROWS_WITH_AS(BodyTable::parse(other_style), "body table: a body type or a style that makes no sense",
                              FormatError);
     }
-    SUBCASE("holds only bodies and styles whose parts fit together") {
-        const char* senseless = "body table: a body or a style that makes no sense";
-        const auto refused = [&](const Body& body) {
+    SUBCASE("holds only body types and styles whose parts fit together") {
+        const char* senseless = "body table: a body type or a style that makes no sense";
+        const auto refused = [&](const BodyType& body_type) {
             auto changed = table;
-            changed.bodies.back() = body;
+            changed.body_types.back() = body_type;
             CHECK_THROWS_WITH_AS(changed.serialize(), senseless, FormatError);
         };
         refused({{"../oak.gr2", 10.0F, {}, {}, {}, {}}, {}, 0});
@@ -1141,11 +1142,11 @@ TEST_CASE("BodyTable file") {
         elsewhere.style_sets[1][3] = {{9, "women/guard.grn"}};
         CHECK_THROWS_WITH_AS(elsewhere.serialize(), senseless, FormatError);
     }
-    SUBCASE("refuses a table without bodies and more than a file may hold") {
-        CHECK_THROWS_WITH_AS(BodyTable{}.serialize(), "body table: no bodies", FormatError);
+    SUBCASE("refuses a table without body types and more than a file may hold") {
+        CHECK_THROWS_WITH_AS(BodyTable{}.serialize(), "body table: no body types", FormatError);
         auto crowded = table;
-        crowded.bodies.assign(BodyTable::max_bodies + 1, wolf);
-        CHECK_THROWS_WITH_AS(crowded.serialize(), "body table: too many bodies", FormatError);
+        crowded.body_types.assign(BodyTable::max_body_types + 1, wolf);
+        CHECK_THROWS_WITH_AS(crowded.serialize(), "body table: too many body types", FormatError);
         auto many_sets = table;
         many_sets.style_sets.assign(BodyTable::max_style_sets + 1, men);
         CHECK_THROWS_WITH_AS(many_sets.serialize(), "body table: too many sets of styles", FormatError);

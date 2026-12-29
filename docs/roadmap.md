@@ -163,7 +163,7 @@
       range of each ([formats/prop-lights.md](formats/prop-lights.md))
 - [x] The lights that props paint on the walls of a level, imported with those they carry
       ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint))
-- [x] The bodies of creatures and characters, which the executables set up in code,
+- [x] The body types of creatures and characters, which the executables set up in code,
       imported: the model, scale and animations of each, and the animations of each way
       to hold a weapon ([formats/body-table.md](formats/body-table.md))
 - [x] Granny GR2 models and animations: the container, both compression schemes, meshes,
@@ -180,8 +180,8 @@
       texture of each group ([systems/model-drawing.md](systems/model-drawing.md))
 - [x] Standalone viewer: a model as its first animation starts ([viewer.md](viewer.md))
 - [x] Standalone viewer: a model playing its animations ([viewer.md](viewer.md#animations))
-- [x] Standalone viewer: a body with the animations the game gives it
-      ([viewer.md](viewer.md#bodies))
+- [x] Standalone viewer: a body type with the animations the game gives it
+      ([viewer.md](viewer.md#body-types))
 - [x] When the game plays which animation of a creature, read from the Collector's Edition
       ([systems/creature-animation.md](systems/creature-animation.md))
 - [x] The table of actions imported from both releases: the animation of each action, the
@@ -243,7 +243,7 @@
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-monster-wears-and-holds),
       [formats/attachment-table.md](formats/attachment-table.md))
 - [x] Standalone viewer: the texture swaps on a monster's body by what it wears, and the
-      hair of a body that the game dresses as the party
+      hair of a body type that the game dresses as the party
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#texture-swaps-on-a-body),
       [formats/body-texture-table.md](formats/body-texture-table.md))
 - [x] Standalone viewer: the light the party carries over the overworld, on the ground, the
@@ -251,7 +251,7 @@
       carry ([viewer.md](viewer.md#the-overworld))
 - [x] The skins, the faces and the hair that the player picks for a member of the party:
       the textures and the hair of every look imported, the rules of the two, and the
-      viewer's body view with a look
+      viewer's body type view with a look
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#the-looks-of-a-member-of-the-party),
       [formats/body-texture-table.md](formats/body-texture-table.md#the-textures-of-a-member-of-the-party),
       [formats/attachment-table.md](formats/attachment-table.md#the-hair-of-a-look))
@@ -266,8 +266,8 @@
       the rigid meshes of a model's instances drawn instanced
 - [x] Renderer: reversed depth, from far to near, which stays precise far away
       ([viewer.md](viewer.md#parts))
-- [x] Resident memory: the bodies of party members, the models of effects, and the props and
-      bodies that five or more levels or blocks of the overworld have, each with its animations,
+- [x] Resident memory: the body types of party members, the models of effects, and the props and
+      body types that five or more levels or blocks of the overworld have, each with its animations,
       loaded when the game starts and kept until it ends
 
 ## Phase 2: reverse-engineer the logic

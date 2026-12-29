@@ -555,7 +555,8 @@ formats::TerrainPlacement placed_item(std::int32_t number, formats::Vec3 from_th
 
 } // namespace
 
-TEST_CASE("the monsters placed on a block are put on its ground, each as its kind's body and facing as it is placed") {
+TEST_CASE("the monsters placed on a block are put on its ground, each as its kind's body type and facing as it is "
+          "placed") {
     using formats::MonsterRecord;
     using formats::TerrainPlacement;
     const auto monsters = monsters_of({{1}, {2, MonsterRecord::Hidden}, {2, MonsterRecord::HidesInTheGround},
@@ -564,9 +565,9 @@ TEST_CASE("the monsters placed on a block are put on its ground, each as its kin
     const std::vector<formats::Vec3> stick{{0, 0, 0}, {2, 0, 0}};
     const std::vector<formats::Vec3> cube{{-1, -1, -1}, {1, 1, 1}};
     std::vector<std::size_t> asked;
-    const terrain::MonsterTables tables{monsters, bodies, [&](std::size_t body) {
-                                            asked.push_back(body);
-                                            return body == 1 ? &stick : &cube;
+    const terrain::MonsterTables tables{monsters, bodies, [&](std::size_t body_type) {
+                                            asked.push_back(body_type);
+                                            return body_type == 1 ? &stick : &cube;
                                         }};
     const auto grid = sloping_ground();
     const auto everywhere_40 = shades({}, 40);
@@ -636,7 +637,7 @@ TEST_CASE("the monsters placed on a block are put on its ground, each as its kin
     }
     SUBCASE("those the game's table lacks are refused, and those whose bodies cannot be had skipped") {
         const terrain::MonsterTables missing{monsters, bodies,
-                                             [&](std::size_t body) { return body == 2 ? &cube : nullptr; }};
+                                             [&](std::size_t body_type) { return body_type == 2 ? &cube : nullptr; }};
         const auto counted = terrain::placed_monsters_of(
             std::vector{placed_monster(0, {}), placed_monster(-3, {}), placed_monster(6, {}),
                         placed_monster(70000, {}), placed_monster(65537, {}), placed_monster(1, {}),
@@ -704,8 +705,8 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
         bodies,
         [&](std::size_t) { return &stick; },
         &gear,
-        [&](std::size_t body, std::string_view bone) -> std::optional<std::size_t> {
-            bones_asked.emplace_back(body, bone);
+        [&](std::size_t body_type, std::string_view bone) -> std::optional<std::size_t> {
+            bones_asked.emplace_back(body_type, bone);
             return bone == "Socket0" ? std::optional<std::size_t>(4) : std::nullopt;
         },
         [&](std::size_t model, std::optional<std::size_t> worn_by) {
@@ -767,7 +768,7 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
             const auto& [on, creature] = creatures[i + 1];
             CHECK(on == block);
             CHECK(creature.number == made.numbers[i]);
-            CHECK(creature.body == made.monsters[i].model);
+            CHECK(creature.body_type == made.monsters[i].model);
             CHECK(creature.position == made.monsters[i].position);
             CHECK(creature.transform == made.monsters[i].transform);
         }
@@ -792,14 +793,14 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
         data::BodyTextureTable with_variants;
         with_variants.variant_folder = "textures/";
         data::BodyTextureTable::Variants ogre;
-        ogre.body = 25;
+        ogre.body_type = 25;
         ogre.slots[data::BodyTextureTable::Head] = {"ogrehead", {"ogreheadhair"}};
         with_variants.variants = {ogre};
         auto with_hair = items;
         with_hair.items[2].body_variant = 1;
         const level::GearTables dressing{with_hair, models, attachments, with_variants};
         auto many_bodies = bodies;
-        many_bodies.bodies.resize(26, bodies.bodies[1]);
+        many_bodies.body_types.resize(26, bodies.body_types[1]);
         const auto kinds = monsters_of({{25, 0, 0, 0, {{8, 100, 3}}}, {1, 0, 0, 0, {{8, 100, 3}}}});
         std::vector<std::pair<std::size_t, std::vector<data::TextureSwap>>> asked;
         bool to_be_had = true;
@@ -811,8 +812,8 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
                 &dressing,
                 [](std::size_t, std::string_view) { return std::optional<std::size_t>(); },
                 [](std::size_t, std::optional<std::size_t>) { return true; },
-                asks ? [&](std::size_t body, const std::vector<data::TextureSwap>& swaps) {
-                    asked.emplace_back(body, swaps);
+                asks ? [&](std::size_t body_type, const std::vector<data::TextureSwap>& swaps) {
+                    asked.emplace_back(body_type, swaps);
                     return to_be_had;
                 } : std::function<bool(std::size_t, const std::vector<data::TextureSwap>&)>()};
         };
@@ -834,7 +835,7 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
         CHECK(terrain::placed_monsters_of(ogres, block, grid, tables_with(false), everywhere_40).dressed.empty());
         CHECK(asked.size() == 4);
     }
-    SUBCASE("without the tables of the gear they are bare and as their bodies are") {
+    SUBCASE("without the tables of the gear they are bare and as their body types are") {
         const terrain::MonsterTables bare{monsters, bodies, [&](std::size_t) { return &stick; }};
         const auto undressed = terrain::placed_monsters_of(placements, block, grid, bare, everywhere_40);
         REQUIRE(undressed.monsters.size() == 2);

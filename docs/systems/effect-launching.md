@@ -195,13 +195,13 @@ Steam release a parry by the skill of that name throws them too. A blow that mis
 Collector's Edition has parried, or that gets through and does nothing throws none.
 
 - **At a shield** they are 128 units from the socket that holds it, towards the attacker's
-  chest: socket 15 of a member's body, and of a creature's the one that a table by its body
+  chest: socket 15 of a member's body, and of a creature's the one that a table by its body type
   gives (`00425f00`). There the kind goes by what shields the target: 114 with status 27, 95
-  with 28, 96 with 29, and 118, 1,024 units higher, for bodies 63, 149 and 150.
-- **Elsewhere**, and for a body without such a socket, they are some way from the target's feet
+  with 28, 96 with 29, and 118, 1,024 units higher, for body types 63, 149 and 150.
+- **Elsewhere**, and for a body type without such a socket, they are some way from the target's feet
   towards the attacker's, and higher by three quarters of the attacker's height: 380 units; 640
-  for bodies 43 and 61; 1,024 for 25, 40, 63, 87 to 90, 149 and 150; and 1,280 for 152. Bodies
-  63, 149 and 150 have them 768 units lower.
+  for body types 43 and 61; 1,024 for 25, 40, 63, 87 to 90, 149 and 150; and 1,280 for 152. Body
+  types 63, 149 and 150 have them 768 units lower.
 
 **A hit effect** is shown at the body of the creature that the blow lands on, 512 units
 towards the one that struck (`00426780`, `0041b340`). The routine for a blow picks its
@@ -220,7 +220,7 @@ It is shown of a blow that hits, whatever harm it does, and of one that a shield
 stops, but not of one that misses or is warded off. A weapon with a [strike
 effect](combat.md#what-a-hit-may-add) that its bearer can use has number 7 for 50, 2 for 57, 3
 for 58, 6 for 74 and 8 for 85: 48 weapons in either release. Otherwise the claw of a creature
-has 1 for body 10, 4 for 45 and 157, 5 for 57, 69, 72, 74 and 156, and 9 for 154.
+has 1 for body type 10, 4 for 45 and 157, 5 for 57, 69, 72, 74 and 156, and 9 for 154.
 
 A creature with status 28 that blocks a blow hurts the one that struck, which shows kind 95
 on it.
@@ -352,7 +352,7 @@ commands](npc-scripts.md). Every script of the game that does names kind 123.
 | 113 | A creature that dies or lands a blow, a prop that breaks, and an event |
 | 115 | A spell, a weapon that shoots magic and a trap |
 | 116, 127 | What a lit kind leaves |
-| 118 | A hit effect, and a blow that some bodies ward off |
+| 118 | A hit effect, and a blow that some body types ward off |
 | 120 | One kind of monster that dies |
 | 121 | An event, and the code of a level |
 | 123 | An event, an NPC script and the code of a level |

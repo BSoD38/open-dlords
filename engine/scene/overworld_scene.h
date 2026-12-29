@@ -67,7 +67,7 @@ public:
     void load_whole_view(const glm::dvec3& camera);
     // Adds the member that the player controls. `style` is how it holds what is in its hands and `dress` is what it
     // is dressed by: see `simulation::Simulation::lead`. To be called once, and only when there is a simulation.
-    void lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
+    void lead(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
               const level::MembersDress& dress = {});
     // Dresses the leader again. Does nothing when `style` and `dress` are what it has.
     void dress_leader(std::uint8_t style, const level::MembersDress& dress);
@@ -151,7 +151,7 @@ private:
         // The block it is placed on, and its index among that block's monsters while the block is loaded.
         std::uint32_t block = 0;
         std::optional<std::size_t> monster = std::nullopt;
-        // The animations of its body, set when the body is first loaded.
+        // The animations of its body type, set when the body type is first loaded.
         const model::AnimationSet* animations = nullptr;
         // The centre of its bounding sphere, in model space.
         glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
@@ -247,7 +247,7 @@ private:
     // The monsters of the loaded blocks that inhabitants are placed on.
     std::map<std::uint32_t, terrain::Monsters> inhabited_;
     std::map<std::size_t, model::AnimationSet> body_animations_;
-    // By the numbers of an item model and of the body that wears it.
+    // By the numbers of an item model and of the body type that wears it.
     std::map<std::pair<std::size_t, std::size_t>, model::AnimationSet> worn_animations_;
     terrain::BlockLoader loader_;
     Effects effects_;

@@ -698,8 +698,8 @@ bool Walk::update(float seconds, const Paths& paths) {
     return true;
 }
 
-float turn_rate_of(std::size_t body) {
-    switch (body) {
+float turn_rate_of(std::size_t body_type) {
+    switch (body_type) {
     case 36:
     case 51: return 512.0F;
     case 25:

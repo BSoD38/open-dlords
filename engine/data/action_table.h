@@ -46,9 +46,9 @@ struct ActionTable {
     using Plays = std::vector<Play>;
 
     struct Action {
-        // Used instead for these bodies.
+        // Used instead for these body types.
         struct Exception {
-            std::vector<std::uint16_t> bodies;
+            std::vector<std::uint16_t> body_types;
             Plays plays;
 
             bool operator==(const Exception&) const = default;
@@ -65,7 +65,7 @@ struct ActionTable {
     std::vector<Action> actions;
 
     // Empty for a number that is not a creature action.
-    const Plays& plays(std::size_t action, std::size_t body) const;
+    const Plays& plays(std::size_t action, std::size_t body_type) const;
 
     static ActionTable parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;

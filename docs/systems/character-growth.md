@@ -373,7 +373,7 @@ level, the prices, the hit points, the mana and the time between two blows are f
 `odl::rules::new_character` makes one as either release does, with its points unspent and
 with its kit, of which it wears what the game puts on; the quick slots of the Steam release
 are not kept. The game program starts with a human man, a Fighter with The Lady & the
-Lion, who is drawn as [the body](../formats/body-table.md#the-bodies) of his race and sex
+Lion, who is drawn as [the body type](../formats/body-table.md#the-body-types) of his race and sex
 (`004d7e90`, Steam `004f3d30`): 30 and 32 for a man and a woman of the humans, 65 and 66 of
 the elves, 49 for a Dwarf, 64 for a Wylvan, 33 for an Urgoth, 76 for a Zaur and 75 for a
 Thrall.

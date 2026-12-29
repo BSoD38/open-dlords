@@ -163,7 +163,7 @@ MonsterRecord MonsterRecord::parse(std::span<const std::byte> record) {
     }
 
     reader.seek(0xB0);
-    monster.body = reader.read<std::int16_t>();
+    monster.body_type = reader.read<std::int16_t>();
 
     reader.seek(0xBC);
     for (int i = 0; i < 16; ++i) {

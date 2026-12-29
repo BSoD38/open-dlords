@@ -14,7 +14,7 @@
 #include <vector>
 
 struct MonsterOf {
-    std::int16_t body = 0;
+    std::int16_t body_type = 0;
     std::uint32_t flags = 0;
     std::int32_t radius = 0;
     std::int16_t height = 0;
@@ -29,7 +29,7 @@ inline odl::formats::RecordTable monsters_of(const std::vector<MonsterOf>& monst
     for (const auto& monster : monsters) {
         ByteBuilder record;
         record.fixed_text("monster", 22).pad_to(0x26).i16(monster.height).pad_to(0x98).i32(monster.radius);
-        record.pad_to(0xB0).i16(monster.body).pad_to(0xBC);
+        record.pad_to(0xB0).i16(monster.body_type).pad_to(0xBC);
         for (const auto& piece : monster.gear) {
             record.u8(piece.placement).u8(piece.chance).u16(piece.item);
         }
@@ -39,14 +39,14 @@ inline odl::formats::RecordTable monsters_of(const std::vector<MonsterOf>& monst
     return odl::formats::RecordTable::parse(table.bytes, MonsterRecord::size);
 }
 
-// Bodies numbered from 0, each of a file named after its number and drawn at the scale given.
+// Body types numbered from 0, each of a file named after its number and drawn at the scale given.
 inline odl::data::BodyTable bodies_of(std::initializer_list<float> scales) {
     odl::data::BodyTable table;
     for (const float scale : scales) {
-        odl::data::Body body;
-        body.model.file = "body" + std::to_string(table.bodies.size()) + ".gr2";
-        body.model.scale = scale;
-        table.bodies.push_back(body);
+        odl::data::BodyType body_type;
+        body_type.model.file = "body" + std::to_string(table.body_types.size()) + ".gr2";
+        body_type.model.scale = scale;
+        table.body_types.push_back(body_type);
     }
     return table;
 }

@@ -32,7 +32,7 @@ constexpr std::uint32_t block_of(std::size_t moving) { return static_cast<std::u
 // What the effects of a blow need to know about the attacker or the target.
 struct Side {
     std::uint32_t number = 0;
-    std::size_t body = 0;
+    std::size_t body_type = 0;
     Vec3 feet;
     float tall = 0;
     float heading = 0;
@@ -44,13 +44,13 @@ struct Side {
 
 Side side_of(const Actor& actor) {
     const auto& creature = actor.creature;
-    return {creature.number,   creature.body,    creature.position,
+    return {creature.number,   creature.body_type, creature.position,
             actor.life.tall(), creature.heading, creature.shield_socket};
 }
 
 Side side_of(const PartyMember& member) {
     const auto& movement = member.movement;
-    return {level::first_party_member, member.body(),       movement.drawn_feet(),
+    return {level::first_party_member, member.body_type(), movement.drawn_feet(),
             movement.body().height,    movement.heading(), level::MembersShield};
 }
 
@@ -104,7 +104,7 @@ Simulation::BlowEffect hit_effect_between(const Side& striker, const Side& struc
 // 1.5C `00426340`.
 Simulation::BlowEffect sparks_between(const Side& striker, const Side& struck, bool blocked) {
     constexpr float up_from_a_shield_of_magic = 1024.0F;
-    const auto where = rules::sparks_of(struck.body);
+    const auto where = rules::sparks_of(struck.body_type);
     const auto at = struck.feet + way_towards(struck.feet, striker.feet) * where.apart +
                     Vec3{0.0F, striker.chest().y - striker.feet.y - where.lower, 0.0F};
     Simulation::BlowEffect effect{blocked ? where.kind_at_its_guard : where.kind, at, at};
@@ -457,13 +457,13 @@ void Simulation::strike(Actor& actor, const Landing& landing) {
     fights_->wear_shield(*leader_->character, *items_, blow, random_);
     fights_->wear_armour(*leader_->character, *items_, blow, random_);
     if (blow.harm > 0) {
-        leader_->lose(blow.harm, *fights_, rules::is_felt_though_stopped(actor.creature.body));
+        leader_->lose(blow.harm, *fights_, rules::is_felt_though_stopped(actor.creature.body_type));
         blow_effects_.push_back(blood_of(side_of(*leader_), kinds_of_blood.front()));
     }
     if (blow.throws_sparks()) {
         blow_effects_.push_back(
             sparks_between(side_of(actor), side_of(*leader_), blow.meets_shield()));
-        if (rules::is_felt_though_stopped(actor.creature.body)) {
+        if (rules::is_felt_though_stopped(actor.creature.body_type)) {
             leader_->feel(*fights_);
         }
     }
@@ -670,7 +670,7 @@ void Simulation::leave_remains(Actor& actor) {
         return;
     }
     const auto attached = attached_to(actor.creature);
-    auto remains = rules::remains_of({actor.treasure(), actor.creature.body, actor.creature.worn, attached},
+    auto remains = rules::remains_of({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached},
                                      *treasures_, fights_->are_of_the_steam_release(), random_);
     drop_beside(actor, remains.beside);
     actor.holds = std::move(remains.on_the_body);
@@ -681,8 +681,9 @@ void Simulation::leave_the_rest(const Actor& actor) {
         return;
     }
     const auto attached = attached_to(actor.creature);
-    drop_beside(actor, rules::left_by_a_body({actor.treasure(), actor.creature.body, actor.creature.worn, attached},
-                                             *items_, fights_->are_of_the_steam_release()));
+    drop_beside(actor,
+                rules::left_by_a_body({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached},
+                                    *items_, fights_->are_of_the_steam_release()));
 }
 
 // 1.5C `0053d540`, Steam `005709b0`.

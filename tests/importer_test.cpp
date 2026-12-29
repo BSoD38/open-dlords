@@ -69,7 +69,7 @@
 using namespace odl::importer;
 using odl::data::ActionTable;
 using odl::data::AttachmentTable;
-using odl::data::Body;
+using odl::data::BodyType;
 using odl::data::BodyTable;
 using odl::data::BodyTextureTable;
 using odl::data::ItemModel;
@@ -751,13 +751,13 @@ constexpr std::uint32_t model_memory_address = 0x418000;
 constexpr std::uint32_t body_memory_size = 0x5000;
 
 std::vector<std::byte> game_executable(const std::vector<TestModel>& models = test_models(),
-                                       const std::vector<TestBody>& bodies = test_bodies(),
+                                       const std::vector<TestBodyType>& body_types = test_body_types(),
                                        std::uint32_t third_items_model = model_of_the_third_item,
                                        const TestAttachments& attachments = {}) {
     const auto loader = build_segment_loader(0x414000, 0x415000, test_segments());
     const auto model_code = build_model_code(0x417000, model_memory_address, models, test_animations());
     const auto texture_code = build_texture_name_code(0x419000, test_texture_names());
-    const auto body_code = build_body_code(0x41A000, 0x41C000, bodies, test_styles());
+    const auto body_code = build_body_code(0x41A000, 0x41C000, body_types, test_styles());
     const auto prop_code = build_prop_code(0x421000, 0x422000);
     const auto item_model_code = build_item_model_code(0x423000, 0x424000, test_item_models());
     const auto effect_models = build_item_model_code(0x42C000, 0x42D000, test_effect_models(), effect_model_code());
@@ -831,9 +831,9 @@ PeImage image_with_textures(const std::vector<TestTextureName>& names, const Tes
         build_pe(image_base, {{".text", 0x1000, 0x1000, build_texture_name_code(code_address, names, shape), true}}));
 }
 
-PeImage image_with_bodies(const std::vector<TestBody>& bodies, const TestStyles& styles = test_styles(),
+PeImage image_with_bodies(const std::vector<TestBodyType>& body_types, const TestStyles& styles = test_styles(),
                           const TestBodyCode& shape = {}) {
-    const auto code = build_body_code(code_address, 0x403000, bodies, styles, shape);
+    const auto code = build_body_code(code_address, 0x403000, body_types, styles, shape);
     return PeImage::parse(build_pe(image_base, {{".text", 0x1000, 0x2000, code, true},
                                                 {".bss", 0x3000, body_memory_size, {}, false}}));
 }
@@ -842,10 +842,10 @@ constexpr std::uint32_t attachment_code_address = 0x408000;
 constexpr std::uint32_t attachment_data_address = 0x409000;
 constexpr std::uint32_t creatures_in_the_image = 0x40A000;
 
-// Includes the code for the bodies, whose set-up routine is called by the routine that makes a creature's object.
+// Includes the code for the body types, whose set-up routine is called by the routine that makes a creature's object.
 PeImage image_with_attachments(const TestAttachments& attachments, const TestAttachmentCode& shape = {},
                                std::uint32_t creatures = creatures_in_the_image) {
-    const auto body_code = build_body_code(code_address, 0x403000, test_bodies(), test_styles());
+    const auto body_code = build_body_code(code_address, 0x403000, test_body_types(), test_styles());
     const auto code = build_attachment_code(attachment_code_address, attachment_data_address,
                                             code_address + body_set_up_at, creatures, attachments, shape);
     return PeImage::parse(
@@ -857,22 +857,22 @@ PeImage image_with_attachments(const TestAttachments& attachments, const TestAtt
                               {".bss2", 0xA000, 0x1000, {}, false}}));
 }
 
-AttachmentTable attachments_as_imported(const TestAttachments& attachments, std::size_t body_count) {
-    const auto listed = [](const std::vector<std::uint32_t>& bodies, std::size_t body) {
-        return std::find(bodies.begin(), bodies.end(), body) != bodies.end();
+AttachmentTable attachments_as_imported(const TestAttachments& attachments, std::size_t body_type_count) {
+    const auto listed = [](const std::vector<std::uint32_t>& body_types, std::size_t body_type) {
+        return std::find(body_types.begin(), body_types.end(), body_type) != body_types.end();
     };
-    const auto rules_of = [&](std::size_t body) {
-        AttachmentTable::BodyRules rules;
-        rules.mirrored_when_odd = !listed(attachments.never_mirrored, body);
-        if (!listed(attachments.without_shield, body)) {
+    const auto rules_of = [&](std::size_t body_type) {
+        AttachmentTable::BodyTypeRules rules;
+        rules.mirrored_when_odd = !listed(attachments.never_mirrored, body_type);
+        if (!listed(attachments.without_shield, body_type)) {
             rules.shield =
-                listed(attachments.with_the_other_shield, body) ? attachments.other_shield : attachments.shield;
+                listed(attachments.with_the_other_shield, body_type) ? attachments.other_shield : attachments.shield;
         }
-        rules.left_shoulder =
-            listed(attachments.with_low_shoulders, body) ? attachments.low_left_shoulder : attachments.left_shoulder;
+        rules.left_shoulder = listed(attachments.with_low_shoulders, body_type) ? attachments.low_left_shoulder
+                                                                                : attachments.left_shoulder;
         rules.right_shoulder = static_cast<std::uint8_t>(rules.left_shoulder - 1);
         for (const auto& hair : attachments.hair) {
-            if (hair.body == body) {
+            if (hair.body_type == body_type) {
                 std::copy(hair.items.begin(), hair.items.end(), rules.hair.begin());
             }
         }
@@ -880,17 +880,17 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
     };
     AttachmentTable table;
     table.sockets.assign(attachments.sockets.begin(), attachments.sockets.end());
-    for (std::size_t body = 0; body < body_count; ++body) {
-        table.bodies.push_back(rules_of(body));
+    for (std::size_t body_type = 0; body_type < body_type_count; ++body_type) {
+        table.body_types.push_back(rules_of(body_type));
     }
-    table.other_bodies = rules_of(body_count);
+    table.other_body_types = rules_of(body_type_count);
     for (const auto& replacement : attachments.replacements) {
-        if (table.shown_as(replacement.body, replacement.model) == replacement.model) {
-            table.replacements.push_back({replacement.body, replacement.model, replacement.shown_as});
+        if (table.shown_as(replacement.body_type, replacement.model) == replacement.model) {
+            table.replacements.push_back({replacement.body_type, replacement.model, replacement.shown_as});
         }
     }
     for (const auto& pair : attachments.pairs) {
-        table.shoulder_pairs.push_back({pair.body, pair.model, pair.right, pair.left});
+        table.shoulder_pairs.push_back({pair.body_type, pair.model, pair.right, pair.left});
     }
     const auto members_models = [](const std::vector<TestMembersModel>& models, const auto& shown) {
         std::vector<AttachmentTable::MembersModel> imported;
@@ -918,10 +918,10 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
             return test_members_shoulder(true, row, people, sex);
         });
     for (const auto& hair : attachments.hair) {
-        if (hair.body != attachments.hair_by_the_looks || hair.body >= body_count) {
+        if (hair.body_type != attachments.hair_by_the_looks || hair.body_type >= body_type_count) {
             continue;
         }
-        AttachmentTable::PickedHair picked{static_cast<std::int32_t>(hair.body), {}};
+        AttachmentTable::PickedHair picked{static_cast<std::int32_t>(hair.body_type), {}};
         for (std::size_t number = 0; number < picked.of_a_look.size(); ++number) {
             const auto look = Look::numbered(number);
             for (std::size_t helm = 0; helm < hair.items.size(); ++helm) {
@@ -936,7 +936,7 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
     return table;
 }
 
-BodyTextureTable body_textures_as_imported(const TestAttachments& attachments, std::size_t body_count) {
+BodyTextureTable body_textures_as_imported(const TestAttachments& attachments, std::size_t body_type_count) {
     const auto set_named = [](char letter, std::string_view folder) {
         BodyTextureTable::ArmourSet set;
         for (std::size_t kind = 1; kind <= BodyTextureTable::armour_kinds; ++kind) {
@@ -957,47 +957,47 @@ BodyTextureTable body_textures_as_imported(const TestAttachments& attachments, s
         }
         return number;
     };
-    table.armour_set_of_other_bodies = number_of(set_named(attachments.armour_letter, attachments.armour_folder));
-    for (std::size_t body = 0; body < body_count; ++body) {
-        const auto own = std::find_if(attachments.armour_bodies.begin(), attachments.armour_bodies.end(),
-                                      [&](const TestArmourBody& listed) { return listed.body == body; });
-        table.armour_set_of.push_back(number_of(own != attachments.armour_bodies.end()
+    table.armour_set_of_other_body_types = number_of(set_named(attachments.armour_letter, attachments.armour_folder));
+    for (std::size_t body_type = 0; body_type < body_type_count; ++body_type) {
+        const auto own = std::find_if(attachments.armour_body_types.begin(), attachments.armour_body_types.end(),
+                                      [&](const TestArmourBodyType& listed) { return listed.body_type == body_type; });
+        table.armour_set_of.push_back(number_of(own != attachments.armour_body_types.end()
                                                     ? set_named(own->letter, own->folder)
                                                     : set_named(attachments.armour_letter, attachments.armour_folder)));
     }
     table.variant_folder = "grn_texture/monster/";
     for (std::size_t i = 0; i < attachments.variants.size(); ++i) {
         BodyTextureTable::Variants variants;
-        variants.body = static_cast<std::int32_t>(first_body_with_variants + i);
+        variants.body_type = static_cast<std::int32_t>(first_body_type_with_variants + i);
         for (const auto& [slot, named] : attachments.variants[i]) {
             variants.slots[slot].original = named.texture;
             std::copy(named.substitutes.begin(), named.substitutes.end(), variants.slots[slot].substitutes.begin());
         }
         table.variants.push_back(std::move(variants));
     }
-    // `set` is the number of the armour set in the code. 0 is the set of the other bodies.
+    // `set` is the number of the armour set in the code. 0 is the set of the other body types.
     const auto swap_named = [&](std::size_t set, std::size_t kind, std::size_t part) {
-        const char letter = set == 0 ? attachments.armour_letter : attachments.armour_bodies[set - 1].letter;
-        const auto folder = set == 0 ? attachments.armour_folder : attachments.armour_bodies[set - 1].folder;
+        const char letter = set == 0 ? attachments.armour_letter : attachments.armour_body_types[set - 1].letter;
+        const auto folder = set == 0 ? attachments.armour_folder : attachments.armour_body_types[set - 1].folder;
         auto substitute =
             kind == 0 && part == 0 ? std::string(attachments.bare_torso) : test_armour_substitute(kind, part);
         substitute.front() = letter;
         return odl::data::TextureSwap{letter + std::string(test_armour_parts[part]), std::string(folder),
                                       substitute};
     };
-    for (const auto body : attachments.members) {
-        if (body >= body_count) {
+    for (const auto body_type : attachments.members) {
+        if (body_type >= body_type_count) {
             continue;
         }
-        const auto own = std::find_if(attachments.armour_bodies.begin(), attachments.armour_bodies.end(),
-                                      [&](const TestArmourBody& listed) { return listed.body == body; });
-        const auto sets = attachments.armour_bodies.size();
-        const auto own_set = own != attachments.armour_bodies.end()
-                                 ? static_cast<std::size_t>(own - attachments.armour_bodies.begin()) + 1
+        const auto own = std::find_if(attachments.armour_body_types.begin(), attachments.armour_body_types.end(),
+                                      [&](const TestArmourBodyType& listed) { return listed.body_type == body_type; });
+        const auto sets = attachments.armour_body_types.size();
+        const auto own_set = own != attachments.armour_body_types.end()
+                                 ? static_cast<std::size_t>(own - attachments.armour_body_types.begin()) + 1
                                  : 0;
         const std::array<std::size_t, Look::skins> set_of_a_skin = {own_set, sets, sets - 1};
         BodyTextureTable::Member member;
-        member.body = static_cast<std::int32_t>(body);
+        member.body_type = static_cast<std::int32_t>(body_type);
         for (std::size_t skin = 0; skin < Look::skins; ++skin) {
             for (std::size_t kind = 0; kind <= BodyTextureTable::armour_kinds; ++kind) {
                 for (std::size_t part = 0; part < BodyTextureTable::armour_parts; ++part) {
@@ -1116,12 +1116,12 @@ TEST_CASE("extract_actions") {
     using Way = ActionTable::Way;
     using Play = ActionTable::Play;
 
-    SUBCASE("runs both routines for every action, body and random number") {
+    SUBCASE("runs both routines for every action, body type and random number") {
         const auto table = extract_actions(image_with_actions(), 6);
         REQUIRE(table.actions.size() == 7);
         CHECK(table.plays(0, 4) == ActionTable::Plays{Play{Way::Over, 33, 33, std::nullopt, 0.5F, 0.0F}});
         REQUIRE(table.actions[0].exceptions.size() == 1);
-        CHECK(table.actions[0].exceptions[0].bodies == std::vector<std::uint16_t>{3, 5});
+        CHECK(table.actions[0].exceptions[0].body_types == std::vector<std::uint16_t>{3, 5});
         CHECK(table.plays(0, 3) == ActionTable::Plays{Play{Way::Once, 33, 33, std::nullopt, 0.25F, 0.125F}});
         CHECK(table.plays(1, 0) == ActionTable::Plays{Play{Way::Held, 34, 34, std::nullopt, 0.75F, 0.0F}});
         CHECK(table.plays(2, 0) == ActionTable::Plays{Play{Way::Once, 35, 36, 0, 0.5F, 0.25F}});
@@ -1135,7 +1135,7 @@ TEST_CASE("extract_actions") {
                           [](const auto& action) { return action.exceptions.empty(); }));
         CHECK(table.source == odl::data::SourceId{});
     }
-    SUBCASE("leaves out the exceptions of bodies past the last") {
+    SUBCASE("leaves out the exceptions of body types past the last") {
         CHECK(extract_actions(image_with_actions(), 3).actions[0].exceptions.empty());
     }
     SUBCASE("reports code that it does not know") {
@@ -1158,7 +1158,7 @@ TEST_CASE("extract_actions") {
         TestActionCode past_the_last;
         past_the_last.resting = 256;
         CHECK_THROWS_WITH_AS(extract_actions(image_with_actions(past_the_last), 6),
-                             "actions: an action with an animation that no body can have", FormatError);
+                             "actions: an action with an animation that no body type can have", FormatError);
     }
 }
 
@@ -1817,41 +1817,41 @@ TEST_CASE("extract_effect_models") {
 }
 
 TEST_CASE("extract_bodies") {
-    SUBCASE("tells the address of the routine that sets up the model of a body") {
-        CHECK(body_set_up_routine(image_with_bodies(test_bodies())) == code_address + body_set_up_at);
+    SUBCASE("tells the address of the routine that sets up the model of a body type") {
+        CHECK(body_set_up_routine(image_with_bodies(test_body_types())) == code_address + body_set_up_at);
         CHECK_THROWS_AS(body_set_up_routine(image_with_code(from_hex("C3"))), FormatError);
     }
     using Animations = std::vector<Model::Animation>;
 
-    SUBCASE("runs the set-up for each number up to the last that is not set up as body 0") {
-        const auto table = extract_bodies(image_with_bodies(test_bodies()));
-        REQUIRE(table.bodies.size() == 7);
+    SUBCASE("runs the set-up for each number up to the last that is not set up as body type 0") {
+        const auto table = extract_bodies(image_with_bodies(test_body_types()));
+        REQUIRE(table.body_types.size() == 7);
         const Animations guard{{0, "guard_idle.grn"}, {1, "guard_walk.grn"}, {40, "guard_hit.grn"}};
-        CHECK(table.bodies[0] == Body{{"guard_base.grn", 7.5F, guard, {}, {}, {}}, {}, 0});
-        CHECK(table.bodies[2] == Body{});
-        CHECK(table.bodies[4].model ==
+        CHECK(table.body_types[0] == BodyType{{"guard_base.grn", 7.5F, guard, {}, {}, {}}, {}, 0});
+        CHECK(table.body_types[2] == BodyType{});
+        CHECK(table.body_types[4].model ==
               Model{"oak_walker.GR2", 10.0F, {{0, "oak_idle.grn"}, {131, "oak_wake.grn"}}, 2, {}, {}});
         CHECK(table.source == odl::data::SourceId{});
     }
     SUBCASE("takes a name as the routine passes it on, in the order of the numbers") {
-        const auto table = extract_bodies(image_with_bodies(test_bodies()));
+        const auto table = extract_bodies(image_with_bodies(test_body_types()));
         const Animations man{{0, "MANA_idle.grn"}, {1, "MANA_walk.grn"}, {70, "MANA_look.grn"}};
-        CHECK(table.bodies[1].model == Model{"MANA_base.gr2", 7.2F, man, {}, {}, {}});
-        CHECK(table.bodies[3].model == Model{"WOMA_base.gr2", 7.0F, {{0, "WOMA_idle.grn"}}, {}, {}, {}});
+        CHECK(table.body_types[1].model == Model{"MANA_base.gr2", 7.2F, man, {}, {}, {}});
+        CHECK(table.body_types[3].model == Model{"WOMA_base.gr2", 7.0F, {{0, "WOMA_idle.grn"}}, {}, {}, {}});
     }
-    SUBCASE("a body whose set-up names no model is no body, whatever animations it gets") {
-        CHECK(extract_bodies(image_with_bodies(test_bodies())).bodies[5] == Body{});
+    SUBCASE("a body type whose set-up names no model is no body type, whatever animations it gets") {
+        CHECK(extract_bodies(image_with_bodies(test_body_types())).body_types[5] == BodyType{});
     }
-    SUBCASE("keeps the style a body is set up in apart from its own animations") {
-        const auto table = extract_bodies(image_with_bodies(test_bodies()));
-        CHECK(table.bodies[3].style == 2);
-        CHECK(table.bodies[3].model.animations == Animations{{0, "WOMA_idle.grn"}});
-        CHECK(table.bodies[6].style == 5);
-        CHECK(table.bodies[6].model.animations == Animations{{0, "MANA_idle.grn"}, {9, "MANA_guard.grn"}});
-        CHECK(!table.bodies[1].style);
+    SUBCASE("keeps the style a body type is set up in apart from its own animations") {
+        const auto table = extract_bodies(image_with_bodies(test_body_types()));
+        CHECK(table.body_types[3].style == 2);
+        CHECK(table.body_types[3].model.animations == Animations{{0, "WOMA_idle.grn"}});
+        CHECK(table.body_types[6].style == 5);
+        CHECK(table.body_types[6].model.animations == Animations{{0, "MANA_idle.grn"}, {9, "MANA_guard.grn"}});
+        CHECK(!table.body_types[1].style);
     }
-    SUBCASE("reads each style's animations for every body and keeps each set once") {
-        const auto table = extract_bodies(image_with_bodies(test_bodies()));
+    SUBCASE("reads each style's animations for every body type and keeps each set once") {
+        const auto table = extract_bodies(image_with_bodies(test_body_types()));
         REQUIRE(table.style_sets.size() == 2);
         CHECK(table.style_sets[0][0] == Animations{{9, "MANA_fists.grn"}, {11, "MANA_punch.grn"}});
         CHECK(table.style_sets[0][1].empty());
@@ -1859,39 +1859,41 @@ TEST_CASE("extract_bodies") {
         CHECK(table.style_sets[0][5] == Animations{{9, "MANA_staff_stance.grn"}});
         CHECK(table.style_sets[1][0] == Animations{{9, "WOMA_fists.grn"}, {11, "WOMA_punch.grn"}});
         CHECK(table.style_sets[1][5] == Animations{{9, "WOMA_staff_stance.grn"}});
-        for (std::size_t number = 0; number < table.bodies.size(); ++number) {
-            CHECK(table.bodies[number].style_set == (number == 3 ? 1 : 0));
+        for (std::size_t number = 0; number < table.body_types.size(); ++number) {
+            CHECK(table.body_types[number].style_set == (number == 3 ? 1 : 0));
         }
-        CHECK(table.animations(table.bodies[6], table.bodies[6].style) ==
+        CHECK(table.animations(table.body_types[6], table.body_types[6].style) ==
               Animations{{0, "MANA_idle.grn"}, {9, "MANA_staff_stance.grn"}});
     }
-    SUBCASE("fails when no routine sets up a body's model") {
-        const char* none = "bodies: no routine in the executable sets up a body's model";
+    SUBCASE("fails when no routine sets up a body type's model") {
+        const char* none = "bodies: no routine in the executable sets up a body type's model";
         CHECK_THROWS_WITH_AS(extract_bodies(image_with_code(from_hex("C3"))), none, FormatError);
         TestBodyCode other_message;
         other_message.message = "DAKGRANNY_MAX_MODELS EXCEEDED";
-        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_bodies(), test_styles(), other_message)), none,
+        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_body_types(), test_styles(), other_message)), none,
                              FormatError);
-        auto without_a_first = test_bodies();
+        auto without_a_first = test_body_types();
         without_a_first[0] = {};
         CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(without_a_first)), none, FormatError);
     }
     SUBCASE("fails when no routine gives and takes the animations of a style") {
-        const char* none = "bodies: no routine in the executable gives a body the animations of a style";
+        const char* none = "bodies: no routine in the executable gives a body type the animations of a style";
         TestBodyCode silent;
         silent.style_routine_complains = false;
-        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_bodies(), test_styles(), silent)), none, FormatError);
+        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_body_types(), test_styles(), silent)), none,
+                             FormatError);
         TestBodyCode keeping;
         keeping.taking_away_hands_on_files = true;
-        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_bodies(), test_styles(), keeping)), none, FormatError);
-        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_bodies(), {})), none, FormatError);
+        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_body_types(), test_styles(), keeping)), none,
+                             FormatError);
+        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_body_types(), {})), none, FormatError);
     }
-    SUBCASE("fails on a body that is not one") {
-        const char* senseless = "bodies: a body the importer cannot make sense of";
-        const auto fails_with = [&](const TestBody& body) {
-            auto bodies = test_bodies();
-            bodies[4] = body;
-            CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(bodies)), senseless, FormatError);
+    SUBCASE("fails on a body type that is not one") {
+        const char* senseless = "bodies: a body type the importer cannot make sense of";
+        const auto fails_with = [&](const TestBodyType& body_type) {
+            auto body_types = test_body_types();
+            body_types[4] = body_type;
+            CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(body_types)), senseless, FormatError);
         };
         fails_with({"..\\oak.gr2", 10.0F, {{0, "oak_idle.grn"}}});
         fails_with({"oak.gr2", 0.0F, {{0, "oak_idle.grn"}}});
@@ -1902,31 +1904,31 @@ TEST_CASE("extract_bodies") {
 
 TEST_CASE("extract_attachments") {
     const TestAttachments attachments;
-    const std::size_t body_count = 7;
+    const std::size_t body_type_count = 7;
 
-    SUBCASE("reads the sockets, what each body has of them, the mirroring and the models shown in place") {
-        const auto table = extract_attachments(image_with_attachments(attachments), body_count);
-        const auto expected = attachments_as_imported(attachments, body_count);
+    SUBCASE("reads the sockets, what each body type has of them, the mirroring and the models shown in place") {
+        const auto table = extract_attachments(image_with_attachments(attachments), body_type_count);
+        const auto expected = attachments_as_imported(attachments, body_type_count);
         CHECK(table.sockets == expected.sockets);
-        CHECK(table.bodies == expected.bodies);
-        CHECK(table.other_bodies == expected.other_bodies);
+        CHECK(table.body_types == expected.body_types);
+        CHECK(table.other_body_types == expected.other_body_types);
         CHECK(table.replacements == expected.replacements);
         CHECK(table.shoulder_pairs == expected.shoulder_pairs);
         CHECK(table.picked_hair == expected.picked_hair);
 
-        CHECK(table.rules(1) == AttachmentTable::BodyRules{true, std::uint8_t{3}, 6, 5, {30, 31, 0, 30, 0, 30}});
-        CHECK(table.rules(2) == AttachmentTable::BodyRules{false, std::uint8_t{2}, 6, 5, {}});
-        CHECK(table.rules(4) == AttachmentTable::BodyRules{true, std::uint8_t{3}, 8, 7, {32, 0, 0, 33, 0, 0}});
-        CHECK(table.rules(6) == AttachmentTable::BodyRules{true, std::nullopt, 6, 5, {}});
-        CHECK(table.other_bodies == AttachmentTable::BodyRules{true, std::uint8_t{2}, 6, 5, {}});
-        // The record that follows another of the same body and model is never reached.
+        CHECK(table.rules(1) == AttachmentTable::BodyTypeRules{true, std::uint8_t{3}, 6, 5, {30, 31, 0, 30, 0, 30}});
+        CHECK(table.rules(2) == AttachmentTable::BodyTypeRules{false, std::uint8_t{2}, 6, 5, {}});
+        CHECK(table.rules(4) == AttachmentTable::BodyTypeRules{true, std::uint8_t{3}, 8, 7, {32, 0, 0, 33, 0, 0}});
+        CHECK(table.rules(6) == AttachmentTable::BodyTypeRules{true, std::nullopt, 6, 5, {}});
+        CHECK(table.other_body_types == AttachmentTable::BodyTypeRules{true, std::uint8_t{2}, 6, 5, {}});
+        // The record that follows another of the same body type and model is never reached.
         CHECK(table.replacements.size() == 3);
         CHECK(table.shown_as(1, 40) == 41);
         CHECK(table.shoulder_pairs[1] == AttachmentTable::ShoulderPair{3, 20, 23, 24});
     }
     SUBCASE("reads the models that a member of the party shows of a helm and of shoulder pieces") {
-        const auto table = extract_attachments(image_with_attachments(attachments), body_count);
-        const auto expected = attachments_as_imported(attachments, body_count);
+        const auto table = extract_attachments(image_with_attachments(attachments), body_type_count);
+        const auto expected = attachments_as_imported(attachments, body_type_count);
         CHECK(table.members_helms == expected.members_helms);
         CHECK(table.members_right_shoulders == expected.members_right_shoulders);
         CHECK(table.members_left_shoulders == expected.members_left_shoulders);
@@ -1944,19 +1946,19 @@ TEST_CASE("extract_attachments") {
         TestAttachmentCode shape;
         shape.members_have_models_of_their_own = false;
         CHECK_THROWS_WITH_AS(
-            extract_attachments(image_with_attachments(attachments, shape), body_count),
+            extract_attachments(image_with_attachments(attachments, shape), body_type_count),
             "attachments: no routines in the executable give the models that a member of the party shows",
             FormatError);
         shape.members_have_models_of_their_own = true;
         shape.looks_up_members_left_shoulders = false;
         CHECK_THROWS_WITH_AS(
-            extract_attachments(image_with_attachments(attachments, shape), body_count),
+            extract_attachments(image_with_attachments(attachments, shape), body_type_count),
             "attachments: more tables of a member's models than the importer knows what to do with", FormatError);
     }
-    SUBCASE("reads the hair of every look of a body whose hair goes by what a member of the party picks") {
-        const auto table = extract_attachments(image_with_attachments(attachments), body_count);
+    SUBCASE("reads the hair of every look of a body type whose hair goes by what a member of the party picks") {
+        const auto table = extract_attachments(image_with_attachments(attachments), body_type_count);
         REQUIRE(table.picked_hair.size() == 1);
-        CHECK(table.picked_hair[0].body == 5);
+        CHECK(table.picked_hair[0].body_type == 5);
         CHECK(table.rules(5).hair == AttachmentTable::Hair{4, 0, 9, 0, 0, 0});
         CHECK(table.hair(5, {}) == table.rules(5).hair);
         CHECK(table.hair(5, {1, 0, 0}) == AttachmentTable::Hair{5, 0, 10, 0, 0, 0});
@@ -1967,35 +1969,35 @@ TEST_CASE("extract_attachments") {
 
         auto by_no_looks = attachments;
         by_no_looks.hair_by_the_looks = 2;
-        CHECK(extract_attachments(image_with_attachments(by_no_looks), body_count).picked_hair.empty());
+        CHECK(extract_attachments(image_with_attachments(by_no_looks), body_type_count).picked_hair.empty());
         CHECK(extract_attachments(image_with_attachments(attachments), 5).picked_hair.empty());
 
         auto no_item = attachments;
         no_item.hair.back().items[0] = 0xFFFF;
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(no_item), body_count),
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(no_item), body_type_count),
                              "attachments: a look with hair that is no item", FormatError);
     }
-    SUBCASE("finds a creature's body in memory that the image does not hold") {
+    SUBCASE("finds a creature's body type in memory that the image does not hold") {
         const auto table =
-            extract_attachments(image_with_attachments(attachments, {}, 0x70000000), body_count);
-        CHECK(table.bodies == attachments_as_imported(attachments, body_count).bodies);
+            extract_attachments(image_with_attachments(attachments, {}, 0x70000000), body_type_count);
+        CHECK(table.body_types == attachments_as_imported(attachments, body_type_count).body_types);
     }
-    SUBCASE("reads as many rules as it is asked bodies for") {
-        CHECK(extract_attachments(image_with_attachments(attachments), 3).bodies ==
-              attachments_as_imported(attachments, 3).bodies);
+    SUBCASE("reads as many rules as it is asked body types for") {
+        CHECK(extract_attachments(image_with_attachments(attachments), 3).body_types ==
+              attachments_as_imported(attachments, 3).body_types);
         CHECK_THROWS_WITH_AS(
-            extract_attachments(image_with_attachments(attachments), AttachmentTable::max_bodies + 1),
-            "attachments: more bodies than the importer takes", FormatError);
+            extract_attachments(image_with_attachments(attachments), AttachmentTable::max_body_types + 1),
+            "attachments: more body types than the importer takes", FormatError);
     }
     SUBCASE("takes the table of sockets to be as long as names follow one another") {
         auto fewer = attachments;
         fewer.sockets.resize(7);
         fewer.low_left_shoulder = 4;
-        CHECK(extract_attachments(image_with_attachments(fewer), body_count).sockets.size() == 7);
+        CHECK(extract_attachments(image_with_attachments(fewer), body_type_count).sockets.size() == 7);
 
         auto without = attachments;
         without.sockets.front() = "HandBase";
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(without), body_count),
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(without), body_type_count),
                              "attachments: no table in the executable names the bones that objects are attached to",
                              FormatError);
     }
@@ -2003,70 +2005,70 @@ TEST_CASE("extract_attachments") {
         TestAttachmentCode shape;
         shape.message = "NOTHING TO ATTACH";
         const std::string no_dresser = "attachments: no routine in the executable dresses a creature";
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_count),
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_type_count),
                              no_dresser.c_str(), FormatError);
         shape = {};
         shape.other_attachments = 0;
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_count),
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_type_count),
                              no_dresser.c_str(), FormatError);
     }
-    SUBCASE("fails where a socket that a body is given is not of the table") {
+    SUBCASE("fails where a socket that a body type is given is not of the table") {
         auto past_the_table = attachments;
         past_the_table.low_left_shoulder = 9;
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_the_table), body_count),
-                             "attachments: no routine in the executable picks the sockets of a body's shoulders",
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_the_table), body_type_count),
+                             "attachments: no routine in the executable picks the sockets of a body type's shoulders",
                              FormatError);
         past_the_table = attachments;
         past_the_table.other_shield = 9;
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_the_table), body_count),
-                             "attachments: no routine in the executable picks the socket of a body's shield",
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_the_table), body_type_count),
+                             "attachments: no routine in the executable picks the socket of a body type's shield",
                              FormatError);
     }
-    SUBCASE("fails where every body has the same socket for its shield") {
+    SUBCASE("fails where every body type has the same socket for its shield") {
         auto alike = attachments;
         alike.with_the_other_shield.clear();
         alike.without_shield.clear();
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(alike), body_count),
-                             "attachments: no routine in the executable picks the socket of a body's shield",
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(alike), body_type_count),
+                             "attachments: no routine in the executable picks the socket of a body type's shield",
                              FormatError);
     }
     SUBCASE("fails where the maker of a creature's object marks none as mirrored") {
         TestAttachmentCode shape;
         shape.maker_marks_the_mirrored = false;
         CHECK_THROWS_WITH_AS(
-            extract_attachments(image_with_attachments(attachments, shape), body_count),
+            extract_attachments(image_with_attachments(attachments, shape), body_type_count),
             "attachments: no routine in the executable makes a creature's object as the importer knows it",
             FormatError);
     }
     SUBCASE("fails where no routine picks the hair of a creature that has picked none") {
-        const char* none = "attachments: no routine in the executable picks a body's hair";
+        const char* none = "attachments: no routine in the executable picks a body type's hair";
         TestAttachmentCode shape;
         shape.dresser_picks_hair = false;
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_count), none,
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_type_count), none,
                              FormatError);
-        // A routine that gives every body the same hair, or gives hair to a body the game does not have, is not taken
-        // for the hair routine.
+        // A routine that gives every body type the same hair, or gives hair to a body type the game does not have, is
+        // not taken for the hair routine.
         auto bald = attachments;
         bald.hair.clear();
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(bald), body_count), none, FormatError);
-        auto past_the_bodies = attachments;
-        past_the_bodies.hair.push_back({0x7FF0, {30, 0, 0, 0, 0, 0}});
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_the_bodies), body_count), none,
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(bald), body_type_count), none, FormatError);
+        auto past_the_body_types = attachments;
+        past_the_body_types.hair.push_back({0x7FF0, {30, 0, 0, 0, 0, 0}});
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_the_body_types), body_type_count), none,
                              FormatError);
         auto no_item = attachments;
         no_item.hair.front().items[1] = 0x10000;
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(no_item), body_count), none, FormatError);
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(no_item), body_type_count), none, FormatError);
     }
     SUBCASE("fails where the tables of the models shown in place are not read as the game reads them") {
         TestAttachmentCode shape;
         shape.looks_up_left_shoulders = false;
-        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_count),
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_type_count),
                              "attachments: more tables of models than the importer knows what to do with",
                              FormatError);
         auto none = attachments;
         none.replacements.clear();
         CHECK_THROWS_WITH_AS(
-            extract_attachments(image_with_attachments(none), body_count),
+            extract_attachments(image_with_attachments(none), body_type_count),
             "attachments: no routines in the executable give the model shown in place of an item's", FormatError);
     }
 }
@@ -2074,16 +2076,16 @@ TEST_CASE("extract_attachments") {
 TEST_CASE("extract_body_textures") {
     using odl::data::TextureSwap;
     const TestAttachments attachments;
-    const std::size_t body_count = 7;
+    const std::size_t body_type_count = 7;
 
-    SUBCASE("reads the textures of each body's armour and keeps each set of them once") {
-        const auto table = extract_body_textures(image_with_attachments(attachments), body_count);
-        const auto expected = body_textures_as_imported(attachments, body_count);
+    SUBCASE("reads the textures of each body type's armour and keeps each set of them once") {
+        const auto table = extract_body_textures(image_with_attachments(attachments), body_type_count);
+        const auto expected = body_textures_as_imported(attachments, body_type_count);
         CHECK(table.armour_sets == expected.armour_sets);
         CHECK(table.armour_set_of == expected.armour_set_of);
-        CHECK(table.armour_set_of_other_bodies == expected.armour_set_of_other_bodies);
+        CHECK(table.armour_set_of_other_body_types == expected.armour_set_of_other_body_types);
 
-        // The armour sets of the other bodies, of the elves and of the women.
+        // The armour sets of the other body types, of the elves and of the women.
         REQUIRE(table.armour_sets.size() == 3);
         CHECK(table.armour_set_of == std::vector<std::uint16_t>{0, 0, 0, 1, 0, 2, 1});
         CHECK(*table.armour(0, 1, BodyTextureTable::Torso) == TextureSwap{"mTorso", "armour/man/", "mK01Torso"});
@@ -2092,14 +2094,14 @@ TEST_CASE("extract_body_textures") {
         CHECK(*table.armour(6, 7, BodyTextureTable::Feet) == *table.armour(3, 7, BodyTextureTable::Feet));
         CHECK(*table.armour(900, 2, BodyTextureTable::Legs) == TextureSwap{"mLegs", "armour/man/", "mK02Legs"});
     }
-    SUBCASE("reads the variants of the bodies that have them, from the table's start to the end the code names") {
-        const auto table = extract_body_textures(image_with_attachments(attachments), body_count);
-        const auto expected = body_textures_as_imported(attachments, body_count);
+    SUBCASE("reads the variants of the body types that have them, from the table's start to the end the code names") {
+        const auto table = extract_body_textures(image_with_attachments(attachments), body_type_count);
+        const auto expected = body_textures_as_imported(attachments, body_type_count);
         CHECK(table.variant_folder == "grn_texture/monster/");
         CHECK(table.variants == expected.variants);
 
         REQUIRE(table.variants.size() == 2);
-        CHECK(table.variants[1].body == 25);
+        CHECK(table.variants[1].body_type == 25);
         CHECK(*table.variant(25, BodyTextureTable::Head, 2) ==
               TextureSwap{"bearhead", "grn_texture/monster/", "bearheadold"});
         CHECK(*table.variant(25, BodyTextureTable::Boots, 2) ==
@@ -2110,14 +2112,14 @@ TEST_CASE("extract_body_textures") {
 
         auto three = attachments;
         three.variants.push_back({{7, {"owleyes", {"owleyesshut"}}}});
-        const auto longer = extract_body_textures(image_with_attachments(three), body_count);
+        const auto longer = extract_body_textures(image_with_attachments(three), body_type_count);
         REQUIRE(longer.variants.size() == 3);
         CHECK(*longer.variant(26, BodyTextureTable::Eyes, 1) ==
               TextureSwap{"owleyes", "grn_texture/monster/", "owleyesshut"});
     }
-    SUBCASE("reads what the bodies of a member of the party take by its skin and the colour of its hair") {
-        const auto table = extract_body_textures(image_with_attachments(attachments), body_count);
-        CHECK(table.members == body_textures_as_imported(attachments, body_count).members);
+    SUBCASE("reads what the body types of a member of the party take by its skin and the colour of its hair") {
+        const auto table = extract_body_textures(image_with_attachments(attachments), body_type_count);
+        CHECK(table.members == body_textures_as_imported(attachments, body_type_count).members);
 
         REQUIRE(table.members.size() == 2);
         CHECK(table.member(0) == nullptr);
@@ -2142,79 +2144,79 @@ TEST_CASE("extract_body_textures") {
         const char* none = "body textures: no routine in the executable names the textures of a member's head";
         TestAttachmentCode shape;
         shape.members_name_heads = false;
-        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(attachments, shape), body_count), none,
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(attachments, shape), body_type_count), none,
                              FormatError);
         auto no_members = attachments;
         no_members.members.clear();
-        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_members), body_count), none,
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_members), body_type_count), none,
                              FormatError);
         shape = {};
         shape.heads_named_twice = true;
         CHECK_THROWS_WITH_AS(
-            extract_body_textures(image_with_attachments(attachments, shape), body_count),
+            extract_body_textures(image_with_attachments(attachments, shape), body_type_count),
             "body textures: more than one routine names the textures of a member's head", FormatError);
     }
     SUBCASE("fails where a look of a member takes a texture that is no name") {
         auto no_face = attachments;
         no_face.faces[2] = "face/grey";
-        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_face), body_count),
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_face), body_type_count),
                              "body textures: a head without the textures of a look", FormatError);
         auto no_torso = attachments;
         no_torso.bare_torso = "?bare/torso";
-        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_torso), body_count),
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_torso), body_type_count),
                              "body textures: a member without the textures of a skin", FormatError);
     }
-    SUBCASE("reads as many bodies as it is asked for") {
+    SUBCASE("reads as many body types as it is asked for") {
         CHECK(extract_body_textures(image_with_attachments(attachments), 4).armour_set_of ==
               std::vector<std::uint16_t>{0, 0, 0, 1});
         CHECK_THROWS_WITH_AS(
-            extract_body_textures(image_with_attachments(attachments), BodyTextureTable::max_bodies + 1),
-            "body textures: more bodies than the importer takes", FormatError);
+            extract_body_textures(image_with_attachments(attachments), BodyTextureTable::max_body_types + 1),
+            "body textures: more body types than the importer takes", FormatError);
     }
     SUBCASE("fails where the dresser calls no routine that names the textures of armour") {
         TestAttachmentCode shape;
         shape.dresser_names_armour = false;
         CHECK_THROWS_WITH_AS(
-            extract_body_textures(image_with_attachments(attachments, shape), body_count),
+            extract_body_textures(image_with_attachments(attachments, shape), body_type_count),
             "body textures: no routine in the executable names the textures of a kind of armour", FormatError);
         // A folder that leads out of the game's is no folder.
         auto elsewhere = attachments;
         elsewhere.armour_folder = "../armour/";
         CHECK_THROWS_WITH_AS(
-            extract_body_textures(image_with_attachments(elsewhere), body_count),
+            extract_body_textures(image_with_attachments(elsewhere), body_type_count),
             "body textures: no routine in the executable names the textures of a kind of armour", FormatError);
         auto one_elsewhere = attachments;
-        one_elsewhere.armour_bodies[1].folder = "armour\\woman/";
-        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(one_elsewhere), body_count),
-                             "body textures: a body without textures of armour", FormatError);
+        one_elsewhere.armour_body_types[1].folder = "armour\\woman/";
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(one_elsewhere), body_type_count),
+                             "body textures: a body type without textures of armour", FormatError);
     }
     SUBCASE("fails where the dresser calls two routines that name the textures of armour") {
         TestAttachmentCode shape;
         shape.armour_named_twice = true;
         CHECK_THROWS_WITH_AS(
-            extract_body_textures(image_with_attachments(attachments, shape), body_count),
+            extract_body_textures(image_with_attachments(attachments, shape), body_type_count),
             "body textures: more than one routine names the textures of a kind of armour", FormatError);
     }
     SUBCASE("fails where the dresser does not read its variants as the game's does") {
         TestAttachmentCode shape;
         shape.variant_folder = "grn_texture/creature/";
         CHECK_THROWS_WITH_AS(
-            extract_body_textures(image_with_attachments(attachments, shape), body_count),
+            extract_body_textures(image_with_attachments(attachments, shape), body_type_count),
             "body textures: the routine that dresses a creature names no folder of variants", FormatError);
         shape = {};
         shape.dresser_reads_variants = false;
         CHECK_THROWS_WITH_AS(
-            extract_body_textures(image_with_attachments(attachments, shape), body_count),
+            extract_body_textures(image_with_attachments(attachments, shape), body_type_count),
             "body textures: the routine that dresses a creature reads no table of variants", FormatError);
         // The first name of the table is that of a texture.
         auto nameless = attachments;
         nameless.variants.front().clear();
         CHECK_THROWS_WITH_AS(
-            extract_body_textures(image_with_attachments(nameless), body_count),
+            extract_body_textures(image_with_attachments(nameless), body_type_count),
             "body textures: the routine that dresses a creature reads no table of variants", FormatError);
         auto no_name = attachments;
         no_name.variants.back()[3].substitutes[1] = "bear/feet";
-        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_name), body_count),
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_name), body_type_count),
                              "body textures: a variant without a substitute's name", FormatError);
     }
 }
@@ -2334,8 +2336,8 @@ TEST_CASE("import") {
 
         const auto bodies = BodyTable::parse(odl::formats::read_file(imported.path / BodyTable::file_name));
         CHECK(bodies.source == odl::data::SourceId::of(executable));
-        REQUIRE(bodies.bodies.size() == 7);
-        CHECK(bodies.body(4).model.leaves == 2);
+        REQUIRE(bodies.body_types.size() == 7);
+        CHECK(bodies.body_type(4).model.leaves == 2);
         CHECK(bodies.style_sets.size() == 2);
 
         const auto prop_lights =
@@ -2349,7 +2351,7 @@ TEST_CASE("import") {
         CHECK(attachments.source == odl::data::SourceId::of(executable));
         CHECK(attachments.sockets.size() == 9);
         // One rule for each entry of the body table.
-        REQUIRE(attachments.bodies.size() == 7);
+        REQUIRE(attachments.body_types.size() == 7);
         CHECK(!attachments.rules(5).mirrored_when_odd);
         CHECK(attachments.shoulder_pairs.size() == 2);
         CHECK(attachments.rules(4).hair[3] == 33);
@@ -2439,23 +2441,25 @@ TEST_CASE("import") {
         CHECK(settings_of().keys["use"] == std::vector<std::string>{"U"});
         CHECK(!import_needed(game.path, imported.path));
     }
-    SUBCASE("fails when a body has hair that is no item of the table") {
+    SUBCASE("fails when a body type has hair that is no item of the table") {
         TestAttachments attachments;
         attachments.hair.back().items[0] = item_count + 1;
         odl::formats::write_file(game.path / "DLords.EXE",
-                                 game_executable(test_models(), test_bodies(), model_of_the_third_item, attachments));
+                                 game_executable(test_models(), test_body_types(), model_of_the_third_item,
+                                                 attachments));
         CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
-                             "import: a body has hair that the game does not have", FormatError);
+                             "import: a body type has hair that the game does not have", FormatError);
         // The same for the hair that a party member's looks pick.
         attachments.hair.back().items[0] = item_count;
         odl::formats::write_file(game.path / "DLords.EXE",
-                                 game_executable(test_models(), test_bodies(), model_of_the_third_item, attachments));
+                                 game_executable(test_models(), test_body_types(), model_of_the_third_item,
+                                                 attachments));
         CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
-                             "import: a body has hair that the game does not have", FormatError);
+                             "import: a body type has hair that the game does not have", FormatError);
         CHECK(!std::filesystem::exists(imported.path / AttachmentTable::file_name));
     }
     SUBCASE("fails when an item lies in the world as a model that the table of item models lacks") {
-        odl::formats::write_file(game.path / "DLords.EXE", game_executable(test_models(), test_bodies(), 4));
+        odl::formats::write_file(game.path / "DLords.EXE", game_executable(test_models(), test_body_types(), 4));
         CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
                              "import: an item is drawn as a model that the game does not have", FormatError);
         CHECK(!std::filesystem::exists(imported.path / ItemTable::file_name));
@@ -2469,9 +2473,9 @@ TEST_CASE("import") {
                              "import: a model has leaves of a sprite kind that the game does not have", FormatError);
         CHECK(!std::filesystem::exists(imported.path / ModelTable::file_name));
 
-        auto bodies = test_bodies();
-        bodies[4].leaves = 3;
-        odl::formats::write_file(game.path / "DLords.EXE", game_executable(test_models(), bodies));
+        auto body_types = test_body_types();
+        body_types[4].leaves = 3;
+        odl::formats::write_file(game.path / "DLords.EXE", game_executable(test_models(), body_types));
         CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
                              "import: a model has leaves of a sprite kind that the game does not have", FormatError);
         CHECK(!std::filesystem::exists(imported.path / BodyTable::file_name));

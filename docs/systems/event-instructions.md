@@ -273,8 +273,8 @@ Opcode 108 pushes everybody near a point away from it, the party too, but for on
 The event that has it repeats it for as long as a flag is set.
 
 - The strength is the value × 128 and 3,072 more, 5,120 at most.
-- Large bodies take less of it: a half for body 8, a quarter for 16, an eighth for 25, 40,
-  44 and 73, and a sixteenth for 35, 46, 51, 63, 69, 74, 83, 147 to 150 and 152. Bodies 36,
+- Large body types take less of it: a half for body type 8, a quarter for 16, an eighth for 25, 40,
+  44 and 73, and a sixteenth for 35, 46, 51, 63, 69, 74, 83, 147 to 150 and 152. Body types 36,
   61, 72, 79 and 146 are not pushed, nor are monsters 500, 501, 544, 552, 569, 605, 606,
   740, and 744 while it lives.
 - 0.08% of what is left goes for each unit of the creature's weight, which counts up to 200.

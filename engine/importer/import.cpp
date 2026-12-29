@@ -111,24 +111,24 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     auto textures = extract_texture_rules(image);
     auto bodies = extract_bodies(image);
     auto prop_lights = extract_prop_lights(image);
-    auto attachments = extract_attachments(image, bodies.bodies.size());
+    auto attachments = extract_attachments(image, bodies.body_types.size());
     const auto is_an_item = [&](std::uint16_t item) { return item <= items.count(); };
     const auto is_known_hair = [&](const data::AttachmentTable::Hair& hair) {
         return std::all_of(hair.begin(), hair.end(), is_an_item);
     };
-    const auto has_known_hair = [&](const data::AttachmentTable::BodyRules& rules) {
+    const auto has_known_hair = [&](const data::AttachmentTable::BodyTypeRules& rules) {
         return is_known_hair(rules.hair);
     };
-    if (!has_known_hair(attachments.other_bodies) ||
-        !std::all_of(attachments.bodies.begin(), attachments.bodies.end(), has_known_hair) ||
+    if (!has_known_hair(attachments.other_body_types) ||
+        !std::all_of(attachments.body_types.begin(), attachments.body_types.end(), has_known_hair) ||
         !std::all_of(attachments.picked_hair.begin(), attachments.picked_hair.end(),
                      [&](const data::AttachmentTable::PickedHair& picked) {
                          return std::all_of(picked.of_a_look.begin(), picked.of_a_look.end(), is_known_hair);
                      })) {
-        throw FormatError("import: a body has hair that the game does not have");
+        throw FormatError("import: a body type has hair that the game does not have");
     }
-    auto body_textures = extract_body_textures(image, bodies.bodies.size());
-    auto actions = extract_actions(image, bodies.bodies.size());
+    auto body_textures = extract_body_textures(image, bodies.body_types.size());
+    auto actions = extract_actions(image, bodies.body_types.size());
     auto sky_models = extract_sky_models(image);
     auto effects = extract_effects(image);
     effects.models = extract_effect_models(image);
@@ -149,8 +149,8 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
         return is_a_kind(model.leaves) && is_a_kind(model.second_leaves);
     };
     if (!std::all_of(models.models.begin(), models.models.end(), has_known_leaves) ||
-        !std::all_of(bodies.bodies.begin(), bodies.bodies.end(),
-                     [&](const data::Body& body) { return has_known_leaves(body.model); })) {
+        !std::all_of(bodies.body_types.begin(), bodies.body_types.end(),
+                     [&](const data::BodyType& body_type) { return has_known_leaves(body_type.model); })) {
         throw FormatError("import: a model has leaves of a sprite kind that the game does not have");
     }
 

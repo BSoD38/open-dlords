@@ -162,10 +162,10 @@ TEST_CASE("a blow pushes by its force, the harder the bigger the one that strike
     constexpr std::size_t giant = 8;
     constexpr std::size_t dragon = 63;
     constexpr std::size_t immovable = 36;
-    const auto creature = [](std::size_t body, int weight = 0) {
+    const auto creature = [](std::size_t body_type, int weight = 0) {
         Fighter fighter;
         fighter.weight = weight;
-        fighter.body = body;
+        fighter.body_type = body_type;
         return fighter;
     };
     Fighter member;
@@ -223,17 +223,17 @@ TEST_CASE("a creature that wards a blow off answers it now and then, by the rule
     }
 }
 
-TEST_CASE("the claws of a few bodies and the strike effects of weapons show on whom they meet") {
+TEST_CASE("the claws of a few body types and the strike effects of weapons show on whom they meet") {
     using odl::data::ItemRecord;
     using odl::rules::hit_effect_of;
     using odl::rules::Blow;
     odl::rules::Fighter creature;
-    creature.body = 154;
+    creature.body_type = 154;
     ItemRecord claw;
     claw.attack_flags = ItemRecord::Claw;
     CHECK(hit_effect_of(claw, creature) == 95);
     CHECK(!hit_effect_of({}, creature));
-    creature.body = 20;
+    creature.body_type = 20;
     CHECK(!hit_effect_of(claw, creature));
 
     ItemRecord blade;
@@ -667,11 +667,11 @@ TEST_CASE("the harder a blow, the worse and the longer its target reels, by the 
     // The distinct results over many rolls, each with its duration in milliseconds.
     using Ways = std::set<std::pair<std::optional<How>, long>>;
     std::minstd_rand random(1);
-    // `body` defaults to a human one.
-    const auto ways = [&](bool steam, const Harm& harm, bool shaken = false, std::size_t body = 30) {
+    // `body_type` defaults to a human one.
+    const auto ways = [&](bool steam, const Harm& harm, bool shaken = false, std::size_t body_type = 30) {
         Ways seen;
         for (int i = 0; i < 200; ++i) {
-            const auto reeling = Fights(steam).reeling(harm, shaken, body, random);
+            const auto reeling = Fights(steam).reeling(harm, shaken, body_type, random);
             seen.insert(reeling ? std::pair{std::optional(reeling->how), std::lround(reeling->seconds * 1000.0F)}
                                 : std::pair{std::optional<How>(), 0L});
         }
@@ -716,12 +716,12 @@ TEST_CASE("the harder a blow, the worse and the longer its target reels, by the 
                 CHECK(ways(steam, light, false, goblin).contains({How::ThrownDown, 1750}) == steam);
             }
             CHECK(ways(steam, hard, false, borloth).contains({How::ThrownDown, 4000}));
-            // A borloth is one of the big bodies, which the harm of 3 never staggers.
+            // A borloth is one of the big body types, which the harm of 3 never staggers.
             CHECK(ways(steam, harder, false, borloth) == (steam ? ways(steam, harder) : steadily));
             CHECK(ways(steam, harder) == ways(steam, harder, false, 41));
         }
     }
-    SUBCASE("a big body does not reel from harm below 5 to 9, and harm too slight to stagger is told apart") {
+    SUBCASE("a big body type does not reel from harm below 5 to 9, and harm too slight to stagger is told apart") {
         constexpr std::size_t ogre = 25;
         for (const bool steam : {false, true}) {
             CAPTURE(steam);
@@ -1012,7 +1012,7 @@ TEST_CASE("a new member is given the kit of everyone and that of its class, and 
         CHECK(odl::rules::way_of_holding(rogue, items) == 3);
         rogue.carried[4].worn = false;
         CHECK(odl::rules::way_of_holding(rogue, items) == 1);
-        // A weapon whose stance no body has is ignored.
+        // A weapon whose stance no body type has is ignored.
         item(32).stance = 7;
         CHECK(odl::rules::way_of_holding(rogue, items) == 0);
         item(32).stance = 1;
@@ -1063,18 +1063,18 @@ TEST_CASE("a new member of the Steam release has rolled points, the skills of it
     CHECK(thrice < 120);
 }
 
-TEST_CASE("a member of the party has the body of its race and sex") {
-    using odl::data::party_body;
-    CHECK(party_body(0, false) == 30);
-    CHECK(party_body(0, true) == 32);
-    CHECK(party_body(1, false) == 65);
-    CHECK(party_body(1, true) == 66);
-    CHECK(party_body(2, true) == 49);
-    CHECK(party_body(3, false) == 64);
-    CHECK(party_body(4, false) == 33);
-    CHECK(party_body(5, false) == 76);
-    CHECK(party_body(6, true) == 75);
-    CHECK(party_body(7, true) == 66);
+TEST_CASE("a member of the party has the body type of its race and sex") {
+    using odl::data::party_body_type;
+    CHECK(party_body_type(0, false) == 30);
+    CHECK(party_body_type(0, true) == 32);
+    CHECK(party_body_type(1, false) == 65);
+    CHECK(party_body_type(1, true) == 66);
+    CHECK(party_body_type(2, true) == 49);
+    CHECK(party_body_type(3, false) == 64);
+    CHECK(party_body_type(4, false) == 33);
+    CHECK(party_body_type(5, false) == 76);
+    CHECK(party_body_type(6, true) == 75);
+    CHECK(party_body_type(7, true) == 66);
 }
 
 namespace {
@@ -1209,7 +1209,7 @@ TEST_CASE("the dead leave what they had: about them in the Collector's Edition, 
     CHECK(steam.beside == Numbers{relic, letter});
     CHECK(odl::rules::left_by_a_body(had, items, true).empty());
 
-    SUBCASE("some bodies hold nothing") {
+    SUBCASE("some body types hold nothing") {
         const auto of_one = odl::rules::remains_of({1, 85, worn, attached}, tables, true, random);
         CHECK(of_one.on_the_body.empty());
         CHECK(of_one.beside == Numbers{key, sword, relic, letter, potion});
@@ -1229,7 +1229,7 @@ TEST_CASE("the dead leave what they had: about them in the Collector's Edition, 
         const Numbers eleven(11, amulet);
         CHECK(odl::rules::remains_of({1, 20, eleven, {}}, tables, false, random).beside.empty());
     }
-    SUBCASE("two bodies without a treasure of their own have one all the same") {
+    SUBCASE("two body types without a treasure of their own have one all the same") {
         std::vector<TreasureEntries> many(210);
         for (std::size_t record = 168; record <= 175; ++record) {
             many[record - 1] = {{TreasureRecord::Item, amulet}};

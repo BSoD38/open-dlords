@@ -127,7 +127,7 @@ Without a count, an encounter makes 12 creatures at the most. On the overworld, 
 member of level 1 or 2, it makes at most the member's level, plus a number below 2, plus
 the member's experience divided by 500, plus a number below the number of members, plus one
 above a difficulty factor of 1: at least 1, and 12 when that sum is 12 or more. One more is
-allowed, up to 12, when the first monster is drawn as [body](../formats/body-table.md) 21,
+allowed, up to 12, when the first monster is drawn as [body type](../formats/body-table.md) 21,
 the rat.
 
 The creatures come in groups. For each group:

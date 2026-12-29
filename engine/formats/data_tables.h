@@ -190,8 +190,8 @@ struct MonsterRecord {
     std::int32_t radius = 0;
     // 0 for a creature that does not move.
     std::uint32_t speed = 0;
-    // Its model: an index in the table of bodies that the game builds in code.
-    std::int16_t body = 0;
+    // An index in the body table, which the game builds in code.
+    std::int16_t body_type = 0;
     std::vector<Gear> gear;
     // Its spell power per kind of magic: casting a spell subtracts the spell's level from its kind's value.
     std::array<std::uint16_t, magic_kinds> magic{};

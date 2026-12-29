@@ -48,27 +48,27 @@ TEST_CASE("a monster is made as its record of the monster table has it") {
     const auto monsters = monsters_of({{2}, {1}, {40}});
     const auto bodies = bodies_of({1.0F, 7.5F, 3.0F});
 
-    SUBCASE("of the body its kind names, at that body's scale") {
+    SUBCASE("of the body type its kind names, at that body type's scale") {
         const auto creature = level::spawned({2, {100.0F, 500.0F, -40.0F}, {}, 0}, monsters, bodies, false, nowhere);
         REQUIRE(creature);
         CHECK(creature->kind == 2);
-        CHECK(creature->body == 1);
+        CHECK(creature->body_type == 1);
         CHECK(creature->position == formats::Vec3{100.0F, 500.0F, -40.0F});
         CHECK(creature->transform == model::world_transform({100.0F, 500.0F, -40.0F}, {}, 7.5F));
         CHECK(!creature->unseen);
         CHECK(!creature->dead);
-        CHECK(level::spawned({1, {}, {}, 0}, monsters, bodies, false, nowhere)->body == 2);
+        CHECK(level::spawned({1, {}, {}, 0}, monsters, bodies, false, nowhere)->body_type == 2);
 
         const auto bodiless = monsters_of({{-1}});
         const auto as_the_first = level::spawned({1, {}, {}, 0}, bodiless, bodies_of({4.0F, 7.5F}), false, nowhere);
         REQUIRE(as_the_first);
-        CHECK(as_the_first->body == 0);
+        CHECK(as_the_first->body_type == 0);
         CHECK(as_the_first->transform == model::world_transform({}, {}, 4.0F));
     }
-    SUBCASE("of the first body when its kind names one that the table of bodies lacks") {
+    SUBCASE("of the first body type when its kind names one that the body table lacks") {
         const auto creature = level::spawned({3, {}, {}, 0}, monsters, bodies, false, nowhere);
         REQUIRE(creature);
-        CHECK(creature->body == 40);
+        CHECK(creature->body_type == 40);
         CHECK(creature->transform == model::world_transform({}, {}, 1.0F));
     }
     SUBCASE("rotated by the record's heading alone, whatever its other angles") {
@@ -194,7 +194,7 @@ TEST_CASE("a statue starts in the pose that its record picks, and any other mons
 TEST_CASE("a creature that has moved gets the transform that it would have been made with there") {
     const auto bodies = bodies_of({1.0F, 7.5F});
     level::Creature creature;
-    creature.body = 1;
+    creature.body_type = 1;
     creature.position = {100.0F, 20.0F, -40.0F};
     creature.heading = 300.0F;
     const auto transform = model::world_transform(creature.position, {0.0F, 300.0F, 0.0F}, 7.5F);
@@ -229,7 +229,7 @@ TEST_CASE("the monsters of a level stand on the floors of its hull") {
           model::world_transform(placed.creatures[0].position, {0.0F, 256.0F, 0.0F}, 2.0F));
     CHECK(placed.creatures[1].position.y == 800.0F);
     CHECK(placed.creatures[2].unseen);
-    CHECK(placed.creatures[2].body == 0);
+    CHECK(placed.creatures[2].body_type == 0);
 
     SUBCASE("and one that is stored in the solid is moved out of it and set down as well") {
         CHECK(placed.creatures[3].position.x == 0.0F);

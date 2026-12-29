@@ -471,7 +471,7 @@ TEST_CASE("a creature turns the shorter way, ever faster for a second, and steps
     CHECK(walk.heading == doctest::Approx(256.0F));
 }
 
-TEST_CASE("large bodies turn slower") {
+TEST_CASE("large body types turn slower") {
     CHECK(simulation::turn_rate_of(0) == 1536.0F);
     CHECK(simulation::turn_rate_of(36) == 512.0F);
     CHECK(simulation::turn_rate_of(51) == 512.0F);

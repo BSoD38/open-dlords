@@ -19,9 +19,9 @@ namespace odl::simulation {
 
 class PartyMember {
 public:
-    // `body` is an index into the body table, and `style` is its weapon stance (rules::way_of_holding). The table of
-    // actions has to outlive it.
-    PartyMember(std::size_t body, const formats::Vec3& feet, float heading, const data::ActionTable& actions,
+    // `body_type` is an index into the body table, and `style` is its weapon stance (rules::way_of_holding). The table
+    // of actions has to outlive it.
+    PartyMember(std::size_t body_type, const formats::Vec3& feet, float heading, const data::ActionTable& actions,
                 std::uint8_t style = 0);
 
     // Starts its animation, once its model is loaded. To be called again when its model changes, which does not
@@ -41,9 +41,9 @@ public:
         return {movement.feet(), movement.body(), character, swings_ && until_ready_ > 0.0F, foe_};
     }
     // It loses hit points and staggers by the rules of a release, or dies when none are left. A member without a
-    // character loses none. `from_a_big_body`: the attacker's body is one of `rules::is_felt_though_stopped`, whose
-    // damage staggers a member that was hurt a moment ago like any other.
-    void lose(std::int32_t hit_points, const rules::Fights& fights, bool from_a_big_body = false);
+    // character loses none. `from_a_big_body_type`: the attacker's body type is one of
+    // `rules::is_felt_though_stopped`, whose damage staggers a member that was hurt a moment ago like any other.
+    void lose(std::int32_t hit_points, const rules::Fights& fights, bool from_a_big_body_type = false);
     // A blow that does no damage still staggers it, like a blow of 0 damage.
     void feel(const rules::Fights& fights);
     // Advances its breathing by `seconds`. `most` is how long it can hold its breath, in seconds. Out of the water
@@ -82,7 +82,7 @@ public:
     float more_reach() const { return more_reach_; }
     // The weapon stance that its animations and swings belong to.
     std::uint8_t style() const { return style_; }
-    std::size_t body() const { return body_; }
+    std::size_t body_type() const { return body_type_; }
 
     PartyMovement movement;
     // Its character sheet, which has to outlive it. Null for a member that the scripts store nothing about.
@@ -96,7 +96,7 @@ private:
     std::optional<std::size_t> step_behind_the_guard(const Steering& steering) const;
     std::size_t next_idle();
 
-    std::size_t body_;
+    std::size_t body_type_;
     std::uint8_t style_;
     const data::ActionTable* actions_;
     const model::AnimationSet* animations_;

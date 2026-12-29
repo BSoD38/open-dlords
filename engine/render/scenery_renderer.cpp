@@ -52,27 +52,27 @@ void SceneryRenderer::set_model(std::size_t number, model::Drawable drawable) {
 }
 
 void SceneryRenderer::set_body(std::size_t number, model::Drawable drawable) {
-    add_animated(bodies_by_number_, number, std::move(drawable), "body");
+    add_animated(bodies_by_number_, number, std::move(drawable), "body type");
 }
 
 void SceneryRenderer::set_item_model(std::size_t number, model::Drawable drawable) {
     add(item_models_by_number_, number, std::move(drawable), "item model");
 }
 
-void SceneryRenderer::set_worn_model(std::size_t item_model, std::size_t body, model::Drawable drawable) {
-    if (has_worn_model(item_model, body)) {
-        throw RenderError("the scenery has item model " + std::to_string(item_model) + " as body " +
-                          std::to_string(body) + " wears it already");
+void SceneryRenderer::set_worn_model(std::size_t item_model, std::size_t body_type, model::Drawable drawable) {
+    if (has_worn_model(item_model, body_type)) {
+        throw RenderError("the scenery has item model " + std::to_string(item_model) + " as body type " +
+                          std::to_string(body_type) + " wears it already");
     }
-    worn_by_number_.emplace(std::pair(item_model, body), models_.add(std::move(drawable)));
+    worn_by_number_.emplace(std::pair(item_model, body_type), models_.add(std::move(drawable)));
 }
 
-void SceneryRenderer::set_dressed_body(std::size_t body, std::vector<data::TextureSwap> swaps,
+void SceneryRenderer::set_dressed_body(std::size_t body_type, std::vector<data::TextureSwap> swaps,
                                        model::Drawable drawable) {
-    if (has_dressed_body(body, swaps)) {
-        throw RenderError("the scenery has body " + std::to_string(body) + " with those textures already");
+    if (has_dressed_body(body_type, swaps)) {
+        throw RenderError("the scenery has body type " + std::to_string(body_type) + " with those textures already");
     }
-    dressed_by_number_.emplace(std::pair(body, std::move(swaps)), models_.add(std::move(drawable)));
+    dressed_by_number_.emplace(std::pair(body_type, std::move(swaps)), models_.add(std::move(drawable)));
 }
 
 SceneryRenderer::Props SceneryRenderer::make_props(std::uint32_t block, const std::vector<terrain::SceneryProp>& props,
@@ -139,7 +139,7 @@ void SceneryRenderer::set_placed(std::uint32_t number, const std::vector<terrain
 void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terrain::SceneryProp>& monsters,
                                    std::span<const terrain::WornPiece> pieces,
                                    std::span<const terrain::DressedMonster> dressed, const Poses& poses) {
-    auto made = make_props(number, monsters, bodies_by_number_, "body");
+    auto made = make_props(number, monsters, bodies_by_number_, "body type");
     for (std::size_t i = 0; i < std::min(made.props.size(), poses.monsters.size()); ++i) {
         made.props[i].pose = poses.monsters[i];
     }
@@ -151,10 +151,10 @@ void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terra
         if (look.monster >= monsters.size()) {
             refuse("other textures and is not of the block");
         }
-        const auto body = monsters[look.monster].model;
-        const auto found = dressed_by_number_.find({body, look.swaps});
+        const auto body_type = monsters[look.monster].model;
+        const auto found = dressed_by_number_.find({body_type, look.swaps});
         if (found == dressed_by_number_.end()) {
-            refuse("textures on body " + std::to_string(body) + " that the scenery was not given");
+            refuse("textures on body type " + std::to_string(body_type) + " that the scenery was not given");
         }
         auto& model = made.props[look.monster].model;
         bare_bodies.push_back({static_cast<std::uint32_t>(look.monster), model});
@@ -170,21 +170,21 @@ void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terra
         if (piece.monster >= monsters.size()) {
             refuse("something and is not of the block");
         }
-        const auto body = monsters[piece.monster].model;
+        const auto body_type = monsters[piece.monster].model;
         std::size_t model = 0;
         if (piece.bone) {
             const auto found = item_models_by_number_.find(piece.model);
             if (found == item_models_by_number_.end()) {
                 refuse("item model " + std::to_string(piece.model) + ", which the scenery was not given");
             }
-            if (*piece.bone >= models_.pose(bodies_by_number_.at(body)).bones.size()) {
-                refuse("something at a bone that body " + std::to_string(body) + " does not have");
+            if (*piece.bone >= models_.pose(bodies_by_number_.at(body_type)).bones.size()) {
+                refuse("something at a bone that body type " + std::to_string(body_type) + " does not have");
             }
             model = found->second;
         } else {
-            const auto found = worn_by_number_.find({piece.model, body});
+            const auto found = worn_by_number_.find({piece.model, body_type});
             if (found == worn_by_number_.end()) {
-                refuse("item model " + std::to_string(piece.model) + " as body " + std::to_string(body) +
+                refuse("item model " + std::to_string(piece.model) + " as body type " + std::to_string(body_type) +
                        " wears it, which the scenery was not given");
             }
             model = found->second;

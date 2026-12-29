@@ -27,9 +27,9 @@ public:
     ModelLibrary(const Install& install, const Tables& tables);
 
     // Loads the files that are needed at once or often and keeps them in memory as long as the library exists: the
-    // bodies of party members, the props and bodies in many parts of the world, and the models of effects, each with
-    // all their animations. Every function below then takes them from memory. To be called before other threads use
-    // the library.
+    // body types of party members, the props and body types in many parts of the world, and the models of effects, each
+    // with all their animations. Every function below then takes them from memory. To be called before other threads
+    // use the library.
     void load_resident();
     // Whether the file is kept in memory.
     bool is_resident(const std::filesystem::path& file) const;
@@ -51,19 +51,20 @@ public:
     std::optional<model::Drawable> load_model(const data::Model& entry) const;
     // An item as it lies in the world, by its index in the item model table.
     std::optional<model::Drawable> load_item_model(std::size_t number) const;
-    // A body as the game creates a monster of it. Its animation is the standing one: number 0 in
-    // the body's initial style. If the body has no such animation that Granny plays on the model,
-    // the model keeps its file's own animation.
-    std::optional<model::Drawable> load_body(std::size_t body) const;
-    // The body with a monster's texture swaps applied. The substitute textures come from the
+    // The model of a body type, as the game creates a monster of it. Its animation is the standing one:
+    // number 0 in the body type's initial style. If the body type has no such animation that Granny plays
+    // on the model, the model keeps its file's own animation.
+    std::optional<model::Drawable> load_body(std::size_t body_type) const;
+    // The same with a monster's texture swaps applied. The substitute textures come from the
     // folders that the swaps name.
-    std::optional<model::Drawable> load_dressed_body(std::size_t body, std::span<const data::TextureSwap> swaps) const;
+    std::optional<model::Drawable> load_dressed_body(std::size_t body_type,
+                                                     std::span<const data::TextureSwap> swaps) const;
     // Applies the texture swaps of a party member to its body model. Returns the number of textures
     // replaced.
     std::size_t dress_member(model::Drawable& body, std::span<const data::TextureSwap> swaps) const;
-    // An item that a body wears in place of hair. It has its own skeleton, which the standing
-    // animation of the body's monsters poses as it poses the body's.
-    std::optional<model::Drawable> load_worn(std::size_t item_model, std::size_t body) const;
+    // An item that a creature wears in place of hair. It has its own skeleton, which the standing
+    // animation of the body type's monsters poses as it poses the body's.
+    std::optional<model::Drawable> load_worn(std::size_t item_model, std::size_t body_type) const;
 
     // The models that the Steam release draws as the sky.
     struct SkyModels {
@@ -77,10 +78,10 @@ public:
     model::AnimationSet prop_animations(std::size_t number, const model::Model& model) const;
     // The same for an entry of another model table.
     model::AnimationSet animations(const data::Model& entry, const model::Model& model) const;
-    // The animations of a body for a weapon stance, bound to `model`, the first of its file. Only
+    // The animations of a body type for a weapon stance, bound to `model`, the first of its file. Only
     // those in `numbers`, or all of them if `numbers` is empty.
-    model::AnimationSet body_animations(std::size_t body, std::optional<std::uint8_t> style, const model::Model& model,
-                                        const std::set<std::uint8_t>& numbers = {}) const;
+    model::AnimationSet body_animations(std::size_t body_type, std::optional<std::uint8_t> style,
+                                        const model::Model& model, const std::set<std::uint8_t>& numbers = {}) const;
 
     void add_leaves(model::Drawable& drawable, const data::Model& entry) const;
     // The image of a file of the game's sprites. Throws when it cannot be read.
@@ -91,9 +92,9 @@ private:
     model::Drawable read(const std::filesystem::path& file) const;
     // Returns a reader of the game's Granny files by the names that its tables use.
     model::AnimationSet::SceneSource scenes() const;
-    // Gives `drawable` the standing animation of a body's monsters, if the game has the file and
+    // Gives `drawable` the standing animation of a body type's monsters, if the game has the file and
     // Granny plays it on the drawable's first model.
-    void bind_standing_animation(model::Drawable& drawable, const data::Body& body) const;
+    void bind_standing_animation(model::Drawable& drawable, const data::BodyType& body_type) const;
     // Returns a reader of substitute textures from the folders that the swaps name.
     model::Drawable::SwapSource substitutes() const;
 

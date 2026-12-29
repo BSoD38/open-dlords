@@ -80,14 +80,15 @@ std::uint16_t shield_of(std::span<const std::uint16_t> worn, const data::ItemTab
 int shield_rating(std::span<const std::uint16_t> worn, const data::ItemTable& items);
 
 // The attachments drawn for the items that a monster wears (1.5C `0047e580`, `00510920`), each with the model the
-// game attaches for the creature's body. A piece without a model or a socket in the game is skipped. A monster that
-// the game dresses like a party member also gets the hair of its body (1.5C `00482500`), as its helm leaves it.
+// game attaches for the creature's body type. A piece without a model or a socket in the game is skipped. A monster
+// that the game dresses like a party member also gets the hair of its body type (1.5C `00482500`), as its
+// helm leaves it.
 std::vector<Attachment> attachments_of(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
                                        const GearTables& tables);
 
-// Whether the game dresses monsters with this body like party members: their armour is texture swaps on the body, and
-// they have hair of their own.
-bool dressed_as_the_party(std::int32_t body);
+// Whether the game dresses monsters of this body type like party members: their armour is texture swaps on the body,
+// and they have hair of their own.
+bool dressed_as_the_party(std::int32_t body_type);
 
 // The texture swaps of a monster's body (1.5C `0047e580`), in the game's order: when two swap the same texture, the
 // first wins. `kind` is the index of the monster's record.
@@ -97,7 +98,7 @@ std::vector<data::TextureSwap> texture_swaps_of(const formats::MonsterRecord& re
 // The armour kind on each part of a party member's body, 0 for none.
 using WornArmour = std::array<std::uint8_t, data::BodyTextureTable::armour_parts>;
 
-// What the game needs to dress a party member, besides its body.
+// What the game needs to dress a party member, besides its body type.
 struct MembersDress {
     std::uint8_t people = 0;
     bool woman = false;
@@ -114,23 +115,25 @@ struct MembersDress {
 // A helm and a pair of shoulder pieces use the model for the member's people and sex, and any other piece has one
 // model. The weapon in hand goes in the hand of socket 0 and a second melee weapon in the other. Magic weapons that can
 // be used in melee count as melee weapons. The other worn weapons are not shown.
-std::vector<Attachment> attachments_of_member(std::int32_t body, const MembersDress& dress,
+std::vector<Attachment> attachments_of_member(std::int32_t body_type, const MembersDress& dress,
                                               const GearTables& tables);
 
 // The armour kind on each part of a member's body, from what it wears: when two items cover one part, the later wins.
 WornArmour armour_of_member(std::span<const std::uint16_t> worn, const GearTables& tables);
 
 // The texture swaps of a party member's body, from its look and its armour (1.5C `004825a0`, `00481390`): when two
-// swap the same texture, the first wins. Empty for a body that no member has.
-std::vector<data::TextureSwap> texture_swaps_of_member(std::int32_t body, data::Look look, const WornArmour& armour,
+// swap the same texture, the first wins. Empty for a body type that no member has.
+std::vector<data::TextureSwap> texture_swaps_of_member(std::int32_t body_type, data::Look look,
+                                                       const WornArmour& armour,
                                                        const data::BodyTextureTable& textures);
 
-// The hair of a creature with this body (1.5C `00482500`). It depends on what the shown helm leaves of the hair and,
+// The hair of a creature of this body type (1.5C `00482500`). It depends on what the shown helm leaves of the hair and,
 // for a party member, on its look. Empty when the game has no hair, no model or no socket for it.
-std::optional<Attachment> hair_of(std::int32_t body, data::Look look, std::size_t helm_kind, const GearTables& tables);
+std::optional<Attachment> hair_of(std::int32_t body_type, data::Look look, std::size_t helm_kind,
+                                  const GearTables& tables);
 
 // Whether the game draws a monster mirrored (1.5C `0047dff0`): a monster with an odd number, unless the code excludes
-// its body. A party member, numbered below the monsters, has a mirroring flag of its own instead.
-bool mirrored(std::uint32_t creature_number, std::int32_t body, const data::AttachmentTable& attachments);
+// its body type. A party member, numbered below the monsters, has a mirroring flag of its own instead.
+bool mirrored(std::uint32_t creature_number, std::int32_t body_type, const data::AttachmentTable& attachments);
 
 } // namespace odl::level

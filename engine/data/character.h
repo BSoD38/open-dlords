@@ -123,7 +123,7 @@ struct Character {
 };
 
 // The index in the body table of a party member of this race and sex (1.5C `004d7e90`).
-constexpr std::size_t party_body(std::size_t race, bool woman) {
+constexpr std::size_t party_body_type(std::size_t race, bool woman) {
     switch (race) {
     case 1:
     case 7: return woman ? 66 : 65;

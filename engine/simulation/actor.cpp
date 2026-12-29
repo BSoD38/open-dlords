@@ -45,7 +45,7 @@ std::set<std::uint8_t> animations_of(const level::Creature& creature, const std:
     if (script) {
         actions.merge(script->actions());
     }
-    auto numbers = simulation::animations_of(actions, creature.body, table);
+    auto numbers = simulation::animations_of(actions, creature.body_type, table);
     numbers.insert(creature_stance::fighting);
     return numbers;
 }
@@ -71,19 +71,19 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     constexpr std::uint16_t for_blows = 0;
     fighter_ = fights.creature(kind, random_);
     fighter_.kind = creature.kind;
-    fighter_.body = creature.body;
+    fighter_.body_type = creature.body_type;
     worth_ = static_cast<std::int32_t>(kind.experience);
     rules_ = fights;
     hit_points_ = most_hit_points_ = fights.hit_points(kind, hit_points_, random_);
     fighter_.shield = creature.shield;
     if (const auto shield = level::shield_of(creature.worn, items);
-        shield != 0 && rules::wears_out_its_shield(creature.body)) {
+        shield != 0 && rules::wears_out_its_shield(creature.body_type)) {
         shield_ = &items.item(shield);
         shield_item_ = shield;
     }
     if (creature.shield > 0) {
         life.hold_shield(kind.chances.raise_shield);
-        numbers_.merge(simulation::animations_of({level::creature_action::guard}, creature.body, *actions_));
+        numbers_.merge(simulation::animations_of({level::creature_action::guard}, creature.body_type, *actions_));
     }
     if (weapon == nullptr || weapon->kind != for_blows || kind.chances.strike <= 0) {
         return;
@@ -92,7 +92,7 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     hit_effect_ = rules::hit_effect_of(*weapon, fighter_);
     // shortcut: a creature never leaps or flies, and attacks only with its first weapon; fill in the rest of the
     // attacker once creatures can do these.
-    const rules::Attacker who{.body_type = creature.body,
+    const rules::Attacker who{.body_type = creature.body_type,
                               .kind = creature.kind,
                               .instance = creature.instance,
                               .weapon = creature.weapon,
@@ -103,7 +103,7 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     life.step(kind.chances.step_aside, kind.chances.step_back);
     auto shown = rules::attack_actions(who);
     shown.insert({level::creature_action::step_right, level::creature_action::step_left});
-    numbers_.merge(simulation::animations_of(shown, creature.body, *actions_));
+    numbers_.merge(simulation::animations_of(shown, creature.body_type, *actions_));
 }
 
 rules::Blow Actor::strike(const rules::Fights& fights, const rules::Fighter& member, const rules::StyleBonus& style) {
@@ -199,7 +199,7 @@ void Actor::lose(std::int32_t hit_points) {
         return;
     }
     const bool shaken = std::exchange(until_steady_, rules_.seconds_shaken()) > 0.0F;
-    const auto shock = rules_.shock({hit_points, hit_points_, most_hit_points_}, shaken, creature.body, random_);
+    const auto shock = rules_.shock({hit_points, hit_points_, most_hit_points_}, shaken, creature.body_type, random_);
     if (shock.reeling) {
         life.flinch(shock.reeling->seconds, shock.reeling->how);
     } else if (shock.slight && random_below(random_, 3) == 0) {
@@ -218,7 +218,7 @@ void Actor::start(const model::AnimationSet& animations, float radius, double no
     // Start the animation in the past, so that it is already in the pose: the blend-in is over, and so is the fall of
     // a corpse.
     const double already = life.dead() ? 10.0 : 1.0;
-    act(playback_, animations, *actions_, action_, {creature.body, creature.mirrored}, now - already);
+    act(playback_, animations, *actions_, action_, {creature.body_type, creature.mirrored}, now - already);
 }
 
 void Actor::update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
@@ -231,7 +231,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
         life.lie_for(rules_.seconds_a_body_lies());
     }
     life.update(seconds, {paths, level, flags, random_, member});
-    const Performer performer{creature.body, creature.mirrored,
+    const Performer performer{creature.body_type, creature.mirrored,
                               life.fights() ? creature_stance::fighting : creature_stance::at_ease};
     if (const auto next = life.take_action()) {
         action_ = *next;
@@ -242,7 +242,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
             const float chance = static_cast<float>(random_below(random_, 100)) / 100.0F;
             return act(playback_, *animations_, *actions_, number, performer, now, chance);
         };
-        // Some bodies have no animation for stalking.
+        // Some body types have no animation for stalking.
         const bool played = does(action_) || (action_ == level::creature_action::stalk &&
                                               does(level::creature_action::walk));
         const auto* base = playback_.find(model::Playback::Role::Base);

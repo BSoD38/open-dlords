@@ -1014,7 +1014,7 @@ TEST_CASE("what a member plays follows from how it moves") {
     }
     CHECK(of_the_armed.contains(137));
 
-    CHECK(member.drawn().body == 30);
+    CHECK(member.drawn().body_type == 30);
     CHECK(member.drawn().position == member.movement.feet());
     // The drawn heading includes the turn of the body, here to the left of the movement heading.
     auto aside = forward();

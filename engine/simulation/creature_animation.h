@@ -23,13 +23,13 @@ inline constexpr float ease_of_letting_go = 0.35F;
 
 // What decides which animations a creature does an action with.
 struct Performer {
-    std::size_t body = 0;
+    std::size_t body_type = 0;
     bool mirrored = false;
     std::uint8_t stance = creature_stance::at_ease;
 };
 
-// The ids of the animations that a creature with this body plays for the actions.
-std::set<std::uint8_t> animations_of(const std::set<std::size_t>& actions, std::size_t body,
+// The ids of the animations that a creature of this body type plays for the actions.
+std::set<std::uint8_t> animations_of(const std::set<std::size_t>& actions, std::size_t body_type,
                                      const data::ActionTable& table);
 
 // Makes a creature do an action of the table at `now` (1.5C `00449550` and `00449fb0`). `chance`, from 0 to 1, picks

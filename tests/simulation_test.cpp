@@ -316,7 +316,7 @@ TEST_CASE("a creature plays what it does, once its model is there") {
     }
 }
 
-TEST_CASE("a creature whose body cannot stalk walks up to its target, and stands there as in a fight") {
+TEST_CASE("a creature whose body type cannot stalk walks up to its target, and stands there as in a fight") {
     const auto played_on_the_way = [](const model::AnimationSet& set) {
         World world;
         world.start();
@@ -519,7 +519,7 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
         float creature_is_tall = 0;
         float thrown_back = 0;
     };
-    const auto fights = [&](bool steam, std::size_t body, std::int16_t shield, std::int16_t armour,
+    const auto fights = [&](bool steam, std::size_t body_type, std::int16_t shield, std::int16_t armour,
                             std::uint16_t strike_effect = 0) {
         World world;
         world.actions.actions.resize(action::stagger + 1);
@@ -552,7 +552,7 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
         }
         auto made = creature_at(-2000, 0, 1);
         made.reach = 1536.0F;
-        made.body = body;
+        made.body_type = body_type;
         const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions, &club);
         REQUIRE(added);
         const auto& actor = world.simulation->actors()[*added];
@@ -582,9 +582,9 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
     };
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
-        for (const std::size_t body : {man, giant}) {
-            CAPTURE(body);
-            const auto blocked = fights(steam, body, 1, 0);
+        for (const std::size_t body_type : {man, giant}) {
+            CAPTURE(body_type);
+            const auto blocked = fights(steam, body_type, 1, 0);
             REQUIRE(blocked.effects.size() == 1);
             const auto& at_the_shield = blocked.effects.front();
             CHECK(at_the_shield.kind == sparks);
@@ -594,9 +594,9 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
             CHECK(at_the_shield.shield->socket == level::MembersShield);
             CHECK(at_the_shield.shield->struck_from ==
                   blocked.creatures_feet + formats::Vec3{0.0F, 0.75F * blocked.creature_is_tall, 0.0F});
-            CHECK(blocked.winced == (body == giant && !steam));
-            CHECK(blocked.lost_its_guard == (body == giant && !steam));
-            CHECK((blocked.thrown_back > 50.0F) == (body == giant));
+            CHECK(blocked.winced == (body_type == giant && !steam));
+            CHECK(blocked.lost_its_guard == (body_type == giant && !steam));
+            CHECK((blocked.thrown_back > 50.0F) == (body_type == giant));
         }
     }
     // A weapon with a strike effect shows it as well, on the leader and 512 units towards the creature.
@@ -610,9 +610,9 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
     CHECK(on_the_leader.from.y == doctest::Approx(chest.y));
     CHECK(on_the_leader.to.y == doctest::Approx(chest.y));
     CHECK(on_the_leader.to.z == doctest::Approx(chest.z - 512.0F));
-    for (const std::size_t body : {man, giant}) {
-        CAPTURE(body);
-        const auto stopped = fights(false, body, 0, 1000);
+    for (const std::size_t body_type : {man, giant}) {
+        CAPTURE(body_type);
+        const auto stopped = fights(false, body_type, 0, 1000);
         REQUIRE(stopped.effects.size() == 1);
         const auto& before_it = stopped.effects.front();
         CHECK(before_it.kind == sparks);
@@ -623,8 +623,8 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
         CHECK(before_it.to.x == doctest::Approx(at.x));
         CHECK(before_it.to.y == doctest::Approx(at.y));
         CHECK(before_it.to.z == doctest::Approx(at.z));
-        CHECK(stopped.winced == (body == giant));
-        CHECK((stopped.thrown_back > 50.0F) == (body == giant));
+        CHECK(stopped.winced == (body_type == giant));
+        CHECK((stopped.thrown_back > 50.0F) == (body_type == giant));
     }
 }
 

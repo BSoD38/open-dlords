@@ -34,16 +34,16 @@ dlview "/path/to/Dungeon Lords" chest
 
 The first argument is the folder of a game install. The second is the name of a file in its
 `grn_model` folder, with or without `.gr2`; without it the first model is shown. `--body`
-names a model by a creature's body instead.
+names a model by a creature's body type instead.
 
 | Option | Does |
 |---|---|
 | `--shot <out.png>` | Renders one frame, writes it as a screenshot and exits, without opening a window |
 | `--size <W>x<H>` | Size of the window or the screenshot; 1280x720 if not given |
 | `--yaw <degrees>`, `--pitch <degrees>`, `--zoom <factor>` | Where the camera starts |
-| `--body <number>` | Shows the model of a creature's [body](#bodies), with the animations the game gives it |
-| `--style <0-6>` | Gives the body the animations of a way to hold a weapon |
-| `--skin <0-2>`, `--hair-style <0-6>`, `--hair-colour <0-3>` | Give the body the [looks](#bodies) that the player picks for a member of the party |
+| `--body <number>` | Shows the model of a creature's [body type](#body-types), with the animations the game gives it |
+| `--style <0-6>` | Gives the body type the animations of a way to hold a weapon |
+| `--skin <0-2>`, `--hair-style <0-6>`, `--hair-colour <0-3>` | Give the body type the [looks](#body-types) that the player picks for a member of the party |
 | `--action <number>` | Has the body do an [action](#actions) of the game |
 | `--animation <file>` | Plays the animation of another file of `grn_model` on the model |
 | `--once` | Plays the animation once and holds its last pose, instead of looping |
@@ -66,7 +66,7 @@ In the window:
 | Left, Right | The model before, the model after, past the files that hold nothing to draw |
 | Page Up, Page Down | 25 files back, 25 on |
 | Up, Down | The animation before, the animation after, of those that go with the model |
-| B | The next body that is made of the model |
+| B | The next body type that is made of the model |
 | S | The next way to hold a weapon: none, then each of the seven |
 | A, Shift+A | The body does the next [action](#actions) of the game, the one before |
 | D | It does the action again |
@@ -84,7 +84,7 @@ and for every texture its dimensions, where its image comes from and the traits 
 gives it. It also prints each animation as it starts.
 
 A tree or a bush is shown with its leaves when the [model
-table](formats/model-table.md#leaves) or a [body](#bodies) gives its file some. They are
+table](formats/model-table.md#leaves) or a [body type](#body-types) gives its file some. They are
 billboards, camera-facing quads with a texture of the game's `sprites` folder, and they
 sway in the wind ([systems/model-drawing.md](systems/model-drawing.md#leaves)). The wind
 starts with the viewer, so a screenshot taken with `--shot` has it at rest unless
@@ -100,7 +100,7 @@ The animations that go with a model, for Up and Down, are:
 - its own, which is the first;
 - for a model of the [model table](formats/model-table.md#animations), those of its chain.
   The viewer then starts with the first of the chain;
-- for the model of a [body](#bodies), those the game gives the body;
+- for the model of a [body type](#body-types), those the game gives the body type;
 - for any other file with `_basemodel` in its name, every other file whose name starts the
   same up to there. That is the viewer's guess from the names, not what the game does.
 
@@ -112,9 +112,9 @@ it again a second after its end. The game can play an animation a number of time
 looping it without end; which ones it plays so was not read. One that leads from one state to
 another, as the opening of a chest does, only looks right played once.
 
-## Bodies
+## Body types
 
-A creature or a character is drawn as a body: a model with the animations the game keeps
+A creature or a character is drawn as a body type: a model with the animations the game keeps
 for it, each under a number ([formats/body-table.md](formats/body-table.md)).
 
 ```sh
@@ -123,28 +123,28 @@ dlview "/path/to/Dungeon Lords" --body 30 --style 2
 dlview "/path/to/Dungeon Lords" --body 30 --skin 1 --hair-style 3 --hair-colour 1
 ```
 
-- `--body` shows the model of a body. Going to a model with Left and Right shows it as
-  a body as well, when a body is made of it. The viewer prints the body's number and
+- `--body` shows the model of a body type. Going to a model with Left and Right shows it as
+  a body type as well, when a body type is made of it. The viewer prints the body type and
   how many animations it has, and starts the one with the number 0, the idle animation
   of a new creature.
-- Up and Down go through the body's animations in the order of their numbers. The title
+- Up and Down go through the body type's animations in the order of their numbers. The title
   and the output name the number with the file.
-- Three models are each made into several bodies, which differ in their scale or their
-  animations. B goes to the next body of the model.
-- A body starts in the style the game sets it up in, if any. `--style` and S give it
+- Three models are each made into several body types, which differ in their scale or their
+  animations. B goes to the next body type of the model.
+- A body type starts in the style the game sets it up in, if any. `--style` and S give it
   another: the style's animations take the place of those under the same numbers, and the
   viewer starts the one with the number 9, the stance with the weapon in hand. The styles
   are those of people. On an animal they are animations with nothing for its model.
-- `--skin`, `--hair-style` and `--hair-colour` give a body the looks that the player
+- `--skin`, `--hair-style` and `--hair-colour` give a body type the looks that the player
   picks for a member of the party
   ([systems/monsters-and-items.md](systems/monsters-and-items.md#the-looks-of-a-member-of-the-party)).
   Each that is left out is 0. The body gets the textures of a member that wears no
   armour: its skin on every part, and its head by the skin and the colour of the hair.
   It gets the hair of the look as well, in the pose of the body. The viewer prints how
-  many textures were replaced and which item the hair is. A body that no member has
+  many textures were replaced and which item the hair is. A body type that no member has
   keeps its looks. The viewer takes each of the seven ways to wear the hair for every
-  body, where the game offers most bodies three.
-- Four numbers are no body, and three bodies name a model that the game has no file for.
+  body type, where the game offers most body types three.
+- Four numbers are no body type, and three body types name a model that the game has no file for.
   For those `--body` ends with a message.
 
 The viewer shows what the files hold, not what the game makes of them:
@@ -152,8 +152,8 @@ The viewer shows what the files hold, not what the game makes of them:
 - An animation for the upper body alone, with `UTP` in its name, leaves the legs in the rest
   pose of the skeleton. The game plays it over the animation the body is in
   ([systems/creature-animation.md](systems/creature-animation.md#four-ways-to-play)).
-- The model is not drawn at the body's scale: the camera frames every model the same.
-- The models of the party's bodies are shown without what a character wears, and with
+- The model is not drawn at the body type's scale: the camera frames every model the same.
+- The models of the party's body types are shown without what a character wears, and with
   the textures inside the model unless a look is asked for.
 
 ### Actions
@@ -244,10 +244,10 @@ A level under the sky has [the sky](#the-sky) over it, where its walls leave the
 Which levels those are comes from the import too.
 
 The monsters that the level's object file places are where the game puts them
-([systems/monsters-and-items.md](systems/monsters-and-items.md)): each as the body of its
+([systems/monsters-and-items.md](systems/monsters-and-items.md)): each as the body type of its
 kind, with the heading it is placed with, and set down on the floor under it unless its
 record keeps it where it is. A monster plays the animation that the game starts a creature
-in, all those of one body in the same pose. One that is awake then strolls by the level's
+in, all those of one body type in the same pose. One that is awake then strolls by the level's
 waypoints, or goes where its script sends it, as an innkeeper does behind the counter
 ([systems/creature-behaviour.md](systems/creature-behaviour.md)). It goes [around the props
 and the others](systems/creature-behaviour.md#a-way-around) on its way. The light on it
@@ -271,7 +271,7 @@ A monster has what it wears and holds
 ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-monster-wears-and-holds)):
 the pieces that the gear of its record gives it, each at the bone of its body that the game
 attaches it to, and a head piece worn in place of hair on the body's own skeleton. A body
-that the game dresses as the party has the hair of its body, and the textures of the armour
+that the game dresses as the party has the hair of its body type, and the textures of the armour
 it wears in place of its own; an ogre in hair has a head with hair, and a marked man his
 scar. Every second monster is drawn mirrored, as the game draws it. The game rolls for each
 piece of gear; the viewer's rolls are its own and the same each time, so a monster may wear
@@ -665,7 +665,7 @@ The camera of [a model](#running) is the viewer's own.
 
 The viewer needs the names that the executable lists for its textures
 ([formats/texture-rules.md](formats/texture-rules.md#getting-the-rules)), the table of
-bodies and that of their [actions](formats/action-table.md), and for the props of a level or
+body types and that of their [actions](formats/action-table.md), and for the props of a level or
 of the overworld the table of models, the lights that props carry and paint, and how much a
 prop takes of the light on it ([formats/prop-lights.md](formats/prop-lights.md)), and for
 the items the table of items and that of their models
@@ -704,7 +704,7 @@ written there too, once, and are the player's from then on.
 | `odl::platform::Overlay` | Dear ImGui over what a window shows: its context, fed with SDL's events and drawn in the render pass of a frame. For debug windows, and for [what the game shows the player](systems/party-movement.md#the-windows) until it has an interface |
 | `odl::render::ModelRenderer` | Draws one `Drawable` or many, any number of instances of each with their world transforms, with the game's passes and states, and each in its own lights or in the view's sun, summed as the game's shaders sum them. Skins on the GPU, each instance in a pose of its own. Culls the instances outside a `Frustum`, draws the others front to back by their `DepthSlices`, and instances the rigid meshes and the leaves of a model |
 | `odl::assets::Install`, `Tables` | The files of an installed game, found without regard to case, and its tables, those that the importer writes and those of its own files |
-| `odl::assets::ModelLibrary`, `LevelLibrary`, `EffectTextures` | The models of a game with their textures and animations, its levels as a segment has them or by name, and the textures of its effects. `ModelLibrary::load_resident` keeps in memory what the game needs at once or often: the bodies of party members, the models of effects, and the props and bodies that `frequent_models` counts in five or more levels or blocks of the overworld, each with its animations. The game calls it when it starts; the viewer does not |
+| `odl::assets::ModelLibrary`, `LevelLibrary`, `EffectTextures` | The models of a game with their textures and animations, its levels as a segment has them or by name, and the textures of its effects. `ModelLibrary::load_resident` keeps in memory what the game needs at once or often: the body types of party members, the models of effects, and the props and body types that `frequent_models` counts in five or more levels or blocks of the overworld, each with its animations. The game calls it when it starts; the viewer does not |
 | `odl::assets::scene_logic`, `character_script`, `scenery_source` | What happens in a segment and what a character does, by the game's files, and all that the overworld's scenery is made by |
 | `odl::model::world_transform` | The world transform the game gives an object of a model, from the object's position, angles and scale |
 | `odl::level::placed_props`, `in_open_space` | The props of a level's object file, each with its model and its world transform, set down on the floor where the game sets it down |

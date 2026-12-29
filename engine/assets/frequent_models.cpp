@@ -39,9 +39,10 @@ public:
         if (!tables_.monsters || kind <= 0 || static_cast<std::size_t>(kind) > tables_.monsters->count()) {
             return;
         }
-        const auto body = formats::MonsterRecord::parse(tables_.monsters->record(static_cast<std::size_t>(kind))).body;
-        if (body >= 0 && static_cast<std::size_t>(body) < tables_.bodies.bodies.size()) {
-            part.bodies.insert(static_cast<std::size_t>(body));
+        const auto body_type =
+            formats::MonsterRecord::parse(tables_.monsters->record(static_cast<std::size_t>(kind))).body_type;
+        if (body_type >= 0 && static_cast<std::size_t>(body_type) < tables_.bodies.body_types.size()) {
+            part.body_types.insert(static_cast<std::size_t>(body_type));
         }
     }
 
@@ -49,8 +50,8 @@ public:
         for (const auto model : part.props) {
             ++props_[model];
         }
-        for (const auto body : part.bodies) {
-            ++bodies_[body];
+        for (const auto body_type : part.body_types) {
+            ++body_types_[body_type];
         }
     }
 
@@ -61,9 +62,9 @@ public:
                 frequent.props.insert(model);
             }
         }
-        for (const auto& [body, count] : bodies_) {
+        for (const auto& [body_type, count] : body_types_) {
             if (count >= parts) {
-                frequent.bodies.insert(body);
+                frequent.body_types.insert(body_type);
             }
         }
         return frequent;
@@ -72,7 +73,7 @@ public:
 private:
     const Tables& tables_;
     std::map<std::size_t, std::size_t> props_;
-    std::map<std::size_t, std::size_t> bodies_;
+    std::map<std::size_t, std::size_t> body_types_;
 };
 
 template <std::invocable Read>

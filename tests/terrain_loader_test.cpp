@@ -629,11 +629,11 @@ TEST_CASE("a loader without a source of scenery reads no objects and gives no pr
 
 namespace {
 
-// Monster 1 is of body 1 and item 1 lies as the item model 1, both sticks; monster 2 is of body 2
+// Monster 1 is of body type 1 and item 1 lies as the item model 1, both sticks; monster 2 is of body type 2
 // and item 2 lies as the item model 2, neither of which can be had.
 struct Inhabitants {
     std::mutex mutex;
-    std::vector<std::size_t> bodies;
+    std::vector<std::size_t> body_types;
     std::vector<std::size_t> item_models;
     std::vector<std::pair<std::size_t, std::size_t>> worn;
     using Look = std::pair<std::size_t, std::vector<odl::data::TextureSwap>>;
@@ -652,7 +652,7 @@ struct Inhabitants {
                 bodies_of({1.0F, 2.0F, 3.0F}),
                 items_of({1, 2}),
                 item_models_of({{"", 0.0F}, {"cup.gr2", 4.0F}, {"gone.gr2", 1.0F}}),
-                reading(bodies),
+                reading(body_types),
                 reading(item_models)};
     }
 
@@ -678,11 +678,11 @@ struct Inhabitants {
         inhabitants.items.items.push_back(shown(ItemRecord::Shield, 0, 2));
         odl::data::AttachmentTable attachments;
         attachments.sockets = {"Grip", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "CrownTop"};
-        attachments.other_bodies = {true, std::uint8_t{0}, 2, 1};
+        attachments.other_body_types = {true, std::uint8_t{0}, 2, 1};
         inhabitants.attachments = attachments;
         inhabitants.body = [this](std::size_t number) -> std::optional<model::Drawable> {
             const std::lock_guard lock(mutex);
-            bodies.push_back(number);
+            body_types.push_back(number);
             if (number == 2) {
                 return std::nullopt;
             }
@@ -690,30 +690,30 @@ struct Inhabitants {
             body.models.front().bones = {{"Root", {}, {}, {}}, {"Grip", 0, {}, {}}};
             return body;
         };
-        inhabitants.worn = [this](std::size_t model, std::size_t body) {
+        inhabitants.worn = [this](std::size_t model, std::size_t body_type) {
             const std::lock_guard lock(mutex);
-            worn.emplace_back(model, body);
+            worn.emplace_back(model, body_type);
             return std::optional(a_stick());
         };
         return inhabitants;
     }
 
-    // Monster 1 is of body 25 and wears a wig, under which the head of that body has a swapped
-    // texture; monster 3 is of the same body and bare.
+    // Monster 1 is of body type 25 and wears a wig, under which the head of that body has a swapped
+    // texture; monster 3 is of the same body type and bare.
     terrain::ScenerySource::Inhabitants with_other_textures() {
         using odl::data::BodyTextureTable;
         auto inhabitants = dressed();
         inhabitants.monsters = monsters_of({{25, 0, 0, 0, {{7, 100, 4}}}, {2}, {25}});
-        inhabitants.bodies.bodies.resize(26, inhabitants.bodies.bodies[1]);
+        inhabitants.bodies.body_types.resize(26, inhabitants.bodies.body_types[1]);
         inhabitants.items.items[3].body_variant = 1;
         BodyTextureTable::Variants variants;
-        variants.body = 25;
+        variants.body_type = 25;
         variants.slots[BodyTextureTable::Head] = {"ogrehead", {"ogreheadhair"}};
         inhabitants.body_textures.variant_folder = "textures/";
         inhabitants.body_textures.variants = {variants};
-        inhabitants.dressed = [this](std::size_t body, const std::vector<odl::data::TextureSwap>& swaps) {
+        inhabitants.dressed = [this](std::size_t body_type, const std::vector<odl::data::TextureSwap>& swaps) {
             const std::lock_guard lock(mutex);
-            looks.emplace_back(body, swaps);
+            looks.emplace_back(body_type, swaps);
             return looks_can_be_had ? std::optional(a_stick()) : std::nullopt;
         };
         return inhabitants;
@@ -729,9 +729,9 @@ struct Inhabitants {
         return looks;
     }
 
-    std::vector<std::size_t> bodies_asked() {
+    std::vector<std::size_t> body_types_asked() {
         const std::lock_guard lock(mutex);
-        return bodies;
+        return body_types;
     }
 
     std::vector<std::size_t> item_models_asked() {
@@ -777,7 +777,7 @@ TEST_CASE("a loader gives each block the monsters and the items placed on it, an
     const auto& monster = third.monsters.monsters[0];
     CHECK(monster.kind == 1);
     CHECK(monster.model == 1);
-    // On the ground of its block, facing as it is placed, at the scale of its body, in the block's shade.
+    // On the ground of its block, facing as it is placed, at the scale of its body type, in the block's shade.
     const formats::Vec3 stands{3.0F * Terrain::block_size + 3000.0F, 300.0F, 2000.0F};
     CHECK(monster.position == stands);
     CHECK(monster.transform == model::world_transform(stands, {0, 256, 0}, 2.0F));
@@ -818,7 +818,7 @@ TEST_CASE("a loader gives each block the monsters and the items placed on it, an
     CHECK(fourth.item_models.empty());
     CHECK(fourth.models.empty());
 
-    CHECK(inhabitants.bodies_asked() == std::vector<std::size_t>{1, 2});
+    CHECK(inhabitants.body_types_asked() == std::vector<std::size_t>{1, 2});
     CHECK(inhabitants.item_models_asked() == std::vector<std::size_t>{1, 2});
     CHECK(models.models_asked() == std::vector<std::size_t>{1});
 
@@ -868,7 +868,7 @@ TEST_CASE("a loader dresses the monsters of a block, and delivers what they wear
     CHECK(third.item_models[0].number == 1);
     REQUIRE(third.worn.size() == 1);
     CHECK(third.worn[0].item_model == 1);
-    CHECK(third.worn[0].body == 1);
+    CHECK(third.worn[0].body_type == 1);
     CHECK(third.worn[0].drawable.meshes.size() == 1);
 
     // The second monster of the list has an odd number.
@@ -881,7 +881,7 @@ TEST_CASE("a loader dresses the monsters of a block, and delivers what they wear
     CHECK(fourth.item_models.empty());
     CHECK(fourth.worn.empty());
 
-    CHECK(inhabitants.bodies_asked() == std::vector<std::size_t>{1});
+    CHECK(inhabitants.body_types_asked() == std::vector<std::size_t>{1});
     CHECK(inhabitants.item_models_asked() == std::vector<std::size_t>{1, 2});
     CHECK(inhabitants.worn_asked() == std::vector<std::pair<std::size_t, std::size_t>>{{1, 1}});
 }
@@ -904,8 +904,8 @@ TEST_CASE("a loader delivers what the monsters play with their bodies and with w
     CHECK(without[0].bodies.at(0).animations.animations.empty());
 
     std::vector<std::pair<std::size_t, std::size_t>> asked;
-    scenery.inhabitants->animations = [&](std::size_t body, const model::Model& model) {
-        asked.emplace_back(body, model.bones.size());
+    scenery.inhabitants->animations = [&](std::size_t body_type, const model::Model& model) {
+        asked.emplace_back(body_type, model.bones.size());
         model::AnimationSet set;
         set.animations[static_cast<std::uint8_t>(asked.size())].duration = 2.0F;
         return set;
@@ -942,7 +942,7 @@ TEST_CASE("a loader delivers the body of a monster with texture swaps with the s
         REQUIRE(third.monsters.monsters.size() == 1);
         CHECK(third.monsters.dressed == std::vector<terrain::DressedMonster>{{0, hair}});
         REQUIRE(third.dressed.size() == 1);
-        CHECK(third.dressed[0].body == 25);
+        CHECK(third.dressed[0].body_type == 25);
         CHECK(third.dressed[0].swaps == hair);
         CHECK(third.dressed[0].drawable.meshes.size() == 1);
         // The unswapped body comes too: the monster's bounds are computed from it.
@@ -1075,7 +1075,7 @@ TEST_CASE("a body and a model of an item that a failed block read come with the 
     REQUIRE(next.bodies.size() == 1);
     CHECK(next.bodies[0].number == 1);
     CHECK(next.monsters.monsters.size() == 1);
-    CHECK(inhabitants.bodies_asked() == std::vector<std::size_t>{1, 1});
+    CHECK(inhabitants.body_types_asked() == std::vector<std::size_t>{1, 1});
     REQUIRE(next.item_models.size() == 1);
     CHECK(next.items.items.size() == 1);
 }

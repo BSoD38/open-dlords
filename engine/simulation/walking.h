@@ -199,7 +199,7 @@ private:
     float turning_ = 0;
 };
 
-// The turn rate of a creature with this body, in units of angle per second (1.5C `00493560`).
-float turn_rate_of(std::size_t body);
+// The turn rate of a creature of this body type, in units of angle per second (1.5C `00493560`).
+float turn_rate_of(std::size_t body_type);
 
 } // namespace odl::simulation

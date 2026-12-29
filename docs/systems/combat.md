@@ -114,12 +114,11 @@ from 1 to Kung Fu + 1 and half of Kung Fu. A creature's blow on a member does 1 
 the time.
 
 A blow lands a moment after it starts, so its target can move away. The routine that starts
-one (`0042cbb0`) has blows of its own for about 120 body types, picked by the number of the
-creature's body: the action that plays, when the blow lands, and for some a second hit, a sweep
-or a row of blows. [The moves of each body type](#the-moves-of-each-body-type) has them all. A
-creature of any other body type plays action 10, and its blow lands 0.35 seconds later. The
-goblins, body 20, play action 71, and theirs lands after 0.45; their second, action 72, lands
-after 0.25.
+one (`0042cbb0`) has blows of its own for about 120 body types: the action that plays, when the
+blow lands, and for some a second hit, a sweep or a row of blows.
+[The moves of each body type](#the-moves-of-each-body-type) has them all. A creature of any other
+body type plays action 10, and its blow lands 0.35 seconds later. The goblins, body type 20, play
+action 71, and theirs lands after 0.45; their second, action 72, lands after 0.25.
 
 **A row of blows.** A blow of a row sets two times: how long it takes, and how long after
 that the next of the row can still follow. For the first chop of a goblin they are 0.6 to 0.7
@@ -180,7 +179,7 @@ shield: its guard comes down, and what is left of its own wait is gone.
 **A big attacker** is felt all the same when a shield blocks its blow or armour stops it: the
 target [reels](#the-flinch) as of no harm at all, whenever it was hurt last, which has a
 member wince for 0.1 seconds and takes its guard down, and [it is pushed](#the-push). The big
-bodies are 8, 16, 25, 35, 36, 40, 44, 51, 61, 63, 69, 72, 73, 74, 79, 83, 146, 149, 150 and
+body types are 8, 16, 25, 35, 36, 40, 44, 51, 61, 63, 69, 72, 73, 74, 79, 83, 146, 149, 150 and
 152. In the Steam release nobody reels of no harm, so the push alone is left there.
 
 **The stance of a fight.** A member stands in animation 9 in place of 0 while it has somebody
@@ -193,7 +192,7 @@ for a swing, and passes no time with the actions of one that waits.
 **What it strikes with** is the weapon in its hand. A hand that holds nothing holds item 1,
 the fist: 1 to 2 of harm, a reach of 1,536, the skill Fist.
 
-**The way of holding** is one of the seven [styles of a body](../formats/body-table.md#styles),
+**The way of holding** is one of the seven [styles of a body type](../formats/body-table.md#styles),
 and the game works it out whenever it dresses a member (`004825a0`, Steam `00498fb0`). It is
 the stance, 0x24 of the item, of the first weapon it wears that is for blows: of kind 0, or
 a magic weapon of kind 3 with flag `0x20000`. It is 3, two daggers, when a weapon that shows
@@ -240,10 +239,9 @@ met like any other, so that a blow ends with it.
 ### The moves of each body type
 
 The routine that starts a blow (`0042cbb0`, Steam `004389d0`) picks the blow of a creature by its
-**body type**: the number of the [body](../formats/body-table.md) that it is drawn as, which is a
-model with its animations. Many records of the monster table share one: body 20 is that of the
-goblins. Both releases have the same blows with the same times for every body type of a monster.
-A blow has
+**body type**: its entry in the [body table](../formats/body-table.md), which is a model with its
+animations. Many records of the monster table share one: body type 20 is that of the goblins. Both
+releases have the same blows with the same times for every body type of a monster. A blow has
 
 - a **style**, which sets the action that plays, [what the blow adds](#a-blow) and which blow
   can follow it;
@@ -265,16 +263,16 @@ goes the other way round. The reach is that of the weapon by the rule of a plain
 what the style adds, and the heights and the clear line are asked for alike.
 
 **What a style adds**, besides those of [a member](#a-blow): style 1 and 0x10 S +1; style 9
-S +2; styles 4, 5, 0xf and 0x15 a reach of 256 more; 0xf of bodies 25 and 152 also S +2 and
-damage +100 %; 0x11 of body 79 S +4, damage +200 % and a reach of 512 more; 0x3c and 0x3d S +2,
+S +2; styles 4, 5, 0xf and 0x15 a reach of 256 more; 0xf of body types 25 and 152 also S +2 and
+damage +100 %; 0x11 of body type 79 S +4, damage +200 % and a reach of 512 more; 0x3c and 0x3d S +2,
 damage +100 % and a reach of 256 more. Of the bare hands, 0x2b has S +2, damage +400 % and a
 reach of 256 more, 0x2c and 0x2d S +2, +300 % and 768 more, the kicks 0x30, 0x32, 0x34, 0x36,
 0x38 and 0x3a +100 %, and the blow of a leap, 0x3b, S +2, +50 to 99 % and 256 more.
 
 **A weapon with claws** (flag `0x8` of the attacks of its item) lights an effect up before a
-first blow, for bodies 10, 12, 13, 38, 45, 57, 69, 72, 74, 85, 154, 156 and 157: the try that
-lights it starts no blow, and the creature waits 0.4 seconds, 0.3 for bodies 69, 72 and 74, and
-bodies 10, 12 and 13 their whole wait.
+first blow, for body types 10, 12, 13, 38, 45, 57, 69, 72, 74, 85, 154, 156 and 157: the try that
+lights it starts no blow, and the creature waits 0.4 seconds, 0.3 for body types 69, 72 and 74, and
+body types 10, 12 and 13 their whole wait.
 
 The table has the blows of each body type. A line without a style before it is a first blow, and
 one with it is the blow that follows that style in a row. Where a body type has several to pick
@@ -552,7 +550,7 @@ in seconds. A sweep is written with its two angles and its time after the time o
 "In a leap" is a creature that is in the air from its leap, and "in flight" one that flies. A
 record is that of [the monster table](../formats/data-tables.md), an instance the number of the
 creature in its level, and a weapon the number of its item. A bite is flag `0x4` of the attacks
-of the item, and the target's distance is in world units. Bodies 4 and 5 play no action.
+of the item, and the target's distance is in world units. Body types 4 and 5 play no action.
 
 ### A missile
 
@@ -582,7 +580,7 @@ Of the skills of a member, k being the level and c the chance of the weapon's ow
 **A weapon with a strike effect** (0x5C) works for a creature, and for a member whose Magic
 Weaponry (skill 34, 25 in the Steam release) reaches the item's level: a burn, a wound or a
 frost, and [an effect that shows](effect-launching.md#blows-and-what-they-do). The blow of a
-[claw](../formats/item-table.md#attack-flags) has such an effect of its own on some bodies.
+[claw](../formats/item-table.md#attack-flags) has such an effect of its own on some body types.
 
 **A critical blow kills outright**, and does no more harm when it does not. Its chance is
 2 × k + 8 % with Critical Strike, or Hawkeye for a missile, 35 at the most; The Eagle, The
@@ -617,8 +615,8 @@ back, and may step aside or back](creature-behaviour.md#steps-aside-and-back).
 Harm makes its target reel, and that breaks off a spell and the blow that it has on its way.
 Not within three seconds of the last harm when the harm is small (not above random below the
 hit points left, + 2). Iron Will takes random below the skill + 2 off first. A big creature, of
-the [bodies](#a-blow) whose blows are felt though they are stopped, takes no notice of harm below
-5 + random below 5, and its own blows make their target reel however lately it was hurt.
+the [body types](#a-blow) whose blows are felt though they are stopped, takes no notice of harm
+below 5 + random below 5, and its own blows make their target reel however lately it was hurt.
 
 **A creature that gives ground.** When the harm is too small for a creature to reel within those
 three seconds, it steps back one time in three (`0041ba50`): if the attacker is its target or has
@@ -641,20 +639,20 @@ it is. A member that reels lightly goes on as it was: the blow shows over what i
 138, and it waits as long before its next blow. One that reels plainly takes the blow as a
 creature does, and one that reels hard staggers, action 139.
 
-**Thrown on its back.** A goblin or a goblin mage (bodies 20, 31 and 155) that reels with an n
+**Thrown on its back.** A goblin or a goblin mage (body types 20, 31 and 155) that reels with an n
 above 1 falls on its back one time in two, action 76, and lies for 1.75 seconds. A borloth
-(body 73) does with an n of 4 or more one time in three, for 4 seconds.
+(body type 73) does with an n of 4 or more one time in three, for 4 seconds.
 
 ### The push
 
 A blow that does harm pushes its target straight away from the one that strikes, the blow that
 kills it too. How hard, from the harm that it does:
 
-1. 128 × the harm + 3,072 for a member and for the bodies of the table, or 1,536 for any other
+1. 128 × the harm + 3,072 for a member and for the body types of the table, or 1,536 for any other
    creature, 5,120 at the most.
 2. More for a big attacker:
 
-   | Body of the attacker | More |
+   | Body type of the attacker | More |
    |---|---|
    | 41 | 1 |
    | 16, 44, 63, 149, 150 | 1,024 |
@@ -662,7 +660,7 @@ kills it too. How hard, from the harm that it does:
    | 25, 35, 36, 61, 69, 72, 74, 79, 83, 146, 152 | 3,072 |
 
 3. A big target takes a share of it alone, that of [a blast](event-instructions.md#a-blast),
-   with a sixteenth for bodies 149 and 150 as well. The bodies and the records that a blast
+   with a sixteenth for body types 149 and 150 as well. The body types and the records that a blast
    does not move are not pushed by a blow either.
 4. 0.08 % goes for each unit of the target's weight, of which 200 count at most. A member
    weighs 150, whoever it is.
@@ -709,8 +707,8 @@ percent. It works here and never with a blow.
   worn never does. It is gone from the arm and from the pack, or from the creature.
 - Harm of a type that the record of the shield resists by R percent wears it less by R / 2 + random
   below R / 2 percent, and not at all from 100 on, in either release. A blow has no type.
-- What has no durability left breaks. **Weapons never wear.** Nor do the shields of bodies 25, 40, 43,
-  61, 63, 87 to 90, 149, 150 and 152, in either release.
+- What has no durability left breaks. **Weapons never wear.** Nor do the shields of body types 25,
+  40, 43, 61, 63, 87 to 90, 149, 150 and 152, in either release.
 
 ## The Steam release
 
@@ -807,7 +805,7 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 - **The flinch** comes no sooner than 100 ms after the last harm, and n is 20 × the harm /
   the most hit points: nothing below 2, lightly at 2 for 300 ms, plainly at 3 for 600 ms, at
   4 plainly for 700 ms or hard for 1,300 one time in two each, and hard from 5 on. The same
-  bodies are thrown on their backs. One that casts a spell does not reel and the spell is not
+  body types are thrown on their backs. One that casts a spell does not reel and the spell is not
   lost: harm puts it off by up to 30 % of its time, then 20, then 10. A creature gives ground
   one time in three, by the rule of the Collector's Edition, when the harm comes within those
   100 ms or is no more than a twentieth of its most hit points, and a big creature takes no
@@ -859,7 +857,7 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 - Steam: the sheet shows a critical bonus of the gear (0xE8 of the item) that the blow never
   reads, and nothing reads the power bonus (0xEA).
 - Steam: Kung Fu counts twice for the hit.
-- Both: the monsters of bodies 32, 49, 64, 66 and 75 that strike have the plain blow alone,
+- Both: the monsters of body types 32, 49, 64, 66 and 75 that strike have the plain blow alone,
   action 10, and the set of animations that the five share has none for it. This is from the
   files; what the running game shows was not seen.
 
@@ -954,7 +952,7 @@ Not as in the game:
 - Nothing is repaired. In the Steam release the weapon of a creature does not wear. No spell shields.
 - The guard of the Steam release stays up without a break, where the game takes it down and
   puts it up again every second or two.
-- A creature that has no shield with a rating holds none up. The game has some bodies block with
+- A creature that has no shield with a rating holds none up. The game has some body types block with
   none, but none of those would raise it by itself.
 - The level of a member stays what it is, whatever it has earned.
 - The four characters that the game lets nobody hurt, or only with one item, can be hurt
@@ -965,7 +963,7 @@ Not as in the game:
   a flight and with a second weapon are in the rules and nothing gets to them, since no creature
   leaps, flies or uses its second weapon yet.
 - A weapon with claws lights nothing up before a row, and so costs no first try. The bare hands
-  of bodies 136, 140 and 141 count as a Kung Fu of 1 in the game and as none here, and a blow of
+  of body types 136, 140 and 141 count as a Kung Fu of 1 in the game and as none here, and a blow of
   two hits pushes as hard with each as a blow of one, where the game halves it.
 - A sweep meets the member that the player leads alone, as every blow of a creature does.
 - Iron Will counts for nothing when one reels. In the Steam release a creature that casts

@@ -28,10 +28,10 @@ namespace {
 using formats::Terrain;
 
 constexpr double block_size = Terrain::block_size;
-// The scenery draws the leader as the monster of a block past the last one, with a body number of its own that no
-// block uses.
+// The scenery draws the leader as the monster of a block past the last one, with a body type of its own that no block
+// uses.
 constexpr std::uint32_t leaders_block = Terrain::block_count;
-constexpr std::size_t leaders_body = std::numeric_limits<std::size_t>::max();
+constexpr std::size_t leaders_body_type = std::numeric_limits<std::size_t>::max();
 // Likewise, dropped items are drawn as items of that block. Their models, and those of what the leader holds and wears,
 // are numbered from here.
 constexpr std::size_t first_item_model = std::size_t{1} << 20U;
@@ -106,8 +106,9 @@ std::optional<terrain::ScenerySource> OverworldScene::scenery_source(const asset
                                                                      const data::SegmentState* state) {
     auto source = has_scenery_ ? assets::scenery_source(install_, tables_, *models, rules_) : std::nullopt;
     if (source && source->inhabitants) {
-        source->inhabitants->animations = [cast = populate(*models, state)](std::size_t body, const model::Model& model) {
-            return cast.animations(body, model);
+        source->inhabitants->animations = [cast = populate(*models, state)](std::size_t body_type,
+                                                                           const model::Model& model) {
+            return cast.animations(body_type, model);
         };
     }
     return source;
@@ -214,11 +215,11 @@ void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
         scenery_.set_item_model(model.number, std::move(model.drawable));
     }
     for (auto& worn : block.worn) {
-        worn_animations_[{worn.item_model, worn.body}] = std::move(worn.animations);
-        scenery_.set_worn_model(worn.item_model, worn.body, std::move(worn.drawable));
+        worn_animations_[{worn.item_model, worn.body_type}] = std::move(worn.animations);
+        scenery_.set_worn_model(worn.item_model, worn.body_type, std::move(worn.drawable));
     }
     for (auto& dressed : block.dressed) {
-        scenery_.set_dressed_body(dressed.body, std::move(dressed.swaps), std::move(dressed.drawable));
+        scenery_.set_dressed_body(dressed.body_type, std::move(dressed.swaps), std::move(dressed.drawable));
     }
     for (const auto& image : block.images) {
         scenery_.set_sprite_kind(image.kind, image.image, tables_.sprite_kinds.kind(image.kind).sway);
@@ -432,15 +433,15 @@ void OverworldScene::settle_monsters(std::uint32_t block, terrain::Monsters mons
         inhabitant.monster = index;
         inhabitant.centre = glm::inverse(to_world(monster.transform)) *
                             glm::vec4(monster.centre.x, monster.centre.y, monster.centre.z, 1.0F);
-        const auto body = actor.creature.body;
+        const auto body_type = actor.creature.body_type;
         for (std::size_t i = 0; i < monsters.pieces.size(); ++i) {
             const auto& piece = monsters.pieces[i];
             if (piece.monster == index && !piece.bone) {
-                inhabitant.pieces.push_back({i, &worn_animations_.at({piece.model, body})});
+                inhabitant.pieces.push_back({i, &worn_animations_.at({piece.model, body_type})});
             }
         }
         if (inhabitant.animations == nullptr) {
-            inhabitant.animations = &body_animations_.at(body);
+            inhabitant.animations = &body_animations_.at(body_type);
             actor.start(*inhabitant.animations, 0.0F, seconds_);
         }
     }
@@ -500,11 +501,11 @@ void OverworldScene::show_inhabitants(const glm::dvec3& camera) {
             if (playing == nullptr || distance_to(actor.creature.position, camera) > view_distance) {
                 continue;
             }
-            const auto body = actor.creature.body;
-            inhabitant.pose = model::pose_at(scenery_.body(body), *inhabitant.animations, *playing, seconds_);
+            const auto body_type = actor.creature.body_type;
+            inhabitant.pose = model::pose_at(scenery_.body(body_type), *inhabitant.animations, *playing, seconds_);
             poses.monsters[*inhabitant.monster] = &inhabitant.pose;
             for (auto& piece : inhabitant.pieces) {
-                piece.pose = model::pose_at(scenery_.worn_model(monsters.pieces[piece.index].model, body),
+                piece.pose = model::pose_at(scenery_.worn_model(monsters.pieces[piece.index].model, body_type),
                                             *piece.animations, *playing, seconds_);
                 poses.pieces[piece.index] = &piece.pose;
             }
@@ -513,9 +514,9 @@ void OverworldScene::show_inhabitants(const glm::dvec3& camera) {
     }
 }
 
-void OverworldScene::lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
+void OverworldScene::lead(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
                           const level::MembersDress& dress) {
-    simulation_->lead({body, feet, heading, tables_.actions, style});
+    simulation_->lead({body_type, feet, heading, tables_.actions, style});
     dress_leader(style, dress);
 }
 
@@ -527,33 +528,34 @@ void OverworldScene::dress_leader(std::uint8_t style, const level::MembersDress&
         return;
     }
     member.change_style(style);
-    const auto body = member.body();
-    const auto number = static_cast<std::int32_t>(body);
+    const auto body_type = member.body_type();
+    const auto number = static_cast<std::int32_t>(body_type);
     const auto gear = tables_.gear();
-    if (!scenery_.has_body(leaders_body)) {
-        auto bare = models_->load_body(body);
+    if (!scenery_.has_body(leaders_body_type)) {
+        auto bare = models_->load_body(body_type);
         if (!bare || bare->models.empty()) {
-            throw std::runtime_error("the game has no body " + std::to_string(body));
+            throw std::runtime_error("the game has no body type " + std::to_string(body_type));
         }
-        scenery_.set_body(leaders_body, std::move(*bare));
+        scenery_.set_body(leaders_body_type, std::move(*bare));
     }
     auto& leader = leader_.emplace();
     leader.dress = dress;
     if (auto swaps = level::texture_swaps_of_member(number, dress.look, level::armour_of_member(dress.worn, gear),
                                                     tables_.body_textures);
         !swaps.empty()) {
-        if (!scenery_.has_dressed_body(leaders_body, swaps)) {
-            if (auto dressed = models_->load_dressed_body(body, swaps)) {
-                scenery_.set_dressed_body(leaders_body, swaps, std::move(*dressed));
+        if (!scenery_.has_dressed_body(leaders_body_type, swaps)) {
+            if (auto dressed = models_->load_dressed_body(body_type, swaps)) {
+                scenery_.set_dressed_body(leaders_body_type, swaps, std::move(*dressed));
             }
         }
-        if (scenery_.has_dressed_body(leaders_body, swaps)) {
+        if (scenery_.has_dressed_body(leaders_body_type, swaps)) {
             leader.dressed.push_back({0, std::move(swaps)});
         }
     }
     for (const auto& attachment : level::attachments_of_member(number, dress, gear)) {
         const auto bone = attachment.socket
-                              ? scenery_.body(leaders_body).bone_of(tables_.attachments.sockets[*attachment.socket])
+                              ? scenery_.body(leaders_body_type)
+                                    .bone_of(tables_.attachments.sockets[*attachment.socket])
                               : std::nullopt;
         const auto model = bone ? item_model(attachment.model) : std::nullopt;
         if (!model) {
@@ -562,14 +564,14 @@ void OverworldScene::dress_leader(std::uint8_t style, const level::MembersDress&
         }
         leader.pieces.push_back({0, *model, bone,
                                  model::size_against_body(tables_.item_models.find(attachment.model)->scale,
-                                                          tables_.bodies.body(body).model.scale)});
+                                                          tables_.bodies.body_type(body_type).model.scale)});
     }
-    const auto& drawable = scenery_.body(leaders_body);
+    const auto& drawable = scenery_.body(leaders_body_type);
     const auto [animations, is_new] = leaders_animations_.try_emplace(style);
     if (is_new) {
         Cast cast(install_, tables_, *models_);
         cast.add(member);
-        animations->second = cast.animations(body, drawable.models.front());
+        animations->second = cast.animations(body_type, drawable.models.front());
     }
     leader.animations = &animations->second;
     const auto transform = level::transform_of(member.drawn(), tables_.bodies);
@@ -578,7 +580,7 @@ void OverworldScene::dress_leader(std::uint8_t style, const level::MembersDress&
         leader.centre = glm::inverse(to_world(transform)) * glm::vec4(centre.x, centre.y, centre.z, 1.0F);
         leader.shown.radius = sphere->radius * level::world_units_per_level_unit;
     }
-    leader.shown.model = leaders_body;
+    leader.shown.model = leaders_body_type;
     member.start(*leader.animations, seconds_);
     show_leader();
 }
@@ -590,7 +592,7 @@ void OverworldScene::show_leader() {
     const auto& member = *simulation_->leader();
     place(leader_->shown, member.drawn(), leader_->centre);
     leader_->pose =
-        model::pose_at(scenery_.body(leaders_body), *leader_->animations, member.playing(), seconds_);
+        model::pose_at(scenery_.body(leaders_body_type), *leader_->animations, member.playing(), seconds_);
     scenery_.set_monsters(leaders_block, {leader_->shown}, leader_->pieces, leader_->dressed,
                           {{&leader_->pose}, {}});
 }
@@ -716,7 +718,7 @@ effects::Surroundings OverworldScene::surroundings() const {
             return glm::make_mat4(level::transform_of(drawn, tables_.bodies).data());
         };
         if (leads(creature)) {
-            return socket_transform(scenery_.body(leaders_body), leader_->pose.bones,
+            return socket_transform(scenery_.body(leaders_body_type), leader_->pose.bones,
                                     placed(simulation_->leader()->drawn()), sockets, socket);
         }
         // A creature that plays no animation, or is too far away to be posed, has no pose here.
@@ -725,7 +727,7 @@ effects::Surroundings OverworldScene::surroundings() const {
             return std::nullopt;
         }
         const auto& drawn = actor_of(*inhabitant).creature;
-        return socket_transform(scenery_.body(drawn.body), inhabitant->pose.bones, placed(drawn), sockets, socket);
+        return socket_transform(scenery_.body(drawn.body_type), inhabitant->pose.bones, placed(drawn), sockets, socket);
     };
     return around;
 }

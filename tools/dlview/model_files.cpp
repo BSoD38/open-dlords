@@ -39,40 +39,42 @@ model::Drawable ModelFiles::load(std::size_t index) const {
     auto drawable = library_->load(files_[index]);
     const auto leafy = [&](const data::Model& entry) { return entry.leaves && is_made_of(entry, index); };
     const auto& models = tables_->models.models;
-    const auto& bodies = tables_->bodies.bodies;
+    const auto& body_types = tables_->bodies.body_types;
     if (const auto model = std::ranges::find_if(models, leafy); model != models.end()) {
         library_->add_leaves(drawable, *model);
-    } else if (const auto body = std::ranges::find_if(bodies, leafy, &data::Body::model); body != bodies.end()) {
-        library_->add_leaves(drawable, body->model);
+    } else if (const auto body_type = std::ranges::find_if(body_types, leafy, &data::BodyType::model);
+               body_type != body_types.end()) {
+        library_->add_leaves(drawable, body_type->model);
     }
     return drawable;
 }
 
-std::vector<std::size_t> ModelFiles::bodies_of(std::size_t index) const {
+std::vector<std::size_t> ModelFiles::body_types_of(std::size_t index) const {
     std::vector<std::size_t> made;
-    const auto& bodies = tables_->bodies.bodies;
-    for (std::size_t body = 0; body < bodies.size(); ++body) {
-        if (is_made_of(bodies[body].model, index)) {
-            made.push_back(body);
+    const auto& body_types = tables_->bodies.body_types;
+    for (std::size_t body_type = 0; body_type < body_types.size(); ++body_type) {
+        if (is_made_of(body_types[body_type].model, index)) {
+            made.push_back(body_type);
         }
     }
     return made;
 }
 
-std::size_t ModelFiles::file_of_body(std::size_t body) const {
-    const auto& bodies = tables_->bodies.bodies;
-    const auto file = body < bodies.size() ? library_->file_of(bodies[body].model.file) : std::nullopt;
+std::size_t ModelFiles::file_of_body(std::size_t body_type) const {
+    const auto& body_types = tables_->bodies.body_types;
+    const auto file =
+        body_type < body_types.size() ? library_->file_of(body_types[body_type].model.file) : std::nullopt;
     const auto found = file ? std::ranges::find(files_, *file) : files_.end();
     if (found == files_.end()) {
-        throw std::runtime_error("the game has no model for body " + std::to_string(body));
+        throw std::runtime_error("the game has no model for body type " + std::to_string(body_type));
     }
     return static_cast<std::size_t>(found - files_.begin());
 }
 
-ModelFiles::Animations ModelFiles::animations_of_body(std::size_t body, std::optional<std::uint8_t> style) const {
+ModelFiles::Animations ModelFiles::animations_of_body(std::size_t body_type, std::optional<std::uint8_t> style) const {
     Animations animations;
     animations.listed = true;
-    for (const auto& animation : tables_->bodies.animations(tables_->bodies.body(body), style)) {
+    for (const auto& animation : tables_->bodies.animations(tables_->bodies.body_type(body_type), style)) {
         if (const auto file = library_->file_of(animation.file)) {
             animations.entries.push_back({*file, animation.number});
         }

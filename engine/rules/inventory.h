@@ -15,8 +15,8 @@ namespace odl::rules {
 const data::Character::Carried* carried_in_hand(const data::Character& member, const data::ItemTable& items);
 const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items);
 bool holds_ranged_weapon(const data::Character& member, const data::ItemTable& items);
-// Which of a body's seven weapon stances the member uses (1.5C `004825a0`, Steam `00498fb0`): that of its first worn
-// melee weapon, or the two-dagger stance when a second one is visible. A ranged weapon in hand does not change it.
+// Which of a body type's seven weapon stances the member uses (1.5C `004825a0`, Steam `00498fb0`): that of its first
+// worn melee weapon, or the two-dagger stance when a second one is visible. A ranged weapon in hand does not change it.
 // shortcut: ignores skills, so a member with Kung Fu gets the plain fist stance.
 std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable& items);
 // The member's level in a skill, 0 without it.

@@ -71,13 +71,13 @@ void stand_before(Play& play, std::int32_t script) {
     play.load(save);
 }
 
-// Turns the leader to the nearest living creature with this body, and swings.
-void strike_at_the_nearest(Play& play, std::size_t body) {
+// Turns the leader to the nearest living creature with this body type, and swings.
+void strike_at_the_nearest(Play& play, std::size_t body_type) {
     const auto& leader = play.leader();
     const auto feet = leader.movement.feet();
     const simulation::Actor* nearest = nullptr;
     for (const auto& actor : std::as_const(play).simulation().actors()) {
-        const bool is_one = actor.creature.body == body && actor.is_seen() && actor.life.can_be_hurt();
+        const bool is_one = actor.creature.body_type == body_type && actor.is_seen() && actor.life.can_be_hurt();
         if (is_one && (nearest == nullptr ||
                        length(actor.life.position() - feet) < length(nearest->life.position() - feet))) {
             nearest = &actor;
@@ -398,7 +398,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         CHECK((first.attribute_points >= 6) == steam);
         CHECK(first.skills.empty() == !steam);
         CHECK(first.quests[82] == (steam ? 1 : 0));
-        CHECK(play->leader().body() == 30);
+        CHECK(play->leader().body_type() == 30);
         CHECK(first.id.empty());
         auto saved = play->save();
         const auto id = play->character().id;
@@ -418,12 +418,12 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         CHECK(play->character().id.empty());
         CHECK(play->character().classes.front() == 4);
         CHECK(play->character().heraldries == 8);
-        CHECK(play->leader().body() == 49);
+        CHECK(play->leader().body_type() == 49);
         CHECK_THROWS_AS(play->play_as(rules::Choice{"Nobody", 8}), std::out_of_range);
         CHECK(play->character().name == "Brom");
         play->play_as(elf);
         CHECK(play->character() == elf);
-        CHECK(play->leader().body() == 66);
+        CHECK(play->leader().body_type() == 66);
         CHECK(length(play->leader().movement.feet() - feet) < 40.0F);
         const auto json = play->save().serialize();
         elf.id = play->character().id;
@@ -434,13 +434,13 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         CHECK(play->character().id == id);
         play->load(data::Save::parse(std::as_bytes(std::span(json))));
         CHECK(play->character() == elf);
-        CHECK(play->leader().body() == 66);
+        CHECK(play->leader().body_type() == 66);
 
         // A saved game without a character, as older saves have.
         saved.members.front().character.reset();
         play->load(saved);
         CHECK(play->character().name == "Adventurer");
-        CHECK(play->leader().body() == 30);
+        CHECK(play->leader().body_type() == 30);
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -981,7 +981,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
             swung.insert(over(&play->leader().playing()));
             for (std::size_t i = 0; i < actors.size(); ++i) {
                 const auto& actor = actors[i];
-                if (actor.creature.body != goblin) {
+                if (actor.creature.body_type != goblin) {
                     continue;
                 }
                 chopped.insert(over(actor.playing()));

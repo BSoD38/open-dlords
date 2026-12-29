@@ -84,8 +84,8 @@ std::optional<LaunchedOn> creature_ahead(std::span<simulation::Actor> actors, co
     if (found == nullptr) {
         return std::nullopt;
     }
-    const auto body = static_cast<std::int32_t>(found->creature.body);
-    return LaunchedOn{found->creature.number, found->middle(), attachments.rules(body).shield};
+    const auto body_type = static_cast<std::int32_t>(found->creature.body_type);
+    return LaunchedOn{found->creature.number, found->middle(), attachments.rules(body_type).shield};
 }
 
 void launch(scene::Effects& effects, effects::EffectKind kind, const formats::Vec3& camera, const formats::Vec3& ahead,

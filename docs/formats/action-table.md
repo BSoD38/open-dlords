@@ -25,10 +25,10 @@ routines, and the other does nothing for its number.
 - Eight actions have a left and a right, and a mirrored creature plays the animation of the
   other side: steps to the side, sidesteps in a fight, dodges and rolls, two of each.
 - Dying, action 12, has two ways, of which the game picks one at random.
-- For 19 actions some bodies differ. Three bodies go back to standing over 0.75 seconds
-  instead of 0.3. The other 18 actions are attacks that most bodies play over what they are
-  doing, and that the bodies of a few lists play with the whole body.
-- 14 of the animations' numbers are those of no body's file. The game asks for them in vain.
+- For 19 actions some body types differ. Three body types go back to standing over 0.75 seconds
+  instead of 0.3. The other 18 actions are attacks that most body types play over what they are
+  doing, and that the body types of a few lists play with the whole body.
+- 14 of the animations' numbers are those of no body type's file. The game asks for them in vain.
 
 The Steam release has two actions more, which lay a creature down dead at once in either of
 the two ways, and eases blocking in over 0.2 seconds where 1.5C takes 0.225 and 0.15. The
@@ -41,7 +41,7 @@ The running engine never opens the executable. The import step that writes the
 
 ```sh
 dltool import <game-dir> <out-dir>        # writes <out-dir>/actions.odl among others
-dltool actions <out-dir>/actions.odl      # a line for each action, and one for each group of bodies that differ
+dltool actions <out-dir>/actions.odl      # a line for each action, and one for each group of body types that differ
 ```
 
 The importer (`extract_actions`) uses no fixed addresses:
@@ -54,16 +54,16 @@ The importer (`extract_actions`) uses no fixed addresses:
 3. Both are run in the importer's emulator for each number from 0 to 255, with none of what
    they call run: each call for an animation is noted with its number, its loop count and
    its ease. The first thing a routine loads tells where the creature's record is, and the
-   last thing it loads of it before its first call is the body's number. That first call
+   last thing it loads of it before its first call is the creature's body type. That first call
    asks for the animation the creature stands in, and gets a number that no animation has.
-4. Each is run once more for a mirrored creature, and for every body of the
+4. Each is run once more for a mirrored creature, and for every body type of the
    [body table](body-table.md). Where the routine stores a number in the game's memory, it
    is run again with other numbers there, which finds what it picks at random.
 
 A combination of calls that is none of the four ways, an animation's number past 255 or an
 action of both routines stops the import.
 
-`odl::data::ActionTable` reads the imported file; `plays` gives what a body plays for an
+`odl::data::ActionTable` reads the imported file; `plays` gives what a body type plays for an
 action.
 
 ### The imported file
@@ -84,8 +84,8 @@ An action:
 |---|---|
 | u8 | Number of ways to do it, 0 for a number that is no action |
 | plays | One for each way |
-| u8 | Number of groups of bodies that differ |
-| groups | For each: a u16 with the number of bodies, a u16 for each body, a u8 with the number of ways, and the plays |
+| u8 | Number of groups of body types that differ |
+| groups | For each: a u16 with the number of body types, a u16 for each body type, a u8 with the number of ways, and the plays |
 
 A play:
 

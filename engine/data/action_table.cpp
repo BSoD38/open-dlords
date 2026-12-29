@@ -34,7 +34,7 @@ void require_valid(const ActionTable& table) {
     }
     for (const auto& action : table.actions) {
         const auto valid_exception = [](const ActionTable::Action::Exception& exception) {
-            return !exception.bodies.empty() && !exception.plays.empty() && valid(exception.plays);
+            return !exception.body_types.empty() && !exception.plays.empty() && valid(exception.plays);
         };
         if (!valid(action.plays) || (action.plays.empty() && !action.exceptions.empty()) ||
             action.exceptions.size() > most ||
@@ -86,14 +86,15 @@ void append_plays(std::vector<std::byte>& file, const ActionTable::Plays& plays)
 
 } // namespace
 
-const ActionTable::Plays& ActionTable::plays(std::size_t action, std::size_t body) const {
+const ActionTable::Plays& ActionTable::plays(std::size_t action, std::size_t body_type) const {
     static const Plays none;
     if (action >= actions.size()) {
         return none;
     }
     const auto& exceptions = actions[action].exceptions;
     const auto exception = std::find_if(exceptions.begin(), exceptions.end(), [&](const Action::Exception& candidate) {
-        return std::find(candidate.bodies.begin(), candidate.bodies.end(), body) != candidate.bodies.end();
+        return std::find(candidate.body_types.begin(), candidate.body_types.end(), body_type) !=
+               candidate.body_types.end();
     });
     return exception != exceptions.end() ? exception->plays : actions[action].plays;
 }
@@ -111,9 +112,9 @@ ActionTable ActionTable::parse(std::span<const std::byte> file) {
         action.plays = read_plays(reader);
         action.exceptions.resize(reader.read<std::uint8_t>());
         for (auto& exception : action.exceptions) {
-            exception.bodies.resize(reader.read<std::uint16_t>());
-            for (auto& body : exception.bodies) {
-                body = reader.read<std::uint16_t>();
+            exception.body_types.resize(reader.read<std::uint16_t>());
+            for (auto& body_type : exception.body_types) {
+                body_type = reader.read<std::uint16_t>();
             }
             exception.plays = read_plays(reader);
         }
@@ -133,9 +134,9 @@ std::vector<std::byte> ActionTable::serialize() const {
         append_plays(file, action.plays);
         append(file, action.exceptions.size(), 1);
         for (const auto& exception : action.exceptions) {
-            append(file, exception.bodies.size(), 2);
-            for (const auto body : exception.bodies) {
-                append(file, body, 2);
+            append(file, exception.body_types.size(), 2);
+            for (const auto body_type : exception.body_types) {
+                append(file, body_type, 2);
             }
             append_plays(file, exception.plays);
         }

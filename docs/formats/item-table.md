@@ -183,7 +183,7 @@ best witness, because it prints most fields next to a label.
 | 0x00 | char[32] | Name, replaced from `iname.dat`. Not reliable as extracted; see [Limits](#limits) | code |
 | 0x20 | u16 | [Category](#categories) | code |
 | 0x22 | u16 | [Kind](#kinds) within the category | code |
-| 0x24 | u16 | Stance: the animation set a character uses with this weapon in hand. For a helm, what it leaves of the hair, 0 to 5: the game picks the [hair of a body](attachment-table.md#the-rules-of-a-body) by it | code |
+| 0x24 | u16 | Stance: the animation set a character uses with this weapon in hand. For a helm, what it leaves of the hair, 0 to 5: the game picks the [hair of a body type](attachment-table.md#the-rules-of-a-body-type) by it | code |
 | 0x26 | u16 | Small icon, used in the quick slots. 0 to 153 | code |
 | 0x28 | u16 | Inventory icon. 0 to 670 | code |
 | 0x2A | u16 | Icon shown instead while the item is worn, when not 0 | code |
@@ -313,7 +313,7 @@ Bits of the u32 at 0x86.
 | Bit | Meaning |
 |---|---|
 | 0x4 | A bite or a sting. The routine that starts an attack (`1.5C` `0042cbb0`) picks the movement of some kinds of creature by it. Set on 26 natural attacks |
-| 0x8 | A claw: as 0x4, and the blow of [some bodies](../systems/combat.md#what-a-hit-may-add) carries an effect of its own. Set on 17 natural attacks |
+| 0x8 | A claw: as 0x4, and the blow of [some body types](../systems/combat.md#what-a-hit-may-add) carries an effect of its own. Set on 17 natural attacks |
 | 0x100 | Axe. A Dwarf wielding one gets +1 strike and 10 points more damage percentage; any other player character gets −2 strike. Set on 16 weapons |
 
 ## Categories

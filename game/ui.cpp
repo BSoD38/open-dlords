@@ -110,7 +110,7 @@ std::string condition_and_make(const data::Character::Carried& carried, const da
     return text;
 }
 
-bool has_women(std::uint8_t race) { return data::party_body(race, true) != data::party_body(race, false); }
+bool has_women(std::uint8_t race) { return data::party_body_type(race, true) != data::party_body_type(race, false); }
 
 } // namespace
 

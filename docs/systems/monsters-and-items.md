@@ -19,7 +19,7 @@ That routine
 1. reads the monster's record of [`D6MONS.DAT`](../formats/data-tables.md#d6monsdat) by
    its number (`0049b9b0`). It does not check the number against the file. The code here
    refuses a number without a record;
-2. makes an object of the record's body (`0047dff0`): the model and the scale that the
+2. makes an object of the record's body type (`0047dff0`): the model and the scale that the
    [body table](../formats/body-table.md) gives that number;
 3. clears the angles about X and Z. A monster keeps its heading and nothing else;
 4. sets the monster down on the ground under it, unless its spawn flags say otherwise:
@@ -46,16 +46,16 @@ the same one (`00510720` calls it). Their spawn flags and their option are field
 own in a record of the list.
 
 A monster is drawn by the routine that places the model of any object (`0052e880`): at its
-position, rotated by its heading, at the scale of its body, and lowered by how far it hides.
+position, rotated by its heading, at the scale of its body type, and lowered by how far it hides.
 The game computes its bounding sphere anew each time, in the pose it has at that moment, and
 lights it as it lights an object that has no light factors of its own
 ([model-drawing.md](model-drawing.md#the-light)). Every second monster is drawn
 [mirrored](#mirrored-monsters). On the overworld a monster fades out and is culled with
 distance as a prop is, by the same routine (`0048df40`).
 
-A monster that has just been made is in animation 0 of its body, its [idle
+A monster that has just been made is in animation 0 of its body type, its [idle
 animation](creature-animation.md#the-idle-animation), in the way to hold a weapon that the
-body is set up with.
+body type is set up with.
 
 ## What a monster wears and holds
 
@@ -80,7 +80,7 @@ on the body is a socket, a number that stands for a bone
 | Item | Where |
 |---|---|
 | A weapon | Socket 0, the right hand, or socket 1, the left. The first piece of the record's gear that is this item says which: placement 1 the right hand, 2 the left, and 6 that the weapon is not shown. With no such piece it is the right hand |
-| A shield | The socket of the body's shield. A body without one shows none |
+| A shield | The socket of the body's shield. A body type without one shows none |
 | Armour of kind 5, a helm | Socket 10 |
 | Armour of kind 6, hair | Socket 10. One with the item flag `0x80000` is worn in the place of the body's own hair instead: [below](#where-a-piece-is-drawn) |
 | Armour of kind 7, a pair of shoulder pieces | The body's two shoulder sockets, the left first. A pair whose record names variant 6 of the body goes to sockets 18 and 19 on the upper arms |
@@ -89,13 +89,13 @@ on the body is a socket, a number that stands for a bone
 | A light | Socket 1 |
 
 The routine that attaches a piece (`00510920`; Steam `00532620`) takes the model that the
-item lies in the world as and looks it up for the creature's body: a body can show another
+item lies in the world as and looks it up for the creature's body type: a body type can show another
 model for it. Of a pair of shoulder pieces it shows the right piece at sockets 11, 16 and
 18 and the left one at sockets 12, 17 and 19, where the game has the two as models of
-their own for that body. It then makes an object of that model and finds the bone of the
+their own for that body type. It then makes an object of that model and finds the bone of the
 socket in the body's model by its name. A creature has sixteen such objects at the most.
 
-Which socket a body's shield and shoulders have, and which models it shows in place of
+Which socket a body type's shield and shoulders have, and which models it shows in place of
 others, is in the [attachment table](../formats/attachment-table.md).
 
 ### Texture swaps on a body
@@ -108,12 +108,12 @@ whether the item has the flag `0x200` or not. Of two items for one part the late
 counts. It then swaps some of the body's textures for others
 ([body-texture-table.md](../formats/body-texture-table.md)):
 
-- **A body that the game dresses as the party**: bodies 78, 80, 81 and 82, each of which
-  has the armour textures of one of the party's bodies. For each of the five parts whose
+- **A body type that the game dresses as the party**: body types 78, 80, 81 and 82, each of which
+  has the armour textures of one of the party's body types. For each of the five parts whose
   variant is from 1 to 18, a kind of armour, the body gets the texture of that kind.
-- **Body 25**, an ogre. The body gets the texture of the variant of its head, which the
+- **Body type 25**, an ogre. The body gets the texture of the variant of its head, which the
   hair it wears names, and of its torso, legs, feet, hands and waist. The table has a
-  single substitute for this body, a head with hair, which the hair that some of its
+  single substitute for this body type, a head with hair, which the hair that some of its
   monsters wear calls for.
 - **A marked creature.** A key or a special item without the flag `0x200` whose number
   is 936 marks its creature. A marked creature that talks as NPC 50 or 99 gets a
@@ -121,7 +121,7 @@ counts. It then swaps some of the body's textures for others
   another torso, and so does one of record 813. These swaps come before the others,
   and of two swaps for one texture the first counts.
 
-Any other body keeps its textures. The game refuses a substitute whose dimensions are
+Any other body type keeps its textures. The game refuses a substitute whose dimensions are
 not those of the texture it replaces.
 
 It keeps the substitute textures of all creatures in one table of 64 (`00474000`). A
@@ -130,15 +130,15 @@ take what one takes. A substitute that finds the table full is refused, and its 
 keeps its own texture on that part. One routine empties the table (`00473fb0`); the game
 calls it in one place, when it has removed every monster and freed their models.
 
-### The hair of a body
+### The hair of a body type
 
-A body that the game dresses as the party has no hair of its own in its model. Once the
+A body type that the game dresses as the party has no hair of its own in its model. Once the
 items are attached, the dresser has another routine (`00482500`; Steam `00498f30`) give
-the creature the hair of its body, by what the helm it shows leaves of the hair
-([attachment-table.md](../formats/attachment-table.md#the-rules-of-a-body)). The hair
+the creature the hair of its body type, by what the helm it shows leaves of the hair
+([attachment-table.md](../formats/attachment-table.md#the-rules-of-a-body-type)). The hair
 is an item, and the game attaches it as it attaches any other: at socket 23, or in the
 place of the body's own hair when the item has the flag `0x80000`. Two of those four
-bodies have hair.
+body types have hair.
 
 ### Where a piece is drawn
 
@@ -155,9 +155,9 @@ the body ([creature-animation.md](creature-animation.md#what-a-creature-wears)).
 ### Mirrored monsters
 
 The routine that makes a creature's object (`0047dff0`; Steam `00495510`) marks the object
-of a monster as mirrored when the monster's creature number is odd, unless its body is one
-of a list that the routine holds: 51 bodies
-([attachment-table.md](../formats/attachment-table.md#the-rules-of-a-body)). The numbers
+of a monster as mirrored when the monster's creature number is odd, unless its body type is one
+of a list that the routine holds: 51 body types
+([attachment-table.md](../formats/attachment-table.md#the-rules-of-a-body-type)). The numbers
 below 8 are the party's, and a member of the party is mirrored by a mark of its own
 character instead.
 
@@ -183,7 +183,7 @@ and that of the first member is at `0311d820`.
 
 | Pick | Choices | In the record |
 |---|---|---|
-| The people and the sex | 9 | The sex, a u16 at `+0x28`; the people, a u16 at `+0x2a`; and the body, a u16 at `+0x39` |
+| The people and the sex | 9 | The sex, a u16 at `+0x28`; the people, a u16 at `+0x2a`; and the body type, a u16 at `+0x39` |
 | The class | 4 | A byte at `+0x2e` |
 | The hand | 2 | A byte at `+0x3d`: 0 for the left and 1 for the right |
 | The skin | 3 | A byte at `+0x3e` |
@@ -191,7 +191,7 @@ and that of the first member is at `0311d820`.
 | The colour of the hair | 4 | A byte at `+0x40` |
 
 The peoples are numbered 0 the humans, 1 the elves, 2 the dwarves, 3 the wylvan, 4 the
-urgoth, 5 the zaur and 6 the thralls. A people and a sex make a body of the
+urgoth, 5 the zaur and 6 the thralls. A people and a sex make a body type of the
 [body table](../formats/body-table.md) (`004d7e90`): 30 and 32 the man and the woman of
 the humans, 65 and 66 those of the elves, 49 the dwarf, 64 the wylvan, 33 the urgoth,
 76 the zaur and 75 the thrall.
@@ -214,11 +214,11 @@ The routine that dresses a member (`004825a0`; Steam `00498fb0`) notes the kind 
 armour on each of the five parts of the body from what the member wears, as the dresser
 of a creature does. A kind that is not from 0 to 18 counts as 0, a part that wears
 nothing. For each part it asks the routine that names the texture of a kind of armour
-for the member's body, its skin, the kind and the part, and has the file
+for the member's body type, its skin, the kind and the part, and has the file
 `<folder><name>.bmp` put in the place of the texture
 ([body-texture-table.md](../formats/body-texture-table.md#the-textures-of-a-member-of-the-party)).
 It then has a second routine (`00481390`; Steam `00497db0`) do the same for the
-textures of the head, by the body, the skin and the colour of the hair.
+textures of the head, by the body type, the skin and the colour of the hair.
 
 Both remember what they last named. The dresser keeps the kind of each part of each
 member (`03117820`), and the routine of the head three numbers for each member
@@ -256,7 +256,7 @@ flag `0x200`, by rules of its own:
 | Item | Where |
 |---|---|
 | A weapon | Socket 0 for the one [in the member's hand](inventory.md#the-hands), a ranged one as well, and socket 1 for the one in its second-hand slot. A weapon in neither is not shown |
-| A shield | Socket 15, whatever the body (`00425f00`; Steam `00425a70`): the routine that picks the socket by the body of a monster gives 15 for a member, and 3 for a member whose body is 1 |
+| A shield | Socket 15, whatever the body type (`00425f00`; Steam `00425a70`): the routine that picks the socket by the body type of a monster gives 15 for a member, and 3 for a member whose body type is 1 |
 | Armour of kind 5, a helm | Socket 10. One with the item flag `0x80000` is worn in the place of the hair instead, and is attached after the hair |
 | Armour of kind 7, a pair of shoulder pieces | Sockets 16 and 17, the right first. A pair whose record names variant 6 goes to sockets 18 and 19 on the upper arms |
 | A light | Socket 1 |
@@ -264,10 +264,10 @@ flag `0x200`, by rules of its own:
 A member shows no single shoulder piece, no hair that is an item it wears, no key and no
 gem. Once the items are attached, the routine gives the member [the hair of its
 looks](../formats/attachment-table.md#the-hair-of-a-look) by what its helm leaves of the
-hair. A member whose body is 1 has no armour on its body and no shoulder pieces.
+hair. A member whose body type is 1 has no armour on its body and no shoulder pieces.
 
 The routine that attaches a piece does not look the model of a member's piece up by the
-body. A helm and a shoulder piece have a model for each people and each sex
+body type. A helm and a shoulder piece have a model for each people and each sex
 ([attachment-table.md](../formats/attachment-table.md#the-models-of-a-member-of-the-party)),
 which three routines give (`00510860`, `005108a0`, `005108e0`; Steam `00532560`,
 `005325a0`, `005325e0`): the model that the item names is the one that lies in the world,
@@ -278,7 +278,7 @@ A member's substitute does not go through the list of swaps that a creature's ob
 has. The game writes the image into the texture of the member's model itself
 (`00472bd0`; Steam `00486830`): into every texture whose name starts with the name it
 is given. So of two substitutes for one texture the later is seen. The routine knows the
-eyes of two bodies by other names than the routine of the head asks for:
+eyes of two body types by other names than the routine of the head asks for:
 
 - Asked for `PCHF_DEFAULT_EYES_O`, it writes into `PCHF_DEFAULT_FACE_EYES_O`.
 - Asked for `PCUM_DEFAULT_EYES_O`, it writes into the texture whose name starts with
@@ -303,12 +303,12 @@ same.
 
 ### The hair of a member
 
-The routine that gives a creature the hair of its body (`00482500`) reads the skin, the
+The routine that gives a creature the hair of its body type (`00482500`) reads the skin, the
 way and the colour from the record of a creature whose number is below 8, a member of
 the party, and takes three zeros for any other. The routine that picks the hair gives
 an item by them
 ([attachment-table.md](../formats/attachment-table.md#the-hair-of-a-look)), and the game
-attaches it as it does [the hair of a monster's body](#the-hair-of-a-body).
+attaches it as it does [the hair of a monster's body type](#the-hair-of-a-body-type).
 
 ### The figure on the screen
 
@@ -388,12 +388,12 @@ them: [carried-emitters.md](carried-emitters.md#an-item-that-lies-in-the-world).
 
 `odl::level` has these rules:
 
-- `spawned` makes a creature of a record's numbers: its body, its position, its heading,
+- `spawned` makes a creature of a record's numbers: its body type, its position, its heading,
   whether it is unseen, hides, is dormant or dead, and the action it starts with.
   `placed_creatures` does so for the monsters of a level. Given the tables of the gear, both
   also say whether the creature is mirrored and what it shows of what it wears.
 - `rolled_gear` rolls the items of a record, `attachments_of` is the rule of the dressing
-  with the hair of a body, `texture_swaps_of` that of the texture swaps on a body, and
+  with the hair of a body type, `texture_swaps_of` that of the texture swaps on a body, and
   `mirrored` that of the mirroring. The game rolls with its own random numbers. Here the
   rolls of a monster come from a seed made of its creature number and its kind, so a
   place looks the same each time it is loaded.
@@ -404,9 +404,9 @@ them: [carried-emitters.md](carried-emitters.md#an-item-that-lies-in-the-world).
   [holds that](inventory.md#what-the-code-here-does), and the second in the other. All that it
   wears counts, where a monster shows the first ten items.
 - `texture_swaps_of_member` gives the texture swaps of a member of the party by its
-  body, its looks (`odl::data::Look`) and the kind of armour on each part, and `hair_of`
+  body type, its looks (`odl::data::Look`) and the kind of armour on each part, and `hair_of`
   the hair of a look. The swaps come in the order that `Drawable::swap_textures` takes,
-  the first for a texture counting, with the eyes of the two bodies under the names of
+  the first for a texture counting, with the eyes of the two body types under the names of
   their textures.
 - `resting_position` is where an object comes to rest in a level, by the three steps above.
   The props of a level are set down by it as well.
@@ -425,23 +425,23 @@ of the overworld from 8 in the order of its list. The game counts on through the
 a segment, and numbers the monsters of the overworld as it makes them.
 
 The [viewer](../viewer.md#levels) draws the monsters and the items of a level and of the
-overworld. A monster plays animation 0 of its body, all those of one body in the same pose,
-and one that is awake [goes about](creature-behaviour.md) in a pose of its own.
-Both are lit as a prop without light factors of its own is. A piece that a monster holds is
-drawn at its bone in the body's pose, lit as the body is, and is culled on its own.
-`ModelRenderer` draws an instance whose world transform mirrors its model with the front-face
-winding flipped. A body with texture swaps is a model of its own, loaded once for the body
-and its swaps ([model-drawing.md](model-drawing.md#texture-swaps)).
+overworld. A monster plays animation 0 of its body type, all those of one body type in the same
+pose, and one that is awake [goes about](creature-behaviour.md) in a pose of its own. Both are lit
+as a prop without light factors of its own is. A piece that a monster holds is drawn at its bone in
+the body's pose, lit as the body is, and is culled on its own. `ModelRenderer` draws an instance
+whose world transform mirrors its model with the front-face winding flipped. A body type with
+texture swaps is a model of its own, loaded once for the body type and its swaps
+([model-drawing.md](model-drawing.md#texture-swaps)).
 
 Two things the game does are left out on purpose. There is no table of 64, so no creature
 goes without its textures. And a substitute keeps the full colour of its file, where the
 game converts it to 16-bit colour. Both are limits of the game's memory and nothing that
 a player is meant to see.
 
-Nothing here makes a party yet. The [viewer](../viewer.md#bodies) shows a body with the
+Nothing here makes a party yet. The [viewer](../viewer.md#body-types) shows a body type with the
 looks given on its command line: `ModelLibrary::dress_member` puts the substitutes of a
 member in a body's textures, each with its colours alone, so a texture keeps its alpha
-as in both releases. For the thirteen bodies with the textures of a member, every
+as in both releases. For the thirteen body types with the textures of a member, every
 substitute of a bare part and of a head is a file that the game ships and replaces one
 texture of the body's model, whatever the skin and the colour. The exceptions are those
 of the [table](../formats/body-texture-table.md#the-textures-of-a-member-of-the-party):
@@ -449,7 +449,7 @@ a few kinds of armour without a file, and the thrall guard's own model.
 
 With the rolls of the code here, 129 of the 254 monsters that the levels of the
 Collector's Edition show wear something, 265 pieces in all, and 98 are mirrored. Three
-pieces are worn in place of hair, and four are the hair of a body. Every bone that a
+pieces are worn in place of hair, and four are the hair of a body type. Every bone that a
 piece goes to is one that the body has, and every model is one that the game ships. Of
 the 92 monsters that the overworld shows, 48 wear 92 pieces, eight of them the hair of
 a body, and 25 are mirrored. Three
@@ -462,24 +462,24 @@ dimensions of the one texture of the body that it replaces.
 - The looks of the party. The member that the game program plays is dressed in what it
   wears, in a level and on the overworld, but no code here keeps its looks or its hand:
   it has the first looks and is left-handed, as a new member of the game is. On the
-  overworld a piece worn in place of its hair is left out. A member whose body is 1 is
+  overworld a piece worn in place of its hair is left out. A member whose body type is 1 is
   dressed as any other.
 - Whether a script, an event or the console can give [the one item that would end the
   game](../formats/body-texture-table.md#armour-textures) by the file
   it asks for. The shops, the treasures and what the monsters carry do not.
 - The looks were compared with the names in the code and the files, not with the game
   on the screen.
-- The face and the eyes of body 25, which the game takes from the monster's record. No
-  record of that body has them.
+- The face and the eyes of body type 25, which the game takes from the monster's record. No
+  record of that body type has them.
 - Two flags that the attaching routine sets on some pieces, `0x10000` and `0x80000` of the
   object, and the light or the glow that some items carry.
 - Whether the game lights a piece as it lights the body.
-- The way a monster holds its weapon goes by its body here, not by the weapon it has.
+- The way a monster holds its weapon goes by its body type here, not by the weapon it has.
 - Whether a monster that is not mirrored looks left-handed in the game, as it does here.
   The game's text calls the member that is not mirrored left-handed, which fits.
 - How a dead one lies was not read.
 - Whether the game draws a creature as far above the floor as it is set down. The feet of
-  most bodies are within a few world units of the body's origin, where the model of a prop
+  most body types are within a few world units of the body's origin, where the model of a prop
   extends below its origin by about as much as the hull is offset above the floor
   ([level.md](../formats/level.md#props)).
 - The fading in of a monster, and on the overworld the fading of both with distance.

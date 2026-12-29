@@ -92,9 +92,9 @@ two columns name the routines that read the field in the record.
 | 0xA0 | u16 | A quest, 0 for none. The creature takes for a target only a member of the party whose [progress](../systems/npc-scripts.md#state-a-script-can-read-and-write) in that quest is 1. 53 records have one, the outlaws that the game sets a bounty on among them | `004957e0` | `004ab0f0` |
 | 0xA2 | 2 × i16 | Treasure records in `D6TREAS.DAT`, 0 for none | `0049b9b0` | `004ad9e0` |
 | 0xA8 | 2 × u32 | 0 in the file; pointers to the loaded treasure records at run time |  |  |
-| 0xB0 | i16 | Body: what the creature is drawn as, a number of the [body table](body-table.md) | `00493540`, `00464540`, `00417e90`, `004181f0` | `004a8d00`, `0047a870`, `0041dc40`, `0041e000` |
-| 0xB2 | i16 | Faces of a body with [variants](body-texture-table.md#the-variants-of-a-body): the tens are the first variant, and the units how many variants from that one on the game picks among at random. 0 in every record of such a body | `0047e580` | `004994a0` |
-| 0xB4 | i16 | When not 0, the eyes of such a body get the variant of its face. 0 in every record of one | `0047e580` | `004994a0` |
+| 0xB0 | i16 | Body type: what the creature is drawn as, an entry of the [body table](body-table.md) | `00493540`, `00464540`, `00417e90`, `004181f0` | `004a8d00`, `0047a870`, `0041dc40`, `0041e000` |
+| 0xB2 | i16 | Faces of a body type with [variants](body-texture-table.md#the-variants-of-a-body-type): the tens are the first variant, and the units how many variants from that one on the game picks among at random. 0 in every record of such a body type | `0047e580` | `004994a0` |
+| 0xB4 | i16 | When not 0, the eyes of such a body type get the variant of its face. 0 in every record of one | `0047e580` | `004994a0` |
 | 0xBC | 16 × 4 bytes | Gear: u8 placement, u8 chance in percent, u16 item number | `0047e460` | `004958f0` |
 | 0xFC | 6 × u16 | What the creature has to cast with, for each of six kinds of magic. A spell takes its level off the one of its kind (`00422e30`), and the creature picks no spell whose level is above what is left (`004194a0`). 100 on most records, up to 9999. The spell table of the executables has five kinds. The Steam release gives one back at a time, up to the record's number, where an option of its own is on | set-up | set-up, `004b1470` |
 | 0x108 | 16 × u8 | The spells that the creature knows, by their numbers, with no gaps. 157 records know one or more | `004194a0` | `00426b00` |
@@ -119,8 +119,8 @@ reads three of them: a weapon of placement 1 is held in the right hand, one of p
 in the left, and one of placement 6 is not shown
 ([monsters-and-items.md](../systems/monsters-and-items.md#what-a-monster-wears-and-holds)).
 
-The records from 385 on are those of this game, and each has a body that the game has a
-model for. The records below 385 carry the names of other settings, and their body numbers
+The records from 385 on are those of this game, and each has a body type that the game has a
+model for. The records below 385 carry the names of other settings, and their body types
 do not fit the body table. The counts on this page are of the records from 385 on in the
 Collector's Edition, unless they say otherwise.
 
@@ -193,7 +193,7 @@ The order is: stealing, the spell at 0x90, the spell at 0x92, a spell of the six
 shield, and a blow when nothing else was picked.
 
 Some creatures have rules of their own in that routine, two by the number of their record
-and the others by their body. The Steam routine has the same tests with the same numbers.
+and the others by their body type. The Steam routine has the same tests with the same numbers.
 
 - **Record 736, the Blessed Spirit**, picks no spell when its roll for one passes, and no
   distance counts. It goes through the members of the party, takes the one that is alive
@@ -201,9 +201,9 @@ and the others by their body. The Steam routine has the same tests with the same
   which heals. When nobody is hurt it casts nothing.
 - **Record 744, the Demonic Entity**, casts a spell of its sixteen at any distance within
   32768, but at a target nearer than 2,048 units only one time in two.
-- **Bodies 37, 52, 69, 74, 83 and 124** cast one from 2,048 units on, where the others need
-  3,072. **Body 67**, Ikrella the Witch, casts one only between 1,536 and 5,192.
-- **Body 40**, the Swamp Fiend and Malokan, with a thrown weapon in its hand: nine times in
+- **Body types 37, 52, 69, 74, 83 and 124** cast one from 2,048 units on, where the others need
+  3,072. **Body type 67**, Ikrella the Witch, casts one only between 1,536 and 5,192.
+- **Body type 40**, the Swamp Fiend and Malokan, with a thrown weapon in its hand: nine times in
   ten it leaves out the test of its reach and the blow, and always while a wait of its own
   still runs (creature `+0x448`). One more test goes with it (`00511040`), which was not
   read.

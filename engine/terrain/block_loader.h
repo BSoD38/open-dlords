@@ -66,26 +66,27 @@ struct ScenerySource {
         data::BodyTable bodies;
         data::ItemTable items;
         data::ItemModelTable item_models;
-        // Reads the model of a body, with the standing animation of its monsters as the model's own
+        // Reads the model of a body type, with the standing animation of its monsters as the model's own
         // animation.
-        std::function<std::optional<model::Drawable>(std::size_t body)> body;
+        std::function<std::optional<model::Drawable>(std::size_t body_type)> body;
         std::function<std::optional<model::Drawable>(std::size_t model)> item_model;
         // What the monsters wear, and which of them are mirrored. Without it they wear nothing and
         // are not mirrored.
         std::optional<data::AttachmentTable> attachments{};
-        // Reads the model of an item that a body wears with a skeleton of its own, with the
-        // standing animation of the body's monsters. A loader calls it once for each pair of item
-        // model and body.
-        std::function<std::optional<model::Drawable>(std::size_t model, std::size_t body)> worn{};
-        // The texture swaps that a body gets from what a monster wears.
+        // Reads the model of an item that a body type wears with a skeleton of its own, with the
+        // standing animation of the body type's monsters. A loader calls it once for each pair of
+        // item model and body type.
+        std::function<std::optional<model::Drawable>(std::size_t model, std::size_t body_type)> worn{};
+        // The texture swaps that a body type gets from what a monster wears.
         data::BodyTextureTable body_textures{};
-        // Reads the model of a body as `body` does, with texture swaps applied. A loader calls it
-        // once for each combination of body and swaps.
-        std::function<std::optional<model::Drawable>(std::size_t body, const std::vector<data::TextureSwap>& swaps)>
+        // Reads the model of a body type as `body` does, with texture swaps applied. A loader calls
+        // it once for each combination of body type and swaps.
+        std::function<std::optional<model::Drawable>(std::size_t body_type,
+                                                     const std::vector<data::TextureSwap>& swaps)>
             dressed{};
-        // The animations that monsters of a body play besides standing, bound to `model`: the first
-        // model of the body, or of an item that they wear with a skeleton of its own.
-        std::function<model::AnimationSet(std::size_t body, const model::Model& model)> animations{};
+        // The animations that monsters of a body type play besides standing, bound to `model`: the
+        // first model of the body type, or of an item that they wear with a skeleton of its own.
+        std::function<model::AnimationSet(std::size_t body_type, const model::Model& model)> animations{};
     };
     std::optional<Inhabitants> inhabitants{};
 };
@@ -100,22 +101,22 @@ struct SceneryModel {
     // The index in the game's model table, body table or item model table.
     std::size_t number = 0;
     model::Drawable drawable;
-    // Bodies only: see `ScenerySource::Inhabitants::animations`.
+    // Body types only: see `ScenerySource::Inhabitants::animations`.
     model::AnimationSet animations{};
 };
 
 struct WornModel {
     // Indices in the game's item model table and body table.
     std::size_t item_model = 0;
-    std::size_t body = 0;
+    std::size_t body_type = 0;
     model::Drawable drawable;
-    // The body's animations, bound to this model.
+    // The body type's animations, bound to this model.
     model::AnimationSet animations{};
 };
 
 struct DressedBody {
     // The index in the game's body table.
-    std::size_t body = 0;
+    std::size_t body_type = 0;
     std::vector<data::TextureSwap> swaps;
     model::Drawable drawable;
 };
@@ -140,7 +141,7 @@ struct LoadedBlock {
     Scenery placed;
     // The models of the props in both. Like the textures, each is delivered only once.
     std::vector<SceneryModel> models;
-    // The monsters and items placed by hand on the block, with the body and item models that they
+    // The monsters and items placed by hand on the block, with the body type and item models that they
     // need and no earlier block has delivered. Empty from a loader whose source has no inhabitants.
     Monsters monsters;
     Items items;
@@ -197,14 +198,14 @@ private:
     const std::vector<std::string> light_bone_names_;
     using LightBones = std::unordered_map<std::size_t, std::vector<std::pair<std::string, formats::Vec3>>>;
     LightBones light_bones_;
-    // The bone names of the first model of each body seen so far.
+    // The bone names of the first model of each body type seen so far.
     using Bones = std::unordered_map<std::size_t, std::vector<std::string>>;
-    Bones bones_of_bodies_;
+    Bones bones_of_body_types_;
     // Whether each item model worn with a skeleton of its own could be loaded, by model index and
-    // body index, for those seen so far.
+    // body type, for those seen so far.
     using Worn = std::map<std::pair<std::size_t, std::size_t>, bool>;
     Worn worn_;
-    // Whether each body with texture swaps seen so far could be loaded.
+    // Whether each body type with texture swaps seen so far could be loaded.
     using Dressed = std::map<std::pair<std::size_t, std::vector<data::TextureSwap>>, bool>;
     Dressed dressed_;
     // The height-to-width ratio of the image of each sprite kind seen so far. Empty for a kind

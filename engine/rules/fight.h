@@ -39,13 +39,13 @@ struct Fighter {
     int shield = 0;
     float shield_left = 100.0F;
     bool guards = false;
-    // For knockback. `kind` is the index of the creature's record, `body` its index in the body table.
+    // For knockback. `kind` is the index of the creature's record, `body_type` its index in the body table.
     int weight = 150;
     bool pushes = true;
     // Party members only: the skill level that weapons with a strike effect require.
     int magic_weaponry = 0;
     std::size_t kind = 0;
-    std::size_t body = 0;
+    std::size_t body_type = 0;
 };
 
 struct Weapon {
@@ -83,7 +83,7 @@ struct Blow {
 
 // How a target staggers when hurt, and for how long it can do nothing else.
 struct Reeling {
-    // `Lightly` only makes a party member wait. Few bodies can be `ThrownDown`.
+    // `Lightly` only makes a party member wait. Few body types can be `ThrownDown`.
     enum class How : std::uint8_t { Lightly, Plainly, Hard, ThrownDown };
 
     How how = How::Lightly;
@@ -113,20 +113,20 @@ struct Sparks {
     float apart = 380;
     float lower = 0;
     // Effect kinds: the usual one, and the one shown when the target's guard blocks the blow. They differ only
-    // for the three bodies with a magic shield.
+    // for the three body types with a magic shield.
     std::uint8_t kind = 109;
     std::uint8_t kind_at_its_guard = 109;
 };
-Sparks sparks_of(std::size_t body);
-// Whether blocking wears the shield of a creature with this body. A few bodies block with magic or with their own
-// hide instead (1.5C `00426020`, Steam `00428f40`).
-bool wears_out_its_shield(std::size_t body);
-// Whether attackers with this body stagger their target even when a shield or armour stops the blow
-// (1.5C `00426d60`, Steam `0042b0d0`). The same bodies stagger a target that was hurt a moment ago like any other,
+Sparks sparks_of(std::size_t body_type);
+// Whether blocking wears the shield of a creature of this body type. A few body types block with magic or with their
+// own hide instead (1.5C `00426020`, Steam `00428f40`).
+bool wears_out_its_shield(std::size_t body_type);
+// Whether attackers of this body type stagger their target even when a shield or armour stops the blow
+// (1.5C `00426d60`, Steam `0042b0d0`). The same body types stagger a target that was hurt a moment ago like any other,
 // and do not stagger from little damage themselves (1.5C `0041ba50`, Steam `00427eb0`).
-bool is_felt_though_stopped(std::size_t body);
+bool is_felt_though_stopped(std::size_t body_type);
 // The effect shown on the target of a blow with this item: the weapon's own, or that of the claws of a few
-// bodies. Most have none (1.5C `00426d60` and `00426780`, Steam `0042b0d0` and `00429580`).
+// body types. Most have none (1.5C `00426d60` and `00426780`, Steam `0042b0d0` and `00429580`).
 // shortcut: ignores effects from enchantments and statuses; add them once items and fighters have those.
 std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fighter& striker);
 // Knockback speed in world units per second, 0 for none (1.5C `00426890` and `00543ca0`, Steam `00425d20` and
@@ -217,17 +217,18 @@ public:
                      std::minstd_rand& random) const;
     // Rolls whether a creature that avoided this blow lowers its guard and can strike back without waiting.
     bool answers_at_once(const Blow& blow, std::minstd_rand& random) const;
-    // How a target with this body staggers from damage, or nothing if it does not. `shaken` is whether it was
+    // How a target of this body type staggers from damage, or nothing if it does not. `shaken` is whether it was
     // already hurt in the last `seconds_shaken` (1.5C `0041ba50` and `0041b760`, Steam `00427eb0` and
     // `00427b00`).
     // shortcut: the Iron Will skill is ignored; add it once members have skills that count in a fight.
-    Shock shock(const Harm& harm, bool shaken, std::size_t body, std::minstd_rand& random) const;
-    std::optional<Reeling> reeling(const Harm& harm, bool shaken, std::size_t body, std::minstd_rand& random) const {
-        return shock(harm, shaken, body, random).reeling;
+    Shock shock(const Harm& harm, bool shaken, std::size_t body_type, std::minstd_rand& random) const;
+    std::optional<Reeling> reeling(const Harm& harm, bool shaken, std::size_t body_type,
+                                   std::minstd_rand& random) const {
+        return shock(harm, shaken, body_type, random).reeling;
     }
     float seconds_shaken() const { return steam_release_ ? 0.1F : 3.0F; }
     // How long a corpse with no loot stays (1.5C `0041ba50`, Steam `00427eb0`).
-    // shortcut: five bodies should disappear as soon as they have fallen; handle them once corpses fade out.
+    // shortcut: five body types should disappear as soon as they have fallen; handle them once corpses fade out.
     float seconds_a_body_lies() const { return steam_release_ ? 15.0F : 5.0F; }
     Guard guard() const {
         return steam_release_ ? Guard{{0.75F, 1.675F}, {0.75F, 1.5F}, {0.9F, 1.35F}, true, true}

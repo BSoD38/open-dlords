@@ -25,18 +25,18 @@ namespace {
 
 // The folder that the routine which dresses a creature takes the textures of its variants from.
 constexpr std::string_view variant_folder = "grn_texture/monster/";
-constexpr std::int32_t first_body_with_variants = 24;
+constexpr std::int32_t first_body_type_with_variants = 24;
 constexpr std::uint32_t names_of_a_slot = 1 + BodyTextureTable::variants_of_a_slot;
 constexpr std::uint32_t variant_table_size = 4 * names_of_a_slot * BodyTextureTable::variant_slots;
 constexpr std::uint32_t longest_routine = 0x4000;
 constexpr std::uint64_t step_limit = 100'000;
-// A body number that is in none of the game's tables.
-constexpr std::uint32_t other_body = 0x7FF0;
+// A body type that is in none of the game's tables.
+constexpr std::uint32_t other_body_type = 0x7FF0;
 // The routine that names a substitute takes two numbers and three text buffer pointers on the stack.
 constexpr std::uint32_t naming_stack_bytes = 20;
 constexpr std::uint32_t texts_at = 0x60000000;
 constexpr std::uint32_t text_room = 0x100;
-// The routine that names the textures of a head takes a body, a skin and a colour of hair on the
+// The routine that names the textures of a head takes a body type, a skin and a colour of hair on the
 // stack, and the one that replaces a texture the texture's name.
 constexpr std::uint32_t head_stack_bytes = 12;
 constexpr std::uint32_t replacing_stack_bytes = 4;
@@ -47,12 +47,12 @@ constexpr std::string_view path_format = "%s%s.bmp";
 // Runs the routine at `entry` for a kind of armour, a part of a body and a skin (0 for a creature outside
 // the party) and returns the texture it names, the folder and the substitute. Returns nothing if `entry` is
 // not a routine that names these. The routine of the Steam release calls its stack check as it returns.
-std::optional<TextureSwap> named_by(const PeImage& image, std::uint32_t entry, std::uint32_t body,
+std::optional<TextureSwap> named_by(const PeImage& image, std::uint32_t entry, std::uint32_t body_type,
                                     std::uint32_t kind, std::uint32_t part, std::uint32_t skin = 0) {
     try {
         X86Machine machine(image);
         machine.map(texts_at, 3 * text_room);
-        machine.set_reg(X86Machine::ECX, body);
+        machine.set_reg(X86Machine::ECX, body_type);
         machine.set_reg(X86Machine::EDX, skin);
         const auto stack = machine.reg(X86Machine::ESP) - naming_stack_bytes;
         machine.set_reg(X86Machine::ESP, stack);
@@ -77,11 +77,11 @@ std::optional<TextureSwap> named_by(const PeImage& image, std::uint32_t entry, s
 }
 
 std::optional<BodyTextureTable::ArmourSet> armour_named_by(const PeImage& image, std::uint32_t entry,
-                                                           std::uint32_t body) {
+                                                           std::uint32_t body_type) {
     BodyTextureTable::ArmourSet set;
     for (std::uint32_t kind = 1; kind <= BodyTextureTable::armour_kinds; ++kind) {
         for (std::uint32_t part = 0; part < BodyTextureTable::armour_parts; ++part) {
-            auto named = named_by(image, entry, body, kind, part);
+            auto named = named_by(image, entry, body_type, kind, part);
             if (!named) {
                 return std::nullopt;
             }
@@ -92,7 +92,7 @@ std::optional<BodyTextureTable::ArmourSet> armour_named_by(const PeImage& image,
 }
 
 // Reads the armour textures and returns the routine that names them.
-std::uint32_t read_armour(const PeImage& image, const X86Flow& dresser, std::size_t body_count,
+std::uint32_t read_armour(const PeImage& image, const X86Flow& dresser, std::size_t body_type_count,
                           BodyTextureTable& table) {
     auto candidates = dresser.call_targets;
     std::sort(candidates.begin(), candidates.end());
@@ -106,7 +106,7 @@ std::uint32_t read_armour(const PeImage& image, const X86Flow& dresser, std::siz
         } catch (const FormatError&) {
             continue;
         }
-        if (!armour_named_by(image, entry, other_body)) {
+        if (!armour_named_by(image, entry, other_body_type)) {
             continue;
         }
         if (naming) {
@@ -117,14 +117,14 @@ std::uint32_t read_armour(const PeImage& image, const X86Flow& dresser, std::siz
     if (!naming) {
         throw FormatError("body textures: no routine in the executable names the textures of a kind of armour");
     }
-    const auto set_of = [&](std::uint32_t body) {
-        const auto set = armour_named_by(image, *naming, body);
+    const auto set_of = [&](std::uint32_t body_type) {
+        const auto set = armour_named_by(image, *naming, body_type);
         if (!set) {
-            throw FormatError("body textures: a body without textures of armour");
+            throw FormatError("body textures: a body type without textures of armour");
         }
         const auto found = std::find(table.armour_sets.begin(), table.armour_sets.end(), *set);
         if (found == table.armour_sets.end() && table.armour_sets.size() == BodyTextureTable::max_armour_sets) {
-            throw FormatError("body textures: more kinds of bodies than the importer takes");
+            throw FormatError("body textures: more kinds of body types than the importer takes");
         }
         const auto number = static_cast<std::uint16_t>(found - table.armour_sets.begin());
         if (found == table.armour_sets.end()) {
@@ -132,9 +132,9 @@ std::uint32_t read_armour(const PeImage& image, const X86Flow& dresser, std::siz
         }
         return number;
     };
-    table.armour_set_of_other_bodies = set_of(other_body);
-    for (std::size_t body = 0; body < body_count; ++body) {
-        table.armour_set_of.push_back(set_of(static_cast<std::uint32_t>(body)));
+    table.armour_set_of_other_body_types = set_of(other_body_type);
+    for (std::size_t body_type = 0; body_type < body_type_count; ++body_type) {
+        table.armour_set_of.push_back(set_of(static_cast<std::uint32_t>(body_type)));
     }
     return *naming;
 }
@@ -144,7 +144,7 @@ std::uint32_t read_armour(const PeImage& image, const X86Flow& dresser, std::siz
 // that gets the format of a path supplies the folder and the substitute, and a call with one stack argument
 // supplies the name of the texture to replace. The game only renames what changed since the last time, so a
 // different look is applied first.
-std::optional<std::vector<TextureSwap>> head_named_by(Code& code, std::uint32_t entry, std::uint32_t body,
+std::optional<std::vector<TextureSwap>> head_named_by(Code& code, std::uint32_t entry, std::uint32_t body_type,
                                                       std::uint32_t skin, std::uint32_t colour) {
     const auto text_at = [](const X86Machine& machine, std::uint32_t pointer) {
         return machine.pointed_text(pointer, BodyTextureTable::max_name);
@@ -182,7 +182,7 @@ std::optional<std::vector<TextureSwap>> head_named_by(Code& code, std::uint32_t 
         const auto name = [&](std::uint32_t of_skin, std::uint32_t of_colour) {
             const auto stack = machine.reg(X86Machine::ESP) - head_stack_bytes;
             machine.set_reg(X86Machine::ESP, stack);
-            machine.write_u32(stack, body);
+            machine.write_u32(stack, body_type);
             machine.write_u32(stack + 4, of_skin);
             machine.write_u32(stack + 8, of_colour);
             machine.set_reg(X86Machine::ECX, 0);
@@ -198,10 +198,10 @@ std::optional<std::vector<TextureSwap>> head_named_by(Code& code, std::uint32_t 
     }
 }
 
-// The textures of the bodies that a member of the party can have. The routine that dresses a
+// The textures of the body types that a member of the party can have. The routine that dresses a
 // member and the one that dresses the figure of the screen on which a member is made both call
 // the routine that names the textures of armour, and both call one that names those of the head.
-void read_members(Code& code, std::uint32_t dresser, std::uint32_t naming, std::size_t body_count,
+void read_members(Code& code, std::uint32_t dresser, std::uint32_t naming, std::size_t body_type_count,
                   BodyTextureTable& table) {
     std::optional<std::set<std::uint32_t>> shared;
     for (const auto& [caller, calls] : code.callers_of(naming)) {
@@ -226,8 +226,8 @@ void read_members(Code& code, std::uint32_t dresser, std::uint32_t naming, std::
     const auto& image = code.image();
     std::optional<std::uint32_t> head;
     for (const auto entry : candidates) {
-        for (std::size_t body = 0; body < body_count; ++body) {
-            const auto named = head_named_by(code, entry, static_cast<std::uint32_t>(body), 0, 0);
+        for (std::size_t body_type = 0; body_type < body_type_count; ++body_type) {
+            const auto named = head_named_by(code, entry, static_cast<std::uint32_t>(body_type), 0, 0);
             if (!named) {
                 break;
             }
@@ -244,10 +244,10 @@ void read_members(Code& code, std::uint32_t dresser, std::uint32_t naming, std::
     if (!head) {
         throw FormatError("body textures: no routine in the executable names the textures of a member's head");
     }
-    for (std::size_t body = 0; body < body_count; ++body) {
-        const auto number = static_cast<std::uint32_t>(body);
+    for (std::size_t body_type = 0; body_type < body_type_count; ++body_type) {
+        const auto number = static_cast<std::uint32_t>(body_type);
         BodyTextureTable::Member member;
-        member.body = static_cast<std::int32_t>(body);
+        member.body_type = static_cast<std::int32_t>(body_type);
         bool has_a_head = false;
         for (std::uint32_t skin = 0; skin < Look::skins; ++skin) {
             for (std::uint32_t colour = 0; colour < Look::hair_colours; ++colour) {
@@ -301,8 +301,8 @@ bool mentioned_by(const PeImage& image, std::uint32_t routine, std::string_view 
 }
 
 // The routine that dresses a creature indexes a table of names with a register for the texture of a
-// variant, and walks the table of one body until it reaches the end of the table. The table stores one body
-// after another, and for each slot the original texture followed by its substitutes.
+// variant, and walks the table of one body type until it reaches the end of the table. The table stores one
+// body type after another, and for each slot the original texture followed by its substitutes.
 void read_variants(const PeImage& image, std::uint32_t routine, const X86Flow& dresser, BodyTextureTable& table) {
     if (!mentioned_by(image, routine, variant_folder)) {
         throw FormatError("body textures: the routine that dresses a creature names no folder of variants");
@@ -327,7 +327,8 @@ void read_variants(const PeImage& image, std::uint32_t routine, const X86Flow& d
         }
         for (auto at = start; at < *end; at += variant_table_size) {
             BodyTextureTable::Variants variants;
-            variants.body = first_body_with_variants + static_cast<std::int32_t>((at - start) / variant_table_size);
+            variants.body_type =
+                first_body_type_with_variants + static_cast<std::int32_t>((at - start) / variant_table_size);
             for (std::uint32_t slot = 0; slot < BodyTextureTable::variant_slots; ++slot) {
                 const auto names = at + 4 * names_of_a_slot * slot;
                 const auto original = name_at(memory, names);
@@ -352,17 +353,17 @@ void read_variants(const PeImage& image, std::uint32_t routine, const X86Flow& d
 
 } // namespace
 
-BodyTextureTable extract_body_textures(const PeImage& image, std::size_t body_count) {
-    if (body_count > BodyTextureTable::max_bodies) {
-        throw FormatError("body textures: more bodies than the importer takes");
+BodyTextureTable extract_body_textures(const PeImage& image, std::size_t body_type_count) {
+    if (body_type_count > BodyTextureTable::max_body_types) {
+        throw FormatError("body textures: more body types than the importer takes");
     }
     const auto routine = dress_routine(image);
     const auto dresser = x86_follow_routine(image, routine);
     BodyTextureTable table;
-    const auto naming = read_armour(image, dresser, body_count, table);
+    const auto naming = read_armour(image, dresser, body_type_count, table);
     read_variants(image, routine, dresser, table);
     Code code(image);
-    read_members(code, routine, naming, body_count, table);
+    read_members(code, routine, naming, body_type_count, table);
     return table;
 }
 

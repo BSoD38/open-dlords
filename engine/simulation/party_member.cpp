@@ -88,9 +88,9 @@ constexpr std::span<const Swing> row_of(std::uint8_t style) {
 
 } // namespace
 
-PartyMember::PartyMember(std::size_t body, const formats::Vec3& feet, float heading,
+PartyMember::PartyMember(std::size_t body_type, const formats::Vec3& feet, float heading,
                          const data::ActionTable& actions, std::uint8_t style)
-    : movement(feet, heading, member_at(feet).body), body_(body), style_(style), actions_(&actions),
+    : movement(feet, heading, member_at(feet).body), body_type_(body_type), style_(style), actions_(&actions),
       animations_(&no_animations), until_idle_(least_time_until_idle) {}
 
 std::set<std::uint8_t> PartyMember::animations() const {
@@ -123,7 +123,7 @@ std::set<std::uint8_t> PartyMember::animations() const {
     for (const auto& swing : row_of(style_)) {
         does.insert(swing.action);
     }
-    auto numbers = animations_of(does, body_, *actions_);
+    auto numbers = animations_of(does, body_type_, *actions_);
     numbers.insert({creature_stance::at_ease, creature_stance::fighting, creature_stance::fighting_with_bow,
                     creature_stance::swimming});
     return numbers;
@@ -211,7 +211,7 @@ std::size_t PartyMember::action_now() const {
     return action::stand;
 }
 
-void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights, bool from_a_big_body) {
+void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights, bool from_a_big_body_type) {
     if (character == nullptr || dead() || hit_points <= 0) {
         return;
     }
@@ -220,9 +220,9 @@ void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights, boo
         until_blow_.reset();
         return;
     }
-    const bool shaken = std::exchange(until_steady_, fights.seconds_shaken()) > 0.0F && !from_a_big_body;
+    const bool shaken = std::exchange(until_steady_, fights.seconds_shaken()) > 0.0F && !from_a_big_body_type;
     if (const auto reeling = fights.reeling({hit_points, character->hit_points, fights.most_hit_points(*character)},
-                                            shaken, body_, random_)) {
+                                            shaken, body_type_, random_)) {
         reel(*reeling);
     }
 }
@@ -251,7 +251,7 @@ void PartyMember::feel(const rules::Fights& fights) {
         return;
     }
     if (const auto reeling = fights.reeling({0, character->hit_points, fights.most_hit_points(*character)}, false,
-                                            body_, random_)) {
+                                            body_type_, random_)) {
         reel(*reeling);
     }
 }
@@ -367,7 +367,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         steered.pace = step != nullptr ? step->pace : 1.0F;
     }
     movement.update(seconds, steered, paths);
-    const Performer performer{body_, false,
+    const Performer performer{body_type_, false,
                               movement.swims() ? creature_stance::swimming
                               : foe_           ? holds_bow_ ? creature_stance::fighting_with_bow
                                                             : creature_stance::fighting
@@ -412,7 +412,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
 
 level::Creature PartyMember::drawn() const {
     level::Creature creature;
-    creature.body = body_;
+    creature.body_type = body_type_;
     creature.position = movement.drawn_feet();
     creature.heading = std::fmod(movement.heading() + movement.body_turn() + heading_units_per_turn,
                                  heading_units_per_turn);

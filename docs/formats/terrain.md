@@ -337,7 +337,7 @@ A monster is made by the routine that makes a level's (`00510720` calls `0049c22
 takes the two options as it takes a level's [monster options](level.md#objects-bol). 56 of
 the 95 are set down on the ground, 36 stay at the height they are stored at, on what is
 built there or in it, two of them under the ground, and 3 are made unseen. They are of 37
-bodies and are placed on 38 blocks.
+body types and are placed on 38 blocks.
 
 An item is made by the routine that makes a level's too (`00510660` calls `0050e1b0`), with
 flags that the code gives it and not the file: see

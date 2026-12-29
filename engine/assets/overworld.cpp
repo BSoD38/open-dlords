@@ -59,22 +59,22 @@ std::optional<terrain::ScenerySource> scenery_source(const Install& install, con
             tables.bodies,
             tables.items,
             tables.item_models,
-            [reported, &models](std::size_t body) {
-                return reported("body " + std::to_string(body), [&] { return models.load_body(body); });
+            [reported, &models](std::size_t body_type) {
+                return reported("body type " + std::to_string(body_type), [&] { return models.load_body(body_type); });
             },
             [reported, &models](std::size_t number) {
                 return reported("item model " + std::to_string(number),
                                 [&] { return models.load_item_model(number); });
             },
             tables.attachments,
-            [reported, &models](std::size_t number, std::size_t body) {
-                return reported("item model " + std::to_string(number) + " on body " + std::to_string(body),
-                                [&] { return models.load_worn(number, body); });
+            [reported, &models](std::size_t number, std::size_t body_type) {
+                return reported("item model " + std::to_string(number) + " on body type " + std::to_string(body_type),
+                                [&] { return models.load_worn(number, body_type); });
             },
             tables.body_textures,
-            [reported, &models](std::size_t body, const std::vector<data::TextureSwap>& swaps) {
-                return reported("body " + std::to_string(body) + " as a monster is dressed",
-                                [&] { return models.load_dressed_body(body, swaps); });
+            [reported, &models](std::size_t body_type, const std::vector<data::TextureSwap>& swaps) {
+                return reported("body type " + std::to_string(body_type) + " as a monster is dressed",
+                                [&] { return models.load_dressed_body(body_type, swaps); });
             }};
     }
     return source;

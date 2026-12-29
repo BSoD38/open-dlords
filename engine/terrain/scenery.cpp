@@ -292,14 +292,14 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
             ++monsters.unseen;
             continue;
         }
-        const auto* bounds_vertices = tables.bounds_vertices(creature->body);
+        const auto* bounds_vertices = tables.bounds_vertices(creature->body_type);
         if (bounds_vertices == nullptr) {
             ++monsters.without_model;
             continue;
         }
         SceneryProp monster;
         monster.kind = creature->kind;
-        monster.model = creature->body;
+        monster.model = creature->body_type;
         monster.position = creature->position;
         monster.transform = creature->transform;
         const auto kind = formats::MonsterRecord::parse(tables.monsters.record(creature->kind));
@@ -307,21 +307,21 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
         monsters.monsters.push_back(monster);
         monsters.numbers.push_back(number);
         if (!creature->swaps.empty() && tables.dressed_can_be_had &&
-            tables.dressed_can_be_had(creature->body, creature->swaps)) {
+            tables.dressed_can_be_had(creature->body_type, creature->swaps)) {
             monsters.dressed.push_back({monsters.monsters.size() - 1, creature->swaps});
         }
         for (const auto& attachment : creature->gear) {
             WornPiece piece{monsters.monsters.size() - 1, attachment.model, std::nullopt, 1.0F};
             if (attachment.socket) {
-                piece.bone = tables.bone_of(creature->body, tables.gear->attachments.sockets[*attachment.socket]);
+                piece.bone = tables.bone_of(creature->body_type, tables.gear->attachments.sockets[*attachment.socket]);
                 piece.scale_relative_to_body =
                     model::size_against_body(tables.gear->models.find(attachment.model)->scale,
-                                             tables.bodies.body(creature->body).model.scale);
+                                             tables.bodies.body_type(creature->body_type).model.scale);
             }
             const bool worn_on_the_body = !attachment.socket;
             if ((worn_on_the_body || piece.bone) &&
                 tables.piece_can_be_had(attachment.model,
-                                        worn_on_the_body ? std::optional(creature->body) : std::nullopt)) {
+                                        worn_on_the_body ? std::optional(creature->body_type) : std::nullopt)) {
                 monsters.pieces.push_back(piece);
             } else {
                 ++monsters.pieces_skipped;

@@ -59,7 +59,7 @@ public:
     // Adds the member that the player controls. `feet` is in world units, `style` is how it holds what is in its
     // hands and `dress` is what it is dressed by: see `simulation::Simulation::lead`. To be called once per level,
     // and only with tables and models.
-    void lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
+    void lead(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
               const level::MembersDress& dress = {});
     // Dresses the leader again. Does nothing when `style` and `dress` are what it has.
     void dress_leader(std::uint8_t style, const level::MembersDress& dress);

@@ -5038,7 +5038,7 @@ TEST_CASE("the monsters and the items placed on a block are drawn with it, and e
         return;
     }
     SceneryScene scene(*graphics);
-    // The same number in three tables: models, bodies and item models.
+    // The same number in three tables: models, body types and item models.
     scene.renderer.set_model(7, sheet(1.0F, 1.0F));
     scene.renderer.set_body(7, sheet(1.0F, 1.0F, red));
     scene.renderer.set_item_model(7, sheet(1.0F, 1.0F, green));
@@ -5136,7 +5136,7 @@ TEST_CASE("the monsters and the items placed on a block are drawn with it, and e
     }
 }
 
-TEST_CASE("a scenery monster is posed by its body's animation, and all monsters of one body share the pose") {
+TEST_CASE("a scenery monster is posed by its body type's animation, and all monsters of one body type share the pose") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -5330,7 +5330,7 @@ TEST_CASE("what a scenery monster holds is drawn at its bone, and what it wears 
         scene.renderer.advance(0.5F);
         check(-0.5F, -0.1F, -1.0F, true);
     }
-    SUBCASE("and follows a monster in a pose of its own, which the others of its body are not in") {
+    SUBCASE("and follows a monster in a pose of its own, which the others of its body type are not in") {
         const auto& body = scene.renderer.body(7);
         const auto& wig = scene.renderer.worn_model(8, 7);
         const auto pose = body.pose(&*body.animation, 1.0F);
@@ -5410,17 +5410,17 @@ TEST_CASE("what a scenery monster holds is drawn at its bone, and what it wears 
                              "block 40 has a monster that wears item model 8, which the scenery was not given",
                              render::RenderError);
         CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, Pieces{{0, 7, std::size_t{2}, 0.5F}}),
-                             "block 40 has a monster that wears something at a bone that body 7 does not have",
+                             "block 40 has a monster that wears something at a bone that body type 7 does not have",
                              render::RenderError);
         CHECK_THROWS_WITH_AS(
             scene.renderer.set_monsters(40, monsters, Pieces{{0, 7, std::nullopt, 1.0F}}),
-            "block 40 has a monster that wears item model 7 as body 7 wears it, which the scenery was not given",
+            "block 40 has a monster that wears item model 7 as body type 7 wears it, which the scenery was not given",
             render::RenderError);
         CHECK_THROWS_AS(scene.renderer.set_monsters(41, monsters, Pieces{{0, 9, std::size_t{0}, 1.0F}}),
                         render::RenderError);
         CHECK_FALSE(scene.renderer.has_block(41));
         CHECK_THROWS_WITH_AS(scene.renderer.set_worn_model(8, 7, hat(white)),
-                             "the scenery has item model 8 as body 7 wears it already", render::RenderError);
+                             "the scenery has item model 8 as body type 7 wears it already", render::RenderError);
         check(-0.5F, 0.0F, 1.0F, true);
         check_counts(1, 2);
     }
@@ -5472,7 +5472,7 @@ TEST_CASE("a scenery monster and a scenery item are culled beyond the same dista
     }
 }
 
-TEST_CASE("a scenery renderer rejects a monster of a body and an item of a model it was not given") {
+TEST_CASE("a scenery renderer rejects a monster of a body type and an item of a model it was not given") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -5492,7 +5492,7 @@ TEST_CASE("a scenery renderer rejects a monster of a body and an item of a model
     CHECK_FALSE(scene.renderer.has_model(1));
     CHECK_FALSE(scene.renderer.has_model(2));
 
-    CHECK_THROWS_WITH_AS(scene.renderer.set_body(1, sheet(2.0F, 2.0F)), "the scenery has body 1 already",
+    CHECK_THROWS_WITH_AS(scene.renderer.set_body(1, sheet(2.0F, 2.0F)), "the scenery has body type 1 already",
                          render::RenderError);
     CHECK_THROWS_WITH_AS(scene.renderer.set_item_model(2, sheet(2.0F, 2.0F)), "the scenery has item model 2 already",
                          render::RenderError);
@@ -5501,10 +5501,10 @@ TEST_CASE("a scenery renderer rejects a monster of a body and an item of a model
     scene.renderer.set_items(0, {prop_at(2, from_far(500.0F, 0.0F, 500.0F), 400.0F)});
     scene.look_straight_at(far_east, far_north, 1000.0F);
 
-    // A number that is a model's or an item model's is not thereby a body's.
+    // A number that is a model's or an item model's is not thereby a body type's.
     CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(0, {prop_at(1, from_far(-500.0F, 0.0F, -500.0F), 400.0F),
                                                          prop_at(5, from_far(0.0F, 0.0F, 0.0F), 400.0F)}),
-                         "block 0 has something of body 5, which the scenery was not given", render::RenderError);
+                         "block 0 has something of body type 5, which the scenery was not given", render::RenderError);
     CHECK_THROWS_AS(scene.renderer.set_monsters(0, {prop_at(2, from_far(0.0F, 0.0F, 0.0F))}), render::RenderError);
     CHECK_THROWS_WITH_AS(scene.renderer.set_items(0, {prop_at(2, from_far(-500.0F, 0.0F, -500.0F), 400.0F),
                                                       prop_at(1, from_far(0.0F, 0.0F, 0.0F), 400.0F)}),
@@ -5541,7 +5541,7 @@ TEST_CASE("a scenery monster with texture swaps is drawn as the body that was se
     CHECK_FALSE(scene.renderer.has_dressed_body(7, Swaps{{"head", "textures/", "headbald"}}));
     CHECK_FALSE(scene.renderer.has_dressed_body(8, hair));
     CHECK_THROWS_WITH_AS(scene.renderer.set_dressed_body(7, hair, sheet(2.0F, 2.0F)),
-                         "the scenery has body 7 with those textures already", render::RenderError);
+                         "the scenery has body type 7 with those textures already", render::RenderError);
 
     const std::vector<terrain::SceneryProp> monsters{prop_at(7, from_far(-500.0F, 0.0F, 400.0F), 200.0F),
                                                      prop_at(7, from_far(300.0F, 0.0F, -200.0F), 200.0F),
@@ -5566,7 +5566,7 @@ TEST_CASE("a scenery monster with texture swaps is drawn as the body that was se
     SUBCASE("texture swaps that the scenery was not given are rejected, and the block keeps its monsters") {
         const std::vector<terrain::DressedMonster> bald{{0, Swaps{{"head", "textures/", "headbald"}}}};
         CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, {}, bald),
-                             "block 40 has a monster that wears textures on body 7 that the scenery was not given",
+                             "block 40 has a monster that wears textures on body type 7 that the scenery was not given",
                              render::RenderError);
         const std::vector<terrain::DressedMonster> of_another{{3, hair}};
         CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, {}, of_another),

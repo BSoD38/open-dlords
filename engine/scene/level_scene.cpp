@@ -107,7 +107,7 @@ public:
             if (creature.unseen) {
                 continue;
             }
-            auto* body = creature.swaps.empty() ? body_of(creature.body) : dressed_body_of(creature);
+            auto* body = creature.swaps.empty() ? body_of(creature.body_type) : dressed_body_of(creature);
             if (body == nullptr) {
                 ++left_out;
                 continue;
@@ -117,7 +117,7 @@ public:
             if (actors[i]) {
                 start(*actors[i], monster);
             }
-            if (auto* bare = creature.swaps.empty() ? nullptr : body_of(creature.body)) {
+            if (auto* bare = creature.swaps.empty() ? nullptr : body_of(creature.body_type)) {
                 scene_.bare_bodies_.emplace(monster, number_of(*bare, &scene_.moving_monsters_));
             }
             for (const auto& attachment : creature.gear) {
@@ -144,12 +144,12 @@ public:
         cast_.add(leader);
         const auto gear = tables_.gear();
         auto creature = leader.drawn();
-        const auto number = static_cast<std::int32_t>(creature.body);
+        const auto number = static_cast<std::int32_t>(creature.body_type);
         creature.swaps =
             level::texture_swaps_of_member(number, dress.look, level::armour_of_member(dress.worn, gear),
                                            tables_.body_textures);
         auto* body = creature.swaps.empty() ? nullptr : dressed_body_of(creature);
-        body = body != nullptr ? body : body_of(creature.body);
+        body = body != nullptr ? body : body_of(creature.body_type);
         if (body == nullptr) {
             return;
         }
@@ -219,30 +219,31 @@ private:
 
     Loaded* body_of(std::size_t number) {
         return loaded(
-            bodies_, number, "body", number, [&] { return models_.load_body(number); },
+            bodies_, number, "body type", number, [&] { return models_.load_body(number); },
             [&](const model::Model& model) { return animations_of_body(number, model); });
     }
 
     Loaded* dressed_body_of(const level::Creature& creature) {
         return loaded(
-            dressed_bodies_, {creature.body, creature.swaps}, "body", creature.body,
-            [&] { return models_.load_dressed_body(creature.body, creature.swaps); },
-            [&](const model::Model& model) { return animations_of_body(creature.body, model); });
+            dressed_bodies_, {creature.body_type, creature.swaps}, "body type", creature.body_type,
+            [&] { return models_.load_dressed_body(creature.body_type, creature.swaps); },
+            [&](const model::Model& model) { return animations_of_body(creature.body_type, model); });
     }
 
-    // A body has the same skeleton whatever its textures are.
-    const model::AnimationSet& animations_of_body(std::size_t body, const model::Model& model) {
-        const auto [found, is_new] = body_animations_.try_emplace(body);
+    // A body type has the same skeleton whatever its textures are.
+    const model::AnimationSet& animations_of_body(std::size_t body_type, const model::Model& model) {
+        const auto [found, is_new] = body_animations_.try_emplace(body_type);
         if (is_new) {
-            found->second = cast_.animations(body, model);
+            found->second = cast_.animations(body_type, model);
         }
         return found->second;
     }
 
-    Loaded* worn_model_of(std::size_t number, std::size_t body) {
+    Loaded* worn_model_of(std::size_t number, std::size_t body_type) {
         return loaded(
-            worn_models_, {number, body}, "item model", number, [&] { return models_.load_worn(number, body); },
-            [&](const model::Model& model) { return cast_.animations(body, model); });
+            worn_models_, {number, body_type}, "item model", number,
+            [&] { return models_.load_worn(number, body_type); },
+            [&](const model::Model& model) { return cast_.animations(body_type, model); });
     }
 
     // An animated model is added to `moving`, if given: the game keeps an object's animation playing.
@@ -305,7 +306,7 @@ private:
     bool add_piece(const level::Attachment& attachment, const level::Creature& creature, const Loaded& body,
                    std::size_t monster, bool acts) {
         if (!attachment.socket) {
-            auto* worn = worn_model_of(attachment.model, creature.body);
+            auto* worn = worn_model_of(attachment.model, creature.body_type);
             if (worn == nullptr) {
                 return false;
             }
@@ -322,7 +323,7 @@ private:
         }
         scene_.pieces_.push_back({monster, *model, bone,
                                   model::size_against_body(tables_.item_models.find(attachment.model)->scale,
-                                                           tables_.bodies.body(creature.body).model.scale),
+                                                           tables_.bodies.body_type(creature.body_type).model.scale),
                                   attachment.model});
         return true;
     }
@@ -341,9 +342,9 @@ private:
     Cache<std::size_t> prop_models_;
     Cache<std::size_t> bodies_;
     std::map<std::size_t, model::AnimationSet> body_animations_;
-    // By the body and its texture swaps.
+    // By the body type and its texture swaps.
     Cache<std::pair<std::size_t, std::vector<data::TextureSwap>>> dressed_bodies_;
-    // By the item's model and the body that wears it.
+    // By the item's model and the body type that wears it.
     Cache<std::pair<std::size_t, std::size_t>> worn_models_;
 };
 
@@ -495,9 +496,9 @@ void LevelScene::show_items() {
     item_changes_ = simulation_->items().changes();
 }
 
-void LevelScene::lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
+void LevelScene::lead(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
                       const level::MembersDress& dress) {
-    simulation_->lead({body, feet, heading, tables_->actions, style});
+    simulation_->lead({body_type, feet, heading, tables_->actions, style});
     dress_leader(style, dress);
 }
 

@@ -51,9 +51,9 @@ inline constexpr std::size_t guard_to_the_right = 42;
 inline constexpr std::size_t guard_to_the_left = 43;
 inline constexpr std::size_t guard_back = 44;
 inline constexpr std::size_t guard_forward = 62;
-// Approaches a target before a fight, if the body has an animation for that.
+// Approaches a target before a fight, if the body type has an animation for that.
 inline constexpr std::size_t stalk = 63;
-// Is knocked onto its back by a hit, as only a few bodies are.
+// Is knocked onto its back by a hit, as only a few body types are.
 inline constexpr std::size_t fall_down = 76;
 // Gets up from the ground. A dormant character is awake when this action ends.
 inline constexpr std::size_t get_up = 78;
@@ -73,9 +73,9 @@ inline constexpr std::size_t fall = 158;
 
 // A monster as the game makes it.
 struct Creature {
-    // `kind` is the record index in D6MONS.DAT. `body` is the index in the body table of the body it is drawn with.
+    // `kind` is the record index in D6MONS.DAT, and `body_type` the index in the body table.
     std::uint16_t kind = 0;
-    std::size_t body = 0;
+    std::size_t body_type = 0;
     // In world units.
     formats::Vec3 position;
     // Heading in the game's units of angle. It is the only rotation the game takes from the record.

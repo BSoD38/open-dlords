@@ -221,13 +221,13 @@ void Play::stand(Spot spot, bool onto_the_ground) {
         leader->movement.face(spot.heading);
         dress_leader();
     } else {
-        const auto body = data::party_body(character_.race, character_.woman);
+        const auto body_type = data::party_body_type(character_.race, character_.woman);
         const auto style = rules::way_of_holding(character_, game_.tables.items);
         const auto dress = dress_of(character_, game_.tables.items);
         if (level_ != nullptr) {
-            level_->lead(body, spot.feet, spot.heading, style, dress);
+            level_->lead(body_type, spot.feet, spot.heading, style, dress);
         } else {
-            overworld_->lead(body, spot.feet, spot.heading, style, dress);
+            overworld_->lead(body_type, spot.feet, spot.heading, style, dress);
         }
     }
     simulation().leader()->character = &character_;
@@ -370,9 +370,9 @@ void Play::load(const data::Save& save) {
     const auto& member = save.members.front();
     auto character = member.character ? *member.character : new_member();
     const assets::LevelPlace place{save.segment, save.level};
-    // The scenes keep the models of the body that they have been made with.
+    // The scenes keep the models of the body type that they have been made with.
     const bool stays = (level_ != nullptr || overworld_) && party_place() == place &&
-                       data::party_body(character.race, character.woman) == leader().body();
+                       data::party_body_type(character.race, character.woman) == leader().body_type();
     std::optional<assets::Level> level;
     if (!stays && place != assets::LevelPlace{scene::OverworldScene::segment, 0}) {
         level = game_.levels.load(place);

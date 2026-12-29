@@ -40,16 +40,16 @@ public:
         // guessed them from the name of a `_basemodel` file.
         bool listed = false;
     };
-    // For a model that no body uses.
+    // For a model that no body type uses.
     Animations animations_of(std::size_t index) const;
-    // A body's animations in number order. Those of the weapon stance `style`, if given, override them. Animations
+    // A body type's animations in number order. Those of the weapon stance `style`, if given, override them. Animations
     // whose file is missing are left out.
-    Animations animations_of_body(std::size_t body, std::optional<std::uint8_t> style) const;
+    Animations animations_of_body(std::size_t body_type, std::optional<std::uint8_t> style) const;
 
-    // The bodies in the game's body table that use the model of `files()[index]`.
-    std::vector<std::size_t> bodies_of(std::size_t index) const;
-    // The index in `files` of a body's model. Throws when the game has no file for the body.
-    std::size_t file_of_body(std::size_t body) const;
+    // The body types in the game's body table that use the model of `files()[index]`.
+    std::vector<std::size_t> body_types_of(std::size_t index) const;
+    // The index in `files` of a body type's model. Throws when the game has no file for the body type.
+    std::size_t file_of_body(std::size_t body_type) const;
 
 private:
     bool is_made_of(const odl::data::Model& entry, std::size_t index) const;

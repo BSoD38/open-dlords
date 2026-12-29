@@ -39,10 +39,10 @@ constexpr float worth_waiting_for = 24576.0F;
 constexpr float runs_from = 4096.0F;
 constexpr float walks_from = 1536.0F;
 constexpr float time_between_runs = 4.0F;
-// A creature that never runs uses the stalking walk only when its target is nearer than this, or for a big body twice
-// this.
+// A creature that never runs uses the stalking walk only when its target is nearer than this, or for a big body type
+// twice this.
 constexpr float stalks_from = 4096.0F;
-constexpr std::array<std::size_t, 14> big_bodies{8, 16, 25, 35, 36, 40, 44, 63, 69, 72, 73, 74, 79, 83};
+constexpr std::array<std::size_t, 14> big_body_types{8, 16, 25, 35, 36, 40, 44, 63, 69, 72, 73, 74, 79, 83};
 
 // How close it approaches (1.5C `0053ae90`, and `0049a0b6` for one that only wants to talk).
 constexpr float least_radius = 512.0F;
@@ -63,7 +63,7 @@ constexpr float pace_aside = 1.25F;
 constexpr float time_to_stand_after_a_step_back = 0.5F;
 // Beyond this distance a creature that holds back closes in on its target again.
 constexpr float too_far_to_hold_back = 6000.0F;
-constexpr std::size_t body_that_never_holds_back = 9;
+constexpr std::size_t body_type_that_never_holds_back = 9;
 constexpr float time_between_thoughts_of_a_shield = 0.5F;
 constexpr float time_after_a_guard = 0.2F;
 
@@ -95,8 +95,8 @@ ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRec
     : script_(std::move(script)), tall_(height_of(kind)),
       record_radius_(kind.radius > 0 ? static_cast<float>(kind.radius) : least_radius), reach_(creature.reach),
       can_run_((kind.flags & MonsterRecord::NeverRuns) == 0),
-      stalks_from_afar_(std::ranges::find(big_bodies, creature.body) != big_bodies.end()),
-      never_holds_back_(creature.body == body_that_never_holds_back),
+      stalks_from_afar_(std::ranges::find(big_body_types, creature.body_type) != big_body_types.end()),
+      never_holds_back_(creature.body_type == body_type_that_never_holds_back),
       hunts_((kind.flags & MonsterRecord::Hunts) != 0), hides_(creature.hides),
       comes_out_by_itself_(creature.comes_out_by_itself), depth_(creature.hides ? tall_ + deep_enough : 0.0F),
       until_look_(time_between_looks * static_cast<float>(creature.number % looks_at_once) / looks_at_once),
@@ -110,7 +110,7 @@ ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRec
     walk_.radius = radius;
     walk_.body = body_of(kind);
     walk_.number = creature.number;
-    walk_.turn_rate = turn_rate_of(creature.body);
+    walk_.turn_rate = turn_rate_of(creature.body_type);
     walk_.medium = medium_of(kind);
 }
 

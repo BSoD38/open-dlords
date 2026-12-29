@@ -1,6 +1,6 @@
 # How the game animates a creature
 
-A creature's [body](../formats/body-table.md) keeps its animations by number.
+A creature's [body type](../formats/body-table.md) keeps its animations by number.
 [model-drawing.md](model-drawing.md#playing-an-animation) has how one animation moves a
 model. This page is about which one the game plays and when, as read from the Collector's
 Edition (1.5C). The Steam release's routines are the same but for a speed that they take
@@ -113,7 +113,7 @@ stands idle.
 - **Over the body, held**: three actions. They hold a gun at the ready, hold a block and
   show a creature being choked.
 
-Some bodies have no animations for the upper body alone. For lists of bodies in the code,
+Some body types have no animations for the upper body alone. For lists of body types in the code,
 the monsters that attack in a row among them, the actions that are played over the body
 for everyone else are played with the whole body.
 
@@ -148,7 +148,7 @@ more: in one state a creature stands in 21, an animation of blocking.
 
 An object can be mirrored. The states that have a left and a right then swap their two
 animations: the sidesteps, the dodges and the rolls to the side. Every second monster is
-mirrored, but for those of some bodies
+mirrored, but for those of some body types
 ([monsters-and-items.md](monsters-and-items.md#mirrored-monsters)).
 
 ### What a creature wears
@@ -163,14 +163,14 @@ such a piece the animation that its body is in.
 
 ## What the code here does
 
-- The [body table](../formats/body-table.md#getting-the-table) gives each body's animations
+- The [body table](../formats/body-table.md#getting-the-table) gives each body type's animations
   by number and the styles, and the [action table](../formats/action-table.md) what the
   actions play.
 - `odl::model::Playback` is what a model plays at once: the animations with their weights
   and their easing, as the four routines start them. It depends on the time alone, so that a
   pose can be had for any moment. `pose_at` gives that pose, blended by `blended_pose` as
   Granny does.
-- `odl::simulation::act` has a creature do an action by its body, whether it is mirrored and
+- `odl::simulation::act` has a creature do an action by its body type, whether it is mirrored and
   the stance it is in, with what the game does before an action over the body, and at a speed
   for what the whole body is in; `update` takes it back into its stance afterwards.
 - The [viewer](../viewer.md#actions) has a body do the actions one after another.
@@ -190,7 +190,7 @@ It does not do:
 ## Open points
 
 - What calls for each action. The names of the files say what most of them show.
-- A call in both routines that takes the action and a number by the body, and seems to set
+- A call in both routines that takes the action and a number by the body type, and seems to set
   off steps or other sounds at moments of the animation (`004491b0`).
 - When the game is run with others, a creature's action is passed on before it is played;
   how was not read.

@@ -487,11 +487,11 @@ computes (`0048f760`); no level places one, and the code here has no rule for it
 ### Monsters and items
 
 What the game makes of an `M` and of an `I` record, and where it puts it, is in
-[monsters-and-items.md](../systems/monsters-and-items.md). A monster is drawn as the body
+[monsters-and-items.md](../systems/monsters-and-items.md). A monster is drawn as the body type
 of its `D6MONS.DAT` record, an item as the model that its record of the
 [item table](item-table.md) names in the [item-model table](item-model-table.md).
 
-The levels' monsters are of 74 bodies. 138 of the Collector's Edition's 254 are rotated from
+The levels' monsters are of 74 body types. 138 of the Collector's Edition's 254 are rotated from
 the heading 0, and 8 are made unseen. Its 33 items lie as 23 models; the 40 of the Steam
 release as 30.
 

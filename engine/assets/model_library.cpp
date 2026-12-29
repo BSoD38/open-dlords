@@ -102,20 +102,20 @@ void ModelLibrary::load_resident() {
         add_all(entry.animations);
     };
     for (const auto& member : tables_->body_textures.members) {
-        const auto& body = tables_->bodies.body(static_cast<std::size_t>(member.body));
-        add(models, body.model.file);
+        const auto& body_type = tables_->bodies.body_type(static_cast<std::size_t>(member.body_type));
+        add(models, body_type.model.file);
         for (std::uint8_t style = 0; style < data::BodyTable::style_count; ++style) {
-            add_all(tables_->bodies.animations(body, style));
+            add_all(tables_->bodies.animations(body_type, style));
         }
     }
-    const auto [props, bodies] = frequent_models(*install_, *tables_, frequent);
+    const auto [props, body_types] = frequent_models(*install_, *tables_, frequent);
     for (const auto prop : props) {
         add_model(tables_->models.model(prop));
     }
-    for (const auto number : bodies) {
-        const auto& body = tables_->bodies.body(number);
-        add(models, body.model.file);
-        add_all(tables_->bodies.animations(body, body.style));
+    for (const auto number : body_types) {
+        const auto& body_type = tables_->bodies.body_type(number);
+        add(models, body_type.model.file);
+        add_all(tables_->bodies.animations(body_type, body_type.style));
     }
     std::ranges::for_each(tables_->effects.models, add_model);
     resident_models_ = read_all<model::Drawable>(models, [this](const fs::path& file) { return read(file); });
@@ -169,8 +169,8 @@ std::optional<model::Drawable> ModelLibrary::load_item_model(std::size_t number)
     return file ? std::optional(load(*file)) : std::nullopt;
 }
 
-std::optional<model::Drawable> ModelLibrary::load_body(std::size_t body) const {
-    const auto& entry = tables_->bodies.body(body);
+std::optional<model::Drawable> ModelLibrary::load_body(std::size_t body_type) const {
+    const auto& entry = tables_->bodies.body_type(body_type);
     const auto file = file_of(entry.model.file);
     if (!file) {
         return std::nullopt;
@@ -181,9 +181,9 @@ std::optional<model::Drawable> ModelLibrary::load_body(std::size_t body) const {
     return drawable;
 }
 
-std::optional<model::Drawable> ModelLibrary::load_dressed_body(std::size_t body,
+std::optional<model::Drawable> ModelLibrary::load_dressed_body(std::size_t body_type,
                                                                std::span<const data::TextureSwap> swaps) const {
-    auto drawable = load_body(body);
+    auto drawable = load_body(body_type);
     if (drawable && !swaps.empty()) {
         drawable->swap_textures(swaps, substitutes());
     }
@@ -201,10 +201,10 @@ model::Drawable::SwapSource ModelLibrary::substitutes() const {
     };
 }
 
-std::optional<model::Drawable> ModelLibrary::load_worn(std::size_t item_model, std::size_t body) const {
+std::optional<model::Drawable> ModelLibrary::load_worn(std::size_t item_model, std::size_t body_type) const {
     auto drawable = load_item_model(item_model);
     if (drawable) {
-        bind_standing_animation(*drawable, tables_->bodies.body(body));
+        bind_standing_animation(*drawable, tables_->bodies.body_type(body_type));
     }
     return drawable;
 }
@@ -231,11 +231,11 @@ ModelLibrary::SkyModels ModelLibrary::load_sky_models() const {
     return sky;
 }
 
-void ModelLibrary::bind_standing_animation(model::Drawable& drawable, const data::Body& body) const {
+void ModelLibrary::bind_standing_animation(model::Drawable& drawable, const data::BodyType& body_type) const {
     if (drawable.models.empty()) {
         return;
     }
-    for (const auto& listed : tables_->bodies.animations(body, body.style)) {
+    for (const auto& listed : tables_->bodies.animations(body_type, body_type.style)) {
         const auto standing = listed.number == 0 ? file_of(listed.file) : std::nullopt;
         if (!standing) {
             continue;
@@ -262,11 +262,11 @@ model::AnimationSet ModelLibrary::animations(const data::Model& entry, const mod
     return model::AnimationSet::of(entry, model, scenes());
 }
 
-model::AnimationSet ModelLibrary::body_animations(std::size_t body, std::optional<std::uint8_t> style,
+model::AnimationSet ModelLibrary::body_animations(std::size_t body_type, std::optional<std::uint8_t> style,
                                                   const model::Model& model,
                                                   const std::set<std::uint8_t>& numbers) const {
     data::Model entry;
-    entry.animations = tables_->bodies.animations(tables_->bodies.body(body), style);
+    entry.animations = tables_->bodies.animations(tables_->bodies.body_type(body_type), style);
     if (!numbers.empty()) {
         std::erase_if(entry.animations,
                       [&](const data::Model::Animation& listed) { return !numbers.contains(listed.number); });

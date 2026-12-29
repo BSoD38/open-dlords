@@ -98,9 +98,9 @@ Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighte
     return {Blow::End::Hit, harm, harm, 0, on_armour};
 }
 
-// Extra knockback from the body of the attacker.
-float added_push(std::size_t body) {
-    switch (body) {
+// Extra knockback from the body type of the attacker.
+float added_push(std::size_t body_type) {
+    switch (body_type) {
     case 41: return 1.0F;
     case 16:
     case 44:
@@ -131,9 +131,9 @@ float added_push(std::size_t body) {
     }
 }
 
-// The share of knockback that a target's body takes.
-float share_of_a_push(std::size_t body) {
-    switch (body) {
+// The share of knockback that a target's body type takes.
+float share_of_a_push(std::size_t body_type) {
+    switch (body_type) {
     case 8: return 0.5F;
     case 16: return 0.25F;
     case 25:
@@ -557,8 +557,8 @@ bool Fights::answers_at_once(const Blow& blow, std::minstd_rand& random) const {
     return false;
 }
 
-Sparks sparks_of(std::size_t body) {
-    switch (body) {
+Sparks sparks_of(std::size_t body_type) {
+    switch (body_type) {
     case 43:
     case 61: return {640.0F};
     case 25:
@@ -575,15 +575,15 @@ Sparks sparks_of(std::size_t body) {
     }
 }
 
-bool wears_out_its_shield(std::size_t body) {
+bool wears_out_its_shield(std::size_t body_type) {
     constexpr std::array<std::size_t, 12> others{25, 40, 43, 61, 63, 87, 88, 89, 90, 149, 150, 152};
-    return std::ranges::find(others, body) == others.end();
+    return std::ranges::find(others, body_type) == others.end();
 }
 
-bool is_felt_though_stopped(std::size_t body) {
+bool is_felt_though_stopped(std::size_t body_type) {
     constexpr std::array<std::size_t, 20> big{8,  16, 25, 35, 36, 40, 44, 51,  61,  63,
                                               69, 72, 73, 74, 79, 83, 146, 149, 150, 152};
-    return std::ranges::find(big, body) != big.end();
+    return std::ranges::find(big, body_type) != big.end();
 }
 
 std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fighter& striker) {
@@ -602,7 +602,7 @@ std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fi
     if (striker.member || (item.attack_flags & ItemRecord::Claw) == 0) {
         return std::nullopt;
     }
-    switch (striker.body) {
+    switch (striker.body_type) {
     case 10: return 114;
     case 45:
     case 157: return 125;
@@ -618,21 +618,21 @@ std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fi
 
 float push_of(const Blow& blow, const Fighter& striker, const Fighter& target) {
     constexpr std::array<std::size_t, 9> never_pushed{500, 501, 544, 552, 569, 605, 606, 740, 744};
-    const bool felt = blow.end == Blow::End::Hit || (blow.throws_sparks() && is_felt_though_stopped(striker.body));
+    const bool felt = blow.end == Blow::End::Hit || (blow.throws_sparks() && is_felt_though_stopped(striker.body_type));
     if (!felt || blow.force <= 0 || !striker.pushes ||
         std::ranges::find(never_pushed, target.kind) != never_pushed.end()) {
         return 0.0F;
     }
-    const float added = added_push(striker.body);
+    const float added = added_push(striker.body_type);
     const float least = striker.member || added > 0.0F ? 3072.0F : 1536.0F;
     const float push = std::min(128.0F * static_cast<float>(blow.force) + least, 5120.0F) + added;
     const auto weight = static_cast<float>(std::min(target.weight, 200));
-    return push * share_of_a_push(target.body) * (1.0F - 0.0008F * weight);
+    return push * share_of_a_push(target.body_type) * (1.0F - 0.0008F * weight);
 }
 
-Shock Fights::shock(const Harm& harm, bool shaken, std::size_t body, std::minstd_rand& random) const {
+Shock Fights::shock(const Harm& harm, bool shaken, std::size_t body_type, std::minstd_rand& random) const {
     using How = Reeling::How;
-    if (is_felt_though_stopped(body) && harm.lost < 5 + below(random, 5)) {
+    if (is_felt_though_stopped(body_type) && harm.lost < 5 + below(random, 5)) {
         return {};
     }
     int hardness = 0;
@@ -658,11 +658,11 @@ Shock Fights::shock(const Harm& harm, bool shaken, std::size_t body, std::minstd
     constexpr std::size_t goblin_mage = 31;
     constexpr std::size_t goblin_mage_of_flame = 155;
     constexpr std::size_t borloth = 73;
-    if ((body == goblin || body == goblin_mage || body == goblin_mage_of_flame) && hardness > 1 &&
+    if ((body_type == goblin || body_type == goblin_mage || body_type == goblin_mage_of_flame) && hardness > 1 &&
         below(random, 2) == 0) {
         return {Reeling{How::ThrownDown, 1.75F}};
     }
-    if (body == borloth && hardness >= 4 && below(random, 3) == 0) {
+    if (body_type == borloth && hardness >= 4 && below(random, 3) == 0) {
         return {Reeling{How::ThrownDown, 4.0F}};
     }
     // At the boundary between two stagger levels, a coin flip decides.

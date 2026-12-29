@@ -58,17 +58,17 @@ public:
     // Returns the actor index of an acting creature in the simulation.
     std::optional<std::size_t> add(simulation::Simulation& simulation, const level::Creature& creature);
     void add(const simulation::PartyMember& member);
-    // The animations played by the added creatures and members with this body, bound to a model on the body's
-    // skeleton.
-    model::AnimationSet animations(std::size_t body, const model::Model& model) const;
+    // The animations played by the added creatures and members of this body type, bound to a model on the body
+    // type's skeleton.
+    model::AnimationSet animations(std::size_t body_type, const model::Model& model) const;
 
 private:
     const assets::Install* install_;
     const assets::Tables* tables_;
     const assets::ModelLibrary* models_;
-    // Keyed by body.
+    // Keyed by body type.
     std::map<std::size_t, std::set<std::uint8_t>> played_;
-    // How the party member with each body holds its weapon, which the body table does not say for these bodies.
+    // How the party member of each body type holds its weapon, which the body table does not say for these body types.
     std::map<std::size_t, std::uint8_t> styles_;
 };
 

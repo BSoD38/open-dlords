@@ -12,16 +12,16 @@ using formats::MonsterRecord;
 
 namespace {
 
-// The body index of statues, and the instance values that select their poses.
-constexpr std::int16_t statue_body = 35;
+// The body type of statues, and the instance values that select their poses.
+constexpr std::int16_t statue_body_type = 35;
 constexpr std::uint32_t statue_instance = 99;
 constexpr std::uint32_t second_statue_instance = 98;
 
 std::size_t first_action(const MonsterRecord& kind, std::uint32_t instance) {
-    if (kind.body == statue_body && instance == statue_instance) {
+    if (kind.body_type == statue_body_type && instance == statue_instance) {
         return creature_action::statue;
     }
-    if (kind.body == statue_body && instance == second_statue_instance) {
+    if (kind.body_type == statue_body_type && instance == second_statue_instance) {
         return creature_action::second_statue;
     }
     return creature_action::stand;
@@ -31,7 +31,7 @@ std::size_t first_action(const MonsterRecord& kind, std::uint32_t instance) {
 
 model::Matrix transform_of(const Creature& creature, const data::BodyTable& bodies) {
     const auto transform = model::world_transform(creature.position, {0.0F, creature.heading, 0.0F},
-                                                  bodies.body(creature.body).model.scale);
+                                                  bodies.body_type(creature.body_type).model.scale);
     return creature.mirrored ? model::mirrored(transform) : transform;
 }
 
@@ -45,7 +45,7 @@ std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& 
     const auto kind = MonsterRecord::parse(monsters.record(spawn.monster));
     Creature creature;
     creature.kind = spawn.monster;
-    creature.body = kind.body < 0 ? 0 : static_cast<std::size_t>(kind.body);
+    creature.body_type = kind.body_type < 0 ? 0 : static_cast<std::size_t>(kind.body_type);
     creature.position = spawn.position;
     creature.heading = spawn.angles.y;
     if ((spawn.flags & KeepsPosition) == 0) {
@@ -55,14 +55,14 @@ std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& 
     creature.instance = spawn.instance;
     creature.action = first_action(kind, spawn.instance);
     if (gear != nullptr) {
-        creature.mirrored = mirrored(spawn.number, kind.body, gear->attachments);
+        creature.mirrored = mirrored(spawn.number, kind.body_type, gear->attachments);
         const auto roll = seeded_roll(spawn.number * 0x10001U + spawn.monster);
         creature.worn = rolled_gear(kind, roll);
         const auto& worn = creature.worn;
         creature.weapon = weapon_of(kind, worn, gear->items);
         creature.reach = weapon_reach(kind, worn, gear->items);
         creature.shield = shield_rating(worn, gear->items);
-        creature.shield_socket = gear->attachments.rules(kind.body).shield;
+        creature.shield_socket = gear->attachments.rules(kind.body_type).shield;
         creature.gear = attachments_of(kind, worn, *gear);
         creature.swaps = texture_swaps_of(kind, spawn.monster, worn, *gear);
     }

@@ -35,7 +35,7 @@ namespace odl::render {
 // factors has its sunlight computed separately. A prop is culled beyond the distance at which the
 // game has faded it out; the fade itself is not drawn. All props of an animated model share one
 // pose from its animation. Monsters and items placed on a block are drawn like props. Monsters of
-// one body without their own pose share the pose of the body's animation, and what a monster wears
+// one body type without their own pose share the pose of the body type's animation, and what a monster wears
 // and holds follows its pose. The lights that props carry and the frame's lights also light the
 // objects in range. The lights on the ground light the ground cover and, in a release where they
 // raise the ground's shade, the sunlight on the objects above.
@@ -48,8 +48,8 @@ public:
     void set_model(std::size_t number, model::Drawable drawable);
     bool has_model(std::size_t number) const { return models_by_number_.contains(number); }
     const model::Drawable& model(std::size_t number) const { return models_.drawable(models_by_number_.at(number)); }
-    // Likewise for a body, by its index in the game's body table (its animation poses the monsters
-    // with that body), and for the model of an item, by its index in the item model table.
+    // Likewise for a body type, by its index in the game's body table (its animation poses the
+    // monsters of that body type), and for the model of an item, by its index in the item model table.
     void set_body(std::size_t number, model::Drawable drawable);
     bool has_body(std::size_t number) const { return bodies_by_number_.contains(number); }
     const model::Drawable& body(std::size_t number) const { return models_.drawable(bodies_by_number_.at(number)); }
@@ -58,19 +58,19 @@ public:
     const model::Drawable& item_model(std::size_t number) const {
         return models_.drawable(item_models_by_number_.at(number));
     }
-    // The model of an item as worn by a body, skinned to the body's skeleton, by the indices of the
-    // two. Its animation is the one that poses a monster with that body.
-    void set_worn_model(std::size_t item_model, std::size_t body, model::Drawable drawable);
-    bool has_worn_model(std::size_t item_model, std::size_t body) const {
-        return worn_by_number_.contains({item_model, body});
+    // The model of an item as worn by a body type, skinned to the body type's skeleton, by the indices
+    // of the two. Its animation is the one that poses a monster of that body type.
+    void set_worn_model(std::size_t item_model, std::size_t body_type, model::Drawable drawable);
+    bool has_worn_model(std::size_t item_model, std::size_t body_type) const {
+        return worn_by_number_.contains({item_model, body_type});
     }
-    const model::Drawable& worn_model(std::size_t item_model, std::size_t body) const {
-        return models_.drawable(worn_by_number_.at({item_model, body}));
+    const model::Drawable& worn_model(std::size_t item_model, std::size_t body_type) const {
+        return models_.drawable(worn_by_number_.at({item_model, body_type}));
     }
-    // A body with texture swaps applied, as a monster shows it, by the body's index and the swaps.
-    void set_dressed_body(std::size_t body, std::vector<data::TextureSwap> swaps, model::Drawable drawable);
-    bool has_dressed_body(std::size_t body, const std::vector<data::TextureSwap>& swaps) const {
-        return dressed_by_number_.contains({body, swaps});
+    // A body type with texture swaps applied, as a monster shows it, by its index and the swaps.
+    void set_dressed_body(std::size_t body_type, std::vector<data::TextureSwap> swaps, model::Drawable drawable);
+    bool has_dressed_body(std::size_t body_type, const std::vector<data::TextureSwap>& swaps) const {
+        return dressed_by_number_.contains({body_type, swaps});
     }
     // Replaces the props of a block of the same number. Throws a RenderError, and keeps what
     // the block has, for a prop whose model is not set. `lights` are the lights that the props
@@ -82,7 +82,7 @@ public:
     void set_placed(std::uint32_t number, const std::vector<terrain::SceneryProp>& props,
                     std::span<const terrain::ObjectLight> lights = {});
     // The monsters and the items that are placed on a block: see `terrain::Monsters` and
-    // `terrain::Items`. Both throw as `set_block` does, for a body or a model that is not set.
+    // `terrain::Items`. Both throw as `set_block` does, for a body type or a model that is not set.
     // `pieces` is what the monsters wear and hold, and `dressed` says which monsters show a
     // dressed body. A monster may be outside its block.
     struct Poses {
