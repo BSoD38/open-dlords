@@ -79,7 +79,7 @@ on the body is a socket, a number that stands for a bone
 
 | Item | Where |
 |---|---|
-| A weapon | Socket 0, the right hand, or socket 1, the left. The first piece of the record's gear that is this item says which: placement 1 the right hand, 2 the left, and 6 that the weapon is not shown. With no such piece it is the right hand |
+| A weapon | Socket 0, the right hand, or socket 1, the left. The first piece of the record's gear that is this item says which: placement 1 the right hand, 2 the left, and 6 that the weapon is not shown until the creature [takes it in its hand](combat.md#which-weapon-a-creature-holds). With no such piece it is the right hand |
 | A shield | The socket of the body's shield. A body type without one shows none |
 | Armour of kind 5, a helm | Socket 10 |
 | Armour of kind 6, hair | Socket 10. One with the item flag `0x80000` is worn in the place of the body's own hair instead: [below](#where-a-piece-is-drawn) |

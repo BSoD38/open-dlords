@@ -4792,6 +4792,7 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
             std::size_t mirrored = 0;
             std::size_t dressed = 0;
             std::size_t pieces = 0;
+            std::size_t put_away = 0;
             std::size_t on_their_own_skeleton = 0;
             std::size_t with_other_textures = 0;
             std::set<std::string> bones;
@@ -4927,6 +4928,10 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
             std::set<std::size_t> wearing;
             for (const auto& piece : there.pieces) {
                 REQUIRE(piece.monster < there.monsters.size());
+                if (piece.scale_relative_to_body == 0.0F) {
+                    ++on_the_overworld.put_away;
+                    continue;
+                }
                 wearing.insert(piece.monster);
                 ++on_the_overworld.pieces;
                 on_the_overworld.on_their_own_skeleton += !piece.bone;
@@ -4945,6 +4950,8 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         // Eight of them have the hair of their bodies, and four of those nothing else.
         CHECK(on_the_overworld.dressed == 48);
         CHECK(on_the_overworld.pieces == 92);
+        // Bows, their arrows and weapons to throw, not drawn until a creature takes them in its hand.
+        CHECK(on_the_overworld.put_away == 68);
         CHECK(on_the_overworld.on_their_own_skeleton == 0);
         // Those in armour among the ones that the game dresses as the party.
         CHECK(on_the_overworld.with_other_textures == 6);
@@ -5031,6 +5038,79 @@ RELEASE_TEST_CASE("game data: every monster that strikes has the animations of e
         CHECK(without_a_move == std::set<std::size_t>{32, 49, 64, 66, 75});
         CHECK(without_a_leaping_move.empty());
         CHECK(without_a_step.empty());
+    }
+}
+
+RELEASE_TEST_CASE("game data: a monster with a bow or a weapon to throw has the animation of its shot and the "
+                  "models that it holds") {
+    using odl::data::ActionTable;
+    using odl::data::AttachmentTable;
+    using odl::data::BodyTable;
+    using odl::data::BodyTextureTable;
+    using odl::data::ItemModelTable;
+    using odl::data::ItemRecord;
+    using odl::data::ItemTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto bodies = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        const auto items = ItemTable::parse(read_file(imported / ItemTable::file_name));
+        const auto item_models = ItemModelTable::parse(read_file(imported / ItemModelTable::file_name));
+        const auto attachments = AttachmentTable::parse(read_file(imported / AttachmentTable::file_name));
+        const auto textures = BodyTextureTable::parse(read_file(imported / BodyTextureTable::file_name));
+        const auto actions = ActionTable::parse(read_file(imported / ActionTable::file_name));
+        const auto monsters = RecordTable::parse(read_file(root / "D6MONS.DAT"), MonsterRecord::size);
+        const odl::level::GearTables gear{items, item_models, attachments, textures};
+
+        // The records that shoot or throw, with the body types that lack the animation and the records that have
+        // nothing to show for the weapon or for what flies.
+        std::set<std::size_t> shoot;
+        std::set<std::size_t> throwing;
+        std::set<std::size_t> without_the_animation;
+        std::set<std::size_t> without_a_model;
+        // A record rolls what it holds, so each is made several times.
+        constexpr std::uint32_t makes = 16;
+        for (std::size_t id = 1; id <= monsters.count(); ++id) {
+            const auto kind = MonsterRecord::parse(monsters.record(id));
+            for (std::uint32_t number = 0; number < makes; ++number) {
+                odl::level::Spawn spawn;
+                spawn.monster = static_cast<std::uint16_t>(id);
+                spawn.number = odl::level::first_placed_creature + number;
+                const auto creature = odl::level::spawned(
+                    spawn, monsters, bodies, false, [](const Vec3&) { return std::optional<Vec3>(); }, &gear);
+                if (!creature || creature->ranged_weapon == 0 || kind.chances.strike <= 0) {
+                    continue;
+                }
+                const auto& weapon = items.item(creature->ranged_weapon);
+                REQUIRE((weapon.kind == 1 || weapon.kind == 2));
+                const bool thrown = weapon.kind == 1;
+                (thrown ? throwing : shoot).insert(id);
+                const auto missile = thrown ? creature->ranged_weapon : weapon.projectile_item;
+                REQUIRE(missile != 0);
+                REQUIRE(missile <= items.count());
+                // An arrow is gone when it meets a wall. A thrown weapon is not one.
+                CHECK((items.item(missile).category == ItemRecord::Ammunition) == !thrown);
+                if (item_models.find(items.item(missile).world_model) == nullptr ||
+                    creature->put_away.size() != (thrown ? 1U : 2U)) {
+                    without_a_model.insert(id);
+                }
+                const auto& body_type = bodies.body_type(creature->body_type);
+                const auto had = bodies.animations(body_type, body_type.style);
+                const auto shot = odl::rules::shot_of(creature->body_type, thrown);
+                const bool has_it = std::ranges::all_of(
+                    odl::simulation::animations_of({shot.action}, creature->body_type, actions),
+                    [&](std::uint8_t wanted) {
+                        return std::ranges::any_of(had, [&](const auto& one) { return one.number == wanted; });
+                    });
+                if (!has_it) {
+                    without_the_animation.insert(creature->body_type);
+                }
+            }
+        }
+        CHECK(shoot.size() > 40);
+        CHECK(throwing.size() > 20);
+        CHECK(without_the_animation.empty());
+        CHECK(without_a_model.empty());
     }
 }
 

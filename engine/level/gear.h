@@ -67,10 +67,14 @@ Roll seeded_roll(std::uint32_t seed);
 // that has a placement.
 std::vector<std::uint16_t> rolled_gear(const formats::MonsterRecord& record, const Roll& roll);
 
-// The id of the item that a monster fights with, 0 for none (1.5C `0053ad20`).
+// The id of the weapon that a monster starts with in its hand, 0 for none, and of the bow or thrown weapon that it
+// takes in its hand for a target out of reach, 0 for none (1.5C `0047e580`).
 std::uint16_t weapon_of(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
                         const data::ItemTable& items);
-// The reach of that weapon if it is a melee weapon, else its range, in world units. 0 without a weapon.
+std::uint16_t ranged_weapon_of(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
+                               const data::ItemTable& items);
+// The reach of the weapon in its hand if that is a melee weapon, else its range, in world units (1.5C `0053ad20`). 0
+// without a weapon.
 float weapon_reach(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
                    const data::ItemTable& items);
 
@@ -85,6 +89,11 @@ int shield_rating(std::span<const std::uint16_t> worn, const data::ItemTable& it
 // helm leaves it.
 std::vector<Attachment> attachments_of(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
                                        const GearTables& tables);
+
+// The attachments for what a monster holds only at times: its ranged weapon, and the arrow of a bow in the left hand
+// (1.5C `00418f80`, `0042c1e0`, `0042c620`). They are drawn once the monster has them in its hands.
+std::vector<Attachment> put_away_of(const formats::MonsterRecord& record, std::uint16_t ranged_weapon,
+                                    const GearTables& tables);
 
 // Whether the game dresses monsters of this body type like party members: their armour is texture swaps on the body,
 // and they have hair of their own.

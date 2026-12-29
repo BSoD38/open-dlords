@@ -159,7 +159,11 @@ within 4,096 units, 14 large body types within 8,192, and walks when it is farth
 **How near.** It stops where it could strike (`0053ae90`): the distance seen from above is
 less than its radius and 0.75 of the other's, each taken as 512 at least, and the reach of
 its weapon, less 1,024; and the heights of the two are no farther apart than that reach. The
-reach is a field of the weapon, for one that shoots or is thrown the range (`0053ad20`). It
+Steam release takes 960 off, not 1,024 (`0056dd80`), so a creature stops and attacks from 64
+units farther there. The
+reach is a field of the weapon, for one that shoots or is thrown the range (`0053ad20`), and
+[which of its weapons a creature holds](combat.md#which-weapon-a-creature-holds) is settled
+just before. It
 also has to have a clear line. A character that is not provoked stops within 2,560 units.
 
 **Standing**, whatever it stands for, it turns to its target. One that stays where it is does
@@ -377,8 +381,8 @@ draws a number and names the next waypoint.
 - `odl::simulation::SceneEvents` runs the [scene
   logic](scene-logic.md#what-the-code-here-does) of a segment, whose events wake creatures.
 - `odl::simulation::ActingCreature` puts them together: it wakes, notices, goes after its
-  target, holds back and steps aside or back while it waits after a blow, and says which action
-  starts when.
+  target, takes its bow or its blade by how far the target is, holds back and steps aside or
+  back while it waits after a blow, and says which action starts when.
 - `odl::simulation::Actor` is a creature with that and the animations it plays, and
   `odl::simulation::Simulation` has all those of a level or of the overworld, with the props,
   the doors and the scene logic.

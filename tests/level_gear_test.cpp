@@ -169,7 +169,7 @@ TEST_CASE("the rating of a monster's shield is that of the one it wears") {
     CHECK(level::shield_rating(std::vector<std::uint16_t>{0, 9}, items) == 0);
 }
 
-TEST_CASE("how far a monster strikes is the reach of its weapon, or how far that shoots") {
+TEST_CASE("how far a monster strikes is the reach of the weapon in its hand, or how far that shoots") {
     data::ItemTable items;
     items.items = {item(ItemRecord::Weapon, 0, 1), item(ItemRecord::Weapon, 2, 1), item(ItemRecord::Shield, 0, 1)};
     for (auto& one : items.items) {
@@ -180,14 +180,46 @@ TEST_CASE("how far a monster strikes is the reach of its weapon, or how far that
         return level::weapon_reach(record_with(std::move(gear)), worn, items);
     };
     CHECK(reach({{1, 100, 1}}, {1}) == 1500.0F);
-    CHECK(reach({{6, 100, 2}}, {2}) == 9000.0F);
+    CHECK(reach({{1, 100, 2}}, {2}) == 9000.0F);
     CHECK(reach({{2, 100, 3}, {1, 100, 1}}, {3, 1}) == 1500.0F);
     CHECK(reach({}, {}) == 0.0F);
-    // No reach: the monster did not roll the item, it is not a weapon, it is in the other hand, or it does not exist.
+    // No reach: the monster did not roll the item, it is not a weapon, it is in the other hand or put away, or it
+    // does not exist.
     CHECK(reach({{1, 100, 1}}, {}) == 0.0F);
     CHECK(reach({{1, 100, 3}}, {3}) == 0.0F);
     CHECK(reach({{2, 100, 1}}, {1}) == 0.0F);
+    CHECK(reach({{6, 100, 2}}, {2}) == 0.0F);
     CHECK(reach({{1, 100, 9}}, {9}) == 0.0F);
+}
+
+TEST_CASE("a monster keeps its bow or thrown weapon put away, with the arrow of a bow") {
+    enum : std::uint16_t { blade = 1, bow, arrow, knife, unseen_knife };
+    auto made = tables();
+    made.items.items = {item(ItemRecord::Weapon, 0, 1), item(ItemRecord::Weapon, 2, 2),
+                        item(ItemRecord::Ammunition, 1, 3, 0), item(ItemRecord::Weapon, 1, 4),
+                        item(ItemRecord::Weapon, 1, 5, 0)};
+    made.items.items[bow - 1].projectile_item = arrow;
+    const auto& items = made.items;
+    const auto both = record_with({{1, 100, blade}, {6, 100, bow}});
+    const std::vector<std::uint16_t> worn{blade, bow};
+    CHECK(level::weapon_of(both, worn, items) == blade);
+    CHECK(level::ranged_weapon_of(both, worn, items) == bow);
+    CHECK(level::ranged_weapon_of(both, std::vector<std::uint16_t>{blade}, items) == 0);
+    CHECK(level::ranged_weapon_of(record_with({{6, 100, blade}}), worn, items) == 0);
+    // Only the blade is drawn at first.
+    CHECK(level::attachments_of(both, worn, made.gear()) == std::vector<Attachment>{{blade, 1, level::RightHand}});
+    CHECK(level::put_away_of(both, bow, made.gear()) ==
+          std::vector<Attachment>{{bow, 2, level::RightHand}, {arrow, 3, level::LeftHand}});
+    CHECK(level::put_away_of(both, 0, made.gear()).empty());
+
+    // A thrown weapon goes in the hand that the body type throws with, whether the item is one shown or not.
+    const auto throws_with = [&](std::int16_t body_type, std::uint16_t weapon) {
+        return level::put_away_of(record_with({{6, 100, weapon}}, body_type), weapon, made.gear());
+    };
+    CHECK(throws_with(0, knife) == std::vector<Attachment>{{knife, 4, level::RightHand}});
+    CHECK(throws_with(77, knife) == std::vector<Attachment>{{knife, 4, level::LeftHand}});
+    CHECK(throws_with(61, knife) == std::vector<Attachment>{{knife, 4, std::uint8_t{7}}});
+    CHECK(throws_with(0, unseen_knife) == std::vector<Attachment>{{unseen_knife, 5, level::RightHand}});
 }
 
 TEST_CASE("seeded rolls are from 0 to 99 and the same for the same seed") {

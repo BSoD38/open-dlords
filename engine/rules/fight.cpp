@@ -22,8 +22,10 @@ using formats::MonsterRecord;
 constexpr int cloth = 11;
 constexpr int plate = 15;
 
-// A delay that every creature adds to the attack delay of its record (1.5C `0042cbb0`).
+// A delay that every creature adds to the attack delay of its record (1.5C `0042cbb0`, and `0042c1e0` and `0042c620`
+// for a shot and a throw).
 constexpr double wait_of_a_blow_ms = 500.0;
+constexpr double wait_of_a_shot_ms = 1166.0;
 
 double percent(std::minstd_rand& random) { return below(random, 10000) / 100.0; }
 
@@ -96,6 +98,18 @@ Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighte
     }
     harm = std::max(harm, 0);
     return {Blow::End::Hit, harm, harm, 0, on_armour};
+}
+
+// 1.5C `00428ba0`: a blow without the attacker's damage bonus. A creature brings 10 less against it.
+Blow collectors_missile(Fighter attacker, const Weapon& missile, Fighter target, int farther,
+                        std::minstd_rand& random) {
+    attacker.strike -= 2 * farther;
+    attacker.more_harm = 0;
+    if (!target.member) {
+        target.parry -= 10;
+        target.armour -= 10;
+    }
+    return collectors_blow(attacker, missile, target, random);
 }
 
 // Extra knockback from the body type of the attacker.
@@ -175,8 +189,10 @@ int share_let_through(const Fighter& target, std::minstd_rand& random) {
     return below(random, 100) < stopped ? 0 : 100 - stopped / 2 - below(random, stopped / 2);
 }
 
-// Steam `0042b0d0`, and `00427eb0` for the damage that armour absorbs.
-Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) {
+// Steam `0042b0d0`, and `00427eb0` for the damage that armour absorbs. A missile (`0042d9b0`) rolls its damage in its
+// own way, and a raised shield that still has a rating stops all of it.
+Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random,
+                bool missile = false) {
     const int apart = attacker.level - target.level;
     const double gap = apart + 10 * (apart / 3);
     const double factor = difficulty(random);
@@ -195,8 +211,16 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
         return {Blow::End::Dodged};
     }
     const int quality = std::max(weapon.quality, 1);
-    double harm = worn_rating(roll(weapon.harm, random), weapon.left) +
-                  static_cast<int>(attacker.strength / 10.0 * quality) - quality;
+    double harm = 0.0;
+    if (missile) {
+        // A creature that shoots at a member of a lower level counts as that level.
+        const bool outranks = !attacker.member && target.member && target.level < attacker.level;
+        const int rolled = roll(weapon.harm, random);
+        harm = rolled + rolled * (outranks ? target.level : attacker.level) / 10.0;
+    } else {
+        harm = worn_rating(roll(weapon.harm, random), weapon.left) +
+               static_cast<int>(attacker.strength / 10.0 * quality) - quality;
+    }
     harm += harm * attacker.more_harm / 100.0;
     if (attacker.member && below(random, 10000) < 300 + 100 * attacker.dexterity / 7) {
         harm *= 2.0;
@@ -206,8 +230,9 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     }
     const int on_shield = target.guards && target.shield > 0 ? static_cast<int>(harm) : 0;
     if (target.guards && target.shield > 0) {
-        const bool answered = !target.member && below(random, 2) == 0;
-        harm = answered ? 0.0 : harm * share_let_through(target, random) / 100.0;
+        const bool answered = !missile && !target.member && below(random, 2) == 0;
+        const bool stopped = answered || (missile && worn_rating(target.shield, target.shield_left) > 0);
+        harm = stopped ? 0.0 : harm * share_let_through(target, random) / 100.0;
         if (harm < 1.0) {
             return {Blow::End::Blocked, 0, on_shield, on_shield, 0, answered};
         }
@@ -389,9 +414,17 @@ std::int32_t Fights::hit_points(const MonsterRecord& kind, std::int32_t rolled, 
 }
 
 float Fights::wait_after_a_blow(const MonsterRecord& kind, std::minstd_rand& random) const {
+    return wait_after(wait_of_a_blow_ms, kind, random);
+}
+
+float Fights::wait_after_a_shot(const MonsterRecord& kind, std::minstd_rand& random) const {
+    return wait_after(wait_of_a_shot_ms, kind, random);
+}
+
+float Fights::wait_after(double of_the_attack_ms, const MonsterRecord& kind, std::minstd_rand& random) const {
     const bool quicker = steam_release_ && (kind.flags & MonsterRecord::Unscaled) == 0;
     const double of_its_record = kind.delay / (quicker ? difficulty(random) : 1.0);
-    return static_cast<float>((wait_of_a_blow_ms + of_its_record) / 1000.0);
+    return static_cast<float>((of_the_attack_ms + of_its_record) / 1000.0);
 }
 
 float Fights::wait_after_a_blow(const data::Character& member, const data::ItemTable& items) const {
@@ -421,6 +454,17 @@ Blow Fights::blow(const Fighter& attacker, const Weapon& weapon, const Fighter& 
                   std::minstd_rand& random) const {
     return steam_release_ ? steam_blow(attacker, weapon, target, random)
                           : collectors_blow(attacker, weapon, target, random);
+}
+
+Blow Fights::missile(Fighter attacker, const Weapon& missile, const Fighter& target, float beyond,
+                     std::minstd_rand& random) const {
+    constexpr float lost_every = 3072.0F;
+    const int farther = static_cast<int>(std::max(beyond, 0.0F) / lost_every);
+    if (!steam_release_) {
+        return collectors_missile(attacker, missile, target, farther, random);
+    }
+    attacker.skill -= farther;
+    return steam_blow(attacker, missile, target, random, true);
 }
 
 std::int32_t Fights::condition_after(const Blow& blow, const HeldShield& shield, std::minstd_rand& random) const {

@@ -340,13 +340,10 @@ std::optional<std::size_t> OverworldScene::item_model(std::size_t number) {
 
 void OverworldScene::show_dropped_items() {
     std::vector<terrain::SceneryProp> dropped;
-    for (const auto& [id, item, seconds_left, make] : simulation_->items().all()) {
-        if (item.object != 0) {
-            continue;
-        }
-        const auto model = item_model(item.model);
+    const auto show = [&](const level::LyingItem& item) {
+        const auto model = item.object == 0 ? item_model(item.model) : std::nullopt;
         if (!model) {
-            continue;
+            return;
         }
         const auto& drawable = scenery_.item_model(*model);
         terrain::SceneryProp shown;
@@ -360,8 +357,15 @@ void OverworldScene::show_dropped_items() {
         }
         shade(shown);
         dropped.push_back(shown);
+    };
+    for (const auto& item : simulation_->items().all()) {
+        show(item.lying);
+    }
+    for (const auto& missile : simulation_->missiles()) {
+        show(missile.lying);
     }
     scenery_.set_items(leaders_block, dropped);
+    missiles_shown_ = !simulation_->missiles().empty();
 }
 
 std::vector<OverworldScene::PlacedProp> OverworldScene::usable_props() const {
@@ -461,6 +465,8 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
                 show_items_of(number);
             }
             show_dropped_items();
+        } else if (missiles_shown_ || !simulation_->missiles().empty()) {
+            show_dropped_items();
         }
         const auto walked = simulation_->walked_props();
         for (const auto& [number, block] : blocks_) {
@@ -494,8 +500,13 @@ void OverworldScene::show_inhabitants(const glm::dvec3& camera) {
                 std::fill_n(monster.transform.begin(), 12, 0.0F);
             }
             for (auto& piece : monsters.pieces) {
-                if (piece.monster == *inhabitant.monster && piece.bone && simulation_->has_lost(actor, piece.model)) {
-                    piece.scale_relative_to_body = 0.0F;
+                if (piece.monster == *inhabitant.monster && piece.bone) {
+                    piece.scale_relative_to_body =
+                        simulation_->has_lost(actor, piece.model)
+                            ? 0.0F
+                            : model::size_against_body(
+                                  tables_.item_models.find(piece.model)->scale,
+                                  tables_.bodies.body_type(actor.creature.body_type).model.scale);
                 }
             }
             if (playing == nullptr || distance_to(actor.creature.position, camera) > view_distance) {

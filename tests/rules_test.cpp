@@ -1681,3 +1681,97 @@ TEST_CASE("the weapon of a member wears in the Steam release, and does less dama
     CHECK(half.most == 2 * (21 - 1));
     CHECK(broken.most == 0);
 }
+
+TEST_CASE("a missile is rolled as a blow with the dice of the item that flies, and worse from past its range") {
+    using End = odl::rules::Blow::End;
+    using odl::rules::Fighter;
+    using odl::rules::Fights;
+    ItemRecord arrow;
+    arrow.category = ItemRecord::Ammunition;
+    arrow.damage = {0, 0, 10};
+    const auto shots = [&](const Fights& fights, const Fighter& archer, const Fighter& target, float beyond) {
+        std::minstd_rand random(1);
+        Tally all;
+        for (int i = 0; i < 10000; ++i) {
+            const auto blow = fights.missile(archer, fights.weapon(arrow), target, beyond, random);
+            ++all.ends[blow.end];
+            if (blow.harm > 0) {
+                all.least = std::min(all.least, blow.harm);
+                all.most = std::max(all.most, blow.harm);
+            }
+        }
+        return all;
+    };
+
+    SUBCASE("in the Collector's Edition without the archer's damage bonus, and a creature wards off less of them") {
+        const Fights fights(false);
+        Fighter archer;
+        archer.strike = 10;
+        archer.more_harm = 300;
+        Fighter target;
+        target.parry = 10;
+        target.armour = 10;
+        const auto near = shots(fights, archer, target, 0.0F);
+        CHECK(near.least == 10);
+        CHECK(near.most == 10);
+        CHECK(near.of(End::Parried) > 0);
+        // Nothing is lost within 3,072 past the range, and two points of the strike value for each 3,072 after.
+        CHECK(shots(fights, archer, target, 3071.0F).ends == near.ends);
+        CHECK(shots(fights, archer, target, -5000.0F).ends == near.ends);
+        archer.strike = 4;
+        const auto weaker = shots(fights, archer, target, 0.0F);
+        archer.strike = 10;
+        CHECK(shots(fights, archer, target, 3.0F * 3072.0F).ends == weaker.ends);
+        CHECK(weaker.of(End::Hit) < near.of(End::Hit));
+
+        auto member = target;
+        member.member = true;
+        member.parry = 0;
+        member.armour = 0;
+        CHECK(about(shots(fights, archer, member, 0.0F).of(End::Hit), near.of(End::Hit)));
+    }
+    SUBCASE("in the Steam release with a tenth more damage for each level, of the member if that is lower") {
+        const Fights fights(true);
+        Fighter archer;
+        archer.level = 5;
+        archer.dexterity = 1000;
+        archer.strength = 500;
+        const Fighter bare;
+        CHECK(shots(fights, archer, bare, 0.0F).most == 15);
+        Fighter member;
+        member.member = true;
+        member.level = 2;
+        const auto on_a_member = shots(fights, archer, member, 0.0F);
+        CHECK(on_a_member.most >= 12);
+        CHECK(on_a_member.most < 15 * 2);
+        // A raised shield that is whole stops all of it.
+        member.guards = true;
+        member.shield = 5;
+        const auto guarded = shots(fights, archer, member, 0.0F);
+        CHECK(guarded.most == 0);
+        CHECK(guarded.of(End::Blocked) > 9000);
+    }
+}
+
+TEST_CASE("a creature waits longer after a shot than after a blow, and each body type shoots in its own time") {
+    using odl::rules::Shot;
+    using odl::rules::shot_of;
+    odl::formats::MonsterRecord kind;
+    kind.delay = 1000;
+    std::minstd_rand random(3);
+    CHECK(odl::rules::Fights(false).wait_after_a_shot(kind, random) == doctest::Approx(2.166F));
+    kind.flags = odl::formats::MonsterRecord::Unscaled;
+    CHECK(odl::rules::Fights(true).wait_after_a_shot(kind, random) == doctest::Approx(2.166F));
+
+    CHECK(shot_of(20, false) == Shot{.action = 61, .appears = 0.5F, .leaves = 0.933F});
+    CHECK(shot_of(14, false) == Shot{.action = 61, .appears = 0.3F, .leaves = 0.6F});
+    CHECK(shot_of(57, false) == Shot{.action = 61, .appears = 0.3F, .leaves = 1.0F});
+    CHECK(shot_of(20, true) ==
+          Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.6F, .appears_again = 1.0F});
+    CHECK(shot_of(77, true).leaves == 0.43F);
+    // The ballista loads its next spear late, and stands still meanwhile.
+    CHECK(shot_of(61, true) == Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 1.73F,
+                                    .appears_again = 2.75F, .busy = 3.0F});
+    // This body type takes its weapon out for each throw.
+    CHECK(shot_of(79, true) == Shot{.action = 60, .appears = 0.43F, .leaves = 1.36F});
+}

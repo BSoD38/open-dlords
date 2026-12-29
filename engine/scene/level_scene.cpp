@@ -125,6 +125,13 @@ public:
                     ++pieces_skipped;
                 }
             }
+            for (const auto& attachment : actors[i] ? creature.put_away : std::vector<level::Attachment>{}) {
+                if (add_piece(attachment, creature, *body, monster, true)) {
+                    scene_.pieces_.back().lost = true;
+                } else {
+                    ++pieces_skipped;
+                }
+            }
         }
         report(left_out, "monsters left out, they cannot be made or their bodies shown");
         report(pieces_skipped, "pieces of what the monsters wear left out: a body without the bone, or a model that "
@@ -474,17 +481,18 @@ void LevelScene::show_items() {
     const auto shown_before = std::exchange(shown_items_, {});
     objects_.resize(first_item_);
     lit_objects_.resize(first_item_);
-    for (const auto& [id, item, seconds_left, make] : simulation_->items().all()) {
+    // `id`: 0 for an item in flight, which is lit anew wherever it is.
+    const auto show = [&](std::uint32_t id, const level::LyingItem& item) {
         const auto model = item_model(item.model);
         if (!model) {
-            continue;
+            return;
         }
         objects_.push_back({*model, glm::make_mat4(item.transform.data())});
         shown_items_.push_back(id);
         const auto was = std::ranges::find(shown_before, id);
-        if (was != shown_before.end()) {
+        if (id != 0 && was != shown_before.end()) {
             lit_objects_.push_back(std::move(lit_before[static_cast<std::size_t>(was - shown_before.begin())]));
-            continue;
+            return;
         }
         const auto& drawable = object_renderer_.drawable(*model);
         Lit made{level::bounding_sphere_of(drawable, drawable.initial_pose(), item.transform),
@@ -492,8 +500,15 @@ void LevelScene::show_items() {
         find_lights_of(made);
         made.lit_by = made.in_reach;
         lit_objects_.push_back(std::move(made));
+    };
+    for (const auto& item : simulation_->items().all()) {
+        show(item.id, item.lying);
+    }
+    for (const auto& missile : simulation_->missiles()) {
+        show(0, missile.lying);
     }
     item_changes_ = simulation_->items().changes();
+    missiles_shown_ = !simulation_->missiles().empty();
 }
 
 void LevelScene::lead(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
@@ -551,7 +566,7 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
         launch_blow_effects(*effects_, *simulation_, surroundings());
         emitters_of_items_.follow(*effects_, *simulation_);
     }
-    if (item_changes_ != simulation_->items().changes()) {
+    if (item_changes_ != simulation_->items().changes() || missiles_shown_ || !simulation_->missiles().empty()) {
         show_items();
     }
     for (const auto& monster : acting_monsters_) {

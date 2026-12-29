@@ -423,12 +423,16 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         run_events(seconds, member);
         see_to_the_outcome(now);
     }
-    for (auto& actor : actors_) {
+    for (std::size_t i = 0; i < actors_.size(); ++i) {
+        auto& actor = actors_[i];
         const bool had_moved = std::exchange(actor.moved, false);
         const bool was_gone = actor.life.gone();
         actor.update(seconds, now, paths_, level_, *flags_, member);
         while (const auto landing = actor.life.take_blow()) {
             strike(actor, *landing);
+        }
+        if (actor.take_shot()) {
+            loose(i, member);
         }
         if (const auto blood = actor.take_blood()) {
             blow_effects_.push_back(blood_of(side_of(actor), *blood));
@@ -443,6 +447,109 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         }
         actor.moved = actor.moved || had_moved;
     }
+    fly(seconds);
+}
+
+void Simulation::loose(std::size_t shooter, const std::optional<Member>& target) {
+    constexpr float sure_within = 2048.0F;
+    constexpr float sure_for_a_level = 512.0F;
+    constexpr float longest_flight = 10.0F;
+    constexpr float quarter_turn = heading_units_per_turn / 4.0F;
+    // The world models of the thrown weapons that fly upright, and of the one that flies sideways (1.5C `0048c550`).
+    constexpr std::array<std::size_t, 9> upright{19, 793, 825, 826, 891, 892, 893, 894, 895};
+    constexpr std::size_t sideways = 1213;
+    const auto& actor = actors_[shooter];
+    if (!target || items_ == nullptr || item_models_ == nullptr) {
+        return;
+    }
+    const auto from = side_of(actor).chest();
+    auto to = target->feet + Vec3{0.0F, 0.75F * target->body.height, 0.0F};
+    const float wide =
+        (length(to - from) - sure_within - sure_for_a_level * static_cast<float>(actor.level() + 2)) / 8.0F;
+    if (wide > 0.0F) {
+        const auto astray = [&] {
+            return static_cast<float>(random_below(random_, static_cast<std::size_t>(wide))) - wide / 2.0F;
+        };
+        to = to + Vec3{astray(), astray(), astray()};
+    }
+    const float rise = std::atan2(to.y - from.y, std::hypot(to.x - from.x, to.z - from.z)) * heading_units_per_turn /
+                       (2.0F * std::numbers::pi_v<float>);
+    Vec3 angles{-rise, heading_towards(from, to), 0.0F};
+    auto missile = level::lying(actor.missile(), from, angles, *items_, *item_models_).item;
+    if (!missile) {
+        return;
+    }
+    if (actor.missile() == actor.creature.ranged_weapon) {
+        angles.x += std::ranges::find(upright, missile->model) != upright.end() ? quarter_turn : 0.0F;
+        angles.y -= missile->model == sideways ? quarter_turn : 0.0F;
+        missile = level::lying(actor.missile(), from, angles, *items_, *item_models_).item;
+    }
+    missiles_.push_back({shooter, *missile, way_towards(from, to), false, longest_flight});
+}
+
+void Simulation::fly(float seconds) {
+    constexpr float speed = 16384.0F;
+    constexpr float sinking_speed = 1024.0F;
+    constexpr float width = 128.0F;
+    // 1.5C `0053cc90`, Steam `00570060`: an arrow that meets the world is gone at once.
+    constexpr float time_a_thrown_weapon_lies = 5.0F;
+    constexpr float back_from_a_wall = 64.0F;
+    std::erase_if(missiles_, [&](Missile& missile) {
+        auto& lying = missile.lying;
+        auto by = missile.way * (speed * seconds);
+        if (missile.has_passed) {
+            by.y = -sinking_speed * seconds;
+        }
+        const auto to = lying.position + by;
+        if (const auto met = paths_.meets(lying.position, to)) {
+            if (items_->item(lying.item).category != data::ItemRecord::Ammunition) {
+                drop(lying.item, *met - missile.way * back_from_a_wall, 0.0F, {}, time_a_thrown_weapon_lies);
+            }
+            return true;
+        }
+        const auto shooter = actors_[missile.shooter].creature.number;
+        if (!missile.has_passed &&
+            obstacles_.first_creature_on(lying.position, to, width, shooter) == level::first_party_member) {
+            missile.has_passed = true;
+            return land(missile);
+        }
+        missile.seconds_left -= seconds;
+        lying = *level::lying(lying.item, to, lying.angles, *items_, *item_models_).item;
+        return missile.seconds_left <= 0.0F;
+    });
+}
+
+bool Simulation::land(const Missile& missile) {
+    // The missiles that push whoever they meet, and make it reel when they do no damage.
+    constexpr std::array<std::uint16_t, 2> pushing{324, 356};
+    if (!fights_ || !leader_ || leader_->character == nullptr || leader_->dead()) {
+        return false;
+    }
+    using End = rules::Blow::End;
+    auto& actor = actors_[missile.shooter];
+    const auto& feet = leader_->movement.feet();
+    auto target = fights_->member(*leader_->character, *items_);
+    target.guards = leader_->guards() && is_at_the_guard_of(side_of(*leader_), actor.creature.position);
+    const auto range = static_cast<float>(items_->item(missile.lying.item).range);
+    const auto blow = actor.shoot(*fights_, target, length(feet - actor.creature.position) - range);
+    fights_->wear_shield(*leader_->character, *items_, blow, random_);
+    fights_->wear_armour(*leader_->character, *items_, blow, random_);
+    if (blow.harm > 0) {
+        leader_->lose(blow.harm, *fights_);
+        blow_effects_.push_back(blood_of(side_of(*leader_), kinds_of_blood.front()));
+    }
+    if (blow.throws_sparks()) {
+        blow_effects_.push_back(sparks_between(side_of(actor), side_of(*leader_), blow.meets_shield()));
+    }
+    if (std::ranges::find(pushing, missile.lying.item) != pushing.end()) {
+        if (blow.throws_sparks()) {
+            leader_->feel(*fights_);
+        }
+        const rules::Blow felt{End::Hit, 0, blow.end == End::Hit ? blow.force / 2 : blow.force};
+        leader_->movement.push(way_towards(actor.creature.position, feet) *
+                               rules::push_of(felt, actor.fighter(), target));
+    }
+    return blow.end == End::Hit || blow.end == End::Blocked;
 }
 
 void Simulation::strike(Actor& actor, const Landing& landing) {

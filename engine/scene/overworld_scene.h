@@ -257,6 +257,7 @@ private:
     std::map<std::uint32_t, terrain::LoadedBlock> blocks_;
     // What `LyingItems::changes` was when the items were last shown.
     std::uint32_t item_changes_ = 0;
+    bool missiles_shown_ = false;
     EmittersOfItems emitters_of_items_;
 };
 

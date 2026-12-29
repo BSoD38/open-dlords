@@ -189,8 +189,9 @@ public:
                   const std::optional<std::int32_t>& condition = std::nullopt) const;
     // A creature's hit points: `rolled`, from its record's dice, scaled by difficulty in the Steam release.
     std::int32_t hit_points(const formats::MonsterRecord& kind, std::int32_t rolled, std::minstd_rand& random) const;
-    // The delay after a creature's attack, in seconds.
+    // The delay after a creature's attack, in seconds, and after it shoots or throws.
     float wait_after_a_blow(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
+    float wait_after_a_shot(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
     // The minimum delay after a party member's attack, in seconds.
     float wait_after_a_blow(const data::Character& member, const data::ItemTable& items) const;
     // Divides the duration of a member's swings. `holding` is a result of `way_of_holding`.
@@ -200,6 +201,11 @@ public:
     void pay(data::Character& member, std::int32_t worth) const;
 
     Blow blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) const;
+    // A shot or thrown item meets `target` (1.5C `00428ba0`, Steam `0042d9b0`). `missile` is the item that flies: the
+    // arrow, not the bow. `beyond` is how far the two are apart past that item's range, in world units.
+    // A `Blow::End::Parried` or `Stopped` missile flies on.
+    Blow missile(Fighter attacker, const Weapon& missile, const Fighter& target, float beyond,
+                 std::minstd_rand& random) const;
     // The condition of a shield after it was hit by a blow (1.5C `00426020`, Steam `00428f40`). At 0 the shield
     // breaks in the Collector's Edition. In the Steam release it stays, but blocks little.
     std::int32_t condition_after(const Blow& blow, const HeldShield& shield, std::minstd_rand& random) const;
@@ -242,6 +248,7 @@ public:
 
 private:
     void set_condition(data::Character& member, std::size_t place, std::int32_t left) const;
+    float wait_after(double of_the_attack_ms, const formats::MonsterRecord& kind, std::minstd_rand& random) const;
 
     bool steam_release_;
 };

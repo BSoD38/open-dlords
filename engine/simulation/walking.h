@@ -84,6 +84,9 @@ public:
     // Whether one creature sees another (1.5C `0044e3a0`). In a level, nothing solid may be between their middles, or
     // between points near their tops. On the overworld, the ground must not be between their middles.
     bool sees(const formats::Vec3& feet, float height, const formats::Vec3& others_feet, float others_height) const;
+    // The first point where the line from `from` to `to` meets a solid of the level, the ground of the overworld or a
+    // prop. Nothing when the line is clear.
+    std::optional<formats::Vec3> meets(const formats::Vec3& from, const formats::Vec3& to) const;
     // Whether the straight way from `feet` to `place` has a floor and no wall.
     bool walkable(const formats::Vec3& feet, const formats::Vec3& place) const;
     // The height of the feet at a waypoint. A waypoint is at eye height above the feet.

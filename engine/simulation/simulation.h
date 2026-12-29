@@ -50,6 +50,19 @@ public:
         std::optional<std::uint32_t> source{};
     };
 
+    // An item in flight: an arrow, or a thrown weapon (1.5C `0048c7c0`, Steam `004a3ae0`). It is not saved.
+    struct Missile {
+        // The index in `actors()` of the creature that shot it.
+        std::size_t shooter = 0;
+        // The item as it is drawn now.
+        level::LyingItem lying;
+        // The direction of its flight, a unit vector.
+        formats::Vec3 way;
+        // It has gone by its target without hitting it. From then on it sinks.
+        bool has_passed = false;
+        float seconds_left = 0;
+    };
+
     // A level, where `number` is its number in the segment. `events` is null when the segment has none.
     Simulation(const formats::LevelBsp& bsp, const formats::LevelNavigation& navigation, level::MovingDoors doors,
                std::uint32_t number, WorldFlags& flags, SceneEvents* events);
@@ -117,6 +130,7 @@ public:
     // The leader uses one of an item that it carries, by its index in `Character::carried`. False when it cannot now.
     bool use_item(std::size_t place);
     const LyingItems& items() const { return lying_; }
+    std::span<const Missile> missiles() const { return missiles_; }
     bool can_be_picked_up(const LyingItems::Item& item) const;
     // Whether a creature no longer has the item with this item model that was on one of its bones: its shield broke,
     // or it dropped the item when it died.
@@ -164,6 +178,15 @@ private:
     // Resolves a blow that hits: of a creature, and of the leader.
     void strike(Actor& actor, const Landing& landing);
     void strike_ahead();
+    // The missile of a creature leaves its hand, towards `target` (1.5C `0044ae80`, Steam `0045d0a0`).
+    // shortcut: it starts from three quarters up the creature, where the game has it start from the hand; take the
+    // hand's place from the pose once a missile is seen to start beside it.
+    void loose(std::size_t shooter, const std::optional<Member>& target);
+    // shortcut: a missile flies through every creature but the leader, and none stays stuck in its target; add both
+    // once creatures fight each other.
+    void fly(float seconds);
+    // The missile meets the leader. False when it flies on (1.5C `00428ba0`, Steam `0042d9b0`).
+    bool land(const Missile& missile);
     // The leader holds its breath while its head is under water, and drowns when the breath runs out.
     void breathe(float seconds);
     void break_prop(std::uint32_t object, double now);
@@ -200,6 +223,7 @@ private:
     const data::ItemModelTable* item_models_ = nullptr;
     std::minstd_rand random_{std::random_device{}()};
     LyingItems lying_;
+    std::vector<Missile> missiles_;
     // Keyed by object number.
     std::map<std::uint32_t, Container> containers_;
     // `the_open` for the overworld.

@@ -643,3 +643,34 @@ TEST_CASE("a line stops at the side of a prop that is nearest, whichever way tha
     CHECK(!meets({1000.0F, 200.0F, 0.0F}, {1500.0F, 200.0F, 0.0F}));
     CHECK(!meets({1000.0F, 700.0F, 0.0F}, {1000.0F, 600.0F, 0.0F}));
 }
+
+TEST_CASE("the first creature near a line is found, however near the line starts to it") {
+    Obstacles obstacles;
+    const Vec3 from{0.0F, 1200.0F, 0.0F};
+    const Vec3 to{8000.0F, 1200.0F, 0.0F};
+    const auto first = [&](float radius, std::uint32_t but = 9) {
+        return obstacles.first_creature_on(from, to, radius, but);
+    };
+    CHECK(!first(384.0F));
+    obstacles.set_creature(9, person, from);
+    CHECK(!first(384.0F));
+    obstacles.set_creature(0, person, {8000.0F, 0.0F, 0.0F});
+    CHECK(first(128.0F) == 0U);
+
+    // One beside the line counts within the radius of its body and that of the ball.
+    obstacles.set_creature(5, person, {4000.0F, 0.0F, 700.0F});
+    CHECK(first(128.0F) == 0U);
+    CHECK(first(384.0F) == 5U);
+    // One above or below it does not.
+    obstacles.set_creature(5, person, {4000.0F, 3000.0F, 0.0F});
+    CHECK(first(384.0F) == 0U);
+    obstacles.set_creature(5, person, {4000.0F, -700.0F, 0.0F});
+    CHECK(first(384.0F) == 5U);
+    obstacles.set_creature(5, person, {4000.0F, -900.0F, 0.0F});
+    CHECK(first(384.0F) == 0U);
+    // One that stands by the start of the line counts.
+    obstacles.set_creature(5, person, {-100.0F, 0.0F, 700.0F});
+    CHECK(first(384.0F) == 5U);
+    obstacles.set_creature(5, person, {-100.0F, 0.0F, 800.0F});
+    CHECK(first(384.0F) == 0U);
+}

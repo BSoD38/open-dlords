@@ -101,15 +101,19 @@ struct Creature {
     std::size_t action = creature_action::stand;
     // Drawn mirrored, with left and right swapped. `transform` includes the mirroring.
     bool mirrored = false;
-    // The id of its weapon item, 0 for none, and the weapon's reach in world units.
+    // The id of the weapon item in its hand, 0 for none, and the weapon's reach in world units.
     std::uint16_t weapon = 0;
     float reach = 0;
+    // The id of the bow or thrown weapon that it takes in its hand for a target out of reach, 0 for none.
+    std::uint16_t ranged_weapon = 0;
     // The armour rating of its shield, 0 for none, and the socket of its body for a shield.
     int shield = 0;
     std::optional<std::uint8_t> shield_socket;
     // The items that it wears and holds, and the attachments drawn for them.
     std::vector<std::uint16_t> worn;
     std::vector<Attachment> gear;
+    // The attachments that are not drawn: see `put_away_of`.
+    std::vector<Attachment> put_away;
     // The texture swaps applied to its body: see `texture_swaps_of`.
     std::vector<data::TextureSwap> swaps;
 

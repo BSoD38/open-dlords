@@ -84,6 +84,12 @@ public:
     std::optional<float> surface_at(float x, float z, float most) const;
     // The first point where the line from `from` to `to` hits a prop.
     std::optional<formats::Vec3> meets_a_prop(const formats::Vec3& from, const formats::Vec3& to) const;
+    // The number of the first creature, other than `but`, whose body a ball of this radius touches on its way from
+    // `from` to `to`.
+    // shortcut: the game tests the triangles of the posed model (1.5C `0050cf40`), which a thin limb lets a missile
+    // pass; test the model once a missile that should have missed is seen to hit.
+    std::optional<std::uint32_t> first_creature_on(const formats::Vec3& from, const formats::Vec3& to, float radius,
+                                                   std::uint32_t but) const;
     // The obstacles within `reach` of the body of a creature at `feet`. The creature steps onto anything no higher
     // above its feet than `highest_step`, or than half its radius if that is more.
     std::vector<Obstacle> around(std::uint32_t number, const Body& body, const formats::Vec3& feet,

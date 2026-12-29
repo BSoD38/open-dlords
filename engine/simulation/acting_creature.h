@@ -61,6 +61,15 @@ struct Striking {
     // The delay between an attack and the next one, in seconds. A move can make it longer.
     float wait = 0;
 };
+// How a creature shoots a bow or throws a weapon.
+struct Shooting {
+    rules::Shot shot;
+    // It shoots at a target that is no nearer than `least` and no farther than `range`, in world units.
+    float least = 0;
+    float range = 0;
+    // The delay between a shot and its next attack, in seconds.
+    float wait = 0;
+};
 // A hit of a creature's attack that lands.
 struct Landing {
     rules::StyleBonus bonus;
@@ -69,8 +78,8 @@ struct Landing {
 };
 // A creature and its AI. It strolls along the waypoints of its level or follows its script, wakes, notices the party,
 // chases it and attacks it. See docs/systems/creature-behaviour.md.
-// shortcut: next to its target it attacks, raises its shield and steps aside or back; add leaping, flying, shooting
-// and casting, with the chances in its record.
+// shortcut: it attacks, shoots, throws, raises its shield and steps aside or back; add leaping, flying and casting,
+// with the chances in its record.
 class ActingCreature {
 public:
     // `radius` is that of its bounding sphere, in world units.
@@ -79,6 +88,9 @@ public:
     void set_radius(float radius) { walk_.radius = radius; }
     // Sets how it attacks its target from now on.
     void strike(const Striking& how) { strikes_ = how; }
+    // Gives it a ranged weapon, which it takes in its hand for a target that it can shoot and cannot strike (1.5C
+    // `00419360`, Steam `0041f6c0`).
+    void shoot(const Shooting& how) { shoots_ = how; }
     // Lets it raise its shield now and then. `chance` is the value of its record, in percent.
     void hold_shield(int chance) { shield_chance_ = chance; }
     // Lets it step aside and back while it waits to attack. The chances are those of its record, in percent.
@@ -137,6 +149,11 @@ public:
     std::optional<std::size_t> take_action() { return std::exchange(action_, std::nullopt); }
     // The next hit of its attack that lands in this update. Each is returned once.
     std::optional<Landing> take_blow();
+    // Whether its ranged weapon is in its hand, and whether the missile is: an arrow, or the weapon that it throws.
+    bool holds_ranged() const { return ranged_in_hand_; }
+    bool holds_missile() const { return loaded_; }
+    // Whether the missile left its hand in this update. Returned once.
+    bool take_shot() { return std::exchange(loosed_, false); }
     // Whether its attack would hit the member, with a reach longer by `more_reach` (1.5C `00417e90`).
     bool reaches(const Member& member, float more_reach = 0) const;
     // A score for a member's blow with this `reach`: the blow hits the creature with the lowest score. Nothing when
@@ -165,8 +182,15 @@ private:
     // The destination that its script sends it to, if that is in this level.
     std::optional<formats::Vec3> destination(const Surroundings& around) const;
     bool is_near_enough(const Member& member) const;
+    // Whether a weapon of this reach gets to the member. `through`: how far into the two bodies it has to get.
+    bool gets_to(const Member& member, float reach, float through) const;
     bool is_within(const Member& member, float reach) const;
     void attack(const Member& target, std::minstd_rand& random);
+    void choose_weapon(const Member& target);
+    // Whether nothing is between it and its target (1.5C `004299b0`, Steam `004263b0`).
+    bool has_a_clear_shot(const Member& target, const Paths& paths) const;
+    void shoot_at(const Member& target, const Paths& paths);
+    void handle_the_missile(float seconds);
     // While it cannot attack, it may stop closing in on its target and step aside or back (1.5C `00429b80`).
     void think_of_a_step(const Surroundings& around);
     enum class Side : std::uint8_t { Back, Left, Right };
@@ -185,9 +209,10 @@ private:
     Behaviour behaviour_;
     // The height of its body, even if it does not collide.
     float tall_ = 0;
-    // The radius in its record, and the reach of its weapon.
+    // The radius in its record, the reach of the weapon in its hand, and that of its melee weapon.
     float record_radius_ = 0;
     float reach_ = 0;
+    float melee_reach_ = 0;
     bool can_run_ = false;
     bool stalks_from_afar_ = false;
     bool never_holds_back_ = false;
@@ -202,6 +227,13 @@ private:
     std::optional<float> until_gone_;
     float until_recovered_ = 0;
     std::optional<Striking> strikes_;
+    std::optional<Shooting> shoots_;
+    bool ranged_in_hand_ = false;
+    bool loaded_ = false;
+    bool loosed_ = false;
+    // The seconds until the missile appears in its hand, and until the missile leaves.
+    std::optional<float> until_loaded_;
+    std::optional<float> until_loosed_;
     // The seconds until its shield is lowered, and until it considers raising it again.
     int shield_chance_ = 0;
     float until_guard_falls_ = 0;

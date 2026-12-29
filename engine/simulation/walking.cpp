@@ -503,6 +503,26 @@ bool Paths::sees(const Vec3& feet, float height, const Vec3& others_feet, float 
     return true;
 }
 
+std::optional<Vec3> Paths::meets(const Vec3& from, const Vec3& to) const {
+    std::optional<Vec3> met;
+    if (bsp_ != nullptr) {
+        constexpr float units = level::world_units_per_level_unit;
+        if (!clear(from, to)) {
+            met = level::trace(*bsp_, from * (1.0F / units), to * (1.0F / units), obstacles_->doors()) * units;
+        }
+    } else {
+        const auto steps = std::ceil(distance(from, to) / between_looks_at_the_ground);
+        for (float step = 1.0F; step <= steps && !met; ++step) {
+            const auto at = from + (to - from) * (step / steps);
+            if (ground_(at, *obstacles_) > at.y) {
+                met = at;
+            }
+        }
+    }
+    const auto prop = obstacles_->meets_a_prop(from, met.value_or(to));
+    return prop ? prop : met;
+}
+
 bool Paths::walkable(const Vec3& feet, const Vec3& place) const {
     if (ground_) {
         return true;

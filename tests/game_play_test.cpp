@@ -1732,3 +1732,74 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(graphics->validation_messages() == 0);
     }
 }
+
+RELEASE_TEST_CASE("game data: in the play scene the ballista of the sewer throws its spear at a member before it") {
+    constexpr std::size_t ballista = 61;
+    constexpr std::uint16_t spear = 356;
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        auto in_the_sewer = play->save();
+        in_the_sewer.segment = 44;
+        in_the_sewer.level = 1;
+        in_the_sewer.members.front().character->hit_points = 30000;
+        play->load(in_the_sewer);
+        REQUIRE(play->level() != nullptr);
+        const auto thrower = [&]() -> const simulation::Actor& {
+            const auto actors = std::as_const(*play).simulation().actors();
+            const auto which = std::ranges::find(actors, ballista,
+                                                 [](const auto& actor) { return actor.creature.body_type; });
+            REQUIRE(which != actors.end());
+            return *which;
+        };
+        // Before it, where it faces.
+        const float faces = thrower().creature.heading * 6.2831853F / 1024.0F;
+        in_the_sewer.members.front().position =
+            thrower().creature.position +
+            formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * (thrower().life.record_radius() + 800.0F);
+        play->load(in_the_sewer);
+        const auto& actor = thrower();
+        const auto holds_the_spear = [&] {
+            const auto& held = actor.creature.gear;
+            return std::ranges::find(held, spear, &level::Attachment::item) != held.end();
+        };
+        const auto& simulation = std::as_const(*play).simulation();
+
+        // It waits unloaded until a blow wakes it.
+        for (int i = 0; i < 120; ++i) {
+            play->advance(frame, {});
+        }
+        CHECK(actor.life.behaviour().mode == simulation::Behaviour::dormant);
+        CHECK(!holds_the_spear());
+        CHECK(simulation.missiles().empty());
+        for (int i = 0; i < 600 && actor.life.behaviour().mode == simulation::Behaviour::dormant; ++i) {
+            strike_at_the_nearest(*play, ballista);
+        }
+        REQUIRE(actor.life.behaviour().mode != simulation::Behaviour::dormant);
+
+        bool loaded = false;
+        int flown = 0;
+        bool was_flying = false;
+        const int whole = play->character().hit_points;
+        for (int i = 0; i < 60 * 60 && play->character().hit_points == whole; ++i) {
+            play->advance(frame, {});
+            loaded = loaded || holds_the_spear();
+            const auto missiles = simulation.missiles();
+            CHECK(missiles.size() <= 1);
+            for (const auto& missile : missiles) {
+                CHECK(missile.lying.item == spear);
+            }
+            flown += !missiles.empty() && !was_flying ? 1 : 0;
+            was_flying = !missiles.empty();
+        }
+        CHECK(loaded);
+        CHECK(flown > 0);
+        CHECK(play->character().hit_points < whole);
+        CHECK(play->character().hit_points > 0);
+    }
+}

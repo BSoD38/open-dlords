@@ -91,8 +91,9 @@ std::optional<float> meets(const Vec3& from, const Vec3& way, const Vec3& a, con
     return within ? std::optional(share) : std::nullopt;
 }
 
-// The same for an upright cylinder at `centre`. A cylinder that the line starts in does not count.
-std::optional<float> meets(const Vec3& from, const Vec3& way, const Body& body, const Vec3& centre) {
+// The same for an upright cylinder at `centre`. A cylinder that the line starts in counts only `from_inside`.
+std::optional<float> meets(const Vec3& from, const Vec3& way, const Body& body, const Vec3& centre,
+                           bool from_inside = false) {
     float enters = 0.0F;
     float leaves = 1.0F;
     const auto keep = [&](float first, float last) {
@@ -119,7 +120,7 @@ std::optional<float> meets(const Vec3& from, const Vec3& way, const Body& body, 
     } else if (from.y < centre.y || from.y > top) {
         return std::nullopt;
     }
-    return enters > 0.0F && enters <= leaves ? std::optional(enters) : std::nullopt;
+    return (enters > 0.0F || from_inside) && enters <= leaves ? std::optional(enters) : std::nullopt;
 }
 
 } // namespace
@@ -256,6 +257,24 @@ std::optional<Vec3> Obstacles::meets_a_prop(const Vec3& from, const Vec3& to) co
         }
     }
     return first ? std::optional(from + way * *first) : std::nullopt;
+}
+
+std::optional<std::uint32_t> Obstacles::first_creature_on(const Vec3& from, const Vec3& to, float radius,
+                                                          std::uint32_t but) const {
+    std::optional<std::uint32_t> first;
+    float nearest = 0.0F;
+    for (const auto& [number, creature] : creatures_) {
+        if (number == but || creature.body.radius <= 0.0F) {
+            continue;
+        }
+        const Body widened{creature.body.radius + radius, creature.body.height + 2.0F * radius};
+        const auto share = meets(from, to - from, widened, creature.position - Vec3{0.0F, radius, 0.0F}, true);
+        if (share && (!first || *share < nearest)) {
+            first = number;
+            nearest = *share;
+        }
+    }
+    return first;
 }
 
 std::vector<Obstacle> Obstacles::around(std::uint32_t number, const Body& body, const Vec3& feet, float highest_step,

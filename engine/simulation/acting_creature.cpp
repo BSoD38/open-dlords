@@ -54,6 +54,11 @@ constexpr float half_the_arc_of_a_blow = 144.0F;
 
 // It chooses its next action in a fight only while its target is within this angle to either side (1.5C `00492010`).
 constexpr float half_the_arc_of_a_choice = 192.0F;
+// A melee weapon counts as usable from this much nearer than the distance it attacks from (1.5C `0053afd0`).
+constexpr float hit_through_for_a_choice = 960.0F;
+// A shot is aimed from and at this share of a body's height, and nothing may be this near its line.
+constexpr float share_of_height_aimed_at = 0.75F;
+constexpr float width_of_a_clear_shot = 384.0F;
 // Steps aside and back (1.5C `00429b80`, `00493bf0` and `00497f80`).
 constexpr float time_between_steps = 0.5F;
 constexpr float time_until_a_step_after_giving_ground = 0.25F;
@@ -94,6 +99,7 @@ ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRec
                                std::optional<CharacterScript> script)
     : script_(std::move(script)), tall_(height_of(kind)),
       record_radius_(kind.radius > 0 ? static_cast<float>(kind.radius) : least_radius), reach_(creature.reach),
+      melee_reach_(creature.reach),
       can_run_((kind.flags & MonsterRecord::NeverRuns) == 0),
       stalks_from_afar_(std::ranges::find(big_body_types, creature.body_type) != big_body_types.end()),
       never_holds_back_(creature.body_type == body_type_that_never_holds_back),
@@ -169,6 +175,8 @@ void ActingCreature::die() {
     until_guard_falls_ = 0.0F;
     coming_.clear();
     landed_.clear();
+    until_loaded_.reset();
+    until_loosed_.reset();
     step_.reset();
     row_ = 0;
     behaviour_.has_target = false;
@@ -327,9 +335,14 @@ bool ActingCreature::is_near_enough(const Member& member) const {
     if (!in_sight_) {
         return false;
     }
-    const bool as_high = height_ - reach_ <= member.feet.y + member.body.height &&
-                         member.feet.y <= height_ + tall_ + reach_;
-    const float strikes_within = std::max(record_radius_, least_radius) + least_radius + reach_ - hit_through;
+    return gets_to(member, reach_, hit_through);
+}
+
+bool ActingCreature::gets_to(const Member& member, float reach, float through) const {
+    const float away = walk_.distance_to(member.feet);
+    const bool as_high = height_ - reach <= member.feet.y + member.body.height &&
+                         member.feet.y <= height_ + tall_ + reach;
+    const float strikes_within = std::max(record_radius_, least_radius) + least_radius + reach - through;
     return (as_high && away < strikes_within) || away <= walk_.body.radius + member.body.radius + next_to_it;
 }
 
@@ -369,6 +382,69 @@ void ActingCreature::attack(const Member& target, std::minstd_rand& random) {
     }
     if (move.action) {
         start(*move.action);
+    }
+}
+
+void ActingCreature::choose_weapon(const Member& target) {
+    const bool can_strike = strikes_ && gets_to(target, melee_reach_, hit_through_for_a_choice);
+    const bool can_shoot = distance_ >= shoots_->least && distance_ <= shoots_->range;
+    // A creature without a melee weapon keeps its ranged weapon once it has taken it.
+    const bool ranged = can_shoot ? !can_strike : ranged_in_hand_ && !strikes_;
+    if (ranged == ranged_in_hand_) {
+        return;
+    }
+    ranged_in_hand_ = ranged;
+    reach_ = ranged ? shoots_->range : melee_reach_;
+    until_loaded_.reset();
+    if (ranged) {
+        loaded_ = shoots_->shot.ready;
+    }
+}
+
+bool ActingCreature::has_a_clear_shot(const Member& target, const Paths& paths) const {
+    const Vec3 from{walk_.position.x, height_ + tall_ * share_of_height_aimed_at, walk_.position.z};
+    const Vec3 to{target.feet.x, target.feet.y + target.body.height * share_of_height_aimed_at, target.feet.z};
+    if (paths.meets(from, to)) {
+        return false;
+    }
+    const auto met = paths.obstacles().first_creature_on(from, to, width_of_a_clear_shot, walk_.number);
+    return !met || *met == level::first_party_member;
+}
+
+void ActingCreature::shoot_at(const Member& target, const Paths& paths) {
+    const float aside = heading_towards(walk_.position, target.feet) - walk_.heading;
+    if (std::abs(std::remainder(aside, heading_units_per_turn)) >= half_the_arc_of_a_choice ||
+        !is_near_enough(target) || !has_a_clear_shot(target, paths)) {
+        return;
+    }
+    const auto& shot = shoots_->shot;
+    until_ready_ = std::max(shoots_->wait, shot.leaves);
+    until_free_ = std::max(shot.busy, shot.leaves);
+    holds_back_ = !never_holds_back_;
+    step_.reset();
+    row_ = 0;
+    if (!loaded_) {
+        until_loaded_ = shot.appears;
+    }
+    until_loosed_ = shot.leaves;
+    start(shot.action);
+}
+
+// A stagger does not stop a missile that is about to leave, as in the game.
+// shortcut: death stops it, which the game may not do; read what a death does to a pending shot once a missile is seen
+// to leave a corpse there.
+void ActingCreature::handle_the_missile(float seconds) {
+    if (until_loaded_ && (*until_loaded_ -= seconds) <= 0.0F) {
+        until_loaded_.reset();
+        loaded_ = true;
+    }
+    if (until_loosed_ && (*until_loosed_ -= seconds) <= 0.0F) {
+        until_loosed_.reset();
+        loosed_ = std::exchange(loaded_, false);
+        const auto& shot = shoots_->shot;
+        if (shot.appears_again && ranged_in_hand_) {
+            until_loaded_ = *shot.appears_again - shot.leaves;
+        }
     }
 }
 
@@ -614,6 +690,7 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         }
         return coming.after <= 0.0F;
     });
+    handle_the_missile(seconds);
     look(seconds, around);
     if (script_) {
         follow_script(seconds, around, destination(around));
@@ -651,6 +728,9 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         gait_.reset();
         start(level::creature_action::guard);
         return;
+    }
+    if (shoots_ && fights() && around.member && until_ready_ <= 0.0F && until_free_ <= 0.0F) {
+        choose_weapon(*around.member);
     }
     think_of_a_step(around);
     if (step_ && around.member && until_free_ <= 0.0F) {
@@ -730,7 +810,10 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
     }
     if (behaviour_.has_target && around.member) {
         walk_.turn_to(heading_towards(walk_.position, around.member->feet), seconds);
-        if (strikes_ && fights() && !gait_ && until_ready_ <= 0.0F && reaches(*around.member)) {
+        const bool can_attack = fights() && !gait_ && until_ready_ <= 0.0F;
+        if (can_attack && ranged_in_hand_) {
+            shoot_at(*around.member, around.paths);
+        } else if (can_attack && strikes_ && reaches(*around.member)) {
             attack(*around.member, around.random);
         }
     } else if (script_ && script_->orders().facing) {

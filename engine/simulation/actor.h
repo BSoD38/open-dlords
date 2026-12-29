@@ -42,7 +42,7 @@ public:
                 const std::optional<Member>& member);
 
     // Sets up its combat stats by the rules of a release, and its weapon: null for none. The items must outlive it.
-    // shortcut: only a creature with a melee weapon attacks; have the others shoot and throw.
+    // shortcut: a creature with a magic weapon does not attack; have it cast with the spells.
     void arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon,
              const data::ItemTable& items);
     // Saving and restoring. Call `resume` after `arm` and before `start`.
@@ -50,6 +50,14 @@ public:
     void resume(const data::CreatureState& was);
     // Its attack hits a member, with what the style of the attack adds to it.
     rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member, const rules::StyleBonus& style);
+    // The item that it shoots or throws, 0 for none, and whether that item left its hand in this update: returned
+    // once.
+    std::uint16_t missile() const { return missile_; }
+    bool take_shot() { return life.take_shot(); }
+    // Its missile meets a member, `beyond` world units past the missile's range from it.
+    // shortcut: the effects of the missile's item (poison and the like) are left out; add them with the effects that
+    // members suffer.
+    rules::Blow shoot(const rules::Fights& fights, const rules::Fighter& member, float beyond);
     // A member's blow hits it and provokes it. `at_its_guard`: its shield is raised towards that member. Nothing when
     // no blow can hit it.
     std::optional<rules::Blow> be_struck(const rules::Fights& fights, const rules::Fighter& member,
@@ -88,6 +96,12 @@ public:
 private:
     void lose(std::int32_t hit_points);
     void wear_shield(std::int32_t condition);
+    void take_ranged_weapon(const rules::Fights& fights, const formats::MonsterRecord& kind,
+                            const data::ItemTable& items);
+    // Draws what it now has in its hands, and nothing else of its weapons (1.5C `00418f80`).
+    void hold();
+    // Has the attachment of this item drawn or not.
+    void show(std::uint16_t item, bool shown);
 
     const data::ActionTable* actions_;
     const model::AnimationSet* animations_;
@@ -110,6 +124,8 @@ private:
     rules::Fights rules_{false};
     rules::Fighter fighter_;
     rules::Weapon weapon_;
+    std::uint16_t missile_ = 0;
+    rules::Weapon missile_weapon_;
     // Null when it has no shield, or one that never wears.
     const data::ItemRecord* shield_ = nullptr;
     std::uint16_t shield_item_ = 0;

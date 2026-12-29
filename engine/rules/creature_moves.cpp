@@ -1,5 +1,6 @@
 #include "engine/rules/creature_moves.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <utility>
@@ -733,6 +734,65 @@ std::vector<Move> every_move(const Attacker& who) {
         }
     } while (!rolls.empty());
     return moves;
+}
+
+Shot shot_of(std::size_t body_type, bool thrown) {
+    const auto is_one_of = [body_type](std::initializer_list<std::size_t> body_types) {
+        return std::ranges::find(body_types, body_type) != body_types.end();
+    };
+    if (!thrown) {
+        Shot shot{.action = 61, .appears = 0.5F, .leaves = 0.933F};
+        if (is_one_of({14, 54, 55, 56, 78, 80, 81, 82, 133, 134, 135})) {
+            shot.appears = 0.3F;
+            shot.leaves = 0.6F;
+        } else if (is_one_of({38, 57})) {
+            shot.appears = 0.3F;
+            shot.leaves = 1.0F;
+        }
+        return shot;
+    }
+    Shot shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.6F, .appears_again = 1.0F};
+    switch (body_type) {
+    case 22: shot.leaves = 0.525F; break;
+    case 38:
+    case 57: shot.leaves = 0.63F; break;
+    case 40:
+        shot.ready = false;
+        shot.appears = 0.5F;
+        shot.leaves = 0.8F;
+        shot.appears_again.reset();
+        break;
+    case 61:
+        shot.leaves = 1.73F;
+        shot.appears_again = 2.75F;
+        shot.busy = 3.0F;
+        break;
+    case 77:
+    case 78:
+    case 80:
+    case 81:
+    case 82:
+    case 100:
+    case 109:
+    case 114:
+    case 133:
+    case 134:
+    case 135:
+    case 136:
+    case 140:
+    case 141:
+    case 142:
+    case 143:
+    case 144: shot.leaves = 0.43F; break;
+    case 79:
+        shot.ready = false;
+        shot.appears = 0.43F;
+        shot.leaves = 1.36F;
+        shot.appears_again.reset();
+        break;
+    default: break;
+    }
+    return shot;
 }
 
 std::set<std::size_t> attack_actions(Attacker who) {

@@ -1157,3 +1157,115 @@ TEST_CASE("a character that is not provoked goes up to whom it wants to talk to"
     CHECK(is_near(living.from(living.member->feet), 2560.0F, 60.0F));
     CHECK(living.started() == Started{action::run, action::stand});
 }
+
+TEST_CASE("a monster takes its bow for whom it cannot strike, shoots from where it stands, and takes its blade again "
+          "for one that comes near") {
+    constexpr std::size_t blow = 10;
+    constexpr std::size_t shot = 61;
+    auto made = creature_at(-1000, 300);
+    made.heading = 256.0F;
+    made.reach = 1536.0F;
+    Living living(made, kind_of(64));
+    living.creature.strike({{}, 1.5F});
+    living.creature.shoot({rules::shot_of(0, false), 2560.0F, 16384.0F, 2.0F});
+    living.member = member_at(-200, 300);
+    CHECK(!living.creature.holds_ranged());
+
+    // Each time the arrow comes to its hand half a second into the shot and leaves at 0.933 seconds.
+    std::vector<float> shown;
+    std::vector<float> left;
+    const auto live = [&](float seconds) {
+        for (const float until = living.now + seconds; living.now < until;) {
+            const bool had = living.creature.holds_missile();
+            living.live(frame / 2.0F);
+            if (living.creature.holds_missile() && !had) {
+                shown.push_back(living.now);
+            }
+            if (living.creature.take_shot()) {
+                left.push_back(living.now);
+            }
+        }
+    };
+    live(5.3F);
+    CHECK(living.creature.holds_ranged());
+    CHECK(living.from(made.position) < 100.0F);
+    std::vector<float> starts;
+    for (const auto& [time, number] : living.actions) {
+        if (number == shot) {
+            starts.push_back(time);
+        }
+    }
+    REQUIRE(starts.size() == 3);
+    REQUIRE(left.size() == starts.size());
+    REQUIRE(shown.size() == starts.size());
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        CHECK(is_near(shown[i] - starts[i], 0.5F, 3.0F * frame));
+        CHECK(is_near(left[i] - starts[i], 0.933F, 3.0F * frame));
+        CHECK((i == 0 || is_near(starts[i] - starts[i - 1], 2.0F, 2.0F * frame)));
+    }
+    CHECK(!living.creature.holds_missile());
+
+    SUBCASE("a stagger does not keep the arrow in its hand") {
+        live(2.0F - (living.now - starts.back()) + 0.6F);
+        REQUIRE(living.creature.holds_missile());
+        living.creature.flinch(1.0F);
+        live(0.5F);
+        CHECK(left.size() == 4);
+    }
+    SUBCASE("its death does") {
+        live(2.0F - (living.now - starts.back()) + 0.6F);
+        REQUIRE(living.creature.holds_missile());
+        living.creature.die();
+        live(1.0F);
+        CHECK(left.size() == 3);
+    }
+    SUBCASE("nearer than its bow shoots, it goes up to its target with its blade") {
+        const auto at = living.creature.position();
+        living.member->feet = {at.x + 2200.0F, at.y, at.z};
+        living.actions.clear();
+        live(6.0F);
+        CHECK(!living.creature.holds_ranged());
+        CHECK(living.from(living.member->feet) < 1700.0F);
+        CHECK(std::ranges::count(living.started(), blow) > 0);
+        CHECK(std::ranges::count(living.started(), shot) == 0);
+        CHECK(left.size() == 3);
+    }
+    SUBCASE("it does not shoot at one behind a wall") {
+        living.member = member_at(200, 0);
+        living.actions.clear();
+        live(1.5F);
+        CHECK(std::ranges::count(living.started(), shot) == 0);
+    }
+}
+
+TEST_CASE("a monster with nothing but a weapon to throw has it in its hand from when its target comes in range") {
+    auto made = creature_at(-1000, 300);
+    made.heading = 256.0F;
+    Living living(made, kind_of(0));
+    living.creature.shoot({rules::shot_of(61, true), 0.0F, 8000.0F, 7.0F});
+    living.member = member_at(-200, 300);
+    living.live(3.0F);
+    CHECK(!living.creature.holds_ranged());
+    CHECK(!living.creature.holds_missile());
+    CHECK(living.actions.empty());
+
+    living.member = member_at(-600, 300);
+    living.live(frame);
+    CHECK(living.creature.holds_ranged());
+    CHECK(living.creature.holds_missile());
+    int thrown = 0;
+    float empty_for = 0.0F;
+    for (int i = 0; i < 300; ++i) {
+        living.live(frame);
+        thrown += living.creature.take_shot() ? 1 : 0;
+        empty_for += thrown == 1 && !living.creature.holds_missile() ? frame : 0.0F;
+    }
+    // The next one comes to its hand 2.75 seconds into the throw, 1.02 seconds after the first left.
+    CHECK(thrown == 2);
+    CHECK(living.started().front() == 60);
+    CHECK(is_near(empty_for, 2.75F - 1.73F, 2.0F * frame));
+    // It keeps the weapon when its target is out of range again.
+    living.member = member_at(-200, 300);
+    living.live(1.0F);
+    CHECK(living.creature.holds_ranged());
+}

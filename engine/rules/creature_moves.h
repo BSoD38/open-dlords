@@ -103,4 +103,27 @@ std::vector<Move> every_move(const Attacker& who);
 // The actions of every move that the creature can make from any `Attacker::row`.
 std::set<std::size_t> attack_actions(Attacker who);
 
+// How a creature of a body type shoots a bow or throws a weapon (1.5C `0042c1e0` and `0042c620`, Steam `00437f40` and
+// `004383c0`: the same in both). Times are in seconds from the start of the shot.
+struct Shot {
+    // The creature action that shows it.
+    std::size_t action = 61;
+    // The missile is the arrow of a bow, or the thrown weapon itself. `ready`: it is in the creature's hand from when
+    // the creature takes the weapon. A missile that is not there when the shot starts appears at `appears`.
+    bool ready = false;
+    float appears = 0;
+    float leaves = 0;
+    // When the next weapon to throw appears. Nothing for an arrow, and for a body type that takes it out only for
+    // the next throw.
+    std::optional<float> appears_again{};
+    // The creature cannot walk for this long, and never before the missile has left.
+    float busy = 0;
+
+    bool operator==(const Shot&) const = default;
+};
+// `thrown`: it throws its weapon. Otherwise it shoots a bow.
+// shortcut: a creature of body type 40 throws like any other; the game has it take out its weapon with an action of
+// its own and throw only one time in ten, add that with the first creature of that body type that the party meets.
+Shot shot_of(std::size_t body_type, bool thrown);
+
 } // namespace odl::rules

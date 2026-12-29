@@ -69,10 +69,11 @@ These are the types that matter here:
 | 2 | A missile leaves a creature that is not of the party |
 | 3 | A missile leaves a party member |
 | 4 | [A prop breaks](#props-and-places) |
-| 5 | A shot or thrown item leaves. It is not an effect |
+| 5 | A shot or thrown item [leaves](combat.md#how-a-missile-flies). It is not an effect |
 | 20 | An effect at the creature, 16 units up. Only kind 113 is launched so |
 | 43 | The emitter on a hand of the creature stops |
 | 50 | A sound |
+| 60 | An item shows in a socket of the creature, in place of what the socket showed: the arrow of a shot, a weapon to throw |
 
 **A missile** is queued with its kind, the number of its spell, a delay, an angle and where
 on the creature it starts (`00421310`). When it is due the game works out from where to

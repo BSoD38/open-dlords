@@ -29,6 +29,8 @@ constexpr std::uint16_t left_shoulder = 9;
 constexpr std::uint16_t on_the_upper_arms = 6;
 // Weapons of any other kind are ranged, thrown or magic. Some magic weapons can be used in melee.
 constexpr std::uint16_t melee_weapon = 0;
+constexpr std::uint16_t thrown_weapon = 1;
+constexpr std::uint16_t bow = 2;
 // The kind of key or special item that is a gem.
 constexpr std::uint16_t gem = 1;
 // The kind of jewellery that is a belt.
@@ -139,11 +141,13 @@ std::vector<std::uint16_t> rolled_gear(const MonsterRecord& record, const Roll& 
     return items;
 }
 
-std::uint16_t weapon_of(const MonsterRecord& record, std::span<const std::uint16_t> worn,
-                        const data::ItemTable& items) {
+namespace {
+
+std::uint16_t weapon_placed(std::uint8_t placement, const MonsterRecord& record, std::span<const std::uint16_t> worn,
+                            const data::ItemTable& items) {
     for (const auto& piece : record.gear) {
-        if ((piece.placement != in_the_right_hand && piece.placement != ranged) ||
-            std::ranges::find(worn, piece.item) == worn.end() || piece.item > items.count()) {
+        if (piece.placement != placement || std::ranges::find(worn, piece.item) == worn.end() ||
+            piece.item > items.count()) {
             continue;
         }
         if (items.item(piece.item).category == ItemRecord::Weapon) {
@@ -151,6 +155,55 @@ std::uint16_t weapon_of(const MonsterRecord& record, std::span<const std::uint16
         }
     }
     return 0;
+}
+
+std::uint8_t hand_that_throws(std::int32_t body_type) {
+    switch (body_type) {
+    case 40: return 26;
+    case 61: return 7;
+    case 77: return LeftHand;
+    default: return RightHand;
+    }
+}
+
+} // namespace
+
+std::uint16_t weapon_of(const MonsterRecord& record, std::span<const std::uint16_t> worn,
+                        const data::ItemTable& items) {
+    return weapon_placed(in_the_right_hand, record, worn, items);
+}
+
+std::uint16_t ranged_weapon_of(const MonsterRecord& record, std::span<const std::uint16_t> worn,
+                               const data::ItemTable& items) {
+    const auto weapon = weapon_placed(ranged, record, worn, items);
+    return weapon != 0 && items.item(weapon).kind != melee_weapon ? weapon : std::uint16_t{0};
+}
+
+std::vector<Attachment> put_away_of(const MonsterRecord& record, std::uint16_t ranged_weapon,
+                                    const GearTables& tables) {
+    std::vector<Attachment> held;
+    const auto hold = [&](std::uint16_t number, std::uint8_t in) {
+        if (number == 0 || number > tables.items.count() || in >= tables.attachments.sockets.size()) {
+            return;
+        }
+        const auto model = tables.attachments.shown_as(record.body_type, tables.items.item(number).world_model);
+        if (model >= 1 && tables.models.find(static_cast<std::size_t>(model)) != nullptr) {
+            held.push_back({number, static_cast<std::uint16_t>(model), in});
+        }
+    };
+    if (ranged_weapon == 0 || ranged_weapon > tables.items.count()) {
+        return held;
+    }
+    const auto& weapon = tables.items.item(ranged_weapon);
+    if (weapon.kind == thrown_weapon) {
+        hold(ranged_weapon, hand_that_throws(record.body_type));
+    } else if (weapon.has(ItemRecord::ShownOnCharacter)) {
+        hold(ranged_weapon, RightHand);
+    }
+    if (weapon.kind == bow) {
+        hold(weapon.projectile_item, LeftHand);
+    }
+    return held;
 }
 
 float weapon_reach(const MonsterRecord& record, std::span<const std::uint16_t> worn, const data::ItemTable& items) {

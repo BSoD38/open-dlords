@@ -2094,3 +2094,117 @@ TEST_CASE("a member sends up bubbles while it holds its breath under water, drow
         CHECK(shown.size() == 1);
     }
 }
+
+TEST_CASE("the arrow of a creature flies to the leader and hurts it, and the creature shows what it has in its hands") {
+    constexpr std::size_t bow_model = 2;
+    constexpr std::size_t arrow_model = 3;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        WorldWithTreasure world;
+        const std::uint16_t bow = world.sword;
+        const std::uint16_t arrow = world.altar;
+        world.item_models.models.push_back({"bow.gr2", 1.0F});
+        world.item_models.models.push_back({"arrow.gr2", 1.0F});
+        auto& shoots = world.items.items[bow - 1U];
+        shoots.kind = 2;
+        shoots.reach = 1000;
+        shoots.range = 16384;
+        shoots.projectile_item = arrow;
+        shoots.world_model = bow_model;
+        auto& flies = world.items.items[arrow - 1U];
+        flies.category = data::ItemRecord::Ammunition;
+        flies.damage = {0, 0, 5};
+        flies.range = 12288;
+        flies.world_model = arrow_model;
+        world.character.hit_points = 1000;
+        world.begin(steam);
+        const auto at = world.simulation->leader()->movement.feet();
+
+        auto made = creature_at(-2000, 0, 1);
+        made.position.z = at.z + 2500.0F;
+        made.ranged_weapon = bow;
+        made.put_away = {{bow, bow_model, std::uint8_t{0}}, {arrow, arrow_model, std::uint8_t{1}}};
+        auto kind = monster();
+        kind.speed = 0;
+        kind.attack = 100;
+        kind.chances.strike = 100;
+        const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions);
+        REQUIRE(added);
+        auto& actor = world.simulation->actors()[*added];
+        actor.start(world.moves, 300.0F, world.now);
+        CHECK(world.simulation->has_lost(actor, bow_model));
+        CHECK(world.simulation->has_lost(actor, arrow_model));
+
+        bool arrow_in_hand = false;
+        float nearest = 2500.0F;
+        float farthest = 0.0F;
+        for (int i = 0; i < 3000 && world.character.hit_points == 1000; ++i) {
+            world.live(frame);
+            arrow_in_hand = arrow_in_hand || !world.simulation->has_lost(actor, arrow_model);
+            for (const auto& missile : world.simulation->missiles()) {
+                CHECK(missile.lying.item == arrow);
+                CHECK(missile.lying.model == arrow_model);
+                // It flies level and straight at the leader, pointing along its way.
+                CHECK(missile.lying.position.x == doctest::Approx(at.x));
+                CHECK(missile.lying.angles.y == doctest::Approx(512.0F));
+                nearest = std::min(nearest, missile.lying.position.z - at.z);
+                farthest = std::max(farthest, missile.lying.position.z - at.z);
+            }
+        }
+        CHECK(world.character.hit_points < 1000);
+        CHECK(!world.simulation->has_lost(actor, bow_model));
+        CHECK(arrow_in_hand);
+        // It has flown for one update when it is first seen.
+        CHECK(farthest == doctest::Approx(2500.0F - 16384.0F * frame));
+        CHECK(nearest < 1200.0F);
+        // No arrow is left lying, whether it hit or not.
+        world.live(3.0F);
+        CHECK(std::ranges::count(world.lying(), arrow) == 0);
+    }
+}
+
+TEST_CASE("a thrown weapon flies on past where its target stood, and lies for five seconds where a wall stops it") {
+    WorldWithTreasure world;
+    const std::uint16_t knife = world.sword;
+    world.items.items[knife - 1U].kind = 1;
+    world.items.items[knife - 1U].range = 16384;
+    world.start();
+    world.simulation->fight_by(rules::Fights(false), world.items);
+    world.simulation->drop_by({world.treasures, world.lists, world.items}, world.item_models);
+    // Nothing can hit a member that is not the leader.
+    world.member = simulation::member_at(creature_at(-320, 50, 0).position);
+    auto made = creature_at(-500, 50, 1);
+    made.heading = 256.0F;
+    made.ranged_weapon = knife;
+    made.put_away = {{knife, 1, std::uint8_t{0}}};
+    auto kind = monster();
+    kind.speed = 0;
+    kind.chances.strike = 100;
+    const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions);
+    REQUIRE(added);
+    auto& actor = world.simulation->actors()[*added];
+    actor.start(world.moves, 300.0F, world.now);
+
+    // It has the knife in its hand from when it takes it, and none for a moment after each throw.
+    bool in_hand = false;
+    bool empty_handed = false;
+    for (int i = 0; i < 300 && world.lying().empty(); ++i) {
+        world.live(frame);
+        const bool lost = world.simulation->has_lost(actor, 1);
+        empty_handed = empty_handed || (in_hand && lost);
+        in_hand = in_hand || !lost;
+    }
+    CHECK(in_hand);
+    CHECK(empty_handed);
+    REQUIRE(world.lying() == std::vector<std::uint16_t>{knife});
+    // The wall begins at x = -10, in level units.
+    const auto lies = world.simulation->items().all().front().lying.position;
+    CHECK(lies.x == doctest::Approx(-10.0F * units - 64.0F).epsilon(0.01));
+    CHECK(lies.y == doctest::Approx(1.5).epsilon(0.1));
+    actor.life.die();
+    world.live(4.5F);
+    CHECK(!world.lying().empty());
+    world.live(3.0F);
+    CHECK(world.lying().empty());
+    CHECK(world.simulation->missiles().empty());
+}

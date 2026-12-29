@@ -85,13 +85,17 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
         life.hold_shield(kind.chances.raise_shield);
         numbers_.merge(simulation::animations_of({level::creature_action::guard}, creature.body_type, *actions_));
     }
-    if (weapon == nullptr || weapon->kind != for_blows || kind.chances.strike <= 0) {
+    if (kind.chances.strike <= 0) {
+        return;
+    }
+    take_ranged_weapon(fights, kind, items);
+    if (weapon == nullptr || weapon->kind != for_blows) {
         return;
     }
     weapon_ = fights.weapon(*weapon);
     hit_effect_ = rules::hit_effect_of(*weapon, fighter_);
-    // shortcut: a creature never leaps or flies, and attacks only with its first weapon; fill in the rest of the
-    // attacker once creatures can do these.
+    // shortcut: a creature never leaps or flies, and never strikes with the weapon of its second hand; fill in the
+    // rest of the attacker once creatures can do these.
     const rules::Attacker who{.body_type = creature.body_type,
                               .kind = creature.kind,
                               .instance = creature.instance,
@@ -104,6 +108,60 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     auto shown = rules::attack_actions(who);
     shown.insert({level::creature_action::step_right, level::creature_action::step_left});
     numbers_.merge(simulation::animations_of(shown, creature.body_type, *actions_));
+}
+
+// shortcut: a creature's arrows never run out, as in the game, which counts them and uses none up.
+void Actor::take_ranged_weapon(const rules::Fights& fights, const formats::MonsterRecord& kind,
+                               const data::ItemTable& items) {
+    constexpr std::uint16_t thrown = 1;
+    constexpr std::uint16_t bow = 2;
+    const auto number = creature.ranged_weapon;
+    if (number == 0 || number > items.count()) {
+        return;
+    }
+    const auto& weapon = items.item(number);
+    const auto missile = weapon.kind == thrown ? number : weapon.kind == bow ? weapon.projectile_item : std::uint16_t{0};
+    if (missile == 0 || missile > items.count()) {
+        return;
+    }
+    missile_ = missile;
+    missile_weapon_ = fights.weapon(items.item(missile));
+    const auto shot = rules::shot_of(creature.body_type, weapon.kind == thrown);
+    life.shoot({shot, static_cast<float>(weapon.reach), static_cast<float>(weapon.range),
+                fights.wait_after_a_shot(kind, random_)});
+    numbers_.merge(simulation::animations_of({shot.action}, creature.body_type, *actions_));
+}
+
+void Actor::show(std::uint16_t item, bool shown) {
+    auto& from = shown ? creature.put_away : creature.gear;
+    const auto which = std::ranges::find(from, item, &level::Attachment::item);
+    if (item == 0 || which == from.end()) {
+        return;
+    }
+    (shown ? creature.gear : creature.put_away).push_back(*which);
+    from.erase(which);
+    moved = true;
+}
+
+void Actor::hold() {
+    const auto ranged = creature.ranged_weapon;
+    const auto is_in_the_weapon_hand = [&](const level::Attachment& one) {
+        return one.item == ranged && one.socket == level::RightHand;
+    };
+    const bool in_the_weapon_hand = std::ranges::any_of(creature.gear, is_in_the_weapon_hand) ||
+                                    std::ranges::any_of(creature.put_away, is_in_the_weapon_hand);
+    const bool in_hand = life.holds_ranged();
+    if (missile_ == ranged) {
+        show(ranged, life.holds_missile() && (in_hand || !in_the_weapon_hand));
+    } else {
+        show(ranged, in_hand);
+        show(missile_, life.holds_missile());
+    }
+    show(creature.weapon, !in_hand || !in_the_weapon_hand);
+}
+
+rules::Blow Actor::shoot(const rules::Fights& fights, const rules::Fighter& member, float beyond) {
+    return fights.missile(fighter_, missile_weapon_, member, beyond, random_);
 }
 
 rules::Blow Actor::strike(const rules::Fights& fights, const rules::Fighter& member, const rules::StyleBonus& style) {
@@ -231,6 +289,9 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
         life.lie_for(rules_.seconds_a_body_lies());
     }
     life.update(seconds, {paths, level, flags, random_, member});
+    if (missile_ != 0 && !life.dead()) {
+        hold();
+    }
     const Performer performer{creature.body_type, creature.mirrored,
                               life.fights() ? creature_stance::fighting : creature_stance::at_ease};
     if (const auto next = life.take_action()) {

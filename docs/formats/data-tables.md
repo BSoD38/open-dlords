@@ -117,7 +117,10 @@ headgear, 6 ranged weapon, 7 to 9 shoulder pieces, 11 body armour, 12 leg armour
 14 gloves, 15 boots. Placements 2, 3 and 10 hold a mix. The code that dresses a creature
 reads three of them: a weapon of placement 1 is held in the right hand, one of placement 2
 in the left, and one of placement 6 is not shown
-([monsters-and-items.md](../systems/monsters-and-items.md#what-a-monster-wears-and-holds)).
+([monsters-and-items.md](../systems/monsters-and-items.md#what-a-monster-wears-and-holds))
+until the creature [takes it in its hand](../systems/combat.md#which-weapon-a-creature-holds)
+to shoot or throw. The weapons of placement 6 are bows and weapons to throw, and those of
+placement 1 are weapons for blows but for a few magic ones.
 
 The records from 385 on are those of this game, and each has a body type that the game has a
 model for. The records below 385 carry the names of other settings, and their body types

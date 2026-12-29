@@ -267,6 +267,7 @@ private:
     // The ids of the shown items, and the value of `LyingItems::changes` when they were shown.
     std::vector<std::uint32_t> shown_items_;
     std::uint32_t item_changes_ = 0;
+    bool missiles_shown_ = false;
     std::map<std::size_t, std::optional<std::size_t>> item_models_;
     EmittersOfItems emitters_of_items_;
     // One for each of `objects_`.
