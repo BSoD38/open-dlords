@@ -572,6 +572,9 @@ As a blow, with these changes:
 - The aim beyond 2,048 is thrown off by up to ((distance − 2,048) − 512 × k) / 8 on each
   axis, with k twice the skill, or a creature's level + 2.
 
+A missile wears nothing: not the shield that blocks it, and not the armour that it reaches
+([wear](#wear)). The Steam release wears both.
+
 Only two missiles push: items 324 and 356, the second being the spear of the goblin ballista.
 One that is blocked or stopped makes its target flinch and [pushes](#the-push) it by the
 roll of its harm, and one that hits pushes by half of that.
@@ -586,10 +589,12 @@ does to its target, the game settles which of the two is in its hand (`00419360`
 - **The ranged weapon** can be used on a target that is no nearer than the reach of the
   item (0x4E) and no farther than its range (0x56). Item flag `0x20000` drops the first of
   the two. A bow whose arrows are counted needs one at least, and nothing takes an arrow
-  from a creature.
+  from a creature. A creature with flag 8 of its flags at `+0x400` (Steam `+0x5E8`) cannot
+  use it; what sets that flag was not followed.
 - **The weapon for blows** can be used on a target that is [near
   enough](creature-behaviour.md#going-after-somebody) to strike, by a test of its own
-  (`0053afd0`, Steam `0056e050`) that takes 960 off in both releases.
+  (`0053afd0`, Steam `0056e050`) that takes 960 off in both releases. Item 365 cannot be
+  used on a target that is nearer than its own range.
 - The ranged weapon is in the hand when it can be used and the weapon for blows cannot. In
   every other case the weapon for blows is. A creature with no weapon for blows keeps the
   ranged one from when it first took it.
@@ -1121,5 +1126,14 @@ Not as in the game:
   is not saved with the game.
 - Body type 40 throws in one attack, at its first try. A creature that dies with a shot under
   way does not let it go, which the game was [not read](#open-points) to settle.
+- Of what settles [which weapon a creature holds](#which-weapon-a-creature-holds), the count of
+  its arrows, item flag `0x20000`, the flag of the creature and the rule of item 365 are left
+  out. No bow and no weapon to throw in the game's files has that item flag.
+- A clear line minds other creatures within 384 units, but the world and the props on the line
+  alone. A missile is always aimed at 0.75 of its target's height, a prop stops it as the
+  world does, and it is gone after 10 seconds in the air. The arrow in a creature's left hand
+  is drawn beside what that hand holds, where the game shows it in its place.
+- In the Steam release a missile wears a shield and armour by the rule of a blow; the numbers
+  that the game's routine for a missile hands over were not compared with those of a blow.
 - A creature attacks from as near in the Steam release as in the Collector's Edition, where
   the Steam release [has it 64 units farther](creature-behaviour.md#going-after-somebody).

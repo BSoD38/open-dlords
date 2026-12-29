@@ -2163,6 +2163,60 @@ TEST_CASE("the arrow of a creature flies to the leader and hurts it, and the cre
     }
 }
 
+TEST_CASE("an arrow wears the shield that wards it off in the Steam release, and not in the Collector's Edition") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        WorldWithTreasure world;
+        const std::uint16_t bow = world.sword;
+        const std::uint16_t arrow = world.altar;
+        const std::uint16_t shield = world.relic;
+        auto& shoots = world.items.items[bow - 1U];
+        shoots.kind = 2;
+        shoots.range = 16384;
+        shoots.projectile_item = arrow;
+        auto& flies = world.items.items[arrow - 1U];
+        flies.category = data::ItemRecord::Ammunition;
+        flies.damage = {0, 0, 20};
+        flies.range = 12288;
+        auto& wards = world.items.items[shield - 1U];
+        wards.category = data::ItemRecord::Shield;
+        wards.armour = 1;
+        wards.durability = 1000;
+        world.character.hit_points = 1'000'000;
+        world.character.carried = {{shield, 1, true}};
+        world.begin(steam);
+        auto& leader = *world.simulation->leader();
+        const auto animations = lasting_a_second({0, 1, 9, 11, 13});
+        leader.start(animations, world.now);
+
+        auto made = creature_at(-2000, 0, 1);
+        made.position.z = leader.movement.feet().z + 2500.0F;
+        made.ranged_weapon = bow;
+        made.put_away = {{bow, 1, std::uint8_t{0}}, {arrow, 1, std::uint8_t{1}}};
+        auto kind = monster();
+        kind.speed = 0;
+        kind.attack = 100;
+        kind.chances.strike = 100;
+        const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions);
+        REQUIRE(added);
+        world.simulation->actors()[*added].start(world.moves, 300.0F, world.now);
+
+        std::size_t arrows = 0;
+        bool in_the_air = false;
+        for (int i = 0; i < 6000; ++i) {
+            simulation::Steering steering;
+            steering.blocks = leader.guards() || i % 2 == 0;
+            world.simulation->steer(steering);
+            world.live(frame);
+            arrows += !in_the_air && !world.simulation->missiles().empty();
+            in_the_air = !world.simulation->missiles().empty();
+        }
+        CHECK(arrows > 10);
+        REQUIRE(world.character.carried.size() == 1);
+        CHECK(world.character.carried[0].condition.has_value() == steam);
+    }
+}
+
 TEST_CASE("a thrown weapon flies on past where its target stood, and lies for five seconds where a wall stops it") {
     WorldWithTreasure world;
     const std::uint16_t knife = world.sword;

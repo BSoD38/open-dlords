@@ -532,8 +532,11 @@ bool Simulation::land(const Missile& missile) {
     target.guards = leader_->guards() && is_at_the_guard_of(side_of(*leader_), actor.creature.position);
     const auto range = static_cast<float>(items_->item(missile.lying.item).range);
     const auto blow = actor.shoot(*fights_, target, length(feet - actor.creature.position) - range);
-    fights_->wear_shield(*leader_->character, *items_, blow, random_);
-    fights_->wear_armour(*leader_->character, *items_, blow, random_);
+    // A missile wears a shield and armour in the Steam release alone (`0042d9b0`; 1.5C `00428ba0` wears neither).
+    if (fights_->is_steam_version()) {
+        fights_->wear_shield(*leader_->character, *items_, blow, random_);
+        fights_->wear_armour(*leader_->character, *items_, blow, random_);
+    }
     if (blow.harm > 0) {
         leader_->lose(blow.harm, *fights_);
         blow_effects_.push_back(blood_of(side_of(*leader_), kinds_of_blood.front()));
