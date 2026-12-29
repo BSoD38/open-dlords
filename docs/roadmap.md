@@ -408,6 +408,26 @@ is built in this phase at the latest.
       Steam release stores it, 140 KB at a bit a cell as the Collector's Edition does, and
       less than 1 KB packed in the saved games at hand
 
+      The host can load a saved game in the middle of a session, and every player goes into
+      it without being asked:
+      - Joining and loading are the same step: the host sends the whole state as a saved game
+        (`odl::data::Save`), and the player starts from it with `Play::load`. A join does it
+        for one player, a load for all of them. A player who is on the map of the saved game
+        keeps its walls and models
+      - The host checks the file before it tells anyone. If it refuses the file, the session
+        goes on as it was
+      - Every load gives the session a new number, and every message carries that number.
+        Messages with an old number are dropped, so that a blow or a pick-up from before the
+        load does nothing in the loaded game
+      - The game stands still, with a notice, until every player has loaded. One who takes too
+        long does not hold up the others, and comes in when ready, as one who joins does
+      - The host alone decides what happens in the world, dice included. The players'
+        computers never have to roll the same numbers
+      - Each member in the file names its player. A member whose player is away stays in the
+        file and not in the world. A player whom the file does not have comes in as one who
+        joins for the first time
+      - Only the host saves and loads
+
 ## Phase 4: beyond parity
 
 - [ ] Per-feature switches between Collector's Edition and Steam rules, UI, levelling and
