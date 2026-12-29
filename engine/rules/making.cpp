@@ -51,7 +51,10 @@ void give(data::Character& character, const std::vector<data::KitItem>& kit, con
             worn = item.category == ItemRecord::Armour || item.category == ItemRecord::Weapon ||
                    item.category == ItemRecord::Shield || (item.category == ItemRecord::Jewellery && item.kind == belt);
         }
-        character.carried.push_back({given.item, std::max(given.amount, 1), worn, std::nullopt,
+        // The game counts an item whose record is not stackable as one, whatever amount the kit names for it (1.5C
+        // `004dd550`, `004e3480` and `004e55c0`).
+        const bool stackable = known && items.item(given.item).has(ItemRecord::Stackable);
+        character.carried.push_back({given.item, stackable ? std::max(given.amount, 1) : 1, worn, std::nullopt,
                                      known ? make_in_a_kit(items.item(given.item)) : std::nullopt});
     }
 }

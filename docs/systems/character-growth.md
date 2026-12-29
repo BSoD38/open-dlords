@@ -141,7 +141,10 @@ doublet of everyone's kit off for a better one.
 The routine that gives an item (`00509fe0`) puts it on if it is armour, a weapon, a shield or
 a belt: it sets the bit of the item that says worn, and takes nothing off for it. A weapon
 for blows goes to the hand, one to shoot or to throw with to the place of those. The amount
-that the kit names is how many there are, and the charges of a spell, a rune or a crystal.
+that the kit names goes into the count of the item, and is the charges of a spell, a rune or
+a crystal. It is how many there are of an item that is stackable (flag `0x10`). The windows
+count any other item as one (`004dd550`, `004e3480`, `004e55c0`), so the weapon to throw of
+the thief's kit, which is not stackable and is given with an amount of 50, is one weapon.
 
 ### What the attributes give
 
@@ -391,6 +394,11 @@ release, and [what a member may put on](inventory.md) there. What it wears is
 - Collector's Edition: the code can sell attributes, skills and heraldries back (`004eb170`,
   `004eb290`, `004eb2b0`), and no button leads there.
 - Both: the sheet counts The Tiger's parry twice; the fight counts it once.
+- Both: the kit of the thief names 50 for its weapon to throw, and the record of that weapon a
+  quantity of 100, but the item is not stackable and [nothing uses it
+  up](combat.md#how-a-member-shoots-and-throws): the numbers are in the count of the item, and
+  the windows count it as one. The 50 that the card of that weapon shows is another number:
+  its range of 12,800 units, which the card divides by 256 (`004e00d0`).
 - Steam: the bar of the level goes by numbers that the game does not use.
 
 ## Open points

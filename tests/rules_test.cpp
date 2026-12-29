@@ -962,12 +962,14 @@ TEST_CASE("a new member is given the kit of everyone and that of its class, and 
     using odl::data::Character;
     using odl::data::ItemRecord;
     // The items in the test's kits: 12 is a potion, 14 a second sword without the `ShownOnCharacter` flag,
-    // 15 a crystal, 21 to 23 armour, 30 a sword, 31 a staff, 32 a dagger and 33 a throwing knife.
+    // 15 a crystal, 21 to 23 armour, 30 a sword, 31 a staff, 32 a dagger and 33 a throwing knife. The potion and
+    // the crystal are stackable; the kit names 50 for the knife, which is not.
     odl::data::ItemTable items;
     items.items.resize(33);
     const auto item = [&](std::size_t number) -> ItemRecord& { return items.items[number - 1]; };
     item(12).category = ItemRecord::Potion;
     item(15).category = ItemRecord::Crystal;
+    item(12).flags = item(15).flags = ItemRecord::Stackable;
     for (const std::size_t armour : {21, 22, 23}) {
         item(armour).category = ItemRecord::Armour;
     }
@@ -1007,7 +1009,7 @@ TEST_CASE("a new member is given the kit of everyone and that of its class, and 
         // A second visible melee weapon is in the other hand. A throwing weapon is in neither.
         auto rogue = of_class(4);
         CHECK(rogue.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}, {32, 1, true}, {32, 1, true},
-                                       {33, 50, true}});
+                                       {33, 1, true}});
         CHECK(odl::rules::weapon_in_hand(rogue, items) == &item(32));
         CHECK(odl::rules::way_of_holding(rogue, items) == 3);
         rogue.carried[4].worn = false;

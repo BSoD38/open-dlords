@@ -46,8 +46,8 @@ The Steam release refuses an item when the member
 
 A magic weapon that can be used for blows asks for none of these.
 
-One item of a stack is put on, and the rest stays in the pack. Thrown weapons are worn as a whole
-stack.
+One item of a stack is put on, and the rest stays in the pack. A weapon to throw is no stack: its
+record is not stackable, so it is one item whatever its count says.
 
 ## The hands
 

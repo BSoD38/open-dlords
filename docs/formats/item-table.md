@@ -286,7 +286,7 @@ that tests the field.
 |---|---|
 | 0x1 | Quest item: cannot be dropped or sold, and a full shop still makes room for it |
 | 0x2 | Identified from the moment it is obtained |
-| 0x10 | Stackable: one inventory slot holds a quantity |
+| 0x10 | Stackable: one inventory slot holds a quantity. The windows count an item without it as one, whatever its count says (`004dd550`, `004e3480`, `004e55c0`) |
 | 0x20 | Light weapon that may be held in the off hand. Set on 30 weapons in both releases, but only the Steam Edition tests it |
 | 0x40 | Two-handed |
 | 0x200 | Has a model that is shown on the character |

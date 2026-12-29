@@ -333,6 +333,9 @@ Character character_of(const formats::SavedGame::Member& member, bool steam_vers
         carried.amount = std::max(item.count, 1);
         carried.worn = (item.flags & formats::SavedGame::Item::worn) != 0;
         // Stackable items have a count. They never wear, and are made as their record says.
+        // shortcut: an item that is not stackable and has a count, as a weapon to throw has, is taken for a stack of
+        // that many, where the game counts it as one; ask the item table once a loaded game of the original is played
+        // on.
         if (item.count > 0) {
             continue;
         }
