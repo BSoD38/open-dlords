@@ -252,7 +252,12 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                            {.hit_points = member.hit_points,
                             .most_hit_points = play.most_hit_points(),
                             .mana = member.mana,
-                            .most_mana = play.most_mana()},
+                            .most_mana = play.most_mana(),
+                            .experience = member.experience,
+                            .experience_of_level = play.growth().experience_of_level(member.level).shown,
+                            .experience_of_next_level = play.growth().next_level(member).shown,
+                            .poisoned = member.afflictions.has(data::Condition::Poisoned),
+                            .afraid = member.afflictions.has(data::Condition::Afraid)},
                            static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
     if (breath_meter_) {

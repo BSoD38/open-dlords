@@ -49,6 +49,47 @@ TEST_CASE("the member frame of Steam is its frame and, over it, as much of the b
     }
 }
 
+TEST_CASE("the member frame of Steam has a small bar of how far the member is from its level to the next one") {
+    const auto with = [](int experience) {
+        return sprites_of({.experience = experience, .experience_of_level = 1000, .experience_of_next_level = 3000});
+    };
+    SUBCASE("it is 38 pixels long when full, and is cut on the right") {
+        CHECK(with(3000) == std::vector<Sprite>{frame, {7, {328, 158, 38, 11}, {37, 117, 38, 11}, Filter::Linear}});
+        CHECK(with(2000).back() == Sprite{7, {328, 158, 19, 11}, {37, 117, 19, 11}, Filter::Linear});
+        // 38 times 500 over 2000 is 9 and a half.
+        CHECK(with(1500).back().source.width == 9.0F);
+    }
+    SUBCASE("it is no longer for more experience than the next level asks, and not there for less than a pixel") {
+        CHECK(with(9000) == with(3000));
+        CHECK(with(1052) == std::vector<Sprite>{frame});
+        CHECK(with(1053).size() == 2);
+        CHECK(with(400) == std::vector<Sprite>{frame});
+    }
+    SUBCASE("it is not there when the next level asks for no more than the level") {
+        CHECK(sprites_of({.experience = 50, .experience_of_level = 40, .experience_of_next_level = 40}) ==
+              std::vector<Sprite>{frame});
+    }
+    SUBCASE("it comes after the bars of the hit points and of the mana") {
+        const auto sprites = sprites_of({.hit_points = 5, .most_hit_points = 5, .mana = 2, .most_mana = 2,
+                                         .experience = 5, .experience_of_next_level = 10});
+        REQUIRE(sprites.size() == 4);
+        CHECK(sprites[3].source == ui::Rect{328, 158, 19, 11});
+    }
+}
+
+TEST_CASE("the member frame of Steam has an icon while the member is poisoned and one while it is afraid, in a row "
+          "that ends 259 pixels across") {
+    const Sprite drop{7, {455, 160, 13, 18}, {246, 73, 13, 18}, Filter::Linear};
+    CHECK(sprites_of({.poisoned = true}) == std::vector<Sprite>{frame, drop});
+    CHECK(sprites_of({.afraid = true}) ==
+          std::vector<Sprite>{frame, {7, {410, 160, 17, 17}, {242, 73, 17, 17}, Filter::Linear}});
+    // The skull is 3 pixels to the left of the drop.
+    CHECK(sprites_of({.poisoned = true, .afraid = true}) ==
+          std::vector<Sprite>{frame, drop, {7, {410, 160, 17, 17}, {226, 73, 17, 17}, Filter::Linear}});
+    // After the bar of the experience.
+    CHECK(sprites_of({.experience = 1, .experience_of_next_level = 1, .poisoned = true}).back() == drop);
+}
+
 TEST_CASE("the member frame of Steam is laid out on a screen of 1280 by 1024 pixels") {
     const Member half{.hit_points = 20, .most_hit_points = 40};
     SUBCASE("a screen of 4:3 or narrower scales it across by its width and down by its height") {

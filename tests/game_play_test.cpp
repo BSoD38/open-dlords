@@ -2026,7 +2026,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                     [&](VkCommandBuffer commands, VkExtent2D extent) { drawn.draw(commands, extent, *play); },
                     {0.0F, 0.0F, 0.0F, 1.0F});
             };
-            // 0 is the red of a pixel and 2 its blue.
+            // `channel` is 0 for the red of a pixel, 1 for its green and 2 for its blue.
             const auto shade = [](const auto& image, std::size_t x, std::size_t y, std::size_t channel) {
                 return std::to_integer<int>(image.rgba[(y * image.width + x) * 4 + channel]);
             };
@@ -2046,6 +2046,23 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 CHECK(shade(sprites, 35, 15, 0) < 60);
                 CHECK(shade(sprites, 10, 14, 0) + shade(sprites, 10, 14, 2) == 0);
                 CHECK(!has_the_status_bar(ui));
+                // With the experience of the next level, poisoned and afraid, it has the small bar, the drop and
+                // the skull too.
+                auto ailing = at_the_start;
+                auto& member = ailing.members.front().character.value();
+                member.experience = play->growth().next_level(member).shown;
+                member.afflictions.poison = 1;
+                member.afflictions.conditions[static_cast<std::size_t>(data::Condition::Afraid)] = 5.0F;
+                play->load(ailing);
+                const auto ailing_sprites = sprites_of(ui);
+                // The blue of the small bar, the green of the drop and the red of the violet skull.
+                CHECK(shade(sprites, 10, 21, 2) < 60);
+                CHECK(shade(ailing_sprites, 10, 21, 2) > 150);
+                CHECK(shade(sprites, 46, 14, 1) < 120);
+                CHECK(shade(ailing_sprites, 46, 14, 1) > 180);
+                CHECK(shade(sprites, 43, 14, 0) < 120);
+                CHECK(shade(ailing_sprites, 43, 14, 0) > 180);
+                play->load(at_the_start);
                 Ui asked(game, *graphics, target.render_pass(),
                          {.skin = {}, .parts = {{data::UiRole::Vitals, data::UiSkin::Collectors}}});
                 CHECK(has_the_status_bar(asked));
