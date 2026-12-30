@@ -1,18 +1,31 @@
 #pragma once
 
 #include "engine/ui/sprite.h"
+#include "engine/ui/text.h"
 
+#include <cstddef>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace odl::ui {
 
-// The frame of the member that the player controls in the Steam version, at the top left of the screen: its hit
-// points, its mana, its experience, and whether it is poisoned or afraid (steam `00503a90`).
+// The frame of the member that the player controls in the Steam version, at the top left of the screen: its name,
+// its level, its hit points, its mana, its experience, and whether it is poisoned or afraid (steam `00503a90`).
 struct MemberFrame {
     // From the folder of the game. It has an alpha channel.
     static constexpr const char* texture_file = "interface_DL2012/CharMap_DL2012_GUI_V07_RM.bmp";
+    // The numbers of the atlas fonts.
+    static constexpr std::size_t name_font_number = 31;
+    static constexpr std::size_t level_font_number = 20;
+    // `name` as the frame has it: every word with a capital for its first letter and small letters after it
+    // (steam `004a2210`). Each byte is a character code of the game.
+    static std::string shown_name(std::string_view name);
 
     struct Member {
+        // Each byte is a character code of the game.
+        std::string_view name{};
+        int level = 0;
         int hit_points = 0;
         int most_hit_points = 0;
         int mana = 0;
@@ -26,6 +39,8 @@ struct MemberFrame {
     };
 
     Texture texture;
+    Font name_font;
+    Font level_font;
 
     // Adds its sprites for a screen of this size in pixels.
     void add(std::vector<Sprite>& sprites, const Member& member, float screen_width, float screen_height) const;

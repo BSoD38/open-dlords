@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string>
 
 namespace odl::ui {
 
@@ -30,8 +31,37 @@ constexpr Rect fear_icon{410.0F, 160.0F, 17.0F, 17.0F};
 constexpr float icons_end = 259.0F;
 constexpr float icons_y = 73.0F;
 constexpr float between_icons = 3.0F;
+// Where the middle of each text is across, and the line that its glyphs stand on.
+constexpr float name_x = 187.0F;
+constexpr float name_y = 61.0F;
+constexpr float level_x = 54.0F;
+constexpr float level_y = 125.0F;
+
+bool is_capital(unsigned char code) { return (code >= 'A' && code <= 'Z') || (code >= 0xC0 && code <= 0xDF); }
+bool is_small(unsigned char code) { return (code >= 'a' && code <= 'z') || code >= 0xE0; }
 
 } // namespace
+
+std::string MemberFrame::shown_name(std::string_view name) {
+    constexpr unsigned char capital_to_small = 0x20;
+    std::string shown(name);
+    bool starts_a_word = true;
+    for (char& character : shown) {
+        const auto code = static_cast<unsigned char>(character);
+        if (starts_a_word) {
+            if (is_small(code)) {
+                character = static_cast<char>(code - capital_to_small);
+            }
+            starts_a_word = !is_capital(code) && !is_small(code);
+        } else if (is_capital(code)) {
+            character = static_cast<char>(code + capital_to_small);
+        } else {
+            // An apostrophe is inside a word.
+            starts_a_word = !is_small(code) && code != '\'';
+        }
+    }
+    return shown;
+}
 
 void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float screen_width,
                       float screen_height) const {
@@ -70,6 +100,13 @@ void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float 
     if (member.afraid) {
         icon(fear_icon);
     }
+    // A line of white text with its middle at `x` of the layout, by a half of its width that is a whole number.
+    const auto centred = [&](const Font& font, std::string_view text, float x, float y) {
+        const float left = x - std::trunc(width_of(font, text) / 2.0F);
+        add_text(sprites, font, text, left * across, y * down, {1.0F, 1.0F, 1.0F, 1.0F}, {across, down});
+    };
+    centred(name_font, shown_name(member.name), name_x, name_y);
+    centred(level_font, std::to_string(member.level), level_x, level_y);
 }
 
 } // namespace odl::ui

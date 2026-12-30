@@ -2,6 +2,7 @@
 
 #include "engine/ui/member_frame.h"
 
+#include <string>
 #include <vector>
 
 namespace ui = odl::ui;
@@ -11,9 +12,37 @@ using Member = ui::MemberFrame::Member;
 
 namespace {
 
-std::vector<Sprite> sprites_of(const Member& member, float screen_width = 1280.0F, float screen_height = 1024.0F) {
+// Invented fonts. In the font of the name, texture 8, 'A' moves the pen by 10 and 'b' by 7, and the top of 'A' is 9
+// above the line and that of 'b' 6. In the font of the level, texture 9, a digit moves the pen by 5, is 6 wide and
+// has its top 8 above the line.
+ui::MemberFrame member_frame() {
+    ui::MemberFrame made;
+    made.texture = {7, 512.0F, 512.0F};
+    made.name_font.texture = 8;
+    made.name_font.glyphs['A'] = {{0, 0, 11, 9}, 10.0F, -9.0F};
+    made.name_font.glyphs['b'] = {{20, 0, 8, 6}, 7.0F, -6.0F};
+    made.level_font.texture = 9;
+    for (int digit = 0; digit < 10; ++digit) {
+        made.level_font.glyphs[static_cast<std::size_t>('0' + digit)] = {
+            {static_cast<float>(digit * 6), 0, 6, 8}, 5.0F, -8.0F};
+    }
+    return made;
+}
+
+// With the sprites of the level, which every member has.
+std::vector<Sprite> all_sprites_of(const Member& member, float screen_width = 1280.0F,
+                                   float screen_height = 1024.0F) {
     std::vector<Sprite> sprites;
-    ui::MemberFrame{{7, 512.0F, 512.0F}}.add(sprites, member, screen_width, screen_height);
+    member_frame().add(sprites, member, screen_width, screen_height);
+    return sprites;
+}
+
+// A member of level 0, without the one sprite of its level.
+std::vector<Sprite> sprites_of(const Member& member, float screen_width = 1280.0F, float screen_height = 1024.0F) {
+    auto sprites = all_sprites_of(member, screen_width, screen_height);
+    REQUIRE(!sprites.empty());
+    CHECK(sprites.back().texture == 9);
+    sprites.pop_back();
     return sprites;
 }
 
@@ -90,6 +119,50 @@ TEST_CASE("the member frame of Steam has an icon while the member is poisoned an
     CHECK(sprites_of({.experience = 1, .experience_of_next_level = 1, .poisoned = true}).back() == drop);
 }
 
+TEST_CASE("the member frame of Steam has the name of the member in white, with its middle 187 pixels across") {
+    SUBCASE("each glyph stands on the line at 61 down") {
+        // "Ab" is 17 wide, and half of that is 8.
+        CHECK(sprites_of({.name = "Ab"}) == std::vector<Sprite>{frame,
+                                                                  {8, {0, 0, 11, 9}, {179, 52, 11, 9}},
+                                                                  {8, {20, 0, 8, 6}, {189, 55, 8, 6}}});
+    }
+    SUBCASE("it comes after the icons") {
+        const auto sprites = sprites_of({.name = "A", .poisoned = true});
+        REQUIRE(sprites.size() == 3);
+        CHECK(sprites[1].texture == 7);
+        CHECK(sprites[2] == Sprite{8, {0, 0, 11, 9}, {182, 52, 11, 9}});
+    }
+    SUBCASE("every word has a capital first and small letters after it") {
+        using ui::MemberFrame;
+        CHECK(MemberFrame::shown_name("brom") == "Brom");
+        CHECK(MemberFrame::shown_name("BROM THE bold") == "Brom The Bold");
+        CHECK(MemberFrame::shown_name("mac-ARTHUR o'NEIL 2nd") == "Mac-Arthur O'neil 2Nd");
+        CHECK(MemberFrame::shown_name(" 'tis") == " 'Tis");
+        CHECK(MemberFrame::shown_name("") == "");
+        // The letters from 0xC0 on are capitals up to 0xDF and small ones after.
+        CHECK(MemberFrame::shown_name("\xE9L\xC9" "A") == "\xC9l\xE9" "a");
+        // "aB" is shown as "Ab".
+        CHECK(sprites_of({.name = "aB"}) == sprites_of({.name = "Ab"}));
+    }
+}
+
+TEST_CASE("the member frame of Steam has the level of the member as a number in white, with its middle 54 pixels "
+          "across, on the line at 125 down") {
+    const auto level_of = [](int level) {
+        auto sprites = all_sprites_of({.level = level});
+        sprites.erase(sprites.begin());
+        return sprites;
+    };
+    // One digit is 5 wide, and half of that is 2.
+    CHECK(level_of(7) == std::vector<Sprite>{{9, {42, 0, 6, 8}, {52, 117, 6, 8}}});
+    CHECK(level_of(12) == std::vector<Sprite>{{9, {6, 0, 6, 8}, {49, 117, 6, 8}}, {9, {12, 0, 6, 8}, {54, 117, 6, 8}}});
+    // After the name.
+    const auto sprites = all_sprites_of({.name = "A", .level = 3});
+    REQUIRE(sprites.size() == 3);
+    CHECK(sprites[1].texture == 8);
+    CHECK(sprites[2].texture == 9);
+}
+
 TEST_CASE("the member frame of Steam is laid out on a screen of 1280 by 1024 pixels") {
     const Member half{.hit_points = 20, .most_hit_points = 40};
     SUBCASE("a screen of 4:3 or narrower scales it across by its width and down by its height") {
@@ -106,5 +179,16 @@ TEST_CASE("the member frame of Steam is laid out on a screen of 1280 by 1024 pix
         // 1440 pixels across take the 1280 of the layout, and 1080 down the 1024.
         CHECK(sprites_of(half, 1920.0F, 1080.0F) == sprites_of(half, 1440.0F, 1080.0F));
         CHECK(sprites_of(half, 1920.0F, 1080.0F).front().target == ui::Rect{14, 17, 309, 128});
+    }
+    SUBCASE("the texts are scaled the same, where they start and each glyph, and are not rounded to a pixel") {
+        // Twice as large: the glyphs are sampled between their texels only at a scale that is no whole number.
+        CHECK(sprites_of({.name = "Ab"}, 2560.0F, 2048.0F) ==
+              std::vector<Sprite>{{7, {9, 5, 275, 121}, {24, 32, 550, 242}, Filter::Linear},
+                                  {8, {0, 0, 11, 9}, {358, 104, 22, 18}},
+                                  {8, {20, 0, 8, 6}, {378, 110, 16, 12}}});
+        const auto small = sprites_of({.name = "A"}, 800.0F, 768.0F);
+        REQUIRE(small.size() == 2);
+        // 182 across is 113.75, and 52 down 39.
+        CHECK(small[1] == Sprite{8, {0, 0, 11, 9}, {113.75F, 39.0F, 6.875F, 6.75F}, Filter::Linear});
     }
 }

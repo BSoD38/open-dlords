@@ -184,7 +184,10 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
         status_bar_ = std::move(bar);
     }
     if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Steam) {
-        member_frame_ = ui::MemberFrame{art(game, ui::MemberFrame::texture_file, ui::Transparency::Alpha)};
+        using ui::MemberFrame;
+        member_frame_ = MemberFrame{.texture = art(game, MemberFrame::texture_file, ui::Transparency::Alpha),
+                                    .name_font = atlas_font(game, MemberFrame::name_font_number),
+                                    .level_font = atlas_font(game, MemberFrame::level_font_number)};
     }
     if (ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Custom) {
         using ui::custom::BreathMeter;
@@ -209,6 +212,17 @@ ui::Font Ui::bitmap_font(const Game& game, std::size_t slot) {
     return ui::font_of(font, textures_++);
 }
 
+ui::Font Ui::atlas_font(const Game& game, std::size_t number) {
+    const auto* imported = game.tables.fonts.atlas_font(number);
+    if (imported == nullptr) {
+        throw std::runtime_error("the game has no atlas font of number " + std::to_string(number));
+    }
+    auto font = formats::AtlasFont::parse(game.install.read(imported->file));
+    ui::premultiply(font.atlas);
+    return ui::font_of(font, texture(font.atlas).number, imported->spacing, imported->space_width,
+                       imported->filtered);
+}
+
 ui::Texture Ui::art(const Game& game, std::string_view file, ui::Transparency transparency) {
     return texture(ui::read_art(game.install.read(file), transparency));
 }
@@ -229,12 +243,13 @@ void Ui::advance(float seconds, const Play& play) {
 
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     sprites_.clear();
+    // shortcut: both parts of the vitals take the name as character codes of the game, and the plain window of a
+    // new member gives it in UTF-8, so a letter outside ASCII shows as two other glyphs; convert it when that
+    // window goes.
     if (status_bar_) {
         const auto& member = play.character();
         // Of what Steam asks for and what it shows, the bar goes by what it asks for: it is full when the member
         // rises.
-        // shortcut: the name is taken as character codes of the game, and the plain window of a new member gives
-        // it in UTF-8, so a letter outside ASCII shows as two other glyphs; convert it when that window goes.
         status_bar_->add(sprites_,
                          {.name = member.name,
                           .hit_points = member.hit_points,
@@ -249,7 +264,9 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     if (member_frame_) {
         const auto& member = play.character();
         member_frame_->add(sprites_,
-                           {.hit_points = member.hit_points,
+                           {.name = member.name,
+                            .level = member.level,
+                            .hit_points = member.hit_points,
                             .most_hit_points = play.most_hit_points(),
                             .mana = member.mana,
                             .most_mana = play.most_mana(),

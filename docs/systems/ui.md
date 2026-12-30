@@ -141,8 +141,8 @@ the left of a wider screen:
 | The bar of the mana | 73 | 152 × 10 at 328, 55 | 113, 84 |
 | The bar of the experience | 143 | 38 × 11 at 328, 158 | 37, 117 |
 | A green drop while the member is [poisoned](statuses.md#the-conditions), then a violet skull while it is afraid | 215, 214 | 13 × 18 at 455, 160, and 17 × 17 at 410, 160 | At 73 down, ending at 259 across. When both show, the skull ends 3 pixels before the drop starts |
-| The name | | The [atlas font](../formats/fonts.md#atlas-fonts) 31, white, at its own size | Centred on 187, at 61 down |
-| The level, as a number | | | Centred on 54, at 125 down |
+| The name | | The [atlas font](../formats/fonts.md#atlas-fonts) 31, white, at its own size | Centred on 187, on the line at 61 down |
+| The level, as a number | | The atlas font 20, white, at its own size | Centred on 54, on the line at 125 down |
 | An icon, at 0.66 of its size | | 52 × 52 out of a sheet of icons that are 54 apart, seven in a row, from 612, 320 on | 94 down |
 
 - **A bar shows the left of its piece**: its width times what the member has over the most
@@ -154,6 +154,14 @@ the left of a wider screen:
   for them.
 - **The two icons go by the conditions 6 and 1 of the creature**, each while its number is
   above 0. They are over the right ends of the bars of the hit points and of the mana.
+- **The name has a capital at the start of each word and small letters after it**, whatever
+  the player gave it (steam `004a2210`). The letters are A to Z, a to z and the codes from
+  0xC0 on, of which those up to 0xDF are the capitals; a small letter is its capital
+  plus 0x20. Anything else ends a word, but for an apostrophe inside one.
+- **A text starts at its middle less half of its width**, the half rounded down
+  (steam `00461680` measures it). Its glyphs stand on the line that is given: the top of
+  each is above it by the ascent of the glyph. The name is not cut to the frame.
+- **The level is over the bar of the experience**, in the small plate under the portrait.
 - **The frame has a hole where the portrait is**, and the portrait is drawn before it.
 - The same routine draws a second frame for another creature, with the records 75 to 77,
   moved by 303 across in place of 12, and a small entry for each other member down the
@@ -306,9 +314,12 @@ ask for and not by the one that Steam shows, so it is full when the member rises
 `ui::MemberFrame` (`engine/ui/member_frame.h`) is the part of Steam for the vitals, and
 what a game of Steam has unless the settings ask for another. Of
 [the game's](#the-member-frame-of-steam) it has the frame, the bars of the hit points, of
-the mana and of the experience, and the two icons, as sprites that are filtered linearly,
-each side of a rectangle rounded to a pixel by itself as in the game. The game program
-reads the texture from the install at its start.
+the mana and of the experience, the two icons, the name and the level. The pieces of the
+texture are sprites that are filtered linearly, each side of a rectangle rounded to a
+pixel by itself as in the game. The two [texts](#text) are scaled as the pieces and not
+rounded. The game program reads the texture and the two atlas fonts from the install at
+its start, the fonts with what [`fonts.odl`](../formats/fonts.md#what-the-programs-give-the-fonts)
+has for their numbers.
 
 ### The custom breath meter
 
@@ -360,13 +371,13 @@ its sprites.
 - In a game of Steam the breath shows in a plain line of text, in place of the meter of
   Steam, while some of it is spent. In a game of the Collector's Edition neither the breath
   nor the death of the member shows, as in the game.
-- The member frame has no portrait, no name and no level yet. The scene shows through
-  where the portrait goes.
+- The member frame has no portrait yet, and no icon out of the sheet. The scene shows
+  through where the portrait goes.
 - In a game of Steam nothing but the empty bar of the hit points says that the member is
   dead.
-- A name with a letter outside ASCII is drawn wrong on the status bar: the plain window of
-  a new member gives the name in UTF-8, and the bar takes each byte for a character code of
-  the game.
+- A name with a letter outside ASCII is drawn wrong on the status bar and on the member
+  frame: the plain window of a new member gives the name in UTF-8, and both take each byte
+  for a character code of the game.
 - The bars of the status bar go on to their next bitmaps every 76 ms by the clock, whatever
   the frames of the screen.
 - The brightness setting does not brighten the art of the Collector's Edition.
@@ -404,10 +415,9 @@ its sprites.
 
 - The widgets, and every part that is not a plain one, but for the status bar, the member
   frame and the custom breath meter.
-- The rest of the member frame of Steam: the name and the level, which need text in an
-  atlas font at a place of Steam's layout, the portrait, which needs the model of the
-  member rendered into a texture, and Steam's breath meter over it. Then the frame of
-  another creature and the entries of the other members.
+- The rest of the member frame of Steam: the portrait, which needs the model of the
+  member rendered into a texture, Steam's breath meter over it, and the icon out of the
+  sheet. Then the frame of another creature and the entries of the other members.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
   like. Until the engine has one, a custom part is code of the engine.
 - Settings for how the UI is scaled: stretched across as in Steam's game, or not.

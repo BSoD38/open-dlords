@@ -224,8 +224,9 @@ dltool font Fonts/DLII_Font37.FNT a.tga   # the glyphs of an atlas font, and its
 ```
 
 `engine/ui/text.h` lays a line of text out as sprites of the sheet or of the atlas, and
-measures it: [the text of the UI](../systems/ui.md#text). Nothing of the game program
-draws text yet.
+measures it: [the text of the UI](../systems/ui.md#text). The game program draws the name
+on [the status bar](../systems/ui.md#the-status-bar) with it, and the name and the level on
+[the member frame](../systems/ui.md#the-member-frame).
 
 ### What the programs give the fonts
 
