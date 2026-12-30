@@ -44,6 +44,14 @@ std::span<const std::uint16_t> FontPalette::row(std::size_t index) const {
     return std::span(colours).subspan(index * colours_per_row, colours_per_row);
 }
 
+void FontPalette::replace_drawn(std::size_t first, std::span<const std::uint16_t> replacements) {
+    if (first > colours_per_row || replacements.size() > colours_per_row - first) {
+        throw FormatError("font palette: more colours than the drawn row has");
+    }
+    const auto entry = drawn_row * colours_per_row + first;
+    std::ranges::copy(replacements, colours.begin() + static_cast<std::ptrdiff_t>(entry));
+}
+
 BitmapFont BitmapFont::parse(std::span<const std::byte> data) {
     ByteReader reader(data);
     BitmapFont font;

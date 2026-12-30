@@ -211,7 +211,9 @@ Measuring (`00461680`) and fitting to a width (`004616d0`) add up the same width
   one image, 16 to a row, in the colours of a palette's drawn row; the outline is black, or
   left out, and the pixels of a mask font white.
 - `FontPalette::parse` reads a `.p16`, and `FontPalette::shades_of` makes the 32 rows of
-  `DEEP6.PAL`. Neither brightens the colours.
+  `DEEP6.PAL`. Neither brightens the colours. `FontPalette::replace_drawn` puts colours in
+  the drawn row: those that [the import](#what-the-programs-give-the-fonts) has for a font
+  go from entry 1 on.
 - `AtlasFont::parse` gives the glyphs and the image. It refuses a glyph that is not inside
   the image.
 

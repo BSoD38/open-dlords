@@ -24,6 +24,8 @@ struct FontPalette {
     static FontPalette shades_of(std::span<const std::byte> deep6_pal);
 
     std::span<const std::uint16_t> row(std::size_t index) const;
+    // Puts `replacements` in the drawn row, from the entry `first` on.
+    void replace_drawn(std::size_t first, std::span<const std::uint16_t> replacements);
 };
 
 // DAKFNTnn.FNT and D6FNT49.FNT: a glyph for each character code.

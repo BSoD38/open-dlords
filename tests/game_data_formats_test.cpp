@@ -17,6 +17,7 @@
 #include "engine/formats/io.h"
 #include "engine/formats/npc_pak.h"
 #include "engine/formats/npc_script.h"
+#include "engine/formats/rgb565.h"
 #include "engine/formats/image.h"
 #include "engine/formats/string_table.h"
 #include "engine/formats/text_pak.h"
@@ -31,8 +32,10 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -330,6 +333,27 @@ RELEASE_TEST_CASE("game data: the import has the slot, the palette and the colou
         REQUIRE(table.bitmap_font(12) != nullptr);
         CHECK(*table.bitmap_font(12) == FontTable::BitmapFont{12, "DAKFNT11.FNT", "DAKFNT11.P16", ramp});
         CHECK(std::ranges::count_if(table.bitmap_fonts, [](const auto& font) { return !font.colours.empty(); }) == 1);
+        // Drawn with those colours in its palette, the font has no pixel of another colour.
+        auto recoloured = FontPalette::parse(read_file(game_file(root, R"(dakfnt11\.p16)")));
+        recoloured.replace_drawn(FontTable::first_made_colour, table.bitmap_font(12)->colours);
+        const auto sheet = BitmapFont::parse(read_file(game_file(root, R"(dakfnt11\.fnt)"))).sheet(recoloured, false);
+        std::set<std::array<std::uint8_t, 3>> made;
+        for (const auto colour : ramp) {
+            made.insert(rgb565_to_rgb888(colour));
+        }
+        std::size_t inked = 0;
+        std::size_t in_a_made_colour = 0;
+        for (std::size_t at = 0; at < sheet.rgba.size(); at += 4) {
+            const auto channel = [&](std::size_t index) {
+                return std::to_integer<std::uint8_t>(sheet.rgba[at + index]);
+            };
+            if (channel(3) != 0) {
+                ++inked;
+                in_a_made_colour += made.contains({channel(0), channel(1), channel(2)}) ? 1 : 0;
+            }
+        }
+        CHECK(inked > 0);
+        CHECK(in_a_made_colour == inked);
         std::size_t shaded = 0;
         for (const auto& font : table.bitmap_fonts) {
             CAPTURE(font.file);

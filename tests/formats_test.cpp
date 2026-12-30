@@ -12,6 +12,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <initializer_list>
 #include <string>
@@ -257,6 +258,19 @@ TEST_CASE("FontPalette") {
         CHECK(palette.row(15)[1] == 0x7A00);
         CHECK(palette.row(0)[1] == 0x0020);
         CHECK(palette.row(31)[0] == 0);
+    }
+    SUBCASE("takes colours for a part of the drawn row and keeps every other colour") {
+        auto palette = FontPalette::parse(ByteBuilder().fill(0x4000, 0).bytes);
+        const std::vector<std::uint16_t> made{0xFFFF, 0x8410};
+        palette.replace_drawn(1, made);
+        const auto drawn = palette.row(FontPalette::drawn_row);
+        CHECK(std::vector(drawn.begin(), drawn.begin() + 4) == std::vector<std::uint16_t>{0, 0xFFFF, 0x8410, 0});
+        CHECK(palette.row(FontPalette::drawn_row - 1)[1] == 0);
+        palette.replace_drawn(254, made);
+        CHECK(palette.row(FontPalette::drawn_row)[255] == 0x8410);
+        CHECK(std::ranges::count(palette.colours, 0) == 0x2000 - 4);
+        CHECK_THROWS_AS(palette.replace_drawn(255, made), FormatError);
+        CHECK_THROWS_AS(palette.replace_drawn(257, {}), FormatError);
     }
 }
 

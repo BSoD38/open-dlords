@@ -165,7 +165,8 @@ A line of text is one sprite for each glyph, all of the texture of its font
 
 - `ui::font_of` makes a `ui::Font` of either [kind of font](../formats/fonts.md). For a
   bitmap font the texture is `BitmapFont::sheet` without the outline, which the game leaves
-  out of nearly all its text. For an atlas font it is the atlas, its colours multiplied by
+  out of nearly all its text. The sheet is in the colours of the drawn row of a palette;
+  `FontPalette::replace_drawn` puts there the colours that the import has for a font. For an atlas font it is the atlas, its colours multiplied by
   their alpha with `ui::premultiply`. The spacing, the width of a space and the filtering of
   an atlas font are given by the caller: they are in Steam's program and not in the file,
   and the import has them in [`fonts.odl`](../formats/fonts.md#what-the-programs-give-the-fonts),
@@ -192,8 +193,6 @@ Nothing of the game program draws a sprite yet.
 - A text in an atlas font that Steam does not filter is sampled at the nearest texel at any
   scale that is a whole number. The game does it only at a scale of 1 on a screen of 1,024
   rows.
-- An indexed font has the colours of the last row of its palette. The game draws one font,
-  `DAKFNT11`, in [colours of its program](../formats/fonts.md#the-colours-of-text) instead.
 - A texture has no smaller copies of itself, so Steam's art is coarse on a screen less than
   half as high as the 1024 it is drawn for.
 
@@ -217,8 +216,6 @@ Nothing of the game program draws a sprite yet.
 ## Not there yet
 
 - The widgets, and every part that is not a plain one.
-- The colours that the program gives `DAKFNT11`: the import has them, and the texture of
-  the font does not.
 - Roles that have no plain part: the quick actions (the hot menu, the action bar), the
   compass and the minimap, the map, the shop, the
   [screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap), the message
