@@ -811,7 +811,7 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".rdata5", spells_at + 0x1000, 0x1000, spells.data, false},
                                  {".text18", fonts_at, 0x1000,
                                   build_font_code(image_base + fonts_at, image_base + fonts_at + 0x800,
-                                                  test_atlas_fonts()),
+                                                  test_atlas_fonts(), test_bitmap_fonts()),
                                   true}});
 }
 
@@ -1175,29 +1175,31 @@ PeImage image_with_sky(const std::vector<std::string_view>& files, const TestSky
         build_pe(image_base, {{".text", 0x1000, 0x1000, build_sky_code(code_address, files, shape), true}}));
 }
 
-// The table that the routine keeps the loaded fonts in is in the part of the section that the file does not hold.
-PeImage image_with_fonts(const std::vector<TestAtlasFont>& fonts, const TestFontCode& shape = {}) {
-    return PeImage::parse(build_pe(
-        image_base, {{".text", 0x1000, 0x1000, build_font_code(code_address, code_address + 0x800, fonts, shape), true}}));
+// The tables that the routine keeps the loaded fonts in are in the part of the section that the file does not
+// hold.
+PeImage image_with_fonts(const std::vector<TestAtlasFont>& atlases, const std::vector<TestBitmapFont>& bitmaps) {
+    const auto code = build_font_code(code_address, code_address + 0x800, atlases, bitmaps);
+    return PeImage::parse(build_pe(image_base, {{".text", 0x1000, 0x1000, code, true}}));
 }
 
 TEST_CASE("extract_fonts") {
-    SUBCASE("reads what the routine gives the loader with the file of each atlas font, by the number of the font") {
-        const auto table = extract_fonts(image_with_fonts(test_atlas_fonts()));
-        CHECK(table.atlas_fonts == test_font_table());
+    SUBCASE("reads what the routine gives the loaders: the numbers of each atlas font, the slot and the palette "
+            "of each bitmap font") {
+        const auto table = extract_fonts(image_with_fonts(test_atlas_fonts(), test_bitmap_fonts()));
+        CHECK(table.atlas_fonts == test_font_table().atlas_fonts);
+        CHECK(table.bitmap_fonts == test_font_table().bitmap_fonts);
         CHECK(table.source == odl::data::SourceId{});
     }
-    SUBCASE("finds none in a game without atlas fonts") {
-        CHECK(extract_fonts(image_with_code(from_hex("C3"))).atlas_fonts.empty());
-        TestFontCode other_loader;
-        other_loader.loader_stack_bytes = 4;
-        CHECK(extract_fonts(image_with_fonts(test_atlas_fonts(), other_loader)).atlas_fonts.empty());
+    SUBCASE("finds no atlas font in a game without them") {
+        const auto table = extract_fonts(image_with_fonts({}, test_bitmap_fonts()));
+        CHECK(table.atlas_fonts.empty());
+        CHECK(table.bitmap_fonts == test_font_table().bitmap_fonts);
     }
-    SUBCASE("reports code that it does not know") {
+    SUBCASE("reports an atlas font that it does not know how to read") {
         const auto fails_with = [](const TestAtlasFont& font, const char* message) {
             auto fonts = test_atlas_fonts();
             fonts.push_back(font);
-            CHECK_THROWS_WITH_AS(extract_fonts(image_with_fonts(fonts)), message, FormatError);
+            CHECK_THROWS_WITH_AS(extract_fonts(image_with_fonts(fonts, test_bitmap_fonts())), message, FormatError);
         };
         const char* unknown_numbers = "fonts: the game gives an atlas font numbers that the importer does not know";
         fails_with({"Fonts\\DLII_Font20.FNT", -129, 4, 0, {}}, unknown_numbers);
@@ -1206,6 +1208,26 @@ TEST_CASE("extract_fonts") {
         fails_with({"Fonts\\DLII_Font20.FNT", -2, 4, 0, 21},
                    "fonts: the game does not keep an atlas font under the number of its file");
         fails_with({"Fonts\\DLII_Font12.FNT", -2, 4, 0, {}}, "fonts: the game loads two atlas fonts of one number");
+    }
+    SUBCASE("reports bitmap fonts that are not kept by their slots") {
+        const auto fails_with = [](const TestBitmapFont& font, const char* message) {
+            auto fonts = test_bitmap_fonts();
+            fonts.push_back(font);
+            CHECK_THROWS_WITH_AS(extract_fonts(image_with_fonts({}, fonts)), message, FormatError);
+        };
+        const char* not_by_slot = "fonts: the game does not keep its bitmap fonts by their slots in one table";
+        fails_with({"WIDE.FNT", "WIDE.P16", 9, 8}, not_by_slot);
+        fails_with({"WIDE.FNT", "", {}, {}}, not_by_slot);
+        fails_with({"WIDE.FNT", "", static_cast<std::uint32_t>(FontTable::max_bitmap_fonts), {}}, not_by_slot);
+        fails_with({"WIDE.FNT", "", 2, {}}, "fonts: the game loads two bitmap fonts into one slot");
+        // Only the slot that comes with a palette tells where the table starts.
+        CHECK_THROWS_WITH_AS(extract_fonts(image_with_fonts({}, {{"DAKFNT11.FNT", "", 6, {}}})), not_by_slot,
+                             FormatError);
+    }
+    SUBCASE("reports an executable that loads no bitmap font") {
+        const char* none = "fonts: no routine in the executable loads the bitmap fonts";
+        CHECK_THROWS_WITH_AS(extract_fonts(image_with_code(from_hex("C3"))), none, FormatError);
+        CHECK_THROWS_WITH_AS(extract_fonts(image_with_fonts(test_atlas_fonts(), {})), none, FormatError);
     }
 }
 
@@ -2412,7 +2434,8 @@ TEST_CASE("import") {
 
         const auto fonts = FontTable::parse(odl::formats::read_file(imported.path / FontTable::file_name));
         CHECK(fonts.source == odl::data::SourceId::of(executable));
-        CHECK(fonts.atlas_fonts == test_font_table());
+        CHECK(fonts.atlas_fonts == test_font_table().atlas_fonts);
+        CHECK(fonts.bitmap_fonts == test_font_table().bitmap_fonts);
 
         const auto sky_models = SkyModelTable::parse(odl::formats::read_file(imported.path / SkyModelTable::file_name));
         CHECK(sky_models.source == odl::data::SourceId::of(executable));

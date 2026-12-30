@@ -310,12 +310,32 @@ TEST_CASE("game data: a line of text has a sprite on the glyph of each of its le
     }
 }
 
-RELEASE_TEST_CASE("game data: the import has what Steam's program gives each of its atlas fonts, and the "
-                  "Collector's Edition has none") {
+RELEASE_TEST_CASE("game data: the import has the slot and the palette of each bitmap font, and what Steam's "
+                  "program gives each of its atlas fonts") {
     using odl::data::FontTable;
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto table = FontTable::parse(read_file(imported_from(root) / FontTable::file_name));
+        CHECK(table.bitmap_fonts.size() == 15);
+        CHECK(table.bitmap_font(2) == nullptr);
+        CHECK(table.bitmap_font(9) == nullptr);
+        REQUIRE(table.bitmap_font(3) != nullptr);
+        CHECK(*table.bitmap_font(3) == FontTable::BitmapFont{3, "DAKFNT01.FNT", "DAKFNT01.P16"});
+        std::size_t shaded = 0;
+        for (const auto& font : table.bitmap_fonts) {
+            CAPTURE(font.file);
+            const auto file = odl::formats::find_file_ignoring_case(root, font.file);
+            REQUIRE(file);
+            CHECK(!BitmapFont::parse(read_file(*file)).glyphs.empty());
+            shaded += font.palette.empty() ? 1 : 0;
+            if (!font.palette.empty()) {
+                const auto palette = odl::formats::find_file_ignoring_case(root, font.palette);
+                REQUIRE(palette);
+                CHECK(FontPalette::parse(read_file(*palette)).colours.size() == 32 * 256);
+            }
+        }
+        // DAKFNT16 and the one font of the mask kind.
+        CHECK(shaded == 2);
         if (!is_steam_edition(root)) {
             CHECK(table.atlas_fonts.empty());
             continue;

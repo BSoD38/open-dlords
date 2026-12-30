@@ -236,20 +236,28 @@ TEST_CASE("FontTable file") {
     FontTable table;
     table.source = {4321, 0x8877665544332211ULL};
     table.atlas_fonts = {{5, "Fonts/DLII_Font05.FNT", -7, 4, true}, {40, "fonts/dlii_font40.fnt", -128, 255, false}};
+    table.bitmap_fonts = {{0, "TALL.FNT", "tall.p16"}, {4, "SMALL.FNT", ""}};
     const auto file = table.serialize();
 
     SUBCASE("survives a round trip and gives the font of a number") {
-        CHECK(file.size() == 24 + 4 + 2 * (1 + 1 + 21 + 3));
+        CHECK(file.size() == 24 + 4 + 2 * (1 + 1 + 21 + 3) + 4 + (1 + 1 + 8 + 1 + 8) + (1 + 1 + 9 + 1));
         const auto loaded = FontTable::parse(file);
         CHECK(loaded.source == table.source);
         CHECK(loaded.atlas_fonts == table.atlas_fonts);
+        CHECK(loaded.bitmap_fonts == table.bitmap_fonts);
+        REQUIRE(loaded.bitmap_font(4) != nullptr);
+        CHECK(loaded.bitmap_font(4)->file == "SMALL.FNT");
+        CHECK(loaded.bitmap_font(1) == nullptr);
         REQUIRE(loaded.atlas_font(40) != nullptr);
         CHECK(loaded.atlas_font(40)->spacing == -128);
         CHECK(loaded.atlas_font(6) == nullptr);
         CHECK(loaded.atlas_font(300) == nullptr);
     }
-    SUBCASE("can be empty, as that of a game without atlas fonts") {
-        CHECK(FontTable::parse(FontTable{}.serialize()).atlas_fonts.empty());
+    SUBCASE("can be without atlas fonts, as that of the Collector's Edition") {
+        table.atlas_fonts.clear();
+        const auto loaded = FontTable::parse(table.serialize());
+        CHECK(loaded.atlas_fonts.empty());
+        CHECK(loaded.bitmap_fonts == table.bitmap_fonts);
     }
     SUBCASE("rejects other files, other versions and wrong sizes") {
         auto wrong_magic = file;
@@ -267,8 +275,11 @@ TEST_CASE("FontTable file") {
         auto endless = file;
         endless[25] = std::byte{1};
         CHECK_THROWS_WITH_AS(FontTable::parse(endless), "fonts: too many atlas fonts", FormatError);
+        auto endless_bitmaps = file;
+        endless_bitmaps[24 + 4 + 2 * 26 + 1] = std::byte{1};
+        CHECK_THROWS_WITH_AS(FontTable::parse(endless_bitmaps), "fonts: too many bitmap fonts", FormatError);
         auto half_filtered = file;
-        half_filtered.back() = std::byte{2};
+        half_filtered[24 + 4 + 2 * 26 - 1] = std::byte{2};
         CHECK_THROWS_WITH_AS(FontTable::parse(half_filtered), "fonts: an atlas font that is neither filtered nor not",
                              FormatError);
     }
@@ -283,12 +294,29 @@ TEST_CASE("FontTable file") {
         auto past_the_last = table;
         past_the_last.atlas_fonts[1].number = FontTable::max_atlas_fonts;
         CHECK_THROWS_WITH_AS(past_the_last.serialize(), out_of_order, FormatError);
+        const char* senseless = "fonts: a file name that makes no sense";
         for (const char* name : {"", "../Fonts/A.FNT", "Fonts//A.FNT", "Fonts\\A.FNT", "/Fonts/A.FNT", "Fonts/"}) {
             CAPTURE(name);
-            auto senseless = table;
-            senseless.atlas_fonts[0].file = name;
-            CHECK_THROWS_WITH_AS(senseless.serialize(), "fonts: a file name that makes no sense", FormatError);
+            auto of_an_atlas = table;
+            of_an_atlas.atlas_fonts[0].file = name;
+            CHECK_THROWS_WITH_AS(of_an_atlas.serialize(), senseless, FormatError);
         }
+        auto of_a_bitmap = table;
+        of_a_bitmap.bitmap_fonts[0].file = "";
+        CHECK_THROWS_WITH_AS(of_a_bitmap.serialize(), senseless, FormatError);
+        of_a_bitmap = table;
+        of_a_bitmap.bitmap_fonts[1].file = "Fonts/SMALL.FNT";
+        CHECK_THROWS_WITH_AS(of_a_bitmap.serialize(), senseless, FormatError);
+        of_a_bitmap = table;
+        of_a_bitmap.bitmap_fonts[0].palette = "../tall.p16";
+        CHECK_THROWS_WITH_AS(of_a_bitmap.serialize(), senseless, FormatError);
+        const char* not_by_slot = "fonts: the bitmap fonts are not in the order of their slots";
+        auto same_slot = table;
+        same_slot.bitmap_fonts[1].slot = 0;
+        CHECK_THROWS_WITH_AS(same_slot.serialize(), not_by_slot, FormatError);
+        auto past_the_slots = table;
+        past_the_slots.bitmap_fonts[1].slot = FontTable::max_bitmap_fonts;
+        CHECK_THROWS_WITH_AS(past_the_slots.serialize(), not_by_slot, FormatError);
     }
 }
 

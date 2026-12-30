@@ -214,35 +214,45 @@ dltool font Fonts/DLII_Font37.FNT a.tga   # the glyphs of an atlas font, and its
 measures it: [the text of the UI](../systems/ui.md#text). Nothing of the game program
 draws text yet.
 
-### What the program gives the atlas fonts
+### What the programs give the fonts
 
-`odl::importer::extract_fonts` takes from the executable what it gives each atlas font:
+`odl::importer::extract_fonts` takes from the executable what it gives the loaders of the
+fonts:
 
 - it finds the routine that loads the fonts by the name of one of their files,
-  `Fonts\DLII_Font05.FNT`, and runs it in the emulator as far as the first call after the
-  atlas fonts;
-- each call of the loader gives it the name of a file, the width of a space, the spacing
-  and whether the font is filtered. The number of the font is the two digits in the name;
-- it stops at a routine that keeps a loaded font elsewhere than in the entry of that number
-  of one table of four-byte entries, at two fonts of one number, and at a spacing, a width
-  or a filtering that does not fit the file below.
+  `DAKFNT11.FNT`, and runs it in the emulator with a stand-in for every routine that it
+  calls;
+- a call that is given the file of a bitmap font loads that font. The routine keeps what
+  the call returns in the entry of the font's slot, in a table of four-byte entries. A later
+  call that is given the file of a palette, with a slot, gives the font of that slot its
+  palette. A font that gets none has [the shades of `DEEP6.PAL`](#palettes);
+- a call that is given the file of an atlas font also gets the width of a space, the
+  spacing and whether the font is filtered. The number of the font is the two digits in
+  the name, and the routine keeps what the call returns in the entry of that number of
+  another table;
+- it stops at a routine that does not keep its fonts so: a bitmap font that is not kept, or
+  not where the slots named with the palettes put the table; two fonts in one slot or of
+  one number; an atlas font that is not kept under its number; a spacing, a width or a
+  filtering that does not fit the file below.
 
-An executable that does not name that file gives an empty table: the Collector's Edition
-does. The program that writes the [item table](item-table.md#getting-the-table) writes this
-one to `fonts.odl`, and `odl::data::FontTable` reads it.
+An executable in which no routine loads a bitmap font is not imported. The Collector's
+Edition has no atlas fonts in its table. The program that writes the [item
+table](item-table.md#getting-the-table) writes this one to `fonts.odl`, and
+`odl::data::FontTable` reads it.
 
 ```sh
 dltool import <game-dir> <out-dir>   # writes <out-dir>/fonts.odl among others
-dltool fonts <out-dir>/fonts.odl     # a line for each atlas font: its number, its file and its numbers
+dltool fonts <out-dir>/fonts.odl     # a line for each atlas font, then one for each bitmap font
 ```
 
-`fonts.odl` is little-endian: a 28-byte header, then the atlas fonts in the order of their
-numbers.
+`fonts.odl` is little-endian: a 28-byte header and the atlas fonts in the order of their
+numbers, then the number of bitmap fonts as a u32, 32 at the most, and the bitmap fonts in
+the order of their slots.
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLF` |
-| 0x04 | u32 | Format version, 1. A file of another version is imported again |
+| 0x04 | u32 | Format version, 2. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 | 0x18 | u32 | Number of atlas fonts, 100 at the most; 0 for the Collector's Edition |
@@ -257,11 +267,19 @@ An atlas font:
 | u8 | Width of a space, in pixels of the font |
 | u8 | 1 if the font is filtered at its own size, 0 if not |
 
+A bitmap font:
+
+| Type | Meaning |
+|---|---|
+| u8 | Slot, below 32: what the game's text routines are given to name the font |
+| u8, chars | Length of the file's name, then the name. The file is in the folder of the game |
+| u8, chars | The same for the file of its palette. A length of 0 for a font with the shades of `DEEP6.PAL` |
+
 ## Open points
 
-- What the programs give the bitmap fonts is not imported: the slot and the palette of
-  each, the thirteen colours and the colours made for `DAKFNT01`. The UI will need them,
-  and they belong in `fonts.odl` beside the atlas fonts.
+- The colours that the programs make for the bitmap fonts are not imported: the thirteen
+  colours and those made for `DAKFNT01`. The UI will need them, and they belong in
+  `fonts.odl` beside the slots.
 - Which font and which colour each screen of the game uses.
 - What the character codes below 15 are for. The bitmap fonts have glyphs for some, arrows
   among them. Drawing treats them as any other code, and measuring gives them no width.

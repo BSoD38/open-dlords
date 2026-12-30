@@ -912,6 +912,10 @@ int cmd_fonts(std::span<const std::string> args) {
         std::cout << int{font.number} << '\t' << font.file << "\tspacing " << int{font.spacing} << "\tspace "
                   << int{font.space_width} << (font.filtered ? "\tfiltered" : "") << '\n';
     }
+    for (const auto& font : table.bitmap_fonts) {
+        std::cout << "slot " << int{font.slot} << '\t' << font.file << '\t'
+                  << (font.palette.empty() ? "DEEP6.PAL" : font.palette) << '\n';
+    }
     return 0;
 }
 
@@ -1321,7 +1325,7 @@ constexpr Command commands[] = {
     {"actions", "<actions.odl>", "List what creatures play for each action of an imported table", cmd_actions},
     {"skymodels", "<sky_models.odl>", "List the models of the sky of an imported table, a line for each sky",
      cmd_skymodels},
-    {"fonts", "<fonts.odl>", "List what the game's program gives each atlas font, of an imported table", cmd_fonts},
+    {"fonts", "<fonts.odl>", "List what the game's program gives each font, of an imported table", cmd_fonts},
     {"effects", "<effects.odl>",
      "List the textures, the kinds of particle emitter and the models of the effects of an imported table",
      cmd_effects},

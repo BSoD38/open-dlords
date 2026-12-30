@@ -16,6 +16,7 @@ namespace odl::data {
 struct FontTable {
     static constexpr std::string_view file_name = "fonts.odl";
     static constexpr std::size_t max_atlas_fonts = 100;
+    static constexpr std::size_t max_bitmap_fonts = 32;
 
     // An atlas font of the Steam version. Lengths are in pixels of the font.
     struct AtlasFont {
@@ -33,12 +34,27 @@ struct FontTable {
         bool operator==(const AtlasFont&) const = default;
     };
 
+    // A bitmap font, which both versions have. Its files are in the folder of the game.
+    struct BitmapFont {
+        // The number that the game draws a text in this font with.
+        std::uint8_t slot = 0;
+        std::string file;
+        // The file of its palette. Empty for a font that has the shades of DEEP6.PAL.
+        std::string palette;
+
+        bool operator==(const BitmapFont&) const = default;
+    };
+
     SourceId source;
     // In the order of their numbers. Empty for the Collector's Edition, which has no atlas fonts.
     std::vector<AtlasFont> atlas_fonts;
+    // In the order of their slots.
+    std::vector<BitmapFont> bitmap_fonts;
 
     // Null for a number that the game loads no font for.
     const AtlasFont* atlas_font(std::size_t number) const;
+    // Null for a slot that the game leaves empty.
+    const BitmapFont* bitmap_font(std::size_t slot) const;
 
     static FontTable parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;
