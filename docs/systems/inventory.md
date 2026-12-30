@@ -125,10 +125,9 @@ Not as in the game:
   names](combat.md#how-a-member-shoots-and-throws) in either release.
 - `Inventory` has what restores health, mana and the crystals and what cures, and
   [`SpellBook`](spells.md#what-the-code-here-does) what casts a spell. Nothing brings the dead back.
-- What an item asks for takes nothing off its wearer in the Collector's Edition.
 - In the Steam release a second weapon whose main one breaks or comes off counts as the main one.
-- A member whom an original saved game brings has no skills yet, so in the Steam release it cannot put
-  on again what asks for one. Its ranged weapon is not in the hand until the key is pressed.
+- The ranged weapon of a member whom an original saved game brings is not in the hand until the key is
+  pressed.
 
 ## Oddities of the original
 
