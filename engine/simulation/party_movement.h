@@ -20,6 +20,8 @@ struct Steering {
     bool runs = false;
     // Forward and sideways together go at 45 degrees, as in the Steam release.
     bool runs_diagonally = false;
+    // Under water the body also follows the look while the member does not swim forward, as when it fights.
+    bool tilts_under_water = false;
     // To be set once for each jump, and once for each swing at what is ahead.
     bool jumps = false;
     bool strikes = false;
@@ -61,6 +63,8 @@ public:
     float heading() const { return heading_; }
     // How far to the right of its heading the body is drawn, in the same units.
     float body_turn() const { return body_turn_; }
+    // How far the body leans forward under water, in the same units. Below 0 it leans back.
+    float tilt() const { return tilt_; }
     // The position to draw it at: after a step up, it rises more slowly than its feet.
     formats::Vec3 drawn_feet() const { return {feet_.x, feet_.y - behind_, feet_.z}; }
     // Above 0 it looks down.
@@ -77,6 +81,7 @@ private:
     void step(float seconds, const Steering& steering, const Paths& paths);
     void ease_speeds(float seconds, const Steering& steering);
     void turn_the_body(float seconds, const Steering& steering);
+    void tilt_the_body(float seconds, const Steering& steering);
     void walk(float seconds, const Paths& paths);
     void fly(float seconds, const Paths& paths);
     void swim(float seconds, float depth, const Paths& paths);
@@ -96,6 +101,7 @@ private:
     Body body_;
     float heading_ = 0;
     float body_turn_ = 0;
+    float tilt_ = 0;
     float look_ = 60.0F;
     // In world units a second.
     float forward_speed_ = 0;
@@ -119,6 +125,8 @@ private:
     float behind_ = 0;
     bool in_water_ = false;
     bool swims_ = false;
+    // It swims with its whole body under the surface.
+    bool submerged_ = false;
     // The upward speed from a jump in water.
     float buoyed_up_ = 0;
     Motion motion_ = Motion::Stands;

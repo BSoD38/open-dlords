@@ -270,7 +270,8 @@ A member can hold its breath for Vitality + 10 points and 10 a level of Athletic
 most; in the Steam release 10 × (the level + 1), with no most. Four go every 4 seconds with the
 head under. At 0 the water does q + 1 to 2 × q every 4 seconds, q being a tenth of the most hit
 points. Breath is full again at once above it. The head is 192 under the top of the member, and
-as much lower as half its height times its look over 256 (248 in the Steam release). Every four
+as much lower as half its height times [the lean of its body](party-movement.md#in-water) over 256
+(248 in the Steam release). It leans only under water, so at the surface its head is out. Every four
 seconds with breath left it [sends up bubbles](effect-launching.md#the-rest), so none come in the
 first four.
 

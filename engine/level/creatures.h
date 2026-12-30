@@ -82,6 +82,8 @@ struct Creature {
     formats::Vec3 position;
     // Heading in the game's units of angle. It is the only rotation the game takes from the record.
     float heading = 0;
+    // How far it leans forward, in the same units. Only a member of the party under water does.
+    float pitch = 0;
     // The world transform (model-to-world matrix) of its body: see `model::world_transform`.
     model::Matrix transform = model::identity;
     // The game creates it but does not draw it: its kind is never visible.

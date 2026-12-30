@@ -51,6 +51,7 @@ TEST_CASE("Settings") {
         settings.options.compass = false;
         settings.options.music_volume = 12;
         settings.fixes.run_diagonally = true;
+        settings.fixes.tilt_under_water = true;
         settings.ui.skin = UiSkin::Steam;
         settings.ui.parts = {{UiRole::Vitals, UiSkin::Collectors},
                              {UiRole::SavedGames, UiSkin::Plain},
@@ -71,6 +72,7 @@ TEST_CASE("Settings") {
         CHECK(settings.keys.find("jump")->second == Keys{"J"});
         CHECK(settings.keys.find("forward")->second == Keys{"W", "Up"});
         CHECK(!settings.fixes.run_diagonally);
+        CHECK(!settings.fixes.tilt_under_water);
         CHECK(parsed(R"({"fixes": {"run_diagonally": true}})").fixes.run_diagonally);
         CHECK(parsed(R"({"fixes": {}})") == Settings());
         CHECK(parsed(R"({"ui": {}})") == Settings());

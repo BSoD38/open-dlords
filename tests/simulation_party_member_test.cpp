@@ -381,6 +381,79 @@ TEST_CASE("a member swims with its head over the water, dives where it looks and
     CHECK(member.feet().y == doctest::Approx(rest));
 }
 
+TEST_CASE("a member stays at the surface until it looks far down, and then keeps its depth while it swims") {
+    const World lake({box({-4000, -1000, -4000}, {4000, -900, 4000})}, box({-4000, -900, -4000}, {4000, 0, 4000}));
+    const auto looks = [](float look) {
+        Steering steering = forward();
+        steering.look = look - 60.0F;
+        return steering;
+    };
+    const float floats_at = -0.8F * height;
+    for (const float look : {60.0F, 130.0F}) {
+        CAPTURE(look);
+        auto swimmer = lake.member_at({0, floats_at, 0});
+        swimmer.update(frame, looks(look), lake.paths);
+        run(swimmer, forward(), lake.paths, 5.0F);
+        CHECK(swimmer.feet().y == doctest::Approx(floats_at).epsilon(0.001));
+        CHECK(swimmer.tilt() == 0.0F);
+    }
+    auto diver = lake.member_at({0, floats_at, 0});
+    diver.update(frame, looks(200.0F), lake.paths);
+    run(diver, forward(), lake.paths, 2.0F);
+    CHECK(diver.feet().y < -height);
+
+    Steering levels_out = forward();
+    levels_out.look = -200.0F;
+    diver.update(frame, levels_out, lake.paths);
+    const float deep = diver.feet().y;
+    run(diver, forward(), lake.paths, 2.0F);
+    CHECK(diver.look() == 0.0F);
+    CHECK(diver.feet().y == doctest::Approx(deep));
+
+    Steering looks_up = forward();
+    looks_up.look = -192.0F;
+    diver.update(frame, looks_up, lake.paths);
+    run(diver, forward(), lake.paths, 10.0F);
+    CHECK(diver.feet().y == doctest::Approx(floats_at).epsilon(0.001));
+}
+
+TEST_CASE("the body of a member under water leans to where it looks") {
+    const World lake({box({-4000, -1000, -4000}, {4000, -900, 4000})}, box({-4000, -900, -4000}, {4000, 0, 4000}));
+    const auto tilt_at = [&](float look, Steering steering) {
+        auto member = lake.member_at({0, -400.0F * units, 0});
+        auto looks = steering;
+        looks.look = look - 60.0F;
+        member.update(frame, looks, lake.paths);
+        CHECK(std::abs(member.tilt()) <= 256.0F * frame * 1.001F);
+        run(member, steering, lake.paths, 1.0F);
+        return member.tilt();
+    };
+    CHECK(tilt_at(0.0F, forward()) == 64.0F);
+    CHECK(tilt_at(100.0F, forward()) == 164.0F);
+    CHECK(tilt_at(224.0F, forward()) == doctest::Approx(256.0F));
+    CHECK(tilt_at(-150.0F, forward()) == 0.0F);
+    CHECK(tilt_at(100.0F, {}) == 0.0F);
+
+    Steering hovers;
+    hovers.tilts_under_water = true;
+    CHECK(tilt_at(100.0F, hovers) == 100.0F);
+    CHECK(tilt_at(-150.0F, hovers) == -150.0F);
+
+    data::ActionTable table;
+    simulation::PartyMember swimmer(30, {0, -400.0F * units, 0}, 256.0F, table);
+    CHECK(swimmer.drawn().pitch == 0.0F);
+    Steering down = forward();
+    down.look = 500.0F;
+    swimmer.movement.update(frame, down, lake.paths);
+    run(swimmer.movement, forward(), lake.paths, 1.5F);
+    const auto feet = swimmer.movement.feet();
+    const auto drawn = swimmer.drawn();
+    CHECK(drawn.pitch == doctest::Approx(256.0F));
+    CHECK(drawn.position.x == doctest::Approx(feet.x - height));
+    CHECK(drawn.position.y == doctest::Approx(feet.y + height));
+    CHECK(drawn.position.z == doctest::Approx(feet.z).epsilon(0.01));
+}
+
 TEST_CASE("a member does not run in water, however deep, and jumps from it as from a walk") {
     const auto lake = [](float bottom) {
         return World({box({-4000, bottom - 100.0F, -4000}, {4000, bottom, 4000})},

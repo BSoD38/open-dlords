@@ -19,6 +19,9 @@ struct Fixes {
     // Forward and a sideways key together run at 45 degrees with the body turned that way, as in the
     // Steam release. Sidestepping and going back are as the Collector's Edition has them.
     bool run_diagonally = false;
+    // Under water the body leans to where the member looks also while it hovers and fights. Both versions tilt only a
+    // member that swims forward.
+    bool tilt_under_water = false;
 
     bool operator==(const Fixes&) const = default;
 };

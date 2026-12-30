@@ -201,6 +201,10 @@ TEST_CASE("a creature that has moved gets the transform that it would have been 
     CHECK(level::transform_of(creature, bodies) == transform);
     creature.mirrored = true;
     CHECK(level::transform_of(creature, bodies) == model::mirrored(transform));
+    creature.mirrored = false;
+    creature.pitch = 64.0F;
+    CHECK(level::transform_of(creature, bodies) ==
+          model::world_transform(creature.position, {64.0F, 300.0F, 0.0F}, 7.5F));
 }
 
 TEST_CASE("the monsters of a level stand on the floors of its hull") {

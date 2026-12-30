@@ -2542,6 +2542,17 @@ TEST_CASE("a member sends up bubbles while it holds its breath under water, drow
         live(0.2F);
         CHECK(shown.size() == 1);
     }
+    SUBCASE("it breathes while it floats at the surface, also when it looks down") {
+        surface = 0.81F * leader.movement.body().height;
+        simulation::Steering looks_down;
+        looks_down.look = 500.0F;
+        simulation.steer(looks_down);
+        live(8.0F);
+        CHECK(leader.movement.swims());
+        CHECK(leader.movement.look() == simulation::PartyMovement::lowest_look);
+        CHECK(shown.empty());
+        CHECK(leader.breath_spent() == 0);
+    }
 }
 
 TEST_CASE("the arrow of a creature flies to the leader and hurts it, and the creature shows what it has in its hands") {

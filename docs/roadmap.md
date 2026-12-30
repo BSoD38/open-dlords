@@ -473,6 +473,9 @@ is built in this phase at the latest.
       the first kind so far, and built: running at 45 degrees with the body turned that
       way while forward and a sideways key are held, where the Collector's Edition goes
       all but straight ahead and slides to the side; the setting is `run_diagonally`
+      ([systems/party-movement.md](systems/party-movement.md#what-the-code-here-does)). Of
+      the second kind, and built: a body that leans to where the member looks also while it
+      hovers and fights under water; the setting is `tilt_under_water`
       ([systems/party-movement.md](systems/party-movement.md#what-the-code-here-does)). Two
       more of the Steam release's ways with the sideways keys are kept apart from it, each
       to be a setting of its own if it is wanted: running to the side with the body turned

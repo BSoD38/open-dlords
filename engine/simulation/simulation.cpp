@@ -1123,14 +1123,16 @@ void Simulation::breathe(float seconds) {
     }
     const auto& movement = leader_->movement;
     const float height = movement.body().height;
-    const float bent = height / 2.0F * movement.look() / (fights_->is_steam_version() ? 248.0F : 256.0F);
-    const auto head = raised(movement.feet(), height - under_its_top - bent);
+    const auto head = raised(movement.feet(), height - under_its_top);
+    const float most_tilt = fights_->is_steam_version() ? 248.0F : 256.0F;
+    const float bent = height / 2.0F * std::max(movement.tilt(), 0.0F) / most_tilt;
+    const auto mouth = raised(head, -bent);
     const bool breathes_water = leader_->character->afflictions.has(data::Status::BreathOfAir);
     switch (leader_->breathe(seconds, !breathes_water && paths_.liquid_at(head) == Liquid::Water,
                              fights_->most_breath(*leader_->character))) {
     case PartyMember::Breath::Lasts: break;
     case PartyMember::Breath::Bubbles:
-        blow_effects_.push_back({bubbles, head, head, std::nullopt, std::nullopt, level::first_party_member});
+        blow_effects_.push_back({bubbles, mouth, mouth, std::nullopt, std::nullopt, level::first_party_member});
         break;
     case PartyMember::Breath::Drowns:
         leader_->lose(fights_->harm_of_drowning(*leader_->character, random_), *fights_);

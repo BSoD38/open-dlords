@@ -303,7 +303,8 @@ The engine keeps its own settings in one file, `settings.json`, beside the table
     "height": 600
   },
   "fixes": {
-    "run_diagonally": false
+    "run_diagonally": false,
+    "tilt_under_water": false
   },
   "ui": {
     "skin": "steam",
@@ -324,7 +325,9 @@ The engine keeps its own settings in one file, `settings.json`, beside the table
   until it is set to `true`. `run_diagonally` has forward and a sideways key together run at
   45 degrees with the body turned that way, [as the Steam release
   does](../systems/party-movement.md#what-the-code-here-does); stepping aside and going back
-  stay as the Collector's Edition has them. A file that was written before a fix was there
+  stay as the Collector's Edition has them. `tilt_under_water` has the body lean to where the
+  member looks also while it hovers and fights under water, where both releases do so only while
+  it swims forward. A file that was written before a fix was there
   has no line for it: add the line by hand.
 - `ui` has the skins that the player asks for the [parts of the UI](../systems/ui.md): `skin`
   for all of them, and under `parts` one for a role by itself. A skin is `plain`,

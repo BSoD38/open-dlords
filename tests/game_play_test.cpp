@@ -195,8 +195,11 @@ TEST_CASE("a jump is asked for once, a leader always runs, and a key does what t
     others.handle(key(SDL_SCANCODE_KP_8, true));
     CHECK(others.take(frame).steering.forward);
     CHECK(!others.take(frame).steering.runs_diagonally);
+    CHECK(!others.take(frame).steering.tilts_under_water);
     settings.fixes.run_diagonally = true;
+    settings.fixes.tilt_under_water = true;
     CHECK(Controls{settings}.take(frame).steering.runs_diagonally);
+    CHECK(Controls{settings}.take(frame).steering.tilts_under_water);
 
     settings.keys["jump"] = {"Spacebar"};
     CHECK_THROWS_WITH_AS(Controls{settings}, doctest::Contains("Spacebar"), std::runtime_error);

@@ -546,7 +546,11 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
 level::Creature PartyMember::drawn() const {
     level::Creature creature;
     creature.body_type = body_type_;
-    creature.position = movement.drawn_feet();
+    // The tilt turns the body about its feet. Moving it back and up keeps its head in place (1.5C `00490760`).
+    const float moved = movement.body().height * movement.tilt() / 256.0F;
+    creature.position = movement.drawn_feet() - way_of(movement.heading()) * moved;
+    creature.position.y += std::abs(moved);
+    creature.pitch = movement.tilt();
     creature.heading = std::fmod(movement.heading() + movement.body_turn() + heading_units_per_turn,
                                  heading_units_per_turn);
     return creature;

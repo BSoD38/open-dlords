@@ -30,7 +30,7 @@ std::size_t first_action(const MonsterRecord& kind, std::uint32_t instance) {
 } // namespace
 
 model::Matrix transform_of(const Creature& creature, const data::BodyTable& bodies) {
-    const auto transform = model::world_transform(creature.position, {0.0F, creature.heading, 0.0F},
+    const auto transform = model::world_transform(creature.position, {creature.pitch, creature.heading, 0.0F},
                                                   bodies.body_type(creature.body_type).model.scale);
     return creature.mirrored ? model::mirrored(transform) : transform;
 }

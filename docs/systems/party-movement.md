@@ -116,9 +116,19 @@ plays action 100 of the [action table](../formats/action-table.md) while it does
 from a walk (`00490760`, `0048f570`). Back and to the side it goes as on land.
 
 A member swims where the water comes up to 0.8 of its height, at 0.66 of the speeds of one that
-does not run, and goes up or down with its look. Under water it sinks by 500 a second, and at
-the surface it rises until 0.8 of it is under. A jump lifts it by 3072 a second, which shrinks
-by a factor of e in half a second.
+does not run, and goes up or down with its look: by its speed forward times the look over 256.
+As long as its top is over the surface it also rises by 1500 a second until 0.8 of it is under
+(`005419f0`, Steam `00575b10`). So it stays at the surface while it looks ahead, and goes under
+only when it looks more than 143 units down, which is 50 degrees. With all of it under water
+nothing lifts it, and it sinks by 500 a second only while it does not move. A jump lifts it by
+3072 a second, which shrinks by a factor of e in half a second.
+
+**Under water the body leans to where the member looks** (`00490760`, Steam `004af370`), but only
+while forward is held, all of it is under the surface, and it neither strikes, shoots nor casts.
+It leans forward by its look and 64 more, from 0 to 256 units (248 in the Steam release), as the
+animation of swimming climbs by itself. The lean changes by 256 units a second, and by 768 during
+a blow, a shot or a cast, which end it. The body turns about its feet, so it is drawn farther back
+and higher, each by its height times the lean over 256, which keeps its head in place.
 
 Lava holds a member up: it stands 16 over the surface. Lava is a leaf of contents −5 for
 the game, and [no level has one](../formats/level.md#leaf). The routines that ask for such a
@@ -141,7 +151,7 @@ has both levels. Its routines ask for a leaf of lava in the same places and do t
 there, with the same numbers but one: `00575b10` holds the body up, `004a6940` and `004a6b20` say
 what liquid a creature is in, `004af370` picks the leader's sound, `004b1470` and
 `004b3ab0` ease the creature lower, and `004ac530` is the breath under water. The last
-differs in one number: where the head is goes by the leader's look over 248, not over 256,
+differs in one number: where the head is goes by the lean of the leader's body over 248, not over 256,
 as [its look](#the-steam-release) reaches 248.
 
 ## Collisions
@@ -221,6 +231,13 @@ Not as in the game:
   that only steps aside, one that goes back, with or without a sideways key, and one that
   jumps go as in the Collector's Edition, and turn their bodies as it has them. It is off
   unless the player turns it on, and goes for whichever release is played.
+- Under water the shift back and up goes along with the lean, where the game eases each by itself.
+  The lean ends at 256 units a second in every case, and the camera does not look at the shifted
+  body but at where it would be upright.
+- With the setting `tilt_under_water` of `settings.json` the body leans to where the member looks
+  also while it hovers, strikes, shoots or casts under water: by the look itself, up as well as
+  down. Whom a blow reaches does not change. It is off unless the player turns it on, and goes for
+  whichever release is played.
 - The option `--doors-give-up` has a door that crushed somebody go back and stay there.
   Without it whoever is stuck in a doorway is crushed until they die, as in the game.
 
@@ -259,7 +276,7 @@ The keys are those of `settings.json`, which the importer makes of
 [the game's own](../formats/configuration.md#what-the-code-here-does): those of
 [the table](#the-commands) unless the player has others, by where they are on a QWERTY
 keyboard. The same file has the fixes that the player turns on, so far
-[`run_diagonally`](#what-the-code-here-does). The action button is `attack` there, the
+[`run_diagonally` and `tilt_under_water`](#what-the-code-here-does). The action button is `attack` there, the
 block button `block`, and the change of weapons `swap_weapon`. It has these besides:
 
 | Key | Does |

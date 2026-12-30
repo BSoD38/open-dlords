@@ -75,6 +75,7 @@ private:
     std::optional<std::uint64_t> pressed_attack_at_;
     Input next_;
     bool runs_diagonally_ = false;
+    bool tilts_under_water_ = false;
     // Turn and look rates from the keys, in angle units per second.
     float turn_rate_ = 0;
     float look_rate_ = 0;

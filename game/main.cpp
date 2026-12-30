@@ -72,7 +72,9 @@ int usage() {
                  "shows the saved games of all members if it has none. L shows the quests and I what the\n"
                  "member carries. Escape shuts a window or ends a conversation before it leaves.\n\n"
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
-                 "forward and a sideways key together run at 45 degrees, as in the Steam release.\n";
+                 "forward and a sideways key together run at 45 degrees, as in the Steam release, and\n"
+                 "tilt_under_water has the body lean to where the member looks also while it hovers and\n"
+                 "fights under water.\n";
     return 2;
 }
 
