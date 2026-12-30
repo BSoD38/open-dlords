@@ -2006,12 +2006,12 @@ TEST_CASE("an item that somebody finds is made the better the higher the level o
     std::minstd_rand random(1);
     ItemRecord item;
     item.category = ItemRecord::Weapon;
-    CHECK(!odl::rules::rolled_make(item, 5, random));
+    CHECK(!odl::rules::rolled_make(item, 5, 1.0F, random));
     item.quality = ItemRecord::rolled_quality;
-    const auto rolled = [&](int level) {
+    const auto rolled = [&](int level, float difficulty = 1.0F) {
         std::map<int, int> qualities;
         for (int i = 0; i < 10000; ++i) {
-            const auto make = odl::rules::rolled_make(item, level, random);
+            const auto make = odl::rules::rolled_make(item, level, difficulty, random);
             REQUIRE(make);
             ++qualities[make->quality];
         }
@@ -2032,6 +2032,19 @@ TEST_CASE("an item that somebody finds is made the better the higher the level o
     CHECK(about(high[3], 1932));
     CHECK(about(high[4], 155));
     CHECK(high[5] > 0);
+    // The chance of better than quality 3 is 5% and 3% times the difficulty, without its fraction.
+    const auto better_than_3 = [&](float difficulty) {
+        int better = 0;
+        int all = 0;
+        for (int i = 0; i < 10; ++i) {
+            auto qualities = rolled(99, difficulty);
+            better += qualities[4] + qualities[5];
+            all += qualities[3] + qualities[4] + qualities[5];
+        }
+        return static_cast<double>(better) / all;
+    };
+    CHECK(better_than_3(0.65F) == doctest::Approx(0.06).epsilon(0.15));
+    CHECK(better_than_3(3.0F) == doctest::Approx(0.14).epsilon(0.1));
 
     item.lowest_rolled_quality = 2;
     CHECK(rolled(1).contains(1) == false);
@@ -2049,7 +2062,7 @@ TEST_CASE("an item that somebody finds is made the better the higher the level o
         std::set<std::vector<int>> mixes;
         for (int i = 0; i < 20000; ++i) {
             const int level = 1 + i % 10;
-            const auto make = *odl::rules::rolled_make(item, level, random);
+            const auto make = *odl::rules::rolled_make(item, level, 1.0F, random);
             const auto& bonuses = make.bonuses;
             if (make.quality == 1) {
                 CHECK(make == ItemMake{});

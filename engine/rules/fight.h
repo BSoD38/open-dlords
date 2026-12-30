@@ -208,6 +208,8 @@ class Fights {
 public:
     explicit Fights(bool steam_version, int difficulty = 1);
     bool is_steam_version() const { return steam_version_; }
+    // What the difficulty multiplies a creature by before anything is drawn or added.
+    float difficulty() const { return difficulty_; }
     Skills skills() const { return steam_version_ ? Skills{46, 25, 17, 43} : Skills{1, 34, 11, 22}; }
 
     // How strong the difficulty makes a new creature: at 1 it is as its record says. `tenths` is what a random
@@ -319,7 +321,6 @@ private:
     float wait_after(double of_the_attack_ms, const formats::MonsterRecord& kind, float strength) const;
 
     bool steam_version_;
-    // What the difficulty multiplies a creature by before anything is drawn or added.
     float difficulty_;
 };
 

@@ -135,8 +135,9 @@ With g the level, from 1 to 10:
    quality 3.
 2. **From 3 on** a number r below 100 is drawn. Below 90, g falls by 1 + random below 3, to 2 at the
    least. If r is then below 95 − 2 × g, the quality is 2 one time in ten and else 1. Otherwise
-   it is 3; with 5 % and 3 % more for the normal difficulty it is 4, and of those, with g above
-   5, by the same chance 5.
+   it is 3; with 5 % and 3 % × the [factor of the difficulty](../formats/configuration.md#configdat-steam-release)
+   more, without its fraction, it is 4: 6, 8, 11 or 14 % in all. Of those, with g above 5, by the same
+   chance it is 5.
 3. **Quality 1** becomes the lowest quality of the record, when that is above 0. It has no grade and
    no bonus.
 4. **The grade** of any other is g. It is what [combat](combat.md#the-harm-of-a-blow) calls the
@@ -211,7 +212,6 @@ Not as in the game:
 - The text of an item is not shown.
 - Of the bonuses of an item, those to the critical blows, the power and the influence add nothing yet to
   who wears it.
-- The difficulty is the normal one, whatever the settings say.
 - Items that are made alike are counted together, where the game has a place for each.
 - The bodies that are gone after 0.1 seconds lie there as long as any other.
 - A creature rolls its treasure as it dies, not as it is made. So nobody can steal any of it.

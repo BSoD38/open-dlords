@@ -375,8 +375,7 @@ to another level and is [saved](../formats/engine-saves.md#the-character-of-a-me
 of [`settings.json`](../formats/configuration.md#what-the-code-here-does):
 `rules::Fights::strength_of_a_creature` gives f, and a creature is made by it once, with
 what its [encounter](random-encounters.md#each-creature) adds, which a saved game keeps. The
-arithmetic is in 32-bit floats and in the games' order. Not as in the game: the quality of [what a
-monster drops](treasure.md#what-the-code-here-does) goes by the normal difficulty.
+arithmetic is in 32-bit floats and in the games' order.
 
 [The statuses](#the-statuses), [the conditions](#the-conditions), [fire and wounds](#fire-and-wounds)
 and [poison](#poison), as rules for either release (`rules::AfflictionRules`) over the state of one

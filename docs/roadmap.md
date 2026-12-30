@@ -388,8 +388,7 @@ is built in this phase at the latest.
       [wear](systems/combat.md#wear) of shields, of the armour of a member and there of its weapon,
       with what a worn one still does
 - [ ] The rest of the condition and the quality of an item: repairs, the wear of a creature's weapon in
-      the Steam release, what gear adds to the critical blows, the power and the influence, and the
-      difficulty in the make of a find
+      the Steam release, and what gear adds to the critical blows, the power and the influence
 - [ ] Buying, selling and training, with the [stock of the shops](systems/treasure.md#shop-stock)
       ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
 - [ ] The growth of a member by the rules of each release. The member that is played earns

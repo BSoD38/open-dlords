@@ -12,10 +12,6 @@ using data::ItemRecord;
 
 namespace {
 
-// The chance of quality 4, and then of quality 5, in percent.
-// shortcut: assumes normal difficulty, which adds 3; use the game's difficulty once it has one.
-constexpr int chance_of_the_best = 5 + 3;
-
 constexpr int different_attributes = 5;
 constexpr int armour = 7;
 constexpr int harm = 12;
@@ -25,8 +21,10 @@ constexpr int resistances = 6;
 constexpr std::array<int, 6> of_gear{8, 9, 10, 11, 14, 13};
 
 // Can also lower `grade`. Returns 1 for the lowest result.
-int rolled_quality(int& grade, std::minstd_rand& random) {
+int rolled_quality(int& grade, float difficulty, std::minstd_rand& random) {
     const auto comes_up = [&](int percent) { return below(random, 100) >= 100 - percent; };
+    // The chance of quality 4, and then of quality 5, in percent.
+    const int chance_of_the_best = 5 + static_cast<int>(3.0F * difficulty);
     if (grade < 3) {
         if (!comes_up(5 * grade)) {
             return 1;
@@ -48,12 +46,12 @@ int rolled_quality(int& grade, std::minstd_rand& random) {
 
 } // namespace
 
-std::optional<ItemMake> rolled_make(const ItemRecord& item, int level, std::minstd_rand& random) {
+std::optional<ItemMake> rolled_make(const ItemRecord& item, int level, float difficulty, std::minstd_rand& random) {
     if (item.quality != ItemRecord::rolled_quality) {
         return std::nullopt;
     }
     int grade = std::clamp(level, 1, 10);
-    const int quality = rolled_quality(grade, random);
+    const int quality = rolled_quality(grade, difficulty, random);
     if (quality == 1) {
         return ItemMake{static_cast<std::int16_t>(std::max<int>(item.lowest_rolled_quality, 1)), 0, {}};
     }

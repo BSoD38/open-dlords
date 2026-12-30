@@ -1180,7 +1180,7 @@ void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, co
 
 std::optional<data::ItemMake> Simulation::make_of_a_find(std::uint16_t item, int level) {
     return fights_ && fights_->is_steam_version()
-               ? rules::rolled_make(items_->item(item), level, random_)
+               ? rules::rolled_make(items_->item(item), level, fights_->difficulty(), random_)
                : std::nullopt;
 }
 
