@@ -213,7 +213,7 @@ for messages and trade.
 | `passive` | Forgets who provoked it and drops its target |
 | `attack` | Turns hostile to the current party member |
 | `fightfoe` | Picks a foe and engages |
-| `findtarget(a)(range)` | Picks a target: `a` 0 prefers the current party member, then the nearest player; a positive `a` the nearest creature of that kind; −1 the nearest foe; −2 whoever attacked it. No match clears the target. Values below −2 take a different, unread path |
+| `findtarget(a)(range)` | Picks a target: `a` 0 prefers the current party member, then the nearest player; a positive `a` the nearest creature of that kind; −1 the nearest foe; −2 whoever attacked it. When nobody matches 0 or a kind, it keeps the target that it had (`004c9100`). Values below −2 take a different, unread path |
 | `castspell(spell)` | Casts at the current target |
 | `pcally(n)` | Positive makes the NPC an ally of the current party member, 0 of nobody; negative allies it with a creature of kind `−n` if one is alive |
 | `vulnerable(n)`, `run(n)`, `flee(n)`, `fly(n)`, `collide(n)` | Switch one behaviour bit each |

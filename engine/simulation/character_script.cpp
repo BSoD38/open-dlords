@@ -144,6 +144,7 @@ constexpr std::int32_t party_range = 1'000'000;
 constexpr float range_unit = 1024.0F;
 // Whom `findtarget` looks for, besides kinds of creatures.
 constexpr std::int32_t party_member = 0;
+constexpr std::int32_t nearest_foe = -1;
 constexpr std::int32_t whoever_attacked = -2;
 constexpr std::int32_t no_destination = -2;
 constexpr std::int32_t no_facing = -1;
@@ -520,9 +521,10 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
             behaviour.ignores = false;
             behaviour.provoked = behaviour.provoked || them;
             behaviour.has_target = them && (behaviour.has_target || them->noticed);
-        } else {
-            behaviour.has_target =
-                whom == party_member && them && them->distance < static_cast<float>(operand(1)) * range_unit;
+        } else if (whom == nearest_foe) {
+            behaviour.has_target = false;
+        } else if (whom == party_member && them && them->distance < static_cast<float>(operand(1)) * range_unit) {
+            behaviour.has_target = true;
         }
         break;
     }

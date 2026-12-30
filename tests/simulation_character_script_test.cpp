@@ -494,7 +494,9 @@ TEST_CASE("a character's script sets it on the member of the party, and calls it
 
     // `FindTarget` finds a member within that many cells, seen or not.
     CHECK(after(ScriptBuilder().then(FindTarget, {0, 5}), CharacterScript::Member{5119.0F}).has_target);
-    CHECK(!after(ScriptBuilder().then(FindTarget, {0, 5}), CharacterScript::Member{5120.0F}, fighting).has_target);
+    CHECK(!after(ScriptBuilder().then(FindTarget, {0, 5}), CharacterScript::Member{5120.0F}).has_target);
+    // Nobody so near leaves it the target that it had.
+    CHECK(after(ScriptBuilder().then(FindTarget, {0, 5}), CharacterScript::Member{5120.0F}, fighting).has_target);
     CHECK(!after(ScriptBuilder().then(FindTarget, {12, 5}), near).has_target);
     // With -2, it targets whoever is noticed.
     const auto noticing = after(ScriptBuilder().then(FindTarget, {-2, 0}), near, ignoring);
