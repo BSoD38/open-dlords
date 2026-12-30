@@ -264,7 +264,7 @@ TEST_CASE("game data: both installs have the art of the custom breath meter") {
     }
 }
 
-TEST_CASE("game data: the Steam install has the texture of its member frame") {
+TEST_CASE("game data: the Steam install has the textures of its member frame") {
     using odl::ui::MemberFrame;
     for (const auto& root : install_dirs()) {
         if (!is_steam_edition(root)) {
@@ -281,6 +281,18 @@ TEST_CASE("game data: the Steam install has the texture of its member frame") {
         CHECK(std::to_integer<int>(at(400, 60)[2]) > 150);
         // The frame shows nothing where the portrait goes.
         CHECK(std::to_integer<int>(at(53, 68)[3]) == 0);
+
+        const auto icons =
+            odl::ui::read_art(install.read(MemberFrame::class_icons_file), odl::ui::Transparency::Alpha);
+        CHECK(icons.width == 1024);
+        REQUIRE(icons.height == 768);
+        // The middle of the icon of each of the 42 classes is opaque.
+        for (std::size_t number = 0; number < 42; ++number) {
+            CAPTURE(number);
+            const std::size_t x = 612 + 54 * (number % 7) + 26;
+            const std::size_t y = 320 + 54 * (number / 7) + 26;
+            CHECK(std::to_integer<int>(icons.rgba[(y * icons.width + x) * 4 + 3]) == 255);
+        }
     }
 }
 

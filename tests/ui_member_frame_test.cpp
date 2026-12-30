@@ -2,6 +2,8 @@
 
 #include "engine/ui/member_frame.h"
 
+#include <array>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -18,6 +20,7 @@ namespace {
 ui::MemberFrame member_frame() {
     ui::MemberFrame made;
     made.texture = {7, 512.0F, 512.0F};
+    made.class_icons = {6, 1024.0F, 768.0F};
     made.name_font.texture = 8;
     made.name_font.glyphs['A'] = {{0, 0, 11, 9}, 10.0F, -9.0F};
     made.name_font.glyphs['b'] = {{20, 0, 8, 6}, 7.0F, -6.0F};
@@ -161,6 +164,48 @@ TEST_CASE("the member frame of Steam has the level of the member as a number in 
     REQUIRE(sprites.size() == 3);
     CHECK(sprites[1].texture == 8);
     CHECK(sprites[2].texture == 9);
+}
+
+TEST_CASE("the member frame of Steam has the icon of a class of the member, at 75, 94 and 0.66 of its size") {
+    using Classes = std::array<std::int8_t, 5>;
+    using ui::MemberFrame;
+    SUBCASE("the class is the first one, unless the member has a third, a fourth or a fifth") {
+        CHECK(MemberFrame::shown_class(Classes{3, 0, 0, 0, 0}) == 3);
+        CHECK(MemberFrame::shown_class(Classes{3, 9, 0, 0, 0}) == 3);
+        CHECK(MemberFrame::shown_class(Classes{3, 9, 12, 0, 0}) == 12);
+        CHECK(MemberFrame::shown_class(Classes{3, 9, 0, 14, 0}) == 14);
+        // The third comes before the fourth, and the fifth before all.
+        CHECK(MemberFrame::shown_class(Classes{3, 9, 12, 14, 0}) == 12);
+        CHECK(MemberFrame::shown_class(Classes{3, 9, 12, 14, 30}) == 30);
+        CHECK(MemberFrame::shown_class(Classes{3, 0, 0, 0, 30}) == 30);
+    }
+    SUBCASE("a class that the member is still on the quest for, below 0, does not count") {
+        CHECK(MemberFrame::shown_class(Classes{3, 9, -12, 0, -30}) == 3);
+        CHECK(MemberFrame::shown_class(Classes{3, 9, -12, 14, 0}) == 14);
+    }
+    SUBCASE("a member without a class has none") {
+        CHECK(MemberFrame::shown_class(Classes{}) == 0);
+        CHECK(MemberFrame::shown_class({}) == 0);
+        CHECK(all_sprites_of({.classes = Classes{}}).back().texture == 9);
+    }
+    SUBCASE("the icons are 52 pixels square, 54 apart, seven to a row from 612, 320 on") {
+        const auto icon_of = [](std::int8_t number, float screen_width = 1280.0F, float screen_height = 1024.0F) {
+            // After the level.
+            const auto sprites = all_sprites_of({.classes = Classes{number}}, screen_width, screen_height);
+            REQUIRE(sprites.size() == 3);
+            CHECK(sprites[1].texture == 9);
+            return sprites[2];
+        };
+        // 52 times 0.66 is 34.32.
+        CHECK(icon_of(1) == Sprite{6, {612, 320, 52, 52}, {75, 94, 34, 34}, Filter::Linear});
+        CHECK(icon_of(7).source == ui::Rect{936, 320, 52, 52});
+        CHECK(icon_of(8).source == ui::Rect{612, 374, 52, 52});
+        CHECK(icon_of(42).source == ui::Rect{936, 590, 52, 52});
+        // Twice as large: 104 times 0.66 is 68.64.
+        CHECK(icon_of(1, 2560.0F, 2048.0F).target == ui::Rect{150, 188, 68, 68});
+        // 0.625 across and 0.75 down: 52 is 32.5 and 39, rounded to 33 and 39, which are 21.78 and 25.74 at 0.66.
+        CHECK(icon_of(1, 800.0F, 768.0F).target == ui::Rect{47, 71, 21, 25});
+    }
 }
 
 TEST_CASE("the member frame of Steam is laid out on a screen of 1280 by 1024 pixels") {

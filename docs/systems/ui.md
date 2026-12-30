@@ -143,7 +143,7 @@ the left of a wider screen:
 | A green drop while the member is [poisoned](statuses.md#the-conditions), then a violet skull while it is afraid | 215, 214 | 13 × 18 at 455, 160, and 17 × 17 at 410, 160 | At 73 down, ending at 259 across. When both show, the skull ends 3 pixels before the drop starts |
 | The name | | The [atlas font](../formats/fonts.md#atlas-fonts) 31, white, at its own size | Centred on 187, on the line at 61 down |
 | The level, as a number | | The atlas font 20, white, at its own size | Centred on 54, on the line at 125 down |
-| An icon, at 0.66 of its size | | 52 × 52 out of a sheet of icons that are 54 apart, seven in a row, from 612, 320 on | 94 down |
+| The icon of a class of the member, at 0.66 of its size | | Texture 10, `interface_DL2012/ClassSkill_DL2012_GUI_V08_RM.bmp`, 1,024 × 768 with an alpha channel: 52 × 52 out of a sheet of 42 icons that are 54 apart, seven in a row, from 612, 320 on | 75, 94 |
 
 - **A bar shows the left of its piece**: its width times what the member has over the most
   that it can have, rounded down, and the whole width at most. A bar of less than a pixel
@@ -162,6 +162,13 @@ the left of a wider screen:
   (steam `00461680` measures it). Its glyphs stand on the line that is given: the top of
   each is above it by the ascent of the glyph. The name is not cut to the frame.
 - **The level is over the bar of the experience**, in the small plate under the portrait.
+- **The icon is that of the first class of the member**, unless the member has a third, a
+  fourth or a fifth one: the third comes before the fourth, and the fifth before all. A
+  class counts when its number is above 0. Class 1 has the first icon of the sheet. The
+  game does not check that the member has a class.
+- **A piece that is drawn at a part of its size** (steam `004f7b30`) has its place and its
+  size rounded as every piece, and that size is then multiplied and cut to a whole number.
+  So the icon is 34 pixels square on a screen of 1,280 × 1,024.
 - **The frame has a hole where the portrait is**, and the portrait is drawn before it.
 - The same routine draws a second frame for another creature, with the records 75 to 77,
   moved by 303 across in place of 12, and a small entry for each other member down the
@@ -314,12 +321,12 @@ ask for and not by the one that Steam shows, so it is full when the member rises
 `ui::MemberFrame` (`engine/ui/member_frame.h`) is the part of Steam for the vitals, and
 what a game of Steam has unless the settings ask for another. Of
 [the game's](#the-member-frame-of-steam) it has the frame, the bars of the hit points, of
-the mana and of the experience, the two icons, the name and the level. The pieces of the
-texture are sprites that are filtered linearly, each side of a rectangle rounded to a
-pixel by itself as in the game. The two [texts](#text) are scaled as the pieces and not
-rounded. The game program reads the texture and the two atlas fonts from the install at
-its start, the fonts with what [`fonts.odl`](../formats/fonts.md#what-the-programs-give-the-fonts)
-has for their numbers.
+the mana and of the experience, the two icons, the name, the level and the icon of the
+class. The pieces of the two textures are sprites that are filtered linearly, each side
+of a rectangle rounded to a pixel by itself as in the game. The two [texts](#text) are
+scaled as the pieces and not rounded. The game program reads the two textures and the two
+atlas fonts from the install at its start, the fonts with what
+[`fonts.odl`](../formats/fonts.md#what-the-programs-give-the-fonts) has for their numbers.
 
 ### The custom breath meter
 
@@ -371,8 +378,9 @@ its sprites.
 - In a game of Steam the breath shows in a plain line of text, in place of the meter of
   Steam, while some of it is spent. In a game of the Collector's Edition neither the breath
   nor the death of the member shows, as in the game.
-- The member frame has no portrait yet, and no icon out of the sheet. The scene shows
-  through where the portrait goes.
+- The member frame has no portrait yet. The scene shows through where the portrait goes.
+- A member without a class has no icon of one on the member frame. The game draws what is
+  beside the sheet.
 - In a game of Steam nothing but the empty bar of the hit points says that the member is
   dead.
 - A name with a letter outside ASCII is drawn wrong on the status bar and on the member
@@ -416,8 +424,8 @@ its sprites.
 - The widgets, and every part that is not a plain one, but for the status bar, the member
   frame and the custom breath meter.
 - The rest of the member frame of Steam: the portrait, which needs the model of the
-  member rendered into a texture, Steam's breath meter over it, and the icon out of the
-  sheet. Then the frame of another creature and the entries of the other members.
+  member rendered into a texture, and Steam's breath meter over it. Then the frame of
+  another creature and the entries of the other members.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
   like. Until the engine has one, a custom part is code of the engine.
 - Settings for how the UI is scaled: stretched across as in Steam's game, or not.
@@ -431,8 +439,6 @@ its sprites.
 
 ## Open points
 
-- Which texture the sheet of icons of the member frame is in, what picks the icon, and
-  where across it goes.
 - Where the shorter rectangles of Steam's breath meter are, which the routine draws before
   and after the main one.
 - The colour of the three places where the Collector's Edition's loader is given a key that

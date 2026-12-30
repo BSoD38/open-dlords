@@ -4,6 +4,8 @@
 #include "engine/ui/text.h"
 
 #include <cstddef>
+#include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -11,21 +13,28 @@
 namespace odl::ui {
 
 // The frame of the member that the player controls in the Steam version, at the top left of the screen: its name,
-// its level, its hit points, its mana, its experience, and whether it is poisoned or afraid (steam `00503a90`).
+// its level, its class, its hit points, its mana, its experience, and whether it is poisoned or afraid
+// (steam `00503a90`).
 struct MemberFrame {
-    // From the folder of the game. It has an alpha channel.
+    // From the folder of the game. Both have an alpha channel.
     static constexpr const char* texture_file = "interface_DL2012/CharMap_DL2012_GUI_V07_RM.bmp";
+    static constexpr const char* class_icons_file = "interface_DL2012/ClassSkill_DL2012_GUI_V08_RM.bmp";
     // The numbers of the atlas fonts.
     static constexpr std::size_t name_font_number = 31;
     static constexpr std::size_t level_font_number = 20;
     // `name` as the frame has it: every word with a capital for its first letter and small letters after it
     // (steam `004a2210`). Each byte is a character code of the game.
     static std::string shown_name(std::string_view name);
+    // The class whose icon the frame has, of the classes of a member in the order taken: a class number from 1,
+    // or 0 or less for none.
+    static int shown_class(std::span<const std::int8_t> classes);
 
     struct Member {
         // Each byte is a character code of the game.
         std::string_view name{};
         int level = 0;
+        // In the order taken, 0 for none.
+        std::span<const std::int8_t> classes{};
         int hit_points = 0;
         int most_hit_points = 0;
         int mana = 0;
@@ -39,6 +48,7 @@ struct MemberFrame {
     };
 
     Texture texture;
+    Texture class_icons;
     Font name_font;
     Font level_font;
 

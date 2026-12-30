@@ -186,6 +186,7 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
     if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Steam) {
         using ui::MemberFrame;
         member_frame_ = MemberFrame{.texture = art(game, MemberFrame::texture_file, ui::Transparency::Alpha),
+                                    .class_icons = art(game, MemberFrame::class_icons_file, ui::Transparency::Alpha),
                                     .name_font = atlas_font(game, MemberFrame::name_font_number),
                                     .level_font = atlas_font(game, MemberFrame::level_font_number)};
     }
@@ -266,6 +267,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
         member_frame_->add(sprites_,
                            {.name = member.name,
                             .level = member.level,
+                            .classes = member.classes,
                             .hit_points = member.hit_points,
                             .most_hit_points = play.most_hit_points(),
                             .mana = member.mana,

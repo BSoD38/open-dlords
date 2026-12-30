@@ -2048,11 +2048,13 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 CHECK(!has_the_status_bar(ui));
                 // The level is white over the small plate.
                 CHECK(shade(sprites, 10, 21, 0) > 200);
-                // Without a name, with the experience of the next level, poisoned and afraid: the plate of the
-                // name is darker, and the frame has the small bar, the drop and the skull.
+                // Without a name and a class, with the experience of the next level, poisoned and afraid: the
+                // plate of the name is darker, the icon of the class is gone, and the frame has the small bar,
+                // the drop and the skull.
                 auto ailing = at_the_start;
                 auto& member = ailing.members.front().character.value();
                 member.name.clear();
+                member.classes = {};
                 member.experience = play->growth().next_level(member).shown;
                 member.afflictions.poison = 1;
                 member.afflictions.conditions[static_cast<std::size_t>(data::Condition::Afraid)] = 5.0F;
@@ -2068,6 +2070,9 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                     return light;
                 };
                 CHECK(light_of_the_name(sprites) > light_of_the_name(ailing_sprites) + 1000);
+                // The icon of the first class of a new member is a blue shield.
+                CHECK(shade(sprites, 17, 19, 2) > 100);
+                CHECK(shade(ailing_sprites, 17, 19, 2) < 30);
                 // The blue of the small bar, the green of the drop and the red of the violet skull.
                 CHECK(shade(sprites, 13, 21, 2) < 60);
                 CHECK(shade(ailing_sprites, 13, 21, 2) > 150);

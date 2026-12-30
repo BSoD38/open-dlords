@@ -36,6 +36,14 @@ constexpr float name_x = 187.0F;
 constexpr float name_y = 61.0F;
 constexpr float level_x = 54.0F;
 constexpr float level_y = 125.0F;
+// The icons of the classes are in rows of `class_icons_in_a_row`, `class_icon_step` apart, from `first_class_icon`
+// on, which is that of class 1. An icon is drawn at `class_icon_scale` of its size.
+constexpr Rect first_class_icon{612.0F, 320.0F, 52.0F, 52.0F};
+constexpr int class_icons_in_a_row = 7;
+constexpr float class_icon_step = 54.0F;
+constexpr float class_icon_x = 75.0F;
+constexpr float class_icon_y = 94.0F;
+constexpr float class_icon_scale = 0.66F;
 
 bool is_capital(unsigned char code) { return (code >= 'A' && code <= 'Z') || (code >= 0xC0 && code <= 0xDF); }
 bool is_small(unsigned char code) { return (code >= 'a' && code <= 'z') || code >= 0xE0; }
@@ -61,6 +69,18 @@ std::string MemberFrame::shown_name(std::string_view name) {
         }
     }
     return shown;
+}
+
+int MemberFrame::shown_class(std::span<const std::int8_t> classes) {
+    const auto taken = [&](std::size_t slot) { return slot < classes.size() ? int{classes[slot]} : 0; };
+    int shown = taken(0);
+    if (taken(2) > 0) {
+        shown = taken(2);
+    }
+    if (taken(3) > 0 && shown != taken(2)) {
+        shown = taken(3);
+    }
+    return taken(4) > 0 ? taken(4) : shown;
 }
 
 void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float screen_width,
@@ -107,6 +127,17 @@ void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float 
     };
     centred(name_font, shown_name(member.name), name_x, name_y);
     centred(level_font, std::to_string(member.level), level_x, level_y);
+    if (const int place = shown_class(member.classes) - 1; place >= 0) {
+        // The size on the screen is rounded as that of every piece, and then scaled and cut to a whole number.
+        sprites.push_back({class_icons.number,
+                           {first_class_icon.x + class_icon_step * static_cast<float>(place % class_icons_in_a_row),
+                            first_class_icon.y + class_icon_step * static_cast<float>(place / class_icons_in_a_row),
+                            first_class_icon.width, first_class_icon.height},
+                           {std::round(class_icon_x * across), std::round(class_icon_y * down),
+                            std::trunc(std::round(first_class_icon.width * across) * class_icon_scale),
+                            std::trunc(std::round(first_class_icon.height * down) * class_icon_scale)},
+                           Filter::Linear});
+    }
 }
 
 } // namespace odl::ui
