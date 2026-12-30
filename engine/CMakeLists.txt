@@ -22,6 +22,7 @@ function(odl_module name)
 endfunction()
 
 add_subdirectory(formats)
+add_subdirectory(ui)
 add_subdirectory(data)
 add_subdirectory(importer)
 add_subdirectory(rules)

@@ -3,6 +3,7 @@
 #include "engine/formats/mip_levels.h"
 #include "engine/formats/image.h"
 #include "engine/formats/rgb565.h"
+#include "engine/ui/art.h"
 
 #include <doctest/doctest.h>
 
@@ -403,5 +404,38 @@ TEST_CASE("rgb888_to_rgb565 is the nearest 16-bit colour, and round-trips what r
     for (std::uint32_t pixel = 0; pixel <= 0xFFFF; ++pixel) {
         const auto rgb = rgb565_to_rgb888(static_cast<std::uint16_t>(pixel));
         REQUIRE(rgb888_to_rgb565(rgb[0], rgb[1], rgb[2]) == pixel);
+    }
+}
+
+TEST_CASE("a bitmap of the interface is read as a texture whose colours are multiplied by their alpha") {
+    using odl::ui::read_art;
+    using odl::ui::Transparency;
+    // Blue, green and red: a pixel of pure green, then one that is nearly so, then the padding of the row.
+    const auto of_24_bits = bmp(2, 1, 24, {0, 255, 0, 1, 255, 0, 0, 0});
+    // Blue, green, red and alpha: an opaque pixel, one that is half transparent, and one that shows nothing.
+    const auto of_32_bits = bmp(3, 1, 32, {10, 20, 30, 255, 100, 200, 255, 128, 9, 9, 9, 0});
+    SUBCASE("whole, when nothing of it is transparent") {
+        const auto image = read_art(of_24_bits, Transparency::Opaque);
+        CHECK(image.width == 2);
+        CHECK(image.height == 1);
+        CHECK(!image.has_alpha);
+        CHECK(image.rgba == pixels({0, 255, 0, 255, 0, 255, 1, 255}));
+        CHECK(read_art(of_32_bits, Transparency::Opaque).rgba ==
+              pixels({30, 20, 10, 255, 255, 200, 100, 255, 9, 9, 9, 255}));
+    }
+    SUBCASE("without its pixels of pure green, when green is its key") {
+        const auto image = read_art(of_24_bits, Transparency::GreenKey);
+        CHECK(image.has_alpha);
+        CHECK(image.rgba == pixels({0, 0, 0, 0, 0, 255, 1, 255}));
+        CHECK(!read_art(bmp(1, 1, 24, {0, 254, 0, 0}), Transparency::GreenKey).has_alpha);
+    }
+    SUBCASE("by the fourth byte of each pixel, when it has an alpha channel") {
+        const auto image = read_art(of_32_bits, Transparency::Alpha);
+        CHECK(image.has_alpha);
+        CHECK(image.rgba == pixels({30, 20, 10, 255, 128, 100, 50, 128, 0, 0, 0, 0}));
+    }
+    SUBCASE("and not at all when it is no bitmap of 24 or 32 bits") {
+        CHECK_THROWS_AS(read_art(pixels({'B', 'M', 0}), Transparency::Opaque), FormatError);
+        CHECK_THROWS_AS(read_art(bmp(1, 1, 8, {7, 0, 0, 0}), Transparency::GreenKey), FormatError);
     }
 }

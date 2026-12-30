@@ -419,7 +419,8 @@ is built in this phase at the latest.
       ([formats/saved-games.md](formats/saved-games.md#the-maps))
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe), each part
       of it in the skin that the player asks for ([systems/ui.md](systems/ui.md)). The roles,
-      the setting and the choice of a part are there. Until the parts of the two skins are,
+      the setting, the choice of a part, the reading of the art and the drawing of sprites
+      are there. Until the parts of the two skins are,
       the game program has [plain windows](systems/party-movement.md#the-windows) for a
       new member, a conversation, the quests, what is carried and the spells
 - [ ] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in

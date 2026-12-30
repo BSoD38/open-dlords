@@ -24,6 +24,7 @@
 #include "engine/rules/fight.h"
 #include "engine/rules/growth.h"
 #include "engine/rules/making.h"
+#include "engine/ui/art.h"
 
 #include <doctest/doctest.h>
 
@@ -181,6 +182,45 @@ TEST_CASE("game data: al textures parse") {
         const auto texture = AlTexture::parse(data);
         CHECK(!texture.frames.empty());
     });
+}
+
+TEST_CASE("game data: the bitmaps of the interface read as art, each with its kind of transparency") {
+    using odl::ui::read_art;
+    using odl::ui::Transparency;
+    // How many pixels show nothing, and how many are opaque.
+    const auto count = [](const Image& image) {
+        std::pair<std::size_t, std::size_t> clear_and_opaque;
+        for (std::size_t at = 3; at < image.rgba.size(); at += 4) {
+            clear_and_opaque.first += image.rgba[at] == std::byte{0} ? 1 : 0;
+            clear_and_opaque.second += image.rgba[at] == std::byte{255} ? 1 : 0;
+        }
+        return clear_and_opaque;
+    };
+    const auto art = [](const std::filesystem::path& root, const std::string& name, Transparency transparency) {
+        return read_art(read_file(game_file(root, name)), transparency);
+    };
+    // The Steam version has the pages of the Collector's Edition too.
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto page = art(root, R"(talkpage_v3\.bmp)", Transparency::GreenKey);
+        CHECK(page.width == 345);
+        CHECK(page.height == 285);
+        const auto [clear, opaque] = count(page);
+        CHECK(clear > 0);
+        CHECK(clear + opaque == std::size_t{page.width} * page.height);
+        CHECK(!art(root, R"(charpagebg\.bmp)", Transparency::GreenKey).has_alpha);
+    }
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        const auto icons = count(art(root, R"(icons_dl2012_master_v0_page_1\.bmp)", Transparency::GreenKey));
+        CHECK(icons.first > 0);
+        CHECK(icons.second > 0);
+        const auto bar = art(root, R"(actionbar_dl2012_gui_v07_rm\.bmp)", Transparency::Alpha);
+        const auto [clear, opaque] = count(bar);
+        CHECK(clear > 0);
+        CHECK(opaque > 0);
+        // Its edges are soft.
+        CHECK(clear + opaque < std::size_t{bar.width} * bar.height);
+    }
 }
 
 TEST_CASE("game data: fonts and their palettes parse, and no file holds more than its reader takes") {

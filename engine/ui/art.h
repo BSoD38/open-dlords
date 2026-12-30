@@ -1,0 +1,25 @@
+#pragma once
+
+#include "engine/formats/image.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+namespace odl::ui {
+
+// Which pixels of a bitmap of the game's interface show nothing: docs/systems/ui.md.
+enum class Transparency : std::uint8_t {
+    // None.
+    Opaque,
+    // Those of pure green: red 0, green 255, blue 0.
+    GreenKey,
+    // Each by its fourth byte, in a bitmap of 32 bits.
+    Alpha,
+};
+
+// A bitmap of the game's interface as a texture for sprites: each colour is multiplied by the alpha of its pixel.
+// Throws a FormatError for a file that is not a BMP of 24 or 32 bits.
+formats::Image read_art(std::span<const std::byte> bmp, Transparency transparency);
+
+} // namespace odl::ui

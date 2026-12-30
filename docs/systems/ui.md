@@ -27,15 +27,37 @@ click does. How the two executables draw it is not followed.
   that are in the code. The Steam executable does not name the pages of the Collector's Edition any
   more: `INVENTORYPAGE2H`, `TALKPAGE_V3`, `STATPAGE_05` and `MAGICHOTMENU06` are not in it.
 - **Steam's table of textures** (steam `007881e8`) has 40 records of 12 bytes: the name of
-  a bitmap of `interface_DL2012/`, a kind from 0 to 2, and a group from 0 to 2. The kind
-  picks one of three routines that load the bitmap (steam `004f72b0`); what each does was
-  not read. Of a group other than 0 only one texture is loaded at a time: loading another
-  one releases it. After the table come records of six numbers (steam `007883d0`), of which
-  the first four are passed on as a rectangle of a texture.
-- **Steam's interface grows with the screen.** The routine that draws such a rectangle
-  (steam `00477930`) multiplies its size by a size of the screen over 1024 and rounds to the
-  nearest pixel. Whether that is the width or the height was not read. How the Collector's
-  Edition sizes its interface on a larger screen was not read.
+  a bitmap of `interface_DL2012/`, a kind from 0 to 2, and a group from 0 to 2
+  (steam `004f72b0`). Of a group other than 0 only one texture is loaded at a time: loading
+  another one releases it. After the table come records of six numbers (steam `007883d0`),
+  of which the first four are passed on as a rectangle of a texture.
+
+### Which pixels show nothing
+
+Both versions have the same three ways, and the same key:
+
+| Way | Collector's Edition | Steam version |
+|---|---|---|
+| Nothing is transparent | Bitmaps loaded by `004024e0`, at 53 places | Kind 0, read by `004045f0` |
+| The pixels of pure green are: red 0, green 255, blue 0 | Bitmaps loaded by `004027e0`, at 85 places, 82 of which name the green | Kind 1, read by `00404760` |
+| Each pixel by its fourth byte | | Kind 2, read by `00404940`, of bitmaps of 32 bits |
+
+The Collector's Edition keeps a bitmap in the 16 bits of its screen, where 0 is a pixel that
+shows nothing: a pixel that is not of the key and would be 0 becomes 1. Both of its loaders
+brighten the colours by the brightness setting, as [the palettes of the
+fonts](../formats/fonts.md#palettes) are. Steam's three loaders leave the colours as they are.
+
+### How large it is on the screen
+
+- **The Collector's Edition draws a texel for a pixel**, whatever the size of the screen
+  (1.5C `0048bca0`, which copies every pixel that is not 0). Its interface is smaller on a
+  larger screen. A piece is placed from an edge of the screen: the page of a conversation
+  has its right and lower edges 8 pixels inside those of the screen (1.5C `0043de40`), and
+  the status bar of a member starts at the left edge (1.5C `00438ba0`).
+- **Steam's interface grows with the screen.** The routine that draws a rectangle of a
+  texture (steam `00477930`) multiplies its size by the height of the screen over 1024 and
+  rounds to the nearest pixel. The width and the height of the screen are set together
+  (steam `0041a220`).
 
 ## What the code here does
 
@@ -100,6 +122,29 @@ has of each role already differs between the versions in these:
 | `Inventory` | Steam learns a spell from a page that is carried |
 | `Quests` | Only Steam's texts have the task of a quest |
 
+### Drawing
+
+`odl::ui` has what needs no graphics device, and `odl::render::SpriteRenderer` draws it.
+
+- `ui::read_art` reads a bitmap of the interface in one of the three ways above, as
+  `ui::Transparency` names them. It gives a texture whose colours are multiplied by their
+  alpha, so that a pixel that shows nothing is black and leaves no green at a filtered edge.
+- `ui::Sprite` is a rectangle of a texture, in texels, over a rectangle of the screen, in
+  pixels from its top left corner, sampled at the nearest texel or filtered.
+- `SpriteRenderer::draw` draws a list of sprites in its order, after the scene and whatever
+  its depth, each blended over what is there. A sprite never takes in the texels beside its
+  rectangle, even filtered, since Steam's textures hold several widgets side by side.
+
+Nothing of the game program draws a sprite yet.
+
+## Not as in the game
+
+- The brightness setting does not brighten the art of the Collector's Edition.
+- How Steam blends and filters a texture was not read. The edges of a scaled widget are as
+  the code here makes them.
+- A texture has no smaller copies of itself, so Steam's art is coarse on a screen less than
+  half as high as the 1024 it is drawn for.
+
 ## Decided
 
 - **The engine draws the UI with a kit of its own**, in `engine/ui`: a renderer of sprites,
@@ -110,12 +155,15 @@ has of each role already differs between the versions in these:
   pages of the Collector's Edition, which its executable no longer has.
 - **The art is always read from the install.** None of it is in the repository.
 - **Each part is drawn in the coordinates of its own version**, fixed to a corner, an edge or
-  the middle of the screen, and scaled to the screen. This is what lets parts of both
-  versions share a screen of any shape.
+  the middle of the screen. This is what lets parts of both versions share a screen of any
+  shape. A part of Steam is scaled by the height of the screen over 1024, as in the game. A
+  part of the Collector's Edition is scaled by the height of the screen over 600, the height
+  of the screen that the game starts with, and filtered when that is not a whole number. The
+  game itself never enlarges it, which leaves it too small to use on a large screen.
 
 ## Not there yet
 
-- `engine/ui`, and every part that is not a plain one.
+- Text, the widgets, and every part that is not a plain one.
 - Roles that have no plain part: the quick actions (the hot menu, the action bar), the
   compass and the minimap, the map, the shop, the
   [screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap), the message
@@ -126,7 +174,7 @@ has of each role already differs between the versions in these:
 
 ## Open points
 
-- What each kind of Steam's table of textures does to a bitmap, and what the last two
-  numbers of a record of `007883d0` are.
-- Whether Steam's factor is the width or the height of the screen over 1024.
-- How the Collector's Edition sizes and places its interface on each size of screen.
+- What the last two numbers of a record of `007883d0` are.
+- The colour of the three places where the Collector's Edition's loader is given a key that
+  is not written beside the call.
+- Where each piece of the Collector's Edition goes. It is read with the part that shows it.

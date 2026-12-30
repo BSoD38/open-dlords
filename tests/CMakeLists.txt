@@ -87,7 +87,7 @@ add_executable(odl_tests
 )
 target_link_libraries(odl_tests
     PRIVATE odl::assets odl::model odl::level odl::simulation odl::terrain odl::effects odl::sky
-            odl::camera odl::importer odl::rules odl::data
+            odl::camera odl::importer odl::rules odl::data odl::ui
             odl::formats doctest::doctest odl_warnings
 )
 
@@ -143,6 +143,7 @@ if(TARGET odl_render)
         render_model_test.cpp
         render_scenery_test.cpp
         render_sky_test.cpp
+        render_sprite_test.cpp
         render_terrain_test.cpp
         drawn_scene_test.cpp
         game_play_test.cpp

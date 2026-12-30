@@ -78,6 +78,7 @@ The keys and the options are in
 | `engine/sky` | The stars, the moon and the clouds as the game makes them, and the rules of the Steam release's sky of models (`odl::sky`) |
 | `engine/assets` | Loading an installed game: its files, tables, models with their animations, levels as its segments place them, textures and scene logic (`odl::assets`) |
 | `engine/camera` | The game's camera: its field of view, and how it follows the party (`odl::camera`) |
+| `engine/ui` | What the UI draws, before a graphics device: the art of the interface and its sprites (`odl::ui`) |
 | `engine/render` | Drawing with Vulkan (`odl::render`) |
 | `engine/platform` | The window that is drawn in, by SDL (`odl::platform`) |
 | `engine/scene` | A level or the overworld as it goes on and as it is drawn: its lights, the poses of what moves, its effects and its sky, and the overworld's blocks as the camera nears them (`odl::scene`) |
