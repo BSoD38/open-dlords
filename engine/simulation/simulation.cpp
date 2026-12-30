@@ -32,6 +32,8 @@ constexpr std::uint16_t bow = 2;
 // The obstacle blocks of a level: one for all the props that never move, and one for each prop that does.
 constexpr std::uint32_t still_props = 0;
 constexpr std::uint32_t block_of(std::size_t moving) { return static_cast<std::uint32_t>(moving) + 1; }
+// How long before now a prop is turned that was on already when it was added, so that it is found at rest.
+constexpr double long_ago = 60.0;
 
 // What the effects of a blow need to know about the attacker or the target.
 struct Side {
@@ -167,7 +169,6 @@ void Simulation::resume(data::LevelState state) {
 }
 
 void Simulation::settle(double now) {
-    constexpr double long_ago = 60.0;
     for (const auto object : std::exchange(remembered_broken_, {})) {
         if (can_break(object)) {
             prop_that_turns(id_of(object))->turn(true, now - long_ago);
@@ -1102,9 +1103,9 @@ void Simulation::see_to_the_outcome(double now) {
             found->life.wake();
         }
     }
-    for (const auto& [id, on] : outcome.switched) {
+    for (const auto& [id, on, at_rest] : outcome.switched) {
         if (auto* prop = prop_that_turns(id); prop != nullptr && prop->on() != on) {
-            prop->turn(on, now);
+            prop->turn(on, at_rest ? now - long_ago : now);
         }
     }
     for (const auto id : outcome.opened) {

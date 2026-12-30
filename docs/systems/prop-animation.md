@@ -99,7 +99,8 @@ What asks for an action:
 
 | Who | Routine | Action |
 |---|---|---|
-| A switch that is operated or set, where its flag `0x01` is set and its prop has a model | `00454d50`, `00454830` | 19 when it goes on, 21 when it goes off |
+| A switch that a creature operates and the others of its ring, where the flag `0x01` of the switch is set and its prop has a model | `00454d50`, `00454830`, Steam `004693a0` | 19 when it goes on, 21 when it goes off |
+| A switch that an event sets and the others of its ring, likewise | `00454a20`, Steam `00469590` | None: 102 or 100 directly, looping |
 | A switch as its level is loaded | `00454750` | None: 102 or 100 directly, looping |
 | A container that drops its treasure, a trap that is rolled for | `0053b860`, `0053be80` | 19 |
 | A prop that breaks when the party strikes it | `0053b420` | The second model, then 19 |
@@ -108,6 +109,12 @@ What asks for an action:
 | [A device that turns a prop](carried-emitters.md#what-else-sends-a-change), three props of segment 46 | `0045f560` | 19 as it stops on a quarter turn, 21 three seconds later |
 
 [scene-logic.md](scene-logic.md#switches) has the switches and their rings.
+
+So a prop is seen to turn only when a creature operates its switch. Where the trigger of a
+switch sets that switch back, the prop is in 100 again within the same frame. The lever of
+segment 0 that takes the party down to the sewers does so, in both releases: prop 25 with
+switch 2, whose trigger first sets switch 2 off and then asks for the other segment. By
+these routines that lever does not move.
 
 ## The second model
 
@@ -180,7 +187,8 @@ It does not touch the animation.
   is on, and creatures no longer collide with it then.
 - `odl::simulation::Simulation` turns the props that the [scene
   logic](scene-logic.md#what-the-code-here-does) says: switches with their rings, and
-  containers once they are opened. `use` has the leader swing at [one that
+  containers once they are opened. A switch that an event sets leaves its prop at rest in the
+  new position at once. `use` has the leader swing at [one that
   breaks](#a-prop-that-breaks), and `game/play.cpp` has the action button do the same. What is
   broken stays so while the party is away and [in a saved
   game](../formats/engine-saves.md#what-became-of-a-segment). It drops [the
@@ -206,4 +214,7 @@ It does not do:
 - The routines that make the prop of the record with flag `0x100000`.
 - What the game does for the two crates as it shows their second model: it gives them a
   wide and low size for the call of one routine (`00483350`) before the radius of 0.
-- The Steam release's routines other than the one that plays an action.
+- The Steam release's routines other than the one that plays an action and the two that set
+  the ring of a switch.
+- The lever to the sewers has not been watched in the game: that it does not move is read
+  from the routines alone.

@@ -147,9 +147,12 @@ A switch record ties a prop to a state flag or a trigger. When a creature operat
 9. Every other switch of the ring takes the same position, with its animation and sound.
    Their state flags are not written and their triggers do not run.
 
-Events set and toggle switches through the same ring routine. It then also writes the state
-flag of the switch the event names, and has the triggers that follow it take that for a
-change even if the flag was so before (`004549c0`); a trigger target is not run.
+Events set and toggle switches through a ring routine of their own (`00454a20`). It also
+writes the state flag of the switch the event names, and has the triggers that follow it take
+that for a change even if the flag was so before (`004549c0`); a trigger target is not run.
+The prop of a switch with flag `0x01` does not turn then: it is [in the animation of its new
+position at once](prop-animation.md#actions). In 1.5C it also shows its second model while
+the switch is on whatever flag `0x10` says.
 
 When a segment loads, a switch that starts on sets its state flag.
 

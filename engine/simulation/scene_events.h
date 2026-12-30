@@ -37,6 +37,8 @@ public:
     struct SwitchedProp {
         formats::SceneObjectId prop;
         bool on = false;
+        // The prop is in its new position at once, as an event leaves it, instead of turning there.
+        bool at_rest = false;
     };
     // A prop that an event shows or hides. For a prop with an emitter, this turns emission on or off instead.
     struct ShownProp {
@@ -211,9 +213,9 @@ private:
                    const Actor& actor);
     static SentDoor order_of(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     // Switches the prop of a switch too, if the switch has one that changes with it.
-    void show_switch(const formats::SceneSwitches::Switch& one, bool on);
+    void show_switch(const formats::SceneSwitches::Switch& one, bool on, bool at_rest);
     // Sets a switch and the others of its ring to a position. The flag of the first switch follows.
-    void turn(std::int32_t number, bool on);
+    void turn(std::int32_t number, bool on, bool at_rest);
     // Sets a switch as an event does: triggers that watch the flag run even if the flag already had that value.
     void turn_by_event(std::int32_t number, bool on);
 

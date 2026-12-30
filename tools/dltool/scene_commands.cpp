@@ -165,6 +165,9 @@ void print_switches(const SceneSwitches& switches) {
         if (entry.once) {
             std::printf("  once");
         }
+        if (entry.on) {
+            std::printf("  turned on");
+        }
         if (entry.next != 0) {
             std::printf("  ring %u", entry.next);
         }

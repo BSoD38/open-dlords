@@ -165,8 +165,8 @@ struct Scene {
     }
     std::vector<std::pair<std::uint32_t, bool>> switched() {
         std::vector<std::pair<std::uint32_t, bool>> props;
-        for (const auto& [object, on] : running->take_outcome(this_level).switched) {
-            props.emplace_back(object.value, on);
+        for (const auto& one : running->take_outcome(this_level).switched) {
+            props.emplace_back(one.prop.value, one.on);
         }
         return props;
     }

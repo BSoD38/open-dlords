@@ -1447,6 +1447,33 @@ TEST_CASE("a switch that is used turns its prop where its record says so, and wa
     CHECK(!props[0].on());
 }
 
+TEST_CASE("a switch that an event sets leaves its prop at rest in the new position, without turning there") {
+    World world;
+    world.animations = sliding({animation::off, animation::turning_on, animation::on, animation::turning_off});
+    world.add_switch(1, 7, formats::SceneSwitches::Switch::turns_prop);
+    world.start();
+    auto& simulation = *world.simulation;
+    simulation.add_props(std::vector{world.prop(1)});
+    const auto& prop = simulation.props()[0];
+
+    world.events->turn_switch(1, true);
+    world.live(frame);
+    CHECK(prop.on());
+    CHECK(played_by(prop.playing()) == animation::on);
+    world.events->turn_switch(1, false);
+    world.live(2.0F * frame);
+    CHECK(!prop.on());
+    CHECK(prop.playing() == nullptr);
+
+    CHECK(simulation.use(1, world.now));
+    world.live(frame);
+    CHECK(played_by(prop.playing()) == animation::turning_on);
+    // The event of a lever may set its switch back at once.
+    world.events->turn_switch(1, false);
+    world.live(2.0F * frame);
+    CHECK(prop.playing() == nullptr);
+}
+
 TEST_CASE("a container opens once, and another prop with a trap stays as it is") {
     World world;
     world.add_trap(1, 7);

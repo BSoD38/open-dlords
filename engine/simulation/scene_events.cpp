@@ -202,7 +202,7 @@ void SceneEvents::resume(const data::SegmentState& state) {
     for (const auto& was : state.switches) {
         if (auto* one = record_of(tables_.switches.switches, was.number)) {
             if (one->on != was.on) {
-                show_switch(*one, was.on);
+                show_switch(*one, was.on, true);
             }
             one->on = was.on;
             one->enabled = was.enabled;
@@ -424,7 +424,7 @@ bool SceneEvents::operate(SceneObjectId prop) {
         return opens;
     }
     if (found->enabled) {
-        turn(static_cast<std::int32_t>(found - tables_.switches.switches.begin()) + 1, !found->on);
+        turn(static_cast<std::int32_t>(found - tables_.switches.switches.begin()) + 1, !found->on, false);
         if (auto* trigger = record_of(tables_.triggers.triggers, -std::int32_t{found->target})) {
             run(*trigger, Occupant{});
         }
@@ -440,7 +440,7 @@ bool SceneEvents::can_operate(SceneObjectId prop) const {
            });
 }
 
-void SceneEvents::turn(std::int32_t number, bool on) {
+void SceneEvents::turn(std::int32_t number, bool on, bool at_rest) {
     if (const auto* first = record_of(tables_.switches.switches, number); first != nullptr && first->target >= 0) {
         set_flag(first->target, on ? 1 : 0);
     }
@@ -453,7 +453,7 @@ void SceneEvents::turn(std::int32_t number, bool on) {
         if (one->on != on) {
             one->on = on;
             one->enabled = one->enabled && !one->once;
-            show_switch(*one, on);
+            show_switch(*one, on, at_rest);
         }
         next = static_cast<std::int32_t>(one->next);
         if (next == number) {
@@ -462,14 +462,14 @@ void SceneEvents::turn(std::int32_t number, bool on) {
     }
 }
 
-void SceneEvents::show_switch(const formats::SceneSwitches::Switch& one, bool on) {
+void SceneEvents::show_switch(const formats::SceneSwitches::Switch& one, bool on, bool at_rest) {
     if (!one.level_part && (one.flags & formats::SceneSwitches::Switch::turns_prop) != 0) {
-        outcome_.switched.push_back({one.object, on});
+        outcome_.switched.push_back({one.object, on, at_rest});
     }
 }
 
 void SceneEvents::turn_by_event(std::int32_t number, bool on) {
-    turn(number, on);
+    turn(number, on, true);
     const auto* one = record_of(tables_.switches.switches, number);
     if (one == nullptr || one->target < 0) {
         return;
