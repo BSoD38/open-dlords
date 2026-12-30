@@ -1,9 +1,12 @@
 #pragma once
 
+#include "engine/data/encounter_table.h"
 #include "engine/data/segment_state.h"
+#include "engine/data/segment_table.h"
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_navigation.h"
 #include "engine/level/doors.h"
+#include "engine/rules/encounters.h"
 #include "engine/rules/fight.h"
 #include "engine/rules/growth.h"
 #include "engine/rules/treasure.h"
@@ -98,6 +101,32 @@ public:
         treasures_.emplace(treasures);
         item_models_ = &models;
     }
+    // What the creatures that appear around the leader in mid-play are made by: at random, as the segment's settings
+    // say (1.5C `004653f0`), or for an event. The tables have to outlive this object.
+    struct Making {
+        const data::EncounterTable* places = nullptr;
+        // D6MONS.DAT.
+        const formats::RecordTable* monsters = nullptr;
+        rules::Encounters rules{false};
+        std::uint8_t segment = 0;
+        bool with_terrain = false;
+        // The settings of the segment, without what the encounter option adds.
+        data::SegmentEncounters timing;
+    };
+    // Without this call no creature is made in mid-play.
+    void make_by(const Making& making) { making_ = making; }
+    // Replaces the rules that `make_by` gave.
+    void set_encounter_rules(const rules::Encounters& rules) {
+        if (making_) {
+            making_->rules = rules;
+        }
+    }
+    // While held, no random encounter starts and the time to the next one does not pass, as while one of the game's
+    // screens is up (1.5C `006b0184`). Events go on making creatures. They are held until this is called.
+    void hold_encounters(bool held) { encounters_held_ = held; }
+    // The creatures made since the last call, each where it stands. The caller builds them and adds them with
+    // `add_creature`.
+    std::vector<level::Spawn> take_spawns() { return std::exchange(spawns_, {}); }
     // Returns the index in `actors()`, or nothing for a creature that is never active. `weapon` is the item that it
     // fights with, null for none.
     std::optional<std::size_t> add_creature(const level::Creature& creature, const formats::MonsterRecord& kind,
@@ -234,6 +263,43 @@ private:
     formats::SceneObjectId id_of(std::uint32_t object) const;
     ActiveProp* prop_that_turns(formats::SceneObjectId id);
 
+    // A request for creatures around the leader (1.5C `00464540`).
+    struct Wanted {
+        // Nothing for a monster drawn from the tables of the place.
+        std::optional<std::uint16_t> monster;
+        // The spot that an event gives. A random encounter finds its own.
+        std::optional<formats::Vec3> at;
+        bool onto_the_ground = true;
+        // See `level::SpawnFlag`.
+        std::uint32_t flags = 0;
+        // The most cells around the spot that are tried, and the creatures asked for. 0 stands for 25 cells, and for
+        // no count.
+        int cells = 0;
+        int count = 0;
+    };
+    // The creatures made in mid-play that are there, dead or alive.
+    struct About {
+        int all = 0;
+        int fighting = 0;
+        int bystanders = 0;
+    };
+    // Counts the time and the leader's way to the next random encounter, and makes it when it is due. `walked`: how
+    // far the leader went in these `seconds`, in world units.
+    void pass_encounter_time(float seconds, float walked);
+    void make(const Wanted& wanted);
+    void put(std::uint16_t monster, const formats::Vec3& place, float heading, std::uint32_t flags);
+    About made_about() const;
+    rules::Party party() const;
+    // Empty in the open.
+    std::optional<std::uint8_t> level_of_the_place() const;
+    std::optional<formats::Vec3> on_the_ground(const formats::Vec3& place) const;
+    // Whether a creature of this radius can be put at `feet` (1.5C `00463bb0`).
+    bool is_free(const formats::Vec3& feet, float radius) const;
+    // A free spot of the overworld `away` from the leader, with the heading from the leader to it (1.5C `004641f0`).
+    std::optional<std::pair<formats::Vec3, float>> spot_in_the_open(float away) const;
+    // Whether a creature made in mid-play is so far from the leader that the game removes it (1.5C `00497340`).
+    bool is_left_behind(const Actor& actor) const;
+
     WorldFlags* flags_;
     SceneEvents* events_;
     std::optional<rules::Fights> fights_;
@@ -268,6 +334,26 @@ private:
     std::vector<std::uint32_t> remembered_broken_;
     std::optional<PartyMember> leader_;
     Steering steering_;
+    std::optional<Making> making_;
+    bool encounters_held_ = true;
+    // In seconds and world units.
+    struct EncounterClock {
+        float wait = 0;
+        float rest = 0;
+        float since_rest = 0;
+        float walked = 0;
+    };
+    EncounterClock encounter_clock_;
+    std::vector<level::Spawn> spawns_;
+    struct Made {
+        std::uint32_t spawn_flags = 0;
+        bool stays = false;
+        bool bystander = false;
+    };
+    // The creatures made in mid-play, keyed by their numbers.
+    std::map<std::uint32_t, Made> made_;
+    std::vector<data::LevelState::Made> remembered_made_;
+    std::uint32_t next_made_ = level::first_made_creature;
 };
 
 } // namespace odl::simulation

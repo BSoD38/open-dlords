@@ -32,6 +32,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <future>
 #include <map>
 #include <optional>
 #include <utility>
@@ -200,6 +202,14 @@ private:
     std::optional<std::size_t> item_model(std::size_t number);
     // Finds the acting monsters among those of a block that has been loaded.
     void settle_monsters(std::uint32_t block, terrain::Monsters monsters);
+    // Adds a creature that the simulation has made in mid-play. It is drawn once its models are loaded.
+    void add_made(const level::Spawn& spawn);
+    // The models and animations of a creature that the scenery has not.
+    MadeCreatureModels lacking(const level::Creature& creature);
+    void take(MadeCreatureModels brought);
+    // Draws the made creatures whose models have come.
+    void show_arrived();
+    void show_made(const level::Creature& creature, std::size_t actor);
     void show_inhabitants(const glm::dvec3& camera);
     void show_leader();
     // Puts one where it is now, with the ground's shade there. `centre` is that of its bounding
@@ -238,6 +248,10 @@ private:
     LeftOut left_out_;
 
     std::vector<Inhabitant> inhabitants_;
+    // Has the animations that the creatures added so far play. The block loader has a copy of its own.
+    std::optional<Cast> cast_;
+    // Of the body types of creatures made in mid-play: see `terrain::MonsterTables::bounds_vertices`.
+    std::map<std::size_t, std::vector<formats::Vec3>> bounds_of_bodies_;
     std::optional<SegmentLogic> logic_;
     // Monsters collide only with the props of the loaded blocks.
     std::optional<simulation::Simulation> simulation_;
@@ -250,6 +264,13 @@ private:
     // By the numbers of an item model and of the body type that wears it.
     std::map<std::pair<std::size_t, std::size_t>, model::AnimationSet> worn_animations_;
     terrain::BlockLoader loader_;
+    // The made creatures that are not drawn yet, oldest first, and what another thread loads for the oldest.
+    struct Arriving {
+        level::Creature creature;
+        std::size_t actor;
+    };
+    std::deque<Arriving> arriving_;
+    std::future<MadeCreatureModels> brought_;
     Effects effects_;
     std::map<std::uint32_t, std::vector<effects::Emitters::Id>> block_emitters_;
     // The loaded blocks as their files have them, without what the renderers keep: the meshes, the textures, the

@@ -10,6 +10,7 @@
 #include "engine/data/save.h"
 #include "engine/render/device.h"
 #include "engine/render/targets.h"
+#include "engine/rules/encounters.h"
 #include "engine/rules/growth.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/making.h"
@@ -50,6 +51,12 @@ struct Start {
     float hour = 12.0F;
     // See `odl::level::MovingDoors::blocked_try_again`.
     bool blocked_doors_try_again = true;
+    // The game's options for the random encounters and for the difficulty of the monsters: see
+    // `odl::rules::Encounters`.
+    int random_encounters = 1;
+    int monster_difficulty = 1;
+    // No random encounter starts: see `odl::simulation::Simulation::hold_encounters`.
+    bool no_random_encounters = false;
 };
 
 // A running game: the party leader in a level or on the overworld, the event-driven moves between them, and the
@@ -218,6 +225,10 @@ private:
     const bool steam_version_;
     const odl::rules::Inventory inventory_;
     const odl::rules::Growth growth_;
+    const odl::rules::Encounters encounters_;
+    const bool no_random_encounters_;
+    // Gives the simulation of a scene that was just made what the player has set.
+    void set_up(odl::simulation::Simulation& simulation) const;
     bool swaps_weapons_ = false;
     std::minstd_rand random_{std::random_device{}()};
     odl::data::Character character_;

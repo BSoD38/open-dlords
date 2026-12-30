@@ -90,6 +90,9 @@ public:
     // pass; test the model once a missile that should have missed is seen to hit.
     std::optional<std::uint32_t> first_creature_on(const formats::Vec3& from, const formats::Vec3& to, float radius,
                                                    std::uint32_t but) const;
+    // Whether a body at `feet` touches no creature, no round prop and not the bounds of any other prop: how the game
+    // tests the place of a creature that it makes (1.5C `00463bb0`).
+    bool has_room(const Body& body, const formats::Vec3& feet) const;
     // The obstacles within `reach` of the body of a creature at `feet`. The creature steps onto anything no higher
     // above its feet than `highest_step`, or than half its radius if that is more.
     std::vector<Obstacle> around(std::uint32_t number, const Body& body, const formats::Vec3& feet,

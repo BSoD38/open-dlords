@@ -277,6 +277,35 @@ std::optional<std::uint32_t> Obstacles::first_creature_on(const Vec3& from, cons
     return first;
 }
 
+bool Obstacles::has_room(const Body& body, const Vec3& feet) const {
+    const auto touches = [&](const Body& other, const Vec3& position) {
+        return flat_distance(feet, position) < body.radius + other.radius && feet.y < position.y + other.height &&
+               position.y < feet.y + body.height;
+    };
+    const auto within_the_bounds = [&](const SolidProp& prop) {
+        if (prop.triangles.empty() || flat_distance(feet, prop.centre) >= body.radius + prop.radius) {
+            return false;
+        }
+        Vec3 low = prop.triangles.front();
+        Vec3 high = low;
+        for (const auto& corner : prop.triangles) {
+            low = {std::min(low.x, corner.x), std::min(low.y, corner.y), std::min(low.z, corner.z)};
+            high = {std::max(high.x, corner.x), std::max(high.y, corner.y), std::max(high.z, corner.z)};
+        }
+        return low.x - body.radius <= feet.x && feet.x <= high.x + body.radius && low.z - body.radius <= feet.z &&
+               feet.z <= high.z + body.radius && low.y <= feet.y + body.height && feet.y <= high.y;
+    };
+    const auto in_the_way = [&](const SolidProp& prop) {
+        return prop.body ? touches(*prop.body, prop.centre) : within_the_bounds(prop);
+    };
+    return std::ranges::none_of(creatures_, [&](const auto& creature) {
+               return touches(creature.second.body, creature.second.position);
+           }) &&
+           std::ranges::none_of(blocks_, [&](const auto& block) {
+               return std::ranges::any_of(block.second->props, in_the_way);
+           });
+}
+
 std::vector<Obstacle> Obstacles::around(std::uint32_t number, const Body& body, const Vec3& feet, float highest_step,
                                         float reach) const {
     std::vector<Obstacle> obstacles;

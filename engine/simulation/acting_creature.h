@@ -111,6 +111,10 @@ public:
     bool speak();
     // Wakes it, if it is dormant. Called for an event.
     void wake();
+    // Takes the party member as its target at once, as a creature made around the party does (1.5C `0048f0d0`).
+    void notice() { behaviour_.has_target = true; }
+    // Takes it out of the world, with no corpse.
+    void leave() { left_ = true; }
     // Kills it. The corpse stays for a while, then disappears.
     void die();
     void lie_for(float seconds) { until_gone_ = seconds; }
@@ -141,12 +145,20 @@ public:
     CharacterScript* script() { return script_ ? &*script_ : nullptr; }
     const CharacterScript* script() const { return script_ ? &*script_ : nullptr; }
     bool dead() const { return until_gone_.has_value(); }
-    // Whether its script has removed it, or its corpse has disappeared.
-    bool gone() const { return (script_ && script_->orders().gone) || (until_gone_ && *until_gone_ <= 0.0F); }
+    // Whether it has left, its script has removed it, or its corpse has disappeared.
+    bool gone() const {
+        return left_ || (script_ && script_->orders().gone) || (until_gone_ && *until_gone_ <= 0.0F);
+    }
     bool can_be_hurt() const { return !dead() && !gone() && !(script_ && script_->orders().cannot_be_hurt); }
     bool guards() const { return until_guard_falls_ > 0.0F; }
     // Whether it is in its fighting stance.
     bool fights() const { return behaviour_.has_target && behaviour_.provoked; }
+    // Whether a fight goes on around it: its shield is up, it reels from a blow, or it waits out its own attack
+    // (1.5C `00442380`).
+    bool in_a_fight() const {
+        return !dead() && !gone() &&
+               (guards() || until_recovered_ > 0.0F || until_ready_ > 0.0F || until_free_ > 0.0F);
+    }
     // The action that it starts in this update. Returned once.
     std::optional<std::size_t> take_action() { return std::exchange(action_, std::nullopt); }
     // The next hit of its attack that lands in this update. Each is returned once.
@@ -221,6 +233,7 @@ private:
     bool never_holds_back_ = false;
     bool hunts_ = false;
     bool hides_ = false;
+    bool left_ = false;
     bool comes_out_by_itself_ = false;
     // How far below the ground it is.
     float depth_ = 0;

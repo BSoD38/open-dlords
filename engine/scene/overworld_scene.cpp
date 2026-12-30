@@ -15,6 +15,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <initializer_list>
 #include <limits>
@@ -31,6 +32,8 @@ constexpr double block_size = Terrain::block_size;
 // The scenery draws the leader as the monster of a block past the last one, with a body type of its own that no block
 // uses.
 constexpr std::uint32_t leaders_block = Terrain::block_count;
+// Likewise, the creatures made in mid-play are drawn as the monsters of the block after that one.
+constexpr std::uint32_t block_of_the_made = leaders_block + 1;
 constexpr std::size_t leaders_body_type = std::numeric_limits<std::size_t>::max();
 // Likewise, dropped items are drawn as items of that block. Their models, and those of what the leader holds and wears,
 // are numbered from here.
@@ -126,6 +129,10 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
     if (tables_.treasures && tables_.treasure_lists) {
         simulation_->drop_by({*tables_.treasures, *tables_.treasure_lists, tables_.items}, tables_.item_models);
     }
+    if (tables_.monsters) {
+        simulation_->make_by({&tables_.encounters, &*tables_.monsters, rules::Encounters(steam_version_),
+                              static_cast<std::uint8_t>(segment), true, tables_.segments.segment(segment).encounters});
+    }
     if (state != nullptr && !state->levels.empty()) {
         simulation_->resume(state->levels.front());
     }
@@ -139,6 +146,7 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
         }
     }
     simulation_->add_items(terrain::placed_items_of(files_.placements(), tables_.items, tables_.item_models, ground));
+    cast_ = cast;
     return cast;
 }
 
@@ -149,8 +157,10 @@ void OverworldScene::stream(const glm::dvec3& camera, std::size_t most) {
         distances[block] = distance_to(block, camera);
     }
     for (const auto& inhabitant : inhabitants_) {
-        auto& distance = distances[inhabitant.block];
-        distance = std::min(distance, distance_to(actor_of(inhabitant).creature.position, camera));
+        if (inhabitant.block < Terrain::block_count) {
+            auto& distance = distances[inhabitant.block];
+            distance = std::min(distance, distance_to(actor_of(inhabitant).creature.position, camera));
+        }
     }
     std::vector<std::pair<double, std::uint32_t>> missing;
     for (std::uint32_t block = 0; block < Terrain::block_count; ++block) {
@@ -197,6 +207,15 @@ void OverworldScene::drop(std::uint32_t block) {
     }
 }
 
+namespace {
+
+void add_to(model::AnimationSet& set, model::AnimationSet& more) {
+    set.animations.merge(more.animations);
+    set.first = set.first ? set.first : more.first;
+}
+
+} // namespace
+
 void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
     if (block.failure) {
         install_.report("block " + std::to_string(block.number) + " of the overworld is left out: " + *block.failure);
@@ -208,19 +227,28 @@ void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
     for (auto& model : block.models) {
         scenery_.set_model(model.number, std::move(model.drawable));
     }
+    // A creature made in mid-play may have brought any of these before the block that has them.
     for (auto& body : block.bodies) {
-        body_animations_[body.number] = std::move(body.animations);
-        scenery_.set_body(body.number, std::move(body.drawable));
+        add_to(body_animations_[body.number], body.animations);
+        if (!scenery_.has_body(body.number)) {
+            scenery_.set_body(body.number, std::move(body.drawable));
+        }
     }
     for (auto& model : block.item_models) {
-        scenery_.set_item_model(model.number, std::move(model.drawable));
+        if (!scenery_.has_item_model(model.number)) {
+            scenery_.set_item_model(model.number, std::move(model.drawable));
+        }
     }
     for (auto& worn : block.worn) {
-        worn_animations_[{worn.item_model, worn.body_type}] = std::move(worn.animations);
-        scenery_.set_worn_model(worn.item_model, worn.body_type, std::move(worn.drawable));
+        add_to(worn_animations_[{worn.item_model, worn.body_type}], worn.animations);
+        if (!scenery_.has_worn_model(worn.item_model, worn.body_type)) {
+            scenery_.set_worn_model(worn.item_model, worn.body_type, std::move(worn.drawable));
+        }
     }
     for (auto& dressed : block.dressed) {
-        scenery_.set_dressed_body(dressed.body_type, std::move(dressed.swaps), std::move(dressed.drawable));
+        if (!scenery_.has_dressed_body(dressed.body_type, dressed.swaps)) {
+            scenery_.set_dressed_body(dressed.body_type, std::move(dressed.swaps), std::move(dressed.drawable));
+        }
     }
     for (const auto& image : block.images) {
         scenery_.set_sprite_kind(image.kind, image.image, tables_.sprite_kinds.kind(image.kind).sway);
@@ -278,6 +306,11 @@ void OverworldScene::restart(const data::SegmentState* state) {
     leader_.reset();
     inhabited_.clear();
     inhabitants_.clear();
+    arriving_.clear();
+    if (brought_.valid()) {
+        take(brought_.get());
+    }
+    scenery_.drop_block(block_of_the_made);
     simulation_.reset();
     populate(*models_, state);
     for (const auto& [number, block] : blocks_) {
@@ -455,10 +488,164 @@ void OverworldScene::settle_monsters(std::uint32_t block, terrain::Monsters mons
     }
 }
 
+void OverworldScene::add_made(const level::Spawn& spawn) {
+    const auto gear = tables_.gear();
+    const auto creature = level::spawned(
+        spawn, *tables_.monsters, tables_.bodies, true,
+        [&](const formats::Vec3& place) {
+            return std::optional(
+                formats::Vec3{place.x, static_cast<float>(land_.height_at(place.x, place.z)), place.z});
+        },
+        &gear);
+    if (const auto actor = creature ? cast_->add(*simulation_, *creature) : std::nullopt) {
+        arriving_.push_back({*creature, *actor});
+    }
+}
+
+MadeCreatureModels OverworldScene::lacking(const level::Creature& creature) {
+    const auto body_type = creature.body_type;
+    MadeCreatureModels wanted;
+    wanted.body_type = body_type;
+    const auto ask_for = [&](MadeCreatureModels::Animated& part, const model::Drawable* loaded,
+                             const model::AnimationSet& animations) {
+        part.wanted = loaded == nullptr;
+        part.numbers = cast_->missing_from(animations, body_type);
+        if (loaded != nullptr && !part.numbers.empty()) {
+            part.model = loaded->models.front();
+        }
+    };
+    ask_for(wanted.body, scenery_.has_body(body_type) ? &scenery_.body(body_type) : nullptr,
+            body_animations_[body_type]);
+    const auto ask_for_piece = [&](const level::Attachment& attachment) {
+        const auto item_model = attachment.model;
+        if (attachment.socket) {
+            if (!scenery_.has_item_model(item_model)) {
+                wanted.held[item_model];
+            }
+            return;
+        }
+        MadeCreatureModels::Animated part;
+        ask_for(part,
+                scenery_.has_worn_model(item_model, body_type) ? &scenery_.worn_model(item_model, body_type) : nullptr,
+                worn_animations_[{item_model, body_type}]);
+        if (part.wanted || !part.numbers.empty()) {
+            wanted.worn[item_model] = std::move(part);
+        }
+    };
+    std::ranges::for_each(creature.gear, ask_for_piece);
+    std::ranges::for_each(creature.put_away, ask_for_piece);
+    if (!creature.swaps.empty() && !scenery_.has_dressed_body(body_type, creature.swaps)) {
+        wanted.swaps = creature.swaps;
+    }
+    return wanted;
+}
+
+void OverworldScene::take(MadeCreatureModels brought) {
+    const auto body_type = brought.body_type;
+    const auto loaded = [](const std::optional<model::Drawable>& drawable) {
+        return drawable && !drawable->models.empty();
+    };
+    if (loaded(brought.body.drawable) && !scenery_.has_body(body_type)) {
+        scenery_.set_body(body_type, std::move(*brought.body.drawable));
+    }
+    add_to(body_animations_[body_type], brought.body.animations);
+    for (auto& [item_model, part] : brought.worn) {
+        if (loaded(part.drawable) && !scenery_.has_worn_model(item_model, body_type)) {
+            scenery_.set_worn_model(item_model, body_type, std::move(*part.drawable));
+        }
+        add_to(worn_animations_[{item_model, body_type}], part.animations);
+    }
+    for (auto& [item_model, drawable] : brought.held) {
+        if (loaded(drawable) && !scenery_.has_item_model(item_model)) {
+            scenery_.set_item_model(item_model, std::move(*drawable));
+        }
+    }
+    if (brought.swaps && loaded(brought.dressed) && !scenery_.has_dressed_body(body_type, *brought.swaps)) {
+        scenery_.set_dressed_body(body_type, std::move(*brought.swaps), std::move(*brought.dressed));
+    }
+}
+
+void OverworldScene::show_arrived() {
+    while (!arriving_.empty()) {
+        const auto& oldest = arriving_.front();
+        if (!brought_.valid()) {
+            if (auto wanted = lacking(oldest.creature); !wanted.empty()) {
+                brought_ = std::async(std::launch::async, [cast = *cast_, wanted = std::move(wanted)]() mutable {
+                    return cast.bring(std::move(wanted));
+                });
+            }
+        }
+        if (brought_.valid()) {
+            if (brought_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+                return;
+            }
+            take(brought_.get());
+        }
+        show_made(oldest.creature, oldest.actor);
+        arriving_.pop_front();
+    }
+}
+
+// shortcut: a creature that has gone keeps its place among the actors, and among those drawn until none of the made
+// is left; free both once a long play is seen to slow down.
+void OverworldScene::show_made(const level::Creature& creature, std::size_t actor) {
+    const auto is_made = [](const Inhabitant& inhabitant) { return inhabitant.block == block_of_the_made; };
+    if (std::ranges::none_of(inhabitants_, [&](const Inhabitant& inhabitant) {
+            return is_made(inhabitant) && !actor_of(inhabitant).life.gone();
+        })) {
+        std::erase_if(inhabitants_, is_made);
+        inhabited_.erase(block_of_the_made);
+    }
+    const auto gear = tables_.gear();
+    const terrain::MonsterTables tables{
+        *tables_.monsters,
+        tables_.bodies,
+        [&](std::size_t body) -> const std::vector<formats::Vec3>* {
+            if (!scenery_.has_body(body)) {
+                return nullptr;
+            }
+            const auto [bounds, is_new] = bounds_of_bodies_.try_emplace(body);
+            if (is_new) {
+                const auto& drawable = scenery_.body(body);
+                bounds->second = level::bounds_vertices(drawable, drawable.initial_pose());
+            }
+            return &bounds->second;
+        },
+        &gear,
+        [&](std::size_t body, std::string_view bone) { return scenery_.body(body).bone_of(bone); },
+        [&](std::size_t item_model, std::optional<std::size_t> worn_by) {
+            return worn_by ? scenery_.has_worn_model(item_model, *worn_by) : scenery_.has_item_model(item_model);
+        },
+        [&](std::size_t body, const std::vector<data::TextureSwap>& swaps) {
+            return scenery_.has_dressed_body(body, swaps);
+        }};
+    auto monsters = inhabited_[block_of_the_made];
+    bool drawn = false;
+    try {
+        drawn = terrain::add_monster(monsters, creature, tables);
+    } catch (const std::exception& error) {
+        install_.report("monster " + std::to_string(creature.kind) + ": " + error.what());
+    }
+    if (!drawn) {
+        // Nobody fights what cannot be seen.
+        auto& unseen = simulation_->actors()[actor];
+        unseen.life.leave();
+        unseen.moved = true;
+        ++left_out_.monsters;
+        return;
+    }
+    inhabitants_.push_back({actor, block_of_the_made});
+    settle_monsters(block_of_the_made, std::move(monsters));
+}
+
 void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member) {
     seconds_ += std::max(seconds, 0.0F);
     if (simulation_) {
         simulation_->update(seconds, seconds_, member);
+        for (const auto& spawn : simulation_->take_spawns()) {
+            add_made(spawn);
+        }
+        show_arrived();
         launch_blow_effects(effects_, *simulation_, surroundings());
         emitters_of_items_.follow(effects_, *simulation_);
         if (const auto changes = simulation_->items().changes(); std::exchange(item_changes_, changes) != changes) {

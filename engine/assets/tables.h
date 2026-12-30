@@ -7,6 +7,7 @@
 #include "engine/data/body_texture_table.h"
 #include "engine/data/character_rules.h"
 #include "engine/data/effect_table.h"
+#include "engine/data/encounter_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -32,6 +33,7 @@ struct Tables {
     data::BodyTextureTable body_textures;
     data::CharacterRules character_rules;
     data::EffectTable effects;
+    data::EncounterTable encounters;
     data::ItemModelTable item_models;
     data::ItemTable items;
     data::ModelTable models;

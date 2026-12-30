@@ -179,6 +179,10 @@ struct MonsterTables {
     std::function<bool(std::size_t body_type, const std::vector<data::TextureSwap>& swaps)> dressed_can_be_had{};
 };
 
+// Adds a creature to `monsters` as it is drawn, with what it wears and holds, and without the shade and the height of
+// the ground under it. False when its body cannot be loaded.
+bool add_monster(Monsters& monsters, const level::Creature& creature, const MonsterTables& tables);
+
 // The game numbers overworld monsters as it creates them, so the numbers depend on what the party
 // has met. Here the monsters among `placements` are numbered in their order, starting from the
 // first number that the game gives a placed monster.

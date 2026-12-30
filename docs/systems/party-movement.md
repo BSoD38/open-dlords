@@ -248,6 +248,7 @@ Without `--level` it starts on the overworld, at the first of its
 | `--level <name>` | Starts in a level of the game, by the name of its file without `.bsp` |
 | `--hour <0-24>` | The time of the day |
 | `--doors-give-up` | A door that somebody blocks goes back and stays there |
+| `--no-encounters` | No [random encounters](random-encounters.md#what-the-code-here-does) |
 | `--size <W>x<H>` | Size of the window |
 | `--import-dir <dir>` | Where the data imported from the game's executable is kept |
 | `--device <name>` | Part of the name of the GPU to use |

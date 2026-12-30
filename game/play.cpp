@@ -99,7 +99,9 @@ level::MembersDress dress_of(const data::Character& member, const data::ItemTabl
 Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start)
     : device_(device), render_pass_(render_pass), game_(game),
       blocked_doors_try_again_(start.blocked_doors_try_again), hour_(start.hour), steam_version_(game.install.is_steam_version()),
-      inventory_(steam_version_, game.tables.items), growth_(steam_version_, game.tables.character_rules) {
+      inventory_(steam_version_, game.tables.items), growth_(steam_version_, game.tables.character_rules),
+      encounters_(steam_version_, start.random_encounters, start.monster_difficulty),
+      no_random_encounters_(start.no_random_encounters) {
     const auto& segments = game.tables.segments;
     character_ = new_member();
     if (start.save) {
@@ -190,7 +192,7 @@ void Play::enter(assets::Level level) {
     scene = std::make_unique<scene::LevelScene>(device_, render_pass_, game_.install, &game_.tables, &game_.models);
     scene->hour = hour_;
     scene->load(std::move(level), 0.0F, logic_.get(), state);
-    scene->simulation().set_blocked_doors_try_again(blocked_doors_try_again_);
+    set_up(scene->simulation());
     level_ = scene.get();
 }
 
@@ -201,6 +203,13 @@ void Play::enter_the_overworld() {
         throw std::runtime_error("the overworld needs the game's props and monsters");
     }
     overworld_->hour = hour_;
+    set_up(*overworld_->simulation());
+}
+
+void Play::set_up(simulation::Simulation& simulation) const {
+    simulation.set_blocked_doors_try_again(blocked_doors_try_again_);
+    simulation.set_encounter_rules(encounters_);
+    simulation.hold_encounters(no_random_encounters_);
 }
 
 void Play::stand(Spot spot, bool onto_the_ground) {
@@ -303,6 +312,7 @@ void Play::restart() {
     if (level_ == nullptr) {
         overworld_->restart(state_of(scene::OverworldScene::segment));
         overworld_->hour = hour_;
+        set_up(*overworld_->simulation());
         return;
     }
     const auto place = *level_->level().place;
@@ -311,7 +321,7 @@ void Play::restart() {
     level_->restart(logic.get(), state_of(place));
     logic_ = std::move(logic);
     level_->hour = hour_;
-    level_->simulation().set_blocked_doors_try_again(blocked_doors_try_again_);
+    set_up(level_->simulation());
 }
 
 void Play::travel(const SceneEvents::Journey& journey) {
@@ -330,6 +340,20 @@ void Play::travel(const SceneEvents::Journey& journey) {
         }
     }
     segments_ = segments_now();
+    // The game takes the creatures made in mid-play away when the party leaves their segment, but for the kinds that
+    // stay (1.5C `00531460`).
+    const auto place = party_place();
+    const auto left = std::ranges::find(segments_, place ? place->segment : 0, &data::SegmentState::number);
+    if (place && left != segments_.end() && game_.tables.monsters) {
+        const auto& monsters = *game_.tables.monsters;
+        for (auto& on_level : left->levels) {
+            std::erase_if(on_level.made, [&](const data::LevelState::Made& made) {
+                return made.monster == 0 || made.monster > monsters.count() ||
+                       (formats::MonsterRecord::parse(monsters.record(made.monster)).flags &
+                        formats::MonsterRecord::Stays) == 0;
+            });
+        }
+    }
     change_segment(std::move(level));
     stand({journey.position, heading}, true);
     if (auto* there = events(); there != nullptr && journey.turned) {

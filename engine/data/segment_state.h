@@ -181,12 +181,27 @@ struct LevelState {
         bool operator==(const Dropped&) const = default;
     };
 
+    // A living creature that was made around the party in mid-play: see `simulation::Simulation::make_by`.
+    struct Made {
+        // Its record in D6MONS.DAT.
+        std::uint16_t monster = 0;
+        // See `level::SpawnFlag`.
+        std::uint32_t flags = 0;
+        // Its number among the creatures, which its gear is rolled from.
+        std::uint32_t number = 0;
+        // Without an object number.
+        CreatureState state;
+
+        bool operator==(const Made&) const = default;
+    };
+
     // Level number in its segment, from 1; 0 is the overworld.
     std::size_t number = 0;
     // Only the doors that are not shut, and the waypoints that differ from their state with every door shut.
     std::vector<Door> doors;
     std::vector<Waypoint> waypoints;
     std::vector<CreatureState> creatures;
+    std::vector<Made> made;
     // Broken props, by their numbers among the objects of the level.
     std::vector<std::uint32_t> broken;
     // The placed items that have been picked up, numbered the same way.

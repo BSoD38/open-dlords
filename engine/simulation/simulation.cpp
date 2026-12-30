@@ -156,6 +156,13 @@ void Simulation::resume(data::LevelState state) {
     }
     remembered_ = std::move(state.creatures);
     remembered_broken_ = std::move(state.broken);
+    remembered_made_ = std::move(state.made);
+    for (const auto& made : remembered_made_) {
+        made_[made.number].spawn_flags = made.flags;
+        next_made_ = std::max(next_made_, made.number + 1);
+        spawns_.push_back(
+            {made.monster, made.state.position, {0.0F, made.state.heading, 0.0F}, made.flags, made.number});
+    }
 }
 
 void Simulation::settle(double now) {
@@ -179,6 +186,11 @@ data::LevelState Simulation::state() const {
     for (const auto& actor : actors_) {
         if (actor.creature.object != 0) {
             state.creatures.push_back(actor.state());
+        }
+        const auto made = made_.find(actor.creature.number);
+        if (made != made_.end() && !actor.life.dead() && !actor.life.gone()) {
+            state.made.push_back(
+                {actor.creature.kind, made->second.spawn_flags, actor.creature.number, actor.state()});
         }
     }
     for (const auto& prop : props_) {
@@ -210,6 +222,16 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
         std::erase_if(actor.holds, [&](std::uint16_t item) {
             return items_ == nullptr || item == 0 || item > items_->count();
         });
+    }
+    if (const auto made = made_.find(creature.number); made != made_.end()) {
+        made->second.stays = (kind.flags & formats::MonsterRecord::Stays) != 0;
+        made->second.bystander = (kind.flags & formats::MonsterRecord::Bystander) != 0;
+        const auto saved = std::ranges::find(remembered_made_, creature.number, &data::LevelState::Made::number);
+        if (saved != remembered_made_.end()) {
+            actor.resume(saved->state);
+        } else {
+            actor.life.notice();
+        }
     }
     actor.stand_in_the_way(obstacles_);
     return actors_.size() - 1;
@@ -379,6 +401,7 @@ void Simulation::open_doors(bool open) {
 
 void Simulation::step(float seconds, double now, const std::optional<Member>& member) {
     move_doors(seconds);
+    const auto started_at = leader_ ? leader_->movement.feet() : Vec3{};
     if (leader_) {
         if (fights_ && leader_->character != nullptr) {
             const auto& character = *leader_->character;
@@ -426,6 +449,10 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         auto& actor = actors_[i];
         const bool had_moved = std::exchange(actor.moved, false);
         const bool was_gone = actor.life.gone();
+        if (is_left_behind(actor)) {
+            actor.life.leave();
+            actor.moved = true;
+        }
         actor.update(seconds, now, paths_, level_, *flags_, member);
         while (const auto landing = actor.life.take_blow()) {
             strike(actor, *landing);
@@ -447,6 +474,9 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         actor.moved = actor.moved || had_moved;
     }
     fly(seconds);
+    if (leader_) {
+        pass_encounter_time(seconds, length(leader_->movement.feet() - started_at));
+    }
 }
 
 std::optional<std::uint32_t> Simulation::foe_ahead(float reach) const {

@@ -54,6 +54,7 @@ int usage() {
                  "  --hour <0-24>         The hour of the day, 12 if not given\n"
                  "  --doors-give-up       Have a door that somebody blocks go back and stay there. In the\n"
                  "                        game it tries again and again, and may crush a creature to death\n"
+                 "  --no-encounters       Have no creatures appear around the party at random\n"
                  "  --size <W>x<H>        Size of the window, 1280x720 if not given\n"
                  "  --import-dir <dir>    Where the data imported from the game's executable is kept\n"
                  "  --device <name>       Part of the name of the GPU to use\n"
@@ -116,6 +117,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.start.hour = std::clamp(number<float>(value(), "an hour"), 0.0F, 24.0F);
         } else if (arg == "--doors-give-up") {
             options.start.blocked_doors_try_again = false;
+        } else if (arg == "--no-encounters") {
+            options.start.no_random_encounters = true;
         } else if (arg == "--size") {
             options.size = size_from(value());
         } else if (arg == "--import-dir") {
@@ -193,10 +196,12 @@ int play(const Options& options) {
     if (!options.load.empty()) {
         start.save = saved_in(options.load, game);
     }
+    const auto settings = data::Settings::parse(formats::read_file(options.import_dir / data::Settings::file_name));
+    start.random_encounters = static_cast<int>(settings.options.random_encounters);
+    start.monster_difficulty = static_cast<int>(settings.options.monster_difficulty);
     Play play(device, target.render_pass(), game, start);
     const auto saves = platform::save_dir() / (game.install.is_steam_version() ? "steam" : "collectors");
-    Controls controls(
-        data::Settings::parse(formats::read_file(options.import_dir / data::Settings::file_name)));
+    Controls controls(settings);
     platform::Overlay overlay(window.handle, device, target.render_pass());
     Ui ui(game);
     if (!start.save) {

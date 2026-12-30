@@ -47,9 +47,60 @@ void Cast::add(const simulation::PartyMember& member) {
 
 model::AnimationSet Cast::animations(std::size_t body_type, const model::Model& model) const {
     const auto numbers = played_.find(body_type);
-    if (numbers == played_.end()) {
-        return {};
+    return numbers != played_.end() ? bound(body_type, model, numbers->second) : model::AnimationSet{};
+}
+
+std::set<std::uint8_t> Cast::missing_from(const model::AnimationSet& set, std::size_t body_type) {
+    std::set<std::uint8_t> missing;
+    const auto played = played_.find(body_type);
+    if (played == played_.end()) {
+        return missing;
     }
+    auto& asked_for = completed_[&set];
+    for (const auto number : played->second) {
+        if (!set.animations.contains(number) && asked_for.insert(number).second) {
+            missing.insert(number);
+        }
+    }
+    return missing;
+}
+
+MadeCreatureModels Cast::bring(MadeCreatureModels wanted) const {
+    const auto body_type = wanted.body_type;
+    const auto or_say_why_not = [&](const auto& load) {
+        try {
+            load();
+        } catch (const std::exception& error) {
+            install_->report("a creature of body type " + std::to_string(body_type) + ": " + error.what());
+        }
+    };
+    const auto bring = [&](MadeCreatureModels::Animated& part, const auto& load) {
+        or_say_why_not([&] {
+            if (part.wanted) {
+                part.drawable = load();
+            }
+            const bool loaded = part.drawable && !part.drawable->models.empty();
+            const auto* model = loaded ? &part.drawable->models.front() : part.model ? &*part.model : nullptr;
+            if (model != nullptr && !part.numbers.empty()) {
+                part.animations = bound(body_type, *model, part.numbers);
+            }
+        });
+    };
+    bring(wanted.body, [&] { return models_->load_body(body_type); });
+    for (auto& [item_model, part] : wanted.worn) {
+        bring(part, [&, number = item_model] { return models_->load_worn(number, body_type); });
+    }
+    for (auto& [item_model, drawable] : wanted.held) {
+        or_say_why_not([&, number = item_model, &loaded = drawable] { loaded = models_->load_item_model(number); });
+    }
+    if (wanted.swaps) {
+        or_say_why_not([&] { wanted.dressed = models_->load_dressed_body(body_type, *wanted.swaps); });
+    }
+    return wanted;
+}
+
+model::AnimationSet Cast::bound(std::size_t body_type, const model::Model& model,
+                                const std::set<std::uint8_t>& numbers) const {
     try {
         const auto& bodies = tables_->bodies;
         const auto of_a_member = styles_.find(body_type);
@@ -57,7 +108,7 @@ model::AnimationSet Cast::animations(std::size_t body_type, const model::Model& 
         const auto style =
             of_a_member != styles_.end() && has_styles ? std::optional(of_a_member->second)
                                                         : bodies.body_type(body_type).style;
-        return models_->body_animations(body_type, style, model, numbers->second);
+        return models_->body_animations(body_type, style, model, numbers);
     } catch (const std::exception& error) {
         install_->report("the animations of body type " + std::to_string(body_type) + ": " + error.what());
         return {};

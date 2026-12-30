@@ -7,6 +7,7 @@ odl_module(simulation
         character_script.cpp
         collision.cpp
         creature_animation.cpp
+        encounters.cpp
         lying_items.cpp
         obstacles.cpp
         party_member.cpp

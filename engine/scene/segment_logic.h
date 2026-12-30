@@ -20,6 +20,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <vector>
 
 namespace odl::scene {
 
@@ -49,6 +50,35 @@ private:
 // outlive it.
 effects::Obstacle nearest_of(effects::Obstacle obstacle, const simulation::Obstacles& obstacles);
 
+// What a creature that appears in mid-play still lacks to be drawn. The scene says what it wants, and `Cast::bring`
+// loads it on another thread, so that play does not pause.
+struct MadeCreatureModels {
+    // A model that the creature's animations pose: its body, or something that it wears.
+    struct Animated {
+        // Whether to load the drawable. Without that, `model` is the first model of the drawable that the scene has.
+        bool wanted = false;
+        std::optional<model::Model> model;
+        // The animations to bind, by their numbers.
+        std::set<std::uint8_t> numbers;
+
+        std::optional<model::Drawable> drawable;
+        model::AnimationSet animations;
+    };
+
+    std::size_t body_type = 0;
+    Animated body;
+    // What it wears with a skeleton of its own, and what it holds, by the numbers of the item models.
+    std::map<std::size_t, Animated> worn;
+    std::map<std::size_t, std::optional<model::Drawable>> held;
+    // Set to load its body with these textures.
+    std::optional<std::vector<data::TextureSwap>> swaps;
+    std::optional<model::Drawable> dressed;
+
+    bool empty() const {
+        return !body.wanted && body.numbers.empty() && worn.empty() && held.empty() && !swaps;
+    }
+};
+
 // The acting creatures, as the game's files define them. All arguments have to outlive this object.
 class Cast {
 public:
@@ -61,8 +91,16 @@ public:
     // The animations played by the added creatures and members of this body type, bound to a model on the body
     // type's skeleton.
     model::AnimationSet animations(std::size_t body_type, const model::Model& model) const;
+    // The numbers of the animations that the added creatures of this body type play and that `set` lacks. Each is
+    // returned once for a set, which has to stay where it is.
+    std::set<std::uint8_t> missing_from(const model::AnimationSet& set, std::size_t body_type);
+    // Loads what is wanted. Safe to call on another thread, for a copy of the cast.
+    MadeCreatureModels bring(MadeCreatureModels wanted) const;
 
 private:
+    model::AnimationSet bound(std::size_t body_type, const model::Model& model,
+                              const std::set<std::uint8_t>& numbers) const;
+
     const assets::Install* install_;
     const assets::Tables* tables_;
     const assets::ModelLibrary* models_;
@@ -70,6 +108,8 @@ private:
     std::map<std::size_t, std::set<std::uint8_t>> played_;
     // How the party member of each body type holds its weapon, which the body table does not say for these body types.
     std::map<std::size_t, std::uint8_t> styles_;
+    // The numbers that `missing_from` has returned, by the set.
+    std::map<const model::AnimationSet*, std::set<std::uint8_t>> completed_;
 };
 
 } // namespace odl::scene

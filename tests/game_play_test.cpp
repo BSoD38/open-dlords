@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -30,6 +31,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -55,6 +57,13 @@ SDL_Event mouse(float right, float down) {
 }
 
 constexpr float frame = 1.0F / 60.0F;
+
+// Without the random encounters, which would come at any time.
+Start quiet() {
+    Start start;
+    start.no_random_encounters = true;
+    return start;
+}
 
 // Moves the leader in front of the character that runs `script`, facing it.
 void stand_before(Play& play, std::int32_t script) {
@@ -248,7 +257,7 @@ RELEASE_TEST_CASE("game data: the play scene has the leader go about with the ca
         render::OffscreenTarget target(*graphics, {320, 180});
         for (const auto& level : {std::optional<std::string>("Inn21"), std::optional<std::string>()}) {
             CAPTURE(level.value_or("the overworld"));
-            Start start;
+            Start start = quiet();
             start.level = level;
             start.blocked_doors_try_again = false;
             const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
@@ -352,7 +361,7 @@ RELEASE_TEST_CASE("game data: in the play scene the goblin by Fargrove's gate co
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         // The first place that his script sends him to, and the party beside it.
         const formats::Vec3 place{10258.0F * 102.4F, 0.0F, 13418.0F * 102.4F};
         auto save = play->save();
@@ -385,7 +394,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         const Game game(root, imported_from(root), [](const std::string&) {});
         const bool steam = game.install.is_steam_version();
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto first = play->character();
         CHECK(first.name == "Adventurer");
         CHECK(first.race == 0);
@@ -455,7 +464,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         const Game game(root, imported_from(root), [](const std::string&) {});
         const bool steam = game.install.is_steam_version();
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto wait = [&] {
             for (int i = 0; i < 3; ++i) {
                 play->advance(frame, {});
@@ -547,7 +556,7 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
         // Places the leader at `place`, facing from the gate into the hall.
         const auto go_near = [&](const formats::Vec3& place, bool with_the_attack) {
@@ -614,7 +623,7 @@ RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messen
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
         const auto with_object = [&](std::uint32_t object) {
             const auto actors = there().actors();
@@ -730,7 +739,7 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const int whole = play->most_hit_points();
         CHECK(whole > 20);
         CHECK(play->character().hit_points == whole);
@@ -785,7 +794,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member holds the shield of
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto plays_after = [&](float seconds, const Controls::Input& input) {
             for (int i = 0; i < static_cast<int>(seconds * 60.0F); ++i) {
                 play->advance(frame, input);
@@ -832,7 +841,7 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin's blow at the raised sh
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         auto save = play->save();
         save.members.front().position = {1074438.0F, 0.0F, 1355257.0F};
         save.members.front().character->hit_points = 30000;
@@ -887,7 +896,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger and the guard of F
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const formats::Vec3 by_the_gate{10258.0F * 102.4F - 1200.0F, 0.0F, 13418.0F * 102.4F - 1200.0F};
         const auto struck = [&](std::int32_t script, std::string_view answer) {
             CAPTURE(script);
@@ -929,7 +938,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         // The starting fighter wears its kit and holds the kit's weapon in one hand.
         const auto worn = std::ranges::count_if(play->character().carried, [](const auto& each) { return each.worn; });
         CHECK(worn >= 5);
@@ -1052,7 +1061,7 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin that was struck dead st
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
         const auto wait = [&] {
             for (int i = 0; i < 90; ++i) {
@@ -1152,7 +1161,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member breaks one crate as it 
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        Start start;
+        Start start = quiet();
         start.level = "INTERIOR_AGUSTUS08";
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
         constexpr std::uint32_t struck = 39;
@@ -1227,7 +1236,7 @@ RELEASE_TEST_CASE("game data: in the play scene a game loaded on the map it was 
         };
         for (const auto& level : {std::optional<std::string>("INTERIOR_AGUSTUS08"), std::optional<std::string>()}) {
             CAPTURE(level.value_or("the overworld"));
-            Start start;
+            Start start = quiet();
             start.level = level;
             const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
             if (level) {
@@ -1282,7 +1291,8 @@ RELEASE_TEST_CASE("game data: in the play scene a member opens a chest on the ov
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        Start start = quiet();
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
         const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
         const auto dropped = [&] {
             std::vector<simulation::LyingItems::Item> items;
@@ -1360,7 +1370,8 @@ RELEASE_TEST_CASE("game data: in the play scene a member at the bottom of the se
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        Start start = quiet();
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
         auto save = play->save();
         save.members.front().position = {1998848.0F, 0.0F, 1712128.0F};
         // A member with little breath.
@@ -1403,6 +1414,81 @@ RELEASE_TEST_CASE("game data: in the play scene a member at the bottom of the se
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene creatures come at a member who waits east of the start, and a "
+                  "saved game has them") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto made = [&] {
+            std::vector<const simulation::Actor*> actors;
+            for (const auto& actor : std::as_const(*play).simulation().actors()) {
+                if (actor.creature.number >= level::first_made_creature && !actor.life.gone()) {
+                    actors.push_back(&actor);
+                }
+            }
+            return actors;
+        };
+        const auto wait = [&](float seconds) {
+            for (int i = 0; i < static_cast<int>(seconds * 60.0F) && made().empty(); ++i) {
+                play->advance(frame, {});
+            }
+        };
+        // Around the start is a box where no encounter starts.
+        wait(20.0F);
+        CHECK(made().empty());
+        auto save = play->save();
+        save.members.front().position.x += 40.0F * 1024.0F;
+        play->load(save);
+        wait(62.0F);
+        // Another thread loads their models, and one that cannot be drawn leaves.
+        const auto all_are_drawn = [&] {
+            return std::ranges::all_of(made(), [](const simulation::Actor* actor) { return actor->is_started(); });
+        };
+        for (int i = 0; i < 5000 && !all_are_drawn(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            play->advance(0.0F, {});
+        }
+        REQUIRE(!made().empty());
+        CHECK(all_are_drawn());
+        // A member of level 1 meets two at the most, or three rats.
+        CHECK(made().size() <= 3);
+        const auto feet = play->leader().movement.feet();
+        for (const auto* actor : made()) {
+            CAPTURE(actor->creature.kind);
+            CHECK(actor->life.behaviour().has_target);
+            const float away = length(actor->creature.position - feet);
+            CHECK(away > 5000.0F);
+            CHECK(away < 45000.0F);
+        }
+        std::set<std::uint32_t> numbers;
+        for (const auto* actor : made()) {
+            numbers.insert(actor->creature.number);
+        }
+        for (int i = 0; i < 30; ++i) {
+            play->advance(frame, {});
+        }
+        target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                      play->clear_colour());
+
+        const auto json = play->save().serialize();
+        play->load(data::Save::parse(std::as_bytes(std::span(json))));
+        play->advance(frame, {});
+        // More may have come: the wait for the next ones starts anew with the scene.
+        for (const auto* actor : made()) {
+            numbers.erase(actor->creature.number);
+        }
+        CHECK(numbers.empty());
+        target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                      play->clear_colour());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a member that jumps at the shut gate of the sewer, or under the "
                   "vault behind it, stays where a body can be") {
     for (const auto& root : install_dirs<Release>()) {
@@ -1412,7 +1498,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member that jumps at the shut 
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         // Prop 331 is in a wall along x, and a passage 1,500 wide leads from it along z.
         const formats::Vec3 gate{1074438.0F, 0.0F, 1352257.0F};
         // Returns where the member ends up, relative to the gate.
@@ -1484,7 +1570,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member changes its weapons and
             return item.category == data::ItemRecord::Potion && item.use_effect == data::ItemRecord::RestoreHealth;
         });
         for (const auto& level : {std::optional<std::string>(), std::optional<std::string>("INTERIOR_AGUSTUS08")}) {
-            Start start;
+            Start start = quiet();
             start.level = level;
             const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
             auto equipped = play->save();
@@ -1576,7 +1662,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member with a bow in hand stan
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         auto before_the_gate = play->save();
         before_the_gate.members.front().position = {1074438.0F, 0.0F, 1355257.0F};
         before_the_gate.flags.push_back({0, 7, 1});
@@ -1615,7 +1701,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         REQUIRE(window != nullptr);
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         platform::Overlay overlay(window.get(), *graphics, target.render_pass());
         Ui ui(game);
         Controls controls{data::Settings()};
@@ -1749,7 +1835,7 @@ RELEASE_TEST_CASE("game data: in the play scene the ballista of the sewer throws
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         auto in_the_sewer = play->save();
         in_the_sewer.segment = 44;
         in_the_sewer.level = 1;

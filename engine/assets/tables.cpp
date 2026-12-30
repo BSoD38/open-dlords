@@ -44,6 +44,7 @@ Tables Tables::read(const Install& install, const std::filesystem::path& import_
     take(tables.body_textures);
     take(tables.character_rules);
     take(tables.effects);
+    take(tables.encounters);
     take(tables.item_models);
     take(tables.items);
     take(tables.models);

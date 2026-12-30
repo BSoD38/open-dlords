@@ -69,6 +69,8 @@ bool are_somewhere(const SegmentState& segment) {
     return std::ranges::all_of(segment.levels, [](const LevelState& level) {
         return std::ranges::all_of(level.creatures, [](const CreatureState& creature) {
             return is_a_place(creature.position, creature.heading);
+        }) && std::ranges::all_of(level.made, [](const LevelState::Made& made) {
+            return is_a_place(made.state.position, made.state.heading);
         }) && std::ranges::all_of(level.dropped, [](const LevelState::Dropped& item) {
             return is_a_place(item.position, item.heading);
         });
@@ -162,7 +164,9 @@ void from_json(const Json& json, LevelState::Dropped& dropped) {
     read_if_any(json, "make", dropped.make);
 }
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState, number, doors, waypoints, creatures, broken, taken, dropped)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Made, monster, flags, number, state)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState, number, doors, waypoints, creatures, made, broken, taken,
+                                                dropped)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Trigger, number, active, last_seen, arguments)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Area, number, active, inside)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Switch, number, on, enabled)
@@ -294,13 +298,19 @@ void leave_out_the_usual(Json& json, const char* always) {
 
 Json json_of(const std::vector<SegmentState>& segments) {
     Json json = segments;
+    const auto trim = [](Json& creature, const char* always) {
+        if (auto& script = creature.at("script"); !script.is_null()) {
+            leave_out_the_usual<ScriptState>(script, "waits");
+        }
+        leave_out_the_usual<CreatureState>(creature, always);
+    };
     for (auto& segment : json) {
         for (auto& level : segment.at("levels")) {
             for (auto& creature : level.at("creatures")) {
-                if (auto& script = creature.at("script"); !script.is_null()) {
-                    leave_out_the_usual<ScriptState>(script, "waits");
-                }
-                leave_out_the_usual<CreatureState>(creature, "object");
+                trim(creature, "object");
+            }
+            for (auto& made : level.at("made")) {
+                trim(made.at("state"), "position");
             }
             leave_out_the_usual<LevelState>(level, "number");
         }

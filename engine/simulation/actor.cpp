@@ -270,6 +270,10 @@ void Actor::lose(std::int32_t hit_points) {
     }
 }
 
+bool Actor::is_started() const {
+    return animations_ != &no_animations;
+}
+
 void Actor::start(const model::AnimationSet& animations, float radius, double now) {
     animations_ = &animations;
     life.set_radius(radius);

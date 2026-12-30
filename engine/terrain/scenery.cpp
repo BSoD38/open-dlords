@@ -269,6 +269,58 @@ std::vector<PlacedCreature> placed_creatures_of(std::span<const formats::Terrain
     return placed;
 }
 
+bool add_monster(Monsters& monsters, const level::Creature& creature, const MonsterTables& tables) {
+    const auto* bounds_vertices = tables.bounds_vertices(creature.body_type);
+    if (bounds_vertices == nullptr) {
+        return false;
+    }
+    SceneryProp monster;
+    monster.kind = creature.kind;
+    monster.model = creature.body_type;
+    monster.position = creature.position;
+    monster.transform = creature.transform;
+    const auto kind = formats::MonsterRecord::parse(tables.monsters.record(creature.kind));
+    if (const auto sphere = level::bounding_sphere_of(*bounds_vertices, monster.transform)) {
+        monster.centre = sphere->centre * level::world_units_per_level_unit;
+        monster.radius = sphere->radius * level::world_units_per_level_unit;
+    } else {
+        monster.centre = monster.position;
+        monster.radius = static_cast<float>(std::max(kind.radius, 0));
+    }
+    monsters.monsters.push_back(monster);
+    monsters.numbers.push_back(creature.number);
+    if (!creature.swaps.empty() && tables.dressed_can_be_had &&
+        tables.dressed_can_be_had(creature.body_type, creature.swaps)) {
+        monsters.dressed.push_back({monsters.monsters.size() - 1, creature.swaps});
+    }
+    const auto add_piece = [&](const level::Attachment& attachment, bool put_away) {
+        WornPiece piece{monsters.monsters.size() - 1, attachment.model, std::nullopt, 1.0F};
+        if (attachment.socket) {
+            piece.bone = tables.bone_of(creature.body_type, tables.gear->attachments.sockets[*attachment.socket]);
+            // A piece that is put away is not drawn until the creature takes it in its hand.
+            piece.scale_relative_to_body =
+                put_away ? 0.0F
+                         : model::size_against_body(tables.gear->models.find(attachment.model)->scale,
+                                                    tables.bodies.body_type(creature.body_type).model.scale);
+        }
+        const bool worn_on_the_body = !attachment.socket;
+        if ((worn_on_the_body || piece.bone) &&
+            tables.piece_can_be_had(attachment.model,
+                                    worn_on_the_body ? std::optional(creature.body_type) : std::nullopt)) {
+            monsters.pieces.push_back(piece);
+        } else {
+            ++monsters.pieces_skipped;
+        }
+    };
+    for (const auto& attachment : creature.gear) {
+        add_piece(attachment, false);
+    }
+    for (const auto& attachment : creature.put_away) {
+        add_piece(attachment, true);
+    }
+    return true;
+}
+
 Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                             const formats::TerrainGrid& grid, const MonsterTables& tables, const ShadeAt& shade_at) {
     const auto corner = corner_of(block);
@@ -292,49 +344,13 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
             ++monsters.unseen;
             continue;
         }
-        const auto* bounds_vertices = tables.bounds_vertices(creature->body_type);
-        if (bounds_vertices == nullptr) {
+        if (!add_monster(monsters, *creature, tables)) {
             ++monsters.without_model;
             continue;
         }
-        SceneryProp monster;
-        monster.kind = creature->kind;
-        monster.model = creature->body_type;
-        monster.position = creature->position;
-        monster.transform = creature->transform;
-        const auto kind = formats::MonsterRecord::parse(tables.monsters.record(creature->kind));
-        measure(monster, *bounds_vertices, static_cast<float>(std::max(kind.radius, 0)), shade_at, grid, corner);
-        monsters.monsters.push_back(monster);
-        monsters.numbers.push_back(number);
-        if (!creature->swaps.empty() && tables.dressed_can_be_had &&
-            tables.dressed_can_be_had(creature->body_type, creature->swaps)) {
-            monsters.dressed.push_back({monsters.monsters.size() - 1, creature->swaps});
-        }
-        const auto add_piece = [&](const level::Attachment& attachment, bool put_away) {
-            WornPiece piece{monsters.monsters.size() - 1, attachment.model, std::nullopt, 1.0F};
-            if (attachment.socket) {
-                piece.bone = tables.bone_of(creature->body_type, tables.gear->attachments.sockets[*attachment.socket]);
-                // A piece that is put away is not drawn until the creature takes it in its hand.
-                piece.scale_relative_to_body =
-                    put_away ? 0.0F
-                             : model::size_against_body(tables.gear->models.find(attachment.model)->scale,
-                                                        tables.bodies.body_type(creature->body_type).model.scale);
-            }
-            const bool worn_on_the_body = !attachment.socket;
-            if ((worn_on_the_body || piece.bone) &&
-                tables.piece_can_be_had(attachment.model,
-                                        worn_on_the_body ? std::optional(creature->body_type) : std::nullopt)) {
-                monsters.pieces.push_back(piece);
-            } else {
-                ++monsters.pieces_skipped;
-            }
-        };
-        for (const auto& attachment : creature->gear) {
-            add_piece(attachment, false);
-        }
-        for (const auto& attachment : creature->put_away) {
-            add_piece(attachment, true);
-        }
+        auto& monster = monsters.monsters.back();
+        monster.shade = shade_under(shade_at, monster.centre.x, monster.centre.z);
+        monster.ground = height_at(grid, monster.centre.x - corner.x, monster.centre.z - corner.z);
     }
     return monsters;
 }

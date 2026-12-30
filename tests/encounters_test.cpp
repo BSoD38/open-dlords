@@ -1,0 +1,384 @@
+#include "byte_builder.h"
+#include "encounter_code.h"
+
+#include "engine/rules/encounters.h"
+#include "engine/simulation/simulation.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <random>
+#include <set>
+#include <vector>
+
+using namespace odl;
+using formats::Dice;
+using formats::MonsterRecord;
+using formats::Vec3;
+using rules::Encounters;
+
+namespace {
+
+constexpr float frame = 1.0F / 30.0F;
+constexpr std::uint8_t overworld = 0;
+constexpr std::uint8_t a_dungeon = 15;
+const data::SegmentEncounters usual{true, 5000, 5120, 60000, 30000};
+
+struct Kind {
+    std::int16_t body_type = 0;
+    std::uint32_t flags = 0;
+    Dice group{0, 0, 1};
+    std::int16_t companion_chance = 0;
+    std::array<std::int16_t, 2> companions{};
+    std::int32_t radius = 300;
+};
+
+std::vector<std::byte> record_of(const Kind& kind) {
+    ByteBuilder record;
+    record.fixed_text("monster", 22).pad_to(0x98).i32(kind.radius).u32(64).pad_to(0xB0).i16(kind.body_type);
+    record.pad_to(0x130).u32(kind.flags).pad_to(0x13C).u32(kind.group.count).u32(kind.group.sides);
+    record.u32(kind.group.base).i16(kind.companion_chance).i16(kind.companions[0]).i16(kind.companions[1]);
+    return record.pad_to(MonsterRecord::size).bytes;
+}
+
+MonsterRecord monster_of(const Kind& kind) { return MonsterRecord::parse(record_of(kind)); }
+
+// Monsters numbered from 1.
+formats::RecordTable monsters_of(const std::vector<Kind>& kinds) {
+    ByteBuilder table;
+    table.u32(static_cast<std::uint32_t>(kinds.size())).pad_to(MonsterRecord::size);
+    for (const auto& kind : kinds) {
+        const auto record = record_of(kind);
+        table.bytes.insert(table.bytes.end(), record.begin(), record.end());
+    }
+    return formats::RecordTable::parse(table.bytes, MonsterRecord::size);
+}
+
+// The lowest and the highest of what `draw` gives in many tries.
+std::pair<int, int> range_of(const std::function<int(std::minstd_rand&)>& draw) {
+    std::minstd_rand random(7);
+    std::pair range(draw(random), 0);
+    range.second = range.first;
+    for (int i = 0; i < 4000; ++i) {
+        const int drawn = draw(random);
+        range = {std::min(range.first, drawn), std::max(range.second, drawn)};
+    }
+    return range;
+}
+
+} // namespace
+
+TEST_CASE("the encounter option adds to each number of a segment's timing") {
+    CHECK(Encounters(false, 1).timing(usual) == usual);
+    CHECK(Encounters(false, 0).timing(usual) == data::SegmentEncounters{true, 10000, 10240, 180000, 150000});
+    CHECK(Encounters(true, 2).timing(usual) == data::SegmentEncounters{true, 3000, 2048, 0, -30000});
+}
+
+TEST_CASE("a check starts an encounter by the time since the rest, the creatures about and the member's level") {
+    const Encounters rules(false);
+    std::minstd_rand random(1);
+    const auto starts = [&](std::uint8_t segment, bool with_terrain, const rules::Party& party, int about,
+                            int fighting, float since_rest) {
+        int times = 0;
+        for (int i = 0; i < 5600; ++i) {
+            times += rules.starts(segment, with_terrain, party, about, fighting, since_rest, random) ? 1 : 0;
+        }
+        return times;
+    };
+    const rules::Party seasoned{1, 5, 0};
+    CHECK(starts(a_dungeon, false, seasoned, 0, 0, 34.5F) == 5600);
+    CHECK(starts(overworld, true, seasoned, 0, 0, 55.0F) == 5600);
+    CHECK(starts(overworld, true, seasoned, 0, 0, 54.9F) < 5600);
+    const int at_once = starts(overworld, true, seasoned, 0, 0, 0.0F);
+    CHECK(at_once > 50);
+    CHECK(at_once < 160);
+    CHECK(starts(overworld, true, seasoned, Encounters::most_about, 0, 60.0F) == 0);
+    const int during_a_fight = starts(overworld, true, seasoned, 2, 2, 60.0F);
+    CHECK(during_a_fight > 300);
+    CHECK(during_a_fight < 500);
+    // The overworld spares a member of level 1 or 2 while more creatures fight than it has levels.
+    CHECK(starts(overworld, true, {1, 2, 0}, 3, 3, 60.0F) == 0);
+    CHECK(starts(a_dungeon, false, {1, 2, 0}, 3, 3, 60.0F) > 0);
+    CHECK(starts(overworld, true, {1, 2, 0}, 3, 0, 60.0F) == 5600);
+}
+
+TEST_CASE("an encounter draws its monster from the table of the place, or from one of the water") {
+    const auto tables = test_encounters();
+    const Encounters rules(false);
+    std::minstd_rand random(3);
+    std::array<int, 3> columns{};
+    for (int i = 0; i < 3000; ++i) {
+        const auto monster = rules.monster(tables, 1, overworld, false, random);
+        REQUIRE(monster >= 100);
+        REQUIRE(monster <= 152);
+        ++columns[monster % 10];
+    }
+    CHECK(columns[0] > columns[1]);
+    CHECK(columns[1] > columns[2]);
+    CHECK(columns[2] > 200);
+    CHECK(rules.monster(tables, 0, overworld, false, random) == 0);
+    CHECK(rules.monster(tables, 3, overworld, false, random) == 0);
+    for (int i = 0; i < 20; ++i) {
+        CHECK(rules.monster(tables, 1, 44, true, random) % 10 == 0);
+        CHECK(rules.monster(tables, 0, 49, true, random) % 10 <= 1);
+    }
+    CHECK(rules.minds_water(overworld));
+    CHECK(rules.minds_water(49));
+    CHECK_FALSE(rules.minds_water(a_dungeon));
+    CHECK_FALSE(rules.minds_water(1));
+    CHECK(Encounters(true).minds_water(1));
+    const auto hides = monster_of({.flags = MonsterRecord::HidesInTheGround});
+    CHECK(rules.brings_nearer(overworld, hides));
+    CHECK_FALSE(rules.brings_nearer(2, hides));
+    CHECK(Encounters(true).brings_nearer(2, hides));
+    CHECK_FALSE(rules.brings_nearer(overworld, monster_of({})));
+}
+
+TEST_CASE("the strength and the size of an encounter follow the party, the difficulty and the event") {
+    const auto wolf = monster_of({});
+    const auto rat = monster_of({.body_type = 21});
+    const rules::Party seasoned{1, 5, 0};
+    const auto strength = [&](const Encounters& rules, bool for_an_event) {
+        return range_of([&](std::minstd_rand& random) {
+            return rules.plan(a_dungeon, seasoned, wolf, for_an_event, 0, random).strength;
+        });
+    };
+    CHECK(strength(Encounters(false), false) == std::pair(0, 2));
+    CHECK(strength(Encounters(false, 1, 0), false) == std::pair(0, 1));
+    CHECK(strength(Encounters(false, 1, 2), false) == std::pair(1, 3));
+    CHECK(strength(Encounters(true, 1, 3), false) == std::pair(2, 5));
+
+    const auto limit = [&](std::uint8_t segment, const rules::Party& party, const MonsterRecord& first, int count) {
+        return range_of([&](std::minstd_rand& random) {
+            return Encounters(false).plan(segment, party, first, count > 0, count, random).limit;
+        });
+    };
+    CHECK(limit(a_dungeon, {1, 1, 0}, wolf, 0) == std::pair(12, 12));
+    CHECK(limit(overworld, seasoned, rat, 0) == std::pair(12, 12));
+    CHECK(limit(overworld, {1, 1, 0}, wolf, 0) == std::pair(1, 2));
+    CHECK(limit(overworld, {1, 2, 1200}, wolf, 0) == std::pair(4, 5));
+    CHECK(limit(overworld, {1, 1, 0}, rat, 0) == std::pair(2, 3));
+    CHECK(limit(overworld, {1, 1, 0}, wolf, 6) == std::pair(6, 6));
+    CHECK(limit(overworld, {3, 1, 0}, wolf, 6) == std::pair(6, 8));
+    CHECK(limit(overworld, {3, 1, 0}, wolf, 1) == std::pair(1, 1));
+    std::minstd_rand random(1);
+    CHECK(Encounters(false).plan(overworld, seasoned, wolf, true, 6, random).counted);
+    CHECK_FALSE(Encounters(false).plan(overworld, seasoned, wolf, true, 0, random).counted);
+}
+
+TEST_CASE("a group is as large as the monster's roll, and larger in a strong encounter") {
+    const Encounters rules(false);
+    const auto pack = monster_of({.group = {1, 3, 0}});
+    const auto loner = monster_of({.group = {0, 0, 1}});
+    const auto size = [&](const MonsterRecord& kind, int strength) {
+        return range_of([&](std::minstd_rand& random) { return rules.group(kind, strength, 1, random); });
+    };
+    CHECK(size(pack, 0) == std::pair(1, 3));
+    CHECK(size(pack, 1) == std::pair(1, 3));
+    CHECK(size(pack, 2) == std::pair(2, 5));
+    CHECK(size(pack, 3) == std::pair(2, 9));
+    CHECK(size(loner, 3) == std::pair(1, 1));
+}
+
+TEST_CASE("another group comes with the monster's chance, more often while the encounter is behind its strength") {
+    const Encounters rules(false);
+    const auto often = [&](const Kind& kind, int strength, int groups) {
+        std::minstd_rand random(5);
+        std::set<std::uint16_t> came;
+        int times = 0;
+        for (int i = 0; i < 1000; ++i) {
+            if (const auto next = rules.companion(monster_of(kind), strength, groups, random)) {
+                ++times;
+                came.insert(*next);
+            }
+        }
+        return std::pair(times, came);
+    };
+    CHECK(often({.companion_chance = 0, .companions = {4, 5}}, 3, 1).first == 0);
+    CHECK(often({.companion_chance = 100, .companions = {4, 5}}, 0, 3) ==
+          std::pair(1000, std::set<std::uint16_t>{4, 5}));
+    CHECK(often({.companion_chance = 100, .companions = {4, 0}}, 0, 3).second == std::set<std::uint16_t>{4});
+    CHECK(often({.companion_chance = 30, .companions = {0, 0}}, 8, 1).second == std::set<std::uint16_t>{0});
+    const int behind = often({.companion_chance = 30, .companions = {4, 0}}, 3, 1).first;
+    const int ahead = often({.companion_chance = 30, .companions = {4, 0}}, 1, 3).first;
+    CHECK(behind > 430);
+    CHECK(behind < 570);
+    CHECK(ahead > 50);
+    CHECK(ahead < 150);
+}
+
+namespace {
+
+constexpr Vec3 start{500000.0F, 0.0F, 500000.0F};
+constexpr float away = 36864.0F;
+constexpr float cell = 1280.0F;
+
+// An overworld of flat ground, with water wherever `wet` says, and a leader who looks along z.
+struct Open {
+    data::EncounterTable places;
+    formats::RecordTable monsters;
+    data::ActionTable actions;
+    data::ItemTable items;
+    simulation::WorldFlags flags;
+    data::Character character;
+    simulation::Simulation simulation;
+    double now = 0.0;
+
+    explicit Open(const std::vector<Kind>& kinds, std::function<bool(const Vec3&)> wet = {},
+                  const data::SegmentEncounters& timing = usual)
+        : monsters(monsters_of(kinds)),
+          simulation([](const Vec3&, const simulation::Obstacles&) { return 0.0F; }, std::move(wet), flags, nullptr) {
+        actions.actions.resize(200);
+        for (std::size_t i = 0; i < places.cell_order.size(); ++i) {
+            places.cell_order[i] = static_cast<std::uint8_t>(i);
+        }
+        places.overworld.fill(1);
+        places.tables.resize(2);
+        for (auto& row : places.tables[1]) {
+            row.fill(1);
+        }
+        for (auto& table : places.water_tables) {
+            for (auto& row : table) {
+                row.fill(2);
+            }
+        }
+        character.level = 5;
+        character.hit_points = 10;
+        simulation.fight_by(rules::Fights(false), items);
+        simulation.make_by({&places, &monsters, Encounters(false), overworld, true, timing});
+        simulation.hold_encounters(false);
+        simulation.lead({30, start, 0.0F, actions});
+        simulation.leader()->character = &character;
+    }
+
+    // The creatures of the first encounter within `seconds`.
+    std::vector<level::Spawn> met_within(float seconds) {
+        for (int i = 0; i < static_cast<int>(seconds / frame); ++i) {
+            now += frame;
+            simulation.update(frame, now, std::nullopt);
+            if (auto spawns = simulation.take_spawns(); !spawns.empty()) {
+                return spawns;
+            }
+        }
+        return {};
+    }
+
+    simulation::Actor& add(const level::Spawn& spawn) {
+        level::Creature creature;
+        creature.kind = spawn.monster;
+        creature.position = spawn.position;
+        creature.heading = spawn.angles.y;
+        creature.number = spawn.number;
+        const auto kind = MonsterRecord::parse(monsters.record(spawn.monster));
+        const auto actor = simulation.add_creature(creature, kind, std::nullopt, actions);
+        return simulation.actors()[*actor];
+    }
+};
+
+} // namespace
+
+TEST_CASE("a random encounter of the overworld stands ahead of the leader, faces it and has it as its target") {
+    Open world({{.group = {0, 0, 3}}});
+    const auto spawns = world.met_within(61.0F);
+    REQUIRE(spawns.size() >= 3);
+    CHECK(spawns.size() <= 5);
+    std::set<std::uint32_t> numbers;
+    for (const auto& spawn : spawns) {
+        CHECK(spawn.monster == 1);
+        CHECK(std::abs(spawn.position.x - start.x) <= 2.0F * cell);
+        CHECK(std::abs(spawn.position.z - start.z - away) <= 2.0F * cell);
+        CHECK(spawn.position.y == 0.0F);
+        CHECK(spawn.angles.y == 512.0F);
+        CHECK(spawn.flags == level::Hides);
+        CHECK(spawn.number >= level::first_made_creature);
+        numbers.insert(spawn.number);
+    }
+    CHECK(numbers.size() == spawns.size());
+    CHECK(spawns[0].position.x == start.x - 2.0F * cell);
+    CHECK(spawns[1].position.x == start.x - cell);
+    CHECK(world.add(spawns[0]).life.behaviour().has_target);
+
+    const auto state = world.simulation.state();
+    REQUIRE(state.made.size() == 1);
+    CHECK(state.made[0].monster == 1);
+    CHECK(state.made[0].number == spawns[0].number);
+    CHECK(state.made[0].flags == level::Hides);
+    CHECK(state.made[0].state.behaviour.has_target);
+}
+
+TEST_CASE("no encounter starts where the segment has them off, in a box that keeps them away, or without a table") {
+    auto off = usual;
+    off.on = false;
+    Open nowhere({Kind{}}, {}, off);
+    CHECK(nowhere.met_within(120.0F).empty());
+
+    Open in_a_quiet_box({Kind{}});
+    in_a_quiet_box.places.quiet_boxes = {{overworld, std::nullopt, {480.0F, -9.0F, 480.0F}, {500.0F, 9.0F, 500.0F}}};
+    CHECK(in_a_quiet_box.met_within(120.0F).empty());
+
+    Open before_an_empty_box({Kind{}});
+    before_an_empty_box.places.empty_boxes = {
+        {overworld, std::nullopt, {480.0F, -9.0F, 520.0F}, {500.0F, 9.0F, 530.0F}}};
+    CHECK(before_an_empty_box.met_within(120.0F).empty());
+
+    Open without_a_table({Kind{}});
+    without_a_table.places.overworld.fill(0);
+    CHECK(without_a_table.met_within(120.0F).empty());
+}
+
+TEST_CASE("a monster that hides in the ground comes up near the leader, and one of the water is put in water") {
+    Open world({{.flags = MonsterRecord::HidesInTheGround}});
+    const auto near = world.met_within(61.0F);
+    REQUIRE_FALSE(near.empty());
+    CHECK(std::abs(near[0].position.z - start.z - 10240.0F) <= 2.0F * cell);
+
+    // Water from just before the spot on: the cells on the land are passed over.
+    const float shore = start.z + away - 1.5F * cell;
+    Open by_the_sea({Kind{}, {.group = {0, 0, 9}}}, [&](const Vec3& place) { return place.z > shore; });
+    const auto swimmers = by_the_sea.met_within(61.0F);
+    REQUIRE(swimmers.size() >= 9);
+    for (const auto& swimmer : swimmers) {
+        CHECK(swimmer.monster == 2);
+        CHECK(swimmer.position.z > shore);
+    }
+}
+
+TEST_CASE("a creature made in mid-play is taken away far from the leader, unless its kind stays, and is saved") {
+    Open world({{.group = {0, 0, 3}}, {.flags = MonsterRecord::Stays}});
+    auto spawns = world.met_within(61.0F);
+    REQUIRE(spawns.size() >= 3);
+    spawns[1].position.z = start.z + 99000.0F;
+    spawns[2].position.z = start.z + 99000.0F;
+    spawns[2].monster = 2;
+    world.add(spawns[0]);
+    world.add(spawns[1]);
+    world.add(spawns[2]);
+    world.simulation.update(frame, world.now + frame, std::nullopt);
+    const auto actors = world.simulation.actors();
+    CHECK_FALSE(actors[0].life.gone());
+    CHECK(actors[1].life.gone());
+    CHECK_FALSE(actors[2].life.gone());
+
+    auto state = world.simulation.state();
+    REQUIRE(state.made.size() == 2);
+    state.made[0].state.hit_points = 1;
+    Open again({{.group = {0, 0, 3}}, {.flags = MonsterRecord::Stays}});
+    again.simulation.resume(state);
+    const auto back = again.simulation.take_spawns();
+    REQUIRE(back.size() == 2);
+    CHECK(back[0].number == spawns[0].number);
+    CHECK(back[0].monster == 1);
+    CHECK(back[1].monster == 2);
+    CHECK(back[1].position.z > start.z + 98000.0F);
+    // The numbers of those made from now on follow the ones that were saved.
+    const auto later = again.met_within(61.0F);
+    REQUIRE_FALSE(later.empty());
+    CHECK(later[0].number > back[1].number);
+    again.add(back[0]);
+    CHECK(again.simulation.state().made[0].state.hit_points == 1);
+}

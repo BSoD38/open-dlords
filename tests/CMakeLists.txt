@@ -19,6 +19,7 @@ add_executable(odl_tests
     effect_system_test.cpp
     effects_test.cpp
     emitters_test.cpp
+    encounters_test.cpp
     imported_data_test.cpp
     importer_test.cpp
     item_decoding_test.cpp

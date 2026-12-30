@@ -3,6 +3,7 @@ odl_module(rules
     SOURCES
         collectors_rules.cpp
         creature_moves.cpp
+        encounters.cpp
         fight.cpp
         growth.cpp
         inventory.cpp

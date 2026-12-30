@@ -175,8 +175,10 @@ the overworld always, elsewhere when a creature of the kind was made before.
   is raised for the creature by a tenth of a number below the strength plus one
   (`00603be4`, read by `00492b60`).
   [What it scales](statuses.md#the-strength-of-a-creature) is on a page of its own.
-- It gets flag `0x4000000`, by which the game counts the creatures made this way, and a
-  routine sets it up as one that has noticed the party (`00463880`).
+- It gets flag `0x4000000`, by which the game counts the creatures made this way. The
+  routine that makes it gives it the member as its target (`00510720`, by `005106e0` and
+  `0048f0d0`), so it comes at the party from where it stands. `00463880` then puts it among
+  the objects of its cell again.
 - On the overworld it joins the list of the overworld's creatures (`00530350`), so that it
   is taken away when the party is far.
 - In a network game the host tells the others of it (`004a64b0`).
@@ -185,6 +187,21 @@ the overworld always, elsewhere when a creature of the kind was made before.
 
 A monster with [flag `0x800000`](../formats/data-tables.md#the-flags-of-a-creature), a
 bystander, starts no encounter while more than two bystanders made this way are about.
+
+### When they go
+
+A creature made this way is taken away when the party has left it behind (`00497340`,
+Steam `004b1110`), unless its monster
+[stays](../formats/data-tables.md#the-flags-of-a-creature): on the terrain once no member is
+within 98,304 world units of it, and in a level once none is within 49,152 and none has a
+[clear line](creature-behaviour.md) to it.
+
+When the party leaves a segment, the routine that writes the segment's state (`00531460`)
+strikes those off that do not stay. A saved game has the living ones.
+
+While the count of a talk runs (`00778b94`), another routine answers yes for a creature
+made this way that no member is near (`00497230`): taken for what holds such a creature
+still while the party talks.
 
 ## The Steam release
 
@@ -209,16 +226,48 @@ The Steam routine is the same but for this:
 
 ## What the code here does
 
-Nothing makes creatures at random yet: that comes with the fights of
-[Phase 3](../roadmap.md#phase-3-playable-engine). The tables are imported, and
-`odl::data::EncounterTable` answers what the game asks of them: the table of a place
-(`table_at`), the column for a number below 100 (`column_for`), the table of the water of a
-segment (`water_table_of`), and whether a box holds a position (`any_box_holds`).
+`odl::rules::Encounters`, in `engine/rules/encounters.h`, has the rules: the four numbers
+with the option's added (`timing`), whether an encounter starts (`starts`), the monster
+(`monster`), the strength and the limit (`plan`), how many come at once (`group`) and the
+monster of the next group (`companion`). `odl::data::EncounterTable` answers what they ask
+of the tables.
+
+`odl::simulation::Simulation` counts the time and the way of the member, finds the spot and
+the cells, and makes the creatures (`engine/simulation/encounters.cpp`). A scene says what
+to make them from with `make_by`, and takes those that were made with `take_spawns`. Each
+has a number among the objects from 65,536 on, which nothing placed has, and the member as
+its target. It is [taken away](#when-they-go) as in the game.
+
+So far the overworld makes them, and in a level none comes. The overworld scene adds a
+creature to the simulation at once and draws it when its models and animations are loaded,
+which another thread does: a monster that was not seen before is drawn a few frames after it
+is made, 36,864 units away. One that cannot be drawn leaves.
+
+A [saved game](../formats/engine-saves.md#what-became-of-a-segment) has the living ones of every level
+that the party has been on, and those that do not stay are struck off when the party leaves
+the segment.
+
+A scene makes none at random until its caller lets it, with `hold_encounters` of the
+simulation. `open-dlords` does, reads the options `random_encounters` and
+`monster_difficulty` of [`settings.json`](../formats/configuration.md#what-the-code-here-does),
+and makes none with [`--no-encounters`](party-movement.md#what-the-code-here-does).
+
+Not as in the game:
+
+- The wait, the rest and the way start from 0 with every scene: in each level, and when a
+  game is loaded. The game has one set of them for as long as it runs, and saves none.
+- The bounds of a prop are the box around its triangles, and no prop lets creatures be made
+  within them: those with flag `0x8000000` keep them out too.
+- The width of the cells, the rat's extra creature and the limit on bystanders are always
+  taken from the first monster's record, as in the Steam release, which has it loaded.
+- A talk does not hold the clock, nor the creatures.
+- The difficulty does not make a creature stronger: nothing here
+  [scales a monster](statuses.md#the-strength-of-a-creature) yet.
+- The party has one member and no summoned creatures, so the member is always the one that
+  is led.
 
 ## Open points
 
-- What the routine after the making sets up in a creature (`00463880`) was not read
-  further than its calls.
 - Whether the first group of an encounter in a level can stand out of sight of the spot:
   only the creatures after the first of a group are held to a clear line.
 - The level's solid at a spot (`004173f0`) was taken for "inside the level" from its use,

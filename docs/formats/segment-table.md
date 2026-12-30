@@ -442,8 +442,7 @@ on with 1 and off with 0, and −1 leaves them as they are; the second, unless i
 written into [the list of the levels' tables](encounter-table.md#the-table-of-a-place)
 (`006154c8`) for the level that the third names, or for every level of the segment when
 that is −1 (`00463310`). Nine triggers of each release run it. The engine does not run it
-yet, and has no encounters to turn off: they come with the fights of
-[Phase 3](../roadmap.md#phase-3-playable-engine).
+yet.
 
 The game keeps the flag and the four numbers with the state of the segment. The routine
 that writes a segment's own state file when the party leaves it, and for a saved game
