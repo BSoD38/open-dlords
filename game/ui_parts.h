@@ -22,7 +22,7 @@ inline constexpr auto ui_parts = [] {
     for (std::size_t i = 0; i < odl::data::ui_role_count; ++i) {
         parts[i] = {static_cast<odl::data::UiRole>(i), odl::data::UiSkin::Plain, true};
     }
-    parts.back() = {odl::data::UiRole::Vitals, odl::data::UiSkin::Collectors};
+    parts.back() = {odl::data::UiRole::Vitals, odl::data::UiSkin::Collectors, true};
     return parts;
 }();
 

@@ -62,13 +62,13 @@ TEST_CASE("the skin of a part of the UI") {
     }
 }
 
-TEST_CASE("of the parts that are built, the Collector's Edition has its own for the vitals") {
-    CHECK(ui_skin_of(Role::Vitals, {}, false) == Skin::Collectors);
-    CHECK(ui_skin_of(Role::Vitals, asking(Skin::Plain), false) == Skin::Plain);
-    CHECK(ui_skin_of(Role::Loot, {}, false) == Skin::Plain);
-    // It is not said to show a game by the rules of Steam.
-    CHECK(ui_skin_of(Role::Vitals, {}, true) == Skin::Plain);
-    CHECK(ui_skin_of(Role::Vitals, asking(Skin::Collectors), true) == Skin::Plain);
+TEST_CASE("of the parts that are built, the vitals have the Collector's Edition's in a game of either version") {
+    for (const bool is_steam_version : {false, true}) {
+        CAPTURE(is_steam_version);
+        CHECK(ui_skin_of(Role::Vitals, {}, is_steam_version) == Skin::Collectors);
+        CHECK(ui_skin_of(Role::Vitals, asking(Skin::Plain), is_steam_version) == Skin::Plain);
+        CHECK(ui_skin_of(Role::Loot, {}, is_steam_version) == Skin::Plain);
+    }
 }
 
 TEST_CASE("every role of the UI has a part that shows it in both versions, whatever the player asks for") {

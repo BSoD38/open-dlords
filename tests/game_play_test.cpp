@@ -2000,15 +2000,14 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         const auto at_the_start = play->save();
 
         {
-            // Of the parts that are sprites, the Collector's Edition has its status bar and Steam has none.
+            // The one part that is sprites: the status bar of the Collector's Edition, in a game of either version.
             const auto sprites = target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
                 {0.0F, 0.0F, 0.0F, 1.0F});
             // The red of a pixel in the bar of the hit points, on a target that is 180 pixels high. No frame of
             // the bar has less than 147 there.
             const int red_of_the_bar = std::to_integer<int>(sprites.rgba[(9 * sprites.width + 30) * 4]);
-            CAPTURE(red_of_the_bar);
-            CHECK((red_of_the_bar > 100) == !game.install.is_steam_version());
+            CHECK(red_of_the_bar > 100);
         }
 
         ui.make_a_member({});

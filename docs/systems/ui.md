@@ -128,7 +128,8 @@ The skins are `plain`, `collectors` and `steam`. A plain part is a window of Dea
 English, that takes nothing from the game: [the windows](party-movement.md#the-windows).
 
 `ui_parts` in `game/ui_parts.h` lists the parts that are built: a plain part for every
-role, and [the status bar](#the-status-bar) of the Collector's Edition for the vitals.
+role, and [the status bar](#the-status-bar) of the Collector's Edition for the vitals, in a
+game of either version.
 
 ### Which part shows a role
 
@@ -216,6 +217,10 @@ vitals: the background and the bar of the hit points of
 the screen over 600. The game program reads their art from the install at its start and
 draws them after the scene and before the plain windows (`Ui::draw`).
 
+It shows a game of Steam too, and is what such a game has until the life bar of Steam is
+built: an install of Steam has its art, and Steam's rules have the hit points. It has no
+place for the mana of Steam.
+
 ## Not as in the game
 
 - The status bar has neither the shade over the scene, the portrait, the name, the bar of
@@ -223,8 +228,6 @@ draws them after the scene and before the plain windows (`Ui::draw`).
   screen with it, as only that line shows the name, the breath and the death of the member.
 - The bar of the hit points goes on to its next bitmap every 76 ms by the clock, whatever
   the frames of the screen.
-- A game of Steam does not get the status bar, even when the player asks for it: whether it
-  can show Steam's rules is not settled.
 - The brightness setting does not brighten the art of the Collector's Edition.
 - A text in a bitmap font is cut at the edge of the screen, in the middle of a glyph. The
   game stops before the first glyph that would pass the right edge.
