@@ -54,10 +54,32 @@ fonts](../formats/fonts.md#palettes) are. Steam's three loaders leave the colour
   larger screen. A piece is placed from an edge of the screen: the page of a conversation
   has its right and lower edges 8 pixels inside those of the screen (1.5C `0043de40`), and
   the status bar of a member starts at the left edge (1.5C `00438ba0`).
-- **Steam's interface grows with the screen.** The routine that draws a rectangle of a
-  texture (steam `00477930`) multiplies its size by the height of the screen over 1024 and
-  rounds to the nearest pixel. The width and the height of the screen are set together
-  (steam `0041a220`).
+- **Steam's interface grows with the screen.** It is laid out on a screen of 1,280 × 1,024,
+  which covers an area of the real screen that is as high as the screen and never wider
+  than 4:3: its width is the smaller of the screen's width and four thirds of its height.
+  The routine that draws a rectangle of a texture (steam `00477930`) is given the middle of
+  the rectangle. It multiplies the height and the vertical position by the height of the
+  screen over 1024, the width and the horizontal position by the width of the area over
+  1280 (steam `00461030`, `00460ef0`), and rounds each to the nearest pixel. One global
+  (steam `007ec410`) places the area at the left of a wider screen, −1, in its middle, 0, or
+  at its right, 1. The text is [placed the same
+  way](../formats/fonts.md#how-the-game-loads-and-draws-them).
+- **So Steam's art is its own shape only on a screen of 5:4.** On a screen of 4:3 or wider,
+  everything is a fifteenth wider than its bitmap: at 1,920 × 1,080 a texel is 1.125 pixels
+  wide and 1.055 high.
+
+### How Steam blends and filters
+
+A rectangle of a texture (steam `00414a40`, with the states of `00413fc0` and `00411250`)
+and the glyphs of a text (steam `004156f0`) are drawn alike:
+
+- the alpha of the texture blends it over what is drawn: the source times its alpha, the
+  target times one minus that alpha. Pixels of an alpha of 0 are not drawn at all;
+- the colour of the texture is multiplied by the colour of the vertices, which is white for
+  a rectangle and the colour of the text for a glyph;
+- a rectangle is filtered linearly. A text is, unless [its font is not filtered and it is
+  drawn at its own size](../formats/fonts.md#how-the-game-loads-and-draws-them);
+- the depth is neither tested nor written.
 
 ## What the code here does
 
@@ -130,18 +152,45 @@ has of each role already differs between the versions in these:
   `ui::Transparency` names them. It gives a texture whose colours are multiplied by their
   alpha, so that a pixel that shows nothing is black and leaves no green at a filtered edge.
 - `ui::Sprite` is a rectangle of a texture, in texels, over a rectangle of the screen, in
-  pixels from its top left corner, sampled at the nearest texel or filtered.
+  pixels from its top left corner, sampled at the nearest texel or filtered. Its colour
+  multiplies each texel, and the alpha of that colour lets what is under it through.
 - `SpriteRenderer::draw` draws a list of sprites in its order, after the scene and whatever
   its depth, each blended over what is there. A sprite never takes in the texels beside its
   rectangle, even filtered, since Steam's textures hold several widgets side by side.
+
+### Text
+
+A line of text is one sprite for each glyph, all of the texture of its font
+(`engine/ui/text.h`):
+
+- `ui::font_of` makes a `ui::Font` of either [kind of font](../formats/fonts.md). For a
+  bitmap font the texture is `BitmapFont::sheet` without the outline, which the game leaves
+  out of nearly all its text. For an atlas font it is the atlas, its colours multiplied by
+  their alpha with `ui::premultiply`. The spacing, the width of a space and the filtering of
+  an atlas font are given by the caller: they are in Steam's program and not in the file.
+- `ui::add_text` adds the sprites of a line, from where the pen starts. The pen is at the
+  top of the glyphs of a bitmap font, and each glyph of an atlas font is as far above it as
+  its ascent. The pen moves as in the game, and so does `ui::width_of`, which measures a
+  line.
+- A scale multiplies the glyphs and the moves of the pen. The glyphs are filtered when the
+  scale is not a whole number, or when the font is one that Steam filters.
+- The sprites have the colour of the text. It shows in a bitmap font of the mask kind and
+  in an atlas font; the glyphs of an indexed font have the colours of their palette, so
+  their text is white.
+- Each byte of a text is a character code of the game.
 
 Nothing of the game program draws a sprite yet.
 
 ## Not as in the game
 
 - The brightness setting does not brighten the art of the Collector's Edition.
-- How Steam blends and filters a texture was not read. The edges of a scaled widget are as
-  the code here makes them.
+- A text in a bitmap font is cut at the edge of the screen, in the middle of a glyph. The
+  game stops before the first glyph that would pass the right edge.
+- A text in an atlas font that Steam does not filter is sampled at the nearest texel at any
+  scale that is a whole number. The game does it only at a scale of 1 on a screen of 1,024
+  rows.
+- An indexed font has the colours of the last row of its palette alone, without [the
+  colours that the game makes for a text](../formats/fonts.md#the-colours-of-text).
 - A texture has no smaller copies of itself, so Steam's art is coarse on a screen less than
   half as high as the 1024 it is drawn for.
 
@@ -156,14 +205,17 @@ Nothing of the game program draws a sprite yet.
 - **The art is always read from the install.** None of it is in the repository.
 - **Each part is drawn in the coordinates of its own version**, fixed to a corner, an edge or
   the middle of the screen. This is what lets parts of both versions share a screen of any
-  shape. A part of Steam is scaled by the height of the screen over 1024, as in the game. A
-  part of the Collector's Edition is scaled by the height of the screen over 600, the height
+  shape. A part of Steam is scaled by the height of the screen over 1024; whether it is also
+  made a fifteenth wider on a screen of 4:3 or wider, as in the game, is the owner's to
+  decide. A part of the Collector's Edition is scaled by the height of the screen over 600, the height
   of the screen that the game starts with, and filtered when that is not a whole number. The
   game itself never enlarges it, which leaves it too small to use on a large screen.
 
 ## Not there yet
 
-- Text, the widgets, and every part that is not a plain one.
+- The widgets, and every part that is not a plain one.
+- What Steam's program gives each atlas font, and the colours that both programs make for
+  the bitmap fonts: [the open points of the fonts](../formats/fonts.md#open-points).
 - Roles that have no plain part: the quick actions (the hot menu, the action bar), the
   compass and the minimap, the map, the shop, the
   [screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap), the message

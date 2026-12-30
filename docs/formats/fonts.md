@@ -183,7 +183,8 @@ Text is drawn as two triangles for each glyph (`00461580`, and `004612a0` for on
   without a glyph is skipped. Any other moves the pen by the width of its glyph plus the
   spacing;
 - the top of a glyph is at the caller's height minus the ascent;
-- every vertex has the colour of the text, opaque;
+- every vertex has the colour of the text, opaque. It multiplies the colour of the texture,
+  and the alpha of the texture blends the glyph over the screen (`004156f0`);
 - the texture is sampled without filtering only if the font is not filtered, the scale is 1
   and the screen is 1,024 rows high. Otherwise it is filtered linearly;
 - one call draws 170 glyphs at the most.
@@ -196,8 +197,8 @@ Measuring (`00461680`) and fitting to a width (`004616d0`) add up the same width
 
 - `BitmapFont::parse` gives the header and the pixels of each glyph. It refuses a glyph wider
   than its cell, which the game does not check. `BitmapFont::sheet` draws every glyph into
-  one image, 16 to a row, in the colours of a palette's drawn row; the outline is black and
-  the pixels of a mask font white.
+  one image, 16 to a row, in the colours of a palette's drawn row; the outline is black, or
+  left out, and the pixels of a mask font white.
 - `FontPalette::parse` reads a `.p16`, and `FontPalette::shades_of` makes the 32 rows of
   `DEEP6.PAL`. Neither brightens the colours.
 - `AtlasFont::parse` gives the glyphs and the image. It refuses a glyph that is not inside
@@ -209,7 +210,9 @@ dltool font DAKFNT08.FNT sheet.tga        # also the sheet, with dakfnt08.p16 or
 dltool font Fonts/DLII_Font37.FNT a.tga   # the glyphs of an atlas font, and its image
 ```
 
-Nothing in the engine draws text yet.
+`engine/ui/text.h` lays a line of text out as sprites of the sheet or of the atlas, and
+measures it: [the text of the UI](../systems/ui.md#text). Nothing of the game program
+draws text yet.
 
 ## Open points
 
@@ -218,6 +221,6 @@ Nothing in the engine draws text yet.
   colours made for `DAKFNT01`. The UI will need them, and they belong in a file of the
   engine's own like the other tables of the executables.
 - Which font and which colour each screen of the game uses.
-- What the character codes below 15 do. The bitmap fonts have glyphs for some, arrows among
-  them, and measuring gives them no width.
+- What the character codes below 15 are for. The bitmap fonts have glyphs for some, arrows
+  among them. Drawing treats them as any other code, and measuring gives them no width.
 - The Steam addresses of the routines that are given for 1.5C only.

@@ -25,6 +25,7 @@
 #include "engine/rules/growth.h"
 #include "engine/rules/making.h"
 #include "engine/ui/art.h"
+#include "engine/ui/text.h"
 
 #include <doctest/doctest.h>
 
@@ -257,6 +258,54 @@ TEST_CASE("game data: fonts and their palettes parse, and no file holds more tha
             CHECK(characters.size() == font.glyphs.size());
             CHECK(!characters.contains(' '));
         }
+    }
+}
+
+TEST_CASE("game data: a line of text has a sprite on the glyph of each of its letters, in both kinds of font") {
+    namespace ui = odl::ui;
+    const std::string_view words = "Dungeon Lords";
+    const std::size_t letters = words.size() - 1;
+    const auto line = [&](const ui::Font& font) {
+        std::vector<ui::Sprite> sprites;
+        ui::add_text(sprites, font, words, 0.0F, 0.0F);
+        return sprites;
+    };
+    // How many of the sprites have a texel that shows something.
+    const auto with_ink = [](const std::vector<ui::Sprite>& sprites, const Image& texture) {
+        std::size_t count = 0;
+        for (const auto& sprite : sprites) {
+            const auto left = static_cast<std::size_t>(sprite.source.x);
+            const auto top = static_cast<std::size_t>(sprite.source.y);
+            const auto right = left + static_cast<std::size_t>(sprite.source.width);
+            const auto bottom = top + static_cast<std::size_t>(sprite.source.height);
+            REQUIRE(right <= texture.width);
+            REQUIRE(bottom <= texture.height);
+            bool ink = false;
+            for (std::size_t y = top; y < bottom; ++y) {
+                for (std::size_t x = left; x < right; ++x) {
+                    ink = ink || texture.rgba[(y * texture.width + x) * 4 + 3] != std::byte{0};
+                }
+            }
+            count += ink ? 1 : 0;
+        }
+        return count;
+    };
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto font = BitmapFont::parse(read_file(game_file(root, R"(dakfnt08\.fnt)")));
+        const auto sheet = font.sheet(FontPalette::parse(read_file(game_file(root, R"(dakfnt08\.p16)"))), false);
+        const auto sprites = line(ui::font_of(font, 0));
+        // The space of a bitmap font is a glyph with a width and no ink.
+        CHECK(sprites.size() == words.size());
+        CHECK(with_ink(sprites, sheet) == letters);
+        CHECK(ui::width_of(ui::font_of(font, 0), words) > 100.0F);
+    }
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        CAPTURE(root.string());
+        const auto font = AtlasFont::parse(read_file(game_file(root, R"(dlii_font37\.fnt)")));
+        const auto sprites = line(ui::font_of(font, 0, -2, 5, false));
+        CHECK(sprites.size() == letters);
+        CHECK(with_ink(sprites, font.atlas) == letters);
     }
 }
 

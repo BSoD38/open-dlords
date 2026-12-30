@@ -80,7 +80,7 @@ BitmapFont BitmapFont::parse(std::span<const std::byte> data) {
     return font;
 }
 
-Image BitmapFont::sheet(const FontPalette& palette) const {
+Image BitmapFont::sheet(const FontPalette& palette, bool with_outline) const {
     const auto colours = palette.row(FontPalette::drawn_row);
     Image image;
     image.width = static_cast<std::uint32_t>(sheet_columns * cell_width);
@@ -93,7 +93,7 @@ Image BitmapFont::sheet(const FontPalette& palette) const {
         const std::size_t top = index / sheet_columns * height;
         for (std::size_t pixel = 0; pixel < glyph.pixels.size(); ++pixel) {
             const auto value = glyph.pixels[pixel];
-            if (value == 0) {
+            if (value == 0 || (value == outline && !with_outline)) {
                 continue;
             }
             std::array<std::uint8_t, 3> rgb{};

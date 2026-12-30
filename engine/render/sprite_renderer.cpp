@@ -30,6 +30,7 @@ struct InstanceData {
     glm::vec4 target;
     glm::vec4 source;
     glm::vec4 bounds;
+    glm::vec4 tint;
 };
 
 struct Batch {
@@ -55,10 +56,11 @@ SpriteRenderer::SpriteRenderer(const Device& device, VkRenderPass render_pass) :
         layout_ = make_pipeline_layout(device_, {set_layout_}, VK_SHADER_STAGE_VERTEX_BIT, sizeof(FrameData));
         // One instance per sprite: the vertex shader generates its four corners.
         const VkVertexInputBindingDescription binding{0, sizeof(InstanceData), VK_VERTEX_INPUT_RATE_INSTANCE};
-        const std::array<VkVertexInputAttributeDescription, 3> attributes{{
+        const std::array<VkVertexInputAttributeDescription, 4> attributes{{
             {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, target)},
             {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, source)},
             {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, bounds)},
+            {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, tint)},
         }};
         pipeline_ = make_pipeline(device_, {.vertex_shader = vertex_code,
                                             .fragment_shader = fragment_code,
@@ -149,9 +151,11 @@ void SpriteRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, std::span
         const glm::vec2 size = glm::vec2(sprite.source.width, sprite.source.height) * texel;
         const glm::vec2 first_texel = corner + 0.5F * texel;
         const glm::vec2 last_texel = corner + size - 0.5F * texel;
+        const auto& [red, green, blue, alpha] = sprite.colour;
         instances.push_back({{sprite.target.x, sprite.target.y, sprite.target.width, sprite.target.height},
                              {corner, size},
-                             {glm::min(first_texel, last_texel), glm::max(first_texel, last_texel)}});
+                             {glm::min(first_texel, last_texel), glm::max(first_texel, last_texel)},
+                             {red * alpha, green * alpha, blue * alpha, alpha}});
     }
     if (instances.empty()) {
         return;

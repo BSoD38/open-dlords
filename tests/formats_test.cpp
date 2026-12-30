@@ -227,6 +227,12 @@ TEST_CASE("BitmapFont") {
         CHECK(pixel_of(sheet, 0, 0) == rgba(255, 255, 255, 255));
         CHECK(pixel_of(sheet, 0, 1) == rgba(0, 0, 0, 255));
     }
+    SUBCASE("leaves the outline out of a sheet that is asked for without it") {
+        const auto palette = FontPalette::parse(ByteBuilder().fill(0x4000, 0).bytes);
+        const auto sheet = BitmapFont::parse(bitmap_font(0).bytes).sheet(palette, false);
+        CHECK(pixel_of(sheet, 0, 0) == rgba(255, 255, 255, 255));
+        CHECK(pixel_of(sheet, 0, 1) == rgba(0, 0, 0, 0));
+    }
     SUBCASE("rejects what does not fit") {
         CHECK_THROWS_AS(BitmapFont::parse(bitmap_font(2).bytes), FormatError);
         auto cut = bitmap_font(1).bytes;

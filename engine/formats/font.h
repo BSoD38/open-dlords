@@ -52,8 +52,8 @@ struct BitmapFont {
     static BitmapFont parse(std::span<const std::byte> data);
 
     // An image of all glyphs, each at the top left of its cell, `sheet_columns` cells to a row. The outline is black,
-    // and the pixels of the Mask kind are white.
-    Image sheet(const FontPalette& palette) const;
+    // or left out, and the pixels of the Mask kind are white.
+    Image sheet(const FontPalette& palette, bool with_outline = true) const;
 };
 
 // Fonts/DLII_Fontnn.FNT of the Steam release: one image of all the glyphs.

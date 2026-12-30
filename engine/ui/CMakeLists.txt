@@ -1,5 +1,5 @@
 odl_module(ui
     USES formats
     SOURCES
-        art.cpp
+        art.cpp text.cpp
 )

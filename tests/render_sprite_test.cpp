@@ -129,6 +129,16 @@ TEST_CASE("sprites are blended over what is drawn, in their order") {
         check_pixel(drawn, 4, 4, background);
         check_pixel(drawn, 5, 4, {128, 128, 255});
     }
+    SUBCASE("the colour of a sprite multiplies its texels, and its alpha lets the pixel through") {
+        const ui::Rect white_texel{0, 1, 1, 1};
+        const ui::Rect red_texel{0, 0, 1, 1};
+        const auto drawn = scene.draw({{0, white_texel, {0, 0, 1, 1}, Filter::Nearest, {1.0F, 0.5F, 0.0F, 1.0F}},
+                                       {0, white_texel, {1, 0, 1, 1}, Filter::Nearest, {1.0F, 1.0F, 1.0F, 0.5F}},
+                                       {0, red_texel, {2, 0, 1, 1}, Filter::Nearest, {0.0F, 1.0F, 0.0F, 1.0F}}});
+        check_pixel(drawn, 0, 0, {255, 128, 0});
+        check_pixel(drawn, 1, 0, {128, 128, 255});
+        check_pixel(drawn, 2, 0, black);
+    }
     SUBCASE("a later sprite covers an earlier one, whatever their textures") {
         const Sprite reds{0, {0, 0, 1, 1}, {0, 0, 4, 4}};
         const Sprite greens{0, {1, 0, 1, 1}, {2, 2, 4, 4}};
