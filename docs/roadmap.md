@@ -420,10 +420,10 @@ is built in this phase at the latest.
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe), each part
       of it in the skin that the player asks for ([systems/ui.md](systems/ui.md)). The roles,
       the setting, the choice of a part, the reading of the art and the drawing of sprites
-      and of text are there, and the first part: the status bar of the Collector's Edition,
-      without the name of the member. Until the other parts of the two skins are,
-      the game program has [plain windows](systems/party-movement.md#the-windows) for a
-      new member, a conversation, the quests, what is carried and the spells
+      and of text are there, and the first part: the status bar of the Collector's Edition.
+      Until the other parts of the two skins are, the game program has
+      [plain windows](systems/party-movement.md#the-windows) for a new member, a
+      conversation, the quests, what is carried and the spells
 - [ ] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in
       that UI layer: until then every lock opens and every trap is disarmed at the first use
 - [ ] Audio and video playback, with the sounds of blows, casts, doors, props and events

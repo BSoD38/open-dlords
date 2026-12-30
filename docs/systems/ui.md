@@ -90,13 +90,16 @@ The Collector's Edition draws this of a member at the top left of the screen
 |---|---|---|
 | The background | `PCStatusBarV2_02_OFF.bmp`, 185 × 78, green where it shows nothing | 0, 0 |
 | The portrait | `Portrait/Port_PC%02d.bmp`, 35 × 48, green where it shows nothing | 6, 6 |
-| The name, cut to what fits in 122 pixels (1.5C `00460260`) | The font of slot 13 | Centred on 114, at 6 down |
+| The name, cut to the first characters that fit in 122 pixels (1.5C `00460260`) | The [font of slot 13](../formats/fonts.md#how-the-game-loads-and-draws-the-bitmap-fonts), `DAKFNT12`, in the colours of its palette | Centred on 114, at 6 down |
 | The bar of the hit points | One of the 41 bitmaps `Bar_HAnim_v2/Bar_HAnim%04d.bmp`, 128 × 8, numbered from 0 | 47, 26 |
 | The bar of the experience | One of the 17 bitmaps `Bar_XPAnim_v2/Bar_XPAnim%04d.bmp`, 128 × 8, numbered from 0 | 47, 39 |
 | A drop, while the level of the member's [poison](statuses.md#poison) is above 0 | `StatusIcons/PoisonDrop.bmp`, 15 × 15, green where it shows nothing | 157, 30 |
 
 - **The portrait has the number of the body type** that the member got when it was made
   (1.5C `004d7e90`): there is one bitmap for each race and sex of the party, nine in all.
+- **The name starts at 114 less half of its width**, the half rounded down (1.5C `00460220`,
+  `004603f0`). The game asks for colour 15 of the text, which changes nothing in a font
+  whose glyphs have colours of their own.
 - **A bar shows the left of its bitmap**, as many columns as it is filled and two more. The
   bar of the hit points is filled by the hit points times 124 over the most that the member
   can have, rounded down and 124 at most. A bar that is filled by nothing is not drawn at
@@ -207,7 +210,7 @@ A line of text is one sprite for each glyph, all of the texture of its font
 - `ui::add_text` adds the sprites of a line, from where the pen starts. The pen is at the
   top of the glyphs of a bitmap font, and each glyph of an atlas font is as far above it as
   its ascent. The pen moves as in the game, and so does `ui::width_of`, which measures a
-  line.
+  line. `ui::count_fitting` tells how many characters of a text fit in a width.
 - A scale multiplies the glyphs and the moves of the pen, by one number across and another
   down. The glyphs are filtered when either is not a whole number, or when the font is one
   that Steam filters.
@@ -219,11 +222,12 @@ A line of text is one sprite for each glyph, all of the texture of its font
 ### The status bar
 
 `ui::StatusBar` (`engine/ui/status_bar.h`) is the part of the Collector's Edition for the
-vitals: the background, the portrait, the two bars and the drop of
-[the game's](#the-status-bar-of-the-collectors-edition), as sprites, scaled by the height of
-the screen over 600. The game program reads their art from the install at its start, the
-portraits of all nine body types with it, and draws them after the scene and before the
-plain windows (`Ui::draw`).
+vitals: all that [the game's](#the-status-bar-of-the-collectors-edition) has, as sprites,
+scaled by the height of the screen over 600. The game program reads their art from the
+install at its start, the portraits of all nine body types with it, and draws them after
+the scene and before the plain windows (`Ui::draw`). The font of the name is the one that
+[`fonts.odl`](../formats/fonts.md#what-the-programs-give-the-fonts) has for slot 13, with
+its palette.
 
 It shows a game of Steam too, and is what such a game has until the life bar of Steam is
 built: an install of Steam has its art, and Steam's rules have all that it shows. It has no
@@ -233,9 +237,11 @@ it is full when the member rises.
 
 ## Not as in the game
 
-- The status bar does not have the name of the member. The plain line of the hit points
-  stays on the screen with it, as only that line shows the name, the breath and the death
-  of the member.
+- The plain line of the hit points stays on the screen with the status bar, as only that
+  line shows the breath and the death of the member.
+- A name with a letter outside ASCII is drawn wrong on the status bar: the plain window of
+  a new member gives the name in UTF-8, and the bar takes each byte for a character code of
+  the game.
 - The bars of the status bar go on to their next bitmaps every 76 ms by the clock, whatever
   the frames of the screen.
 - The brightness setting does not brighten the art of the Collector's Edition.

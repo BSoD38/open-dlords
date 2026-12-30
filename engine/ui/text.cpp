@@ -70,4 +70,20 @@ float width_of(const Font& font, std::string_view text) {
     return width;
 }
 
+std::size_t count_fitting(const Font& font, std::string_view text, float width) {
+    float line = 0;
+    std::size_t count = 0;
+    for (const char character : text) {
+        const auto code = static_cast<unsigned char>(character);
+        if (code >= first_measured_code) {
+            line += font.glyphs[code].advance;
+            if (line > width) {
+                break;
+            }
+        }
+        ++count;
+    }
+    return count;
+}
+
 } // namespace odl::ui

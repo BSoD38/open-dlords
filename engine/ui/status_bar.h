@@ -1,18 +1,19 @@
 #pragma once
 
 #include "engine/ui/sprite.h"
+#include "engine/ui/text.h"
 
 #include <array>
 #include <cstddef>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace odl::ui {
 
-// The status bar of the Collector's Edition, at the top left of the screen: the portrait, the hit points, the
-// experience and the poison of a member (1.5C `00438ba0`). docs/systems/ui.md says what the game draws on it that is
-// not here yet.
+// The status bar of the Collector's Edition, at the top left of the screen: the portrait, the name, the hit points,
+// the experience and the poison of a member (1.5C `00438ba0`).
 struct StatusBar {
     // Each bar is an animation: one of these frames after the other.
     static constexpr std::size_t hit_point_frames = 41;
@@ -21,11 +22,15 @@ struct StatusBar {
     // the pixels of pure green for what shows nothing, and the frames have none.
     static constexpr const char* background_file = "interface/PCStatusBarV2_02_OFF.bmp";
     static constexpr const char* poison_file = "interface/StatusIcons/PoisonDrop.bmp";
+    // The slot of the bitmap font of the name.
+    static constexpr std::size_t name_font_slot = 13;
     static std::string hit_point_frame_file(std::size_t frame);
     static std::string experience_frame_file(std::size_t frame);
     static std::string portrait_file(std::size_t body_type);
 
     struct Member {
+        // Each byte is a character code of the game.
+        std::string_view name{};
         int hit_points = 0;
         int most_hit_points = 0;
         int experience = 0;
@@ -40,6 +45,7 @@ struct StatusBar {
     std::array<Texture, hit_point_frames> hit_points{};
     std::array<Texture, experience_frames> experience{};
     Texture poison;
+    Font name_font;
     // By body type.
     std::map<std::size_t, Texture> portraits;
 

@@ -59,6 +59,9 @@ private:
 
     bool takes_keys() const { return window_ || talks_; }
     bool plain(Role role) const { return ui_skin_of(role, skins_, steam_version_) == odl::data::UiSkin::Plain; }
+    // Reads the bitmap font that the game has in `slot`, in the colours that the game draws it in, and gives its
+    // sheet to the renderer.
+    odl::ui::Font bitmap_font(const Game& game, std::size_t slot);
     // Reads a bitmap of the game's interface and gives it to the renderer.
     odl::ui::Texture art(const Game& game, std::string_view file, odl::ui::Transparency transparency);
     void open(Role window, std::vector<SavedGame> saves) {

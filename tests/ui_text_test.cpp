@@ -101,6 +101,20 @@ TEST_CASE("a line in a bitmap font is a sprite of the sheet for each glyph, the 
               std::vector<Sprite>{{7, {18, 0, 5, 9}, {100, 50, 5, 9}, Filter::Nearest, white},
                                   {7, first, {104, 50, 4, 9}, Filter::Nearest, white}});
     }
+    SUBCASE("the characters that fit in a width are those before the first that makes the line wider") {
+        // The pen is at 3, 8 and 11 after them.
+        const std::string_view text = "\x11\x12\x11";
+        CHECK(ui::count_fitting(font, text, 11.0F) == 3);
+        CHECK(ui::count_fitting(font, text, 500.0F) == 3);
+        CHECK(ui::count_fitting(font, text, 10.0F) == 2);
+        CHECK(ui::count_fitting(font, text, 8.0F) == 2);
+        CHECK(ui::count_fitting(font, text, 7.0F) == 1);
+        CHECK(ui::count_fitting(font, text, 2.0F) == 0);
+        CHECK(ui::count_fitting(font, "", 2.0F) == 0);
+        // A code below 15 takes no room, and is counted with those that fit.
+        CHECK(ui::count_fitting(font, "\x03\x11", 3.0F) == 2);
+        CHECK(ui::count_fitting(font, "\x03\x11", 2.0F) == 1);
+    }
 }
 
 TEST_CASE("a line in an atlas font is a sprite of the atlas for each glyph, each as far above the pen as its ascent") {

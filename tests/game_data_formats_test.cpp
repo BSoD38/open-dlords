@@ -218,6 +218,17 @@ TEST_CASE("game data: both installs have the art of the status bar of the Collec
         const auto drop = art(StatusBar::poison_file, Transparency::GreenKey);
         CHECK(drop.width + 157 <= background.width);
         CHECK(drop.height + 30 <= background.height);
+        // The name is in a font whose glyphs have colours of their own, and are low enough for the plate of the
+        // name, which is above the bar of the hit points.
+        using odl::data::FontTable;
+        const auto fonts = FontTable::parse(read_file(imported_from(root) / FontTable::file_name));
+        const auto* name_font = fonts.bitmap_font(StatusBar::name_font_slot);
+        REQUIRE(name_font != nullptr);
+        CHECK(name_font->file == "DAKFNT12.FNT");
+        CHECK(!name_font->palette.empty());
+        const auto font = odl::formats::BitmapFont::parse(install.read(name_font->file));
+        CHECK(font.kind == odl::formats::BitmapFont::Kind::Indexed);
+        CHECK(6 + font.height <= 26);
         // A member of any race and sex has a portrait, which lies on the background too.
         for (std::size_t race = 0; race < odl::data::CharacterRules::race_count; ++race) {
             for (const bool woman : {false, true}) {

@@ -3,6 +3,7 @@
 #include "engine/ui/status_bar.h"
 
 #include <cstddef>
+#include <string_view>
 #include <vector>
 
 namespace ui = odl::ui;
@@ -12,7 +13,8 @@ using Member = ui::StatusBar::Member;
 
 namespace {
 
-// Invented sizes. The frames of the hit points are textures 10 to 50, those of the experience 60 to 76.
+// Invented sizes. The frames of the hit points are textures 10 to 50, those of the experience 60 to 76, and the
+// font of the name is texture 8.
 ui::StatusBar status_bar() {
     ui::StatusBar bar;
     bar.background = {3, 200.0F, 80.0F};
@@ -24,6 +26,11 @@ ui::StatusBar status_bar() {
     }
     bar.poison = {4, 15.0F, 15.0F};
     bar.portraits = {{30, {5, 35.0F, 48.0F}}, {32, {6, 35.0F, 48.0F}}};
+    // 'A' moves the pen by 10, 'b' by 8 and 'c' by 7.
+    bar.name_font.texture = 8;
+    bar.name_font.glyphs['A'] = {{0, 0, 10, 12}, 10.0F};
+    bar.name_font.glyphs['b'] = {{10, 0, 9, 12}, 8.0F};
+    bar.name_font.glyphs['c'] = {{20, 0, 7, 12}, 7.0F};
     return bar;
 }
 
@@ -109,8 +116,39 @@ TEST_CASE("the status bar has a second bar under the first for how far the exper
     }
 }
 
+TEST_CASE("the status bar has the name of the member, centred on 114 pixels from its left and cut to 122 pixels") {
+    const auto name = [](std::string_view text, float screen_height = 600.0F) {
+        auto sprites = sprites_of(Member{.name = text}, 0.0, screen_height);
+        // Without the background.
+        sprites.erase(sprites.begin());
+        return sprites;
+    };
+    CHECK(name("Ab") == std::vector<Sprite>{{8, {0, 0, 10, 12}, {105, 6, 10, 12}, Filter::Nearest},
+                                            {8, {10, 0, 9, 12}, {115, 6, 9, 12}, Filter::Nearest}});
+    CHECK(name("").empty());
+    SUBCASE("half of a width that is odd is rounded down") {
+        CHECK(name("c").front().target == ui::Rect{111, 6, 7, 12});
+        CHECK(name("Ac").front().target.x == 106.0F);
+    }
+    SUBCASE("of a name that is too long, the first letters that fit are centred") {
+        // Twelve of them are 120 pixels long, and thirteen 130.
+        const auto cut = name("AAAAAAAAAAAAAbc");
+        CHECK(cut.size() == 12);
+        CHECK(cut.front().target.x == 54.0F);
+        CHECK(cut.back().target.x == 164.0F);
+        // 120 of 'A' and 'c' are longer than 122, and nothing after it is tried.
+        CHECK(name("AAAAAAAAAAAAcb").size() == 12);
+    }
+    SUBCASE("it is scaled with the bar") {
+        CHECK(name("Ab", 1200.0F) == std::vector<Sprite>{{8, {0, 0, 10, 12}, {210, 12, 20, 24}, Filter::Nearest},
+                                                         {8, {10, 0, 9, 12}, {230, 12, 18, 24}, Filter::Nearest}});
+        CHECK(name("Ab", 900.0F).front() == Sprite{8, {0, 0, 10, 12}, {157.5F, 9, 15, 18}, Filter::Linear});
+    }
+}
+
 TEST_CASE("the status bar has the portrait of the body type of the member, and a drop while it is poisoned") {
-    const Member member{.hit_points = 40,
+    const Member member{.name = "A",
+                        .hit_points = 40,
                         .most_hit_points = 40,
                         .experience = 4000,
                         .experience_of_level = 2000,
@@ -121,6 +159,7 @@ TEST_CASE("the status bar has the portrait of the body type of the member, and a
     CHECK(sprites_of(member, 0.0, 1200.0F) ==
           std::vector<Sprite>{{3, {0, 0, 200, 80}, {0, 0, 400, 160}, Filter::Nearest},
                               {6, {0, 0, 35, 48}, {12, 12, 70, 96}, Filter::Nearest},
+                              {8, {0, 0, 10, 12}, {218, 12, 20, 24}, Filter::Nearest},
                               {10, {0, 0, 126, 8}, {94, 52, 252, 16}, Filter::Nearest},
                               {60, {0, 0, 64, 8}, {94, 78, 128, 16}, Filter::Nearest},
                               {4, {0, 0, 15, 15}, {314, 60, 30, 30}, Filter::Nearest}});

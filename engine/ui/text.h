@@ -4,6 +4,7 @@
 #include "engine/ui/sprite.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -46,5 +47,9 @@ void add_text(std::vector<Sprite>& sprites, const Font& font, std::string_view t
 // The width of a line of `text` at a scale of 1. As in the game, the character codes below 15 count for nothing,
 // though `add_text` moves the pen for them.
 float width_of(const Font& font, std::string_view text);
+
+// How many characters of `text`, from its first, make a line that is no wider than `width` at a scale of 1. The
+// character codes below 15 are counted and take no room, as in the game (1.5C `00460260`).
+std::size_t count_fitting(const Font& font, std::string_view text, float width);
 
 } // namespace odl::ui

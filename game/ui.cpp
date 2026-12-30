@@ -1,5 +1,6 @@
 #include "ui.h"
 
+#include "engine/formats/font.h"
 #include "engine/formats/string_table.h"
 #include "engine/formats/text.h"
 #include "engine/formats/text_pak.h"
@@ -12,6 +13,8 @@
 #include <cmath>
 #include <exception>
 #include <functional>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 
 using namespace odl;
@@ -169,6 +172,7 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
             bar.experience[frame] = art(game, StatusBar::experience_frame_file(frame), Transparency::Opaque);
         }
         bar.poison = art(game, StatusBar::poison_file, Transparency::GreenKey);
+        bar.name_font = bitmap_font(game, StatusBar::name_font_slot);
         for (std::size_t race = 0; race < data::CharacterRules::race_count; ++race) {
             for (const bool woman : {false, true}) {
                 const auto body_type = data::party_body_type(race, woman);
@@ -179,6 +183,21 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
         }
         status_bar_ = std::move(bar);
     }
+}
+
+ui::Font Ui::bitmap_font(const Game& game, std::size_t slot) {
+    const auto* imported = game.tables.fonts.bitmap_font(slot);
+    if (imported == nullptr) {
+        throw std::runtime_error("the game has no bitmap font in slot " + std::to_string(slot));
+    }
+    const auto font = formats::BitmapFont::parse(game.install.read(imported->file));
+    auto palette = imported->palette.empty() ? formats::FontPalette::shades_of(game.install.read("DEEP6.PAL"))
+                                             : formats::FontPalette::parse(game.install.read(imported->palette));
+    if (!imported->colours.empty()) {
+        palette.replace_drawn(data::FontTable::first_made_colour, imported->colours);
+    }
+    renderer_.set_texture(textures_, font.sheet(palette, false));
+    return ui::font_of(font, textures_++);
 }
 
 ui::Texture Ui::art(const Game& game, std::string_view file, ui::Transparency transparency) {
@@ -193,8 +212,11 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
         const auto& member = play.character();
         // Of what Steam asks for and what it shows, the bar goes by what it asks for: it is full when the member
         // rises.
+        // shortcut: the name is taken as character codes of the game, and the plain window of a new member gives
+        // it in UTF-8, so a letter outside ASCII shows as two other glyphs; convert it when that window goes.
         status_bar_->add(sprites_,
-                         {.hit_points = member.hit_points,
+                         {.name = member.name,
+                          .hit_points = member.hit_points,
                           .most_hit_points = play.most_hit_points(),
                           .experience = member.experience,
                           .experience_of_level = play.growth().experience_of_level(member.level).asked,
@@ -248,8 +270,8 @@ void Ui::show(Play& play) {
     if (plain(Role::Asides)) {
         show_asides(play);
     }
-    // shortcut: the plain line of the vitals stays under every skin, as the status bar shows neither the name, the
-    // breath nor the death of the member; show it for the plain skin alone once the bar does.
+    // shortcut: the plain line of the vitals stays under every skin, as the status bar shows neither the breath nor
+    // the death of the member; show it for the plain skin alone once the UI does.
     show_hit_points(play);
     if (plain(Role::Notices)) {
         show_gains(play);
