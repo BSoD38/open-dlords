@@ -389,8 +389,8 @@ Steam release has the same three at `0047b810`, `0044ab40` and `0044b830`.
   counts a wait (`006b0188`) and a rest (`006b018c`) down by the time of the frame, and
   counts the time since the rest ran out up (`006b0198`). Called by the clock it goes on
   only when the wait has run out, and only while a count of milliseconds is at 0
-  (`00778b94`): one of the game's loops holds that count at 60,000 while it runs (`0043e300`,
-  taken for the talk with a character), and the frame counts it down afterwards
+  (`00778b94`): the loop of the talk with a character (`0043e300`) sets that count to
+  60,000 with each of its turns and to 0 when it ends, and the frame counts it down
   (`004d0d80`). It sets the wait to number 1 again. Then it makes creatures if all of this
   holds:
   - Fewer than 25 creatures with bit `0x04000000` of their flags are about (`004637e0`
@@ -750,9 +750,8 @@ original data: it belongs in the user's data folder and never in the repository.
 
 - The mist of the Steam release's segment 1, which the engine does not have.
 - Of the random encounters: the tables of the executable that the creatures are made from
-  (`00615028`, `006154c8`, `00615ef0`) and the routine that makes them (`00464540`), that
-  the loop of `0043e300` is the talk with a character, and how the Steam release rests at a
-  fire.
+  (`00615028`, `006154c8`, `00615ef0`) and the routine that makes them (`00464540`), and how
+  the Steam release rests at a fire.
 - The Steam release's fog after a change of its [view
   distance](configuration.md#the-view-distance-of-the-steam-release). Its frame routine
   (`00453d80`) compares the distance in tiles with the one it saw last, and on a change

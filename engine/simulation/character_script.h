@@ -102,6 +102,9 @@ public:
     std::int32_t number() const { return number_; }
     // Whether the party member is linked to the character and has not walked away since.
     bool is_with_member() const { return state_.linked && !state_.left; }
+    // Whether the character stands still while a member talks with somebody: one that a member is linked to, unless
+    // its bit 1 is set (1.5C `00497230`).
+    bool stands_during_a_talk() const { return state_.linked && (state_.bits & 2U) == 0; }
     // The action that the script last asked for. Returned once.
     std::optional<std::size_t> take_action() { return std::exchange(state_.action, std::nullopt); }
     // Every action that it may ask for.

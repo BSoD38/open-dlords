@@ -532,3 +532,25 @@ TEST_CASE("an event turns the random encounters of its segment on and off, and g
     world.flags.set(a_dungeon, 3, 1);
     CHECK(world.met_within(300.0F).empty());
 }
+
+TEST_CASE("no random encounter starts while a character talks with the leader") {
+    constexpr std::uint8_t talk = 0x48;
+    constexpr std::uint8_t delay = 0x21;
+    constexpr std::uint8_t end = formats::npc_opcode_end;
+    Open world({Kind{}});
+    level::Creature creature;
+    creature.position = start + Vec3{0.0F, 0.0F, 1000.0F};
+    creature.number = 7;
+    // The character talks for 200 seconds from when the leader is there.
+    std::vector<formats::NpcInstruction> script{{0, 10, talk, {{formats::NpcOperand::Kind::Word, 1, 0, {}}}},
+                                                {10, 10, delay, {{formats::NpcOperand::Kind::Word, 200000, 0, {}}}},
+                                                {20, 10, talk, {{formats::NpcOperand::Kind::Word, 0, 0, {}}}},
+                                                {30, 10, end, {}}};
+    const auto added = world.simulation.add_creature(creature, monster_of(Kind{}),
+                                                     simulation::CharacterScript(script, 0, 0), world.actions);
+    REQUIRE(added);
+    CHECK(world.met_within(190.0F).empty());
+    CHECK(world.simulation.actors()[*added].life.script()->talks());
+    CHECK(!world.met_within(120.0F).empty());
+}
+

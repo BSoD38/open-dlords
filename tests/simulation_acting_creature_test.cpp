@@ -1269,3 +1269,38 @@ TEST_CASE("a monster with nothing but a weapon to throw has it in its hand from 
     living.live(1.0F);
     CHECK(living.creature.holds_ranged());
 }
+
+TEST_CASE("while a character talks with the member the creatures stand, but a character that no member is linked to") {
+    constexpr std::uint8_t set_bit = 0x69;
+    const auto start = creature_at(-200, 0).position;
+    // A creature without a script comes at the member, once the talk is over.
+    Living living(creature_at(-200, 0), kind_of(64));
+    living.member = member_at(-200, 300);
+    living.member->talks = true;
+    living.live(5.0F);
+    CHECK(living.creature.position() == start);
+    living.member->talks = false;
+    living.live(5.0F);
+    CHECK(living.creature.position() != start);
+
+    // The script greets the member, who is linked to the character from then on. Bit 1 has the character go on.
+    for (const bool goes_on : {false, true}) {
+        CAPTURE(goes_on);
+        ScriptBuilder script;
+        script.then(set_bit, {1, goes_on ? 1 : 0}).then(go_to_waypoint, {this_level, 103});
+        Living greeted(creature_at(-200, 0), kind_of(64), script);
+        greeted.member = member_at(-200, 200);
+        greeted.member->talks = true;
+        greeted.live(5.0F);
+        CHECK((greeted.creature.position() != start) == goes_on);
+    }
+    // The member is too far to be greeted, and the talk is with somebody else.
+    ScriptBuilder script;
+    script.then(0x3D, {100}).then(go_to_waypoint, {this_level, 103});
+    Living apart(creature_at(-200, 0), kind_of(64), script);
+    apart.member = member_at(-200, 200);
+    apart.member->talks = true;
+    apart.live(5.0F);
+    CHECK(apart.creature.position() != start);
+}
+

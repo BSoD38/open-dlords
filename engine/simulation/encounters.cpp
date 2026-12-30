@@ -40,6 +40,13 @@ std::optional<std::uint8_t> Simulation::level_of_the_place() const {
     return level_ == the_open ? std::nullopt : std::optional(static_cast<std::uint8_t>(level_));
 }
 
+bool Simulation::in_a_talk() const {
+    return std::ranges::any_of(actors_, [](const Actor& actor) {
+        const auto* script = actor.life.script();
+        return script != nullptr && (script->talks() || script->waits_to_be_read());
+    });
+}
+
 Simulation::About Simulation::made_about() const {
     About about;
     for (const auto& actor : actors_) {
@@ -146,13 +153,13 @@ void Simulation::pass_encounter_time(float seconds, float walked) {
     const auto& by = *making_;
     const auto timing = by.rules.timing(by.timing);
     auto& clock = encounter_clock_;
-    // shortcut: a talk with a character does not hold the clock as in the game (1.5C `00778b94`); hold it once the
-    // simulation knows of the talk.
     if (std::ranges::any_of(actors_, [](const Actor& actor) { return actor.life.in_a_fight(); })) {
         clock.wait = seconds_of(timing.wait_after_fight);
         return;
     }
-    clock.walked += walked;
+    // A talk holds the wait (1.5C `00778b94`), and the way, which the party of the game cannot go then.
+    const bool talk = in_a_talk();
+    clock.walked += talk ? 0.0F : walked;
     const bool by_the_way = clock.walked > static_cast<float>(timing.way);
     if (by_the_way) {
         clock.walked = 0.0F;
@@ -163,6 +170,9 @@ void Simulation::pass_encounter_time(float seconds, float walked) {
     } else {
         clock.rest = 0.0F;
         clock.since_rest += seconds;
+    }
+    if (talk) {
+        return;
     }
     if (!by_the_way && seconds < clock.wait) {
         clock.wait -= seconds;

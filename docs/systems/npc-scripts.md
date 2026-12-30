@@ -80,7 +80,9 @@ neither dormant nor in mode 17 and that nothing has provoked (`00493850`):
 - Once `goodbye` has ended the link and nobody else is linked, the handler of event 11 runs.
   The member is greeted anew the next time they are near.
 
-`bflag` 0 has the script greet when it is provoked as well. The code has exceptions by the
+`bflag` 0 has the script greet when it is provoked as well. `bflag` 1 has a character that
+a member is linked to go on while a member talks with somebody, when every other creature
+[stands still](creature-behaviour.md#who-does-anything). The code has exceptions by the
 number of the script: six greet in any mode, ten without a clear line, and six never notice
 that somebody has gone.
 

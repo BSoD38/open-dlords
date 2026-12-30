@@ -30,6 +30,13 @@ of its own (`0049a4a0`), any other creature `00497f80`, by the
 
 A creature whose record has a speed of 0 stays where it is, 19 of those that are awake.
 
+While a member talks with a character, `00497f80` counts a creature's timers and statuses
+and does nothing more for it (`00497230`, Steam `004acd20`): it neither notices, nor moves,
+nor strikes. The main loop takes it for a talk when the member's activity is `0x21` (10 in
+the Steam release) or the mode of the talk is not 0. Two kinds of character go on: one that
+no member is [linked](npc-scripts.md#who-is-greeted) to, and one with `bflag` 1 set. The
+scripts run all the same. What a creature that is held shows was not read.
+
 The overworld shows 92 monsters in each release. Of these 23 are dormant, and the other 69
 are all characters with a script, seven of them with a speed of 0.
 
@@ -382,7 +389,9 @@ draws a number and names the next waypoint.
   logic](scene-logic.md#what-the-code-here-does) of a segment, whose events wake creatures.
 - `odl::simulation::ActingCreature` puts them together: it wakes, notices, goes after its
   target, takes its bow or its blade by how far the target is, holds back and steps aside or
-  back while it waits after a blow, and says which action starts when.
+  back while it waits after a blow, and says which action starts when. It does none of this
+  while a character [talks with the member](#who-does-anything), and keeps the action it
+  was in.
 - `odl::simulation::Actor` is a creature with that and the animations it plays, and
   `odl::simulation::Simulation` has all those of a level or of the overworld, with the props,
   the doors and the scene logic.

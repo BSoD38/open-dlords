@@ -289,6 +289,8 @@ private:
     void make(const Wanted& wanted);
     void put(std::uint16_t monster, const formats::Vec3& place, float heading, std::uint32_t flags);
     About made_about() const;
+    // Whether a character talks with the leader.
+    bool in_a_talk() const;
     rules::Party party() const;
     // Empty in the open.
     std::optional<std::uint8_t> level_of_the_place() const;

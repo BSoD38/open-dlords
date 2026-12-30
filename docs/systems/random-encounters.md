@@ -199,9 +199,12 @@ within 98,304 world units of it, and in a level once none is within 49,152 and n
 When the party leaves a segment, the routine that writes the segment's state (`00531460`)
 strikes those off that do not stay. A saved game has the living ones.
 
-While the count of a talk runs (`00778b94`), another routine answers yes for a creature
-made this way that no member is near (`00497230`): taken for what holds such a creature
-still while the party talks.
+While a member talks with a character,
+[no creature does anything](creature-behaviour.md#who-does-anything) (`00497230`, Steam
+`004acd20`). The same routine holds a creature made this way that no member is within
+49,152 world units of for as long as the count of a talk is above 0 (`00778b94`). The talk
+sets that count to 0 when it ends, so this comes about only where the count runs outside a
+talk.
 
 ## The Steam release
 
@@ -261,6 +264,9 @@ for the simulations of the segment, which ask it at each check, and a saved game
 The tables that events gave are kept for every segment, where the game puts back those of
 segments 45 and 49 alone from a saved game: no event of another segment gives one.
 
+While a character talks with the leader, or has a line for them to read, none starts and
+the wait stands still; the rest goes on.
+
 A scene makes none at random until its caller lets it, with `hold_encounters` of the
 simulation. `open-dlords` does, reads the options `random_encounters` and
 `monster_difficulty` of [`settings.json`](../formats/configuration.md#what-the-code-here-does),
@@ -274,7 +280,8 @@ Not as in the game:
   within them: those with flag `0x8000000` keep them out too.
 - The width of the cells, the rat's extra creature and the limit on bystanders are always
   taken from the first monster's record, as in the Steam release, which has it loaded.
-- A talk does not hold the clock, nor the creatures.
+- A creature made at random that is far from every member is not held outside a talk: the
+  count of a talk never runs outside one here.
 - The difficulty does not make a creature stronger: nothing here
   [scales a monster](statuses.md#the-strength-of-a-creature) yet.
 - The party has one member and no summoned creatures, so the member is always the one that

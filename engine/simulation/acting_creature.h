@@ -32,6 +32,8 @@ struct Member {
     // Whether it is swinging, and the number of the creature ahead that it has as its foe.
     bool strikes = false;
     std::optional<std::uint32_t> foe{};
+    // Whether a character talks with it. The game holds the creatures still then (1.5C `00497230`, Steam `004acd20`).
+    bool talks = false;
 
     // The position at a creature's eye height, and the one halfway up the body.
     formats::Vec3 eyes() const { return {feet.x, feet.y + Walk::eye_height, feet.z}; }

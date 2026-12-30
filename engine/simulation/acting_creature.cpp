@@ -695,6 +695,9 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         follow_script(seconds, around, destination(around));
     }
     come_to(seconds, around);
+    if (around.member && around.member->talks && (!script_ || script_->stands_during_a_talk())) {
+        return;
+    }
     if (behaviour_.mode == Behaviour::dormant || behaviour_.mode == Behaviour::waking) {
         return;
     }

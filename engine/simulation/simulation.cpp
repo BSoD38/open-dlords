@@ -292,7 +292,10 @@ void Simulation::update(float seconds, double now, const std::optional<Member>& 
         const float taken = std::min(left, longest_step);
         left -= taken;
         // Creatures ignore a dead leader.
-        const auto alive = leader_ && !leader_->dead() ? std::optional(leader_->as_member()) : std::nullopt;
+        auto alive = leader_ && !leader_->dead() ? std::optional(leader_->as_member()) : std::nullopt;
+        if (alive) {
+            alive->talks = in_a_talk();
+        }
         step(taken, now - left, leader_ ? alive : member);
     }
     for (auto& prop : props_) {
