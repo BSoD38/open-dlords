@@ -7,6 +7,19 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+find_program(ODL_CCACHE ccache)
+if(ODL_CCACHE AND UNIX)
+    # Without PWD, a build started from another path to this directory, as distrobox does, shares nothing.
+    set(CMAKE_CXX_COMPILER_LAUNCHER
+        env PWD=${PROJECT_BINARY_DIR} ${ODL_CCACHE} base_dir=${PROJECT_SOURCE_DIR})
+    # The checkouts share cached objects, so their debug information names no checkout.
+    add_compile_options(-ffile-prefix-map=${PROJECT_SOURCE_DIR}=.)
+endif()
+find_program(ODL_MOLD mold)
+if(ODL_MOLD)
+    set(CMAKE_LINKER_TYPE MOLD)
+endif()
+
 option(ODL_BUILD_TESTS "Build the unit tests" ON)
 
 add_library(odl_warnings INTERFACE)
