@@ -39,6 +39,27 @@ constexpr float worth_waiting_for = 24576.0F;
 constexpr float runs_from = 4096.0F;
 constexpr float walks_from = 1536.0F;
 constexpr float time_between_runs = 4.0F;
+// It stays this far from the one that it follows, the radii of the two aside, and runs after that one from
+// `runs_after_from` (1.5C `00495e70`, `00497f80`).
+constexpr float gap_to_the_followed = 1536.0F;
+constexpr float runs_after_from = 6144.0F;
+constexpr std::size_t borloth = 73;
+constexpr float run_pace_of_a_borloth = 3.0F;
+// A thief reaches for gold that is within `reach_of_a_theft` world units, and its hand gets there after
+// `time_of_a_theft`, that of body type 22 sooner. It then waits half a second longer than after a blow (1.5C
+// `0042ac30`).
+constexpr float reach_of_a_theft = 1664.0F;
+constexpr float time_of_a_theft = 0.75F;
+constexpr float time_of_a_quick_theft = 0.4F;
+constexpr std::size_t body_type_of_a_quick_thief = 22;
+constexpr float more_wait_after_a_theft = 0.5F;
+// It runs off for `time_of_a_flight`, at first to a place `start_of_a_flight` behind it. One without a script, or
+// with the script `script_that_vanishes`, is gone once the party is `vanishes_from` away (1.5C `0042ad90`, `004965c0`).
+constexpr float time_of_a_flight = 60.0F;
+constexpr float start_of_a_flight = 480.0F;
+constexpr float vanishes_from = 8192.0F;
+constexpr std::int32_t script_that_vanishes = 157;
+constexpr std::size_t body_type_with_one_weapon_in_a_leap = 16;
 // A creature that never runs uses the stalking walk only when its target is nearer than this, or for a big body type
 // twice this.
 constexpr float stalks_from = 4096.0F;
@@ -117,6 +138,9 @@ ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRec
     walk_.number = creature.number;
     walk_.turn_rate = turn_rate_of(creature.body_type);
     walk_.medium = medium_of(kind);
+    if (creature.body_type == borloth) {
+        walk_.run_pace = run_pace_of_a_borloth;
+    }
 }
 
 void ActingCreature::start(std::size_t action) {
@@ -174,6 +198,7 @@ void ActingCreature::die() {
     until_guard_falls_ = 0.0F;
     coming_.clear();
     landed_.clear();
+    until_theft_.reset();
     until_loaded_.reset();
     until_loosed_.reset();
     step_.reset();
@@ -207,6 +232,7 @@ void ActingCreature::flinch(float seconds, rules::Reeling::How how) {
     until_shield_ = time_after_a_guard;
     until_recovered_ = std::max(until_recovered_, seconds);
     coming_.clear();
+    until_theft_.reset();
     until_free_ = 0.0F;
     if (how != How::Lightly) {
         row_ = 0;
@@ -356,17 +382,41 @@ bool ActingCreature::is_within(const Member& member, float reach) const {
     return in_sight_ && as_high && walk_.distance_to(member.feet) - least_radius <= reach;
 }
 
-bool ActingCreature::reaches(const Member& member, float more_reach) const {
+bool ActingCreature::reaches(const Member& member, float more_reach, bool second) const {
     const float aside =
         std::remainder(heading_towards(walk_.position, member.feet) - walk_.heading, heading_units_per_turn);
-    return std::abs(aside) < half_the_arc_of_a_blow && is_within(member, reach_ + more_reach);
+    const float reach = second && strikes_ && strikes_->second ? strikes_->second->reach : reach_;
+    return std::abs(aside) < half_the_arc_of_a_blow && is_within(member, reach + more_reach);
 }
 
 void ActingCreature::attack(const Member& target, std::minstd_rand& random) {
     auto who = strikes_->who;
     who.row = until_next_ <= 0.0F ? row_ : std::uint8_t{0};
     who.distance = distance_;
+    who.leaps = leaps();
+    const auto& second = strikes_->second;
+    const bool with_second = second && who.row == 0 && random_below(random, 3) == 0 &&
+                             gets_to(target, second->reach, hit_through_for_a_choice) &&
+                             !(who.leaps && who.body_type == body_type_with_one_weapon_in_a_leap);
+    if (with_second) {
+        who.weapon = second->weapon;
+        who.stance = second->stance;
+        who.claws = second->claws;
+        who.bites = second->bites;
+    }
     const auto move = rules::next_move(who, [&random](std::size_t below) { return random_below(random, below); });
+    if (const auto light = rules::claw_light_of(who, move)) {
+        bool lit_one = false;
+        for (std::size_t claw = 0; claw < claws_lit_.size(); ++claw) {
+            lit_one = lit_one || (light->lights[claw] && !claws_lit_[claw]);
+            claws_lit_[claw] = claws_lit_[claw] || light->lights[claw];
+        }
+        if (lit_one && light->takes_the_try) {
+            until_ready_ = light->wait + light->of_its_wait * strikes_->wait;
+            return;
+        }
+        until_claws_out_ = light->out_after;
+    }
     row_ = move.row;
     until_next_ = move.takes + move.takes_more * static_cast<float>(random_below(random, 100)) / 100.0F;
     until_free_ = move.busy;
@@ -374,12 +424,12 @@ void ActingCreature::attack(const Member& target, std::minstd_rand& random) {
     holds_back_ = !never_holds_back_;
     step_.reset();
     for (const auto& hit : move.hits) {
-        const Landing landing{move.bonus, hit.sweep.has_value()};
+        const Landing landing{move.bonus, hit.sweep.has_value(), move.pushes_less(hit), with_second};
         if (!hit.sweep) {
             coming_.push_back({hit.after, landing});
         } else if (const auto swept =
                        rules::met_along(*hit.sweep, heading_towards(walk_.position, target.feet) - walk_.heading);
-                   swept && is_within(target, reach_)) {
+                   swept && is_within(target, with_second ? second->reach : reach_)) {
             coming_.push_back({hit.after + *swept * hit.sweep->seconds, landing});
         }
     }
@@ -580,6 +630,10 @@ bool ActingCreature::be_struck() {
     }
     behaviour_.provoked = true;
     behaviour_.has_target = true;
+    if (!script_) {
+        runs_off_for_.reset();
+        keeps_running_ = false;
+    }
     if (!can_be_hurt()) {
         return false;
     }
@@ -587,7 +641,145 @@ bool ActingCreature::be_struck() {
     return true;
 }
 
-void ActingCreature::choose_way(const Surroundings& around, const std::optional<Vec3>& destination) {
+bool ActingCreature::reaches_to_rob(const Member& member) const {
+    return reaches(member, reach_of_a_theft - reach_);
+}
+
+bool ActingCreature::tries_to_steal(const Surroundings& around) {
+    if (steal_chance_ <= 0 || !strikes_ || !fights() || !around.member || !in_sight_ || runs_off_for_ ||
+        until_theft_ || until_ready_ > 0.0F || row_ != 0) {
+        return false;
+    }
+    const auto& target = *around.member;
+    const float aside = heading_towards(walk_.position, target.feet) - walk_.heading;
+    if (std::abs(std::remainder(aside, heading_units_per_turn)) >= half_the_arc_of_a_choice ||
+        random_below(around.random, 100) >= static_cast<std::size_t>(steal_chance_) ||
+        length(target.feet - position()) >= reach_of_a_theft || !reaches_to_rob(target)) {
+        return false;
+    }
+    const bool quick = strikes_->who.body_type == body_type_of_a_quick_thief;
+    until_theft_ = quick ? time_of_a_quick_theft : time_of_a_theft;
+    until_free_ = *until_theft_;
+    until_ready_ = strikes_->wait + more_wait_after_a_theft;
+    step_.reset();
+    until_choice_ = 0.0F;
+    walk_.stay();
+    gait_.reset();
+    start(level::creature_action::steal);
+    return true;
+}
+
+void ActingCreature::run_off(const Paths& paths) {
+    runs_off_for_ = time_of_a_flight;
+    keeps_running_ = true;
+    behaviour_.has_target = false;
+    pursues_ = false;
+    until_ready_ = 0.0F;
+    until_free_ = 0.0F;
+    row_ = 0;
+    until_choice_ = time_between_choices;
+    const float facing = walk_.heading * 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
+    const auto& from = walk_.position;
+    const Vec3 behind{from.x - std::sin(facing) * start_of_a_flight, from.y,
+                      from.z - std::cos(facing) * start_of_a_flight};
+    if (!paths.walkable(from, behind) || !walk_.go_to(behind, paths)) {
+        walk_.stay();
+    }
+}
+
+void ActingCreature::go_on_running_off(float seconds, const Surroundings& around) {
+    if (!runs_off_for_) {
+        return;
+    }
+    behaviour_.has_target = false;
+    if ((*runs_off_for_ -= seconds) <= 0.0F) {
+        runs_off_for_.reset();
+        if (turns_back_) {
+            keeps_running_ = false;
+            notice();
+        }
+        return;
+    }
+    const bool vanishes = !script_ || script_->number() == script_that_vanishes;
+    if (vanishes && (!around.member || walk_.distance_to(around.member->feet) > vanishes_from)) {
+        leave();
+    }
+}
+
+void ActingCreature::think_of_a_leap(float seconds, const Surroundings& around, bool pursues) {
+    namespace action = level::creature_action;
+    until_leap_roll_ = std::max(until_leap_roll_ - seconds, 0.0F);
+    const bool on_foot = gait_ == action::walk || gait_ == action::run;
+    const bool sent = script_ && script_->orders().destination;
+    if (leap_chance_ <= 0 || !pursues || leaps() || until_leap_roll_ > 0.0F || !on_foot || step_ || sent ||
+        runs_off_for_ || walk_.left_to_go() <= Walk::arrival || distance_ <= rules::Leap::nearest ||
+        distance_ >= rules::Leap::farthest) {
+        return;
+    }
+    until_leap_roll_ = rules::Leap::between_rolls;
+    if (random_below(around.random, 100) >= static_cast<std::size_t>(leap_chance_)) {
+        return;
+    }
+    in_the_air_for_ = 0.0F;
+    leapt_from_ = walk_.position.y;
+    walk_.leaps = true;
+    gait_ = action::jump;
+    start(action::jump);
+}
+
+void ActingCreature::fly_on(float seconds) {
+    if (!in_the_air_for_) {
+        return;
+    }
+    *in_the_air_for_ += seconds;
+    lift_ = leapt_from_ + leap_.height(*in_the_air_for_) - walk_.position.y;
+    if (lift_ > 0.0F) {
+        return;
+    }
+    lift_ = 0.0F;
+    in_the_air_for_.reset();
+    walk_.leaps = false;
+    gait_.reset();
+    if (!dead() && until_free_ <= 0.0F && until_recovered_ <= 0.0F) {
+        start(level::creature_action::land);
+    }
+}
+
+std::optional<Vec3> ActingCreature::stay_with_the_followed(const Surroundings& around) {
+    follows_from_afar_ = false;
+    const auto whom = behaviour_.follows;
+    if (!whom || behaviour_.has_target || behaviour_.target || behaviour_.mode != Behaviour::goes_about ||
+        (script_ && script_->orders().destination)) {
+        return std::nullopt;
+    }
+    std::optional<std::pair<Vec3, float>> followed;
+    if (*whom == level::first_party_member) {
+        if (!around.member) {
+            return std::nullopt;
+        }
+        followed = {around.member->feet, around.member->body.radius};
+    } else {
+        const auto found = std::ranges::find(around.others, *whom, &Fellow::number);
+        if (found == around.others.end() || found->gone) {
+            behaviour_.follows.reset();
+            notice();
+            return std::nullopt;
+        }
+        followed = {found->feet, found->radius};
+    }
+    const auto& [feet, radius] = *followed;
+    const Vec3 apart = feet - walk_.position;
+    const float away = length(apart);
+    follows_from_afar_ = away >= runs_after_from;
+    if (away <= 0.0F) {
+        return std::nullopt;
+    }
+    const Vec3 beside = feet - apart * ((radius + walk_.body.radius + gap_to_the_followed) / away);
+    return around.paths.walkable(walk_.position, beside) ? beside : feet;
+}
+
+void ActingCreature::choose_way(const Surroundings& around, const std::optional<Vec3>& destination,
+                                const std::optional<Vec3>& beside) {
     const auto& paths = around.paths;
     walk_.goes_after = pursues_ ? std::optional(level::first_party_member) : std::nullopt;
     if (pursues_) {
@@ -601,6 +793,12 @@ void ActingCreature::choose_way(const Surroundings& around, const std::optional<
     if (destination) {
         if (!walk_.on_its_way() && walk_.distance_to(*destination) > Walk::arrival) {
             walk_.go_to(*destination, paths);
+        }
+        return;
+    }
+    if (beside) {
+        if (walk_.distance_to(*beside) > Walk::arrival) {
+            walk_.go_to(*beside, paths);
         }
         return;
     }
@@ -621,11 +819,12 @@ void ActingCreature::choose_pace() {
     }
     // A character that its script has sent somewhere never starts to run because its target is far away.
     const bool sent = script_ && script_->orders().destination;
-    if (script_ && (script_->orders().runs || script_->orders().flees)) {
+    if (keeps_running_ || (script_ && (script_->orders().runs || script_->orders().flees))) {
         walk_.runs = true;
     } else if (!walk_.runs) {
-        walk_.runs = behaviour_.has_target && !sent && distance_ >= runs_from && until_running_ <= 0.0F;
-    } else if (!behaviour_.has_target || distance_ < walks_from) {
+        const bool far_from_its_target = behaviour_.has_target && distance_ >= runs_from;
+        walk_.runs = (far_from_its_target || follows_from_afar_) && !sent && until_running_ <= 0.0F;
+    } else if (!follows_from_afar_ && (!behaviour_.has_target || distance_ < walks_from)) {
         walk_.runs = false;
         until_running_ = time_between_runs;
     }
@@ -642,6 +841,7 @@ std::size_t ActingCreature::gait() const {
 
 void ActingCreature::update(float seconds, const Surroundings& around) {
     act(seconds, around);
+    fly_on(seconds);
     if (!push_.over()) {
         be_thrown_back(seconds, around.paths);
     }
@@ -693,8 +893,17 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         }
         return coming.after <= 0.0F;
     });
+    if (until_claws_out_ && (*until_claws_out_ -= seconds) <= 0.0F) {
+        until_claws_out_.reset();
+        claws_lit_ = {};
+    }
+    if (until_theft_ && (*until_theft_ -= seconds) <= 0.0F) {
+        until_theft_.reset();
+        robs_ = true;
+    }
     handle_the_missile(seconds);
     look(seconds, around);
+    go_on_running_off(seconds, around);
     if (script_) {
         follow_script(seconds, around, destination(around));
     }
@@ -710,7 +919,7 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         return;
     }
     if (behaviour_.mode == Behaviour::goes_about && behaviour_.provoked && !behaviour_.ignores &&
-        !behaviour_.ally && !behaviour_.target && around.member) {
+        !behaviour_.ally && !behaviour_.target && !runs_off_for_ && around.member) {
         const bool keeps_it = behaviour_.has_target && distance_ <= farthest_seen;
         behaviour_.has_target = hunts_ || keeps_it || notices();
     }
@@ -726,6 +935,9 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         }
         return;
     }
+    if (tries_to_steal(around)) {
+        return;
+    }
     until_shield_ -= seconds;
     if (raises_shield(around)) {
         until_guard_falls_ = 1.0F + static_cast<float>(random_below(around.random, 1000)) / 1000.0F;
@@ -739,7 +951,9 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
     if (shoots_ && fights() && around.member && until_ready_ <= 0.0F && until_free_ <= 0.0F) {
         choose_weapon(*around.member);
     }
-    think_of_a_step(around);
+    if (!leaps()) {
+        think_of_a_step(around);
+    }
     if (step_ && around.member && until_free_ <= 0.0F) {
         take_step(seconds, around);
         return;
@@ -770,6 +984,7 @@ bool ActingCreature::raises_shield(const Surroundings& around) {
 void ActingCreature::move(float seconds, const Surroundings& around, const std::optional<Vec3>& sent_to) {
     const bool pursues = behaviour_.has_target && around.member && behaviour_.mode == Behaviour::goes_about &&
                          (behaviour_.provoked || !sent_to);
+    const auto beside = stay_with_the_followed(around);
     if (walk_.speed > 0.0F) {
         until_choice_ -= seconds;
         until_running_ -= seconds;
@@ -784,11 +999,12 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
             walk_.stay();
         } else if (until_choice_ <= 0.0F) {
             until_choice_ = time_between_choices;
-            choose_way(around, sent_to);
+            choose_way(around, sent_to, beside);
         } else if (pursues) {
             walk_.follow(around.member->eyes());
         }
         choose_pace();
+        think_of_a_leap(seconds, around, pursues);
     }
     const bool on_its_way = walk_.on_its_way();
     if (on_its_way) {
@@ -796,6 +1012,14 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
         if (!walk_.on_its_way()) {
             until_choice_ = patient ? 0.0F : time_between_choices;
         }
+    }
+    if (leaps()) {
+        // In the air it strikes as soon as it is free to and reaches its target.
+        const bool can_attack = fights() && around.member && strikes_ && !ranged_in_hand_ && until_ready_ <= 0.0F;
+        if (can_attack && reaches(*around.member)) {
+            attack(*around.member, around.random);
+        }
+        return;
     }
     if (on_its_way && !walk_.held()) {
         if (gait_ != gait()) {

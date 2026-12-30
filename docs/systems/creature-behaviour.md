@@ -161,7 +161,8 @@ is provoked and goes after them; it runs when its script says so alone (`00497f8
 `004b1470`). As a creature walks up to its target it stalks: its movement is of kind 17, for which
 the game asks for state 63, the advance of a fight, animation 46 (`00497f80`, Steam `004b2f90`). A
 body type without that animation walks. One that never runs, by flag `0x08` of its record, stalks
-within 4,096 units, 14 large body types within 8,192, and walks when it is farther away.
+within 4,096 units, 14 large body types within 8,192, and walks when it is farther away. A run is
+1.75 times the walking speed of the creature's record, and 3 times for a borloth, body type 73.
 
 **How near.** It stops where it could strike (`0053ae90`): the distance seen from above is
 less than its radius and 0.75 of the other's, each taken as 512 at least, and the reach of
@@ -217,6 +218,99 @@ second later.
 
 A creature that is [afraid](statuses.md#the-conditions) gets to decide what it does one time
 in twenty alone, and thinks of a step the other times.
+
+## Leaping
+
+A creature whose [record](../formats/data-tables.md#what-a-creature-does-in-a-fight) has a
+chance to leap, 20, 25 or 35 in the game's table, leaps at its target on its way there
+(`00497f80`, Steam `004b1470`). Every quarter of a second it rolls random below 100 against that
+chance, while all of this holds:
+
+- it has a target, farther than 2,048 units and nearer than 6,000;
+- it walks or runs, and does not stalk, step aside or back, or [run off](#stealing);
+- it has more than 32 units to go, and no script has sent it somewhere;
+- it is not in the air, and has not just landed.
+
+**In the air** it goes on towards where it was going, at 4 times its walking speed, and a
+borloth at 7 times. Its height over where it left the ground is 3,200 × t − K × t³ after t
+seconds (`005419f0`, Steam `00575b10`), with K = 10,923 in the Collector's Edition and 8,192 in
+the Steam release: over flat ground 0.54 seconds and 667 units at the top, or 0.625 seconds and
+770 units. So a leap covers some 2.2 times the distance that the creature walks in a second, or
+2.5 times. It plays action 6 as it leaves and action 8 as it lands, the second only when no
+blow of its own keeps it busy, and it waits for nothing after it lands. A leap ends as well when
+the body bumps into a creature or a prop, and the creature falls from there.
+
+**Its blow.** In the air it picks nothing but a blow: the first time that it is free to strike
+and near enough, it starts [the move that its body type has for a
+leap](combat.md#the-moves-of-each-body-type), and it casts no spell.
+
+The rise is 2,560 and not 3,200 whenever the player who leads does not hold the key that walks
+forward: the routine of a jump reads the keys of that player for a creature as well. The leap
+then lasts 0.48 seconds and tops at 477 units in the Collector's Edition.
+
+Not settled: whether the two distances are seen from above, and what stops a creature from
+taking a step in the air.
+
+## Staying with another creature
+
+A creature can follow somebody (`00495e70`): the member of the party that it sides with, or
+another creature. It has a field for whom, creature `+0x3c0`, and one of two flags at `+0x10`
+says that the field counts: `0x2000000` for one that [its
+script](npc-scripts.md#instructions) has follow somebody, by `pcally` with a kind of creature,
+and `0x8000000` for one that was summoned.
+
+It follows while it has no target, its mode is not −1 and its script does not send it
+somewhere. Each time that it thinks about where to go, it goes to a place on its own side of
+the one it follows: 1,536 units and the radii of the two away from them, on the line between
+the two. Where the straight way there is blocked it goes to where the other stands.
+
+**Pace** (`00497f80`). From 6,144 units away it runs. Nearer than that it walks again, as one
+without a target does by the [rule of a target](#going-after-somebody), and does not run for
+four seconds.
+
+A creature that a script has follow another forgets it once that one is gone, and then notices
+the party as if it had seen a member. A summoned one keeps its field.
+
+## Stealing
+
+Nine records of the monster table have a chance to steal, [field
+0x11D](../formats/data-tables.md#what-a-creature-does-in-a-fight). A thief tries before it
+picks anything else (`00429dc0`, `0042ac30`; Steam `00435ac0`, `004369b0`), when it is free to
+strike and at the start of a row: random below 100 is below its chance, its target is within
+1,664 units, and the search of a blow finds somebody within that reach. It then plays action
+166, and its hand is there after 0.75 seconds, after 0.4 for body type 22. It waits a second
+and the delay of its record before it does anything else, half a second longer than after a
+blow. A flinch, a hold or its death in between drops the theft.
+
+**What it gets** (`0042ad90`, Steam `00436b90`). The one that it finds within 1,664 units has to
+be a member of the party that is alive and well. With c = 5 × (the thief's level + 10) − the
+member's level, 90 at the most, the theft works when random below 100 is no more than c, and
+nothing happens when it does not. The thief is after g = 10 × the member's level, 10 at least,
+and random below half of g more, and gets no more than the member has. The member reads
+text 5192, "%s STEALS GOLD", with the name of the thief.
+
+The thief then carries a pile of gold, in the last of its ten slots that is empty, which
+[falls when it dies](treasure.md#what-the-dead-leave) like anything it carries. The item goes by
+g, and how much is in it is rolled anew from the range of that item, so it is not what was
+taken. With no slot empty the gold is gone.
+
+| Gold up to | 10 | 25 | 50 | 75 | 100 | 150 | 300 | 400 | 500 | 1,000 | more |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Item | 81 | 110 | 227 | 724 | 725 | 727 | 726 | 728 | 729 | 720 | 731 |
+
+Item 720 is a scroll, in both releases: the pile for 501 to 1,000 is item 730.
+
+**Running off.** A thief with no slot empty runs off, and one that got its pile does when
+random below 100 is below 75 − 2 × its level, 20 at the least. For 60 seconds it has no target,
+picks nothing to do and runs; its first way goes 480 units straight back from where it faces,
+and after that it strolls. One with NPC number 0 or 157 is taken out of the level, gold and
+all, once no member is within 8,192 units of it (`004965c0`), which the game shows as a fade. A
+blow aimed at one with NPC number 0 ends its flight before the blow is rolled (`00426d60`).
+When the 60 seconds are over, in the Collector's Edition it may have a target again and still
+runs wherever it goes; in the Steam release it walks again and has a member picked at random
+for its target.
+
+Not settled: how fast it fades (`0048f250`), and whether a missile or a spell ends its flight.
 
 ## Strolling
 
@@ -391,7 +485,10 @@ draws a number and names the next waypoint.
   target, takes its bow or its blade by how far the target is, holds back and steps aside or
   back while it waits after a blow, and says which action starts when. It does none of this
   while a character [talks with the member](#who-does-anything), and keeps the action it
-  was in.
+  was in. It [leaps](#leaping) by `odl::rules::Leap`, [stays with](#staying-with-another-creature)
+  the member or the creature that its script names, and [steals](#stealing) and runs off;
+  `odl::simulation::Simulation::rob` settles a theft by `odl::rules::theft`, takes the gold of
+  the member that the player leads and gives the thief its pile.
 - `odl::simulation::Actor` is a creature with that and the animations it plays, and
   `odl::simulation::Simulation` has all those of a level or of the overworld, with the props,
   the doors and the scene logic.
@@ -444,19 +541,30 @@ Not as in the game:
   its corners. A step is dropped where the straight line to its end cannot be walked.
 - Where a prop that moves is, creatures learn ten times a second, and as often they look
   whether anything is between them and the member of the party.
+- A leap always rises at 3,200, whatever keys the player holds. It ends where the creature is
+  back at the height of the floor under it, and nothing that it bumps into ends it sooner.
+- A thief steals from the member that the player leads alone, and nobody is told: there is no
+  line of text for it yet. Its pile holds what the item's range gives when [the dead are
+  searched](treasure.md#what-the-dead-leave). One that runs off is gone at once when the party
+  is far, without a fade. A missile of the member that meets it ends its flight as a blow does,
+  which was not read for the game. It gets item 720 for 501 to 1,000 pieces of gold, as in the
+  game.
+- A creature that follows another one forgets it when that one is dead or gone. Nothing is
+  summoned yet, so no creature keeps one that is gone. It follows in mode 0 alone; the game
+  rules out mode −1, and what it does in the other modes was not read.
 
 It does not do:
 
-- Anything next to its target but [strike](combat.md#the-moves-of-each-body-type), hold up its
-  [shield](combat.md#a-blow) and [step aside or back](#steps-aside-and-back): there are no
-  leaps, no shots and no spells. The chances that the game rolls for each are in the [record
-  of the kind](../formats/data-tables.md#what-a-creature-does-in-a-fight).
-- The run of a creature that follows another one, from 6,144 units away.
+- Spells: a creature next to its target [strikes](combat.md#the-moves-of-each-body-type),
+  holds up its [shield](combat.md#a-blow), [steps aside or back](#steps-aside-and-back),
+  [steals](#stealing) or shoots, and casts nothing. The chances that the game rolls for each are
+  in the [record of the kind](../formats/data-tables.md#what-a-creature-does-in-a-fight).
 - Noticing other creatures: monsters that fight each other in the game, or go for a
-  character, leave each other alone.
+  character, leave each other alone. A character that its script gives [another creature for
+  its target](npc-scripts.md#what-the-code-here-does) leaves the party alone, and neither goes
+  after that creature nor strikes it.
 - A stroll on the overworld, which nothing there needs. A creature free to stroll stands.
 - Using the switches of the overworld.
-- The faster run of body type 73.
 - Swimming and flying: the one creature that swims in a level moves on the floor. The one
   on the overworld is held in place by its script. The height that a flyer keeps and the
   [flags](../formats/data-tables.md#the-flags-of-a-creature) for it are read and not used.

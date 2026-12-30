@@ -58,11 +58,13 @@ struct Living {
     std::minstd_rand random;
     simulation::WorldFlags flags;
     std::optional<simulation::Member> member;
+    std::vector<simulation::Fellow> others;
     // Each action that the creature has started, with its start time.
     std::vector<std::pair<float, std::size_t>> actions;
     // When each of its blows landed, and how many of them were those of a sweep.
     std::vector<float> blows;
     int sweeps = 0;
+    int with_the_second_weapon = 0;
     float now = 0.0F;
 
     Living(const level::Creature& made, const MonsterRecord& kind, std::optional<ScriptBuilder> script = std::nullopt,
@@ -76,13 +78,14 @@ struct Living {
 
     void live(float seconds) {
         for (const float until = now + seconds; now < until; now += frame) {
-            creature.update(frame, {paths, this_level, flags, random, member});
+            creature.update(frame, {paths, this_level, flags, random, member, others});
             if (const auto started = creature.take_action()) {
                 actions.emplace_back(now, *started);
             }
             while (const auto landing = creature.take_blow()) {
                 blows.push_back(now);
                 sweeps += landing->sweeps ? 1 : 0;
+                with_the_second_weapon += landing->second_weapon ? 1 : 0;
             }
         }
     }
@@ -462,6 +465,179 @@ TEST_CASE("a monster strikes at whom it fights once it stands in reach, and agai
     CHECK(!living.creature.reaches(*living.member));
     living.member->feet = {at.x + 1200.0F, at.y + 4000.0F, at.z};
     CHECK(!living.creature.reaches(*living.member));
+}
+
+TEST_CASE("a creature lights its claws up at a first try, and strikes at the next") {
+    constexpr std::size_t blow_of_claws = 28;
+    constexpr std::size_t with_small_claws = 12;
+    auto made = creature_at(-1000, 300);
+    made.heading = 256.0F;
+    made.reach = 1536.0F;
+    Living living(made, kind_of(64));
+    living.member = member_at(-200, 300);
+    living.live(20.0F);
+    living.creature.strike({{.body_type = with_small_claws, .claws = true}, 1.5F});
+    living.actions.clear();
+    const float armed = living.now;
+    living.live(9.0F);
+    // The claws of this body type are out again before its next blow, so that each blow costs a try.
+    REQUIRE(living.actions.size() == 3);
+    CHECK(is_near(living.actions[0].first - armed, 1.5F, 2.0F * frame));
+    for (std::size_t i = 0; i < living.actions.size(); ++i) {
+        CHECK(living.actions[i].second == blow_of_claws);
+        CHECK((i == 0 || is_near(living.actions[i].first - living.actions[i - 1].first, 3.0F, 3.0F * frame)));
+    }
+    CHECK(living.blows.size() == 3);
+}
+
+TEST_CASE("a creature strikes with its second weapon one time in three, when it reaches with that") {
+    const auto blows_with_it = [](float reach) {
+        auto made = creature_at(-1000, 300);
+        made.heading = 256.0F;
+        made.reach = 1536.0F;
+        Living living(made, kind_of(64));
+        living.member = member_at(-200, 300);
+        living.live(20.0F);
+        living.creature.strike(
+            {{.has_second_weapon = true}, 0.5F, simulation::Striking::Second{.weapon = 7, .reach = reach}});
+        living.live(60.0F);
+        REQUIRE(living.blows.size() > 100);
+        return static_cast<float>(living.with_the_second_weapon) / static_cast<float>(living.blows.size());
+    };
+    CHECK(is_near(blows_with_it(1536.0F), 1.0F / 3.0F, 0.08F));
+    CHECK(blows_with_it(100.0F) == 0.0F);
+}
+
+TEST_CASE("a creature leaps at a target that it runs up to, and strikes in the air once it reaches it") {
+    constexpr std::size_t with_a_blow_for_a_leap = 16;
+    constexpr std::size_t blow_in_a_leap = 70;
+    auto made = creature_at(-1000, 300);
+    made.reach = 1536.0F;
+    Living living(made, kind_of(64));
+    living.creature.strike({{.body_type = with_a_blow_for_a_leap, .claws = true}, 1.5F});
+    living.creature.leap(100, rules::leap_of(with_a_blow_for_a_leap, false));
+    living.member = member_at(-200, 300);
+    const float floor = living.creature.position().y;
+    int leaps = 0;
+    float highest = 0.0F;
+    float in_the_air = 0.0F;
+    float fastest = 0.0F;
+    float nearest_take_off = 100000.0F;
+    float farthest_take_off = 0.0F;
+    while (living.now < 12.0F) {
+        const bool was_in_the_air = living.creature.leaps();
+        const auto from = living.creature.position();
+        const float away = living.from(living.member->feet);
+        living.live(frame / 2.0F);
+        if (!living.creature.leaps()) {
+            continue;
+        }
+        if (!was_in_the_air) {
+            ++leaps;
+            nearest_take_off = std::min(nearest_take_off, away);
+            farthest_take_off = std::max(farthest_take_off, away);
+        }
+        in_the_air += frame;
+        highest = std::max(highest, living.creature.position().y - floor);
+        fastest = std::max(fastest, living.from(from) / frame);
+    }
+    REQUIRE(leaps >= 1);
+    CHECK(farthest_take_off < 6000.0F);
+    CHECK(nearest_take_off > 2048.0F);
+    CHECK(is_near(highest, 667.0F, 15.0F));
+    CHECK(is_near(in_the_air / static_cast<float>(leaps), 0.55F, 0.04F));
+    CHECK(is_near(fastest, 64 * 28 * 4.0F, 150.0F));
+    CHECK(living.creature.position().y == doctest::Approx(floor));
+    const auto started = living.started();
+    CHECK(std::ranges::count(started, action::jump) == leaps);
+    CHECK(std::ranges::count(started, blow_in_a_leap) == 1);
+    CHECK(!living.blows.empty());
+
+    // One whose record has no chance to leap stays on the ground.
+    Living other(made, kind_of(64));
+    other.member = member_at(-200, 300);
+    other.live(12.0F);
+    CHECK(std::ranges::count(other.started(), action::jump) == 0);
+}
+
+TEST_CASE("a thief reaches for gold before it strikes, and a flinch stops its hand") {
+    auto made = creature_at(-1000, 300);
+    made.heading = 256.0F;
+    made.reach = 1536.0F;
+    Living living(made, kind_of(64));
+    living.member = member_at(-200, 300);
+    living.live(20.0F);
+    living.creature.strike({{}, 1.5F});
+    living.creature.steal(100, false);
+    living.actions.clear();
+    std::vector<float> thefts;
+    const auto live_for = [&](float seconds) {
+        for (const float until = living.now + seconds; living.now < until;) {
+            living.live(frame / 2.0F);
+            if (living.creature.take_theft()) {
+                thefts.push_back(living.now);
+            }
+        }
+    };
+    live_for(5.0F);
+    // Its hand is there after three quarters of a second, and it waits half a second longer than after a blow.
+    REQUIRE(living.actions.size() == 3);
+    REQUIRE(thefts.size() == 3);
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(living.actions[i].second == action::steal);
+        CHECK(is_near(thefts[i] - living.actions[i].first, 0.75F, 2.0F * frame));
+        CHECK((i == 0 || is_near(living.actions[i].first - living.actions[i - 1].first, 2.0F, 2.0F * frame)));
+    }
+    CHECK(living.blows.empty());
+
+    live_for(2.0F - (living.now - living.actions.back().first) + 0.2F);
+    REQUIRE(thefts.size() == 3);
+    living.creature.flinch(0.3F);
+    live_for(1.0F);
+    CHECK(thefts.size() == 3);
+}
+
+TEST_CASE("a thief that runs off has no target for a minute, and is gone once the party is far away") {
+    auto made = creature_at(-300, 300);
+    made.reach = 1536.0F;
+    SUBCASE("a monster, which a blow turns back") {
+        Living living(made, kind_of(64));
+        living.member = member_at(-200, 300);
+        living.live(1.0F);
+        REQUIRE(living.creature.fights());
+        living.creature.run_off(living.paths);
+        living.actions.clear();
+        living.live(3.0F);
+        CHECK(!living.creature.behaviour().has_target);
+        CHECK(std::ranges::count(living.started(), action::run) >= 1);
+        CHECK(std::ranges::count(living.started(), action::walk) == 0);
+        CHECK(!living.creature.gone());
+        SUBCASE("the party far away") {
+            living.member = member_at(900, 300);
+            living.live(0.1F);
+            CHECK(living.creature.gone());
+        }
+        SUBCASE("a blow") {
+            CHECK(living.creature.be_struck());
+            living.member = member_at(900, 300);
+            living.live(0.1F);
+            CHECK(!living.creature.gone());
+            CHECK(living.creature.behaviour().has_target);
+        }
+    }
+    SUBCASE("a character, which stays, and goes for the party again in the Steam version") {
+        for (const bool steam : {false, true}) {
+            Living living(made, kind_of(64), ScriptBuilder().then(set_mode, {0}));
+            living.member = member_at(-200, 300);
+            living.creature.steal(0, steam);
+            living.creature.run_off(living.paths);
+            living.live(59.0F);
+            CHECK(!living.creature.gone());
+            CHECK(!living.creature.behaviour().has_target);
+            living.live(2.0F);
+            CHECK(living.creature.behaviour().has_target == steam);
+        }
+    }
 }
 
 TEST_CASE("a dead monster's blow does not land") {
@@ -862,6 +1038,60 @@ TEST_CASE("a long weapon does not reach somebody out of sight or high above") {
     behind_the_wall.member = member_at(200, 0);
     behind_the_wall.live(2.0F);
     CHECK(behind_the_wall.from(made.position) > 1000.0F);
+}
+
+TEST_CASE("a borloth runs at three times its walk, and any other creature at one and three quarters") {
+    const auto speed_of_a_run = [](std::size_t body_type) {
+        auto made = creature_at(-1000, 300);
+        made.body_type = body_type;
+        Living living(made, kind_of(64));
+        living.member = member_at(-200, 300);
+        living.live(1.0F);
+        REQUIRE(living.started() == Started{action::run});
+        const auto from = living.creature.position();
+        const float since = living.now;
+        living.live(0.5F);
+        return living.from(from) / (living.now - since);
+    };
+    constexpr std::size_t borloth = 73;
+    CHECK(speed_of_a_run(0) == doctest::Approx(64 * 28 * 1.75F).epsilon(0.02));
+    CHECK(speed_of_a_run(borloth) == doctest::Approx(64 * 28 * 3.0F).epsilon(0.02));
+}
+
+TEST_CASE("a creature without a target stays with the one that it follows, and runs after it from afar") {
+    constexpr std::uint8_t sides_with = 0x59;
+    // The two radii and 1,536 units are between them.
+    const float gap = 358.4F + simulation::body_of(kind_of(64)).radius + 1536.0F;
+    SUBCASE("a member of the party") {
+        Living living(creature_at(-1000, 300), kind_of(64), ScriptBuilder().then(sides_with, {1}));
+        living.member = member_at(-200, 300);
+        living.creature.follow(level::first_party_member);
+        living.live(20.0F);
+        CHECK(!living.creature.behaviour().has_target);
+        CHECK(is_near(living.from(living.member->feet), gap, 40.0F));
+        CHECK(living.started() == Started{action::run, action::walk, action::stand});
+        // It walks after one that is near, and makes room for one that comes too near.
+        living.actions.clear();
+        living.member = member_at(-500, 300);
+        living.live(10.0F);
+        CHECK(is_near(living.from(living.member->feet), gap, 40.0F));
+        CHECK(living.started() == Started{action::walk, action::stand});
+        living.member = member_at(-400, 300);
+        living.live(10.0F);
+        CHECK(is_near(living.from(living.member->feet), gap, 40.0F));
+    }
+    SUBCASE("a creature, and it turns on the party once that one is gone") {
+        Living living(creature_at(-1000, 300), kind_of(64), ScriptBuilder().then(sides_with, {-416}));
+        living.others = {{50, 416, creature_at(-600, 300).position, 1600, 10, true, false, false, 300.0F}};
+        living.member = member_at(-200, 300);
+        living.live(20.0F);
+        CHECK(living.creature.behaviour().follows == 50);
+        CHECK(is_near(living.from(living.others[0].feet), gap - 358.4F + 300.0F, 40.0F));
+        living.others[0].gone = true;
+        living.live(1.5F);
+        CHECK(!living.creature.behaviour().follows);
+        CHECK(living.creature.behaviour().has_target);
+    }
 }
 
 TEST_CASE("a monster of a kind that never runs walks, and stalks only when near") {

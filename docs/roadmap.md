@@ -348,12 +348,12 @@ is built in this phase at the latest.
       ([systems/combat.md](systems/combat.md#what-the-code-here-does)). It is
       drawn in what it wears and holds
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))
-- [ ] The rest of a fight hand to hand: the second weapon of a creature, the blow of a
+- [ ] The rest of a fight hand to hand: the blow of a
       member in a jump, the skills that add to a blow as a status does (Sneak, Backstab,
-      Critical Strike), and the light that claws take before a row.
+      Critical Strike), and the light of claws, which costs its try and is not drawn.
       A member has its rows by where it steps, the blow that ends them, its second weapon,
       and the skills of its weapons, Kung Fu, Parry and Iron Will, and every body type
-      has its own blows
+      has its own blows, with its second weapon and in a leap as well
       ([systems/combat.md](systems/combat.md#the-moves-of-each-body-type)).
       What is there and what is not is in
       [systems/combat.md](systems/combat.md#what-the-code-here-does)
@@ -365,9 +365,13 @@ is built in this phase at the latest.
       the sounds, and harm round a point
       ([systems/combat.md](systems/combat.md#what-the-code-here-does))
 - [ ] What creatures do besides striking, holding up a shield and [stepping aside and
-      back](systems/creature-behaviour.md#steps-aside-and-back): leaping and flying, with
-      the blows that each has, the steps on their way, running after the creature that they
-      follow, stealing, minding other creatures and not the party alone, swimming, and
+      back](systems/creature-behaviour.md#steps-aside-and-back). They
+      [leap](systems/creature-behaviour.md#leaping) and strike in the air, [stay
+      with](systems/creature-behaviour.md#staying-with-another-creature) the creature or the
+      member that a script names, and [steal gold](systems/creature-behaviour.md#stealing)
+      and run off with it. Left: flying, with its blows, the steps on their way, what a
+      leap bumps into, the line of text and the fade of a theft, going after and fighting
+      other creatures and not the party alone, swimming, and
       falling, without which a blow cannot push one off a ledge
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#what-the-code-here-does))
 - [x] Loot: the [treasure](systems/treasure.md#what-the-code-here-does) that a container, a broken
@@ -496,7 +500,11 @@ is built in this phase at the latest.
       healing saves up while nothing is missing, and blindness never ends by itself
       ([systems/statuses.md](systems/statuses.md#oddities-of-the-original)); 33 spells take
       their charge and do nothing, and Unpetrify does not cure stone
-      ([systems/spells.md](systems/spells.md#oddities-of-the-original)). One that is no
+      ([systems/spells.md](systems/spells.md#oddities-of-the-original)); a creature leaps
+      lower while the player who leads does not hold the key that walks forward
+      ([systems/creature-behaviour.md](systems/creature-behaviour.md#leaping)), and a thief
+      that takes 501 to 1,000 pieces of gold carries a scroll and not a pile
+      ([systems/creature-behaviour.md](systems/creature-behaviour.md#stealing)). One that is no
       setting but simply how this engine does it: in a network game the original loses what
       the other players have seen of the maps, and the Collector's Edition their quick keys
       as well, at each new session

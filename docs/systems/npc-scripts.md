@@ -362,7 +362,8 @@ A member without one has nothing, and nothing is kept of them.
   see the other creatures of the level. A character whose script has it target a creature
   leaves the party alone, and so does one that `pcally` makes an ally, but it neither goes
   after that creature nor fights it. The nearest foe is the nearest provoked creature in sight
-  that is no ally: level and facing are not weighed.
+  that is no ally: level and facing are not weighed. One that `pcally` has stay with a creature
+  [follows it](creature-behaviour.md#staying-with-another-creature).
 
 The game shows the lines, the replies and the topics in [a
 window](party-movement.md#the-windows). Still passed over: `enablelexiop` and `disablelexiop`,

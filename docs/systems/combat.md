@@ -312,10 +312,29 @@ damage +100 % and a reach of 256 more. Of the bare hands, 0x2b has S +2, damage 
 reach of 256 more, 0x2c and 0x2d S +2, +300 % and 768 more, the kicks 0x30, 0x32, 0x34, 0x36,
 0x38 and 0x3a +100 %, and the blow of a leap, 0x3b, S +2, +50 to 99 % and 256 more.
 
-**A weapon with claws** (flag `0x8` of the attacks of its item) lights an effect up before a
-first blow, for body types 10, 12, 13, 38, 45, 57, 69, 72, 74, 85, 154, 156 and 157: the try that
-lights it starts no blow, and the creature waits 0.4 seconds, 0.3 for body types 69, 72 and 74, and
-body types 10, 12 and 13 their whole wait.
+**A weapon with claws** (flag `0x8` of the attacks of its item) has an effect that the creature
+lights up before it strikes, for thirteen body types (`0042cbb0`, Steam `004389d0`, the same in
+both). Each hand has its own, at sockets 0 and 1, and a claw is lit for as long as the creature
+carries that effect at its socket (`00529650`, Steam `0054e7b0`). A blow lights the claws that
+are out, by its style. With some styles the try that lights one starts no blow: the creature
+waits 0.4 seconds and half the delay of its record (field 0x128), 0.3 and half for body types
+69, 72 and 74, its row stays where it was, and its next try starts that blow with the claws lit.
+Every blow that starts has both claws go out 1 second after its first hit, or 0.25 seconds
+after it for some styles, so a creature that strikes on and on loses a try now and then alone.
+Death puts them out as well, and a flinch does not.
+
+| Body types | Socket 0 is lit by style | Socket 1 by style | The try is lost with | Out 0.25 seconds after the hit of | Effect, with its textures |
+|---|---|---|---|---|---|
+| 10, 12, 13 | any | none | any |  | 50, with 95 |
+| 38, 57 | 0xa, 0xc, 0xe | 0xa, 0xc, 0xd | 0xa, 0xc | 0xb, 0xe | 58, with 110 and 106 |
+| 45 | 0xa, 0xc, 0xe | 0xa, 0xc, 0xd | 0xa, 0xc | 0xb, 0xe | 85, with 126 |
+| 154 | 0xa, 0xc, 0xe | 0xa, 0xc, 0xd | 0xa, 0xc | 0xb, 0xe | 60, with 30 |
+| 69, 72, 74 | 0xa to 0xe, 0x15 to 0x18 | 0xa to 0xe | 0xa, 0xc, 0x15 | 0xb, 0xe, 0x18 | 58, with 110 and 106 |
+| 85 | any | any | 0xc, 0x15 | 0xe, 0x18 | 74, with 9, 10 and 11 |
+| 156, 157 | any | any | 0xc, 0x15 | 0xe, 0x18 | 85, with 126 |
+
+Body types 10, 12 and 13 wait their whole wait after a blow for a lost try, and their claw goes
+out 0.7 seconds after a blow starts, so each of their blows costs a try first.
 
 The table has the blows of each body type. A line without a style before it is a first blow, and
 one with it is the blow that follows that style in a row. Where a body type has several to pick
@@ -640,6 +659,17 @@ does to its target, the game settles which of the two is in its hand (`00419360`
 A short bow has a reach of 2,560 and a range of 16,384, so a goblin with one shoots from
 between the two, and has its blade in its hand again for whoever comes nearer.
 
+**A second weapon for blows**, of gear placement 2, is carried by 65 of the [records of this
+game](../formats/data-tables.md): the bite of a hound, a rat or a ghoul beside its claws, for
+one. The creature strikes with it in place of the first one time in three
+(`0042cbb0`, Steam `004389d0`): when it starts a row, and when it is near enough to strike with
+it by the test above, with the reach of that item. The game rolls for it then alone. Body type
+16 never takes it for the blow of its leap. The blow is that item's (`00426d60`): its roll of
+harm, its reach, its claws or its bite, its stance and what a hit of it shows. The accuracy is
+the creature's own with either weapon; the 10 less of a second weapon is a member's alone. Body
+types 69, 72 and 74 start their rows [by other styles](#the-moves-of-each-body-type) when they
+have one.
+
 The change (`00418f80`, Steam `0041f170`) shows the weapon in the hand at once, if the item
 has flag `0x200`, and drops the actions that were to show an item in socket 0 or 1. The
 hand is socket 0; for a weapon to throw it is socket 1 with body type 77 and socket 7 with
@@ -838,7 +868,10 @@ kills it too. How hard, from the harm that it does:
    does not move are not pushed by a blow either.
 4. 0.08 % goes for each unit of the target's weight, of which 200 count at most. A member
    weighs 150, whoever it is.
-5. Half of that is left for a blow whose style has two hits.
+5. Of a move with two plain hits, the first pushes by half its harm, rounded down, and not at
+   all when a shield blocks it or armour stops it. The second pushes in full, and so does every
+   hit of a sweep (`00426d60`, by a flag that `0042cbb0` puts on the hit; Steam `0042b0d0`,
+   `004389d0`).
 
 What is left is a speed, which carries the target on and wears off as a blast's does: some
 1,200 units for a light blow of a member on a goblin, and 600 for one of a goblin on a member.
@@ -1174,7 +1207,17 @@ What counts so far:
   harm.
 - **The push** (`odl::rules::push_of` and `odl::simulation::Push`), of a member and of
   creatures, dead or alive. It wears off as in the game at 30 frames a second, whatever the
-  frame rate is.
+  frame rate is. The first of a move's two hits pushes less (`odl::rules::Move::pushes_less`),
+  a member's as a creature's.
+- **The second weapon of a creature** (`odl::level::second_weapon_of`): it is drawn, the
+  creature strikes with it one time in three by [the rule
+  above](#which-weapon-a-creature-holds), and the blow is then dealt, pushes and shows its
+  effect with that item.
+- **The light of claws** (`odl::rules::claw_light_of`), as far as it costs a try: which blow
+  lights which claw, the try that it takes, and when both go out.
+- **The blow of a leap**: a creature [in the air from its
+  leap](creature-behaviour.md#leaping) starts the move that its body type has for that, as soon
+  as it is near enough and free to strike.
 - **The bows and the weapons to throw of creatures.** A creature carries its ranged weapon
   put away (`odl::level::ranged_weapon_of`, `put_away_of`), takes it in its hand by [the
   rule above](#which-weapon-a-creature-holds) (`odl::simulation::ActingCreature`), and shoots
@@ -1220,13 +1263,10 @@ Not as in the game:
   none, but none of those would raise it by itself.
 - The four characters that the game lets nobody hurt, or only with one item, can be hurt
   like any other.
-- A creature with a spell or a magic weapon does nothing with it. It strikes with its first
-  weapon, on the ground: the blows of a leap, of
-  a flight and with a second weapon are in the rules and nothing gets to them, since no creature
-  leaps, flies or uses its second weapon yet.
-- A weapon with claws lights nothing up before a row, and so costs no first try. The bare hands
-  of body types 136, 140 and 141 count as a Kung Fu of 1 in the game and as none here, and a blow of
-  two hits pushes as hard with each as a blow of one, where the game halves it.
+- A creature with a spell or a magic weapon does nothing with it. The blows of a flight are in
+  the rules and nothing gets to them, since no creature flies yet.
+- The light of claws is not drawn: a creature carries no effect yet. The bare hands of body types
+  136, 140 and 141 count as a Kung Fu of 1 in the game and as none here.
 - A sweep of a creature meets the member that the player leads alone, as every blow of a
   creature does.
 - In the Steam release a creature that casts reels like any other, as none casts yet.

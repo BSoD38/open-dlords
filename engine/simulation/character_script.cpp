@@ -647,10 +647,17 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
         }
         break;
     }
-    // The first creature of a kind is not picked by how near it is (1.5C `004caed0`).
+    // The first creature of a kind is not picked by how near it is. One that stays with somebody stays with the
+    // member whose ally it becomes (1.5C `004caed0`).
     case SideWith: {
         const auto with = operand(0);
         behaviour.ally = with > 0;
+        if (with > 0) {
+            if (behaviour.follows) {
+                behaviour.follows = level::first_party_member;
+            }
+            break;
+        }
         behaviour.follows.reset();
         const auto leader = std::ranges::find_if(situation.creatures, [&](const Fellow& other) {
             return with < 0 && other.alive && std::int32_t{other.kind} == -with;

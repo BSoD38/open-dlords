@@ -62,6 +62,7 @@ std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& 
         creature.weapon = weapon_of(kind, worn, gear->items);
         creature.reach = weapon_reach(kind, worn, gear->items);
         creature.ranged_weapon = ranged_weapon_of(kind, worn, gear->items);
+        creature.second_weapon = second_weapon_of(kind, worn, gear->items);
         creature.put_away = put_away_of(kind, creature.ranged_weapon, *gear);
         creature.shield = shield_rating(worn, gear->items);
         creature.shield_socket = gear->attachments.rules(kind.body_type).shield;

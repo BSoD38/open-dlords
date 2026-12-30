@@ -490,6 +490,9 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         while (const auto landing = actor.life.take_blow()) {
             strike(actor, *landing);
         }
+        if (actor.life.take_theft()) {
+            rob(actor);
+        }
         if (actor.take_shot()) {
             loose(i, member);
         }
@@ -730,15 +733,42 @@ bool Simulation::land_on_the_leader(const Missile& missile) {
     return blow.end == End::Hit || blow.end == End::Blocked;
 }
 
+void Simulation::rob(Actor& actor) {
+    if (!leader_ || leader_->character == nullptr || leader_->dead() ||
+        !actor.life.reaches_to_rob(leader_->as_member())) {
+        return;
+    }
+    auto& victim = *leader_->character;
+    const int thief_level = actor.fighter().level;
+    const auto roll = [this](std::size_t below) { return random_below(random_, below); };
+    if (static_cast<int>(roll(100)) > rules::theft::chance(thief_level, victim.level)) {
+        return;
+    }
+    const int gold = std::min(rules::theft::gold(victim.level, roll), victim.gold);
+    if (gold <= 0) {
+        return;
+    }
+    victim.gold -= gold;
+    const auto pile = rules::theft::pile(gold);
+    const bool holds_it = actor.holds.size() < level::max_worn;
+    if (holds_it && items_ != nullptr && pile <= items_->count()) {
+        actor.holds.push_back(pile);
+    }
+    if (!holds_it || static_cast<int>(roll(100)) < rules::theft::chance_to_run_off(thief_level)) {
+        actor.life.run_off(paths_);
+    }
+}
+
 void Simulation::strike(Actor& actor, const Landing& landing) {
     if (!fights_ || !leader_ || leader_->character == nullptr || leader_->dead() ||
-        !(landing.sweeps || actor.life.reaches(leader_->as_member(), landing.bonus.more_reach))) {
+        !(landing.sweeps ||
+          actor.life.reaches(leader_->as_member(), landing.bonus.more_reach, landing.second_weapon))) {
         return;
     }
     const auto& movement = leader_->movement;
     auto target = fights_->member(*leader_->character, *items_);
     target.guards = leader_->guards() && is_at_the_guard_of(side_of(*leader_), actor.creature.position);
-    const auto blow = actor.strike(*fights_, target, landing.bonus);
+    const auto blow = actor.strike(*fights_, target, landing.bonus, landing.second_weapon);
     fights_->wear_shield(*leader_->character, *items_, blow, random_);
     fights_->wear_armour(*leader_->character, *items_, blow, random_);
     if (blow.harm > 0) {
@@ -752,11 +782,11 @@ void Simulation::strike(Actor& actor, const Landing& landing) {
             leader_->feel(*fights_);
         }
     }
-    if (const auto kind = actor.hit_effect(); kind && blow.shows_hit_effect()) {
+    if (const auto kind = actor.hit_effect(landing.second_weapon); kind && blow.shows_hit_effect()) {
         blow_effects_.push_back(hit_effect_between(side_of(actor), side_of(*leader_), *kind));
     }
     leader_->movement.push(way_towards(actor.creature.position, movement.feet()) *
-                           rules::push_of(blow, actor.fighter(), target));
+                           rules::push_of(blow, actor.fighter(), target, landing.pushes_less));
 }
 
 // The item id that the game gives an empty hand.
@@ -844,7 +874,7 @@ void Simulation::land(const MemberLanding& landing) {
     if (blow) {
         fights_->wear_weapon(*leader_->character, *items_, *blow, target, random_, second != nullptr);
         met->life.push(way_towards(leader_->movement.feet(), met->creature.position) *
-                       rules::push_of(*blow, striker, met->fighter()));
+                       rules::push_of(*blow, striker, met->fighter(), landing.pushes_less));
         const bool of_kung_fu = rules::counts_kung_fu(landing.style);
         reward(blow->end, of_kung_fu ? static_cast<std::size_t>(fights_->skills().kung_fu) : held.skill, *met);
     }

@@ -97,19 +97,50 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     }
     weapon_ = fights.weapon(*weapon);
     hit_effect_ = rules::hit_effect_of(*weapon, fighter_);
-    // shortcut: a creature never leaps or flies, and never strikes with the weapon of its second hand; fill in the
-    // rest of the attacker once creatures can do these.
+    std::optional<Striking::Second> second;
+    if (const auto number = creature.second_weapon; number != 0 && number <= items.count()) {
+        const auto& item = items.item(number);
+        second_weapon_ = fights.weapon(item);
+        second_hit_effect_ = rules::hit_effect_of(item, fighter_);
+        second = {number, item.stance, item.has(data::ItemRecord::Claw), item.has(data::ItemRecord::Bite),
+                  static_cast<float>(item.reach)};
+    }
+    // shortcut: a creature never flies; fill in `flies` once creatures can.
     const rules::Attacker who{.body_type = creature.body_type,
                               .kind = creature.kind,
                               .instance = creature.instance,
                               .weapon = creature.weapon,
                               .stance = weapon->stance,
                               .claws = weapon->has(data::ItemRecord::Claw),
-                              .bites = weapon->has(data::ItemRecord::Bite)};
-    life.strike({who, fights.wait_after_a_blow(kind, strength)});
+                              .bites = weapon->has(data::ItemRecord::Bite),
+                              .has_second_weapon = second.has_value()};
+    life.strike({who, fights.wait_after_a_blow(kind, strength), second});
     life.step(kind.chances.step_aside, kind.chances.step_back);
-    auto shown = rules::attack_actions(who);
-    shown.insert({level::creature_action::step_right, level::creature_action::step_left});
+    std::vector<rules::Attacker> ways{who};
+    if (second) {
+        auto with_it = who;
+        with_it.weapon = second->weapon;
+        with_it.stance = second->stance;
+        with_it.claws = second->claws;
+        with_it.bites = second->bites;
+        ways.push_back(with_it);
+    }
+    std::set<std::size_t> shown{level::creature_action::step_right, level::creature_action::step_left};
+    if (kind.chances.steal > 0) {
+        life.steal(kind.chances.steal, fights.is_steam_version());
+        shown.insert(level::creature_action::steal);
+    }
+    if (kind.chances.leap > 0) {
+        life.leap(kind.chances.leap, rules::leap_of(creature.body_type, fights.is_steam_version()));
+        for (auto in_the_air : std::vector(ways)) {
+            in_the_air.leaps = true;
+            ways.push_back(in_the_air);
+        }
+        shown.insert({level::creature_action::jump, level::creature_action::land});
+    }
+    for (const auto& way : ways) {
+        shown.merge(rules::attack_actions(way));
+    }
     numbers_.merge(simulation::animations_of(shown, creature.body_type, *actions_));
 }
 
@@ -167,8 +198,9 @@ rules::Blow Actor::shoot(const rules::Fights& fights, const rules::Fighter& targ
     return fights.missile(fighter_, missile_weapon_, target, beyond, random_);
 }
 
-rules::Blow Actor::strike(const rules::Fights& fights, const rules::Fighter& member, const rules::StyleBonus& style) {
-    return fights.blow(rules::with_style(fighter_, style), weapon_, member, random_);
+rules::Blow Actor::strike(const rules::Fights& fights, const rules::Fighter& member, const rules::StyleBonus& style,
+                          bool second) {
+    return fights.blow(rules::with_style(fighter_, style), second ? second_weapon_ : weapon_, member, random_);
 }
 
 data::CreatureState Actor::state() const {
@@ -292,8 +324,8 @@ void Actor::start(const model::AnimationSet& animations, float radius, double no
 
 Fellow Actor::as_others_see_it() const {
     const auto& behaviour = life.behaviour();
-    return {creature.number, creature.kind,      life.position(), life.tall(),
-            hit_points_,     is_seen() && !life.dead(), behaviour.provoked, behaviour.ally};
+    return {creature.number, creature.kind,  life.position(),      life.tall(),        hit_points_,
+            is_seen() && !life.dead(), behaviour.provoked, behaviour.ally, life.body().radius, life.gone()};
 }
 
 void Actor::update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,

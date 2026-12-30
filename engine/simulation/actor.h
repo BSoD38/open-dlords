@@ -53,7 +53,9 @@ public:
     data::CreatureState state() const;
     void resume(const data::CreatureState& was);
     // Its attack hits a member, with what the style of the attack adds to it.
-    rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member, const rules::StyleBonus& style);
+    // `second`: with the weapon of its second hand.
+    rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member, const rules::StyleBonus& style,
+                       bool second = false);
     // The item that it shoots or throws, 0 for none, and whether that item left its hand in this update: returned
     // once.
     std::uint16_t missile() const { return missile_; }
@@ -72,7 +74,9 @@ public:
     void suffer(const rules::Blow& blow);
     const rules::Fighter& fighter() const { return fighter_; }
     // The kind of the effect that its attacks show on their target.
-    std::optional<std::uint8_t> hit_effect() const { return hit_effect_; }
+    std::optional<std::uint8_t> hit_effect(bool second = false) const {
+        return second ? second_hit_effect_ : hit_effect_;
+    }
     int level() const { return fighter_.level; }
     // The experience for killing it.
     std::int32_t worth() const { return worth_; }
@@ -132,6 +136,7 @@ private:
     rules::Fights rules_{false};
     rules::Fighter fighter_;
     rules::Weapon weapon_;
+    rules::Weapon second_weapon_;
     std::uint16_t missile_ = 0;
     rules::Weapon missile_weapon_;
     // Null when it has no shield, or one that never wears.
@@ -139,6 +144,7 @@ private:
     std::uint16_t shield_item_ = 0;
     std::optional<std::int32_t> shield_condition_;
     std::optional<std::uint8_t> hit_effect_;
+    std::optional<std::uint8_t> second_hit_effect_;
     // The seconds until it can be crushed again, and until it has recovered from the last damage.
     float until_crushed_again_ = 0;
     float until_steady_ = 0;

@@ -217,6 +217,9 @@ private:
     void step(float seconds, double now, const std::optional<Member>& member);
     // Resolves a blow that hits: of a creature, and of the leader.
     void strike(Actor& actor, const Landing& landing);
+    // A creature's hand gets to the gold of the leader (1.5C `0042ad90`, Steam `00436b90`).
+    // shortcut: the leader is not told who stole; show the line with the other notices of the game.
+    void rob(Actor& actor);
     void strike_with_the_leader(std::uint8_t held_row);
     void land(const MemberLanding& landing);
     void reward(rules::Blow::End end, std::size_t skill, const Actor& target);

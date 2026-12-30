@@ -1,5 +1,6 @@
 #include "script_builder.h"
 
+#include "engine/level/gear.h"
 #include "engine/simulation/character_script.h"
 
 #include <doctest/doctest.h>
@@ -102,7 +103,8 @@ struct Running {
     const CharacterScript::Orders& after(float seconds) {
         script.update(seconds,
                       {behaviour, flags, random, [&](float range) { return from_destination <= range; }, member,
-                       creatures, 8, [&](const simulation::Fellow& other) { return !out_of_sight.contains(other.number); }});
+                       creatures, 8,
+                       [&](const simulation::Fellow& other) { return !out_of_sight.contains(other.number); }});
         return script.orders();
     }
     std::int32_t mode_after(float seconds) {
@@ -1021,7 +1023,9 @@ constexpr std::uint8_t hit_points_of = 0x1A;
 } // namespace
 
 TEST_CASE("a character's script finds the nearest creature of a kind, and says what its target is") {
-    const auto finds = [](std::int32_t kind, std::int32_t cells) { return ScriptBuilder().then(FindTarget, {kind, cells}); };
+    const auto finds = [](std::int32_t kind, std::int32_t cells) {
+        return ScriptBuilder().then(FindTarget, {kind, cells});
+    };
     CHECK(answer_of(its_target, {}, {}) == -1);
     // The living one within two cells, not the nearer dead one.
     CHECK(answer_of(its_target, {}, finds(416, 2)) == 416);
@@ -1055,7 +1059,8 @@ TEST_CASE("a character's script finds the nearest creature of a kind, and says w
 
     // A target that has died is none at the next update.
     Running running(finds(416, 2).then(Delay, {100}).then(
-        SetFlag, {ScriptBuilder::Operand{ScriptBuilder::Operand::Kind::Word, 1, 0, {}}, ScriptBuilder::call(its_target)}));
+        SetFlag,
+        {ScriptBuilder::Operand{ScriptBuilder::Operand::Kind::Word, 1, 0, {}}, ScriptBuilder::call(its_target)}));
     running.creatures = a_camp();
     running.after(0.0F);
     CHECK(running.behaviour.target == 12);
@@ -1115,6 +1120,6 @@ TEST_CASE("a character's script has it side with the party, or stay with the fir
     CHECK(follows_after(-416) == 9);
     CHECK(follows_after(-500) == 10);
     CHECK(!follows_after(-417));
-    CHECK(!follows_after(1));
+    CHECK(follows_after(1) == level::first_party_member);
     CHECK(!follows_after(0));
 }

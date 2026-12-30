@@ -179,6 +179,12 @@ std::uint16_t ranged_weapon_of(const MonsterRecord& record, std::span<const std:
     return weapon != 0 && items.item(weapon).kind != melee_weapon ? weapon : std::uint16_t{0};
 }
 
+std::uint16_t second_weapon_of(const MonsterRecord& record, std::span<const std::uint16_t> worn,
+                               const data::ItemTable& items) {
+    const auto weapon = weapon_placed(in_the_left_hand, record, worn, items);
+    return weapon != 0 && items.item(weapon).kind == melee_weapon ? weapon : std::uint16_t{0};
+}
+
 std::vector<Attachment> put_away_of(const MonsterRecord& record, std::uint16_t ranged_weapon,
                                     const GearTables& tables) {
     std::vector<Attachment> held;

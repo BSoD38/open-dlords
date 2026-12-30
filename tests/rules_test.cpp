@@ -202,6 +202,19 @@ TEST_CASE("a blow pushes by its force, the harder the bigger the one that strike
     for (const auto end : {Blow::End::Missed, Blow::End::Parried, Blow::End::Dodged}) {
         CHECK(push_of({end}, creature(giant), member) == 0.0F);
     }
+
+    // The first of the two hits of a move pushes by half its force, and not at all when it is stopped.
+    CHECK(push_of({Blow::End::Hit, 5, 5}, member, goblin, true) == doctest::Approx(3072.0F + 256.0F));
+    CHECK(push_of({Blow::End::Hit, 1, 1}, member, goblin, true) == doctest::Approx(3072.0F));
+    CHECK(push_of({Blow::End::Blocked, 0, 4}, creature(giant), member, true) == 0.0F);
+    using odl::rules::Hit;
+    odl::rules::Move move;
+    move.hits = {Hit{0.3F}, Hit{0.4F, Hit::Sweep{}}, Hit{0.6F, {}, true}};
+    CHECK(move.pushes_less(move.hits[0]));
+    CHECK(!move.pushes_less(move.hits[1]));
+    CHECK(!move.pushes_less(move.hits[2]));
+    move.hits = {Hit{0.3F}, Hit{0.6F, Hit::Sweep{}, true}};
+    CHECK(!move.pushes_less(move.hits[0]));
 }
 
 TEST_CASE("a creature that wards a blow off answers it now and then, by the rule of each release") {
@@ -1009,6 +1022,86 @@ TEST_CASE("the harder a blow, the worse and the longer its target reels, by the 
         CHECK(Fights(true).shock({5, 50, 100}, false, 30, random).slight);
         CHECK(!Fights(true).shock({6, 50, 100}, false, 30, random).slight);
     }
+}
+
+TEST_CASE("claws take a light before a blow, which costs the first try of a row") {
+    using odl::rules::claw_light_of;
+    using Lit = std::array<bool, 2>;
+    const auto move = [](std::uint8_t style, float hits_after) {
+        odl::rules::Move made;
+        made.style = style;
+        made.hits = {{hits_after}};
+        return made;
+    };
+    // The wait after a blow is half a second and the delay of the record: one second here.
+    constexpr float wait_after_a_blow = 1.5F;
+    const auto lost = [&](const odl::rules::ClawLight& light) {
+        return light.wait + light.of_its_wait * wait_after_a_blow;
+    };
+    CHECK(!claw_light_of({.body_type = 38}, move(0xC, 0.5F)));
+    CHECK(!claw_light_of({.body_type = 20, .claws = true}, move(0xC, 0.5F)));
+
+    const auto opener = claw_light_of({.body_type = 38, .claws = true}, move(0xC, 0.5F));
+    REQUIRE(opener);
+    CHECK(opener->lights == Lit{true, true});
+    CHECK(opener->takes_the_try);
+    CHECK(lost(*opener) == doctest::Approx(0.4F + 0.5F));
+    CHECK(opener->out_after == doctest::Approx(1.5F));
+    const auto ends_a_row = claw_light_of({.body_type = 154, .claws = true}, move(0xE, 0.5F));
+    REQUIRE(ends_a_row);
+    CHECK(ends_a_row->lights == Lit{true, false});
+    CHECK(!ends_a_row->takes_the_try);
+    CHECK(ends_a_row->out_after == doctest::Approx(0.75F));
+
+    const auto of_a_big_one = claw_light_of({.body_type = 72, .claws = true}, move(0x15, 0.6F));
+    REQUIRE(of_a_big_one);
+    CHECK(of_a_big_one->lights == Lit{true, false});
+    CHECK(of_a_big_one->takes_the_try);
+    CHECK(lost(*of_a_big_one) == doctest::Approx(0.3F + 0.5F));
+    CHECK(!claw_light_of({.body_type = 72, .claws = true}, move(0x16, 0.2F))->takes_the_try);
+
+    const auto of_a_small_one = claw_light_of({.body_type = 12, .claws = true}, move(3, 0.45F));
+    REQUIRE(of_a_small_one);
+    CHECK(of_a_small_one->lights == Lit{true, false});
+    CHECK(of_a_small_one->takes_the_try);
+    CHECK(lost(*of_a_small_one) == doctest::Approx(wait_after_a_blow));
+    CHECK(of_a_small_one->out_after == doctest::Approx(0.7F));
+
+    const auto any = claw_light_of({.body_type = 85, .claws = true}, move(2, 0.4F));
+    REQUIRE(any);
+    CHECK(any->lights == Lit{true, true});
+    CHECK(!any->takes_the_try);
+    CHECK(claw_light_of({.body_type = 157, .claws = true}, move(0x15, 0.4F))->takes_the_try);
+}
+
+TEST_CASE("a thief takes gold by the level of its victim, and a leap rises and comes down by its release") {
+    namespace theft = odl::rules::theft;
+    const auto rolling = [](std::size_t rolled) {
+        return [rolled](std::size_t below) { return std::min(rolled, below - 1); };
+    };
+    CHECK(theft::chance(1, 1) == 54);
+    CHECK(theft::chance(3, 20) == 45);
+    CHECK(theft::chance(20, 1) == 90);
+    CHECK(theft::gold(3, rolling(0)) == 30);
+    CHECK(theft::gold(3, rolling(99)) == 44);
+    CHECK(theft::gold(0, rolling(99)) == 14);
+    CHECK(theft::pile(1) == 81);
+    CHECK(theft::pile(10) == 81);
+    CHECK(theft::pile(11) == 110);
+    CHECK(theft::pile(500) == 729);
+    CHECK(theft::pile(501) == 720);
+    CHECK(theft::pile(1001) == 731);
+    CHECK(theft::chance_to_run_off(1) == 73);
+    CHECK(theft::chance_to_run_off(40) == 20);
+
+    const auto leap = odl::rules::leap_of(20, false);
+    CHECK(leap.pace == 4.0F);
+    CHECK(leap.height(0.3125F) == doctest::Approx(666.7F).epsilon(0.001));
+    CHECK(leap.height(0.5413F) == doctest::Approx(0.0F).epsilon(1.0));
+    const auto of_steam = odl::rules::leap_of(20, true);
+    CHECK(of_steam.height(0.3608F) == doctest::Approx(769.8F).epsilon(0.001));
+    CHECK(of_steam.height(0.625F) == doctest::Approx(0.0F).epsilon(1.0));
+    CHECK(odl::rules::leap_of(73, false).pace == 7.0F);
 }
 
 TEST_CASE("each body type has its own moves: a goblin's two in a row, an ogre's heavy one, a man's row of swings") {

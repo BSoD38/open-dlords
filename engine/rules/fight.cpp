@@ -828,16 +828,18 @@ std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fi
     }
 }
 
-float push_of(const Blow& blow, const Fighter& striker, const Fighter& target) {
+float push_of(const Blow& blow, const Fighter& striker, const Fighter& target, bool less) {
     constexpr std::array<std::size_t, 9> never_pushed{500, 501, 544, 552, 569, 605, 606, 740, 744};
-    const bool felt = blow.end == Blow::End::Hit || (blow.throws_sparks() && is_felt_though_stopped(striker.body_type));
+    const bool felt = blow.end == Blow::End::Hit ||
+                      (!less && blow.throws_sparks() && is_felt_though_stopped(striker.body_type));
     if (!felt || blow.force <= 0 || !striker.pushes ||
         std::ranges::find(never_pushed, target.kind) != never_pushed.end()) {
         return 0.0F;
     }
     const float added = added_push(striker.body_type);
     const float least = striker.member || added > 0.0F ? 3072.0F : 1536.0F;
-    const float push = std::min(128.0F * static_cast<float>(blow.force) + least, 5120.0F) + added;
+    const auto force = static_cast<float>(less ? blow.force / 2 : blow.force);
+    const float push = std::min(128.0F * force + least, 5120.0F) + added;
     const auto weight = static_cast<float>(std::min(target.weight, 200));
     return push * share_of_a_push(target.body_type) * (1.0F - 0.0008F * weight);
 }

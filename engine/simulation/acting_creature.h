@@ -10,6 +10,7 @@
 #include "engine/simulation/walking.h"
 #include "engine/simulation/world_flags.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -65,6 +66,16 @@ struct Striking {
     rules::Attacker who;
     // The delay between an attack and the next one, in seconds. A move can make it longer.
     float wait = 0;
+    // The weapon of its second hand: its item id, stance and attack flags as in `rules::Attacker`, and its reach in
+    // world units. It strikes with it one time in three, for a first blow, when it reaches with it (1.5C `0042cbb0`).
+    struct Second {
+        std::uint16_t weapon = 0;
+        std::uint16_t stance = 0;
+        bool claws = false;
+        bool bites = false;
+        float reach = 0;
+    };
+    std::optional<Second> second{};
 };
 // How a creature shoots a bow or throws a weapon.
 struct Shooting {
@@ -80,11 +91,15 @@ struct Landing {
     rules::StyleBonus bonus;
     // A hit of a sweep meets its target wherever that now stands. Any other hit only meets a target in reach.
     bool sweeps = false;
+    // `rules::Move::pushes_less`.
+    bool pushes_less = false;
+    // The hit is one of the weapon of its second hand.
+    bool second_weapon = false;
 };
 // A creature and its AI. It strolls along the waypoints of its level or follows its script, wakes, notices the party,
 // chases it and attacks it. See docs/systems/creature-behaviour.md.
-// shortcut: it attacks, shoots, throws, raises its shield and steps aside or back; add leaping, flying and casting,
-// with the chances in its record.
+// shortcut: it attacks, shoots, throws, steals, leaps, raises its shield and steps aside or back; add flying and
+// casting, with the chances in its record.
 class ActingCreature {
 public:
     // `radius` is that of its bounding sphere, in world units.
@@ -102,6 +117,18 @@ public:
     void go_at(float speed) { walk_.speed = speed; }
     // Lets it raise its shield now and then. `chance` is the value of its record, in percent.
     void hold_shield(int chance) { shield_chance_ = chance; }
+    // Lets it reach for the gold of its target now and then. `chance` is the value of its record, in percent.
+    // `turns_back`: it goes for the party again once its flight is over, as in the Steam version.
+    void steal(int chance, bool turns_back) {
+        steal_chance_ = chance;
+        turns_back_ = turns_back;
+    }
+    // Lets it leap at its target. `chance` is the value of its record, in percent.
+    void leap(int chance, const rules::Leap& how) {
+        leap_chance_ = chance;
+        leap_ = how;
+        walk_.leap_pace = how.pace;
+    }
     // Lets it step aside and back while it waits to attack. The chances are those of its record, in percent.
     void step(int aside, int back) {
         step_aside_chance_ = aside;
@@ -120,6 +147,9 @@ public:
     void wake();
     // Takes the party member as its target at once, as a creature made around the party does (1.5C `0048f0d0`).
     void notice() { behaviour_.has_target = true; }
+    // Has it stay with the party member (`level::first_party_member`) or with a creature while it has no target, or
+    // with nobody.
+    void follow(std::optional<std::uint32_t> whom) { behaviour_.follows = whom; }
     // Takes it out of the world, with no corpse.
     void leave() { left_ = true; }
     // Kills it. The corpse stays for a while, then disappears.
@@ -138,8 +168,9 @@ public:
     // Call when it has played an action to its end.
     void finish(std::size_t action);
 
-    // Below the ground while it hides there.
-    formats::Vec3 position() const { return {walk_.position.x, height_ - depth_, walk_.position.z}; }
+    // Below the ground while it hides there, and above it in a leap.
+    formats::Vec3 position() const { return {walk_.position.x, height_ - depth_ + lift_, walk_.position.z}; }
+    bool leaps() const { return in_the_air_for_.has_value(); }
     float heading() const { return walk_.heading; }
     const Body& body() const { return walk_.body; }
     // The height of its body and the radius in its record, even if it does not collide.
@@ -170,13 +201,22 @@ public:
     std::optional<std::size_t> take_action() { return std::exchange(action_, std::nullopt); }
     // The next hit of its attack that lands in this update. Each is returned once.
     std::optional<Landing> take_blow();
+    // Whether its hand gets to the gold of its target in this update. Returned once.
+    bool take_theft() { return std::exchange(robs_, false); }
+    // Whether it is near enough to the member to rob it (1.5C `00417e90`).
+    bool reaches_to_rob(const Member& member) const;
+    // Runs off with what it stole, for a minute: it has no target, strolls at a run, and one without a script is gone
+    // once the party is far away (1.5C `0042ad90`).
+    // shortcut: it is gone at once, where the game fades it; fade it with the dead that fade.
+    void run_off(const Paths& paths);
     // Whether its ranged weapon is in its hand, and whether the missile is: an arrow, or the weapon that it throws.
     bool holds_ranged() const { return ranged_in_hand_; }
     bool holds_missile() const { return loaded_; }
     // Whether the missile left its hand in this update. Returned once.
     bool take_shot() { return std::exchange(loosed_, false); }
-    // Whether its attack would hit the member, with a reach longer by `more_reach` (1.5C `00417e90`).
-    bool reaches(const Member& member, float more_reach = 0) const;
+    // Whether its attack would hit the member, with a reach longer by `more_reach` (1.5C `00417e90`). `second`: with
+    // the weapon of its second hand.
+    bool reaches(const Member& member, float more_reach = 0, bool second = false) const;
     // A score for a member's blow with this `reach`: the blow hits the creature with the lowest score. Nothing when
     // the blow cannot reach it.
     std::optional<float> away_from_a_blow(const Member& member, float heading, float reach,
@@ -199,6 +239,15 @@ private:
     void come_to(float seconds, const Surroundings& around);
     // May raise its shield instead of doing what it would do next (1.5C `00429dc0`, Steam `00435ac0`).
     bool raises_shield(const Surroundings& around);
+    // May reach for the gold of its target, before anything else that it would do (1.5C `00429dc0`, `0042ac30`).
+    bool tries_to_steal(const Surroundings& around);
+    void go_on_running_off(float seconds, const Surroundings& around);
+    // May leave the ground on its way to its target (1.5C `00497f80`).
+    void think_of_a_leap(float seconds, const Surroundings& around, bool pursues);
+    // Goes on with its leap, and lands.
+    // shortcut: the arc ends on the floor under it alone, and a creature in its way does not end it; give the leap
+    // the collision of a body in the air once creatures fall.
+    void fly_on(float seconds);
     void move(float seconds, const Surroundings& around, const std::optional<formats::Vec3>& sent_to);
     // The destination that its script sends it to, if that is in this level.
     std::optional<formats::Vec3> destination(const Surroundings& around) const;
@@ -217,8 +266,14 @@ private:
     enum class Side : std::uint8_t { Back, Left, Right };
     void start_step(Side side, const Surroundings& around);
     void take_step(float seconds, const Surroundings& around);
-    void choose_way(const Surroundings& around, const std::optional<formats::Vec3>& destination);
+    // `beside`: where it goes to stay with the one that it follows.
+    void choose_way(const Surroundings& around, const std::optional<formats::Vec3>& destination,
+                    const std::optional<formats::Vec3>& beside);
     void choose_pace();
+    // The place where it stays with the one of `Behaviour::follows` (1.5C `00495e70`): on its own side of that one,
+    // or where that one stands when it cannot walk straight there. Nothing while it has a target, is sent somewhere
+    // or follows nobody. It turns on the party when the creature that it follows is gone.
+    std::optional<formats::Vec3> stay_with_the_followed(const Surroundings& around);
     std::size_t gait() const;
     void start(std::size_t action);
 
@@ -268,6 +323,25 @@ private:
     // the combo can start. That move starts only in the update in which the time runs out.
     std::uint8_t row_ = 0;
     float until_next_ = 0;
+    int steal_chance_ = 0;
+    bool turns_back_ = false;
+    // The seconds until its hand gets to the gold, and whether it did in this update.
+    std::optional<float> until_theft_;
+    bool robs_ = false;
+    // The seconds for which it still runs off, and whether it runs wherever it goes.
+    std::optional<float> runs_off_for_;
+    bool keeps_running_ = false;
+    int leap_chance_ = 0;
+    rules::Leap leap_;
+    float until_leap_roll_ = 0;
+    // The seconds since it left the ground, the height of the floor that it left, and its height over the floor
+    // under it.
+    std::optional<float> in_the_air_for_;
+    float leapt_from_ = 0;
+    float lift_ = 0;
+    // Which of its two claws are lit (`rules::ClawLight`), and the seconds until both go out.
+    std::array<bool, 2> claws_lit_{};
+    std::optional<float> until_claws_out_;
     // The hits of its attacks that have not landed, with the seconds until each lands, and those that landed in this
     // update.
     struct Coming {
@@ -289,6 +363,8 @@ private:
     // The seconds until it considers a step again, and those for which it stands still after a step back.
     float until_step_ = 0;
     float stands_for_ = 0;
+    // Whether the one that it follows is far enough away for it to run.
+    bool follows_from_afar_ = false;
     // Whether it has stopped closing in on its target until it can attack again.
     bool holds_back_ = false;
     bool gives_ground_ = false;

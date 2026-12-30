@@ -146,8 +146,9 @@ bool is_felt_though_stopped(std::size_t body_type);
 // shortcut: ignores effects from enchantments and statuses; add them once items and fighters have those.
 std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fighter& striker);
 // Knockback speed in world units per second, 0 for none (1.5C `00426890` and `00543ca0`, Steam `00425d20` and
-// `005755b0`).
-float push_of(const Blow& blow, const Fighter& striker, const Fighter& target);
+// `005755b0`). `less`: the hit is one of `Move::pushes_less`, which pushes by half its force, and not at all when
+// it is blocked or stopped (1.5C `00426d60`).
+float push_of(const Blow& blow, const Fighter& striker, const Fighter& target, bool less = false);
 
 struct HeldShield {
     const data::ItemRecord& item;

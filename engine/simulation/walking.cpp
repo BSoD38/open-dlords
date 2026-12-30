@@ -35,7 +35,6 @@ constexpr float far_enough = 18432.0F;
 // A creature has reached a waypoint when it is nearer than this, or than its radius plus `reach_beyond_the_radius`.
 constexpr float reach_of_a_waypoint = 384.0F;
 constexpr float reach_beyond_the_radius = 512.0F;
-constexpr float running = 1.75F;
 // It turns on the spot while it faces this far away from where it goes.
 constexpr float turns_on_the_spot = 128.0F;
 constexpr float between_footings = 128.0F;
@@ -679,7 +678,9 @@ float Walk::turn_to(float wanted, float seconds) {
     return left - step;
 }
 
-float Walk::reach_in(float seconds) const { return speed * speed_unit * (runs ? running : 1.0F) * seconds; }
+float Walk::reach_in(float seconds) const {
+    return speed * speed_unit * (leaps ? leap_pace : runs ? run_pace : 1.0F) * seconds;
+}
 
 void Walk::look_ahead(const Vec3& next, const Paths& paths) {
     until_look_ = time_between_looks;

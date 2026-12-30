@@ -75,6 +75,9 @@ std::uint16_t weapon_of(const formats::MonsterRecord& record, std::span<const st
                         const data::ItemTable& items);
 std::uint16_t ranged_weapon_of(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
                                const data::ItemTable& items);
+// The id of the melee weapon of its second hand, 0 for none.
+std::uint16_t second_weapon_of(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
+                               const data::ItemTable& items);
 // The reach of the weapon in its hand if that is a melee weapon, else its range, in world units (1.5C `0053ad20`). 0
 // without a weapon.
 float weapon_reach(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,

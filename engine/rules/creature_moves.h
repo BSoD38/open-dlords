@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -70,6 +71,9 @@ struct Move {
     float held_for = 0;
     std::uint8_t row_if_held = 0;
 
+    // Whether `hit` is the first of the two hits of this move, sweeps aside. See `push_of`.
+    bool pushes_less(const Hit& hit) const;
+
     bool operator==(const Move&) const = default;
 };
 
@@ -87,6 +91,7 @@ struct Attacker {
     std::uint16_t stance = 0;
     bool claws = false;
     bool bites = false;
+    // Whether it has a weapon for its second hand, whichever of the two `weapon` is.
     bool has_second_weapon = false;
     // Whether it is in the air from a leap, and whether it is flying.
     bool leaps = false;
@@ -125,9 +130,24 @@ std::optional<float> met_along(const Hit::Sweep& sweep, float aside);
 using Roll = std::function<std::size_t(std::size_t below)>;
 
 // The move that the creature starts (1.5C `0042cbb0`, Steam `004389d0`: the same in both).
-// shortcut: a clawed weapon does not light up before a combo, which in the game costs the opener 0.3 to 0.4 seconds;
-// add it with the effects that creatures carry.
 Move next_move(const Attacker& who, const Roll& roll);
+
+// The light of a weapon with claws: a creature of thirteen body types lights each of its two claws up before it
+// strikes with it, and both go out a while after a blow (1.5C `0042cbb0`, Steam `004389d0`: the same in both).
+// shortcut: the light itself is not shown; show it once creatures carry effects (docs/systems/combat.md has the kinds).
+struct ClawLight {
+    // Which of the two claws the move lights, if that one is out.
+    std::array<bool, 2> lights{};
+    // Whether lighting one takes the try: no blow starts, and the creature waits `wait` seconds and `of_its_wait` of
+    // its wait after a blow.
+    bool takes_the_try = false;
+    float wait = 0;
+    float of_its_wait = 0;
+    // Both claws go out this many seconds after the start of a move.
+    float out_after = 0;
+};
+// Nothing for a weapon without claws, and for a body type whose claws take no light.
+std::optional<ClawLight> claw_light_of(const Attacker& who, const Move& move);
 // The move that a party member starts (1.5C `0042cbb0`, Steam `004389d0`). The Collector's Edition ends a combo
 // with its strongest move at the next click. The Steam release never does: it starts that move after any move of the
 // combo, when the button is held (`0044be60`).
@@ -141,6 +161,40 @@ std::set<std::size_t> attack_actions(Attacker who);
 // The same for a party member with this way of holding in this release, however it moves and whatever its skill in
 // its weapon. Bare hands have none.
 std::set<std::size_t> attack_actions(MemberAttacker who);
+
+// A creature's theft of a member's gold (1.5C `0042ad90`, Steam `00436b90`: the same in both).
+namespace theft {
+// In percent: the theft works when a roll below 100 is no more than this.
+int chance(int thief_level, int victim_level);
+// The gold that the thief is after. What the member has caps it.
+int gold(int victim_level, const Roll& roll);
+// The item id of the pile of gold that the thief then holds. For 501 to 1,000 pieces the game gives item 720, a
+// scroll, where the pile 730 belongs.
+std::uint16_t pile(int gold);
+// In percent: how likely a thief that holds its pile is to run off with it.
+int chance_to_run_off(int thief_level);
+} // namespace theft
+
+// A creature's leap at its target (1.5C `00497f80` and `005419f0`, Steam `004b1470` and `00575b10`).
+struct Leap {
+    // It rolls for a leap every `between_rolls` seconds while its target is farther than `nearest` and nearer than
+    // `farthest`, in world units.
+    static constexpr float nearest = 2048.0F;
+    static constexpr float farthest = 6000.0F;
+    static constexpr float between_rolls = 0.25F;
+    // Its speed in the air, as a multiple of its walking speed.
+    float pace = 4.0F;
+    // Its upward speed in world units a second, and what the cube of its seconds in the air is multiplied by to pull
+    // it down.
+    float rise = 3200.0F;
+    float drop = 0;
+
+    // Its height over the ground that it left, `seconds` after it left it.
+    float height(float seconds) const { return rise * seconds - drop * seconds * seconds * seconds; }
+};
+// shortcut: it always rises at the speed that the game asks for; the game then reads the movement keys of the player
+// who leads and rises at 2,560 when forward is not held. Copy or fix that with the other jank of the game.
+Leap leap_of(std::size_t body_type, bool steam_version);
 
 // How a creature of a body type shoots a bow or throws a weapon (1.5C `0042c1e0` and `0042c620`, Steam `00437f40` and
 // `004383c0`: the same in both). Times are in seconds from the start of the shot.

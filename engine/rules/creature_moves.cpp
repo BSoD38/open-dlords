@@ -705,6 +705,11 @@ Move move_of(const Attacker& who, const Roll& roll) {
 
 } // namespace
 
+bool Move::pushes_less(const Hit& hit) const {
+    const auto is_a_second = [](const Hit& other) { return other.second && !other.sweep; };
+    return !hit.second && !hit.sweep && std::ranges::any_of(hits, is_a_second);
+}
+
 std::optional<float> met_along(const Hit::Sweep& sweep, float aside) {
     constexpr float turn = 1024.0F;
     const auto within_a_turn = [](float angle) {
@@ -725,6 +730,65 @@ Move next_move(const Attacker& who, const Roll& roll) {
     move.row = move.window > 0 ? row_after(move.style, who.body_type) : std::uint8_t{0};
     move.bonus = bonus_of(move.style, who.body_type, roll);
     return move;
+}
+
+std::optional<ClawLight> claw_light_of(const Attacker& who, const Move& move) {
+    if (!who.claws) {
+        return std::nullopt;
+    }
+    const auto is = [&move](std::initializer_list<std::uint8_t> styles) {
+        return std::ranges::find(styles, move.style) != styles.end();
+    };
+    const float hits_after = move.hits.empty() ? 0.0F : move.hits.front().after;
+    const auto out_after = [&](bool soon) { return hits_after + (soon ? 0.25F : 1.0F); };
+    // A lost try waits 400 ms, or 300, and half the delay of the creature's record. Its wait after a blow is that
+    // delay and 500 ms, so these are 150 ms, or 50, and half that wait.
+    switch (who.body_type) {
+    case 10:
+    case 12:
+    case 13: return ClawLight{{true, false}, true, 0.0F, 1.0F, 0.7F};
+    case 38:
+    case 45:
+    case 57:
+    case 154:
+        return ClawLight{{is({0xA, 0xC, 0xE}), is({0xA, 0xC, 0xD})}, is({0xA, 0xC}), 0.15F, 0.5F,
+                         out_after(is({0xB, 0xE}))};
+    case 69:
+    case 72:
+    case 74:
+        return ClawLight{{is({0xA, 0xB, 0xC, 0xD, 0xE, 0x15, 0x16, 0x17, 0x18}), is({0xA, 0xB, 0xC, 0xD, 0xE})},
+                         is({0xA, 0xC, 0x15}), 0.05F, 0.5F, out_after(is({0xB, 0xE, 0x18}))};
+    case 85:
+    case 156:
+    case 157: return ClawLight{{true, true}, is({0xC, 0x15}), 0.15F, 0.5F, out_after(is({0xE, 0x18}))};
+    default: return std::nullopt;
+    }
+}
+
+namespace theft {
+
+int chance(int thief_level, int victim_level) { return std::min(5 * (thief_level + 10) - victim_level, 90); }
+
+int gold(int victim_level, const Roll& roll) {
+    const int least = std::max(10 * victim_level, 10);
+    return least + static_cast<int>(roll(static_cast<std::size_t>(least / 2)));
+}
+
+std::uint16_t pile(int gold) {
+    constexpr std::array<std::pair<int, std::uint16_t>, 10> piles{
+        {{10, 81}, {25, 110}, {50, 227}, {75, 724}, {100, 725}, {150, 727}, {300, 726}, {400, 728}, {500, 729},
+         {1000, 720}}};
+    const auto found = std::ranges::find_if(piles, [gold](const auto& of) { return gold <= of.first; });
+    return found != piles.end() ? found->second : std::uint16_t{731};
+}
+
+int chance_to_run_off(int thief_level) { return std::max(75 - 2 * thief_level, 20); }
+
+} // namespace theft
+
+Leap leap_of(std::size_t body_type, bool steam_version) {
+    constexpr std::size_t borloth = 73;
+    return {body_type == borloth ? 7.0F : 4.0F, 3200.0F, steam_version ? 8192.0F : 32768.0F / 3.0F};
 }
 
 Move next_move(const MemberAttacker& who, const Roll& roll) {

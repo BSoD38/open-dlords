@@ -290,7 +290,7 @@ void PartyMember::strike(float wait, float quickness, rules::MemberAttacker who,
     until_free_ = move.busy;
     until_ready_ = std::max({wait, until_swung_, until_free_});
     for (const auto& hit : move.hits) {
-        MemberLanding landing{move.bonus, move.style, hit.second};
+        MemberLanding landing{move.bonus, move.style, hit.second, move.pushes_less(hit)};
         if (!hit.sweep) {
             coming_.push_back({hit.after / quickness, landing});
         } else if (in_arc) {

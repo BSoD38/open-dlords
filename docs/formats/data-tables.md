@@ -183,10 +183,10 @@ A creature with a target and nothing under way picks what it does next (`00429dc
 |---|---|---|
 | 0x118 | Strikes at all. With 0 it never goes for a blow: 21 records, heads and stones that only talk or cast. 100 on the others | 414 |
 | 0x119 | Casts a spell of its sixteen at a target within 32768 units and no nearer than 3,072 ([some](#what-a-creature-does-in-a-fight) cast from nearer). The routine that picks one (`004194a0`) takes them at random and leaves out those the creature has too little left for | 147 |
-| 0x11A | Leaps at a target that is neither too near nor too far, when it walks or runs (`00497f80`, Steam `004b1470`): wolves, rats, spiders, scorpions, hounds | 38 |
+| 0x11A | [Leaps](../systems/creature-behaviour.md#leaping) at a target that is neither too near nor too far, when it walks or runs (`00497f80`, Steam `004b1470`): wolves, rats, spiders, scorpions, hounds | 38 |
 | 0x11B | Casts the spell at 0x90, where the target is within the reach at 0x94 | 72 |
 | 0x11C | Casts the spell at 0x92, where the target is within the reach at 0x12C | 14 |
-| 0x11D | Steals from a target within 1,664 units (`0042ac30`). What comes of it is settled when the animation is that far (`0042ad90`): from a member of the party the creature takes gold by its level, and may then run off. The nine thieves | 9 |
+| 0x11D | [Steals](../systems/creature-behaviour.md#stealing) from a target within 1,664 units (`0042ac30`). What comes of it is settled when the animation is that far (`0042ad90`): from a member of the party the creature takes gold by its level, and may then run off. The nine thieves | 9 |
 | 0x11E | Raises its shield, when it carries one | 276 |
 | 0x11F | [Steps to one side](../systems/creature-behaviour.md#steps-aside-and-back) while it waits after a blow, three times in four that it thinks of a step (`00429b80`, Steam `00426570`) | 351 |
 | 0x120 | Steps back, the fourth time (the same) | 330 |
@@ -210,7 +210,7 @@ and the others by their body type. The Steam routine has the same tests with the
   ten it leaves out the test of its reach and the blow, and always while a wait of its own
   still runs (creature `+0x448`). One more test goes with it (`00511040`), which was not
   read.
-- A creature in action 104 whose target is no member of the party and nearer than 7,168
+- A creature of NPC number 104 whose target is no member of the party and nearer than 7,168
   units, and that picked nothing, steps aside (`00429b80`) and does not close in.
 
 #### The resistances

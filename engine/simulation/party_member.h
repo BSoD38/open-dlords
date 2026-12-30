@@ -26,6 +26,8 @@ struct MemberLanding {
     // `rules::Move::style` and `rules::Hit::second`.
     std::uint8_t style = 0;
     bool second = false;
+    // `rules::Move::pushes_less`.
+    bool pushes_less = false;
     // What a sweep found inside its arc when the move started: a number of `InArc`. Nothing for a hit that meets
     // whatever is ahead of the member when it lands.
     std::optional<std::size_t> swept{};

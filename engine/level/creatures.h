@@ -68,6 +68,8 @@ inline constexpr std::size_t wade = 100;
 inline constexpr std::size_t wince = 138;
 inline constexpr std::size_t stagger = 139;
 inline constexpr std::size_t land_hard = 153;
+// Reaches for the gold of its target.
+inline constexpr std::size_t steal = 166;
 inline constexpr std::size_t fall = 158;
 } // namespace creature_action
 
@@ -106,6 +108,8 @@ struct Creature {
     float reach = 0;
     // The id of the bow or thrown weapon that it takes in its hand for a target out of reach, 0 for none.
     std::uint16_t ranged_weapon = 0;
+    // The id of the melee weapon of its second hand, 0 for none.
+    std::uint16_t second_weapon = 0;
     // The armour rating of its shield, 0 for none, and the socket of its body for a shield.
     int shield = 0;
     std::optional<std::uint8_t> shield_socket;

@@ -162,6 +162,11 @@ struct Walk {
     // In units of angle per second: see `turn_rate_of`.
     float turn_rate = 0;
     bool runs = false;
+    // How many times its walking speed it runs at (1.5C `00497f80`).
+    float run_pace = 1.75F;
+    // While it leaps it goes at `leap_pace` times its walking speed.
+    bool leaps = false;
+    float leap_pace = 4.0F;
     Medium medium = Medium::Land;
 
     // False when there is no path. It then stays where it is.

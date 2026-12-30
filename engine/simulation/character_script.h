@@ -37,6 +37,10 @@ struct Fellow {
     bool hostile = false;
     // See `Behaviour::ally`.
     bool ally = false;
+    // The radius of its collision cylinder.
+    float radius = 0;
+    // No longer in the scene: it has left, or its corpse has disappeared.
+    bool gone = false;
 };
 
 // The script of an NPC that talks: docs/systems/npc-scripts.md. Its texts are UTF-8.

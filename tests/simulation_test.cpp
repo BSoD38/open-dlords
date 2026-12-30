@@ -542,6 +542,83 @@ TEST_CASE("a leader with a shield takes no harm of the blows that come at its ra
     CHECK(character.hit_points < before);
 }
 
+TEST_CASE("a thief takes gold of the member that the player leads, and holds it as a pile") {
+    using Way = data::ActionTable::Way;
+    constexpr std::uint16_t smallest_pile = 81;
+    World world;
+    world.actions.actions.resize(action::steal + 1);
+    world.actions.actions[action::steal].plays = {{Way::Once, 90, 90, std::nullopt, 0.0F, 0.0F}};
+    world.start();
+    data::ItemTable items;
+    items.items.resize(smallest_pile);
+    world.simulation->fight_by(rules::Fights(false), items);
+    const auto animations = lasting_a_second({0, 1, 9, 10, 90});
+    world.simulation->lead({30, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
+    auto& leader = *world.simulation->leader();
+    leader.start(animations, world.now);
+    data::Character character;
+    character.hit_points = 10000;
+    character.gold = 8;
+    leader.character = &character;
+
+    auto kind = monster();
+    kind.chances.strike = 100;
+    kind.chances.steal = 100;
+    const data::ItemRecord harmless;
+    auto made = creature_at(-2000, 0, 1);
+    made.reach = 1536.0F;
+    const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions, &harmless);
+    REQUIRE(added);
+    auto& thief = world.simulation->actors()[*added];
+    thief.start(animations, 300.0F, world.now);
+    CHECK(thief.animations().contains(90));
+    for (int second = 0; second < 30 && character.gold > 0; ++second) {
+        world.live(1.0F);
+    }
+    CHECK(character.gold == 0);
+    CHECK(thief.holds == std::vector<std::uint16_t>{smallest_pile});
+    CHECK(character.hit_points == 10000);
+}
+
+TEST_CASE("the blows of a creature's second weapon do the harm of that weapon") {
+    using Way = data::ActionTable::Way;
+    constexpr std::uint8_t blow = 10;
+    const auto lost_to_one_that_reaches = [&](std::int16_t reach) {
+        World world;
+        world.actions.actions.resize(action::stagger + 1);
+        world.actions.actions[blow].plays = {{Way::Once, blow, blow, std::nullopt, 0.0F, 0.0F}};
+        world.start();
+        data::ItemTable items;
+        items.items.resize(1);
+        items.items[0].category = data::ItemRecord::Weapon;
+        items.items[0].damage = {0, 0, 30};
+        items.items[0].reach = reach;
+        world.simulation->fight_by(rules::Fights(false), items);
+        const auto animations = lasting_a_second({0, 1, 9, blow});
+        world.simulation->lead({30, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
+        auto& leader = *world.simulation->leader();
+        leader.start(animations, world.now);
+        data::Character character;
+        character.hit_points = 10000;
+        leader.character = &character;
+
+        auto kind = monster();
+        kind.attack = 100;
+        kind.chances.strike = 100;
+        const data::ItemRecord harmless;
+        auto made = creature_at(-2000, 0, 1);
+        made.reach = 1536.0F;
+        made.second_weapon = 1;
+        const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions, &harmless);
+        REQUIRE(added);
+        world.simulation->actors()[*added].start(animations, 300.0F, world.now);
+        world.live(30.0F);
+        return 10000 - character.hit_points;
+    };
+    CHECK(lost_to_one_that_reaches(1536) > 0);
+    CHECK(lost_to_one_that_reaches(0) == 0);
+}
+
 TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big creature has the leader wince all "
           "the same and lose its guard by the rules of the Collector's Edition") {
     using Way = data::ActionTable::Way;
