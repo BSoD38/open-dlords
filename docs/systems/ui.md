@@ -114,6 +114,15 @@ The Collector's Edition draws this of a member at the top left of the screen
   palette (1.5C `0048b850`), a violet of 171, 0, 255 in `deep6.pal`, unless a page is open
   (the global at 1.5C `0077b488`), and records the rectangle (1.5C `0040fd60`).
 - A Steam install has all of this art.
+- **The Collector's Edition shows neither the breath nor the death of a member** on its
+  interface. No routine that draws reads the breath of a creature.
+
+### The breath meter of Steam
+
+Steam shows the breath of a member (steam `00503890`): a rectangle of one colour, a blue of
+0, 128, 255 that lets half of what is under it through, as large a share of its place as
+the member has spent of its breath. Nothing is drawn while the breath is full. Where it is
+on the screen is not read yet.
 
 ## What the code here does
 
@@ -237,8 +246,10 @@ it is full when the member rises.
 
 ## Not as in the game
 
-- The plain line of the hit points stays on the screen with the status bar, as only that
-  line shows the breath and the death of the member.
+- In a game of Steam the plain line of the hit points stays on the screen with the status
+  bar, as only that line shows the breath, which Steam has a meter for. In a game of the
+  Collector's Edition the line is not there, and neither the breath nor the death of the
+  member shows, as in the game.
 - A name with a letter outside ASCII is drawn wrong on the status bar: the plain window of
   a new member gives the name in UTF-8, and the bar takes each byte for a character code of
   the game.

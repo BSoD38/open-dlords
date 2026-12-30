@@ -378,8 +378,9 @@ What the choice of a target makes of the statuses (`004957e0`, `00494f20`, Steam
 ## What the code here does
 
 [Holding the breath and drowning](#under-water), by the rules of each release
-(`Simulation::breathe`, `PartyMember::breathe`). The window with the hit points shows the breath
-once some is spent. Breath of Air keeps it full. Not as in the game: items 9998 and 9999,
+(`Simulation::breathe`, `PartyMember::breathe`). The plain line of the hit points shows the breath
+once some is spent; [the status bar](ui.md#the-status-bar) that a game of the Collector's Edition has
+in its place shows none, as in the game. Breath of Air keeps it full. Not as in the game: items 9998 and 9999,
 which lengthen it, add nothing, and creatures do not drown. What a member has spent goes with it
 to another level and is [saved](../formats/engine-saves.md#the-character-of-a-member).
 

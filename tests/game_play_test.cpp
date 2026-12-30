@@ -1997,6 +1997,9 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         };
         CHECK(!ui.is_open());
         CHECK(shown_after(1) == 0);
+        // The status bar shows the vitals, so the plain line of the hit points is not drawn. A game of Steam keeps
+        // the line for the breath, which Steam shows and the status bar does not.
+        CHECK((ImGui::GetIO().MetricsRenderVertices == 0) == !game.install.is_steam_version());
         const auto at_the_start = play->save();
 
         {

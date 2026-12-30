@@ -270,9 +270,12 @@ void Ui::show(Play& play) {
     if (plain(Role::Asides)) {
         show_asides(play);
     }
-    // shortcut: the plain line of the vitals stays under every skin, as the status bar shows neither the breath nor
-    // the death of the member; show it for the plain skin alone once the UI does.
-    show_hit_points(play);
+    // shortcut: in a game of Steam the plain line of the vitals stays under every skin, as only that line shows the
+    // breath, which Steam has a meter for (steam `00503890`); show it for the plain skin alone once the meter is
+    // built.
+    if (plain(Role::Vitals) || steam_version_) {
+        show_hit_points(play);
+    }
     if (plain(Role::Notices)) {
         show_gains(play);
     }
