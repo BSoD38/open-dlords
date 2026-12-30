@@ -76,6 +76,24 @@ public:
 
         bool operator==(const Moved&) const = default;
     };
+    // Creatures that an event makes around a spot, as a random encounter makes them.
+    struct MadeCreatures {
+        // Of the table of monsters, or -1 for one drawn from the tables of the place. Nothing is made for another.
+        std::int32_t monster = 0;
+        // A level of the segment, or `SceneBounds::terrain`.
+        std::int32_t level = formats::SceneBounds::terrain;
+        // In world units from the origin of the level.
+        formats::Vec3 position;
+        // See `level::SpawnFlag`.
+        std::uint32_t spawn_flags = 0;
+        // The most cells around the spot that are tried, and the creatures asked for. 0 stands for 25 cells, and for
+        // as many creatures as a random encounter would make.
+        std::int32_t cells = 0;
+        std::int32_t count = 0;
+        bool onto_the_ground = true;
+
+        bool operator==(const MadeCreatures&) const = default;
+    };
     // The party goes to another segment.
     struct Journey {
         std::int32_t segment = 0;
@@ -112,6 +130,9 @@ public:
         std::vector<ShownProp> shown;
         // The props that have moved along their walk paths: `prop_offset` says how far.
         std::vector<formats::SceneObjectId> walked;
+        // shortcut: what an event makes on a level that the party is not on waits until the party is there, and is
+        // not saved; make it at once when several levels run at a time.
+        std::vector<MadeCreatures> made;
     };
 
     // `scripts` and `flags` have to outlive it. With `state`, it resumes from that state, and each level's outcome

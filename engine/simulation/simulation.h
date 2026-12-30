@@ -348,6 +348,8 @@ private:
     };
     EncounterClock encounter_clock_;
     std::vector<level::Spawn> spawns_;
+    // What the events have asked for and no leader was there to make.
+    std::vector<SceneEvents::MadeCreatures> asked_for_;
     struct Made {
         std::uint32_t spawn_flags = 0;
         bool stays = false;

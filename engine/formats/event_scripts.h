@@ -34,6 +34,7 @@ struct EventScripts {
         DisableArea = 15,
         EnableSwitch = 16,
         DisableSwitch = 17,
+        MakeCreatures = 27,
         OpenDoors = 35,
         ShutDoors = 36,
         WakeCreatures = 37,

@@ -244,6 +244,11 @@ and animations are loaded, which another thread does: a monster that was not see
 drawn a few frames after it is made, where the party does not see it or 36,864 units away.
 One that cannot be drawn leaves.
 
+An event that runs opcode 27 has its creatures made by the same routine, also while the
+random ones are held. `SceneEvents` hands the request to the simulation of the level it
+names. One for a level that the party is not on waits until the party comes there, where the
+game makes the creatures at once, and a saved game does not have it.
+
 A [saved game](../formats/engine-saves.md#what-became-of-a-segment) has the living ones of every level
 that the party has been on, and those that do not stay are struck off when the party leaves
 the segment.

@@ -490,13 +490,9 @@ void OverworldScene::settle_monsters(std::uint32_t block, terrain::Monsters mons
 
 void OverworldScene::add_made(const level::Spawn& spawn) {
     const auto gear = tables_.gear();
-    const auto creature = level::spawned(
-        spawn, *tables_.monsters, tables_.bodies, true,
-        [&](const formats::Vec3& place) {
-            return std::optional(
-                formats::Vec3{place.x, static_cast<float>(land_.height_at(place.x, place.z)), place.z});
-        },
-        &gear);
+    // The simulation has put it where it stands.
+    const auto stays = [](const formats::Vec3&) { return std::optional<formats::Vec3>(); };
+    const auto creature = level::spawned(spawn, *tables_.monsters, tables_.bodies, true, stays, &gear);
     if (const auto actor = creature ? cast_->add(*simulation_, *creature) : std::nullopt) {
         arriving_.push_back({*creature, *actor});
     }

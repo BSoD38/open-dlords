@@ -1548,6 +1548,57 @@ RELEASE_TEST_CASE("game data: in the play scene creatures come at a member who w
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene an event of the overworld makes the creatures that it asks for") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        // Trigger 67 of the overworld makes seven creatures there once state 11 is set, the first of monster 594.
+        const formats::Vec3 spot{1255424.0F, 0.0F, 977920.0F};
+        auto save = play->save();
+        save.members.front().position.x = spot.x - 8000.0F;
+        save.members.front().position.z = spot.z;
+        play->load(save);
+        const auto made = [&] {
+            std::vector<const simulation::Actor*> actors;
+            for (const auto& actor : std::as_const(*play).simulation().actors()) {
+                if (actor.creature.number >= level::first_made_creature && !actor.life.gone()) {
+                    actors.push_back(&actor);
+                }
+            }
+            return actors;
+        };
+        play->advance(frame, {});
+        CHECK(made().empty());
+        save = play->save();
+        save.flags.push_back({0, 11, 1});
+        play->load(save);
+        play->advance(frame, {});
+        const auto all_are_drawn = [&] {
+            return std::ranges::all_of(made(), [](const simulation::Actor* actor) { return actor->is_started(); });
+        };
+        for (int i = 0; i < 5000 && !all_are_drawn(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            play->advance(0.0F, {});
+        }
+        REQUIRE(made().size() == 7);
+        CHECK(made().front()->creature.kind == 594);
+        for (const auto* actor : made()) {
+            CAPTURE(actor->creature.kind);
+            const auto from_the_spot = actor->creature.position - spot;
+            CHECK(std::hypot(from_the_spot.x, from_the_spot.z) < 8000.0F);
+            CHECK(actor->life.behaviour().has_target);
+        }
+        target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                      play->clear_colour());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a member that jumps at the shut gate of the sewer, or under the "
                   "vault behind it, stays where a body can be") {
     for (const auto& root : install_dirs<Release>()) {

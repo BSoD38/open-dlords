@@ -259,14 +259,18 @@ struct Open {
     data::ActionTable actions;
     data::ItemTable items;
     simulation::WorldFlags flags;
+    // The event "make" makes creatures by the arguments of its trigger.
+    formats::EventScripts scripts{
+        {{"make", {}, {}, {{formats::EventScripts::MakeCreatures, false, {0, 1, 2, 3, 4, 5, 6, 7, 8}, {}}}}}};
+    simulation::SceneEvents events;
     data::Character character;
     simulation::Simulation simulation;
     double now = 0.0;
 
     explicit Open(const std::vector<Kind>& kinds, std::function<bool(const Vec3&)> wet = {},
-                  const data::SegmentEncounters& timing = usual)
-        : monsters(monsters_of(kinds)),
-          simulation([](const Vec3&, const simulation::Obstacles&) { return 0.0F; }, std::move(wet), flags, nullptr) {
+                  const data::SegmentEncounters& timing = usual, simulation::SceneTables tables = {})
+        : monsters(monsters_of(kinds)), events(overworld, std::move(tables), scripts, flags),
+          simulation([](const Vec3&, const simulation::Obstacles&) { return 0.0F; }, std::move(wet), flags, &events) {
         actions.actions.resize(200);
         character.level = 5;
         character.hit_points = 10;
@@ -448,4 +452,45 @@ TEST_CASE("a random encounter of a level stands at a waypoint that the leader do
 
     Indoors all_in_sight(in_sight);
     CHECK(met_within(*all_in_sight.simulation, all_in_sight.now, 120.0F).empty());
+}
+
+TEST_CASE("an event makes the creatures that it asks for around its spot, while no random encounter starts") {
+    using Trigger = formats::SceneTriggers::Trigger;
+    // Each trigger runs when the flag of its number is set.
+    const auto asks = [](std::int16_t flag, std::int32_t monster, std::int32_t spawn_flags, std::int32_t count) {
+        Trigger trigger;
+        trigger.event = "make";
+        trigger.active = true;
+        trigger.state = flag;
+        trigger.condition = formats::SceneTriggers::Condition::Rising;
+        const std::array<std::int32_t, 9> arguments{monster, 520000, 0, 500000, -1, spawn_flags, 0, count, 0};
+        std::ranges::copy(arguments, trigger.arguments.begin());
+        return trigger;
+    };
+    simulation::SceneTables tables;
+    tables.triggers.triggers = {asks(1, 2, level::HidesUntilWoken | level::HidesIndoors, 3), asks(2, -1, 0, 0),
+                                asks(3, 0, 0, 3)};
+    Open world({Kind{}, Kind{}}, {}, usual, tables);
+    world.simulation.hold_encounters(true);
+    CHECK(world.met_within(60.0F).empty());
+
+    world.flags.set(overworld, 1, 1);
+    const auto named = world.met_within(1.0F);
+    REQUIRE(named.size() == 3);
+    for (const auto& spawn : named) {
+        CHECK(spawn.monster == 2);
+        CHECK(std::abs(spawn.position.x - 520000.0F) <= 2.0F * cell);
+        CHECK(std::abs(spawn.position.z - 500000.0F) <= 2.0F * cell);
+        // They look the other way than the leader.
+        CHECK(spawn.angles.y == 512.0F);
+        CHECK(spawn.flags == (level::HidesIndoors | level::Hides));
+    }
+
+    world.flags.set(overworld, 2, 1);
+    const auto drawn = world.met_within(1.0F);
+    REQUIRE(!drawn.empty());
+    CHECK(drawn[0].monster == 1);
+
+    world.flags.set(overworld, 3, 1);
+    CHECK(world.met_within(1.0F).empty());
 }

@@ -62,6 +62,20 @@ bool moves_two_doors(std::uint16_t opcode) {
     return opcode == EventScripts::OpenDoors || opcode == EventScripts::ShutDoors;
 }
 
+// Kept out of `SceneEvents::run`, which calls itself through the triggers up to `most_steps` deep and has to stay
+// small on the stack.
+[[gnu::noinline]] void ask_for_creatures(std::vector<SceneEvents::MadeCreatures>& asked_for, SceneTriggers::Trigger& trigger,
+                       const EventScripts::Instruction& instruction) {
+    const auto operand = [&](std::size_t i) {
+        const auto* value = argument(trigger, instruction, i);
+        return value != nullptr ? *value : 0;
+    };
+    const Vec3 position{static_cast<float>(operand(1)), static_cast<float>(operand(2)),
+                        static_cast<float>(operand(3))};
+    asked_for.push_back({operand(0), operand(4), position, static_cast<std::uint32_t>(operand(5)), operand(6),
+                         operand(7), operand(8) == 0});
+}
+
 // Removes the entries of `all` whose object is on `level`, and returns them.
 template <typename Entry, typename Object>
 std::vector<Entry> on_level(std::vector<Entry>& all, std::uint32_t level, Object object) {
@@ -340,6 +354,11 @@ void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end) {
 }
 
 SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
+    const auto made_elsewhere = std::stable_partition(
+        outcome_.made.begin(), outcome_.made.end(),
+        [&](const MadeCreatures& made) { return static_cast<std::uint32_t>(std::max(made.level, 0)) == level; });
+    std::vector<MadeCreatures> made(outcome_.made.begin(), made_elsewhere);
+    outcome_.made.erase(outcome_.made.begin(), made_elsewhere);
     return {on_level(outcome_.woken, level, std::identity{}),
             on_level(outcome_.switched, level, &SwitchedProp::prop),
             on_level(outcome_.opened, level, std::identity{}),
@@ -349,7 +368,8 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             on_level(outcome_.waypoints, level, &DoorWaypoint::door),
             on_level(outcome_.moved, level, [](const Moved& moved) { return *moved.creature; }),
             on_level(outcome_.shown, level, &ShownProp::prop),
-            on_level(outcome_.walked, level, std::identity{})};
+            on_level(outcome_.walked, level, std::identity{}),
+            std::move(made)};
 }
 
 bool SceneEvents::operate(SceneObjectId prop) {
@@ -571,6 +591,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
                 }
             }
             break;
+        case EventScripts::MakeCreatures: ask_for_creatures(outcome_.made, trigger, instruction); break;
         case EventScripts::ChangeProp:
             // shortcut: of the changes that an event can make to a prop, only the first is done, which shows and
             // hides it (docs/systems/carried-emitters.md#an-event-changes-a-prop). Add each of the others with what

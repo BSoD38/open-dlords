@@ -83,6 +83,7 @@ EventScripts events() {
     add("change", {instruction(EventScripts::ChangeProp, {0, 1, 2, 3})});
     add("walk", {instruction(EventScripts::WalkProp, {0, 1, 2, 3, 4, 5})});
     add("area to prop", {instruction(EventScripts::MoveAreaToProp, {0, 1, 2})});
+    add("make", {instruction(EventScripts::MakeCreatures, {0, 1, 2, 3, 4, 5, 6, 7, 8})});
     return scripts;
 }
 
@@ -882,4 +883,18 @@ TEST_CASE("the state of a segment that its tables do not have is passed over") {
     CHECK(scene.running->state() == data::SegmentState{});
     scene.change(9);
     CHECK(scene.flag(20) == 1);
+}
+
+TEST_CASE("an event asks for creatures on a level of the segment or on the terrain") {
+    Scene scene;
+    scene.trigger("make", {7, 100, 200, 300, this_level, 0x28, 9, 3, 1}, 3, SceneRepeat::Always, Condition::Rising);
+    scene.trigger("make", {-1, 4, 5, 6, SceneBounds::terrain}, 3, SceneRepeat::Always, Condition::Rising);
+    scene.change(3);
+    using Made = SceneEvents::MadeCreatures;
+    CHECK(scene.running->take_outcome(this_level + 1).made.empty());
+    CHECK(scene.running->take_outcome(this_level).made ==
+          std::vector<Made>{{7, this_level, {100.0F, 200.0F, 300.0F}, 0x28, 9, 3, false}});
+    CHECK(scene.running->take_outcome(this_level).made.empty());
+    CHECK(scene.running->take_outcome(0).made ==
+          std::vector<Made>{{-1, SceneBounds::terrain, {4.0F, 5.0F, 6.0F}, 0, 0, 0, true}});
 }

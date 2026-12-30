@@ -1138,6 +1138,15 @@ void Simulation::see_to_the_outcome(double now) {
         found->life.put({moved.position.x, ground ? ground->height : moved.position.y, moved.position.z});
         found->moved = true;
     }
+    asked_for_.insert(asked_for_.end(), outcome.made.begin(), outcome.made.end());
+    if (leader_) {
+        for (const auto& made : std::exchange(asked_for_, {})) {
+            if (made.monster > 0 || made.monster == -1) {
+                make({made.monster > 0 ? std::optional(static_cast<std::uint16_t>(made.monster)) : std::nullopt,
+                      made.position, made.onto_the_ground, made.spawn_flags, made.cells, made.count});
+            }
+        }
+    }
 }
 
 void Simulation::send(const SceneEvents::SentDoor& sent) {
