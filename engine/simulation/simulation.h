@@ -297,6 +297,9 @@ private:
     bool is_free(const formats::Vec3& feet, float radius) const;
     // A free spot of the overworld `away` from the leader, with the heading from the leader to it (1.5C `004641f0`).
     std::optional<std::pair<formats::Vec3, float>> spot_in_the_open(float away) const;
+    // The same in a level (1.5C `004d5b60`): at a waypoint that no creature stands at and the leader does not see
+    // from within 28,672 units.
+    std::optional<std::pair<formats::Vec3, float>> spot_by_the_waypoints();
     // Whether a creature made in mid-play is so far from the leader that the game removes it (1.5C `00497340`).
     bool is_left_behind(const Actor& actor) const;
 

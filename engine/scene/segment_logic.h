@@ -91,8 +91,9 @@ public:
     // The animations played by the added creatures and members of this body type, bound to a model on the body
     // type's skeleton.
     model::AnimationSet animations(std::size_t body_type, const model::Model& model) const;
-    // The numbers of the animations that the added creatures of this body type play and that `set` lacks. Each is
-    // returned once for a set, which has to stay where it is.
+    // The numbers of the animations that the added creatures of this body type play.
+    std::set<std::uint8_t> played(std::size_t body_type) const;
+    // Those of them that `set` lacks. Each is returned once for a set, which has to stay where it is.
     std::set<std::uint8_t> missing_from(const model::AnimationSet& set, std::size_t body_type);
     // Loads what is wanted. Safe to call on another thread, for a copy of the cast.
     MadeCreatureModels bring(MadeCreatureModels wanted) const;

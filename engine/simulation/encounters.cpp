@@ -95,6 +95,30 @@ std::optional<std::pair<Vec3, float>> Simulation::spot_in_the_open(float away) c
     return std::nullopt;
 }
 
+// shortcut: the leader is the one member that may see the spot; ask each once there is a party.
+std::optional<std::pair<Vec3, float>> Simulation::spot_by_the_waypoints() {
+    constexpr float in_sight = 28672.0F;
+    const auto& movement = leader_->movement;
+    const auto feet = movement.feet();
+    const auto from = paths_.nearest({feet.x, feet.y + Walk::eye_height, feet.z}, Medium::Land);
+    if (!from) {
+        return std::nullopt;
+    }
+    const float tall = body_of(MonsterRecord{}).height;
+    const auto is_good = [&](const Vec3& waypoint) {
+        const Vec3 stands{waypoint.x, paths_.standing_height(waypoint), waypoint.z};
+        return is_free(stands, room_of_a_creature) &&
+               (length(stands - feet) >= in_sight || !paths_.sees(feet, movement.body().height, stands, tall));
+    };
+    const auto found = paths_.place_for_an_encounter(*from, is_good, random_);
+    if (!found) {
+        return std::nullopt;
+    }
+    const auto spot = paths_.position(*found);
+    const float turn = std::atan2(spot.x - feet.x, spot.z - feet.z) / (2.0F * std::numbers::pi_v<float>);
+    return std::pair(spot, turn * heading_units_per_turn);
+}
+
 bool Simulation::is_left_behind(const Actor& actor) const {
     constexpr float near = 49152.0F;
     constexpr float far_in_the_open = 98304.0F;
@@ -184,7 +208,7 @@ void Simulation::make(const Wanted& wanted) {
     float towards = leader_->movement.heading();
     if (wanted.at) {
         spot = *wanted.at;
-    } else if (const auto found = in_the_open ? spot_in_the_open(away) : std::nullopt) {
+    } else if (const auto found = in_the_open ? spot_in_the_open(away) : spot_by_the_waypoints()) {
         std::tie(spot, towards) = *found;
     } else {
         return;

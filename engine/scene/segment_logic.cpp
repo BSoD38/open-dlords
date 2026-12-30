@@ -46,18 +46,19 @@ void Cast::add(const simulation::PartyMember& member) {
 }
 
 model::AnimationSet Cast::animations(std::size_t body_type, const model::Model& model) const {
+    const auto numbers = played(body_type);
+    return !numbers.empty() ? bound(body_type, model, numbers) : model::AnimationSet{};
+}
+
+std::set<std::uint8_t> Cast::played(std::size_t body_type) const {
     const auto numbers = played_.find(body_type);
-    return numbers != played_.end() ? bound(body_type, model, numbers->second) : model::AnimationSet{};
+    return numbers != played_.end() ? numbers->second : std::set<std::uint8_t>{};
 }
 
 std::set<std::uint8_t> Cast::missing_from(const model::AnimationSet& set, std::size_t body_type) {
     std::set<std::uint8_t> missing;
-    const auto played = played_.find(body_type);
-    if (played == played_.end()) {
-        return missing;
-    }
     auto& asked_for = completed_[&set];
-    for (const auto number : played->second) {
+    for (const auto number : played(body_type)) {
         if (!set.animations.contains(number) && asked_for.insert(number).second) {
             missing.insert(number);
         }

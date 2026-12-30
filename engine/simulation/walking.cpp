@@ -470,6 +470,53 @@ std::optional<std::vector<std::size_t>> Paths::route(std::size_t from, std::size
     return std::nullopt;
 }
 
+std::optional<std::size_t> Paths::place_for_an_encounter(std::size_t from,
+                                                         const std::function<bool(const Vec3&)>& is_good,
+                                                         std::minstd_rand& random) const {
+    constexpr std::size_t most = 10;
+    std::vector<std::optional<bool>> known(waypoints_.size());
+    const auto good = [&](std::size_t waypoint) {
+        auto& answer = known[waypoint];
+        if (!answer) {
+            answer = is_good(position(waypoint));
+        }
+        return *answer;
+    };
+    std::vector<float> covered(waypoints_.size(), std::numeric_limits<float>::infinity());
+    using Entry = std::pair<float, std::size_t>;
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<>> open;
+    covered[from] = 0.0F;
+    open.emplace(0.0F, from);
+    // A waypoint is there once for each good waypoint that links to it, as in the game.
+    std::vector<std::size_t> found;
+    while (!open.empty()) {
+        const auto [so_far, here] = open.top();
+        open.pop();
+        if (so_far > covered[here]) {
+            continue;
+        }
+        const bool from_a_good_one = good(here);
+        for (const auto link : waypoints_[here].links) {
+            const auto& next = waypoints_[link];
+            if (closed(next) || next.in_lava || next.avoided) {
+                continue;
+            }
+            if (from_a_good_one && good(link)) {
+                found.push_back(link);
+                if (found.size() == most) {
+                    return found[random_below(random, most)];
+                }
+            }
+            const float along = so_far + distance(position(here), next.position);
+            if (along < covered[link]) {
+                covered[link] = along;
+                open.emplace(along, link);
+            }
+        }
+    }
+    return found.empty() ? std::nullopt : std::optional(found[random_below(random, found.size())]);
+}
+
 Liquid Paths::liquid_at(const Vec3& place) const {
     if (bsp_ == nullptr) {
         return under_water_ && under_water_(place) ? Liquid::Water : Liquid::None;

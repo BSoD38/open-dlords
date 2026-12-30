@@ -14,6 +14,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <concepts>
 #include <exception>
 #include <iterator>
@@ -103,39 +104,140 @@ public:
         std::size_t left_out = level_.creatures.refused;
         std::size_t pieces_skipped = 0;
         for (std::size_t i = 0; i < creatures.size(); ++i) {
-            const auto& creature = creatures[i];
-            if (creature.unseen) {
-                continue;
-            }
-            auto* body = creature.swaps.empty() ? body_of(creature.body_type) : dressed_body_of(creature);
-            if (body == nullptr) {
-                ++left_out;
-                continue;
-            }
-            const std::size_t monster = scene_.objects_.size();
-            add(*body, creature.transform, tables_.prop_lights.usual, &scene_.moving_monsters_);
-            if (actors[i]) {
-                start(*actors[i], monster);
-            }
-            if (auto* bare = creature.swaps.empty() ? nullptr : body_of(creature.body_type)) {
-                scene_.bare_bodies_.emplace(monster, number_of(*bare, &scene_.moving_monsters_));
-            }
-            for (const auto& attachment : creature.gear) {
-                if (!add_piece(attachment, creature, *body, monster, actors[i].has_value())) {
-                    ++pieces_skipped;
-                }
-            }
-            for (const auto& attachment : actors[i] ? creature.put_away : std::vector<level::Attachment>{}) {
-                if (add_piece(attachment, creature, *body, monster, true)) {
-                    scene_.pieces_.back().lost = true;
-                } else {
-                    ++pieces_skipped;
-                }
-            }
+            left_out += add_monster(creatures[i], actors[i], pieces_skipped) ? 0 : 1;
         }
         report(left_out, "monsters left out, they cannot be made or their bodies shown");
         report(pieces_skipped, "pieces of what the monsters wear left out: a body without the bone, or a model that "
                                "cannot be shown");
+    }
+
+    // Adds a monster after the others. False for one whose body cannot be shown.
+    bool add_monster(const level::Creature& creature, std::optional<std::size_t> actor, std::size_t& pieces_skipped) {
+        if (creature.unseen) {
+            return true;
+        }
+        auto* body = creature.swaps.empty() ? body_of(creature.body_type) : dressed_body_of(creature);
+        if (body == nullptr) {
+            return false;
+        }
+        const std::size_t monster = scene_.objects_.size();
+        add(*body, creature.transform, tables_.prop_lights.usual, &scene_.moving_monsters_);
+        if (actor) {
+            start(*actor, monster);
+        }
+        if (auto* bare = creature.swaps.empty() ? nullptr : body_of(creature.body_type)) {
+            scene_.bare_bodies_.emplace(monster, number_of(*bare, &scene_.moving_monsters_));
+        }
+        for (const auto& attachment : creature.gear) {
+            if (!add_piece(attachment, creature, *body, monster, actor.has_value())) {
+                ++pieces_skipped;
+            }
+        }
+        for (const auto& attachment : actor ? creature.put_away : std::vector<level::Attachment>{}) {
+            if (add_piece(attachment, creature, *body, monster, true)) {
+                scene_.pieces_.back().lost = true;
+            } else {
+                ++pieces_skipped;
+            }
+        }
+        return true;
+    }
+
+    // Has a creature made in mid-play act. Nothing for one that is never active.
+    std::optional<std::size_t> join(const level::Creature& creature) {
+        return cast_.add(*scene_.simulation_, creature);
+    }
+    const Cast& cast() const { return cast_; }
+
+    // The models and animations of a creature that are not loaded.
+    MadeCreatureModels lacking(const level::Creature& creature) {
+        const auto body_type = creature.body_type;
+        MadeCreatureModels wanted;
+        wanted.body_type = body_type;
+        const auto ask_for_more = [&](MadeCreatureModels::Animated& part, Loaded& loaded) {
+            part.numbers = cast_.missing_from(animations_of(loaded), body_type);
+            if (!part.numbers.empty() && !loaded.shape.models.empty()) {
+                part.model = loaded.shape.models.front();
+            }
+        };
+        const auto body = bodies_.find(body_type);
+        wanted.body.wanted = body == bodies_.end();
+        wanted.body.numbers = cast_.missing_from(body_animations_[body_type], body_type);
+        const bool can_be_bound = !wanted.body.wanted && body->second && !body->second->shape.models.empty();
+        if (can_be_bound && !wanted.body.numbers.empty()) {
+            wanted.body.model = body->second->shape.models.front();
+        }
+        if (!creature.swaps.empty() && !dressed_bodies_.contains({body_type, creature.swaps})) {
+            wanted.swaps = creature.swaps;
+        }
+        const auto ask_for_piece = [&](const level::Attachment& attachment) {
+            if (attachment.socket) {
+                if (!scene_.item_models_.contains(attachment.model)) {
+                    wanted.held[attachment.model];
+                }
+                return;
+            }
+            MadeCreatureModels::Animated part;
+            const auto worn = worn_models_.find({attachment.model, body_type});
+            part.wanted = worn == worn_models_.end();
+            if (part.wanted) {
+                part.numbers = cast_.played(body_type);
+            } else if (worn->second) {
+                ask_for_more(part, *worn->second);
+            }
+            if (part.wanted || !part.numbers.empty()) {
+                wanted.worn[attachment.model] = std::move(part);
+            }
+        };
+        std::ranges::for_each(creature.gear, ask_for_piece);
+        std::ranges::for_each(creature.put_away, ask_for_piece);
+        return wanted;
+    }
+
+    void take(MadeCreatureModels brought) {
+        const auto body_type = brought.body_type;
+        const auto add_to = [](model::AnimationSet& set, const model::AnimationSet& more) {
+            set.animations.insert(more.animations.begin(), more.animations.end());
+            set.first = set.first ? set.first : more.first;
+        };
+        // Every body of a body type, whatever its textures, plays the same animations.
+        auto& of_the_body_type = body_animations_[body_type];
+        add_to(of_the_body_type, brought.body.animations);
+        if (const auto body = bodies_.find(body_type); body != bodies_.end() && body->second) {
+            add_to(animations_of(*body->second), brought.body.animations);
+        }
+        for (auto& [dressed, body] : dressed_bodies_) {
+            if (dressed.first == body_type && body) {
+                add_to(animations_of(*body), brought.body.animations);
+            }
+        }
+        const auto keep = [&](std::optional<Loaded>& kept, std::optional<model::Drawable>& drawable,
+                              const model::AnimationSet& animations) {
+            if (drawable) {
+                kept = made_of(std::move(*drawable));
+                kept->animations = animations;
+            }
+        };
+        if (brought.body.wanted) {
+            keep(bodies_[body_type], brought.body.drawable, of_the_body_type);
+        }
+        if (brought.swaps) {
+            keep(dressed_bodies_[{body_type, *brought.swaps}], brought.dressed, of_the_body_type);
+        }
+        for (auto& [item_model, part] : brought.worn) {
+            auto& worn = worn_models_[{item_model, body_type}];
+            if (part.wanted) {
+                keep(worn, part.drawable, part.animations);
+            } else if (worn) {
+                add_to(animations_of(*worn), part.animations);
+            }
+        }
+        for (auto& [item_model, drawable] : brought.held) {
+            const auto [held, is_new] = scene_.item_models_.try_emplace(item_model);
+            if (is_new && drawable) {
+                held->second = scene_.object_renderer_.add(std::move(*drawable));
+            }
+        }
     }
 
     void add_items() {
@@ -186,6 +288,21 @@ private:
     template <typename Key>
     using Cache = std::map<Key, std::optional<Loaded>>;
 
+    static Loaded made_of(model::Drawable drawable) {
+        Loaded model;
+        model.whole = std::move(drawable);
+        model.shape.meshes = model.whole.meshes;
+        model.shape.models = model.whole.models;
+        model.shape.animation = model.whole.animation;
+        model.pose = model.shape.initial_pose();
+        return model;
+    }
+
+    // Where the animations of a model are now.
+    model::AnimationSet& animations_of(Loaded& model) {
+        return model.number ? scene_.animations_[*model.number] : model.animations;
+    }
+
     template <typename Key, std::invocable Read, std::invocable<const model::Model&> Animations>
     Loaded* loaded(Cache<Key>& cache, const Key& key, const char* what, std::size_t number, Read read,
                    Animations animations) {
@@ -193,12 +310,7 @@ private:
         if (is_new) {
             try {
                 if (std::optional<model::Drawable> drawable = read()) {
-                    Loaded model;
-                    model.whole = std::move(*drawable);
-                    model.shape.meshes = model.whole.meshes;
-                    model.shape.models = model.whole.models;
-                    model.shape.animation = model.whole.animation;
-                    model.pose = model.shape.initial_pose();
+                    auto model = made_of(std::move(*drawable));
                     if (!model.shape.models.empty()) {
                         model.animations = animations(model.shape.models.front());
                     }
@@ -371,6 +483,8 @@ LevelScene::~LevelScene() = default;
 void LevelScene::load(assets::Level level, float doors, SegmentLogic* logic, const data::LevelState* state) {
     // Destroyed first: the monsters run pathfinding in the current level on other threads.
     simulation_.reset();
+    arriving_.clear();
+    brought_ = {};
     level_ = std::move(level);
     const auto& place = level_.place;
     if (place) {
@@ -395,6 +509,10 @@ void LevelScene::load(assets::Level level, float doors, SegmentLogic* logic, con
 
 void LevelScene::restart(SegmentLogic* logic, const data::LevelState* state) {
     simulation_.reset();
+    arriving_.clear();
+    if (brought_.valid()) {
+        models_of_objects_->take(brought_.get());
+    }
     start(0.0F, logic, state);
 }
 
@@ -412,6 +530,12 @@ void LevelScene::start(float doors, SegmentLogic* logic, const data::LevelState*
         if (tables_->treasures && tables_->treasure_lists) {
             simulation_->drop_by({*tables_->treasures, *tables_->treasure_lists, tables_->items},
                                  tables_->item_models);
+        }
+        if (place && tables_->monsters) {
+            const auto& segment = tables_->segments.segment(place->segment);
+            simulation_->make_by({&tables_->encounters, &*tables_->monsters, rules::Encounters(steam_version_),
+                                  static_cast<std::uint8_t>(place->segment),
+                                  segment.settings && segment.settings->terrain, segment.encounters});
         }
     }
     simulation_->resume(state != nullptr ? *state : data::LevelState{});
@@ -525,22 +649,83 @@ void LevelScene::dress_leader(std::uint8_t style, const level::MembersDress& dre
     }
     leader.change_style(style);
     leaders_dress_ = dress;
+    show_after_the_monsters();
+}
+
+void LevelScene::drop_after_the_monsters() {
     std::erase_if(acting_monsters_, [](const ActingMonster& monster) { return !monster.actor; });
     std::erase_if(pieces_, [&](const Piece& piece) { return piece.monster >= end_of_monsters_; });
     first_item_ = end_of_monsters_;
     objects_.resize(first_item_);
     lit_objects_.resize(first_item_);
     shown_items_.clear();
-    auto& models = leaders_models_[style];
-    if (!models) {
-        models = std::make_unique<Loading>(*this);
+}
+
+void LevelScene::show_after_the_monsters() {
+    drop_after_the_monsters();
+    if (leaders_dress_) {
+        auto& models = leaders_models_[simulation_->leader()->style()];
+        if (!models) {
+            models = std::make_unique<Loading>(*this);
+        }
+        models->add_leader(*leaders_dress_);
     }
-    models->add_leader(dress);
     first_item_ = objects_.size();
     show_items();
     find_lights_of_all();
     fade_lights(0.0F);
     give_own_poses();
+}
+
+void LevelScene::add_made(const level::Spawn& spawn) {
+    if (!models_of_objects_ || !level_.place) {
+        return;
+    }
+    const auto gear = tables_->gear();
+    const auto& segment = tables_->segments.segment(level_.place->segment);
+    // The simulation has put it where it stands.
+    const auto stays = [](const formats::Vec3&) { return std::optional<formats::Vec3>(); };
+    const auto creature = level::spawned(spawn, *tables_->monsters, tables_->bodies,
+                                         segment.settings && segment.settings->terrain, stays, &gear);
+    if (const auto actor = creature ? models_of_objects_->join(*creature) : std::nullopt) {
+        arriving_.push_back({*creature, *actor});
+    }
+}
+
+void LevelScene::show_arrived() {
+    bool added = false;
+    while (!arriving_.empty()) {
+        const auto& oldest = arriving_.front();
+        auto& models = *models_of_objects_;
+        if (!brought_.valid()) {
+            if (auto wanted = models.lacking(oldest.creature); !wanted.empty()) {
+                brought_ = std::async(std::launch::async, [cast = models.cast(), wanted = std::move(wanted)]() mutable {
+                    return cast.bring(std::move(wanted));
+                });
+            }
+        }
+        if (brought_.valid()) {
+            if (brought_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+                break;
+            }
+            models.take(brought_.get());
+        }
+        if (!std::exchange(added, true)) {
+            drop_after_the_monsters();
+        }
+        std::size_t pieces_skipped = 0;
+        if (!models.add_monster(oldest.creature, oldest.actor, pieces_skipped)) {
+            // Nobody fights what cannot be seen.
+            auto& unseen = simulation_->actors()[oldest.actor];
+            unseen.life.leave();
+            unseen.moved = true;
+        }
+        end_of_monsters_ = objects_.size();
+        arriving_.pop_front();
+    }
+    if (added) {
+        show_after_the_monsters();
+    }
 }
 
 void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member) {
@@ -563,6 +748,10 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
         play(moving_monsters_);
     }
     simulation_->update(seconds, seconds_, member);
+    for (const auto& spawn : simulation_->take_spawns()) {
+        add_made(spawn);
+    }
+    show_arrived();
     if (effects_) {
         launch_blow_effects(*effects_, *simulation_, surroundings());
         emitters_of_items_.follow(*effects_, *simulation_);

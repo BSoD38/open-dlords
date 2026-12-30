@@ -28,6 +28,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <future>
 #include <map>
 #include <memory>
 #include <optional>
@@ -203,6 +205,13 @@ private:
     std::optional<std::size_t> item_model(std::size_t number);
     // Rebuilds the item objects, at the end of `objects_`, from where the items lie now.
     void show_items();
+    // Removes the leader and the items, which follow the monsters in `objects_`, and puts them there again.
+    void drop_after_the_monsters();
+    void show_after_the_monsters();
+    // Adds a creature that the simulation has made in mid-play. It is drawn once its models are loaded.
+    void add_made(const level::Spawn& spawn);
+    // Draws the made creatures whose models have come.
+    void show_arrived();
     const model::AnimationSet& animations_of(std::size_t model) const;
     void place_level_models();
     void place(const ActingMonster& monster);
@@ -290,6 +299,13 @@ private:
     std::optional<level::MembersDress> leaders_dress_;
     // The models of everything else. Empty for a level that has not been started.
     std::unique_ptr<Loading> models_of_objects_;
+    // The made creatures that are not drawn yet, oldest first, and what another thread loads for the oldest.
+    struct Arriving {
+        level::Creature creature;
+        std::size_t actor;
+    };
+    std::deque<Arriving> arriving_;
+    std::future<MadeCreatureModels> brought_;
     // The props have painted their lights onto the walls.
     bool walls_painted_ = false;
     // The models that the leader has been drawn with, by the weapon stance that their animations are for.

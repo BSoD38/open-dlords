@@ -1489,6 +1489,65 @@ RELEASE_TEST_CASE("game data: in the play scene creatures come at a member who w
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene creatures come at a member who waits in a manor, and a saved game "
+                  "has them") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        Start start;
+        start.level = "DLTOWNMANORB08";
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
+        const auto made = [&] {
+            std::vector<const simulation::Actor*> actors;
+            for (const auto& actor : std::as_const(*play).simulation().actors()) {
+                if (actor.creature.number >= level::first_made_creature && !actor.life.gone()) {
+                    actors.push_back(&actor);
+                }
+            }
+            return actors;
+        };
+        for (int i = 0; i < 45 * 60 && made().empty(); ++i) {
+            play->advance(frame, {});
+        }
+        // Another thread loads their models, and one that cannot be drawn leaves.
+        const auto all_are_drawn = [&] {
+            return std::ranges::all_of(made(), [](const simulation::Actor* actor) { return actor->is_started(); });
+        };
+        for (int i = 0; i < 5000 && !all_are_drawn(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            play->advance(0.0F, {});
+        }
+        REQUIRE(!made().empty());
+        CHECK(all_are_drawn());
+        const auto feet = play->leader().movement.feet();
+        std::set<std::uint32_t> numbers;
+        for (const auto* actor : made()) {
+            CAPTURE(actor->creature.kind);
+            CHECK(actor->life.behaviour().has_target);
+            CHECK(length(actor->creature.position - feet) > 2048.0F);
+            numbers.insert(actor->creature.number);
+        }
+        target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                      play->clear_colour());
+
+        const auto json = play->save().serialize();
+        play->load(data::Save::parse(std::as_bytes(std::span(json))));
+        play->advance(frame, {});
+        // More may have come: the wait for the next ones starts anew with the scene.
+        for (const auto* actor : made()) {
+            numbers.erase(actor->creature.number);
+        }
+        CHECK(numbers.empty());
+        target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                      play->clear_colour());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a member that jumps at the shut gate of the sewer, or under the "
                   "vault behind it, stays where a body can be") {
     for (const auto& root : install_dirs<Release>()) {

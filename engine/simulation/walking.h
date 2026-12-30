@@ -78,6 +78,11 @@ public:
     // The next destination of an idle creature (1.5C `004d5c10`). It follows random links, never to the same waypoint
     // twice, until it is far enough or cannot go on.
     std::optional<std::size_t> stroll(std::size_t from, Medium medium, std::minstd_rand& random) const;
+    // A waypoint to make the creatures of an encounter at (1.5C `004d58a0`). Going out from `from`, nearest first, it
+    // keeps the good waypoints that a good one links to, and draws one of the first ten. Nothing when there is none.
+    std::optional<std::size_t> place_for_an_encounter(std::size_t from,
+                                                      const std::function<bool(const formats::Vec3&)>& is_good,
+                                                      std::minstd_rand& random) const;
     // The waypoints of the shortest route, last first and without `from`. Nothing when there is no route.
     std::optional<std::vector<std::size_t>> route(std::size_t from, std::size_t to, Medium medium) const;
 

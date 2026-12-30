@@ -1,5 +1,6 @@
 #include "byte_builder.h"
 #include "encounter_code.h"
+#include "walled_level.h"
 
 #include "engine/rules/encounters.h"
 #include "engine/simulation/simulation.h"
@@ -218,9 +219,42 @@ constexpr Vec3 start{500000.0F, 0.0F, 500000.0F};
 constexpr float away = 36864.0F;
 constexpr float cell = 1280.0F;
 
+// Every place has table 1, which has monster 1 alone, and the water has monster 2. The cells are taken in the order of
+// their numbers.
+data::EncounterTable places_of_monster_1() {
+    data::EncounterTable places;
+    for (std::size_t i = 0; i < places.cell_order.size(); ++i) {
+        places.cell_order[i] = static_cast<std::uint8_t>(i);
+    }
+    places.overworld.fill(1);
+    places.levels = {{a_dungeon, std::nullopt, 1}};
+    places.tables.resize(2);
+    for (auto& row : places.tables[1]) {
+        row.fill(1);
+    }
+    for (auto& table : places.water_tables) {
+        for (auto& row : table) {
+            row.fill(2);
+        }
+    }
+    return places;
+}
+
+// The creatures of the first encounter within `seconds`.
+std::vector<level::Spawn> met_within(simulation::Simulation& simulation, double& now, float seconds) {
+    for (int i = 0; i < static_cast<int>(seconds / frame); ++i) {
+        now += frame;
+        simulation.update(frame, now, std::nullopt);
+        if (auto spawns = simulation.take_spawns(); !spawns.empty()) {
+            return spawns;
+        }
+    }
+    return {};
+}
+
 // An overworld of flat ground, with water wherever `wet` says, and a leader who looks along z.
 struct Open {
-    data::EncounterTable places;
+    data::EncounterTable places = places_of_monster_1();
     formats::RecordTable monsters;
     data::ActionTable actions;
     data::ItemTable items;
@@ -234,19 +268,6 @@ struct Open {
         : monsters(monsters_of(kinds)),
           simulation([](const Vec3&, const simulation::Obstacles&) { return 0.0F; }, std::move(wet), flags, nullptr) {
         actions.actions.resize(200);
-        for (std::size_t i = 0; i < places.cell_order.size(); ++i) {
-            places.cell_order[i] = static_cast<std::uint8_t>(i);
-        }
-        places.overworld.fill(1);
-        places.tables.resize(2);
-        for (auto& row : places.tables[1]) {
-            row.fill(1);
-        }
-        for (auto& table : places.water_tables) {
-            for (auto& row : table) {
-                row.fill(2);
-            }
-        }
         character.level = 5;
         character.hit_points = 10;
         simulation.fight_by(rules::Fights(false), items);
@@ -256,17 +277,7 @@ struct Open {
         simulation.leader()->character = &character;
     }
 
-    // The creatures of the first encounter within `seconds`.
-    std::vector<level::Spawn> met_within(float seconds) {
-        for (int i = 0; i < static_cast<int>(seconds / frame); ++i) {
-            now += frame;
-            simulation.update(frame, now, std::nullopt);
-            if (auto spawns = simulation.take_spawns(); !spawns.empty()) {
-                return spawns;
-            }
-        }
-        return {};
-    }
+    std::vector<level::Spawn> met_within(float seconds) { return ::met_within(simulation, now, seconds); }
 
     simulation::Actor& add(const level::Spawn& spawn) {
         level::Creature creature;
@@ -381,4 +392,60 @@ TEST_CASE("a creature made in mid-play is taken away far from the leader, unless
     CHECK(later[0].number > back[1].number);
     again.add(back[0]);
     CHECK(again.simulation.state().made[0].state.hit_points == 1);
+}
+
+namespace {
+
+// The walled level with the leader west of its wall, in a segment without terrain: see `walled_level`.
+struct Indoors {
+    formats::LevelBsp bsp = walled_level();
+    formats::LevelNavigation waypoints;
+    data::EncounterTable places = places_of_monster_1();
+    formats::RecordTable monsters = monsters_of({{.group = {0, 0, 2}}});
+    data::ActionTable actions;
+    data::ItemTable items;
+    simulation::WorldFlags flags;
+    data::Character character;
+    std::optional<simulation::Simulation> simulation;
+    double now = 0.0;
+
+    explicit Indoors(const std::vector<WaypointAt>& at) : waypoints(waypoints_at(at)) {
+        actions.actions.resize(200);
+        character.level = 5;
+        character.hit_points = 10;
+        simulation.emplace(bsp, waypoints, level::MovingDoors(), 1, flags, nullptr);
+        simulation->fight_by(rules::Fights(false), items);
+        simulation->make_by({&places, &monsters, Encounters(false), a_dungeon, false, usual});
+        simulation->hold_encounters(false);
+        simulation->lead({30, {-3200.0F, 0.0F, 0.0F}, 0.0F, actions});
+        simulation->leader()->character = &character;
+    }
+};
+
+} // namespace
+
+TEST_CASE("a random encounter of a level stands at a waypoint that the leader does not see, and faces the leader") {
+    // Four waypoints lead round the end of the wall in the leader's sight, and two more go on behind the wall.
+    const std::vector<WaypointAt> in_sight{
+        {{-200, 64, 0}, {1}}, {{-200, 64, 300}, {0, 2}}, {{0, 64, 300}, {1, 3}}, {{200, 64, 300}, {2}}};
+    auto with_two_behind = in_sight;
+    with_two_behind[3].links.push_back(4);
+    with_two_behind.push_back({{200, 64, 0}, {3, 5}});
+    with_two_behind.push_back({{200, 64, -300}, {4}});
+
+    Indoors world(with_two_behind);
+    const auto spawns = met_within(*world.simulation, world.now, 61.0F);
+    REQUIRE(spawns.size() >= 2);
+    const bool at_the_last = spawns[0].position.z < -6000.0F;
+    for (const auto& spawn : spawns) {
+        CHECK(spawn.position.x > 160.0F);
+        CHECK(std::abs(spawn.position.y) <= 1.0F);
+        CHECK(spawn.angles.y == doctest::Approx(at_the_last ? 872.9F : 768.0F).epsilon(0.001));
+    }
+    // The first stands in the first cell of the square around the waypoint.
+    CHECK(spawns[0].position.x == 3200.0F - 2.0F * cell);
+    CHECK(spawns[0].position.z == (at_the_last ? -4800.0F : 0.0F) - 2.0F * cell);
+
+    Indoors all_in_sight(in_sight);
+    CHECK(met_within(*all_in_sight.simulation, all_in_sight.now, 120.0F).empty());
 }

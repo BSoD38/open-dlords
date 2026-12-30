@@ -238,10 +238,11 @@ to make them from with `make_by`, and takes those that were made with `take_spaw
 has a number among the objects from 65,536 on, which nothing placed has, and the member as
 its target. It is [taken away](#when-they-go) as in the game.
 
-So far the overworld makes them, and in a level none comes. The overworld scene adds a
-creature to the simulation at once and draws it when its models and animations are loaded,
-which another thread does: a monster that was not seen before is drawn a few frames after it
-is made, 36,864 units away. One that cannot be drawn leaves.
+The overworld and the levels make them. In a level `Paths::place_for_an_encounter` finds
+the waypoint. A scene adds a creature to the simulation at once and draws it when its models
+and animations are loaded, which another thread does: a monster that was not seen before is
+drawn a few frames after it is made, where the party does not see it or 36,864 units away.
+One that cannot be drawn leaves.
 
 A [saved game](../formats/engine-saves.md#what-became-of-a-segment) has the living ones of every level
 that the party has been on, and those that do not stay are struck off when the party leaves
@@ -265,6 +266,8 @@ Not as in the game:
   [scales a monster](statuses.md#the-strength-of-a-creature) yet.
 - The party has one member and no summoned creatures, so the member is always the one that
   is led.
+- The search for a waypoint goes through each once, nearest first. The game's list can take
+  one up again when it finds a shorter way to it, and then counts those next to it twice.
 
 ## Open points
 
