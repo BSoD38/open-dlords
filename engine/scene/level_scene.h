@@ -46,8 +46,9 @@ namespace odl::scene {
 class LevelScene {
 public:
     // Without tables and models a level is empty and without fog or sky. All arguments have to outlive the scene.
+    // `difficulty` is the monster difficulty of `rules::Fights`.
     LevelScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
-               const assets::Tables* tables, const assets::ModelLibrary* models);
+               const assets::Tables* tables, const assets::ModelLibrary* models, int difficulty = 1);
     ~LevelScene();
 
     // Replaces the current level. `doors` is how far open the doors are, from 0 for shut to 1. `logic` is the logic
@@ -251,6 +252,7 @@ private:
     const assets::Tables* tables_;
     const assets::ModelLibrary* models_;
     const bool steam_version_;
+    const int difficulty_;
     const level::PartyLight party_light_;
     render::LevelRenderer renderer_;
     render::ModelRenderer object_renderer_;

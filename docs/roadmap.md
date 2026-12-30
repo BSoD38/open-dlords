@@ -349,7 +349,7 @@ is built in this phase at the latest.
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))
 - [ ] The rest of a fight hand to hand: the second weapon of a creature, the blow of a
       member in a jump, the skills that add to a blow as a status does (Sneak, Backstab,
-      Critical Strike), the light that claws take before a row, and the difficulty setting.
+      Critical Strike), and the light that claws take before a row.
       A member has its rows by where it steps, the blow that ends them, its second weapon,
       and the skills of its weapons, Kung Fu, Parry and Iron Will, and every body type
       has its own blows
@@ -383,8 +383,8 @@ is built in this phase at the latest.
       [wear](systems/combat.md#wear) of shields, of the armour of a member and there of its weapon,
       with what a worn one still does
 - [ ] The rest of the condition and the quality of an item: repairs, the wear of a creature's weapon in
-      the Steam release, and what gear adds to the critical blows, the power, the influence and the
-      resistances
+      the Steam release, what gear adds to the critical blows, the power, the influence and the
+      resistances, and the difficulty in the make of a find
 - [ ] Buying, selling and training, with the [stock of the shops](systems/treasure.md#shop-stock)
       ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
 - [ ] The growth of a member by the rules of each release. The member that is played earns
@@ -399,9 +399,10 @@ is built in this phase at the latest.
 - [ ] Spells, cast by members and by creatures ([systems/spells.md](systems/spells.md))
 - [ ] Props of the overworld that turn, open and break, as those of a level do
       ([systems/prop-animation.md](systems/prop-animation.md#what-the-code-here-does))
-- [ ] Random encounters: the overworld and the levels make them, and an event or one of two
-      items turns them on and off, and a talk holds them off. Still to do: a creature made
-      stronger by the difficulty
+- [ ] Random encounters: the overworld and the levels make them, an event or one of two
+      items turns them on and off, a talk holds them off, and each creature is made stronger
+      by the difficulty and by its encounter. Still to do: one clock for all the scenes, and
+      the creatures that an event asks for on a level where the party is not
       ([systems/random-encounters.md](systems/random-encounters.md#what-the-code-here-does))
 - [ ] The rest of what events do: a creature made at a spot and the spawners, blasts, pools
       and fires, messages and what they do to a member

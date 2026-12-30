@@ -264,6 +264,9 @@ for the simulations of the segment, which ask it at each check, and a saved game
 The tables that events gave are kept for every segment, where the game puts back those of
 segments 45 and 49 alone from a saved game: no event of another segment gives one.
 
+Each creature is made [stronger](statuses.md#what-the-code-here-does) by the tenths that
+are drawn for it, and a saved game has them.
+
 While a character talks with the leader, or has a line for them to read, none starts and
 the wait stands still; the rest goes on.
 
@@ -282,8 +285,6 @@ Not as in the game:
   taken from the first monster's record, as in the Steam release, which has it loaded.
 - A creature made at random that is far from every member is not held outside a talk: the
   count of a talk never runs outside one here.
-- The difficulty does not make a creature stronger: nothing here
-  [scales a monster](statuses.md#the-strength-of-a-creature) yet.
 - The party has one member and no summoned creatures, so the member is always the one that
   is led.
 - The search for a waypoint goes through each once, nearest first. The game's list can take

@@ -400,7 +400,6 @@ Not as in the game:
 - A level of the Steam release teaches no spell.
 - Practice comes from blows and missiles alone: not from a spell, a theft, a trap or a repair.
 - There is no trainer and no award, and a heraldry is not got in play.
-- The [difficulty](statuses.md#the-strength-of-a-creature) does not raise the worth of a kill.
 - The shortfall of the gear takes nothing off the member's magic.
 - Most skills do nothing yet. [The fight](combat.md#what-the-code-here-does) says which
   count there, and [what a member may put on](inventory.md) goes by them.

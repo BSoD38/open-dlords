@@ -50,10 +50,11 @@ public:
 
     // Without models, or when `with_scenery` is false, there is nothing on the ground. With `flags` its logic uses
     // what has happened in the world so far. All arguments have to outlive the scene, except `state`, which it
-    // resumes from.
+    // resumes from. `difficulty` is the monster difficulty of `rules::Fights`.
     OverworldScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                    const assets::Tables& tables, const assets::ModelLibrary* models, bool with_scenery = true,
-                   simulation::WorldFlags* flags = nullptr, const data::SegmentState* state = nullptr);
+                   simulation::WorldFlags* flags = nullptr, const data::SegmentState* state = nullptr,
+                   int difficulty = 1);
     // Its simulation and its loader hold references to it.
     OverworldScene(const OverworldScene&) = delete;
     OverworldScene& operator=(const OverworldScene&) = delete;
@@ -231,6 +232,7 @@ private:
     const assets::Tables& tables_;
     const assets::ModelLibrary* models_;
     const bool steam_version_;
+    const int difficulty_;
     const terrain::Rules rules_;
     const terrain::PartyLight party_light_;
     const data::SegmentSettings settings_;

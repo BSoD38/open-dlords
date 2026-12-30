@@ -225,6 +225,7 @@ private:
     const bool steam_version_;
     const odl::rules::Inventory inventory_;
     const odl::rules::Growth growth_;
+    const int monster_difficulty_;
     const odl::rules::Encounters encounters_;
     const bool no_random_encounters_;
     // Gives the simulation of a scene that was just made what the player has set.

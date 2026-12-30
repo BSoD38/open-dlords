@@ -2425,7 +2425,8 @@ TEST_CASE("the leader shoots the arrow of its bow at the foe ahead until that is
         CHECK(left_at[0] - from == doctest::Approx(0.6).epsilon(0.1));
         // The wait of its Agility, 0.61 s, and 0.7 s for the bow.
         CHECK(left_at[1] - left_at[0] == doctest::Approx(1.31).epsilon(0.05));
-        CHECK(world.character.experience == 70);
+        // The Steam release makes the creature worth more by its strength, which is 1.25 here.
+        CHECK(world.character.experience == (steam ? 74 : 70));
         CHECK(world.character.carried == std::vector<data::Character::Carried>{{bow, 1, true}});
         // No arrow lies about, whether it hit or flew on.
         world.live(3.0F);

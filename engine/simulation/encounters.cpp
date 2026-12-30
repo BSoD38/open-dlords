@@ -190,14 +190,12 @@ void Simulation::pass_encounter_time(float seconds, float walked) {
     clock.wait = 0.0F;
 }
 
-void Simulation::put(std::uint16_t monster, const Vec3& place, float heading, std::uint32_t flags) {
+void Simulation::put(std::uint16_t monster, const Vec3& place, float heading, std::uint32_t flags, int stronger) {
     const auto number = next_made_++;
-    made_[number].spawn_flags = flags;
+    made_[number] = {flags, stronger};
     spawns_.push_back({monster, place, {0.0F, heading, 0.0F}, flags, number});
 }
 
-// shortcut: the game makes each of these creatures a little stronger than its kind, by a tenth of a number below the
-// strength plus one (1.5C `00603be4`); add it with the difficulty's own scaling of a creature.
 void Simulation::make(const Wanted& wanted) {
     constexpr float away = 36864.0F;
     constexpr float away_for_one_that_hides = 10240.0F;
@@ -289,7 +287,7 @@ void Simulation::make(const Wanted& wanted) {
                 return;
             }
         }
-        put(monster, *place, heading, flags);
+        put(monster, *place, heading, flags, rules::below(random_, plan.strength + 1));
         ++made;
         ++tried;
         const int size = by.rules.group(kind, plan.strength, members.members, random_);
@@ -304,7 +302,7 @@ void Simulation::make(const Wanted& wanted) {
             if (about.all + made >= rules::Encounters::most_about) {
                 return;
             }
-            put(monster, *place, heading, flags);
+            put(monster, *place, heading, flags, rules::below(random_, plan.strength + 1));
             ++made;
             ++in_the_group;
         }

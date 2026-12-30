@@ -158,7 +158,8 @@ void Simulation::resume(data::LevelState state) {
     remembered_broken_ = std::move(state.broken);
     remembered_made_ = std::move(state.made);
     for (const auto& made : remembered_made_) {
-        made_[made.number].spawn_flags = made.flags;
+        // A saved game can say anything. An encounter adds a few tenths.
+        made_[made.number] = {made.flags, std::clamp(made.stronger, 0, 100)};
         next_made_ = std::max(next_made_, made.number + 1);
         spawns_.push_back(
             {made.monster, made.state.position, {0.0F, made.state.heading, 0.0F}, made.flags, made.number});
@@ -189,8 +190,8 @@ data::LevelState Simulation::state() const {
         }
         const auto made = made_.find(actor.creature.number);
         if (made != made_.end() && !actor.life.dead() && !actor.life.gone()) {
-            state.made.push_back(
-                {actor.creature.kind, made->second.spawn_flags, actor.creature.number, actor.state()});
+            state.made.push_back({actor.creature.kind, made->second.spawn_flags, actor.creature.number,
+                                  actor.state(), made->second.stronger});
         }
     }
     for (const auto& prop : props_) {
@@ -213,8 +214,9 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
         return std::nullopt;
     }
     auto& actor = actors_.emplace_back(creature, kind, std::move(script), actions);
+    const auto made = made_.find(creature.number);
     if (fights_) {
-        actor.arm(*fights_, kind, weapon, *items_);
+        actor.arm(*fights_, kind, weapon, *items_, made != made_.end() ? made->second.stronger : 0);
     }
     const auto was = std::ranges::find(remembered_, creature.object, &data::CreatureState::object);
     if (was != remembered_.end() && creature.object != 0) {
@@ -223,7 +225,7 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
             return items_ == nullptr || item == 0 || item > items_->count();
         });
     }
-    if (const auto made = made_.find(creature.number); made != made_.end()) {
+    if (made != made_.end()) {
         made->second.stays = (kind.flags & formats::MonsterRecord::Stays) != 0;
         made->second.bystander = (kind.flags & formats::MonsterRecord::Bystander) != 0;
         const auto saved = std::ranges::find(remembered_made_, creature.number, &data::LevelState::Made::number);

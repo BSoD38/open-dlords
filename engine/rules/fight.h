@@ -188,17 +188,23 @@ struct Skills {
     int iron_will = 0;
 };
 
-// The combat rules of one release.
-// shortcut: always normal difficulty. Statuses and heraldries are ignored, and so are the skills that only add to
-// a hit what a status would (Sneak, Backstab, Critical Strike and the like); add each once fighters can have it.
+// The combat rules of one release. `difficulty` is the monster difficulty: 0 easy, 1 normal, 2 hard, 3 the hardest of
+// the Steam version.
+// shortcut: statuses and heraldries are ignored, and so are the skills that only add to a hit what a status would
+// (Sneak, Backstab, Critical Strike and the like); add each once fighters can have it.
 class Fights {
 public:
-    explicit Fights(bool steam_version) : steam_version_(steam_version) {}
+    explicit Fights(bool steam_version, int difficulty = 1);
     bool is_steam_version() const { return steam_version_; }
     Skills skills() const { return steam_version_ ? Skills{46, 25, 17, 43} : Skills{1, 34, 11, 22}; }
 
-    // The stats of a newly created creature. The Steam release rolls its attributes and scales it by difficulty.
-    Fighter creature(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
+    // How strong the difficulty makes a new creature: at 1 it is as its record says. `tenths` is what a random
+    // encounter adds for its creature, in tenths (1.5C `00603be4`, Steam `0047a790`). The Steam release draws part of
+    // it. The functions below take the result as `strength` and leave a creature whose record is `Unscaled` as it is
+    // (1.5C `00492b60`, Steam `004a8340`).
+    float strength_of_a_creature(std::minstd_rand& random, int tenths = 0) const;
+    // The stats of a newly created creature. The Steam release rolls its attributes.
+    Fighter creature(const formats::MonsterRecord& kind, float strength, std::minstd_rand& random) const;
     // Includes what worn items add, and in the Collector's Edition what an item costs a member that lacks the
     // Strength or the skill for it (1.5C `004defe0` and `004def50`, Steam `004fae80`, `0041e5a0` and `0041e520`).
     // shortcut: bonuses to influence, power, critical blows and resistances do not count; add them once something
@@ -220,11 +226,14 @@ public:
     std::int32_t harm_of_drowning(const data::Character& member, std::minstd_rand& random) const;
     Weapon weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make = std::nullopt,
                   const std::optional<std::int32_t>& condition = std::nullopt) const;
-    // A creature's hit points: `rolled`, from its record's dice, scaled by difficulty in the Steam release.
-    std::int32_t hit_points(const formats::MonsterRecord& kind, std::int32_t rolled, std::minstd_rand& random) const;
+    // A creature's hit points: `rolled` is from its record's dice.
+    std::int32_t hit_points(const formats::MonsterRecord& kind, std::int32_t rolled, float strength) const;
+    // What a kill of the creature is worth, and its speed in the unit of its record.
+    std::int32_t experience(const formats::MonsterRecord& kind, float strength) const;
+    float speed(const formats::MonsterRecord& kind, float strength) const;
     // The delay after a creature's attack, in seconds, and after it shoots or throws.
-    float wait_after_a_blow(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
-    float wait_after_a_shot(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
+    float wait_after_a_blow(const formats::MonsterRecord& kind, float strength) const;
+    float wait_after_a_shot(const formats::MonsterRecord& kind, float strength) const;
     // The minimum delay after a party member's attack, in seconds.
     float wait_after_a_blow(const data::Character& member, const data::ItemTable& items) const;
     // The same after it shoots a bow, or throws a weapon (1.5C `0042c1e0` and `0042c620`, Steam `00437f40` and
@@ -286,9 +295,11 @@ public:
 private:
     void set_condition(data::Character& member, std::size_t place, std::int32_t left) const;
     int delay_ms(const data::Character& member, const data::ItemTable& items) const;
-    float wait_after(double of_the_attack_ms, const formats::MonsterRecord& kind, std::minstd_rand& random) const;
+    float wait_after(double of_the_attack_ms, const formats::MonsterRecord& kind, float strength) const;
 
     bool steam_version_;
+    // What the difficulty multiplies a creature by before anything is drawn or added.
+    float difficulty_;
 };
 
 } // namespace odl::rules

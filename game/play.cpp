@@ -100,6 +100,7 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
     : device_(device), render_pass_(render_pass), game_(game),
       blocked_doors_try_again_(start.blocked_doors_try_again), hour_(start.hour), steam_version_(game.install.is_steam_version()),
       inventory_(steam_version_, game.tables.items), growth_(steam_version_, game.tables.character_rules),
+      monster_difficulty_(start.monster_difficulty),
       encounters_(steam_version_, start.random_encounters, start.monster_difficulty),
       no_random_encounters_(start.no_random_encounters) {
     const auto& segments = game.tables.segments;
@@ -189,7 +190,8 @@ void Play::enter(assets::Level level) {
     }
     const auto* state = level.place ? state_of(*level.place) : nullptr;
     auto& scene = levels_[level.place ? level.place->number : 0];
-    scene = std::make_unique<scene::LevelScene>(device_, render_pass_, game_.install, &game_.tables, &game_.models);
+    scene = std::make_unique<scene::LevelScene>(device_, render_pass_, game_.install, &game_.tables, &game_.models,
+                                                monster_difficulty_);
     scene->hour = hour_;
     scene->load(std::move(level), 0.0F, logic_.get(), state);
     set_up(scene->simulation());
@@ -198,7 +200,7 @@ void Play::enter(assets::Level level) {
 
 void Play::enter_the_overworld() {
     overworld_.emplace(device_, render_pass_, game_.install, game_.tables, &game_.models, true, &flags_,
-                       state_of(scene::OverworldScene::segment));
+                       state_of(scene::OverworldScene::segment), monster_difficulty_);
     if (overworld_->simulation() == nullptr) {
         throw std::runtime_error("the overworld needs the game's props and monsters");
     }

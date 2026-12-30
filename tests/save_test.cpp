@@ -83,6 +83,7 @@ SegmentState some_segment() {
     level.waypoints = {{17, true}};
     level.broken = {21, 30};
     level.taken = {40};
+    level.made = {{3, 0x10, 0x10002, {}, 2}};
     level.dropped = {{81, {1, 2, 3}, 128, 59.5F, false}, {546, {-4, 5, 6}, 0, {}, true, odl::data::ItemMake{2, 1, {{7, 3}}}}};
     auto& creature = level.creatures.emplace_back();
     creature.object = 9;
@@ -235,6 +236,12 @@ TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {
     const auto json = save.serialize();
     CHECK(json.find("greets_within") != std::string::npos);
     CHECK(json.find("lets_go_beyond") == std::string::npos);
+    // An older saved game without what an encounter added to the strength of its creature.
+    auto before = json;
+    const auto stronger = before.find("\"stronger\"");
+    REQUIRE(stronger != std::string::npos);
+    before.replace(stronger, 10, "\"strongly\"");
+    CHECK(parsed(before).segments[0].levels[0].made[0].stronger == 0);
     save.segments = {{}};
     CHECK(save.serialize().find("creatures") == std::string::npos);
     CHECK(parsed(save.serialize()) == save);

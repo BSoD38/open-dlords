@@ -223,15 +223,25 @@ monster once, when it is made:
 | What | Change | At 1.75 | At 0.65 |
 |---|---|---|---|
 | Hit points | + half of (f − 1), up to 32,500 | +37.5 % | None |
-| Attack, parry, armour | + 10 × (f − 1) | +8 | −3 |
+| Attack, parry, armour | + 10 × (f − 1) | +8 | −3, and −4 from a value of 4 to 7 |
 | Wait after an attack | − half of (f − 1) | −37.5 % | +17.5 % |
 | Experience | + a quarter of (f − 1) | +18.75 % | None |
 | Speed | + a quarter of (f − 1) | +18.75 % | None |
 
-Harm, resistances and level stay.
+Harm, resistances and level stay. Each of these is the value, half a point and the change
+added up, with the fraction cut off (`005af0cc`). So attack, parry and armour below 0 rise
+by 1 at any difficulty, the normal one too.
+
+Both games make their Direct3D device without the flag that keeps the precision of the
+processor (behaviour flags `0x44`), so each step of this arithmetic is rounded to a 32-bit
+float, on the thread that made the device, which is taken for the one that makes the
+monsters. That is where the 4 at 0.65 comes from: 0.65 as a float is a little under 0.65.
 
 **In the Steam release** f is 0.65, 1.25, 2 or 3: the normal difficulty counts as 1.25. From
-there up it is drawn anew at each use, + 0.25 one time in ten and + 0.25 one time in twenty.
+there up it is drawn anew at each use (`0047a790`), + 0.25 one time in ten and + 0.25 one
+time in twenty: once for all that changes a monster when it is made (`004a8340`), once for a
+blow and once for what armour takes off it. What a random encounter adds counts only when
+the monster is made.
 
 | What | Change |
 |---|---|
@@ -245,7 +255,8 @@ there up it is drawn anew at each use, + 0.25 one time in ten and + 0.25 one tim
 On the easiest a blow does up to 1 less against a member below level 4, and a spell up to a
 quarter and 1 less.
 
-A record with the flag `0x100000` is left as it is in the Collector's Edition.
+A monster whose record has the flag `0x100000` is made as the record says in both releases.
+The last two rows of the Steam release go for it as for any other.
 
 ## Oddities of the original
 
@@ -267,8 +278,6 @@ A record with the flag `0x100000` is left as it is in the Collector's Edition.
 - Which creature notices one that is faint or unseen, and from how far.
 - Whether anybody but the leader rests in the Steam release.
 - What healers and shrines do, which was not read.
-- In the Collector's Edition, whether easy takes 3 or 4 off: it hangs on the precision that
-  the processor was set to.
 
 ## What the code here does
 
@@ -277,5 +286,13 @@ A record with the flag `0x100000` is left as it is in the Collector's Edition.
 once some is spent. Not as in the game: Breath of Air does not keep it full, items 9998 and 9999,
 which lengthen it, add nothing, and creatures do not drown. What a member has spent goes with it
 to another level and is [saved](../formats/engine-saves.md#the-character-of-a-member).
+
+[The strength of a creature](#the-strength-of-a-creature), by the option `monster_difficulty`
+of [`settings.json`](../formats/configuration.md#what-the-code-here-does):
+`rules::Fights::strength_of_a_creature` gives f, and a creature is made by it once, with
+what its [encounter](random-encounters.md#each-creature) adds, which a saved game keeps. The
+arithmetic is in 32-bit floats and in the games' order. Not as in the game: no spell does
+harm yet, and the quality of [what a monster drops](treasure.md#what-the-code-here-does)
+goes by the normal difficulty.
 
 Nothing else yet.

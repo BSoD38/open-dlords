@@ -95,6 +95,8 @@ public:
     void shoot(const Shooting& how) { shoots_ = how; }
     // Sets `rules::Fights::depth_of_a_hit` of the game version.
     void hit_to(float depth) { depth_of_a_hit_ = depth; }
+    // Sets its speed, in the unit of its record: see `rules::Fights::speed`.
+    void go_at(float speed) { walk_.speed = speed; }
     // Lets it raise its shield now and then. `chance` is the value of its record, in percent.
     void hold_shield(int chance) { shield_chance_ = chance; }
     // Lets it step aside and back while it waits to attack. The chances are those of its record, in percent.

@@ -43,9 +43,10 @@ public:
                 const std::optional<Member>& member);
 
     // Sets up its combat stats by the rules of a release, and its weapon: null for none. The items must outlive it.
+    // `stronger` is what a random encounter adds to the strength of its creature, in tenths.
     // shortcut: a creature with a magic weapon does not attack; have it cast with the spells.
     void arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon,
-             const data::ItemTable& items);
+             const data::ItemTable& items, int stronger = 0);
     // Saving and restoring. Call `resume` after `arm` and before `start`.
     data::CreatureState state() const;
     void resume(const data::CreatureState& was);
@@ -102,7 +103,7 @@ private:
     void lose(std::int32_t hit_points);
     void wear_shield(std::int32_t condition);
     void take_ranged_weapon(const rules::Fights& fights, const formats::MonsterRecord& kind,
-                            const data::ItemTable& items);
+                            const data::ItemTable& items, float strength);
     // Draws what it now has in its hands, and nothing else of its weapons (1.5C `00418f80`).
     void hold();
     // Has the attachment of this item drawn or not.

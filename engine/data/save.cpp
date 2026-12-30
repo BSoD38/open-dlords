@@ -164,7 +164,7 @@ void from_json(const Json& json, LevelState::Dropped& dropped) {
     read_if_any(json, "make", dropped.make);
 }
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Made, monster, flags, number, state)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState::Made, monster, flags, number, state, stronger)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState, number, doors, waypoints, creatures, made, broken, taken,
                                                 dropped)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Trigger, number, active, last_seen, arguments)

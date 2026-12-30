@@ -80,9 +80,9 @@ glm::mat4 to_world(const model::Matrix& transform) {
 
 OverworldScene::OverworldScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                                const assets::Tables& tables, const assets::ModelLibrary* models, bool with_scenery,
-                               simulation::WorldFlags* flags, const data::SegmentState* state)
+                               simulation::WorldFlags* flags, const data::SegmentState* state, int difficulty)
     : install_(install), tables_(tables), models_(models), steam_version_(install.is_steam_version()),
-      rules_(steam_version_ ? terrain::steam_rules : terrain::collectors_rules),
+      difficulty_(difficulty), rules_(steam_version_ ? terrain::steam_rules : terrain::collectors_rules),
       party_light_(steam_version_ ? terrain::steam_party_light : terrain::collectors_party_light),
       settings_(overworld_settings(tables.segments)), files_(assets::overworld_files(install)),
       renderer_(device, render_pass), scenery_(device, render_pass), sky_(device, render_pass, install),
@@ -124,7 +124,7 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
             return land_.floor_under(feet, obstacles);
         },
         [this](const formats::Vec3& feet) { return land_.under_water(feet); }, logic_->flags(), logic_->events());
-    simulation_->fight_by(rules::Fights(install_.is_steam_version()), tables_.items);
+    simulation_->fight_by(rules::Fights(steam_version_, difficulty_), tables_.items);
     simulation_->grow_by(rules::Growth(install_.is_steam_version(), tables_.character_rules));
     if (tables_.treasures && tables_.treasure_lists) {
         simulation_->drop_by({*tables_.treasures, *tables_.treasure_lists, tables_.items}, tables_.item_models);

@@ -895,7 +895,8 @@ G = (La − Ld) + 10 × ((La − Ld) / 3).
 
 1. **Miss**: 100 − (B + G + 0.2 × (Dexterity + skill + S) / (1 + (La − 1) / 100)) percent, from
    0 to 95. B is 90; with the [difficulty](statuses.md#the-strength-of-a-creature) q above 1 it
-   is 90 − 5 × q for a member and 90 + 5 × q for a creature that strikes one. A blow under
+   is 90 − 5 × q for a member and 90 + 5 × q for a creature that strikes one, and with q below
+   1 it is 95 and 80. A blow under
    status 1, 4, 11, 21 or 22 never misses.
 2. **Parry**: (Parry + half the skill with the weapon in hand) / (1 + Ld / 10) − G / 5, 0 at the
    least. Only a member that has the skill.
@@ -1219,7 +1220,6 @@ Not as in the game:
   none, but none of those would raise it by itself.
 - The four characters that the game lets nobody hurt, or only with one item, can be hurt
   like any other.
-- The difficulty is the normal one, whatever the settings say.
 - A creature with a spell or a magic weapon does nothing with it. It strikes with its first
   weapon, on the ground: the blows of a leap, of
   a flight and with a second weapon are in the rules and nothing gets to them, since no creature

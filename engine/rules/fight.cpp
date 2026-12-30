@@ -29,13 +29,11 @@ constexpr double wait_of_a_shot_ms = 1166.0;
 
 double percent(std::minstd_rand& random) { return below(random, 10000) / 100.0; }
 
-// The multiplier of the normal difficulty in the Steam release, rolled again at each use (`0047a790`).
-double difficulty(std::minstd_rand& random) {
-    double factor = 1.25;
-    factor += below(random, 10) == 0 ? 0.25 : 0.0;
-    factor += below(random, 20) == 0 ? 0.25 : 0.0;
-    return factor;
-}
+// The games round each step of this arithmetic to a float, which their Direct3D device sets the processor to, and
+// cut the fraction off (1.5C `005af0cc`, Steam `0067ac70`). The steps below are in the games' order.
+int whole(float value) { return static_cast<int>(value); }
+
+bool is_scaled(const MonsterRecord& kind) { return (kind.flags & MonsterRecord::Unscaled) == 0; }
 
 template <typename Use>
 void each_worn(const data::Character& member, const data::ItemTable& items, Use use) {
@@ -201,14 +199,16 @@ int share_let_through(const Fighter& target, std::minstd_rand& random) {
 
 // Steam `0042b0d0`, and `00427eb0` for the damage that armour absorbs. A missile (`0042d9b0`) rolls its damage in its
 // own way, and a raised shield that still has a rating stops all of it.
-Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random,
-                bool missile = false) {
+Blow steam_blow(const Fights& rules, const Fighter& attacker, const Weapon& weapon, const Fighter& target,
+                std::minstd_rand& random, bool missile = false) {
     const int apart = attacker.level - target.level;
     const double gap = apart + 10 * (apart / 3);
-    const double factor = difficulty(random);
+    const double factor = rules.strength_of_a_creature(random);
     double base = 90.0;
-    if (attacker.member != target.member) {
+    if (attacker.member != target.member && factor > 1.0) {
         base += attacker.member ? -5.0 * factor : 5.0 * factor;
+    } else if (attacker.member != target.member && factor < 1.0) {
+        base = attacker.member ? 95.0 : 80.0;
     }
     // A creature with a negative parry in its record is easier to hit by that amount.
     const int easier = !target.member && target.agility < 0 ? -target.agility : 0;
@@ -245,8 +245,10 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     if (attacker.member && below(random, 10000) < 300 + 100 * attacker.dexterity / 7) {
         harm *= 2.0;
     }
-    if (!attacker.member && target.member) {
+    if (!attacker.member && target.member && factor > 1.0) {
         harm *= factor;
+    } else if (!attacker.member && target.member && factor < 1.0 && target.level < 4 && harm > 1.0) {
+        harm -= below(random, 2);
     }
     const int on_shield = target.guards && target.shield > 0 ? static_cast<int>(harm) : 0;
     if (target.guards && target.shield > 0) {
@@ -259,7 +261,8 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     }
     const auto force = std::max(static_cast<int>(harm), 0);
 
-    const int keeps = static_cast<int>(difficulty(random) + 0.5);
+    const double again = rules.strength_of_a_creature(random);
+    const int keeps = again > 1.0 ? static_cast<int>(again + 0.5) : 0;
     const int armour_quality =
         std::clamp(target.member ? target.armour_quality - keeps : target.level / 5 + keeps, 1, 10);
     const double armour =
@@ -355,19 +358,44 @@ constexpr int first_level_of_wear = 5;
 
 } // namespace
 
-Fighter Fights::creature(const MonsterRecord& kind, std::minstd_rand& random) const {
+Fights::Fights(bool steam_version, int difficulty)
+    : steam_version_(steam_version),
+      difficulty_(difficulty < 1    ? 0.65F
+                  : difficulty == 1 ? 1.0F
+                  : !steam_version  ? 1.75F
+                  : difficulty == 2 ? 2.0F
+                                    : 3.0F) {}
+
+float Fights::strength_of_a_creature(std::minstd_rand& random, int tenths) const {
+    if (!steam_version_) {
+        return static_cast<float>(tenths) * 0.1F + difficulty_;
+    }
+    float strength = difficulty_ == 1.0F ? 1.25F : difficulty_;
+    if (difficulty_ >= 1.0F) {
+        strength += below(random, 10) == 0 ? 0.25F : 0.0F;
+        strength += below(random, 20) == 0 ? 0.25F : 0.0F;
+    }
+    return strength + static_cast<float>(tenths * 0.1);
+}
+
+Fighter Fights::creature(const MonsterRecord& kind, float strength, std::minstd_rand& random) const {
+    // The Collector's Edition cuts the fraction off the sum, so a value below 0 rises by 1 even at a strength of 1.
+    const auto scaled = [&](std::int16_t value) {
+        if (!is_scaled(kind)) {
+            return static_cast<int>(value);
+        }
+        return steam_version_ ? value + whole(10.0F * (strength - 1.0F) + 0.5F)
+                              : whole((strength - 1.0F) * 10.0F + 0.5F + static_cast<float>(value));
+    };
     Fighter fighter;
     fighter.level = static_cast<int>(kind.hit_points.count);
-    fighter.strike = kind.attack;
-    fighter.parry = kind.defences[0];
-    fighter.armour = kind.defences[1];
+    fighter.strike = scaled(kind.attack);
+    fighter.parry = scaled(kind.defences[0]);
+    fighter.armour = scaled(kind.defences[1]);
     fighter.weight = kind.weight;
     fighter.pushes = (kind.flags & MonsterRecord::PushesNobody) == 0;
     if (steam_version_) {
-        const bool scaled = (kind.flags & MonsterRecord::Unscaled) == 0;
-        const int tougher = scaled ? static_cast<int>((difficulty(random) - 1.0) * 10.0 + 0.5) : 0;
-        fighter.agility = kind.defences[0] + tougher;
-        fighter.armour += tougher;
+        fighter.agility = fighter.parry;
         fighter.strength = fighter.level / 4 + 10 + below(random, 3);
         fighter.dexterity = fighter.level / 4 + 10 + below(random, 3);
         fighter.skill = fighter.level / 5 + 1;
@@ -512,22 +540,56 @@ Weapon Fights::weapon(const data::ItemRecord& item, const std::optional<data::It
     return {harm, item.accuracy, steam_version_ ? grade_of(item, make) : 1, percent_left(item, condition)};
 }
 
-std::int32_t Fights::hit_points(const MonsterRecord& kind, std::int32_t rolled, std::minstd_rand& random) const {
-    const bool tougher = steam_version_ && (kind.flags & MonsterRecord::Unscaled) == 0;
-    return tougher ? static_cast<std::int32_t>(rolled * difficulty(random)) : rolled;
+std::int32_t Fights::hit_points(const MonsterRecord& kind, std::int32_t rolled, float strength) const {
+    if (!is_scaled(kind) || strength <= 1.0F) {
+        return rolled;
+    }
+    const auto points = static_cast<float>(rolled);
+    return steam_version_ ? std::clamp(whole(strength * points), 1, 65535)
+                          : std::min(whole((strength - 1.0F) * points * 0.5F + 0.5F + points), 32500);
 }
 
-float Fights::wait_after_a_blow(const MonsterRecord& kind, std::minstd_rand& random) const {
-    return wait_after(wait_of_a_blow_ms, kind, random);
+std::int32_t Fights::experience(const MonsterRecord& kind, float strength) const {
+    const auto worth = static_cast<std::int32_t>(kind.experience);
+    if (!is_scaled(kind) || strength <= 1.0F) {
+        return worth;
+    }
+    const auto as_float = static_cast<float>(worth);
+    return steam_version_ ? worth + whole(as_float * (strength - 1.0F) * 0.25F + 0.5F)
+                          : whole((strength - 1.0F) * as_float * 0.25F + 0.5F + as_float);
 }
 
-float Fights::wait_after_a_shot(const MonsterRecord& kind, std::minstd_rand& random) const {
-    return wait_after(wait_of_a_shot_ms, kind, random);
+float Fights::speed(const MonsterRecord& kind, float strength) const {
+    const auto speed = static_cast<float>(kind.speed);
+    if (!is_scaled(kind) || speed <= 0.0F) {
+        return speed;
+    }
+    if (strength > 1.0F) {
+        return (strength - 1.0F) * speed * 0.25F + 0.5F + speed;
+    }
+    const bool slower = steam_version_ && strength < 1.0F;
+    return slower ? std::max(static_cast<float>(whole(static_cast<float>(speed * 0.8))), 1.0F) : speed;
 }
 
-float Fights::wait_after(double of_the_attack_ms, const MonsterRecord& kind, std::minstd_rand& random) const {
-    const bool quicker = steam_version_ && (kind.flags & MonsterRecord::Unscaled) == 0;
-    const double of_its_record = kind.delay / (quicker ? difficulty(random) : 1.0);
+float Fights::wait_after_a_blow(const MonsterRecord& kind, float strength) const {
+    return wait_after(wait_of_a_blow_ms, kind, strength);
+}
+
+float Fights::wait_after_a_shot(const MonsterRecord& kind, float strength) const {
+    return wait_after(wait_of_a_shot_ms, kind, strength);
+}
+
+float Fights::wait_after(double of_the_attack_ms, const MonsterRecord& kind, float strength) const {
+    const auto delay = static_cast<float>(kind.delay);
+    const auto scaled = [&] {
+        if (steam_version_) {
+            return whole(delay / strength);
+        }
+        return strength > 1.0F   ? whole(delay - ((strength - 1.0F) * delay * 0.5F + 0.5F))
+               : strength < 1.0F ? whole((1.0F - strength) * delay * 0.5F + 0.5F + delay)
+                                 : static_cast<int>(kind.delay);
+    };
+    const int of_its_record = is_scaled(kind) ? scaled() : static_cast<int>(kind.delay);
     return static_cast<float>((of_the_attack_ms + of_its_record) / 1000.0);
 }
 
@@ -558,7 +620,7 @@ float Fights::quickness_of_swings(const data::Character& member, std::uint8_t ho
 
 Blow Fights::blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target,
                   std::minstd_rand& random) const {
-    return steam_version_ ? steam_blow(attacker, weapon, target, random)
+    return steam_version_ ? steam_blow(*this, attacker, weapon, target, random)
                           : collectors_blow(attacker, weapon, target, random);
 }
 
@@ -570,7 +632,7 @@ Blow Fights::missile(Fighter attacker, const Weapon& missile, const Fighter& tar
         return collectors_missile(attacker, missile, target, farther, random);
     }
     attacker.skill -= farther;
-    return steam_blow(attacker, missile, target, random, true);
+    return steam_blow(*this, attacker, missile, target, random, true);
 }
 
 std::int32_t Fights::condition_after(const Blow& blow, const HeldShield& shield, std::minstd_rand& random) const {

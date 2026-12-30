@@ -135,7 +135,7 @@ not as the tables have them are there.
 | `waypoints` | Those at a door that are not as with every door shut |
 | `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone, and `holds`, the numbers of the [items on its body](../systems/treasure.md#what-the-dead-leave). One whose shield has worn has `shield_condition`, 0 for one that broke |
 | `broken` | The [props in pieces](../systems/prop-animation.md#a-prop-that-breaks), by their numbers among the objects |
-| `made` | The living creatures that [an encounter made](../systems/random-encounters.md#what-the-code-here-does): the monster, its [spawn flags](../systems/monsters-and-items.md#a-monster), its number among the objects, and what one of `creatures` has |
+| `made` | The living creatures that [an encounter made](../systems/random-encounters.md#what-the-code-here-does): the monster, its [spawn flags](../systems/monsters-and-items.md#a-monster), its number among the objects, what one of `creatures` has, and `stronger`, the tenths that the encounter added to its [strength](../systems/statuses.md#the-strength-of-a-creature) |
 | `taken` | The items placed there that somebody has picked up, likewise |
 | `dropped` | What a prop or a creature has [dropped](../systems/treasure.md#how-long-an-item-lies-there): the number of the item, its place and heading, the seconds until it is gone for one that does not stay, whether stars rise from it, and its `make` as of one that is carried |
 

@@ -287,7 +287,7 @@ private:
     // far the leader went in these `seconds`, in world units.
     void pass_encounter_time(float seconds, float walked);
     void make(const Wanted& wanted);
-    void put(std::uint16_t monster, const formats::Vec3& place, float heading, std::uint32_t flags);
+    void put(std::uint16_t monster, const formats::Vec3& place, float heading, std::uint32_t flags, int stronger);
     About made_about() const;
     // Whether a character talks with the leader.
     bool in_a_talk() const;
@@ -354,6 +354,8 @@ private:
     std::vector<SceneEvents::MadeCreatures> asked_for_;
     struct Made {
         std::uint32_t spawn_flags = 0;
+        // What the encounter added to the strength of the creature, in tenths: see `Actor::arm`.
+        int stronger = 0;
         bool stays = false;
         bool bystander = false;
     };

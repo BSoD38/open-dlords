@@ -341,6 +341,14 @@ TEST_CASE("a blow of the Steam release goes by the levels, and a creature does m
     CHECK(sure.least == 11);
     CHECK(sure.most == 17);
 
+    // At the easy difficulty the damage is not multiplied, and a member below level 4 is spared up to 1 more of it.
+    const auto easy = tally(odl::rules::Fights(true, 0), creature, club, member);
+    CHECK(easy.least == 8);
+    CHECK(easy.most == 10);
+    const auto hardest = tally(odl::rules::Fights(true, 3), creature, club, member);
+    CHECK(hardest.least == 29);
+    CHECK(hardest.most == 35);
+
     member.agility = 50;
     CHECK(about(tally(fights, creature, club, member).of(End::Dodged), 980));
 
@@ -369,45 +377,122 @@ TEST_CASE("armour of the Steam release takes up to three quarters off a blow, le
     CHECK(keen.least <= 82);
 }
 
-TEST_CASE("a creature fights with the numbers of its record, which the Steam release makes tougher") {
+TEST_CASE("a creature fights with the numbers of its record, which the difficulty and its encounter make stronger") {
     odl::formats::MonsterRecord kind;
     kind.hit_points = {2, 3, 4};
     kind.attack = 18;
     kind.defences = {2, 6};
     kind.delay = 1000;
+    kind.experience = 200;
+    kind.speed = 100;
     std::minstd_rand random(3);
+    const auto unscaled = [&](const odl::rules::Fights& fights, float strength) {
+        auto apart = kind;
+        apart.flags = odl::formats::MonsterRecord::Unscaled;
+        const auto same = fights.creature(apart, strength, random);
+        return same.strike == 18 && same.armour == 6 && fights.hit_points(apart, 100, strength) == 100 &&
+               fights.wait_after_a_blow(apart, strength) == doctest::Approx(1.5F) &&
+               fights.experience(apart, strength) == 200 && fights.speed(apart, strength) == 100.0F;
+    };
 
-    const odl::rules::Fights collectors(false);
-    const auto plain = collectors.creature(kind, random);
-    CHECK(plain.level == 2);
-    CHECK(plain.strike == 18);
-    CHECK(plain.parry == 2);
-    CHECK(plain.armour == 6);
-    CHECK(!plain.member);
-    CHECK(collectors.hit_points(kind, 100, random) == 100);
-    CHECK(collectors.wait_after_a_blow(kind, random) == doctest::Approx(1.5F));
-
-    const odl::rules::Fights steam(true);
-    for (int i = 0; i < 100; ++i) {
-        const auto tough = steam.creature(kind, random);
-        CHECK(tough.level == 2);
-        CHECK((tough.agility == 5 || tough.agility == 7 || tough.agility == 10));
-        CHECK(tough.armour == tough.agility + 4);
-        CHECK(tough.strength >= 10);
-        CHECK(tough.strength <= 12);
-        CHECK(tough.dexterity >= 10);
-        CHECK(tough.dexterity <= 12);
-        CHECK(tough.skill == 1);
-        const auto hit_points = steam.hit_points(kind, 100, random);
-        CHECK((hit_points == 125 || hit_points == 150 || hit_points == 175));
-        const float wait = steam.wait_after_a_blow(kind, random);
-        CHECK(wait >= 0.5F + 1.0F / 1.75F - 0.001F);
-        CHECK(wait <= 1.3F);
+    SUBCASE("the Collector's Edition at the normal difficulty") {
+        const odl::rules::Fights fights(false);
+        const float strength = fights.strength_of_a_creature(random);
+        CHECK(strength == 1.0F);
+        const auto plain = fights.creature(kind, strength, random);
+        CHECK(plain.level == 2);
+        CHECK(plain.strike == 18);
+        CHECK(plain.parry == 2);
+        CHECK(plain.armour == 6);
+        CHECK(!plain.member);
+        CHECK(fights.hit_points(kind, 100, strength) == 100);
+        CHECK(fights.wait_after_a_blow(kind, strength) == doctest::Approx(1.5F));
+        CHECK(fights.experience(kind, strength) == 200);
+        CHECK(fights.speed(kind, strength) == 100.0F);
+        // A value below 0 rises by 1.
+        kind.defences = {-5, -1};
+        CHECK(fights.creature(kind, strength, random).parry == -4);
+        CHECK(fights.creature(kind, strength, random).armour == 0);
     }
-    kind.flags = odl::formats::MonsterRecord::Unscaled;
-    CHECK(steam.creature(kind, random).agility == 2);
-    CHECK(steam.hit_points(kind, 100, random) == 100);
-    CHECK(steam.wait_after_a_blow(kind, random) == doctest::Approx(1.5F));
+    SUBCASE("the Collector's Edition at the hard difficulty, and what an encounter adds") {
+        const odl::rules::Fights fights(false, 2);
+        const float strength = fights.strength_of_a_creature(random);
+        CHECK(strength == 1.75F);
+        const auto tough = fights.creature(kind, strength, random);
+        CHECK(tough.strike == 26);
+        CHECK(tough.parry == 10);
+        CHECK(tough.armour == 14);
+        CHECK(fights.hit_points(kind, 100, strength) == 138);
+        CHECK(fights.hit_points(kind, 30000, strength) == 32500);
+        CHECK(fights.wait_after_a_blow(kind, strength) == doctest::Approx(1.124F));
+        CHECK(fights.experience(kind, strength) == 238);
+        CHECK(fights.speed(kind, strength) == 119.25F);
+        CHECK(unscaled(fights, strength));
+
+        const odl::rules::Fights normal(false);
+        const float met = normal.strength_of_a_creature(random, 3);
+        CHECK(met == doctest::Approx(1.3F));
+        CHECK(normal.creature(kind, met, random).strike == 21);
+        CHECK(normal.hit_points(kind, 100, met) == 115);
+    }
+    SUBCASE("the Collector's Edition at the easy difficulty") {
+        const odl::rules::Fights fights(false, 0);
+        const float strength = fights.strength_of_a_creature(random);
+        CHECK(strength == 0.65F);
+        // A value from 4 to 7 loses 4 and any other loses 3, by the precision of a float.
+        for (const int value : {-2, 0, 3, 4, 7, 8, 18}) {
+            kind.attack = static_cast<std::int16_t>(value);
+            CHECK(fights.creature(kind, strength, random).strike == value - (value >= 4 && value <= 7 ? 4 : 3));
+        }
+        CHECK(fights.hit_points(kind, 100, strength) == 100);
+        CHECK(fights.wait_after_a_blow(kind, strength) == doctest::Approx(1.675F));
+        CHECK(fights.experience(kind, strength) == 200);
+        CHECK(fights.speed(kind, strength) == 100.0F);
+    }
+    SUBCASE("the Steam release at the normal difficulty") {
+        const odl::rules::Fights fights(true);
+        for (int i = 0; i < 100; ++i) {
+            const float strength = fights.strength_of_a_creature(random);
+            CHECK((strength == 1.25F || strength == 1.5F || strength == 1.75F));
+            const auto tough = fights.creature(kind, strength, random);
+            CHECK(tough.level == 2);
+            CHECK(tough.agility == (strength == 1.25F ? 5 : strength == 1.5F ? 7 : 10));
+            CHECK(tough.armour == tough.agility + 4);
+            CHECK(tough.strength >= 10);
+            CHECK(tough.strength <= 12);
+            CHECK(tough.dexterity >= 10);
+            CHECK(tough.dexterity <= 12);
+            CHECK(tough.skill == 1);
+            CHECK(fights.hit_points(kind, 100, strength) == static_cast<int>(100.0F * strength));
+            CHECK(fights.wait_after_a_blow(kind, strength) ==
+                  doctest::Approx(0.5F + static_cast<float>(static_cast<int>(1000.0F / strength)) / 1000.0F));
+        }
+        CHECK(fights.experience(kind, 1.5F) == 225);
+        CHECK(fights.speed(kind, 1.5F) == 113.0F);
+        CHECK(unscaled(fights, 1.5F));
+        CHECK(fights.strength_of_a_creature(random, 4) >= 1.64F);
+    }
+    SUBCASE("the Steam release at the easy difficulty and at the hardest") {
+        const odl::rules::Fights easy(true, 0);
+        const float strength = easy.strength_of_a_creature(random);
+        CHECK(strength == 0.65F);
+        const auto weak = easy.creature(kind, strength, random);
+        CHECK(weak.agility == -1);
+        CHECK(weak.armour == 3);
+        CHECK(easy.hit_points(kind, 100, strength) == 100);
+        CHECK(easy.wait_after_a_blow(kind, strength) == doctest::Approx(2.038F));
+        CHECK(easy.experience(kind, strength) == 200);
+        CHECK(easy.speed(kind, strength) == 80.0F);
+        kind.speed = 1;
+        CHECK(easy.speed(kind, strength) == 1.0F);
+
+        const odl::rules::Fights hardest(true, 3);
+        for (int i = 0; i < 100; ++i) {
+            const float most = hardest.strength_of_a_creature(random);
+            CHECK((most == 3.0F || most == 3.25F || most == 3.5F));
+        }
+        CHECK(odl::rules::Fights(true, 2).strength_of_a_creature(random) >= 2.0F);
+    }
 }
 
 TEST_CASE("a member fights with its attributes, and a creature with the dice of its weapon") {
@@ -2258,10 +2343,10 @@ TEST_CASE("a creature waits longer after a shot than after a blow, and each body
     using odl::rules::shot_of;
     odl::formats::MonsterRecord kind;
     kind.delay = 1000;
-    std::minstd_rand random(3);
-    CHECK(odl::rules::Fights(false).wait_after_a_shot(kind, random) == doctest::Approx(2.166F));
+    CHECK(odl::rules::Fights(false).wait_after_a_shot(kind, 1.0F) == doctest::Approx(2.166F));
+    CHECK(odl::rules::Fights(true).wait_after_a_shot(kind, 1.25F) == doctest::Approx(1.966F));
     kind.flags = odl::formats::MonsterRecord::Unscaled;
-    CHECK(odl::rules::Fights(true).wait_after_a_shot(kind, random) == doctest::Approx(2.166F));
+    CHECK(odl::rules::Fights(true).wait_after_a_shot(kind, 1.25F) == doctest::Approx(2.166F));
 
     CHECK(shot_of(20, false) == Shot{.action = 61, .appears = 0.5F, .leaves = 0.933F});
     CHECK(shot_of(14, false) == Shot{.action = 61, .appears = 0.3F, .leaves = 0.6F});

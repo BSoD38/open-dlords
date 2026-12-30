@@ -67,15 +67,17 @@ Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, s
 }
 
 void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon,
-                const data::ItemTable& items) {
+                const data::ItemTable& items, int stronger) {
     constexpr std::uint16_t for_blows = 0;
-    fighter_ = fights.creature(kind, random_);
+    const float strength = fights.strength_of_a_creature(random_, stronger);
+    fighter_ = fights.creature(kind, strength, random_);
     fighter_.kind = creature.kind;
     fighter_.body_type = creature.body_type;
-    worth_ = static_cast<std::int32_t>(kind.experience);
+    worth_ = fights.experience(kind, strength);
     rules_ = fights;
     life.hit_to(fights.depth_of_a_hit());
-    hit_points_ = most_hit_points_ = fights.hit_points(kind, hit_points_, random_);
+    life.go_at(fights.speed(kind, strength));
+    hit_points_ = most_hit_points_ = fights.hit_points(kind, hit_points_, strength);
     fighter_.shield = creature.shield;
     if (const auto shield = level::shield_of(creature.worn, items);
         shield != 0 && rules::wears_out_its_shield(creature.body_type)) {
@@ -89,7 +91,7 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     if (kind.chances.strike <= 0) {
         return;
     }
-    take_ranged_weapon(fights, kind, items);
+    take_ranged_weapon(fights, kind, items, strength);
     if (weapon == nullptr || weapon->kind != for_blows) {
         return;
     }
@@ -104,7 +106,7 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
                               .stance = weapon->stance,
                               .claws = weapon->has(data::ItemRecord::Claw),
                               .bites = weapon->has(data::ItemRecord::Bite)};
-    life.strike({who, fights.wait_after_a_blow(kind, random_)});
+    life.strike({who, fights.wait_after_a_blow(kind, strength)});
     life.step(kind.chances.step_aside, kind.chances.step_back);
     auto shown = rules::attack_actions(who);
     shown.insert({level::creature_action::step_right, level::creature_action::step_left});
@@ -113,7 +115,7 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
 
 // shortcut: a creature's arrows never run out, as in the game, which counts them and uses none up.
 void Actor::take_ranged_weapon(const rules::Fights& fights, const formats::MonsterRecord& kind,
-                               const data::ItemTable& items) {
+                               const data::ItemTable& items, float strength) {
     constexpr std::uint16_t thrown = 1;
     constexpr std::uint16_t bow = 2;
     const auto number = creature.ranged_weapon;
@@ -129,7 +131,7 @@ void Actor::take_ranged_weapon(const rules::Fights& fights, const formats::Monst
     missile_weapon_ = fights.weapon(items.item(missile));
     const auto shot = rules::shot_of(creature.body_type, weapon.kind == thrown);
     life.shoot({shot, static_cast<float>(weapon.reach), static_cast<float>(weapon.range),
-                fights.wait_after_a_shot(kind, random_)});
+                fights.wait_after_a_shot(kind, strength)});
     numbers_.merge(simulation::animations_of({shot.action}, creature.body_type, *actions_));
 }
 
