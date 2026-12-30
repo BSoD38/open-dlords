@@ -17,6 +17,10 @@ struct FontTable {
     static constexpr std::string_view file_name = "fonts.odl";
     static constexpr std::size_t max_atlas_fonts = 100;
     static constexpr std::size_t max_bitmap_fonts = 32;
+    // The program can put colours of its own in this many entries of the drawn row of a palette, from this
+    // entry on.
+    static constexpr std::size_t made_colours = 64;
+    static constexpr std::size_t first_made_colour = 1;
 
     // An atlas font of the Steam version. Lengths are in pixels of the font.
     struct AtlasFont {
@@ -41,6 +45,9 @@ struct FontTable {
         std::string file;
         // The file of its palette. Empty for a font that has the shades of DEEP6.PAL.
         std::string palette;
+        // The `made_colours` colours, as RGB565, that the program puts in the drawn row of the palette. Empty
+        // for a font that is drawn in the colours of its palette.
+        std::vector<std::uint16_t> colours;
 
         bool operator==(const BitmapFont&) const = default;
     };

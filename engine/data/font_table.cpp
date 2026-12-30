@@ -15,7 +15,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'F'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 2;
+constexpr std::uint32_t format_version = 3;
 
 bool valid_path(std::string_view path) {
     return !path.empty() && std::ranges::all_of(std::views::split(path, '/'), [](auto&& part) {
@@ -48,6 +48,12 @@ void require_whole(const FontTable& table) {
     if (!std::ranges::all_of(fonts, valid_path, &FontTable::AtlasFont::file) ||
         !std::ranges::all_of(bitmaps, has_valid_files)) {
         throw FormatError("fonts: a file name that makes no sense");
+    }
+    const auto has_all_colours_or_none = [](const FontTable::BitmapFont& font) {
+        return font.colours.empty() || font.colours.size() == FontTable::made_colours;
+    };
+    if (!std::ranges::all_of(bitmaps, has_all_colours_or_none)) {
+        throw FormatError("fonts: a bitmap font with a wrong number of colours");
     }
 }
 
@@ -92,6 +98,10 @@ FontTable FontTable::parse(std::span<const std::byte> file) {
         font.slot = reader.read<std::uint8_t>();
         font.file = read_text(reader);
         font.palette = read_text(reader);
+        font.colours.resize(reader.read<std::uint8_t>());
+        for (auto& colour : font.colours) {
+            colour = reader.read<std::uint16_t>();
+        }
     }
     if (!reader.at_end()) {
         throw FormatError("fonts: more data than the fonts take");
@@ -116,6 +126,10 @@ std::vector<std::byte> FontTable::serialize() const {
         append(file, font.slot, 1);
         append_text(file, font.file);
         append_text(file, font.palette);
+        append(file, font.colours.size(), 1);
+        for (const auto colour : font.colours) {
+            append(file, colour, 2);
+        }
     }
     return file;
 }

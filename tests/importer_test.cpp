@@ -1184,7 +1184,7 @@ PeImage image_with_fonts(const std::vector<TestAtlasFont>& atlases, const std::v
 
 TEST_CASE("extract_fonts") {
     SUBCASE("reads what the routine gives the loaders: the numbers of each atlas font, the slot and the palette "
-            "of each bitmap font") {
+            "of each bitmap font, and the colours that the routine leaves in the drawn row of a palette") {
         const auto table = extract_fonts(image_with_fonts(test_atlas_fonts(), test_bitmap_fonts()));
         CHECK(table.atlas_fonts == test_font_table().atlas_fonts);
         CHECK(table.bitmap_fonts == test_font_table().bitmap_fonts);
@@ -1216,13 +1216,26 @@ TEST_CASE("extract_fonts") {
             CHECK_THROWS_WITH_AS(extract_fonts(image_with_fonts({}, fonts)), message, FormatError);
         };
         const char* not_by_slot = "fonts: the game does not keep its bitmap fonts by their slots in one table";
-        fails_with({"WIDE.FNT", "WIDE.P16", 9, 8}, not_by_slot);
-        fails_with({"WIDE.FNT", "", {}, {}}, not_by_slot);
-        fails_with({"WIDE.FNT", "", static_cast<std::uint32_t>(FontTable::max_bitmap_fonts), {}}, not_by_slot);
-        fails_with({"WIDE.FNT", "", 2, {}}, "fonts: the game loads two bitmap fonts into one slot");
+        fails_with({"WIDE.FNT", "WIDE.P16", 9, 8, {}}, not_by_slot);
+        fails_with({"WIDE.FNT", "", {}, {}, {}}, not_by_slot);
+        fails_with({"WIDE.FNT", "", static_cast<std::uint32_t>(FontTable::max_bitmap_fonts), {}, {}}, not_by_slot);
+        fails_with({"WIDE.FNT", "", 2, {}, {}}, "fonts: the game loads two bitmap fonts into one slot");
         // Only the slot that comes with a palette tells where the table starts.
-        CHECK_THROWS_WITH_AS(extract_fonts(image_with_fonts({}, {{"DAKFNT11.FNT", "", 6, {}}})), not_by_slot,
+        CHECK_THROWS_WITH_AS(extract_fonts(image_with_fonts({}, {{"DAKFNT11.FNT", "", 6, {}, {}}})), not_by_slot,
                              FormatError);
+    }
+    SUBCASE("reports colours that it cannot take for those of a whole font") {
+        auto fonts = test_bitmap_fonts();
+        // The tenth colour after this one is what the importer fills a palette with before the routine runs.
+        fonts[0].first_colour = 0xF81F + 10;
+        CHECK_THROWS_WITH_AS(extract_fonts(image_with_fonts({}, fonts)),
+                             "fonts: the game makes only some of the colours of a bitmap font", FormatError);
+    }
+    SUBCASE("reports more bitmap fonts than there are slots") {
+        auto fonts = test_bitmap_fonts();
+        fonts.resize(FontTable::max_bitmap_fonts + 1, {"WIDE.FNT", "", 9, {}, {}});
+        CHECK_THROWS_WITH_AS(extract_fonts(image_with_fonts({}, fonts)),
+                             "fonts: the game loads more bitmap fonts than the importer knows", FormatError);
     }
     SUBCASE("reports an executable that loads no bitmap font") {
         const char* none = "fonts: no routine in the executable loads the bitmap fonts";

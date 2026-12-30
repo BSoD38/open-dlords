@@ -169,7 +169,8 @@ A line of text is one sprite for each glyph, all of the texture of its font
   their alpha with `ui::premultiply`. The spacing, the width of a space and the filtering of
   an atlas font are given by the caller: they are in Steam's program and not in the file,
   and the import has them in [`fonts.odl`](../formats/fonts.md#what-the-programs-give-the-fonts),
-  with the slot and the palette of each bitmap font.
+  with the slot and the palette of each bitmap font, and the colours that the program
+  gives one of them.
 - `ui::add_text` adds the sprites of a line, from where the pen starts. The pen is at the
   top of the glyphs of a bitmap font, and each glyph of an atlas font is as far above it as
   its ascent. The pen moves as in the game, and so does `ui::width_of`, which measures a
@@ -191,8 +192,8 @@ Nothing of the game program draws a sprite yet.
 - A text in an atlas font that Steam does not filter is sampled at the nearest texel at any
   scale that is a whole number. The game does it only at a scale of 1 on a screen of 1,024
   rows.
-- An indexed font has the colours of the last row of its palette alone, without [the
-  colours that the game makes for a text](../formats/fonts.md#the-colours-of-text).
+- An indexed font has the colours of the last row of its palette. The game draws one font,
+  `DAKFNT11`, in [colours of its program](../formats/fonts.md#the-colours-of-text) instead.
 - A texture has no smaller copies of itself, so Steam's art is coarse on a screen less than
   half as high as the 1024 it is drawn for.
 
@@ -216,8 +217,8 @@ Nothing of the game program draws a sprite yet.
 ## Not there yet
 
 - The widgets, and every part that is not a plain one.
-- The colours that both programs make for the text of the bitmap fonts: [the open points of
-  the fonts](../formats/fonts.md#open-points).
+- The colours that the program gives `DAKFNT11`: the import has them, and the texture of
+  the font does not.
 - Roles that have no plain part: the quick actions (the hot menu, the action bar), the
   compass and the minimap, the map, the shop, the
   [screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap), the message

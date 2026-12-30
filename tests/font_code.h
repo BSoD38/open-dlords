@@ -30,7 +30,18 @@ struct TestBitmapFont {
     std::optional<std::uint32_t> slot;
     // The slot that the routine names with the palette, if not that entry.
     std::optional<std::uint32_t> palette_slot;
+    // The first of the colours that the routine makes for the font. Without one, it makes none.
+    std::optional<std::uint16_t> first_colour;
 };
+
+// The colours that the test routine makes from a first one: each is one less than the colour before it.
+inline std::vector<std::uint16_t> test_colours_from(std::uint16_t first) {
+    std::vector<std::uint16_t> colours(odl::data::FontTable::made_colours);
+    for (std::size_t i = 0; i < colours.size(); ++i) {
+        colours[i] = static_cast<std::uint16_t>(first - i);
+    }
+    return colours;
+}
 
 // In the order in which the routine loads them, which is not that of their numbers.
 inline std::vector<TestAtlasFont> test_atlas_fonts() {
@@ -41,10 +52,10 @@ inline std::vector<TestAtlasFont> test_atlas_fonts() {
 
 // In the order in which the routine loads them, which is not that of their slots.
 inline std::vector<TestBitmapFont> test_bitmap_fonts() {
-    return {{"DAKFNT11.FNT", "DAKFNT11.P16", 6, {}},
-            {"SMALL.FNT", "", 2, {}},
-            {"SLIM.FNT", "", 3, {}},
-            {"TALL.FNT", "TALL.P16", 0, {}}};
+    return {{"DAKFNT11.FNT", "DAKFNT11.P16", 6, {}, 0x8410},
+            {"SMALL.FNT", "", 2, {}, {}},
+            {"SLIM.FNT", "", 3, {}, 0x0100},
+            {"TALL.FNT", "TALL.P16", 0, {}, {}}};
 }
 
 inline odl::data::FontTable test_font_table() {
@@ -52,18 +63,18 @@ inline odl::data::FontTable test_font_table() {
     table.atlas_fonts = {{5, "Fonts/DLII_Font05.FNT", -7, 4, true},
                          {12, "Fonts/DLII_Font12.FNT", -128, 255, false},
                          {40, "Fonts/DLII_Font40.FNT", -1, 9, true}};
-    table.bitmap_fonts = {{0, "TALL.FNT", "TALL.P16"},
-                          {2, "SMALL.FNT", ""},
-                          {3, "SLIM.FNT", ""},
-                          {6, "DAKFNT11.FNT", "DAKFNT11.P16"}};
+    table.bitmap_fonts = {{0, "TALL.FNT", "TALL.P16", {}},
+                          {2, "SMALL.FNT", "", {}},
+                          {3, "SLIM.FNT", "", test_colours_from(0x0100)},
+                          {6, "DAKFNT11.FNT", "DAKFNT11.P16", test_colours_from(0x8410)}};
     return table;
 }
 
 // Builds test code: a caller; a routine like the game's; the loaders; and the names of the files. The routine
 // gives a loader the file of each atlas font with its numbers and keeps what the loader returns in a table of
 // four-byte entries at `tables`. It then loads each bitmap font, keeps it in a second table 0x200 further,
-// gives a second loader its palette with its slot, and has a third routine make a colour of it. `tables` has to
-// be in memory of the image.
+// gives a second loader its palette with its slot, and has a third routine make the colours of the font in the
+// drawn row of the palette, whose address a font holds at 0x12. `tables` has to be in memory of the image.
 inline std::vector<std::byte> build_font_code(std::uint32_t address, std::uint32_t tables,
                                               const std::vector<TestAtlasFont>& atlases,
                                               const std::vector<TestBitmapFont>& bitmaps) {
@@ -101,17 +112,22 @@ inline std::vector<std::byte> build_font_code(std::uint32_t address, std::uint32
         }
         if (!font.palette.empty()) {
             code.call("palette_loader");
-            // PUSH 64; PUSH 160; PUSH 0; MOV EDX, 5; MOV ECX, slot; CALL colour
-            code.hex("6A 40  68 A0 00 00 00  6A 00  BA 05 00 00 00  B9").u32(font.slot.value_or(0)).call("colour");
+        }
+        if (font.first_colour) {
+            // MOV EDX, first colour; MOV ECX, slot; CALL colours
+            code.hex("BA").u32(*font.first_colour).hex("B9").u32(font.slot.value_or(0)).call("colours");
         }
     }
     code.hex("C3");
 
-    // RET 8, RET and RET 12
+    // RET 8 and RET
     code.label("atlas_loader").hex("C2 08 00");
     code.label("bitmap_loader").hex("C3");
     code.label("palette_loader").hex("C3");
-    code.label("colour").hex("C2 0C 00");
+    // MOV EAX, [fonts + ECX * 4]; MOV EAX, [EAX + 0x12]; ADD EAX, entry 1 of the drawn row; MOV ECX, 64
+    code.label("colours").hex("8B 04 8D").u32(tables + 0x200).hex("8B 40 12  05 02 3E 00 00  B9 40 00 00 00");
+    // MOV [EAX], DX; ADD EAX, 2; DEC EDX; DEC ECX; JNZ to the MOV; RET
+    code.hex("66 89 10  83 C0 02  4A  49  75 F6  C3");
     for (std::size_t i = 0; i < atlases.size(); ++i) {
         text("atlas" + std::to_string(i), atlases[i].file);
     }

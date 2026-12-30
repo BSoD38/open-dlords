@@ -65,9 +65,18 @@ Neither executable names them.
 
 ### The colours of text
 
-The game changes the colour of a font by copying another row over the drawn row: colour `c`
-is row `31 − c`. Only the entries 0 to 64 are copied (1.5C `0045fef0`), so only a font whose
-pixels stay below 65 changes colour as a whole.
+A routine changes the colour of a font by copying another row over the drawn row: colour `c`
+is row `31 − c`. Only the entries 0 to 64 are copied (1.5C `0045fef0`, steam `004763c0`), so
+only a font whose pixels stay below 65 changes colour as a whole.
+
+Only the loader of the fonts calls that routine, twice, in both versions. So a font keeps
+the colour that the loader leaves it in, and of all the colours below the game draws one:
+
+- `DAKFNT11` is drawn in colour 1, a ramp from a pale blue, 224, 252, 255, down to black. Its
+  pixels stay below 65;
+- `DAKFNT01` is put back to colour 31, the colours of its file. The other colours made for
+  it are never drawn;
+- every other font is drawn in the colours of its palette.
 
 For two fonts, `DAKFNT01` and `DAKFNT11`, the loader fills rows with colours of its own
 after reading the palette (1.5C `0045fdc0`):
@@ -75,8 +84,10 @@ after reading the palette (1.5C `0045fdc0`):
 - the entries 0 to 64 of the drawn row go to row 0, so colour 31 is the file's own;
 - colours 1 to 13 are ramps of thirteen colours that the executable holds as triples of red,
   green and blue, each a 32-bit number (1.5C `0061273c`, steam `007565bc`, the same in
-  both). Entry `k`, from 1 to 65, is the colour times `(65 − k) / 64`: entry 1 is the full
-  colour and entry 65 is black.
+  both). Entry `k`, from 1 to 65, is the colour times `(65 − k) / 64`, rounded down and
+  packed as RGB565 with the low bits dropped, or the screen's way on a screen that is not
+  RGB565 (1.5C `0045fb30`, steam `00475ff0`): entry 1 is the full colour and entry 65 is
+  black.
 
 `DAKFNT01` then gets seven of its own, four of them in place of those, each with its red,
 green and blue in the code: colours 3, 5 and 12 as ramps of the same shape (`0045fe20`);
@@ -220,12 +231,18 @@ draws text yet.
 fonts:
 
 - it finds the routine that loads the fonts by the name of one of their files,
-  `DAKFNT11.FNT`, and runs it in the emulator with a stand-in for every routine that it
+  `DAKFNT11.FNT`, and runs it in the emulator with a stand-in for each loader that it
   calls;
 - a call that is given the file of a bitmap font loads that font. The routine keeps what
   the call returns in the entry of the font's slot, in a table of four-byte entries. A later
   call that is given the file of a palette, with a slot, gives the font of that slot its
   palette. A font that gets none has [the shades of `DEEP6.PAL`](#palettes);
+- what a stand-in returns for a bitmap font is the address of memory that holds a palette
+  of one colour, pure magenta, and the address of that palette where a font of the game
+  holds it, at `0x12`. Every other routine that the loader calls runs as it is, on that
+  memory: those make [the colours of text](#the-colours-of-text), as on an RGB565 screen,
+  which is what the executable starts with. The entries 1 to 64 of the drawn row are then
+  the colours that the game draws the font in, if they are no longer magenta;
 - a call that is given the file of an atlas font also gets the width of a space, the
   spacing and whether the font is filtered. The number of the font is the two digits in
   the name, and the routine keeps what the call returns in the entry of that number of
@@ -233,7 +250,8 @@ fonts:
 - it stops at a routine that does not keep its fonts so: a bitmap font that is not kept, or
   not where the slots named with the palettes put the table; two fonts in one slot or of
   one number; an atlas font that is not kept under its number; a spacing, a width or a
-  filtering that does not fit the file below.
+  filtering that does not fit the file below; a drawn row of which only some of those
+  entries have changed.
 
 An executable in which no routine loads a bitmap font is not imported. The Collector's
 Edition has no atlas fonts in its table. The program that writes the [item
@@ -252,7 +270,7 @@ the order of their slots.
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLF` |
-| 0x04 | u32 | Format version, 2. A file of another version is imported again |
+| 0x04 | u32 | Format version, 3. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 | 0x18 | u32 | Number of atlas fonts, 100 at the most; 0 for the Collector's Edition |
@@ -274,13 +292,13 @@ A bitmap font:
 | u8 | Slot, below 32: what the game's text routines are given to name the font |
 | u8, chars | Length of the file's name, then the name. The file is in the folder of the game |
 | u8, chars | The same for the file of its palette. A length of 0 for a font with the shades of `DEEP6.PAL` |
+| u8 | Number of colours that the program puts in the drawn row of the palette: 64, or 0 for a font that is drawn in the colours of its palette |
+| u16 each | Those colours as RGB565, for the entries 1 to 64 of the drawn row |
 
 ## Open points
 
-- The colours that the programs make for the bitmap fonts are not imported: the thirteen
-  colours and those made for `DAKFNT01`. The UI will need them, and they belong in
-  `fonts.odl` beside the slots.
-- Which font and which colour each screen of the game uses.
+- Which font each screen of the game uses, and which colour of `DEEP6.PAL` for a text in
+  the mask font.
 - What the character codes below 15 are for. The bitmap fonts have glyphs for some, arrows
   among them. Drawing treats them as any other code, and measuring gives them no width.
 - The Steam addresses of the routines that are given for 1.5C only.

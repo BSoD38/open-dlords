@@ -310,8 +310,8 @@ TEST_CASE("game data: a line of text has a sprite on the glyph of each of its le
     }
 }
 
-RELEASE_TEST_CASE("game data: the import has the slot and the palette of each bitmap font, and what Steam's "
-                  "program gives each of its atlas fonts") {
+RELEASE_TEST_CASE("game data: the import has the slot, the palette and the colours of each bitmap font, and what "
+                  "Steam's program gives each of its atlas fonts") {
     using odl::data::FontTable;
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
@@ -320,7 +320,16 @@ RELEASE_TEST_CASE("game data: the import has the slot and the palette of each bi
         CHECK(table.bitmap_font(2) == nullptr);
         CHECK(table.bitmap_font(9) == nullptr);
         REQUIRE(table.bitmap_font(3) != nullptr);
-        CHECK(*table.bitmap_font(3) == FontTable::BitmapFont{3, "DAKFNT01.FNT", "DAKFNT01.P16"});
+        CHECK(*table.bitmap_font(3) == FontTable::BitmapFont{3, "DAKFNT01.FNT", "DAKFNT01.P16", {}});
+        // The one font that the game draws in colours of the program: a ramp from a pale blue down to black.
+        std::vector<std::uint16_t> ramp;
+        for (int left = 64; left > 0; --left) {
+            ramp.push_back(static_cast<std::uint16_t>((224 * left / 64 >> 3) << 11 | (252 * left / 64 >> 2) << 5 |
+                                                      255 * left / 64 >> 3));
+        }
+        REQUIRE(table.bitmap_font(12) != nullptr);
+        CHECK(*table.bitmap_font(12) == FontTable::BitmapFont{12, "DAKFNT11.FNT", "DAKFNT11.P16", ramp});
+        CHECK(std::ranges::count_if(table.bitmap_fonts, [](const auto& font) { return !font.colours.empty(); }) == 1);
         std::size_t shaded = 0;
         for (const auto& font : table.bitmap_fonts) {
             CAPTURE(font.file);

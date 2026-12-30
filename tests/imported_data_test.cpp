@@ -236,11 +236,14 @@ TEST_CASE("FontTable file") {
     FontTable table;
     table.source = {4321, 0x8877665544332211ULL};
     table.atlas_fonts = {{5, "Fonts/DLII_Font05.FNT", -7, 4, true}, {40, "fonts/dlii_font40.fnt", -128, 255, false}};
-    table.bitmap_fonts = {{0, "TALL.FNT", "tall.p16"}, {4, "SMALL.FNT", ""}};
+    table.bitmap_fonts = {{0, "TALL.FNT", "tall.p16", std::vector<std::uint16_t>(FontTable::made_colours, 0x8410)},
+                          {4, "SMALL.FNT", "", {}}};
+    table.bitmap_fonts[0].colours.back() = 0xFFFF;
     const auto file = table.serialize();
 
     SUBCASE("survives a round trip and gives the font of a number") {
-        CHECK(file.size() == 24 + 4 + 2 * (1 + 1 + 21 + 3) + 4 + (1 + 1 + 8 + 1 + 8) + (1 + 1 + 9 + 1));
+        const std::size_t bitmap_fonts = (1 + 1 + 8 + 1 + 8 + 1 + 2 * 64) + (1 + 1 + 9 + 1 + 1);
+        CHECK(file.size() == 24 + 4 + 2 * (1 + 1 + 21 + 3) + 4 + bitmap_fonts);
         const auto loaded = FontTable::parse(file);
         CHECK(loaded.source == table.source);
         CHECK(loaded.atlas_fonts == table.atlas_fonts);
@@ -317,6 +320,12 @@ TEST_CASE("FontTable file") {
         auto past_the_slots = table;
         past_the_slots.bitmap_fonts[1].slot = FontTable::max_bitmap_fonts;
         CHECK_THROWS_WITH_AS(past_the_slots.serialize(), not_by_slot, FormatError);
+    }
+    SUBCASE("holds all the colours that the program makes for a bitmap font, or none") {
+        auto short_of_one = table;
+        short_of_one.bitmap_fonts[0].colours.pop_back();
+        CHECK_THROWS_WITH_AS(short_of_one.serialize(), "fonts: a bitmap font with a wrong number of colours",
+                             FormatError);
     }
 }
 

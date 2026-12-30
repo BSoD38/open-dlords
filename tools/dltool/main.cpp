@@ -914,7 +914,8 @@ int cmd_fonts(std::span<const std::string> args) {
     }
     for (const auto& font : table.bitmap_fonts) {
         std::cout << "slot " << int{font.slot} << '\t' << font.file << '\t'
-                  << (font.palette.empty() ? "DEEP6.PAL" : font.palette) << '\n';
+                  << (font.palette.empty() ? "DEEP6.PAL" : font.palette)
+                  << (font.colours.empty() ? "" : "\twith colours of the program") << '\n';
     }
     return 0;
 }
