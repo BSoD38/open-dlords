@@ -4,6 +4,8 @@ odl_module(scene
         effects.cpp
         level_scene.cpp
         overworld_scene.cpp
+        own_poses.cpp
         segment_logic.cpp
+        shown_props.cpp
         sky.cpp
 )

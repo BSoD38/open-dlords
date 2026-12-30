@@ -134,6 +134,11 @@ public:
                                             const data::ItemRecord* weapon = nullptr);
     // `props` are the props of the level that are drawn. Returns, for each entry of `props()`, its index in `props`.
     std::vector<std::size_t> add_props(std::span<const ModelledProp> props);
+    // A prop of the overworld that is drawn, to be given once, when its block is first loaded. True for one that
+    // turns or breaks: it is in `props()` from then on, as the events and the saved state have left it.
+    // shortcut: creatures collide with it where it was placed; move its shape by `prop_offset` once an event makes a
+    // prop walk that also turns.
+    bool add_prop(const ModelledProp& prop, double now);
 
     void add_items(std::span<const level::LyingItem> items) { lying_.place(items); }
 

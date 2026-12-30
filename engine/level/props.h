@@ -49,6 +49,9 @@ struct PlacedProp {
     bool operator==(const PlacedProp&) const = default;
 };
 
+// The model that a prop of this kind shows once it is opened or broken, where the model table has it.
+std::optional<std::size_t> second_model_of(const formats::PropRecord& kind, const data::ModelTable& models);
+
 struct PlacedProps {
     std::vector<PlacedProp> props;
     // Props the game refuses: of a kind its table does not have, or of a model it does not have.

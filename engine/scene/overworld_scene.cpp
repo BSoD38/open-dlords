@@ -225,6 +225,7 @@ void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
         renderer_.set_texture(texture.number, texture.levels);
     }
     for (auto& model : block.models) {
+        prop_animations_[model.number] = std::move(model.animations);
         scenery_.set_model(model.number, std::move(model.drawable));
     }
     // A creature made in mid-play may have brought any of these before the block that has them.
@@ -283,11 +284,12 @@ void OverworldScene::settle(const terrain::LoadedBlock& block) {
     if (simulation_) {
         for (const auto& prop : block.placed.props) {
             simulation_->place_prop(prop.object, prop.position);
-            const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
-            if ((kind.flags & formats::PropRecord::Container) != 0) {
-                simulation_->add_container(prop.object, {prop.kind, prop.position, prop.heading});
+            if (!turning_.contains(prop.object) && simulation_->add_prop(modelled(prop), seconds_)) {
+                turning_.emplace(prop.object, simulation_->props().size() - 1);
+                shown_props_.add(prop.model, prop.second_model, glm::make_mat4(prop.transform.data()));
             }
         }
+        show_changed_props();
     }
     show_placed(block.number);
     scenery_.set_monsters(block.number, block.monsters.monsters, block.monsters.pieces, block.monsters.dressed);
@@ -307,6 +309,8 @@ void OverworldScene::restart(const data::SegmentState* state) {
     inhabited_.clear();
     inhabitants_.clear();
     arriving_.clear();
+    turning_.clear();
+    shown_props_.clear();
     if (brought_.valid()) {
         take(brought_.get());
     }
@@ -327,8 +331,11 @@ void OverworldScene::show_placed(std::uint32_t block) {
         return;
     }
     auto props = placed.props;
+    std::vector<const model::Pose*> poses(props.size());
     std::vector<simulation::SolidProp> solids;
-    for (auto& prop : props) {
+    const auto shown = shown_props_.instances();
+    for (std::size_t i = 0; i < props.size(); ++i) {
+        auto& prop = props[i];
         const auto by = simulation_->prop_offset(prop.object);
         prop.position = prop.position + by;
         prop.centre = prop.centre + by;
@@ -336,14 +343,32 @@ void OverworldScene::show_placed(std::uint32_t block) {
         prop.transform[12] += by.x;
         prop.transform[13] -= by.z;
         prop.transform[14] += by.y;
-        if (auto solid = solid_of(prop)) {
+        if (const auto turning = turning_.find(prop.object); turning != turning_.end()) {
+            // The simulation has the collision shape of a prop that turns.
+            prop.model = shown[turning->second].model;
+            poses[i] = shown[turning->second].pose;
+        } else if (auto solid = solid_of(prop)) {
             solids.push_back(std::move(*solid));
         }
     }
     // shortcut: the lights and emitters of a prop that events move stay where they were created; move them too once a
     // prop with lights or emitters walks.
-    scenery_.set_placed(block, props, placed.lights);
+    scenery_.set_placed(block, props, placed.lights, poses);
     simulation_->obstacles().set_props(block | placed_solids, std::move(solids));
+}
+
+void OverworldScene::show_changed_props() {
+    const auto walked = simulation_->walked_props();
+    std::vector<std::uint32_t> changed(walked.begin(), walked.end());
+    for (const auto prop : shown_props_.update(simulation_->props(), seconds_)) {
+        changed.push_back(simulation_->props()[prop].prop().object);
+    }
+    for (const auto& [number, block] : blocks_) {
+        const auto& props = block.placed.props;
+        if (std::ranges::find_first_of(props, changed, {}, &terrain::SceneryProp::object) != props.end()) {
+            show_placed(number);
+        }
+    }
 }
 
 void OverworldScene::show_items_of(std::uint32_t block) {
@@ -409,7 +434,7 @@ std::vector<OverworldScene::PlacedProp> OverworldScene::usable_props() const {
     }
     for (const auto& [number, block] : blocks_) {
         for (const auto& prop : block.placed.props) {
-            if (simulation_->can_use(prop.object)) {
+            if (simulation_->can_use(prop.object) || simulation_->can_break(prop.object)) {
                 usable.push_back({prop.object, prop.centre + simulation_->prop_offset(prop.object), prop.radius});
             }
         }
@@ -432,6 +457,21 @@ void OverworldScene::add_emitters(const terrain::LoadedBlock& block) {
             }
         }
     }
+}
+
+simulation::ModelledProp OverworldScene::modelled(const terrain::SceneryProp& prop) const {
+    const auto shown_by = [&](std::size_t model) {
+        return simulation::PropModel{&scenery_.model(model), &prop_animations_.at(model), std::nullopt};
+    };
+    level::PlacedProp placed{prop.kind, prop.model, prop.position, {0.0F, prop.heading, 0.0F}, prop.transform};
+    placed.object = prop.object;
+    simulation::ModelledProp made{placed, formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind)),
+                                  shown_by(prop.model)};
+    if (prop.second_model && scenery_.has_model(*prop.second_model)) {
+        made.prop.second_model = prop.second_model;
+        made.second_model = shown_by(*prop.second_model);
+    }
+    return made;
 }
 
 std::optional<simulation::SolidProp> OverworldScene::solid_of(const terrain::SceneryProp& prop) const {
@@ -652,13 +692,7 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
         } else if (missiles_shown_ || !simulation_->missiles().empty()) {
             show_dropped_items();
         }
-        const auto walked = simulation_->walked_props();
-        for (const auto& [number, block] : blocks_) {
-            const auto& props = block.placed.props;
-            if (std::ranges::find_first_of(props, walked, {}, &terrain::SceneryProp::object) != props.end()) {
-                show_placed(number);
-            }
-        }
+        show_changed_props();
         show_inhabitants(camera);
         show_leader();
     }

@@ -50,8 +50,14 @@ public:
     // Adds the props with their lights and emitters, and paints their wall lights onto the walls.
     void add_props() {
         std::size_t left_out = level_.props.refused + level_.props.without_model;
+        struct MadeModels {
+            // The index in `objects_`, and the renderer's indices of the prop's two models.
+            std::size_t object = 0;
+            std::size_t model = 0;
+            std::optional<std::size_t> second_model{};
+        };
         std::vector<simulation::ModelledProp> made;
-        std::vector<ActiveModels> made_models;
+        std::vector<MadeModels> made_models;
         for (const auto& prop : level_.props.props) {
             const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
             auto* model = model_of(prop.model);
@@ -89,7 +95,9 @@ public:
             }
         }
         for (const auto index : scene_.simulation_->add_props(made)) {
-            scene_.active_props_.push_back(made_models[index]);
+            const auto& [object, model, second_model] = made_models[index];
+            scene_.active_props_.push_back(object);
+            scene_.shown_props_.add(model, second_model, scene_.objects_[object].transform);
         }
         report(left_out, "props left out, they cannot be made or their models shown");
     }
@@ -562,6 +570,7 @@ void LevelScene::add_objects() {
     placed_props_.clear();
     showable_props_.clear();
     active_props_.clear();
+    shown_props_.clear();
     acting_monsters_.clear();
     pieces_.clear();
     bare_bodies_.clear();
@@ -1173,43 +1182,24 @@ void LevelScene::show_what_events_say() {
 
 void LevelScene::show_active_props() {
     const auto props = simulation_->props();
-    for (std::size_t i = 0; i < props.size(); ++i) {
-        const auto& numbers = active_props_[i];
-        const auto model = props[i].shows_second_model() ? numbers.second_model : numbers.model;
-        if (std::exchange(objects_[numbers.object].model, model) != model) {
-            auto& object = lit_objects_[numbers.object];
-            object.sphere = props[i].shown().sphere;
-            find_lights_of(object);
+    const auto changed = shown_props_.update(props, seconds_);
+    const auto shown = shown_props_.instances();
+    for (const auto prop : changed) {
+        auto& object = objects_[active_props_[prop]];
+        object.pose = shown[prop].pose;
+        if (std::exchange(object.model, shown[prop].model) != shown[prop].model) {
+            auto& lit_object = lit_objects_[active_props_[prop]];
+            lit_object.sphere = props[prop].shown().sphere;
+            find_lights_of(lit_object);
         }
     }
 }
 
-// Objects with the same model and playback share a pose, and a still pose is computed only once. The pose lasts until
-// `give_own_poses` is called again.
-const model::Pose* LevelScene::own_pose(std::size_t model, const model::Playback& playback) {
-    auto found = std::ranges::find_if(
-        own_poses_, [&](const auto& own) { return own->model == model && own->playback == playback; });
-    if (found == own_poses_.end()) {
-        own_poses_.push_back(std::make_unique<OwnPose>(OwnPose{model, playback, {}, std::nullopt}));
-        found = std::prev(own_poses_.end());
-    }
-    auto& own = **found;
-    const auto& animations = animations_of(model);
-    if (!own.posed_at || (*own.posed_at != seconds_ && !playback.holds_still(animations))) {
-        own.pose = model::pose_at(object_renderer_.drawable(model), animations, playback, seconds_);
-        own.posed_at = seconds_;
-    }
-    own.used = true;
-    return &own.pose;
-}
-
-// Gives the turned props and the acting monsters their current poses.
 void LevelScene::give_own_poses() {
-    for (auto& own : own_poses_) {
-        own->used = false;
-    }
     const auto pose_of = [&](const model::Playback* playing, std::size_t model) {
-        return playing != nullptr ? own_pose(model, *playing) : nullptr;
+        return playing != nullptr
+                   ? own_poses_.at(object_renderer_.drawable(model), animations_of(model), *playing, seconds_)
+                   : nullptr;
     };
     for (const auto& monster : acting_monsters_) {
         const auto* playing = monster.actor ? simulation_->actors()[*monster.actor].playing()
@@ -1221,12 +1211,7 @@ void LevelScene::give_own_poses() {
             piece.pose = pose_of(playing, piece.model);
         }
     }
-    const auto props = simulation_->props();
-    for (std::size_t i = 0; i < props.size(); ++i) {
-        auto& object = objects_[active_props_[i].object];
-        object.pose = pose_of(props[i].playing(), object.model);
-    }
-    std::erase_if(own_poses_, [](const auto& own) { return !own->used; });
+    own_poses_.forget_unused();
 }
 
 render::ModelRenderer::Instance LevelScene::worn_by(const render::ModelRenderer::Instance& body,

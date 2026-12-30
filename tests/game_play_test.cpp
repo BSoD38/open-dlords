@@ -608,6 +608,15 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
         CHECK(play->level() == nullptr);
 
         play->use_what_is_ahead();
+        // The event of the lever sets its switch back off at once, so that the lever is not seen to move.
+        play->advance(frame, {});
+        play->advance(frame, {});
+        const auto props = there().props();
+        const auto pulled = std::ranges::find(props, 25U, [](const auto& prop) { return prop.prop().object; });
+        REQUIRE(pulled != props.end());
+        CHECK(!pulled->on());
+        CHECK(pulled->playing() == nullptr);
+        CHECK(play->level() == nullptr);
         wait();
         REQUIRE(play->level() != nullptr);
         CHECK(play->level()->place == assets::LevelPlace{44, 1});
@@ -1319,14 +1328,22 @@ RELEASE_TEST_CASE("game data: in the play scene a member opens a chest on the ov
 
         // Its treasure is gold and an item, both for certain.
         constexpr std::int32_t chest = 562;
+        const auto lid_is_up = [&] {
+            const auto props = there().props();
+            const auto found = std::ranges::find(props, 562U, [](const auto& prop) { return prop.prop().object; });
+            REQUIRE(found != props.end());
+            return found->on() && found->playing() != nullptr;
+        };
         const auto placements = assets::overworld_files(game.install).placements();
         const auto placed = std::ranges::find(placements, chest, &formats::TerrainPlacement::id);
         REQUIRE(placed != placements.end());
         const float towards_it = std::fmod(placed->angles.y + 512.0F, 1024.0F);
         stand_before(placed->position, towards_it, 1500.0F);
         CHECK(dropped().empty());
+        CHECK(!lid_is_up());
         play->use_what_is_ahead();
         wait(120);
+        CHECK(lid_is_up());
         const auto held = dropped();
         REQUIRE(held.size() == 2);
 
@@ -1353,11 +1370,77 @@ RELEASE_TEST_CASE("game data: in the play scene a member opens a chest on the ov
         CHECK(play->character().gold > gold);
         CHECK(play->character().carried.size() == carried + 1);
 
-        // The chest is empty.
+        // The chest is empty, and a saved game has left its lid up.
         stand_before(placed->position, towards_it, 1500.0F);
+        CHECK(lid_is_up());
         play->use_what_is_ahead();
         wait(120);
         CHECK(dropped().empty());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene a member breaks a crate on the overworld, which stays in pieces also "
+                  "while the party is far from it") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
+        const auto wait = [&](int frames) {
+            for (int i = 0; i < frames; ++i) {
+                play->advance(frame, {});
+                target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                              play->clear_colour());
+            }
+        };
+        const auto stand_before = [&](const formats::Vec3& place, float heading) {
+            const float faces = heading * 6.2831853F / 1024.0F;
+            auto save = play->save();
+            save.members.front().position = place - formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 1500.0F;
+            save.members.front().heading = heading;
+            const auto json = save.serialize();
+            play->load(data::Save::parse(std::as_bytes(std::span(json))));
+            wait(1);
+        };
+        constexpr std::uint32_t crate = 716;
+        const auto placements = assets::overworld_files(game.install).placements();
+        const auto placed = std::ranges::find(placements, static_cast<std::int32_t>(crate),
+                                              &formats::TerrainPlacement::id);
+        REQUIRE(placed != placements.end());
+        // Null while the block of the crate is not loaded.
+        const auto shown = [&]() -> const simulation::ActiveProp* {
+            const auto props = there().props();
+            const auto found = std::ranges::find(props, crate, [](const auto& prop) { return prop.prop().object; });
+            return found != props.end() ? &*found : nullptr;
+        };
+        const float towards_it = std::fmod(placed->angles.y + 512.0F, 1024.0F);
+
+        stand_before(placed->position, towards_it);
+        REQUIRE(shown() != nullptr);
+        CHECK(!shown()->shows_second_model());
+        CHECK(there().state().broken.empty());
+        play->use_what_is_ahead();
+        wait(60);
+        CHECK(shown()->shows_second_model());
+        CHECK(there().state().broken == std::vector{crate});
+
+        // A load keeps the blocks that are loaded, so that only the second one starts without the block of the crate.
+        const auto far_away = placed->position + formats::Vec3{300000.0F, 0.0F, 0.0F};
+        stand_before(far_away, towards_it);
+        stand_before(far_away, towards_it);
+        CHECK(shown() == nullptr);
+        CHECK(there().state().broken == std::vector{crate});
+
+        stand_before(placed->position, towards_it);
+        REQUIRE(shown() != nullptr);
+        CHECK(shown()->shows_second_model());
+        CHECK(there().state().broken == std::vector{crate});
+        wait(30);
         CHECK(graphics->validation_messages() == 0);
     }
 }

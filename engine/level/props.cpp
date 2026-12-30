@@ -32,6 +32,12 @@ std::optional<formats::Vec3> set_down(const formats::LevelBsp& bsp, const format
 
 } // namespace
 
+std::optional<std::size_t> second_model_of(const formats::PropRecord& kind, const data::ModelTable& models) {
+    const auto second = static_cast<std::size_t>(std::max<std::int16_t>(kind.second_model, 0));
+    const bool has_it = second != 0 && second < models.models.size() && !models.models[second].file.empty();
+    return has_it ? std::optional(second) : std::nullopt;
+}
+
 PlacedProps placed_props(const formats::LevelObjects& objects, const formats::RecordTable& kinds,
                          const data::ModelTable& models, const formats::LevelBsp& bsp) {
     PlacedProps placed;
@@ -62,12 +68,10 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
                 ++placed.set_down;
             }
         }
-        const auto second = static_cast<std::size_t>(std::max<std::int16_t>(kind.second_model, 0));
-        const bool has_second = second != 0 && second < models.models.size() && !models.models[second].file.empty();
         placed.props.push_back({object.number, number, position, object.angles,
                                 model::world_transform(position, object.angles, models.models[number].scale),
                                 object.options[0] != 0 || (kind.flags & formats::PropRecord::StartsOff) != 0,
-                                has_second ? std::optional(second) : std::nullopt, object.options[0] != 0,
+                                second_model_of(kind, models), object.options[0] != 0,
                                 object_number});
     }
     return placed;

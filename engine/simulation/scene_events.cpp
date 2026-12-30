@@ -440,6 +440,19 @@ bool SceneEvents::can_operate(SceneObjectId prop) const {
            });
 }
 
+bool SceneEvents::has_turned_on(SceneObjectId prop, bool is_container) const {
+    const auto& traps = tables_.traps.traps;
+    for (std::size_t i = 0; is_container && i < traps.size(); ++i) {
+        if (traps[i].object == prop && !traps[i].armed && as_made_.traps.traps[i].armed) {
+            return true;
+        }
+    }
+    return std::ranges::any_of(tables_.switches.switches, [&](const auto& one) {
+        return !one.level_part && (one.flags & formats::SceneSwitches::Switch::turns_prop) != 0 &&
+               one.object == prop && one.on;
+    });
+}
+
 void SceneEvents::turn(std::int32_t number, bool on, bool at_rest) {
     if (const auto* first = record_of(tables_.switches.switches, number); first != nullptr && first->target >= 0) {
         set_flag(first->target, on ? 1 : 0);

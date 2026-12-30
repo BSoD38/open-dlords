@@ -56,6 +56,8 @@ struct SceneryProp {
     float heading = 0;
     // The collision radius as a multiple of the kind's radius.
     float widening = 1.0F;
+    // See `level::PlacedProp::second_model`.
+    std::optional<std::size_t> second_model;
 
     bool operator==(const SceneryProp&) const = default;
 };

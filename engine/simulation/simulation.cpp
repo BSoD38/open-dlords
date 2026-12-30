@@ -29,9 +29,10 @@ constexpr float farthest_ground = 4096.0F;
 constexpr std::uint16_t thrown_weapon = 1;
 constexpr std::uint16_t bow = 2;
 
-// The obstacle blocks of a level: one for all the props that never move, and one for each prop that does.
+// The obstacle blocks of the props: one for all the props of a level that never move, and one for each prop that
+// does. The overworld scene numbers the blocks of its own props from 0, and from 0x80000000.
 constexpr std::uint32_t still_props = 0;
-constexpr std::uint32_t block_of(std::size_t moving) { return static_cast<std::uint32_t>(moving) + 1; }
+constexpr std::uint32_t block_of(std::size_t moving) { return static_cast<std::uint32_t>(moving) | 0x40000000U; }
 // How long before now a prop is turned that was on already when it was added, so that it is found at rest.
 constexpr double long_ago = 60.0;
 
@@ -200,6 +201,7 @@ data::LevelState Simulation::state() const {
             state.broken.push_back(prop.prop().object);
         }
     }
+    state.broken.insert(state.broken.end(), remembered_broken_.begin(), remembered_broken_.end());
     lying_.put_into(state);
     return state;
 }
@@ -265,6 +267,27 @@ std::vector<std::size_t> Simulation::add_props(std::span<const ModelledProp> pro
     }
     obstacles_.set_props(still_props, std::move(still));
     return indices;
+}
+
+bool Simulation::add_prop(const ModelledProp& made, double now) {
+    const auto object = made.prop.object;
+    const bool is_container = (made.kind.flags & formats::PropRecord::Container) != 0;
+    if (is_container) {
+        add_container(object, {made.prop.kind, made.prop.position, made.prop.angles.y});
+    }
+    ActiveProp prop(made);
+    if (!prop.can_turn()) {
+        return false;
+    }
+    const bool broken = std::erase(remembered_broken_, object) != 0 && prop.can_break();
+    if (broken || (events_ != nullptr && events_->has_turned_on(id_of(object), is_container))) {
+        prop.turn(true, now - long_ago);
+    }
+    if (auto solid = prop.solid(now)) {
+        obstacles_.set_props(block_of(props_.size()), {std::move(*solid)});
+    }
+    props_.push_back(std::move(prop));
+    return true;
 }
 
 formats::SceneObjectId Simulation::id_of(std::uint32_t object) const {

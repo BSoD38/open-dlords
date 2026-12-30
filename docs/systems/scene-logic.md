@@ -122,6 +122,10 @@ armed, or else its [switch](#switches). [One that breaks](prop-animation.md#a-pr
 is struck at. Nothing comes of using any other with neither. That goes for 19 of the 324 chests
 of 1.5C's levels, which never open.
 
+The member plays no action as it operates a switch: the key that uses what is ahead asks
+for the prop and nothing more (`00443640`, `004acb90`, `004aca40`; Steam `00453920`,
+`004c6cb0`, `004c6b70`). Over a lock or a trap it [bends](#traps).
+
 ## Switches
 
 A switch record ties a prop to a state flag or a trigger. When a creature operates the prop:
@@ -328,7 +332,9 @@ argument says so. The levels of a segment are all loaded together, and this is h
 goes from one to another: a door or an area between two of them moves who comes. Opcode 111
 does the same with every member of the party (`004571b0`).
 
-Opcode 42 asks for another segment, and the game's main loop changes to it. The arrival is
+Opcode 42 asks for another segment, and the game's main loop changes to it. The routine
+that does (`004442f0`) unloads the segment (`0043d4d0`), runs the loader (`0043a630`) and
+places the party, and fades nothing itself. The arrival is
 in [segment-table.md](../formats/segment-table.md#what-the-game-does-with-it). The scene
 tables of a segment are read from their files each time it is loaded (`0045c810`). For one
 that the party has been in, [what became of it](../formats/saved-games.md#the-state-of-a-segment)
@@ -378,6 +384,8 @@ nothing there.
 `SceneEvents::state` gives [what became of the segment](../formats/engine-saves.md#what-became-of-a-segment),
 and one that is made with it goes on from there. What it says of switches, traps and props goes to
 each level as an outcome once more, and `Simulation::settle` has a level show it as long over.
+A prop of the overworld is made after that outcome, when its block is loaded, and
+`SceneEvents::has_turned_on` tells `Simulation::add_prop` how the tables have left it.
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 
@@ -438,6 +446,7 @@ same but for the first two of these points. What differs:
 
 ## Not yet known
 
+- Whether the loader of a segment (`0043a630`) draws anything while it loads.
 - Whether the sound for the way of a door loops.
 - Of the screen of a lock or a trap: the look of it, which the routine that draws it has
   (`0043f0b0`, Steam `0044cf50`), the width of a place of the ring in the Collector's

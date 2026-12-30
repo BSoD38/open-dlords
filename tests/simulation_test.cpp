@@ -2102,6 +2102,59 @@ TEST_CASE("on the overworld the scene logic has the creatures by their numbers a
     CHECK(simulation.actors()[0].life.behaviour().mode != simulation::Behaviour::dormant);
 }
 
+TEST_CASE("a prop of the overworld that turns is added as the events and the saved state have left it") {
+    constexpr std::uint32_t chest = 1, lever = 2, crate = 3, post = 4;
+    World world;
+    world.add_trap(chest, 7);
+    world.tables.traps.traps.back().object = {chest};
+    world.add_switch(lever, 8, formats::SceneSwitches::Switch::turns_prop);
+    world.tables.switches.switches.back().object = {lever};
+    const auto pieces = wall();
+    auto breaks = world.prop(crate, PropRecord::Breakable);
+    breaks.second_model = simulation::PropModel{&pieces, &world.animations, std::nullopt};
+    const model::AnimationSet none;
+    auto still = world.prop(post);
+    still.model.animations = &none;
+    std::optional<simulation::Simulation> simulation;
+    const auto start = [&](const data::SegmentState* events) {
+        simulation.reset();
+        world.events.emplace(0, world.tables, world.scripts, world.flags, events);
+        simulation.emplace([](const Vec3&, const simulation::Obstacles&) { return 0.0F; }, simulation::UnderWater(),
+                           world.flags, &*world.events);
+    };
+    start(nullptr);
+
+    CHECK(!simulation->add_prop(still, 0.0));
+    CHECK(simulation->props().empty());
+    CHECK(!wall_begins(simulation->obstacles()));
+    CHECK(simulation->add_prop(world.prop(chest, PropRecord::Container), 0.0));
+    CHECK(simulation->add_prop(world.prop(lever), 0.0));
+    CHECK(wall_begins(simulation->obstacles()));
+    CHECK(!simulation->props()[0].on());
+    CHECK(simulation->use(chest, 0.0));
+    CHECK(simulation->use(lever, 0.0));
+    CHECK(simulation->props()[0].on());
+    CHECK(simulation->props()[1].on());
+
+    const auto events = world.events->state();
+    auto state = simulation->state();
+    state.broken = {crate};
+    start(&events);
+    simulation->resume(state);
+    CHECK(simulation->state().broken == std::vector{crate});
+    CHECK(simulation->add_prop(breaks, 100.0));
+    CHECK(simulation->props()[0].broken());
+    CHECK(!wall_begins(simulation->obstacles()));
+    CHECK(simulation->state().broken == std::vector{crate});
+    CHECK(simulation->add_prop(world.prop(lever), 100.0));
+    CHECK(simulation->add_prop(world.prop(chest, PropRecord::Container), 100.0));
+    CHECK(simulation->props()[1].on());
+    CHECK(simulation->props()[2].on());
+    CHECK(!simulation->can_use(chest));
+    simulation->update(frame, 100.0 + double{frame}, std::nullopt);
+    CHECK(played_by(simulation->props()[2].playing()) == animation::on);
+}
+
 TEST_CASE("a level goes on from its state: its doors, its waypoints, and who lives or lies dead there") {
     World world;
     world.bsp.models.resize(3);

@@ -260,6 +260,18 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
                                bone_position};
     block.scenery = scenery_of(objects, block.number, grid, tables, shade_at, scenery_->rules);
     block.placed = placed_scenery_of(source_.placements, block.number, grid, tables, shade_at);
+    for (const auto& prop : block.placed.props) {
+        if (prop.second_model) {
+            models.bounds_vertices(*prop.second_model);
+        }
+    }
+    if (scenery_->animations) {
+        for (auto& model : block.models) {
+            if (!model.drawable.models.empty()) {
+                model.animations = scenery_->animations(model.number, model.drawable.models.front());
+            }
+        }
+    }
     if (scenery_->sprite) {
         block.cover = cover_of(objects, block.number, grid, {scenery_->sprites, height_per_width}, shade_at,
                                scenery_->rules);

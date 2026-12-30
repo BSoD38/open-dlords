@@ -89,6 +89,9 @@ struct ScenerySource {
         std::function<model::AnimationSet(std::size_t body_type, const model::Model& model)> animations{};
     };
     std::optional<Inhabitants> inhabitants{};
+    // The animations that the table lists for a model, bound to `model`, the first of its file. Without it the props
+    // have none to turn with.
+    std::function<model::AnimationSet(std::size_t number, const model::Model& model)> animations{};
 };
 
 struct GroundTexture {
@@ -101,7 +104,7 @@ struct SceneryModel {
     // The index in the game's model table, body table or item model table.
     std::size_t number = 0;
     model::Drawable drawable;
-    // Body types only: see `ScenerySource::Inhabitants::animations`.
+    // Of a prop's model or of a body type: see `ScenerySource::animations` and `ScenerySource::Inhabitants::animations`.
     model::AnimationSet animations{};
 };
 
@@ -139,7 +142,8 @@ struct LoadedBlock {
     Scenery scenery;
     // The props placed by hand on the block. Also empty from such a loader.
     Scenery placed;
-    // The models of the props in both. Like the textures, each is delivered only once.
+    // The models of the props in both, and those that the placed props show once they are opened or broken. Like the
+    // textures, each is delivered only once.
     std::vector<SceneryModel> models;
     // The monsters and items placed by hand on the block, with the body type and item models that they
     // need and no earlier block has delivered. Empty from a loader whose source has no inhabitants.

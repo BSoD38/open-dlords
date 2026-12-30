@@ -111,6 +111,7 @@ void make(Scenery& scenery, const Asked& asked, const Corner& corner, const form
     SceneryProp prop;
     prop.kind = number;
     prop.model = model;
+    prop.second_model = level::second_model_of(kind, tables.models);
     prop.position = asked.position;
     if (prop.position.y == 0.0F) {
         prop.position.y = height_at(grid, prop.position.x - corner.x, prop.position.z - corner.z);

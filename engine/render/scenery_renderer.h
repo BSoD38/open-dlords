@@ -78,9 +78,12 @@ public:
     void set_block(std::uint32_t number, const std::vector<terrain::SceneryProp>& props,
                    std::span<const terrain::ObjectLight> lights = {});
     // The hand-placed props of a block. They are shown or hidden separately from the props of its
-    // scenery. Throws as `set_block` does.
+    // scenery. Throws as `set_block` does. `poses` has the pose of each prop that has one of its own,
+    // in their order, and null for the others. The poses must stay alive until the block is dropped
+    // or its placed props are set again.
     void set_placed(std::uint32_t number, const std::vector<terrain::SceneryProp>& props,
-                    std::span<const terrain::ObjectLight> lights = {});
+                    std::span<const terrain::ObjectLight> lights = {},
+                    std::span<const model::Pose* const> poses = {});
     // The monsters and the items that are placed on a block: see `terrain::Monsters` and
     // `terrain::Items`. Both throw as `set_block` does, for a body type or a model that is not set.
     // `pieces` is what the monsters wear and hold, and `dressed` says which monsters show a

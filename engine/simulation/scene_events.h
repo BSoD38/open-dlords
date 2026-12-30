@@ -155,6 +155,9 @@ public:
     bool operate(formats::SceneObjectId prop);
     // Whether the prop is a switch or has a trap that is still armed.
     bool can_operate(formats::SceneObjectId prop) const;
+    // Whether what has happened so far leaves a prop on: a switch that turns it is on, or its trap or lock has been
+    // dealt with, which opens a container. For a prop that is made after the outcome that told of it.
+    bool has_turned_on(formats::SceneObjectId prop, bool is_container) const;
     // A door has finished the move of its `SentDoor`: see `level::MovingDoors::Arrival`.
     void door_arrived(formats::SceneObjectId door, bool open, bool at_the_end);
     // The door moves that events wait for in a level, with their original parameters. They are removed from the

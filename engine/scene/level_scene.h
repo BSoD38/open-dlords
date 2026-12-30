@@ -19,6 +19,7 @@
 #include "engine/render/model_renderer.h"
 #include "engine/scene/effects.h"
 #include "engine/scene/segment_logic.h"
+#include "engine/scene/shown_props.h"
 #include "engine/scene/sky.h"
 #include "engine/scene/view.h"
 #include "engine/simulation/simulation.h"
@@ -154,14 +155,6 @@ private:
         // The indices of those `pieces_` it wears that have their own skeleton.
         std::vector<std::size_t> pieces{};
     };
-    // How the simulation's prop with the same index is drawn.
-    struct ActiveModels {
-        // Its index in `objects_`.
-        std::size_t object = 0;
-        // The renderer's indices of its model and of the model that replaces it while it is on.
-        std::size_t model = 0;
-        std::size_t second_model = 0;
-    };
     // What an event shows and hides of a prop: the emitter of a prop that carries one, else the model.
     struct Showable {
         // Its number among the objects of the level.
@@ -189,14 +182,6 @@ private:
         // The pose of its own skeleton while the monster has its own pose.
         const model::Pose* pose = nullptr;
     };
-    // A pose shared by the props or monsters that have the same model and playback.
-    struct OwnPose {
-        std::size_t model = 0;
-        model::Playback playback;
-        model::Pose pose;
-        std::optional<double> posed_at;
-        bool used = false;
-    };
 
     // Makes the simulation and the objects of the level.
     void start(float doors, SegmentLogic* logic, const data::LevelState* state);
@@ -219,12 +204,13 @@ private:
     bool is_seen(const ActingMonster& monster) const;
     // Null for a creature that does not act here.
     const ActingMonster* acting(std::uint32_t creature) const;
+    // Gives the props that turn their models and their poses.
     void show_active_props();
     void show_what_events_say();
+    // Gives the acting monsters their poses.
     void give_own_poses();
     // Null for a prop that never moves.
     const simulation::ActiveProp* active_prop(std::uint32_t object) const;
-    const model::Pose* own_pose(std::size_t model, const model::Playback& playback);
     void find_lights_of(Lit& object) const;
     void find_lights_of_all();
     void fade_lights(float seconds);
@@ -291,13 +277,16 @@ private:
     std::vector<PlacedProp> placed_props_;
     // One for each prop of the level.
     std::vector<Showable> showable_props_;
-    std::vector<ActiveModels> active_props_;
+    // For each of the simulation's props, its index in `objects_`.
+    std::vector<std::size_t> active_props_;
+    ShownProps shown_props_;
     std::vector<ActingMonster> acting_monsters_;
     std::vector<Piece> pieces_;
     // The monsters whose bodies get texture swaps from what they wear: maps the index of each in `objects_` to the
     // renderer's index of its body without the swaps.
     std::unordered_map<std::size_t, std::size_t> bare_bodies_;
-    std::vector<std::unique_ptr<OwnPose>> own_poses_;
+    // Of the acting monsters.
+    OwnPoses own_poses_;
     std::optional<level::MembersDress> leaders_dress_;
     // The models of everything else. Empty for a level that has not been started.
     std::unique_ptr<Loading> models_of_objects_;

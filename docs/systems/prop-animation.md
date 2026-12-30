@@ -181,8 +181,8 @@ It does not touch the animation.
   it is not computed again.
 - `odl::simulation::play_of` is the table of actions with the four eased kinds, and `act` has
   a `Playback` do one. `PlacedProp::second_model` is the second model of a prop's kind.
-- `odl::simulation::ActiveProp` is a prop of a level that turns on and off or moves by
-  itself. It turns on with action 19 where the model has 101 and with 20 where it has 102
+- `odl::simulation::ActiveProp` is a prop of a level or of the overworld that turns on and
+  off or moves by itself. It turns on with action 19 where the model has 101 and with 20 where it has 102
   alone, and back with 21 or 18 likewise. A prop with a second model shows that one while it
   is on, and creatures no longer collide with it then.
 - `odl::simulation::Simulation` turns the props that the [scene
@@ -194,6 +194,13 @@ It does not touch the animation.
   game](../formats/engine-saves.md#what-became-of-a-segment). It drops [the
   treasure](treasure.md#where-treasure-is-used) of what breaks and of a container that opens, of
   one on the overworld too.
+- On the overworld `Simulation::add_prop` takes each placed prop that turns or breaks when
+  its block is first loaded, as the scene logic and the saved state have left it: on, open or
+  in pieces. It keeps the prop when the block is unloaded. The block loader brings the second
+  models and the animations of the props with their block.
+- `odl::scene::ShownProps` gives a level and the overworld alike the model that each of the
+  simulation's props shows now and the pose that it has taken, and `odl::scene::OwnPoses` has
+  those poses: one for all that play the same on the same model.
 - The [viewer](../viewer.md#levels) loops the animation that each prop starts in, in a level
   and over the overworld, all props of a model in one pose.
 
@@ -204,7 +211,8 @@ It does not do:
 
 - The rest pose of the records with flag `0x200000`.
 - The sound of a prop that breaks.
-- Props of the overworld: each keeps the pose of its model, and the 27 there that break do not.
+- A prop of the overworld that both walks and turns: creatures would collide with it where
+  it was placed. No prop there does both.
 - The rest of what asks for an action: events, the device that turns a prop, and the traps'
   hits. The viewer's keys stand in for them, and it makes whole again what it broke, which the
   game never does.

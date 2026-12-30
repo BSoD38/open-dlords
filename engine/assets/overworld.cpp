@@ -53,6 +53,14 @@ std::optional<terrain::ScenerySource> scenery_source(const Install& install, con
                                       }
                                   },
                                   rules, tables.prop_lights};
+    source.animations = [&install, &models](std::size_t number, const model::Model& model) {
+        try {
+            return models.prop_animations(number, model);
+        } catch (const std::exception& error) {
+            install.report("the animations of model " + std::to_string(number) + ": " + error.what());
+            return model::AnimationSet{};
+        }
+    };
     if (tables.monsters) {
         source.inhabitants = terrain::ScenerySource::Inhabitants{
             *tables.monsters,

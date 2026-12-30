@@ -131,8 +131,18 @@ void SceneryRenderer::set_block(std::uint32_t number, const std::vector<terrain:
 }
 
 void SceneryRenderer::set_placed(std::uint32_t number, const std::vector<terrain::SceneryProp>& props,
-                                 std::span<const terrain::ObjectLight> lights) {
+                                 std::span<const terrain::ObjectLight> lights,
+                                 std::span<const model::Pose* const> poses) {
     auto made = make_props(number, props, models_by_number_, "model", lights);
+    for (std::size_t i = 0; i < std::min(made.props.size(), poses.size()); ++i) {
+        auto& prop = made.props[i];
+        prop.pose = poses[i];
+        if (prop.pose != nullptr) {
+            // As for a model that moves: see `make_props`.
+            extend_bounds(made, prop.position, prop.rotation_scale, models_.bounding_sphere(prop.model),
+                          2.0 * double{prop.radius});
+        }
+    }
     blocks_[number].placed = std::move(made);
 }
 

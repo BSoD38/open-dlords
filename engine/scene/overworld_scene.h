@@ -16,6 +16,7 @@
 #include "engine/render/terrain_renderer.h"
 #include "engine/scene/effects.h"
 #include "engine/scene/segment_logic.h"
+#include "engine/scene/shown_props.h"
 #include "engine/scene/sky.h"
 #include "engine/scene/view.h"
 #include "engine/simulation/actor.h"
@@ -193,8 +194,14 @@ private:
     void add_emitters(const terrain::LoadedBlock& block);
     void add_solids(const terrain::LoadedBlock& block);
     std::optional<simulation::SolidProp> solid_of(const terrain::SceneryProp& prop) const;
-    // Draws the props placed by hand on a block, and makes them obstacles, at where the events have moved them.
+    // A placed prop as the simulation takes it.
+    simulation::ModelledProp modelled(const terrain::SceneryProp& prop) const;
+    // Draws the props placed by hand on a block, and makes them obstacles, at where the events have moved them and
+    // as the simulation has turned them.
     void show_placed(std::uint32_t block);
+    // Does so for the blocks with a prop that walked in the last update, or that the simulation has turned since
+    // the last call.
+    void show_changed_props();
     // Draws the items placed by hand on a block that still lie there, and those that have been dropped.
     void show_items_of(std::uint32_t block);
     void show_dropped_items();
@@ -278,6 +285,12 @@ private:
     // The loaded blocks as their files have them, without what the renderers keep: the meshes, the textures, the
     // models and the ground cover.
     std::map<std::uint32_t, terrain::LoadedBlock> blocks_;
+    // The animations of the models of props, by the numbers of the models.
+    std::map<std::size_t, model::AnimationSet> prop_animations_;
+    // The placed props that the simulation turns and breaks: maps the object number of each to its index in
+    // `Simulation::props()`. They stay there when their blocks are unloaded.
+    std::map<std::uint32_t, std::size_t> turning_;
+    ShownProps shown_props_;
     // What `LyingItems::changes` was when the items were last shown.
     std::uint32_t item_changes_ = 0;
     bool missiles_shown_ = false;

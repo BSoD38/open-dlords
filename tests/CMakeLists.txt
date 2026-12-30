@@ -138,6 +138,7 @@ if(TARGET odl_render)
         drawn_scene_test.cpp
         game_play_test.cpp
         game_scene_test.cpp
+        scene_shown_props_test.cpp
     )
     target_link_libraries(odl_render_tests
         PRIVATE odl_game odl::scene odl::render odl::assets odl::effects odl::level odl::simulation
