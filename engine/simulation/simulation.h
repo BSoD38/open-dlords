@@ -183,7 +183,8 @@ private:
     void step(float seconds, double now, const std::optional<Member>& member);
     // Resolves a blow that hits: of a creature, and of the leader.
     void strike(Actor& actor, const Landing& landing);
-    void strike_ahead();
+    void strike_with_the_leader(std::uint8_t held_row);
+    void land(const MemberLanding& landing);
     void reward(rules::Blow::End end, std::size_t skill, const Actor& target);
     // The number of the creature that the leader faces as its foe, among those within `reach` world units.
     std::optional<std::uint32_t> foe_ahead(float reach) const;

@@ -127,7 +127,12 @@ public:
     const odl::rules::Growth& growth() const { return growth_; }
     void open_character_page() { growth_.rise(character_); }
     void raise(odl::data::Attribute attribute) { growth_.raise(character_, attribute); }
-    void raise_skill(std::size_t skill) { growth_.raise_skill(character_, skill); }
+    // A member that learns Kung Fu holds its fists another way.
+    void raise_skill(std::size_t skill) {
+        if (growth_.raise_skill(character_, skill)) {
+            dress_leader();
+        }
+    }
     // Replaces the member with `character` at the same position. Every segment is reset.
     void play_as(odl::data::Character character);
     // The same, with a character created as for a new game. Throws std::out_of_range for a race that does not exist.
@@ -173,6 +178,7 @@ private:
     void enter_the_overworld();
     // Places the leader at `spot` in the current level or on the overworld.
     void stand(Spot spot, bool onto_the_ground);
+    std::uint8_t way_of_holding() const;
     // Shows on the leader what its character wears and holds now.
     void dress_leader();
     void move(const odl::simulation::SceneEvents::Moved& moved);

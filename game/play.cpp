@@ -222,7 +222,7 @@ void Play::stand(Spot spot, bool onto_the_ground) {
         dress_leader();
     } else {
         const auto body_type = data::party_body_type(character_.race, character_.woman);
-        const auto style = rules::way_of_holding(character_, game_.tables.items);
+        const auto style = way_of_holding();
         const auto dress = dress_of(character_, game_.tables.items);
         if (level_ != nullptr) {
             level_->lead(body_type, spot.feet, spot.heading, style, dress);
@@ -238,8 +238,12 @@ void Play::stand(Spot spot, bool onto_the_ground) {
     follow(0.0F, false);
 }
 
+std::uint8_t Play::way_of_holding() const {
+    return rules::way_of_holding(character_, game_.tables.items, rules::Fights(steam_version_).skills().kung_fu);
+}
+
 void Play::dress_leader() {
-    const auto style = rules::way_of_holding(character_, game_.tables.items);
+    const auto style = way_of_holding();
     const auto dress = dress_of(character_, game_.tables.items);
     if (level_ != nullptr) {
         level_->dress_leader(style, dress);

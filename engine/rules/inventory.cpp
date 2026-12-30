@@ -106,6 +106,10 @@ const Carried* carried_in_hand(const Character& member, const data::ItemTable& i
     return member.ranged_in_hand && hands.ranged != nullptr ? hands.ranged : hands.main;
 }
 
+const Carried* carried_in_second_hand(const Character& member, const data::ItemTable& items) {
+    return hands_of(member, items).second;
+}
+
 const ItemRecord* weapon_in_hand(const Character& member, const data::ItemTable& items) {
     const auto* held = carried_in_hand(member, items);
     return held != nullptr ? record_of(*held, items) : nullptr;
@@ -128,13 +132,14 @@ std::uint16_t missile_in_hand(const Character& member, const data::ItemTable& it
     return item <= items.count() ? item : std::uint16_t{0};
 }
 
-std::uint8_t way_of_holding(const Character& member, const data::ItemTable& items) {
+std::uint8_t way_of_holding(const Character& member, const data::ItemTable& items, int kung_fu) {
     constexpr std::uint8_t fists = 0;
     constexpr std::uint8_t two_daggers = 3;
+    constexpr std::uint8_t fists_of_kung_fu = 6;
     constexpr std::uint16_t ways = 7;
     const auto hands = hands_of(member, items);
     if (hands.main == nullptr) {
-        return fists;
+        return skill_of(member, kung_fu) > 0 ? fists_of_kung_fu : fists;
     }
     if (hands.second != nullptr && record_of(*hands.second, items)->has(ItemRecord::ShownOnCharacter)) {
         return two_daggers;

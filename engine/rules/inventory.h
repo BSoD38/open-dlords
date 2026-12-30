@@ -14,6 +14,8 @@ namespace odl::rules {
 // worn melee weapon. Null when it fights with its fists.
 const data::Character::Carried* carried_in_hand(const data::Character& member, const data::ItemTable& items);
 const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items);
+// The second worn melee weapon, which is in the other hand. Null when the member wears one or none.
+const data::Character::Carried* carried_in_second_hand(const data::Character& member, const data::ItemTable& items);
 bool holds_ranged_weapon(const data::Character& member, const data::ItemTable& items);
 // The item that flies when the member attacks with the bow or the weapon to throw in its hand: the arrow that the bow
 // names, or the weapon itself. 0 when it holds neither, or a bow that names no arrow. Nothing is used up (1.5C
@@ -21,8 +23,9 @@ bool holds_ranged_weapon(const data::Character& member, const data::ItemTable& i
 std::uint16_t missile_in_hand(const data::Character& member, const data::ItemTable& items);
 // Which of a body type's seven weapon stances the member uses (1.5C `004825a0`, Steam `00498fb0`): that of its first
 // worn melee weapon, or the two-dagger stance when a second one is visible. A ranged weapon in hand does not change it.
-// shortcut: ignores skills, so a member with Kung Fu gets the plain fist stance.
-std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable& items);
+// With no melee weapon it is 6 for a member that knows Kung Fu, the skill `kung_fu` of the release
+// (`Fights::skills`), and 0 for any other.
+std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable& items, int kung_fu);
 // The member's level in a skill, 0 without it.
 int skill_of(const data::Character& member, int skill);
 // An attribute with the bonuses of the worn items (Steam `004fae80`).

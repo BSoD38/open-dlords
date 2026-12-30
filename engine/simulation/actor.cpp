@@ -166,12 +166,7 @@ rules::Blow Actor::shoot(const rules::Fights& fights, const rules::Fighter& targ
 }
 
 rules::Blow Actor::strike(const rules::Fights& fights, const rules::Fighter& member, const rules::StyleBonus& style) {
-    auto fighter = fighter_;
-    // The Collector's Edition reads `strike` and the Steam release `skill`, as for what a member wears.
-    fighter.strike += 2 * style.strike;
-    fighter.skill += style.strike;
-    fighter.more_harm += style.more_harm;
-    return fights.blow(fighter, weapon_, member, random_);
+    return fights.blow(rules::with_style(fighter_, style), weapon_, member, random_);
 }
 
 data::CreatureState Actor::state() const {

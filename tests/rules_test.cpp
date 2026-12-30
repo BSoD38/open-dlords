@@ -96,6 +96,8 @@ TEST_CASE("collectors rules: the numbers of a fighter") {
 
 namespace {
 
+constexpr int kung_fu = 1;
+
 // The outcomes of 10,000 attacks, and the minimum and maximum damage of those that do damage.
 struct Tally {
     std::map<odl::rules::Blow::End, int> ends;
@@ -1035,6 +1037,307 @@ TEST_CASE("each body type has its own moves: a goblin's two in a row, an ogre's 
     }
 }
 
+TEST_CASE("a member opens a combo by how it moves, and ends it by its skill or, in the Steam release, on a held "
+          "button") {
+    using odl::rules::Footing;
+    using odl::rules::Hit;
+    using odl::rules::MemberAttacker;
+    using odl::rules::StyleBonus;
+    using odl::rules::next_move;
+    using Styles = std::vector<int>;
+    using Actions = std::set<std::size_t>;
+    const auto lowest = [](std::size_t) { return std::size_t{0}; };
+    // The styles of the moves that a click after each move gives, up to a move that nothing follows.
+    const auto clicked = [&](MemberAttacker who) {
+        Styles styles;
+        do {
+            const auto move = next_move(who, lowest);
+            styles.push_back(move.style);
+            who.row = move.row;
+        } while (who.row != 0 && styles.size() < 10);
+        return styles;
+    };
+
+    SUBCASE("it opens by where it steps") {
+        CHECK(next_move({.holding = 1}, lowest).style == 0x15);
+        CHECK(next_move({.holding = 1, .footing = Footing::Left}, lowest).style == 0x1B);
+        CHECK(next_move({.holding = 1, .footing = Footing::Right}, lowest).style == 0x1B);
+        const auto back = next_move({.holding = 1, .footing = Footing::Back}, lowest);
+        CHECK(back.action == 26);
+        CHECK(back.hits == std::vector<Hit>{{0.525F}});
+        CHECK(back.row == 0);
+        CHECK(back.bonus == StyleBonus{.strike = 1});
+        // Of the two ways of holding a pair, only the first swings both weapons back.
+        CHECK(next_move({.holding = 3, .footing = Footing::Back}, lowest).hits ==
+              std::vector<Hit>{{0.4F}, {0.9F, std::nullopt, true}});
+        CHECK(next_move({.holding = 4, .footing = Footing::Back}, lowest).hits == std::vector<Hit>{{0.525F}});
+        CHECK(next_move({.holding = 6}, lowest).style == 0x2F);
+        CHECK(next_move({.holding = 6, .footing = Footing::Left}, lowest).style == 0x37);
+        CHECK(next_move({.holding = 6, .footing = Footing::Right}, lowest).style == 0x33);
+        CHECK(next_move({.holding = 6, .footing = Footing::Back}, lowest).hits ==
+              std::vector<Hit>{{0.2F}, {0.53F, std::nullopt, true}});
+    }
+    SUBCASE("in the Collector's Edition the last move of a combo with a weapon asks for skill") {
+        CHECK(clicked({.holding = 1}) == Styles{0x15, 0x16, 0x17});
+        CHECK(clicked({.holding = 1, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x1A});
+        CHECK(clicked({.holding = 2}) == Styles{0x15, 0x16, 0x17, 0x18});
+        CHECK(clicked({.holding = 2, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x18, 0x1A});
+        CHECK(clicked({.holding = 5, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x18, 0x1A});
+        CHECK(clicked({.holding = 1, .footing = Footing::Left}) == Styles{0x1B, 0x1C, 0x1D});
+        CHECK(clicked({.holding = 1, .footing = Footing::Left, .skilled = true}) == Styles{0x1B, 0x1C, 0x1D, 0x20});
+        CHECK(clicked({.holding = 2, .footing = Footing::Left, .skilled = true}) ==
+              Styles{0x1B, 0x1C, 0x1D, 0x1E, 0x20});
+        // Both ways of holding a pair have the same combo.
+        CHECK(clicked({.holding = 4, .skilled = true}) == clicked({.holding = 3, .skilled = true}));
+        CHECK(clicked({.holding = 3, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x1A});
+
+        // The last move of one weapon: two hits, and no walking for 1.4 seconds.
+        const auto last = next_move({.holding = 1, .row = 0x3F, .skilled = true}, lowest);
+        CHECK(last.action == 121);
+        CHECK(last.hits == std::vector<Hit>{{0.33F}, {0.95F, std::nullopt, true}});
+        CHECK(last.busy == doctest::Approx(1.4F));
+        CHECK(last.bonus == StyleBonus{4, 100, 256.0F});
+        // That of a pair: a hit of each weapon, then a sweep of each to its side.
+        const auto of_a_pair = next_move({.holding = 3, .row = 0x3F, .skilled = true}, lowest);
+        CHECK(of_a_pair.hits == std::vector<Hit>{{0.73F},
+                                                 {0.76F, std::nullopt, true},
+                                                 {1.1F, Hit::Sweep{0, 256, 0.16F}},
+                                                 {1.1F, Hit::Sweep{1024, 768, 0.16F}, true}});
+    }
+    SUBCASE("bare hands strike twice, and Kung Fu has combos that ask for no skill in the Collector's Edition") {
+        const auto punch = next_move({.holding = 0}, lowest);
+        CHECK(punch.action == 101);
+        CHECK(punch.hits == std::vector<Hit>{{0.65F}});
+        CHECK(punch.takes == doctest::Approx(0.8F));
+        CHECK(punch.window == doctest::Approx(0.3F));
+        CHECK(punch.bonus == StyleBonus{.more_reach = 256.0F});
+        CHECK(clicked({.holding = 0, .skilled = true}) == Styles{0x15, 0x16});
+        CHECK(clicked({.holding = 0, .footing = Footing::Left}) == Styles{0x1B, 0x1C});
+
+        CHECK(clicked({.holding = 6}) == Styles{0x2F, 0x30, 0x31, 0x2B});
+        CHECK(clicked({.holding = 6, .footing = Footing::Left}) == Styles{0x37, 0x38, 0x39, 0x2D});
+        CHECK(clicked({.holding = 6, .footing = Footing::Right}) == Styles{0x33, 0x34, 0x35, 0x2C});
+        CHECK(next_move({.holding = 6, .row = 0x21}, lowest).bonus == StyleBonus{2, 400, 256.0F});
+        for (const int style : {0x15, 0x16, 0x1A, 0x1B, 0x20, 1}) {
+            CHECK(!odl::rules::counts_kung_fu(static_cast<std::uint8_t>(style)));
+        }
+        for (const int style : {0x2B, 0x2C, 0x2D, 0x2F, 0x30, 0x31, 0x33, 0x37, 0x3B}) {
+            CHECK(odl::rules::counts_kung_fu(static_cast<std::uint8_t>(style)));
+        }
+    }
+    SUBCASE("in the Steam release no click gives the last move, and a held button does after any move") {
+        CHECK(clicked({.steam_version = true, .holding = 1, .skilled = true}) == Styles{0x15, 0x16, 0x17});
+        CHECK(clicked({.steam_version = true, .holding = 2, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x18});
+        CHECK(clicked({.steam_version = true, .holding = 6, .skilled = true}) == Styles{0x2F, 0x30, 0x31});
+        CHECK(next_move({.steam_version = true, .holding = 1}, lowest).row_if_held == 0);
+
+        struct Held {
+            std::uint8_t holding;
+            Footing footing;
+            std::uint8_t row;
+            float seconds;
+            std::uint8_t style;
+        };
+        for (const auto& held : {Held{1, Footing::Ahead, 0x40, 0.4F, 0x1A}, Held{2, Footing::Ahead, 0x40, 0.7F, 0x1A},
+                                 Held{5, Footing::Ahead, 0x40, 1.0F, 0x1A}, Held{1, Footing::Left, 0x4A, 0.4F, 0x20},
+                                 Held{3, Footing::Right, 0x4A, 0.8F, 0x20}, Held{6, Footing::Ahead, 0x22, 0.8F, 0x2B},
+                                 Held{6, Footing::Right, 0x2C, 1.2F, 0x2C}, Held{6, Footing::Left, 0x36, 1.2F, 0x2D}}) {
+            CAPTURE(held.holding);
+            CAPTURE(held.row);
+            const auto move = next_move(
+                {.steam_version = true, .holding = held.holding, .footing = held.footing, .skilled = true}, lowest);
+            CHECK(move.row_if_held == held.row);
+            CHECK(move.held_for == doctest::Approx(held.seconds));
+            const auto last = next_move(
+                {.steam_version = true, .holding = held.holding, .row = held.row, .skilled = true}, lowest);
+            CHECK(last.style == held.style);
+            CHECK(last.row == 0);
+            CHECK(last.row_if_held == 0);
+        }
+    }
+    SUBCASE("the actions of a way of holding are those of every move that it can make") {
+        CHECK(odl::rules::attack_actions(MemberAttacker{.holding = 0}) == Actions{26, 101, 102, 106, 107});
+        const Actions with_one_weapon{26, 101, 102, 103, 106, 107, 108, 121, 122};
+        CHECK(odl::rules::attack_actions(MemberAttacker{.holding = 1}) == with_one_weapon);
+        CHECK(odl::rules::attack_actions(MemberAttacker{.steam_version = true, .holding = 1}) == with_one_weapon);
+        CHECK(odl::rules::attack_actions(MemberAttacker{.holding = 6}) ==
+              Actions{10, 26, 111, 112, 113, 114, 115, 134, 135, 136});
+    }
+}
+
+TEST_CASE("a member strikes with its skill in the weapon that deals the hit, or with Kung Fu, by the rule of each "
+          "release") {
+    using odl::data::ItemRecord;
+    using odl::rules::Fights;
+    // 1 the empty hand, 2 a sword, 3 a dagger and 4 a sword for two hands.
+    odl::data::ItemTable items;
+    items.items.resize(4);
+    const auto item = [&](std::size_t number) -> ItemRecord& { return items.items[number - 1]; };
+    for (std::size_t number = 2; number <= 4; ++number) {
+        item(number).category = ItemRecord::Weapon;
+    }
+    item(2).skill = 3;
+    item(3).skill = 2;
+    item(4).skill = 4;
+    item(4).flags = ItemRecord::TwoHanded;
+    odl::data::Character character;
+    character.level = 9;
+    character.attributes[Attribute::Dexterity] = 20;
+    constexpr std::uint8_t swing = 0x15;
+    constexpr std::uint8_t punch = 0x2F;
+
+    SUBCASE("the Collector's Edition") {
+        const Fights fights(false);
+        character.skills = {{1, 5}, {2, 7}, {3, 6}, {7, 2}, {8, 4}};
+        const int strike = fights.member(character, items).strike;
+        const auto with_the_sword = fights.striker(character, items, item(2), swing, false);
+        CHECK(with_the_sword.strike == strike + 12);
+        CHECK(with_the_sword.weapon_skill == 6);
+        CHECK(with_the_sword.kung_fu == 0);
+        // The second hit: half the skill, 10 less, and the 4 of the skill of two such weapons.
+        const auto second = fights.striker(character, items, item(2), swing, true);
+        CHECK(second.strike == strike + 6 - 10 + 4);
+        CHECK(second.weapon_skill == 3);
+        CHECK(fights.striker(character, items, item(3), swing, true).strike == strike + 6 - 10 + 2);
+        // A weapon of another skill has no skill of two weapons, and the empty hand has no skill at all.
+        CHECK(fights.striker(character, items, item(4), swing, true).strike == strike - 10);
+        CHECK(fights.striker(character, items, item(1), swing, false).strike == strike);
+        const auto kick = fights.striker(character, items, item(1), punch, false);
+        CHECK(kick.strike == strike + 10);
+        CHECK(kick.weapon_skill == 5);
+        CHECK(kick.kung_fu == 5);
+    }
+    SUBCASE("the Steam release") {
+        const Fights fights(true);
+        character.skills = {{3, 6}, {4, 8}, {7, 2}, {8, 4}, {46, 5}, {49, 1}};
+        const int skill = fights.member(character, items).skill;
+        CHECK(fights.striker(character, items, item(2), swing, false).skill == skill + 6);
+        // No higher than halfway to the skill of two weapons, and to that of a weapon for two hands.
+        CHECK(fights.striker(character, items, item(2), swing, true).skill == skill + 5);
+        CHECK(fights.striker(character, items, item(4), swing, false).skill == skill + 5);
+        CHECK(fights.striker(character, items, item(4), swing, true).skill == skill + 3);
+        // A weapon without a skill counts the level of the member.
+        CHECK(fights.striker(character, items, item(1), swing, false).skill == skill + 9);
+        const auto kick = fights.striker(character, items, item(1), punch, false);
+        CHECK(kick.skill == skill + 10);
+        CHECK(kick.kung_fu == 5);
+        CHECK(kick.weapon_skill == 0);
+    }
+    SUBCASE("without Kung Fu a member holds its fists as anybody, and with it in a way of its own") {
+        CHECK(odl::rules::way_of_holding(character, items, 46) == 0);
+        character.skills[46] = 1;
+        CHECK(odl::rules::way_of_holding(character, items, 46) == 6);
+        CHECK(odl::rules::way_of_holding(character, items, 1) == 0);
+        character.carried.push_back({2, 1, true});
+        CHECK(odl::rules::way_of_holding(character, items, 46) != 6);
+    }
+}
+
+TEST_CASE("the skills of a fight count in a blow: Parry against it, and the weapon's or Kung Fu for it") {
+    using End = odl::rules::Blow::End;
+    using odl::rules::Fighter;
+    using odl::rules::Fights;
+    const auto same = [](const Tally& one, const Tally& other) {
+        return one.ends == other.ends && one.least == other.least && one.most == other.most;
+    };
+
+    SUBCASE("the Collector's Edition") {
+        const Fights fights(false);
+        const odl::rules::Weapon sword{{1, 4, 1}, 0, 1};
+        Fighter creature;
+        creature.strike = 20;
+        Fighter member;
+        member.member = true;
+        member.parry = 20;
+        auto skilled = member;
+        skilled.parry = 0;
+        skilled.parry_skill = 10;
+        // The Parry skill counts twice against a blow, and once against a missile.
+        CHECK(same(tally(fights, creature, sword, skilled), tally(fights, creature, sword, member)));
+        std::minstd_rand random(1);
+        std::minstd_rand same_random(1);
+        skilled.parry_skill = 20;
+        for (int i = 0; i < 1000; ++i) {
+            CHECK(fights.missile(creature, sword, skilled, 0.0F, random).end ==
+                  fights.missile(creature, sword, member, 0.0F, same_random).end);
+        }
+
+        // The skill of the attacker in its weapon comes off the armour of its target.
+        Fighter striker;
+        striker.member = true;
+        striker.strike = 20;
+        Fighter armoured;
+        armoured.armour = 40;
+        auto more_armoured = armoured;
+        more_armoured.armour = 45;
+        auto with_skill = striker;
+        with_skill.weapon_skill = 5;
+        CHECK(same(tally(fights, with_skill, sword, more_armoured), tally(fights, striker, sword, armoured)));
+
+        // Kung Fu of 4 adds 3 to 7 to the damage of a kick.
+        const odl::rules::Weapon fist{{0, 0, 10}, 0, 1};
+        auto kicks = striker;
+        kicks.kung_fu = 4;
+        const auto kicked = tally(fights, kicks, fist, Fighter{});
+        CHECK(kicked.least == 13);
+        CHECK(kicked.most == 17);
+        // Half of it counts as accuracy against the armour, which stops 28 of a hundred blows without it.
+        CHECK(about(tally(fights, striker, fist, armoured).of(End::Stopped), 2800));
+        kicks.kung_fu = 20;
+        CHECK(about(tally(fights, kicks, fist, armoured).of(End::Stopped), 1800));
+    }
+    SUBCASE("the Steam release") {
+        const Fights fights(true);
+        const odl::rules::Weapon club{{0, 0, 100}, 0, 1};
+        Fighter creature;
+        creature.level = 2;
+        creature.dexterity = 11;
+        creature.skill = 1;
+        Fighter member;
+        member.member = true;
+        member.agility = 50;
+        member.parry_skill = 20;
+        member.weapon_skill = 10;
+        // Parry of 20 and half the 10 in its weapon, over 1.1 for its level, less 0.2 for the level above it: 22.5
+        // in a hundred. The same roll then dodges in 9.8 of a hundred.
+        const auto warded = tally(fights, creature, club, member);
+        CHECK(about(warded.of(End::Parried), 2250));
+        CHECK(about(warded.of(End::Dodged), 980));
+
+        // Kung Fu of 4 adds 3 to 7 to the damage, before a blow of a member does twice the harm. Without armour up
+        // to 1 is subtracted.
+        Fighter kicks;
+        kicks.member = true;
+        kicks.strength = 10;
+        kicks.kung_fu = 4;
+        const auto kicked = tally(fights, kicks, club, Fighter{});
+        CHECK(kicked.least == 102);
+        CHECK(kicked.most == 214);
+    }
+}
+
+TEST_CASE("Iron Will takes off the damage that one reels from, and in the Steam release a twentieth for each level") {
+    using odl::rules::Fights;
+    using How = odl::rules::Reeling::How;
+    constexpr std::size_t human = 30;
+    std::minstd_rand random(1);
+    const auto reels = [&](bool steam, const odl::rules::Harm& harm, int iron_will) {
+        std::set<std::optional<How>> seen;
+        for (int i = 0; i < 200; ++i) {
+            const auto reeling = Fights(steam).reeling(harm, false, human, random, iron_will);
+            seen.insert(reeling ? std::optional(reeling->how) : std::nullopt);
+        }
+        return seen;
+    };
+    // The Collector's Edition takes a roll below the level plus 2 off the 27 that are lost.
+    CHECK(reels(false, {27, 1000, 1000}, 0) == std::set<std::optional<How>>{How::Hard});
+    CHECK(reels(false, {27, 1000, 1000}, 7) == std::set<std::optional<How>>{How::Plainly, How::Hard});
+    CHECK(reels(false, {27, 1000, 1000}, 40).contains(std::nullopt));
+    // The Steam release takes all of it off at 20.
+    CHECK(!reels(true, {25, 50, 100}, 0).contains(std::nullopt));
+    CHECK(reels(true, {25, 50, 100}, 20) == std::set<std::optional<How>>{std::nullopt});
+}
+
 TEST_CASE("collectors rules: a spell grows with the skill over its level and shrinks below it") {
     using namespace odl::rules::collectors;
     CHECK(grown(60, 30, 0, 1.0F) == doctest::Approx(60));
@@ -1179,29 +1482,29 @@ TEST_CASE("a new member is given the kit of everyone and that of its class, and 
         CHECK(fighter.carried ==
               Carried{{21, 1, false}, {22, 1, true}, {12, 3, false}, {30, 1, true}, {23, 1, true}, {14, 1, !steam}});
         CHECK(odl::rules::weapon_in_hand(fighter, items) == &item(30));
-        CHECK(odl::rules::way_of_holding(fighter, items) == 1);
+        CHECK(odl::rules::way_of_holding(fighter, items, kung_fu) == 1);
 
         const auto mage = of_class(2);
         CHECK(mage.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}, {31, 1, true}, {15, 200, false}});
-        CHECK(odl::rules::way_of_holding(mage, items) == 5);
+        CHECK(odl::rules::way_of_holding(mage, items, kung_fu) == 5);
 
         // A class without its own kit has only the common kit, and fights with its fists.
         const auto adept = of_class(3);
         CHECK(adept.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}});
         CHECK(odl::rules::weapon_in_hand(adept, items) == nullptr);
-        CHECK(odl::rules::way_of_holding(adept, items) == 0);
+        CHECK(odl::rules::way_of_holding(adept, items, kung_fu) == 0);
 
         // A second visible melee weapon is in the other hand. A throwing weapon is in neither.
         auto rogue = of_class(4);
         CHECK(rogue.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}, {32, 1, true}, {32, 1, true},
                                        {33, 1, true}});
         CHECK(odl::rules::weapon_in_hand(rogue, items) == &item(32));
-        CHECK(odl::rules::way_of_holding(rogue, items) == 3);
+        CHECK(odl::rules::way_of_holding(rogue, items, kung_fu) == 3);
         rogue.carried[4].worn = false;
-        CHECK(odl::rules::way_of_holding(rogue, items) == 1);
+        CHECK(odl::rules::way_of_holding(rogue, items, kung_fu) == 1);
         // A weapon whose stance no body type has is ignored.
         item(32).stance = 7;
-        CHECK(odl::rules::way_of_holding(rogue, items) == 0);
+        CHECK(odl::rules::way_of_holding(rogue, items, kung_fu) == 0);
         item(32).stance = 1;
 
         // An item that the table does not have is carried and no more.
@@ -1857,6 +2160,16 @@ TEST_CASE("the weapon of a member wears in the Steam release, and does less dama
     CHECK(most_lost(Fights(false), hit, 5) == 0);
 
     const Fights fights(true);
+    // A hit of the weapon in the second hand wears that one.
+    Character with_two;
+    with_two.level = 5;
+    with_two.carried = {{1, 1, true}, {1, 1, true}};
+    for (int i = 0; i < 100; ++i) {
+        fights.wear_weapon(with_two, items, hit, target, random, true);
+    }
+    CHECK(!with_two.carried.front().condition);
+    CHECK(with_two.carried.back().condition.value_or(100) < 100);
+
     odl::rules::Fighter striker;
     striker.member = true;
     striker.dexterity = 1000;

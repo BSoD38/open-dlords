@@ -112,12 +112,14 @@ Backstab counts for nothing without Sneak, and neither asks for hiding.
 
 **The style of a blow** adds to it: the last blow of a row of swings has S +4, damage +100 %
 and strikes everybody within an arc; a kick has +100 %; the last blow of bare hands +300 or
-+400 %. A row's last blow needs level 5 in the skill.
++400 %. A row's last blow with a weapon needs level 5 in its skill.
 
 **The harm** is the roll of the weapon, 0x7A of [the item](../formats/item-table.md), and the
-damage in percent on top, with the fraction as a chance of one more. Bare hands add a roll
-from 1 to Kung Fu + 1 and half of Kung Fu. A creature's blow on a member does 1 less half
-the time.
+damage in percent on top, with the fraction as a chance of one more. A punch or a kick of Kung
+Fu, styles 0x2b to 0x2d and 0x2f to 0x3b, adds a roll from 1 to Kung Fu + 1 and half of Kung
+Fu, once the blow is past the armour. For those styles Kung Fu also stands for the skill of the
+weapon, in S and against the armour. The plain fists, styles 0x15 and 0x16, count no skill at
+all. A creature's blow on a member does 1 less half the time.
 
 A blow lands a moment after it starts, so its target can move away. The routine that starts
 one (`0042cbb0`) has blows of its own for about 120 body types: the action that plays, when the
@@ -207,11 +209,42 @@ that knows Kung Fu.
 
 **The row** starts with style 0x15, and goes on with 0x16 and 0x17. After that comes the
 blow that ends a row, 0x1a, in the ways of holding 1, 3 and 4; in the others 0x18 comes
-first. Only a member with 5 or more in the skill of its weapon gets to the blow that ends a
-row: for any other the row is over before it. The row of the fists is over after 0x16, and
-Kung Fu adds nothing to it: it counts for the rows of the way of holding 6, which are other
-styles. A member that steps aside starts with 0x1b and one that steps back strikes with
-style 1.
+first. Only a member with 5 or more in the skill of the weapon in its first hand gets to the
+blow that ends a row: for any other the row is over before it. The row of the fists is over
+after 0x16, and Kung Fu adds nothing to it: it counts for the rows of the way of holding 6,
+which are other styles.
+
+**How the member moves** picks the row, where a creature rolls for it. One that stands, walks
+or runs starts with 0x15. One that steps aside, to either side, starts with 0x1b, whose row
+goes on with 0x1c and 0x1d, in the way of holding 2 with 0x1e after them, and ends with 0x20;
+that of the fists is over after 0x1c. One that steps back strikes with style 1, which is no
+row: action 26, S +1, one hit after 0.525 seconds, and in the way of holding 3 two hits, after
+0.4 and 0.9. With Kung Fu the three rows are 0x2f for one that goes ahead, 0x37 for a step to
+the left and 0x33 for one to the right, and the blow of a step back hits after 0.2 and 0.53
+seconds. The hops of Athletics count as the steps of their side. A member in a jump has style
+1, or 0x3b with Kung Fu, and its harm is a quarter more. The blows of all these rows, their
+hits, their sweeps and their times are those of the body types [in the table
+below](#the-moves-of-each-body-type) that hold their weapon alike: 62 for one hand, 80 for
+both, 101 for a weapon in each hand, 71 for a pole and 136 for Kung Fu. The way of holding 4
+has the blows of 3 but for that of a step back, and the fists hit 0.65 and 0.5 seconds after
+0x1b and 0x1c as after 0x15 and 0x16. The blows that end the rows of Kung Fu, 0x2b to 0x2d,
+ask for no skill.
+
+**The second hit** of a move, and the second of its two sweeps, is a second blow: S is 10
+less, plus the skill for two weapons of that kind, and the skill of the weapon counts half. In
+the ways of holding 3 and 4 it is dealt with the weapon in the second hand, with its roll, its
+skill and what it adds; in the others with the same weapon.
+
+**The Steam release ends a row another way** (`004389d0`, `0044be60`). No click gets to the
+blow that ends a row there. A member with 5 or more in the skill of its weapon that starts
+any blow of a row has a time set, and when that time is up while the left button of the mouse
+is held, and held since a double click, the blow that ends the row starts at once, whatever
+is left of the wait. A double click is a press within 200 ms of the one before it
+(`004b5b00`). Until the time is up no click starts a blow (`0044bd70`). The time is 0.4
+seconds for the row of 0x15, 0.7 in the way of holding 2 and 1 second in 5; 0.4 for the row
+of 0x1b, 0.8 in the ways of holding 3, 4 and 5; 0.8 for the row of 0x2f and 1.2 for those of
+0x33 and 0x37. The skill is that of the item in the first hand, and the fist has the skill
+Fist, which nobody has: by the code a member never gets to the last blow of Kung Fu there.
 
 Each swing plays its action, 101 for 0x15 to 104 for 0x18, and 0x15 adds 256 to the reach.
 The times are the seconds after which the blow lands, those that the swing takes, and those
@@ -230,7 +263,11 @@ swing starts.
 
 The Steam release has the same numbers, and divides the time after which a blow lands and
 the time that a swing takes by 1 + 0.02 × the level of the member: by 0.8 of that in the way
-of holding number 3, and by 1.35 times it for a member with flag `0x80` (`004389d0`).
+of holding number 3, and by 1.35 times it for a member with flag `0x80` (`004389d0`). The
+time for which a blow keeps the member from walking is handed over whole.
+
+**A blow that keeps the member from walking** stops its steps and its jump and leaves it free
+to turn (`00442420`), and the wait after it is no shorter than that time.
 
 When it lands the game looks anew for whom it meets (`00417e90`). Its reach is 0x4E of the
 item, and what the attacker's radius is above 512, up to the edge of the target, in a cone of
@@ -860,13 +897,20 @@ G = (La − Ld) + 10 × ((La − Ld) / 3).
    0 to 95. B is 90; with the [difficulty](statuses.md#the-strength-of-a-creature) q above 1 it
    is 90 − 5 × q for a member and 90 + 5 × q for a creature that strikes one. A blow under
    status 1, 4, 11, 21 or 22 never misses.
-2. **Parry**: (Parry + half the skill with the weapon in hand) / (1 + Ld / 10) − G / 5. Only a member
-   that has the skill.
+2. **Parry**: (Parry + half the skill with the weapon in hand) / (1 + Ld / 10) − G / 5, 0 at the
+   least. Only a member that has the skill.
 3. **Dodge**: 0.2 × Agility / (1 + (Ld − 1) / 100) − G / 5 + what the gear adds + the heraldries + 5 with
    status 12.
 
 The second number is set against the parry, and then against parry and dodge together. Who is
 asleep, held, of stone or blind does neither.
+
+**The skill** in the miss is the member's level in the skill of the weapon that deals the hit,
+and its own level for a weapon that has none. For a weapon for two hands it is the mean of
+that and Two-Hand where Two-Hand is the lower. For the second hit of a move it is then the
+mean of that and Dual Weapon, or Dual Two-Hand for a weapon for two hands, where that is the
+lower; the 10 less of the Collector's Edition are not taken off. For a punch or a kick of
+Kung Fu it is Kung Fu, which S has too.
 
 S is the sum of the Collector's Edition but for this:
 
@@ -896,8 +940,9 @@ damage + 100 + 5 × Sneak %, and from behind + Backstab and + 25 + 10 × Backsta
    p / 2 percent comes off, and the rest goes on to the armour. A creature that answers the
    blow (below) takes nothing of it.
 8. **Armour**: T / (1 + Ld / 10) / (1 + Q / 10) − G percent, from 0 to 75, with T the armour and
-   the skill for its kind, changed by the accuracy of the weapon, and Q the quality of the
-   pieces. When nothing came off, 1 less half the time.
+   the skill for its kind, less 5 % for each point of the weapon's accuracy and 1 % for each
+   level of Kung Fu in a punch or a kick, 75 % at the most, and Q the quality of the pieces.
+   When nothing came off, 1 less half the time.
 
 The harm of spells and of what burns goes through the armour as well.
 
@@ -944,7 +989,9 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 
 - **The flinch** comes no sooner than 100 ms after the last harm, and n is 20 × the harm /
   the most hit points: nothing below 2, lightly at 2 for 300 ms, plainly at 3 for 600 ms, at
-  4 plainly for 700 ms or hard for 1,300 one time in two each, and hard from 5 on. The same
+  4 plainly for 700 ms or hard for 1,300 one time in two each, and hard from 5 on. Iron Will
+  takes a twentieth of the harm off for each level first, and a random number below the level
+  + 2 (`00427b00`). The same
   body types are thrown on their backs. One that casts a spell does not reel and the spell is not
   lost: harm puts it off by up to 30 % of its time, then 20, then 10. A creature gives ground
   one time in three, by the rule of the Collector's Edition, when the harm comes within those
@@ -1031,8 +1078,13 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 
 ## Open points
 
-- The times of the blow that ends a row, of the rows of a member that steps aside and of those of Kung
-  Fu: they are in the routine that starts a blow, and are not written out here.
+- Whether a member in the air can start a blow at all. The routine that starts one has a blow for a
+  member in a jump; what lets a click through to it was not read.
+- Whether the Steam release counts the time for which a blow keeps a member from walking down faster
+  with its level. The routine that starts the blow hands it over whole; the one that counts it down was
+  read for the Collector's Edition alone (`0049a4a0`).
+- The rows of a member, the blow of a held button and the skills in a blow are read from the code and
+  were not compared with the running game.
 - What gives a member the way of holding 4, two swords: the routine that dresses it sets 3 for any second
   weapon, so only the stance of an item could.
 - What the action button does with a prop whose kind has flag `0x4000` in front of the member: it calls
@@ -1067,12 +1119,16 @@ member holds its guard up (`odl::rules::Guard`). `odl::rules::next_move` has [th
 body type](#the-moves-of-each-body-type), which are code and not read from the game's files,
 since the game has them in its program alone. `odl::simulation::ActingCreature` has a creature
 start them, with their hits, sweeps and rows, and `odl::simulation::PartyMember` the member that
-the player leads, on the left button of the mouse or the key of `attack` in the settings, in the
-row of its way of holding (`odl::rules::way_of_holding`). `odl::simulation::Simulation` lands
-them: a creature's on that member, and the member's on the creature that it meets, whose script
-it tells, which it provokes and which the member is paid for when it dies of it ([what a kill is
+the player leads, on the left button of the mouse or the key of `attack` in the settings: the
+moves of its way of holding (`odl::rules::way_of_holding`) and of where it steps, with the
+blow that ends a row by the rule of each release (`odl::rules::MemberAttacker`). `game/controls`
+tells a button that is held since a double click, which the Steam release asks for.
+`odl::simulation::Simulation` lands them: a creature's on that member, and each hit of the
+member's on the creature that it meets or that its sweep reached, whose script it tells, which
+it provokes and which the member is paid for when it dies of it ([what a kill is
 worth](character-growth.md#what-a-kill-is-worth)), with the practice of a blow that harms
-(`odl::rules::Growth`). The member holds its guard up on the right
+(`odl::rules::Growth`). `odl::rules::Fights::striker` is the member as the attacker of one hit,
+with the weapon and the skill that deal it. The member holds its guard up on the right
 button of the mouse or the key of `block`, and the simulation says whether a blow comes at that
 guard and whether somebody to fight is ahead
 (`odl::simulation::ActingCreature::is_a_foe_ahead`). Who is hurt reels by
@@ -1090,6 +1146,11 @@ What counts so far:
   the Strength, a member's critical blow, the harm of a creature on a member, and what armour
   takes off. A creature is made with the attributes, the hit points and the wait of that
   release.
+- **The skills of a fight**, by the rule of each release: that of the weapon which deals the
+  hit, those for two weapons and for a weapon for two hands on the second hit of a move, Kung
+  Fu in a punch and a kick, Parry against a blow and a missile, and Iron Will when a member
+  reels. The second hit of a move is dealt with the weapon in the second hand of a member that
+  holds two, which wears of it in the Steam release.
 - **What a member wears** (`odl::rules::Fights::member`): the ratings of its armour and what
   its gear adds to the armour, the strike, the harm, the wait and to the parry, which is the dodge in
   the Steam release; there the rating of its shield, its skills of armour and the quality of the
@@ -1132,13 +1193,15 @@ What counts so far:
 
 Not as in the game:
 
-- No status and no heraldry counts, and of the skills only those of armour in the Steam
-  release and that of a missile for its aim and its range. What gear adds to the
-  critical blows, the power, the influence and the resistances counts for nothing.
-- A member strikes with the weapon for blows that it wears, or with its fists, in the row of
-  its way of holding whichever way it moves: a row never gets to the blow that ends it, the
-  second weapon of a pair deals none, and one that knows Kung Fu has fists like any other.
-  The style of a blow adds its reach and nothing else, and there is no killing blow.
+- No status and no heraldry counts, and of the skills only those named above, those of armour
+  in the Steam release and that of a missile for its aim and its range: Sneak, Backstab,
+  Critical Strike and the rest add nothing to a blow, and neither does a target that is busy
+  with its own attack or reels. In the Collector's Edition the skill of a weapon to throw adds
+  nothing to the strike of its missile. What gear adds to the critical blows, the power, the
+  influence and the resistances counts for nothing.
+- A member in the air starts no blow, so the blow of a jump is left out, which the game was
+  [not read](#open-points) to settle. There are no hops of Athletics, and there is no killing
+  blow.
 - What a hit may add shows and does nothing: a weapon that burns has the flames of it, and
   leaves no burn.
 - A push goes along the ground alone, also in the air. A creature is not pushed off a ledge: it
@@ -1164,9 +1227,9 @@ Not as in the game:
 - A weapon with claws lights nothing up before a row, and so costs no first try. The bare hands
   of body types 136, 140 and 141 count as a Kung Fu of 1 in the game and as none here, and a blow of
   two hits pushes as hard with each as a blow of one, where the game halves it.
-- A sweep meets the member that the player leads alone, as every blow of a creature does.
-- Iron Will counts for nothing when one reels. In the Steam release a creature that casts
-  reels like any other, as none casts yet.
+- A sweep of a creature meets the member that the player leads alone, as every blow of a
+  creature does.
+- In the Steam release a creature that casts reels like any other, as none casts yet.
 - Nothing is hurt by harm round a point.
 - A missile starts 0.75 of the creature's height up, not in its hand, and meets a cylinder
   round whom it meets, not the triangles of a model. The missile of a creature that lands on

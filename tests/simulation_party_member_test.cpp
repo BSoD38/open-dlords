@@ -6,6 +6,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cmath>
 #include <optional>
 #include <vector>
@@ -536,11 +537,12 @@ TEST_CASE("a member swings in the row of its way of holding, and each blow lands
             }
             auto ahead = member;
             float after = frame;
-            for (double then = now; !ahead.take_blow(); after += frame) {
+            auto landing = ahead.take_blow();
+            for (double then = now; !landing; after += frame, landing = ahead.take_blow()) {
                 REQUIRE(after < 2.0F);
                 ahead.update(frame, then += frame, {}, world.paths);
             }
-            swung.push_back(Swung{over->number, after, ahead.more_reach()});
+            swung.push_back(Swung{over->number, after, landing->bonus.more_reach});
         }
         return swung;
     };
@@ -579,6 +581,137 @@ TEST_CASE("a member swings in the row of its way of holding, and each blow lands
     CHECK(is(swung[3], 177, 0.33F, 0.0F));
     CHECK(!swung[4]);
     CHECK(is(swung[5], 175, 0.43F, 256.0F));
+}
+
+TEST_CASE("the move that ends a combo roots a member and lands more than once, and the Steam release starts it on "
+          "a held button") {
+    using Way = data::ActionTable::Way;
+    namespace action = level::creature_action;
+    constexpr float wait = 0.5F;
+    constexpr std::uint8_t one_weapon = 1;
+    constexpr std::uint8_t pair = 3;
+    data::ActionTable table;
+    table.actions.resize(200);
+    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    table.actions[101].plays = {{Way::Over, 175, 175, std::nullopt, 0.0F, 0.0F}};
+    table.actions[102].plays = {{Way::Over, 176, 176, std::nullopt, 0.0F, 0.0F}};
+    table.actions[121].plays = {{Way::Over, 178, 178, std::nullopt, 0.0F, 0.0F}};
+    const World world({ground});
+    model::AnimationSet set;
+    for (const std::uint8_t number : std::array<std::uint8_t, 4>{0, 175, 176, 178}) {
+        set.animations[number].duration = 0.5F;
+    }
+    double now = 0.0;
+    const auto live = [&](simulation::PartyMember& member, float seconds, const Steering& steering = {}) {
+        for (float left = seconds; left > frame / 2.0F; left -= frame) {
+            now += frame;
+            member.update(frame, now, steering, world.paths);
+        }
+    };
+    const auto made = [&](std::uint8_t style) {
+        simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table, style);
+        member.start(set, now);
+        live(member, 0.1F);
+        return member;
+    };
+    const auto shown_by = [](const simulation::PartyMember& member) {
+        const auto* over = member.playing().find(model::Playback::Role::Over);
+        return over != nullptr ? over->number : -1;
+    };
+    const rules::MemberAttacker skilled{.steam_version = true, .skilled = true};
+    Steering holds;
+    holds.holds_strike = true;
+
+    SUBCASE("a button held for 0.4 seconds after a move starts the last one, and roots the member for 1.4") {
+        auto member = made(one_weapon);
+        member.strike(wait, 1.0F, skilled);
+        live(member, 0.2F, holds);
+        CHECK(shown_by(member) == 175);
+        CHECK(!member.take_held_row());
+        // A click does nothing while that time runs.
+        member.strike(wait, 1.0F, skilled);
+        live(member, 0.25F, holds);
+        CHECK(shown_by(member) == 175);
+        const auto row = member.take_held_row();
+        REQUIRE(row);
+        CHECK(*row == 0x40);
+        CHECK(!member.take_held_row());
+        while (member.take_blow()) {
+        }
+
+        auto held = skilled;
+        held.row = *row;
+        member.strike(wait, 1.0F, held);
+        live(member, frame);
+        CHECK(shown_by(member) == 178);
+        const auto feet = member.movement.feet();
+        const float heading = member.movement.heading();
+        auto walks = forward();
+        walks.turn = 1.0F;
+        live(member, 1.0F, walks);
+        CHECK(member.movement.feet() == feet);
+        CHECK(member.movement.heading() != heading);
+        const auto first = member.take_blow();
+        const auto second = member.take_blow();
+        REQUIRE(first);
+        REQUIRE(second);
+        CHECK(first->style == 0x1A);
+        CHECK(first->bonus == rules::StyleBonus{4, 100, 256.0F});
+        CHECK(!first->second);
+        CHECK(second->second);
+        CHECK(!member.take_blow());
+        live(member, 0.6F, forward());
+        CHECK(length(member.movement.feet() - feet) > 100.0F);
+    }
+    SUBCASE("a button that is let go starts nothing, and the next click goes on with the combo") {
+        auto member = made(one_weapon);
+        member.strike(wait, 1.0F, skilled);
+        live(member, 0.45F);
+        CHECK(!member.take_held_row());
+        member.strike(wait, 1.0F, skilled);
+        live(member, frame);
+        CHECK(shown_by(member) == 176);
+    }
+    SUBCASE("the Collector's Edition starts nothing on a held button") {
+        auto member = made(one_weapon);
+        member.strike(wait, 1.0F, {.skilled = true});
+        live(member, 1.0F, holds);
+        CHECK(!member.take_held_row());
+    }
+    SUBCASE("each sweep lands on what is in its arc, the later the further along, and quickness shortens that") {
+        auto member = made(pair);
+        constexpr std::size_t reached = 7;
+        std::vector<rules::Hit::Sweep> asked;
+        const auto in_arc = [&](const rules::Hit::Sweep& sweep) {
+            asked.push_back(sweep);
+            return std::vector<simulation::Swept>{{reached, 0.5F}};
+        };
+        // The last move of a pair hits at 0.73 and 0.76 seconds, and sweeps each weapon to its side from 1.1 on,
+        // in 0.16 seconds.
+        member.strike(wait, 2.0F, {.row = 0x3F, .skilled = true}, in_arc);
+        CHECK(asked == std::vector<rules::Hit::Sweep>{{0, 256, 0.16F}, {1024, 768, 0.16F}});
+        struct Landed {
+            float after;
+            simulation::MemberLanding landing;
+        };
+        std::vector<Landed> landed;
+        for (float after = frame; after < 1.0F; after += frame) {
+            live(member, frame);
+            while (const auto landing = member.take_blow()) {
+                landed.push_back({after, *landing});
+            }
+        }
+        REQUIRE(landed.size() == 4);
+        CHECK(landed[0].after == doctest::Approx(0.365F).epsilon(0.06));
+        CHECK(!landed[0].landing.swept);
+        CHECK(landed[1].landing.second);
+        CHECK(!landed[1].landing.swept);
+        for (const std::size_t sweep : {2U, 3U}) {
+            CHECK(landed[sweep].after == doctest::Approx((1.1F + 0.5F * 0.16F) / 2.0F).epsilon(0.04));
+            CHECK(landed[sweep].landing.swept == reached);
+            CHECK(landed[sweep].landing.second == (sweep == 3));
+        }
+    }
 }
 
 TEST_CASE("a light blow keeps a member from striking and shows over what it does, and a hard one stops it") {

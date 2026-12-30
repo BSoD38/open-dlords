@@ -385,9 +385,9 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
             const auto* weapon = rules::weapon_in_hand(character, *items_);
             leader_->face(foe_ahead(fights_->reach_of_a_fight()), weapon != nullptr && weapon->kind == bow);
             leader_->hold_guard(steering_.blocks, fights_->guard());
-            if (steering_.strikes && !rules::holds_ranged_weapon(character, *items_)) {
-                leader_->strike(fights_->wait_after_a_blow(character, *items_),
-                                fights_->quickness_of_swings(character, leader_->style()));
+            const auto held_row = leader_->take_held_row();
+            if ((steering_.strikes || held_row) && !rules::holds_ranged_weapon(character, *items_)) {
+                strike_with_the_leader(held_row.value_or(0));
             } else if (steering_.strikes && rules::missile_in_hand(character, *items_) != 0) {
                 // shortcut: an attack with a magic weapon in hand does nothing; add it with the spells.
                 const bool throws = weapon->kind == thrown_weapon;
@@ -406,11 +406,11 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         steering_.jumps = false;
         steering_.strikes = false;
         obstacles_.set_creature(level::first_party_member, leader_->movement.body(), leader_->movement.feet());
-        if (leader_->take_blow()) {
-            if (const auto prop = leader_->prop_struck()) {
-                break_prop(*prop, now);
+        while (const auto landing = leader_->take_blow()) {
+            if (landing->prop) {
+                break_prop(*landing->prop, now);
             } else {
-                strike_ahead();
+                land(*landing);
             }
         }
         if (leader_->take_shot()) {
@@ -696,32 +696,77 @@ void Simulation::strike(Actor& actor, const Landing& landing) {
                            rules::push_of(blow, actor.fighter(), target));
 }
 
-// Picks the target of the leader's blow (1.5C `00417e90`).
-void Simulation::strike_ahead() {
-    // The item id that the game gives an empty hand.
-    constexpr std::size_t empty_hand = 1;
+// The item id that the game gives an empty hand.
+constexpr std::size_t empty_hand = 1;
+
+// The leader starts the next move of its combo (1.5C `0042cbb0`, Steam `004389d0`). A sweep of the move reaches the
+// creatures that are inside its arc now, within the reach of the weapon in the main hand (1.5C `004181f0`).
+void Simulation::strike_with_the_leader(std::uint8_t held_row) {
+    constexpr int skilled_from = 5;
+    const auto& character = *leader_->character;
+    if (items_->count() < empty_hand) {
+        return;
+    }
+    const auto* in_hand = rules::carried_in_hand(character, *items_);
+    const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : empty_hand);
+    const auto member = leader_->as_member();
+    const auto in_arc = [&](const rules::Hit::Sweep& sweep) {
+        std::vector<Swept> reached;
+        for (std::size_t i = 0; i < actors_.size(); ++i) {
+            const float towards = heading_towards(member.feet, actors_[i].creature.position);
+            const auto along = rules::met_along(sweep, towards - leader_->movement.heading());
+            // Asked as for a blow of a member that faces the creature, since the arc is that of the sweep.
+            if (along && actors_[i].life.away_from_a_blow(member, towards, static_cast<float>(held.reach), paths_)) {
+                reached.push_back({i, *along});
+            }
+        }
+        return reached;
+    };
+    leader_->strike(fights_->wait_after_a_blow(character, *items_),
+                    fights_->quickness_of_swings(character, leader_->style()),
+                    {.steam_version = fights_->is_steam_version(),
+                     .row = held_row,
+                     .skilled = rules::skill_of(character, held.skill) >= skilled_from},
+                    in_arc);
+}
+
+// A hit of the leader's attack lands: on the creature that its sweep reached, or on the one that is ahead now (1.5C
+// `00417e90`). The second hit of a move is dealt with the weapon in the second hand of a member that holds two.
+void Simulation::land(const MemberLanding& landing) {
+    constexpr std::uint8_t light_pair = 3;
+    constexpr std::uint8_t medium_pair = 4;
     if (!fights_ || leader_->character == nullptr || leader_->dead() || items_->count() < empty_hand ||
         rules::holds_ranged_weapon(*leader_->character, *items_)) {
         return;
     }
-    const auto* in_hand = rules::carried_in_hand(*leader_->character, *items_);
+    const auto& character = *leader_->character;
+    const bool pair = leader_->style() == light_pair || leader_->style() == medium_pair;
+    const auto* second = landing.second && pair ? rules::carried_in_second_hand(character, *items_) : nullptr;
+    const auto* in_hand = second != nullptr ? second : rules::carried_in_hand(character, *items_);
     const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : empty_hand);
     const auto weapon = in_hand != nullptr ? fights_->weapon(held, in_hand->make, in_hand->condition)
                                            : fights_->weapon(held);
-    const float reach = static_cast<float>(held.reach) + leader_->more_reach();
     Actor* met = nullptr;
-    float nearest = std::numeric_limits<float>::infinity();
-    for (auto& actor : actors_) {
-        const auto away = actor.life.away_from_a_blow(leader_->as_member(), leader_->movement.heading(), reach, paths_);
-        if (away && *away < nearest) {
-            nearest = *away;
-            met = &actor;
+    if (landing.swept) {
+        met = *landing.swept < actors_.size() && !actors_[*landing.swept].life.dead() ? &actors_[*landing.swept]
+                                                                                    : nullptr;
+    } else {
+        const float reach = static_cast<float>(held.reach) + landing.bonus.more_reach;
+        float nearest = std::numeric_limits<float>::infinity();
+        for (auto& actor : actors_) {
+            const auto away =
+                actor.life.away_from_a_blow(leader_->as_member(), leader_->movement.heading(), reach, paths_);
+            if (away && *away < nearest) {
+                nearest = *away;
+                met = &actor;
+            }
         }
     }
     if (met == nullptr) {
         return;
     }
-    const auto striker = fights_->member(*leader_->character, *items_);
+    const auto striker = rules::with_style(
+        fights_->striker(character, *items_, held, landing.style, landing.second), landing.bonus);
     const bool at_its_guard =
         met->life.guards() && is_at_the_guard_of(side_of(*met), leader_->movement.feet());
     const auto target = met->fighter();
@@ -734,14 +779,11 @@ void Simulation::strike_ahead() {
         blow_effects_.push_back(hit_effect_between(side_of(*leader_), side_of(*met), *kind));
     }
     if (blow) {
-        fights_->wear_weapon(*leader_->character, *items_, *blow, target, random_);
+        fights_->wear_weapon(*leader_->character, *items_, *blow, target, random_, second != nullptr);
         met->life.push(way_towards(leader_->movement.feet(), met->creature.position) *
                        rules::push_of(*blow, striker, met->fighter()));
-    }
-    if (blow) {
-        const int kung_fu = fights_->skills().kung_fu;
-        const bool with_kung_fu = in_hand == nullptr && rules::skill_of(*leader_->character, kung_fu) > 0;
-        reward(blow->end, with_kung_fu ? static_cast<std::size_t>(kung_fu) : held.skill, *met);
+        const bool of_kung_fu = rules::counts_kung_fu(landing.style);
+        reward(blow->end, of_kung_fu ? static_cast<std::size_t>(fights_->skills().kung_fu) : held.skill, *met);
     }
 }
 

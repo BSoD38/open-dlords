@@ -3,6 +3,7 @@
 #include "engine/data/character.h"
 #include "engine/data/item_table.h"
 #include "engine/formats/data_tables.h"
+#include "engine/rules/creature_moves.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -44,9 +45,24 @@ struct Fighter {
     bool pushes = true;
     // Party members only: the skill level that weapons with a strike effect require.
     int magic_weaponry = 0;
+    // Party members only. `parry_skill` is the level in Parry. `weapon_skill` is the level in the skill of the weapon
+    // in hand, and for the attacker of a melee hit in that of the weapon that deals it: the Collector's Edition takes
+    // the attacker's off the target's armour, and the Steam release adds half the target's to its Parry.
+    // `kung_fu` is the level in Kung Fu, for the attacker of a hit that counts it (`counts_kung_fu`).
+    int parry_skill = 0;
+    int weapon_skill = 0;
+    int kung_fu = 0;
     std::size_t kind = 0;
     std::size_t body_type = 0;
 };
+
+// The attacker of a move of this style. The Collector's Edition reads `strike` and the Steam release `skill`.
+inline Fighter with_style(Fighter attacker, const StyleBonus& style) {
+    attacker.strike += 2 * style.strike;
+    attacker.skill += style.strike;
+    attacker.more_harm += style.more_harm;
+    return attacker;
+}
 
 struct Weapon {
     formats::Dice harm;
@@ -168,16 +184,18 @@ struct Guard {
 struct Skills {
     int kung_fu = 0;
     int magic_weaponry = 0;
+    int parry = 0;
+    int iron_will = 0;
 };
 
 // The combat rules of one release.
-// shortcut: always normal difficulty. Statuses and heraldries are ignored, and so are skills other than the
-// Steam release's armour skills; add each once fighters can have it.
+// shortcut: always normal difficulty. Statuses and heraldries are ignored, and so are the skills that only add to
+// a hit what a status would (Sneak, Backstab, Critical Strike and the like); add each once fighters can have it.
 class Fights {
 public:
     explicit Fights(bool steam_version) : steam_version_(steam_version) {}
     bool is_steam_version() const { return steam_version_; }
-    Skills skills() const { return steam_version_ ? Skills{46, 25} : Skills{1, 34}; }
+    Skills skills() const { return steam_version_ ? Skills{46, 25, 17, 43} : Skills{1, 34, 11, 22}; }
 
     // The stats of a newly created creature. The Steam release rolls its attributes and scales it by difficulty.
     Fighter creature(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
@@ -186,6 +204,13 @@ public:
     // shortcut: bonuses to influence, power, critical blows and resistances do not count; add them once something
     // reads them.
     Fighter member(const data::Character& character, const data::ItemTable& items) const;
+    // The member as the attacker of one hit of a melee move (1.5C `00426d60`, Steam `0042b0d0`). `weapon` deals the
+    // hit: the empty hand is an item too. `style` is `Move::style`, and `second` is `Hit::second`. It adds the skill
+    // of the weapon, or Kung Fu for a style that counts it. The second hit of a move has 10 less strike and half the
+    // skill in the Collector's Edition, where a skill of two weapons adds its level; in the Steam release the skill
+    // counts no higher than halfway to that of two weapons.
+    Fighter striker(const data::Character& character, const data::ItemTable& items, const data::ItemRecord& weapon,
+                    std::uint8_t style, bool second) const;
     std::int32_t most_hit_points(const data::Character& member) const;
     // 0 in the Collector's Edition.
     std::int32_t most_mana(const data::Character& member) const;
@@ -223,21 +248,23 @@ public:
     // `00425380`).
     void wear_armour(data::Character& member, const data::ItemTable& items, const Blow& blow,
                      std::minstd_rand& random) const;
-    // Wears the weapon that the member struck `target` with, in the Steam release only (`004258f0`).
+    // Wears the weapon that the member struck `target` with, in the Steam release only (`004258f0`): the one in its
+    // main hand, or with `second` the one in its second hand.
     // shortcut: the weapons of creatures do not wear; add it once a member can reach level 5, below which they lose
     // at most one point a blow.
     void wear_weapon(data::Character& member, const data::ItemTable& items, const Blow& blow, const Fighter& target,
-                     std::minstd_rand& random) const;
+                     std::minstd_rand& random, bool second = false) const;
     // Rolls whether a creature that avoided this blow lowers its guard and can strike back without waiting.
     bool answers_at_once(const Blow& blow, std::minstd_rand& random) const;
     // How a target of this body type staggers from damage, or nothing if it does not. `shaken` is whether it was
     // already hurt in the last `seconds_shaken` (1.5C `0041ba50` and `0041b760`, Steam `00427eb0` and
     // `00427b00`).
-    // shortcut: the Iron Will skill is ignored; add it once members have skills that count in a fight.
-    Shock shock(const Harm& harm, bool shaken, std::size_t body_type, std::minstd_rand& random) const;
-    std::optional<Reeling> reeling(const Harm& harm, bool shaken, std::size_t body_type,
-                                   std::minstd_rand& random) const {
-        return shock(harm, shaken, body_type, random).reeling;
+    // `iron_will` is a party member's level in that skill, which lessens the damage that staggers it.
+    Shock shock(const Harm& harm, bool shaken, std::size_t body_type, std::minstd_rand& random,
+                int iron_will = 0) const;
+    std::optional<Reeling> reeling(const Harm& harm, bool shaken, std::size_t body_type, std::minstd_rand& random,
+                                   int iron_will = 0) const {
+        return shock(harm, shaken, body_type, random, iron_will).reeling;
     }
     float seconds_shaken() const { return steam_version_ ? 0.1F : 3.0F; }
     // How long a corpse with no loot stays (1.5C `0041ba50`, Steam `00427eb0`).

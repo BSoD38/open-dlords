@@ -347,10 +347,12 @@ is built in this phase at the latest.
       ([systems/combat.md](systems/combat.md#what-the-code-here-does)). It is
       drawn in what it wears and holds
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))
-- [ ] The rest of a fight hand to hand: the blow that ends a row of a member, the second
-      weapon of a pair, of a member and of a creature, the skills that count, the light that
-      claws take before a row, and the difficulty setting. Every body type
-      has its own blows already
+- [ ] The rest of a fight hand to hand: the second weapon of a creature, the blow of a
+      member in a jump, the skills that add to a blow as a status does (Sneak, Backstab,
+      Critical Strike), the light that claws take before a row, and the difficulty setting.
+      A member has its rows by where it steps, the blow that ends them, its second weapon,
+      and the skills of its weapons, Kung Fu, Parry and Iron Will, and every body type
+      has its own blows
       ([systems/combat.md](systems/combat.md#the-moves-of-each-body-type)).
       What is there and what is not is in
       [systems/combat.md](systems/combat.md#what-the-code-here-does)

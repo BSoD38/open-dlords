@@ -4,6 +4,7 @@
 #include "walled_level.h"
 
 #include "engine/level/floor.h"
+#include "engine/rules/inventory.h"
 #include "engine/simulation/creature_animation.h"
 #include "engine/simulation/prop_animation.h"
 #include "engine/simulation/simulation.h"
@@ -1071,6 +1072,115 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     const auto lies_at = world.simulation->actors()[next].creature.position;
     CHECK(lies_at.x == doctest::Approx(firm.position.x).epsilon(0.001));
     CHECK(firm.position.z - lies_at.z == doctest::Approx((3072.0F + 1280.0F - 480.0F) / 2.0F).epsilon(0.03));
+}
+
+TEST_CASE("the second weapon of a pair deals the second hit of a move, a sweep meets what is in its arc, and a "
+          "kick practises Kung Fu") {
+    World world;
+    world.start();
+    // 1 the empty hand, 2 and 3 two daggers.
+    data::ItemTable items;
+    items.items.resize(3);
+    for (auto& item : items.items) {
+        item.reach = 1536;
+    }
+    items.items[0].damage = {0, 0, 4};
+    for (const std::size_t dagger : {1U, 2U}) {
+        items.items[dagger].category = data::ItemRecord::Weapon;
+        items.items[dagger].flags = data::ItemRecord::ShownOnCharacter;
+        items.items[dagger].skill = 2;
+    }
+    items.items[1].damage = {0, 0, 3};
+    items.items[2].damage = {0, 0, 5};
+    const rules::Fights fights(false);
+    world.simulation->fight_by(fights, items);
+    const auto character_rules = test_character_rules();
+    world.simulation->grow_by(rules::Growth(false, character_rules));
+    const auto animations = lasting_a_second({0, 1, 9, 11, 12});
+    data::Character character;
+    character.hit_points = 1000;
+    character.attributes[data::Strength] = 25;
+    character.attributes[data::Dexterity] = 60;
+    character.attributes[data::Agility] = 20;
+    // The leader looks down the z axis.
+    constexpr float heading = 512.0F;
+    auto place = creature_at(-2000, 0, 0).position;
+    place.z += 1200.0F;
+
+    // Attacks do not knock back this kind, so that it stays where it is.
+    constexpr std::uint16_t stands_firm = 500;
+    auto kind = monster();
+    kind.speed = 0;
+    kind.hit_points = {0, 0, 10000};
+    // A creature 1000 units from the leader, `aside` units of angle from where the leader looks.
+    const auto add = [&](float aside, std::uint32_t object) {
+        const float angle = (heading + aside) / 1024.0F * 2.0F * std::numbers::pi_v<float>;
+        auto made = creature_at(-2000, 0, object);
+        made.position = place + Vec3{std::sin(angle), 0.0F, std::cos(angle)} * 1000.0F;
+        made.kind = stands_firm;
+        const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions);
+        REQUIRE(added);
+        world.simulation->actors()[*added].start(animations, 300.0F, world.now);
+        return *added;
+    };
+    // What each creature loses in an update in which it loses anything, over `seconds` of clicking.
+    const auto lost_over = [&](float seconds) {
+        const auto& actors = world.simulation->actors();
+        std::vector<std::set<int>> lost(actors.size());
+        for (float left = seconds; left > frame / 2; left -= frame) {
+            std::vector<std::int32_t> had;
+            for (const auto& actor : actors) {
+                had.push_back(actor.state().hit_points);
+            }
+            simulation::Steering steering;
+            steering.strikes = true;
+            world.simulation->steer(steering);
+            world.live(frame);
+            for (std::size_t i = 0; i < actors.size(); ++i) {
+                if (const int loss = had[i] - actors[i].state().hit_points; loss > 0) {
+                    lost[i].insert(loss);
+                }
+            }
+        }
+        return lost;
+    };
+
+    SUBCASE("a pair of daggers") {
+        character.carried = {{2, 1, true}, {3, 1, true}};
+        character.skills[2] = 5;
+        const auto holding = rules::way_of_holding(character, items, fights.skills().kung_fu);
+        REQUIRE(holding == 3);
+        world.simulation->lead({30, place, heading, world.actions, holding});
+        world.simulation->leader()->start(animations, world.now);
+        world.simulation->leader()->character = &character;
+        const auto ahead = add(0.0F, 1);
+        const auto to_one_side = add(200.0F, 2);
+        const auto to_the_other = add(-200.0F, 3);
+
+        const auto lost = lost_over(15.0F);
+        // The first dagger does 3 and the second 5. The move that ends the combo does twice that: it hits the
+        // creature ahead with both, then sweeps the first dagger to one side and the second to the other.
+        CHECK(lost[ahead].contains(3));
+        CHECK(lost[ahead].contains(5));
+        CHECK(lost[to_one_side] == std::set<int>{6});
+        CHECK(lost[to_the_other] == std::set<int>{10});
+    }
+    SUBCASE("bare hands with Kung Fu") {
+        character.skills[1] = 1;
+        const auto holding = rules::way_of_holding(character, items, fights.skills().kung_fu);
+        REQUIRE(holding == 6);
+        world.simulation->lead({30, place, heading, world.actions, holding});
+        world.simulation->leader()->start(animations, world.now);
+        world.simulation->leader()->character = &character;
+        const auto ahead = add(0.0F, 1);
+
+        const auto lost = lost_over(6.0F);
+        // A fist does 4, and Kung Fu of 1 adds 1 or 2 to each punch and kick.
+        REQUIRE(!lost[ahead].empty());
+        CHECK(*lost[ahead].begin() >= 5);
+        REQUIRE(character.practice.size() == 1);
+        CHECK(character.practice.contains(1));
+    }
 }
 
 TEST_CASE("the radius of a creature's model is what it cuts corners by") {

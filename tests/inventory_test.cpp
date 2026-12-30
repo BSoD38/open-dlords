@@ -18,6 +18,7 @@ using odl::data::ItemRecord;
 using odl::rules::Inventory;
 using Hand = Inventory::Hand;
 using Numbers = std::vector<std::int32_t>;
+constexpr int kung_fu = 1;
 
 enum Item : std::int32_t {
     sword = 1,
@@ -221,7 +222,7 @@ TEST_CASE("the weapons of a member in the Collector's Edition") {
         auto member = member_with({sword, buckler, mace, claymore});
         put_on(rules, member, {sword, buckler, mace});
         CHECK(worn_by(member) == Numbers{buckler, mace});
-        CHECK(odl::rules::way_of_holding(member, items) == 4);
+        CHECK(odl::rules::way_of_holding(member, items, kung_fu) == 4);
         put_on(rules, member, {claymore});
         CHECK(worn_by(member) == Numbers{buckler, claymore});
         put_on(rules, member, {sword});
@@ -236,7 +237,7 @@ TEST_CASE("the weapons of a member in the Collector's Edition") {
         // The dagger goes to the other hand, for a sword cannot be there.
         CHECK(worn_by(member) == Numbers{sword, dagger});
         CHECK(in_hand(member) == sword);
-        CHECK(odl::rules::way_of_holding(member, items) == 3);
+        CHECK(odl::rules::way_of_holding(member, items, kung_fu) == 3);
         put_on(rules, member, {second_sword});
         CHECK(worn_by(member) == Numbers{second_sword, dagger});
         CHECK(in_hand(member) == second_sword);
@@ -258,7 +259,7 @@ TEST_CASE("the weapons of a member in the Collector's Edition") {
         CHECK(worn_by(member) == Numbers{bow});
         CHECK(in_hand(member) == bow);
         CHECK(odl::rules::holds_ranged_weapon(member, items));
-        CHECK(odl::rules::way_of_holding(member, items) == 0);
+        CHECK(odl::rules::way_of_holding(member, items, kung_fu) == 0);
         rules.swap_weapons(member);
         CHECK(in_hand(member) == 0);
         rules.swap_weapons(member);
@@ -267,7 +268,7 @@ TEST_CASE("the weapons of a member in the Collector's Edition") {
         CHECK(in_hand(member) == sword);
         rules.swap_weapons(member);
         CHECK(in_hand(member) == bow);
-        CHECK(odl::rules::way_of_holding(member, items) == 1);
+        CHECK(odl::rules::way_of_holding(member, items, kung_fu) == 1);
         rules.take_off(member, 1);
         CHECK(in_hand(member) == sword);
         CHECK(!member.ranged_in_hand);

@@ -72,10 +72,17 @@ double skill_with(const data::ItemRecord& piece, int quality, const data::Charac
     return 0.02 * (asked - 10) * (known <= 0 ? known : std::min(known * 0.5, 5.0));
 }
 
-// 1.5C `00426d60`: one roll is used for both the parry and the armour check.
-Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) {
+// What Kung Fu adds to the damage of a punch or a kick.
+int harm_of_kung_fu(const Fighter& attacker, std::minstd_rand& random) {
+    const auto level = static_cast<std::uint32_t>(attacker.kung_fu);
+    return level > 0 ? roll({1, level + 1, level / 2}, random) : 0;
+}
+
+// 1.5C `00426d60`: one roll is used for both the parry and the armour check. The Parry skill counts `parries` times.
+Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random,
+                     int parries = 2) {
     const int drawn = below(random, 100);
-    if (drawn > collectors::chance_to_hit(attacker.strike, target.parry)) {
+    if (drawn > collectors::chance_to_hit(attacker.strike, target.parry + parries * target.parry_skill)) {
         return {Blow::End::Parried};
     }
     int harm = roll(weapon.harm, random);
@@ -90,9 +97,11 @@ Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighte
         return {Blow::End::Blocked, 0, harm, harm};
     }
     const int on_armour = harm;
-    if (drawn > collectors::chance_to_hit(attacker.strike + 2 * weapon.accuracy, target.armour)) {
+    const int accuracy = weapon.accuracy + attacker.kung_fu / 2;
+    if (drawn > collectors::chance_to_hit(attacker.strike + 2 * accuracy, target.armour - attacker.weapon_skill)) {
         return {Blow::End::Stopped, 0, harm, 0, on_armour};
     }
+    harm += harm_of_kung_fu(attacker, random);
     if (!attacker.member && target.member && harm > 1) {
         harm -= below(random, 2);
     }
@@ -105,11 +114,12 @@ Blow collectors_missile(Fighter attacker, const Weapon& missile, Fighter target,
                         std::minstd_rand& random) {
     attacker.strike -= 2 * farther;
     attacker.more_harm = 0;
+    attacker.weapon_skill = 0;
     if (!target.member) {
         target.parry -= 10;
         target.armour -= 10;
     }
-    return collectors_blow(attacker, missile, target, random);
+    return collectors_blow(attacker, missile, target, random, 1);
 }
 
 // Extra knockback from the body type of the attacker.
@@ -206,8 +216,17 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     if (percent(random) < std::clamp(100.0 - (base + gap + aim), 0.0, 95.0)) {
         return {Blow::End::Missed};
     }
-    const double dodge = 0.2 * target.agility / (1.0 + (target.level - 1) / 100.0) - gap / 5.0 + target.dodge;
-    if (percent(random) < dodge) {
+    const double parry =
+        target.parry_skill > 0
+            ? std::max((target.parry_skill + 0.5 * target.weapon_skill) / (1.0 + target.level / 10.0) - gap / 5.0, 0.0)
+            : 0.0;
+    const double dodge =
+        std::max(0.2 * target.agility / (1.0 + (target.level - 1) / 100.0) - gap / 5.0 + target.dodge, 0.0);
+    const double drawn = percent(random);
+    if (drawn < parry) {
+        return {Blow::End::Parried};
+    }
+    if (drawn < parry + dodge) {
         return {Blow::End::Dodged};
     }
     const int quality = std::max(weapon.quality, 1);
@@ -222,6 +241,7 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
                static_cast<int>(attacker.strength / 10.0 * quality) - quality;
     }
     harm += harm * attacker.more_harm / 100.0;
+    harm += harm_of_kung_fu(attacker, random);
     if (attacker.member && below(random, 10000) < 300 + 100 * attacker.dexterity / 7) {
         harm *= 2.0;
     }
@@ -243,7 +263,9 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     const int armour_quality =
         std::clamp(target.member ? target.armour_quality - keeps : target.level / 5 + keeps, 1, 10);
     const double armour =
-        std::max(target.armour * (1.0 + std::max(-5.0 * weapon.accuracy, -75.0) / 100.0) * target.armour_skill, 0.0);
+        std::max(target.armour * (1.0 + std::max(-5.0 * weapon.accuracy - attacker.kung_fu, -75.0) / 100.0) *
+                     target.armour_skill,
+                 0.0);
     const double share =
         std::clamp(armour / (1.0 + target.level / 10.0) / (1.0 + armour_quality / 10.0) - gap, 0.0, 75.0);
     const auto off = static_cast<int>(std::floor(force * share / 100.0));
@@ -367,6 +389,10 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
     fighter.parry = collectors::parry(fighter.dexterity, fighter.agility);
     fighter.more_harm = steam_version_ ? 0 : fighter.strength - 25;
     fighter.magic_weaponry = skill_of(character, skills().magic_weaponry);
+    fighter.parry_skill = skill_of(character, skills().parry);
+    if (const auto* weapon = weapon_in_hand(character, items); weapon != nullptr && weapon->skill > 0) {
+        fighter.weapon_skill = skill_of(character, weapon->skill);
+    }
 
     int strike = 0;
     int pieces = 0;
@@ -408,6 +434,50 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
         fighter.skill += strike;
         fighter.armour_skill = std::clamp(skill, 0.25, 1.5);
         fighter.armour_quality = pieces > 0 ? qualities / pieces : 0;
+    }
+    return fighter;
+}
+
+Fighter Fights::striker(const data::Character& character, const data::ItemTable& items, const data::ItemRecord& weapon,
+                        std::uint8_t style, bool second) const {
+    constexpr int two_hand = 7;
+    constexpr int dual_weapon = 8;
+    constexpr int dual_two_hand = 49;
+    constexpr int light_weapons = 2;
+    constexpr int medium_weapons = 3;
+    constexpr int light_dual = 7;
+    constexpr int medium_dual = 8;
+    constexpr int less_strike_of_a_second_hit = 10;
+    const auto level = [&](int skill) { return skill_of(character, skill); };
+    auto fighter = member(character, items);
+    fighter.weapon_skill = 0;
+    if (counts_kung_fu(style)) {
+        fighter.kung_fu = level(skills().kung_fu);
+        // The Steam release counts Kung Fu as the skill of the weapon and as a strike bonus.
+        (steam_version_ ? fighter.skill : fighter.strike) += 2 * fighter.kung_fu;
+        fighter.weapon_skill = steam_version_ ? 0 : fighter.kung_fu;
+    } else if (steam_version_) {
+        const bool two_handed = weapon.has(data::ItemRecord::TwoHanded);
+        const auto no_higher_than_halfway_to = [](int skill, int other) {
+            return other < skill ? (skill + other) / 2 : skill;
+        };
+        int skill = character.level;
+        if (weapon.skill > 0) {
+            skill = level(weapon.skill);
+            skill = two_handed ? no_higher_than_halfway_to(skill, level(two_hand)) : skill;
+            skill = second ? no_higher_than_halfway_to(skill, level(two_handed ? dual_two_hand : dual_weapon))
+                           : skill;
+        }
+        fighter.skill += skill;
+    } else if (weapon.skill > 0) {
+        fighter.weapon_skill = level(weapon.skill) / (second ? 2 : 1);
+        fighter.strike += 2 * fighter.weapon_skill;
+    }
+    if (second && !steam_version_) {
+        fighter.strike -= less_strike_of_a_second_hit;
+        fighter.strike += weapon.skill == medium_weapons  ? level(medium_dual)
+                          : weapon.skill == light_weapons ? level(light_dual)
+                                                          : 0;
     }
     return fighter;
 }
@@ -606,8 +676,8 @@ void Fights::wear_armour(data::Character& member, const data::ItemTable& items, 
 }
 
 void Fights::wear_weapon(data::Character& member, const data::ItemTable& items, const Blow& blow,
-                         const Fighter& target, std::minstd_rand& random) const {
-    const auto* held = carried_in_hand(member, items);
+                         const Fighter& target, std::minstd_rand& random, bool second) const {
+    const auto* held = second ? carried_in_second_hand(member, items) : carried_in_hand(member, items);
     if (!steam_version_ || member.level < first_level_of_wear || held == nullptr) {
         return;
     }
@@ -710,25 +780,32 @@ float push_of(const Blow& blow, const Fighter& striker, const Fighter& target) {
     return push * share_of_a_push(target.body_type) * (1.0F - 0.0008F * weight);
 }
 
-Shock Fights::shock(const Harm& harm, bool shaken, std::size_t body_type, std::minstd_rand& random) const {
+Shock Fights::shock(const Harm& harm, bool shaken, std::size_t body_type, std::minstd_rand& random,
+                    int iron_will) const {
     using How = Reeling::How;
     if (is_felt_though_stopped(body_type) && harm.lost < 5 + below(random, 5)) {
         return {};
     }
+    const bool slight = steam_version_ ? shaken || std::int64_t{harm.lost} * 20 <= harm.most
+                                       : shaken && harm.lost <= below(random, harm.left) + 2;
+    if (slight) {
+        return {.slight = true};
+    }
+    auto felt = std::int64_t{harm.lost};
+    if (iron_will > 0) {
+        felt -= (steam_version_ ? iron_will * felt / 20 : 0) + below(random, iron_will + 2);
+        if (felt < 1) {
+            return {};
+        }
+    }
     int hardness = 0;
     if (steam_version_) {
-        if (shaken || std::int64_t{harm.lost} * 20 <= harm.most) {
-            return {.slight = true};
-        }
-        hardness = static_cast<int>(std::int64_t{harm.lost} * 20 / std::max(harm.most, 1));
+        hardness = static_cast<int>(felt * 20 / std::max(harm.most, 1));
         if (hardness < 2) {
             return {};
         }
     } else {
-        if (shaken && harm.lost <= below(random, harm.left) + 2) {
-            return {.slight = true};
-        }
-        for (auto lost = harm.lost; lost > 0; lost /= 3) {
+        for (; felt > 0; felt /= 3) {
             ++hardness;
         }
     }

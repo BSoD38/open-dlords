@@ -38,6 +38,9 @@ struct Hit {
     // Without a sweep, the hit meets whoever is in front of the attacker when it lands. With one, it meets
     // whoever is inside the arc when the move starts.
     std::optional<Sweep> sweep{};
+    // The second hit of a move, or its second sweep. A party member deals it with the weapon in its second hand, if
+    // it holds one, and with less strike (`Fights::striker`).
+    bool second = false;
 
     bool operator==(const Hit&) const = default;
 };
@@ -61,6 +64,11 @@ struct Move {
     // The delay until the attacker's next attack is at least this, in seconds.
     float least_wait = 0;
     StyleBonus bonus{};
+    // Steam release, party members only. If the attack button is still held `held_for` seconds after this move
+    // starts, and that hold began with a double click, the member starts the move of `row_if_held`. Both are 0 when
+    // holding the button does nothing.
+    float held_for = 0;
+    std::uint8_t row_if_held = 0;
 
     bool operator==(const Move&) const = default;
 };
@@ -87,6 +95,28 @@ struct Attacker {
     float distance = 0;
 };
 
+// How a party member moves when it starts an attack.
+enum class Footing : std::uint8_t { Ahead, Left, Right, Back };
+
+// What decides the next move of a party member.
+struct MemberAttacker {
+    bool steam_version = false;
+    // A result of `way_of_holding`.
+    std::uint8_t holding = 0;
+    // `Move::row` of its last move while that move's combo can still go on, else 0. In the Steam release also
+    // `Move::row_if_held` of its last move, once the button was held for long enough.
+    std::uint8_t row = 0;
+    Footing footing = Footing::Ahead;
+    // Whether its level in the skill of the weapon in its main hand is 5 or more. A combo with a weapon ends with its
+    // strongest move only for such a member. Bare hands have the hidden skill 0, which nothing raises.
+    bool skilled = false;
+};
+
+// Whether a move of this style is a punch or a kick that counts the Kung Fu skill of a party member.
+constexpr bool counts_kung_fu(std::uint8_t style) {
+    return (style >= 0x2B && style <= 0x2D) || (style >= 0x2F && style <= 0x3B);
+}
+
 // How far along a sweep its hit meets a target that is `aside` units of angle from the attacker's heading: from 0 at
 // the start of the arc to 1 at its end. Nothing when the target is outside the arc (1.5C `004181f0`).
 std::optional<float> met_along(const Hit::Sweep& sweep, float aside);
@@ -98,10 +128,19 @@ using Roll = std::function<std::size_t(std::size_t below)>;
 // shortcut: a clawed weapon does not light up before a combo, which in the game costs the opener 0.3 to 0.4 seconds;
 // add it with the effects that creatures carry.
 Move next_move(const Attacker& who, const Roll& roll);
+// The move that a party member starts (1.5C `0042cbb0`, Steam `004389d0`). The Collector's Edition ends a combo
+// with its strongest move at the next click. The Steam release never does: it starts that move after any move of the
+// combo, when the button is held (`0044be60`).
+// shortcut: a member attacks only on the ground. The game has a move for one in a jump (style 1, and 0x3B with Kung
+// Fu); add them once it is known whether a member in the air can attack.
+Move next_move(const MemberAttacker& who, const Roll& roll);
 // Every move that `next_move` can return for the creature, whatever is rolled.
 std::vector<Move> every_move(const Attacker& who);
 // The actions of every move that the creature can make from any `Attacker::row`.
 std::set<std::size_t> attack_actions(Attacker who);
+// The same for a party member with this way of holding in this release, however it moves and whatever its skill in
+// its weapon. Bare hands have none.
+std::set<std::size_t> attack_actions(MemberAttacker who);
 
 // How a creature of a body type shoots a bow or throws a weapon (1.5C `0042c1e0` and `0042c620`, Steam `00437f40` and
 // `004383c0`: the same in both). Times are in seconds from the start of the shot.

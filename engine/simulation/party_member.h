@@ -10,13 +10,35 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <random>
 #include <set>
 #include <span>
 #include <utility>
+#include <vector>
 
 namespace odl::simulation {
+
+// A hit of a member's attack that lands.
+struct MemberLanding {
+    rules::StyleBonus bonus{};
+    // `rules::Move::style` and `rules::Hit::second`.
+    std::uint8_t style = 0;
+    bool second = false;
+    // What a sweep found inside its arc when the move started: a number of `InArc`. Nothing for a hit that meets
+    // whatever is ahead of the member when it lands.
+    std::optional<std::size_t> swept{};
+    // The number of the prop that the hit is to break.
+    std::optional<std::uint32_t> prop{};
+};
+// Everything that a sweep of the member reaches now: a number for each, and how far along the arc it is, from 0 to 1
+// (`rules::met_along`).
+struct Swept {
+    std::size_t number = 0;
+    float along = 0;
+};
+using InArc = std::function<std::vector<Swept>(const rules::Hit::Sweep&)>;
 
 class PartyMember {
 public:
@@ -54,9 +76,13 @@ public:
     // The breath used up, in seconds. It reaches the maximum or more when the member drowns.
     std::int32_t breath_spent() const;
     bool dead() const { return character != nullptr && character->hit_points <= 0; }
-    // Swings at what is ahead, if it is on its feet and the attack delay is over. `wait` is the minimum delay after
-    // an attack, in seconds. Swing times are divided by `quickness` (rules::Fights).
-    void strike(float wait, float quickness);
+    // Starts the next move of its combo, if it is on its feet and the attack delay is over. `wait` is the minimum
+    // delay after an attack, in seconds. The times of the move are divided by `quickness` (rules::Fights), but for
+    // the time for which it cannot walk. Of `who` it reads the release and the skill, and a `row` that is not 0,
+    // which is that of `take_held_row`. A sweep of the move reaches what `in_arc` returns.
+    void strike(float wait, float quickness, rules::MemberAttacker who = {}, const InArc& in_arc = {});
+    // Steam release: the row of the move that it starts now because the attack button was held. Returned once.
+    std::optional<std::uint8_t> take_held_row() { return std::exchange(held_row_, std::nullopt); }
     // Swings once to break the prop with this number, if it can attack.
     void strike_at(std::uint32_t prop);
     // Shoots or throws, if it can attack. `wait` is the minimum delay after the shot, in seconds.
@@ -80,11 +106,8 @@ public:
         foe_ = foe;
         holds_bow_ = holds_bow;
     }
-    // Whether its attack hits in this update (true only once), and the extra reach of that swing.
-    bool take_blow() { return std::exchange(blow_lands_, false); }
-    // The prop that this blow is for. Nothing when the blow is for whatever creature it hits.
-    std::optional<std::uint32_t> prop_struck() const { return struck_prop_; }
-    float more_reach() const { return more_reach_; }
+    // The next hit of its attacks that has landed and was not taken yet.
+    std::optional<MemberLanding> take_blow();
     // The weapon stance that its animations and swings belong to.
     std::uint8_t style() const { return style_; }
     std::size_t body_type() const { return body_type_; }
@@ -96,6 +119,8 @@ public:
 private:
     std::size_t action_now() const;
     bool on_its_feet() const;
+    rules::Footing footing() const;
+    int iron_will(const rules::Fights& fights) const;
     bool gets_ready_to_strike();
     void reel(const rules::Reeling& reeling);
     std::optional<std::size_t> step_behind_the_guard(const Steering& steering) const;
@@ -117,23 +142,32 @@ private:
     float until_recovered_ = 0;
     float until_steady_ = 0;
     std::optional<std::size_t> reels_;
-    // The index of the next swing in the combo, and the action of a swing or of using an item to start in the next
-    // update.
-    std::size_t next_swing_ = 0;
+    // `rules::Move::row` of its last move while the combo can go on, and the action of a move or of using an item to
+    // start in the next update.
+    std::uint8_t row_ = 0;
     std::optional<std::size_t> starts_action_;
-    // Whether the current swing is an attack with a delay after it.
+    // Whether the current move is an attack with a delay after it.
     bool swings_ = false;
-    // The seconds until the attack delay is over, until the swing itself ends, and after that until the combo ends.
-    // Then the seconds until the blow hits, and the extra reach of the swing.
+    // The seconds until the attack delay is over, until the move itself ends, and after that until the combo ends.
+    // Then the seconds for which it cannot walk.
     float until_ready_ = 0;
     float until_swung_ = 0;
     float until_row_ends_ = 0;
-    std::optional<float> until_blow_;
-    float more_reach_ = 0;
-    bool blow_lands_ = false;
+    float until_free_ = 0;
+    // Steam release: `rules::Move::row_if_held` of its last move and the seconds until the held button counts.
+    // `held_row_` is that row once the button was held then.
+    std::uint8_t row_if_held_ = 0;
+    float until_held_ = 0;
+    std::optional<std::uint8_t> held_row_;
+    // The hits on their way, each with the seconds until it lands, and those that have landed.
+    struct Coming {
+        float after = 0;
+        MemberLanding landing;
+    };
+    std::vector<Coming> coming_;
+    std::vector<MemberLanding> landed_;
     std::optional<float> until_shot_;
     bool shot_leaves_ = false;
-    std::optional<std::uint32_t> struck_prop_;
     // Whether the guard is up, whether it should go up when possible, and whether the button was held at the last
     // call. Then the seconds until a guard raised by a press lowers, and the guard step that the movement keys ask
     // for.

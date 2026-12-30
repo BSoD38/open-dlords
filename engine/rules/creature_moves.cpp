@@ -10,6 +10,7 @@ namespace odl::rules {
 namespace {
 
 constexpr std::uint8_t no_style = 0xFF;
+constexpr std::uint8_t back_swing = 1;
 
 std::size_t action_of(std::uint8_t style) {
     switch (style) {
@@ -139,12 +140,13 @@ Move hit(std::uint8_t style, float after, float busy = 0) {
 }
 
 Move twice(Move move, float after) {
-    move.hits.push_back({after});
+    move.hits.push_back({after, std::nullopt, true});
     return move;
 }
 
 Move swept(Move move, float after, const Hit::Sweep& sweep) {
-    move.hits.push_back({after, sweep});
+    const bool second = std::ranges::any_of(move.hits, [](const Hit& hit) { return hit.sweep.has_value(); });
+    move.hits.push_back({after, sweep, second});
     return move;
 }
 
@@ -215,7 +217,8 @@ int hold_of(std::size_t body_type) {
     }
 }
 
-Move fist_move(const Attacker& who, const Roll& roll) {
+// `opener`: the style that starts a combo. Without one it is rolled, as for a creature.
+Move fist_move(const Attacker& who, const Roll& roll, std::optional<std::uint8_t> opener = std::nullopt) {
     const auto punch = [](std::uint8_t style) { return combo(twice(hit(style, 0.2F), 0.53F), 600, 350); };
     const auto low_kick = [&roll](std::uint8_t style) {
         switch (roll(3)) {
@@ -245,13 +248,17 @@ Move fist_move(const Attacker& who, const Roll& roll) {
     case 0x36: return only_swept(0x2D, 1.03F, {1792, 769, 0.36F}, 1.7F);
     default: break;
     }
-    const auto opener = roll(4);
-    return punch(opener < 2 ? 0x2F : opener == 2 ? 0x33 : 0x37);
+    if (opener) {
+        return *opener == back_swing ? twice(hit(back_swing, 0.2F), 0.53F) : punch(*opener);
+    }
+    const auto rolled = roll(4);
+    return punch(rolled < 2 ? 0x2F : rolled == 2 ? 0x33 : 0x37);
 }
 
-Move human_move(int hold, const Attacker& who, const Roll& roll) {
+// `hold`: 0, 1, 2, 3, 5 or 6. A creature has no hold of 0.
+Move human_move(int hold, const Attacker& who, const Roll& roll, std::optional<std::uint8_t> opener = std::nullopt) {
     if (hold == 6) {
-        return fist_move(who, roll);
+        return fist_move(who, roll, opener);
     }
     const auto style = [&]() -> std::uint8_t {
         switch (who.row) {
@@ -263,9 +270,15 @@ Move human_move(int hold, const Attacker& who, const Roll& roll) {
         case 0x48: return 0x1D;
         case 0x49: return hold == 2 ? 0x1E : 0x20;
         case 0x4A: return 0x20;
-        default: return roll(2) == 0 ? 0x15 : 0x1B;
+        default: return opener ? *opener : roll(2) == 0 ? 0x15 : 0x1B;
         }
     }();
+    if (style == back_swing) {
+        return hit(style, 0.525F);
+    }
+    if (hold == 0) {
+        return style == 0x15 || style == 0x1B ? combo(hit(style, 0.65F), 800, 300) : hit(style, 0.5F);
+    }
     if (style == 0x1A) {
         switch (hold) {
         case 1: return twice(hit(style, 0.33F, 1.4F), 0.95F);
@@ -714,7 +727,70 @@ Move next_move(const Attacker& who, const Roll& roll) {
     return move;
 }
 
-std::vector<Move> every_move(const Attacker& who) {
+Move next_move(const MemberAttacker& who, const Roll& roll) {
+    constexpr int fists = 0;
+    constexpr int two_handed = 2;
+    constexpr int paired = 3;
+    constexpr int kung_fu = 6;
+    const auto is_one_of = [](std::uint8_t row, std::initializer_list<std::uint8_t> rows) {
+        return std::ranges::find(rows, row) != rows.end();
+    };
+    // The game has a hold of 4 strike as a hold of 3 does, but for the back swing.
+    const int hold = who.holding == 4 ? paired : who.holding;
+    const auto opener = [&]() -> std::uint8_t {
+        switch (who.footing) {
+        case Footing::Left: return hold == kung_fu ? 0x37 : 0x1B;
+        case Footing::Right: return hold == kung_fu ? 0x33 : 0x1B;
+        case Footing::Back: return back_swing;
+        case Footing::Ahead: break;
+        }
+        return hold == kung_fu ? 0x2F : 0x15;
+    }();
+    auto move = human_move(hold, {.row = who.row}, roll, opener);
+    if (move.style == back_swing && who.holding == paired) {
+        move = twice(hit(back_swing, 0.4F), 0.9F);
+    }
+    move.row = move.window > 0 ? row_after(move.style, 0) : std::uint8_t{0};
+    move.bonus = bonus_of(move.style, 0, roll);
+    if (hold == fists && is_one_of(move.row, {0x3E, 0x48})) {
+        move.row = 0;
+    }
+    // The rows from which the next move ends the combo.
+    const bool ends_next = (move.row == 0x3F && hold != two_handed && hold != 5) || move.row == 0x40 ||
+                           (move.row == 0x49 && hold != two_handed) || move.row == 0x4A;
+    if (!who.steam_version) {
+        move.row = ends_next && !who.skilled ? std::uint8_t{0} : move.row;
+        return move;
+    }
+    const bool was_held = is_one_of(who.row, {0x40, 0x4A, 0x22, 0x2C, 0x36});
+    if (ends_next || was_held || is_one_of(move.row, {0x21, 0x22, 0x2B, 0x2C, 0x35, 0x36})) {
+        move.row = 0;
+    }
+    if (!who.skilled || was_held) {
+        return move;
+    }
+    const auto held = [&](std::uint8_t row, float seconds) {
+        move.row_if_held = row;
+        move.held_for = seconds;
+    };
+    if (move.style >= 0x15 && move.style <= 0x19) {
+        held(0x40, hold == two_handed ? 0.7F : hold == 5 ? 1.0F : 0.4F);
+    } else if (move.style >= 0x1B && move.style <= 0x1F) {
+        held(0x4A, hold == paired || hold == 5 ? 0.8F : 0.4F);
+    } else if (move.style >= 0x2F && move.style <= 0x32) {
+        held(0x22, 0.8F);
+    } else if (move.style >= 0x33 && move.style <= 0x36) {
+        held(0x2C, 1.2F);
+    } else if (move.style >= 0x37 && move.style <= 0x3A) {
+        held(0x36, 1.2F);
+    }
+    return move;
+}
+
+namespace {
+
+template <typename Who>
+std::vector<Move> every_move_of(const Who& who) {
     struct Rolled {
         std::size_t result;
         std::size_t below;
@@ -734,6 +810,12 @@ std::vector<Move> every_move(const Attacker& who) {
         }
     } while (!rolls.empty());
     return moves;
+}
+
+} // namespace
+
+std::vector<Move> every_move(const Attacker& who) {
+    return every_move_of(who);
 }
 
 Shot shot_of(std::size_t body_type, bool thrown) {
@@ -815,6 +897,33 @@ std::set<std::size_t> attack_actions(Attacker who) {
                 }
                 if (rows.insert(move.row).second) {
                     open.push_back(move.row);
+                }
+            }
+        }
+    }
+    return actions;
+}
+
+std::set<std::size_t> attack_actions(MemberAttacker who) {
+    constexpr std::uint8_t fists = 0;
+    constexpr std::uint8_t fists_of_kung_fu = 6;
+    who.skilled = who.holding != fists && who.holding != fists_of_kung_fu;
+    std::set<std::size_t> actions;
+    std::set<std::uint8_t> rows{0};
+    std::vector<std::uint8_t> open{0};
+    while (!open.empty()) {
+        who.row = open.back();
+        open.pop_back();
+        for (const auto footing : {Footing::Ahead, Footing::Left, Footing::Right, Footing::Back}) {
+            who.footing = footing;
+            for (const auto& move : every_move_of(who)) {
+                if (move.action) {
+                    actions.insert(*move.action);
+                }
+                for (const auto row : {move.row, move.row_if_held}) {
+                    if (rows.insert(row).second) {
+                        open.push_back(row);
+                    }
                 }
             }
         }

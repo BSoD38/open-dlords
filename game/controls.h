@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 // Turns keyboard and mouse input into commands for the party leader and the camera. The settings give the
 // keys, by their physical position on the keyboard: docs/systems/party-movement.md.
@@ -34,6 +35,7 @@ public:
     void let_go() {
         held_ = {};
         holds_the_block_button_ = false;
+        holds_after_a_double_click_ = false;
     }
 
 private:
@@ -66,6 +68,10 @@ private:
     std::array<Action, SDL_SCANCODE_COUNT> action_of_{};
     std::array<bool, SDL_SCANCODE_COUNT> held_{};
     bool holds_the_block_button_ = false;
+    // The attack button of the mouse: whether it is held since the second press of a double click, and the SDL
+    // timestamp of the press that a second press can follow, in nanoseconds.
+    bool holds_after_a_double_click_ = false;
+    std::optional<std::uint64_t> pressed_attack_at_;
     Input next_;
     bool runs_diagonally_ = false;
     // Turn and look rates from the keys, in angle units per second.

@@ -976,3 +976,37 @@ RELEASE_TEST_CASE("game data: the bodies of the party have the animations of a s
         CHECK(with_nothing_to_fly.empty());
     }
 }
+
+RELEASE_TEST_CASE("game data: the bodies of the party have the animation of every move of an attack, for each way of "
+                  "holding") {
+    using odl::data::ActionTable;
+    using odl::data::BodyTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto bodies = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        const auto actions = ActionTable::parse(read_file(imported / ActionTable::file_name));
+
+        // The body type and the way of holding, as body type x 10 + way.
+        std::set<std::size_t> without_the_animation;
+        for (std::size_t race = 0; race <= 7; ++race) {
+            for (const bool woman : {false, true}) {
+                const auto number = odl::data::party_body_type(race, woman);
+                for (std::uint8_t holding = 0; holding < BodyTable::style_count; ++holding) {
+                    const auto had = bodies.animations(bodies.body_type(number), holding);
+                    for (const auto action : odl::rules::attack_actions(odl::rules::MemberAttacker{
+                             .steam_version = is_steam_edition(root), .holding = holding})) {
+                        const auto wanted = odl::simulation::animations_of({action}, number, actions);
+                        const bool has_it = !wanted.empty() && std::ranges::all_of(wanted, [&](std::uint8_t one) {
+                            return std::ranges::any_of(had, [&](const auto& has) { return has.number == one; });
+                        });
+                        if (!has_it) {
+                            without_the_animation.insert(number * 10 + holding);
+                        }
+                    }
+                }
+            }
+        }
+        CHECK(without_the_animation.empty());
+    }
+}

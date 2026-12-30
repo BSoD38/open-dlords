@@ -25,6 +25,8 @@ struct Steering {
     bool strikes = false;
     // True while the block button is held.
     bool blocks = false;
+    // True while the attack button is held after a double click. The Steam release strikes on it (`0044be60`).
+    bool holds_strike = false;
     // A multiplier of the speeds on the ground.
     float pace = 1;
     // The turn to the right and the downward look, both in units of angle.

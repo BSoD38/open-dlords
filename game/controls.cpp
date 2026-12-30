@@ -95,6 +95,16 @@ Controls::Command Controls::handle(const SDL_Event& event) {
         if (event.button.button == SDL_BUTTON_RIGHT) {
             holds_the_block_button_ = down;
         }
+        if (event.button.button == SDL_BUTTON_LEFT) {
+            // Steam `004b5b00`: a press within 200 ms of another is a double click, and a third press starts anew.
+            constexpr std::uint64_t double_click_ns = 200'000'000;
+            holds_after_a_double_click_ =
+                down && pressed_attack_at_ && event.button.timestamp - *pressed_attack_at_ < double_click_ns;
+            if (down) {
+                pressed_attack_at_ =
+                    holds_after_a_double_click_ ? std::nullopt : std::optional(event.button.timestamp);
+            }
+        }
         next_.steering.strikes = next_.steering.strikes || (down && event.button.button == SDL_BUTTON_LEFT);
         return Command::None;
     }
@@ -157,6 +167,7 @@ Controls::Input Controls::take(float seconds) {
     next_.steering.runs = true;
     next_.steering.runs_diagonally = runs_diagonally_;
     next_.steering.blocks = holds_the_block_button_ || held(Action::Block);
+    next_.steering.holds_strike = holds_after_a_double_click_;
     next_.holds_the_swing = held(Action::Camera);
     return std::exchange(next_, {});
 }

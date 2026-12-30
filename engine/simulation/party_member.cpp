@@ -1,13 +1,13 @@
 #include "engine/simulation/party_member.h"
 
 #include "engine/rules/fight.h"
+#include "engine/rules/inventory.h"
 #include "engine/simulation/creature_animation.h"
 #include "engine/simulation/walking.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <span>
 #include <utility>
 
 namespace odl::simulation {
@@ -30,34 +30,6 @@ constexpr bool needs_a_full_hand(std::size_t idle) {
     return idle == 37 || idle == 38;
 }
 
-// A swing: its action, the seconds until its blow hits, the seconds that it occupies the member, the seconds after
-// those in which a click starts the next swing of the combo at once, and its extra reach.
-struct Swing {
-    std::size_t action = 0;
-    float lands_after = 0;
-    float takes = 0;
-    float followed_within = 0;
-    float more_reach = 0;
-};
-// The combos by weapon stance (1.5C `0042cbb0`, styles 0x15 to 0x18; the Steam release has the same numbers): empty
-// hand, one hand, two hands, a weapon in each hand, and staff or pole.
-// shortcut: skills are ignored, so the finishing blow of a member with 5 in the skill of its weapon never happens,
-// and the second weapon of a pair deals no damage. The same routine has the combos for stepping aside or back and for
-// Kung Fu. Add them once members can learn these.
-constexpr std::array<Swing, 2> punches{{{101, 0.65F, 0.8F, 0.3F, 256.0F}, {102, 0.5F, 0.0F, 0.0F, 0.0F}}};
-constexpr std::array<Swing, 3> one_handed{
-    {{101, 0.43F, 0.4F, 0.4F, 256.0F}, {102, 0.36F, 0.4F, 0.4F, 0.0F}, {103, 0.33F, 0.5F, 0.4F, 0.0F}}};
-constexpr std::array<Swing, 4> two_handed{{{101, 0.5F, 0.75F, 0.35F, 256.0F},
-                                           {102, 0.3F, 0.5F, 0.4F, 0.0F},
-                                           {103, 0.36F, 0.5F, 0.4F, 0.0F},
-                                           {104, 0.36F, 0.5F, 0.4F, 0.0F}}};
-constexpr std::array<Swing, 3> paired{
-    {{101, 0.3F, 0.8F, 0.3F, 256.0F}, {102, 0.2F, 0.65F, 0.3F, 0.0F}, {103, 0.36F, 0.4F, 0.3F, 0.0F}}};
-constexpr std::array<Swing, 4> with_a_pole{{{101, 0.66F, 0.7F, 0.4F, 256.0F},
-                                            {102, 0.76F, 0.7F, 0.4F, 0.0F},
-                                            {103, 0.66F, 0.8F, 0.4F, 0.0F},
-                                            {104, 0.53F, 0.6F, 0.4F, 0.0F}}};
-
 constexpr std::int32_t seconds_between_breaths = 4;
 
 std::int32_t breaths_in(float seconds) {
@@ -72,17 +44,6 @@ const rules::Guard::Step* step_of(const rules::Guard& guard, std::size_t step) {
     case action::guard_to_the_left:
     case action::guard_to_the_right: return &guard.sideways;
     default: return nullptr;
-    }
-}
-
-constexpr std::span<const Swing> row_of(std::uint8_t style) {
-    switch (style) {
-    case 0: return punches;
-    case 2: return two_handed;
-    case 3:
-    case 4: return paired;
-    case 5: return with_a_pole;
-    default: return one_handed;
     }
 }
 
@@ -120,8 +81,8 @@ std::set<std::uint8_t> PartyMember::animations() const {
     for (const auto& row : idles) {
         does.insert(row.begin(), row.end());
     }
-    for (const auto& swing : row_of(style_)) {
-        does.insert(swing.action);
+    for (const bool steam_version : {false, true}) {
+        does.merge(rules::attack_actions(rules::MemberAttacker{.steam_version = steam_version, .holding = style_}));
     }
     for (const bool thrown : {false, true}) {
         does.insert(rules::shot_of_a_member(thrown).action);
@@ -145,10 +106,12 @@ void PartyMember::change_style(std::uint8_t style) {
         return;
     }
     playback_ = {};
-    next_swing_ = 0;
+    row_ = 0;
+    row_if_held_ = 0;
+    held_row_.reset();
     swings_ = false;
     starts_action_.reset();
-    until_blow_.reset();
+    coming_.clear();
 }
 
 std::size_t PartyMember::next_idle() {
@@ -220,12 +183,12 @@ void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights, boo
     }
     character->hit_points = std::max(character->hit_points - hit_points, 0);
     if (dead()) {
-        until_blow_.reset();
+        coming_.clear();
         return;
     }
     const bool shaken = std::exchange(until_steady_, fights.seconds_shaken()) > 0.0F && !from_a_big_body_type;
     if (const auto reeling = fights.reeling({hit_points, character->hit_points, fights.most_hit_points(*character)},
-                                            shaken, body_type_, random_)) {
+                                            shaken, body_type_, random_, iron_will(fights))) {
         reel(*reeling);
     }
 }
@@ -254,7 +217,7 @@ void PartyMember::feel(const rules::Fights& fights) {
         return;
     }
     if (const auto reeling = fights.reeling({0, character->hit_points, fights.most_hit_points(*character)}, false,
-                                            body_type_, random_)) {
+                                            body_type_, random_, iron_will(fights))) {
         reel(*reeling);
     }
 }
@@ -262,7 +225,8 @@ void PartyMember::feel(const rules::Fights& fights) {
 // 1.5C `0041b760`: a light stagger only delays the next attack, and its animation plays over the current one.
 void PartyMember::reel(const rules::Reeling& reeling) {
     using How = rules::Reeling::How;
-    until_blow_.reset();
+    coming_.clear();
+    row_if_held_ = 0;
     swings_ = false;
     guards_ = false;
     raises_guard_ = false;
@@ -273,6 +237,7 @@ void PartyMember::reel(const rules::Reeling& reeling) {
     }
     reels_ = reeling.how == How::Hard ? action::stagger : action::flinch;
     until_recovered_ = std::max(until_recovered_, reeling.seconds);
+    row_ = 0;
 }
 
 // 1.5C `00443af0` handles the click, and `0048ed70` decides who is able to attack.
@@ -281,28 +246,73 @@ bool PartyMember::gets_ready_to_strike() {
         return false;
     }
     guards_ = false;
-    if (next_swing_ != 0 && until_swung_ <= 0.0F) {
+    if (row_ != 0 && until_swung_ <= 0.0F) {
         until_ready_ = 0.0F;
     }
     return until_ready_ <= 0.0F;
 }
 
-// Combo timings: 1.5C `0049a4a0`.
-void PartyMember::strike(float wait, float quickness) {
+rules::Footing PartyMember::footing() const {
+    using Motion = PartyMovement::Motion;
+    switch (movement.motion()) {
+    case Motion::StepsLeft: return rules::Footing::Left;
+    case Motion::StepsRight: return rules::Footing::Right;
+    case Motion::StepsBack: return rules::Footing::Back;
+    default: return rules::Footing::Ahead;
+    }
+}
+
+// Combo timings: 1.5C `0049a4a0`. The Steam release takes no click while the time of a held button runs
+// (`0044bd70`), and starts the move of a held button whatever is left of the attack delay (`0044be60`).
+void PartyMember::strike(float wait, float quickness, rules::MemberAttacker who, const InArc& in_arc) {
+    const bool held = who.row != 0;
+    if (row_if_held_ != 0) {
+        return;
+    }
+    if (held && until_recovered_ <= 0.0F) {
+        until_ready_ = 0.0F;
+    }
     if (!gets_ready_to_strike()) {
         return;
     }
-    const auto row = row_of(style_);
-    const auto& swing = row[next_swing_];
-    starts_action_ = swing.action;
+    who.holding = style_;
+    who.row = held ? who.row : row_;
+    who.footing = footing();
+    const auto move =
+        rules::next_move(who, [this](std::size_t below) { return random_below(random_, below); });
+    starts_action_ = move.action;
     swings_ = true;
-    next_swing_ = (next_swing_ + 1) % row.size();
-    until_swung_ = swing.takes / quickness;
-    until_row_ends_ = swing.followed_within;
-    until_ready_ = std::max(wait, until_swung_);
-    until_blow_ = swing.lands_after / quickness;
-    more_reach_ = swing.more_reach;
-    struck_prop_.reset();
+    row_ = move.row;
+    row_if_held_ = move.row_if_held;
+    until_held_ = move.held_for;
+    until_swung_ = move.takes / quickness;
+    until_row_ends_ = move.window;
+    until_free_ = move.busy;
+    until_ready_ = std::max({wait, until_swung_, until_free_});
+    for (const auto& hit : move.hits) {
+        MemberLanding landing{move.bonus, move.style, hit.second};
+        if (!hit.sweep) {
+            coming_.push_back({hit.after / quickness, landing});
+        } else if (in_arc) {
+            for (const auto& reached : in_arc(*hit.sweep)) {
+                landing.swept = reached.number;
+                coming_.push_back({(hit.after + reached.along * hit.sweep->seconds) / quickness, landing});
+            }
+        }
+    }
+}
+
+std::optional<MemberLanding> PartyMember::take_blow() {
+    if (landed_.empty()) {
+        return std::nullopt;
+    }
+    const auto landing = landed_.front();
+    landed_.erase(landed_.begin());
+    return landing;
+}
+
+int PartyMember::iron_will(const rules::Fights& fights) const {
+    return rules::skill_of(*character, fights.skills().iron_will);
 }
 
 // 1.5C `0042a640`, Steam `004363b0`.
@@ -314,10 +324,9 @@ void PartyMember::strike_at(std::uint32_t prop) {
     }
     starts_action_ = action::strike;
     swings_ = false;
-    next_swing_ = 0;
+    row_ = 0;
     until_ready_ = takes;
-    until_blow_ = lands_after;
-    struck_prop_ = prop;
+    coming_.push_back({lands_after, {.prop = prop}});
 }
 
 // A stagger does not stop a missile that is about to leave, as for a creature.
@@ -327,7 +336,7 @@ void PartyMember::shoot(const rules::Shot& shot, float wait) {
     }
     starts_action_ = shot.action;
     swings_ = false;
-    next_swing_ = 0;
+    row_ = 0;
     until_ready_ = std::max(wait, shot.leaves);
     until_shot_ = shot.leaves;
 }
@@ -335,7 +344,7 @@ void PartyMember::shoot(const rules::Shot& shot, float wait) {
 void PartyMember::use_item(float seconds) {
     starts_action_ = action::use_item;
     swings_ = false;
-    next_swing_ = 0;
+    row_ = 0;
     until_ready_ = seconds;
 }
 
@@ -350,15 +359,23 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     until_steady_ -= seconds;
     until_recovered_ -= seconds;
     until_ready_ -= seconds;
+    until_free_ -= seconds;
     if (until_swung_ > 0.0F) {
         until_swung_ -= seconds;
-    } else if (next_swing_ != 0 && (until_row_ends_ -= seconds) <= 0.0F) {
-        next_swing_ = 0;
+    } else if (row_ != 0 && (until_row_ends_ -= seconds) <= 0.0F) {
+        row_ = 0;
     }
-    if (until_blow_ && (*until_blow_ -= seconds) <= 0.0F) {
-        until_blow_.reset();
-        blow_lands_ = true;
+    if (row_if_held_ != 0 && (until_held_ -= seconds) <= 0.0F) {
+        held_row_ = steering.holds_strike ? std::optional(row_if_held_) : std::nullopt;
+        row_if_held_ = 0;
     }
+    std::erase_if(coming_, [&](Coming& coming) {
+        if ((coming.after -= seconds) > 0.0F) {
+            return false;
+        }
+        landed_.push_back(coming.landing);
+        return true;
+    });
     if (until_shot_ && (*until_shot_ -= seconds) <= 0.0F) {
         until_shot_.reset();
         shot_leaves_ = !dead();
@@ -377,6 +394,10 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         guards_ = false;
     }
     auto steered = dead() || reels_on ? Steering{} : steering;
+    // 1.5C `00442420`: a move that roots the member stops its walk and leaves it free to turn.
+    if (until_free_ > 0.0F) {
+        steered.forward = steered.back = steered.left = steered.right = steered.jumps = false;
+    }
     const rules::Guard::Step* step = nullptr;
     if (guards_) {
         guard_step_ = step_behind_the_guard(steered);
