@@ -61,7 +61,6 @@ std::optional<float> seconds_to_lie(const data::ItemRecord& item);
 
 // A segment state flag that picking an item up sets. `segment` and `object` say where the item was placed: see
 // `formats::SceneObjectId`.
-// shortcut: trigger 2 switches random encounters on; add it with those.
 struct PickupFlag {
     std::int32_t segment = 0;
     std::int32_t flag = 0;
@@ -69,6 +68,8 @@ struct PickupFlag {
     bool operator==(const PickupFlag&) const = default;
 };
 std::optional<PickupFlag> flag_of_a_pickup(const data::ItemRecord& item, std::int32_t segment, std::uint32_t object);
+// Whether picking the item up turns on the random encounters of the segment that the party is in.
+bool turns_encounters_on(const data::ItemRecord& item);
 
 // How many of an item, or how much gold, a member gets by picking it up (1.5C `0044be20`, Steam `0045ed20`).
 // shortcut: an item with charges comes as one item; give it the charges once something uses them up.

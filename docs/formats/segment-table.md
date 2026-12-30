@@ -441,8 +441,21 @@ An event can change the flag and the tables: [opcode
 on with 1 and off with 0, and −1 leaves them as they are; the second, unless it is −1, is
 written into [the list of the levels' tables](encounter-table.md#the-table-of-a-place)
 (`006154c8`) for the level that the third names, or for every level of the segment when
-that is −1 (`00463310`). Nine triggers of each release run it. The engine does not run it
-yet.
+that is −1 (`00463310`). Any first argument but 0 and −1 turns them on. The third is
+compared with the level of each record of the party's segment as it is, so it counts the
+levels from 1, and with −1 the record for every level gets the table too.
+
+Nine triggers of each release run it, with the same arguments in both:
+
+| Segment | Trigger | When | What |
+|---|---|---|---|
+| 16 | 101 | Once, when state 37 is set | Off |
+| 37 | 4 | Once, when state 37 is set | Off |
+| 45 | 493, 495 | Once | On |
+| 49 | 134 | Once, when state 53 changes | On |
+| 49 | 135, 138 | On entry | Table 12 for every level |
+| 49 | 136 | On entry | Table 13 for every level |
+| 49 | 137 | When state 62 is set | Table 13 for every level |
 
 The game keeps the flag and the four numbers with the state of the segment. The routine
 that writes a segment's own state file when the party leaves it, and for a saved game

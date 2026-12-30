@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/encounter_table.h"
 #include "engine/data/item_make.h"
 #include "engine/formats/scene_tables.h"
 #include "engine/formats/vec3.h"
@@ -286,6 +287,9 @@ struct SegmentState {
     std::vector<Waiting> waiting;
     // Creatures that events have woken on levels that nobody has visited since.
     std::vector<formats::SceneObjectId> woken;
+    // Whether the game makes random encounters in the segment. Empty while the setting of the segment holds.
+    std::optional<bool> encounters_on;
+    std::vector<GivenEncounterTable> encounter_tables;
     // The levels that the party has visited.
     std::vector<LevelState> levels;
 

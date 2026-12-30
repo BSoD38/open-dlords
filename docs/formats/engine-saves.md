@@ -125,6 +125,8 @@ not as the tables have them are there.
 | `props` | Those that an event has shown, hidden or sent on a walk: how far each is from where it was made, where it goes and how fast |
 | `waiting` | The events that go on later: the trigger, the instruction, who set it off, and what it waits for |
 | `woken` | Creatures that an event woke on a level where the party has not been since |
+| `encounters_on` | Whether the game makes [random encounters](segment-table.md#the-random-encounters) there, once an event or a pick-up has said so |
+| `encounter_tables` | The [tables](encounter-table.md#the-table-of-a-place) that events have given the levels: the `table`, and the `level` counted from 1, none for every level |
 | `levels` | The levels that the party has been on, and 0 for the overworld |
 
 | Key of a level | Meaning |

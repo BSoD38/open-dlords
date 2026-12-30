@@ -173,8 +173,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Switch, number, on, enabled)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Prop, prop, shown, offset, walks_to, speed)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Occupant, position, creature)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Waiting, trigger, at, actor, seconds_left, door, while_set)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GivenEncounterTable, level, table)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState, number, triggers, areas, switches, specials, traps, props,
-                                                waiting, woken, levels)
+                                                waiting, woken, encounters_on, encounter_tables, levels)
 
 void to_json(Json& json, const Character& character) {
     if (!character.id.empty()) {

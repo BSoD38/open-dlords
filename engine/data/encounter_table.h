@@ -39,6 +39,15 @@ struct LevelEncounters {
     bool operator==(const LevelEncounters&) const = default;
 };
 
+// A table that an event has given the records of a segment's levels (1.5C `00463310`).
+struct GivenEncounterTable {
+    // Counted from 1. Empty for every record of the segment.
+    std::optional<std::uint8_t> level;
+    std::uint8_t table = 0;
+
+    bool operator==(const GivenEncounterTable&) const = default;
+};
+
 // The data that the game's random encounters around the party are drawn from (1.5C `00464540`). The importer takes it
 // from the game executable.
 struct EncounterTable {
@@ -78,8 +87,10 @@ struct EncounterTable {
     // For creatures spawned in water.
     std::array<WaterTable, water_table_count> water_tables{};
 
-    // The table number at a place, 0 for none. The position is in world units.
-    std::uint8_t table_at(std::uint8_t segment, std::optional<std::uint8_t> level, float x, float z) const;
+    // The table number at a place, 0 for none. The position is in world units. `given`: what the events of the
+    // segment have given its records, in the order they gave it.
+    std::uint8_t table_at(std::uint8_t segment, std::optional<std::uint8_t> level, float x, float z,
+                          std::span<const GivenEncounterTable> given = {}) const;
     // The column of a row for a random roll below 100.
     static std::size_t column_for(std::int32_t roll);
     static std::size_t water_table_of(std::uint8_t segment);

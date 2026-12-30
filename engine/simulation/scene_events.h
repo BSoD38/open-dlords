@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/encounter_table.h"
 #include "engine/data/segment_state.h"
 #include "engine/formats/event_scripts.h"
 #include "engine/formats/scene_tables.h"
@@ -167,6 +168,13 @@ public:
     // What has happened to the objects of a level since the last call. Level 0 is the terrain.
     Outcome take_outcome(std::uint32_t level);
     std::optional<Moved> take_party_move() { return std::exchange(party_move_, std::nullopt); }
+    // Whether the game makes random encounters in the segment, as an event or a pick-up has set it. Empty while the
+    // setting of the segment holds.
+    std::optional<bool> encounters_on() const { return encounters_on_; }
+    // Picking up one of two items of the game turns them on (1.5C `0042a810`).
+    void turn_encounters_on() { encounters_on_ = true; }
+    // The tables that events have given the levels: see `data::EncounterTable::table_at`.
+    std::span<const data::GivenEncounterTable> encounter_tables() const { return encounter_tables_; }
     std::optional<Journey> take_journey() { return std::exchange(journey_, std::nullopt); }
 
 private:
@@ -230,6 +238,8 @@ private:
     Outcome outcome_;
     std::optional<Moved> party_move_;
     std::optional<Journey> journey_;
+    std::optional<bool> encounters_on_;
+    std::vector<data::GivenEncounterTable> encounter_tables_;
 };
 
 } // namespace odl::simulation

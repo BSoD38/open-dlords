@@ -123,8 +123,8 @@ bool any_box_holds(std::span<const EncounterBox> boxes, std::uint8_t segment, st
     });
 }
 
-std::uint8_t EncounterTable::table_at(std::uint8_t segment, std::optional<std::uint8_t> level, float x,
-                                      float z) const {
+std::uint8_t EncounterTable::table_at(std::uint8_t segment, std::optional<std::uint8_t> level, float x, float z,
+                                      std::span<const GivenEncounterTable> given) const {
     if (segment == overworld_segment) {
         // The game divides whole cells, towards zero.
         constexpr int cells_per_block = static_cast<int>(block_size / cell_size);
@@ -139,6 +139,11 @@ std::uint8_t EncounterTable::table_at(std::uint8_t segment, std::optional<std::u
     for (const auto& entry : levels) {
         if (entry.segment == segment && (!entry.level || entry.level == level)) {
             table = entry.table;
+            for (const auto& to : given) {
+                if (!to.level || to.level == entry.level) {
+                    table = to.table;
+                }
+            }
         }
     }
     return table;

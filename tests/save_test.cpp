@@ -75,6 +75,8 @@ SegmentState some_segment() {
     segment.waiting = {{2, 1, SegmentState::Occupant{{1, 2, 3}, odl::formats::SceneObjectId{200007}}, 0.5F, {}, {}},
                        {3, 0, {}, 0, odl::formats::SceneObjectId{200004}, 9}};
     segment.woken = {{100003}};
+    segment.encounters_on = false;
+    segment.encounter_tables = {{std::nullopt, 13}, {2, 7}};
     auto& level = segment.levels.emplace_back();
     level.number = 2;
     level.doors = {{4, 160.5F, 32.0F}, {5, 320, {}}};

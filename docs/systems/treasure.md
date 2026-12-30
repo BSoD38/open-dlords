@@ -208,7 +208,7 @@ Not as in the game:
 
 - An item lies where it lands at once: it does not fly there.
 - One that blows up hurts nobody.
-- Trigger 2 does nothing, and the text of an item is not shown.
+- The text of an item is not shown.
 - An item that has charges comes as one item without them.
 - Of the bonuses of an item, those to the critical blows, the power, the influence and the resistances
   add nothing yet to who wears it.

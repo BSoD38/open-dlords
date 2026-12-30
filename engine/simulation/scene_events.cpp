@@ -76,6 +76,34 @@ bool moves_two_doors(std::uint16_t opcode) {
                          operand(7), operand(8) == 0});
 }
 
+// Opcode 104 (1.5C `00463310`). Its operands: 1 to turn the random encounters of the segment on, 0 off; a table; the
+// level that gets the table, counted from 1. -1 leaves the encounters, or the tables, as they are, and as a level it
+// stands for every record of the segment. Kept out of `SceneEvents::run` as `ask_for_creatures` is.
+[[gnu::noinline]] void change_encounters(std::optional<bool>& on, std::vector<data::GivenEncounterTable>& given,
+                                         SceneTriggers::Trigger& trigger,
+                                         const EventScripts::Instruction& instruction) {
+    constexpr std::int32_t as_it_is = -1;
+    constexpr std::int32_t every_record = -1;
+    const auto operand = [&](std::size_t i) {
+        const auto* value = argument(trigger, instruction, i);
+        return value != nullptr ? *value : 0;
+    };
+    if (operand(0) != as_it_is) {
+        on = operand(0) != 0;
+    }
+    const auto table = operand(1);
+    const auto level = operand(2);
+    // No record has a level below 1.
+    if (table == as_it_is || (level != every_record && (level < 1 || level > 255))) {
+        return;
+    }
+    const data::GivenEncounterTable to{
+        level == every_record ? std::nullopt : std::optional(static_cast<std::uint8_t>(level)),
+        static_cast<std::uint8_t>(std::clamp(table, 0, 255))};
+    std::erase_if(given, [&](const data::GivenEncounterTable& was) { return !to.level || was.level == to.level; });
+    given.push_back(to);
+}
+
 // Removes the entries of `all` whose object is on `level`, and returns them.
 template <typename Entry, typename Object>
 std::vector<Entry> on_level(std::vector<Entry>& all, std::uint32_t level, Object object) {
@@ -149,6 +177,8 @@ data::SegmentState SceneEvents::state() const {
     }
     state.waiting = waiting_;
     state.woken = outcome_.woken;
+    state.encounters_on = encounters_on_;
+    state.encounter_tables = encounter_tables_;
     return state;
 }
 
@@ -204,6 +234,8 @@ void SceneEvents::resume(const data::SegmentState& state) {
         return event != nullptr && waiting.at < event->instructions.size() && (waiting.door || !waiting.while_set);
     });
     outcome_.woken = state.woken;
+    encounters_on_ = state.encounters_on;
+    encounter_tables_ = state.encounter_tables;
 }
 
 void SceneEvents::update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
@@ -592,6 +624,9 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
             }
             break;
         case EventScripts::MakeCreatures: ask_for_creatures(outcome_.made, trigger, instruction); break;
+        case EventScripts::SetEncounters:
+            change_encounters(encounters_on_, encounter_tables_, trigger, instruction);
+            break;
         case EventScripts::ChangeProp:
             // shortcut: of the changes that an event can make to a prop, only the first is done, which shows and
             // hides it (docs/systems/carried-emitters.md#an-event-changes-a-prop). Add each of the others with what

@@ -399,10 +399,9 @@ is built in this phase at the latest.
 - [ ] Spells, cast by members and by creatures ([systems/spells.md](systems/spells.md))
 - [ ] Props of the overworld that turn, open and break, as those of a level do
       ([systems/prop-animation.md](systems/prop-animation.md#what-the-code-here-does))
-- [ ] Random encounters: the overworld and the levels make them. Still to do: the event and
-      the two items that turn them on and off or change their tables
-      ([formats/segment-table.md](formats/segment-table.md#the-random-encounters)), the talk
-      that holds them off, and a creature made stronger by the difficulty
+- [ ] Random encounters: the overworld and the levels make them, and an event or one of two
+      items turns them on and off. Still to do: the talk that holds them off, and a creature
+      made stronger by the difficulty
       ([systems/random-encounters.md](systems/random-encounters.md#what-the-code-here-does))
 - [ ] The rest of what events do: a creature made at a spot and the spawners, blasts, pools
       and fires, messages and what they do to a member

@@ -259,23 +259,25 @@ struct Open {
     data::ActionTable actions;
     data::ItemTable items;
     simulation::WorldFlags flags;
-    // The event "make" makes creatures by the arguments of its trigger.
+    // The events "make" and "encounters" make creatures and set the encounters by the arguments of their triggers.
     formats::EventScripts scripts{
-        {{"make", {}, {}, {{formats::EventScripts::MakeCreatures, false, {0, 1, 2, 3, 4, 5, 6, 7, 8}, {}}}}}};
+        {{"make", {}, {}, {{formats::EventScripts::MakeCreatures, false, {0, 1, 2, 3, 4, 5, 6, 7, 8}, {}}}},
+         {"encounters", {}, {}, {{formats::EventScripts::SetEncounters, false, {0, 1, 2}, {}}}}}};
     simulation::SceneEvents events;
     data::Character character;
     simulation::Simulation simulation;
     double now = 0.0;
 
     explicit Open(const std::vector<Kind>& kinds, std::function<bool(const Vec3&)> wet = {},
-                  const data::SegmentEncounters& timing = usual, simulation::SceneTables tables = {})
-        : monsters(monsters_of(kinds)), events(overworld, std::move(tables), scripts, flags),
+                  const data::SegmentEncounters& timing = usual, simulation::SceneTables tables = {},
+                  std::uint8_t segment = overworld)
+        : monsters(monsters_of(kinds)), events(segment, std::move(tables), scripts, flags),
           simulation([](const Vec3&, const simulation::Obstacles&) { return 0.0F; }, std::move(wet), flags, &events) {
         actions.actions.resize(200);
         character.level = 5;
         character.hit_points = 10;
         simulation.fight_by(rules::Fights(false), items);
-        simulation.make_by({&places, &monsters, Encounters(false), overworld, true, timing});
+        simulation.make_by({&places, &monsters, Encounters(false), segment, true, timing});
         simulation.hold_encounters(false);
         simulation.lead({30, start, 0.0F, actions});
         simulation.leader()->character = &character;
@@ -493,4 +495,40 @@ TEST_CASE("an event makes the creatures that it asks for around its spot, while 
 
     world.flags.set(overworld, 3, 1);
     CHECK(world.met_within(1.0F).empty());
+}
+
+TEST_CASE("an event turns the random encounters of its segment on and off, and gives its places another table") {
+    const auto sets = [](std::int16_t flag, std::int32_t on, std::int32_t table) {
+        formats::SceneTriggers::Trigger trigger;
+        trigger.event = "encounters";
+        trigger.active = true;
+        trigger.state = flag;
+        trigger.condition = formats::SceneTriggers::Condition::Rising;
+        const std::array<std::int32_t, 3> arguments{on, table, -1};
+        std::ranges::copy(arguments, trigger.arguments.begin());
+        return trigger;
+    };
+    simulation::SceneTables tables;
+    tables.triggers.triggers = {sets(1, 1, -1), sets(2, -1, 2), sets(3, 0, -1)};
+    auto off = usual;
+    off.on = false;
+    Open world({Kind{}, Kind{}}, {}, off, tables, a_dungeon);
+    world.places.tables.resize(3);
+    for (auto& row : world.places.tables[2]) {
+        row.fill(2);
+    }
+    CHECK(world.met_within(120.0F).empty());
+
+    world.flags.set(a_dungeon, 1, 1);
+    const auto first = world.met_within(120.0F);
+    REQUIRE(!first.empty());
+    CHECK(first[0].monster == 1);
+
+    world.flags.set(a_dungeon, 2, 1);
+    const auto of_the_new_table = world.met_within(300.0F);
+    REQUIRE(!of_the_new_table.empty());
+    CHECK(of_the_new_table[0].monster == 2);
+
+    world.flags.set(a_dungeon, 3, 1);
+    CHECK(world.met_within(300.0F).empty());
 }

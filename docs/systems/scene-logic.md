@@ -341,7 +341,9 @@ concerns flags, the records of the tables and dormant creatures, the waits, the 
 opcodes 5, 6, 35, 36, 47 and 105, the moves of opcodes 42, 59 and 111, the
 [walk](event-instructions.md#objects-that-move) of opcode 86, the
 [area](event-instructions.md#an-area-that-goes-with-a-prop) of opcode 95, the
-[creatures](random-encounters.md#who-asks-for-creatures) of opcode 27, and of opcode 41 the
+[creatures](random-encounters.md#who-asks-for-creatures) of opcode 27, the
+[switch of the random encounters](../formats/segment-table.md#the-random-encounters) of
+opcode 104, and of opcode 41 the
 [change](carried-emitters.md#an-event-changes-a-prop) that shows and hides a prop or starts
 and stops its emitter. Opcode 105 is there for the sake of the whole, as no trigger uses it.
 It passes over every other instruction. What waits is on a queue as in the game, without its limit. What the

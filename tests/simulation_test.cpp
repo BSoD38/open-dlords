@@ -1917,7 +1917,9 @@ TEST_CASE("an item that the level has is taken once, with what its trap and its 
         lying.object = object;
         return lying;
     };
-    const std::vector there{placed(world.relic, 5), placed(world.altar, 6), placed(world.bomb, 7)};
+    world.items.items[world.sword - 1U].pickup_trigger = 0x8002;
+    const std::vector there{placed(world.relic, 5), placed(world.altar, 6), placed(world.bomb, 7),
+                            placed(world.sword, 8)};
     world.begin(false);
     world.simulation->add_items(there);
     const auto id_of = [&](std::uint16_t item) {
@@ -1933,15 +1935,19 @@ TEST_CASE("an item that the level has is taken once, with what its trap and its 
     CHECK(world.simulation->items().changes() != before);
     CHECK(world.flags.get(segment, 9) == 1);
     CHECK(world.flags.get(0, 37) == 1);
+    CHECK(!world.events->encounters_on());
+    CHECK(world.simulation->pick_up(id_of(world.sword)));
+    CHECK(world.events->encounters_on() == true);
     // The bomb explodes, and nobody gets it.
     CHECK(!world.simulation->pick_up(id_of(world.bomb)));
     world.live(frame);
     REQUIRE(world.simulation->blow_effects().size() == 1);
     CHECK(world.simulation->blow_effects().front().kind == 102);
-    CHECK(world.character.carried == std::vector<data::Character::Carried>{{world.relic, 1, false}});
+    CHECK(world.character.carried ==
+          std::vector<data::Character::Carried>{{world.relic, 1, false}, {world.sword, 1, false}});
 
     const auto left = world.simulation->state();
-    CHECK(left.taken == std::vector<std::uint32_t>{5, 7});
+    CHECK(left.taken == std::vector<std::uint32_t>{5, 8, 7});
     CHECK(left.dropped.empty());
     world.begin(false, &left);
     world.simulation->add_items(there);

@@ -253,6 +253,14 @@ A [saved game](../formats/engine-saves.md#what-became-of-a-segment) has the livi
 that the party has been on, and those that do not stay are struck off when the party leaves
 the segment.
 
+An event that runs opcode 104 turns the random encounters of its segment on or off and
+gives its levels a table, and the pick-up of an item with
+[trigger 2](treasure.md#picking-an-item-up) turns them on
+([the switch](../formats/segment-table.md#the-random-encounters)). `SceneEvents` keeps both
+for the simulations of the segment, which ask it at each check, and a saved game has them.
+The tables that events gave are kept for every segment, where the game puts back those of
+segments 45 and 49 alone from a saved game: no event of another segment gives one.
+
 A scene makes none at random until its caller lets it, with `hold_encounters` of the
 simulation. `open-dlords` does, reads the options `random_encounters` and
 `monster_difficulty` of [`settings.json`](../formats/configuration.md#what-the-code-here-does),

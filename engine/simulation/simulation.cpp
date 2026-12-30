@@ -1034,6 +1034,9 @@ std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
         if (const auto set = rules::flag_of_a_pickup(items_->item(taken.item), events_->segment(), object.value)) {
             flags_->set(set->segment, set->flag, 1);
         }
+        if (rules::turns_encounters_on(items_->item(taken.item))) {
+            events_->turn_encounters_on();
+        }
     }
     if (items_->item(taken.item).has(data::ItemRecord::ConsumedWhenPickedUp)) {
         effects_to_come_.push_back({bursts, taken.position, taken.position});

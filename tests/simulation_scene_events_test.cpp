@@ -84,6 +84,7 @@ EventScripts events() {
     add("walk", {instruction(EventScripts::WalkProp, {0, 1, 2, 3, 4, 5})});
     add("area to prop", {instruction(EventScripts::MoveAreaToProp, {0, 1, 2})});
     add("make", {instruction(EventScripts::MakeCreatures, {0, 1, 2, 3, 4, 5, 6, 7, 8})});
+    add("encounters", {instruction(EventScripts::SetEncounters, {0, 1, 2})});
     return scripts;
 }
 
@@ -897,4 +898,40 @@ TEST_CASE("an event asks for creatures on a level of the segment or on the terra
     CHECK(scene.running->take_outcome(this_level).made.empty());
     CHECK(scene.running->take_outcome(0).made ==
           std::vector<Made>{{-1, SceneBounds::terrain, {4.0F, 5.0F, 6.0F}, 0, 0, 0, true}});
+}
+
+TEST_CASE("an event turns the random encounters of its segment on or off and gives its levels a table") {
+    using Given = std::vector<data::GivenEncounterTable>;
+    const auto given = [](const Scene& scene) {
+        const auto tables = scene.running->encounter_tables();
+        return Given(tables.begin(), tables.end());
+    };
+    Scene scene;
+    scene.trigger("encounters", {0, -1, -1}, 3, SceneRepeat::Always, Condition::Rising);
+    scene.trigger("encounters", {-1, 12, 2}, 4, SceneRepeat::Always, Condition::Rising);
+    scene.trigger("encounters", {1, 13, -1}, 5, SceneRepeat::Always, Condition::Rising);
+    // No entry of the game's list has level 0, so that one gets nothing.
+    scene.trigger("encounters", {-1, 7, 2}, 6, SceneRepeat::Always, Condition::Rising);
+    scene.trigger("encounters", {-1, 9, 0}, 6, SceneRepeat::Always, Condition::Rising);
+    scene.update();
+    CHECK(!scene.running->encounters_on());
+
+    scene.change(3);
+    CHECK(scene.running->encounters_on() == false);
+    CHECK(given(scene).empty());
+    scene.change(4);
+    CHECK(scene.running->encounters_on() == false);
+    CHECK(given(scene) == Given{{2, 12}});
+    // A table for every entry takes the place of what the entries were given before.
+    scene.change(5);
+    CHECK(scene.running->encounters_on() == true);
+    CHECK(given(scene) == Given{{std::nullopt, 13}});
+    scene.change(6);
+    CHECK(given(scene) == Given{{std::nullopt, 13}, {2, 7}});
+
+    scene.start_again();
+    CHECK(scene.running->encounters_on() == true);
+    CHECK(given(scene) == Given{{std::nullopt, 13}, {2, 7}});
+    scene.running->turn_encounters_on();
+    CHECK(scene.running->encounters_on() == true);
 }

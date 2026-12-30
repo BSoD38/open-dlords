@@ -137,7 +137,10 @@ bool Simulation::is_left_behind(const Actor& actor) const {
 }
 
 void Simulation::pass_encounter_time(float seconds, float walked) {
-    if (!making_ || encounters_held_ || leader_->dead() || !making_->timing.on) {
+    if (!making_ || encounters_held_ || leader_->dead()) {
+        return;
+    }
+    if (!(events_ != nullptr ? events_->encounters_on() : std::nullopt).value_or(making_->timing.on)) {
         return;
     }
     const auto& by = *making_;
@@ -223,7 +226,8 @@ void Simulation::make(const Wanted& wanted) {
     const bool wet = by.rules.minds_water(by.segment) && in_water(spot);
     auto monster = wanted.monster.value_or(0);
     if (!wanted.monster) {
-        const auto table = by.places->table_at(by.segment, level, spot.x, spot.z);
+        const auto given = events_ != nullptr ? events_->encounter_tables() : std::span<const data::GivenEncounterTable>();
+        const auto table = by.places->table_at(by.segment, level, spot.x, spot.z, given);
         monster = by.rules.monster(*by.places, table, by.segment, wet, random_);
     }
     if (monster == 0 || monster > by.monsters->count()) {

@@ -46,6 +46,7 @@ struct EventScripts {
         MoveActor = 59,
         WalkProp = 86,
         MoveAreaToProp = 95,
+        SetEncounters = 104,
         RotateDoor = 105,
         MoveParty = 111,
     };

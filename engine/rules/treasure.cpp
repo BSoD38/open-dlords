@@ -217,6 +217,10 @@ std::optional<PickupFlag> flag_of_a_pickup(const data::ItemRecord& item, std::in
     }
 }
 
+bool turns_encounters_on(const data::ItemRecord& item) {
+    return triggers_something(item) && (item.pickup_trigger & 0xFFU) == 2;
+}
+
 std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& member, bool steam_version,
                               std::minstd_rand& random) {
     constexpr std::uint8_t alchemy = 37;

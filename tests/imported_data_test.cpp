@@ -1714,6 +1714,17 @@ TEST_CASE("EncounterTable gives a place its table") {
         CHECK(table.table_at(7, 3, 0.0F, 0.0F) == 2);
         CHECK(table.table_at(7, std::nullopt, 0.0F, 0.0F) == 2);
     }
+    SUBCASE("by what an event has given the entries of the segment since") {
+        using Given = std::vector<odl::data::GivenEncounterTable>;
+        // The entry of level 2 alone gets table 5, and the entry of level 3 stays the last that fits level 3.
+        CHECK(table.table_at(7, 2, 0.0F, 0.0F, Given{{2, 5}}) == 5);
+        CHECK(table.table_at(7, 3, 0.0F, 0.0F, Given{{2, 5}}) == 1);
+        CHECK(table.table_at(7, 3, 0.0F, 0.0F, Given{{std::nullopt, 4}}) == 4);
+        CHECK(table.table_at(7, 3, 0.0F, 0.0F, Given{{std::nullopt, 4}, {3, 6}}) == 6);
+        CHECK(table.table_at(7, 1, 0.0F, 0.0F, Given{{std::nullopt, 4}, {3, 6}}) == 4);
+        // A segment without an entry has nothing to give a table to.
+        CHECK(table.table_at(11, 1, 0.0F, 0.0F, Given{{std::nullopt, 4}}) == 0);
+    }
     SUBCASE("takes the common monster of a row six times in ten and the rare one once") {
         CHECK(EncounterTable::column_for(0) == 0);
         CHECK(EncounterTable::column_for(59) == 0);
