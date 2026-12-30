@@ -264,6 +264,7 @@ int play(const Options& options) {
         const float passed = std::min(static_cast<float>(now - last) * 1e-9F, longest_frame);
         last = now;
         play.advance(passed, controls.take(passed));
+        ui.advance(passed, play);
         overlay.begin_frame();
         ui.show(play);
         if (const auto file = ui.take_chosen_save()) {

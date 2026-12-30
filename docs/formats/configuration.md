@@ -328,8 +328,9 @@ The engine keeps its own settings in one file, `settings.json`, beside the table
   has no line for it: add the line by hand.
 - `ui` has the skins that the player asks for the [parts of the UI](../systems/ui.md): `skin`
   for all of them, and under `parts` one for a role by itself. A skin is `plain`,
-  `collectors` or `steam`. The roles are `vitals`, `notices`, `asides`, `conversation`,
-  `loot`, `new_member`, `saved_games`, `quests`, `inventory`, `spells` and `character`.
+  `collectors`, `steam` or `custom`, the last for a part of this engine's own. The roles are
+  `vitals`, `notices`, `asides`, `conversation`, `loot`, `new_member`, `saved_games`,
+  `quests`, `inventory`, `spells`, `character` and `breath`.
   Without `skin` the parts have the skin of the version in play. A skin that has no part
   for a role, or none that can show the game in play, gives way to
   [the next one](../systems/ui.md#which-part-shows-a-role). A skin or a role that the engine

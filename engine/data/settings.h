@@ -23,8 +23,9 @@ struct Fixes {
     bool operator==(const Fixes&) const = default;
 };
 
-// Whose look a part of the UI has. `Plain` is a stand-in window of Dear ImGui.
-enum class UiSkin : std::uint8_t { Plain, Collectors, Steam };
+// Whose look a part of the UI has. `Plain` is a stand-in window of Dear ImGui, and `Custom` a look of this engine's
+// own, which neither version of the game has.
+enum class UiSkin : std::uint8_t { Plain, Collectors, Steam, Custom };
 
 // What a part of the UI is for: docs/systems/ui.md.
 enum class UiRole : std::uint8_t {
@@ -39,8 +40,9 @@ enum class UiRole : std::uint8_t {
     Inventory,
     Spells,
     Character,
+    Breath,
 };
-inline constexpr std::size_t ui_role_count = 11;
+inline constexpr std::size_t ui_role_count = 12;
 
 // The skins that the player asks for.
 struct UiChoice {

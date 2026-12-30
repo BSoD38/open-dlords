@@ -5,6 +5,7 @@
 
 #include "engine/render/sprite_renderer.h"
 #include "engine/ui/art.h"
+#include "engine/ui/custom/breath_meter.h"
 #include "engine/ui/status_bar.h"
 
 #include <SDL3/SDL.h>
@@ -45,6 +46,8 @@ public:
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
     // Returns true when a window consumes the event, so that the game must ignore it.
     bool handle(const SDL_Event& event, Play& play);
+    // Moves the parts that are animated on by `seconds`. To be called once a frame.
+    void advance(float seconds, const Play& play);
     // Lays out the UI for this frame and performs what the player asks for.
     void show(Play& play);
     // Draws the parts that are not plain. To be called inside the render pass, after the scene and before the
@@ -64,6 +67,7 @@ private:
     odl::ui::Font bitmap_font(const Game& game, std::size_t slot);
     // Reads a bitmap of the game's interface and gives it to the renderer.
     odl::ui::Texture art(const Game& game, std::string_view file, odl::ui::Transparency transparency);
+    odl::ui::Texture texture(const odl::formats::Image& image);
     void open(Role window, std::vector<SavedGame> saves) {
         window_ = window;
         saves_ = std::move(saves);
@@ -79,7 +83,8 @@ private:
     void show_body(const odl::simulation::Actor& body, Play& play);
     void show_gains(const Play& play) const;
     void show_asides(const Play& play) const;
-    void show_hit_points(const Play& play) const;
+    // The plain line of the vitals and of the breath, with what is plain of the two.
+    void show_vitals(const Play& play) const;
 
     const odl::data::ItemTable* item_table_;
     const odl::data::CharacterRules* character_rules_;
@@ -105,5 +110,7 @@ private:
     std::uint32_t textures_ = 0;
     // There when the Collector's Edition's part shows the vitals.
     std::optional<odl::ui::StatusBar> status_bar_;
+    // There when the custom part shows the breath.
+    std::optional<odl::ui::custom::BreathMeter> breath_meter_;
     std::vector<odl::ui::Sprite> sprites_;
 };

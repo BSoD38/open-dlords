@@ -52,7 +52,9 @@ TEST_CASE("Settings") {
         settings.options.music_volume = 12;
         settings.fixes.run_diagonally = true;
         settings.ui.skin = UiSkin::Steam;
-        settings.ui.parts = {{UiRole::Vitals, UiSkin::Collectors}, {UiRole::SavedGames, UiSkin::Plain}};
+        settings.ui.parts = {{UiRole::Vitals, UiSkin::Collectors},
+                             {UiRole::SavedGames, UiSkin::Plain},
+                             {UiRole::Breath, UiSkin::Custom}};
         settings.keys["use"] = {"E"};
         settings.keys["camera"] = {};
         const auto json = settings.serialize();

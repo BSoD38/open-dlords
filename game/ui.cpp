@@ -183,6 +183,12 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
         }
         status_bar_ = std::move(bar);
     }
+    if (ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Custom) {
+        using ui::custom::BreathMeter;
+        breath_meter_ = BreathMeter::loaded(game.install.read(BreathMeter::plate_file),
+                                            game.install.read(BreathMeter::bubble_file),
+                                            [&](const formats::Image& image) { return texture(image); });
+    }
 }
 
 ui::Font Ui::bitmap_font(const Game& game, std::size_t slot) {
@@ -201,9 +207,21 @@ ui::Font Ui::bitmap_font(const Game& game, std::size_t slot) {
 }
 
 ui::Texture Ui::art(const Game& game, std::string_view file, ui::Transparency transparency) {
-    const auto image = ui::read_art(game.install.read(file), transparency);
+    return texture(ui::read_art(game.install.read(file), transparency));
+}
+
+ui::Texture Ui::texture(const formats::Image& image) {
     renderer_.set_texture(textures_, image);
     return {textures_++, static_cast<float>(image.width), static_cast<float>(image.height)};
+}
+
+void Ui::advance(float seconds, const Play& play) {
+    if (breath_meter_) {
+        const auto& member = play.character();
+        const auto most = static_cast<float>(play.most_breath());
+        breath_meter_->advance(seconds, most - member.under_water_for, most,
+                               member.under_water_for > 0.0F && !play.leader().dead());
+    }
 }
 
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
@@ -224,6 +242,9 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                           .poisoned = member.afflictions.poison > 0,
                           .body_type = data::party_body_type(member.race, member.woman)},
                          static_cast<double>(SDL_GetTicksNS()) * 1e-9, static_cast<float>(extent.height));
+    }
+    if (breath_meter_) {
+        breath_meter_->add(sprites_, static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
     renderer_.draw(commands, extent, sprites_);
 }
@@ -270,11 +291,8 @@ void Ui::show(Play& play) {
     if (plain(Role::Asides)) {
         show_asides(play);
     }
-    // shortcut: in a game of Steam the plain line of the vitals stays under every skin, as only that line shows the
-    // breath, which Steam has a meter for (steam `00503890`); show it for the plain skin alone once the meter is
-    // built.
-    if (plain(Role::Vitals) || steam_version_) {
-        show_hit_points(play);
+    if (plain(Role::Vitals) || plain(Role::Breath)) {
+        show_vitals(play);
     }
     if (plain(Role::Notices)) {
         show_gains(play);
@@ -698,16 +716,23 @@ void Ui::show_gains(const Play& play) const {
     }
 }
 
-void Ui::show_hit_points(const Play& play) const {
+void Ui::show_vitals(const Play& play) const {
     const auto& display = ImGui::GetIO().DisplaySize;
     const auto& member = play.character();
-    auto text = member.name + ": " + std::to_string(member.hit_points) + " of " +
-                std::to_string(play.most_hit_points()) + " hit points";
-    if (play.breath() < play.most_breath()) {
-        text += ", breath " + std::to_string(play.breath()) + " of " + std::to_string(play.most_breath());
+    std::string text;
+    if (plain(Role::Vitals)) {
+        text = member.name + ": " + std::to_string(member.hit_points) + " of " +
+               std::to_string(play.most_hit_points()) + " hit points";
     }
-    if (play.leader().dead()) {
+    if (plain(Role::Breath) && play.breath() < play.most_breath()) {
+        text += (text.empty() ? "Breath " : ", breath ") + std::to_string(play.breath()) + " of " +
+                std::to_string(play.most_breath());
+    }
+    if (plain(Role::Vitals) && play.leader().dead()) {
         text += ". Dead: F9 goes back to the saved game.";
+    }
+    if (text.empty()) {
+        return;
     }
     const auto size = ImGui::CalcTextSize(text.c_str());
     const ImVec2 corner{2.0F * aside_padding, display.y - size.y - 2.0F * aside_padding};

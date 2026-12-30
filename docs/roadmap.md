@@ -420,7 +420,8 @@ is built in this phase at the latest.
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe), each part
       of it in the skin that the player asks for ([systems/ui.md](systems/ui.md)). The roles,
       the setting, the choice of a part, the reading of the art and the drawing of sprites
-      and of text are there, and the first part: the status bar of the Collector's Edition.
+      and of text are there, and the first parts: the status bar of the Collector's Edition,
+      and a breath meter of this engine's own.
       Until the other parts of the two skins are, the game program has
       [plain windows](systems/party-movement.md#the-windows) for a new member, a
       conversation, the quests, what is carried and the spells
@@ -588,6 +589,9 @@ is built in this phase at the latest.
       [systems/terrain-drawing.md](systems/terrain-drawing.md#fog))
 - [ ] Modern renderer: better lighting, shadows, high-resolution textures, any aspect ratio
 - [ ] Mod support: loose-file overrides, documented script format, data-driven rules
+- [ ] An API for mods that draw parts of the UI, in Lua or the like, so that a custom part
+      such as [the breath meter](systems/ui.md#the-custom-breath-meter) is a mod by itself
+      and not code of the engine
 - [ ] Script compiler for mods, including the 31 opcodes and 17 expression functions that
       no shipped script uses
 - [ ] First test mod: a corrected French translation of the Steam release's added text,

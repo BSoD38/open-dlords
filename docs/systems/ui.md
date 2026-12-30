@@ -131,7 +131,7 @@ The UI is made of **parts**. A part shows one **role**, which is what it is for,
 
 | Role | In `settings.json` | What it is for |
 |---|---|---|
-| `Vitals` | `vitals` | The hit points and the breath of the member |
+| `Vitals` | `vitals` | The name, the hit points and the death of the member |
 | `Notices` | `notices` | What the member has just received |
 | `Asides` | `asides` | The text over the head of a character |
 | `Conversation` | `conversation` | A talk with a character |
@@ -142,13 +142,21 @@ The UI is made of **parts**. A part shows one **role**, which is what it is for,
 | `Inventory` | `inventory` | What the member carries and wears |
 | `Spells` | `spells` | What the member can cast, mix and learn |
 | `Character` | `character` | The attributes and the skills, and raising them |
+| `Breath` | `breath` | How much breath the member has left under water |
 
-The skins are `plain`, `collectors` and `steam`. A plain part is a window of Dear ImGui, in
-English, that takes nothing from the game: [the windows](party-movement.md#the-windows).
+The skins are `plain`, `collectors`, `steam` and `custom`. A plain part is a window of Dear
+ImGui, in English, that takes nothing from the game:
+[the windows](party-movement.md#the-windows). A custom part has a look of this engine's
+own, which neither game has, made of the art of the install.
 
-`ui_parts` in `game/ui_parts.h` lists the parts that are built: a plain part for every
-role, and [the status bar](#the-status-bar) of the Collector's Edition for the vitals, in a
-game of either version.
+`ui_parts` in `game/ui_parts.h` lists the parts that are built:
+
+- a plain part for every role;
+- [the status bar](#the-status-bar) of the Collector's Edition for the vitals, in a game of
+  either version;
+- the part of the Collector's Edition for the breath, which shows nothing, as that game
+  does, in a game of the Collector's Edition alone;
+- [the custom breath meter](#the-custom-breath-meter), in a game of either version.
 
 ### Which part shows a role
 
@@ -167,6 +175,8 @@ A part can show the game in play when one of these holds:
 - it has the skin of the version in play;
 - it is marked as showing the rules of either version (`UiPart::either_rules`), and its skin
   is not Steam's. The Steam skin is drawn with art that only a Steam install has.
+
+A custom part is shown only to who asks for it, by 1 or 2: it is the skin of no version.
 
 A role that no part can show is not shown. A test keeps every role shown in both versions.
 
@@ -248,12 +258,57 @@ place for the mana of Steam. Of the two totals that Steam has for a level, the b
 experience goes by the one that the rules ask for and not by the one that Steam shows, so
 it is full when the member rises.
 
+### The custom breath meter
+
+`ui::custom::BreathMeter` (`engine/ui/custom/breath_meter.h`) is a part of this engine's
+own, for who asks for it in a game of either version:
+
+```json
+"ui": { "parts": { "breath": "custom" } }
+```
+
+It is a plate of the Collector's Edition (`interface/HitDamageBarV2.bmp`) at the top of the
+screen, in its middle, crowded with bubbles. A bubble has the shape of the one that a
+member lets out under water (`efxgfx/bubble.al8`, its alpha alone), in a pale blue. An
+install of either version has both files.
+
+- **One bubble for each half second of breath**, 200 at the most and 10 at the least, and
+  the plate is as long as its bubbles ask for, 1.5 pixels each: its two ends, and between
+  them as much of its middle as is needed, more than once over where the bitmap is too
+  short. A member with more than 100 seconds of breath has 200 bubbles that each last
+  longer. The longest plate is 318 pixels, which leaves the status bar free on a screen of
+  4:3.
+- **The bubbles** rest all along the hollow of the plate, each at a height and of a size of
+  its own, between 6 and 8.6 pixels. Each floats about its place in a way of its own, up to
+  3 pixels along the plate and 1.4 across it, without leaving the hollow.
+- **A bubble bursts for each bubble's share of the breath that is spent**, not on the beat
+  but at a moment of its own within that share (`BreathMeter::bubbles_left`). The one that
+  bursts is the bubble farthest to the right at that moment, wherever it has floated from,
+  so none is left at the right of one that bursts. The last one bursts with the last of the
+  breath. What bursts is a ring that widens and fades in 0.35 seconds, where the bubble
+  floats.
+- The breath is taken as it runs, to the fraction of a second, and not in the 4 seconds at
+  a time that [the rules](statuses.md) count.
+- **It pulses in red when the breath runs low**: the plate and the bubbles, three times in
+  two seconds from 10 seconds on, or from half of the breath of a member that has less
+  than 20. Twice as fast once the breath is spent.
+- **It comes down** in a fifth of a second when the member goes under water. With the head
+  out again the bubbles come back from the left in a third of a second, small at first, and
+  the meter fades in 0.6 seconds. Of a member that has drowned it fades as it is, empty.
+- It is laid out in the pixels of a screen 600 high and scaled by the height of the screen,
+  as the status bar is.
+
+The game program reads the two files and gives them to `BreathMeter::loaded`. `Ui::advance`
+tells the meter the breath of the member and the time of each frame, and `Ui::draw` adds
+its sprites.
+
 ## Not as in the game
 
-- In a game of Steam the plain line of the hit points stays on the screen with the status
-  bar, as only that line shows the breath, which Steam has a meter for. In a game of the
-  Collector's Edition the line is not there, and neither the breath nor the death of the
-  member shows, as in the game.
+- The custom breath meter is in neither game.
+- In a game of Steam the breath shows in a plain line of text, in place of the meter of
+  Steam, while some of it is spent. In a game of the Collector's Edition neither the breath
+  nor the death of the member shows, as in the game.
+- With the status bar in a game of Steam, nothing says that the member is dead.
 - A name with a letter outside ASCII is drawn wrong on the status bar: the plain window of
   a new member gives the name in UTF-8, and the bar takes each byte for a character code of
   the game.
@@ -270,6 +325,10 @@ it is full when the member rises.
 
 ## Decided
 
+- **The custom parts are kept apart from the parts of the two games**: all the code of a
+  custom part is in `engine/ui/custom`, in the namespace `odl::ui::custom`, with tests
+  named `ui_custom_*`. The game program has no more of it than the lines that load it,
+  move it on and draw it.
 - **The engine draws the UI with a kit of its own**, in `engine/ui`: a renderer of sprites,
   text in both kinds of font, and a few widgets. Dear ImGui stays for the tools of
   developers and for the plain parts.
@@ -288,7 +347,10 @@ it is full when the member rises.
 
 ## Not there yet
 
-- The widgets, and every part that is not a plain one, but for the status bar.
+- The widgets, and every part that is not a plain one, but for the status bar and the
+  custom breath meter.
+- A custom part as a mod by itself, written against an API for scripts, in Lua or the
+  like. Until the engine has one, a custom part is code of the engine.
 - Settings for how the UI is scaled: stretched across as in Steam's game, or not.
 - Roles that have no plain part: the quick actions (the hot menu, the action bar), the
   compass and the minimap, the map, the shop, the

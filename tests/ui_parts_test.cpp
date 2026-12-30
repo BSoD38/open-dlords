@@ -71,11 +71,26 @@ TEST_CASE("of the parts that are built, the vitals have the Collector's Edition'
     }
 }
 
+TEST_CASE("of the parts that are built, the breath has a custom one in a game of either version, for who asks") {
+    for (const bool is_steam_version : {false, true}) {
+        CAPTURE(is_steam_version);
+        CHECK(ui_skin_of(Role::Breath, asking({}, {{Role::Breath, Skin::Custom}}), is_steam_version) == Skin::Custom);
+        // Asked for all roles, it is there for the one role that has it.
+        CHECK(ui_skin_of(Role::Breath, asking(Skin::Custom), is_steam_version) == Skin::Custom);
+        CHECK(ui_skin_of(Role::Vitals, asking(Skin::Custom), is_steam_version) == Skin::Collectors);
+        CHECK(ui_skin_of(Role::Breath, asking(Skin::Plain), is_steam_version) == Skin::Plain);
+    }
+    // Unasked, the Collector's Edition shows nothing of the breath, as the game, and Steam has the plain line.
+    CHECK(ui_skin_of(Role::Breath, {}, false) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::Breath, {}, true) == Skin::Plain);
+    CHECK(ui_skin_of(Role::Breath, asking(Skin::Collectors), true) == Skin::Plain);
+}
+
 TEST_CASE("every role of the UI has a part that shows it in both versions, whatever the player asks for") {
     for (std::size_t i = 0; i < odl::data::ui_role_count; ++i) {
         CAPTURE(i);
         const auto role = static_cast<Role>(i);
-        for (const auto& asked : {UiChoice(), asking(Skin::Collectors), asking(Skin::Steam)}) {
+        for (const auto& asked : {UiChoice(), asking(Skin::Collectors), asking(Skin::Steam), asking(Skin::Custom)}) {
             CHECK(ui_skin_of(role, asked, false).has_value());
             CHECK(ui_skin_of(role, asked, true).has_value());
         }

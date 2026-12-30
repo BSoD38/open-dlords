@@ -28,6 +28,7 @@
 #include "engine/rules/growth.h"
 #include "engine/rules/making.h"
 #include "engine/ui/art.h"
+#include "engine/ui/custom/breath_meter.h"
 #include "engine/ui/status_bar.h"
 #include "engine/ui/text.h"
 
@@ -238,6 +239,27 @@ TEST_CASE("game data: both installs have the art of the status bar of the Collec
                 CHECK(portrait.height + 6 <= background.height);
             }
         }
+    }
+}
+
+TEST_CASE("game data: both installs have the art of the custom breath meter") {
+    using odl::ui::custom::BreathMeter;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const odl::assets::Install install(root, [](const std::string&) {});
+        const auto plate = odl::ui::read_art(install.read(BreathMeter::plate_file), odl::ui::Transparency::GreenKey);
+        CHECK(plate.width == 220);
+        REQUIRE(plate.height == 21);
+        // The hollow of the plate, where the bubbles are, is black.
+        const auto* hollow = &plate.rgba[(10 * plate.width + 110) * 4];
+        CHECK(std::to_integer<int>(hollow[0]) + std::to_integer<int>(hollow[1]) + std::to_integer<int>(hollow[2]) < 30);
+        CHECK(std::to_integer<int>(hollow[3]) == 255);
+        const auto bubble =
+            BreathMeter::bubble_of(AlTexture::parse(install.read(BreathMeter::bubble_file)).frame_as_image(0));
+        CHECK(bubble.width == bubble.height);
+        // A ring: nothing in a corner.
+        CHECK(std::to_integer<int>(bubble.rgba[3]) == 0);
+        CHECK(std::ranges::find(bubble.rgba, std::byte{255}) != bubble.rgba.end());
     }
 }
 

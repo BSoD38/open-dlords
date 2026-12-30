@@ -1481,6 +1481,24 @@ RELEASE_TEST_CASE("game data: in the play scene a member at the bottom of the se
         target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
                       play->clear_colour());
 
+        // The custom breath meter is at the top of the screen, in its middle, for who asks for it.
+        const auto brightest_at_the_top = [&](data::UiChoice skins) {
+            Ui ui(game, *graphics, target.render_pass(), std::move(skins));
+            ui.advance(0.2F, *play);
+            const auto shown = target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                {0.0F, 0.0F, 0.0F, 1.0F});
+            int brightest = 0;
+            for (std::size_t y = 2; y < 10; ++y) {
+                for (std::size_t x = 150; x < 170; ++x) {
+                    brightest = std::max(brightest, std::to_integer<int>(shown.rgba[(y * shown.width + x) * 4 + 2]));
+                }
+            }
+            return brightest;
+        };
+        CHECK(brightest_at_the_top({}) == 0);
+        CHECK(brightest_at_the_top({.skin = {}, .parts = {{data::UiRole::Breath, data::UiSkin::Custom}}}) > 40);
+
         // Loading gives no breath back, and leaves the member where it swam.
         auto up_in_the_water = play->save();
         up_in_the_water.members.front().position.y += 5000.0F;
@@ -1997,9 +2015,8 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         };
         CHECK(!ui.is_open());
         CHECK(shown_after(1) == 0);
-        // The status bar shows the vitals, so the plain line of the hit points is not drawn. A game of Steam keeps
-        // the line for the breath, which Steam shows and the status bar does not.
-        CHECK((ImGui::GetIO().MetricsRenderVertices == 0) == !game.install.is_steam_version());
+        // The status bar shows the vitals and the member has all of its breath, so no plain line is drawn.
+        CHECK(ImGui::GetIO().MetricsRenderVertices == 0);
         const auto at_the_start = play->save();
 
         {

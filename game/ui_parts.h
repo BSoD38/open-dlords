@@ -16,19 +16,25 @@ struct UiPart {
     bool either_rules = false;
 };
 
-// Every part that is built: docs/systems/ui.md. Each role has a plain part.
+// Every part that is built: docs/systems/ui.md. Each role has a plain part. The Collector's Edition shows nothing
+// of the breath, which is its part for it.
 inline constexpr auto ui_parts = [] {
-    std::array<UiPart, odl::data::ui_role_count + 1> parts{};
+    using odl::data::UiRole;
+    using odl::data::UiSkin;
+    std::array<UiPart, odl::data::ui_role_count + 3> parts{};
     for (std::size_t i = 0; i < odl::data::ui_role_count; ++i) {
-        parts[i] = {static_cast<odl::data::UiRole>(i), odl::data::UiSkin::Plain, true};
+        parts[i] = {static_cast<UiRole>(i), UiSkin::Plain, true};
     }
-    parts.back() = {odl::data::UiRole::Vitals, odl::data::UiSkin::Collectors, true};
+    parts[odl::data::ui_role_count] = {UiRole::Vitals, UiSkin::Collectors, true};
+    parts[odl::data::ui_role_count + 1] = {UiRole::Breath, UiSkin::Collectors, false};
+    parts[odl::data::ui_role_count + 2] = {UiRole::Breath, UiSkin::Custom, true};
     return parts;
 }();
 
 // The skin that shows `role`. It is the first of these that `built` has a part of for the game in play: the skin that
 // `asked` names for the role, the skin that it names for all roles, the skin of the version in play, the skin of the
-// other version, the plain window. Nothing when no part can show the role.
+// other version, the plain window. Nothing when no part can show the role. A custom part is shown only when it is
+// asked for.
 // The Steam skin is drawn with art that only the Steam version has, so the Collector's Edition never gets it.
 inline std::optional<odl::data::UiSkin> ui_skin_of(odl::data::UiRole role, const odl::data::UiChoice& asked,
                                                    bool is_steam_version, std::span<const UiPart> built = ui_parts) {
