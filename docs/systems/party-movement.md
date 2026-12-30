@@ -303,8 +303,9 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   lies at its feet, or ahead of it, with the key that uses things.
 - **The hit points** of the member, at the lower left, and its breath once it has spent some. Once
   it is dead that says so: F9 goes back to the saved game, and F5 saves none. With
-  [the status bar](ui.md#the-status-bar), which a game has unless the settings ask for the plain
-  vitals, the line has the breath alone, and that in a game of Steam only.
+  [the status bar](ui.md#the-status-bar) or [the member frame](ui.md#the-member-frame), one of
+  which a game has unless the settings ask for the plain vitals, the line has the breath alone,
+  and that in a game of Steam only.
 - What a character says over its head stays there for five seconds.
 
 While any other window is open it has the mouse and the keys, and the leader stands. They are drawn

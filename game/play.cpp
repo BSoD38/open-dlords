@@ -135,6 +135,8 @@ void Play::rise() {
 
 std::int32_t Play::most_hit_points() const { return rules::Fights(steam_version_).most_hit_points(character_); }
 
+std::int32_t Play::most_mana() const { return rules::Fights(steam_version_).most_mana(character_); }
+
 std::int32_t Play::most_breath() const { return rules::Fights(steam_version_).most_breath(character_); }
 
 std::int32_t Play::breath() const { return std::max(most_breath() - leader().breath_spent(), 0); }

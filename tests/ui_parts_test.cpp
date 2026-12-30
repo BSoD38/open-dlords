@@ -62,10 +62,14 @@ TEST_CASE("the skin of a part of the UI") {
     }
 }
 
-TEST_CASE("of the parts that are built, the vitals have the Collector's Edition's in a game of either version") {
+TEST_CASE("of the parts that are built, the vitals have that of the version in play, and the Collector's Edition's "
+          "in a game of Steam for who asks") {
+    CHECK(ui_skin_of(Role::Vitals, {}, false) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::Vitals, {}, true) == Skin::Steam);
+    CHECK(ui_skin_of(Role::Vitals, asking(Skin::Collectors), true) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::Vitals, asking(Skin::Steam), false) == Skin::Collectors);
     for (const bool is_steam_version : {false, true}) {
         CAPTURE(is_steam_version);
-        CHECK(ui_skin_of(Role::Vitals, {}, is_steam_version) == Skin::Collectors);
         CHECK(ui_skin_of(Role::Vitals, asking(Skin::Plain), is_steam_version) == Skin::Plain);
         CHECK(ui_skin_of(Role::Loot, {}, is_steam_version) == Skin::Plain);
     }
@@ -77,7 +81,8 @@ TEST_CASE("of the parts that are built, the breath has a custom one in a game of
         CHECK(ui_skin_of(Role::Breath, asking({}, {{Role::Breath, Skin::Custom}}), is_steam_version) == Skin::Custom);
         // Asked for all roles, it is there for the one role that has it.
         CHECK(ui_skin_of(Role::Breath, asking(Skin::Custom), is_steam_version) == Skin::Custom);
-        CHECK(ui_skin_of(Role::Vitals, asking(Skin::Custom), is_steam_version) == Skin::Collectors);
+        CHECK(ui_skin_of(Role::Vitals, asking(Skin::Custom), is_steam_version) ==
+              (is_steam_version ? Skin::Steam : Skin::Collectors));
         CHECK(ui_skin_of(Role::Breath, asking(Skin::Plain), is_steam_version) == Skin::Plain);
     }
     // Unasked, the Collector's Edition shows nothing of the breath, as the game, and Steam has the plain line.

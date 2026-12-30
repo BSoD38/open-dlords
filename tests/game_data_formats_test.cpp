@@ -29,6 +29,7 @@
 #include "engine/rules/making.h"
 #include "engine/ui/art.h"
 #include "engine/ui/custom/breath_meter.h"
+#include "engine/ui/member_frame.h"
 #include "engine/ui/status_bar.h"
 #include "engine/ui/text.h"
 
@@ -260,6 +261,26 @@ TEST_CASE("game data: both installs have the art of the custom breath meter") {
         // A ring: nothing in a corner.
         CHECK(std::to_integer<int>(bubble.rgba[3]) == 0);
         CHECK(std::ranges::find(bubble.rgba, std::byte{255}) != bubble.rgba.end());
+    }
+}
+
+TEST_CASE("game data: the Steam install has the texture of its member frame") {
+    using odl::ui::MemberFrame;
+    for (const auto& root : install_dirs()) {
+        if (!is_steam_edition(root)) {
+            continue;
+        }
+        const odl::assets::Install install(root, [](const std::string&) {});
+        const auto texture = odl::ui::read_art(install.read(MemberFrame::texture_file), odl::ui::Transparency::Alpha);
+        CHECK(texture.width == 512);
+        REQUIRE(texture.height == 512);
+        const auto at = [&](std::size_t x, std::size_t y) { return &texture.rgba[(y * texture.width + x) * 4]; };
+        // The bar of the hit points is red and the bar of the mana blue.
+        CHECK(std::to_integer<int>(at(400, 46)[0]) > 150);
+        CHECK(std::to_integer<int>(at(400, 46)[3]) == 255);
+        CHECK(std::to_integer<int>(at(400, 60)[2]) > 150);
+        // The frame shows nothing where the portrait goes.
+        CHECK(std::to_integer<int>(at(53, 68)[3]) == 0);
     }
 }
 

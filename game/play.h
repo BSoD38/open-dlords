@@ -120,9 +120,10 @@ public:
     // Throws for a save from the other release, or in a level that cannot be read, and leaves the game unchanged. A
     // saved member without a character gets a new game's starting character.
     void load(const odl::data::Save& save);
-    // The member that the player controls, and its maximum hit points.
+    // The member that the player controls, and its maximum hit points and mana.
     const odl::data::Character& character() const { return character_; }
     std::int32_t most_hit_points() const;
+    std::int32_t most_mana() const;
     // How long the leader can still hold its breath, and the maximum, in seconds.
     std::int32_t breath() const;
     std::int32_t most_breath() const;

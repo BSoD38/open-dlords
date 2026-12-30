@@ -183,6 +183,9 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
         }
         status_bar_ = std::move(bar);
     }
+    if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Steam) {
+        member_frame_ = ui::MemberFrame{art(game, ui::MemberFrame::texture_file, ui::Transparency::Alpha)};
+    }
     if (ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Custom) {
         using ui::custom::BreathMeter;
         breath_meter_ = BreathMeter::loaded(game.install.read(BreathMeter::plate_file),
@@ -242,6 +245,15 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                           .poisoned = member.afflictions.poison > 0,
                           .body_type = data::party_body_type(member.race, member.woman)},
                          static_cast<double>(SDL_GetTicksNS()) * 1e-9, static_cast<float>(extent.height));
+    }
+    if (member_frame_) {
+        const auto& member = play.character();
+        member_frame_->add(sprites_,
+                           {.hit_points = member.hit_points,
+                            .most_hit_points = play.most_hit_points(),
+                            .mana = member.mana,
+                            .most_mana = play.most_mana()},
+                           static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
     if (breath_meter_) {
         breath_meter_->add(sprites_, static_cast<float>(extent.width), static_cast<float>(extent.height));

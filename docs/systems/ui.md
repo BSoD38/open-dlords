@@ -29,8 +29,14 @@ click does. How the two executables draw it is not followed.
 - **Steam's table of textures** (steam `007881e8`) has 40 records of 12 bytes: the name of
   a bitmap of `interface_DL2012/`, a kind from 0 to 2, and a group from 0 to 2
   (steam `004f72b0`). Of a group other than 0 only one texture is loaded at a time: loading
-  another one releases it. After the table come records of six numbers (steam `007883d0`),
-  of which the first four are passed on as a rectangle of a texture.
+  another one releases it.
+- **After that table come the records of Steam's pieces**, of six numbers each
+  (steam `007883c8`): where the top left corner of a piece goes in the layout, across and
+  down, and the rectangle of a texture that the piece is, its left, its top, its width and
+  its height. A record does not say which texture: the routine that draws a record
+  (steam `004f7e00`) is given the texture and how far to move the piece from its place, and
+  another one (steam `004f7a40`) is given the six numbers apart, which is how a bar is cut
+  short. Both take the place for the top left corner.
 
 ### Which pixels show nothing
 
@@ -117,12 +123,45 @@ The Collector's Edition draws this of a member at the top left of the screen
 - **The Collector's Edition shows neither the breath nor the death of a member** on its
   interface. No routine that draws reads the breath of a creature.
 
+### The member frame of Steam
+
+Steam shows the member that the player controls in a frame at the top left of the screen
+(steam `00503a90`). Its pieces are records of the texture
+`interface_DL2012/CharMap_DL2012_GUI_V07_RM.bmp`, 512 × 512 with an alpha channel, each
+moved by 12 across and 16 down from the place of its record. In the order in which they
+are drawn, and in pixels of [the layout](#how-large-it-is-on-the-screen), which is kept at
+the left of a wider screen:
+
+| What | Record | In the texture | Where |
+|---|---|---|---|
+| The portrait | | A texture of 128 × 128 that the game renders the model of the member into (steam `00505010`): 67 × 67 from 31, 46, through the round mask of record 78, 67 × 67 at 330, 75 | 23, 46 |
+| [The breath](#the-breath-meter-of-steam) | | | Over the portrait |
+| The frame | 71 | 275 × 121 at 9, 5 | 12, 16 |
+| The bar of the hit points | 72 | 152 × 10 at 328, 41 | 113, 70 |
+| The bar of the mana | 73 | 152 × 10 at 328, 55 | 113, 84 |
+| The bar of the experience | 143 | 38 × 11 at 328, 158 | 37, 117 |
+| Two icons of statuses, each while its status is on | 215, 214 | 13 × 18 at 455, 160, and 17 × 17 at 410, 160 | At 73 down, ending at 259 across. When both show, the second one ends 3 pixels before the first one starts |
+| The name | | The [atlas font](../formats/fonts.md#atlas-fonts) 31, white, at its own size | Centred on 187, at 61 down |
+| The level, as a number | | | Centred on 54, at 125 down |
+| An icon, at 0.66 of its size | | 52 × 52 out of a sheet of icons that are 54 apart, seven in a row, from 612, 320 on | 94 down |
+
+- **A bar shows the left of its piece**: its width times what the member has over the most
+  that it can have, rounded down, and the whole width at most. A bar of less than a pixel
+  is not drawn.
+- **The bar of the experience** is filled the same way by how far the experience of the
+  member is from the total of its level to the total of the next level (steam `004fd3b0`).
+- **The frame has a hole where the portrait is**, and the portrait is drawn before it.
+- The same routine draws a second frame for another creature, with the records 75 to 77,
+  moved by 303 across in place of 12, and a small entry for each other member down the
+  left edge, 72 pixels apart, at three quarters of the size.
+
 ### The breath meter of Steam
 
-Steam shows the breath of a member (steam `00503890`): a rectangle of one colour, a blue of
-0, 128, 255 that lets half of what is under it through, as large a share of its place as
-the member has spent of its breath. Nothing is drawn while the breath is full. Where it is
-on the screen is not read yet.
+Steam shows the breath of a member over its portrait in
+[the member frame](#the-member-frame-of-steam) (steam `00503890`): rectangles of one
+colour, a blue of 0, 128, 255 that lets half of what is under it through. They rise from
+the lower edge of the portrait, as high a share of it as the member has spent of its
+breath. Nothing is drawn while the breath is full.
 
 ## What the code here does
 
@@ -131,7 +170,7 @@ The UI is made of **parts**. A part shows one **role**, which is what it is for,
 
 | Role | In `settings.json` | What it is for |
 |---|---|---|
-| `Vitals` | `vitals` | The name, the hit points and the death of the member |
+| `Vitals` | `vitals` | The name, the hit points, the mana and the death of the member |
 | `Notices` | `notices` | What the member has just received |
 | `Asides` | `asides` | The text over the head of a character |
 | `Conversation` | `conversation` | A talk with a character |
@@ -154,6 +193,7 @@ own, which neither game has, made of the art of the install.
 - a plain part for every role;
 - [the status bar](#the-status-bar) of the Collector's Edition for the vitals, in a game of
   either version;
+- [the member frame](#the-member-frame) of Steam for the vitals, in a game of Steam;
 - the part of the Collector's Edition for the breath, which shows nothing, as that game
   does, in a game of the Collector's Edition alone;
 - [the custom breath meter](#the-custom-breath-meter), in a game of either version.
@@ -252,11 +292,19 @@ the scene and before the plain windows (`Ui::draw`). The font of the name is the
 [`fonts.odl`](../formats/fonts.md#what-the-programs-give-the-fonts) has for slot 13, with
 its palette.
 
-It shows a game of Steam too, and is what such a game has until the life bar of Steam is
-built: an install of Steam has its art, and Steam's rules have all that it shows. It has no
-place for the mana of Steam. Of the two totals that Steam has for a level, the bar of the
-experience goes by the one that the rules ask for and not by the one that Steam shows, so
-it is full when the member rises.
+It shows a game of Steam too, for who asks for it: an install of Steam has its art, and
+Steam's rules have all that it shows. It has no place for the mana of Steam. Of the two
+totals that Steam has for a level, the bar of the experience goes by the one that the rules
+ask for and not by the one that Steam shows, so it is full when the member rises.
+
+### The member frame
+
+`ui::MemberFrame` (`engine/ui/member_frame.h`) is the part of Steam for the vitals, and
+what a game of Steam has unless the settings ask for another. Of
+[the game's](#the-member-frame-of-steam) it has the frame, the bar of the hit points and
+the bar of the mana, as sprites that are filtered linearly, each side of a rectangle
+rounded to a pixel by itself as in the game. The game program reads the texture from the
+install at its start.
 
 ### The custom breath meter
 
@@ -308,7 +356,10 @@ its sprites.
 - In a game of Steam the breath shows in a plain line of text, in place of the meter of
   Steam, while some of it is spent. In a game of the Collector's Edition neither the breath
   nor the death of the member shows, as in the game.
-- With the status bar in a game of Steam, nothing says that the member is dead.
+- The member frame has no portrait, no name, no level, no bar of the experience and no
+  icons yet. The scene shows through where the portrait goes.
+- In a game of Steam nothing but the empty bar of the hit points says that the member is
+  dead.
 - A name with a letter outside ASCII is drawn wrong on the status bar: the plain window of
   a new member gives the name in UTF-8, and the bar takes each byte for a character code of
   the game.
@@ -347,8 +398,12 @@ its sprites.
 
 ## Not there yet
 
-- The widgets, and every part that is not a plain one, but for the status bar and the
-  custom breath meter.
+- The widgets, and every part that is not a plain one, but for the status bar, the member
+  frame and the custom breath meter.
+- The rest of the member frame of Steam: the bar of the experience and the icons, the name
+  and the level, which need text in an atlas font at a place of Steam's layout, the
+  portrait, which needs the model of the member rendered into a texture, and Steam's breath
+  meter over it. Then the frame of another creature and the entries of the other members.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
   like. Until the engine has one, a custom part is code of the engine.
 - Settings for how the UI is scaled: stretched across as in Steam's game, or not.
@@ -362,7 +417,13 @@ its sprites.
 
 ## Open points
 
-- What the last two numbers of a record of `007883d0` are.
+- Which statuses the two icons of the member frame are for: the game shows one while the
+  number at steam `03413134` of the creature is above 0, and the other for the one at
+  `03413120`.
+- Which texture the sheet of icons of the member frame is in, what picks the icon, and
+  where across it goes.
+- Where the shorter rectangles of Steam's breath meter are, which the routine draws before
+  and after the main one.
 - The colour of the three places where the Collector's Edition's loader is given a key that
   is not written beside the call.
 - Where each piece of the Collector's Edition goes. It is read with the part that shows it.

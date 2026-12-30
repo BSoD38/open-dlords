@@ -6,6 +6,7 @@
 #include "engine/render/sprite_renderer.h"
 #include "engine/ui/art.h"
 #include "engine/ui/custom/breath_meter.h"
+#include "engine/ui/member_frame.h"
 #include "engine/ui/status_bar.h"
 
 #include <SDL3/SDL.h>
@@ -110,6 +111,8 @@ private:
     std::uint32_t textures_ = 0;
     // There when the Collector's Edition's part shows the vitals.
     std::optional<odl::ui::StatusBar> status_bar_;
+    // There when Steam's part shows the vitals.
+    std::optional<odl::ui::MemberFrame> member_frame_;
     // There when the custom part shows the breath.
     std::optional<odl::ui::custom::BreathMeter> breath_meter_;
     std::vector<odl::ui::Sprite> sprites_;

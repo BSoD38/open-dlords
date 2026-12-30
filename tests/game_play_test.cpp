@@ -2015,22 +2015,43 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         };
         CHECK(!ui.is_open());
         CHECK(shown_after(1) == 0);
-        // The status bar shows the vitals and the member has all of its breath, so no plain line is drawn.
+        // The vitals are sprites and the member has all of its breath, so no plain line is drawn.
         CHECK(ImGui::GetIO().MetricsRenderVertices == 0);
         const auto at_the_start = play->save();
 
         {
-            // The one part that is sprites: the status bar of the Collector's Edition, in a game of either version.
-            const auto sprites = target.render(
-                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
-                {0.0F, 0.0F, 0.0F, 1.0F});
-            // The red of a pixel in the bar of the hit points, on a target that is 180 pixels high. No frame of
-            // the bar has less than 147 there.
-            const int red_of_the_bar = std::to_integer<int>(sprites.rgba[(9 * sprites.width + 30) * 4]);
-            CHECK(red_of_the_bar > 100);
-            // The face of the portrait, where the background is black.
-            const int red_of_the_face = std::to_integer<int>(sprites.rgba[(9 * sprites.width + 7) * 4]);
-            CHECK(red_of_the_face > 60);
+            // The one part that is sprites: the vitals, on a target of 320 by 180 pixels.
+            const auto sprites_of = [&](Ui& drawn) {
+                return target.render(
+                    [&](VkCommandBuffer commands, VkExtent2D extent) { drawn.draw(commands, extent, *play); },
+                    {0.0F, 0.0F, 0.0F, 1.0F});
+            };
+            // 0 is the red of a pixel and 2 its blue.
+            const auto shade = [](const auto& image, std::size_t x, std::size_t y, std::size_t channel) {
+                return std::to_integer<int>(image.rgba[(y * image.width + x) * 4 + channel]);
+            };
+            const auto has_the_status_bar = [&](Ui& drawn) {
+                const auto sprites = sprites_of(drawn);
+                // In the bar of the hit points, where no frame of the bar has less red than 147, and in the face
+                // of the portrait, where the background is black.
+                return shade(sprites, 30, 9, 0) > 100 && shade(sprites, 7, 9, 0) > 60;
+            };
+            if (game.install.is_steam_version()) {
+                // The member frame of Steam: the bar of the hit points, the bar of the mana under it, and
+                // nothing where the portrait goes.
+                const auto sprites = sprites_of(ui);
+                CHECK(shade(sprites, 35, 12, 0) > 100);
+                CHECK(shade(sprites, 35, 12, 2) < 60);
+                CHECK(shade(sprites, 35, 15, 2) > 100);
+                CHECK(shade(sprites, 35, 15, 0) < 60);
+                CHECK(shade(sprites, 10, 14, 0) + shade(sprites, 10, 14, 2) == 0);
+                CHECK(!has_the_status_bar(ui));
+                Ui asked(game, *graphics, target.render_pass(),
+                         {.skin = {}, .parts = {{data::UiRole::Vitals, data::UiSkin::Collectors}}});
+                CHECK(has_the_status_bar(asked));
+            } else {
+                CHECK(has_the_status_bar(ui));
+            }
         }
 
         ui.make_a_member({});
