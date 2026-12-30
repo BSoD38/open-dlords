@@ -149,13 +149,38 @@ bool has_women(std::uint8_t race) { return data::party_body_type(race, true) != 
 
 } // namespace
 
-Ui::Ui(const Game& game, data::UiChoice skins)
+Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass, data::UiChoice skins)
     : item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
       spells_(&game.tables.spells), steam_version_(game.install.is_steam_version()), skins_(std::move(skins)),
       strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
       items_(names_in<formats::StringTable>(game, "iname.dat")),
       monsters_(names_in<formats::StringTable>(game, "mname.dat")),
-      quests_(names_in<formats::TextPak>(game, game.install.is_steam_version() ? "QUESTTEXT.PAK" : "TEXTPAK.000")) {}
+      quests_(names_in<formats::TextPak>(game, game.install.is_steam_version() ? "QUESTTEXT.PAK" : "TEXTPAK.000")),
+      renderer_(device, render_pass) {
+    if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Collectors) {
+        ui::StatusBar bar;
+        bar.background = art(game, ui::StatusBar::background_file, ui::Transparency::GreenKey);
+        for (std::size_t frame = 0; frame < bar.hit_points.size(); ++frame) {
+            bar.hit_points[frame] = art(game, ui::StatusBar::hit_point_frame_file(frame), ui::Transparency::Opaque);
+        }
+        status_bar_ = bar;
+    }
+}
+
+ui::Texture Ui::art(const Game& game, std::string_view file, ui::Transparency transparency) {
+    const auto image = ui::read_art(game.install.read(file), transparency);
+    renderer_.set_texture(textures_, image);
+    return {textures_++, static_cast<float>(image.width), static_cast<float>(image.height)};
+}
+
+void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
+    sprites_.clear();
+    if (status_bar_) {
+        status_bar_->add(sprites_, play.character().hit_points, play.most_hit_points(),
+                         static_cast<double>(SDL_GetTicksNS()) * 1e-9, static_cast<float>(extent.height));
+    }
+    renderer_.draw(commands, extent, sprites_);
+}
 
 bool Ui::handle(const SDL_Event& event, Play& play) {
     const bool had_mouse = is_open();
@@ -199,9 +224,9 @@ void Ui::show(Play& play) {
     if (plain(Role::Asides)) {
         show_asides(play);
     }
-    if (plain(Role::Vitals)) {
-        show_hit_points(play);
-    }
+    // shortcut: the plain line of the vitals stays under every skin, as the status bar shows neither the name, the
+    // breath nor the death of the member; show it for the plain skin alone once the bar does.
+    show_hit_points(play);
     if (plain(Role::Notices)) {
         show_gains(play);
     }

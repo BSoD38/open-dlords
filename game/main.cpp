@@ -203,7 +203,7 @@ int play(const Options& options) {
     const auto saves = platform::save_dir() / (game.install.is_steam_version() ? "steam" : "collectors");
     Controls controls(settings);
     platform::Overlay overlay(window.handle, device, target.render_pass());
-    Ui ui(game, settings.ui);
+    Ui ui(game, device, target.render_pass(), settings.ui);
     if (!start.save) {
         ui.make_a_member(quick_saves(saves, game));
     }
@@ -276,6 +276,7 @@ int play(const Options& options) {
         const bool drawn = target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
                 play.draw(commands, extent);
+                ui.draw(commands, extent, play);
                 overlay.draw(commands);
             },
             play.clear_colour());

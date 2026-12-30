@@ -420,7 +420,8 @@ is built in this phase at the latest.
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe), each part
       of it in the skin that the player asks for ([systems/ui.md](systems/ui.md)). The roles,
       the setting, the choice of a part, the reading of the art and the drawing of sprites
-      and of text are there. Until the parts of the two skins are,
+      and of text are there, and the first part: the status bar of the Collector's Edition
+      with the hit points. Until the other parts of the two skins are,
       the game program has [plain windows](systems/party-movement.md#the-windows) for a
       new member, a conversation, the quests, what is carried and the spells
 - [ ] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in

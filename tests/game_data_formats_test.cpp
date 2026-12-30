@@ -2,6 +2,7 @@
 #include "installs.h"
 #include "temporary_directory.h"
 
+#include "engine/assets/install.h"
 #include "engine/data/encounter_table.h"
 #include "engine/data/font_table.h"
 #include "engine/data/character_rules.h"
@@ -27,6 +28,7 @@
 #include "engine/rules/growth.h"
 #include "engine/rules/making.h"
 #include "engine/ui/art.h"
+#include "engine/ui/status_bar.h"
 #include "engine/ui/text.h"
 
 #include <doctest/doctest.h>
@@ -187,6 +189,27 @@ TEST_CASE("game data: al textures parse") {
         const auto texture = AlTexture::parse(data);
         CHECK(!texture.frames.empty());
     });
+}
+
+TEST_CASE("game data: both installs have the art of the status bar of the Collector's Edition") {
+    using odl::ui::StatusBar;
+    using odl::ui::Transparency;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const odl::assets::Install install(root, [](const std::string&) {});
+        const auto art = [&](const std::string& file, Transparency transparency) {
+            return odl::ui::read_art(install.read(file), transparency);
+        };
+        const auto background = art(StatusBar::background_file, Transparency::GreenKey);
+        CHECK(background.has_alpha);
+        for (std::size_t frame = 0; frame < StatusBar::hit_point_frames; ++frame) {
+            const auto image = art(StatusBar::hit_point_frame_file(frame), Transparency::Opaque);
+            // Long enough for a full bar, and low enough to lie on the background where the game puts it.
+            CHECK(image.width >= 126);
+            CHECK(image.height + 26 <= background.height);
+            CHECK(image.width + 47 <= background.width);
+        }
+    }
 }
 
 TEST_CASE("game data: the bitmaps of the interface read as art, each with its kind of transparency") {

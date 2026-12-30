@@ -1,5 +1,5 @@
 odl_module(ui
     USES formats
     SOURCES
-        art.cpp text.cpp
+        art.cpp status_bar.cpp text.cpp
 )

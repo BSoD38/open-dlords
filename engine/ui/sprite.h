@@ -14,6 +14,13 @@ struct Rect {
     bool operator==(const Rect&) const = default;
 };
 
+// A texture that the renderer has under `number`. Its size is in texels.
+struct Texture {
+    std::uint32_t number = 0;
+    float width = 0;
+    float height = 0;
+};
+
 // How many pixels of the screen a pixel of a layout takes, across and down.
 struct Scale {
     float x = 1;

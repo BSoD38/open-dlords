@@ -3,6 +3,10 @@
 #include "play.h"
 #include "ui_parts.h"
 
+#include "engine/render/sprite_renderer.h"
+#include "engine/ui/art.h"
+#include "engine/ui/status_bar.h"
+
 #include <SDL3/SDL.h>
 
 #include <array>
@@ -12,19 +16,22 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 // The player-facing UI: new member creation, saved games, conversations, quests, the inventory, the spells, recently
 // received loot, a corpse's loot, hit points, the character page, and the text over characters' heads. Each is a role
 // of docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn with Dear ImGui
-// between `begin_frame` and `draw` of an `odl::platform::Overlay`.
-// shortcut: every part is a plain one, an English stand-in with nothing of the game's own interface; the UI layer of
-// docs/roadmap.md takes their place.
+// between `begin_frame` and `draw` of an `odl::platform::Overlay`, the others as sprites by `draw`.
+// shortcut: nearly every part is a plain one, an English stand-in with nothing of the game's own interface; the UI
+// layer of docs/roadmap.md takes their place.
 class Ui {
 public:
-    // Reads the game's names for items, monsters, quests and so on. `game` has to outlive this object.
-    explicit Ui(const Game& game, odl::data::UiChoice skins = {});
+    // Reads the game's names for items, monsters, quests and so on, and the art of the parts that are not plain.
+    // `game` and `device` have to outlive this object.
+    Ui(const Game& game, const odl::render::Device& device, VkRenderPass render_pass,
+       odl::data::UiChoice skins = {});
 
     struct SavedGame {
         std::filesystem::path file;
@@ -40,6 +47,9 @@ public:
     bool handle(const SDL_Event& event, Play& play);
     // Lays out the UI for this frame and performs what the player asks for.
     void show(Play& play);
+    // Draws the parts that are not plain. To be called inside the render pass, after the scene and before the
+    // overlay.
+    void draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play);
     // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot.
     bool is_open() const { return takes_keys() || searches_; }
 
@@ -49,6 +59,8 @@ private:
 
     bool takes_keys() const { return window_ || talks_; }
     bool plain(Role role) const { return ui_skin_of(role, skins_, steam_version_) == odl::data::UiSkin::Plain; }
+    // Reads a bitmap of the game's interface and gives it to the renderer.
+    odl::ui::Texture art(const Game& game, std::string_view file, odl::ui::Transparency transparency);
     void open(Role window, std::vector<SavedGame> saves) {
         window_ = window;
         saves_ = std::move(saves);
@@ -85,4 +97,10 @@ private:
     std::size_t lines_shown_ = 0;
     std::array<char, 32> name_{"Adventurer"};
     odl::rules::Choice choice_;
+    odl::render::SpriteRenderer renderer_;
+    // How many textures the renderer has.
+    std::uint32_t textures_ = 0;
+    // There when the Collector's Edition's part shows the vitals.
+    std::optional<odl::ui::StatusBar> status_bar_;
+    std::vector<odl::ui::Sprite> sprites_;
 };

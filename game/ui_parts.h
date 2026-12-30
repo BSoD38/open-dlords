@@ -16,13 +16,14 @@ struct UiPart {
     bool either_rules = false;
 };
 
-// Every part that is built: docs/systems/ui.md.
+// Every part that is built: docs/systems/ui.md. Each role has a plain part.
 inline constexpr auto ui_parts = [] {
-    std::array<UiPart, odl::data::ui_role_count> plain{};
-    for (std::size_t i = 0; i < plain.size(); ++i) {
-        plain[i] = {static_cast<odl::data::UiRole>(i), odl::data::UiSkin::Plain, true};
+    std::array<UiPart, odl::data::ui_role_count + 1> parts{};
+    for (std::size_t i = 0; i < odl::data::ui_role_count; ++i) {
+        parts[i] = {static_cast<odl::data::UiRole>(i), odl::data::UiSkin::Plain, true};
     }
-    return plain;
+    parts.back() = {odl::data::UiRole::Vitals, odl::data::UiSkin::Collectors};
+    return parts;
 }();
 
 // The skin that shows `role`. It is the first of these that `built` has a part of for the game in play: the skin that

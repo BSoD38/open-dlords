@@ -81,6 +81,30 @@ and the glyphs of a text (steam `004156f0`) are drawn alike:
   drawn at its own size](../formats/fonts.md#how-the-game-loads-and-draws-them);
 - the depth is neither tested nor written.
 
+### The status bar of the Collector's Edition
+
+The Collector's Edition draws this of a member at the top left of the screen
+(1.5C `00438ba0`), in this order and in pixels from that corner:
+
+| What | Art, of `interface/` | Where |
+|---|---|---|
+| A shade over the scene, of the size of the background (1.5C `0048b850`), unless a global is set (1.5C `0077b488`) | | 0, 0 |
+| The background | `PCStatusBarV2_02_OFF.bmp`, 185 × 78, green where it shows nothing | 0, 0 |
+| The portrait | `Portrait/Port_PC%02d.bmp`, green where it shows nothing | 6, 6 |
+| The name, cut to what fits in 122 pixels (1.5C `00460260`) | The font of slot 13 | Centred on 114, at 6 down |
+| The bar of the hit points | One of the 41 bitmaps `Bar_HAnim_v2/Bar_HAnim%04d.bmp`, 128 × 8, numbered from 0 | 47, 26 |
+| The bar of the experience | One of the 17 bitmaps `Bar_XPAnim_v2/Bar_XPAnim%04d.bmp`, numbered from 0 | 47, 39 |
+| A drop, while the member is poisoned | `StatusIcons/PoisonDrop.bmp` | 157, 30 |
+
+- **A bar shows the left of its bitmap**, as many columns as it is filled and two more. The
+  bar of the hit points is filled by the hit points times 124 over the most that the member
+  can have, rounded down and 124 at most. The bar of the experience is filled the same way
+  by how far the experience is between two bounds (1.5C `004eaf20`). A bar that is filled
+  by nothing is not drawn at all, so the least that shows is 3 columns.
+- **Both bars are animations.** Every 76 ms, and not before the frame of the screen is over,
+  each goes on to its next bitmap, and to the first after the last.
+- A Steam install has the background and the bitmaps of both bars.
+
 ## What the code here does
 
 The UI is made of **parts**. A part shows one **role**, which is what it is for, in one
@@ -103,8 +127,8 @@ The UI is made of **parts**. A part shows one **role**, which is what it is for,
 The skins are `plain`, `collectors` and `steam`. A plain part is a window of Dear ImGui, in
 English, that takes nothing from the game: [the windows](party-movement.md#the-windows).
 
-**Every part that is built is a plain one.** `ui_parts` in `game/ui_parts.h` lists the parts
-that are built.
+`ui_parts` in `game/ui_parts.h` lists the parts that are built: a plain part for every
+role, and [the status bar](#the-status-bar) of the Collector's Edition for the vitals.
 
 ### Which part shows a role
 
@@ -184,10 +208,23 @@ A line of text is one sprite for each glyph, all of the texture of its font
   their text is white.
 - Each byte of a text is a character code of the game.
 
-Nothing of the game program draws a sprite yet.
+### The status bar
+
+`ui::StatusBar` (`engine/ui/status_bar.h`) is the part of the Collector's Edition for the
+vitals: the background and the bar of the hit points of
+[the game's](#the-status-bar-of-the-collectors-edition), as sprites, scaled by the height of
+the screen over 600. The game program reads their art from the install at its start and
+draws them after the scene and before the plain windows (`Ui::draw`).
 
 ## Not as in the game
 
+- The status bar has neither the shade over the scene, the portrait, the name, the bar of
+  the experience nor the drop of poison. The plain line of the hit points stays on the
+  screen with it, as only that line shows the name, the breath and the death of the member.
+- The bar of the hit points goes on to its next bitmap every 76 ms by the clock, whatever
+  the frames of the screen.
+- A game of Steam does not get the status bar, even when the player asks for it: whether it
+  can show Steam's rules is not settled.
 - The brightness setting does not brighten the art of the Collector's Edition.
 - A text in a bitmap font is cut at the edge of the screen, in the middle of a glyph. The
   game stops before the first glyph that would pass the right edge.
@@ -217,7 +254,7 @@ Nothing of the game program draws a sprite yet.
 
 ## Not there yet
 
-- The widgets, and every part that is not a plain one.
+- The widgets, and every part that is not a plain one, but for the status bar.
 - Settings for how the UI is scaled: stretched across as in Steam's game, or not.
 - Roles that have no plain part: the quick actions (the hot menu, the action bar), the
   compass and the minimap, the map, the shop, the
@@ -233,3 +270,6 @@ Nothing of the game program draws a sprite yet.
 - The colour of the three places where the Collector's Edition's loader is given a key that
   is not written beside the call.
 - Where each piece of the Collector's Edition goes. It is read with the part that shows it.
+- What the global is that leaves out the shade under the status bar (1.5C `0077b488`), and
+  how dark the shade is.
+- Whether Steam's program still draws the status bar of the Collector's Edition.

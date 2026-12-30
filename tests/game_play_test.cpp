@@ -1965,7 +1965,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         platform::Overlay overlay(window.get(), *graphics, target.render_pass());
-        Ui ui(game);
+        Ui ui(game, *graphics, target.render_pass());
         Controls controls{data::Settings()};
         // As the game program has it: a window takes an event before the game does.
         const auto taken = [&](SDL_Scancode scancode, bool down = true) {
@@ -1988,6 +1988,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 target.render(
                     [&](VkCommandBuffer commands, VkExtent2D extent) {
                         play->draw(commands, extent);
+                        ui.draw(commands, extent, *play);
                         overlay.draw(commands);
                     },
                     play->clear_colour());
@@ -1997,6 +1998,18 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(!ui.is_open());
         CHECK(shown_after(1) == 0);
         const auto at_the_start = play->save();
+
+        {
+            // Of the parts that are sprites, the Collector's Edition has its status bar and Steam has none.
+            const auto sprites = target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                {0.0F, 0.0F, 0.0F, 1.0F});
+            // The red of a pixel in the bar of the hit points, on a target that is 180 pixels high. No frame of
+            // the bar has less than 147 there.
+            const int red_of_the_bar = std::to_integer<int>(sprites.rgba[(9 * sprites.width + 30) * 4]);
+            CAPTURE(red_of_the_bar);
+            CHECK((red_of_the_bar > 100) == !game.install.is_steam_version());
+        }
 
         ui.make_a_member({});
         CHECK(ui.is_open());
