@@ -6,6 +6,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <optional>
@@ -1070,6 +1071,60 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         CHECK(!fighting.live(1.0F, collectors.guard()));
         CHECK(fighting.plays() == 0);
     }
+}
+
+TEST_CASE("a member coughs without a break for as long as it is ill, and no longer") {
+    using Way = data::ActionTable::Way;
+    using Role = model::Playback::Role;
+    namespace action = level::creature_action;
+    data::ActionTable table;
+    table.actions.resize(200);
+    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    table.actions[rules::action::coughing].plays = {{Way::Held, 81, 81, std::nullopt, 0.25F, 0.0F}};
+    const World world({ground});
+    data::Character character;
+    character.hit_points = 1000;
+    simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table);
+    member.character = &character;
+    model::AnimationSet set;
+    for (const auto number : member.animations()) {
+        set.animations[number].duration = 0.5F;
+    }
+    double now = 0.0;
+    member.start(set, now);
+    const auto pass = [&](float seconds) {
+        for (float left = seconds; left > frame / 2.0F; left -= frame) {
+            now += frame;
+            member.update(frame, now, {}, world.paths);
+        }
+    };
+    const auto shows_a_cough = [&] {
+        const auto& layers = member.playing().layers;
+        return std::any_of(layers.begin(), layers.end(), [](const auto& layer) { return layer.number == 81; });
+    };
+    auto& ill_for = character.afflictions.conditions[static_cast<std::size_t>(data::Condition::Ill)];
+
+    ill_for = 5.0F;
+    pass(frame);
+    REQUIRE(member.playing().find(Role::Held) != nullptr);
+    const auto cough = *member.playing().find(Role::Held);
+    CHECK(cough.number == 81);
+    pass(4.0F);
+    REQUIRE(member.playing().find(Role::Held) != nullptr);
+    CHECK(member.playing().find(Role::Held)->started == cough.started);
+
+    ill_for = 0.0F;
+    pass(frame);
+    CHECK(member.playing().find(Role::Held) == nullptr);
+    pass(0.5F);
+    CHECK(!shows_a_cough());
+
+    ill_for = 5.0F;
+    pass(1.0F);
+    CHECK(shows_a_cough());
+    character.hit_points = 0;
+    pass(0.5F);
+    CHECK(!shows_a_cough());
 }
 
 TEST_CASE("what a member plays follows from how it moves") {

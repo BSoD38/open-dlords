@@ -188,8 +188,6 @@ bool has_magic_shield(const Afflictions& on) {
     return on.has(Status::RuneShield) || on.has(Status::SpittingShield) || on.has(Status::AntiMagicShield);
 }
 
-float seconds_to_a_cough(std::minstd_rand& random) { return static_cast<float>(1000 + below(random, 2000)) / 1000.0F; }
-
 int AfflictionRules::past_the_aura(Afflictions& on, int amount) const {
     if (!steam_version_ || !on.has(Status::DivineAura)) {
         return amount;

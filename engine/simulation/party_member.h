@@ -101,8 +101,6 @@ public:
     bool can_use_items() const { return is_well() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_; }
     // The blow that a spell strikes at once need not wait for the end of the cast.
     void get_ready() { until_ready_ = 0.0F; }
-    // Coughs, as one that falls ill.
-    void cough() { starts_action_ = Start{rules::action::coughing}; }
     // Plays the animation of using an item, which keeps it busy for `seconds`.
     void use_item(float seconds);
     // Begins a cast, whose item has been paid for.

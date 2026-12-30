@@ -515,6 +515,14 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         action_ = next;
         until_idle_ = least_time_until_idle;
     }
+    const bool is_ill = !dead() && suffers.has(data::Condition::Ill);
+    const bool coughs = playback_.find(model::Playback::Role::Held) != nullptr;
+    if (is_ill && !coughs) {
+        does(rules::action::coughing);
+        until_idle_ = least_time_until_idle;
+    } else if (!is_ill && coughs) {
+        playback_.let_go(now, ease_of_letting_go);
+    }
     const auto* base = playback_.find(model::Playback::Role::Base);
     if (next == action::stand && base != nullptr && base->number == creature_stance::at_ease) {
         until_idle_ -= seconds;

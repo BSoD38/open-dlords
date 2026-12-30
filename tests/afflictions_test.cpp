@@ -810,9 +810,6 @@ TEST_CASE("afflictions: waits, casts and walks") {
     int broken = 0;
     for (int i = 0; i < 1000; ++i) {
         broken += rules::breaks_off_a_row(on, random) ? 1 : 0;
-        const float cough = rules::seconds_to_a_cough(random);
-        CHECK(cough >= 1.0F);
-        CHECK(cough < 3.0F);
     }
     CHECK(broken > 700);
     CHECK(broken < 800);

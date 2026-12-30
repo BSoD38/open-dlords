@@ -112,7 +112,7 @@ stands idle.
 - **With the whole body, once, then standing**: the attacks whose files move all of the
   body, such as kicks, jumps, bites and the last blow of a row, eased in over 0.2 seconds.
 - **Over the body, held**: three actions. They hold a gun at the ready, hold a block and
-  show a creature being choked.
+  show the cough of a member that is [ill](statuses.md#the-conditions).
 
 Some body types have no animations for the upper body alone. For lists of body types in the code,
 the monsters that attack in a row among them, the actions that are played over the body

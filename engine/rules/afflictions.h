@@ -162,8 +162,6 @@ bool breaks_off_a_row(const data::Afflictions& on, std::minstd_rand& random);
 // Whether a status blocks blows like a worn shield while the guard is up (1.5C `00418690`, Steam `00426910`). Such a
 // shield does not wear.
 bool has_magic_shield(const data::Afflictions& on);
-// Until a member that is ill coughs again (1.5C `00496db0`, Steam `004ac850`).
-float seconds_to_a_cough(std::minstd_rand& random);
 
 // The rules of one version.
 // shortcut: what the skills and heraldries of the attacker add to a hit is left out (Inflict Wounds, Crushing Blow,

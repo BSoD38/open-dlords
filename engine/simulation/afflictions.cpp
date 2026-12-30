@@ -235,11 +235,6 @@ void Simulation::suffer(Somebody who, float seconds) {
         if (passed.poisoned) {
             leader_->suffer_poison();
         }
-        until_cough_ = on.has(Condition::Ill) ? until_cough_ - seconds : 0.0F;
-        if (on.has(Condition::Ill) && until_cough_ <= 0.0F) {
-            leader_->cough();
-            until_cough_ = rules::seconds_to_a_cough(random_);
-        }
         return;
     }
     auto& actor = *who.actor;

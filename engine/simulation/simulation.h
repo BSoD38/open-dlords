@@ -524,7 +524,6 @@ private:
     std::map<std::tuple<std::optional<std::uint32_t>, std::uint32_t, std::uint16_t>, rules::StreamDoses> doses_;
     // In seconds. The pools of all creatures fill at once.
     float until_pools_fill_ = rules::seconds_to_give_back;
-    float until_cough_ = 0;
     std::optional<rules::TreasureTables> treasures_;
     const data::ItemModelTable* item_models_ = nullptr;
     std::minstd_rand random_{std::random_device{}()};

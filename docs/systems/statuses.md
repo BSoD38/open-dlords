@@ -136,6 +136,10 @@ four end together**, whatever time they have left. Status 8 runs that timer at h
 other, so who is slow is held twice as long, but walks after the plain time. Illness raises the timer
 for acting alone.
 
+**A member that is ill** holds action 69 over its body until the illness runs out, is cured or the
+member dies, which lets go of it over 0.35 seconds (`00496db0`, `00419c70`, `0041ba50`). The sound of a
+cough comes every 1 to 3 seconds, at random.
+
 **Harm ends sleep and charm** at once and leaves half a second of the hold at the most, unless the
 creature is paralysed, frozen or in vines as well (`0041ba50`, Steam `00427eb0`). Poison does not
 wake.
