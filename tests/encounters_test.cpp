@@ -556,20 +556,27 @@ TEST_CASE("no random encounter starts while a character talks with the leader") 
 
 TEST_CASE("an encounter makes each of its creatures stronger by tenths below its strength plus one, and a saved game "
           "keeps them") {
-    // A hard encounter has a strength of 1 at the least, and the monster a strike of 0.
-    Open world({{.group = {0, 0, 5}}});
-    world.simulation.set_encounter_rules(Encounters(false, 1, 2));
-    const auto spawns = world.met_within(61.0F);
-    REQUIRE(spawns.size() >= 5);
+    std::optional<Open> world;
+    std::vector<level::Spawn> spawns;
     std::vector<int> stronger;
-    for (const auto& spawn : spawns) {
-        stronger.push_back(world.add(spawn).fighter().strike);
-        CHECK(stronger.back() >= 0);
-        CHECK(stronger.back() <= 3);
+    const auto all_drew_0 = [&] { return std::ranges::count(stronger, 0) == std::ssize(stronger); };
+    // About one encounter in a hundred draws 0 for all of its creatures.
+    for (int i = 0; i < 20 && all_drew_0(); ++i) {
+        // A hard encounter has a strength of 1 at the least, and the monster a strike of 0.
+        world.emplace(std::vector<Kind>{{.group = {0, 0, 5}}});
+        world->simulation.set_encounter_rules(Encounters(false, 1, 2));
+        spawns = world->met_within(61.0F);
+        REQUIRE(spawns.size() >= 5);
+        stronger.clear();
+        for (const auto& spawn : spawns) {
+            stronger.push_back(world->add(spawn).fighter().strike);
+            CHECK(stronger.back() >= 0);
+            CHECK(stronger.back() <= 3);
+        }
     }
-    CHECK(std::ranges::count(stronger, 0) < std::ssize(stronger));
+    CHECK_FALSE(all_drew_0());
 
-    const auto state = world.simulation.state();
+    const auto state = world->simulation.state();
     REQUIRE(state.made.size() == spawns.size());
     Open again({{.group = {0, 0, 5}}});
     again.simulation.resume(state);
