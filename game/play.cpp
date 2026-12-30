@@ -217,10 +217,11 @@ void Play::enter_the_overworld() {
     set_up(*overworld_->simulation());
 }
 
-void Play::set_up(simulation::Simulation& simulation) const {
+void Play::set_up(simulation::Simulation& simulation) {
     simulation.set_blocked_doors_try_again(blocked_doors_try_again_);
     simulation.set_encounter_rules(encounters_);
     simulation.hold_encounters(no_random_encounters_);
+    simulation.set_encounter_clock(encounter_clock_);
 }
 
 void Play::stand(Spot spot, bool onto_the_ground) {

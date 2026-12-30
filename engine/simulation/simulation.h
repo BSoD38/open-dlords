@@ -153,6 +153,16 @@ public:
     // While held, no random encounter starts and the time to the next one does not pass, as while one of the game's
     // screens is up (1.5C `006b0184`). Events go on making creatures. They are held until this is called.
     void hold_encounters(bool held) { encounters_held_ = held; }
+    // The time and the way to the next random encounter, in seconds and world units.
+    struct EncounterClock {
+        float wait = 0;
+        float rest = 0;
+        float since_rest = 0;
+        float walked = 0;
+    };
+    // Has the simulation go on with the clock of the scenes before it, which has to outlive it. Without this call it
+    // starts one of its own.
+    void set_encounter_clock(EncounterClock& clock) { encounter_clock_ = &clock; }
     // A spell of the party member or creature with the number `caster` brings creatures to its side. `above` and
     // `factor`: see `rules::Summoner`. Returns how many come: they are among `take_spawns`. Needs `fight_by` and
     // `make_by`.
@@ -557,14 +567,8 @@ private:
     std::optional<Charge> charge_;
     std::optional<Making> making_;
     bool encounters_held_ = true;
-    // In seconds and world units.
-    struct EncounterClock {
-        float wait = 0;
-        float rest = 0;
-        float since_rest = 0;
-        float walked = 0;
-    };
-    EncounterClock encounter_clock_;
+    EncounterClock own_encounter_clock_;
+    EncounterClock* encounter_clock_ = &own_encounter_clock_;
     std::vector<level::Spawn> spawns_;
     // What the events have asked for and no leader was there to make.
     std::vector<SceneEvents::MadeCreatures> asked_for_;

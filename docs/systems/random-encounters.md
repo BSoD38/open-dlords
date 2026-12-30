@@ -270,6 +270,10 @@ are drawn for it, and a saved game has them.
 While a character talks with the leader, or has a line for them to read, none starts and
 the wait stands still; the rest goes on.
 
+The wait, the rest and the way go on from one scene to the next and when a game is loaded, as
+in the game, which has one set of them for as long as it runs and saves none. `open-dlords`
+keeps them, and gives them to each simulation with `set_encounter_clock`.
+
 A scene makes none at random until its caller lets it, with `hold_encounters` of the
 simulation. `open-dlords` does, reads the options `random_encounters` and
 `monster_difficulty` of [`settings.json`](../formats/configuration.md#what-the-code-here-does),
@@ -277,8 +281,6 @@ and makes none with [`--no-encounters`](party-movement.md#what-the-code-here-doe
 
 Not as in the game:
 
-- The wait, the rest and the way start from 0 with every scene: in each level, and when a
-  game is loaded. The game has one set of them for as long as it runs, and saves none.
 - The bounds of a prop are the box around its triangles, and no prop lets creatures be made
   within them: those with flag `0x8000000` keep them out too.
 - The width of the cells, the rat's extra creature and the limit on bystanders are always

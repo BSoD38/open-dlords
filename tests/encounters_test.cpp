@@ -533,6 +533,18 @@ TEST_CASE("an event turns the random encounters of its segment on and off, and g
     CHECK(world.met_within(300.0F).empty());
 }
 
+TEST_CASE("the time to the next random encounter goes on from one scene to the next") {
+    simulation::Simulation::EncounterClock clock;
+    Open quiet({Kind{}});
+    quiet.places.quiet_boxes = {{overworld, std::nullopt, {480.0F, -9.0F, 480.0F}, {500.0F, 9.0F, 500.0F}}};
+    quiet.simulation.set_encounter_clock(clock);
+    CHECK(quiet.met_within(60.0F).empty());
+    // After 56 seconds without one the next check starts an encounter for certain, and a check comes every 5 seconds.
+    Open next({Kind{}});
+    next.simulation.set_encounter_clock(clock);
+    CHECK_FALSE(next.met_within(5.1F).empty());
+}
+
 TEST_CASE("no random encounter starts while a character talks with the leader") {
     constexpr std::uint8_t talk = 0x48;
     constexpr std::uint8_t delay = 0x21;

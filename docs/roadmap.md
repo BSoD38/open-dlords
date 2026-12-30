@@ -408,8 +408,8 @@ is built in this phase at the latest.
       ([systems/prop-animation.md](systems/prop-animation.md#what-the-code-here-does))
 - [ ] Random encounters: the overworld and the levels make them, an event or one of two
       items turns them on and off, a talk holds them off, and each creature is made stronger
-      by the difficulty and by its encounter. Still to do: one clock for all the scenes, and
-      the creatures that an event asks for on a level where the party is not
+      by the difficulty and by its encounter. Still to do: the creatures that an event asks for
+      on a level where the party is not
       ([systems/random-encounters.md](systems/random-encounters.md#what-the-code-here-does))
 - [ ] The rest of what events do: a creature made at a spot and the spawners, blasts, pools
       and fires, messages and what they do to a member

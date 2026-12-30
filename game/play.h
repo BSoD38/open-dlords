@@ -246,8 +246,10 @@ private:
     const int monster_difficulty_;
     const odl::rules::Encounters encounters_;
     const bool no_random_encounters_;
-    // Gives the simulation of a scene that was just made what the player has set.
-    void set_up(odl::simulation::Simulation& simulation) const;
+    // One for all the scenes. No saved game has it.
+    odl::simulation::Simulation::EncounterClock encounter_clock_;
+    // Gives the simulation of a scene that was just made what the player has set, and the clock of the encounters.
+    void set_up(odl::simulation::Simulation& simulation);
     bool swaps_weapons_ = false;
     // The item whose spell was cast last. 0 for none.
     std::int32_t last_cast_ = 0;
