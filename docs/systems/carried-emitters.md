@@ -177,8 +177,8 @@ textures 110 and 106 for status 22. The routines that end those statuses stop it
 
 ### An attack
 
-The routine that carries out an attack (`0042cbb0`) asks for hand emitters for the attacks
-of some kinds of monster, of the kinds above and with their textures.
+The routine that carries out an attack (`0042cbb0`) asks for hand emitters for the [lit
+claws](combat.md#the-moves-of-each-body-type) of thirteen body types.
 
 It also asks for one along a weapon that has a
 [strike effect](../formats/item-table.md#flags), item flag `0x10000`: the emitter is of the
@@ -330,8 +330,9 @@ Not there:
 - Changes 2 to 9, and opcodes 52, 72, 88, 110 and 112, which are on
   [event-instructions.md](event-instructions.md).
 - Opcode 41 on the overworld: three props of segment 0 are named by its triggers.
-- The emitters of the attacks of creatures. Those of a [spell](spells.md#what-the-code-here-does) that is
-  cast and of a [status](statuses.md#what-the-code-here-does) are there: `odl::scene::EmittersOfCreatures`
+- The emitters along a weapon with a strike effect. Those of a [spell](spells.md#what-the-code-here-does)
+  that is cast, of a [status](statuses.md#what-the-code-here-does) and of [lit
+  claws](combat.md#the-moves-of-each-body-type) are there: `odl::scene::EmittersOfCreatures`
   keeps an emitter on a socket of a creature for as long as it is in the list that
   `odl::simulation::Simulation::hand_emitters` gives.
 
@@ -342,7 +343,6 @@ Not there:
   a [body that holds something](treasure.md#what-the-dead-leave) (`0056e3e0`, called from
   `004ac0a0`), which goes through change 10.
 - What object flag `0x4000` does, and what field `+0xf0` of an object is.
-- Which attacks of which kinds of monster ask for a hand emitter, case by case.
 - How the light at an emitter on a creature flickers for each kind (`005290b0`), and whether
   the sound that the emitter keeps loops.
 - The texture of the glow that is drawn with five kinds of emitter on a creature.

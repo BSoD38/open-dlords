@@ -33,14 +33,14 @@ Vec3 turned(const Vec3& way, float units) {
     return {flat.x, way.y, flat.z};
 }
 
-// What `AfflictionRules::emitter_of` a status shows in place of its own textures.
-decltype(HandEmitter::textures) textures_of(Status status) {
-    switch (status) {
-    case Status::FreezingTouch: return {9, 10, 11};
-    case Status::BurningHands: return {110, 106};
-    case Status::RuneStrike: return {95};
-    case Status::Bloodlust: return {30};
-    case Status::OfCrystal: return {126};
+// The textures that these kinds of emitter have on a hand, in place of their own.
+decltype(HandEmitter::textures) textures_of(std::uint8_t emitter) {
+    switch (emitter) {
+    case 50: return {95};
+    case 58: return {110, 106};
+    case 60: return {30};
+    case 74: return {9, 10, 11};
+    case 85: return {126};
     default: return {};
     }
 }
@@ -704,7 +704,7 @@ std::vector<HandEmitter> Simulation::hand_emitters() const {
         }
         for (const auto& given : on.statuses) {
             if (const auto kind = affliction_rules_->emitter_of(given.status)) {
-                emitters.push_back({number, level::RightHand, *kind, textures_of(given.status)});
+                emitters.push_back({number, level::RightHand, *kind, textures_of(*kind)});
             }
         }
     };
@@ -714,6 +714,11 @@ std::vector<HandEmitter> Simulation::hand_emitters() const {
     for (const auto& actor : actors_) {
         if (actor.is_seen() && !actor.life.dead()) {
             list(actor.creature.number, actor.life.casting(), actor.life.afflictions);
+            for (std::uint8_t hand = 0; hand < actor.life.claws_lit().size(); ++hand) {
+                if (const auto kind = actor.life.claws_lit().at(hand)) {
+                    emitters.push_back({actor.creature.number, hand, *kind, textures_of(*kind)});
+                }
+            }
         }
     }
     return emitters;

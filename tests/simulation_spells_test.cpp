@@ -523,6 +523,31 @@ TEST_CASE("the statuses and the casts of the leader show") {
     CHECK(battle.simulation->status_effects().empty());
 }
 
+TEST_CASE("the lit claws of a creature show on its hands until its blow is over or it dies") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        Battle battle(steam);
+        battle.items.items[Battle::club - 1U].attack_flags = ItemRecord::Claw;
+        const Vec3 beside_the_leader{0.0F, 0.0F, 1000.0F};
+        const auto shown = [&] { return battle.simulation->hand_emitters(); };
+        const auto lit = [&] { return !shown().empty(); };
+        const auto dark = [&] { return shown().empty(); };
+
+        battle.add(start + beside_the_leader, first, monster, {.body_type = 12});
+        REQUIRE(battle.comes_true(10.0F, lit));
+        CHECK(shown() == std::vector<simulation::HandEmitter>{{first, level::RightHand, 50, {95}}});
+        CHECK(battle.comes_true(10.0F, dark));
+        REQUIRE(battle.comes_true(10.0F, lit));
+        battle.actor(first).be_hurt(100000, false);
+        CHECK(shown().empty());
+
+        battle.add(start - beside_the_leader, second, monster, {.body_type = 85}, 0.0F);
+        REQUIRE(battle.comes_true(10.0F, lit));
+        CHECK(shown() == std::vector<simulation::HandEmitter>{{second, level::RightHand, 74, {9, 10, 11}},
+                                                              {second, level::LeftHand, 74, {9, 10, 11}}});
+    }
+}
+
 TEST_CASE("a spell does nothing to the dead, and nothing where nobody casts") {
     Battle battle;
     battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});

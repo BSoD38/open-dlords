@@ -324,7 +324,7 @@ Every blow that starts has both claws go out 1 second after its first hit, or 0.
 after it for some styles, so a creature that strikes on and on loses a try now and then alone.
 Death puts them out as well, and a flinch does not.
 
-| Body types | Socket 0 is lit by style | Socket 1 by style | The try is lost with | Out 0.25 seconds after the hit of | Effect, with its textures |
+| Body types | Socket 0 is lit by style | Socket 1 by style | The try is lost with | Out 0.25 seconds after the hit of | Emitter, with its textures |
 |---|---|---|---|---|---|
 | 10, 12, 13 | any | none | any |  | 50, with 95 |
 | 38, 57 | 0xa, 0xc, 0xe | 0xa, 0xc, 0xd | 0xa, 0xc | 0xb, 0xe | 58, with 110 and 106 |
@@ -1299,8 +1299,9 @@ What counts so far:
   creature strikes with it one time in three by [the rule
   above](#which-weapon-a-creature-holds), and the blow is then dealt, pushes and shows its
   effect with that item.
-- **The light of claws** (`odl::rules::claw_light_of`), as far as it costs a try: which blow
-  lights which claw, the try that it takes, and when both go out.
+- **The light of claws** (`odl::rules::claw_light_of`): which blow lights which claw, the try that
+  it takes, when both go out, and the [emitter](carried-emitters.md#what-the-code-here-does) on
+  each hand meanwhile.
 - **The blow of a leap**: a creature [in the air from its
   leap](creature-behaviour.md#leaping) starts the move that its body type has for that, as soon
   as it is near enough and free to strike.
@@ -1355,8 +1356,8 @@ Not as in the game:
 - The four characters that the game lets nobody hurt, or only with one item, can be hurt
   like any other.
 - The blows of a flight are in the rules and nothing gets to them, since no creature flies yet.
-- The light of claws is not drawn. The bare hands of body types 136, 140 and 141 count as a Kung Fu
-  of 1 in the game and as none here.
+- The bare hands of body types 136, 140 and 141 count as a Kung Fu of 1 in the game and as none here.
+- A claw is lit on a hand that a cast or a status has put an emitter on already, where the game lights none.
 - A blow or a sweep of a creature meets the member that the player leads, and another creature only
   [when the two are foes](creature-behaviour.md#what-the-code-here-does).
 - A missile starts 0.75 of the creature's height up, not in its hand, and meets a cylinder

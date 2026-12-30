@@ -529,8 +529,10 @@ void ActingCreature::attack(const Member& target, const Surroundings& around) {
     if (const auto light = rules::claw_light_of(who, move)) {
         bool lit_one = false;
         for (std::size_t claw = 0; claw < claws_lit_.size(); ++claw) {
-            lit_one = lit_one || (light->lights[claw] && !claws_lit_[claw]);
-            claws_lit_[claw] = claws_lit_[claw] || light->lights[claw];
+            if (light->lights[claw] && !claws_lit_[claw]) {
+                claws_lit_[claw] = light->emitter;
+                lit_one = true;
+            }
         }
         if (lit_one && light->takes_the_try) {
             until_ready_ = light->wait + light->of_its_wait * strikes_->wait;

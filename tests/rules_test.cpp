@@ -1044,18 +1044,21 @@ TEST_CASE("claws take a light before a blow, which costs the first try of a row"
 
     const auto opener = claw_light_of({.body_type = 38, .claws = true}, move(0xC, 0.5F));
     REQUIRE(opener);
+    CHECK(opener->emitter == 58);
     CHECK(opener->lights == Lit{true, true});
     CHECK(opener->takes_the_try);
     CHECK(lost(*opener) == doctest::Approx(0.4F + 0.5F));
     CHECK(opener->out_after == doctest::Approx(1.5F));
     const auto ends_a_row = claw_light_of({.body_type = 154, .claws = true}, move(0xE, 0.5F));
     REQUIRE(ends_a_row);
+    CHECK(ends_a_row->emitter == 60);
     CHECK(ends_a_row->lights == Lit{true, false});
     CHECK(!ends_a_row->takes_the_try);
     CHECK(ends_a_row->out_after == doctest::Approx(0.75F));
 
     const auto of_a_big_one = claw_light_of({.body_type = 72, .claws = true}, move(0x15, 0.6F));
     REQUIRE(of_a_big_one);
+    CHECK(of_a_big_one->emitter == 58);
     CHECK(of_a_big_one->lights == Lit{true, false});
     CHECK(of_a_big_one->takes_the_try);
     CHECK(lost(*of_a_big_one) == doctest::Approx(0.3F + 0.5F));
@@ -1063,6 +1066,7 @@ TEST_CASE("claws take a light before a blow, which costs the first try of a row"
 
     const auto of_a_small_one = claw_light_of({.body_type = 12, .claws = true}, move(3, 0.45F));
     REQUIRE(of_a_small_one);
+    CHECK(of_a_small_one->emitter == 50);
     CHECK(of_a_small_one->lights == Lit{true, false});
     CHECK(of_a_small_one->takes_the_try);
     CHECK(lost(*of_a_small_one) == doctest::Approx(wait_after_a_blow));
@@ -1070,9 +1074,12 @@ TEST_CASE("claws take a light before a blow, which costs the first try of a row"
 
     const auto any = claw_light_of({.body_type = 85, .claws = true}, move(2, 0.4F));
     REQUIRE(any);
+    CHECK(any->emitter == 74);
     CHECK(any->lights == Lit{true, true});
     CHECK(!any->takes_the_try);
     CHECK(claw_light_of({.body_type = 157, .claws = true}, move(0x15, 0.4F))->takes_the_try);
+    CHECK(claw_light_of({.body_type = 157, .claws = true}, move(0x15, 0.4F))->emitter == 85);
+    CHECK(claw_light_of({.body_type = 45, .claws = true}, move(0xC, 0.5F))->emitter == 85);
 }
 
 TEST_CASE("a thief takes gold by the level of its victim, and a leap rises and comes down by its release") {

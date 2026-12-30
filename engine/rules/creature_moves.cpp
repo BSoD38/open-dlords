@@ -741,26 +741,42 @@ std::optional<ClawLight> claw_light_of(const Attacker& who, const Move& move) {
     };
     const float hits_after = move.hits.empty() ? 0.0F : move.hits.front().after;
     const auto out_after = [&](bool soon) { return hits_after + (soon ? 0.25F : 1.0F); };
+    constexpr std::uint8_t fire = 58;
+    constexpr std::uint8_t blood = 60;
+    constexpr std::uint8_t ice = 74;
+    constexpr std::uint8_t crystal = 85;
     // A lost try waits 400 ms, or 300, and half the delay of the creature's record. Its wait after a blow is that
     // delay and 500 ms, so these are 150 ms, or 50, and half that wait.
     switch (who.body_type) {
     case 10:
     case 12:
-    case 13: return ClawLight{{true, false}, true, 0.0F, 1.0F, 0.7F};
+    case 13: return ClawLight{50, {true, false}, true, 0.0F, 1.0F, 0.7F};
     case 38:
     case 45:
     case 57:
     case 154:
-        return ClawLight{{is({0xA, 0xC, 0xE}), is({0xA, 0xC, 0xD})}, is({0xA, 0xC}), 0.15F, 0.5F,
+        return ClawLight{who.body_type == 45    ? crystal
+                         : who.body_type == 154 ? blood
+                                                : fire,
+                         {is({0xA, 0xC, 0xE}), is({0xA, 0xC, 0xD})},
+                         is({0xA, 0xC}),
+                         0.15F,
+                         0.5F,
                          out_after(is({0xB, 0xE}))};
     case 69:
     case 72:
     case 74:
-        return ClawLight{{is({0xA, 0xB, 0xC, 0xD, 0xE, 0x15, 0x16, 0x17, 0x18}), is({0xA, 0xB, 0xC, 0xD, 0xE})},
-                         is({0xA, 0xC, 0x15}), 0.05F, 0.5F, out_after(is({0xB, 0xE, 0x18}))};
+        return ClawLight{fire,
+                         {is({0xA, 0xB, 0xC, 0xD, 0xE, 0x15, 0x16, 0x17, 0x18}), is({0xA, 0xB, 0xC, 0xD, 0xE})},
+                         is({0xA, 0xC, 0x15}),
+                         0.05F,
+                         0.5F,
+                         out_after(is({0xB, 0xE, 0x18}))};
     case 85:
     case 156:
-    case 157: return ClawLight{{true, true}, is({0xC, 0x15}), 0.15F, 0.5F, out_after(is({0xE, 0x18}))};
+    case 157:
+        return ClawLight{who.body_type == 85 ? ice : crystal, {true, true}, is({0xC, 0x15}), 0.15F, 0.5F,
+                         out_after(is({0xE, 0x18}))};
     default: return std::nullopt;
     }
 }

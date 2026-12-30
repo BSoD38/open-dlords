@@ -207,6 +207,8 @@ public:
     void cast(const rules::Cast& cast);
     Casting& casting() { return casting_; }
     const Casting& casting() const { return casting_; }
+    // The kind of emitter on its right hand and on its left while the claw there is lit (`rules::ClawLight`).
+    const std::array<std::optional<std::uint8_t>, 2>& claws_lit() const { return claws_lit_; }
     // Knocks it back, dead or alive. `velocity` is the initial velocity.
     void push(const formats::Vec3& velocity) { push_.add(velocity); }
     // Sets its position, when a door pushes or carries it.
@@ -426,8 +428,8 @@ private:
     std::optional<float> in_the_air_for_;
     float leapt_from_ = 0;
     float lift_ = 0;
-    // Which of its two claws are lit (`rules::ClawLight`), and the seconds until both go out.
-    std::array<bool, 2> claws_lit_{};
+    // `claws_lit`, and the seconds until both go out.
+    std::array<std::optional<std::uint8_t>, 2> claws_lit_{};
     std::optional<float> until_claws_out_;
     // The hits of its attacks that have not landed, with the seconds until each lands, and those that landed in this
     // update.

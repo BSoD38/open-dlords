@@ -349,9 +349,8 @@ is built in this phase at the latest.
       drawn in what it wears and holds
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))
 - [ ] The rest of a fight hand to hand: the blow of a
-      member in a jump, the skills that add to a blow as a status does (Sneak, Backstab,
-      Critical Strike, Inflict Wounds, Crushing Blow), and the light of claws, which costs its try
-      and is not drawn.
+      member in a jump, and the skills that add to a blow as a status does (Sneak, Backstab,
+      Critical Strike, Inflict Wounds, Crushing Blow).
       A member has its rows by where it steps, the blow that ends them, its second weapon,
       and the skills of its weapons, Kung Fu, Parry and Iron Will, and every body type
       has its own blows, with its second weapon and in a leap as well

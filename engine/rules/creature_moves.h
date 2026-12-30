@@ -134,8 +134,9 @@ Move next_move(const Attacker& who, const Roll& roll);
 
 // The light of a weapon with claws: a creature of thirteen body types lights each of its two claws up before it
 // strikes with it, and both go out a while after a blow (1.5C `0042cbb0`, Steam `004389d0`: the same in both).
-// shortcut: the light itself is not shown; show it once creatures carry effects (docs/systems/combat.md has the kinds).
 struct ClawLight {
+    // The kind of emitter on the hand of a lit claw.
+    std::uint8_t emitter = 0;
     // Which of the two claws the move lights, if that one is out.
     std::array<bool, 2> lights{};
     // Whether lighting one takes the try: no blow starts, and the creature waits `wait` seconds and `of_its_wait` of
