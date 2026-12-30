@@ -290,8 +290,14 @@ void Actor::start(const model::AnimationSet& animations, float radius, double no
     act(playback_, animations, *actions_, action_, {creature.body_type, creature.mirrored}, now - already);
 }
 
+Fellow Actor::as_others_see_it() const {
+    const auto& behaviour = life.behaviour();
+    return {creature.number, creature.kind,      life.position(), life.tall(),
+            hit_points_,     is_seen() && !life.dead(), behaviour.provoked, behaviour.ally};
+}
+
 void Actor::update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
-                   const std::optional<Member>& member) {
+                   const std::optional<Member>& member, std::span<const Fellow> others) {
     const bool was_seen = is_seen();
     until_crushed_again_ -= seconds;
     until_steady_ -= seconds;
@@ -299,7 +305,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
     if (!holds.empty()) {
         life.lie_for(rules_.seconds_a_body_lies());
     }
-    life.update(seconds, {paths, level, flags, random_, member});
+    life.update(seconds, {paths, level, flags, random_, member, others});
     if (missile_ != 0 && !life.dead()) {
         hold();
     }

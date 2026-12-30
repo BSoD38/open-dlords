@@ -152,9 +152,9 @@ for messages and trade.
 | `msg "text"` | Shows a dialogue message; suspends until it is dismissed |
 | `blurbmsg "text"` | Shows a short overhead line; suspends |
 | `newmsg`, `addmsg`, `outmsg` | Build one message from several pieces; `outmsg` adds the last piece, shows it and suspends |
-| `qa "question" "reply"…` | Shows a question with up to 16 replies; suspends |
+| `qa "question" "reply"…` | Shows a question with up to 16 replies; suspends. A `msg` is a question without replies (`004c77d0`). The reply that the player picks is added to the dialogue as a line of the member's, `NAME: reply` with the name in capitals (`004c7c10`). Closing the dialogue while a question is open picks its last reply, and then ends the conversation (`0043e300`) |
 | `priorityqa` | The same, queued with priority |
-| `onreply $label…` | Jumps to the label matching the chosen reply |
+| `onreply $label…` | Jumps to the label matching the chosen reply. Most scripts give one label more than the question has replies |
 | `talkkey "keyword"` | Tests the keyword the player used, ignoring case. A `&` in the keyword ends it and makes the rest of what the player typed irrelevant; no shipped keyword uses this |
 | `clearlexiop`, `addlexiop "text"`, `enablelexiop "text"`, `disablelexiop(who) "text"` | Maintain the list of ready-made things the player can say to this NPC |
 | `npcaddnewkey(who)(npc) "keyword"` | Adds a keyword, marked as new, to the list the current party member knows for NPC `npc` |
@@ -186,8 +186,8 @@ for messages and trade.
 | Keyword | Effect |
 |---|---|
 | `giveitem(item)`, `takeitem(item)` | Gives an item to, or takes one from, the current party member |
-| `givegold(n)` | Gives `n` gold and deducts it from the NPC's own gold, not below zero |
-| `takegold(n)` | Takes up to `n` gold, limited by what the character has, and adds it to the NPC's |
+| `givegold(n)` | Gives `n` gold and deducts it from the NPC's own gold, not below zero: an NPC gives what it does not have. A notice names the amount |
+| `takegold(n)` | Takes up to `n` gold, limited by what the character has, and adds it to the NPC's. A notice names the amount |
 | `expbonus(who)(n)` | Awards experience: negative `who` the current party member, 0 the whole party, positive the current member's group |
 | `setpcdata(who)(field)(v)` | Changes a character: field 1 hit points by `v` (0 restores them fully), 2 maximum hit points, 3 raises attribute `v` by 1, 4 lowers attribute `v` by 1, 5 grants heraldry `v`, 6 removes heraldry `v`, 9 raises skill `v` by one level. `who` −2 is the NPC itself, which is how scripts heal their NPC; −4 is the current party member with attribute gains of 5 instead of 1. Scripts only ever change attribute 5 |
 | `setclass(slot)(class)` | Gives the class if the slot is empty or holds that class as a pending quest. Steam also hands out an ability item for classes 1–4 |
@@ -213,9 +213,9 @@ for messages and trade.
 | `passive` | Forgets who provoked it and drops its target |
 | `attack` | Turns hostile to the current party member |
 | `fightfoe` | Picks a foe and engages |
-| `findtarget(a)(range)` | Picks a target: `a` 0 prefers the current party member, then the nearest player; a positive `a` the nearest creature of that kind; −1 the nearest foe; −2 whoever attacked it. When nobody matches 0 or a kind, it keeps the target that it had (`004c9100`). Values below −2 take a different, unread path |
+| `findtarget(a)(range)` | Picks a target: `a` 0 prefers the current party member, then the nearest player; a positive `a` the nearest creature of that kind; −1 the nearest foe; −2 whoever attacked it. For 0 and a kind (`004c9100`) the candidates are within the range, alive and well, seen or not, and a target that the NPC has it keeps when that one is among them. When nobody matches it keeps the target that it had, in or out of the range. The nearest foe (`00494f20`) is a creature that the NPC sees and that is no ally of a party member, without a script or provoked, picked by distance, level and facing; looking for one drops a party member as the target. Values below −2 take a different, unread path |
 | `castspell(spell)` | Casts at the current target |
-| `pcally(n)` | Positive makes the NPC an ally of the current party member, 0 of nobody; negative allies it with a creature of kind `−n` if one is alive |
+| `pcally(n)` | Positive makes the NPC an ally of the current party member, 0 of nobody. Negative has it [stay with](creature-behaviour.md#staying-with-another-creature) the first living creature of kind `−n`, which is not picked by distance, and makes it nobody's ally (`004caed0`) |
 | `vulnerable(n)`, `run(n)`, `flee(n)`, `fly(n)`, `collide(n)` | Switch one behaviour bit each |
 | `encrange(n)`, `byerange(n)` | Set the distance at which the NPC [greets](#who-is-greeted) a player and at which it lets them go |
 | `destnav(bsp)(nav)` | Sets the destination to a navigation point, by its id in a level counted from 1 in the segment; `nav` 0 clears it; `bsp` −1 uses the global navigation table |
@@ -267,8 +267,8 @@ Three things that scripts ask for lead nowhere in the Collector's Edition:
 | `qclass(slot)` | The class pending in that slot, or 0 |
 | `checkclass(slotA)(slotB)(class)` | 1 when the current party member may take the class. 1.5C: one of the two slots is free, all six attributes meet the class minimums and its skill requirements are met. Steam: one of the two slots is free |
 | `pclevel` | 1.5C: the current party member's standing with this NPC, −100…100. Steam: the current party member's character level |
-| `gold(who)` | Gold of the NPC or of a party member |
-| `hpnts(who)` | Current hit points |
+| `gold(who)` | Gold of the NPC (−2), of a party member (−1, 0–7), or of the target when that is a party member (−3); 0 for any other creature |
+| `hpnts(who)` | Current hit points of [whom](#who-a-script-talks-about) `who` names |
 | `haveitem(item)`, `partyhaveitem(item)` | Whether the current party member, or anyone taking part, has the item |
 | `inventory(n)` | With `n` below 1, how much the NPC stocks; otherwise whether it stocks item `n` |
 | `actitem` | The item of the action being handled |
@@ -351,11 +351,24 @@ A member without one has nothing, and nothing is kept of them.
 - A blow of the member's [tells the character](#who-is-told-of-a-blow), and does nothing else
   to one with `bflag` 2.
 
-The game shows the lines and the topics in [a window](party-movement.md#the-windows). Still
-passed over: `qa` and `priorityqa`, whose questions wait for ever, `enablelexiop` and
-`disablelexiop`, gold, trade and training, what a script does to the member's body and
-classes, `equipitem`, and every instruction about another creature. How far a script has come is
-kept with [what became of its segment](../formats/engine-saves.md#what-became-of-a-segment).
+- `qa` and `priorityqa` hand over the question as a line, and its replies. The script is
+  suspended until the member has picked one: reading on is no answer. The pick becomes a line
+  of the member's, and `onreply` goes on by it. Leaving the conversation picks the last reply
+  first.
+- `givegold` and `takegold` move gold between the member's sheet and the character, which
+  starts with the gold of its [record](../formats/data-tables.md#d6npcdat), and `gold` reads
+  either. The notice of the amount is not shown.
+- `findtarget` with a kind or −1, `mytarget`, `targetrange`, `hpnts`, `pcally` and `isally`
+  see the other creatures of the level. A character whose script has it target a creature
+  leaves the party alone, and so does one that `pcally` makes an ally, but it neither goes
+  after that creature nor fights it. The nearest foe is the nearest provoked creature in sight
+  that is no ally: level and facing are not weighed.
+
+The game shows the lines, the replies and the topics in [a
+window](party-movement.md#the-windows). Still passed over: `enablelexiop` and `disablelexiop`,
+trade and training, what a script does to the member's body and classes, `equipitem`,
+`incombat`, and `castspell`. How far a script has come is kept with [what became of its
+segment](../formats/engine-saves.md#what-became-of-a-segment).
 
 ## Not yet known
 

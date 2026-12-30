@@ -153,6 +153,7 @@ RELEASE_TEST_CASE("game data: the tables are those of one import, and go without
         CHECK(game.reports.empty());
         CHECK(tables.prop_kinds);
         CHECK(tables.monsters);
+        CHECK(tables.characters);
         CHECK(tables.scripts);
         CHECK(tables.treasures);
         CHECK(tables.treasure_lists);
@@ -174,10 +175,11 @@ RELEASE_TEST_CASE("game data: the tables are those of one import, and go without
         CHECK(lacking.models.source == tables.models.source);
         CHECK(!lacking.prop_kinds);
         CHECK(!lacking.monsters);
+        CHECK(!lacking.characters);
         CHECK(!lacking.scripts);
         CHECK(!lacking.treasures);
         CHECK(!lacking.treasure_lists);
-        CHECK(reports.size() == 5);
+        CHECK(reports.size() == 6);
     }
 }
 

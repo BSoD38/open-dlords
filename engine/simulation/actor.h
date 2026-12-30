@@ -15,6 +15,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -40,7 +41,8 @@ public:
     bool is_started() const;
     // Advances it by `seconds`, up to `now`.
     void update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
-                const std::optional<Member>& member);
+                const std::optional<Member>& member, std::span<const Fellow> others = {});
+    Fellow as_others_see_it() const;
 
     // Sets up its combat stats by the rules of a release, and its weapon: null for none. The items must outlive it.
     // `stronger` is what a random encounter adds to the strength of its creature, in tenths.

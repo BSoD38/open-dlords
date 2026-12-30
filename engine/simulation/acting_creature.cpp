@@ -300,7 +300,11 @@ void ActingCreature::follow_script(float seconds, const Surroundings& around, co
     const auto member = around.member ? std::optional(CharacterScript::Member{distance_, in_sight_, notices(),
                                                                               around.member->character})
                                       : std::nullopt;
-    script_->update(seconds, {behaviour_, around.flags, around.random, at_destination, member});
+    const auto sees = [&](const Fellow& other) {
+        return around.paths.sees(position(), tall_, other.feet, other.tall);
+    };
+    script_->update(seconds, {behaviour_, around.flags, around.random, at_destination, member, around.others,
+                              walk_.number, sees});
     if (!gait_) {
         if (const auto asked = script_->take_action()) {
             start(*asked);
@@ -705,7 +709,8 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         until_recovered_ -= seconds;
         return;
     }
-    if (behaviour_.mode == Behaviour::goes_about && behaviour_.provoked && !behaviour_.ignores && around.member) {
+    if (behaviour_.mode == Behaviour::goes_about && behaviour_.provoked && !behaviour_.ignores &&
+        !behaviour_.ally && !behaviour_.target && around.member) {
         const bool keeps_it = behaviour_.has_target && distance_ <= farthest_seen;
         behaviour_.has_target = hunts_ || keeps_it || notices();
     }

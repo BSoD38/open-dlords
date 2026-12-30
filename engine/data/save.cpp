@@ -131,7 +131,8 @@ void from_json(const Json& json, Character::Carried& carried) {
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Character::Topic, word, asked)
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Behaviour, mode, stays_awake_in_place, has_target, provoked, ignores)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Behaviour, mode, stays_awake_in_place, has_target, provoked, ignores,
+                                                target, ally, follows)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Wait, next, seconds, greets)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Destination, level, waypoint, position)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Orders, destination, facing, runs, flees, gone, cannot_be_hurt, unseen)
@@ -139,8 +140,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Line, text, overhead)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, greets_within, lets_go_beyond, linked,
                                                 left, goes, alone, spoken_to, attacked, said_goodbye, flags,
                                                 member_flags, bits, timers, orders, action, talks, holds_topics,
-                                                offered, awaits, read, done, asked, keyword, in_parts, lines,
-                                                shown_quest)
+                                                offered, awaits, read, done, asked, keyword, in_parts, replies,
+                                                answered, reply, gold, lines, shown_quest)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CreatureState, object, position, heading, hit_points, action, lies_for,
                                                 holds, shield_condition, hides, behaviour, script)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Door, door, position, left)

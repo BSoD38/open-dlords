@@ -319,6 +319,22 @@ TEST_CASE("a creature plays what it does, once its model is there") {
     }
 }
 
+TEST_CASE("a character's script finds another creature of its level") {
+    World world;
+    world.start();
+    auto captain = creature_at(-1900, 0, 2);
+    captain.kind = 416;
+    world.add(captain);
+    constexpr std::uint8_t finds_a_target = 0x2C;
+    auto& actor = world.add(creature_at(-2000, 0, 1), ScriptBuilder().then(finds_a_target, {416, 4}));
+    world.live(0.1F);
+    CHECK(actor.life.behaviour().target == captain.number);
+    // The creature keeps away from no member of the party for that, and takes none for its target.
+    world.member = simulation::member_at(creature_at(-2000, 100, 0).position);
+    world.live(1.0F);
+    CHECK(!actor.life.behaviour().has_target);
+}
+
 TEST_CASE("a creature whose body type cannot stalk walks up to its target, and stands there as in a fight") {
     const auto played_on_the_way = [](const model::AnimationSet& set) {
         World world;

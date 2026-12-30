@@ -95,7 +95,7 @@ SegmentState some_segment() {
     creature.holds = {12, 81};
     creature.shield_condition = 0;
     creature.hides = true;
-    creature.behaviour = {12, true, true, true, true};
+    creature.behaviour = {12, true, true, true, true, 31, true, 8};
     auto& script = creature.script.emplace();
     script.waits = {{7, 1.5F, true}};
     script.handlers[16] = 40;
@@ -110,6 +110,10 @@ SegmentState some_segment() {
     script.offered = {"Letter"};
     script.awaits = 12;
     script.asked = "Fargrove";
+    script.replies = {"YES", "NO"};
+    script.answered = 1;
+    script.reply = 2;
+    script.gold = 450;
     script.lines = {{"Halt!", true}};
     script.shown_quest = 82;
     level.creatures.emplace_back().object = 10;
@@ -242,6 +246,14 @@ TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {
     REQUIRE(stronger != std::string::npos);
     before.replace(stronger, 10, "\"strongly\"");
     CHECK(parsed(before).segments[0].levels[0].made[0].stronger == 0);
+    // An older saved game without whom its creature stays with, and without the gold of its character.
+    auto older_creature = json;
+    older_creature.replace(older_creature.find("\"follows\""), 9, "\"fellows\"");
+    older_creature.replace(older_creature.find("\"gold\""), 6, "\"cold\"");
+    const auto loaded = parsed(older_creature);
+    CHECK(!loaded.segments[0].levels[0].creatures[0].behaviour.follows);
+    CHECK(loaded.segments[0].levels[0].creatures[0].behaviour.target == 31);
+    CHECK(loaded.segments[0].levels[0].creatures[0].script->gold == 0);
     save.segments = {{}};
     CHECK(save.serialize().find("creatures") == std::string::npos);
     CHECK(parsed(save.serialize()) == save);

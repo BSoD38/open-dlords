@@ -31,6 +31,14 @@ struct Behaviour {
     bool provoked = false;
     // Takes no target by itself.
     bool ignores = false;
+    // The number of the creature that its script has it target in place of the party member. `has_target` is false
+    // while this is set.
+    // shortcut: it neither goes after that creature nor fights it; have it do both once creatures fight each other.
+    std::optional<std::uint32_t> target{};
+    // Sides with the party: it takes no member for its target by itself, and no ally takes it for a foe.
+    bool ally = false;
+    // The number of whom it stays with while it has no target: `level::first_party_member`, or a creature.
+    std::optional<std::uint32_t> follows{};
 
     bool operator==(const Behaviour&) const = default;
 };
@@ -119,6 +127,13 @@ struct ScriptState {
     std::string keyword;
     // The message being built from parts.
     std::string in_parts;
+    // The replies to the question that the member has been asked. `awaits` is where its script continues with one.
+    std::vector<std::string> replies;
+    // The index of the reply that the member has picked, pending, and of the last one that a script continued with.
+    std::optional<std::size_t> answered;
+    std::size_t reply = 0;
+    // What the character has to give and has been given.
+    std::int32_t gold = 0;
     std::vector<Line> lines;
     std::optional<std::int32_t> shown_quest;
 

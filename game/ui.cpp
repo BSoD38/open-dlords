@@ -260,7 +260,8 @@ void Ui::show_talk(const Play::Talk& talk, Play& play) {
     const auto who = monsters_.find(talk.kind);
     ImGui::Begin(((who != monsters_.end() ? who->second : "A conversation") + "###talk").c_str(), nullptr, in_its_place);
 
-    ImGui::BeginChild("said", {0.0F, -3.0F * ImGui::GetFrameHeightWithSpacing()}, ImGuiChildFlags_Borders);
+    const auto rows_below = static_cast<float>(std::max<std::size_t>(talk.replies.size() + 1, 3));
+    ImGui::BeginChild("said", {0.0F, -rows_below * ImGui::GetFrameHeightWithSpacing()}, ImGuiChildFlags_Borders);
     for (const auto& line : talk.said) {
         ImGui::TextWrapped("%s", line.c_str());
         ImGui::Spacing();
@@ -270,7 +271,15 @@ void Ui::show_talk(const Play::Talk& talk, Play& play) {
     }
     ImGui::EndChild();
 
-    if (talk.more_to_read) {
+    if (!talk.replies.empty()) {
+        for (std::size_t i = 0; i < talk.replies.size(); ++i) {
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::Button(talk.replies[i].c_str())) {
+                play.answer(i);
+            }
+            ImGui::PopID();
+        }
+    } else if (talk.more_to_read) {
         if (ImGui::Button("Continue") || ImGui::IsKeyPressed(ImGuiKey_Space, false) ||
             ImGui::IsKeyPressed(ImGuiKey_Enter, false)) {
             play.read_on();

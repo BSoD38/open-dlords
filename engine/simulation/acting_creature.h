@@ -15,6 +15,7 @@
 #include <limits>
 #include <optional>
 #include <random>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -54,6 +55,8 @@ struct Surroundings {
     // shortcut: the party has one member, and creatures ignore each other; give each a list of targets to choose from
     // once there are more members or creatures fight each other.
     std::optional<Member> member;
+    // Every creature of the scene, the creature itself among them.
+    std::span<const Fellow> others{};
 };
 
 // How a creature attacks.

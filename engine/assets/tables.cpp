@@ -59,6 +59,7 @@ Tables Tables::read(const Install& install, const std::filesystem::path& import_
     };
     tables.prop_kinds = unless_unreadable(install, "D6PROP.DAT", records_of(formats::PropRecord::size));
     tables.monsters = unless_unreadable(install, "D6MONS.DAT", records_of(formats::MonsterRecord::size));
+    tables.characters = unless_unreadable(install, "D6NPC.DAT", records_of(formats::NpcRecord::size));
     tables.treasures = unless_unreadable(install, "D6TREAS.DAT", records_of(formats::TreasureRecord::size));
     tables.treasure_lists =
         unless_unreadable(install, "D6TRLIST.DAT", records_of(formats::TreasureListRecord::size));

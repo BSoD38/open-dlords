@@ -72,6 +72,8 @@ public:
         std::vector<std::string> said;
         // Topics that the leader can ask about. Empty while there is more to read.
         std::vector<odl::simulation::CharacterScript::Topic> topics;
+        // The replies to pick from, when what was said last is a question.
+        std::vector<std::string> replies;
         bool more_to_read = false;
     };
     // Text shown over a character's head for a while, and the head position in world units.
@@ -89,9 +91,11 @@ public:
     // Opens or closes every door of the level.
     void move_doors();
     const Talk* talk() const { return talk_ ? &*talk_ : nullptr; }
-    // `read_on`: the leader has read what was said. `ask`: asks about a topic. `end_talk`: ends the conversation.
+    // `read_on`: the leader has read what was said. `ask`: asks about a topic. `answer`: picks one of `Talk::replies`.
+    // `end_talk`: ends the conversation.
     void read_on();
     void ask(const std::string& topic);
+    void answer(std::size_t reply);
     void end_talk();
     std::vector<Aside> asides() const;
     // The corpse that the leader is searching. Null when there is none.

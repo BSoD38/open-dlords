@@ -474,6 +474,10 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         run_events(seconds, member);
         see_to_the_outcome(now);
     }
+    fellows_.clear();
+    for (const auto& actor : actors_) {
+        fellows_.push_back(actor.as_others_see_it());
+    }
     for (std::size_t i = 0; i < actors_.size(); ++i) {
         auto& actor = actors_[i];
         const bool had_moved = std::exchange(actor.moved, false);
@@ -482,7 +486,7 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
             actor.life.leave();
             actor.moved = true;
         }
-        actor.update(seconds, now, paths_, level_, *flags_, member);
+        actor.update(seconds, now, paths_, level_, *flags_, member, fellows_);
         while (const auto landing = actor.life.take_blow()) {
             strike(actor, *landing);
         }

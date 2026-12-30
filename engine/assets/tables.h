@@ -46,6 +46,7 @@ struct Tables {
     // The tables in the game's own files. Empty for a file that is missing or cannot be read.
     std::optional<formats::RecordTable> prop_kinds;
     std::optional<formats::RecordTable> monsters;
+    std::optional<formats::RecordTable> characters;
     std::optional<formats::RecordTable> treasures;
     std::optional<formats::RecordTable> treasure_lists;
     std::optional<formats::NpcPak> scripts;

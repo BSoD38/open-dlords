@@ -337,7 +337,8 @@ is built in this phase at the latest.
       in it with what it is, has and knows
       ([formats/engine-saves.md](formats/engine-saves.md#the-character-of-a-member))
 - [ ] Script VM, dialogue, quests, inventory. The characters talk with the member that is
-      played: messages, topics, items given and taken, quest values
+      played: messages, questions and their replies, topics, items and gold given and taken,
+      quest values, and what a script asks about another creature, without the notice of the gold
       ([systems/npc-scripts.md](systems/npc-scripts.md#what-the-code-here-does)). With that the
       opening runs from the messenger to the sewer under Fargrove. A new member has the kit
       of its class ([systems/character-growth.md](systems/character-growth.md#the-kit)). The

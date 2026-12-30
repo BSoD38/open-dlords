@@ -340,6 +340,8 @@ private:
     std::vector<BlowEffect> effects_to_come_;
     float until_props_move_ = 0;
     std::vector<Actor> actors_;
+    // The creatures as they were when the update began.
+    std::vector<Fellow> fellows_;
     std::vector<data::CreatureState> remembered_;
     std::vector<std::uint32_t> remembered_broken_;
     std::optional<PartyMember> leader_;

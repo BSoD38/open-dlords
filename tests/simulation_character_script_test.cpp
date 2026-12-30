@@ -5,10 +5,12 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <random>
 #include <set>
+#include <utility>
 #include <vector>
 
 using namespace odl;
@@ -21,9 +23,13 @@ namespace {
 enum Opcode : std::uint8_t {
     End = formats::npc_opcode_end,
     Message = 0x08,
+    Question = 0x09,
+    ContinueByReply = 0x0A,
     SetFlag = 0x0B,
     GiveItem = 0x0C,
     TakeItem = 0x0D,
+    GiveGold = 0x0E,
+    TakeGold = 0x0F,
     Attack = 0x14,
     HandleEvent = 0x18,
     SetMemberBit = 0x1A,
@@ -49,6 +55,7 @@ enum Opcode : std::uint8_t {
     OutMessage = 0x50,
     OfferTopic = 0x51,
     OfferNoTopics = 0x53,
+    SideWith = 0x59,
     Greet = 0x5B,
     TeachTopic = 0x5C,
     Flee = 0x5D,
@@ -80,17 +87,22 @@ struct Running {
     simulation::WorldFlags flags;
     std::optional<CharacterScript::Member> member;
     data::Character sheet;
+    // The creatures of the scene. The character itself is number 8 of them, when it is among them.
+    std::vector<simulation::Fellow> creatures;
+    // The numbers of the creatures that it does not see.
+    std::set<std::uint32_t> out_of_sight;
 
     explicit Running(const ScriptBuilder& builder, std::int32_t instance = 0, std::int32_t number = 0,
-                     CharacterScript::Texts texts = {})
-        : script(builder.code, instance, number, std::move(texts)) {}
+                     CharacterScript::Texts texts = {}, std::int32_t gold = 0)
+        : script(builder.code, instance, number, std::move(texts), gold) {}
 
     // Brings a member with a sheet near enough to be heard, but too far to be greeted.
     void meet() { member = CharacterScript::Member{5000.0F, true, false, &sheet}; }
 
     const CharacterScript::Orders& after(float seconds) {
-        script.update(seconds, {behaviour, flags, random,
-                                [&](float range) { return from_destination <= range; }, member});
+        script.update(seconds,
+                      {behaviour, flags, random, [&](float range) { return from_destination <= range; }, member,
+                       creatures, 8, [&](const simulation::Fellow& other) { return !out_of_sight.contains(other.number); }});
         return script.orders();
     }
     std::int32_t mode_after(float seconds) {
@@ -847,4 +859,262 @@ TEST_CASE("a character's script has it fade until it is unseen, and come back") 
     CHECK(!running.script.orders().unseen);
     CHECK(running.after(0.0F).unseen);
     CHECK(!running.after(1.0F).unseen);
+}
+
+namespace {
+
+ScriptBuilder::Operand target(std::int32_t instruction) {
+    return {ScriptBuilder::Operand::Kind::Target, 10 * instruction, 0, {}};
+}
+
+// A vow with three replies, each of which sets a mode of its own: -1, 8 and 9.
+ScriptBuilder a_question() {
+    ScriptBuilder builder;
+    builder.then(Question, {message(0), message(1), message(2), message(3)})
+        .then(ContinueByReply, {target(4), target(6), target(8), target(2)})
+        .then(SetMode, {17})
+        .then(End)
+        .then(SetMode, {-1})
+        .then(End)
+        .then(SetMode, {8})
+        .then(End)
+        .then(SetMode, {9})
+        .then(End);
+    return builder;
+}
+const CharacterScript::Texts the_vow{{"Do you ~vow~ it?", "YES", "NO", "NOT NOW"}, {}};
+
+} // namespace
+
+TEST_CASE("a character's script asks a question, and goes on by the reply that the member picks") {
+    Running running(a_question(), 0, 17, the_vow);
+    running.sheet.name = "Alda";
+    running.meet();
+    CHECK(running.script.replies().empty());
+    CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
+    CHECK(running.script.waits_to_be_read());
+    CHECK(running.script.take_lines() == Lines{{"Do you vow it?", false}});
+    CHECK(running.sheet.acquaintances[17].topics.size() == 1);
+    REQUIRE(running.script.replies().size() == 3);
+    CHECK(running.script.replies()[2] == "NOT NOW");
+
+    // Reading on is no answer, and neither is a reply that was not offered.
+    running.script.read_on();
+    running.script.answer(3);
+    CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
+    CHECK(running.script.replies().size() == 3);
+
+    SUBCASE("the second") {
+        running.script.answer(1);
+        CHECK(running.mode_after(0.0F) == 8);
+        CHECK(running.script.take_lines() == Lines{{"ALDA: NO", false}});
+        CHECK(running.script.replies().empty());
+        CHECK(!running.script.waits_to_be_read());
+    }
+    SUBCASE("the first, in a saved game") {
+        Running resumed(a_question(), 0, 17, the_vow);
+        resumed.script.resume(running.script.state());
+        resumed.behaviour = running.behaviour;
+        resumed.meet();
+        REQUIRE(resumed.script.replies().size() == 3);
+        resumed.script.answer(0);
+        CHECK(resumed.mode_after(0.0F) == -1);
+    }
+    SUBCASE("leaving picks the last") {
+        running.script.leave();
+        CHECK(running.mode_after(0.0F) == 9);
+    }
+}
+
+TEST_CASE("a question without replies is a message, and one that is taken back has no replies left") {
+    Running plain(ScriptBuilder().then(Question, {message(0)}).then(SetMode, {-1}), 0, 17, the_vow);
+    plain.meet();
+    plain.after(0.0F);
+    CHECK(plain.script.replies().empty());
+    plain.script.read_on();
+    CHECK(plain.mode_after(0.0F) == -1);
+
+    auto builder = a_question();
+    builder.code[2] = ScriptBuilder().then(TakeBackMessages, {-1}).code[0];
+    builder.code[2].offset = 20;
+    builder.then(HandleEvent, {12, 20});
+    Running taken(builder, 0, 17, the_vow);
+    // The handler is registered by hand, as the question suspends the script before its last instruction.
+    auto state = taken.script.state();
+    state.handlers[12] = 2;
+    taken.script.resume(state);
+    taken.meet();
+    taken.after(0.0F);
+    REQUIRE(taken.script.replies().size() == 3);
+    REQUIRE(taken.script.speak({1000.0F, true, false}));
+    taken.after(0.0F);
+    CHECK(taken.script.replies().empty());
+    CHECK(!taken.script.waits_to_be_read());
+    taken.script.answer(0);
+    CHECK(taken.mode_after(0.0F) == Behaviour::goes_about);
+}
+
+TEST_CASE("a character's script gives gold and takes it, as much as there is") {
+    // Returns the gold of the member and of the character after the script.
+    const auto gold_after = [](const ScriptBuilder& script, bool with_a_sheet = true) {
+        auto builder = script;
+        builder.then(SetFlag, {ScriptBuilder::Operand{ScriptBuilder::Operand::Kind::Word, 1, 0, {}},
+                               ScriptBuilder::call(0x0D, {-2})});
+        Running running(builder, 0, 17, {}, 30);
+        running.sheet.gold = 100;
+        running.member = CharacterScript::Member{5000.0F, true, false, with_a_sheet ? &running.sheet : nullptr};
+        running.after(0.0F);
+        return std::pair(running.sheet.gold, running.script.state().flags[1]);
+    };
+    CHECK(gold_after({}) == std::pair(100, 30));
+    CHECK(gold_after(ScriptBuilder().then(TakeGold, {40})) == std::pair(60, 70));
+    CHECK(gold_after(ScriptBuilder().then(TakeGold, {250})) == std::pair(0, 130));
+    CHECK(gold_after(ScriptBuilder().then(GiveGold, {20})) == std::pair(120, 10));
+    // It gives what it does not have, and has nothing left then.
+    CHECK(gold_after(ScriptBuilder().then(GiveGold, {500})) == std::pair(600, 0));
+    CHECK(gold_after(ScriptBuilder().then(TakeGold, {40}), false) == std::pair(100, 30));
+
+    // What the member has, by the function that scripts ask a price with.
+    ScriptBuilder asks;
+    asks.when(ScriptBuilder::call(0x0D, {-1}), 2, 100).go_to(3).then(SetMode, {-1});
+    Running poor(asks);
+    poor.sheet.gold = 99;
+    poor.meet();
+    CHECK(poor.mode_after(0.0F) == -1);
+    Running rich(asks);
+    rich.sheet.gold = 100;
+    rich.meet();
+    CHECK(rich.mode_after(0.0F) == Behaviour::goes_about);
+}
+
+namespace {
+
+// The character at the origin, with a captain of kind 416 at 3,000 units and another at 1,000, a dead one at 500, a
+// monster at 2,000 and a second one, which sides with the party, at 1,500.
+std::vector<simulation::Fellow> a_camp() {
+    return {{8, 400, {0, 0, 0}, 1600, 35, true, false, false},   {9, 416, {3000, 0, 0}, 1600, 50, true, false, false},
+            {12, 416, {0, 0, 1000}, 1600, 60, true, false, false}, {13, 416, {500, 0, 0}, 1600, 0, false, false, false},
+            {10, 500, {0, 0, 2000}, 1600, 20, true, true, false},  {11, 501, {0, 0, 1500}, 1600, 25, true, true, true}};
+}
+
+// What a script function answers after `before`, among the creatures of the camp: -99 when it is none of -1 to 1000.
+std::int32_t answer_of(std::uint8_t function, std::vector<std::int16_t> arguments, const ScriptBuilder& before,
+                       const std::function<void(Running&)>& prepare = {}) {
+    auto builder = before;
+    builder.then(SetFlag, {ScriptBuilder::Operand{ScriptBuilder::Operand::Kind::Word, 1, 0, {}},
+                           ScriptBuilder::call(function, std::move(arguments))});
+    Running running(builder);
+    running.creatures = a_camp();
+    running.sheet.hit_points = 77;
+    running.sheet.gold = 5;
+    if (prepare) {
+        prepare(running);
+    }
+    running.after(0.0F);
+    return running.script.state().flags[1];
+}
+
+constexpr std::uint8_t its_target = 0x16;
+constexpr std::uint8_t range_of_its_target = 0x18;
+constexpr std::uint8_t hit_points_of = 0x1A;
+
+} // namespace
+
+TEST_CASE("a character's script finds the nearest creature of a kind, and says what its target is") {
+    const auto finds = [](std::int32_t kind, std::int32_t cells) { return ScriptBuilder().then(FindTarget, {kind, cells}); };
+    CHECK(answer_of(its_target, {}, {}) == -1);
+    // The living one within two cells, not the nearer dead one.
+    CHECK(answer_of(its_target, {}, finds(416, 2)) == 416);
+    CHECK(answer_of(hit_points_of, {-3}, finds(416, 2)) == 60);
+    CHECK(answer_of(range_of_its_target, {}, finds(416, 4)) == 0);
+    CHECK(answer_of(hit_points_of, {-3}, finds(500, 4)) == 20);
+    CHECK(answer_of(range_of_its_target, {}, finds(500, 4)) == 1);
+    // None of that kind, or none so near: it has no target, and one that it had it keeps.
+    CHECK(answer_of(its_target, {}, finds(417, 20)) == -1);
+    CHECK(answer_of(its_target, {}, finds(500, 1)) == -1);
+    CHECK(answer_of(range_of_its_target, {}, finds(500, 1)) == 1000);
+    CHECK(answer_of(its_target, {}, finds(416, 2).then(FindTarget, {417, 20})) == 416);
+    CHECK(answer_of(hit_points_of, {-3}, finds(416, 2).then(FindTarget, {416, 1})) == 60);
+    // The one that it has it keeps while that one is within the range, though another has come nearer.
+    Running keeps(finds(416, 4).then(Delay, {100}).then(FindTarget, {416, 4}));
+    keeps.creatures = a_camp();
+    keeps.creatures[2].feet = {0, 0, 3500};
+    keeps.after(0.0F);
+    CHECK(keeps.behaviour.target == 9);
+    keeps.creatures[2].feet = {0, 0, 1000};
+    keeps.after(0.2F);
+    CHECK(keeps.behaviour.target == 9);
+
+    // The party member in its place, and back.
+    const auto with_the_member = [](Running& running) { running.member = CharacterScript::Member{900.0F, true, true}; };
+    CHECK(answer_of(its_target, {}, finds(416, 2).then(FindTarget, {0, 2}), with_the_member) == 0);
+    CHECK(answer_of(its_target, {}, finds(416, 2).then(Attack), with_the_member) == 0);
+    CHECK(answer_of(its_target, {}, finds(416, 2).then(BePassive)) == -1);
+    CHECK(answer_of(its_target, {}, finds(416, 2).then(Ignore, {1})) == -1);
+    CHECK(answer_of(its_target, {}, finds(416, 2).then(FightFoe)) == 416);
+
+    // A target that has died is none at the next update.
+    Running running(finds(416, 2).then(Delay, {100}).then(
+        SetFlag, {ScriptBuilder::Operand{ScriptBuilder::Operand::Kind::Word, 1, 0, {}}, ScriptBuilder::call(its_target)}));
+    running.creatures = a_camp();
+    running.after(0.0F);
+    CHECK(running.behaviour.target == 12);
+    CHECK(!running.behaviour.has_target);
+    running.creatures[2].alive = false;
+    running.after(0.2F);
+    CHECK(!running.behaviour.target);
+    CHECK(running.script.state().flags[1] == -1);
+}
+
+TEST_CASE("a character's script finds the nearest foe that it sees, and no ally of the party") {
+    const auto a_foe = ScriptBuilder().then(FindTarget, {-1, 4});
+    CHECK(answer_of(its_target, {}, a_foe) == 500);
+    CHECK(answer_of(its_target, {}, ScriptBuilder().then(FindTarget, {-1, 1})) == -1);
+    CHECK(answer_of(its_target, {}, a_foe, [](Running& running) { running.out_of_sight = {10}; }) == -1);
+    CHECK(answer_of(its_target, {}, a_foe, [](Running& running) { running.creatures[5].ally = false; }) == 501);
+    CHECK(answer_of(its_target, {}, ScriptBuilder().then(Ignore, {1}).then(FindTarget, {-1, 4})) == -1);
+    // It drops the member of the party for it.
+    Running running(ScriptBuilder().then(Attack).then(FindTarget, {-1, 1}));
+    running.creatures = a_camp();
+    running.meet();
+    running.after(0.0F);
+    CHECK(!running.behaviour.has_target);
+    CHECK(!running.behaviour.target);
+}
+
+TEST_CASE("a character's script asks for the hit points and the gold of the member, of itself and of a creature") {
+    CHECK(answer_of(hit_points_of, {-2}, {}) == 35);
+    CHECK(answer_of(hit_points_of, {9}, {}) == 50);
+    CHECK(answer_of(hit_points_of, {99}, {}) == 0);
+    const auto with_the_member = [](Running& running) { running.meet(); };
+    CHECK(answer_of(hit_points_of, {-1}, {}, with_the_member) == 77);
+    CHECK(answer_of(hit_points_of, {0}, {}, with_the_member) == 77);
+    CHECK(answer_of(hit_points_of, {-1}, {}) == 0);
+    CHECK(answer_of(hit_points_of, {-3}, ScriptBuilder().then(Attack), with_the_member) == 77);
+    CHECK(answer_of(hit_points_of, {-3}, {}, with_the_member) == 0);
+    CHECK(answer_of(0x0D, {-3}, ScriptBuilder().then(Attack), with_the_member) == 5);
+    CHECK(answer_of(0x0D, {9}, {}, with_the_member) == 0);
+    // A character that is not among the creatures counts as unhurt.
+    CHECK(answer_of(hit_points_of, {-2}, {}, [](Running& running) { running.creatures.clear(); }) == 1);
+}
+
+TEST_CASE("a character's script has it side with the party, or stay with the first creature of a kind") {
+    constexpr std::uint8_t is_an_ally = 0x29;
+    CHECK(answer_of(is_an_ally, {}, {}) == 0);
+    CHECK(answer_of(is_an_ally, {}, ScriptBuilder().then(SideWith, {1})) == 1);
+    CHECK(answer_of(is_an_ally, {}, ScriptBuilder().then(SideWith, {1}).then(SideWith, {0})) == 0);
+    CHECK(answer_of(is_an_ally, {}, ScriptBuilder().then(SideWith, {-416})) == 0);
+
+    const auto follows_after = [](std::int32_t whom) {
+        Running running(ScriptBuilder().then(SideWith, {whom}));
+        running.creatures = a_camp();
+        running.behaviour.follows = 77;
+        running.after(0.0F);
+        return running.behaviour.follows;
+    };
+    CHECK(follows_after(-416) == 9);
+    CHECK(follows_after(-500) == 10);
+    CHECK(!follows_after(-417));
+    CHECK(!follows_after(1));
+    CHECK(!follows_after(0));
 }

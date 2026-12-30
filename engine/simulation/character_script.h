@@ -12,6 +12,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -21,9 +22,26 @@ namespace odl::simulation {
 
 using data::Behaviour;
 
+// A creature of the scene, as the others see it.
+struct Fellow {
+    // `level::Creature::number` and `kind`.
+    std::uint32_t number = 0;
+    std::uint16_t kind = 0;
+    // The position of its feet in world units, and the height of its body.
+    formats::Vec3 feet;
+    float tall = 0;
+    std::int32_t hit_points = 0;
+    // Alive, seen and not gone.
+    bool alive = false;
+    // A monster, or a character that something has provoked.
+    bool hostile = false;
+    // See `Behaviour::ally`.
+    bool ally = false;
+};
+
 // The script of an NPC that talks: docs/systems/npc-scripts.md. Its texts are UTF-8.
-// shortcut: a question to the player waits forever, and every instruction about gold, trade, classes and other
-// creatures is skipped; replace this with the full interpreter once there is a party.
+// shortcut: every instruction about trade, training, classes and the member's body is skipped; replace this with the
+// full interpreter once there is a party.
 class CharacterScript {
 public:
     struct Texts {
@@ -61,13 +79,21 @@ public:
         // Whether the character is within so many world units of its destination.
         std::function<bool(float range)> at_destination;
         std::optional<Member> member;
+        // Every creature of the scene, the character itself among them under `number`.
+        std::span<const Fellow> creatures{};
+        std::uint32_t number = 0;
+        // Whether the character sees another creature. Without it, it sees them all.
+        std::function<bool(const Fellow&)> sees{};
     };
 
     // `instance` tells apart characters that share one script: it is the second option of the record that places the
-    // character. `number` is the number of the script, for which the game makes some exceptions.
+    // character. `number` is the number of the script, for which the game makes some exceptions. `gold` is what its
+    // record in D6NPC.DAT gives it.
     CharacterScript(std::vector<formats::NpcInstruction> code, std::int32_t instance, std::int32_t number = 0,
-                    Texts texts = {})
-        : code_(std::move(code)), texts_(std::move(texts)), instance_(instance), number_(number) {}
+                    Texts texts = {}, std::int32_t gold = 0)
+        : code_(std::move(code)), texts_(std::move(texts)), instance_(instance), number_(number) {
+        state_.gold = gold;
+    }
 
     void update(float seconds, const Situation& situation);
     // The member speaks to the character. False when they are out of reach or it does not listen.
@@ -75,22 +101,34 @@ public:
     // Whether a blow can hit it. The script of one that cannot be hit is still told of each blow (1.5C `00418600`).
     bool can_be_struck() const;
     void be_attacked() { state_.attacked = true; }
-    // The member has read its last message, and the script continues.
-    void read_on() { state_.read = waits_to_be_read(); }
+    // The member has read its last message, and the script continues. A question waits for `answer`.
+    void read_on() { state_.read = waits_to_be_read() && state_.replies.empty(); }
+    // The member picks one of `replies`, by its index.
+    void answer(std::size_t reply) {
+        if (reply < state_.replies.size()) {
+            state_.answered = reply;
+        }
+    }
     // The member asks about one of `topics`, having read what was said.
     void ask(std::string topic) {
         read_on();
         state_.asked = std::move(topic);
     }
-    // The member ends the conversation, having read what was said.
+    // The member ends the conversation, having read what was said. Leaving a question picks its last reply (1.5C
+    // `0043e300`).
     void leave() {
         read_on();
+        if (!state_.replies.empty()) {
+            answer(state_.replies.size() - 1);
+        }
         state_.done = true;
     }
 
     // Whether it is in a conversation with the member, and whether it waits for them to read before it continues.
     bool talks() const { return state_.talks; }
     bool waits_to_be_read() const { return state_.awaits.has_value(); }
+    // The replies to the question that it waits for an answer to. Empty when what it said last is no question.
+    std::span<const std::string> replies() const { return state_.replies; }
     // The topics that the member can ask about now: first those that the character offers, then those not yet asked,
     // then those already asked. The last two groups are sorted alphabetically.
     std::vector<Topic> topics(const data::Character& member) const;
@@ -134,6 +172,10 @@ private:
     void show(std::string_view marked, bool overhead, const Situation& situation);
     // Shows a message and waits until the member has read it. Always returns false, which suspends the script.
     bool tell(std::string_view marked, const Situation& situation);
+    // Takes back what it has said and the member has not read or answered.
+    void take_back();
+    // `findtarget` for a kind of creature, or for the nearest foe.
+    void find_creature(std::int32_t whom, float range, const Situation& situation);
 
     std::vector<formats::NpcInstruction> code_;
     Texts texts_;

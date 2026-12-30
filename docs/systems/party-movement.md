@@ -283,8 +283,9 @@ English, that take nothing from it:
 - **The saved games** of all characters, with the level of each and when it was saved, for a member
   that F9 finds no saved game of.
 - **A conversation** opens when a character has something to say to the member: what it has
-  said, then *Continue* (Space or Enter) while there is more to read, or the topics that the
-  member can ask about, those asked before in grey, and *Goodbye*.
+  said, then *Continue* (Space or Enter) while there is more to read, the replies to a
+  question, or the topics that the member can ask about, those asked before in grey, and
+  *Goodbye*.
 - **The quests** that have a value, with the text that the Steam release has for each, and
   those whose value is not 1 in grey with it. A script that shows a quest opens the list.
 - **What the member carries**, with what is left of each thing, how it is made, and its gold. Each has

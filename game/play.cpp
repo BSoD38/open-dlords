@@ -514,7 +514,7 @@ void Play::listen(float seconds) {
         }
         const bool talks = !talking_ && (script->talks() || script->waits_to_be_read());
         if (talks && was_talking != i) {
-            talk_ = Talk{actors[i].creature.kind, {}, {}, false};
+            talk_ = Talk{actors[i].creature.kind, {}, {}, {}, false};
         }
         for (auto& line : script->take_lines()) {
             if (line.overhead) {
@@ -527,6 +527,7 @@ void Play::listen(float seconds) {
         if (talks) {
             talking_ = i;
             talk_->more_to_read = script->waits_to_be_read();
+            talk_->replies.assign(script->replies().begin(), script->replies().end());
             talk_->topics = talk_->more_to_read ? std::vector<simulation::CharacterScript::Topic>()
                                                 : script->topics(character_);
         }
@@ -549,6 +550,12 @@ void Play::read_on() {
 void Play::ask(const std::string& topic) {
     if (auto* script = talking()) {
         script->ask(topic);
+    }
+}
+
+void Play::answer(std::size_t reply) {
+    if (auto* script = talking()) {
+        script->answer(reply);
     }
 }
 

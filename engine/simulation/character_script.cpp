@@ -18,9 +18,12 @@ using formats::NpcOperand;
 enum Opcode : std::uint8_t {
     Message = 0x08,
     Question = 0x09,
+    ContinueByReply = 0x0A,
     SetFlag = 0x0B,
     GiveItem = 0x0C,
     TakeItem = 0x0D,
+    GiveGold = 0x0E,
+    TakeGold = 0x0F,
     Attack = 0x14,
     HandleEvent = 0x18,
     SetMemberBit = 0x1A,
@@ -54,6 +57,7 @@ enum Opcode : std::uint8_t {
     OutMessage = 0x50,
     OfferTopic = 0x51,
     OfferNoTopics = 0x53,
+    SideWith = 0x59,
     SetFacing = 0x5A,
     Greet = 0x5B,
     TeachTopic = 0x5C,
@@ -80,6 +84,7 @@ enum Function : std::uint8_t {
     MemberBit = 0x09,
     WorldFlag = 0x0A,
     HasItem = 0x0B,
+    Gold = 0x0D,
     IsAtDestination = 0x13,
     IsLinked = 0x14,
     Mode = 0x15,
@@ -90,6 +95,7 @@ enum Function : std::uint8_t {
     MemberBitWithOthers = 0x20,
     Quest = 0x21,
     QuestOfParty = 0x22,
+    IsAlly = 0x29,
     WayToFlee = 0x2A,
     Instance = 0x2D,
     PartyRange = 0x2F,
@@ -111,8 +117,11 @@ constexpr std::size_t most_waits = 16;
 // The maximum number of said lines kept until `take_lines` is called.
 constexpr std::size_t most_lines = 16;
 constexpr char topic_mark = '~';
-// An operand value that stands for the character itself.
+// Operand values that stand for the member that the character deals with, for the character itself and for its
+// target. From 0 to `level::first_placed_creature` - 1 they name a member of the party, and from there on a creature.
+constexpr std::int32_t the_member = -1;
 constexpr std::int32_t itself = -2;
+constexpr std::int32_t its_target = -3;
 
 // In this mode, and when dormant, a character greets nobody, unless its script is one of `greets_in_any_mode`.
 constexpr std::int32_t passed_over = 17;
@@ -169,6 +178,19 @@ bool is_a_quest(std::int32_t number) {
 
 std::uint32_t bit(std::int32_t number) { return 1U << (static_cast<std::uint32_t>(number) % 32U); }
 
+const Fellow* fellow(const CharacterScript::Situation& situation, std::uint32_t number) {
+    const auto found = std::ranges::find(situation.creatures, number, &Fellow::number);
+    return found != situation.creatures.end() ? &*found : nullptr;
+}
+
+// Only the letters a to z, as the game does it.
+std::string upper(std::string text) {
+    for (auto& c : text) {
+        c = c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
+    }
+    return text;
+}
+
 } // namespace
 
 void CharacterScript::update(float seconds, const Situation& situation) {
@@ -177,6 +199,11 @@ void CharacterScript::update(float seconds, const Situation& situation) {
     }
     if (state_.orders.gone) {
         return;
+    }
+    if (auto& target = situation.behaviour.target; target) {
+        if (const auto* whom = fellow(situation, *target); whom == nullptr || !whom->alive) {
+            target.reset();
+        }
     }
     if (std::exchange(state_.alone, false) && state_.handlers[nobody_left]) {
         run(*state_.handlers[nobody_left], situation);
@@ -198,6 +225,16 @@ void CharacterScript::update(float seconds, const Situation& situation) {
         run(*state_.handlers[spoken_to], situation);
     }
     if (std::exchange(state_.read, false) && state_.awaits) {
+        run(*std::exchange(state_.awaits, std::nullopt), situation);
+    }
+    if (const auto reply = std::exchange(state_.answered, std::nullopt);
+        reply && state_.awaits && *reply < state_.replies.size()) {
+        // The reply is shown as a line of the member's (1.5C `004c7c10`).
+        if (const auto* member = character_of(situation)) {
+            show(upper(member->name) + ": " + state_.replies[*reply], false, situation);
+        }
+        state_.reply = *reply;
+        state_.replies.clear();
         run(*std::exchange(state_.awaits, std::nullopt), situation);
     }
     if (auto topic = std::exchange(state_.asked, std::nullopt); topic && state_.talks && state_.handlers[asked_about]) {
@@ -226,7 +263,7 @@ void CharacterScript::update(float seconds, const Situation& situation) {
         state_.left = false;
         state_.alone = true;
         state_.talks = false;
-        state_.awaits.reset();
+        take_back();
         state_.waits.clear();
         if (!situation.behaviour.provoked) {
             situation.behaviour.has_target = false;
@@ -329,6 +366,50 @@ bool CharacterScript::tell(std::string_view marked, const Situation& situation) 
     return false;
 }
 
+void CharacterScript::take_back() {
+    state_.awaits.reset();
+    state_.read = false;
+    state_.replies.clear();
+    state_.answered.reset();
+}
+
+// shortcut: the nearest foe in sight is taken; the game also weighs the level of each and prefers one that the
+// character faces (1.5C `00494f20`). Read that with the first character that picks the wrong one of two.
+void CharacterScript::find_creature(std::int32_t whom, float range, const Situation& situation) {
+    auto& behaviour = situation.behaviour;
+    const bool a_foe = whom == nearest_foe;
+    if (a_foe) {
+        behaviour.has_target = false;
+        if (behaviour.ignores) {
+            behaviour.target.reset();
+            return;
+        }
+    }
+    const auto* self = fellow(situation, situation.number);
+    if (self == nullptr) {
+        return;
+    }
+    const Fellow* nearest = nullptr;
+    for (const auto& other : situation.creatures) {
+        const bool sought = a_foe ? other.hostile && !other.ally : std::int32_t{other.kind} == whom;
+        if (other.number == self->number || !other.alive || !sought) {
+            continue;
+        }
+        const float away = length(other.feet - self->feet);
+        if (away < range && (!a_foe || !situation.sees || situation.sees(other))) {
+            if (!a_foe && behaviour.target == other.number) {
+                return;
+            }
+            range = away;
+            nearest = &other;
+        }
+    }
+    if (nearest != nullptr) {
+        behaviour.target = nearest->number;
+        behaviour.has_target = false;
+    }
+}
+
 std::vector<CharacterScript::Topic> CharacterScript::topics(const data::Character& member) const {
     std::vector<Topic> topics;
     if (!state_.talks || state_.holds_topics) {
@@ -378,9 +459,23 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
     auto& behaviour = situation.behaviour;
     auto* member = character_of(situation);
     switch (instruction.opcode) {
-    case formats::npc_opcode_end:
+    case formats::npc_opcode_end: return false;
+    // A question without replies is a message, as in the game.
     case Question:
-    case UrgentQuestion: return false;
+    case UrgentQuestion:
+        if (situation.member && !operands.empty()) {
+            state_.replies.clear();
+            for (const auto& reply : std::span(operands).subspan(1)) {
+                state_.replies.emplace_back(text(reply));
+            }
+            return tell(text(operands[0]), situation);
+        }
+        return false;
+    case ContinueByReply:
+        if (state_.reply < operands.size()) {
+            jump(operand(state_.reply));
+        }
+        break;
     case Message: return tell(text(operands[0]), situation);
     case StartMessage: state_.in_parts = text(operands[0]); break;
     case AddToMessage: state_.in_parts += text(operands[0]); break;
@@ -396,10 +491,7 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
         break;
     case Talk: state_.talks = operand(0) != 0 && situation.member.has_value(); break;
     case HoldTopics: state_.holds_topics = operand(0) != 0; break;
-    case TakeBackMessages:
-        state_.awaits.reset();
-        state_.read = false;
-        break;
+    case TakeBackMessages: take_back(); break;
     case OfferNoTopics: state_.offered.clear(); break;
     case OfferTopic: state_.offered.emplace_back(text(operands[0])); break;
     case TeachTopic:
@@ -415,6 +507,20 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
     case TakeItem:
         if (member != nullptr) {
             member->take(operand(0));
+        }
+        break;
+    // The character gives even what it does not have.
+    case GiveGold:
+        if (member != nullptr) {
+            member->gold = wrapped(std::int64_t{member->gold} + operand(0));
+            state_.gold = std::max(wrapped(std::int64_t{state_.gold} - operand(0)), 0);
+        }
+        break;
+    case TakeGold:
+        if (member != nullptr) {
+            const auto taken = std::min(operand(0), member->gold);
+            member->gold -= taken;
+            state_.gold = wrapped(std::int64_t{state_.gold} + taken);
         }
         break;
     case SetQuest:
@@ -503,28 +609,54 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
             behaviour.provoked = true;
             behaviour.ignores = false;
             behaviour.has_target = true;
+            behaviour.target.reset();
         }
         break;
     case BePassive:
         behaviour.provoked = false;
         behaviour.has_target = false;
+        behaviour.target.reset();
         break;
     case Ignore:
         behaviour.ignores = operand(0) != 0;
         behaviour.has_target = behaviour.has_target && !behaviour.ignores;
+        if (behaviour.ignores) {
+            behaviour.target.reset();
+        }
         break;
-    case FightFoe: behaviour.has_target = situation.member.has_value(); break;
+    case FightFoe:
+        if (!behaviour.target) {
+            behaviour.has_target = situation.member.has_value();
+        }
+        break;
     case FindTarget: {
         const auto whom = operand(0);
         const auto& them = situation.member;
+        const float range = static_cast<float>(operand(1)) * range_unit;
         if (whom == whoever_attacked) {
             behaviour.ignores = false;
             behaviour.provoked = behaviour.provoked || them;
             behaviour.has_target = them && (behaviour.has_target || them->noticed);
-        } else if (whom == nearest_foe) {
-            behaviour.has_target = false;
-        } else if (whom == party_member && them && them->distance < static_cast<float>(operand(1)) * range_unit) {
-            behaviour.has_target = true;
+        } else if (whom == party_member) {
+            if (them && them->distance < range) {
+                behaviour.has_target = true;
+                behaviour.target.reset();
+            }
+        } else if (whom >= nearest_foe) {
+            find_creature(whom, range, situation);
+        }
+        break;
+    }
+    // The first creature of a kind is not picked by how near it is (1.5C `004caed0`).
+    case SideWith: {
+        const auto with = operand(0);
+        behaviour.ally = with > 0;
+        behaviour.follows.reset();
+        const auto leader = std::ranges::find_if(situation.creatures, [&](const Fellow& other) {
+            return with < 0 && other.alive && std::int32_t{other.kind} == -with;
+        });
+        if (leader != situation.creatures.end()) {
+            behaviour.follows = leader->number;
         }
         break;
     }
@@ -578,6 +710,23 @@ std::int32_t CharacterScript::call(const NpcOperand& function, const Situation& 
                                          : otherwise;
     };
     const auto* member = character_of(situation);
+    const auto* self = fellow(situation, situation.number);
+    const auto& behaviour = situation.behaviour;
+    const auto* target = behaviour.target ? fellow(situation, *behaviour.target) : nullptr;
+    // What a number says of a member of the party or of a creature: the member that the character deals with, the
+    // character itself, its target, or one by its number. 0 for somebody who is not there.
+    const auto of = [&](std::int32_t who, auto&& of_a_member, auto&& of_a_creature) -> std::int32_t {
+        const auto first_creature = std::int32_t{level::first_placed_creature};
+        const Fellow* creature = who == itself                ? self
+                                 : who == its_target          ? target
+                                 : who >= first_creature      ? fellow(situation, static_cast<std::uint32_t>(who))
+                                                              : nullptr;
+        if (creature != nullptr) {
+            return of_a_creature(*creature);
+        }
+        const bool a_member = who == its_target ? behaviour.has_target : who >= the_member && who < first_creature;
+        return a_member && member != nullptr ? of_a_member(*member) : 0;
+    };
     // Only the member can be asked about: the result is 0 without one, or for any other `who`.
     const auto of_member = [&](std::int32_t who, auto&& what) {
         return member != nullptr && who > itself ? static_cast<std::int32_t>(what(*member)) : 0;
@@ -600,10 +749,23 @@ std::int32_t CharacterScript::call(const NpcOperand& function, const Situation& 
             random_below(situation.random, static_cast<std::size_t>(std::max(argument(), 0))));
     case IsAtDestination: return situation.at_destination(static_cast<float>(argument())) ? 1 : 0;
     case Mode: return situation.behaviour.mode;
-    case Target: return situation.behaviour.has_target ? 0 : -1;
+    case Target: return target != nullptr ? std::int32_t{target->kind} : behaviour.has_target ? 0 : -1;
     case WayToFlee: return -1;
-    case HitPoints: return 1;
-    case TargetRange: return range_or(situation.behaviour.has_target, range_without_target);
+    // A character that is not among the creatures counts as unhurt.
+    case HitPoints:
+        return argument() == itself && self == nullptr
+                   ? 1
+                   : of(argument(), [](const data::Character& who) { return who.hit_points; },
+                        [](const Fellow& who) { return who.hit_points; });
+    case Gold:
+        return argument() == itself ? state_.gold
+                                    : of(argument(), [](const data::Character& who) { return who.gold; },
+                                         [](const Fellow&) { return 0; });
+    case IsAlly: return behaviour.ally ? 1 : 0;
+    case TargetRange:
+        return target != nullptr && self != nullptr
+                   ? static_cast<std::int32_t>(length(target->feet - self->feet) / range_unit)
+                   : range_or(behaviour.has_target, range_without_target);
     case PartyRange: return range_or(true, party_range);
     // The argument -1 means any member.
     case IsLinked: return state_.linked && argument() <= 0 ? 1 : 0;
