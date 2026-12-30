@@ -39,7 +39,7 @@ private:
     struct Texture {
         Image image;
         // Indexed by `ui::Filter`.
-        std::array<VkDescriptorSet, 2> sets{};
+        std::array<VkDescriptorSet, ui::filter_count> sets{};
         glm::vec2 size{1.0F};
     };
 
@@ -50,7 +50,7 @@ private:
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     // Indexed by `ui::Filter`.
-    std::array<VkSampler, 2> samplers_{};
+    std::array<VkSampler, ui::filter_count> samplers_{};
     GrowingDescriptorPool pool_;
     Buffer instances_;
     std::map<std::uint32_t, Texture> textures_;

@@ -201,6 +201,10 @@ has of each role already differs between the versions in these:
 - `SpriteRenderer::draw` draws a list of sprites in its order, after the scene and whatever
   its depth, each blended over what is there. A sprite never takes in the texels beside its
   rectangle, even filtered, since Steam's textures hold several widgets side by side.
+- Every texture has its mip levels, and a sprite of `Filter::Trilinear` blends them. That
+  is for a sprite that is drawn smaller than its texture, which would flicker as it moves
+  otherwise. Such a sprite does take in the texels beside its rectangle, so it is to be a
+  whole texture.
 
 ### Text
 
@@ -261,8 +265,8 @@ it is full when the member rises.
 - A text in an atlas font that Steam does not filter is sampled at the nearest texel at any
   scale that is a whole number. The game does it only at a scale of 1 on a screen of 1,024
   rows.
-- A texture has no smaller copies of itself, so Steam's art is coarse on a screen less than
-  half as high as the 1024 it is drawn for.
+- Only a sprite that asks for it is drawn from the mip levels of its texture, so Steam's
+  art is coarse on a screen less than half as high as the 1024 it is drawn for.
 
 ## Decided
 

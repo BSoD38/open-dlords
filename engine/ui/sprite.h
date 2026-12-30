@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace odl::ui {
@@ -30,8 +31,10 @@ struct Scale {
 // Red, green, blue and alpha, each from 0 to 1.
 using Colour = std::array<float, 4>;
 
-// How a texture is sampled between its texels.
-enum class Filter : std::uint8_t { Nearest, Linear };
+// How a texture is sampled between its texels. `Trilinear` is for a sprite that is drawn smaller than its texture:
+// it blends the mip levels of the texture too, and so takes in texels beside the rectangle of the sprite.
+enum class Filter : std::uint8_t { Nearest, Linear, Trilinear };
+inline constexpr std::size_t filter_count = 3;
 
 // A rectangle of a texture, drawn over a rectangle of the screen.
 struct Sprite {

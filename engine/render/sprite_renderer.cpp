@@ -1,5 +1,6 @@
 #include "engine/render/sprite_renderer.h"
 
+#include "engine/formats/mip_levels.h"
 #include "engine/render/texture_upload.h"
 
 #include <cstddef>
@@ -78,9 +79,11 @@ SpriteRenderer::SpriteRenderer(const Device& device, VkRenderPass render_pass) :
         sampler.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         sampler.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        for (const auto filter : {ui::Filter::Nearest, ui::Filter::Linear}) {
-            sampler.magFilter = filter == ui::Filter::Linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+        for (const auto filter : {ui::Filter::Nearest, ui::Filter::Linear, ui::Filter::Trilinear}) {
+            sampler.magFilter = filter == ui::Filter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
             sampler.minFilter = sampler.magFilter;
+            sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+            sampler.maxLod = filter == ui::Filter::Trilinear ? VK_LOD_CLAMP_NONE : 0.0F;
             check(vkCreateSampler(device_.handle(), &sampler, nullptr, &samplers_[static_cast<std::size_t>(filter)]),
                   "make a sampler");
         }
@@ -123,7 +126,7 @@ void SpriteRenderer::set_texture(std::uint32_t number, const formats::Image& ima
         throw RenderError("the sprites have texture " + std::to_string(number) + " already");
     }
     Texture texture;
-    texture.image = upload_texture(device_, std::span(&image, 1));
+    texture.image = upload_texture(device_, formats::mip_levels(image));
     for (std::size_t filter = 0; filter < samplers_.size(); ++filter) {
         texture.sets[filter] =
             make_set(device_, pool_, set_layout_, VK_NULL_HANDLE, sampled(samplers_[filter], texture.image));

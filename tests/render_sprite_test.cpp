@@ -114,6 +114,37 @@ TEST_CASE("a sprite covers its rectangle of the screen with its rectangle of a t
     }
 }
 
+TEST_CASE("a sprite that is drawn smaller than its texture shows the mean of its texels, when it blends the mip "
+          "levels") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SpriteScene scene(*graphics);
+    // 8 by 8 texels: the first row of each half is white and the others are black.
+    formats::Image stripes{8, 8, true, {}};
+    for (std::uint32_t texel = 0; texel < 64; ++texel) {
+        stripes.rgba.insert(stripes.rgba.end(), 3, texel / 8 % 4 == 0 ? std::byte{255} : std::byte{0});
+        stripes.rgba.push_back(std::byte{255});
+    }
+    scene.renderer.set_texture(0, stripes);
+    // Each pixel of the sprite is 4 by 4 texels, of which 4 are white.
+    auto drawn = scene.draw({{0, {0, 0, 8, 8}, {8, 16, 2, 2}, Filter::Trilinear}});
+    for (const auto& [x, y] : {std::pair{8U, 16U}, {9U, 16U}, {8U, 17U}, {9U, 17U}}) {
+        check_pixel(drawn, x, y, {64, 64, 64});
+    }
+    // Without the mip levels a pixel has what is at its middle alone, between the second and third rows of the four.
+    for (const auto filter : {Filter::Nearest, Filter::Linear}) {
+        drawn = scene.draw({{0, {0, 0, 8, 8}, {8, 16, 2, 2}, filter}});
+        check_pixel(drawn, 8, 16, {0, 0, 0});
+        check_pixel(drawn, 9, 17, {0, 0, 0});
+    }
+    // As large as its texture, it shows each texel as it is.
+    drawn = scene.draw({{0, {0, 0, 8, 8}, {8, 16, 8, 8}, Filter::Trilinear}});
+    check_pixel(drawn, 8, 16, white);
+    check_pixel(drawn, 8, 17, black);
+}
+
 TEST_CASE("sprites are blended over what is drawn, in their order") {
     const auto* graphics = device();
     if (graphics == nullptr) {
