@@ -176,11 +176,27 @@ the left of a wider screen:
 
 ### The breath meter of Steam
 
-Steam shows the breath of a member over its portrait in
-[the member frame](#the-member-frame-of-steam) (steam `00503890`): rectangles of one
-colour, a blue of 0, 128, 255 that lets half of what is under it through. They rise from
-the lower edge of the portrait, as high a share of it as the member has spent of its
-breath. Nothing is drawn while the breath is full.
+Steam shows the breath of a member of the party over its portrait in
+[the member frame](#the-member-frame-of-steam), after the portrait and before the frame
+(steam `00503890`): three rectangles of one colour, a blue of 0, 128, 255 that lets half of
+what is under it through. Nothing is drawn while the breath is whole.
+
+- **The routine is given the rectangle of the portrait and an inset**, 8 for the frame of
+  the member and 6 for that of another creature.
+- **What is spent is counted in whole rows**: the height of the rectangle less what is
+  left of the breath times that height over the most, rounded down.
+- **The middle rectangle** is narrower than the portrait by the inset on each side, and as
+  high as what is spent, from the lower edge up.
+- **The two at the sides** are as wide as the inset, at the left and at the right edge.
+  They end as far above the lower edge as the inset, and go up as far as the middle one,
+  but no nearer to the upper edge than the inset. They are not drawn while the middle one
+  is no higher than the inset. So the three fill a rectangle without its corners, which
+  the round hole of the frame hides.
+- **The routine scales what is scaled already.** It is given the rectangle of the portrait
+  in pixels of the screen, and takes it for one of [the layout](#how-large-it-is-on-the-screen).
+  On a screen of 1,280 × 1,024 that changes nothing. On any other the blue is not where the
+  portrait is, the more so the larger the screen: at 3,840 × 2,160 it is twice as wide and
+  as high as the portrait, and reaches far to the right of it and below it.
 
 ## What the code here does
 
@@ -215,6 +231,7 @@ own, which neither game has, made of the art of the install.
 - [the member frame](#the-member-frame) of Steam for the vitals, in a game of Steam;
 - the part of the Collector's Edition for the breath, which shows nothing, as that game
   does, in a game of the Collector's Edition alone;
+- the breath meter of Steam, in a game of Steam and on the member frame alone;
 - [the custom breath meter](#the-custom-breath-meter), in a game of either version.
 
 ### Which part shows a role
@@ -236,6 +253,10 @@ A part can show the game in play when one of these holds:
   is not Steam's. The Steam skin is drawn with art that only a Steam install has.
 
 A custom part is shown only to who asks for it, by 1 or 2: it is the skin of no version.
+
+A part that is drawn on another part (`UiPart::on`) is shown only when that one is: the
+breath meter of Steam is on the member frame, so a game of Steam that has another part for
+the vitals has the plain line for the breath.
 
 A role that no part can show is not shown. A test keeps every role shown in both versions.
 
@@ -321,8 +342,9 @@ ask for and not by the one that Steam shows, so it is full when the member rises
 `ui::MemberFrame` (`engine/ui/member_frame.h`) is the part of Steam for the vitals, and
 what a game of Steam has unless the settings ask for another. Of
 [the game's](#the-member-frame-of-steam) it has the frame, the bars of the hit points, of
-the mana and of the experience, the two icons, the name, the level and the icon of the
-class. The pieces of the two textures are sprites that are filtered linearly, each side
+the mana and of the experience, the two icons, the name, the level, the icon of the class
+and [the breath](#the-breath-meter-of-steam), which is the part of Steam for the role
+`Breath`. The pieces of the two textures are sprites that are filtered linearly, each side
 of a rectangle rounded to a pixel by itself as in the game. The two [texts](#text) are
 scaled as the pieces and not rounded. The game program reads the two textures and the two
 atlas fonts from the install at its start, the fonts with what
@@ -375,9 +397,11 @@ its sprites.
 ## Not as in the game
 
 - The custom breath meter is in neither game.
-- In a game of Steam the breath shows in a plain line of text, in place of the meter of
-  Steam, while some of it is spent. In a game of the Collector's Edition neither the breath
-  nor the death of the member shows, as in the game.
+- The breath meter of Steam is over the place of the portrait on a screen of any size.
+  The game has it there only on a screen of 1,280 × 1,024, and
+  [out of place](#the-breath-meter-of-steam) on any other.
+- In a game of the Collector's Edition neither the breath nor the death of the member
+  shows, as in the game.
 - The member frame has no portrait yet. The scene shows through where the portrait goes.
 - A member without a class has no icon of one on the member frame. The game draws what is
   beside the sheet.
@@ -424,8 +448,8 @@ its sprites.
 - The widgets, and every part that is not a plain one, but for the status bar, the member
   frame and the custom breath meter.
 - The rest of the member frame of Steam: the portrait, which needs the model of the
-  member rendered into a texture, and Steam's breath meter over it. Then the frame of
-  another creature and the entries of the other members.
+  member rendered into a texture. Then the frame of another creature and the entries of
+  the other members.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
   like. Until the engine has one, a custom part is code of the engine.
 - Settings for how the UI is scaled: stretched across as in Steam's game, or not.
@@ -439,8 +463,6 @@ its sprites.
 
 ## Open points
 
-- Where the shorter rectangles of Steam's breath meter are, which the routine draws before
-  and after the main one.
 - The colour of the three places where the Collector's Edition's loader is given a key that
   is not written beside the call.
 - Where each piece of the Collector's Edition goes. It is read with the part that shows it.

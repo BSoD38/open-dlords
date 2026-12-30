@@ -378,8 +378,10 @@ What the choice of a target makes of the statuses (`004957e0`, `00494f20`, Steam
 ## What the code here does
 
 [Holding the breath and drowning](#under-water), by the rules of each release
-(`Simulation::breathe`, `PartyMember::breathe`). In a game of Steam a plain line shows the breath
-once some is spent. A game of the Collector's Edition shows none, as in the game. In either,
+(`Simulation::breathe`, `PartyMember::breathe`). A game of Steam shows the breath that is spent
+[on the member frame](ui.md#the-breath-meter-of-steam), as the game does, or in a plain line where
+the settings ask for another part for the vitals. A game of the Collector's Edition shows none, as
+in the game. In either,
 [the custom breath meter](ui.md#the-custom-breath-meter) shows it to who asks for it. Breath of Air
 keeps it full. Not as in the game: items 9998 and 9999,
 which lengthen it, add nothing, and creatures do not drown. What a member has spent goes with it

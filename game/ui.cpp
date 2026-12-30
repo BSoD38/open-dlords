@@ -187,6 +187,7 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
         using ui::MemberFrame;
         member_frame_ = MemberFrame{.texture = art(game, MemberFrame::texture_file, ui::Transparency::Alpha),
                                     .class_icons = art(game, MemberFrame::class_icons_file, ui::Transparency::Alpha),
+                                    .white = texture({1, 1, false, std::vector(4, std::byte{255})}),
                                     .name_font = atlas_font(game, MemberFrame::name_font_number),
                                     .level_font = atlas_font(game, MemberFrame::level_font_number)};
     }
@@ -264,6 +265,8 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     }
     if (member_frame_) {
         const auto& member = play.character();
+        // Steam's part for the breath is on the frame.
+        const bool with_breath = ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Steam;
         member_frame_->add(sprites_,
                            {.name = member.name,
                             .level = member.level,
@@ -276,7 +279,9 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                             .experience_of_level = play.growth().experience_of_level(member.level).shown,
                             .experience_of_next_level = play.growth().next_level(member).shown,
                             .poisoned = member.afflictions.has(data::Condition::Poisoned),
-                            .afraid = member.afflictions.has(data::Condition::Afraid)},
+                            .afraid = member.afflictions.has(data::Condition::Afraid),
+                            .breath = play.breath(),
+                            .most_breath = with_breath ? play.most_breath() : 0},
                            static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
     if (breath_meter_) {

@@ -13,8 +13,8 @@
 namespace odl::ui {
 
 // The frame of the member that the player controls in the Steam version, at the top left of the screen: its name,
-// its level, its class, its hit points, its mana, its experience, and whether it is poisoned or afraid
-// (steam `00503a90`).
+// its level, its class, its hit points, its mana, its experience, whether it is poisoned or afraid
+// (steam `00503a90`), and how much of its breath it has spent (steam `00503890`).
 struct MemberFrame {
     // From the folder of the game. Both have an alpha channel.
     static constexpr const char* texture_file = "interface_DL2012/CharMap_DL2012_GUI_V07_RM.bmp";
@@ -45,10 +45,16 @@ struct MemberFrame {
         int experience_of_next_level = 0;
         bool poisoned = false;
         bool afraid = false;
+        // What it has left of its breath. The frame shows nothing of a breath that is whole, or of one whose most
+        // is 0.
+        int breath = 0;
+        int most_breath = 0;
     };
 
     Texture texture;
     Texture class_icons;
+    // One opaque white texel, for the rectangles of one colour.
+    Texture white;
     Font name_font;
     Font level_font;
 

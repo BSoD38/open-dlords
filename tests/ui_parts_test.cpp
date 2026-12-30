@@ -21,8 +21,11 @@ UiChoice asking(std::optional<Skin> for_all, std::map<Role, Skin> parts = {}) {
 } // namespace
 
 TEST_CASE("the skin of a part of the UI") {
-    // Invented. Only the Collector's Edition's vitals and loot can show the rules of the other version.
-    const std::array<UiPart, 7> built{{
+    // Invented. Only the Collector's Edition's vitals and loot can show the rules of the other version, and
+    // Steam's notices are drawn on Steam's vitals.
+    const std::array<UiPart, 9> built{{
+        {Role::Notices, Skin::Plain, true},
+        {Role::Notices, Skin::Steam, false, Role::Vitals},
         {Role::Vitals, Skin::Plain, true},
         {Role::Vitals, Skin::Collectors, true},
         {Role::Vitals, Skin::Steam, false},
@@ -56,6 +59,14 @@ TEST_CASE("the skin of a part of the UI") {
         CHECK(skin(Role::Loot, asking(Skin::Steam), true) == Skin::Collectors);
         CHECK(skin(Role::Character, {}, true) == Skin::Plain);
     }
+    SUBCASE("is not that of a part that is drawn on another one, unless that one is shown") {
+        CHECK(skin(Role::Notices, {}, true) == Skin::Steam);
+        CHECK(skin(Role::Notices, asking({}, {{Role::Vitals, Skin::Collectors}}), true) == Skin::Plain);
+        CHECK(skin(Role::Notices, asking(Skin::Plain, {{Role::Notices, Skin::Steam}}), true) == Skin::Plain);
+        CHECK(skin(Role::Notices, asking(Skin::Plain, {{Role::Notices, Skin::Steam}, {Role::Vitals, Skin::Steam}}),
+                   true) == Skin::Steam);
+        CHECK(skin(Role::Notices, {}, false) == Skin::Plain);
+    }
     SUBCASE("is none for a role that no part shows") {
         CHECK(!skin(Role::Quests, {}, true));
         CHECK(!skin(Role::Quests, asking(Skin::Plain), false));
@@ -85,10 +96,18 @@ TEST_CASE("of the parts that are built, the breath has a custom one in a game of
               (is_steam_version ? Skin::Steam : Skin::Collectors));
         CHECK(ui_skin_of(Role::Breath, asking(Skin::Plain), is_steam_version) == Skin::Plain);
     }
-    // Unasked, the Collector's Edition shows nothing of the breath, as the game, and Steam has the plain line.
+    // Unasked, the Collector's Edition shows nothing of the breath, as the game.
     CHECK(ui_skin_of(Role::Breath, {}, false) == Skin::Collectors);
-    CHECK(ui_skin_of(Role::Breath, {}, true) == Skin::Plain);
+}
+
+TEST_CASE("of the parts that are built, the breath has Steam's in a game of Steam, with Steam's member frame alone") {
+    CHECK(ui_skin_of(Role::Breath, {}, true) == Skin::Steam);
+    CHECK(ui_skin_of(Role::Breath, asking(Skin::Steam), true) == Skin::Steam);
+    // Without the frame it has the plain line.
+    CHECK(ui_skin_of(Role::Breath, asking({}, {{Role::Vitals, Skin::Collectors}}), true) == Skin::Plain);
+    CHECK(ui_skin_of(Role::Breath, asking({}, {{Role::Vitals, Skin::Plain}}), true) == Skin::Plain);
     CHECK(ui_skin_of(Role::Breath, asking(Skin::Collectors), true) == Skin::Plain);
+    CHECK(ui_skin_of(Role::Breath, asking(Skin::Steam), false) == Skin::Collectors);
 }
 
 TEST_CASE("every role of the UI has a part that shows it in both versions, whatever the player asks for") {

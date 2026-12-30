@@ -21,6 +21,7 @@ ui::MemberFrame member_frame() {
     ui::MemberFrame made;
     made.texture = {7, 512.0F, 512.0F};
     made.class_icons = {6, 1024.0F, 768.0F};
+    made.white = {5, 1.0F, 1.0F};
     made.name_font.texture = 8;
     made.name_font.glyphs['A'] = {{0, 0, 11, 9}, 10.0F, -9.0F};
     made.name_font.glyphs['b'] = {{20, 0, 8, 6}, 7.0F, -6.0F};
@@ -205,6 +206,47 @@ TEST_CASE("the member frame of Steam has the icon of a class of the member, at 7
         CHECK(icon_of(1, 2560.0F, 2048.0F).target == ui::Rect{150, 188, 68, 68});
         // 0.625 across and 0.75 down: 52 is 32.5 and 39, rounded to 33 and 39, which are 21.78 and 25.74 at 0.66.
         CHECK(icon_of(1, 800.0F, 768.0F).target == ui::Rect{47, 71, 21, 25});
+    }
+}
+
+TEST_CASE("the member frame of Steam has, under its frame, the breath that the member has spent, in blue that "
+          "rises over the place of the portrait") {
+    // Half of what is under it shows through.
+    const ui::Colour blue{0.0F, 128.0F / 255.0F, 1.0F, 128.0F / 255.0F};
+    const auto water = [&](ui::Rect target) { return Sprite{5, {0, 0, 1, 1}, target, Filter::Nearest, blue}; };
+    const auto with = [](int breath, int most = 67) { return sprites_of({.breath = breath, .most_breath = most}); };
+    SUBCASE("a breath that is whole shows nothing, and neither does one that the frame is not given") {
+        CHECK(with(67) == std::vector<Sprite>{frame});
+        CHECK(with(80) == std::vector<Sprite>{frame});
+        CHECK(with(0, 0) == std::vector<Sprite>{frame});
+    }
+    SUBCASE("the column in the middle is as high a share of the 67 pixels as is spent, from the lower edge") {
+        // 7 are spent: no more than the 8 that the columns at the sides stay above the lower edge.
+        CHECK(with(60) == std::vector<Sprite>{water({31, 106, 51, 7}), frame});
+        CHECK(with(59) == std::vector<Sprite>{water({31, 105, 51, 8}), frame});
+    }
+    SUBCASE("the columns at the sides are 8 wide and end 8 above the lower edge") {
+        CHECK(with(47) == std::vector<Sprite>{water({23, 93, 8, 12}), water({31, 93, 51, 20}),
+                                              water({82, 93, 8, 12}), frame});
+    }
+    SUBCASE("they reach no higher than 8 below the upper edge") {
+        CHECK(with(2) == std::vector<Sprite>{water({23, 54, 8, 51}), water({31, 48, 51, 65}),
+                                             water({82, 54, 8, 51}), frame});
+        const std::vector<Sprite> all{water({23, 54, 8, 51}), water({31, 46, 51, 67}), water({82, 54, 8, 51}),
+                                      frame};
+        CHECK(with(0) == all);
+        CHECK(with(-3) == all);
+    }
+    SUBCASE("what is left of the breath is counted in whole pixels, rounded down") {
+        // 30 of 60 are 33 pixels and a half: 34 are spent.
+        CHECK(with(30, 60).front() == water({23, 79, 8, 26}));
+        CHECK(with(30, 60)[1] == water({31, 79, 51, 34}));
+    }
+    SUBCASE("each side of a rectangle is scaled and rounded by itself") {
+        // 0.625 across and 0.75 down.
+        CHECK(sprites_of({.breath = 47, .most_breath = 67}, 800.0F, 768.0F) ==
+              std::vector<Sprite>{water({14, 70, 5, 9}), water({19, 70, 32, 15}), water({51, 70, 5, 9}),
+                                  {7, {9, 5, 275, 121}, {8, 12, 172, 91}, Filter::Linear}});
     }
 }
 

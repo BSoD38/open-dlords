@@ -1481,13 +1481,26 @@ RELEASE_TEST_CASE("game data: in the play scene a member at the bottom of the se
         target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
                       play->clear_colour());
 
-        // The custom breath meter is at the top of the screen, in its middle, for who asks for it.
-        const auto brightest_at_the_top = [&](data::UiChoice skins) {
+        const auto shown_with = [&](data::UiChoice skins) {
             Ui ui(game, *graphics, target.render_pass(), std::move(skins));
             ui.advance(0.2F, *play);
-            const auto shown = target.render(
+            return target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
                 {0.0F, 0.0F, 0.0F, 1.0F});
+        };
+        if (game.install.is_steam_version()) {
+            // Steam's meter is on its member frame: blue rises over the place of the portrait, two rows of a
+            // screen that is 180 pixels high for 4 seconds of 20.
+            const auto blue_over_the_portrait = [&](data::UiChoice skins) {
+                const auto shown = shown_with(std::move(skins));
+                return std::to_integer<int>(shown.rgba[(17 * shown.width + 10) * 4 + 2]);
+            };
+            CHECK(blue_over_the_portrait({}) > 100);
+            CHECK(blue_over_the_portrait({.skin = {}, .parts = {{data::UiRole::Breath, data::UiSkin::Plain}}}) == 0);
+        }
+        // The custom breath meter is at the top of the screen, in its middle, for who asks for it.
+        const auto brightest_at_the_top = [&](data::UiChoice skins) {
+            const auto shown = shown_with(std::move(skins));
             int brightest = 0;
             for (std::size_t y = 2; y < 10; ++y) {
                 for (std::size_t x = 150; x < 170; ++x) {

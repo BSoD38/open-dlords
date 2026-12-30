@@ -44,6 +44,12 @@ constexpr float class_icon_step = 54.0F;
 constexpr float class_icon_x = 75.0F;
 constexpr float class_icon_y = 94.0F;
 constexpr float class_icon_scale = 0.66F;
+// Where the portrait goes. The breath that is spent rises over it from its lower edge, in a column that is
+// `breath_inset` narrower on each side, and in two columns beside that one, which end `breath_inset` above the lower
+// edge and reach no higher than `breath_inset` below the upper one.
+constexpr Rect portrait{23.0F, 46.0F, 67.0F, 67.0F};
+constexpr float breath_inset = 8.0F;
+constexpr Colour breath_colour{0.0F, 128.0F / 255.0F, 1.0F, 128.0F / 255.0F};
 
 bool is_capital(unsigned char code) { return (code >= 'A' && code <= 'Z') || (code >= 0xC0 && code <= 0xDF); }
 bool is_small(unsigned char code) { return (code >= 'a' && code <= 'z') || code >= 0xE0; }
@@ -108,7 +114,31 @@ void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float 
         put(source, end - source.width, icons_y);
         end -= source.width + between_icons;
     };
+    const auto water = [&](float x, float y, float width, float height) {
+        sprites.push_back({white.number,
+                           {0.0F, 0.0F, 1.0F, 1.0F},
+                           {std::round(x * across), std::round(y * down), std::round(width * across),
+                            std::round(height * down)},
+                           Filter::Nearest,
+                           breath_colour});
+    };
 
+    if (member.most_breath > 0) {
+        const auto rows = static_cast<std::int64_t>(portrait.height);
+        const auto spent = static_cast<float>(std::min(rows - rows * member.breath / member.most_breath, rows));
+        if (spent > 0.0F) {
+            const float top = portrait.y + portrait.height - spent;
+            const float side_top = std::max(top, portrait.y + breath_inset);
+            const float side_height = portrait.y + portrait.height - breath_inset - side_top;
+            if (side_height > 0.0F) {
+                water(portrait.x, side_top, breath_inset, side_height);
+            }
+            water(portrait.x + breath_inset, top, portrait.width - 2.0F * breath_inset, spent);
+            if (side_height > 0.0F) {
+                water(portrait.x + portrait.width - breath_inset, side_top, breath_inset, side_height);
+            }
+        }
+    }
     put(frame.source, frame.x, frame.y);
     bar(hit_point_bar, member.hit_points, member.most_hit_points);
     bar(mana_bar, member.mana, member.most_mana);
