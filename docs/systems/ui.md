@@ -176,8 +176,9 @@ A line of text is one sprite for each glyph, all of the texture of its font
   top of the glyphs of a bitmap font, and each glyph of an atlas font is as far above it as
   its ascent. The pen moves as in the game, and so does `ui::width_of`, which measures a
   line.
-- A scale multiplies the glyphs and the moves of the pen. The glyphs are filtered when the
-  scale is not a whole number, or when the font is one that Steam filters.
+- A scale multiplies the glyphs and the moves of the pen, by one number across and another
+  down. The glyphs are filtered when either is not a whole number, or when the font is one
+  that Steam filters.
 - The sprites have the colour of the text. It shows in a bitmap font of the mask kind and
   in an atlas font; the glyphs of an indexed font have the colours of their palette, so
   their text is white.
@@ -207,15 +208,17 @@ Nothing of the game program draws a sprite yet.
 - **The art is always read from the install.** None of it is in the repository.
 - **Each part is drawn in the coordinates of its own version**, fixed to a corner, an edge or
   the middle of the screen. This is what lets parts of both versions share a screen of any
-  shape. A part of Steam is scaled by the height of the screen over 1024; whether it is also
-  made a fifteenth wider on a screen of 4:3 or wider, as in the game, is the owner's to
-  decide. A part of the Collector's Edition is scaled by the height of the screen over 600, the height
-  of the screen that the game starts with, and filtered when that is not a whole number. The
-  game itself never enlarges it, which leaves it too small to use on a large screen.
+  shape. A part of Steam is scaled as in the game: down by the height of the screen over
+  1024, and across by the width of the 4:3 area over 1280, which makes it a fifteenth wider
+  than its bitmaps on a screen of 4:3 or wider. A part of the Collector's Edition is scaled
+  by the height of the screen over 600, the height of the screen that the game starts with,
+  and filtered when that is not a whole number. The game itself never enlarges it, which
+  leaves it too small to use on a large screen.
 
 ## Not there yet
 
 - The widgets, and every part that is not a plain one.
+- Settings for how the UI is scaled: stretched across as in Steam's game, or not.
 - Roles that have no plain part: the quick actions (the hot menu, the action bar), the
   compass and the minimap, the map, the shop, the
   [screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap), the message

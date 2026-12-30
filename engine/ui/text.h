@@ -41,7 +41,7 @@ Font font_of(const formats::AtlasFont& font, std::uint32_t texture, int spacing,
 // pen starts at `x`, `y`, in pixels of the screen. `scale` multiplies the size of the glyphs and how far the pen
 // moves.
 void add_text(std::vector<Sprite>& sprites, const Font& font, std::string_view text, float x, float y,
-              const Colour& colour = {1.0F, 1.0F, 1.0F, 1.0F}, float scale = 1.0F);
+              const Colour& colour = {1.0F, 1.0F, 1.0F, 1.0F}, Scale scale = {});
 
 // The width of a line of `text` at a scale of 1. As in the game, the character codes below 15 count for nothing,
 // though `add_text` moves the pen for them.

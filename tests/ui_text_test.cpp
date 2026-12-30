@@ -37,7 +37,7 @@ formats::AtlasFont atlas_font() {
 }
 
 std::vector<Sprite> line(const ui::Font& font, std::string_view text, float x, float y, const Colour& colour = white,
-                         float scale = 1.0F) {
+                         ui::Scale scale = {}) {
     std::vector<Sprite> sprites;
     ui::add_text(sprites, font, text, x, y, colour, scale);
     return sprites;
@@ -57,12 +57,21 @@ TEST_CASE("a line in a bitmap font is a sprite of the sheet for each glyph, the 
                                   {7, second, {103, 50, 6, 9}, Filter::Nearest, white}});
     }
     SUBCASE("the scale multiplies the glyphs and the moves of the pen, and filters when it is not a whole number") {
-        CHECK(line(font, "\x11\x12", 100, 50, white, 2.0F) ==
+        CHECK(line(font, "\x11\x12", 100, 50, white, {2.0F, 2.0F}) ==
               std::vector<Sprite>{{7, first, {100, 50, 8, 18}, Filter::Nearest, white},
                                   {7, second, {106, 50, 12, 18}, Filter::Nearest, white}});
-        CHECK(line(font, "\x11\x12", 100, 50, white, 1.5F) ==
+        CHECK(line(font, "\x11\x12", 100, 50, white, {1.5F, 1.5F}) ==
               std::vector<Sprite>{{7, first, {100, 50, 6, 13.5F}, Filter::Linear, white},
                                   {7, second, {104.5F, 50, 9, 13.5F}, Filter::Linear, white}});
+    }
+    SUBCASE("a line can be scaled more across than down") {
+        CHECK(line(font, "\x11\x12", 100, 50, white, {2.0F, 1.0F}) ==
+              std::vector<Sprite>{{7, first, {100, 50, 8, 9}, Filter::Nearest, white},
+                                  {7, second, {106, 50, 12, 9}, Filter::Nearest, white}});
+        CHECK(line(font, "\x11", 100, 50, white, {1.5F, 1.0F}) ==
+              std::vector<Sprite>{{7, first, {100, 50, 6, 9}, Filter::Linear, white}});
+        CHECK(line(font, "\x11", 100, 50, white, {1.0F, 1.5F}) ==
+              std::vector<Sprite>{{7, first, {100, 50, 4, 13.5F}, Filter::Linear, white}});
     }
     SUBCASE("each sprite has the colour of the text") {
         const Colour gold{1.0F, 0.8F, 0.2F, 0.5F};
@@ -114,7 +123,7 @@ TEST_CASE("a line in an atlas font is a sprite of the atlas for each glyph, each
         CHECK(ui::width_of(font, "AZg") == 11.0F);
     }
     SUBCASE("the scale also multiplies the ascent and the width of a space") {
-        CHECK(line(font, "A g", 200, 300, white, 2.0F) ==
+        CHECK(line(font, "A g", 200, 300, white, {2.0F, 2.0F}) ==
               std::vector<Sprite>{{4, a, {200, 278, 16, 24}, Filter::Nearest, white},
                                   {4, g, {222, 288, 14, 20}, Filter::Nearest, white}});
     }

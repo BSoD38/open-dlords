@@ -42,18 +42,20 @@ Font font_of(const formats::AtlasFont& font, std::uint32_t texture, int spacing,
 }
 
 void add_text(std::vector<Sprite>& sprites, const Font& font, std::string_view text, float x, float y,
-              const Colour& colour, float scale) {
-    const auto filter = font.filtered || scale != std::floor(scale) ? Filter::Linear : Filter::Nearest;
+              const Colour& colour, Scale scale) {
+    const bool whole = scale.x == std::floor(scale.x) && scale.y == std::floor(scale.y);
+    const auto filter = font.filtered || !whole ? Filter::Linear : Filter::Nearest;
     for (const char character : text) {
         const auto& glyph = font.glyphs[static_cast<unsigned char>(character)];
         if (glyph.source.width > 0) {
             sprites.push_back({font.texture,
                                glyph.source,
-                               {x, y + glyph.drop * scale, glyph.source.width * scale, glyph.source.height * scale},
+                               {x, y + glyph.drop * scale.y, glyph.source.width * scale.x,
+                                glyph.source.height * scale.y},
                                filter,
                                colour});
         }
-        x += glyph.advance * scale;
+        x += glyph.advance * scale.x;
     }
 }
 

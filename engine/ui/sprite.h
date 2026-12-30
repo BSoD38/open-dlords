@@ -14,6 +14,12 @@ struct Rect {
     bool operator==(const Rect&) const = default;
 };
 
+// How many pixels of the screen a pixel of a layout takes, across and down.
+struct Scale {
+    float x = 1;
+    float y = 1;
+};
+
 // Red, green, blue and alpha, each from 0 to 1.
 using Colour = std::array<float, 4>;
 
