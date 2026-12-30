@@ -386,8 +386,8 @@ places for them, and [a saved game](saved-games.md) holds them as they are.
 |---|---|---|
 | 0x00 | i16 | Item number, 0 for an empty place |
 | 0x02 | u16 | Flags: 1 equipped, 4 identified, 0x100 duplicate |
-| 0x04 | i32 | Condition, which starts as the durability at 0x3A |
-| 0x08 | i32 | Count or charges, which starts as the quantity at 0x62 (Steam 0x68) |
+| 0x04 | i32 | Condition, which starts as the durability at 0x3A. 1.5C: for a page, a crystal and a stone the charges that it can hold, and each further one adds its own (`0044bcf0`) |
+| 0x08 | i32 | Count or charges, which starts as the quantity at 0x62 (Steam 0x68). In 1.5C a monster's item starts without charges (`0044bb60`) |
 | 0x0C | float | Time towards the next charge of an item that recharges |
 | 0x10 | 4 bytes | 1.5C: not read. Steam: i32, how long the item's cooldown is |
 | 0x14 | i32 | Steam: what is left of the cooldown |

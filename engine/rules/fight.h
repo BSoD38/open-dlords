@@ -5,6 +5,7 @@
 #include "engine/formats/data_tables.h"
 #include "engine/rules/creature_moves.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -22,6 +23,8 @@ struct Fighter {
     int strike = 0;
     int parry = 0;
     int armour = 0;
+    // The part of `parry` that worn items give, which is all that one who is held or blind has.
+    int worn_parry = 0;
     // A damage bonus in percent.
     int more_harm = 0;
     // Steam release only. A creature's `agility` is the parry value of its record. `skill` is the skill with
@@ -54,6 +57,13 @@ struct Fighter {
     int kung_fu = 0;
     std::size_t kind = 0;
     std::size_t body_type = 0;
+    // Steam version only, from the afflictions of both (`AfflictionRules::weigh`). `dodges` is `Half` for one that is
+    // afraid. `weakened` lessens the damage and rules out a critical hit. `armour_percent` adds to the armour.
+    enum class Dodges : std::uint8_t { None, Half, Whole };
+    Dodges dodges = Dodges::Whole;
+    bool never_misses = false;
+    bool weakened = false;
+    int armour_percent = 0;
 };
 
 // The attacker of a move of this style. The Collector's Edition reads `strike` and the Steam release `skill`.
@@ -142,8 +152,8 @@ bool wears_out_its_shield(std::size_t body_type);
 // and do not stagger from little damage themselves (1.5C `0041ba50`, Steam `00427eb0`).
 bool is_felt_though_stopped(std::size_t body_type);
 // The effect shown on the target of a blow with this item: the weapon's own, or that of the claws of a few
-// body types. Most have none (1.5C `00426d60` and `00426780`, Steam `0042b0d0` and `00429580`).
-// shortcut: ignores effects from enchantments and statuses; add them once items and fighters have those.
+// body types. Most have none (1.5C `00426d60` and `00426780`, Steam `0042b0d0` and `00429580`). `strike_effect_of`
+// has that of an enchantment too.
 std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fighter& striker);
 // Knockback speed in world units per second, 0 for none (1.5C `00426890` and `00543ca0`, Steam `00425d20` and
 // `005755b0`). `less`: the hit is one of `Move::pushes_less`, which pushes by half its force, and not at all when
@@ -191,8 +201,9 @@ struct Skills {
 
 // The combat rules of one release. `difficulty` is the monster difficulty: 0 easy, 1 normal, 2 hard, 3 the hardest of
 // the Steam version.
-// shortcut: statuses and heraldries are ignored, and so are the skills that only add to a hit what a status would
-// (Sneak, Backstab, Critical Strike and the like); add each once fighters can have it.
+// shortcut: heraldries are ignored, and so are the skills that only add to a hit what a status would (Sneak, Backstab,
+// Critical Strike and the like); add each once fighters can have it. Statuses count once the caller has passed the
+// fighters through `AfflictionRules::weigh`.
 class Fights {
 public:
     explicit Fights(bool steam_version, int difficulty = 1);
@@ -208,9 +219,12 @@ public:
     Fighter creature(const formats::MonsterRecord& kind, float strength, std::minstd_rand& random) const;
     // Includes what worn items add, and in the Collector's Edition what an item costs a member that lacks the
     // Strength or the skill for it (1.5C `004defe0` and `004def50`, Steam `004fae80`, `0041e5a0` and `0041e520`).
-    // shortcut: bonuses to influence, power, critical blows and resistances do not count; add them once something
-    // reads them.
+    // shortcut: bonuses to influence, power and critical blows do not count; add them once something reads them.
     Fighter member(const data::Character& character, const data::ItemTable& items) const;
+    // A member's resistances in percent, by `data::HarmType`: those of its `race`, its gear and its heraldries. The
+    // record of a shield adds none (1.5C `004defe0` and `00418900`, Steam `004fae80` and `0041eb50`).
+    std::array<int, 6> resistances(const data::Character& member, const data::ItemTable& items,
+                                   const data::Race& race) const;
     // The member as the attacker of one hit of a melee move (1.5C `00426d60`, Steam `0042b0d0`). `weapon` deals the
     // hit: the empty hand is an item too. `style` is `Move::style`, and `second` is `Hit::second`. It adds the skill
     // of the weapon, or Kung Fu for a style that counts it. The second hit of a move has 10 less strike and half the
@@ -218,6 +232,8 @@ public:
     // counts no higher than halfway to that of two weapons.
     Fighter striker(const data::Character& character, const data::ItemTable& items, const data::ItemRecord& weapon,
                     std::uint8_t style, bool second) const;
+    // How far the member falls short of what all that it wears requires. 0 in the Steam release (1.5C `004defe0`).
+    int shortfall_of_gear(const data::Character& member, const data::ItemTable& items) const;
     std::int32_t most_hit_points(const data::Character& member) const;
     // 0 in the Collector's Edition.
     std::int32_t most_mana(const data::Character& member) const;
@@ -248,6 +264,10 @@ public:
     // A `Blow::End::Parried` or `Stopped` missile flies on.
     Blow missile(Fighter attacker, const Weapon& missile, const Fighter& target, float beyond,
                  std::minstd_rand& random) const;
+    // The damage of a spell that gets through armour (Steam `00427eb0`). Armour absorbs none in the Collector's
+    // Edition. Without an `attacker_level` nobody caused it.
+    int harm_past_armour(int harm, std::optional<int> attacker_level, const Fighter& target,
+                         std::minstd_rand& random) const;
     // The condition of a shield after it was hit by a blow (1.5C `00426020`, Steam `00428f40`). At 0 the shield
     // breaks in the Collector's Edition. In the Steam release it stays, but blocks little.
     std::int32_t condition_after(const Blow& blow, const HeldShield& shield, std::minstd_rand& random) const;

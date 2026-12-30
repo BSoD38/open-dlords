@@ -13,8 +13,10 @@ endif()
 
 add_executable(odl_tests
     main.cpp
+    afflictions_test.cpp
     assets_test.cpp
     camera_test.cpp
+    casting_test.cpp
     data_tables_test.cpp
     effect_system_test.cpp
     effects_test.cpp
@@ -39,6 +41,7 @@ add_executable(odl_tests
     simulation_test.cpp
     simulation_acting_creature_test.cpp
     simulation_blocked_doors_test.cpp
+    simulation_casting_test.cpp
     simulation_character_script_test.cpp
     simulation_collision_test.cpp
     simulation_creature_animation_test.cpp
@@ -46,6 +49,8 @@ add_executable(odl_tests
     simulation_party_member_test.cpp
     simulation_prop_animation_test.cpp
     simulation_scene_events_test.cpp
+    simulation_spell_flights_test.cpp
+    simulation_spells_test.cpp
     simulation_walking_test.cpp
     level_test.cpp
     model_playback_test.cpp
@@ -56,11 +61,14 @@ add_executable(odl_tests
     saved_game_test.cpp
     image_test.cpp
     inventory_test.cpp
+    spell_book_test.cpp
     scene_test.cpp
     segment_test.cpp
     settings_test.cpp
     sky_models_test.cpp
     sky_test.cpp
+    summoning_test.cpp
+    spells_test.cpp
     terrain_ground_test.cpp
     terrain_light_test.cpp
     terrain_loader_test.cpp

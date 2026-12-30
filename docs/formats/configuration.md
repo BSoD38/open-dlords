@@ -327,8 +327,8 @@ The engine keeps its own settings in one file, `settings.json`, beside the table
 
 The actions are `forward`, `back`, `left`, `right`, `turn_left`, `turn_right`, `look_up`,
 `look_down`, `jump`, `attack`, `block`, `use`, `camera`, `camera_nearer`, `camera_farther`,
-`menu`, `quick_save` and `quick_load`. `attack` is the action button and `block` the block
-button. The game has no command for the last two, which are F5 and F9 unless the file says
+`menu`, `swap_weapon`, `cast`, `quick_save` and `quick_load`. `attack` is the action button and `block`
+the block button. The game has no command for the last three, which are R, F5 and F9 unless the file says
 otherwise, and a key that has another action as well does that one.
 
 The importer writes the file when there is none (`odl::importer::import_settings`): the

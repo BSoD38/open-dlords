@@ -88,7 +88,8 @@ with a bow in its hand stands in animation 62 and any other in 9.
 ## Using an item
 
 A member uses an item once it is on its feet, its guard is down and it is done with the blow or the
-drink before. Action 52 shows it, and it is busy for 1.8 seconds, or 1.5 with a crystal.
+drink before. Action 52 shows it, and it is busy for 1.8 seconds. With a crystal it is 1.5 in the Steam
+release and 2.75 in the Collector's Edition.
 
 | Effect | Collector's Edition | Steam release |
 |---|---|---|
@@ -100,7 +101,7 @@ drink before. Action 52 shows it, and it is busy for 1.8 seconds, or 1.5 with a 
 - A member with the heraldry of the alchemist (10) gets a tenth more, and one point besides half the
   time.
 - One of the stack is gone then. A crystal is not used up, and neither is a spell, a rune or an ability
-  of a class.
+  of a class. [What a spell takes](spells.md#what-a-cast-takes) is another matter.
 - In the Steam release the item has a cooldown before it can be used again: 15 seconds for healing, 30
   for mana and 600 for the crystal. It counts for that place in the pack. The Collector's Edition has
   none.
@@ -120,12 +121,10 @@ of what the member carries ([the windows](party-movement.md#the-windows)) has th
 
 Not as in the game:
 
-- An attack with a magic weapon in the hand does nothing. Ammunition cannot be put on, which the Steam
-  release has a place for; a bow [shoots the arrow that it names](combat.md#how-a-member-shoots-and-throws)
-  in either release.
-- Potions of health work in both releases, and those of mana and the crystal in the Steam one. Other
-  items cannot be used: cures, scrolls, revival, the enchantment of a weapon, and the crystals of the
-  Collector's Edition.
+- Ammunition cannot be put on, which the Steam release has a place for; a bow [shoots the arrow that it
+  names](combat.md#how-a-member-shoots-and-throws) in either release.
+- `Inventory` has what restores health, mana and the crystals and what cures, and
+  [`SpellBook`](spells.md#what-the-code-here-does) what casts a spell. Nothing brings the dead back.
 - What an item asks for takes nothing off its wearer in the Collector's Edition.
 - In the Steam release a second weapon whose main one breaks or comes off counts as the main one.
 - A member whom an original saved game brings has no skills yet, so in the Steam release it cannot put

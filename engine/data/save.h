@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/data/character.h"
+#include "engine/data/item_table.h"
 #include "engine/data/segment_state.h"
 #include "engine/data/segment_table.h"
 #include "engine/formats/saved_game.h"
@@ -20,7 +21,7 @@ namespace odl::data {
 // A game saved by this engine, as JSON (docs/formats/engine-saves.md). It stores only what differs from the game's
 // files, and the original game cannot read it.
 struct Save {
-    static constexpr std::int32_t version = 2;
+    static constexpr std::int32_t version = 3;
 
     struct Member {
         // In world units from the origin of the level, or on the overworld from its corner.
@@ -51,12 +52,13 @@ struct Save {
     // The segments that the party has been in. All others are as in the game's files.
     std::vector<SegmentState> segments;
 
-    static Save parse(std::span<const std::byte> json);
+    // An older file has the charges of a crystal in place of its amount, which `items` tells apart.
+    static Save parse(std::span<const std::byte> json, const ItemTable* items = nullptr);
     // Takes only the parts of the original's save that this engine uses so far and that `formats::SavedGame`
-    // provides.
-    static Save from_original(const formats::SavedGame& game, const SegmentTable& segments);
+    // provides. An item that `items` does not have is a stack of its count, without charges.
+    static Save from_original(const formats::SavedGame& game, const SegmentTable& segments, const ItemTable& items);
     // Reads either format, detected from the file.
-    static Save read(std::span<const std::byte> file, const SegmentTable& segments);
+    static Save read(std::span<const std::byte> file, const SegmentTable& segments, const ItemTable& items);
     std::string serialize() const;
 
     bool operator==(const Save&) const = default;

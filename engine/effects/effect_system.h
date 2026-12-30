@@ -7,6 +7,7 @@
 #include "engine/effects/effect_lives.h"
 #include "engine/effects/lightning.h"
 #include "engine/effects/random.h"
+#include "engine/effects/stream.h"
 #include "engine/formats/vec3.h"
 
 #include <array>
@@ -24,27 +25,6 @@ struct TrailPuff {
     // The final size as a multiple of the initial size.
     float growth = 1.0F;
     float seconds_left = 0;
-    std::uint16_t frame = 0;
-};
-
-// A sprite of a stream or a cloud, in world units.
-struct StreamPart {
-    formats::Vec3 position;
-    // A unit vector.
-    formats::Vec3 direction;
-    // World units a second.
-    float speed = 0;
-    // The distance flown; for a sprite of a cloud, its age in seconds.
-    float flown = 0;
-    // The distance flown at which it reaches full size.
-    float grown_at = 0;
-    // Set once it has landed (a cloud sprite: once it has fully appeared). It is removed when it has faded
-    // out.
-    bool fading = false;
-    float seconds_fading = 0;
-    // Which of its kind's textures it uses: 0 and 1 use the first (1 plays the frames backwards), 2 the
-    // second and 3 the third.
-    std::uint8_t variant = 0;
     std::uint16_t frame = 0;
 };
 
@@ -109,7 +89,7 @@ private:
         float seconds_since_a_puff = 0;
         formats::Vec3 last_position;
         std::vector<TrailPuff> trail;
-        std::vector<StreamPart> parts;
+        Flow flow;
         // Lightning only. The tangent at the start of the bolt blends from the first of `start_tangents` to
         // the second, and then to a new one.
         std::array<formats::Vec3, 2> start_tangents{};
@@ -129,9 +109,9 @@ private:
         int bubbles_sent = 0;
     };
 
-    void live(float seconds, const Obstacle& obstacle, const formats::Vec3& camera, const Surroundings& around);
-    // Call before `follow`, which advances `Shown::seconds`.
-    void flow(Shown& shown, const Effect& effect, float seconds, const Obstacle& obstacle);
+    // `share_of_the_flight`: as in `EffectLives::advance`.
+    void live(float seconds, const Obstacle& obstacle, const formats::Vec3& camera, const Surroundings& around,
+              float share_of_the_flight);
     void follow(Shown& shown, const Effect& effect, float seconds, unsigned texture_frames,
                 const Surroundings& around);
     void bubble(Shown& shown, const Effect& effect, float seconds, const Surroundings& around);

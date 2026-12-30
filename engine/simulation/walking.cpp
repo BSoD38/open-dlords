@@ -322,6 +322,11 @@ float heading_towards(const Vec3& from, const Vec3& to) {
     return heading_units_per_turn / 4.0F - std::atan2(to.z - from.z, to.x - from.x) * units;
 }
 
+Vec3 way_of(float heading) {
+    const float angle = heading * 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
+    return {std::sin(angle), 0.0F, std::cos(angle)};
+}
+
 std::size_t random_below(std::minstd_rand& random, std::size_t count) {
     return count == 0 ? 0 : (random() >> 8) % count;
 }

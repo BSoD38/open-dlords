@@ -1,7 +1,10 @@
 #include "engine/effects/effect_lives.h"
 
+#include "engine/effects/stream.h"
+
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <numeric>
 #include <utility>
 
@@ -39,6 +42,7 @@ constexpr float up_its_source = 0.9F;
 constexpr float swarm_speed = 2048.0F;
 constexpr float swarm_seconds = 10.0F;
 constexpr float creeping_speed = 1024.0F;
+constexpr float creeping_speed_in_steam = 1536.0F;
 constexpr float creeping_seconds = 30.0F;
 constexpr float creeps_under_the_ground = 128.0F;
 constexpr float most_rising = 512.0F;
@@ -48,7 +52,21 @@ constexpr float whirl_seconds = 3.5F;
 // turn by is at least this.
 constexpr float aimed_up_its_target = 0.75F;
 constexpr float least_homing_cosine = 0.83F;
-constexpr float stopped_this_near_a_creature = 256.0F;
+// A flight meets a creature that a ball of this radius about it touches, and a beam one that it passes this near.
+constexpr float width_of_a_flight = 256.0F;
+constexpr float width_of_a_beam = 128.0F;
+// In 1,024ths of a turn, to either side of where the creature faces.
+constexpr float guards_a_flight_within = 160.0F;
+// A homing effect goes for a creature that it met, unless that one is farther off than its radius and this.
+constexpr float keeps_to_a_creature_within = 1536.0F;
+constexpr float creeping_keeps_to_a_creature_within = 2048.0F;
+// What starts from no socket starts this far up its source, and this far in front of it.
+constexpr float up_to_the_hand = 0.75F;
+constexpr float ahead_to_the_hand = 128.0F;
+constexpr float beam_reach_without_a_target = 12384.0F;
+constexpr float stream_reach_without_a_target = 4096.0F;
+constexpr float cloud_reach_without_a_target = 16384.0F;
+constexpr int beside_who_sent_it = 256;
 
 constexpr Life held(Follows follows) {
     return {.fading_seconds = status_fading_seconds, .follows = follows, .held = true};
@@ -66,13 +84,89 @@ float distance_between(const Vec3& a, const Vec3& b) {
     return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 }
 
-// The distance from `point` to the vertical centre line of a body.
-float distance_to(const Body& body, const Vec3& point) {
-    const float up = std::clamp(point.y - body.position.y, 0.0F, std::max(body.height, 0.0F));
-    return distance_between(point, {body.position.x, body.position.y + up, body.position.z});
+std::optional<Body> body_of(std::optional<std::uint32_t> creature, const Surroundings& around) {
+    return creature && around.body_of ? around.body_of(*creature) : std::nullopt;
+}
+
+Vec3 up_a_body(const Body& body, float share) {
+    return body.position + Vec3{0.0F, body.height * share, 0.0F};
+}
+
+// `distance` along the ground, the way that the body faces.
+Vec3 ahead_of(const Body& body, float distance) {
+    const float angle = body.heading * 2.0F * std::numbers::pi_v<float> / 1024.0F;
+    return {std::sin(angle) * distance, 0.0F, std::cos(angle) * distance};
+}
+
+// Where a beam or a stream starts now.
+std::optional<Vec3> hand_of(const Bound& bound, const Surroundings& around) {
+    const auto source = body_of(bound.source, around);
+    if (!source) {
+        return std::nullopt;
+    }
+    if (const auto hand = bound.source_socket && around.socket_of
+                              ? around.socket_of(*bound.source, *bound.source_socket)
+                              : std::nullopt) {
+        return position_of(*hand);
+    }
+    return up_a_body(*source, up_to_the_hand) + ahead_of(*source, ahead_to_the_hand);
+}
+
+void point(Effect& effect) {
+    const Vec3 way = effect.end - effect.position;
+    if (const float away = length(way); away > 0.0F) {
+        effect.direction = way * (1.0F / away);
+    }
+}
+
+// Places a beam or a stream anew between its source and its target (1.5C `0051e480` and `0051e740`).
+void aim(Effect& effect, const Life& life, const Surroundings& around) {
+    const auto stream = life.stream ? stream_of(effect.kind) : std::nullopt;
+    const bool cloud = stream && stream->cloud;
+    if (const auto hand = cloud ? std::nullopt : hand_of(effect.bound, around)) {
+        effect.position = *hand;
+    }
+    if (const auto target = body_of(target_of(effect.bound, around), around)) {
+        effect.end = up_a_body(*target, 0.5F);
+    } else if (const auto source = body_of(effect.bound.source, around)) {
+        const float reach = cloud ? cloud_reach_without_a_target
+                                  : life.stream ? stream_reach_without_a_target : beam_reach_without_a_target;
+        effect.end = up_a_body(*source, 0.5F) + ahead_of(*source, reach);
+    }
+    point(effect);
 }
 
 } // namespace
+
+const Flight* flight_of(const Bound& bound, const Surroundings& around) {
+    return bound.flight && around.flight_of ? around.flight_of(*bound.flight) : nullptr;
+}
+
+std::optional<std::uint32_t> target_of(const Bound& bound, const Surroundings& around) {
+    const auto foe = bound.source && around.foe_of ? around.foe_of(*bound.source) : std::nullopt;
+    if (body_of(foe, around)) {
+        return foe;
+    }
+    return body_of(bound.target, around) ? bound.target : std::nullopt;
+}
+
+Vec3 way_back(const Vec3& from, const Vec3& direction, std::optional<std::uint32_t> to, Random& random,
+              const Surroundings& around) {
+    if (const auto sender = body_of(to, around)) {
+        const auto beside = [&] {
+            return static_cast<float>(random.below(beside_who_sent_it) - beside_who_sent_it / 2);
+        };
+        const Vec3 way = sender->position + Vec3{beside(), beside(), beside()} - from;
+        if (const float away = length(way); away > 0.0F) {
+            return way * (1.0F / away);
+        }
+    }
+    return direction * -1.0F;
+}
+
+bool is_lightning(EffectKind kind) {
+    return kind.number == 92 || kind.number == 93 || kind.number == 137;
+}
 
 Vec3 position_of(const std::array<float, 16>& transform) {
     return {transform[12], transform[14], -transform[13]};
@@ -304,7 +398,11 @@ float Effect::brightness(unsigned burst_frames) const {
 }
 
 Life EffectLives::life_of(EffectKind kind) const {
-    return effects::life_of(kind, burst_frames_, other_burst_frames_).value_or(Life{});
+    Life life = effects::life_of(kind, burst_frames_, other_burst_frames_).value_or(Life{});
+    if (steam_version_ && life.creeps_under) {
+        life.speed = creeping_speed_in_steam;
+    }
+    return life;
 }
 
 std::optional<std::uint32_t> EffectLives::launch(EffectKind kind, const Vec3& from, const Vec3& to,
@@ -353,7 +451,7 @@ void EffectLives::clear() {
 }
 
 void EffectLives::advance(float seconds, const Obstacle& obstacle, const Vec3& camera,
-                          const Surroundings& around) {
+                          const Surroundings& around, float share_of_the_flight) {
     endings_.clear();
     if (!(seconds > 0.0F)) {
         return;
@@ -361,14 +459,84 @@ void EffectLives::advance(float seconds, const Obstacle& obstacle, const Vec3& c
     std::vector<Effect> still_alive;
     still_alive.reserve(alive_.size());
     for (const auto& effect : alive_) {
-        live(effect, seconds, obstacle, camera, around, still_alive);
+        const Life life = life_of(effect.kind);
+        if (effect.bound.flight && (life.speed > 0.0F || life.beam || life.stream)) {
+            go_with_the_flight(effect, life, camera, around, share_of_the_flight, still_alive);
+        } else {
+            live(effect, seconds, obstacle, camera, around, still_alive);
+        }
     }
     alive_ = std::move(still_alive);
 }
 
+Vec3 EffectLives::where_it_leaves(const Life& life, const Vec3& camera, const Vec3& at) const {
+    return drawn_ && life.then && !life.leaves_in_place ? moved_towards(camera, at, nearer_the_camera) : at;
+}
+
+void EffectLives::go_with_the_flight(Effect effect, const Life& life, const Vec3& camera,
+                                     const Surroundings& around, float share, std::vector<Effect>& still_alive) {
+    const auto* flight = flight_of(effect.bound, around);
+    if (flight == nullptr) {
+        return;
+    }
+    const Effect& flown = flight->effect;
+    const bool is_there = share >= 1.0F;
+    const bool had_stopped = effect.stopped;
+    effect.position = is_there ? flown.position : effect.position + (flown.position - effect.position) * share;
+    effect.direction = flown.direction;
+    effect.end = flown.end;
+    effect.seconds_flown = flown.seconds_flown;
+    effect.seconds_left = flown.seconds_left;
+    effect.stopped = had_stopped || (is_there && flown.stopped);
+    if (const auto hand = life.beam ? hand_of(effect.bound, around) : std::nullopt) {
+        effect.position = *hand;
+        point(effect);
+    }
+    const bool over = is_there && flight->over;
+    if (!had_stopped && (over || effect.stopped) && !life.homing && !life.beam && !life.stream) {
+        const Vec3 at = where_it_leaves(life, camera, effect.position);
+        leave(effect, life, at, at, 0.0F, {}, camera, around, still_alive);
+    }
+    if (!over) {
+        still_alive.push_back(effect);
+    }
+}
+
+void EffectLives::leave(const Effect& effect, const Life& life, const Vec3& ended_at, const Vec3& then_at,
+                        float seconds_after, const Obstacle& obstacle, const Vec3& camera,
+                        const Surroundings& around, std::vector<Effect>& still_alive) {
+    endings_.push_back({effect.kind, effect.id, ended_at, effect.met});
+    if (life.then && drawn_) {
+        Effect left{*life.then, then_at, {}, life_of(*life.then).seconds.value_or(0.0F)};
+        left.id = ++last_id_;
+        live(left, seconds_after, obstacle, camera, around, still_alive);
+    }
+}
+
+// 1.5C `0051e240`, Steam `00542210`.
+EffectLives::Step EffectLives::fly(Effect& effect, const Vec3& to, const Obstacle& obstacle,
+                                   const Surroundings& around) {
+    const auto stopped_at = obstacle ? obstacle(effect.position, to) : std::nullopt;
+    const Vec3 reached = stopped_at.value_or(to);
+    const auto met = around.creature_on
+                         ? around.creature_on(effect.position, reached, width_of_a_flight, effect.bound.source)
+                         : std::nullopt;
+    if (!met) {
+        return {reached, stopped_at.has_value()};
+    }
+    if (around.guard_of &&
+        around.guard_of(met->creature, effect.position, guards_a_flight_within) == Guard::SendsBack) {
+        effect.direction = way_back(met->at, effect.direction, effect.bound.source, random_, around);
+        effect.bound.source = met->creature;
+        effect.bound.target.reset();
+        return {met->at};
+    }
+    return {met->at, true, met->creature};
+}
+
 // 1.5C `0051df20` turns a homing effect and `0051e240` moves it.
 bool EffectLives::home(Effect& effect, const Life& life, float seconds, const Obstacle& obstacle,
-                       const Surroundings& around) const {
+                       const Surroundings& around) {
     if (effect.stopped) {
         effect.seconds_left -= seconds;
         return effect.seconds_left > 0.0F;
@@ -384,21 +552,22 @@ bool EffectLives::home(Effect& effect, const Life& life, float seconds, const Ob
             effect.astray = true;
         }
     }
-    const Vec3 to = along(effect.position, effect.direction, life.speed * seconds);
-    const auto stopped_at = obstacle ? obstacle(effect.position, to) : std::nullopt;
-    effect.position = stopped_at.value_or(to);
-    // shortcut: the only creature that stops it is its own target, tested against the target's vertical
-    // centre line, while the game tests the model of every creature near the flight; test them all once
-    // effects hit creatures.
-    bool stopped = stopped_at.has_value() ||
-                   (body && body->alive && distance_to(*body, effect.position) <= stopped_this_near_a_creature);
+    const Step step = fly(effect, along(effect.position, effect.direction, life.speed * seconds), obstacle, around);
+    effect.position = step.at;
+    bool stopped = step.stopped;
+    if (step.stopped) {
+        const float within = life.creeps_under ? creeping_keeps_to_a_creature_within : keeps_to_a_creature_within;
+        const auto met = body_of(step.met, around);
+        const bool keeps_to_it = met && distance_between(met->position, effect.position) <= met->radius + within;
+        effect.bound.target = keeps_to_it ? step.met : std::nullopt;
+    }
     if (life.creeps_under) {
         if (const auto ground = around.ground_at ? around.ground_at(effect.position) : std::nullopt) {
             effect.position.y +=
                 seconds * std::min(*ground - *life.creeps_under - effect.position.y, most_rising);
         }
         // A creeping effect that the world stopped no longer homes.
-        effect.astray = effect.astray || stopped_at.has_value();
+        effect.astray = effect.astray || (step.stopped && !step.met);
         stopped = false;
     }
     effect.seconds_flown += seconds;
@@ -414,7 +583,7 @@ bool EffectLives::home(Effect& effect, const Life& life, float seconds, const Ob
 }
 
 void EffectLives::live(Effect effect, float seconds, const Obstacle& obstacle, const Vec3& camera,
-                      const Surroundings& around, std::vector<Effect>& still_alive) {
+                       const Surroundings& around, std::vector<Effect>& still_alive) {
     const Life life = life_of(effect.kind);
     if (life.follows != Follows::Nothing) {
         const auto creature = life.follows == Follows::Source ? effect.bound.source : effect.bound.target;
@@ -460,35 +629,26 @@ void EffectLives::live(Effect effect, float seconds, const Obstacle& obstacle, c
         }
         return;
     }
-    const auto leave_from = [&](const Vec3& ended_at, const Vec3& at, float seconds_after) {
-        endings_.push_back({effect.kind, effect.id, ended_at});
-        if (life.then) {
-            Effect left{*life.then, at, {}, life_of(*life.then).seconds.value_or(0.0F)};
-            left.id = ++last_id_;
-            live(left, seconds_after, obstacle, camera, around, still_alive);
-        }
-    };
-    const auto leave = [&](const Vec3& at, float seconds_after) { leave_from(at, at, seconds_after); };
-    // If a missile leaves another effect, the game moves the position towards the camera before it creates
-    // that effect.
-    const auto where_it_leaves = [&](const Vec3& at) {
-        return life.then && !life.leaves_in_place ? moved_towards(camera, at, nearer_the_camera) : at;
+    const auto leave_at = [&](const Vec3& at, float seconds_after) {
+        leave(effect, life, at, at, seconds_after, obstacle, camera, around, still_alive);
     };
     if (life.speed > 0.0F && !effect.stopped) {
         const float flying = life.seconds ? std::min(seconds, effect.seconds_left) : seconds;
         const Vec3 to = along(effect.position, effect.direction, life.speed * flying);
-        if (const auto stopped_at = obstacle ? obstacle(effect.position, to) : std::nullopt) {
-            const float flown = std::min(distance_between(effect.position, *stopped_at) / life.speed, flying);
-            leave(where_it_leaves(*stopped_at), seconds - flown);
+        const Step step = fly(effect, to, obstacle, around);
+        if (step.stopped) {
+            const float flown = std::min(distance_between(effect.position, step.at) / life.speed, flying);
+            effect.met = step.met;
+            leave_at(where_it_leaves(life, camera, step.at), seconds - flown);
             if (effect.kind == LitKind::Orb) {
-                effect.position = *stopped_at;
+                effect.position = step.at;
                 effect.stopped = true;
                 effect.seconds_left = std::min(effect.seconds_left - flown, orb_seconds_once_stopped);
                 live(effect, seconds - flown, obstacle, camera, around, still_alive);
             }
             return;
         }
-        effect.position = to;
+        effect.position = step.at;
         effect.seconds_flown += flying;
         if (!life.seconds) {
             if (effect.seconds_flown < max_seconds_flown) {
@@ -501,15 +661,26 @@ void EffectLives::live(Effect effect, float seconds, const Obstacle& obstacle, c
             still_alive.push_back(effect);
             return;
         }
-        leave(where_it_leaves(effect.position), seconds - flying);
+        leave_at(where_it_leaves(life, camera, effect.position), seconds - flying);
         return;
     }
+    if (life.stream) {
+        aim(effect, life, around);
+    }
     if (life.beam) {
-        // As in the game, a beam to a target that is blocked stays shortened, and a beam with a set reach
-        // is aimed anew every frame.
+        if (!(life.beam_reach > 0.0F)) {
+            aim(effect, life, around);
+        }
+        const Vec3 from =
+            effect.position + Vec3{0.0F, is_lightning(effect.kind) ? over_the_start_of_lightning : 0.0F, 0.0F};
         const Vec3 to =
             life.beam_reach > 0.0F ? along(effect.position, effect.direction, life.beam_reach) : effect.end;
-        effect.end = obstacle ? obstacle(effect.position, to).value_or(to) : to;
+        effect.end = obstacle ? obstacle(from, to).value_or(to) : to;
+        const auto met = around.creature_on
+                             ? around.creature_on(from, effect.end, width_of_a_beam, effect.bound.source)
+                             : std::nullopt;
+        effect.met = met ? std::optional(met->creature) : std::nullopt;
+        effect.end = met ? met->at : effect.end;
     }
     if (!life.seconds || seconds < effect.seconds_left) {
         effect.seconds_left -= life.seconds ? seconds : 0.0F;
@@ -517,8 +688,8 @@ void EffectLives::live(Effect effect, float seconds, const Obstacle& obstacle, c
         return;
     }
     if (!effect.stopped) {
-        leave_from(effect.position, {effect.position.x, effect.position.y + flare_over_a_swirl, effect.position.z},
-                   seconds - effect.seconds_left);
+        leave(effect, life, effect.position, effect.position + Vec3{0.0F, flare_over_a_swirl, 0.0F},
+              seconds - effect.seconds_left, obstacle, camera, around, still_alive);
     }
 }
 

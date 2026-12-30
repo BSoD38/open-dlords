@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/afflictions.h"
 #include "engine/data/encounter_table.h"
 #include "engine/data/item_make.h"
 #include "engine/formats/scene_tables.h"
@@ -31,9 +32,8 @@ struct Behaviour {
     bool provoked = false;
     // Takes no target by itself.
     bool ignores = false;
-    // The number of the creature that its script has it target in place of the party member. `has_target` is false
-    // while this is set.
-    // shortcut: it neither goes after that creature nor fights it; have it do both once creatures fight each other.
+    // The number of the creature that it targets in place of the party member. `has_target` is false while this is
+    // set.
     std::optional<std::uint32_t> target{};
     // Sides with the party: it takes no member for its target by itself, and no ally takes it for a foe.
     bool ally = false;
@@ -158,6 +158,8 @@ struct CreatureState {
     bool hides = false;
     Behaviour behaviour;
     std::optional<ScriptState> script;
+    // Empty when it has none.
+    std::optional<Afflictions> afflictions{};
 
     bool operator==(const CreatureState&) const = default;
 };
@@ -197,6 +199,19 @@ struct LevelState {
         bool operator==(const Dropped&) const = default;
     };
 
+    // What is known of a creature that a spell has summoned.
+    struct Summoned {
+        // The number of whom it belongs to: `level::first_party_member`, or a creature. Nobody once it has broken
+        // free.
+        std::optional<std::uint32_t> owner;
+        // The seconds until it leaves.
+        float seconds_left = 0;
+        // The seconds until it may break free. Empty for one that never does.
+        std::optional<float> loyal_for{};
+
+        bool operator==(const Summoned&) const = default;
+    };
+
     // A living creature that was made around the party in mid-play: see `simulation::Simulation::make_by`.
     struct Made {
         // Its record in D6MONS.DAT.
@@ -209,6 +224,7 @@ struct LevelState {
         CreatureState state;
         // What its encounter added to its strength, in tenths: see `rules::Fights::strength_of_a_creature`.
         int stronger = 0;
+        std::optional<Summoned> summoned{};
 
         bool operator==(const Made&) const = default;
     };

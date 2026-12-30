@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace odl;
 
@@ -193,6 +194,57 @@ TEST_CASE("the emitter of a prop has its particles once it has warmed up, and ke
     CHECK(effects.particles() == 0);
 
     CHECK(!effects.add_emitter(1, {}, {}));
+}
+
+TEST_CASE("an emitter on a hand and the effect of a status stay with their creature for as long as they are listed") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Drawing drawing(*graphics);
+    data::EffectTable table;
+    table.textures = {""};
+    data::EmitterKind flame;
+    flame.max_particles = 10;
+    flame.interval = 0.1F;
+    flame.phase_seconds = {0.1F, 0.1F, 0.1F};
+    flame.textures = {0};
+    table.emitters = {flame};
+    scene::Effects effects(*graphics, drawing.target.render_pass(), drawing.install, table, nullptr);
+    std::optional<effects::Body> body{effects::Body{{100.0F, 0.0F, 0.0F}, 0.0F, 1600.0F, 512.0F}};
+    effects::Surroundings around;
+    around.body_of = [&](std::uint32_t) { return body; };
+    scene::EmittersOfCreatures emitters;
+    scene::EffectsOfStatuses statuses;
+    std::vector<simulation::HandEmitter> hands{{.creature = 9, .socket = 0, .emitter = 0}};
+    // Kind 12 is the model of a hold.
+    std::vector<simulation::StatusEffect> held{{.creature = 9, .socket = 0, .kind = 12}};
+    const auto pass = [&](float seconds) {
+        emitters.follow(effects, hands, around);
+        statuses.follow(effects, held, around);
+        effects.advance(seconds, {}, {}, around);
+    };
+    pass(1.0F);
+    pass(1.0F);
+    CHECK(effects.emitting() == 1);
+    CHECK(effects.particles() >= 2);
+    REQUIRE(effects.launched().size() == 1);
+    body->position.x = 700.0F;
+    pass(0.01F);
+    CHECK(effects.launched()[0].position == body->position);
+
+    SUBCASE("until the lists are empty") {
+        hands.clear();
+        held.clear();
+    }
+    SUBCASE("until the creature is gone") { body.reset(); }
+    pass(1.0F);
+    CHECK(effects.emitting() == 0);
+    REQUIRE(effects.launched().size() == 1);
+    CHECK(effects.launched()[0].ending);
+    pass(1.5F);
+    CHECK(effects.launched().empty());
+    CHECK(effects.particles() == 0);
 }
 
 TEST_CASE("nothing happens in a level that no segment has") {

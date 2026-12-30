@@ -1,0 +1,130 @@
+#pragma once
+
+#include "engine/data/character.h"
+#include "engine/data/item_table.h"
+#include "engine/data/spell_table.h"
+#include "engine/rules/spell_power.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <random>
+#include <vector>
+
+// What a party member can cast, what a cast takes and how that comes back (docs/systems/spells.md).
+namespace odl::rules {
+
+// Why a member cannot cast.
+enum class Refusal : std::uint8_t {
+    None,
+    Dead,
+    Held,
+    Busy,
+    Silenced,
+    Ill,
+    NotWorn,
+    NoCharge,
+    NoMana,
+    NoReagent,
+    NoWeapon,
+    NoTarget,
+    OutOfReach,
+    OnCooldown,
+    // The member has given or taken a blow in the last 5 seconds, and cannot sneak.
+    InAFight,
+};
+
+// What bears on a cast besides the member's sheet.
+struct CasterState {
+    // Asleep, paralysed, frozen or in vines.
+    bool held = false;
+    bool silenced = false;
+    bool ill = false;
+    // The member is in another action or cast.
+    bool busy = false;
+    // Within 5 seconds of a blow given or taken.
+    bool in_a_fight = false;
+    // The creature that the member aims at, or else the enemy ahead of it.
+    bool has_a_target = true;
+    // The target is near enough to touch.
+    bool target_in_reach = true;
+};
+
+class SpellBook {
+public:
+    // `items` and `spells` have to outlive this object.
+    SpellBook(bool steam_version, const data::ItemTable& items, const data::SpellTable& spells)
+        : steam_version_(steam_version), items_(&items), spells_(&spells) {}
+
+    struct Entry {
+        // Index in `Character::carried`.
+        std::size_t place = 0;
+        const data::Spell* spell = nullptr;
+        // The charges, mixtures, scrolls or reagents that the member has, counted in casts. Empty when nothing but mana
+        // limits the spell.
+        std::optional<int> casts;
+        int mana = 0;
+        Refusal refusal = Refusal::None;
+    };
+    // Every spell that the member has, in the order of what it carries.
+    std::vector<Entry> entries(const data::Character& member, const CasterState& now) const;
+    // Null for an item without a spell. The Steam release casts a page, a crystal, a mixture or a rune from the book
+    // only.
+    const data::Spell* spell_of(const data::Character::Carried& carried) const;
+
+    // Takes what the cast costs. When the result is not `None`, no cast begins: the member keeps everything, except
+    // that a scroll or ring can be used for nothing (1.5C `00424070` and `00422e30`, Steam `00435460` and `00433a50`).
+    Refusal cast(data::Character& member, std::size_t place, const CasterState& now, std::minstd_rand& random) const;
+
+    // The charges of a page, a crystal, a stone, a magic weapon or a worn item with a spell. A crystal has 100 and more
+    // of them for one cast.
+    int charges_of(const data::Character::Carried& carried) const;
+    // A shot of a magic weapon takes one (1.5C `0042bd10`, Steam `00437a40`). Returns false when none is left.
+    bool take_a_charge(data::Character& member, std::size_t place) const;
+
+    struct Rest {
+        bool in_camp = false;
+        bool in_a_fight = false;
+        bool casting = false;
+        // The cooldown of Sneak waits for the end of it.
+        bool sneaking = false;
+    };
+    // Charges, mana and cooldowns come back (1.5C `004386c0`, Steam `00444e80`).
+    void pass_time(data::Character& member, float seconds, const Rest& rest) const;
+
+    // How many of the recipe's mixture the member's reagents make. 0 in the Steam release, which mixes nothing.
+    int most_mixtures(const data::Character& member, const data::SpellRecipe& recipe) const;
+    // Makes as many as it can (1.5C `004dc9e0` and `004dc8d0`).
+    void mix(data::Character& member, const data::SpellRecipe& recipe) const;
+
+    // Puts the spell or ability of a page, a crystal, a mixture, a rune or a class item into the book of a member that
+    // can learn it. Returns false when it cannot, and always in the Collector's Edition (Steam `0052cb50`).
+    bool learn(data::Character& member, std::int32_t item) const;
+    bool can_learn(const data::Character& member, std::int32_t item) const;
+    // The same with an item of the pack, which is then gone from it.
+    bool learn_from(data::Character& member, std::size_t place) const;
+    // What a new member learns from its kit.
+    void learn_the_kit(data::Character& member) const;
+    // What a member's first class teaches it when it gains a level (Steam `004fd460`).
+    void learn_of_the_level(data::Character& member) const;
+
+    // The number of the skill that the spell grows with.
+    int skill_for(const data::Spell& spell) const;
+    SpellPower power(const data::Character& member, const data::Spell& spell) const;
+
+private:
+    const data::ItemRecord* record_of(const data::Character::Carried& carried) const;
+    int mana_for(const data::Character& member, const data::ItemRecord& item, const data::Spell& spell) const;
+    std::optional<std::size_t> reagent_for(const data::Character& member, const data::Spell& spell) const;
+    std::optional<int> casts_left(const data::Character& member, const data::Character::Carried& carried,
+                                  const data::Spell& spell) const;
+    Refusal refusal_of(const data::Character& member, const data::Character::Carried& carried,
+                       const CasterState& now) const;
+    void take_stones(data::Character& member, std::uint16_t spell) const;
+
+    bool steam_version_;
+    const data::ItemTable* items_;
+    const data::SpellTable* spells_;
+};
+
+} // namespace odl::rules

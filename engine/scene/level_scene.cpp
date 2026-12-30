@@ -534,6 +534,7 @@ void LevelScene::start(float doors, SegmentLogic* logic, const data::LevelState*
                         static_cast<std::uint32_t>(place ? place->number : 0), logic->flags(), logic->events());
     if (tables_ != nullptr) {
         simulation_->fight_by(rules::Fights(steam_version_, difficulty_), tables_->items);
+        simulation_->cast_by(tables_->spells, tables_->character_rules);
         simulation_->grow_by(rules::Growth(install_.is_steam_version(), tables_->character_rules));
         if (tables_->treasures && tables_->treasure_lists) {
             simulation_->drop_by({*tables_->treasures, *tables_->treasure_lists, tables_->items},
@@ -550,6 +551,8 @@ void LevelScene::start(float doors, SegmentLogic* logic, const data::LevelState*
     if (effects_) {
         effects_->clear();
         emitters_of_items_ = {};
+        emitters_of_creatures_ = {};
+        effects_of_statuses_ = {};
     }
     place_level_models();
     add_objects();
@@ -756,6 +759,7 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
     if (monsters_shown) {
         play(moving_monsters_);
     }
+    simulation_->fly_through(surroundings());
     simulation_->update(seconds, seconds_, member);
     for (const auto& spawn : simulation_->take_spawns()) {
         add_made(spawn);
@@ -776,7 +780,10 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
     give_own_poses();
     // Advanced after the creatures, because the effects on them follow them.
     if (effects_) {
-        effects_->advance(seconds, obstacle(), in_world_units(vec3(camera)), surroundings());
+        const auto around = surroundings();
+        emitters_of_creatures_.follow(*effects_, simulation_->hand_emitters(), around);
+        effects_of_statuses_.follow(*effects_, simulation_->status_effects(), around);
+        effects_->advance(seconds, obstacle(), in_world_units(vec3(camera)), around);
     }
     sky_.advance(seconds);
     if (simulation_->doors_moved()) {
@@ -944,24 +951,7 @@ const LevelScene::ActingMonster* LevelScene::acting(std::uint32_t creature) cons
 }
 
 effects::Surroundings LevelScene::surroundings() const {
-    effects::Surroundings around;
-    around.body_of = [this](std::uint32_t creature) -> std::optional<effects::Body> {
-        const auto* monster = acting(creature);
-        if (monster == nullptr) {
-            return std::nullopt;
-        }
-        if (!monster->actor) {
-            const auto& movement = simulation_->leader()->movement;
-            return effects::Body{movement.drawn_feet(), movement.heading(), movement.body().height,
-                                 simulation::radius_of({})};
-        }
-        const auto& actor = simulation_->actors()[*monster->actor];
-        if (!actor.is_seen()) {
-            return std::nullopt;
-        }
-        return effects::Body{actor.creature.position, actor.creature.heading, actor.life.tall(),
-                             actor.life.record_radius(), !actor.life.dead()};
-    };
+    effects::Surroundings around = simulation_->surroundings();
     around.socket_of = [this](std::uint32_t creature, std::uint8_t socket) -> std::optional<std::array<float, 16>> {
         const auto* monster = acting(creature);
         if (monster == nullptr) {

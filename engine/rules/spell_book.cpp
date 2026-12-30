@@ -1,0 +1,541 @@
+#include "engine/rules/spell_book.h"
+
+#include "engine/rules/dice.h"
+#include "engine/rules/fight.h"
+#include "engine/rules/inventory.h"
+#include "engine/rules/steam_rules.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <initializer_list>
+
+namespace odl::rules {
+
+using data::Character;
+using data::ItemRecord;
+using data::Spell;
+using data::SpellSchool;
+using Carried = Character::Carried;
+
+namespace {
+
+constexpr std::uint16_t shadowlord = 140;
+constexpr std::uint16_t divine_aura = 144;
+constexpr std::uint16_t sneak = 145;
+// Steam: costs nothing and asks for nothing.
+constexpr std::uint16_t rune_charge = 109;
+
+struct Skills {
+    // In the order of `SpellSchool`.
+    std::array<int, 4> schools;
+    int scribe;
+    int channel;
+    int alchemy;
+    int spellfire;
+    int shadow_lord;
+    int drain_life;
+};
+constexpr Skills of_the_collectors_edition{{30, 31, 32, 33}, 35, 36, 37, 42, 44, 43};
+constexpr Skills of_steam{{18, 19, 20, 21}, 26, 24, 22, 44, 45, 41};
+
+const Skills& skills_of(bool steam_version) { return steam_version ? of_steam : of_the_collectors_edition; }
+
+// The spells of creatures that an item gives a member count as Nether, but for one.
+SpellSchool school_for_a_member(const Spell& spell) {
+    return spell.number == divine_aura              ? SpellSchool::Celestial
+           : spell.school >= SpellSchool::Creatures ? SpellSchool::Nether
+                                                    : spell.school;
+}
+
+bool is_one_of(std::uint16_t spell, std::initializer_list<std::uint16_t> spells) {
+    return std::ranges::find(spells, spell) != spells.end();
+}
+
+bool is_dead(const Character& member) { return member.hit_points <= 0; }
+
+// A heraldry counts only while its owner is alive (1.5C `004eb3e0`, Steam `004fddc0`).
+bool has_heraldry(const Character& member, int number) {
+    return !is_dead(member) && (member.heraldries >> number & 1U) != 0;
+}
+
+std::optional<SpellSchool> school_of(const ItemRecord& item) {
+    switch (item.category) {
+    case ItemRecord::ArcaneSpell: return SpellSchool::Arcane;
+    case ItemRecord::Crystal: return SpellSchool::Celestial;
+    case ItemRecord::NetherSpell: return SpellSchool::Nether;
+    case ItemRecord::RuneSpell: return SpellSchool::Rune;
+    default: return std::nullopt;
+    }
+}
+
+bool is_magic_weapon(const ItemRecord& item) {
+    constexpr std::uint16_t takes_charges = 4;
+    return item.category == ItemRecord::Weapon && item.ammunition_kind == takes_charges;
+}
+
+bool can_be_enchanted(const ItemRecord* weapon) {
+    return weapon != nullptr && weapon->category == ItemRecord::Weapon && weapon->kind == 0 && weapon->blade_shape != 0;
+}
+
+void take_one(Character& member, std::size_t place) {
+    if (--member.carried[place].amount <= 0) {
+        member.carried.erase(member.carried.begin() + static_cast<std::ptrdiff_t>(place));
+    }
+}
+
+std::optional<std::size_t> reagent_of(const Character& member, const data::ItemTable& items, std::uint8_t kind) {
+    for (std::size_t place = 0; place < member.carried.size(); ++place) {
+        const auto number = static_cast<std::size_t>(std::max(member.carried[place].item, 0));
+        if (number > 0 && number <= items.count() && member.carried[place].amount > 0 &&
+            items.item(number).category == ItemRecord::Reagent && items.item(number).kind == kind) {
+            return place;
+        }
+    }
+    return std::nullopt;
+}
+
+const data::SpellRecipe* recipe_of(const std::vector<data::SpellRecipe>& recipes, std::uint16_t spell) {
+    const auto recipe = std::ranges::find(recipes, spell, &data::SpellRecipe::spell);
+    return recipe != recipes.end() ? &*recipe : nullptr;
+}
+
+} // namespace
+
+const ItemRecord* SpellBook::record_of(const Carried& carried) const {
+    const bool known = carried.item > 0 && static_cast<std::size_t>(carried.item) <= items_->count();
+    return known ? &items_->item(static_cast<std::size_t>(carried.item)) : nullptr;
+}
+
+const Spell* SpellBook::spell_of(const Carried& carried) const {
+    const auto* item = record_of(carried);
+    if (item == nullptr) {
+        return nullptr;
+    }
+    const bool belongs_in_the_book = school_of(*item) || item->category == ItemRecord::ClassAbility;
+    if (steam_version_ && belongs_in_the_book && !carried.learned) {
+        return nullptr;
+    }
+    switch (item->use_effect) {
+    case ItemRecord::AttackSpell:
+    case ItemRecord::EnchantHeldWeapon:
+    case ItemRecord::OtherSpell:
+    case ItemRecord::Revive: return spells_->find(item->use_parameter);
+    default: return nullptr;
+    }
+}
+
+int SpellBook::charges_of(const Carried& carried) const {
+    const auto* item = record_of(carried);
+    if (item == nullptr) {
+        return 0;
+    }
+    const bool of_a_page_or_stone = item->category == ItemRecord::ArcaneSpell ||
+                                    item->category == ItemRecord::Crystal || item->category == ItemRecord::Rune;
+    if ((steam_version_ || !of_a_page_or_stone) && item->invoke != ItemRecord::by_charges && !is_magic_weapon(*item)) {
+        return 0;
+    }
+    return std::max(carried.amount * static_cast<int>(item->quantity) - carried.spent, 0);
+}
+
+bool SpellBook::take_a_charge(Character& member, std::size_t place) const {
+    if (charges_of(member.carried.at(place)) < 1) {
+        return false;
+    }
+    ++member.carried[place].spent;
+    return true;
+}
+
+int SpellBook::mana_for(const Character& member, const ItemRecord& item, const Spell& spell) const {
+    return steam_version_ && item.invoke != ItemRecord::by_charges && school_of(item)
+               ? steam::mana_cost(item.mana_cost, member.level, spell.level)
+               : 0;
+}
+
+std::optional<std::size_t> SpellBook::reagent_for(const Character& member, const Spell& spell) const {
+    const auto* recipe = recipe_of(spells_->reagents, spell.number);
+    return recipe != nullptr && !recipe->parts.empty() ? reagent_of(member, *items_, recipe->parts.front().kind)
+                                                       : std::nullopt;
+}
+
+std::optional<int> SpellBook::casts_left(const Character& member, const Carried& carried, const Spell& spell) const {
+    const auto& item = *record_of(carried);
+    if (item.invoke == ItemRecord::by_charges) {
+        const int charges = charges_of(carried);
+        // The Steam release asks for a charge and takes none.
+        return steam_version_ && charges > 0 ? std::nullopt : std::optional(charges);
+    }
+    if (item.category == ItemRecord::Scroll || item.category == ItemRecord::Potion) {
+        return carried.amount;
+    }
+    if (steam_version_) {
+        if (item.category != ItemRecord::NetherSpell) {
+            return std::nullopt;
+        }
+        const auto reagent = reagent_for(member, spell);
+        return reagent ? member.carried[*reagent].amount : 0;
+    }
+    if (item.category == ItemRecord::RuneSpell) {
+        const auto* recipe = recipe_of(spells_->stones, spell.number);
+        std::optional<int> casts;
+        for (const auto& [kind, amount] : recipe != nullptr ? recipe->parts : std::vector<data::SpellRecipe::Part>()) {
+            int charges = 0;
+            for (const auto& stone : member.carried) {
+                const auto* record = record_of(stone);
+                charges += record != nullptr && record->category == ItemRecord::Rune && record->kind == kind
+                               ? charges_of(stone)
+                               : 0;
+            }
+            const int of_the_kind = charges / std::max<int>(amount, 1);
+            casts = std::min(casts.value_or(of_the_kind), of_the_kind);
+        }
+        return casts.value_or(0);
+    }
+    if (item.category == ItemRecord::Crystal) {
+        return charges_of(carried) / std::max(static_cast<int>(item.charges_per_use), 1);
+    }
+    return item.category == ItemRecord::ArcaneSpell ? charges_of(carried) : carried.amount;
+}
+
+Refusal SpellBook::refusal_of(const Character& member, const Carried& carried, const CasterState& now) const {
+    constexpr std::uint16_t resurrection = 91;
+    const auto& item = *record_of(carried);
+    const auto& spell = *spell_of(carried);
+    // In the Steam release the check of a spell that attacks, which all of them are there, undoes these exceptions.
+    const bool frees = !steam_version_ && is_one_of(spell.number, {85, 97});
+    const bool revives = !steam_version_ && spell.number == resurrection;
+    if (is_dead(member) && !revives) {
+        return Refusal::Dead;
+    }
+    if (now.held && !frees) {
+        return Refusal::Held;
+    }
+    if (now.busy && !is_dead(member) && !now.held) {
+        return Refusal::Busy;
+    }
+    const bool by_school = school_of(item) && item.invoke != ItemRecord::by_charges;
+    const bool attacks = item.use_effect == ItemRecord::AttackSpell;
+    if (now.silenced && by_school) {
+        return Refusal::Silenced;
+    }
+    if (now.ill && attacks) {
+        return Refusal::Ill;
+    }
+    if (!steam_version_) {
+        if (item.use_effect == ItemRecord::EnchantHeldWeapon && !can_be_enchanted(weapon_in_hand(member, *items_))) {
+            return Refusal::NoWeapon;
+        }
+        if (casts_left(member, carried, spell).value_or(1) < 1) {
+            return Refusal::NoCharge;
+        }
+        return now.silenced && attacks ? Refusal::Silenced : Refusal::None;
+    }
+
+    if (spell.number == rune_charge) {
+        return Refusal::None;
+    }
+    if (item.invoke == ItemRecord::by_charges && item.category != ItemRecord::Special && !carried.worn) {
+        return Refusal::NotWorn;
+    }
+    if (mana_for(member, item, spell) > member.mana) {
+        return Refusal::NoMana;
+    }
+    if (casts_left(member, carried, spell).value_or(1) < 1) {
+        return item.category == ItemRecord::NetherSpell ? Refusal::NoReagent : Refusal::NoCharge;
+    }
+    if (spell.number == sneak && now.in_a_fight) {
+        return Refusal::InAFight;
+    }
+    if (carried.cooldown > 0.0F) {
+        return Refusal::OnCooldown;
+    }
+    if (is_one_of(spell.number, {7, 96, 107}) && !can_be_enchanted(melee_weapon_of(member, *items_))) {
+        return Refusal::NoWeapon;
+    }
+    if (is_one_of(spell.number, {11, 12, 14, 34, 45, 63, 67, 77, 80, 84, 115, 122}) && !now.has_a_target) {
+        return Refusal::NoTarget;
+    }
+    if (is_one_of(spell.number, {45, 115, 122}) && !now.target_in_reach) {
+        return Refusal::OutOfReach;
+    }
+    const bool passes_silence = item.category == ItemRecord::Potion || is_one_of(spell.number, {129, 142, 143, sneak});
+    return now.silenced && !passes_silence ? Refusal::Silenced : Refusal::None;
+}
+
+std::vector<SpellBook::Entry> SpellBook::entries(const Character& member, const CasterState& now) const {
+    std::vector<Entry> entries;
+    for (std::size_t place = 0; place < member.carried.size(); ++place) {
+        const auto& carried = member.carried[place];
+        if (const auto* spell = spell_of(carried); spell != nullptr) {
+            entries.push_back({place, spell, casts_left(member, carried, *spell),
+                               mana_for(member, *record_of(carried), *spell), refusal_of(member, carried, now)});
+        }
+    }
+    return entries;
+}
+
+void SpellBook::take_stones(Character& member, std::uint16_t spell) const {
+    const auto* recipe = recipe_of(spells_->stones, spell);
+    if (recipe == nullptr) {
+        return;
+    }
+    for (const auto& [kind, amount] : recipe->parts) {
+        int asked = amount;
+        for (auto& stone : member.carried) {
+            const auto* record = record_of(stone);
+            if (record != nullptr && record->category == ItemRecord::Rune && record->kind == kind) {
+                const int taken = std::min(asked, charges_of(stone));
+                stone.spent += taken;
+                asked -= taken;
+            }
+        }
+    }
+}
+
+Refusal SpellBook::cast(Character& member, std::size_t place, const CasterState& now,
+                        std::minstd_rand& random) const {
+    if (place >= member.carried.size() || spell_of(member.carried[place]) == nullptr) {
+        return Refusal::NoCharge;
+    }
+    auto& carried = member.carried[place];
+    const auto& item = *record_of(carried);
+    const auto& spell = *spell_of(carried);
+    const auto& skills = skills_of(steam_version_);
+    const auto refusal = refusal_of(member, carried, now);
+    const bool scroll_or_potion = item.category == ItemRecord::Scroll || item.category == ItemRecord::Potion;
+    const bool by_school = school_of(item) && item.invoke != ItemRecord::by_charges;
+    // These are asked once the cost is taken. The Steam release then gives all back but a scroll.
+    const bool too_late = refusal == Refusal::Silenced && !by_school;
+    const bool loses_a_scroll =
+        steam_version_ && scroll_or_potion &&
+        (refusal == Refusal::NoWeapon || refusal == Refusal::NoTarget || refusal == Refusal::OutOfReach);
+    if (refusal != Refusal::None && !too_late && !loses_a_scroll) {
+        return refusal;
+    }
+
+    if (!steam_version_) {
+        if (item.category == ItemRecord::RuneSpell) {
+            take_stones(member, spell.number);
+        } else if (item.category == ItemRecord::Crystal) {
+            carried.spent += static_cast<int>(item.charges_per_use);
+        } else if (item.category == ItemRecord::ArcaneSpell || item.invoke == ItemRecord::by_charges) {
+            ++carried.spent;
+        } else if (item.category == ItemRecord::NetherSpell) {
+            // The empty mixture stays in the pack.
+            --carried.amount;
+        } else {
+            take_one(member, place);
+        }
+        return refusal;
+    }
+
+    if (!loses_a_scroll) {
+        carried.cooldown = static_cast<float>(item.cooldown_ms) / 1000.0F;
+    }
+    if (scroll_or_potion) {
+        const int scribe = skill_of(member, skills.scribe);
+        const int chance = item.category == ItemRecord::Scroll && scribe > 0 ? (16 - scribe) * 5 : 100;
+        if (below(random, 100) < chance) {
+            take_one(member, place);
+        }
+        return refusal;
+    }
+    member.mana -= mana_for(member, item, spell);
+    if (by_school && item.category == ItemRecord::NetherSpell) {
+        const int alchemy = std::min(skill_of(member, skills.alchemy), 20);
+        const auto percent = recipe_of(spells_->reagents, spell.number)->parts.front().amount;
+        if (below(random, 100) < static_cast<int>(percent * std::pow(0.9, alchemy))) {
+            take_one(member, *reagent_for(member, spell));
+        }
+    }
+    return refusal;
+}
+
+void SpellBook::pass_time(Character& member, float seconds, const Rest& rest) const {
+    const auto& skills = skills_of(steam_version_);
+    const auto adds = [&](int heraldry, float share) { return has_heraldry(member, heraldry) ? share : 0.0F; };
+    const auto level = [&](int skill) { return static_cast<float>(skill_of(member, skill)); };
+    const float for_pages = 1.0F + adds(34, 0.1F) + adds(37, 0.05F) + 0.1F * level(skills.scribe);
+    const float for_crystals = 1.0F + adds(8, 0.1F) + adds(36, 0.05F) + 0.1F * level(skills.channel);
+    for (auto& carried : member.carried) {
+        const auto* item = record_of(carried);
+        if (item == nullptr) {
+            continue;
+        }
+        if (!rest.sneaking || item->category != ItemRecord::ClassAbility || item->use_parameter != sneak) {
+            carried.cooldown = std::max(carried.cooldown - seconds, 0.0F);
+        }
+        const bool of_pages = item->category == ItemRecord::ArcaneSpell;
+        const bool of_crystals = item->category == ItemRecord::Crystal || item->category == ItemRecord::Rune;
+        const bool comes_back = steam_version_ ? is_magic_weapon(*item)
+                                               : of_pages || of_crystals || is_magic_weapon(*item) ||
+                                                     item->invoke == ItemRecord::by_charges;
+        if (!comes_back || item->recharge_seconds <= 0.0F) {
+            continue;
+        }
+        const float rate = steam_version_                      ? 1.0F
+                           : of_pages                          ? for_pages
+                           : of_crystals                       ? for_crystals
+                           : item->use_parameter == shadowlord ? 1.0F + 0.1F * level(skills.shadow_lord)
+                                                               : 1.0F;
+        carried.recharging += seconds * rate;
+        const float back = std::floor(carried.recharging / item->recharge_seconds);
+        carried.recharging -= back * item->recharge_seconds;
+        carried.spent = std::max(carried.spent - static_cast<int>(back), 0);
+    }
+    if (!steam_version_) {
+        return;
+    }
+    if (is_dead(member) || rest.casting) {
+        member.mana_clock = 0;
+        return;
+    }
+    member.mana_clock += seconds;
+    float rate = static_cast<float>(member.level + attribute_in_use(member, data::Intellect)) / 5.0F;
+    rate *= rest.in_camp ? 5.0F : 1.0F;
+    rate /= rest.in_a_fight ? 5.0F : 1.0F;
+    rate *= has_heraldry(member, 34) || has_heraldry(member, 8) ? 1.1F : 1.0F;
+    rate *= has_heraldry(member, 37) || has_heraldry(member, 36) ? 1.05F : 1.0F;
+    rate *= 1.0F + level(skills.channel) / 20.0F;
+    if (const int points = static_cast<int>(rate * member.mana_clock); points > 0) {
+        // The original takes points × rate off the clock, not points / rate.
+        member.mana_clock = std::max(member.mana_clock - static_cast<float>(points) * rate, 0.0F);
+        member.mana = std::min(member.mana + points, std::max(member.mana, Fights(true).most_mana(member)));
+    }
+}
+
+int SpellBook::most_mixtures(const Character& member, const data::SpellRecipe& recipe) const {
+    if (steam_version_ || recipe.parts.empty()) {
+        return 0;
+    }
+    std::optional<int> most;
+    for (const auto& part : recipe.parts) {
+        const auto place = reagent_of(member, *items_, part.kind);
+        const auto asked = std::ranges::count(recipe.parts, part.kind, &data::SpellRecipe::Part::kind);
+        const int enough_for = place ? member.carried[*place].amount / static_cast<int>(asked) : 0;
+        most = std::min(most.value_or(enough_for), enough_for);
+    }
+    return *most;
+}
+
+void SpellBook::mix(Character& member, const data::SpellRecipe& recipe) const {
+    const int mixtures = most_mixtures(member, recipe);
+    if (mixtures < 1) {
+        return;
+    }
+    for (const auto& part : recipe.parts) {
+        const auto place = *reagent_of(member, *items_, part.kind);
+        member.carried[place].amount -= mixtures - 1;
+        take_one(member, place);
+    }
+    member.give(recipe.item, mixtures);
+}
+
+bool SpellBook::can_learn(const Character& member, std::int32_t item) const {
+    const auto* record = record_of({item});
+    const bool known = std::ranges::any_of(
+        member.carried, [&](const Carried& carried) { return carried.learned && carried.item == item; });
+    if (!steam_version_ || record == nullptr || known) {
+        return false;
+    }
+    if (record->category != ItemRecord::ClassAbility) {
+        const auto school = school_of(*record);
+        const auto* spell = spells_->find(record->use_parameter);
+        if (!school || spell == nullptr || spell->learned_at_level > member.level ||
+            skill_of(member, of_steam.schools[static_cast<std::size_t>(*school)]) < 1) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool SpellBook::learn(Character& member, std::int32_t item) const {
+    const bool can = can_learn(member, item);
+    if (can) {
+        member.carried.push_back({.item = item, .learned = true});
+    }
+    return can;
+}
+
+bool SpellBook::learn_from(Character& member, std::size_t place) const {
+    if (place >= member.carried.size() || !learn(member, member.carried[place].item)) {
+        return false;
+    }
+    member.carried.erase(member.carried.begin() + static_cast<std::ptrdiff_t>(place));
+    return true;
+}
+
+void SpellBook::learn_the_kit(Character& member) const {
+    for (std::size_t place = 0; place < member.carried.size();) {
+        place += learn_from(member, place) ? 0 : 1;
+    }
+}
+
+void SpellBook::learn_of_the_level(Character& member) const {
+    // By the first class, from 1: Fighter, Mage, Adept, Rogue.
+    constexpr std::array categories{ItemRecord::RuneSpell, ItemRecord::ArcaneSpell, ItemRecord::Crystal,
+                                    ItemRecord::NetherSpell};
+    const auto first_class = static_cast<std::size_t>(std::max<int>(member.classes.front(), 0));
+    if (!steam_version_ || first_class < 1 || first_class > categories.size()) {
+        return;
+    }
+    const auto category = categories[first_class - 1];
+    for (std::size_t number = 1; number <= items_->count(); ++number) {
+        const auto& item = items_->item(number);
+        const auto* spell = item.category == category ? spells_->find(item.use_parameter) : nullptr;
+        if (spell == nullptr || spell->level < 1 || spell->learned_at_level > member.level) {
+            continue;
+        }
+        const bool known = std::ranges::any_of(member.carried, [&](const Carried& carried) {
+            const auto* own = carried.learned ? record_of(carried) : nullptr;
+            return own != nullptr && own->category == category && own->use_parameter == item.use_parameter;
+        });
+        // A spell that the member has no skill for goes into the pack, again at every level.
+        if (!known && !learn(member, static_cast<std::int32_t>(number))) {
+            member.give(static_cast<std::int32_t>(number));
+        }
+    }
+}
+
+int SpellBook::skill_for(const Spell& spell) const {
+    const auto& skills = skills_of(steam_version_);
+    return spell.number == shadowlord ? skills.shadow_lord
+                                      : skills.schools[static_cast<std::size_t>(school_for_a_member(spell))];
+}
+
+SpellPower SpellBook::power(const Character& member, const Spell& spell) const {
+    const auto& skills = skills_of(steam_version_);
+    const auto school = school_for_a_member(spell);
+    const bool of_the_shadow_lord = spell.number == shadowlord;
+
+    struct Favour {
+        int heraldry;
+        SpellSchool school;
+        float share;
+    };
+    using enum SpellSchool;
+    constexpr std::array favours{
+        Favour{1, Arcane, 0.1F},     Favour{23, Arcane, 0.15F},    Favour{30, Arcane, 0.15F},
+        Favour{37, Arcane, 0.05F},   Favour{2, Celestial, 0.1F},   Favour{24, Celestial, 0.15F},
+        Favour{36, Celestial, 0.05F}, Favour{15, Nether, 0.1F},    Favour{22, Nether, 0.15F},
+        Favour{23, Nether, 0.15F},   Favour{27, Nether, 0.15F},    Favour{30, Nether, 0.15F},
+        Favour{7, Rune, 0.1F},       Favour{20, Rune, 0.15F},
+    };
+    constexpr int of_every_school = 33;
+    float heraldries = has_heraldry(member, of_every_school) ? 0.1F : 0.0F;
+    for (const auto& favour : favours) {
+        heraldries += !of_the_shadow_lord && favour.school == school && has_heraldry(member, favour.heraldry)
+                          ? favour.share
+                          : 0.0F;
+    }
+    return {.member = true,
+            .level = member.level,
+            .skill = skill_of(member, skill_for(spell)),
+            .heraldries = heraldries,
+            .spellfire = skill_of(member, skills.spellfire),
+            .shortfall = Fights(steam_version_).shortfall_of_gear(member, *items_),
+            .drain_life = skill_of(member, skills.drain_life),
+            .healer = has_heraldry(member, 16)};
+}
+
+} // namespace odl::rules

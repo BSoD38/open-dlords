@@ -1,5 +1,6 @@
 #include "engine/rules/inventory.h"
 
+#include "engine/rules/afflictions.h"
 #include "engine/rules/dice.h"
 #include "engine/rules/fight.h"
 
@@ -52,6 +53,8 @@ auto hands_of(Member& member, const data::ItemTable& items) {
     }
     return hands;
 }
+
+int charges_of_a_use(const ItemRecord& item) { return std::max(static_cast<int>(item.charges_per_use), 1); }
 
 void remove(Carried*& worn) {
     if (worn != nullptr) {
@@ -112,6 +115,11 @@ const Carried* carried_in_second_hand(const Character& member, const data::ItemT
 
 const ItemRecord* weapon_in_hand(const Character& member, const data::ItemTable& items) {
     const auto* held = carried_in_hand(member, items);
+    return held != nullptr ? record_of(*held, items) : nullptr;
+}
+
+const ItemRecord* melee_weapon_of(const Character& member, const data::ItemTable& items) {
+    const auto* held = hands_of(member, items).main;
     return held != nullptr ? record_of(*held, items) : nullptr;
 }
 
@@ -217,6 +225,8 @@ void Inventory::put_on(Character& member, std::size_t place, Hand hand) const {
     if (auto& stack = member.carried[place]; stack.amount > 1 && item.quantity <= 1) {
         auto one = stack;
         one.amount = 1;
+        one.spent = std::min(stack.spent, static_cast<int>(item.quantity));
+        stack.spent -= one.spent;
         --stack.amount;
         ++place;
         member.carried.insert(member.carried.begin() + static_cast<std::ptrdiff_t>(place), std::move(one));
@@ -345,35 +355,73 @@ bool Inventory::can_use(const Character& member, std::size_t place) const {
     if (item == nullptr || member.carried[place].cooldown > 0.0F) {
         return false;
     }
+    const bool fills_crystals = !steam_version_ && item->use_effect == ItemRecord::RestoreMagic;
+    if (fills_crystals || takes_a_charge(*item)) {
+        const auto& carried = member.carried[place];
+        const int needed = fills_crystals ? charges_of_a_use(*item) : 1;
+        if (carried.amount * static_cast<int>(item->quantity) - carried.spent < needed) {
+            return false;
+        }
+    }
     const bool restores_mana =
         item->use_effect == ItemRecord::RestoreMagic || item->use_effect == ItemRecord::RestoreMana;
-    return item->use_effect == ItemRecord::RestoreHealth || (steam_version_ && restores_mana);
+    return item->use_effect == ItemRecord::RestoreHealth || item->use_effect == ItemRecord::Cure || fills_crystals ||
+           (steam_version_ && restores_mana);
+}
+
+// 1.5C `00422c30`.
+bool Inventory::takes_a_charge(const ItemRecord& item) const {
+    return !steam_version_ && item.invoke == ItemRecord::by_charges;
+}
+
+void Inventory::fill_other_crystals(Character& member, std::size_t place) const {
+    const auto own = member.carried[place].item;
+    for (auto& carried : member.carried) {
+        const auto* item = record_of(carried, *items_);
+        if (item != nullptr && item->category == ItemRecord::Crystal && carried.item != own) {
+            carried.spent = 0;
+        }
+    }
+    member.carried[place].spent += charges_of_a_use(*item_at(member, place));
 }
 
 float Inventory::use(Character& member, std::size_t place, std::minstd_rand& random) const {
     constexpr int alchemist = 10;
     constexpr float busy = 1.8F;
     constexpr float busy_with_a_crystal = 1.5F;
+    constexpr float busy_with_the_crystals = 2.75F;
     const auto& item = *item_at(member, place);
-    const Fights rules(steam_version_);
-    const bool heals = item.use_effect == ItemRecord::RestoreHealth;
-    const int most = heals ? rules.most_hit_points(member) : rules.most_mana(member);
-    int amount = item.use_parameter;
-    if (amount == 0) {
-        amount = most;
-    } else if (steam_version_) {
-        const int least_percent = !heals ? 35 : amount <= 50 ? 15 : amount <= 250 ? 35 : 50;
-        amount = std::max(amount, most * least_percent / 100);
+    if (!steam_version_ && item.use_effect == ItemRecord::RestoreMagic) {
+        fill_other_crystals(member, place);
+        return busy_with_the_crystals;
     }
-    if ((member.heraldries >> alchemist & 1U) != 0) {
-        amount += amount / 10 + below(random, 2);
+    const AfflictionRules suffering(steam_version_);
+    if (item.use_effect == ItemRecord::Cure) {
+        suffering.cure(member.afflictions, {.member = true, .hit_points = member.hit_points},
+                       static_cast<Cure>(item.use_parameter));
+    } else {
+        const Fights rules(steam_version_);
+        const bool heals = item.use_effect == ItemRecord::RestoreHealth;
+        const int most = heals ? rules.most_hit_points(member) : rules.most_mana(member);
+        int amount = item.use_parameter;
+        if (amount == 0) {
+            amount = most;
+        } else if (steam_version_) {
+            const int least_percent = !heals ? 35 : amount <= 50 ? 15 : amount <= 250 ? 35 : 50;
+            amount = std::max(amount, most * least_percent / 100);
+        }
+        if ((member.heraldries >> alchemist & 1U) != 0) {
+            amount += amount / 10 + below(random, 2);
+        }
+        amount = heals ? suffering.healed(member.afflictions, amount, random) : amount;
+        auto& restored = heals ? member.hit_points : member.mana;
+        restored = std::min(restored + amount, std::max(most, restored));
     }
-    auto& restored = heals ? member.hit_points : member.mana;
-    restored = std::min(restored + amount, std::max(most, restored));
-
     auto& carried = member.carried[place];
     carried.cooldown = static_cast<float>(item.cooldown_ms) / 1000.0F;
-    if (item.category != ItemRecord::Crystal && --carried.amount <= 0) {
+    if (takes_a_charge(item)) {
+        ++carried.spent;
+    } else if (item.category != ItemRecord::Crystal && --carried.amount <= 0) {
         member.carried.erase(member.carried.begin() + static_cast<std::ptrdiff_t>(place));
     }
     return item.use_effect == ItemRecord::RestoreMagic ? busy_with_a_crystal : busy;

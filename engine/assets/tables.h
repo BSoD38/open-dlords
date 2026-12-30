@@ -14,6 +14,7 @@
 #include "engine/data/prop_light_table.h"
 #include "engine/data/segment_table.h"
 #include "engine/data/sky_model_table.h"
+#include "engine/data/spell_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/formats/data_tables.h"
@@ -40,6 +41,7 @@ struct Tables {
     data::PropLightTable prop_lights;
     data::SegmentTable segments;
     data::SkyModelTable sky_models;
+    data::SpellTable spells;
     data::SpriteKindTable sprite_kinds;
     data::TextureRules texture_rules;
 

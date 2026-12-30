@@ -591,6 +591,12 @@ struct OneCreature {
         around.body_of = [this](std::uint32_t number) {
             return there && number == creature ? std::optional(body) : std::nullopt;
         };
+        // A line up from its feet.
+        around.creature_on = [this](const Vec3&, const Vec3& to, float radius,
+                                    std::optional<std::uint32_t>) -> std::optional<effects::Met> {
+            const bool meets = there && std::hypot(to.x - body.position.x, to.z - body.position.z) <= radius;
+            return meets ? std::optional(effects::Met{creature, to}) : std::nullopt;
+        };
         around.socket_of = [this](std::uint32_t, std::uint8_t socket) -> std::optional<std::array<float, 16>> {
             if (socket != shield_socket) {
                 return std::nullopt;
@@ -728,7 +734,7 @@ TEST_CASE("a swarm turns to three quarters up its target as it flies, and stays 
         CHECK(swarm.direction == Vec3{0.0F, 0.0F, 1.0F});
         CHECK(swarm.position.x == 0.0F);
     }
-    SUBCASE("it stops 256 units from the middle of its target, and stays for what is left of its ten seconds") {
+    SUBCASE("it stops within 256 units of its target, and stays for what is left of its ten seconds") {
         fly(3.0F);
         const auto& swarm = effects.alive()[0];
         CHECK(swarm.stopped);

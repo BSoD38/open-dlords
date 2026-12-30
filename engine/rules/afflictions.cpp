@@ -1,0 +1,1004 @@
+#include "engine/rules/afflictions.h"
+
+#include "engine/rules/dice.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace odl::rules {
+
+namespace {
+
+using data::Afflictions;
+using data::Condition;
+using data::HarmType;
+using data::Status;
+
+constexpr std::array hold_conditions{Condition::Asleep, Condition::Paralysed, Condition::Frozen, Condition::InVines};
+// How often a poison may lose a level. In the game all creatures share the clock.
+constexpr float poison_wanes_every = 150;
+// Where a helm goes.
+constexpr std::uint8_t helm_socket = 10;
+constexpr std::uint8_t body_socket = 24;
+
+float& left_of(Afflictions& on, Condition condition) { return on.conditions[static_cast<std::size_t>(condition)]; }
+
+void raise(Afflictions& on, Condition condition, float seconds) {
+    left_of(on, condition) = std::max(left_of(on, condition), seconds);
+}
+
+bool is_held(const Afflictions& on) {
+    return std::ranges::any_of(hold_conditions, [&](Condition each) { return on.has(each); });
+}
+
+void end_holds(Afflictions& on) {
+    for (const auto each : hold_conditions) {
+        left_of(on, each) = 0;
+    }
+}
+
+bool is_alive(const Afflictions& on, const Being& victim) { return victim.hit_points > 0 && !on.stone; }
+
+Afflictions::Given* find(Afflictions& on, Status status) {
+    const auto given = std::ranges::find(on.statuses, status, &Afflictions::Given::status);
+    return given != on.statuses.end() ? &*given : nullptr;
+}
+
+void give_status(Afflictions& on, Status status, float seconds) {
+    constexpr std::size_t most = 16;
+    if (auto* had = find(on, status); had != nullptr) {
+        had->left = seconds;
+    } else if (on.statuses.size() < most) {
+        on.statuses.push_back({status, seconds});
+    } else {
+        *std::ranges::min_element(on.statuses, {}, &Afflictions::Given::left) = {status, seconds};
+    }
+}
+
+// Adds a fire or a wound to what burns already.
+void kindle(Afflictions& on, Afflictions::Burn fire) {
+    constexpr float thawed_within = 1;
+    if (fire.sprite != 0 && (on.has(Condition::Frozen) || on.has(Condition::InVines))) {
+        left_of(on, Condition::Frozen) = 0;
+        left_of(on, Condition::InVines) = 0;
+        on.rooted = std::min(on.rooted, thawed_within);
+        on.held = std::max(std::min(on.held, thawed_within), on.rooted);
+    }
+    fire.whole = fire.left;
+    auto& burns = on.burn;
+    if (burns.left <= 0) {
+        burns = fire;
+        return;
+    }
+    burns.left = std::max(burns.left, fire.left);
+    burns.whole = std::max(burns.whole, fire.whole);
+    burns.size = std::max(burns.size, fire.size);
+    burns.growth = std::max(burns.growth, fire.growth);
+    burns.strength = std::max(burns.strength, fire.strength);
+    burns.sprite = fire.sprite;
+}
+
+std::optional<Status> ward_against(HarmType type) {
+    switch (type) {
+    case HarmType::Fire: return Status::WardOfFire;
+    case HarmType::Ice: return Status::WardOfIce;
+    case HarmType::Petrification: return Status::WardOfPetrification;
+    default: return std::nullopt;
+    }
+}
+
+// The resistance in percent, before the levels count.
+int resistance(HarmType type, const Afflictions& on, const Being& victim, const Being* by, std::minstd_rand& random) {
+    int percent = std::min(victim.resistances[static_cast<std::size_t>(type)], 100);
+    if (on.has(Status::RuneWarrior)) {
+        percent += 30;
+    }
+    const auto ward = [&] {
+        int least = 90 + below(random, 20);
+        if (by != nullptr && by->member) {
+            least -= below(random, 10 * by->spellfire);
+        }
+        percent = std::max(percent, least);
+    };
+    if (type != HarmType::Poison && type != HarmType::Gas && on.has(Status::Sanctuary)) {
+        ward();
+    }
+    if (const auto status = ward_against(type); status && on.has(*status)) {
+        ward();
+    }
+    return type == HarmType::Fire && on.has(Status::FireProof) ? 100 : percent;
+}
+
+// Two creatures and all of one body type get through the resistances of a party member.
+bool gets_through(const Being& by) { return !by.member && (by.body_type == 83 || by.kind == 733 || by.kind == 735); }
+
+StrikeEffect claws_of(std::size_t body_type) {
+    switch (body_type) {
+    case 10: return {1, 95};
+    case 45:
+    case 157: return {4, 126};
+    case 57:
+    case 69:
+    case 72:
+    case 74:
+    case 156: return {5, 110};
+    case 85: return {0, 0, 3};
+    case 154: return {9, 30};
+    default: return {};
+    }
+}
+
+} // namespace
+
+StrikeEffect strike_effect_of(const data::ItemRecord& item, const Fighter& striker, const StrikeEffect& enchantment) {
+    using data::ItemRecord;
+    const bool can_use_it = !striker.member || item.level == 0 || striker.magic_weaponry >= item.level;
+    if (item.has(ItemRecord::HasStrikeEffect) && can_use_it) {
+        const int level = !striker.member || item.level == 0 ? 4 : item.level;
+        switch (item.strike_effect) {
+        case 50: return {7, 95};
+        case 57: return {2, 116};
+        case 58: return {3, 110};
+        case 74: return {6, 0, 0.25F * static_cast<float>(level + 2)};
+        case 85: return {8, 126};
+        default: return {};
+        }
+    }
+    if (!striker.member && item.has(ItemRecord::Claw)) {
+        if (const auto claws = claws_of(striker.body_type); claws != StrikeEffect{}) {
+            return claws;
+        }
+    }
+    return enchantment;
+}
+
+std::optional<std::uint8_t> effect_kind_of(const StrikeEffect& effect) {
+    constexpr std::array<std::uint8_t, 10> kinds{114, 118, 122, 125, 122, 68, 114, 125, 95, 96};
+    return effect.number > 0 ? std::optional(kinds.at(effect.number - 1U)) : std::nullopt;
+}
+
+bool is_helpless(const Afflictions& on) { return on.stone || is_held(on) || on.has(Condition::Charmed); }
+
+bool can_act(const Afflictions& on) { return !on.stone && on.held <= 0; }
+
+bool can_walk(const Afflictions& on) { return !on.stone && on.rooted <= 0; }
+
+bool can_cast(const Afflictions& on) { return can_act(on) && !on.has(Condition::Silenced); }
+
+bool fights(const Afflictions& on) { return !on.has(Condition::Charmed) && on.flees <= 0; }
+
+bool dares(const Afflictions& on, std::minstd_rand& random) {
+    return !on.has(Condition::Afraid) || below(random, 20) == 0;
+}
+
+bool turns_on_creatures(const Afflictions& on, std::minstd_rand& random) {
+    return on.has(Condition::Possessed) || (on.has(Condition::Insane) && below(random, 2) == 0);
+}
+
+bool is_hated(const Afflictions& on, std::minstd_rand& random) {
+    return on.has(Status::Hated) && below(random, 2) == 0;
+}
+
+bool breaks_off_a_row(const Afflictions& on, std::minstd_rand& random) {
+    return on.has(Status::Slowed) && below(random, 4) != 0;
+}
+
+bool has_magic_shield(const Afflictions& on) {
+    return on.has(Status::RuneShield) || on.has(Status::SpittingShield) || on.has(Status::AntiMagicShield);
+}
+
+float seconds_to_a_cough(std::minstd_rand& random) { return static_cast<float>(1000 + below(random, 2000)) / 1000.0F; }
+
+int AfflictionRules::past_the_aura(Afflictions& on, int amount) const {
+    if (!steam_version_ || !on.has(Status::DivineAura)) {
+        return amount;
+    }
+    const int spent = std::clamp(amount, 0, on.aura);
+    on.aura -= spent;
+    return amount - spent;
+}
+
+bool AfflictionRules::is_untouchable(const Afflictions& on, const Being& victim, const Being* by) const {
+    constexpr std::size_t spared_by_members = 659;
+    return victim.untouchable || on.has(Status::Untouchable) ||
+           (!victim.member && victim.kind == spared_by_members && by != nullptr && by->member);
+}
+
+int AfflictionRules::resisted(int amount, HarmType type, Afflictions& on, const Being& victim, const Being* by,
+                              bool contest, std::minstd_rand& random) const {
+    if (is_untouchable(on, victim, by)) {
+        return 0;
+    }
+    amount = past_the_aura(on, amount);
+    if (amount < 1) {
+        return 0;
+    }
+    constexpr int most = 95;
+    int percent = resistance(type, on, victim, by, random);
+    if (by != nullptr && victim.member && gets_through(*by)) {
+        percent = std::min(percent, most) - below(random, 20);
+        if (percent < 1) {
+            return amount;
+        }
+    }
+    if (percent > 99) {
+        return 0;
+    }
+    if (contest && by != nullptr) {
+        if (steam_version_) {
+            percent += percent * (victim.level - by->level) / 10;
+        } else {
+            percent -= below(random, by->level);
+            percent += below(random, victim.level);
+        }
+    }
+    percent = std::min(percent, most);
+    if (percent < 1) {
+        return amount;
+    }
+    const int half = percent / 2;
+    const int left = amount - amount * (half + below(random, half)) / 100;
+    return left < 1 ? below(random, 2) : left;
+}
+
+float AfflictionRules::resisted_time(float seconds, HarmType type, Afflictions& on, const Being& victim,
+                                     const Being* by, bool contest, std::minstd_rand& random) const {
+    const auto ms = static_cast<int>(std::lround(seconds * 1000.0F));
+    return static_cast<float>(resisted(ms, type, on, victim, by, contest, random)) / 1000.0F;
+}
+
+bool AfflictionRules::stands_in_flames(const Afflictions& on) const {
+    return on.has(Status::RuneWarrior) || (steam_version_ && on.has(Status::Vengeance));
+}
+
+bool AfflictionRules::give(Afflictions& on, const Being& victim, Status status, float seconds) const {
+    if (!is_alive(on, victim)) {
+        return false;
+    }
+    const bool is_new = !on.has(status);
+    give_status(on, status, seconds);
+    if (status == Status::RuneWarrior || (steam_version_ && status == Status::Vengeance)) {
+        Afflictions::Burn flames;
+        flames.left = seconds;
+        flames.sprite = status == Status::RuneWarrior ? 131 : 119;
+        flames.size = 0.65F * victim.radius;
+        flames.growth = 256;
+        kindle(on, flames);
+        on.burn.left = seconds;
+        on.burn.strength = 0;
+    }
+    return is_new;
+}
+
+void AfflictionRules::spend(Afflictions& on, Status status, float seconds) const {
+    if (auto* had = find(on, status); had != nullptr) {
+        had->left = std::max(had->left - seconds, 0.0F);
+    }
+}
+
+bool AfflictionRules::afflict(Afflictions& on, const Being& victim, Condition condition, float seconds,
+                              const Being* by, std::minstd_rand& random) const {
+    if (!is_alive(on, victim) || is_untouchable(on, victim, by)) {
+        return false;
+    }
+    auto& left = left_of(on, condition);
+    switch (condition) {
+    case Condition::Asleep:
+    case Condition::InVines:
+        left += seconds;
+        hold(on, victim, seconds, action::asleep);
+        break;
+    case Condition::Paralysed:
+        left += seconds;
+        hold(on, victim, seconds, action::paralysed);
+        break;
+    case Condition::Afraid:
+        left += seconds;
+        // Steam `00436b30`.
+        if (steam_version_) {
+            on.flees = seconds;
+            on.held = 0;
+            on.rooted = 0;
+        }
+        break;
+    case Condition::Silenced:
+    case Condition::Blind:
+    case Condition::Insane:
+    case Condition::Charmed: left += seconds; break;
+    case Condition::Ill:
+        left = std::max(left, seconds + left / 4.0F);
+        on.held = std::max(on.held, left);
+        break;
+    case Condition::Diseased: on.diseased = true; break;
+    case Condition::Frozen: return freeze(on, victim, seconds, false, random);
+    case Condition::Poisoned:
+    case Condition::Cursed:
+    case Condition::Possessed: return false;
+    }
+    return true;
+}
+
+void AfflictionRules::hold(Afflictions& on, const Being& victim, float seconds, std::uint16_t action) const {
+    if (!is_alive(on, victim)) {
+        return;
+    }
+    on.held = std::max(on.held, seconds);
+    on.rooted = std::max(on.rooted, seconds);
+    on.hold_action = action;
+}
+
+float AfflictionRules::repeated(Afflictions::Repeated& earlier, const Being& victim, float seconds) const {
+    constexpr int most_times = 3;
+    constexpr float longest = 8;
+    constexpr float forgotten_after = 20;
+    if (!steam_version_ || !victim.member) {
+        return seconds;
+    }
+    if (earlier.count >= most_times) {
+        return 0;
+    }
+    const float shortened = std::min(seconds, longest) / static_cast<float>(1 << earlier.count);
+    ++earlier.count;
+    earlier.forgotten_in = forgotten_after;
+    return shortened;
+}
+
+bool AfflictionRules::freeze(Afflictions& on, const Being& victim, float seconds, bool resistible,
+                             std::minstd_rand& random) const {
+    if (resistible) {
+        seconds = resisted_time(seconds, HarmType::Ice, on, victim, nullptr, false, random);
+        const int chance = resisted(150, HarmType::Ice, on, victim, nullptr, false, random);
+        if (chance < below(random, 100) || stands_in_flames(on)) {
+            return false;
+        }
+    }
+    seconds = repeated(on.frosts, victim, seconds);
+    if (seconds <= 0) {
+        return false;
+    }
+    on.burn = {};
+    raise(on, Condition::Frozen, seconds);
+    hold(on, victim, seconds, action::frozen);
+    return true;
+}
+
+bool AfflictionRules::burn(Afflictions& on, const Being& victim, Afflictions::Burn fire, std::optional<HarmType> type,
+                           std::minstd_rand& random) const {
+    const bool is_harmless = stands_in_flames(on);
+    if (type) {
+        fire.left = resisted_time(fire.left, *type, on, victim, nullptr, false, random);
+        if (is_harmless) {
+            return false;
+        }
+    }
+    if (fire.left <= 0) {
+        return false;
+    }
+    const int unit_ms = fire.sprite == 0 ? 500 : 1000;
+    fire.next = static_cast<float>(unit_ms / 2 + below(random, unit_ms / 4)) / 1000.0F;
+    fire.strength = std::max(fire.strength, 2);
+    kindle(on, fire);
+    if (is_harmless) {
+        on.burn.left = fire.left;
+        on.burn.strength = 0;
+    }
+    return true;
+}
+
+bool AfflictionRules::poison(Afflictions& on, const Being& victim, int level, const Being* by, bool by_a_hit,
+                             std::minstd_rand& random) const {
+    const auto drawn = [&] { return resisted(100 * level, HarmType::Poison, on, victim, by, false, random); };
+    int left = drawn();
+    if (left > 0 && !by_a_hit) {
+        left = std::min(left, drawn());
+    }
+    return left >= 1 && take_poison(on, std::min(left / 100 + 1, level), random);
+}
+
+bool AfflictionRules::take_poison(Afflictions& on, int level, std::minstd_rand& random) const {
+    on.next_poison = 0;
+    if (level <= on.poison) {
+        return false;
+    }
+    if (on.poison == 0) {
+        on.poison_wanes = static_cast<float>(1 + below(random, static_cast<int>(poison_wanes_every)));
+    }
+    on.poison = level;
+    return true;
+}
+
+bool AfflictionRules::turn_to_stone(Afflictions& on, const Being& victim, const Being* by,
+                                    std::minstd_rand& random) const {
+    if (!is_alive(on, victim) || is_untouchable(on, victim, by)) {
+        return false;
+    }
+    const int left = resisted(100, HarmType::Petrification, on, victim, by, true, random);
+    on.stone = below(random, 125) < left;
+    return on.stone;
+}
+
+bool AfflictionRules::possess(Afflictions& on, const Being& victim, std::size_t owner, float seconds, const Being& by,
+                              std::minstd_rand& random) const {
+    if (!steam_version_ || victim.member || on.owner || !is_alive(on, victim) || is_untouchable(on, victim, &by)) {
+        return false;
+    }
+    const int chance = 5 * (17 + by.level - victim.level);
+    if (below(random, 100) >= resisted(chance, HarmType::Petrification, on, victim, &by, true, random)) {
+        return false;
+    }
+    on.owner = owner;
+    on.owned_for = seconds;
+    return true;
+}
+
+bool AfflictionRules::cure(Afflictions& on, const Being& victim, Cure what) const {
+    if (!is_alive(on, victim)) {
+        return false;
+    }
+    const auto end = [&](Condition condition) {
+        const bool had = on.has(condition);
+        left_of(on, condition) = 0;
+        return had;
+    };
+    switch (what) {
+    case Cure::Blindness: return end(Condition::Blind);
+    case Cure::Insanity: return end(Condition::Insane);
+    case Cure::Poison: return std::exchange(on.poison, 0) > 0;
+    case Cure::Illness: return end(Condition::Ill);
+    case Cure::Disease:
+        if (!on.diseased) {
+            return false;
+        }
+        on.diseased = false;
+        end(Condition::Ill);
+        return true;
+    case Cure::Silence: return end(Condition::Silenced);
+    case Cure::Fear: {
+        const bool was_charmed = end(Condition::Charmed);
+        return end(Condition::Afraid) || was_charmed;
+    }
+    case Cure::Possession: {
+        const bool had = on.owner.has_value();
+        on.owner.reset();
+        on.owned_for = 0;
+        return had;
+    }
+    case Cure::Curse: return false;
+    case Cure::Holds: {
+        const bool had = is_held(on);
+        end_holds(on);
+        return had;
+    }
+    }
+    return false;
+}
+
+void AfflictionRules::loosen(Afflictions& on, const Being& victim, float seconds) const {
+    if (!is_held(on)) {
+        return;
+    }
+    on.held = std::max(on.held - seconds, 0.0F);
+    on.rooted = std::max(on.rooted - seconds, 0.0F);
+    if (on.held <= 0 || on.rooted <= 0) {
+        cure(on, victim, Cure::Holds);
+    }
+}
+
+void AfflictionRules::release(Afflictions& on, const Being& victim) const {
+    if (cure(on, victim, Cure::Holds)) {
+        on.held = 0;
+        on.rooted = 0;
+    }
+}
+
+int AfflictionRules::healed(const Afflictions& on, int amount, std::minstd_rand& random) const {
+    return on.diseased ? amount / 4 + below(random, amount / 2) : amount;
+}
+
+void AfflictionRules::wake(Afflictions& on) const {
+    constexpr float woken_within = 0.5F;
+    const bool is_bound =
+        on.has(Condition::Frozen) || on.has(Condition::InVines) || on.has(Condition::Paralysed);
+    if (is_bound || !(on.has(Condition::Asleep) || on.has(Condition::Charmed))) {
+        return;
+    }
+    left_of(on, Condition::Asleep) = 0;
+    left_of(on, Condition::Charmed) = 0;
+    on.held = std::min(on.held, woken_within);
+    on.rooted = std::min(on.rooted, woken_within);
+}
+
+void AfflictionRules::die(Afflictions& on) const {
+    for (const auto each :
+         {Condition::Asleep, Condition::Paralysed, Condition::InVines, Condition::Ill, Condition::Charmed}) {
+        left_of(on, each) = 0;
+    }
+    on.statuses.clear();
+    on.enchantment = {};
+    on.held = 0;
+    on.rooted = 0;
+    on.hold_action = 0;
+    on.flees = 0;
+}
+
+void AfflictionRules::come_back(Afflictions& on) const {
+    Afflictions back;
+    back.statuses = std::move(on.statuses);
+    back.held = 1;
+    back.rooted = 1;
+    give_status(back, Status::Untouchable, 3);
+    on = std::move(back);
+}
+
+Passed AfflictionRules::pass(Afflictions& on, const Being& victim, float seconds, std::minstd_rand& random) const {
+    Passed passed;
+    const bool alive = is_alive(on, victim);
+    const auto count_down = [&](float& left) { left = std::max(left - seconds, 0.0F); };
+
+    for (auto& given : on.statuses) {
+        if (steam_version_ && given.status == Status::Sneaking) {
+            continue;
+        }
+        count_down(given.left);
+        if (given.left <= 0 || (steam_version_ && given.status == Status::DivineAura && on.aura < 1)) {
+            passed.ended.push_back(given.status);
+        }
+    }
+    std::erase_if(on.statuses, [&](const Afflictions::Given& given) {
+        return std::ranges::find(passed.ended, given.status) != passed.ended.end();
+    });
+    if (on.enchantment.spell != 0) {
+        count_down(on.enchantment.left);
+        if (on.enchantment.left <= 0) {
+            on.enchantment = {};
+        }
+    }
+
+    auto& burns = on.burn;
+    if (burns.left > 0) {
+        const bool is_wound = burns.sprite == 0;
+        count_down(burns.left);
+        const float third = burns.whole / 3.0F;
+        if (burns.left > 2.0F * third) {
+            burns.size += burns.growth * seconds;
+        } else if (burns.left < third && !stands_in_flames(on)) {
+            burns.size -= third * burns.size * seconds;
+        }
+        if (burns.left <= 0 || burns.size <= 0) {
+            burns = {};
+        } else if (burns.strength > 0) {
+            if (seconds < burns.next) {
+                burns.next -= seconds;
+            } else {
+                const int unit_ms = is_wound ? 500 : 1000;
+                burns.next = static_cast<float>(unit_ms + below(random, unit_ms / 2)) / 1000.0F;
+                const int harm = 1 + below(random, burns.strength);
+                burns.strength = std::max(static_cast<int>(static_cast<float>(burns.strength) * 0.9F), 1);
+                if (alive) {
+                    passed.harm = resisted(harm, is_wound ? HarmType::Petrification : HarmType::Fire, on, victim,
+                                           nullptr, false, random);
+                }
+            }
+        }
+    }
+
+    count_down(on.rooted);
+    if (on.rooted <= 0) {
+        on.hold_action = 0;
+    }
+    on.held = std::max(on.held - (on.has(Status::Slowed) ? 0.5F * seconds : seconds), 0.0F);
+    if (on.held <= 0 && victim.hit_points > 0 && is_held(on)) {
+        end_holds(on);
+        passed.freed = true;
+    }
+    for (const auto each : {Condition::Ill, Condition::Afraid, Condition::Charmed, Condition::Silenced}) {
+        count_down(left_of(on, each));
+    }
+    if (steam_version_) {
+        count_down(left_of(on, Condition::Blind));
+    }
+    count_down(on.flees);
+    if (on.owned_for > 0) {
+        count_down(on.owned_for);
+        if (on.owned_for <= 0) {
+            on.owner.reset();
+        }
+    }
+    for (auto* earlier : {&on.holds, &on.frosts}) {
+        count_down(earlier->forgotten_in);
+        if (earlier->forgotten_in <= 0) {
+            earlier->count = 0;
+        }
+    }
+
+    if (on.poison > 0 && alive) {
+        const int resistance = victim.resistances[static_cast<std::size_t>(HarmType::Poison)];
+        on.poison_wanes -= seconds;
+        if (on.poison_wanes <= 0) {
+            on.poison_wanes += poison_wanes_every;
+            on.poison -= below(random, 100 * (on.poison + 1)) < resistance ? 1 : 0;
+        }
+        if (seconds < on.next_poison) {
+            on.next_poison -= seconds;
+        } else if (on.poison > 0) {
+            const float every = 60.0F * std::pow(0.6F, static_cast<float>(on.poison - 1));
+            on.next_poison = every * (1.0F + static_cast<float>(resistance) / 50.0F);
+            passed.poisoned = true;
+        }
+    }
+    return passed;
+}
+
+HitTaken AfflictionRules::hit(Afflictions& on, const Being& victim, Afflictions& of_striker, const Being& striker,
+                              const HitDealt& dealt, std::minstd_rand& random) const {
+    const auto chance = [&](int percent) { return below(random, 100) < percent; };
+    const auto type = HarmType::Petrification;
+    HitTaken taken{false, dealt.effect};
+    const int half = std::max(dealt.force / 2, 1);
+    Afflictions::Burn fire;
+    fire.place = {0, victim.height / 2.0F, 0};
+    fire.size = 512;
+    fire.growth = 128;
+    fire.strength = half;
+    const float burns_for = 0.25F * static_cast<float>(half + 6);
+
+    if (is_alive(on, victim) && !is_untouchable(on, victim, &striker)) {
+        float holds_for = 0;
+        auto pose = action::paralysed;
+        switch (striker.member ? 0 : striker.body_type) {
+        case 8:
+        case 35: holds_for = chance(25) ? 3.0F : 0.0F; break;
+        case 69:
+        case 72:
+        case 74:
+        case 79:
+        case 83:
+            if (chance(25)) {
+                holds_for = 5;
+                pose = action::stunned;
+            }
+            break;
+        default: break;
+        }
+        bool bleeds = false;
+        bool freezes = false;
+        float fears_for = 0;
+        for (const auto& [effect, percent, strength] : dealt.item.hit_effects) {
+            if (effect == 0 || !chance(percent)) {
+                continue;
+            }
+            const auto time = static_cast<float>(strength);
+            switch (effect) {
+            case 1:
+                if (const float left = resisted_time(time, type, on, victim, &striker, true, random); left > 0) {
+                    raise(on, Condition::Asleep, left);
+                    hold(on, victim, left, action::asleep);
+                }
+                break;
+            case 2:
+            case 3:
+            case 4:
+                holds_for = time;
+                pose = effect == 2 ? action::paralysed : effect == 3 ? action::stunned : action::asleep;
+                break;
+            case 5: fears_for = time; break;
+            case 6:
+                raise(on, Condition::Blind, resisted_time(time, type, on, victim, &striker, false, random));
+                break;
+            case 7: poison(on, victim, strength, &striker, true, random); break;
+            case 8:
+                if (chance(resisted(50, HarmType::Poison, on, victim, &striker, false, random))) {
+                    on.diseased = true;
+                }
+                break;
+            case 9:
+                holds_for = time;
+                freezes = true;
+                break;
+            case 11:
+                if (!on.has(Condition::InVines)) {
+                    const float once = repeated(
+                        on.holds, victim, resisted_time(time, type, on, victim, &striker, false, random));
+                    if (const float left = resisted_time(once, type, on, victim, &striker, true, random); left > 0) {
+                        afflict(on, victim, Condition::InVines, left, &striker, random);
+                    }
+                }
+                break;
+            case 12: turn_to_stone(on, victim, &striker, random); break;
+            // 1.5C `0042b7e0`, Steam `00437510`.
+            case 13: {
+                const int weak = std::max(125 - victim.hit_points, 0) - 2 * victim.level;
+                const int resistance = victim.resistances[static_cast<std::size_t>(type)];
+                taken.kills = below(random, 150) < weak - weak * resistance / 200;
+                break;
+            }
+            case 15: bleeds = true; break;
+            default: break;
+            }
+        }
+        if (bleeds && victim.bleeds) {
+            fire.left = std::min(burns_for, 5.0F);
+            burn(on, victim, fire, std::nullopt, random);
+        }
+        if (fears_for > 0) {
+            raise(on, Condition::Afraid, resisted_time(fears_for, type, on, victim, &striker, true, random));
+        }
+        if (holds_for > 0 && freezes) {
+            freeze(on, victim, holds_for, true, random);
+        } else if (holds_for > 0) {
+            const float left =
+                repeated(on.holds, victim, resisted_time(holds_for, type, on, victim, &striker, false, random));
+            if (left > 0) {
+                raise(on, Condition::Paralysed, left);
+                hold(on, victim, left, pose);
+            }
+        }
+    }
+
+    auto& shown = taken.shown;
+    const auto touches = [&](Status status) { return !dealt.missile && of_striker.has(status); };
+    const auto show = [&](std::uint8_t number, std::uint8_t sprite) {
+        shown.number = shown.number == 0 ? number : shown.number;
+        shown.burn = shown.burn == 0 ? sprite : shown.burn;
+    };
+    const bool burning = touches(Status::BurningHands);
+    const bool of_crystal = steam_version_ && !burning && touches(Status::OfCrystal);
+    if (burning) {
+        show(5, 110);
+    } else if (of_crystal) {
+        show(4, 126);
+    } else if (steam_version_ && touches(Status::RuneStrike)) {
+        show(1, 0);
+    } else if (steam_version_ && touches(Status::Bloodlust)) {
+        show(9, 0);
+    }
+
+    constexpr float spent_by_a_blow = 2.5F;
+    float chill = dealt.effect.chill;
+    if (touches(Status::FreezingTouch)) {
+        chill = std::max(chill, std::trunc(dealt.touch.chill));
+        spend(of_striker, Status::FreezingTouch, spent_by_a_blow);
+    } else if (steam_version_ && !dealt.missile) {
+        spend(of_striker, of_striker.has(Status::RuneStrike) ? Status::RuneStrike : Status::Bloodlust,
+              spent_by_a_blow);
+    }
+    if (chill > 0) {
+        freeze(on, victim, chill, true, random);
+    }
+    if (shown.burn != 0) {
+        fire.sprite = shown.burn;
+        fire.left = std::min(burns_for, steam_version_ ? 6.0F : 5.0F);
+        if (burning || of_crystal) {
+            spend(of_striker, burning ? Status::BurningHands : Status::OfCrystal, fire.left / 2.0F);
+            fire.left += std::min(0.1F * std::trunc(dealt.touch.burn), 5.0F);
+            fire.strength += static_cast<int>(dealt.touch.strength);
+        }
+        burn(on, victim, fire, of_crystal ? HarmType::Magic : HarmType::Fire, random);
+    }
+    return taken;
+}
+
+WeaponSpell AfflictionRules::weapon_spell(std::uint8_t spell) const {
+    const auto seconds = [&](float in_steam) { return steam_version_ ? in_steam : 0.0F; };
+    switch (spell) {
+    case 7: return {10, 50, {1, 95}, seconds(60)};
+    case 96: return {20, 35, {10, 115}, seconds(30)};
+    case 107:
+    case 117:
+        return steam_version_ ? WeaponSpell{10, 25, {9, 30}, spell == 107 ? 30.0F : 20.0F}
+                              : WeaponSpell{5, 20, {9, 30}};
+    default: return {};
+    }
+}
+
+void AfflictionRules::weigh(Fighter& striker, const Afflictions& of_striker, Fighter& target,
+                            const Afflictions& of_target, bool missile, std::minstd_rand& random) const {
+    const auto& by = of_striker;
+    const auto& on = of_target;
+    const auto spell = missile ? WeaponSpell{} : weapon_spell(by.enchantment.spell);
+    const bool is_open = is_helpless(on) || on.has(Condition::Blind);
+
+    int strike = spell.strike;
+    if (by.has(Condition::Blind)) {
+        strike -= steam_version_ ? 20 : missile ? 15 : 10;
+    } else if (by.has(Condition::Afraid)) {
+        strike -= steam_version_ ? 5 : 2;
+    }
+    if (steam_version_ || !missile) {
+        strike += by.has(Status::RuneWarrior) ? 5 : 0;
+        strike += by.has(Status::Unseen) ? 4 : by.has(Status::Faint) ? 2 : 0;
+    }
+    if (is_helpless(on)) {
+        strike += steam_version_ ? 20 : 10;
+    } else if (on.has(Condition::Blind)) {
+        strike += 5;
+    } else if (on.has(Condition::Afraid)) {
+        strike += 2;
+    }
+    if (on.has(Status::Unseen)) {
+        strike -= 25;
+    } else if (on.has(Status::Faint) || (steam_version_ && on.has(Status::Sneaking))) {
+        strike -= 15;
+    }
+    // One for each quarter of a second that the target cannot move yet.
+    strike += std::min(static_cast<int>(4.0F * std::max(on.held, on.rooted)), steam_version_ ? 3 : 5);
+    strike += on.hold_action != 0 ? 4 : 0;
+
+    const auto either = [&](Status status) { return by.has(status) || on.has(status); };
+    if (has_magic_shield(on)) {
+        target.shield = 5;
+        target.shield_left = 100;
+    }
+    if (steam_version_) {
+        striker.skill += strike;
+        striker.more_harm += spell.more_harm + (!missile && by.has(Status::RuneWarrior) ? 35 : 0);
+        if (missile) {
+            striker.more_harm += on.has(Status::Berserk) ? below(random, 100) : 0;
+        } else {
+            striker.more_harm += either(Status::Berserk) ? 100 : 0;
+            striker.never_misses = touch_weapon(by).has_value();
+        }
+        striker.weakened = by.has(Status::Weakened);
+        if (is_open) {
+            target.dodges = Fighter::Dodges::None;
+        } else if (on.has(Condition::Afraid)) {
+            target.dodges = Fighter::Dodges::Half;
+            target.dodge /= 2;
+        }
+        target.dodge += on.has(Status::RuneWarrior) ? 5 : 0;
+        target.armour_percent = (on.has(Status::RuneArmour) ? 15 : 0) + (on.has(Status::RuneWarrior) ? 5 : 0) +
+                                (on.has(Condition::InVines) ? 10 : 0) - (on.has(Status::Softened) ? 25 : 0);
+        return;
+    }
+    if (is_open) {
+        target.parry = target.worn_parry;
+        target.parry_skill = 0;
+    }
+    target.armour += on.has(Condition::InVines) ? 10 : 0;
+    if (missile) {
+        striker.strike += 2 * strike;
+        return;
+    }
+    strike += by.has(Status::RuneStrike) ? 2 : 0;
+    striker.strike += 2 * strike;
+    // A fault of the game: the softened target is the harder to hit.
+    if (on.has(Status::Softened)) {
+        striker.strike = striker.strike / 2 - 20;
+    }
+    striker.more_harm += spell.more_harm + (by.has(Status::RuneWarrior) ? 35 : 0);
+    if (by.has(Status::Weakened)) {
+        striker.more_harm = striker.more_harm / 2 - 50;
+    }
+    striker.more_harm += either(Status::Berserk) ? 100 : either(Status::Bloodlust) ? 50 : 0;
+    if (on.has(Status::RuneWarrior)) {
+        target.parry += is_open ? 0 : 5;
+        target.armour += 5;
+    }
+    target.armour += on.has(Status::RuneArmour) ? 5 : 0;
+}
+
+std::optional<TouchWeapon> AfflictionRules::touch_weapon(const Afflictions& of_striker) const {
+    if (!steam_version_) {
+        return std::nullopt;
+    }
+    constexpr std::array<std::pair<Status, TouchWeapon>, 5> weapons{{{Status::BurningHands, {40, {1, 9, 9}}},
+                                                                     {Status::FreezingTouch, {39, {1, 6, 6}}},
+                                                                     {Status::OfCrystal, {82, {1, 7, 8}}},
+                                                                     {Status::RuneStrike, {29, {1, 6, 7}}},
+                                                                     {Status::Bloodlust, {46, {1, 6, 6}}}}};
+    for (const auto& [status, weapon] : weapons) {
+        if (of_striker.has(status)) {
+            return weapon;
+        }
+    }
+    return std::nullopt;
+}
+
+formats::Dice AfflictionRules::harm_of_a_spitting_shield() const {
+    return steam_version_ ? formats::Dice{1, 7, 5} : formats::Dice{1, 4, 2};
+}
+
+int AfflictionRules::harm_of_vengeance(int harm, std::minstd_rand& random) const {
+    return harm / 3 + 1 + below(random, harm / 6);
+}
+
+int AfflictionRules::healing_of_bloodlust(int harm, std::minstd_rand& random) const {
+    const int fifth = harm / 5;
+    return 1 + 2 * fifth + below(random, fifth + 1);
+}
+
+float AfflictionRules::wait_after_an_attack(const Afflictions& on, float seconds, bool melee) const {
+    if (melee && on.has(Status::RuneWarrior)) {
+        seconds *= 0.75F;
+    }
+    if (on.has(Status::Quickened)) {
+        seconds *= steam_version_ ? 0.65F : 0.5F;
+    }
+    return seconds;
+}
+
+float AfflictionRules::time_of_a_cast(const Afflictions& on, float seconds) const {
+    if (steam_version_) {
+        return on.has(Status::Flash) ? std::min(seconds, 0.5F) : seconds;
+    }
+    return on.has(Status::Quickened) ? 0.5F * seconds : seconds;
+}
+
+float AfflictionRules::pace(const Afflictions& on, bool member) const {
+    if (!steam_version_) {
+        return 1;
+    }
+    return member ? (on.has(Status::Quickened) ? 1.35F : 1.0F) : (on.has(Status::Slowed) ? 0.5F : 1.0F);
+}
+
+int AfflictionRules::transparency(const Afflictions& on) const {
+    if (on.has(Status::Unseen)) {
+        return 192;
+    }
+    if (steam_version_ && on.has(Status::Sneaking)) {
+        return 160;
+    }
+    return on.has(Status::Faint) ? 124 : 0;
+}
+
+std::vector<ShownEffect> AfflictionRules::effects_of(Status status, std::optional<std::uint8_t> shield) const {
+    constexpr std::uint8_t right_hand = 0;
+    constexpr std::uint8_t left_hand = 1;
+    using Effects = std::vector<ShownEffect>;
+    const auto at_the_shield = [&](std::uint8_t kind) { return shield ? Effects{{kind, *shield}} : Effects{}; };
+    const auto when = [](bool shown, ShownEffect effect) { return shown ? Effects{effect} : Effects{}; };
+    switch (status) {
+    case Status::RuneStrike: return when(!steam_version_, {1, body_socket});
+    case Status::Berserk: return {{77, right_hand}, {77, left_hand}};
+    case Status::Bloodlust: return when(!steam_version_, {77, right_hand});
+    case Status::Weakened: return when(!steam_version_, {14, helm_socket});
+    case Status::DivineAura: return when(steam_version_, {45, body_socket});
+    case Status::Quickened: return {{6, body_socket}};
+    case Status::Slowed: return {{15, helm_socket}};
+    case Status::RuneArmour: return {{50, body_socket}};
+    case Status::Softened: return when(!steam_version_, {13, helm_socket});
+    case Status::BreathOfAir: return {{49, body_socket}};
+    case Status::Sanctuary: return {{44, body_socket}};
+    case Status::Hated: return {{17, helm_socket}};
+    case Status::WardOfFire: return {{48, body_socket}};
+    case Status::WardOfIce: return {{46, body_socket}};
+    case Status::WardOfPetrification: return {{47, body_socket}};
+    case Status::RuneShield: return at_the_shield(37);
+    case Status::SpittingShield: {
+        auto effects = at_the_shield(40);
+        if (shield && !steam_version_) {
+            effects.push_back({38, *shield});
+        }
+        return effects;
+    }
+    case Status::AntiMagicShield: return at_the_shield(38);
+    default: return {};
+    }
+}
+
+std::optional<ShownEffect> AfflictionRules::effect_of(Condition condition) const {
+    switch (condition) {
+    case Condition::Asleep: return ShownEffect{12, helm_socket};
+    case Condition::Afraid: return ShownEffect{16, helm_socket};
+    case Condition::Silenced: return ShownEffect{10, helm_socket};
+    case Condition::Charmed: return ShownEffect{18, helm_socket};
+    case Condition::InVines: return ShownEffect{30, body_socket};
+    case Condition::Paralysed: return steam_version_ ? std::optional(ShownEffect{11, helm_socket}) : std::nullopt;
+    case Condition::Poisoned: return steam_version_ ? std::optional(ShownEffect{13, helm_socket}) : std::nullopt;
+    default: return std::nullopt;
+    }
+}
+
+std::optional<std::uint8_t> AfflictionRules::emitter_of(Status status) const {
+    switch (status) {
+    case Status::FreezingTouch: return 74;
+    case Status::BurningHands: return 58;
+    case Status::RuneStrike: return steam_version_ ? std::optional<std::uint8_t>(50) : std::nullopt;
+    case Status::Bloodlust: return steam_version_ ? std::optional<std::uint8_t>(60) : std::nullopt;
+    case Status::OfCrystal: return steam_version_ ? std::optional<std::uint8_t>(85) : std::nullopt;
+    default: return std::nullopt;
+    }
+}
+
+} // namespace odl::rules

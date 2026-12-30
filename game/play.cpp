@@ -100,11 +100,12 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
     : device_(device), render_pass_(render_pass), game_(game),
       blocked_doors_try_again_(start.blocked_doors_try_again), hour_(start.hour), steam_version_(game.install.is_steam_version()),
       inventory_(steam_version_, game.tables.items), growth_(steam_version_, game.tables.character_rules),
+      spell_book_(steam_version_, game.tables.items, game.tables.spells),
       monster_difficulty_(start.monster_difficulty),
       encounters_(steam_version_, start.random_encounters, start.monster_difficulty),
       no_random_encounters_(start.no_random_encounters) {
     const auto& segments = game.tables.segments;
-    character_ = new_member();
+    character_ = new_member({.name = "Adventurer"});
     if (start.save) {
         load(*start.save);
     } else if (start.level) {
@@ -119,9 +120,17 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
     }
 }
 
-data::Character Play::new_member() {
-    return rules::new_character(game_.tables.character_rules, game_.tables.items, steam_version_,
-                                {.name = "Adventurer"}, random_);
+data::Character Play::new_member(const rules::Choice& choice) {
+    auto member =
+        rules::new_character(game_.tables.character_rules, game_.tables.items, steam_version_, choice, random_);
+    spell_book_.learn_the_kit(member);
+    return member;
+}
+
+void Play::rise() {
+    if (growth_.rise(character_) > 0) {
+        spell_book_.learn_of_the_level(character_);
+    }
 }
 
 std::int32_t Play::most_hit_points() const { return rules::Fights(steam_version_).most_hit_points(character_); }
@@ -249,6 +258,12 @@ void Play::stand(Spot spot, bool onto_the_ground) {
     follow(0.0F, false);
 }
 
+void Play::leave_statuses_behind() {
+    if (!steam_version_) {
+        character_.afflictions.statuses.clear();
+    }
+}
+
 std::uint8_t Play::way_of_holding() const {
     return rules::way_of_holding(character_, game_.tables.items, rules::Fights(steam_version_).skills().kung_fu);
 }
@@ -277,6 +292,34 @@ void Play::take_off(std::size_t place) {
 
 void Play::use_item(std::size_t place) { simulation().use_item(place); }
 
+void Play::cast(std::size_t place) {
+    if (place < character_.carried.size()) {
+        last_cast_ = character_.carried[place].item;
+        simulation().cast(place);
+    }
+}
+
+void Play::cast_again() {
+    for (const auto& entry : spells()) {
+        if (character_.carried[entry.place].item == last_cast_ && entry.refusal == rules::Refusal::None) {
+            cast(entry.place);
+            return;
+        }
+    }
+}
+
+void Play::mix(const data::SpellRecipe& recipe) {
+    if (!leader().dead()) {
+        spell_book_.mix(character_, recipe);
+    }
+}
+
+void Play::learn(std::size_t place) {
+    if (!leader().dead()) {
+        spell_book_.learn_from(character_, place);
+    }
+}
+
 void Play::swap_weapons() { swaps_weapons_ = true; }
 
 void Play::move(const SceneEvents::Moved& moved) {
@@ -285,15 +328,19 @@ void Play::move(const SceneEvents::Moved& moved) {
     if (place && moved.level > 0 && static_cast<std::size_t>(moved.level) != place->number) {
         const auto number = static_cast<std::size_t>(moved.level);
         if (const auto been_on = levels_.find(number); been_on != levels_.end()) {
+            simulation().leave_casts_behind();
             level_ = been_on->second.get();
         } else {
             try {
-                enter(game_.levels.load(assets::LevelPlace{place->segment, number}));
+                auto next = game_.levels.load(assets::LevelPlace{place->segment, number});
+                simulation().leave_casts_behind();
+                enter(std::move(next));
             } catch (const std::exception& error) {
                 game_.install.report("an event leads to level " + std::to_string(number) + ": " + error.what());
                 return;
             }
         }
+        leave_statuses_behind();
     }
     stand({moved.position, heading}, moved.onto_the_ground);
 }
@@ -357,6 +404,7 @@ void Play::travel(const SceneEvents::Journey& journey) {
         }
     }
     change_segment(std::move(level));
+    leave_statuses_behind();
     stand({journey.position, heading}, true);
     if (auto* there = events(); there != nullptr && journey.turned) {
         there->turn_switch(*journey.turned, journey.on);
@@ -398,7 +446,7 @@ void Play::load(const data::Save& save) {
         throw std::runtime_error("the saved game is of the other release of the game");
     }
     const auto& member = save.members.front();
-    auto character = member.character ? *member.character : new_member();
+    auto character = member.character ? *member.character : new_member({.name = "Adventurer"});
     const assets::LevelPlace place{save.segment, save.level};
     // The scenes keep the models of the body type that they have been made with.
     const bool stays = (level_ != nullptr || overworld_) && party_place() == place &&
@@ -432,7 +480,7 @@ void Play::play_as(data::Character character) {
 }
 
 void Play::play_as(const rules::Choice& choice) {
-    play_as(rules::new_character(game_.tables.character_rules, game_.tables.items, steam_version_, choice, random_));
+    play_as(new_member(choice));
 }
 
 float Play::scene_units() const { return level_ != nullptr ? level_units_per_world_unit : 1.0F; }
@@ -478,7 +526,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
         overworld_->stream(camera_position(), blocks_taken_a_frame);
     }
     if (steam_version_) {
-        growth_.rise(character_);
+        rise();
     }
     dress_leader();
     listen(seconds);

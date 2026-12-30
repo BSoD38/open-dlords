@@ -72,7 +72,7 @@ std::optional<PickupFlag> flag_of_a_pickup(const data::ItemRecord& item, std::in
 bool turns_encounters_on(const data::ItemRecord& item);
 
 // How many of an item, or how much gold, a member gets by picking it up (1.5C `0044be20`, Steam `0045ed20`).
-// shortcut: an item with charges comes as one item; give it the charges once something uses them up.
+
 std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& member, bool steam_version,
                               std::minstd_rand& random);
 

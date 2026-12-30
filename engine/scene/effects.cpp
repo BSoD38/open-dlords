@@ -11,11 +11,30 @@
 #include <algorithm>
 #include <cstdint>
 #include <exception>
+#include <iterator>
 #include <string>
+#include <vector>
 
 namespace odl::scene {
 
 namespace {
+
+// Starts what is `wanted` and not in `kept`, and stops what is kept and no longer wanted.
+template <typename Of, typename Id, typename Start, typename Stop>
+void keep(std::map<Of, std::optional<Id>>& kept, std::span<const Of> wanted, Start start, Stop stop) {
+    std::erase_if(kept, [&](const auto& each) {
+        const bool gone = std::ranges::find(wanted, each.first) == wanted.end();
+        if (gone && each.second) {
+            stop(*each.second);
+        }
+        return gone;
+    });
+    for (const auto& each : wanted) {
+        if (!kept.contains(each)) {
+            kept.emplace(each, start(each));
+        }
+    }
+}
 
 // The game picks a new flicker for the light of an effect in every frame it draws.
 constexpr double flickers_per_second = 60.0;
@@ -56,10 +75,11 @@ Effects::ModelLighting Effects::ModelLighting::of(const level::ObjectLighting& l
     return of_the_model;
 }
 
-void Effects::launch(effects::EffectKind kind, const formats::Vec3& from, const formats::Vec3& to,
-                     const effects::Bound& bound) {
-    effects_.launch(kind, from, to, bound);
+std::optional<std::uint32_t> Effects::launch(effects::EffectKind kind, const formats::Vec3& from,
+                                             const formats::Vec3& to, const effects::Bound& bound) {
+    const auto id = effects_.launch(kind, from, to, bound);
     light_the_frame(false);
+    return id;
 }
 
 void Effects::advance(float seconds, const effects::Obstacle& obstacle, const formats::Vec3& camera,
@@ -301,7 +321,11 @@ void launch_blow_effects(Effects& effects, const simulation::Simulation& simulat
             const float apart = length(way);
             from = to = place + (apart > 0.0F ? way * (before_a_shield / apart) : formats::Vec3{});
         }
-        effects.launch(effects::EffectKind{effect.kind}, from, to, {effect.source, effect.creature});
+        effects.launch(effects::EffectKind{effect.kind}, from, to,
+                       {.source = effect.source,
+                        .target = effect.creature,
+                        .source_socket = effect.source_socket,
+                        .flight = effect.flight});
     }
 }
 
@@ -336,6 +360,46 @@ void EmittersOfItems::follow(Effects& effects, const simulation::Simulation& sim
         }
     }
     keep(of_bodies_, wanted);
+}
+
+void EmittersOfCreatures::follow(Effects& effects, std::span<const simulation::HandEmitter> wanted,
+                                 const effects::Surroundings& around) {
+    std::vector<simulation::HandEmitter> there;
+    std::ranges::copy_if(wanted, std::back_inserter(there), [&](const simulation::HandEmitter& emitter) {
+        return around.body_of(emitter.creature).has_value();
+    });
+    const auto place_of = [&](const simulation::HandEmitter& emitter) {
+        return effects::place_on(*around.body_of(emitter.creature), emitter.creature, emitter.socket, around);
+    };
+    keep(
+        emitting_, std::span<const simulation::HandEmitter>(there),
+        [&](const simulation::HandEmitter& emitter) {
+            return effects.add_emitter(emitter.emitter, place_of(emitter),
+                                       {.direction = {}, .textures = emitter.textures, .lasting = true});
+        },
+        [&](effects::Emitters::Id id) { effects.remove_emitter(id); });
+    for (const auto& [emitter, id] : emitting_) {
+        if (id) {
+            effects.move_emitter(*id, place_of(emitter));
+        }
+    }
+}
+
+void EffectsOfStatuses::follow(Effects& effects, std::span<const simulation::StatusEffect> wanted,
+                               const effects::Surroundings& around) {
+    std::vector<simulation::StatusEffect> there;
+    std::ranges::copy_if(wanted, std::back_inserter(there), [&](const simulation::StatusEffect& effect) {
+        const auto body = around.body_of(effect.creature);
+        return body && body->alive;
+    });
+    keep(
+        held_, std::span<const simulation::StatusEffect>(there),
+        [&](const simulation::StatusEffect& effect) {
+            const auto feet = around.body_of(effect.creature)->position;
+            return effects.launch(effects::EffectKind{effect.kind}, feet, feet,
+                                  {.target = effect.creature, .socket = effect.socket});
+        },
+        [&](std::uint32_t id) { effects.end(id); });
 }
 
 } // namespace odl::scene

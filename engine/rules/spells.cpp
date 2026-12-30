@@ -1,0 +1,996 @@
+#include "engine/rules/spells.h"
+
+#include "engine/rules/collectors_rules.h"
+#include "engine/rules/dice.h"
+#include "engine/rules/item_quality.h"
+
+#include <algorithm>
+#include <cmath>
+#include <initializer_list>
+
+namespace odl::rules {
+
+namespace {
+
+using data::Condition;
+using data::HarmType;
+using data::Status;
+using formats::Dice;
+using Work = SpellEffect::Work;
+using Centre = SpellEffect::Centre;
+using Whom = SpellEffect::Whom;
+using Dosing = SpellEffect::Dosing;
+using Effects = std::array<SpellEffect, data::SpellTable::max_spells>;
+
+constexpr Harming magic{HarmType::Magic};
+constexpr Harming fire{HarmType::Fire};
+constexpr Harming petrification{HarmType::Petrification};
+constexpr Harming ice{HarmType::Ice};
+constexpr Harming gas{HarmType::Gas, false, false, false};
+constexpr Harming untyped{};
+// The variants that the streams use.
+constexpr Harming still_magic{HarmType::Magic, true, false};
+constexpr Harming still_gas{HarmType::Gas, false, false};
+constexpr Harming bloodless{std::nullopt, true, true, false};
+
+constexpr std::uint16_t types(std::initializer_list<int> numbers) {
+    unsigned bits = 0;
+    for (const int number : numbers) {
+        bits |= 1U << number;
+    }
+    return static_cast<std::uint16_t>(bits);
+}
+constexpr std::uint16_t undead = types({2, 4, 7});
+constexpr std::uint16_t evil = types({2, 3, 4, 6, 7});
+constexpr std::uint16_t living = types({0, 1, 8, 9, 11});
+
+constexpr std::uint8_t dispel_sparks = 102;
+constexpr std::uint8_t healing_light = 62;
+constexpr std::uint8_t possession_sign = 14;
+
+constexpr std::uint32_t bits(std::initializer_list<Condition> conditions) {
+    std::uint32_t all = 0;
+    for (const auto condition : conditions) {
+        all |= 1U << static_cast<unsigned>(condition);
+    }
+    return all;
+}
+constexpr std::uint32_t holds = bits({Condition::Asleep, Condition::Paralysed, Condition::Frozen, Condition::InVines});
+
+SpellEffect blast(const Dice& dice, const Harming& harming, const Growing& radius, float whole_within) {
+    return {.work = Work::Harm,
+            .centre = Centre::Point,
+            .whom = Whom::Foes,
+            .one_target = false,
+            .grows = true,
+            .dice = dice,
+            .radius = radius,
+            .whole_within = whole_within,
+            .harming = harming};
+}
+
+SpellEffect bolt(const Dice& dice, const Harming& harming) {
+    return {.work = Work::Harm, .grows = true, .dice = dice, .harming = harming};
+}
+
+// Pain Sting works on one target, but less the farther that is from the point.
+SpellEffect sting(const Dice& dice) {
+    auto effect = bolt(dice, magic);
+    effect.centre = Centre::Point;
+    effect.radius = {1536};
+    effect.whole_within = 2.0F / 3.0F;
+    return effect;
+}
+
+SpellEffect condition_round(Centre centre, std::optional<Condition> condition, const Dice& seconds,
+                            const Growing& radius, float whole_within, bool grows) {
+    return {.work = Work::Condition,
+            .centre = centre,
+            .whom = Whom::ByMind,
+            .one_target = false,
+            .grows = grows,
+            .dice = seconds,
+            .radius = radius,
+            .whole_within = whole_within,
+            .harming = petrification,
+            .condition = condition};
+}
+
+SpellEffect condition_on_one(Condition condition, const Dice& seconds, const Harming& harming, bool grows) {
+    return {.work = Work::Condition, .grows = grows, .dice = seconds, .harming = harming, .condition = condition};
+}
+
+SpellEffect status(Status status, const Growing& seconds) {
+    return {.work = Work::Status, .grows = seconds.step > 0, .statuses = {status}, .seconds = seconds};
+}
+
+SpellEffect boon(SpellEffect effect, const Growing& radius) {
+    effect.centre = Centre::Caster;
+    effect.whom = Whom::OwnSide;
+    effect.one_target = false;
+    effect.grows = effect.grows || radius.step > 0;
+    effect.radius = radius;
+    return effect;
+}
+
+SpellEffect stream(float dose, const Harming& harming, bool grows) {
+    return {.work = Work::Stream, .whom = Whom::Foes, .grows = grows, .harming = harming, .dose = dose};
+}
+
+void fill_both(Effects& at) {
+    for (const std::size_t spell : {6, 17, 47, 50, 55, 58, 61, 64, 66, 69, 99, 103, 130, 131, 132, 133, 139, 141}) {
+        at[spell] = {.work = Work::Summon, .grows = true};
+    }
+    at[5] = {.work = Work::AdvanceClock, .seconds = {60}};
+    at[91] = {.work = Work::Revive};
+    for (const std::size_t spell : {7, 96, 107}) {
+        at[spell] = {.work = Work::EnchantWeapon, .grows = true};
+    }
+    at[85] = at[95] = at[97] = {.work = Work::Heal, .grows = true};
+    at[140] = {.work = Work::Status,
+               .grows = true,
+               .skill = 44,
+               .statuses = {Status::Levitates, Status::Faint},
+               .seconds = {30, 60},
+               .seconds_on_a_creature = 10};
+
+    for (const std::size_t spell : {9, 18, 73, 129}) {
+        at[spell] = stream(0, spell == 129 ? magic : fire, false);
+        at[spell].burns = true;
+    }
+    at[9].dose = 18;
+    at[18].dose = 36;
+    at[73].dose = 28;
+    at[129].dose = 12;
+    at[129].paralyses_by_touch = true;
+    at[8] = at[10] = stream(0, gas, false);
+    at[8].ills = at[10].ills = true;
+    at[20] = stream(6, gas, false);
+    at[21] = stream(12, gas, false);
+    at[38] = stream(2, gas, true);
+    for (const std::size_t spell : {20, 21, 38}) {
+        at[spell].ills = at[spell].poisons = true;
+    }
+    at[19] = stream(12, petrification, false);
+    at[19].types = living;
+    at[19].with_members = true;
+    at[19].dosing = Dosing::ByDistance;
+    at[19].radius = {5120};
+    at[19].whole_within = 0.5F;
+    for (const std::size_t spell : {18, 19, 20, 21}) {
+        at[spell].grows_by_level = true;
+    }
+    at[35] = stream(12, {HarmType::Ice, true, false}, true);
+    at[35].freezes = true;
+    at[37] = stream(5, still_gas, true);
+    at[43] = stream(7, untyped, true);
+    at[43].pushes_by_touch = true;
+    at[70] = stream(7, still_magic, true);
+    at[72] = stream(7, bloodless, true);
+    at[119] = stream(48, untyped, true);
+    at[134] = stream(7, still_gas, false);
+    at[1] = stream(4, still_magic, true);
+    at[24] = stream(4, still_magic, false);
+    at[36] = stream(15, still_magic, true);
+    at[65] = stream(20, still_magic, true);
+    at[71] = stream(10, still_magic, true);
+    at[83] = stream(6, still_magic, true);
+    at[136] = stream(8, still_magic, false);
+    at[138] = stream(7, still_magic, false);
+    for (const std::size_t spell : {24, 36, 65, 71, 83, 136, 138}) {
+        at[spell].shield_faces_caster = true;
+    }
+    for (const std::size_t spell : {8, 9, 10, 18, 20, 21, 43, 129}) {
+        at[spell].dosing = Dosing::ByPart;
+    }
+}
+
+void fill_collectors(Effects& at) {
+    constexpr float most_of_it = 0.75F;
+    constexpr Growing small{1536, 512, 3072};
+    constexpr Growing middle{2048, 1024, 4096};
+    constexpr Growing nova{10240, 4096, 16384};
+    at[2] = blast({2, 4, 4}, magic, small, most_of_it);
+    at[16] = blast({2, 4, 2}, magic, small, most_of_it);
+    at[3] = blast({2, 6, 6}, fire, middle, most_of_it);
+    at[33] = blast({3, 6, 12}, ice, middle, most_of_it);
+    at[15] = blast({3, 3, 3}, magic, {1780, 768, 3072}, most_of_it);
+    at[88] = blast({5, 5, 5}, magic, {4096, 3072, 6048}, most_of_it);
+    at[88].types = evil;
+    at[32] = blast({4, 6, 20}, magic, nova, most_of_it);
+    at[31] = blast({4, 8, 28}, ice, nova, most_of_it);
+    at[30] = blast({4, 10, 36}, fire, nova, most_of_it);
+    at[79] = blast({6, 8, 38}, untyped, nova, most_of_it);
+    at[79].centre = Centre::TargetOrCaster;
+    at[3].burns = at[15].burns = at[30].burns = true;
+    at[33].freezes = at[31].freezes = true;
+    at[14] = bolt({4, 4, 8}, magic);
+    at[14].types = undead;
+    at[13] = sting({1, 5, 3});
+    for (const std::size_t spell : {14, 30, 32, 79, 88}) {
+        at[spell].shown = dispel_sparks;
+    }
+
+    constexpr Growing wide{4096, 4096};
+    constexpr Growing near{3072, 3072};
+    at[11] = condition_round(Centre::Caster, Condition::Afraid, {3, 10, 30}, wide, most_of_it, true);
+    at[51] = condition_round(Centre::Caster, Condition::Asleep, {2, 10, 10}, wide, most_of_it, true);
+    at[84] = condition_round(Centre::Caster, Condition::Silenced, {3, 5, 15}, wide, 0.9F, true);
+    at[12] = condition_round(Centre::Caster, {}, {3, 10, 30}, wide, most_of_it, true);
+    at[12].statuses = {Status::Slowed};
+    at[44] = condition_round(Centre::Caster, {}, {2, 10, 10}, near, most_of_it, true);
+    at[44].statuses = {Status::Weakened};
+    at[49] = condition_round(Centre::Caster, {}, {2, 10, 10}, near, most_of_it, true);
+    at[49].statuses = {Status::Softened};
+    at[80] = condition_on_one(Condition::Charmed, {1, 10, 10}, petrification, true);
+    at[77] = condition_on_one(Condition::Frozen, {2, 10, 20}, ice, true);
+    at[34] = condition_on_one(Condition::InVines, {4, 5, 20}, petrification, true);
+    at[34].dice_on_a_member = {3, 5, 15};
+
+    constexpr Growing minute{60, 60};
+    constexpr Growing half{30, 30};
+    at[39] = status(Status::FreezingTouch, {7, 7});
+    at[40] = status(Status::BurningHands, {7, 7});
+    at[27] = status(Status::RuneArmour, minute);
+    at[106] = status(Status::RuneShield, minute);
+    at[28] = status(Status::Sanctuary, minute);
+    at[29] = status(Status::RuneStrike, minute);
+    at[105] = status(Status::Quickened, minute);
+    at[116] = status(Status::RuneWarrior, half);
+    at[118] = status(Status::SpittingShield, half);
+    at[120] = status(Status::AntiMagicShield, half);
+    at[46] = status(Status::Bloodlust, minute);
+    at[53] = status(Status::Berserk, half);
+    at[67] = status(Status::Hated, minute);
+    at[87] = status(Status::WardOfFire, minute);
+    at[98] = status(Status::WardOfIce, minute);
+    at[101] = status(Status::WardOfPetrification, minute);
+    at[92] = status(Status::Levitates, minute);
+    at[94] = status(Status::BreathOfAir, minute);
+    at[81] = status(Status::MysticVision, {60, 300});
+
+    constexpr Growing party{8192, 16384};
+    at[110] = boon(status(Status::RuneStrike, minute), party);
+    at[111] = boon(status(Status::RuneArmour, minute), party);
+    at[113] = boon(status(Status::Quickened, minute), party);
+    at[114] = boon(status(Status::RuneShield, minute), party);
+    at[117] = boon({.work = Work::EnchantWeapon}, party);
+    at[4] = {.work = Work::Heal, .grows = true, .dice = {5, 5, 15}};
+    at[90] = boon({.work = Work::Heal, .grows = true, .dice = {5, 5, 15}, .shown = healing_light}, party);
+    at[86] = {.work = Work::Heal, .grows = true, .dice = {1, 1, 0}};
+
+    at[1].dosing = Dosing::ByDistance;
+    at[1].radius = {1792, 1792, 3584};
+    at[1].whole_within = 0.8F;
+}
+
+void fill_steam(Effects& at) {
+    constexpr float most_of_it = 0.75F;
+    at[2] = blast({2, 4, 6}, magic, {1024}, most_of_it);
+    at[16] = blast({2, 4, 10}, magic, {1024}, most_of_it);
+    at[41] = blast({4, 3, 8}, ice, {1024}, most_of_it);
+    at[3] = blast({4, 3, 20}, fire, {2560}, 1);
+    at[33] = blast({3, 5, 33}, ice, {2048}, 1);
+    at[15] = blast({2, 3, 18}, magic, {1536}, 1);
+    at[30] = blast({4, 4, 20}, fire, {11520}, 1);
+    at[31] = blast({4, 3, 12}, ice, {7680}, 1);
+    at[32] = blast({4, 5, 44}, magic, {11520}, 1);
+    at[79] = blast({4, 10, 60}, untyped, {11520}, 1);
+    at[79].centre = Centre::TargetOrCaster;
+    at[88] = blast({7, 6, 30}, magic, {7680}, 1);
+    at[88].types = evil;
+    at[112] = blast({4, 3, 6}, petrification, {3840}, most_of_it);
+    at[109] = blast({1, 4, 2}, petrification, {3840}, most_of_it);
+    at[109].skill = 21;
+    at[3].burns = at[15].burns = at[30].burns = true;
+    at[33].freezes = at[31].freezes = true;
+    at[41].slows = at[112].slows = true;
+    at[32].paralyses = at[109].paralyses = true;
+    at[14] = bolt({4, 4, 8}, magic);
+    at[14].types = undead;
+    at[14].weaker_on_others = at[88].weaker_on_others = true;
+    at[13] = sting({2, 5, 8});
+    at[42] = bolt({4, 3, 12}, ice);
+    at[77] = bolt({6, 6, 74}, ice);
+    at[77].freezes = true;
+    at[42].shield_faces_caster = at[77].shield_faces_caster = true;
+    at[115] = bolt({4, 5, 34}, magic);
+    at[115].gives_back_a_fifth = true;
+    for (const std::size_t spell : {14, 30, 32, 79, 88}) {
+        at[spell].shown = dispel_sparks;
+    }
+
+    constexpr Growing near{3840};
+    at[11] = condition_on_one(Condition::Afraid, {0, 0, 10}, petrification, false);
+    at[12] = {.work = Work::Condition, .dice = {0, 0, 15}, .harming = petrification, .statuses = {Status::Slowed}};
+    at[34] = condition_on_one(Condition::InVines, {0, 0, 10}, petrification, false);
+    at[122] = condition_on_one(Condition::Paralysed, {0, 0, 10}, petrification, false);
+    at[34].holds = at[122].holds = true;
+    at[80] = condition_on_one(Condition::Charmed, {0, 0, 20}, petrification, false);
+    at[51] = condition_round(Centre::Caster, Condition::Asleep, {1, 3, 12}, near, 1, false);
+    at[84] = condition_round(Centre::Target, Condition::Silenced, {2, 2, 8}, {2560}, 1, false);
+    at[44] = condition_round(Centre::Caster, {}, {1, 1, 60}, near, 1, false);
+    at[44].statuses = {Status::Weakened};
+    at[49] = at[44];
+    at[49].statuses = {Status::Softened};
+    at[44].whom = at[49].whom = Whom::ByMindOfBoth;
+    at[45] = {.work = Work::Poison, .grows = true, .dice = {0, 0, 4}, .harming = {HarmType::Poison}};
+    at[63] = {.work = Work::Possession,
+              .harming = petrification,
+              .condition = Condition::Possessed,
+              .seconds = {30},
+              .shown = possession_sign};
+
+    at[29] = status(Status::RuneStrike, {0.9F});
+    at[39] = status(Status::FreezingTouch, {0.9F});
+    at[40] = status(Status::BurningHands, {0.9F});
+    at[46] = status(Status::Bloodlust, {0.9F});
+    at[82] = status(Status::OfCrystal, {0.9F});
+    for (const std::size_t spell : {29, 39, 40, 46, 82}) {
+        at[spell].strikes = true;
+    }
+    at[27] = status(Status::RuneArmour, {60});
+    at[106] = status(Status::RuneShield, {60});
+    at[28] = status(Status::Sanctuary, {20});
+    at[105] = status(Status::Quickened, {15});
+    at[116] = status(Status::RuneWarrior, {30});
+    at[118] = status(Status::SpittingShield, {20});
+    at[120] = status(Status::AntiMagicShield, {20});
+    at[125] = status(Status::Vengeance, {15});
+    at[53] = status(Status::Berserk, {60});
+    at[67] = status(Status::Hated, {60});
+    at[87] = status(Status::WardOfFire, {20});
+    at[98] = status(Status::WardOfIce, {20});
+    at[101] = status(Status::WardOfPetrification, {20});
+    at[92] = status(Status::Levitates, {60});
+    at[94] = status(Status::BreathOfAir, {120});
+    at[81] = status(Status::MysticVision, {300});
+    at[143] = status(Status::Flash, {10});
+    at[144] = status(Status::DivineAura, {20});
+    at[144].grows = true;
+    at[144].skill = 19;
+    at[144].aura = {15, 150};
+    at[145] = status(Status::Sneaking, {0});
+    at[140].skill = 45;
+    at[142] = {.work = Work::Charge};
+
+    constexpr Growing party{15360};
+    at[111] = boon(status(Status::RuneArmour, {60}), party);
+    at[113] = boon(status(Status::Quickened, {15}), party);
+    at[114] = boon(status(Status::RuneShield, {60}), party);
+    at[117] = boon({.work = Work::EnchantWeapon}, party);
+    at[4] = {.work = Work::Heal, .grows = true, .dice = {4, 3, 22}};
+    at[86] = {.work = Work::Heal, .grows = true, .dice = {4, 5, 60}};
+    at[90] = boon({.work = Work::Heal, .grows = true, .dice = {4, 4, 32}, .shown = healing_light}, {16384});
+    at[100] = {.work = Work::Heal};
+    at[102] = {.work = Work::Summon, .grows = true};
+
+    at[1].dosing = at[37].dosing = at[72].dosing = at[134].dosing = Dosing::ByDistance;
+    at[1].radius = at[37].radius = {2304};
+    at[72].radius = {2048};
+    at[1].whole_within = at[37].whole_within = at[72].whole_within = 0.8F;
+    at[35].dose = 28;
+    at[36].dose = 24;
+    at[37].dose = 6;
+    at[38].dose = 4;
+    at[43].dose = 8;
+    at[65].dose = 36;
+    at[70].dose = 20;
+    at[71].dose = 12;
+    at[72].dose = 24;
+    at[73].dose = 38;
+    at[73].grows = true;
+    at[83].dose = 10;
+    at[83].harming = {HarmType::Fire, true, false};
+}
+
+int whole(float value) { return static_cast<int>(value); }
+
+int share(int amount, int percent) { return amount * percent / 100; }
+
+// 1.5C `0041e5f0`, Steam `00421cc0`: a tenth more for each five levels above the fifth.
+int grown_by_level(int amount, const SpellCaster& caster) {
+    const int steps = caster.nobody ? 0 : std::clamp(caster.power.level / 5 - 1, 0, 20);
+    return amount + steps * amount / 10;
+}
+
+
+// 1.5C `0041c980` for a caster whose skill is below the level of the spell. The dice shrink once nothing is left of
+// what is added to them.
+Dice shrunk(int count, int sides, int base, int surplus) {
+    const auto highest = static_cast<float>(count * sides + base);
+    float less = highest * static_cast<float>(surplus) * 0.1F - 0.5F;
+    if (-whole(less) < base) {
+        base += whole(less);
+    } else {
+        less += static_cast<float>(base);
+        base = 0;
+        for (; count > 1 && less < 0; --count) {
+            less += static_cast<float>(sides);
+        }
+        if (less < 0 && sides > 1) {
+            sides = std::max(sides + whole(less), 2);
+        }
+    }
+    return {static_cast<std::uint32_t>(count), static_cast<std::uint32_t>(sides), static_cast<std::uint32_t>(base)};
+}
+
+// 1.5C `0041ce50`, Steam `004214e0`: Drain Life, and what Blood Rune gives back.
+int points_drained(const SpellEffect& effect, const SpellPower& power, int harm, bool steam_version,
+                   std::minstd_rand& random) {
+    if (!power.member) {
+        return 0;
+    }
+    int points = 0;
+    if (const int skill = power.drain_life; skill > 0 && below(random, 100) < skill * harm + 10) {
+        points = below(random, skill) + (steam_version ? below(random, skill) : 0) + 1;
+        points = std::min(points, harm / 3 + 1);
+    }
+    if (effect.gives_back_a_fifth) {
+        points += 1 + harm / 5 + below(random, harm / 5 + 1);
+    }
+    return points;
+}
+
+// Steam `0041ff80` and `00429870`: a hold on a member is half as long after each recent one, and fails after three.
+int held(int ms, bool member, int& recent) {
+    constexpr int longest_ms = 8000;
+    if (!member) {
+        return ms;
+    }
+    if (recent > 2) {
+        return 0;
+    }
+    return std::min(ms, longest_ms) >> recent++;
+}
+
+bool has_a_magic_shield(const SpellTarget& target) {
+    return target.has(Status::RuneShield) || target.has(Status::SpittingShield) || target.has(Status::AntiMagicShield);
+}
+
+// Steam `004296c0`: the harm that gets past a raised shield.
+int past_shield(int harm, const SpellTarget& target, std::minstd_rand& random) {
+    const bool by_magic = has_a_magic_shield(target);
+    const auto& fighter = target.fighter;
+    const int rating = by_magic ? 5 : worn_rating(fighter.shield, fighter.shield_left);
+    const float left = by_magic ? 100.0F : fighter.shield_left;
+    if (below(random, 100) < 10 * (whole(left) / 10 + 1) || below(random, harm) < rating) {
+        return 0;
+    }
+    for (int i = 0; i < rating; ++i) {
+        harm -= below(random, rating + 1);
+    }
+    return std::max(harm, 0);
+}
+
+bool is_met_by_type(const SpellEffect& effect, const SpellTarget& target) {
+    return effect.types == 0 ||
+           (target.fighter.member ? effect.with_members
+                                  : target.type && (effect.types >> static_cast<unsigned>(*target.type) & 1U) != 0);
+}
+
+} // namespace
+
+void StreamDoses::add(float dose) {
+    left_ += dose;
+    harms_ = harms_ || dose > 0;
+    touched_ = true;
+    ms_since_a_dose_ = 0;
+}
+
+StreamDoses::Due StreamDoses::pass(int ms) {
+    ms_ += ms;
+    ms_since_a_dose_ += ms;
+    Due due{.over = ms_since_a_dose_ > (steam_version_ ? 500 : 200)};
+    const bool periodic = ms_ > (steam_version_ ? 1000 : 400);
+    if (periodic) {
+        ms_ = 0;
+    }
+    if ((!periodic && !due.over) || (harms_ && left_ <= 0)) {
+        return due;
+    }
+    if (harms_) {
+        due.points = whole(left_ + 0.5F);
+        left_ = std::max(left_ - static_cast<float>(*due.points), 0.0F);
+    }
+    due.ails = touched_;
+    touched_ = false;
+    return due;
+}
+
+Spells::Spells(const Fights& fights, const data::SpellTable& spells)
+    : fights_(fights), steam_version_(fights.is_steam_version()) {
+    fill_both(effects_);
+    if (steam_version_) {
+        fill_steam(effects_);
+    } else {
+        fill_collectors(effects_);
+    }
+    for (const auto& spell : spells.spells) {
+        if (spell.number < effects_.size()) {
+            effects_[spell.number].level = spell.level;
+        }
+    }
+    for (std::size_t i = 0; i < effects_.size(); ++i) {
+        effects_[i].spell = static_cast<std::uint16_t>(i);
+    }
+}
+
+const SpellEffect& Spells::effect(std::size_t spell) const {
+    static const SpellEffect nothing;
+    return spell < effects_.size() ? effects_[spell] : nothing;
+}
+
+std::optional<SpellEffect> Spells::also(const SpellEffect& effect) const {
+    if (!steam_version_ || effect.spell != 14) {
+        return std::nullopt;
+    }
+    auto burst = blast({2, 4, 2}, magic, {1536}, 1);
+    burst.spell = effect.spell;
+    burst.level = effect.level;
+    burst.centre = Centre::Target;
+    burst.types = undead;
+    burst.weaker_on_others = true;
+    burst.shown = dispel_sparks;
+    return burst;
+}
+
+float Spells::multiplier(const SpellCaster& caster) {
+    const auto& power = caster.power;
+    if (caster.nobody || !power.member) {
+        return 1;
+    }
+    const float of_spellfire =
+        power.spellfire > 0 ? std::min(0.1F + 0.05F * static_cast<float>(power.spellfire), 1.0F) : 0.0F;
+    return 1 + power.heraldries + of_spellfire;
+}
+
+// Only a member of the Collector's Edition can be below the level of the spell.
+int Spells::surplus(const SpellEffect& effect, const SpellCaster& caster) const {
+    const auto& power = caster.power;
+    int above = caster.nobody ? 0 : power.skill - effect.level;
+    if (steam_version_ || !power.member) {
+        return std::max(above, 0);
+    }
+    if (power.shortfall > 0) {
+        above = (above > 0 ? above / 2 : above) - (power.shortfall + 1) / 2;
+    }
+    return above;
+}
+
+// 1.5C `0041c680`, Steam `00420ab0`.
+float Spells::grown(const Growing& value, const SpellEffect& effect, const SpellCaster& caster) const {
+    const float now = effect.grows && value.step > 0
+                          ? collectors::grown(value.base, value.step, surplus(effect, caster), multiplier(caster))
+                          : value.base;
+    return value.most > 0 ? std::min(now, value.most) : now;
+}
+
+// 1.5C `0041c980`, Steam `00421110`.
+Dice Spells::grown(const Dice& dice, const SpellEffect& effect, const SpellCaster& caster) const {
+    if (!effect.grows) {
+        return dice;
+    }
+    const int over = surplus(effect, caster);
+    const int rolled = static_cast<int>(dice.count * dice.sides);
+    int base = static_cast<int>(dice.base);
+    if (over < 0) {
+        return shrunk(static_cast<int>(dice.count), static_cast<int>(dice.sides), base, over);
+    }
+    const auto tenths = [&](int amount) {
+        return static_cast<float>(amount) * static_cast<float>(over) * 0.1F + 0.5F;
+    };
+    if (steam_version_) {
+        base += whole(static_cast<float>(rolled + base) * (multiplier(caster) - 1));
+        base += whole(tenths(rolled + base));
+    } else {
+        base += whole(tenths(rolled + base) * multiplier(caster));
+    }
+    return {dice.count, dice.sides, static_cast<std::uint32_t>(base)};
+}
+
+float Spells::radius(const SpellEffect& effect, const SpellCaster& caster) const {
+    return grown(effect.radius, effect, caster);
+}
+
+bool Spells::reaches(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target,
+                     float apart) const {
+    // Of an effect round a point everybody this much farther is on the list of who may be met.
+    const float beyond = effect.one_target ? 0 : 2048;
+    const float within = radius(effect, caster);
+    return within <= 0 || std::trunc(apart) - target.radius + 512 < within + beyond;
+}
+
+int Spells::left_at(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target, float apart,
+                    int amount) const {
+    if (!reaches(effect, caster, target, apart)) {
+        return 0;
+    }
+    const float edge = radius(effect, caster);
+    const float inner = edge * effect.whole_within;
+    // Of an effect round a point the radius of the target counts twice.
+    const float gap = std::max(std::max(std::trunc(apart) - target.radius + 512, 0.0F) -
+                                   (effect.one_target ? 0 : target.radius),
+                               0.0F);
+    if (inner >= edge || gap <= inner) {
+        return amount;
+    }
+    return std::clamp(whole((edge - gap) * static_cast<float>(amount) / (edge - inner)), 0, amount);
+}
+
+bool Spells::meets(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target,
+                   bool is_the_caster) const {
+    if (!is_met_by_type(effect, target) &&
+        (!effect.weaker_on_others || (effect.one_target && target.fighter.member))) {
+        return false;
+    }
+    const bool on_a_member = target.fighter.member;
+    const bool by_a_member = !caster.nobody && caster.power.member;
+    switch (effect.whom) {
+    case Whom::Anybody: return true;
+    case Whom::OwnSide: return by_a_member == on_a_member;
+    case Whom::Foes:
+        return !is_the_caster && !(on_a_member && (by_a_member || (steam_version_ && caster.serves_a_member)));
+    case Whom::ByMind:
+        if (is_the_caster || caster.nobody) {
+            return caster.nobody;
+        }
+        return by_a_member == on_a_member ? caster.possessed || caster.insane : !caster.possessed;
+    case Whom::ByMindOfBoth:
+        if (is_the_caster || caster.nobody) {
+            return caster.nobody;
+        }
+        if (by_a_member) {
+            return !on_a_member && !target.has(Condition::Possessed);
+        }
+        return on_a_member ? !caster.possessed
+                           : caster.possessed || target.has(Condition::Possessed) || target.has(Condition::Insane);
+    }
+    return false;
+}
+
+int Spells::left_after_resistance(int amount, std::optional<HarmType> type, const SpellCaster& caster,
+                                  SpellTarget& target, bool by_level, std::minstd_rand& random) const {
+    constexpr std::size_t unharmed_by_members = 659;
+    constexpr std::size_t piercing_body = 83;
+    constexpr std::array<std::size_t, 2> piercing_kinds{733, 735};
+    const bool from_a_member = !caster.nobody && caster.power.member;
+    const bool from_a_creature = !caster.nobody && !caster.power.member;
+    if ((!target.fighter.member && target.fighter.kind == unharmed_by_members && from_a_member) ||
+        target.invulnerable || target.has(Status::Untouchable)) {
+        return 0;
+    }
+    if (steam_version_ && target.has(Status::DivineAura)) {
+        const int absorbed = std::min(amount, target.divine_aura);
+        target.divine_aura -= absorbed;
+        amount -= absorbed;
+        if (amount <= 0) {
+            return 0;
+        }
+    }
+    if (!type) {
+        return amount;
+    }
+    int percent = target.resistances[static_cast<std::size_t>(*type)];
+    if (target.has(Status::RuneWarrior)) {
+        percent += 30;
+    }
+    const auto ward = [&](Status status) {
+        if (target.has(status)) {
+            const int pierced = from_a_member ? below(random, 10 * caster.power.spellfire) : 0;
+            percent = std::max(percent, 90 + below(random, 20) - pierced);
+        }
+    };
+    if (*type != HarmType::Poison && *type != HarmType::Gas) {
+        ward(Status::Sanctuary);
+    }
+    if (*type == HarmType::Fire) {
+        ward(Status::WardOfFire);
+        percent = target.has(Status::FireProof) ? 100 : percent;
+    } else if (*type == HarmType::Ice) {
+        ward(Status::WardOfIce);
+    } else if (*type == HarmType::Petrification) {
+        ward(Status::WardOfPetrification);
+    }
+    if (target.fighter.member && from_a_creature &&
+        (caster.body_type == piercing_body || std::ranges::find(piercing_kinds, caster.kind) != piercing_kinds.end())) {
+        percent = std::min(percent, 95) - below(random, 20);
+        if (percent < 1) {
+            return amount;
+        }
+    }
+    if (percent > 99) {
+        return 0;
+    }
+    if (by_level && !caster.nobody) {
+        const int attacker = caster.power.level;
+        const int defender = target.fighter.level;
+        percent += steam_version_ ? percent * (defender - attacker) / 10
+                                  : below(random, defender) - below(random, attacker);
+    }
+    if (percent < 1) {
+        return amount;
+    }
+    const int half = std::min(percent, 95) / 2;
+    const int left = amount - share(amount, half + below(random, half));
+    return left < 1 ? below(random, 2) : left;
+}
+
+// 1.5C `0041a580`, Steam `00427480`.
+std::optional<Burning> Spells::burning(int harm, SpellTarget& target, std::minstd_rand& random) const {
+    const int strength = std::max(harm / 2, 1);
+    const int ms =
+        left_after_resistance(std::min(250 * (strength + 10), 5000), HarmType::Fire, {.nobody = true}, target, false,
+                              random);
+    if (ms <= 0 || target.has(Status::RuneWarrior) || (steam_version_ && target.has(Status::Vengeance))) {
+        return std::nullopt;
+    }
+    return Burning{std::max(strength, 2), static_cast<float>(ms) / 1000.0F};
+}
+
+// 1.5C `0041a230`, Steam `00429870`.
+float Spells::seconds_frozen(int harm, bool one_target, SpellTarget& target, std::minstd_rand& random) const {
+    const SpellCaster nobody{.nobody = true};
+    const int full = steam_version_ ? 8000 : std::min(250 * ((one_target ? harm / 2 : harm) + 10), 5000);
+    const int ms = left_after_resistance(full, HarmType::Ice, nobody, target, false, random);
+    const int chance = left_after_resistance(150, HarmType::Ice, nobody, target, false, random);
+    if (chance < below(random, 100) || target.has(Status::RuneWarrior) ||
+        (steam_version_ && target.has(Status::Vengeance))) {
+        return 0;
+    }
+    return static_cast<float>(steam_version_ ? held(ms, target.fighter.member, target.recent_frosts) : ms) / 1000.0F;
+}
+
+// The difficulty of the Steam release, for what a creature does to a member.
+int Spells::by_difficulty(int harm, const SpellCaster& caster, const SpellTarget& target,
+                          std::minstd_rand& random) const {
+    if (!steam_version_ || caster.nobody || caster.power.member || !target.fighter.member) {
+        return harm;
+    }
+    if (caster.power.strength > 1) {
+        return whole(static_cast<float>(harm) * caster.power.strength);
+    }
+    return caster.power.strength < 1 && harm > 3 ? harm - below(random, harm / 4 + 2) : harm;
+}
+
+SpellHarm Spells::strike(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, int harm,
+                         std::minstd_rand& random) const {
+    SpellHarm result;
+    if (harm <= 0) {
+        return result;
+    }
+    if (effect.harming.stopped_by_shields && target.fighter.guards &&
+        (target.fighter.shield > 0 || has_a_magic_shield(target))) {
+        const int past = steam_version_ ? past_shield(harm, target, random) : 0;
+        if (past <= 0) {
+            result.blow = {Blow::End::Blocked, 0, harm, harm};
+            return result;
+        }
+        result.blow.on_shield = harm;
+        harm = past;
+    }
+    harm = left_after_resistance(harm, effect.harming.type, caster, target, false, random);
+    if (harm <= 0) {
+        return result;
+    }
+    const auto level = caster.nobody ? std::nullopt : std::optional{caster.power.level};
+    const int lost = fights_.harm_past_armour(harm, level, target.fighter, random);
+    result.blow = {Blow::End::Hit, lost, harm, result.blow.on_shield, harm};
+    if (lost <= 0) {
+        return result;
+    }
+    result.pushes = effect.harming.pushes;
+    const int drained = effect.one_target ? harm : harm / 2 + below(random, harm / 2) + below(random, 2);
+    result.gives_back = caster.nobody ? 0 : points_drained(effect, caster.power, drained, steam_version_, random);
+    if (effect.burns) {
+        result.burning = burning(harm, target, random);
+    } else if (effect.freezes) {
+        result.seconds_frozen = seconds_frozen(harm, effect.one_target, target, random);
+    }
+    result.seconds_slowed = effect.slows ? 6.0F : 0.0F;
+    result.seconds_paralysed = effect.paralyses ? 2.0F : 0.0F;
+    return result;
+}
+
+SpellHarm Spells::harm(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, float apart,
+                       std::minstd_rand& random) const {
+    int harm = by_difficulty(roll(grown(effect.dice, effect, caster), random), caster, target, random);
+    if (!is_met_by_type(effect, target)) {
+        harm = effect.weaker_on_others ? harm / 4 + 1 + below(random, harm / 2 + 1) : 0;
+    }
+    return strike(effect, caster, target, left_at(effect, caster, target, apart, harm), random);
+}
+
+float Spells::seconds_of_pain(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, int lost,
+                              std::minstd_rand& random) const {
+    if (lost <= 0 || effect.spell != 13) {
+        return 0;
+    }
+    const auto sides = static_cast<std::uint32_t>(lost);
+    const int ms = steam_version_ ? 2000 : 100 * roll(grown(Dice{1, sides, sides + 10}, effect, caster), random);
+    return static_cast<float>(left_after_resistance(ms, HarmType::Petrification, caster, target, true, random)) /
+           1000.0F;
+}
+
+float Spells::seconds_of_condition(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
+                                   float apart, std::minstd_rand& random) const {
+    if (effect.condition == Condition::InVines && target.has(Condition::InVines)) {
+        return 0;
+    }
+    const bool of_a_member = target.fighter.member && effect.dice_on_a_member.count > 0;
+    int ms = 1000 * roll(grown(of_a_member ? effect.dice_on_a_member : effect.dice, effect, caster), random);
+    if (effect.holds) {
+        ms = held(ms, target.fighter.member, target.recent_holds);
+    }
+    ms = left_at(effect, caster, target, apart, ms);
+    if (ms <= 0) {
+        return 0;
+    }
+    return static_cast<float>(left_after_resistance(ms, effect.harming.type, caster, target, true, random)) / 1000.0F;
+}
+
+std::optional<float> Spells::seconds_of_status(const SpellEffect& effect, const SpellCaster& caster,
+                                               const SpellTarget& target) const {
+    if (effect.work != Work::Status) {
+        return std::nullopt;
+    }
+    if (!target.fighter.member && effect.seconds_on_a_creature > 0) {
+        return target.has(Status::Faint) ? std::nullopt : std::optional{effect.seconds_on_a_creature};
+    }
+    const float seconds = grown(effect.seconds, effect, caster);
+    if (effect.seconds.step <= 0) {
+        return seconds;
+    }
+    return seconds < 1 ? std::nullopt : std::optional{std::trunc(seconds)};
+}
+
+int Spells::aura(const SpellEffect& effect, const SpellCaster& caster) const {
+    return whole(grown(effect.aura, effect, caster));
+}
+
+SpellCure Spells::cure(const SpellEffect& effect, const SpellCaster& caster, int most_hit_points,
+                       std::minstd_rand& random) const {
+    constexpr auto of_poison = bits({Condition::Poisoned, Condition::Ill});
+    const auto rolled = [&](const Dice& dice) {
+        const int amount = roll(grown(dice, effect, caster), random);
+        return amount + (!caster.nobody && caster.power.healer ? amount / 5 + below(random, 2) : 0);
+    };
+    if (effect.work != Work::Heal) {
+        return {};
+    }
+    switch (effect.spell) {
+    case 85: return steam_version_ ? SpellCure{.ends = holds}
+                                   : SpellCure{.seconds_off_holds = static_cast<float>(rolled({3, 10, 30}))};
+    case 86:
+        if (!steam_version_) {
+            return {.points = rolled({1, 1, static_cast<std::uint32_t>(most_hit_points)})};
+        }
+        break;
+    case 95:
+        if (steam_version_) {
+            return {.ends = of_poison | bits({Condition::Blind})};
+        }
+        return {.levels_off_poison = rolled({1, 6, 4}),
+                .seconds_off_illness = static_cast<float>(rolled({3, 5, 15})) / 1000.0F};
+    case 97:
+        // It fails for a member below its level. The bonus of a Healer makes up for one level, and at times for two.
+        if (!steam_version_ && rolled({1, 1, 9}) < 10) {
+            return {};
+        }
+        return {.points = most_hit_points,
+                .ends = holds | of_poison | bits({Condition::Afraid, Condition::Charmed, Condition::Silenced}) |
+                        (steam_version_ ? bits({Condition::Blind}) : 0U),
+                .ends_statuses = true};
+    case 100: return {.points = most_hit_points / 2};
+    default: break;
+    }
+    return {.points = rolled(effect.dice)};
+}
+
+// 1.5C `00425170`, Steam `004252b0`.
+int Spells::poison_of_level(int level, HarmType type, const SpellCaster& caster, SpellTarget& target,
+                            std::minstd_rand& random) const {
+    const auto left = [&](HarmType asked) {
+        return left_after_resistance(100 * level, asked, caster, target, false, random);
+    };
+    int least = left(HarmType::Poison);
+    if (least > 0 && type != HarmType::Poison) {
+        least = std::min(least, left(type));
+    }
+    return least < 1 ? 0 : std::min(least / 100 + 1, level);
+}
+
+// Steam `00420e60`.
+int Spells::poison(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
+                   std::minstd_rand& random) const {
+    if (effect.work != Work::Poison) {
+        return 0;
+    }
+    const float level = static_cast<float>(effect.dice.base) * multiplier(caster);
+    const float more = level * static_cast<float>(surplus(effect, caster)) * 0.1F + 0.5F;
+    return poison_of_level(whole(level + more), HarmType::Poison, caster, target, random);
+}
+
+// 1.5C `004a7160`, Steam `004c09e0`.
+WeaponEnchantment Spells::enchantment(const SpellEffect& effect, const SpellCaster& caster) const {
+    const float seconds = std::trunc(grown(Growing{60, 60}, effect, caster));
+    switch (effect.spell) {
+    case 7: return {steam_version_ ? 60.0F : std::max(seconds, 60.0F), 10, 50, 1, 95};
+    case 96: return {steam_version_ ? 30.0F : seconds, 20, 35, 10, 115};
+    case 107: return steam_version_ ? WeaponEnchantment{30, 10, 25, 9, 30} : WeaponEnchantment{seconds, 5, 20, 9, 30};
+    case 117: return steam_version_ ? WeaponEnchantment{20, 10, 25, 9, 30} : WeaponEnchantment{60, 5, 20, 9, 30};
+    default: return {};
+    }
+}
+
+std::optional<float> Spells::dose(const SpellEffect& effect, const SpellCaster& caster, float seconds, float measure,
+                                  float parts) const {
+    if (effect.work != Work::Stream) {
+        return std::nullopt;
+    }
+    switch (effect.dosing) {
+    case Dosing::BySecond: return effect.dose * seconds;
+    case Dosing::ByPart: return parts > 0 && measure > 0 ? std::optional{effect.dose * measure / parts} : std::nullopt;
+    case Dosing::ByDistance: {
+        const float edge = radius(effect, caster);
+        if (measure >= edge || parts <= 0) {
+            return std::nullopt;
+        }
+        const float inner = edge * effect.whole_within;
+        const float part = std::min((edge - measure) / (edge - inner), 1.0F);
+        return effect.dose * part * seconds / parts;
+    }
+    }
+    return std::nullopt;
+}
+
+SpellHarm Spells::harm_of_a_stream(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
+                                   int points, StreamFlags& flags, std::minstd_rand& random) const {
+    auto now = effect;
+    now.burns = flags.burns = flags.burns || effect.burns;
+    now.freezes = flags.freezes = flags.freezes || effect.freezes;
+    // Ice Shards push nobody, nor does Solar Ray in the Steam release.
+    flags.pushes_nobody = flags.pushes_nobody || effect.spell == 35 || (steam_version_ && effect.spell == 83);
+    now.harming.pushes = effect.harming.pushes && !flags.pushes_nobody;
+
+    const auto n = static_cast<std::uint32_t>(points);
+    const Dice dice = steam_version_ ? Dice{n / 2, 2, n % 2 + 1}
+                      : n <= 6       ? Dice{1, n - n / 2, n / 2}
+                                     : Dice{n / 6, 6, n % 6 + n / 6};
+    int harm = roll(grown(dice, effect, caster), random);
+    harm = effect.grows_by_level ? grown_by_level(harm, caster) : harm;
+    return strike(now, caster, target, by_difficulty(harm, caster, target, random), random);
+}
+
+StreamAilments Spells::ailments_of_a_stream(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
+                                            std::minstd_rand& random) const {
+    const auto seconds_left = [&](int ms, HarmType type) {
+        const int left = left_after_resistance(grown_by_level(ms, caster), type, caster, target, true, random);
+        return static_cast<float>(left) / 1000.0F;
+    };
+    StreamAilments ailments;
+    if (effect.paralyses_by_touch) {
+        ailments.seconds_paralysed = seconds_left(500 * roll({1, 5, 1}, random), HarmType::Petrification);
+    }
+    if (effect.poisons) {
+        const int level = grown_by_level(2, caster) - 1;
+        ailments.poison = poison_of_level(level, HarmType::Gas, caster, target, random);
+    }
+    if (effect.ills) {
+        ailments.seconds_ill = seconds_left(1000 * roll({1, 3, 3}, random), HarmType::Gas);
+    }
+    if (effect.pushes_by_touch) {
+        ailments.push = grown_by_level(roll({1, 3, 0}, random), caster);
+    }
+    return ailments;
+}
+
+int Spells::given_back(const SpellEffect& effect, int lost, std::minstd_rand& random) {
+    switch (effect.spell) {
+    case 65: return lost;
+    case 136: return below(random, lost);
+    default: return 0;
+    }
+}
+
+} // namespace odl::rules

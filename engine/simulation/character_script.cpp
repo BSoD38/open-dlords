@@ -37,6 +37,7 @@ enum Opcode : std::uint8_t {
     Ignore = 0x27,
     HoldTopics = 0x28,
     BePassive = 0x29,
+    CastSpell = 0x2A,
     FightFoe = 0x2B,
     FindTarget = 0x2C,
     Choose = 0x2D,
@@ -629,6 +630,11 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
             behaviour.has_target = situation.member.has_value();
         }
         break;
+    case CastSpell:
+        if (behaviour.has_target || behaviour.target) {
+            spell_ = static_cast<std::uint16_t>(operand(0));
+        }
+        break;
     case FindTarget: {
         const auto whom = operand(0);
         const auto& them = situation.member;
@@ -637,6 +643,9 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
             behaviour.ignores = false;
             behaviour.provoked = behaviour.provoked || them;
             behaviour.has_target = them && (behaviour.has_target || them->noticed);
+            if (behaviour.has_target) {
+                behaviour.target.reset();
+            }
         } else if (whom == party_member) {
             if (them && them->distance < range) {
                 behaviour.has_target = true;

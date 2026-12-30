@@ -16,6 +16,8 @@ const data::Character::Carried* carried_in_hand(const data::Character& member, c
 const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items);
 // The second worn melee weapon, which is in the other hand. Null when the member wears one or none.
 const data::Character::Carried* carried_in_second_hand(const data::Character& member, const data::ItemTable& items);
+// The melee weapon in the main hand, also while the ranged one is in use. Null when the member wears none.
+const data::ItemRecord* melee_weapon_of(const data::Character& member, const data::ItemTable& items);
 bool holds_ranged_weapon(const data::Character& member, const data::ItemTable& items);
 // The item that flies when the member attacks with the bow or the weapon to throw in its hand: the arrow that the bow
 // names, or the weapon itself. 0 when it holds neither, or a bow that names no arrow. Nothing is used up (1.5C
@@ -53,16 +55,18 @@ public:
     void swap_weapons(data::Character& member) const;
 
     // Whether using the item does something, and its cooldown is over.
-    // shortcut: only potions and crystals that restore health or mana; add the other effects with the statuses and
-    // the spells.
+    // `SpellBook` has the items with a spell.
     bool can_use(const data::Character& member, std::size_t place) const;
     // Uses one of the item, and returns how long the member is busy with it, in seconds (1.5C `00424070`, Steam
-    // `00435460`). A crystal is not used up. Requires `can_use`.
+    // `00435460`). A crystal is not used up; that of the Collector's Edition takes charges and fills every other
+    // crystal (`0042aab0`). Requires `can_use`.
     float use(data::Character& member, std::size_t place, std::minstd_rand& random) const;
 
 private:
     const data::ItemRecord* item_at(const data::Character& member, std::size_t place) const;
     void put_on_weapon(data::Character& member, std::size_t place, Hand hand) const;
+    void fill_other_crystals(data::Character& member, std::size_t place) const;
+    bool takes_a_charge(const data::ItemRecord& item) const;
     void limit_health_and_mana(data::Character& member) const;
 
     bool steam_version_;

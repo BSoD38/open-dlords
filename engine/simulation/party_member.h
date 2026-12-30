@@ -3,9 +3,11 @@
 #include "engine/data/action_table.h"
 #include "engine/level/creatures.h"
 #include "engine/model/playback.h"
+#include "engine/rules/afflictions.h"
 #include "engine/rules/creature_moves.h"
 #include "engine/rules/fight.h"
 #include "engine/simulation/acting_creature.h"
+#include "engine/simulation/casting.h"
 #include "engine/simulation/party_movement.h"
 
 #include <cstddef>
@@ -68,7 +70,10 @@ public:
     // It loses hit points and staggers by the rules of a release, or dies when none are left. A member without a
     // character loses none. `from_a_big_body_type`: the attacker's body type is one of
     // `rules::is_felt_though_stopped`, whose damage staggers a member that was hurt a moment ago like any other.
-    void lose(std::int32_t hit_points, const rules::Fights& fights, bool from_a_big_body_type = false);
+    // Returns what it lost.
+    int lose(std::int32_t hit_points, const rules::Fights& fights, bool from_a_big_body_type = false);
+    // Poison takes one hit point, which neither wakes it nor makes it stagger.
+    void suffer_poison();
     // A blow that does no damage still staggers it, like a blow of 0 damage.
     void feel(const rules::Fights& fights);
     // Advances its breathing by `seconds`. `most` is how long it can hold its breath, in seconds. Out of the water
@@ -92,11 +97,22 @@ public:
     // Whether its missile leaves its hand in this update. Returned once.
     bool take_shot() { return std::exchange(shot_leaves_, false); }
     // Whether it can use an item (1.5C `0048ed70`): it is well, its guard is down and no delay is left.
-    bool can_use_items() const {
-        return !dead() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_;
-    }
+    bool can_use_items() const { return is_well() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_; }
+    // The blow that a spell strikes at once need not wait for the end of the cast.
+    void get_ready() { until_ready_ = 0.0F; }
+    // Coughs, as one that falls ill.
+    void cough() { starts_action_ = Start{rules::action::coughing}; }
     // Plays the animation of using an item, which keeps it busy for `seconds`.
     void use_item(float seconds);
+    // Begins a cast, whose item has been paid for.
+    void cast(const rules::Cast& cast);
+    // Ends its blow, shot or cast at once.
+    void break_off();
+    Casting& casting() { return casting_; }
+    const Casting& casting() const { return casting_; }
+    // Whether it has dealt or taken a blow a moment ago.
+    bool in_a_fight() const { return until_calm_ > 0.0F; }
+    void deal_a_blow() { until_calm_ = seconds_of_a_fight; }
     // Raises the guard by the rules of a release while the block button is `held`. The guard goes up once the member
     // is on its feet and the attack delay is over. Staggering lowers it. A guard raised by a press lowers by itself
     // after a time.
@@ -119,6 +135,13 @@ public:
     data::Character* character = nullptr;
 
 private:
+    static constexpr float seconds_of_a_fight = 5.0F;
+
+    // None for a member without a character.
+    const data::Afflictions& afflictions() const;
+    // Alive, and neither held nor ill.
+    bool is_well() const { return !dead() && rules::can_act(afflictions()); }
+
     std::size_t action_now() const;
     bool on_its_feet() const;
     rules::Footing footing() const;
@@ -147,7 +170,11 @@ private:
     // `rules::Move::row` of its last move while the combo can go on, and the action of a move or of using an item to
     // start in the next update.
     std::uint8_t row_ = 0;
-    std::optional<std::size_t> starts_action_;
+    struct Start {
+        std::size_t action = 0;
+        float rate = 1;
+    };
+    std::optional<Start> starts_action_;
     // Whether the current move is an attack with a delay after it.
     bool swings_ = false;
     // The seconds until the attack delay is over, until the move itself ends, and after that until the combo ends.
@@ -156,6 +183,10 @@ private:
     float until_swung_ = 0;
     float until_row_ends_ = 0;
     float until_free_ = 0;
+    float until_calm_ = 0;
+    Casting casting_;
+    // Whether it could not walk at the last update.
+    bool held_ = false;
     // Steam release: `rules::Move::row_if_held` of its last move and the seconds until the held button counts.
     // `held_row_` is that row once the button was held then.
     std::uint8_t row_if_held_ = 0;

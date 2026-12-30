@@ -7,6 +7,7 @@
 #include "engine/model/pose.h"
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -84,10 +85,18 @@ public:
     std::optional<float> surface_at(float x, float z, float most) const;
     // The first point where the line from `from` to `to` hits a prop.
     std::optional<formats::Vec3> meets_a_prop(const formats::Vec3& from, const formats::Vec3& to) const;
-    // The number of the first creature, other than `but`, whose body a ball of this radius touches on its way from
-    // `from` to `to`.
+    struct MetCreature {
+        std::uint32_t number = 0;
+        // Where the ball is when it touches the creature.
+        formats::Vec3 at;
+    };
+    // The first creature whose body a ball of this radius touches on its way from `from` to `to`. It goes through
+    // those that `ignores` says it does.
     // shortcut: the game tests the triangles of the posed model (1.5C `0050cf40`), which a thin limb lets a missile
     // pass; test the model once a missile that should have missed is seen to hit.
+    std::optional<MetCreature> meets_a_creature(const formats::Vec3& from, const formats::Vec3& to, float radius,
+                                                const std::function<bool(std::uint32_t)>& ignores) const;
+    // The number of that creature, where all but `but` count.
     std::optional<std::uint32_t> first_creature_on(const formats::Vec3& from, const formats::Vec3& to, float radius,
                                                    std::uint32_t but) const;
     // Whether a body at `feet` touches no creature, no round prop and not the bounds of any other prop: how the game

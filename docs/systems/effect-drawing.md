@@ -11,8 +11,10 @@ sprites of [streams and clouds](#streams-and-clouds), the [models](#models) and 
 effect](#every-kind-of-effect) lists them all, and [another page](effect-launching.md) has
 what launches each kind.
 
-It was read from the Collector's Edition (1.5C). Of the Steam release only the lists were
-read that the [effect table](../formats/effect-table.md) is imported from.
+It was read from the Collector's Edition (1.5C). Of the Steam release the lists were read
+that the [effect table](../formats/effect-table.md) is imported from, the effects on a
+creature, and [how the effects of spells fly and whom they
+meet](#how-an-effect-gives-its-spell).
 
 | | 1.5C |
 |---|---|
@@ -34,7 +36,7 @@ read that the [effect table](../formats/effect-table.md) is imported from.
 | Runs and draws lightning | `00528000`, `00528550` |
 | Sets up a bolt, gives it its shape for a frame, and hands out its triangles | `005ab260`, `005ab830`, `005ad1e0` |
 | Makes a stream, and a cloud | `00526270`, `00526b90` |
-| Places a stream or a cloud by who made it and who it is for | `0051e740` |
+| Places a beam, and a stream or a cloud, by who made it and who it is for | `0051e480`, `0051e740` |
 | Runs the streams and the clouds | `00527e20` |
 | Sends and moves the sprites of a stream | `00526410`, `00527480` |
 | Sends and moves the sprites of a cloud | `00526dd0`, `00527a80` |
@@ -49,7 +51,10 @@ read that the [effect table](../formats/effect-table.md) is imported from.
 | Runs and draws the rings that rise | `00521470`, `00521800` |
 | Makes the bubbles, makes one, runs and draws them | `0051ecd0`, `0051eaa0`, `0051ede0`, `0051f030` |
 | Turns an effect to its target, and flies it | `0051df20`, `0051e240` |
-| Says which creature a flight meets | `0050d4f0` |
+| Says which creature a flight meets, and which one a sprite of a stream | `0050d4f0`, `00527190` |
+| Says whether a creature guards, and whether it sends back | `004187f0`, `00418690` |
+| Applies the spell of an effect that has ended, and gives the dose of one | `0044f740`, `0041f1d0` |
+| Gives the spell of an effect to all within reach | `00527bb0` |
 | Runs the emitters that go for a creature | `00520f50`, `005211c0` |
 | Runs the emitter that turns at its maker | `005231d0` |
 | Runs the emitters of a creature that is hurt | `00523640` |
@@ -202,9 +207,10 @@ kinds](effect-lights.md#the-kinds-that-are-lit) do beside their names.
 | 97 | 16,384 | | A row of 94 | | 32 with 94 | A burst |
 | 101 | 16,384 | | A row of 98 | | 32 with 98 | A burst |
 
-They fly until something stops them, as [the lit missiles](effect-lights.md#how-the-lit-kinds-live)
-do. Only a missile that leaves something is moved 256 units nearer the camera before it
-ends: one that leaves nothing makes the emitters of its end where it was stopped.
+They fly until something stops them, the world or [a creature](#how-an-effect-gives-its-spell),
+as [the lit missiles](effect-lights.md#how-the-lit-kinds-live) do. Only a missile that leaves
+something is moved 256 units nearer the camera before it ends: one that leaves nothing makes the
+emitters of its end where it was stopped.
 
 **Kinds 128 to 131** are a glow of half size 3,072 and a sprite of half size 768, both drawn
 1,024 units behind the missile on its path. They fade in over the first second of the
@@ -270,11 +276,12 @@ most, which the code here leaves out.
 
 ### Beams
 
-**Kinds 88, 89 and 105** are a beam from where they were launched to their target, for
-2,400 ms. Every frame the beam is cut where the world stops it, and by a creature within
-128 units of it, which it hits. It is drawn in [quads](#billboards) with texture 101, added
-to what is behind them at an opacity of 145 of 255: as many quads of one length as the beam
-is 128 half widths long, rounded down, and one at the least.
+**Kinds 88, 89 and 105** are a beam from the caster to its target, for 2,400 ms. [Both ends are
+taken anew every frame](#where-a-beam-or-a-stream-is), and then the beam is cut where the world
+stops it, and by a creature within 128 units of it, which it hits. It is drawn in
+[quads](#billboards) with texture 101, added to what is behind them at an opacity of 145 of 255:
+as many quads of one length as the beam is 128 half widths long, rounded down, and one at the
+least.
 
 | Kind | Half width | Colour | Emitters where it ends |
 |---|---|---|---|
@@ -293,9 +300,10 @@ and [nothing in the game launches it](effect-launching.md#the-kinds-that-nothing
 
 ### Lightning
 
-**Kinds 92, 93 and 137** are a bolt from 32 units above where they were launched to their
+**Kinds 92, 93 and 137** are a bolt from 32 units above where a beam would start to its
 target, for 2,400 ms. Every frame it is cut as a beam is, by the world and by a creature
-within 128 units, which it hits from 350 ms on.
+within 128 units, which it hits from 350 ms on. Where it meets no creature it hits its
+target all the same, one behind a wall too.
 
 | Kind | Colour of the core, and of the glow at the start | Of the glow at the end | Textures of the emitters |
 |---|---|---|---|
@@ -344,8 +352,7 @@ They are moved, aimed and stopped as those of a beam are.
 **Sixteen kinds** are not effects as the others are. The game keeps them as up to 32
 records of their own, each with up to 128 sprites, and draws them after the other effects
 and before the particles of the emitters. A record has where it was launched from and its
-target, and the game takes both anew every frame: from the creature that made it, or the
-hand of that creature, and from the creature it is for.
+target, and the game [takes both anew every frame](#where-a-beam-or-a-stream-is).
 
 A **stream** sends a sprite every so often for a set time, from where it was launched
 towards its target:
@@ -364,35 +371,39 @@ towards its target:
   units a second in a new direction, its own turned back with up to 512 units added on
   either level axis and up to 512 upwards, fades out evenly and shrinks to half its last
   size over its kind's fading time, and is gone.
-- **A creature in its way is hit**: the sprite lands there and the creature takes the
-  stream's spell. A creature that faces the stream, within 280 of the 1,024 parts of a turn,
-  while it does its action 5, a guard by the look of it, is not hurt (`004187f0`). The
-  sprite lands, or flies back at whoever made the stream; which of the two goes by the kind
-  of the creature or what it holds.
+- **A creature in its way is hit** (`00527190`): the sprite lands there and the creature takes
+  the stream's spell. So a sprite touches one creature, once. The creature is a cylinder
+  about its body, three quarters as wide as its radius, and the kind of the stream says how
+  much farther out it is touched. The dead are passed, and so is whoever sent the sprite. Only
+  creatures within 8,191 units of the stream are looked at, or as far off as its target is if
+  that is farther.
+- **A creature that [guards](#a-guard)** against the stream is not hurt. The sprite lands, or
+  flies back.
 - **The frames** of its texture go by 18 a second.
 
 The stream is over when its time is up and the last of its sprites is gone.
 
-| Kind | Textures | Blend | A sprite every | Half size | Speed | Opacity | For | Lift | Reach | Fades over |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 24 | 124 | Alpha | 50 ms | 96 to 1,024 | 2,048 | 128 | 2.1 s | -128 | 4,096 | 1.5 s |
-| 25 | 110 | Added | 25 ms | 128 to 640 | 4,096 | 255 | 3 s | | 3,072 | 0.5 s |
-| 31 | 11, 8, 10 | Alpha | 25 ms | 128 to 640 | 8,192 | 255 | 2.5 s | | 8,192 | 0.5 s |
-| 35 | 128 | Alpha | 25 ms | 128 to 640 | 4,096 | 255 | 3 s | | 3,072 | 0.5 s |
-| 41 | 31, 31, 31 | Alpha | 15 ms | 128 to 640 | 6,048 | 255 | 2.5 s | | 6,144 | 0.5 s |
-| 67 | 127 | Alpha | 50 ms | 96 to 1,024 | 2,048 | 128 | 1.2 s | -128 | 2,048 | 1.5 s |
-| 69 | 110 | Added | 25 ms | 128 to 640 | 4,096 | 255 | 2.5 s | | 8,192 | 0.5 s |
-| 90 | 109 | Alpha | 25 ms | 128 to 640 | 12,840 | 255 | 2.5 s | | 12,288 | 0.5 s |
-| 91 | 24, 23, 124 | Alpha | 25 ms | 128 to 640 | 8,192 | 255 | 2.5 s | | 6,144 | 0.5 s |
-| 94 | 128 | Alpha | 25 ms | 128 to 640 | 4,096 | 255 | 3 s | | 7,168 | 0.5 s |
-| 124 | 110 | Added | 25 ms | 128 to 640 | 4,096 | 255 | 2 s | | 5,120 | 0.5 s |
-| 134 | 127 | Alpha | 50 ms | 96 to 1,280 | 2,560 | 128 | 1.75 s | -128 | 5,120 | 1.25 s |
-| 135 | 110 | Added | 50 ms | 128 to 1,024 | 3,072 | 255 | 1 s | -1,024 | 3,072 | 0.35 s |
-| 136 | 110 | Added | 25 ms | 128 to 640 | 4,096 | 255 | 3 s | | 8,192 | 0.5 s |
+| Kind | Textures | Blend | A sprite every | Half size | Speed | Opacity | For | Lift | Reach | Fades over | Touches farther by |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 24 | 124 | Alpha | 50 ms | 96 to 1,024 | 2,048 | 128 | 2.1 s | -128 | 4,096 | 1.5 s | 1,024 |
+| 25 | 110 | Added | 25 ms | 128 to 640 | 4,096 | 255 | 3 s | | 3,072 | 0.5 s | 512 |
+| 31 | 11, 8, 10 | Alpha | 25 ms | 128 to 640 | 8,192 | 255 | 2.5 s | | 8,192 | 0.5 s | 512 |
+| 35 | 128 | Alpha | 25 ms | 128 to 640 | 4,096 | 255 | 3 s | | 3,072 | 0.5 s | 1,024 |
+| 41 | 31, 31, 31 | Alpha | 15 ms | 128 to 640 | 6,048 | 255 | 2.5 s | | 6,144 | 0.5 s | 768 |
+| 67 | 127 | Alpha | 50 ms | 96 to 1,024 | 2,048 | 128 | 1.2 s | -128 | 2,048 | 1.5 s | 1,024 |
+| 69 | 110 | Added | 25 ms | 128 to 640 | 4,096 | 255 | 2.5 s | | 8,192 | 0.5 s | 1,024 |
+| 90 | 109 | Alpha | 25 ms | 128 to 640 | 12,840 | 255 | 2.5 s | | 12,288 | 0.5 s | 768 |
+| 91 | 24, 23, 124 | Alpha | 25 ms | 128 to 640 | 8,192 | 255 | 2.5 s | | 6,144 | 0.5 s | 512 |
+| 94 | 128 | Alpha | 25 ms | 128 to 640 | 4,096 | 255 | 3 s | | 7,168 | 0.5 s | 1,536 |
+| 124 | 110 | Added | 25 ms | 128 to 640 | 4,096 | 255 | 2 s | | 5,120 | 0.5 s | 512 |
+| 134 | 127 | Alpha | 50 ms | 96 to 1,280 | 2,560 | 128 | 1.75 s | -128 | 5,120 | 1.25 s | 1,536 |
+| 135 | 110 | Added | 50 ms | 128 to 1,024 | 3,072 | 255 | 1 s | -1,024 | 3,072 | 0.35 s | 1,024 |
+| 136 | 110 | Added | 25 ms | 128 to 640 | 4,096 | 255 | 3 s | | 8,192 | 0.5 s | 1,024 |
 
 - **Kinds 134 and 135** slow down: a sprite loses a quarter of its speed every second,
   while the way it has flown is counted at the full speed. Kind 135 sends its sprites
-  straight up, and they drift 3,072 units a second once they have landed.
+  straight up, and they drift 3,072 units a second once they have landed. Its sprites also
+  touch a creature that they start inside of.
 - **Kinds 31, 41 and 91** have three textures. A sprite is one of four at random: of the
   first texture, of the first with its frames run backwards, of the second, of the third.
   It starts up to 160 units off, and its size is multiplied by 0.2, 0.35 or 1 by its
@@ -407,11 +418,86 @@ goes to its target, 2,048 units a second in a frame that sends a sprite, until i
 picked at random within 3,072 units around it and up to 200 above it. The sprite appears
 over 1.5 seconds: its half size grows from 96 to 1,024 and its opacity to 80 of 255. Over
 the next 1.5 seconds it rises 1,024 units a second, shrinks back and fades out. It keeps
-its frame, and the sprites are drawn by their alpha, the farthest first. Every frame the
-cloud gives its spell to the creatures within 2,457.6 units of it.
+its frame, and the sprites are drawn by their alpha, the farthest first. Every frame, for as
+long as a sprite of it is left, the cloud gives its spell to the creatures within 2,457.6
+units of where it then is.
 
 [Nothing in the game launches](effect-launching.md#the-kinds-that-nothing-launches) kinds
 22 and 135.
+
+### Where a beam or a stream is
+
+Every frame, before a beam (`0051e480`), a stream or a cloud (`0051e740`) runs, the game sets
+its two ends:
+
+- **Its start** is the socket on the caster's hand that it was launched with. Without one it is
+  three quarters up the caster's body and 128 units in front of it. A cloud keeps where it
+  was made.
+- **Its end** is halfway up the creature that the caster fights at that moment, and only if it
+  fights none halfway up the one that the spell was cast at. So a stream is not held on one
+  target: it swings to the next as soon as the caster turns to that one. Without either it
+  goes the way that the caster faces, from halfway up its body: 4,096 units for a beam,
+  12,384 for a stream and 16,384 for a cloud.
+
+### How an effect gives its spell
+
+An effect that carries a spell applies it in one of two ways.
+
+**Once, where it ends.** `0044f740` applies the spell of an effect as soon as the effect says
+that it is over.
+
+- **A missile** meets a creature as it flies (`0051e240`, Steam `00542210`). The game tests the
+  way of a frame, made 256 units longer, against the posed model of every creature near it,
+  widened by 256 units (`0050d4f0`, Steam `0052ff40`), and stops the missile 256 units short of
+  where they touch. It passes its caster, the dead and [the
+  bystanders](../formats/data-tables.md#the-flags-of-a-creature). A prop that has a radius
+  stops it as well. A missile that the world stopped still has the target it was launched at.
+- **Kinds 98 to 100, 111, 115 and 126** apply it at the place that is moved 256 units nearer
+  the camera, the one where they leave their burst.
+- **The rings**, 26 to 29, apply it after 250 ms, and **the models of kinds 60 to 65**
+  after the first of their two seconds.
+- **The kinds that are emitters and nothing else** apply it at once.
+
+**As a dose, for as long as it lasts.** `0041f1d0` (Steam `00421ed0`) adds the dose to what the
+creature [has taken of that spell](spells.md#streams-beams-and-clouds). Such a spell has no
+other result: nothing is applied when its effect ends.
+
+| Kinds | Whom | When |
+|---|---|---|
+| 88, 89, 105 | The creature that cuts the beam | Every frame |
+| 92, 93, 137 | The creature that cuts the bolt, or its target | Every frame, after 350 ms |
+| The streams | The creature that a sprite lands on | Once for each sprite |
+| 22, 33 | All within 2,457.6 | Every frame |
+| 32, 42 | All within 1,024 | Every frame, after 250 ms |
+| 34 | All within 1,536 | Every frame, after 250 ms |
+| 117 | All within 3,072 | Every frame, after 1 s, and for the 400 ms after it stopped |
+| 133 | All within 5,120 | Every frame, after 600 ms |
+
+**Within reach** (`00527bb0`, Steam `00549f00`) is measured to the creature's body: the greater
+of the level distance less its radius and the distance over or under it less half its radius.
+The one that cast the spell is spared, and members are by members.
+
+The Steam release does the same with the same numbers, in `00545900` (missiles), `0054b5d0`
+(kind 117), `0054be30` and `0054ce00` (beams and lightning), `0054ca00`, `00549880` and
+`00549550` (streams), `0054c8b0` (clouds), `0054aed0`, `0054b140` and `0054bb00`. It also spares
+the creatures that are bound to a member from the spells of members.
+
+### A guard
+
+A creature guards (`004187f0`, Steam `004269e0`) while it does its action 5 with something to
+guard with, a shield or a status, and faces where the thing comes from: within 160 of the
+1,024 parts of a turn to either side for a missile, and within 280 for the sprite of a stream.
+[The blow of a weapon](combat.md) has an arc of 128.
+
+It sends the thing back (`00418690`) if it holds an item with [the flag for
+it](../formats/item-table.md#flags), has status 29, or is of body type 63, 149 or 150. Statuses
+27 and 28 only stop it.
+
+- **What is sent back** counts from then on as cast by the one that guards, and has no target.
+  It flies at a point up to 128 units off, on every axis, from the position of whoever sent
+  it, or back the way it came if that one is gone.
+- **A missile that is only stopped** has met the creature and applies its spell to it as if it
+  had no guard. A sprite that is stopped lands and gives nothing.
 
 ### Models
 
@@ -580,12 +666,11 @@ Three kinds are an emitter that flies at a creature and turns to it on the way.
 for as long as the cosine of the angle it has to turn by is 0.83 or more. Once the target is
 farther round than that, it flies straight on for good.
 
-**It flies** (`0051e240`) until the world stops it or it meets a creature. The game tests
-its way against the model of every creature near it, widened by 256 units (`0050d4f0`), and
-stops it 256 units short of where they touch. A creature that guards can send it back, as
-it does the sprite of a [stream](#streams-and-clouds). The creature it meets is its target
-from then on, unless that one is farther off than the radius of its kind and 1,536 units,
-2,048 for kind 34. What the world stopped has no target any more.
+**It flies** (`0051e240`) until the world stops it or it [meets a
+creature](#how-an-effect-gives-its-spell), as a missile does, and [a guard](#a-guard) can send
+it back. The creature it meets is its target from then on, unless that one is farther off than
+the radius of its kind and 1,536 units, 2,048 for kind 34. What the world stopped has no target
+any more.
 
 **Kinds 32 and 42** (`00520f50`) move their emitter with them and do not aim it: the
 particles of kind 82 circle it. One that is stopped stays where it is, for what is left of
@@ -768,8 +853,10 @@ for, and the socket. A creature goes by the number that the game gives it. Every
 effects ask a `Surroundings` for what they need of the world: the `Body` of a creature,
 which is its position, its heading, its height, the radius of its kind and whether it is
 alive, the transform of a socket of that body, the surface of the water over a place and the
-ground under one. `odl::scene::LevelScene` and `OverworldScene` answer from their creatures,
-once these have moved and have their poses for the frame. `scene::socket_transform` is where
+ground under one, the creature that something flying meets, how it guards, and whom a
+creature fights. `odl::simulation::Simulation::surroundings` answers for the creatures, and
+`odl::scene::LevelScene` and `OverworldScene` add the rest, once the creatures have moved and
+have their poses for the frame. `scene::socket_transform` is where
 a socket of a posed body is, which [the emitters of a
 creature](carried-emitters.md#the-emitters-of-a-creature) want as well. An `EffectModel` at a
 socket has the socket's transform, and that of kind 30 says since when it is switched on or
@@ -777,7 +864,18 @@ off, which `odl::scene::Effects` plays with the model's animations as it does a 
 
 A kind that the game holds on a creature, the model or the rings of a status, stays until
 `EffectSystem::end` is called for it or its creature is dead or gone, and fades out over its
-two seconds then.
+two seconds then. `odl::scene::EffectsOfStatuses` launches and ends those of a list of
+`odl::simulation::StatusEffect`.
+
+**What carries a spell flies in the simulation.** `odl::simulation::SpellFlights` launches the
+effect of a spell, moves it with each step of the simulation, and says where its spell arrives
+and whom it touches with what share of the dose. It draws nothing: an `effects::EffectLives`
+moves its missiles, beams and emitters and an `effects::Flow` its sprites, the same two that
+move a drawn effect. The simulation asks for the drawn effect of each launch among its
+`blow_effects`, with the number of the flight in `Bound::flight`. Such an effect is not moved by
+itself. It goes where its flight is and shows the sprites of that flight, so both end at the
+same place.
+
 `odl::render::BillboardRenderer` draws billboards. It draws a `Lightning` from the two ends
 and the two tangents of its curve: the vertex shader places the strip, and the pixel shader
 adds the core and the glow in one draw. [The viewer](../viewer.md#effects) launches any of
@@ -804,6 +902,11 @@ This is what differs from the game:
 - **No limits.** There are as many emitters, particles and puffs as are made, where the
   game holds 128, 4,096 and 47 for an effect, and as many streams, where it holds 32 of 128
   sprites, which no kind fills.
+- **A creature is a cylinder** to a missile and a beam, as wide as it is to one that walks into
+  it, where the game tests the triangles of the posed model.
+- **A sprite's dose does not hang on the frame rate.** The game multiplies the dose of a spell
+  that is counted by the second by the length of the frame in which the sprite lands. Here
+  that is a sixtieth of a second.
 - **A stream sways and a cloud travels by the clock.** The game moves both only in a frame
   that sends a sprite, so how fast depends on how many frames it draws. Here they move all
   the time, by what that comes to at 60 frames a second: 1,024 units a second for the kind
@@ -841,9 +944,10 @@ This is what differs from the game:
   prop once, for a frame of 3 seconds, `odl::scene` has it take the 180 steps of that time,
   those of the two kinds that the game leaves out too.
 - **What launched an effect says when its status is over.** The game looks at the statuses
-  of the creature every frame. Nothing here gives a creature a status yet, so a kind that
-  goes with one is held until it is ended, and an effect launched on no creature stays
-  where it is put. A creature that is alive stands for one whose state is under 3.
+  of the creature every frame. Here a kind that goes with one is held until it is ended, and an
+  effect launched on no creature stays where it is put. A creature that is alive stands for one
+  whose state is under 3.
+- **A missile that meets nothing** is dropped after 30 seconds.
 - **An emitter departs from its kind.** The game writes a direction, a speed and a time
   into the definitions of kinds 11 and 54, which every later emitter of those kinds then
   has. Here `EmitterSetup` gives them to the one emitter, and the kinds stay as imported.
@@ -854,30 +958,20 @@ This is what differs from the game:
 What is not done:
 
 - Flag 0x100000 changes nothing: the renderer draws without multisample antialiasing.
-- The game's own scenes launch the blood of one that a blow or a door hurts, the sparks of a
-  blow that does no harm, the hit effect of a weapon or a claw, and the bubbles of a member of the
-  party under water. No status is given. The viewer launches the others.
-- Of the creatures only its own target stops an effect that goes for one, where it comes
-  within 256 units of the line up the creature's middle. The game tests the model of every
-  creature near its way, and a creature that guards sends it back.
-- The effects that go for a creature give no spell, and kinds 32 and 42 play no sound.
+- The game's own scenes launch what a spell and a magic weapon, a status and a condition, a blow, a door
+  that hurts somebody and a member under water show. The viewer launches any kind.
+- Kinds 32 and 42 play no sound.
+- A spell applies where its missile stopped, also for the kinds that the game first moves 256
+  units nearer the camera.
 - Over the overworld a socket is found only on a creature that is animated, within the
   distance its poses are worked out. Farther off the effect is at the creature's position.
 - A model of an effect does not fade with its distance, and over the overworld the lights
   that props carry do not reach it. Of those that are drawn only model 0 is lit.
-- A beam and a bolt of lightning are cut by what stops an effect here, the world. Creatures
-  do not cut them and are not hit.
-- The sprite of a stream lands where the world stops it. Creatures do not stop it, are not
-  hit and send nothing back, and a cloud gives no spell.
-- Kind 21, the beams and lightning are put where they are launched. The game first places
-  them by the creature that made them and the one they are for (`0051e480`), which was not
-  read.
-- A stream and a cloud keep the two places they were launched with, where the game follows
-  the creature that made them and the one they are for.
-- The emitter that one kind of prop gets one time in two, and [the emitters of
-  creatures](carried-emitters.md#the-emitters-of-a-creature).
-- What the Steam release does otherwise to [the models of the statuses](#models) and the
-  speed of kind 34: the engine has the Collector's Edition's for both releases.
+- Kind 21 is put where it is launched. The game first places it as it does a beam.
+- The emitter that one kind of prop gets one time in two.
+- What the Steam release does otherwise to [the models of the statuses](#models): the engine has
+  the Collector's Edition's for both releases. Kind 34 flies at the Steam release's speed only
+  where it carries a spell.
 
 ## Open points
 
@@ -896,8 +990,8 @@ What is not done:
 - What a kind of effect is for that [nothing
   launches](effect-launching.md#the-kinds-that-nothing-launches), kinds 39 and 51 to 55
   among them.
-- Of the Steam release, the routines of the missiles, the streams, the clouds, the beams and
-  the lightning were not compared, nor what gives a status or a harm its kind. One
+- Of the Steam release, how the missiles, the streams, the clouds, the beams and the lightning
+  are drawn was not compared, nor what gives a status or a harm its kind. One
   difference was seen in them: a routine of its flights (`005420f0`) asks, for the kinds
   with bit 1 in a table by kind (`006e1cb0`), whether the place is in water or lava
   (`0041c980`). Nothing in the Collector's Edition's effects asks what a point is in

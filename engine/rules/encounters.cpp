@@ -77,9 +77,8 @@ Encounters::Plan Encounters::plan(std::uint8_t segment, const Party& party, cons
     if (one_in(random, 10) || (for_an_event && below(random, 100) > 90)) {
         ++plan.strength;
     }
-    // shortcut: the creatures that members summoned add a third of their number in the Collector's Edition; count
-    // them once members can summon.
-    const int size = party.members + (steam_version_ && party.level > 4 && one_in(random, 5) ? 1 : 0);
+    const int more = steam_version_ ? (party.level > 4 && one_in(random, 5) ? 1 : 0) : party.summoned / 3;
+    const int size = party.members + more;
     if (size > 1) {
         plan.strength += below(random, 2);
     }

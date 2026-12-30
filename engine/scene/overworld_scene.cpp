@@ -121,10 +121,12 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
     logic_.emplace(install_, segment, flags_, state);
     simulation_.emplace(
         [this](const formats::Vec3& feet, const simulation::Obstacles& obstacles) {
-            return land_.floor_under(feet, obstacles);
+            return land_.floor_under(feet, simulation::Walk::highest_step,
+                                     obstacles.has_props(terrain::Land::block_at(feet.x, feet.z)));
         },
         [this](const formats::Vec3& feet) { return land_.under_water(feet); }, logic_->flags(), logic_->events());
     simulation_->fight_by(rules::Fights(steam_version_, difficulty_), tables_.items);
+    simulation_->cast_by(tables_.spells, tables_.character_rules);
     simulation_->grow_by(rules::Growth(install_.is_steam_version(), tables_.character_rules));
     if (tables_.treasures && tables_.treasure_lists) {
         simulation_->drop_by({*tables_.treasures, *tables_.treasure_lists, tables_.items}, tables_.item_models);
@@ -304,6 +306,8 @@ void OverworldScene::settle(const terrain::LoadedBlock& block) {
 void OverworldScene::restart(const data::SegmentState* state) {
     effects_.clear();
     emitters_of_items_ = {};
+    emitters_of_creatures_ = {};
+    effects_of_statuses_ = {};
     block_emitters_.clear();
     leader_.reset();
     inhabited_.clear();
@@ -677,6 +681,7 @@ void OverworldScene::show_made(const level::Creature& creature, std::size_t acto
 void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member) {
     seconds_ += std::max(seconds, 0.0F);
     if (simulation_) {
+        simulation_->fly_through(surroundings());
         simulation_->update(seconds, seconds_, member);
         for (const auto& spawn : simulation_->take_spawns()) {
             add_made(spawn);
@@ -696,7 +701,12 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
         show_inhabitants(camera);
         show_leader();
     }
-    effects_.advance(seconds, obstacle(), vec3(camera), surroundings());
+    const auto around = surroundings();
+    if (simulation_) {
+        emitters_of_creatures_.follow(effects_, simulation_->hand_emitters(), around);
+        effects_of_statuses_.follow(effects_, simulation_->status_effects(), around);
+    }
+    effects_.advance(seconds, obstacle(), vec3(camera), around);
     scenery_.advance(seconds);
     sky_.advance(seconds);
 }
@@ -908,7 +918,7 @@ std::optional<Effects::ModelLighting> OverworldScene::lighting_of_an_effect(cons
 }
 
 effects::Surroundings OverworldScene::surroundings() const {
-    effects::Surroundings around;
+    effects::Surroundings around = simulation_ ? simulation_->surroundings() : effects::Surroundings{};
     around.water_over = [this](const formats::Vec3& place) {
         return effects::surface_over(place, [this](const formats::Vec3& at) { return land_.under_water(at); });
     };
@@ -926,20 +936,6 @@ effects::Surroundings OverworldScene::surroundings() const {
             return actor_of(inhabitant).creature.number == creature;
         });
         return found != inhabitants_.end() ? &*found : nullptr;
-    };
-    around.body_of = [=, this](std::uint32_t creature) -> std::optional<effects::Body> {
-        if (leads(creature)) {
-            const auto& movement = simulation_->leader()->movement;
-            return effects::Body{movement.drawn_feet(), movement.heading(), movement.body().height,
-                                 simulation::radius_of({})};
-        }
-        const auto* inhabitant = inhabitant_of(creature);
-        if (inhabitant == nullptr || !actor_of(*inhabitant).is_seen()) {
-            return std::nullopt;
-        }
-        const auto& actor = actor_of(*inhabitant);
-        return effects::Body{actor.creature.position, actor.creature.heading, actor.life.tall(),
-                             actor.life.record_radius(), !actor.life.dead()};
     };
     around.socket_of = [=, this](std::uint32_t creature, std::uint8_t socket) -> std::optional<std::array<float, 16>> {
         const auto& sockets = tables_.attachments.sockets;

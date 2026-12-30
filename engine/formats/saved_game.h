@@ -45,6 +45,10 @@ struct SavedGame {
         std::uint16_t flags = 0;
         std::int32_t condition = 0;
         std::int32_t count = 0;
+        // The seconds towards the next charge.
+        float clock = 0;
+        // Steam release only: what is left of the cooldown.
+        std::int32_t cooldown_ms = 0;
         // The Collector's Edition does not store the bonuses, the quality and the grade.
         struct Bonus {
             std::int16_t kind = 0;

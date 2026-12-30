@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace odl::simulation {
 
@@ -124,6 +125,18 @@ float PartyMovement::depth_in(Liquid liquid, const Paths& paths) const {
 }
 
 void PartyMovement::ease_speeds(float seconds, const Steering& steering) {
+    if (steering.charges_to && !jump_ && !in_the_air()) {
+        constexpr float speed_of_a_charge = 24576.0F;
+        const auto& to = *steering.charges_to;
+        heading_ = heading_towards(feet_, to);
+        forward_speed_ = std::min(std::hypot(to.x - feet_.x, to.z - feet_.z) / seconds, speed_of_a_charge);
+        sideways_speed_ = 0.0F;
+        charges_ = true;
+        return;
+    }
+    if (std::exchange(charges_, false)) {
+        forward_speed_ = 0.0F;
+    }
     float forward = 0.0F;
     float sideways = 0.0F;
     float ease = ease_on_the_ground;

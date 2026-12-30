@@ -20,6 +20,7 @@
 #include <vector>
 
 using odl::data::Character;
+using odl::data::ItemRecord;
 using odl::data::Save;
 using odl::data::SegmentState;
 using odl::data::SegmentTable;
@@ -30,6 +31,29 @@ using odl::formats::Vec3;
 namespace {
 
 Save parsed(std::string_view json) { return Save::parse(std::as_bytes(std::span(json))); }
+
+odl::data::Afflictions some_afflictions() {
+    odl::data::Afflictions afflictions;
+    afflictions.statuses = {{odl::data::Status::Flash, 2.5F}};
+    afflictions.conditions[4] = 1.5F;
+    afflictions.held = 3;
+    afflictions.rooted = 2;
+    afflictions.hold_action = 143;
+    afflictions.poison = 5;
+    afflictions.next_poison = 1;
+    afflictions.poison_wanes = 100;
+    afflictions.diseased = true;
+    afflictions.stone = true;
+    afflictions.owner = 1;
+    afflictions.owned_for = 9;
+    afflictions.flees = 4;
+    afflictions.aura = 30;
+    afflictions.burn = {4, 5, 0.5F, 6, 107, {1, 2, 3}, 256, 32};
+    afflictions.enchantment = {96, 60};
+    afflictions.holds = {2, 10};
+    afflictions.frosts = {1, 5};
+    return afflictions;
+}
 
 Character some_character() {
     Character character;
@@ -50,10 +74,15 @@ Character some_character() {
     character.hit_points = 31;
     character.mana = 55;
     character.gold = 12;
+    character.afflictions = some_afflictions();
     character.under_water_for = 13.5F;
     character.carried = {{120, 1, false}, {60, 3, false}, {165, 1, true},
                          {401, 1, true, 17, odl::data::ItemMake{4, 6, {{12, 14}, {2, 12}}}}};
     character.carried[1].cooldown = 7.25F;
+    character.carried[1].spent = 2;
+    character.carried[1].recharging = 0.5F;
+    character.carried[2].learned = true;
+    character.mana_clock = 0.25F;
     character.ranged_in_hand = true;
     character.quests[82] = 2;
     character.quests[255] = -1;
@@ -83,7 +112,7 @@ SegmentState some_segment() {
     level.waypoints = {{17, true}};
     level.broken = {21, 30};
     level.taken = {40};
-    level.made = {{3, 0x10, 0x10002, {}, 2}};
+    level.made = {{3, 0x10, 0x10002, {}, 2}, {4, 0x10, 0x10003, {}, 0, {{0, 12.5F, 3.0F}}}};
     level.dropped = {{81, {1, 2, 3}, 128, 59.5F, false}, {546, {-4, 5, 6}, 0, {}, true, odl::data::ItemMake{2, 1, {{7, 3}}}}};
     auto& creature = level.creatures.emplace_back();
     creature.object = 9;
@@ -94,6 +123,7 @@ SegmentState some_segment() {
     creature.lies_for = 4.5F;
     creature.holds = {12, 81};
     creature.shield_condition = 0;
+    creature.afflictions = some_afflictions();
     creature.hides = true;
     creature.behaviour = {12, true, true, true, true, 31, true, 8};
     auto& script = creature.script.emplace();
@@ -189,7 +219,7 @@ TEST_CASE("a saved game of this engine comes back from its JSON as it was") {
     const auto save = some_save();
     auto json = save.serialize();
     CHECK(parsed(json) == save);
-    CHECK(Save::read(std::as_bytes(std::span(json)), {}) == save);
+    CHECK(Save::read(std::as_bytes(std::span(json)), {}, {}) == save);
     CHECK(parsed(Save().serialize()) == Save());
 
     // Default values are not written, so saved games from before these fields existed still load.
@@ -266,6 +296,50 @@ TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {
     CHECK(parsed(older) == Save());
 }
 
+TEST_CASE("a saved game with numbers beyond what play gives is brought back to what the rules can reckon with") {
+    auto save = some_save();
+    auto json = save.serialize();
+    auto& character = *save.members.front().character;
+    const auto change = [&](std::string_view old, std::string_view fresh) {
+        const auto at = json.find(old);
+        REQUIRE(at != std::string::npos);
+        json.replace(at, old.size(), fresh);
+    };
+    change(R"("poison": 5)", R"("poison": 2147483647)");
+    character.afflictions.poison = 16;
+    change(R"("count": 2)", R"("count": -1)");
+    character.afflictions.holds.count = 0;
+    change(R"("count": 1)", R"("count": 40)");
+    character.afflictions.frosts.count = 3;
+    change(R"("held": 3.0)", R"("held": 1e39)");
+    character.afflictions.held = 1e6F;
+    change(R"("mana_clock": 0.25)", R"("mana_clock": 1e30)");
+    character.mana_clock = 1e6F;
+    change(R"("amount": 3)", R"("amount": 2147483647)");
+    character.carried[1].amount = 1'000'000;
+    CHECK(parsed(json) == save);
+    CHECK(parsed(save.serialize()) == save);
+}
+
+TEST_CASE("a saved game that counts the charges of its crystals has as many crystals as they fill") {
+    odl::data::ItemTable items;
+    items.items.resize(3);
+    items.items[0].category = ItemRecord::Crystal;
+    items.items[1].category = ItemRecord::Rune;
+    items.items[2].category = ItemRecord::Potion;
+    items.items[0].quantity = items.items[1].quantity = items.items[2].quantity = 100;
+    Save save;
+    auto& carried = save.members.front().character.emplace().carried;
+    carried = {{1, 200, false}, {2, 30, false}, {3, 200, false}};
+    auto json = save.serialize();
+    const auto read = [&] { return Save::read(std::as_bytes(std::span(json)), {}, items); };
+    CHECK(read() == save);
+    json.replace(json.find(R"("version": 3)"), 12, R"("version": 2)");
+    carried[0].amount = 2;
+    carried[1].amount = 1;
+    CHECK(read() == save);
+}
+
 TEST_CASE("the segments of a saved game have to be ones that the game could have") {
     const auto json = some_save().serialize();
     const auto with = [&](std::string_view old, std::string_view fresh) {
@@ -293,7 +367,7 @@ TEST_CASE("a character of a saved game has to be one that the game could have") 
     for (const auto& wrong :
          {with(R"("race": 6)", R"("race": 8)"), with(R"("race": 6)", R"("race": -1)"), with("39", "40"),
           with(R"("skill": 63)", R"("skill": 64)"), with(R"("quest": 255)", R"("quest": 256)"),
-          with(R"("name")", R"("title")"), with("-17,", ""), with(R"("flags": 30)", R"("flags": "all")"),
+          with(R"("name")", R"("title")"), with(R"("status": 31)", R"("status": 32)"), with("-17,", ""), with(R"("flags": 30)", R"("flags": "all")"),
           with(R"("woman": true)", R"("woman": 1)"), with("0b9e6c1a", "../../..")}) {
         CAPTURE(wrong);
         CHECK_THROWS_AS(parsed(wrong), FormatError);
@@ -308,8 +382,9 @@ TEST_CASE("a saved game that this engine did not make, or of another version, is
         REQUIRE(at != std::string::npos);
         return changed.replace(at, old.size(), fresh);
     };
-    CHECK_THROWS_WITH_AS(parsed(with(R"("version": 2)", R"("version": 3)")),
-                         "saved game: version 3, and this program reads version 2", FormatError);
+    CHECK_THROWS_WITH_AS(parsed(with(R"("version": 3)", R"("version": 4)")),
+                         "saved game: version 4, and this program reads version 3", FormatError);
+    CHECK_THROWS_AS(parsed(with(R"("version": 3)", R"("version": 0)")), FormatError);
     for (const auto& wrong :
          {std::string(), std::string("{"), std::string("[]"), std::string("{}"), json.substr(0, json.size() / 2),
           with(R"("steam")", R"("other")"), with("21.25", "24.5"), with("21.25", "-1"), with("21.25", R"("late")"),
@@ -325,7 +400,7 @@ TEST_CASE("a saved game that this engine did not make, or of another version, is
 
 TEST_CASE("a saved game of the original becomes one of this engine") {
     const auto table = two_levels();
-    auto save = Save::from_original(original(0, {500000, 0, 600000}), table);
+    auto save = Save::from_original(original(0, {500000, 0, 600000}), table, {});
     CHECK(!save.steam_version);
     CHECK(save.segment == 0);
     CHECK(save.level == 0);
@@ -362,27 +437,62 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
                                 .bonuses = {{{7, 25}, {3, 5}}}},
                                {.number = 401, .condition = 200, .quality = 6, .grade = 3},
                                {.number = 60, .count = 3}};
-    CHECK(Save::from_original(steams, table).members[0].character->carried ==
+    CHECK(Save::from_original(steams, table, {}).members[0].character->carried ==
           std::vector<Character::Carried>{{191, 1, false, 125, odl::data::ItemMake{3, 5, {{7, 25}, {3, 5}}}},
                                           {401, 1, false, 200},
                                           {60, 3, false}});
 
+    // With the item table: 1 is a crystal that holds 100 charges, 2 a ring with 3, 3 a mixture, 4 a weapon to throw and
+    // 5 a potion.
+    odl::data::ItemTable items;
+    items.items.resize(5);
+    items.items[0].category = ItemRecord::Crystal;
+    items.items[1].category = ItemRecord::Jewellery;
+    items.items[2].category = ItemRecord::NetherSpell;
+    items.items[3].category = ItemRecord::Weapon;
+    items.items[4].category = ItemRecord::Potion;
+    items.items[0].flags = items.items[2].flags = items.items[4].flags = ItemRecord::Stackable;
+    items.items[0].quantity = 100;
+    items.items[1].quantity = 3;
+    items.items[1].invoke = 2;
+    items.items[0].recharge_seconds = items.items[1].recharge_seconds = 2;
+    auto with_charges = original(0, {500000, 0, 600000});
+    with_charges.members[1].items = {{.number = 1, .condition = 200, .count = 130, .clock = 1.5F},
+                                     {.number = 2, .condition = 0, .count = 1, .clock = 9},
+                                     {.number = 3, .count = 0},
+                                     {.number = 4, .condition = 60, .count = 50},
+                                     {.number = 5, .count = 4}};
+    using Carried = Character::Carried;
+    CHECK(Save::from_original(with_charges, table, items).members[0].character->carried ==
+          std::vector<Carried>{{.item = 1, .amount = 2, .spent = 70, .recharging = 1.5F},
+                               {.item = 2, .condition = 0, .spent = 2},
+                               {.item = 3, .amount = 0},
+                               {.item = 4, .condition = 60},
+                               {.item = 5, .amount = 4}});
+    // The Steam release keeps the charges of such a ring alone, and its book in the places from 140 to 339.
+    with_charges.release = SavedGame::Release::Steam;
+    with_charges.members[1].items = {{.place = 140, .number = 1, .condition = 100, .count = 1, .cooldown_ms = 2500},
+                                     {.place = 139, .number = 3, .count = 1},
+                                     {.place = 340, .number = 5, .count = 4}};
+    CHECK(Save::from_original(with_charges, table, items).members[0].character->carried ==
+          std::vector<Carried>{{.item = 1, .cooldown = 2.5F, .learned = true}, {.item = 3}, {.item = 5, .amount = 4}});
+
     // Levels 1 and 2 have their origin where the footprint of level 0 ends, and their footprints begin one cell
     // before it.
-    save = Save::from_original(original(7, {13.5F * 1024, -300, 21 * 1024}), table);
+    save = Save::from_original(original(7, {13.5F * 1024, -300, 21 * 1024}), table, {});
     CHECK(save.level == 1);
     CHECK(save.members[0].position == Vec3{3.5F * 1024, -300, 1024});
-    save = Save::from_original(original(7, {14 * 1024, -300, 21 * 1024}), table);
+    save = Save::from_original(original(7, {14 * 1024, -300, 21 * 1024}), table, {});
     CHECK(save.level == 2);
     CHECK(save.members[0].position == Vec3{0, -300, 1024});
 
-    CHECK_THROWS_AS(Save::from_original(original(7, {18 * 1024, 0, 21 * 1024}), table), FormatError);
-    CHECK_THROWS_AS(Save::from_original(original(8, {}), table), FormatError);
-    CHECK_THROWS_AS(Save::from_original(original(-1, {}), table), FormatError);
-    CHECK_THROWS_AS(Save::from_original(original(0, {1e30F, 0, 0}), table), FormatError);
+    CHECK_THROWS_AS(Save::from_original(original(7, {18 * 1024, 0, 21 * 1024}), table, {}), FormatError);
+    CHECK_THROWS_AS(Save::from_original(original(8, {}), table, {}), FormatError);
+    CHECK_THROWS_AS(Save::from_original(original(-1, {}), table, {}), FormatError);
+    CHECK_THROWS_AS(Save::from_original(original(0, {1e30F, 0, 0}), table, {}), FormatError);
     auto without_its_member = original(0, {});
     without_its_member.played = 5;
-    CHECK_THROWS_AS(Save::from_original(without_its_member, table), FormatError);
+    CHECK_THROWS_AS(Save::from_original(without_its_member, table, {}), FormatError);
 }
 
 TEST_CASE("every character gets an id of its own, which is a UUID") {
@@ -433,6 +543,8 @@ RELEASE_TEST_CASE("game data: the saved games of the original become ones of thi
     for (const auto& root : install_dirs<Release>()) {
         const auto table = SegmentTable::parse(
             odl::formats::read_file(imported_from(root) / SegmentTable::file_name));
+        const auto items = odl::data::ItemTable::parse(
+            odl::formats::read_file(imported_from(root) / odl::data::ItemTable::file_name));
         const auto folder = odl::formats::find_file_ignoring_case(root, "save");
         if (!folder) {
             continue;
@@ -443,13 +555,22 @@ RELEASE_TEST_CASE("game data: the saved games of the original become ones of thi
                 continue;
             }
             const auto file = odl::formats::read_file(entry.path());
-            const auto save = Save::read(file, table);
+            const auto save = Save::read(file, table, items);
             CHECK(save.steam_version == is_steam);
             CHECK((save.level == 0) == (save.segment == 0));
             const auto flags = SavedGame::parse(file).flags;
             CHECK(save.flags.size() == flags.size() - static_cast<std::size_t>(std::ranges::count(flags, std::byte{0})));
             const auto json = save.serialize();
-            CHECK(Save::read(std::as_bytes(std::span(json)), table) == save);
+            CHECK(Save::read(std::as_bytes(std::span(json)), table, {}) == save);
+            for (const auto& carried : save.members[0].character->carried) {
+                CAPTURE(carried.item);
+                const auto& item = items.item(static_cast<std::size_t>(carried.item));
+                CHECK(carried.spent <= carried.amount * static_cast<int>(item.quantity));
+                const bool is_a_spell =
+                    item.category == ItemRecord::ArcaneSpell || item.category == ItemRecord::Crystal ||
+                    item.category == ItemRecord::NetherSpell || item.category == ItemRecord::RuneSpell;
+                CHECK((!carried.learned || is_a_spell || item.category == ItemRecord::ClassAbility));
+            }
         }
     }
 }

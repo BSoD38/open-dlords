@@ -132,11 +132,20 @@ public:
     void put_on(std::size_t place, odl::rules::Inventory::Hand hand);
     void take_off(std::size_t place);
     void use_item(std::size_t place);
+    // What the leader can cast, mix and learn. `cast_again` repeats the spell of the last `cast`.
+    const odl::rules::SpellBook& spell_book() const { return spell_book_; }
+    std::vector<odl::rules::SpellBook::Entry> spells() const {
+        return spell_book_.entries(character_, simulation().state_of_the_caster());
+    }
+    void cast(std::size_t place);
+    void cast_again();
+    void mix(const odl::data::SpellRecipe& recipe);
+    void learn(std::size_t place);
     // Swaps the melee weapon in hand for the ranged weapon, or back, once the leader is done with what it is doing.
     void swap_weapons();
     // How the leader grows. `open_character_page` is when the Collector's Edition works out the leader's level.
     const odl::rules::Growth& growth() const { return growth_; }
-    void open_character_page() { growth_.rise(character_); }
+    void open_character_page() { rise(); }
     void raise(odl::data::Attribute attribute) { growth_.raise(character_, attribute); }
     // A member that learns Kung Fu holds its fists another way.
     void raise_skill(std::size_t skill) {
@@ -175,7 +184,8 @@ private:
     odl::simulation::Simulation& simulation() {
         return level_ != nullptr ? level_->simulation() : *overworld_->simulation();
     }
-    odl::data::Character new_member();
+    odl::data::Character new_member(const odl::rules::Choice& choice);
+    void rise();
     // Null when there are no scene events here.
     odl::simulation::SceneEvents* events();
     // Null for a segment that the party has not visited.
@@ -189,6 +199,9 @@ private:
     void enter_the_overworld();
     // Places the leader at `spot` in the current level or on the overworld.
     void stand(Spot spot, bool onto_the_ground);
+    // In the Collector's Edition the statuses of a member end when it changes level (`004922f0`), and its conditions
+    // do not. The Steam version keeps both.
+    void leave_statuses_behind();
     std::uint8_t way_of_holding() const;
     // Shows on the leader what its character wears and holds now.
     void dress_leader();
@@ -229,12 +242,15 @@ private:
     const bool steam_version_;
     const odl::rules::Inventory inventory_;
     const odl::rules::Growth growth_;
+    const odl::rules::SpellBook spell_book_;
     const int monster_difficulty_;
     const odl::rules::Encounters encounters_;
     const bool no_random_encounters_;
     // Gives the simulation of a scene that was just made what the player has set.
     void set_up(odl::simulation::Simulation& simulation) const;
     bool swaps_weapons_ = false;
+    // The item whose spell was cast last. 0 for none.
+    std::int32_t last_cast_ = 0;
     std::minstd_rand random_{std::random_device{}()};
     odl::data::Character character_;
     odl::simulation::WorldFlags flags_;

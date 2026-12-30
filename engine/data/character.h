@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/afflictions.h"
 #include "engine/data/character_rules.h"
 #include "engine/data/item_make.h"
 #include "engine/formats/text.h"
@@ -34,6 +35,12 @@ struct Character {
         std::optional<ItemMake> make{};
         // The seconds until it can be used again.
         float cooldown = 0;
+        // The charges that are used and have not come back, out of `amount` times the quantity of the record.
+        std::int32_t spent = 0;
+        // How long the next charge has been coming back, in seconds, at the rate of a member without skills.
+        float recharging = 0;
+        // Steam release only: a spell or an ability in the member's book, which is not in the pack.
+        bool learned = false;
 
         bool operator==(const Carried&) const = default;
     };
@@ -79,9 +86,12 @@ struct Character {
     std::int32_t attribute_points = 0;
     std::int32_t hit_points = 0;
     std::int32_t mana = 0;
+    // How long the next point of mana has been coming back, in seconds.
+    float mana_clock = 0;
     std::int32_t gold = 0;
     // How long the member has held its breath, in seconds.
     float under_water_for = 0;
+    Afflictions afflictions;
     std::vector<Carried> carried;
     // Whether the worn ranged weapon is in hand instead of the melee weapon.
     bool ranged_in_hand = false;
@@ -99,7 +109,8 @@ struct Character {
     void give(std::int32_t item, std::int32_t amount = 1, std::optional<ItemMake> make = std::nullopt) {
         const Carried given{item, amount, false, std::nullopt, std::move(make)};
         const auto same = std::ranges::find_if(carried, [&](const Carried& each) {
-            return each.item == given.item && !each.worn && !each.condition && each.make == given.make;
+            return each.item == given.item && !each.worn && !each.learned && !each.condition &&
+                   each.make == given.make;
         });
         if (same != carried.end()) {
             same->amount += amount;

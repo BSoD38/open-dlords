@@ -1,0 +1,357 @@
+#pragma once
+
+#include "engine/data/afflictions.h"
+#include "engine/data/spell_table.h"
+#include "engine/formats/data_tables.h"
+#include "engine/rules/fight.h"
+#include "engine/rules/spell_power.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <random>
+
+// What a spell does to whom it meets (docs/systems/spells.md). Distances are in world units.
+namespace odl::rules {
+
+// How a target is asked to resist harm, and what the harm does besides.
+struct Harming {
+    // Harm of no type is not resisted.
+    std::optional<data::HarmType> type{};
+    bool stopped_by_shields = true;
+    bool pushes = true;
+    bool draws_blood = true;
+};
+
+// `base` at the level of the spell, and `step` more for ten levels of skill above it. 0 for `most` is no limit.
+struct Growing {
+    float base = 0;
+    float step = 0;
+    float most = 0;
+};
+
+// What a spell does (1.5C `0041f7a0`, Steam `00430270`). What a `Work` does not name stays at its default.
+struct SpellEffect {
+    enum class Work : std::uint8_t {
+        Nothing,
+        // `Spells::harm`.
+        Harm,
+        // `condition`, or without one `statuses[0]`, for a roll of seconds: `Spells::seconds_of_condition`.
+        Condition,
+        // `statuses`: `Spells::seconds_of_status`.
+        Status,
+        // `Spells::cure`.
+        Heal,
+        // `Spells::poison`.
+        Poison,
+        // `AfflictionRules::possess`, for `seconds`.
+        Possession,
+        // `Spells::enchantment`.
+        EnchantWeapon,
+        // The clock of the game goes on by `seconds`.
+        AdvanceClock,
+        Revive,
+        // Steam: the caster runs at the target.
+        Charge,
+        Summon,
+        // `Spells::dose`.
+        Stream,
+    };
+    // Where `radius` is measured from.
+    enum class Centre : std::uint8_t { Target, Point, Caster, TargetOrCaster };
+    enum class Whom : std::uint8_t {
+        Anybody,
+        // Everybody but the caster and, when a member casts, the party.
+        Foes,
+        // The other side, or the caster's own when the caster is possessed or insane.
+        ByMind,
+        // The same, but for a creature the mind of the target counts too (Steam `00421910`).
+        ByMindOfBoth,
+        // The caster's side and the caster.
+        OwnSide,
+    };
+    enum class Dosing : std::uint8_t {
+        // For each second of touch.
+        BySecond,
+        // For each second and by the distance, shared by the parts of the effect.
+        ByDistance,
+        // The whole dose for all the parts of the effect.
+        ByPart,
+    };
+
+    std::uint16_t spell = 0;
+    int level = 0;
+    Work work = Work::Nothing;
+    Centre centre = Centre::Target;
+    Whom whom = Whom::Anybody;
+    // Reaches a single target only, whoever else is near.
+    bool one_target = true;
+    // By the power of the caster. A stream can grow by the caster's level instead.
+    bool grows = false;
+    bool grows_by_level = false;
+    // The number of the skill that gives the power, 0 for that of the spell's school.
+    int skill = 0;
+    formats::Dice dice{};
+    // For a member, when `count` is above 0.
+    formats::Dice dice_on_a_member{};
+    // Whole within `whole_within` of the radius, then down to 0 at its edge. A radius of 0 means that distance does not
+    // count.
+    Growing radius{};
+    float whole_within = 1;
+    // Bit n for creatures of `MonsterRecord::type` n, 0 for everybody. Members count only `with_members`. The others
+    // are spared, or with `weaker_on_others` take a quarter of the harm and a random part of a half.
+    std::uint16_t types = 0;
+    bool with_members = false;
+    bool weaker_on_others = false;
+
+    Harming harming{};
+    bool burns = false;
+    bool freezes = false;
+    // The next two last 6 and 2 seconds, and nothing resists them.
+    bool slows = false;
+    bool paralyses = false;
+    // A shield has to face the caster, not the centre.
+    bool shield_faces_caster = false;
+    // Steam: a member who casts gets a fifth of the harm or more back.
+    bool gives_back_a_fifth = false;
+
+    std::optional<data::Condition> condition{};
+    // Steam: lasts shorter on a member that was held before (`SpellTarget::recent_holds`).
+    bool holds = false;
+    std::array<std::optional<data::Status>, 2> statuses{};
+    Growing seconds{};
+    // In place of `seconds`. 0 for the same as on a member.
+    float seconds_on_a_creature = 0;
+    // Steam: the points of `Status::DivineAura`. A target keeps the higher number.
+    Growing aura{};
+    // Steam: the caster strikes one blow at once.
+    bool strikes = false;
+
+    Dosing dosing = Dosing::BySecond;
+    float dose = 0;
+    bool ills = false;
+    bool poisons = false;
+    bool paralyses_by_touch = false;
+    bool pushes_by_touch = false;
+
+    // The kind of the effect shown on each one that this works on, 0 for none.
+    std::uint8_t shown = 0;
+};
+
+// Who casts.
+struct SpellCaster {
+    SpellPower power{};
+    // No character: a trap, for example. The rest is then not read.
+    bool nobody = false;
+    // `Condition::Possessed`, which a summoned creature has as well.
+    bool possessed = false;
+    // Possessed or summoned by a member of the party. Counts in the Steam release.
+    bool serves_a_member = false;
+    bool insane = false;
+    std::size_t kind = 0;
+    std::size_t body_type = 0;
+};
+
+struct SpellTarget {
+    // `guards` is whether the guard is raised, with `Spells::arc_of_a_shield` to either side of where it faces, towards
+    // the centre of the spell, or its caster by `SpellEffect::shield_faces_caster`.
+    Fighter fighter;
+    // Of its collision cylinder.
+    float radius = 0;
+    // In percent, by `data::HarmType`. `Fights::resistances` has those of a member.
+    std::array<int, 6> resistances{};
+    // `MonsterRecord::type`, empty for a member.
+    std::optional<int> type{};
+    // Bit n for `data::Status` n and `data::Condition` n.
+    std::uint32_t statuses = 0;
+    std::uint32_t conditions = 0;
+    // Nothing harms it, besides `Status::Untouchable`.
+    bool invulnerable = false;
+    // Steam: the points that its aura still absorbs. The functions of `Spells` take off what they use.
+    int divine_aura = 0;
+    // Steam, members only: how often it was frozen, and otherwise held, with less than 20 seconds in between. The
+    // functions of `Spells` count them; the caller sets them to 0 once 20 seconds have gone by without another.
+    int recent_frosts = 0;
+    int recent_holds = 0;
+
+    bool has(data::Status status) const { return (statuses >> static_cast<unsigned>(status) & 1U) != 0; }
+    bool has(data::Condition condition) const { return (conditions >> static_cast<unsigned>(condition) & 1U) != 0; }
+};
+
+struct Burning {
+    int strength = 0;
+    float seconds = 0;
+
+    bool operator==(const Burning&) const = default;
+};
+
+struct SpellHarm {
+    // `Missed` when nothing reached the target, `Blocked` when its shield stopped all. `push_of` and the functions that
+    // wear a shield and armour take it.
+    Blow blow{Blow::End::Missed};
+    // Away from the caster, or without one from the centre.
+    bool pushes = false;
+    std::optional<Burning> burning{};
+    float seconds_frozen = 0;
+    float seconds_slowed = 0;
+    float seconds_paralysed = 0;
+    // Hit points that a member who cast it gets back.
+    int gives_back = 0;
+};
+
+// What a healing spell does to one target.
+struct SpellCure {
+    // For `AfflictionRules::healed`.
+    int points = 0;
+    // Off sleep, paralysis, frost and vines. When it ends one that has a time of its own, all four end.
+    float seconds_off_holds = 0;
+    int levels_off_poison = 0;
+    float seconds_off_illness = 0;
+    // Bit n for the end of `data::Condition` n.
+    std::uint32_t ends = 0;
+    bool ends_statuses = false;
+
+    bool operator==(const SpellCure&) const = default;
+};
+
+// On the melee weapon in the main hand of a member.
+struct WeaponEnchantment {
+    float seconds = 0;
+    // As in `StyleBonus`.
+    int strike = 0;
+    int more_harm = 0;
+    // The strike effect in the numbers of 1.5C `00426780`, and the kind of the effect shown on who is struck.
+    std::uint8_t strike_effect = 0;
+    std::uint8_t shown = 0;
+
+    bool operator==(const WeaponEnchantment&) const = default;
+};
+
+// The doses that the stream of one caster gave one target (1.5C `0041e8c0`, Steam `0042f9d0`).
+class StreamDoses {
+public:
+    explicit StreamDoses(bool steam_version) : steam_version_(steam_version) {}
+
+    void add(float dose);
+
+    struct Due {
+        // For `Spells::harm_of_a_stream`, when harm is due.
+        std::optional<int> points{};
+        // `Spells::ailments_of_a_stream` are due.
+        bool ails = false;
+        // The stream has left the target: these doses are done with.
+        bool over = false;
+
+        bool operator==(const Due&) const = default;
+    };
+    // Once a frame, after the doses of the frame.
+    Due pass(int ms);
+
+private:
+    bool steam_version_;
+    float left_ = 0;
+    bool touched_ = false;
+    bool harms_ = false;
+    int ms_ = 500;
+    int ms_since_a_dose_ = 0;
+};
+
+// What the streams of one frame hand on: the fire or frost of one is also that of each that comes after it.
+struct StreamFlags {
+    bool burns = false;
+    bool freezes = false;
+    bool pushes_nobody = false;
+};
+
+struct StreamAilments {
+    float seconds_ill = 0;
+    float seconds_paralysed = 0;
+    int poison = 0;
+    // The harm by which it pushes, 0 for no push.
+    int push = 0;
+};
+
+// The rules of one version. `SpellEffect::whom` and the distance decide who is met (`meets`, `reaches`); the caller
+// leaves out the dead. The functions with a `target` take what it resists and what its aura absorbs into account.
+class Spells {
+public:
+    // In units of 1024 to a full turn.
+    static constexpr float arc_of_a_shield = 160;
+
+    Spells(const Fights& fights, const data::SpellTable& spells);
+
+    // `Work::Nothing` for a spell without an effect, and for a number that is no spell.
+    const SpellEffect& effect(std::size_t spell) const;
+    // What the same cast does besides: in the Steam release Dispel Undead bursts round its target.
+    std::optional<SpellEffect> also(const SpellEffect& effect) const;
+
+    // How far the skill is above the level of the spell, and the multiplier of the caster's school.
+    int surplus(const SpellEffect& effect, const SpellCaster& caster) const;
+    static float multiplier(const SpellCaster& caster);
+    float grown(const Growing& value, const SpellEffect& effect, const SpellCaster& caster) const;
+    formats::Dice grown(const formats::Dice& dice, const SpellEffect& effect, const SpellCaster& caster) const;
+    float radius(const SpellEffect& effect, const SpellCaster& caster) const;
+    // `apart` is the distance between the centre of the spell and the target's.
+    bool reaches(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target, float apart) const;
+    bool meets(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target,
+               bool is_the_caster) const;
+
+    // One roll for each target (1.5C `0041cf30` and `0041d300`, Steam `0042ee40` and `0042f340`).
+    SpellHarm harm(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, float apart,
+                   std::minstd_rand& random) const;
+    // Pain Sting: how long it paralyses a target that `lost` hit points to it.
+    float seconds_of_pain(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, int lost,
+                          std::minstd_rand& random) const;
+    // 0 when nothing comes of it (1.5C `0041ddc0`, `0041ded0` and `0041e1f0`, Steam `00429f40`, `0042a050` and
+    // `00421910`).
+    float seconds_of_condition(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, float apart,
+                               std::minstd_rand& random) const;
+    // Empty when nothing comes of it. A status of 0 seconds has no end of its own.
+    std::optional<float> seconds_of_status(const SpellEffect& effect, const SpellCaster& caster,
+                                           const SpellTarget& target) const;
+    int aura(const SpellEffect& effect, const SpellCaster& caster) const;
+    // Radiant Heal rolls once for all that it heals.
+    SpellCure cure(const SpellEffect& effect, const SpellCaster& caster, int most_hit_points,
+                   std::minstd_rand& random) const;
+    // The level of the poison, 0 for none. A stronger one stays.
+    int poison(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
+               std::minstd_rand& random) const;
+
+    WeaponEnchantment enchantment(const SpellEffect& effect, const SpellCaster& caster) const;
+
+    // What a stream gives a target that it touched for a frame of `seconds`, empty for nothing (1.5C `0041f1d0`, Steam
+    // `00421ed0`). `parts` and, with `Dosing::ByPart`, `measure` come from the record of the effect; with
+    // `Dosing::ByDistance` `measure` is the distance to the target.
+    std::optional<float> dose(const SpellEffect& effect, const SpellCaster& caster, float seconds, float measure = 0,
+                              float parts = 1) const;
+    // `flags` starts anew in each frame.
+    SpellHarm harm_of_a_stream(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, int points,
+                               StreamFlags& flags, std::minstd_rand& random) const;
+    StreamAilments ailments_of_a_stream(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
+                                        std::minstd_rand& random) const;
+    // The hit points that the caster of a stream gets of those that it took.
+    static int given_back(const SpellEffect& effect, int lost, std::minstd_rand& random);
+
+    // What is left of harm, or of a time in milliseconds (1.5C `00418a10`, Steam `0041ec60`). `by_level` sets the
+    // levels of the two against each other.
+    int left_after_resistance(int amount, std::optional<data::HarmType> type, const SpellCaster& caster,
+                              SpellTarget& target, bool by_level, std::minstd_rand& random) const;
+
+private:
+    int left_at(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target, float apart,
+                int amount) const;
+    SpellHarm strike(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, int harm,
+                     std::minstd_rand& random) const;
+    int by_difficulty(int harm, const SpellCaster& caster, const SpellTarget& target, std::minstd_rand& random) const;
+    int poison_of_level(int level, data::HarmType type, const SpellCaster& caster, SpellTarget& target,
+                        std::minstd_rand& random) const;
+    std::optional<Burning> burning(int harm, SpellTarget& target, std::minstd_rand& random) const;
+    float seconds_frozen(int harm, bool one_target, SpellTarget& target, std::minstd_rand& random) const;
+
+    Fights fights_;
+    bool steam_version_;
+    std::array<SpellEffect, data::SpellTable::max_spells> effects_;
+};
+
+} // namespace odl::rules

@@ -34,7 +34,8 @@ looping without end) and an ease-in time.
   curves for the upper body alone, and so a creature can strike while it walks.
 - **Over it, held** (`004704e0`). Weight 50, looping without end, until something stops it.
 
-All of them play at the speed the object has.
+All of them play at the speed the object has, which the Steam release multiplies by the one that it is
+given.
 
 ### Easing
 
@@ -195,4 +196,4 @@ It does not do:
 - When the game is run with others, a creature's action is passed on before it is played;
   how was not read.
 - What gives the speed that the Steam release's routines take (`0045bb60`), besides the steps
-  behind a guard. Most calls give 1.
+  behind a guard and [a cast](spells.md#how-long-it-takes-in-steam). Most calls give 1.

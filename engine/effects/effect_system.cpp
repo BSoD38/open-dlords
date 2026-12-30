@@ -85,38 +85,6 @@ struct Trail {
     float opacity = 1.0F;
 };
 
-// Sprites emitted one after another from the effect towards its target. They grow as they fly, land where
-// something stops them or at the end of their reach, then drift away and fade out. A cloud is different:
-// sprites appear around a point and rise as they fade out.
-struct Stream {
-    // The second and third are 0 for a kind with one texture.
-    std::array<std::uint16_t, 3> textures{};
-    // Size multiplier for the parts of each texture.
-    std::array<float, 3> scales{1.0F, 1.0F, 1.0F};
-    Blend blend = Blend::Alpha;
-    // Seconds between two parts.
-    float interval = 0;
-    float first_half_size = 0;
-    float last_half_size = 0;
-    // World units a second.
-    float speed = 0;
-    // Out of 255.
-    float opacity = 255.0F;
-    // It emits parts for this many seconds.
-    float seconds = 0;
-    // The vertical speed, in world units a second, added over the last quarter of a part's reach.
-    float lift = 0;
-    float reach = 0;
-    float fading_seconds = 0;
-    float speed_once_landed = 1024.0F;
-    // A part loses a quarter of its speed a second.
-    bool slows = false;
-    bool upwards = false;
-    bool cloud = false;
-    // Parts with the second texture do not animate.
-    bool second_stays = false;
-};
-
 struct Follower {
     std::uint16_t kind = 0;
     Textures textures{};
@@ -219,7 +187,7 @@ constexpr float beam_opacity = 145.0F / whole;
 constexpr float beam_quad_lengths = 128.0F;
 constexpr std::uint16_t beam_texture = 101;
 
-constexpr Vec3 over_its_start{0.0F, 32.0F, 0.0F};
+constexpr Vec3 over_its_start{0.0F, over_the_start_of_lightning, 0.0F};
 constexpr float lightning_growing_seconds = 0.3F;
 constexpr float lightning_fading_seconds = 0.1F;
 // The fraction of its full length that a bolt covers when it first appears.
@@ -233,20 +201,6 @@ constexpr float shortest_texture_length = 1.61217F;
 constexpr float texture_length_per_unit = 0.43953F;
 constexpr float scrolling = 49.2921F;
 constexpr float scrolling_exponent = 0.5169F;
-
-constexpr float stream_frames_per_second = 18.0F;
-// The point a stream is aimed at sways from side to side of its target.
-constexpr float sway_reach = 512.0F;
-constexpr float sway_speed = 1024.0F;
-constexpr float grown_at_share_of_the_way = 0.75F;
-constexpr float lifted_past_share_of_reach = 0.75F;
-constexpr float slowing = 0.25F;
-// A cloud starts at the effect, moves to its target and stays there once it is within this distance.
-constexpr float cloud_speed = 2048.0F;
-constexpr float cloud_arrives_within = 1024.0F;
-constexpr int cloud_radius = 3072;
-constexpr int cloud_thickness = 200;
-constexpr float cloud_appearing_seconds = 1.5F;
 
 constexpr Trail smoke_trail{109, Blend::Alpha, 48.0F, 0.5F, 6.0F, 64.0F, 0.02F, 1.0F};
 constexpr Trail fire_trail{110, Blend::Alpha, 0.0F, 0.35F, 1.0F, 256.0F, 0.02F, 1.0F};
@@ -296,64 +250,6 @@ Look lightning_of(std::array<float, 3> start, std::array<float, 3> end, std::uin
                       Follower{81, {particles, particles, particles}, 3.0F}};
     look.in_flight_after = 0.35F;
     return look;
-}
-
-// A stream of small sprites that grow, fast and with a long reach.
-Look spray_of(std::uint16_t texture, Blend blend, float speed, float seconds, float reach) {
-    Look look;
-    look.stream = Stream{.textures = {texture},
-                         .blend = blend,
-                         .interval = 0.025F,
-                         .first_half_size = 128.0F,
-                         .last_half_size = 640.0F,
-                         .speed = speed,
-                         .seconds = seconds,
-                         .reach = reach,
-                         .fading_seconds = 0.5F};
-    return look;
-}
-
-// A spray of three textures, with a separate part size for each.
-Look mixed_spray_of(std::array<std::uint16_t, 3> textures, std::array<float, 3> scales, float speed,
-                    float reach) {
-    Look look = spray_of(textures[0], Blend::Alpha, speed, 2.5F, reach);
-    look.stream->textures = textures;
-    look.stream->scales = scales;
-    return look;
-}
-
-// Large, half transparent sprites with a short reach that sink near its end.
-Look mist_of(std::uint16_t texture, float seconds, float reach) {
-    Look look;
-    look.stream = Stream{.textures = {texture},
-                         .interval = 0.05F,
-                         .first_half_size = 96.0F,
-                         .last_half_size = 1024.0F,
-                         .speed = 2048.0F,
-                         .opacity = 128.0F,
-                         .seconds = seconds,
-                         .lift = -128.0F,
-                         .reach = reach,
-                         .fading_seconds = 1.5F};
-    return look;
-}
-
-Look cloud_of(std::uint16_t texture) {
-    Look look;
-    look.stream = Stream{.textures = {texture},
-                         .interval = 0.035F,
-                         .first_half_size = 96.0F,
-                         .last_half_size = 1024.0F,
-                         .speed = 2048.0F,
-                         .opacity = 80.0F,
-                         .seconds = 20.0F,
-                         .fading_seconds = 1.5F,
-                         .cloud = true};
-    return look;
-}
-
-std::size_t texture_place(std::uint8_t variant) {
-    return variant < 2 ? 0U : variant - 1U;
 }
 
 // Two emitters on a hurt creature, which follow it.
@@ -414,6 +310,7 @@ std::optional<Model> model_of(EffectKind kind) {
 Look look_of(EffectKind kind) {
     Look look;
     look.model = model_of(kind);
+    look.stream = stream_of(kind);
     switch (kind.number) {
     case 106:
         look.trail = smoke_trail;
@@ -536,62 +433,6 @@ Look look_of(EffectKind kind) {
         return lightning_of({160.0F, 120.0F, 0.0F}, {96.0F, 80.0F, 0.0F}, 115);
     case 137:
         return lightning_of({0.0F, 24.0F, 160.0F}, {0.0F, 24.0F, 96.0F}, 95);
-    case 22:
-        return cloud_of(128);
-    case 33:
-        return cloud_of(127);
-    case 24:
-        return mist_of(124, 2.1F, 4096.0F);
-    case 67:
-        return mist_of(127, 1.2F, 2048.0F);
-    case 134:
-        look = mist_of(127, 1.75F, 5120.0F);
-        look.stream->last_half_size = 1280.0F;
-        look.stream->speed = 2560.0F;
-        look.stream->fading_seconds = 1.25F;
-        look.stream->slows = true;
-        break;
-    case 135:
-        look.stream = Stream{.textures = {110},
-                             .blend = Blend::Additive,
-                             .interval = 0.05F,
-                             .first_half_size = 128.0F,
-                             .last_half_size = 1024.0F,
-                             .speed = 3072.0F,
-                             .seconds = 1.0F,
-                             .lift = -1024.0F,
-                             .reach = 3072.0F,
-                             .fading_seconds = 0.35F,
-                             .speed_once_landed = 3072.0F,
-                             .slows = true,
-                             .upwards = true};
-        break;
-    case 25:
-        return spray_of(110, Blend::Additive, 4096.0F, 3.0F, 3072.0F);
-    case 35:
-        return spray_of(128, Blend::Alpha, 4096.0F, 3.0F, 3072.0F);
-    case 69:
-        return spray_of(110, Blend::Additive, 4096.0F, 2.5F, 8192.0F);
-    case 90:
-        return spray_of(109, Blend::Alpha, 12840.0F, 2.5F, 12288.0F);
-    case 94:
-        return spray_of(128, Blend::Alpha, 4096.0F, 3.0F, 7168.0F);
-    case 124:
-        return spray_of(110, Blend::Additive, 4096.0F, 2.0F, 5120.0F);
-    case 136:
-        return spray_of(110, Blend::Additive, 4096.0F, 3.0F, 8192.0F);
-    case 31:
-        look = mixed_spray_of({11, 8, 10}, {0.2F, 0.35F, 1.0F}, 8192.0F, 8192.0F);
-        look.stream->second_stays = true;
-        break;
-    case 91:
-        look = mixed_spray_of({24, 23, 124}, {0.2F, 0.35F, 1.0F}, 8192.0F, 6144.0F);
-        look.stream->second_stays = true;
-        break;
-    case 41:
-        look = mixed_spray_of({31, 31, 31}, {0.6F, 0.5F, 0.4F}, 6048.0F, 6144.0F);
-        look.stream->interval = 0.015F;
-        break;
     case 97:
         return row_missile_of(94);
     case 101:
@@ -670,8 +511,8 @@ void EffectSystem::advance(float seconds, const Obstacle& obstacle, const Vec3& 
                            const Surroundings& around) {
     while (seconds > 0.0F) {
         const float slice = std::min(seconds, Emitters::step_seconds);
+        live(slice, obstacle, camera, around, slice / seconds);
         seconds -= slice;
-        live(slice, obstacle, camera, around);
     }
 }
 
@@ -683,7 +524,8 @@ void EffectSystem::stop_followers(const Shown& shown) {
     }
 }
 
-void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& camera, const Surroundings& around) {
+void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& camera, const Surroundings& around,
+                        float share_of_the_flight) {
     const auto texture_frames_by = [](double at) {
         return static_cast<std::uint64_t>(at * double{Emitters::texture_frames_per_second});
     };
@@ -691,7 +533,7 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
         static_cast<unsigned>(texture_frames_by(seconds_ + double{seconds}) - texture_frames_by(seconds_));
     seconds_ += double{seconds};
 
-    lives_.advance(seconds, obstacle, camera, around);
+    lives_.advance(seconds, obstacle, camera, around, share_of_the_flight);
     for (const auto& ending : lives_.endings()) {
         const auto shown =
             std::find_if(shown_.begin(), shown_.end(), [&](const Shown& s) { return s.id == ending.id; });
@@ -729,7 +571,11 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
             shown_.push_back(std::move(first));
             shown = shown_.end() - 1;
         }
-        flow(*shown, effect, seconds, obstacle);
+        if (const auto* flight = flight_of(effect.bound, around)) {
+            shown->flow = flight->flow;
+        } else if (const auto stream = stream_of(effect.kind)) {
+            shown->flow.advance(*stream, effect, seconds, random_, obstacle, around);
+        }
         follow(*shown, effect, seconds, texture_frames, around);
     }
     const auto emits = [&](const std::optional<Emitters::Id>& follower) {
@@ -737,7 +583,7 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
     };
     for (const auto& shown : shown_) {
         const Look look = look_of(shown.kind);
-        const bool stream_over = look.stream && shown.parts.empty() && shown.seconds >= look.stream->seconds;
+        const bool stream_over = look.stream && shown.flow.is_over(*look.stream);
         const bool bubbles_over = look.bubbles && shown.bubbles.empty() && shown.bubbles_sent >= most_bubbles;
         const bool spray_over = look.sprays_back && std::ranges::none_of(shown.followers, emits);
         if (stream_over || bubbles_over || spray_over) {
@@ -750,108 +596,6 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
         seconds_owed_ -= Emitters::step_seconds;
         emitters_.step(obstacle);
     }
-}
-
-void EffectSystem::flow(Shown& shown, const Effect& effect, float seconds, const Obstacle& obstacle) {
-    const Look look = look_of(effect.kind);
-    if (!look.stream) {
-        return;
-    }
-    const Stream& stream = *look.stream;
-    const float before = shown.seconds;
-    const float after = shown.seconds + seconds;
-    const auto frames_by = [](float at) { return static_cast<int>(at * stream_frames_per_second); };
-    const auto parts_by = [&](float at) { return static_cast<int>(at / stream.interval); };
-    const auto offset = [&](int range) { return static_cast<float>(random_.below(range) - range / 2); };
-    const bool mixed = stream.textures[1] != 0;
-    const Vec3 aim = effect.end - effect.position;
-    const float away = length(aim);
-
-    if (const int due = parts_by(after) - parts_by(before); due > 0 && before < stream.seconds) {
-        // The game advances the cloud and the sway only in frames that emit a part. At 60 frames a second,
-        // `moving` scales the time by the fraction of frames that do.
-        const float moving = before * std::min(Emitters::step_seconds / stream.interval, 1.0F);
-        Vec3 origin = effect.position;
-        Vec3 heading{0.0F, 1.0F, 0.0F};
-        float grown_at = 0.0F;
-        if (stream.cloud) {
-            const float gone = cloud_speed * moving;
-            origin = away - gone < cloud_arrives_within ? effect.end : effect.position + aim * (gone / away);
-        } else if (away > 0.0F) {
-            const Vec3 ahead = aim * (1.0F / away);
-            const Vec3 across =
-                std::abs(ahead.y) < 0.96875F ? Vec3{ahead.z, 0.0F, -ahead.x} : Vec3{1.0F, 0.0F, 0.0F};
-            const float swayed_by = std::fmod(sway_speed * moving + sway_reach, 4.0F * sway_reach);
-            const float sway = sway_reach - std::abs(swayed_by - 2.0F * sway_reach);
-            const Vec3 swayed = aim + across * sway;
-            grown_at = length(swayed) * grown_at_share_of_the_way;
-            if (!stream.upwards) {
-                heading = swayed * (1.0F / length(swayed));
-            }
-        }
-        for (int sent = 0; sent < due && (stream.cloud || away > 0.0F); ++sent) {
-            StreamPart part;
-            part.direction = heading;
-            part.speed = stream.speed;
-            part.grown_at = grown_at;
-            // Parts emitted in the same time slice are spaced by the distance that one flies between two of
-            // them.
-            part.position = origin + heading * (static_cast<float>(sent) * stream.interval * stream.speed);
-            if (stream.cloud) {
-                const Vec3 out = along_the_ground(static_cast<float>(random_.below(1024)));
-                part.position = part.position + out * static_cast<float>(random_.below(cloud_radius));
-                part.position.y += static_cast<float>(cloud_thickness - random_.below(cloud_thickness));
-            } else {
-                const int jitter = mixed ? 320 : 128;
-                part.position = part.position + Vec3{offset(jitter), offset(jitter), offset(jitter)};
-            }
-            part.variant = static_cast<std::uint8_t>(mixed ? random_.below(4) : 0);
-            part.frame =
-                static_cast<std::uint16_t>(random_.below(frames_of(stream.textures[texture_place(part.variant)])));
-            shown.parts.push_back(part);
-        }
-    }
-
-    const int frames_gone_by = frames_by(after) - frames_by(before);
-    for (auto& part : shown.parts) {
-        const auto frames = frames_of(stream.textures[texture_place(part.variant)]);
-        if (frames != 0 && !stream.cloud && !(stream.second_stays && part.variant == 2)) {
-            part.frame = static_cast<std::uint16_t>((part.frame + frames_gone_by) % frames);
-        }
-        if (part.fading) {
-            part.seconds_fading += seconds;
-            part.position = part.position + part.direction * (seconds * stream.speed_once_landed);
-            continue;
-        }
-        if (stream.cloud) {
-            part.flown += seconds;
-            part.fading = part.flown >= cloud_appearing_seconds;
-            continue;
-        }
-        const Vec3 from = part.position;
-        const float step = seconds * part.speed;
-        if (stream.slows) {
-            part.speed -= step * slowing;
-        }
-        part.position = from + part.direction * step;
-        if (stream.lift != 0.0F && part.flown > stream.reach * lifted_past_share_of_reach) {
-            part.position.y += seconds * stream.lift;
-        }
-        part.flown += seconds * stream.speed;
-        const auto stopped_at = obstacle ? obstacle(from, part.position) : std::nullopt;
-        if (stopped_at || part.flown > stream.reach) {
-            part.position = stopped_at.value_or(part.position);
-            // It drifts back the way it came, scattered sideways and upwards.
-            const Vec3 scattered =
-                part.direction * -1.0F + Vec3{offset(1024), static_cast<float>(random_.below(512)), offset(1024)};
-            const float size = length(scattered);
-            part.direction = size > 0.0F ? scattered * (1.0F / size) : Vec3{0.0F, 1.0F, 0.0F};
-            part.fading = true;
-        }
-    }
-    std::erase_if(shown.parts, [&](const StreamPart& part) {
-        return part.fading && part.seconds_fading >= stream.fading_seconds;
-    });
 }
 
 // 1.5C `0051ede0` emits the bubbles and `0051eaa0` creates one.
@@ -1205,7 +949,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
         }
         const Stream& stream = *look.stream;
         const auto first = static_cast<std::ptrdiff_t>(to.size());
-        for (const auto& part : shown.parts) {
+        for (const auto& part : shown.flow.parts) {
             const std::size_t place = texture_place(part.variant);
             const auto frames = frames_of(stream.textures[place]);
             float half_size = stream.last_half_size;
@@ -1223,7 +967,8 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             if (frames == 0 || alpha < 1.0F) {
                 continue;
             }
-            const auto frame = static_cast<std::uint16_t>(part.variant == 1 ? frames - 1 - part.frame : part.frame);
+            const int shown_now = ((part.first_frame * frames >> 16) + part.frames_gone_by) % frames;
+            const auto frame = static_cast<std::uint16_t>(part.variant == 1 ? frames - 1 - shown_now : shown_now);
             to.push_back({part.position, half_size * stream.scales[place], half_size * stream.scales[place],
                           stream.textures[place], frame, alpha / whole, stream.blend, false});
         }

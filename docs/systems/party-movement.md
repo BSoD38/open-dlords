@@ -268,7 +268,8 @@ block button `block`, and the change of weapons `swap_weapon`. It has these besi
 | Right button | Raises the guard, as the block button does |
 | F | Opens or shuts the doors of the level, all of them |
 | F5, F9 | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what the member has saved |
-| L, I | Open and shut the list of quests, and of what the member carries |
+| L, I, B | Open and shut the list of quests, of what the member carries, and of [its spells](#the-windows) |
+| R | Casts the spell that it cast last (`cast` in the settings) |
 | Escape | Shuts a window or ends a conversation, and leaves when there is none |
 
 ### The windows
@@ -291,6 +292,10 @@ English, that take nothing from it:
 - **What the member carries**, with what is left of each thing, how it is made, and its gold. Each has
   the buttons that [apply to it](inventory.md): *Put on*, *Second hand*, *Take off* and *Use*, or the
   seconds until it can be used again.
+- **The spells** that the member can [cast](spells.md#what-a-cast-takes): from its book, its scrolls, crystals
+  and runes, and the gear that holds one. Each has *Cast* with what it takes, or why it cannot be cast now.
+  In the Collector's Edition the potions that its reagents make are under them, with *Mix*. A page that
+  teaches the Steam release's member a spell has *Learn* in the list of what it carries.
 - **A body** that the member searches, with [what is on it](treasure.md#what-the-dead-leave): a
   click takes one thing, and using the body again takes all. The keys stay with the leader, and
   walking away shuts the window.

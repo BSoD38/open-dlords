@@ -375,6 +375,15 @@ TEST_CASE("Playback eases what it plays in and what that replaces out") {
         playback.update(6.0);
         CHECK(playback == Playback{{Layer{Role::Base, 0, 0.0}}});
     }
+    SUBCASE("what plays over the base at half the speed lasts twice as long") {
+        REQUIRE(playback.play_over(set, 10, 1.0, 0.25F, 0.5F));
+        CHECK(playback.find(Role::Over)->ends == 9.0);
+        CHECK(playback.find(Role::Over)->speed == 0.5F);
+        CHECK(100.0F == weight(Role::Over, 8.5));
+        CHECK(12.875F == weight(Role::Over, 8.75));
+        REQUIRE(playback.hold_over(set, 11, 1.0, 0.0F, 0.5F));
+        CHECK(playback.find(Role::Held)->speed == 0.5F);
+    }
     SUBCASE("what is held over the base stays until it is let go") {
         REQUIRE(playback.hold_over(set, 11, 1.0, 0.25F));
         CHECK(6.4375F == weight(Role::Held, 1.125));

@@ -214,7 +214,7 @@ for messages and trade.
 | `attack` | Turns hostile to the current party member |
 | `fightfoe` | Picks a foe and engages |
 | `findtarget(a)(range)` | Picks a target: `a` 0 prefers the current party member, then the nearest player; a positive `a` the nearest creature of that kind; −1 the nearest foe; −2 whoever attacked it. For 0 and a kind (`004c9100`) the candidates are within the range, alive and well, seen or not, and a target that the NPC has it keeps when that one is among them. When nobody matches it keeps the target that it had, in or out of the range. The nearest foe (`00494f20`) is a creature that the NPC sees and that is no ally of a party member, without a script or provoked, picked by distance, level and facing; looking for one drops a party member as the target. Values below −2 take a different, unread path |
-| `castspell(spell)` | Casts at the current target |
+| `castspell(spell)` | Casts at the current target, from the pool of the creature as any spell of it (`004caed0`) |
 | `pcally(n)` | Positive makes the NPC an ally of the current party member, 0 of nobody. Negative has it [stay with](creature-behaviour.md#staying-with-another-creature) the first living creature of kind `−n`, which is not picked by distance, and makes it nobody's ally (`004caed0`) |
 | `vulnerable(n)`, `run(n)`, `flee(n)`, `fly(n)`, `collide(n)` | Switch one behaviour bit each |
 | `encrange(n)`, `byerange(n)` | Set the distance at which the NPC [greets](#who-is-greeted) a player and at which it lets them go |
@@ -360,15 +360,16 @@ A member without one has nothing, and nothing is kept of them.
   either. The notice of the amount is not shown.
 - `findtarget` with a kind or −1, `mytarget`, `targetrange`, `hpnts`, `pcally` and `isally`
   see the other creatures of the level. A character whose script has it target a creature
-  leaves the party alone, and so does one that `pcally` makes an ally, but it neither goes
-  after that creature nor fights it. The nearest foe is the nearest provoked creature in sight
-  that is no ally: level and facing are not weighed. One that `pcally` has stay with a creature
-  [follows it](creature-behaviour.md#staying-with-another-creature).
+  leaves the party alone and goes after [that creature](creature-behaviour.md#among-creatures), which
+  it fights once something has provoked it. One that `pcally` makes an ally leaves the party alone
+  too. The nearest foe is the nearest provoked creature in sight that is no ally: level and facing
+  are not weighed. One that `pcally` has stay with a creature [follows
+  it](creature-behaviour.md#staying-with-another-creature).
 
 The game shows the lines, the replies and the topics in [a
 window](party-movement.md#the-windows). Still passed over: `enablelexiop` and `disablelexiop`,
-trade and training, what a script does to the member's body and classes, `equipitem`,
-`incombat`, and `castspell`. How far a script has come is kept with [what became of its
+trade and training, what a script does to the member's body and classes, `equipitem` and
+`incombat`. How far a script has come is kept with [what became of its
 segment](../formats/engine-saves.md#what-became-of-a-segment).
 
 ## Not yet known

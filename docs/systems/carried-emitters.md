@@ -330,10 +330,10 @@ Not there:
 - Changes 2 to 9, and opcodes 52, 72, 88, 110 and 112, which are on
   [event-instructions.md](event-instructions.md).
 - Opcode 41 on the overworld: three props of segment 0 are named by its triggers.
-- The emitters of creatures. Nothing here casts a spell or strikes with a weapon yet, and
-  what does will ask for them. Where a socket of a body is in a frame is there for them:
-  `odl::scene::socket_transform`, which [the effects on a
-  creature](effect-drawing.md#models) go by.
+- The emitters of the attacks of creatures. Those of a [spell](spells.md#what-the-code-here-does) that is
+  cast and of a [status](statuses.md#what-the-code-here-does) are there: `odl::scene::EmittersOfCreatures`
+  keeps an emitter on a socket of a creature for as long as it is in the list that
+  `odl::simulation::Simulation::hand_emitters` gives.
 
 ## Open points
 

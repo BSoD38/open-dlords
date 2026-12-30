@@ -161,7 +161,8 @@ and grade 1, or 2 when that quality is above 2.
 
 - **Gold** (category gold) becomes `value` and a random number below `quantity - value`, with up
   to a quarter more for The Fool of Fortune. It is 1 at least.
-- **What stacks** comes as many times as its `quantity` says.
+- **What stacks** comes as many times as its `quantity` says, but for a crystal and a stone: that is
+  [what one of them holds](spells.md#what-a-cast-takes).
 - **A reagent** in the Collector's Edition comes in greater number to one with
   [Alchemy](spells.md). The Steam release does not ask for the skill here.
 - **An item that blows up** is lost, see [effect-launching.md](effect-launching.md).
@@ -207,11 +208,9 @@ continues up to the capacity, or 1 slot short of it for list items.
 Not as in the game:
 
 - An item lies where it lands at once: it does not fly there.
-- One that blows up hurts nobody.
 - The text of an item is not shown.
-- An item that has charges comes as one item without them.
-- Of the bonuses of an item, those to the critical blows, the power, the influence and the resistances
-  add nothing yet to who wears it.
+- Of the bonuses of an item, those to the critical blows, the power and the influence add nothing yet to
+  who wears it.
 - The difficulty is the normal one, whatever the settings say.
 - Items that are made alike are counted together, where the game has a place for each.
 - The bodies that are gone after 0.1 seconds lie there as long as any other.

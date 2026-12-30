@@ -1465,7 +1465,10 @@ TEST_CASE("a swarm is one emitter that goes with it and stays where it stops, un
     EffectSystem effects(table(), frames());
     effects::Body far_off = standing;
     far_off.position = {0.0F, 0.0F, 4096.0F};
-    const auto around = around_a_creature(far_off);
+    auto around = around_a_creature(far_off);
+    around.creature_on = [&](const Vec3&, const Vec3& to, float radius, std::optional<std::uint32_t>) {
+        return to.z >= far_off.position.z - radius ? std::optional(effects::Met{creature, to}) : std::nullopt;
+    };
     REQUIRE(effects.launch(EffectKind{42}, {0.0F, 1200.0F, 0.0F}, {0.0F, 1200.0F, 1.0F}, {{}, creature}));
     effects.advance(0.5F, {}, camera, around);
     REQUIRE(effects.emitters().alive().size() == 1);

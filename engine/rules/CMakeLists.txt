@@ -1,6 +1,8 @@
 odl_module(rules
     USES data
     SOURCES
+        casting.cpp
+        afflictions.cpp
         collectors_rules.cpp
         creature_moves.cpp
         encounters.cpp
@@ -9,6 +11,9 @@ odl_module(rules
         inventory.cpp
         item_quality.cpp
         making.cpp
+        spell_book.cpp
+        spells.cpp
         steam_rules.cpp
+        summoning.cpp
         treasure.cpp
 )

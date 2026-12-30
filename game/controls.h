@@ -13,7 +13,7 @@
 // keys, by their physical position on the keyboard: docs/systems/party-movement.md.
 class Controls {
 public:
-    enum class Command { None, Use, Doors, SwapWeapon, Save, Load, Leave };
+    enum class Command { None, Use, Doors, SwapWeapon, Cast, Save, Load, Leave };
 
     // Throws for a key name that SDL does not know.
     explicit Controls(const odl::data::Settings& settings);
@@ -54,6 +54,7 @@ private:
         Block,
         Use,
         SwapWeapon,
+        Cast,
         Camera,
         CameraNearer,
         CameraFarther,

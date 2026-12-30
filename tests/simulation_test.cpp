@@ -527,6 +527,15 @@ TEST_CASE("a leader with a shield takes no harm of the blows that come at its ra
         CHECK(played_by(&leader.playing()) == 21);
         CHECK(character.hit_points == 10000);
     }
+    const auto guard = [&](float arc) {
+        const auto& from = world.simulation->actors()[*added].creature.position;
+        return world.simulation->surroundings().guard_of(level::first_party_member, from, arc);
+    };
+    CHECK(guard(160.0F) == effects::Guard::Stops);
+    CHECK(guard(50.0F) == effects::Guard::None);
+    items.items[0].flags = data::ItemRecord::ReflectsProjectiles;
+    CHECK(guard(160.0F) == effects::Guard::SendsBack);
+    items.items[0].flags = 0;
     leader.movement.face(towards_it + 200.0F);
     world.live(4.0F);
     CHECK(character.hit_points < 10000);
@@ -949,6 +958,9 @@ TEST_CASE("the leader drinks one potion at a time, and strikes no blow with a ra
     items.items[bow - 1].kind = 2;
     CHECK(!world.simulation->use_item(0));
     world.simulation->fight_by(rules::Fights(true), items);
+    const data::SpellTable spells;
+    const data::CharacterRules characters;
+    world.simulation->cast_by(spells, characters);
     CHECK(!world.simulation->use_item(0));
     const auto animations = lasting_a_second({0, 1, 9, 11, 62});
     world.simulation->lead({30, creature_at(-2000, 0, 0).position, 512.0F, world.actions});

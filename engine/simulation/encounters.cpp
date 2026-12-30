@@ -17,14 +17,7 @@ using formats::MonsterRecord;
 using formats::Vec3;
 
 constexpr float half_a_turn = heading_units_per_turn / 2.0F;
-// The radius that the game tests the place of a made creature with.
-constexpr float room_of_a_creature = 544.0F;
 constexpr float side_of_the_overworld = data::EncounterTable::blocks_per_side * data::EncounterTable::block_size;
-
-Vec3 along(float heading) {
-    const float angle = heading * 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
-    return {std::sin(angle), 0.0F, std::cos(angle)};
-}
 
 float seconds_of(std::int32_t milliseconds) { return static_cast<float>(milliseconds) / 1000.0F; }
 
@@ -33,7 +26,9 @@ float seconds_of(std::int32_t milliseconds) { return static_cast<float>(millisec
 rules::Party Simulation::party() const {
     const auto* character = leader_->character;
     // shortcut: the party has one member; count them once there are more.
-    return character != nullptr ? rules::Party{1, character->level, character->experience} : rules::Party{};
+    return character != nullptr
+               ? rules::Party{1, character->level, character->experience, summoned_by_members()}
+               : rules::Party{};
 }
 
 std::optional<std::uint8_t> Simulation::level_of_the_place() const {
@@ -51,7 +46,7 @@ Simulation::About Simulation::made_about() const {
     About about;
     for (const auto& actor : actors_) {
         const auto made = made_.find(actor.creature.number);
-        if (made != made_.end() && !actor.life.gone()) {
+        if (made != made_.end() && !made->second.summoned && !actor.life.gone()) {
             ++about.all;
             ++(made->second.bystander ? about.bystanders : about.fighting);
         }
@@ -91,7 +86,7 @@ std::optional<std::pair<Vec3, float>> Simulation::spot_in_the_open(float away) c
     const auto inside = [](float at) { return at >= from_the_edge && at < side_of_the_overworld - from_the_edge; };
     for (const float turn : turns) {
         const float heading = leader_->movement.heading() + turn;
-        const auto ahead = leader_->movement.feet() + along(heading) * away;
+        const auto ahead = leader_->movement.feet() + way_of(heading) * away;
         if (!inside(ahead.x) || !inside(ahead.z)) {
             continue;
         }
@@ -130,7 +125,8 @@ bool Simulation::is_left_behind(const Actor& actor) const {
     constexpr float near = 49152.0F;
     constexpr float far_in_the_open = 98304.0F;
     const auto made = made_.find(actor.creature.number);
-    if (!leader_ || made == made_.end() || made->second.stays || actor.life.dead() || actor.life.gone()) {
+    if (!leader_ || made == made_.end() || made->second.stays || made->second.summoned || actor.life.dead() ||
+        actor.life.gone()) {
         return false;
     }
     const auto& movement = leader_->movement;
@@ -190,19 +186,30 @@ void Simulation::pass_encounter_time(float seconds, float walked) {
     clock.wait = 0.0F;
 }
 
-void Simulation::put(std::uint16_t monster, const Vec3& place, float heading, std::uint32_t flags, int stronger) {
+Simulation::Made& Simulation::put(std::uint16_t monster, const Vec3& place, float heading, std::uint32_t flags,
+                                  int stronger) {
     const auto number = next_made_++;
-    made_[number] = {flags, stronger};
     spawns_.push_back({monster, place, {0.0F, heading, 0.0F}, flags, number});
+    return made_[number] = {flags, stronger};
+}
+
+std::optional<Vec3> Simulation::place_in_a_cell(const Vec3& spot, int tried, float width,
+                                                bool onto_the_ground) const {
+    constexpr float lift = 512.0F;
+    constexpr int cells_per_side = static_cast<int>(data::EncounterTable::cells_per_side);
+    const int cell = making_->places->cell_order[static_cast<std::size_t>(tried)];
+    std::optional place = Vec3{spot.x + static_cast<float>(cell % cells_per_side) * width - 2.0F * width, spot.y,
+                               spot.z + static_cast<float>(cell / cells_per_side) * width - 2.0F * width};
+    if (onto_the_ground) {
+        place = on_the_ground({place->x, place->y + lift, place->z});
+    }
+    return place && is_free(*place, room_of_a_creature) ? place : std::nullopt;
 }
 
 void Simulation::make(const Wanted& wanted) {
     constexpr float away = 36864.0F;
     constexpr float away_for_one_that_hides = 10240.0F;
-    constexpr float least_cell = 1280.0F;
     constexpr float beside_a_wide_monster = 256.0F;
-    constexpr float lift = 512.0F;
-    constexpr int cells_per_side = static_cast<int>(data::EncounterTable::cells_per_side);
     constexpr int cell_count = static_cast<int>(data::EncounterTable::cell_count);
     if (!making_ || !leader_) {
         return;
@@ -262,20 +269,9 @@ void Simulation::make(const Wanted& wanted) {
     const std::uint32_t kept_flags =
         wanted.flags & ~(at_random ? level::HidesUntilWoken | level::HidesIndoors : level::HidesUntilWoken);
     const std::uint32_t flags = kept_flags | level::Hides;
-    // The place of a cell of the square around the spot, by its place in the order. Nothing when no creature can be
-    // put there.
-    const auto place_of = [&](int tried) -> std::optional<Vec3> {
-        const int cell = by.places->cell_order[static_cast<std::size_t>(tried)];
-        Vec3 place{spot.x + static_cast<float>(cell % cells_per_side) * width - 2.0F * width, spot.y,
-                   spot.z + static_cast<float>(cell / cells_per_side) * width - 2.0F * width};
-        if (wanted.onto_the_ground) {
-            const auto ground = on_the_ground({place.x, place.y + lift, place.z});
-            if (!ground) {
-                return std::nullopt;
-            }
-            place = *ground;
-        }
-        return is_free(place, room_of_a_creature) && in_water(place) == wet ? std::optional(place) : std::nullopt;
+    const auto place_of = [&](int tried) {
+        const auto place = place_in_a_cell(spot, tried, width, wanted.onto_the_ground);
+        return place && in_water(*place) == wet ? place : std::nullopt;
     };
     const float tall = body_of(MonsterRecord{}).height;
     int tried = 0;

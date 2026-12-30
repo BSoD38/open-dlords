@@ -1762,7 +1762,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member changes its weapons and
         const auto potion = first([](const data::ItemRecord& item) {
             return item.category == data::ItemRecord::Potion && item.use_effect == data::ItemRecord::RestoreHealth;
         });
-        for (const auto& level : {std::optional<std::string>(), std::optional<std::string>("INTERIOR_AGUSTUS08")}) {
+        for (const auto& level : {std::optional<std::string>(), std::optional<std::string>("Inn21")}) {
             Start start = quiet();
             start.level = level;
             const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
@@ -2086,5 +2086,116 @@ RELEASE_TEST_CASE("game data: in the play scene the ballista of the sewer throws
         CHECK(flown > 0);
         CHECK(play->character().hit_points < whole);
         CHECK(play->character().hit_points > 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene a goblin mage throws its missiles at a member who comes near") {
+    constexpr std::size_t goblin_mage = 452;
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        const auto& simulation = std::as_const(*play).simulation();
+        const auto mage = [&]() -> const simulation::Actor& {
+            const auto actors = simulation.actors();
+            const auto which = std::ranges::find(actors, goblin_mage,
+                                                 [](const auto& actor) { return actor.creature.kind; });
+            REQUIRE(which != actors.end());
+            return *which;
+        };
+        auto before_it = play->save();
+        before_it.members.front().position = {1323230.0F, 0.0F, 1480000.0F};
+        before_it.members.front().character->hit_points = 30000;
+        play->load(before_it);
+        play->advance(frame, {});
+        const float faces = mage().creature.heading * 6.2831853F / 1024.0F;
+        before_it.members.front().position =
+            mage().creature.position + formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 6000.0F;
+        play->load(before_it);
+
+        const auto pool = mage().pool;
+        std::set<int> thrown;
+        for (int i = 0; i < 60 * 60 && play->character().hit_points == 30000; ++i) {
+            play->advance(frame, {});
+            for (const auto& effect : simulation.blow_effects()) {
+                if (effect.flight && effect.source == mage().creature.number) {
+                    thrown.insert(effect.kind);
+                }
+            }
+            if (!simulation.spell_flights().empty()) {
+                static_cast<void>(target.render(
+                    [&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                    play->clear_colour()));
+            }
+        }
+        CHECK(play->character().hit_points < 30000);
+        CHECK(!thrown.empty());
+        CHECK(mage().pool != pool);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene a member casts every spell that an item holds") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        const auto& simulation = std::as_const(*play).simulation();
+        // Before the goblins of the opening, who are not awake yet.
+        auto ready = play->save();
+        ready.members.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        auto& member = *ready.members.front().character;
+        member.hit_points = 30000;
+        member.level = 30;
+        member.mana = 1000;
+        for (std::uint8_t skill = 1; skill < 50; ++skill) {
+            member.skills[skill] = 15;
+        }
+        const auto kit = member.carried;
+        std::set<std::uint16_t> cast;
+        const auto& items = game.tables.items;
+        for (std::size_t number = 1; number <= items.count(); ++number) {
+            using data::ItemRecord;
+            const auto& item = items.item(number);
+            const bool holds_a_spell =
+                item.use_effect == ItemRecord::AttackSpell || item.use_effect == ItemRecord::OtherSpell ||
+                item.use_effect == ItemRecord::EnchantHeldWeapon;
+            if (!holds_a_spell || cast.contains(item.use_parameter)) {
+                continue;
+            }
+            member.carried = kit;
+            member.carried.push_back({.item = static_cast<std::int32_t>(number), .amount = 5, .learned = ready.steam_version});
+            play->load(ready);
+            const auto place = play->character().carried.size() - 1;
+            const auto entries = play->spells();
+            const auto entry = std::ranges::find(entries, place, &rules::SpellBook::Entry::place);
+            if (entry == entries.end()) {
+                continue;
+            }
+            if (entry->refusal != rules::Refusal::None) {
+                continue;
+            }
+            cast.insert(item.use_parameter);
+            play->cast(place);
+            for (int i = 0; i < 90; ++i) {
+                play->advance(1.0F / 30.0F, {});
+                if (i % 15 == 0) {
+                    static_cast<void>(target.render(
+                        [&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                        play->clear_colour()));
+                }
+            }
+            CHECK(!simulation.leader()->dead());
+        }
+        CHECK(cast.size() > 60);
+        CHECK(graphics->validation_messages() == 0);
     }
 }

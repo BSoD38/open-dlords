@@ -1,0 +1,127 @@
+#include "engine/simulation/simulation.h"
+
+#include "engine/rules/dice.h"
+#include "engine/rules/summoning.h"
+
+#include <algorithm>
+#include <array>
+
+// The creatures that spells summon (docs/systems/spells.md).
+namespace odl::simulation {
+
+using formats::Vec3;
+
+const data::LevelState::Summoned* Simulation::summoned(const Actor& actor) const {
+    const auto made = made_.find(actor.creature.number);
+    return made != made_.end() && made->second.summoned ? &*made->second.summoned : nullptr;
+}
+
+int Simulation::summoned_by_members() const {
+    return static_cast<int>(std::ranges::count_if(made_, [](const auto& made) {
+        return made.second.summoned && made.second.summoned->owner == level::first_party_member;
+    }));
+}
+
+// 1.5C `00465740` and `00463fd0`, Steam `0047bb20`.
+int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float factor) {
+    constexpr std::array<float, 9> turns{64.0F, -64.0F, -128.0F, 128.0F, 0.0F, 192.0F, -192.0F, -256.0F, 256.0F};
+    constexpr float before_the_caster = 1536.0F;
+    constexpr std::uint8_t comes_with = 65;
+    const bool is_member = caster == level::first_party_member;
+    const auto* creature = is_member ? nullptr : actor_with(caster);
+    if (!making_ || !fights_ || (is_member ? !leader_ : creature == nullptr)) {
+        return 0;
+    }
+    rules::Summoner by{.member = is_member,
+                       .above = above,
+                       .factor = factor,
+                       .body_type = is_member ? leader_->body_type() : creature->creature.body_type,
+                       .of_members = summoned_by_members()};
+    int there = 0;
+    for (const auto& [number, made] : made_) {
+        there += made.summoned ? 1 : 0;
+        by.own += made.summoned && made.summoned->owner == caster ? 1 : 0;
+    }
+    const auto what = rules::summoning(fights_->is_steam_version(), spell, by, random_);
+    if (!what || what->monster > making_->monsters->count()) {
+        return 0;
+    }
+    const float half_the_height = (is_member ? leader_->movement.body().height : creature->life.tall()) / 2.0F;
+    const auto middle = (is_member ? leader_->movement.feet() : creature->life.position()) +
+                        Vec3{0.0F, half_the_height, 0.0F};
+    const float heading = is_member ? leader_->movement.heading() : creature->life.heading();
+    std::optional<Vec3> spot;
+    for (const float turn : turns) {
+        spot = on_the_ground(middle + way_of(heading + turn) * (half_the_height + before_the_caster));
+        if (spot && is_free(*spot, room_of_a_creature)) {
+            break;
+        }
+        spot.reset();
+    }
+    const auto in_water = [&](const Vec3& place) { return paths_.liquid_at(place) == Liquid::Water; };
+    if (!spot || in_water(*spot) ||
+        data::any_box_holds(making_->places->empty_boxes, making_->segment, level_of_the_place(), *spot)) {
+        return 0;
+    }
+    const auto kind = formats::MonsterRecord::parse(making_->monsters->record(what->monster));
+    const float tall = body_of(formats::MonsterRecord{}).height;
+    const int count = std::clamp(rules::roll(kind.group, random_), 1, what->count);
+    int come = 0;
+    for (int tried = 0; tried < static_cast<int>(data::EncounterTable::cell_count) && come < count &&
+                        there + come <= rules::most_summoned_before_the_last;
+         ++tried) {
+        const auto place = place_in_a_cell(*spot, tried, least_cell, true);
+        if (!place || in_water(*place) ||
+            (come > 0 && paths_.level() != nullptr && !paths_.sees(*place, tall, *spot, tall))) {
+            continue;
+        }
+        put(what->monster, *place, heading, level::Hides, what->stronger).summoned = {caster, what->seconds,
+                                                                                       what->loyal_for};
+        effects_to_come_.push_back({comes_with, *place, *place});
+        ++come;
+    }
+    return come;
+}
+
+void Simulation::welcome(Actor& actor, const data::LevelState::Summoned& summoned) {
+    constexpr float time_to_arrive = 1.0F;
+    actor.life.arrive(time_to_arrive);
+
+    if (summoned.owner == level::first_party_member) {
+        actor.life.side_with_party(true);
+        actor.life.follow(summoned.owner);
+    }
+}
+
+// 1.5C `00497340`, Steam `004b1110`.
+// shortcut: it is gone at once, and keeps the quest items that it would drop; fade it over half a second once the
+// renderer can blend the meshes of creatures.
+void Simulation::pass_the_time_of_the_summoned(float seconds) {
+    std::erase_if(made_, [&](auto& entry) {
+        auto& [number, made] = entry;
+        if (!made.summoned) {
+            return false;
+        }
+        auto& [owner, seconds_left, loyal_for] = *made.summoned;
+        auto* actor = actor_with(number);
+        seconds_left -= seconds;
+        if (seconds_left <= 0.0F || (actor != nullptr && actor->life.dead())) {
+            if (actor != nullptr) {
+                actor->life.leave();
+                actor->moved = true;
+            }
+            return true;
+        }
+        if (loyal_for && (*loyal_for -= seconds) <= 0.0F) {
+            loyal_for = rules::seconds_between_escapes;
+            if (actor != nullptr && owner && !actor->life.target() && rules::breaks_free(random_)) {
+                owner.reset();
+                actor->life.side_with_party(false);
+                actor->life.follow(std::nullopt);
+            }
+        }
+        return false;
+    });
+}
+
+} // namespace odl::simulation

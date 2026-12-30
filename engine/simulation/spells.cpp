@@ -1,0 +1,751 @@
+#include "engine/simulation/blow_effects.h"
+#include "engine/simulation/simulation.h"
+
+#include "engine/level/gear.h"
+#include "engine/rules/dice.h"
+#include "engine/rules/inventory.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <utility>
+
+// How the leader and the creatures cast, and what their spells do to whom (docs/systems/spells.md).
+namespace odl::simulation {
+
+using data::Condition;
+using data::Status;
+using formats::Vec3;
+
+namespace {
+
+
+bool are_foes_of(rules::SpellEffect::Whom whom) {
+    using Whom = rules::SpellEffect::Whom;
+    return whom == Whom::Foes || whom == Whom::ByMind || whom == Whom::ByMindOfBoth;
+}
+
+Vec3 middle_of(const Side& side) { return side.feet + Vec3{0.0F, side.tall / 2.0F, 0.0F}; }
+
+// `way` with its heading turned by `units` of angle.
+Vec3 turned(const Vec3& way, float units) {
+    const auto flat = way_of(heading_towards({}, way) + units) * std::hypot(way.x, way.z);
+    return {flat.x, way.y, flat.z};
+}
+
+// What `AfflictionRules::emitter_of` a status shows in place of its own textures.
+decltype(HandEmitter::textures) textures_of(Status status) {
+    switch (status) {
+    case Status::FreezingTouch: return {9, 10, 11};
+    case Status::BurningHands: return {110, 106};
+    case Status::RuneStrike: return {95};
+    case Status::Bloodlust: return {30};
+    case Status::OfCrystal: return {126};
+    default: return {};
+    }
+}
+
+} // namespace
+
+rules::CasterState Simulation::state_of_the_caster() const {
+    // Steam `0056dee0`.
+    constexpr float reach_of_a_touch = 512.0F;
+    if (!leader_ || leader_->character == nullptr) {
+        return {.busy = true};
+    }
+    const auto& on = leader_->character->afflictions;
+    const auto member = leader_->as_member();
+    const auto target =
+        std::ranges::find(actors_, member.foe, [](const Actor& actor) { return std::optional(actor.creature.number); });
+    const bool has_a_target = target != actors_.end();
+    return {.held = rules::is_helpless(on),
+            .silenced = on.has(Condition::Silenced),
+            .ill = on.has(Condition::Ill),
+            .busy =
+                !leader_->can_use_items() || leader_->casting().is_steady() || leader_->casting().is_held(),
+            .in_a_fight = leader_->in_a_fight(),
+            .has_a_target = has_a_target,
+            .target_in_reach =
+                has_a_target && target->life.away_from_a_blow(
+                                    member, heading_towards(member.feet, target->creature.position), reach_of_a_touch,
+                                    paths_)};
+}
+
+rules::Refusal Simulation::cast(std::size_t place) {
+    if (!spell_book_ || !leader_ || leader_->character == nullptr) {
+        return rules::Refusal::Busy;
+    }
+    auto& character = *leader_->character;
+    const auto* spell =
+        place < character.carried.size() ? spell_book_->spell_of(character.carried[place]) : nullptr;
+    if (spell == nullptr) {
+        return rules::Refusal::NoCharge;
+    }
+    const auto& item = items_->item(static_cast<std::size_t>(character.carried[place].item));
+    const auto now = state_of_the_caster();
+    if (const auto refusal = spell_book_->cast(character, place, now, random_); refusal != rules::Refusal::None) {
+        return refusal;
+    }
+    const auto& on = character.afflictions;
+    const bool steam = fights_->is_steam_version();
+    const auto& effect = spell_rules_->effect(spell->number);
+    const auto power = spell_caster(Somebody{}, effect);
+    const rules::Caster caster{
+        .steam_version = steam,
+        .member = true,
+        .body_type = leader_->body_type(),
+        .drinks_a_potion = item.category == data::ItemRecord::Potion,
+        .time_ms = static_cast<int>(item.use_time_ms),
+        .levels_above = static_cast<float>(spell_rules_->surplus(effect, power)) * rules::Spells::multiplier(power),
+        .quick = on.has(steam ? Status::Flash : Status::Quickened)};
+    stop_hiding({});
+    if (steam || item.use_effect == data::ItemRecord::AttackSpell) {
+        const auto cast = rules::cast_of(*spell, caster, random_);
+        practise(*spell, cast);
+        leader_->cast(cast);
+    } else if (const auto invoked = rules::invoked_cast_of(*spell, caster)) {
+        leader_->cast(*invoked);
+    }
+    return rules::Refusal::None;
+}
+
+// Steam `00433a50`. The Collector's Edition gives no practice for a spell.
+void Simulation::practise(const data::Spell& spell, const rules::Cast& cast) {
+    constexpr int worthy_within = 10;
+    using At = rules::Launch::At;
+    if (!growth_ || !fights_->is_steam_version()) {
+        return;
+    }
+    auto& character = *leader_->character;
+    const bool at_a_foe = !cast.launches.empty() &&
+                          (cast.launches.front().at == At::Target || cast.launches.front().at == At::Enemy);
+    const auto* foe = at_a_foe ? actor_with(leader_->as_member().foe.value_or(0)) : nullptr;
+    const int level = foe != nullptr ? foe->level() : at_a_foe ? 0 : character.level;
+    if (character.level - level < worthy_within) {
+        growth_->practise(character, static_cast<std::size_t>(spell_book_->skill_for(spell)),
+                          spell.level / 2 + 2 + rules::below(random_, spell.level + 4), character.level + 1);
+    }
+}
+
+rules::SpellCaster Simulation::spell_caster(std::optional<Somebody> who, const rules::SpellEffect& effect) {
+    if (!who) {
+        return {.nobody = true};
+    }
+    const auto& on = afflictions_of(*who);
+    if (who->actor == nullptr) {
+        const auto& character = *leader_->character;
+        const auto* spell = spells_->find(effect.spell);
+        auto power = spell_book_->power(character, spell != nullptr ? *spell : data::Spell{});
+        if (effect.skill != 0) {
+            power.skill = rules::skill_of(character, effect.skill);
+        }
+        return {.power = power, .insane = on.has(Condition::Insane), .body_type = leader_->body_type()};
+    }
+    const auto& actor = *who->actor;
+    const bool ally = actor.life.behaviour().ally;
+    const auto* summoned_by = summoned(actor);
+    return {.power = {.level = actor.level(),
+                      .skill = actor.level() / 3,
+                      .strength = fights_->strength_of_a_creature(random_)},
+            .possessed = ally || on.has(Condition::Possessed) || (summoned_by != nullptr && summoned_by->owner),
+            .serves_a_member = ally,
+            .insane = on.has(Condition::Insane),
+            .kind = actor.creature.kind,
+            .body_type = actor.creature.body_type};
+}
+
+rules::SpellTarget Simulation::spell_target(Somebody who, const Vec3& from) {
+    const auto being = being_of(who);
+    const auto& on = afflictions_of(who);
+    rules::SpellTarget target{.fighter = fighter_of(who, from, rules::Spells::arc_of_a_shield),
+                              .radius = being.radius,
+                              .resistances = being.resistances,
+                              .invulnerable = being.untouchable,
+                              .divine_aura = on.aura,
+                              .recent_holds = on.holds.count};
+    rules::Fighter nobody;
+    affliction_rules_->weigh(nobody, {}, target.fighter, on, true, random_);
+    for (const auto& given : on.statuses) {
+        target.statuses |= 1U << static_cast<unsigned>(given.status);
+    }
+    for (unsigned i = 0; i < data::condition_count; ++i) {
+        target.conditions |= on.has(static_cast<Condition>(i)) ? 1U << i : 0U;
+    }
+    if (who.actor != nullptr) {
+        target.type = who.actor->kind().type;
+        target.conditions |=
+            who.actor->life.behaviour().ally ? 1U << static_cast<unsigned>(Condition::Possessed) : 0U;
+    }
+    return target;
+}
+
+bool Simulation::has_a_clear_way(const Actor& actor, const Member& target) const {
+    constexpr float width = 512.0F;
+    const auto from = side_of(actor).chest();
+    const auto to = target.feet + Vec3{0.0F, 0.75F * target.body.height, 0.0F};
+    return !paths_.meets(from, to) &&
+           !obstacles_.meets_a_creature(from, to, width, [&](std::uint32_t number) {
+               return number == actor.creature.number || number == target.number || number == level::first_party_member;
+           });
+}
+
+// 1.5C `00495390`, Steam `004aac80`.
+std::optional<std::uint32_t> Simulation::who_is_hurt(const Actor& healer) const {
+    constexpr float farthest = 8192.0F;
+    constexpr float before_it = 288.0F;
+    const auto& life = healer.life;
+    const bool ally = life.behaviour().ally;
+    std::optional<std::uint32_t> hurt;
+    std::optional<std::uint32_t> hurt_before_it;
+    float most = 0.0F;
+    float most_before_it = 0.0F;
+    const auto consider = [&](std::uint32_t number, const Vec3& feet, float tall, float need) {
+        if (need <= most_before_it || length(feet - life.position()) > farthest ||
+            !paths_.sees(life.position(), life.tall(), feet, tall)) {
+            return;
+        }
+        const float aside = heading_towards(life.position(), feet) - life.heading();
+        if (number == healer.creature.number ||
+            std::abs(std::remainder(aside, heading_units_per_turn)) < before_it) {
+            most_before_it = need;
+            hurt_before_it = number;
+        } else if (need > most) {
+            most = need;
+            hurt = number;
+        }
+    };
+    if (ally && leader_ && leader_->character != nullptr) {
+        consider(level::first_party_member, leader_->movement.feet(), leader_->movement.body().height,
+                 rules::need_of_healing(leader_->character->hit_points, most_hit_points_of({})));
+    }
+    for (const auto& actor : actors_) {
+        if (healer.creature.kind != rules::blessed_spirit && actor.is_seen() && !actor.life.dead() &&
+            actor.life.behaviour().ally == ally) {
+            consider(actor.creature.number, actor.life.position(), actor.life.tall(),
+                     rules::need_of_healing(actor.hit_points(), actor.most_hit_points()));
+        }
+    }
+    return hurt_before_it ? hurt_before_it : hurt;
+}
+
+void Simulation::choose_a_spell(Actor& actor, const std::optional<Member>& target) {
+    const auto& kind = actor.kind();
+    const bool heals_the_party = actor.creature.kind == rules::blessed_spirit && actor.life.behaviour().ally;
+    if (!spell_rules_ || !(heals_the_party ? actor.life.is_ready() : target && actor.life.is_ready_for(*target))) {
+        return;
+    }
+    const auto hurt = who_is_hurt(actor);
+    const auto own = std::ranges::count_if(made_, [&](const auto& made) {
+        return made.second.summoned && made.second.summoned->owner == actor.creature.number;
+    });
+    const rules::SpellSituation situation{.steam_version = fights_->is_steam_version(),
+                                          .kind = actor.creature.kind,
+                                          .distance = target ? actor.life.away_from(*target) : 0.0F,
+                                          .clear_way = target && has_a_clear_way(actor, *target),
+                                          .someone_is_hurt = hurt.has_value(),
+                                          .summoned = static_cast<int>(own),
+                                          .silenced = actor.life.afflictions.has(Condition::Silenced),
+                                          .rationed = actor.until_unrationed > 0.0F};
+    if (const auto chosen = rules::next_spell(kind, *spells_, actor.pool, situation, random_)) {
+        have_cast(actor, chosen->spell, chosen->on_who_is_hurt ? hurt : std::nullopt);
+    }
+}
+
+void Simulation::have_cast(Actor& actor, std::uint16_t number, std::optional<std::uint32_t> on_who_is_hurt) {
+    const auto* spell = spells_ != nullptr ? spells_->find(number) : nullptr;
+    if (spell == nullptr || !rules::can_pay(actor.pool, *spell) || actor.life.dead() ||
+        !rules::can_act(actor.life.afflictions)) {
+        return;
+    }
+    rules::pay(actor.pool, *spell);
+    if (rules::is_rationed(number)) {
+        actor.until_unrationed = rules::seconds_between_rationed_spells;
+    }
+    actor.casts_on = on_who_is_hurt;
+    const auto& effect = spell_rules_->effect(number);
+    const auto power = spell_caster(Somebody{&actor}, effect);
+    stop_hiding({&actor});
+    actor.life.cast(rules::cast_of(
+        *spell,
+        {.steam_version = fights_->is_steam_version(),
+         .body_type = actor.creature.body_type,
+         .silenced = actor.life.afflictions.has(Condition::Silenced),
+         .time_ms = static_cast<int>(spell->cast_time_ms) + static_cast<int>(1000.0F * actor.delay_of_a_cast()),
+         .levels_above = static_cast<float>(spell_rules_->surplus(effect, power)) * rules::Spells::multiplier(power)},
+        random_));
+}
+
+// 1.5C `0044ae80`, Steam `0045d0a0`.
+std::pair<Vec3, Vec3> Simulation::aim(Somebody by, std::optional<Somebody> at, float turn) {
+    const bool member = by.actor == nullptr;
+    const auto how = rules::aim_of_a_spell(member, fights_->is_steam_version());
+    const auto caster = side(by);
+    const auto ahead = way_of(caster.heading);
+    const auto from = caster.chest() + ahead * how.starts_ahead;
+    auto to = at ? side(*at).chest() : from + (member ? way_of_the_look() : ahead) * how.without_a_target;
+    to = from + turned(to - from, turn);
+    if (how.strays) {
+        const auto [x, z] = rules::stray_of_a_spell(length(to - from), random_);
+        to = to + Vec3{x, 0.0F, z};
+    }
+    const float nearer = std::min(how.nearer, length(to - from) / 2.0F);
+    return {from, to - way_towards(from, to) * nearer};
+}
+
+void Simulation::let_fly(Somebody by) {
+    if (!spell_rules_) {
+        return;
+    }
+    auto& casting = by.actor != nullptr ? by.actor->life.casting() : leader_->casting();
+    for (const auto& launch : casting.take_launches()) {
+        let_fly(by, launch);
+    }
+}
+
+void Simulation::let_fly(Somebody by, const rules::Launch& launch) {
+    using At = rules::Launch::At;
+    const auto caster = side(by);
+    const auto friendly = by.actor != nullptr ? somebody(by.actor->casts_on) : std::nullopt;
+    std::optional<Somebody> on = by;
+    if (launch.at == At::Friend) {
+        on = friendly ? friendly : on;
+    } else if (launch.at != At::Caster) {
+        on = friendly ? friendly : somebody(by.actor != nullptr ? by.actor->life.target() : leader_->as_member().foe);
+    }
+    const auto number = on ? std::optional(side(*on).number) : std::nullopt;
+    auto [from, to] = launch.at == At::Caster ? std::pair(caster.chest(), caster.chest()) : aim(by, on, launch.turn);
+    const auto socket =
+        launch.socket ? std::optional(static_cast<std::uint8_t>(*launch.socket)) : std::optional<std::uint8_t>{};
+    if (socket && flown_through_ && flown_through_->socket_of) {
+        const auto place = flown_through_->socket_of(caster.number, *socket);
+        from = place ? effects::position_of(*place) : from;
+    }
+    if (launch.effect == 0 ||
+        !spell_flights_.launch({static_cast<std::uint8_t>(launch.effect), launch.spell, caster.number, number, socket,
+                                from, to})) {
+        work(launch.spell, caster.number, on ? middle_of(side(*on)) : to, number);
+    }
+}
+
+void Simulation::see_to_the_flights() {
+    if (!spell_rules_) {
+        return;
+    }
+    for (const auto& arrival : spell_flights_.take_arrivals()) {
+        work(arrival.spell, arrival.caster, arrival.at, arrival.on ? arrival.on : arrival.launched_at);
+    }
+    for (const auto& touch : spell_flights_.take_touches()) {
+        using Dosing = rules::SpellEffect::Dosing;
+        const auto& effect = spell_rules_->effect(touch.spell);
+        const auto on = somebody(touch.creature);
+        if (effect.work != rules::SpellEffect::Work::Stream || !on || !lives(*on)) {
+            continue;
+        }
+        const auto by = somebody(touch.caster);
+        const auto caster = spell_caster(by, effect);
+        if (!spell_rules_->meets(effect, caster, spell_target(*on, touch.at), by == on)) {
+            continue;
+        }
+        const auto dose = effect.dosing == Dosing::ByPart
+                              ? spell_rules_->dose(effect, caster, 0.0F, touch.share, 1.0F)
+                              : spell_rules_->dose(effect, caster, touch.share, touch.distance, 1.0F);
+        if (dose) {
+            doses_.try_emplace({touch.caster, touch.creature, touch.spell}, fights_->is_steam_version())
+                .first->second.add(*dose);
+        }
+    }
+}
+
+// 1.5C `0041e8c0`, Steam `0042f9d0`.
+void Simulation::see_to_the_streams(float seconds) {
+    rules::StreamFlags flags;
+    std::erase_if(doses_, [&](auto& entry) {
+        auto& [who, doses] = entry;
+        const auto& [caster, creature, number] = who;
+        const auto due = doses.pass(static_cast<int>(std::lround(seconds * 1000.0F)));
+        const auto on = somebody(creature);
+        if (!on || !lives(*on)) {
+            return true;
+        }
+        const auto by = somebody(caster);
+        const auto& effect = spell_rules_->effect(number);
+        const auto from = side(by ? *by : *on).feet;
+        const Arrived spell{effect, spell_caster(by, effect), by, from, {}};
+        if (due.points) {
+            auto target = spell_target(*on, from);
+            const auto done = spell_rules_->harm_of_a_stream(effect, spell.caster, target, *due.points, flags, random_);
+            afflictions_of(*on).aura = target.divine_aura;
+            const int lost = harm(spell, *on, target, done);
+            provoke(*on, by);
+            if (by && lost > 0) {
+                heal(*by, rules::Spells::given_back(effect, lost, random_));
+            }
+        }
+        if (due.ails && lives(*on)) {
+            auto target = spell_target(*on, from);
+            const auto ails = spell_rules_->ailments_of_a_stream(effect, spell.caster, target, random_);
+            if (ails.seconds_ill > 0.0F) {
+                afflict(spell, *on, Condition::Ill, ails.seconds_ill);
+            }
+            if (ails.seconds_paralysed > 0.0F) {
+                afflict(spell, *on, Condition::Paralysed, ails.seconds_paralysed);
+            }
+            if (ails.poison > 0) {
+                affliction_rules_->take_poison(afflictions_of(*on), ails.poison, random_);
+            }
+            if (ails.push > 0) {
+                push(*on, way_towards(from, side(*on).feet) *
+                              rules::push_of({rules::Blow::End::Hit, ails.push, ails.push}, {}, target.fighter));
+            }
+        }
+        return due.over;
+    });
+}
+
+void Simulation::work(std::uint16_t spell, std::optional<std::uint32_t> caster, const Vec3& at,
+                      std::optional<std::uint32_t> on) {
+    if (!spell_rules_) {
+        return;
+    }
+    const auto by = somebody(caster);
+    const auto target = somebody(on);
+    const auto& effect = spell_rules_->effect(spell);
+    work(effect, by, at, target);
+    if (const auto also = spell_rules_->also(effect)) {
+        work(*also, by, at, target);
+    }
+}
+
+void Simulation::work(const rules::SpellEffect& effect, std::optional<Somebody> by, const Vec3& at,
+                      std::optional<Somebody> on) {
+    using Centre = rules::SpellEffect::Centre;
+    using Work = rules::SpellEffect::Work;
+    const auto caster = spell_caster(by, effect);
+    switch (effect.work) {
+    case Work::Summon:
+        if (by) {
+            summon(side(*by).number, effect.spell, spell_rules_->surplus(effect, caster),
+                   rules::Spells::multiplier(caster));
+        }
+        return;
+    case Work::Charge:
+        if (by && by->actor == nullptr && on && on->actor != nullptr) {
+            charge_ = {on->actor->creature.number, std::numeric_limits<float>::infinity()};
+        }
+        return;
+    // shortcut: these three do nothing here. A stream works by its touches; add the clock once the time of day goes on
+    // in play, and Revive once the dead can be brought back.
+    case Work::Nothing:
+    case Work::Stream:
+    case Work::AdvanceClock:
+    case Work::Revive: return;
+    default: break;
+    }
+    Arrived spell{effect, caster, by, at, {}};
+    if (on && (effect.centre == Centre::Target || effect.centre == Centre::TargetOrCaster)) {
+        spell.centre = middle_of(side(*on));
+    } else if (by && (effect.centre == Centre::Caster || effect.centre == Centre::TargetOrCaster)) {
+        spell.centre = middle_of(side(*by));
+    }
+    const auto reach = [&](Somebody who) {
+        if (lives(who)) {
+            work(spell, who, length(middle_of(side(who)) - spell.centre));
+        }
+    };
+    if (effect.one_target) {
+        if (on) {
+            reach(*on);
+        }
+        return;
+    }
+    if (effect.work == Work::Heal) {
+        spell.cure = spell_rules_->cure(effect, caster, 0, random_);
+    }
+    if (leader_ && leader_->character != nullptr) {
+        reach({});
+    }
+    for (auto& actor : actors_) {
+        reach({&actor});
+    }
+}
+
+// Steam `00406ba0`. In the game one that is stopped on its way runs on the spot until its next cast.
+void Simulation::charge(Steering& steering) {
+    constexpr float near_enough = 256.0F;
+    if (!charge_) {
+        return;
+    }
+    const auto foe = somebody(charge_->at);
+    const auto& movement = leader_->movement;
+    if (foe && lives(*foe) && !leader_->dead() && rules::can_walk(leader_->character->afflictions) &&
+        !movement.in_the_air()) {
+        const auto way = side(*foe).feet - movement.feet();
+        const float away = std::hypot(way.x, way.z);
+        const float left = away - being_of(*foe).radius - movement.body().radius;
+        if (left >= near_enough && left < charge_->left) {
+            charge_->left = left;
+            steering.charges_to = movement.feet() + way * (left / away);
+            steering.forward = steering.runs = true;
+            steering.back = steering.jumps = false;
+            return;
+        }
+    }
+    charge_.reset();
+}
+
+void Simulation::work(const Arrived& spell, Somebody on, float apart) {
+    using Work = rules::SpellEffect::Work;
+    const auto& effect = spell.effect;
+    const auto& caster = spell.caster;
+    auto target = spell_target(on, effect.shield_faces_caster && spell.by ? side(*spell.by).feet : spell.centre);
+    if (!spell_rules_->meets(effect, caster, target, spell.by == on) ||
+        !spell_rules_->reaches(effect, caster, target, apart)) {
+        return;
+    }
+    auto& suffers = afflictions_of(on);
+    const auto keep = [&] {
+        suffers.aura = target.divine_aura;
+        if (target.recent_holds != suffers.holds.count) {
+            constexpr float forgotten_after = 20.0F;
+            suffers.holds = {target.recent_holds, forgotten_after};
+        }
+    };
+    switch (effect.work) {
+    case Work::Harm: {
+        const auto done = spell_rules_->harm(effect, caster, target, apart, random_);
+        keep();
+        const int lost = harm(spell, on, target, done);
+        if (const float pain = spell_rules_->seconds_of_pain(effect, caster, target, lost, random_); pain > 0.0F) {
+            afflict(spell, on, Condition::Paralysed, pain);
+        }
+        provoke(on, spell.by);
+        break;
+    }
+    case Work::Condition: {
+        const float seconds = spell_rules_->seconds_of_condition(effect, caster, target, apart, random_);
+        keep();
+        if (seconds <= 0.0F) {
+            return;
+        }
+        if (effect.condition) {
+            afflict(spell, on, *effect.condition, seconds);
+        } else {
+            affliction_rules_->give(suffers, being_of(on), effect.statuses.front().value(), seconds);
+        }
+        if (are_foes_of(effect.whom) || effect.one_target) {
+            provoke(on, spell.by);
+        }
+        break;
+    }
+    case Work::Status: give(spell, on, target); break;
+    case Work::Heal:
+        cure(on, spell.cure ? *spell.cure : spell_rules_->cure(effect, caster, most_hit_points_of(on), random_));
+        break;
+    case Work::Poison:
+        if (const int level = spell_rules_->poison(effect, caster, target, random_); level > 0) {
+            affliction_rules_->take_poison(suffers, level, random_);
+            provoke(on, spell.by);
+        }
+        keep();
+        break;
+    case Work::Possession:
+        if (on.actor == nullptr || !spell.by || spell.by->actor != nullptr || on.actor->life.behaviour().ally) {
+            return;
+        }
+        if (affliction_rules_->possess(suffers, being_of(on), level::first_party_member, effect.seconds.base,
+                                       being_of(*spell.by), random_)) {
+            on.actor->life.side_with_party(true);
+        } else {
+            provoke(on, spell.by);
+            return;
+        }
+        break;
+    case Work::EnchantWeapon: {
+        const auto* weapon = on.actor == nullptr ? rules::melee_weapon_of(*leader_->character, *items_) : nullptr;
+        if (weapon == nullptr || weapon->kind != 0) {
+            return;
+        }
+        suffers.enchantment = {static_cast<std::uint8_t>(effect.spell),
+                               spell_rules_->enchantment(effect, caster).seconds};
+        break;
+    }
+    default: return;
+    }
+    if (effect.shown != 0) {
+        const auto body = side(on);
+        blow_effects_.push_back({effect.shown, body.chest(), body.chest(), body.number});
+    }
+}
+
+int Simulation::harm(const Arrived& spell, Somebody on, const rules::SpellTarget& target,
+                     const rules::SpellHarm& done) {
+    const auto& blow = done.blow;
+    if (on.actor != nullptr) {
+        on.actor->wear_shield(blow);
+    } else {
+        wear_out_the_leader(blow);
+    }
+    const auto body = side(on);
+    if (blow.throws_sparks() && spell.by) {
+        blow_effects_.push_back(sparks_between(side(*spell.by), body, blow.meets_shield()));
+    }
+    const int lost = hurt(on, blow.harm, spell.by, false, spell.effect.harming.draws_blood);
+    auto& suffers = afflictions_of(on);
+    const auto being = being_of(on);
+    if (done.burning) {
+        affliction_rules_->burn(suffers, being,
+                                {.left = done.burning->seconds,
+                                 .strength = done.burning->strength,
+                                 .sprite = 1,
+                                 .place = {0.0F, being.height / 2.0F, 0.0F},
+                                 .size = 512.0F,
+                                 .growth = 256.0F},
+                                std::nullopt, random_);
+    }
+    if (done.seconds_frozen > 0.0F) {
+        afflict(spell, on, Condition::Frozen, done.seconds_frozen);
+    }
+    if (done.seconds_slowed > 0.0F) {
+        affliction_rules_->give(suffers, being, Status::Slowed, done.seconds_slowed);
+    }
+    if (done.seconds_paralysed > 0.0F) {
+        afflict(spell, on, Condition::Paralysed, done.seconds_paralysed);
+    }
+    if (done.pushes) {
+        rules::Fighter pusher;
+        if (spell.by) {
+            pusher = fighter_of(*spell.by, body.feet);
+        }
+        push(on, way_towards(spell.by ? side(*spell.by).feet : spell.centre, body.feet) *
+                     rules::push_of(blow, pusher, target.fighter));
+    }
+    if (spell.by && done.gives_back > 0) {
+        heal(*spell.by, done.gives_back);
+    }
+    return lost;
+}
+
+void Simulation::afflict(const Arrived& spell, Somebody on, Condition condition, float seconds) {
+    const auto by = spell.by ? std::optional(being_of(*spell.by)) : std::nullopt;
+    affliction_rules_->afflict(afflictions_of(on), being_of(on), condition, seconds, by ? &*by : nullptr, random_);
+}
+
+void Simulation::give(const Arrived& spell, Somebody on, const rules::SpellTarget& target) {
+    const auto& effect = spell.effect;
+    const auto seconds = spell_rules_->seconds_of_status(effect, spell.caster, target);
+    if (!seconds) {
+        return;
+    }
+    auto& suffers = afflictions_of(on);
+    for (const auto status : effect.statuses) {
+        if (status) {
+            affliction_rules_->give(suffers, being_of(on), *status, *seconds);
+        }
+    }
+    if (effect.statuses.front() == Status::DivineAura) {
+        suffers.aura = std::max(suffers.aura, spell_rules_->aura(effect, spell.caster));
+    }
+    if (!effect.strikes) {
+        return;
+    }
+    if (on.actor != nullptr) {
+        on.actor->life.answer();
+    } else if (strikes_blows(*leader_->character)) {
+        leader_->get_ready();
+        strike_with_the_leader(0);
+    }
+}
+
+void Simulation::cure(Somebody who, const rules::SpellCure& what) {
+    using rules::Cure;
+    auto& on = afflictions_of(who);
+    const auto being = being_of(who);
+    if (what.points > 0) {
+        heal(who, affliction_rules_->healed(on, what.points, random_));
+    }
+    if (what.seconds_off_holds > 0.0F) {
+        affliction_rules_->loosen(on, being, what.seconds_off_holds);
+    }
+    on.poison = std::max(on.poison - what.levels_off_poison, 0);
+    auto& ill_for = on.conditions[static_cast<std::size_t>(Condition::Ill)];
+    ill_for = std::max(ill_for - what.seconds_off_illness, 0.0F);
+    const auto ends = [&](Condition condition) { return (what.ends >> static_cast<unsigned>(condition) & 1U) != 0; };
+    if (ends(Condition::Paralysed)) {
+        affliction_rules_->release(on, being);
+    }
+    for (const auto& [condition, by] : {std::pair{Condition::Poisoned, Cure::Poison},
+                                        {Condition::Ill, Cure::Illness},
+                                        {Condition::Blind, Cure::Blindness},
+                                        {Condition::Afraid, Cure::Fear},
+                                        {Condition::Silenced, Cure::Silence}}) {
+        if (ends(condition)) {
+            affliction_rules_->cure(on, being, by);
+        }
+    }
+    if (what.ends_statuses) {
+        on.statuses.clear();
+    }
+}
+
+std::vector<HandEmitter> Simulation::hand_emitters() const {
+    std::vector<HandEmitter> emitters;
+    if (!affliction_rules_) {
+        return emitters;
+    }
+    const auto list = [&](std::uint32_t number, const Casting& casting, const data::Afflictions& on) {
+        for (const auto& emitter : casting.emitters()) {
+            HandEmitter shown{number, static_cast<std::uint8_t>(emitter.socket), static_cast<std::uint8_t>(emitter.kind)};
+            for (std::size_t i = 0; i < emitter.textures.size(); ++i) {
+                if (emitter.textures.at(i) >= 0) {
+                    shown.textures.at(i) = static_cast<std::uint16_t>(emitter.textures.at(i));
+                }
+            }
+            emitters.push_back(shown);
+        }
+        for (const auto& given : on.statuses) {
+            if (const auto kind = affliction_rules_->emitter_of(given.status)) {
+                emitters.push_back({number, level::RightHand, *kind, textures_of(given.status)});
+            }
+        }
+    };
+    if (leader_ && leader_->character != nullptr && !leader_->dead()) {
+        list(level::first_party_member, leader_->casting(), leader_->character->afflictions);
+    }
+    for (const auto& actor : actors_) {
+        if (actor.is_seen() && !actor.life.dead()) {
+            list(actor.creature.number, actor.life.casting(), actor.life.afflictions);
+        }
+    }
+    return emitters;
+}
+
+std::vector<StatusEffect> Simulation::status_effects() const {
+    std::vector<StatusEffect> effects;
+    if (!affliction_rules_) {
+        return effects;
+    }
+    const auto list = [&](const Side& body, const data::Afflictions& on) {
+        for (const auto& given : on.statuses) {
+            for (const auto& shown : affliction_rules_->effects_of(given.status, body.shield_socket)) {
+                effects.push_back({body.number, shown.socket, shown.kind});
+            }
+        }
+        for (std::size_t i = 0; i < data::condition_count; ++i) {
+            const auto condition = static_cast<Condition>(i);
+            if (const auto shown = on.has(condition) ? affliction_rules_->effect_of(condition) : std::nullopt) {
+                effects.push_back({body.number, shown->socket, shown->kind});
+            }
+        }
+    };
+    if (leader_ && leader_->character != nullptr && !leader_->dead()) {
+        list(side_of(*leader_), leader_->character->afflictions);
+    }
+    for (const auto& actor : actors_) {
+        if (actor.is_seen() && !actor.life.dead()) {
+            list(side_of(actor), actor.life.afflictions);
+        }
+    }
+    return effects;
+}
+
+} // namespace odl::simulation

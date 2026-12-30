@@ -1949,6 +1949,10 @@ TEST_CASE("a member gets a whole stack or a whole purse, and with Alchemy more o
     CHECK(odl::rules::amount_picked_up(item, member, false, random) == 20);
     item.quantity = 0;
     CHECK(odl::rules::amount_picked_up(item, member, false, random) == 1);
+    // What a crystal can hold is no amount.
+    item.category = ItemRecord::Crystal;
+    item.quantity = 100;
+    CHECK(odl::rules::amount_picked_up(item, member, false, random) == 1);
 
     const auto most_and_least = [&](bool steam) {
         std::pair<int, int> found{1 << 30, 0};

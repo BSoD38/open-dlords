@@ -2,7 +2,6 @@
 
 #include "engine/formats/terrain.h"
 #include "engine/formats/vec3.h"
-#include "engine/simulation/obstacles.h"
 
 #include <array>
 #include <cstddef>
@@ -34,10 +33,10 @@ public:
     bool under_water(const formats::Vec3& feet) const;
     // Same contract as `ShadeAt`.
     std::optional<std::uint8_t> shade_at(std::int32_t x, std::int32_t z) const;
-    // The floor height for a creature that steps to `feet`. In a block whose props are not among
-    // the obstacles, a creature more than one step above the ground is taken to stand on a prop and
-    // keeps its height.
-    float floor_under(const formats::Vec3& feet, const simulation::Obstacles& obstacles) const;
+    // The floor height for a creature that steps to `feet`. In a block whose props are not loaded, a
+    // creature more than `highest_step` above the ground is taken to stand on a prop and keeps its
+    // height.
+    float floor_under(const formats::Vec3& feet, float highest_step, bool has_props) const;
 
 private:
     struct Loaded {

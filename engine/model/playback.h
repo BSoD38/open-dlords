@@ -102,11 +102,13 @@ struct Playback {
     // base loops forever. Also returns false without a base.
     bool queue(const AnimationSet& set, std::uint8_t number, double now, float ease = 0);
     // Play over the base: once (1.5C `004701e0`), or held until `let_go` (1.5C `004704e0`).
-    bool play_over(const AnimationSet& set, std::uint8_t number, double now, float ease = 0);
-    bool hold_over(const AnimationSet& set, std::uint8_t number, double now, float ease = 0);
+    bool play_over(const AnimationSet& set, std::uint8_t number, double now, float ease = 0, float speed = 1);
+    bool hold_over(const AnimationSet& set, std::uint8_t number, double now, float ease = 0, float speed = 1);
     // Eases out the held animation.
     void let_go(double now, float ease);
     void stop() { layers.clear(); }
+    // Puts everything off by `seconds`: called for each frame, it holds the pose still.
+    void wait(double seconds);
     // Drops the animations and easing that have ended by `now`. If the base has ended, the queued
     // animation becomes the base.
     void update(double now);

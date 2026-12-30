@@ -18,6 +18,7 @@
 #include "engine/render/billboard_renderer.h"
 #include "engine/render/device.h"
 #include "engine/render/model_renderer.h"
+#include "engine/simulation/carried_effects.h"
 
 #include <glm/glm.hpp>
 
@@ -74,8 +75,9 @@ public:
             const data::EffectTable& table, const assets::ModelLibrary* models);
 
     // See `effects::EffectSystem`.
-    void launch(effects::EffectKind kind, const formats::Vec3& from, const formats::Vec3& to,
-                const effects::Bound& bound = {});
+    std::optional<std::uint32_t> launch(effects::EffectKind kind, const formats::Vec3& from, const formats::Vec3& to,
+                                        const effects::Bound& bound = {});
+    void end(std::uint32_t id) { effects_.end(id); }
     void advance(float seconds, const effects::Obstacle& obstacle, const formats::Vec3& camera,
                  const effects::Surroundings& around = {});
     // Empty for a kind that the game does not have.
@@ -85,6 +87,9 @@ public:
     // that the flame is already there when the prop is first seen (1.5C `0050bd00`).
     static constexpr float prop_warm_up_seconds = 3.0F;
     std::optional<effects::Emitters::Id> add_emitter(const level::CarriedEmitter& emitter);
+    void move_emitter(effects::Emitters::Id id, const formats::Vec3& position) {
+        effects_.emitters().move(id, position);
+    }
     void warm_up(effects::Emitters::Id id, const effects::Obstacle& obstacle);
     // Its particles stay until they expire.
     void remove_emitter(effects::Emitters::Id id);
@@ -157,6 +162,26 @@ private:
     // Keyed by item id, and by creature number.
     std::map<std::uint32_t, std::optional<effects::Emitters::Id>> of_items_;
     std::map<std::uint32_t, std::optional<effects::Emitters::Id>> of_bodies_;
+};
+
+// The emitters on the hands of creatures, as long as the simulation lists them.
+class EmittersOfCreatures {
+public:
+    // To be called once the creatures have their poses for the frame.
+    void follow(Effects& effects, std::span<const simulation::HandEmitter> wanted, const effects::Surroundings& around);
+
+private:
+    std::map<simulation::HandEmitter, std::optional<effects::Emitters::Id>> emitting_;
+};
+
+// The effects that statuses keep on creatures, as long as the simulation lists them. Each then fades out.
+class EffectsOfStatuses {
+public:
+    void follow(Effects& effects, std::span<const simulation::StatusEffect> wanted,
+                const effects::Surroundings& around);
+
+private:
+    std::map<simulation::StatusEffect, std::optional<std::uint32_t>> held_;
 };
 
 } // namespace odl::scene

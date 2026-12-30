@@ -350,7 +350,8 @@ is built in this phase at the latest.
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))
 - [ ] The rest of a fight hand to hand: the blow of a
       member in a jump, the skills that add to a blow as a status does (Sneak, Backstab,
-      Critical Strike), and the light of claws, which costs its try and is not drawn.
+      Critical Strike, Inflict Wounds, Crushing Blow), and the light of claws, which costs its try
+      and is not drawn.
       A member has its rows by where it steps, the blow that ends them, its second weapon,
       and the skills of its weapons, Kung Fu, Parry and Iron Will, and every body type
       has its own blows, with its second weapon and in a leap as well
@@ -360,9 +361,8 @@ is built in this phase at the latest.
 - [ ] Shooting and throwing, by members and by creatures: the
       [missiles](systems/combat.md#a-missile), [harm round a
       point](systems/combat.md#harm-round-a-point). Creatures and the member that the player
-      leads shoot and throw, and a missile lands on whom it meets. Left: the arrow in a
-      member's hand, magic weapons, a missile that stays in whom it hit, what a hit may add,
-      the sounds, and harm round a point
+      leads shoot and throw, magic weapons among them, and a missile lands on whom it meets.
+      Left: the arrow in a member's hand, a missile that stays in whom it hit, and the sounds
       ([systems/combat.md](systems/combat.md#what-the-code-here-does))
 - [ ] What creatures do besides striking, holding up a shield and [stepping aside and
       back](systems/creature-behaviour.md#steps-aside-and-back). They
@@ -379,29 +379,32 @@ is built in this phase at the latest.
 - [x] Putting on, taking off and changing what is worn, the weapon in the hand and the stance with a
       bow, what worn items add to a fight, and the potions of health and mana
       ([systems/inventory.md](systems/inventory.md#what-the-code-here-does))
-- [ ] The rest of using what is carried: cures and revival, scrolls, the enchantment of a weapon, the
-      crystals of the Collector's Edition, ammunition, and the quick slots
-- [ ] What picking an item up brings besides the item: its text, its charges, the harm of one that
-      blows up, and items that fly to where they fall
+- [ ] The rest of using what is carried: revival, ammunition, and the quick slots. Potions, cures,
+      scrolls, crystals, runes, reagents and the spells that gear holds work
+      ([systems/spells.md](systems/spells.md#what-the-code-here-does))
+- [ ] What picking an item up brings besides the item: its text, and items that fly to where they fall
       ([systems/treasure.md](systems/treasure.md#what-the-code-here-does))
 - [x] The [make of a find](systems/treasure.md#how-a-find-is-made) in the Steam release, and the
       [wear](systems/combat.md#wear) of shields, of the armour of a member and there of its weapon,
       with what a worn one still does
 - [ ] The rest of the condition and the quality of an item: repairs, the wear of a creature's weapon in
-      the Steam release, what gear adds to the critical blows, the power, the influence and the
-      resistances, and the difficulty in the make of a find
+      the Steam release, what gear adds to the critical blows, the power and the influence, and the
+      difficulty in the make of a find
 - [ ] Buying, selling and training, with the [stock of the shops](systems/treasure.md#shop-stock)
       ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
 - [ ] The growth of a member by the rules of each release. The member that is played earns
       by its kills, rises in levels, spends its points on attributes and skills on a page of
-      its own, and practises the skill of its weapon. Left: further classes, the spells that a
-      level of the Steam release teaches, the practice of other deeds, the awards and the
-      heraldries got in play
+      its own, and practises the skill of its weapon. Left: further classes, the practice of other
+      deeds, the awards and the heraldries got in play
       ([systems/character-growth.md](systems/character-growth.md#what-the-code-here-does))
-- [ ] Statuses and conditions, those that shield and what a burn or a frost does among them,
-      and what goes with them: poison, healing by itself, resting, falls, and coming back from
-      death. Drowning is there ([systems/statuses.md](systems/statuses.md#what-the-code-here-does))
-- [ ] Spells, cast by members and by creatures ([systems/spells.md](systems/spells.md))
+- [x] Statuses and conditions, those that shield, poison, and what a burn or a frost does among them,
+      and drowning ([systems/statuses.md](systems/statuses.md#what-the-code-here-does))
+- [ ] What goes with them: healing by itself, resting, falls, coming back from death, and the flames,
+      the frost and the stone that show on a body
+- [x] Spells, cast by members and by creatures, with what they summon
+      ([systems/spells.md](systems/spells.md#what-the-code-here-does))
+- [ ] The spells that wait for something else: Time Warp for a clock that goes on in play, and
+      Resurrection for the dead that can be brought back
 - [ ] Props of the overworld that turn, open and break, as those of a level do
       ([systems/prop-animation.md](systems/prop-animation.md#what-the-code-here-does))
 - [ ] Random encounters: the overworld and the levels make them, an event or one of two
@@ -418,10 +421,10 @@ is built in this phase at the latest.
       ([formats/saved-games.md](formats/saved-games.md#the-maps))
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe). Until
       then the game program has [plain windows](systems/party-movement.md#the-windows) for a
-      new member, a conversation, the quests and what is carried
+      new member, a conversation, the quests, what is carried and the spells
 - [ ] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in
       that UI layer: until then every lock opens and every trap is disarmed at the first use
-- [ ] Audio and video playback, with the sounds of blows, doors, props and events
+- [ ] Audio and video playback, with the sounds of blows, casts, doors, props and events
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an
       optional Steamworks backend. Interoperating with the original clients is a non-goal.
       The host's saved game has everything of every player, what each has seen of the maps

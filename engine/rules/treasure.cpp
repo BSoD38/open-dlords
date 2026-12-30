@@ -231,7 +231,8 @@ std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Characte
         const int gold = value + below(random, quantity - value);
         return std::max(gold + (finds_better_treasure(member) ? below(random, gold / 4) : 0), 1);
     }
-    if (!item.has(ItemRecord::Stackable)) {
+    // The quantity of a crystal and of a stone is what each can hold.
+    if (!item.has(ItemRecord::Stackable) || item.category == ItemRecord::Crystal || item.category == ItemRecord::Rune) {
         return 1;
     }
     int amount = std::max(quantity, 1);

@@ -27,6 +27,8 @@ struct Steering {
     bool blocks = false;
     // True while the attack button is held after a double click. The Steam release strikes on it (`0044be60`).
     bool holds_strike = false;
+    // Where it charges to, whatever else is asked for. Steam release only (`00406ba0`).
+    std::optional<formats::Vec3> charges_to{};
     // A multiplier of the speeds on the ground.
     float pace = 1;
     // The turn to the right and the downward look, both in units of angle.
@@ -98,6 +100,7 @@ private:
     // In world units a second.
     float forward_speed_ = 0;
     float sideways_speed_ = 0;
+    bool charges_ = false;
     Push push_;
     bool grounded_ = true;
     formats::Vec3 floor_normal_{0.0F, 1.0F, 0.0F};

@@ -5,4 +5,5 @@ odl_module(effects
         emitters.cpp
         light.cpp
         effect_lives.cpp
+        stream.cpp
 )

@@ -72,7 +72,7 @@ The totals:
 - **Strike**: the [sheet's](character-growth.md#what-the-attributes-give) attack + 2 × S. For the
   second of two weapons the attack is 10 less, plus the skill for two weapons.
 - **Parry**: the sheet's + what the gear adds + 2 × Parry + Sneak / 2 + the heraldries + 5 with
-  status 12. A target that is asleep, held, in vines, of stone or blind has only what its
+  status 12. A target that is asleep, held, in vines, charmed, of stone or blind has only what its
   gear adds. Fear halves the part of the heraldries.
 - **Armour**: the sheet's + what the gear adds − the attacker's skill with the weapon, + 5 with
   status 9, + 5 with status 12, + 10 in vines.
@@ -97,16 +97,17 @@ S is the sum of these, and beside it the damage in percent:
 | From behind with Sneak; from the side | + Sneak; half | 25 + 10 × Backstab, 200 at the most; a third |
 | Weapon made against the target's type | +5 | twice, at the end |
 | Attacker blind; afraid | −10; −2 | |
-| Target asleep, held or of stone | +10 | |
-| Target blind; afraid | +5; +2 | |
+| Target asleep, held, charmed or of stone | +10 | |
+| Target blind; afraid, when none of those | +5; +2 | |
 | Target unseen; faint | −25; −15 | |
 | Attacker unseen; faint | +4; +2 | |
-| Target busy with its own attack | + a quarter of the seconds left, 5 at the most | |
-| Target reeling from a blow | +4 | |
+| Target that cannot act or walk yet, unless it guards | +1 for each quarter of a second left, 5 at the most | |
+| Target reeling from a blow, or held | +4 | |
 | Status 1; status 12 of the attacker | +2; +5 | ; +35 |
 | Status 3 of either; status 4 of either | | +100; +50 |
-| Status 10 of the attacker, last | S / 2 − 10, and the attack halved | |
-| Status 5 of the attacker, last | | P / 2 − 50 |
+| Status 10 of the target, last | S / 2 − 10, and the attack halved | |
+| Status 5 of the attacker, before statuses 3 and 4 | | P / 2 − 50 |
+| [A spell on the weapon](#a-spell-on-the-weapon) | its own | its own |
 
 Backstab counts for nothing without Sneak, and neither asks for hiding.
 
@@ -624,6 +625,8 @@ As a blow, with these changes:
   and 1,024 a level of the skill.
 - The Parry skill counts once, and the heraldries of the defender by half. A creature has
   parry and armour 10 less.
+- An attacker that is blind has S −15. Its statuses count for nothing, nor do statuses 9 and 12 of the
+  target; vines do. The rest of what is wrong with the target counts as in a blow.
 - **The harm is the roll alone.** Strength, the damage of the gear, statuses, the type of the
   target and Backstab add nothing. The Hunter's 25 % is all there is.
 - The aim beyond 2,048 is thrown off by up to ((distance − 2,048) − 512 × k) / 8 on each
@@ -772,7 +775,28 @@ is 16,384 units a second, whatever shot or threw it.
 
 A weapon has up to four effects, each with a chance and a strength (0x8A of the item): 1 sleep,
 2 and 3 stun, 4 paralysis, 5 fear, 6 blindness, 7 poison, 8 disease, 9 frost, 11 vines,
-12 stone, 13 a killing blow and 15 bleeding. Effects 10 and 14 do nothing in either release.
+12 stone, 13 a killing blow and 15 bleeding. Effects 10 and 14 do nothing in either release. Each
+comes when random below 100 is below its chance, and only from a hit that does harm. The strength is
+in seconds, but for the level of a poison:
+
+| Effect | Resisted as | Does |
+|---|---|---|
+| 1 | Petrification, by the contest of levels | Sleep |
+| 2, 3, 4 | Petrification | Paralysis, with action 143, 149 or 157 |
+| 5 | Petrification, by the contest | Fear |
+| 6 | Petrification | Blindness |
+| 7 | Poison, drawn once | [Poison](statuses.md#poison) |
+| 8 | Poison | Disease, when random below 100 is below what is left of 50 |
+| 9 | Ice, as [any frost](statuses.md#the-conditions) | Frost |
+| 11 | Petrification, and what is left again by the contest | Vines, for one that has none |
+| 12 | Petrification, by the contest | [Stone](statuses.md#the-conditions) |
+| 13 | [In its own way](#the-killing-blow) | A killing blow |
+| 15 | Nothing | [A wound](statuses.md#fire-and-wounds), for no monster of the types 2, 3, 4 and 15 |
+
+A hit makes a condition last for the longer of its time and what is left, and does not add to it. A
+monster of body type 8 or 35 paralyses for 3 seconds with any weapon one time in four, and one of 69, 72,
+74, 79 or 83 for 5 with action 149. Effects 2, 3, 4 and 9 of the weapon take the place of that, and the
+last one of them counts.
 
 Of the skills of a member, k being the level and c the chance of the weapon's own effect:
 
@@ -780,9 +804,43 @@ Of the skills of a member, k being the level and c the chance of the weapon's ow
 - The Conqueror and The Vixen add 25 and 10 % of fear.
 
 **A weapon with a strike effect** (0x5C) works for a creature, and for a member whose Magic
-Weaponry (skill 34, 25 in the Steam release) reaches the item's level: a burn, a wound or a
+Weaponry (skill 34, 25 in the Steam release) reaches the item's level: a burn or a
 frost, and [an effect that shows](effect-launching.md#blows-and-what-they-do). The blow of a
 [claw](../formats/item-table.md#attack-flags) has such an effect of its own on some body types.
+
+| From | Number shown | Sprite of the fire | Frost |
+|---|---|---|---|
+| Strike effect 50 | 7 | 95 | |
+| 57 | 2 | 116 | |
+| 58 | 3 | 110 | |
+| 74 | 6 | | 250 ms × (the item's level + 2); a creature, and an item without a level, count 4 |
+| 85 | 8 | 126 | |
+| Claw of body type 10 | 1 | 95 | |
+| 45, 157 | 4 | 126 | |
+| 57, 69, 72, 74, 156 | 5 | 110 | |
+| 85 | None | | 3 seconds |
+| 154 | 9 | 30 | |
+
+A fire is resisted as fire. With h half the harm, 1 at the least, its strength is h and it lasts
+250 × (h + 6) ms, 5 seconds at the most; in the Steam release h goes by the harm before armour, and
+it is 6 seconds at the most. A missile sets the same.
+
+### A spell on the weapon
+
+Spells 7, 96, 107 and 117 enchant whoever holds a melee weapon and not the weapon: the
+spell stays when another is taken, ends with its time or with death, and a later one takes its place.
+Missiles have nothing of it. The table is at `009694e0`, in the Steam release at `00b53bc0`:
+
+| Spell | S | Damage | Number shown | Sprite of the fire | Seconds in Steam |
+|---|---|---|---|---|---|
+| 7 | +10 | +50 % | 1 | 95 | 60 |
+| 96 | +20 | +35 % | 10 | 115 | 30 |
+| 107 | +5, Steam +10 | +20 %, Steam +25 | 9 | 30 | 30 |
+| 117 | As 107 | As 107 | 9 | 30 | 20 |
+
+A claw and a strike effect that the wielder can use take the place of its number and its fire.
+
+### The killing blow
 
 **A critical blow kills outright**, and does no more harm when it does not. Its chance is
 2 × k + 8 % with Critical Strike, or Hawkeye for a missile, 35 at the most; The Eagle, The
@@ -882,21 +940,40 @@ that a shield blocks or armour stops as well, by the harm that it would have don
 ### Harm round a point
 
 Traps, spells and what burns on the ground: whole within an inner radius, then straight down
-to 0 at the outer one, with a roll for each target. A shield that faces the point blocks it,
-but for poison and gas. Then the resistance:
+to 0 at the outer one, with a roll for each target. Without a falloff everybody up to 2,048 beyond the
+radius gets the whole.
 
-1. R is the target's number for the type. A member adds [its heraldries](character-growth.md#the-heraldries),
-   100 at the most.
+A raised shield within 160 of 1,024 of the point stops it, but for poison and gas. For a few spells
+it has to face the caster. Statuses 27, 28 and 29 are a shield too. In the Collector's Edition nothing
+gets past it. In the Steam release (`004296c0`) it stops all with a chance of 10 × (the tenth of its
+condition + 1) percent, or when random below the harm is below its rating n, 5 for a status. Else random
+below n + 1 comes off n times.
+
+Then the resistance:
+
+1. R is the target's number for the type. That of a member is the sum of its race, of the items that it
+   wears without the record of a shield, and of
+   [its heraldries](character-growth.md#the-heraldries), 100 at the most. In the Collector's Edition only
+   the weapon in the main hand counts.
 2. Status 12 adds 30. A ward (statuses 16, 24, 25 and 26) makes it 90 + random below 20 at the
-   least, less random below 10 × Spellfire of the attacker.
-3. At 100 nothing gets through.
-4. For a condition, not for harm: − random below the attacker's level + random below the
-   target's.
-5. R is 95 at the most, and R / 2 + random below R / 2 percent come off.
+   least, less random below 10 × Spellfire of the attacker. Status 16 is none against poison and gas.
+   Status 13 makes it 100 against fire.
+3. Body type 83 and the monsters 733 and 735 get through a member's: R is 95 at the most, less random
+   below 20.
+4. At 100 nothing gets through.
+5. For a condition, not for harm: − random below the attacker's level + random below the
+   target's. In the Steam release a tenth of R more for each level that the target is above the
+   attacker, or less.
+6. R is 95 at the most, and R / 2 + random below R / 2 percent come off. When nothing is left it is
+   random below 2.
 
-So 40 % of resistance takes off 20 to 39 %. **Drain Life** gives a member back 1 + random
-below the skill, a third of the harm + 1 at the most, with a chance of 10 + skill × harm
-percent. It works here and never with a blow.
+So 40 % of resistance takes off 20 to 39 %. Harm without a type is not resisted, status 23 lets nothing
+through, and nothing that a member does harms monster 659.
+
+**Drain Life** gives a member back 1 + random below the skill, a third of the harm + 1 at the most,
+with a chance of 10 + skill × harm percent. In the Steam release it adds random below the skill once
+more. Of harm in an area only a half and random below a half count. It works here and never with
+a blow.
 
 ### Wear
 
@@ -937,7 +1014,7 @@ G = (La − Ld) + 10 × ((La − Ld) / 3).
    status 12.
 
 The second number is set against the parry, and then against parry and dodge together. Who is
-asleep, held, of stone or blind does neither.
+asleep, held, charmed, of stone or blind does neither. Fear halves the dodge, but not the 5 of status 12.
 
 **The skill** in the miss is the member's level in the skill of the weapon that deals the hit,
 and its own level for a weapon that has none. For a weapon for two hands it is the mean of
@@ -953,7 +1030,10 @@ S is the sum of the Collector's Edition but for this:
 | Axe | +2 for a Dwarf, nothing for others |
 | Weapon made against the target's type | +10 |
 | Attacker blind; afraid | −20; −5 |
-| Target asleep, held or of stone | +20 |
+| Target asleep, held, charmed or of stone | +20 |
+| Target that cannot act or walk yet | As there, 3 at the most |
+| Target sneaking | −15, as one that is faint |
+| Statuses 1 and 10 | Nothing |
 | The weapon's skill | Not in S: it has its own term above |
 
 **Sneaking** is a status there (2), which any attack ends. Such an attack has S + 2 + Sneak and
@@ -964,10 +1044,11 @@ damage + 100 + 5 × Sneak %, and from behind + Backstab and + 25 + 10 × Backsta
 1. The roll of the weapon, less when it is worn: r × condition / durability + 1.
 2. + Strength / 10 × Q − Q, Q being the quality of the weapon. This is all that Strength does.
    A strike spell puts [its own roll](spells.md#in-the-steam-release) in place of these two.
-3. The damage in percent: the style, sneaking, the heraldries, the gear, status 12 (+35) and
-   status 3 (+100).
+3. The damage in percent: the style, sneaking, the heraldries, the gear, status 12 of the attacker
+   (+35) and status 3 of either (+100).
 4. Kung Fu as in the Collector's Edition; twice for a weapon made against the type.
-5. **Critical**: twice the harm, with 3 % and a seventh of the Dexterity.
+5. **Critical**: twice the harm, with 3 % and a seventh of the Dexterity. An attacker with status 5 does
+   three quarters instead.
 6. A creature's harm on a member × q above 1.
 7. **The shield**: blocked whole with 10 × (its condition / 10 + 1) %, a tenth of the condition in
    percent; else with p = 40 + 10 × its rating %, 100 at the most; else p / 2 + random below
@@ -975,7 +1056,8 @@ damage + 100 + 5 × Sneak %, and from behind + Backstab and + 25 + 10 × Backsta
    blow (below) takes nothing of it.
 8. **Armour**: T / (1 + Ld / 10) / (1 + Q / 10) − G percent, from 0 to 75, with T the armour and
    the skill for its kind, less 5 % for each point of the weapon's accuracy and 1 % for each
-   level of Kung Fu in a punch or a kick, 75 % at the most, and Q the quality of the pieces.
+   level of Kung Fu in a punch or a kick, 75 % at the most, and Q the quality of the pieces. Of the
+   statuses 9 adds 15 % to that, 12 adds 5, vines 10, and 10 takes 25 off.
    When nothing came off, 1 less half the time.
 
 The harm of spells and of what burns goes through the armour as well.
@@ -1017,7 +1099,11 @@ and c the chance of the weapon's own effect:
 | Lethal Strike, Hawkeye | 2 × k + 8, 35 at the most | The killing blow of the Collector's Edition |
 
 What holds a member lasts 8 seconds at the most, half as long for each hold within the last
-20 seconds, and does nothing after three.
+20 seconds, and does nothing after three ([more](statuses.md#the-conditions)).
+
+A missile has the terms of S of a blow. Status 3 of its target adds random below 100 percent to the harm,
+that of who shot nothing, and status 12 of who shot adds to S alone. It never hurts a member when the
+creature that shot fights for one.
 
 ### Other rules in Steam
 
@@ -1234,49 +1320,49 @@ What counts so far:
   of the member's skill, and one that misses flies on past that creature and sinks. The
   missile of a creature lands the same way on another creature. A weapon that was thrown lies
   for 5 seconds and cannot be picked up.
+- **The weapons that shoot magic** (`odl::rules::cast_of_a_weapon`), of members and of creatures: the
+  attack launches [the missiles of the weapon](effect-launching.md#weapons-and-items), which do the harm
+  of a spell and not that of a blow.
+- **The statuses and conditions** of the two (`odl::rules::AfflictionRules::weigh`), and [what a hit may
+  add](#what-a-hit-may-add) (`hit`), of blows and of missiles.
+- **[Harm round a point](#harm-round-a-point)**, for [spells](spells.md#what-the-code-here-does), traps
+  and an item that blows up as it is picked up, with the shields and the resistances of both releases
+  (`odl::rules::Spells`).
 
 Not as in the game:
 
-- No status and no heraldry counts, and of the skills only those named above, those of armour
-  in the Steam release and that of a missile for its aim and its range: Sneak, Backstab,
-  Critical Strike and the rest add nothing to a blow, and neither does a target that is busy
-  with its own attack or reels. In the Collector's Edition the skill of a weapon to throw adds
-  nothing to the strike of its missile. What gear adds to the critical blows, the power, the
-  influence and the resistances counts for nothing.
+- Of the skills only those named above count, those of armour in the Steam release and that of a missile
+  for its aim and its range: Sneak, Backstab, Critical Strike, Inflict Wounds, Crushing Blow and the rest
+  add nothing to a blow, and neither does a target that is busy with its own attack or reels. Heraldries
+  count for the resistances alone. In the Collector's Edition the skill of a weapon to throw adds
+  nothing to the strike of its missile. What gear adds to the critical blows, the power and the
+  influence counts for nothing.
 - A member in the air starts no blow, so the blow of a jump is left out, which the game was
   [not read](#open-points) to settle. There are no hops of Athletics, and there is no killing
   blow.
-- What a hit may add shows and does nothing: a weapon that burns has the flames of it, and
-  leaves no burn.
 - A push goes along the ground alone, also in the air. A creature is not pushed off a ledge: it
   stops where there is no floor within a step. The first creature of a level pushes like any
   other, and monster 744 is not pushed when it dies.
-- A member with a magic weapon [in its hand](inventory.md#the-melee-and-the-ranged-weapon) does
-  nothing with it. One that shoots shows no arrow in its hand, and one that throws keeps its
-  weapon in sight.
+- A member that shoots shows no arrow in its hand, and one that throws keeps its weapon in sight.
+- The magic weapon of a creature never runs out of charges.
 - A weapon that was thrown cannot be picked up in the Collector's Edition either, which the
   game was [not read](#open-points) to settle.
-- Nothing is repaired. In the Steam release the weapon of a creature does not wear. No spell shields.
+- Nothing is repaired. In the Steam release the weapon of a creature does not wear.
 - The guard of the Steam release stays up without a break, where the game takes it down and
   puts it up again every second or two.
 - A creature that has no shield with a rating holds none up. The game has some body types block with
   none, but none of those would raise it by itself.
 - The four characters that the game lets nobody hurt, or only with one item, can be hurt
   like any other.
-- A creature with a spell or a magic weapon does nothing with it. The blows of a flight are in
-  the rules and nothing gets to them, since no creature flies yet.
-- The light of claws is not drawn: a creature carries no effect yet. The bare hands of body types
-  136, 140 and 141 count as a Kung Fu of 1 in the game and as none here.
-- A sweep of a creature meets the member that the player leads alone, as every blow of a
-  creature does.
-- In the Steam release a creature that casts reels like any other, as none casts yet.
-- Nothing is hurt by harm round a point.
+- The blows of a flight are in the rules and nothing gets to them, since no creature flies yet.
+- The light of claws is not drawn. The bare hands of body types 136, 140 and 141 count as a Kung Fu
+  of 1 in the game and as none here.
+- A blow or a sweep of a creature meets the member that the player leads, and another creature only
+  [when the two are foes](creature-behaviour.md#what-the-code-here-does).
 - A missile starts 0.75 of the creature's height up, not in its hand, and meets a cylinder
-  round whom it meets, not the triangles of a model. The missile of a creature that lands on
-  another creature hurts it and nothing more: it wears no shield, provokes nobody and makes
-  nobody flinch. Items 324 and 356 push the member alone. A missile does not stay in whom it
-  hits, adds nothing of [what a hit may add](#what-a-hit-may-add), and makes no sound. One
-  that is in the air is not saved with the game.
+  round whom it meets, not the triangles of a model. Items 324 and 356 push the member alone. A
+  missile does not stay in whom it hits, and makes no sound. One that is in the air is not saved with
+  the game.
 - Body type 40 throws in one attack, at its first try. A creature that dies with a shot under
   way does not let it go, which the game was [not read](#open-points) to settle.
 - Of what settles [which weapon a creature holds](#which-weapon-a-creature-holds), the count of

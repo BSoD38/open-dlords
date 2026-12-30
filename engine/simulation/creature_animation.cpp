@@ -83,10 +83,10 @@ bool act(Playback& playback, const model::AnimationSet& set, const data::ActionT
     }
     case Way::Over:
         make_way(playback, set, table, creature, now);
-        return playback.play_over(set, animation, now, play.ease);
+        return playback.play_over(set, animation, now, play.ease, speed);
     case Way::Held:
         make_way(playback, set, table, creature, now);
-        return playback.hold_over(set, animation, now, play.ease);
+        return playback.hold_over(set, animation, now, play.ease, speed);
     }
     return false;
 }

@@ -15,6 +15,8 @@ struct Party {
     int members = 1;
     int level = 1;
     std::int32_t experience = 0;
+    // The creatures that its members have summoned and that are still there.
+    int summoned = 0;
 };
 
 // The rules of the creatures that the game makes around the party, at random or for an event (1.5C `004653f0` and

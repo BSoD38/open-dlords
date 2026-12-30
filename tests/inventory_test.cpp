@@ -442,6 +442,47 @@ TEST_CASE("a potion gives health back, by its record or by a part of the most th
     CHECK(with_a_point_more);
 }
 
+TEST_CASE("a crystal of the Collector's Edition takes its charges and fills every other crystal") {
+    auto items = table();
+    auto& filling = items.items[crystal - 1];
+    filling.quantity = filling.charges_per_use = 100;
+    auto& other = items.items[letter - 1];
+    other.category = ItemRecord::Crystal;
+    other.quantity = 100;
+    const Inventory rules(false, items);
+    std::minstd_rand random(1);
+    auto member = member_with({crystal, letter, crystal});
+    member.carried[1].spent = 90;
+    member.carried[2].spent = 40;
+    REQUIRE(rules.can_use(member, 0));
+    CHECK(rules.use(member, 0, random) == doctest::Approx(2.75F));
+    CHECK(member.carried[0].spent == 100);
+    CHECK(member.carried[1].spent == 0);
+    CHECK(member.carried[2].spent == 40);
+    CHECK(!rules.can_use(member, 0));
+}
+
+TEST_CASE("a ring of the Collector's Edition that cures takes a charge and stays") {
+    auto items = table();
+    auto& cures = items.items[letter - 1];
+    cures.category = ItemRecord::Jewellery;
+    cures.invoke = ItemRecord::by_charges;
+    cures.use_effect = ItemRecord::Cure;
+    cures.use_parameter = 3;
+    cures.quantity = 2;
+    const Inventory rules(false, items);
+    std::minstd_rand random(1);
+    auto member = member_with({letter});
+    for (const int spent : {1, 2}) {
+        REQUIRE(rules.can_use(member, 0));
+        rules.use(member, 0, random);
+        REQUIRE(member.carried.size() == 1);
+        CHECK(member.carried[0].spent == spent);
+        member.carried[0].cooldown = 0;
+    }
+    CHECK(!rules.can_use(member, 0));
+}
+
 TEST_CASE("only the Steam release has mana, which its potions and crystals give back") {
     const auto items = table();
     std::minstd_rand random(1);

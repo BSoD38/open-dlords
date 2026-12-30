@@ -15,7 +15,7 @@
 #include <vector>
 
 // The player-facing UI, drawn with Dear ImGui between `begin_frame` and `draw` of an
-// `odl::platform::Overlay`: new member creation, saved games, conversations, quests, the inventory, recently received
+// `odl::platform::Overlay`: new member creation, saved games, conversations, quests, the inventory, the spells, recently received
 // loot, a corpse's loot, hit points, the character page, and the text over characters' heads.
 // shortcut: English stand-ins with nothing of the game's own interface; the UI layer of docs/roadmap.md takes
 // their place.
@@ -42,7 +42,7 @@ public:
     bool is_open() const { return takes_keys() || searches_; }
 
 private:
-    enum class Window { None, NewMember, Saves, Quests, Items, Character };
+    enum class Window { None, NewMember, Saves, Quests, Items, Spells, Character };
     using Names = std::map<std::uint32_t, std::string>;
 
     bool takes_keys() const { return window_ != Window::None || talks_; }
@@ -56,6 +56,7 @@ private:
     void show_talk(const Play::Talk& talk, Play& play);
     void show_quests(const odl::data::Character& member);
     void show_items(Play& play);
+    void show_spells(Play& play);
     void show_character(Play& play);
     void show_body(const odl::simulation::Actor& body, Play& play);
     void show_gains(const Play& play) const;
@@ -64,6 +65,7 @@ private:
 
     const odl::data::ItemTable* item_table_;
     const odl::data::CharacterRules* character_rules_;
+    const odl::data::SpellTable* spells_;
     bool steam_version_;
     // UTF-8 names, keyed by their ids in the game's files.
     Names strings_;

@@ -21,6 +21,8 @@ namespace odl::simulation {
 inline constexpr float heading_units_per_turn = 1024.0F;
 
 float heading_towards(const formats::Vec3& from, const formats::Vec3& to);
+// The unit vector along a heading.
+formats::Vec3 way_of(float heading);
 
 // From 0 to `count` - 1.
 std::size_t random_below(std::minstd_rand& random, std::size_t count);

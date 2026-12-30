@@ -401,7 +401,9 @@ SavedGame::Member read_sheet(std::span<const std::byte> bytes, const Layout& lay
         item.flags = sheet.read<std::uint16_t>();
         item.condition = sheet.read<std::int32_t>();
         item.count = sheet.read<std::int32_t>();
+        item.clock = sheet.read<float>();
         if (release == SavedGame::Release::Steam) {
+            item.cooldown_ms = read_at<std::int32_t>(sheet, start + 0x14);
             item.quality = read_at<std::int16_t>(sheet, start + 0x18);
             item.grade = sheet.read<std::int16_t>();
             for (auto& bonus : item.bonuses) {

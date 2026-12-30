@@ -295,6 +295,8 @@ private:
     std::uint32_t item_changes_ = 0;
     bool missiles_shown_ = false;
     EmittersOfItems emitters_of_items_;
+    EmittersOfCreatures emitters_of_creatures_;
+    EffectsOfStatuses effects_of_statuses_;
 };
 
 } // namespace odl::scene

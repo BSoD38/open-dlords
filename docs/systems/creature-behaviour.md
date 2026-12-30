@@ -147,6 +147,46 @@ from middle to middle or from near the top of the one to near the top of the oth
 of their heights. Props do not count. On the overworld only the ground is in the way, and
 only the line between the middles counts.
 
+### Among creatures
+
+By the same rule a creature goes for another one that fights for a member, and one time in two for
+one with the [status](statuses.md#the-statuses) Hate (`004957e0`, Steam `004ab0f0`). It takes the
+nearest of all, and leaves the target that it has only for one that is nearer by more than 256
+units. Characters with the scripts 46, 76, 78, 100 and 103 are spared, but not by one with script
+104. A few never go for each other (`00497710`, Steam `004ace10`): body types 38 and 57, and
+monsters 600 and 695.
+
+One that is [charmed](statuses.md#the-conditions) goes for nobody. One that is insane chooses one
+time in two as if it were on the side of the party.
+
+**Whom a blow meets** (`00417e90`, Steam `0041dc40`) does not hang on the target: it is the one in
+reach, up to 50 degrees to either side, with the lowest sum of the distance and twice the angle.
+Spared are those of the same body type, and of the pairs 38 and 57, and 20 and 31, unless they are
+hated. A [sweep](combat.md#the-moves-of-each-body-type) spares the same body type alone
+(`004181f0`, Steam `0041e000`), and a missile meets whoever is in its way.
+
+One that is struck keeps its target, and takes the one who struck it when it has none
+(`0041ba50`, Steam `00427eb0`). Only the blow of a member tells a script and provokes a
+character. The experience goes to the members who have hurt the creature, whoever kills it.
+
+### On the side of the party
+
+A creature that a member has [summoned](spells.md#summoning), or possesses, never goes for a member.
+Its targets (`00494f20`, Steam `004aa800`) are the monsters within 10,240 units and up to 146
+degrees to either side, or within 4,096 behind it: none that is on the same side, no bystander
+(flag `0x800000` of the record) and no character that nobody has provoked. In the Collector's
+Edition its blows and missiles hurt a member who is in the way, in the Steam release they do not
+(`0042b0d0`, `0042d9b0`). The member can hurt it as well, but does not get it as the foe ahead
+(`00494910`, Steam `004a9e60`).
+
+An oddity of the Steam release: with no other foe about, it keeps the target that it has, even one that
+has just been possessed and stands on its own side.
+
+Without a target it goes to its member (`00495e70`, Steam `004ab840`), up to 1,536 units and the
+radii of the two, and runs from 6,144. One that is possessed does not follow. The Blessed Spirit,
+monster 736, takes no target and always follows. What a monster has summoned is on no side: it is a
+monster like any other, for a time.
+
 ## Going after somebody
 
 A creature with a target goes to it by the [same way](#the-way-there) that it goes anywhere,
@@ -257,7 +297,7 @@ A creature can follow somebody (`00495e70`): the member of the party that it sid
 another creature. It has a field for whom, creature `+0x3c0`, and one of two flags at `+0x10`
 says that the field counts: `0x2000000` for one that [its
 script](npc-scripts.md#instructions) has follow somebody, by `pcally` with a kind of creature,
-and `0x8000000` for one that was summoned.
+and `0x8000000` for one that was summoned, which counts only when a member summoned it.
 
 It follows while it has no target, its mode is not −1 and its script does not send it
 somewhere. Each time that it thinks about where to go, it goes to a place on its own side of
@@ -275,7 +315,8 @@ the party as if it had seen a member. A summoned one keeps its field.
 
 Nine records of the monster table have a chance to steal, [field
 0x11D](../formats/data-tables.md#what-a-creature-does-in-a-fight). A thief tries before it
-picks anything else (`00429dc0`, `0042ac30`; Steam `00435ac0`, `004369b0`), when it is free to
+picks anything else (`00429dc0`, `0042ac30`; Steam `00435ac0`, `004369b0`), unless it was
+[summoned](spells.md#summoning), when it is free to
 strike and at the start of a row: random below 100 is below its chance, its target is within
 1,664 units, and the search of a blow finds somebody within that reach. It then plays action
 166, and its hand is there after 0.75 seconds, after 0.4 for body type 22. It waits a second
@@ -486,9 +527,13 @@ draws a number and names the next waypoint.
   back while it waits after a blow, and says which action starts when. It does none of this
   while a character [talks with the member](#who-does-anything), and keeps the action it
   was in. It [leaps](#leaping) by `odl::rules::Leap`, [stays with](#staying-with-another-creature)
-  the member or the creature that its script names, and [steals](#stealing) and runs off;
-  `odl::simulation::Simulation::rob` settles a theft by `odl::rules::theft`, takes the gold of
-  the member that the player leads and gives the thief its pile.
+  the member or the creature that its script names or a spell gave it, and [steals](#stealing) and
+  runs off; `odl::simulation::Simulation::rob` settles a theft by `odl::rules::theft`, takes the gold
+  of the member that the player leads and gives the thief its pile.
+- `odl::simulation::Simulation` chooses the target of each creature among the member and the
+  [other creatures](#among-creatures), in `engine/simulation/sides.cpp`. While nobody is on the side
+  of the party, charmed, insane, hated or the target of another creature, that is always the
+  member.
 - `odl::simulation::Actor` is a creature with that and the animations it plays, and
   `odl::simulation::Simulation` has all those of a level or of the overworld, with the props,
   the doors and the scene logic.
@@ -549,20 +594,20 @@ Not as in the game:
   is far, without a fade. A missile of the member that meets it ends its flight as a blow does,
   which was not read for the game. It gets item 720 for 501 to 1,000 pieces of gold, as in the
   game.
-- A creature that follows another one forgets it when that one is dead or gone. Nothing is
-  summoned yet, so no creature keeps one that is gone. It follows in mode 0 alone; the game
+- A creature that follows another one forgets it when that one is dead or gone. It follows in
+  mode 0 alone; the game
   rules out mode −1, and what it does in the other modes was not read.
 
 It does not do:
 
-- Spells: a creature next to its target [strikes](combat.md#the-moves-of-each-body-type),
-  holds up its [shield](combat.md#a-blow), [steps aside or back](#steps-aside-and-back),
-  [steals](#stealing) or shoots, and casts nothing. The chances that the game rolls for each are
-  in the [record of the kind](../formats/data-tables.md#what-a-creature-does-in-a-fight).
-- Noticing other creatures: monsters that fight each other in the game, or go for a
-  character, leave each other alone. A character that its script gives [another creature for
-  its target](npc-scripts.md#what-the-code-here-does) leaves the party alone, and neither goes
-  after that creature nor strikes it.
+- Fly round its target. It [strikes](combat.md#the-moves-of-each-body-type),
+  [shoots and throws](combat.md#a-missile), [casts](spells.md#what-the-code-here-does),
+  [leaps](#leaping), [steals](#stealing), holds up its [shield](combat.md#a-blow) and [steps aside or
+  back](#steps-aside-and-back). The chances that the game rolls for each are in the [record of the
+  kind](../formats/data-tables.md#what-a-creature-does-in-a-fight).
+- Strike another monster by mistake: a blow or a sweep meets another creature only when one of the
+  two is on the side of the party, insane or hated, or is the target of the other. A monster that
+  the missile of another one hits does not turn on it.
 - A stroll on the overworld, which nothing there needs. A creature free to stroll stands.
 - Using the switches of the overworld.
 - Swimming and flying: the one creature that swims in a level moves on the floor. The one

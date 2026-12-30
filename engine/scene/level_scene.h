@@ -267,6 +267,8 @@ private:
     bool missiles_shown_ = false;
     std::map<std::size_t, std::optional<std::size_t>> item_models_;
     EmittersOfItems emitters_of_items_;
+    EmittersOfCreatures emitters_of_creatures_;
+    EffectsOfStatuses effects_of_statuses_;
     // One for each of `objects_`.
     std::vector<Lit> lit_objects_;
     // The renderer's indices of the prop models and monster models that animate on their own.

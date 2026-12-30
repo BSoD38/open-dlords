@@ -112,12 +112,35 @@ std::string condition_and_make(const data::Character::Carried& carried, const da
     return text;
 }
 
+const char* reason_of(rules::Refusal refusal) {
+    using rules::Refusal;
+    switch (refusal) {
+    case Refusal::None: return "";
+    case Refusal::Dead: return "dead";
+    case Refusal::Held: return "cannot move";
+    case Refusal::Busy: return "busy";
+    case Refusal::Silenced: return "silenced";
+    case Refusal::Ill: return "ill";
+    case Refusal::NotWorn: return "not worn";
+    case Refusal::NoCharge: return "nothing left";
+    case Refusal::NoMana: return "too little mana";
+    case Refusal::NoReagent: return "no reagent";
+    case Refusal::NoWeapon: return "no melee weapon in hand";
+    case Refusal::NoTarget: return "no target";
+    case Refusal::OutOfReach: return "out of reach";
+    case Refusal::OnCooldown: return "not ready";
+    case Refusal::InAFight: return "in a fight";
+    }
+    return "";
+}
+
 bool has_women(std::uint8_t race) { return data::party_body_type(race, true) != data::party_body_type(race, false); }
 
 } // namespace
 
 Ui::Ui(const Game& game)
     : item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
+      spells_(&game.tables.spells),
       steam_version_(game.install.is_steam_version()), strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
       items_(names_in<formats::StringTable>(game, "iname.dat")),
       monsters_(names_in<formats::StringTable>(game, "mname.dat")),
@@ -130,6 +153,7 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
         const auto key = event.key.scancode;
         const auto asked_for = key == SDL_SCANCODE_L   ? Window::Quests
                                : key == SDL_SCANCODE_I ? Window::Items
+                               : key == SDL_SCANCODE_B ? Window::Spells
                                : key == SDL_SCANCODE_C ? Window::Character
                                                        : Window::None;
         if (key == SDL_SCANCODE_ESCAPE && window_ != Window::None) {
@@ -183,6 +207,7 @@ void Ui::show(Play& play) {
     case Window::Saves: show_saves(); break;
     case Window::Quests: show_quests(play.character()); break;
     case Window::Items: show_items(play); break;
+    case Window::Spells: show_spells(play); break;
     case Window::Character: show_character(play); break;
     case Window::None: break;
     }
@@ -354,6 +379,9 @@ void Ui::show_items(Play& play) {
     ImGui::BeginDisabled(play.leader().dead());
     for (std::size_t i = 0; i < member.carried.size(); ++i) {
         const auto& carried = member.carried[i];
+        if (carried.learned) {
+            continue;
+        }
         const auto offer = [&](const std::string& label, std::function<void()> action) {
             ImGui::SameLine();
             if (ImGui::SmallButton(label.c_str())) {
@@ -378,6 +406,9 @@ void Ui::show_items(Play& play) {
         } else if (inventory.can_use(member, i)) {
             offer("Use", [&play, i] { play.use_item(i); });
         }
+        if (play.spell_book().can_learn(member, carried.item)) {
+            offer("Learn", [&play, i] { play.learn(i); });
+        }
         ImGui::PopID();
         if (const auto more = condition_and_make(carried, *item_table_); !more.empty()) {
             ImGui::TextDisabled("    %s", more.c_str());
@@ -389,6 +420,74 @@ void Ui::show_items(Play& play) {
     ImGui::EndDisabled();
     ImGui::Separator();
     ImGui::Text("Gold: %d", member.gold);
+    ImGui::End();
+    window_ = open ? window_ : Window::None;
+    if (asked_for) {
+        asked_for();
+    }
+}
+
+void Ui::show_spells(Play& play) {
+    const auto& member = play.character();
+    // Performed after the list is shown, because it can change the list.
+    std::function<void()> asked_for;
+    bool open = true;
+    ImGui::SetNextWindowSize({480.0F, 420.0F}, ImGuiCond_Appearing);
+    ImGui::Begin((member.name + " casts###spells").c_str(), &open,
+                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+    if (steam_version_) {
+        ImGui::Text("Mana: %d", member.mana);
+        ImGui::Separator();
+    }
+    const auto entries = play.spells();
+    for (const auto& entry : entries) {
+        const auto& carried = member.carried[entry.place];
+        ImGui::PushID(static_cast<int>(entry.place));
+        ImGui::BeginDisabled(entry.refusal != rules::Refusal::None);
+        if (ImGui::SmallButton("Cast")) {
+            asked_for = [&play, place = entry.place] { play.cast(place); };
+            open = false;
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::TextUnformatted(name_of(items_, static_cast<std::uint32_t>(carried.item)).c_str());
+        if (entry.mana > 0) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%d mana", entry.mana);
+        }
+        if (entry.casts) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%d left", *entry.casts);
+        }
+        if (carried.cooldown > 0.0F) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%.0f s", std::ceil(carried.cooldown));
+        } else if (entry.refusal != rules::Refusal::None) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("(%s)", reason_of(entry.refusal));
+        }
+        ImGui::PopID();
+    }
+    if (entries.empty()) {
+        ImGui::TextDisabled("No spells.");
+    }
+    bool can_mix = false;
+    for (const auto& recipe : spells_->reagents) {
+        const int most = play.spell_book().most_mixtures(member, recipe);
+        if (most < 1) {
+            continue;
+        }
+        if (!std::exchange(can_mix, true)) {
+            ImGui::SeparatorText("From the reagents");
+        }
+        ImGui::PushID(&recipe);
+        if (ImGui::SmallButton("Mix")) {
+            asked_for = [&play, &recipe] { play.mix(recipe); };
+        }
+        ImGui::PopID();
+        ImGui::SameLine();
+        ImGui::Text("%d x %s", most, name_of(items_, recipe.item).c_str());
+    }
     ImGui::End();
     window_ = open ? window_ : Window::None;
     if (asked_for) {

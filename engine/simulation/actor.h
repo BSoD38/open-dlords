@@ -1,9 +1,11 @@
 #pragma once
 
 #include "engine/data/action_table.h"
+#include "engine/data/spell_table.h"
 #include "engine/formats/data_tables.h"
 #include "engine/level/creatures.h"
 #include "engine/model/playback.h"
+#include "engine/rules/casting.h"
 #include "engine/rules/fight.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/character_script.h"
@@ -39,47 +41,65 @@ public:
     // `radius` is that of its bounding sphere, in world units.
     void start(const model::AnimationSet& animations, float radius, double now);
     bool is_started() const;
-    // Advances it by `seconds`, up to `now`.
+    // Advances it by `seconds`, up to `now`. `member`, `others` and `leader`: see `Surroundings`.
     void update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
-                const std::optional<Member>& member, std::span<const Fellow> others = {});
+                const std::optional<Member>& member, std::span<const Fellow> others = {},
+                const std::optional<Member>& leader = std::nullopt);
     Fellow as_others_see_it() const;
+    // As the target of another creature.
+    Member as_a_target() const;
 
     // Sets up its combat stats by the rules of a release, and its weapon: null for none. The items must outlive it.
-    // `stronger` is what a random encounter adds to the strength of its creature, in tenths.
-    // shortcut: a creature with a magic weapon does not attack; have it cast with the spells.
+    // `stronger` is what a random encounter adds to the strength of its creature, in tenths. `spells`: null for a
+    // game where nobody casts.
     void arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon,
-             const data::ItemTable& items, int stronger = 0);
+             const data::ItemTable& items, int stronger = 0, const data::SpellTable* spells = nullptr);
     // Saving and restoring. Call `resume` after `arm` and before `start`.
     data::CreatureState state() const;
     void resume(const data::CreatureState& was);
-    // Its attack hits a member, with what the style of the attack adds to it.
-    // `second`: with the weapon of its second hand.
-    rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member, const rules::StyleBonus& style,
-                       bool second = false);
+    std::minstd_rand& random() { return random_; }
     // The item that it shoots or throws, 0 for none, and whether that item left its hand in this update: returned
     // once.
     std::uint16_t missile() const { return missile_; }
     bool take_shot() { return life.take_shot(); }
-    // Its missile meets a member or another creature, `beyond` world units past the missile's range from it.
-    // shortcut: the effects of the missile's item (poison and the like) are left out; add them with the effects that
-    // members suffer.
-    rules::Blow shoot(const rules::Fights& fights, const rules::Fighter& target, float beyond);
-    // A member's blow hits it and provokes it. `at_its_guard`: its shield is raised towards that member. `beyond`:
-    // the blow is that of a missile, which met it this far past its range, in world units. Nothing when no blow can
-    // hit it.
-    std::optional<rules::Blow> be_struck(const rules::Fights& fights, const rules::Fighter& member,
-                                         const rules::Weapon& weapon, bool at_its_guard,
-                                         const std::optional<float>& beyond = std::nullopt);
-    // Takes the damage of a blow that provokes nobody: that of another creature's missile.
-    void suffer(const rules::Blow& blow);
+    // A blow hits it: that of a member, which provokes it, or of the creature with the number `by`. `as_it_is`: its
+    // `fighter()` with its guard and what its afflictions change. `beyond`: the blow is that of a missile, which met
+    // it this far past its range, in world units. Nothing when no blow can hit it.
+    std::optional<rules::Blow> be_struck(const rules::Fights& fights, const rules::Fighter& striker,
+                                         const rules::Weapon& weapon, const rules::Fighter& as_it_is,
+                                         const std::optional<float>& beyond = std::nullopt,
+                                         std::uint32_t by = level::first_party_member);
+    // A spell, a fire or another's harm that no guard is asked about takes hit points from it. Returns how many.
+    // `felt`: it reels as if nothing had hurt it a moment ago.
+    int be_hurt(std::int32_t harm, bool by_a_member, bool felt = false, bool bleeds = true);
+    // Wears its shield, if it has one that wears.
+    void wear_shield(const rules::Blow& blow);
+    // Poison takes one, which neither wakes it nor makes it reel.
+    void suffer_poison();
+    void heal(std::int32_t hit_points);
+    std::int32_t hit_points() const { return hit_points_; }
+    std::int32_t most_hit_points() const { return most_hit_points_; }
     const rules::Fighter& fighter() const { return fighter_; }
-    // The kind of the effect that its attacks show on their target.
-    std::optional<std::uint8_t> hit_effect(bool second = false) const {
-        return second ? second_hit_effect_ : hit_effect_;
+    const formats::MonsterRecord& kind() const { return kind_; }
+    // Seconds that its record and its strength add to the time of a cast.
+    float delay_of_a_cast() const { return delay_of_a_cast_; }
+    // What it shoots magic with, 4 to 12 (`rules::cast_of_a_weapon`), or 0.
+    int magic_weapon() const { return magic_weapon_; }
+    // What it strikes with, null for nothing. `second`: the weapon of its second hand.
+    const data::ItemRecord* weapon_item(bool second = false) const {
+        return second ? second_weapon_item_ : weapon_item_;
     }
+    const rules::Weapon& weapon(bool second = false) const { return second ? second_weapon_ : weapon_; }
+    // What it shoots or throws.
+    const rules::Weapon& missile_weapon() const { return missile_weapon_; }
     int level() const { return fighter_.level; }
-    // The experience for killing it.
-    std::int32_t worth() const { return worth_; }
+    // The experience that a member gains by its death, whoever kills it. Returned once, and 0 when no member has hurt
+    // it (1.5C `0041ba50`, Steam `00427eb0`).
+    // shortcut: whether a member has hurt it is not saved; save it once allies finish off what a member has struck
+    // before it saved the game.
+    std::int32_t take_worth() { return life.dead() && hurt_by_a_member_ ? std::exchange(worth_, 0) : 0; }
+    // Whether no creature takes it for its target.
+    bool is_bystander() const { return bystander_; }
     // The first record of its treasure.
     std::int16_t treasure() const { return treasure_; }
     // Whether it has died since the last call.
@@ -102,14 +122,24 @@ public:
     ActingCreature life;
     // The items on its corpse. The corpse stays while it has any.
     std::vector<std::uint16_t> holds;
+    // What it has left to cast with.
+    rules::SpellPool pool{};
+    // Whom its last cast is on, if that is somebody on its side.
+    std::optional<std::uint32_t> casts_on;
+    // The seconds until it may cast one of `rules::is_rationed` again.
+    float until_unrationed = 0;
     // Set when it moves, appears or vanishes, until the caller clears it.
     bool moved = false;
 
 private:
-    void lose(std::int32_t hit_points);
+    // `from_a_big_body_type`: see `PartyMember::lose`. Returns what it lost.
+    int lose(std::int32_t hit_points, bool from_a_big_body_type = false);
+    void perish();
+    void learn_to_cast(const rules::Fights& fights, const data::SpellTable& spells, float strength);
     void wear_shield(std::int32_t condition);
     void take_ranged_weapon(const rules::Fights& fights, const formats::MonsterRecord& kind,
                             const data::ItemTable& items, float strength);
+    void take_magic_weapon(const data::ItemRecord& weapon);
     // Draws what it now has in its hands, and nothing else of its weapons (1.5C `00418f80`).
     void hold();
     // Has the attachment of this item drawn or not.
@@ -117,6 +147,12 @@ private:
 
     const data::ActionTable* actions_;
     const model::AnimationSet* animations_;
+    formats::MonsterRecord kind_;
+    // Whether anybody casts in this game.
+    bool casts_ = false;
+    float delay_of_a_cast_ = 0;
+    int magic_weapon_ = 0;
+    const data::ItemRecord* weapon_item_ = nullptr;
     std::set<std::uint8_t> numbers_;
     // Its current or last action, and when that action ends, if it does.
     std::size_t action_ = 0;
@@ -129,13 +165,17 @@ private:
     std::optional<std::uint8_t> blood_;
     bool hurt_ = false;
     std::int32_t worth_ = 0;
+    bool hurt_by_a_member_ = false;
+    bool bystander_ = false;
     std::int16_t treasure_ = 0;
     bool died_ = false;
     // The seconds until its corpse can be searched.
     float until_searched_ = 0;
     rules::Fights rules_{false};
+    rules::AfflictionRules affliction_rules_{false};
     rules::Fighter fighter_;
     rules::Weapon weapon_;
+    const data::ItemRecord* second_weapon_item_ = nullptr;
     rules::Weapon second_weapon_;
     std::uint16_t missile_ = 0;
     rules::Weapon missile_weapon_;
@@ -143,8 +183,6 @@ private:
     const data::ItemRecord* shield_ = nullptr;
     std::uint16_t shield_item_ = 0;
     std::optional<std::int32_t> shield_condition_;
-    std::optional<std::uint8_t> hit_effect_;
-    std::optional<std::uint8_t> second_hit_effect_;
     // The seconds until it can be crushed again, and until it has recovered from the last damage.
     float until_crushed_again_ = 0;
     float until_steady_ = 0;

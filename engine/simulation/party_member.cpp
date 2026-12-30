@@ -1,5 +1,6 @@
 #include "engine/simulation/party_member.h"
 
+#include "engine/rules/casting.h"
 #include "engine/rules/fight.h"
 #include "engine/rules/inventory.h"
 #include "engine/simulation/creature_animation.h"
@@ -77,7 +78,12 @@ std::set<std::uint8_t> PartyMember::animations() const {
                                action::guard_to_the_left,
                                action::guard_back,
                                action::guard_forward,
-                               action::use_item};
+                               action::use_item,
+                               rules::action::frozen,
+                               rules::action::coughing,
+                               rules::action::paralysed,
+                               rules::action::stunned,
+                               rules::action::asleep};
     for (const auto& row : idles) {
         does.insert(row.begin(), row.end());
     }
@@ -87,6 +93,7 @@ std::set<std::uint8_t> PartyMember::animations() const {
     for (const bool thrown : {false, true}) {
         does.insert(rules::shot_of_a_member(thrown).action);
     }
+    does.merge(rules::cast_actions_of_a_member());
     auto numbers = animations_of(does, body_type_, *actions_);
     numbers.insert({creature_stance::at_ease, creature_stance::fighting, creature_stance::fighting_with_bow,
                     creature_stance::swimming});
@@ -177,20 +184,62 @@ std::size_t PartyMember::action_now() const {
     return action::stand;
 }
 
-void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights, bool from_a_big_body_type) {
-    if (character == nullptr || dead() || hit_points <= 0) {
-        return;
+const data::Afflictions& PartyMember::afflictions() const {
+    static const data::Afflictions none;
+    return character != nullptr ? character->afflictions : none;
+}
+
+int PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights, bool from_a_big_body_type) {
+    if (character == nullptr || dead()) {
+        return 0;
+    }
+    const rules::AfflictionRules suffering(fights.is_steam_version());
+    hit_points = suffering.past_the_aura(character->afflictions, hit_points);
+    if (hit_points <= 0) {
+        return 0;
     }
     character->hit_points = std::max(character->hit_points - hit_points, 0);
+    until_calm_ = seconds_of_a_fight;
     if (dead()) {
         coming_.clear();
-        return;
+        casting_.stop();
+        suffering.die(character->afflictions);
+        return hit_points;
+    }
+    suffering.wake(character->afflictions);
+    if (casting_.bears(hit_points, fights.most_hit_points(*character))) {
+        until_steady_ = fights.seconds_shaken();
+        return hit_points;
     }
     const bool shaken = std::exchange(until_steady_, fights.seconds_shaken()) > 0.0F && !from_a_big_body_type;
     if (const auto reeling = fights.reeling({hit_points, character->hit_points, fights.most_hit_points(*character)},
                                             shaken, body_type_, random_, iron_will(fights))) {
+        if (!fights.is_steam_version()) {
+            casting_.stop();
+        }
         reel(*reeling);
     }
+    return hit_points;
+}
+
+void PartyMember::suffer_poison() {
+    if (character != nullptr && !dead() && --character->hit_points == 0) {
+        break_off();
+        rules::AfflictionRules(false).die(character->afflictions);
+    }
+}
+
+// What a hold and death end.
+void PartyMember::break_off() {
+    coming_.clear();
+    casting_.stop();
+    until_shot_.reset();
+    row_ = 0;
+    row_if_held_ = 0;
+    held_row_.reset();
+    swings_ = false;
+    guards_ = false;
+    raises_guard_ = false;
 }
 
 std::int32_t PartyMember::breath_spent() const {
@@ -213,11 +262,14 @@ PartyMember::Breath PartyMember::breathe(float seconds, bool under_water, std::i
 }
 
 void PartyMember::feel(const rules::Fights& fights) {
-    if (character == nullptr || dead()) {
+    if (character == nullptr || dead() || casting_.is_steady()) {
         return;
     }
     if (const auto reeling = fights.reeling({0, character->hit_points, fights.most_hit_points(*character)}, false,
                                             body_type_, random_, iron_will(fights))) {
+        if (!fights.is_steam_version()) {
+            casting_.stop();
+        }
         reel(*reeling);
     }
 }
@@ -242,7 +294,7 @@ void PartyMember::reel(const rules::Reeling& reeling) {
 
 // 1.5C `00443af0` handles the click, and `0048ed70` decides who is able to attack.
 bool PartyMember::gets_ready_to_strike() {
-    if (dead() || until_recovered_ > 0.0F || !on_its_feet() || (guards_ && !guard_.while_held)) {
+    if (!is_well() || until_recovered_ > 0.0F || !on_its_feet() || (guards_ && !guard_.while_held)) {
         return false;
     }
     guards_ = false;
@@ -280,7 +332,9 @@ void PartyMember::strike(float wait, float quickness, rules::MemberAttacker who,
     who.footing = footing();
     const auto move =
         rules::next_move(who, [this](std::size_t below) { return random_below(random_, below); });
-    starts_action_ = move.action;
+    if (move.action) {
+        starts_action_ = Start{*move.action};
+    }
     swings_ = true;
     row_ = move.row;
     row_if_held_ = move.row_if_held;
@@ -322,7 +376,7 @@ void PartyMember::strike_at(std::uint32_t prop) {
     if (!gets_ready_to_strike()) {
         return;
     }
-    starts_action_ = action::strike;
+    starts_action_ = Start{action::strike};
     swings_ = false;
     row_ = 0;
     until_ready_ = takes;
@@ -334,7 +388,7 @@ void PartyMember::shoot(const rules::Shot& shot, float wait) {
     if (!gets_ready_to_strike()) {
         return;
     }
-    starts_action_ = shot.action;
+    starts_action_ = Start{shot.action};
     swings_ = false;
     row_ = 0;
     until_ready_ = std::max(wait, shot.leaves);
@@ -342,10 +396,21 @@ void PartyMember::shoot(const rules::Shot& shot, float wait) {
 }
 
 void PartyMember::use_item(float seconds) {
-    starts_action_ = action::use_item;
+    starts_action_ = Start{action::use_item};
     swings_ = false;
     row_ = 0;
     until_ready_ = seconds;
+}
+
+void PartyMember::cast(const rules::Cast& cast) {
+    if (cast.action) {
+        starts_action_ = Start{*cast.action, cast.rate};
+    }
+    swings_ = false;
+    row_ = 0;
+    until_ready_ = cast.ready_after;
+    until_free_ = cast.busy;
+    casting_.begin(cast);
 }
 
 void PartyMember::hold_guard(bool held, const rules::Guard& rules) {
@@ -360,6 +425,8 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     until_recovered_ -= seconds;
     until_ready_ -= seconds;
     until_free_ -= seconds;
+    until_calm_ -= seconds;
+    casting_.update(seconds);
     if (until_swung_ > 0.0F) {
         until_swung_ -= seconds;
     } else if (row_ != 0 && (until_row_ends_ -= seconds) <= 0.0F) {
@@ -380,11 +447,20 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         until_shot_.reset();
         shot_leaves_ = !dead();
     }
-    const bool reels_on = until_recovered_ > 0.0F && !dead();
+    const auto& suffers = afflictions();
+    const bool was_held = std::exchange(held_, !dead() && !rules::can_walk(suffers));
+    if (held_ && !was_held) {
+        break_off();
+        reels_ = suffers.hold_action != 0 ? suffers.hold_action : action::stand;
+    }
+    if (suffers.has(data::Condition::Frozen) || suffers.has(data::Condition::InVines)) {
+        playback_.wait(seconds);
+    }
+    const bool reels_on = (until_recovered_ > 0.0F || held_) && !dead();
     // 1.5C `00424d70` raises the guard. The game calls it only once the member can act (`0048ed70`), and only for a
     // press on the ground (`00443a40`). `00497f80` lowers the guard when its time is over.
     const bool was_up = guards_;
-    const bool can_raise = raises_guard_ && on_its_feet() && until_ready_ <= 0.0F;
+    const bool can_raise = raises_guard_ && is_well() && on_its_feet() && until_ready_ <= 0.0F;
     guards_ = !dead() && !reels_on && !movement.swims() && (guards_ || can_raise);
     raises_guard_ = raises_guard_ && !guards_;
     if (guards_ && !was_up) {
@@ -404,7 +480,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         step = guard_step_ ? step_of(guard_, *guard_step_) : nullptr;
         steered.runs = false;
         steered.jumps = steered.jumps && guard_.while_held;
-        steered.pace = step != nullptr ? step->pace : 1.0F;
+        steered.pace *= step != nullptr ? step->pace : 1.0F;
     }
     movement.update(seconds, steered, paths);
     const Performer performer{body_type_, false,
@@ -412,15 +488,15 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
                               : foe_           ? holds_bow_ ? creature_stance::fighting_with_bow
                                                             : creature_stance::fighting
                                                : creature_stance::at_ease};
-    const auto does = [&](std::size_t number) {
+    const auto does = [&](std::size_t number, float rate = 1.0F) {
         const auto* of_the_guard = guards_ ? step_of(guard_, number) : nullptr;
         return act(playback_, *animations_, *actions_, number, performer, now, 0.0F,
-                   of_the_guard != nullptr ? of_the_guard->speed : 1.0F);
+                   of_the_guard != nullptr ? of_the_guard->speed : rate);
     };
     const auto next = dead() ? action::die : action_now();
     const auto landed_after = movement.landed_after();
     if (const auto started = std::exchange(starts_action_, std::nullopt)) {
-        does(*started);
+        does(started->action, started->rate);
         until_idle_ = least_time_until_idle;
     }
     const auto reels = std::exchange(reels_, std::nullopt);

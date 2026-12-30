@@ -1,7 +1,6 @@
 #include "engine/data/save.h"
 
 #include "engine/data/character_id.h"
-#include "engine/data/item_table.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/io.h"
 #include "engine/formats/text.h"
@@ -12,6 +11,7 @@
 #include <cmath>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <system_error>
@@ -55,6 +55,11 @@ constexpr std::int32_t hours_per_day = 24;
 // Larger than any coordinate in the game world, and small enough that every sum made with it stays in range.
 constexpr float farthest_place = 16'777'216.0F;
 constexpr std::int32_t version_without_characters = 1;
+// Before it, `amount` of a crystal and of a rune stone was the number of charges.
+constexpr std::int32_t version_with_counted_crystals = 3;
+// More than play gives anything, and small enough that the rules can reckon with it.
+constexpr double longest_time = 1e6;
+constexpr std::int32_t largest_number = 1'000'000;
 
 const char* release_name(bool steam) { return steam ? "steam" : "collectors"; }
 
@@ -84,6 +89,14 @@ std::size_t one_of(const Json& number, std::size_t count, const char* what) {
         throw formats::FormatError(std::string("saved game: no ") + what + " has the number " + std::to_string(value));
     }
     return value;
+}
+
+float time_in(const Json& json, const char* key) {
+    return static_cast<float>(std::clamp(json.value(key, 0.0), 0.0, longest_time));
+}
+
+std::int32_t number_in(const Json& json, const char* key, std::int32_t most = largest_number) {
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(json.value(key, std::int64_t{0}), 0, most));
 }
 
 } // namespace
@@ -118,15 +131,94 @@ void to_json(Json& json, const Character::Carried& carried) {
     if (carried.cooldown > 0.0F) {
         json["cooldown"] = carried.cooldown;
     }
+    if (carried.spent > 0) {
+        json["spent"] = carried.spent;
+    }
+    if (carried.recharging > 0.0F) {
+        json["recharging"] = carried.recharging;
+    }
+    if (carried.learned) {
+        json["learned"] = true;
+    }
 }
 
 void from_json(const Json& json, Character::Carried& carried) {
     json.at("item").get_to(carried.item);
-    json.at("amount").get_to(carried.amount);
+    carried.amount = std::clamp(json.at("amount").get<std::int32_t>(), 0, largest_number);
     json.at("worn").get_to(carried.worn);
     read_if_any(json, "condition", carried.condition);
     read_if_any(json, "make", carried.make);
-    carried.cooldown = json.value("cooldown", 0.0F);
+    carried.cooldown = time_in(json, "cooldown");
+    carried.spent = number_in(json, "spent", std::numeric_limits<std::int32_t>::max());
+    carried.recharging = time_in(json, "recharging");
+    carried.learned = json.value("learned", false);
+}
+
+void to_json(Json& json, const Afflictions::Given& given) {
+    json["status"] = given.status;
+    json["left"] = given.left;
+}
+
+void from_json(const Json& json, Afflictions::Given& given) {
+    given.status = static_cast<Status>(one_of(json.at("status"), status_count, "status"));
+    given.left = time_in(json, "left");
+}
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(Afflictions::Burn, left, whole, next, strength, sprite, place, size,
+                                                  growth)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(Afflictions::Enchantment, spell, left)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(Afflictions::Repeated, count, forgotten_in)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(Afflictions, statuses, conditions, held, rooted, hold_action, poison,
+                                                  next_poison, poison_wanes, diseased, stone, owner, owned_for, flees,
+                                                  aura, burn, enchantment, holds, frosts)
+
+void from_json(const Json& json, Afflictions::Burn& burn) {
+    burn = {.left = time_in(json, "left"),
+            .whole = time_in(json, "whole"),
+            .next = time_in(json, "next"),
+            .strength = number_in(json, "strength"),
+            .sprite = json.at("sprite").get<std::uint8_t>(),
+            .place = json.at("place").get<formats::Vec3>(),
+            .size = json.at("size").get<float>(),
+            .growth = json.at("growth").get<float>()};
+    if (!is_a_place(burn.place, burn.size) || !is_a_place({}, burn.growth)) {
+        throw formats::FormatError("saved game: a fire that is nowhere");
+    }
+}
+
+void from_json(const Json& json, Afflictions::Enchantment& enchantment) {
+    enchantment = {.spell = json.at("spell").get<std::uint8_t>(), .left = time_in(json, "left")};
+}
+
+void from_json(const Json& json, Afflictions::Repeated& repeated) {
+    constexpr std::int32_t most_times = 3;
+    repeated = {.count = number_in(json, "count", most_times), .forgotten_in = time_in(json, "forgotten_in")};
+}
+
+void from_json(const Json& json, Afflictions& on) {
+    constexpr std::int32_t highest_poison = 16;
+    on = {};
+    on.statuses = json.value("statuses", on.statuses);
+    const auto conditions = json.value("conditions", std::array<double, condition_count>{});
+    std::ranges::transform(conditions, on.conditions.begin(), [](double left) {
+        return static_cast<float>(std::clamp(left, 0.0, longest_time));
+    });
+    on.held = time_in(json, "held");
+    on.rooted = time_in(json, "rooted");
+    on.hold_action = json.value("hold_action", on.hold_action);
+    on.poison = number_in(json, "poison", highest_poison);
+    on.next_poison = time_in(json, "next_poison");
+    on.poison_wanes = time_in(json, "poison_wanes");
+    on.diseased = json.value("diseased", false);
+    on.stone = json.value("stone", false);
+    on.owner = json.value("owner", on.owner);
+    on.owned_for = time_in(json, "owned_for");
+    on.flees = time_in(json, "flees");
+    on.aura = number_in(json, "aura");
+    on.burn = json.value("burn", on.burn);
+    on.enchantment = json.value("enchantment", on.enchantment);
+    on.holds = json.value("holds", on.holds);
+    on.frosts = json.value("frosts", on.frosts);
 }
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Character::Topic, word, asked)
@@ -143,7 +235,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, gr
                                                 offered, awaits, read, done, asked, keyword, in_parts, replies,
                                                 answered, reply, gold, lines, shown_quest)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CreatureState, object, position, heading, hit_points, action, lies_for,
-                                                holds, shield_condition, hides, behaviour, script)
+                                                holds, shield_condition, hides, behaviour, script, afflictions)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Door, door, position, left)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Waypoint, id, shut)
 
@@ -165,7 +257,16 @@ void from_json(const Json& json, LevelState::Dropped& dropped) {
     read_if_any(json, "make", dropped.make);
 }
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState::Made, monster, flags, number, state, stronger)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(LevelState::Summoned, owner, seconds_left, loyal_for)
+
+void from_json(const Json& json, LevelState::Summoned& summoned) {
+    summoned.owner = json.value("owner", std::optional<std::uint32_t>());
+    summoned.seconds_left = time_in(json, "seconds_left");
+    const bool breaks_free = !json.value("loyal_for", Json()).is_null();
+    summoned.loyal_for = breaks_free ? std::optional(time_in(json, "loyal_for")) : std::nullopt;
+}
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState::Made, monster, flags, number, state, stronger, summoned)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState, number, doors, waypoints, creatures, made, broken, taken,
                                                 dropped)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Trigger, number, active, last_seen, arguments)
@@ -208,7 +309,13 @@ void to_json(Json& json, const Character& character) {
     json["attribute_points"] = character.attribute_points;
     json["hit_points"] = character.hit_points;
     json["mana"] = character.mana;
+    if (character.mana_clock > 0.0F) {
+        json["mana_clock"] = character.mana_clock;
+    }
     json["gold"] = character.gold;
+    if (character.afflictions != Afflictions{}) {
+        json["afflictions"] = character.afflictions;
+    }
     json["under_water_for"] = character.under_water_for;
     json["carried"] = character.carried;
     json["ranged_in_hand"] = character.ranged_in_hand;
@@ -253,8 +360,10 @@ void from_json(const Json& json, Character& character) {
     json.at("attribute_points").get_to(character.attribute_points);
     json.at("hit_points").get_to(character.hit_points);
     json.at("mana").get_to(character.mana);
+    character.mana_clock = time_in(json, "mana_clock");
     json.at("gold").get_to(character.gold);
-    character.under_water_for = std::max(json.value("under_water_for", 0.0F), 0.0F);
+    character.under_water_for = time_in(json, "under_water_for");
+    character.afflictions = json.value("afflictions", Afflictions{});
     json.at("carried").get_to(character.carried);
     character.ranged_in_hand = json.value("ranged_in_hand", false);
     for (const auto& quest : json.at("quests")) {
@@ -331,9 +440,31 @@ ItemMake make_of(const formats::SavedGame::Item& item) {
     return make;
 }
 
+// The places of the Steam release's pack for its spells and abilities (docs/systems/spells.md).
+constexpr std::size_t first_in_the_book = 140;
+constexpr std::size_t first_after_the_book = 340;
+
+// The original counts the charges that are left, where `Carried` counts those that are used.
+void set_charges(Character::Carried& carried, const formats::SavedGame::Item& item, const ItemRecord& record,
+                 bool steam_version) {
+    constexpr std::uint16_t takes_charges = 4;
+    const bool fills_up =
+        !steam_version && (record.category == ItemRecord::ArcaneSpell || record.category == ItemRecord::Crystal ||
+                           record.category == ItemRecord::Rune);
+    const bool holds_charges = record.invoke == ItemRecord::by_charges ||
+                               (record.category == ItemRecord::Weapon && record.ammunition_kind == takes_charges);
+    if (record.quantity == 0 || (!fills_up && !holds_charges)) {
+        return;
+    }
+    const auto quantity = static_cast<std::int32_t>(std::min(record.quantity, 1'000'000U));
+    carried.amount = fills_up ? std::clamp(item.condition / quantity, 1, 1000) : 1;
+    carried.spent = carried.amount * quantity - std::clamp(item.count, 0, carried.amount * quantity);
+    carried.recharging = item.clock > 0.0F && item.clock < record.recharge_seconds ? item.clock : 0.0F;
+}
+
 // shortcut: heraldries, quests and what characters know of the member are left out, because the reader of the
 // original's saved games skips them; read them there once a loaded original game must continue where it was.
-Character character_of(const formats::SavedGame::Member& member, bool steam_version) {
+Character character_of(const formats::SavedGame::Member& member, const ItemTable& items, bool steam_version) {
     Character character;
     character.name = formats::utf8_of(member.name);
     character.race = static_cast<std::uint8_t>(
@@ -362,13 +493,27 @@ Character character_of(const formats::SavedGame::Member& member, bool steam_vers
     for (const auto& item : member.items) {
         auto& carried = character.carried.emplace_back();
         carried.item = item.number;
-        carried.amount = std::max(item.count, 1);
         carried.worn = (item.flags & formats::SavedGame::Item::worn) != 0;
-        // Stackable items have a count. They never wear, and are made as their record says.
-        // shortcut: an item that is not stackable and has a count, as a weapon to throw has, is taken for a stack of
-        // that many, where the game counts it as one; ask the item table once a loaded game of the original is played
-        // on.
-        if (item.count > 0) {
+        carried.learned = steam_version && item.place >= first_in_the_book && item.place < first_after_the_book;
+        carried.cooldown = static_cast<float>(std::max(item.cooldown_ms, 0)) / 1000.0F;
+        const auto number = static_cast<std::size_t>(std::max<std::int16_t>(item.number, 0));
+        const auto* record = number > 0 && number <= items.count() ? &items.item(number) : nullptr;
+        const bool stackable = record != nullptr ? record->has(ItemRecord::Stackable) : item.count > 0;
+        // Stackable items never wear, and are made as their record says.
+        if (stackable) {
+            // An exhausted Nether mixture stays in the pack.
+            const bool can_be_empty =
+                !steam_version && record != nullptr && record->category == ItemRecord::NetherSpell;
+            carried.amount = std::clamp(item.count, can_be_empty ? 0 : 1, largest_number);
+        }
+        // The original keeps the number of casts that the stones pay for there (`004386c0`).
+        if (!steam_version && record != nullptr && record->category == ItemRecord::RuneSpell) {
+            carried.amount = 1;
+        }
+        if (record != nullptr) {
+            set_charges(carried, item, *record, steam_version);
+        }
+        if (stackable) {
             continue;
         }
         carried.condition = item.condition;
@@ -379,13 +524,30 @@ Character character_of(const formats::SavedGame::Member& member, bool steam_vers
     return character;
 }
 
+void count_the_crystals(Save& save, const ItemTable& items) {
+    for (auto& member : save.members) {
+        if (!member.character) {
+            continue;
+        }
+        for (auto& carried : member.character->carried) {
+            const auto number = static_cast<std::size_t>(std::max(carried.item, 0));
+            const auto* record = number > 0 && number <= items.count() ? &items.item(number) : nullptr;
+            if (record != nullptr &&
+                (record->category == ItemRecord::Crystal || record->category == ItemRecord::Rune)) {
+                const auto quantity = static_cast<std::int32_t>(std::clamp(record->quantity, 1U, 1'000'000U));
+                carried.amount = std::max(carried.amount / quantity, 1);
+            }
+        }
+    }
+}
+
 } // namespace
 
-Save Save::parse(std::span<const std::byte> json) {
+Save Save::parse(std::span<const std::byte> json, const ItemTable* items) {
     try {
         const auto file = Json::parse(std::string_view(reinterpret_cast<const char*>(json.data()), json.size()));
-        if (const auto of_the_file = file.at("version").get<std::int32_t>();
-            of_the_file != version && of_the_file != version_without_characters) {
+        const auto of_the_file = file.at("version").get<std::int32_t>();
+        if (of_the_file < version_without_characters || of_the_file > version) {
             throw formats::FormatError("saved game: version " + std::to_string(of_the_file) +
                                        ", and this program reads version " + std::to_string(version));
         }
@@ -410,13 +572,16 @@ Save Save::parse(std::span<const std::byte> json) {
         if (!(save.hour >= 0.0F && save.hour <= static_cast<float>(hours_per_day))) {
             throw formats::FormatError("saved game: an hour that no day has");
         }
+        if (of_the_file < version_with_counted_crystals && items != nullptr) {
+            count_the_crystals(save, *items);
+        }
         return save;
     } catch (const Json::exception& error) {
         throw formats::FormatError(std::string("saved game: ") + error.what());
     }
 }
 
-Save Save::from_original(const formats::SavedGame& game, const SegmentTable& segments) {
+Save Save::from_original(const formats::SavedGame& game, const SegmentTable& segments, const ItemTable& items) {
     const auto member = std::ranges::find(game.members, game.played, &formats::SavedGame::Member::slot);
     if (member == game.members.end()) {
         throw formats::FormatError("saved game: the member that is played is not in it");
@@ -444,7 +609,7 @@ Save Save::from_original(const formats::SavedGame& game, const SegmentTable& seg
         position.z -= static_cast<float>(on->z) * SegmentLevel::cell_size;
     }
     save.members = {{position, std::fmod(member->heading, float{SegmentArrival::heading_units_per_turn}),
-                     character_of(*member, save.steam_version)}};
+                     character_of(*member, items, save.steam_version)}};
     if (!is_somewhere(save.members.front())) {
         throw formats::FormatError("saved game: its members are nowhere");
     }
@@ -459,9 +624,10 @@ Save Save::from_original(const formats::SavedGame& game, const SegmentTable& seg
     return save;
 }
 
-Save Save::read(std::span<const std::byte> file, const SegmentTable& segments) {
-    return !file.empty() && file.front() == std::byte{'{'} ? parse(file)
-                                                           : from_original(formats::SavedGame::parse(file), segments);
+Save Save::read(std::span<const std::byte> file, const SegmentTable& segments, const ItemTable& items) {
+    return !file.empty() && file.front() == std::byte{'{'}
+               ? parse(file, &items)
+               : from_original(formats::SavedGame::parse(file), segments, items);
 }
 
 std::string Save::serialize() const {

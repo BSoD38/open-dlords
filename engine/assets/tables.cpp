@@ -51,6 +51,7 @@ Tables Tables::read(const Install& install, const std::filesystem::path& import_
     take(tables.prop_lights);
     take(tables.segments);
     take(tables.sky_models);
+    take(tables.spells);
     take(tables.sprite_kinds);
     take(tables.texture_rules);
 

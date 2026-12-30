@@ -7,7 +7,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "release": "collectors",
   "segment": 7,
   "level": 2,
@@ -70,7 +70,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 
 | Key | Meaning |
 |---|---|
-| `version` | 2. Version 1 is read as well: it has no `character`. A file of any other version is refused |
+| `version` | 3. Versions 1 and 2 are read as well. Version 1 has no `character`, and up to version 2 the `amount` of a crystal and of a rune stone is the number of its charges. A file of any other version is refused |
 | `release` | `collectors` or `steam`: a game goes on with the files of the release it was begun with |
 | `segment`, `level` | Where the party is. Levels count from 1, and 0 is the overworld |
 | `hour` | Time of the day, 0 to 24 |
@@ -97,16 +97,38 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `level`, `experience` | |
 | `points` | To spend: on anything in the Collector's Edition, on skills in the Steam release |
 | `attribute_points`, `mana` | Of the Steam release, 0 in the Collector's Edition |
+| `mana_clock` | The seconds that count towards [the next point of mana](../systems/spells.md#learning-mana-and-cooldowns). 0 in a file without the key |
 | `bank` | The experience of the Steam release that has bought no skill point yet. 0 in a file without the key |
 | `hit_points`, `gold` | |
 | `under_water_for` | The seconds for which it has [held its breath](../systems/statuses.md#under-water). 0 in a file without the key |
-| `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn. One that has worn has `condition`, what is left of its durability, and one that is not made as its record says has `make`: its `quality`, its `grade` and its `bonuses`, each with its [kind](item-table.md#item-instances) and its amount. One that was [used](../systems/inventory.md#using-an-item) has `cooldown`, the seconds until it can be used again |
+| `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn. One that has worn has `condition`, what is left of its durability, and one that is not made as its record says has `make`: its `quality`, its `grade` and its `bonuses`, each with its [kind](item-table.md#item-instances) and its amount. One that was [used](../systems/inventory.md#using-an-item) has `cooldown`, the seconds until it can be used again. One that has lost [charges](../systems/spells.md#what-a-cast-takes) has `spent`, how many of them, and one that gets charges back has `recharging`, the seconds that count towards the next. `learned` is `true` for a spell or an ability in the book of a member of the Steam release |
 | `ranged_in_hand` | Whether it holds [its ranged weapon](../systems/inventory.md#the-melee-and-the-ranged-weapon) and not the melee one. `false` in a file without the key |
+| `afflictions` | [What is wrong or right with it](#afflictions) for a time. Nothing in a file without the key |
 | `quests` | The values that are not 0, of 256 |
 | `acquaintances` | For the characters of each [script](../systems/npc-scripts.md) that had to do with the member: the 32 bits that the script keeps of it (`pflag`), and what the member can ask them about, in the order learned, with whether it has asked |
 
-A race, a heraldry, a skill or a quest that the game has no number for is refused, and so is an
+A race, a heraldry, a skill, a quest or a status that the game has no number for is refused, and so is an
 `id` that is no UUID: it becomes the name of a folder.
+
+### Afflictions
+
+`odl::data::Afflictions`, of a member and of a creature. All times are in seconds, and what a file leaves
+out is 0 or none. A time or a number beyond what play gives becomes the nearest that the rules can reckon
+with: 0 to 1,000,000, 16 for the level of a poison and 3 for a `count`.
+
+| Key | Meaning |
+|---|---|
+| `statuses` | Each [status](../systems/statuses.md#the-statuses) by its number, and the time `left` |
+| `conditions` | The time left of each of the 14 [conditions](../systems/statuses.md#the-conditions), by their numbers |
+| `held`, `rooted` | For how long it cannot act, and cannot walk |
+| `hold_action` | The action that its body plays while it is held |
+| `poison`, `next_poison`, `poison_wanes` | The level of the [poison](../systems/statuses.md#poison), the time to its next harm and until it may lose a level |
+| `diseased`, `stone` | |
+| `owner`, `owned_for` | The member that it fights for, and for how long, 0 for good |
+| `flees`, `aura` | Of the Steam release: how long it runs away in fear, and the points left of Divine Aura |
+| `burn` | [Its fire or wound](../systems/statuses.md#fire-and-wounds): the time `left` of the `whole`, the time to the `next` harm, the `strength`, the `sprite` of the flames with their `place` from its feet, `size` and `growth` a second |
+| `enchantment` | The `spell` on its melee weapon, and the time `left` |
+| `holds`, `frosts` | Of the Steam release: how often a member was held or frozen lately (`count`), and when that is `forgotten_in` |
 
 ## What became of a segment
 
@@ -133,9 +155,9 @@ not as the tables have them are there.
 |---|---|
 | `doors` | Those that are not shut: how far each is open, and how far it still goes if it stops before its end |
 | `waypoints` | Those at a door that are not as with every door shut |
-| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone, and `holds`, the numbers of the [items on its body](../systems/treasure.md#what-the-dead-leave). One whose shield has worn has `shield_condition`, 0 for one that broke |
+| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone, and `holds`, the numbers of the [items on its body](../systems/treasure.md#what-the-dead-leave). One whose shield has worn has `shield_condition`, 0 for one that broke. `afflictions` are [as those of a member](#afflictions) |
 | `broken` | The [props in pieces](../systems/prop-animation.md#a-prop-that-breaks), by their numbers among the objects |
-| `made` | The living creatures that [an encounter made](../systems/random-encounters.md#what-the-code-here-does): the monster, its [spawn flags](../systems/monsters-and-items.md#a-monster), its number among the objects, what one of `creatures` has, and `stronger`, the tenths that the encounter added to its [strength](../systems/statuses.md#the-strength-of-a-creature) |
+| `made` | The living creatures that [an encounter made](../systems/random-encounters.md#what-the-code-here-does): the monster, its [spawn flags](../systems/monsters-and-items.md#a-monster), its number among the objects, what one of `creatures` has, and `stronger`, the tenths that the encounter or the spell added to its [strength](../systems/statuses.md#the-strength-of-a-creature). One that a [spell has summoned](../systems/spells.md#summoning) has `summoned`: its `owner`, 0 for the member and none once it has broken free, the `seconds_left` until it leaves, and `loyal_for`, the seconds until it may break free |
 | `taken` | The items placed there that somebody has picked up, likewise |
 | `dropped` | What a prop or a creature has [dropped](../systems/treasure.md#how-long-an-item-lies-there): the number of the item, its place and heading, the seconds until it is gone for one that does not stay, whether stars rise from it, and its `make` as of one that is carried |
 
@@ -144,7 +166,7 @@ creature or an item that is nowhere near the world is refused.
 
 Not kept: a blow on its way, the walk of a creature from waypoint to waypoint, which it plans
 anew, and an [area that an event has moved](../systems/event-instructions.md#an-area-that-goes-with-a-prop),
-which the original does not keep either.
+which the original does not keep either. Nor what a creature has cast: it has its whole pool again.
 
 ## Rules
 
@@ -168,10 +190,10 @@ time of the day; and the state flags. The level is the first of the segment
 Of the member's sheet it takes the name, the race and the sex, the classes, the attributes
 without gear, the skills with their practice, the level, the experience, the points, the bank
 of the Steam release, the hit points, the mana, the gold and what it carries, with the
-condition and the make of each. Its heraldries and quests, and what the characters know of
-it, are left out: [the reader](saved-games.md) does not give them yet, so a game of the
-original does not go on with its quests where they were. The other members and what became of
-the segments are left out too.
+condition, the make, the charges and the cooldown of each. Its heraldries and quests, and what
+the characters know of it, are left out: [the reader](saved-games.md) does not give them yet,
+so a game of the original does not go on with its quests where they were. The other members and
+what became of the segments are left out too.
 
 A game in segments 1 to 3 is refused. They are terrain with coordinates of their own, and the
 engine has segment 0 alone.

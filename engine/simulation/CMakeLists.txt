@@ -1,9 +1,12 @@
 odl_module(simulation
-    USES level model data formats rules
+    USES effects level model data formats rules
     SOURCES
         acting_creature.cpp
         active_prop.cpp
         actor.cpp
+        afflictions.cpp
+        blow_effects.cpp
+        casting.cpp
         character_script.cpp
         collision.cpp
         creature_animation.cpp
@@ -14,7 +17,11 @@ odl_module(simulation
         party_movement.cpp
         prop_animation.cpp
         scene_events.cpp
+        sides.cpp
         simulation.cpp
+        spells.cpp
+        spell_flights.cpp
+        summons.cpp
         walking.cpp
 )
 

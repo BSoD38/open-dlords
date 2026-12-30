@@ -22,7 +22,7 @@ public:
     // Sets the level that the member's experience has reached and gives what each new level brings. Returns the number
     // of levels gained. The Collector's Edition does this when the character page opens (`004ec760`), the Steam
     // release in every frame (`0050aa10`), where it also turns the banked experience into skill points.
-    // shortcut: a level of the Steam release teaches no spell; add it with the spells that a member casts.
+    // `SpellBook::learn_of_the_level` has the spells that a level of the Steam release brings.
     int rise(data::Character& member) const;
     // The total experience of the member's next level. The Steam release goes by `asked` and shows `shown`.
     struct NextLevel {

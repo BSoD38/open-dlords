@@ -145,7 +145,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
 }
 
 data::Save saved_in(const std::filesystem::path& file, const Game& game) {
-    return data::Save::read(formats::read_file(file), game.tables.segments);
+    return data::Save::read(formats::read_file(file), game.tables.segments, game.tables.items);
 }
 
 // In local time, to the minute.
@@ -231,6 +231,9 @@ int play(const Options& options) {
                 break;
             case Controls::Command::SwapWeapon:
                 play.swap_weapons();
+                break;
+            case Controls::Command::Cast:
+                play.cast_again();
                 break;
             case Controls::Command::Save:
                 or_say_why_not([&] {

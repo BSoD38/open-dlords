@@ -285,8 +285,7 @@ Not as in the game:
   taken from the first monster's record, as in the Steam release, which has it loaded.
 - A creature made at random that is far from every member is not held outside a talk: the
   count of a talk never runs outside one here.
-- The party has one member and no summoned creatures, so the member is always the one that
-  is led.
+- The party has one member, so the member is always the one that is led.
 - The search for a waypoint goes through each once, nearest first. The game's list can take
   one up again when it finds a shorter way to it, and then counts those next to it twice.
 

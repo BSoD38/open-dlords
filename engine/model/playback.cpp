@@ -125,30 +125,43 @@ bool Playback::queue(const AnimationSet& set, std::uint8_t number, double now, f
     return true;
 }
 
-bool Playback::play_over(const AnimationSet& set, std::uint8_t number, double now, float ease) {
+bool Playback::play_over(const AnimationSet& set, std::uint8_t number, double now, float ease, float speed) {
     const auto* animation = set.find(number);
     if (animation == nullptr) {
         return false;
     }
     leave(Role::Over, now, ease);
-    const double ends = now + double{animation->duration};
+    const double ends = now + double{animation->duration} / speed;
     layers.push_back({Role::Over, number, now, ends, 1, weight_over, easing(now, now + ease, sharp_rise),
-                      easing(ends - seconds_to_leave, ends, sharp_fall)});
+                      easing(ends - seconds_to_leave, ends, sharp_fall), speed});
     return true;
 }
 
-bool Playback::hold_over(const AnimationSet& set, std::uint8_t number, double now, float ease) {
+bool Playback::hold_over(const AnimationSet& set, std::uint8_t number, double now, float ease, float speed) {
     if (set.find(number) == nullptr) {
         return false;
     }
     leave(Role::Held, now, ease);
     const auto in = easing(now, now + ease, sharp_rise);
-    layers.push_back({Role::Held, number, now, never, 0, weight_held, in, std::nullopt});
+    layers.push_back({Role::Held, number, now, never, 0, weight_held, in, std::nullopt, speed});
     return true;
 }
 
 void Playback::let_go(double now, float ease) {
     leave(Role::Held, now, ease);
+}
+
+void Playback::wait(double seconds) {
+    for (auto& layer : layers) {
+        layer.started += seconds;
+        layer.ends += seconds;
+        for (auto* ease : {&layer.in, &layer.out}) {
+            if (*ease) {
+                (*ease)->from += seconds;
+                (*ease)->to += seconds;
+            }
+        }
+    }
 }
 
 void Playback::update(double now) {

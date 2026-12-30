@@ -259,22 +259,29 @@ std::optional<Vec3> Obstacles::meets_a_prop(const Vec3& from, const Vec3& to) co
     return first ? std::optional(from + way * *first) : std::nullopt;
 }
 
-std::optional<std::uint32_t> Obstacles::first_creature_on(const Vec3& from, const Vec3& to, float radius,
-                                                          std::uint32_t but) const {
+std::optional<Obstacles::MetCreature> Obstacles::meets_a_creature(const Vec3& from, const Vec3& to, float radius,
+                                                                  const std::function<bool(std::uint32_t)>& ignores)
+    const {
     std::optional<std::uint32_t> first;
     float nearest = 0.0F;
     for (const auto& [number, creature] : creatures_) {
-        if (number == but || creature.body.radius <= 0.0F) {
+        if (creature.body.radius <= 0.0F) {
             continue;
         }
         const Body widened{creature.body.radius + radius, creature.body.height + 2.0F * radius};
         const auto share = meets(from, to - from, widened, creature.position - Vec3{0.0F, radius, 0.0F}, true);
-        if (share && (!first || *share < nearest)) {
+        if (share && (!first || *share < nearest) && !ignores(number)) {
             first = number;
             nearest = *share;
         }
     }
-    return first;
+    return first ? std::optional(MetCreature{*first, from + (to - from) * nearest}) : std::nullopt;
+}
+
+std::optional<std::uint32_t> Obstacles::first_creature_on(const Vec3& from, const Vec3& to, float radius,
+                                                          std::uint32_t but) const {
+    const auto met = meets_a_creature(from, to, radius, [but](std::uint32_t number) { return number == but; });
+    return met ? std::optional(met->number) : std::nullopt;
 }
 
 bool Obstacles::has_room(const Body& body, const Vec3& feet) const {
