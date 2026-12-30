@@ -2,7 +2,8 @@
 
 I have extensively used AI assistance (Specifically, Claude Fable 5.2 and Claude Opus 5.6) to decompile and analyse the original games and write the engine code.
 If knowing this makes you uncomfortable, feel free to ignore this project.
-This is a hobby project of mine about a somewhat obscure game from two decades ago that I wanted to understand and enhance.
+This is a hobby project of mine about a somewhat obscure game from two decades ago that I wanted to understand and enhance. I try to keep the code tidy and readable, although I didn't review every single line of code and 
+validated functionality with manual testing and comparing with the original game instead.
 
 # open-dlords
 
