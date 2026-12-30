@@ -1,6 +1,7 @@
 #pragma once
 
 #include "play.h"
+#include "ui_parts.h"
 
 #include <SDL3/SDL.h>
 
@@ -14,15 +15,16 @@
 #include <utility>
 #include <vector>
 
-// The player-facing UI, drawn with Dear ImGui between `begin_frame` and `draw` of an
-// `odl::platform::Overlay`: new member creation, saved games, conversations, quests, the inventory, the spells, recently received
-// loot, a corpse's loot, hit points, the character page, and the text over characters' heads.
-// shortcut: English stand-ins with nothing of the game's own interface; the UI layer of docs/roadmap.md takes
-// their place.
+// The player-facing UI: new member creation, saved games, conversations, quests, the inventory, the spells, recently
+// received loot, a corpse's loot, hit points, the character page, and the text over characters' heads. Each is a role
+// of docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn with Dear ImGui
+// between `begin_frame` and `draw` of an `odl::platform::Overlay`.
+// shortcut: every part is a plain one, an English stand-in with nothing of the game's own interface; the UI layer of
+// docs/roadmap.md takes their place.
 class Ui {
 public:
     // Reads the game's names for items, monsters, quests and so on. `game` has to outlive this object.
-    explicit Ui(const Game& game);
+    explicit Ui(const Game& game, odl::data::UiChoice skins = {});
 
     struct SavedGame {
         std::filesystem::path file;
@@ -30,8 +32,8 @@ public:
     };
 
     // Opens the window where the player creates the starting member of a new game, or goes on with one of `saves`.
-    void make_a_member(std::vector<SavedGame> saves) { open(Window::NewMember, std::move(saves)); }
-    void choose_a_save(std::vector<SavedGame> saves) { open(Window::Saves, std::move(saves)); }
+    void make_a_member(std::vector<SavedGame> saves) { open(Role::NewMember, std::move(saves)); }
+    void choose_a_save(std::vector<SavedGame> saves) { open(Role::SavedGames, std::move(saves)); }
     // The file of the saved game that the player has chosen since the last call.
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
     // Returns true when a window consumes the event, so that the game must ignore it.
@@ -42,11 +44,12 @@ public:
     bool is_open() const { return takes_keys() || searches_; }
 
 private:
-    enum class Window { None, NewMember, Saves, Quests, Items, Spells, Character };
+    using Role = odl::data::UiRole;
     using Names = std::map<std::uint32_t, std::string>;
 
-    bool takes_keys() const { return window_ != Window::None || talks_; }
-    void open(Window window, std::vector<SavedGame> saves) {
+    bool takes_keys() const { return window_ || talks_; }
+    bool plain(Role role) const { return ui_skin_of(role, skins_, steam_version_) == odl::data::UiSkin::Plain; }
+    void open(Role window, std::vector<SavedGame> saves) {
         window_ = window;
         saves_ = std::move(saves);
     }
@@ -67,12 +70,14 @@ private:
     const odl::data::CharacterRules* character_rules_;
     const odl::data::SpellTable* spells_;
     bool steam_version_;
+    odl::data::UiChoice skins_;
     // UTF-8 names, keyed by their ids in the game's files.
     Names strings_;
     Names items_;
     Names monsters_;
     Names quests_;
-    Window window_ = Window::None;
+    // The role of the window that is open, one of those that open one at a time.
+    std::optional<Role> window_;
     std::vector<SavedGame> saves_;
     std::optional<std::filesystem::path> chosen_save_;
     bool talks_ = false;

@@ -134,14 +134,25 @@ const char* reason_of(rules::Refusal refusal) {
     return "";
 }
 
+// The window that a key opens and shuts.
+std::optional<data::UiRole> window_of(SDL_Scancode key) {
+    switch (key) {
+    case SDL_SCANCODE_L: return data::UiRole::Quests;
+    case SDL_SCANCODE_I: return data::UiRole::Inventory;
+    case SDL_SCANCODE_B: return data::UiRole::Spells;
+    case SDL_SCANCODE_C: return data::UiRole::Character;
+    default: return std::nullopt;
+    }
+}
+
 bool has_women(std::uint8_t race) { return data::party_body_type(race, true) != data::party_body_type(race, false); }
 
 } // namespace
 
-Ui::Ui(const Game& game)
+Ui::Ui(const Game& game, data::UiChoice skins)
     : item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
-      spells_(&game.tables.spells),
-      steam_version_(game.install.is_steam_version()), strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
+      spells_(&game.tables.spells), steam_version_(game.install.is_steam_version()), skins_(std::move(skins)),
+      strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
       items_(names_in<formats::StringTable>(game, "iname.dat")),
       monsters_(names_in<formats::StringTable>(game, "mname.dat")),
       quests_(names_in<formats::TextPak>(game, game.install.is_steam_version() ? "QUESTTEXT.PAK" : "TEXTPAK.000")) {}
@@ -151,21 +162,17 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
     const bool had_keys = takes_keys();
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !ImGui::GetIO().WantTextInput) {
         const auto key = event.key.scancode;
-        const auto asked_for = key == SDL_SCANCODE_L   ? Window::Quests
-                               : key == SDL_SCANCODE_I ? Window::Items
-                               : key == SDL_SCANCODE_B ? Window::Spells
-                               : key == SDL_SCANCODE_C ? Window::Character
-                                                       : Window::None;
-        if (key == SDL_SCANCODE_ESCAPE && window_ != Window::None) {
-            window_ = Window::None;
+        const auto asked_for = window_of(key);
+        if (key == SDL_SCANCODE_ESCAPE && window_) {
+            window_.reset();
         } else if (key == SDL_SCANCODE_ESCAPE && searches_ && !talks_) {
             play.end_search();
             return true;
         } else if (key == SDL_SCANCODE_ESCAPE) {
             play.end_talk();
-        } else if (asked_for != Window::None && window_ != Window::NewMember) {
-            window_ = window_ == asked_for ? Window::None : asked_for;
-            if (window_ == Window::Character) {
+        } else if (asked_for && window_ != Role::NewMember) {
+            window_ = window_ == asked_for ? std::nullopt : asked_for;
+            if (window_ == Role::Character) {
                 play.open_character_page();
             }
             return true;
@@ -184,32 +191,41 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
 }
 
 void Ui::show(Play& play) {
-    if (play.take_shown_quest() && window_ == Window::None) {
-        window_ = Window::Quests;
+    if (play.take_shown_quest() && !window_) {
+        window_ = Role::Quests;
     }
     const auto* talk = play.talk();
     talks_ = talk != nullptr;
-    show_asides(play);
-    show_hit_points(play);
-    show_gains(play);
+    if (plain(Role::Asides)) {
+        show_asides(play);
+    }
+    if (plain(Role::Vitals)) {
+        show_hit_points(play);
+    }
+    if (plain(Role::Notices)) {
+        show_gains(play);
+    }
     const auto* body = play.searched();
     searches_ = body != nullptr;
-    if (body != nullptr) {
+    if (body != nullptr && plain(Role::Loot)) {
         show_body(*body, play);
     }
-    if (talk != nullptr) {
-        show_talk(*talk, play);
-    } else {
+    if (talk == nullptr) {
         lines_shown_ = 0;
+    } else if (plain(Role::Conversation)) {
+        show_talk(*talk, play);
     }
-    switch (window_) {
-    case Window::NewMember: show_new_member(play); break;
-    case Window::Saves: show_saves(); break;
-    case Window::Quests: show_quests(play.character()); break;
-    case Window::Items: show_items(play); break;
-    case Window::Spells: show_spells(play); break;
-    case Window::Character: show_character(play); break;
-    case Window::None: break;
+    if (!window_ || !plain(*window_)) {
+        return;
+    }
+    switch (*window_) {
+    case Role::NewMember: show_new_member(play); break;
+    case Role::SavedGames: show_saves(); break;
+    case Role::Quests: show_quests(play.character()); break;
+    case Role::Inventory: show_items(play); break;
+    case Role::Spells: show_spells(play); break;
+    case Role::Character: show_character(play); break;
+    default: break;
     }
 }
 
@@ -238,11 +254,11 @@ void Ui::show_new_member(Play& play) {
         choice.name = name_.front() != '\0' ? name_.data() : play.character().name;
         choice.woman = choice.woman && has_women(choice.race);
         play.play_as(choice);
-        window_ = Window::None;
+        window_.reset();
     }
     ImGui::SameLine();
     if (ImGui::Button("Play as a human Fighter")) {
-        window_ = Window::None;
+        window_.reset();
     }
     if (!saves_.empty()) {
         ImGui::SeparatorText("Or go on with");
@@ -260,7 +276,7 @@ void Ui::show_saves() {
         ImGui::TextDisabled("No character has a saved game yet.");
     }
     if (!open) {
-        window_ = Window::None;
+        window_.reset();
     }
     list_saves();
     ImGui::End();
@@ -271,7 +287,7 @@ void Ui::list_saves() {
         ImGui::PushID(&save);
         if (ImGui::Button(save.label.c_str())) {
             chosen_save_ = save.file;
-            window_ = Window::None;
+            window_.reset();
         }
         ImGui::PopID();
     }
@@ -362,7 +378,9 @@ void Ui::show_quests(const data::Character& member) {
         ImGui::TextDisabled("None yet.");
     }
     ImGui::End();
-    window_ = open ? window_ : Window::None;
+    if (!open) {
+        window_.reset();
+    }
 }
 
 void Ui::show_items(Play& play) {
@@ -421,7 +439,9 @@ void Ui::show_items(Play& play) {
     ImGui::Separator();
     ImGui::Text("Gold: %d", member.gold);
     ImGui::End();
-    window_ = open ? window_ : Window::None;
+    if (!open) {
+        window_.reset();
+    }
     if (asked_for) {
         asked_for();
     }
@@ -489,7 +509,9 @@ void Ui::show_spells(Play& play) {
         ImGui::Text("%d x %s", most, name_of(items_, recipe.item).c_str());
     }
     ImGui::End();
-    window_ = open ? window_ : Window::None;
+    if (!open) {
+        window_.reset();
+    }
     if (asked_for) {
         asked_for();
     }
@@ -553,7 +575,9 @@ void Ui::show_character(Play& play) {
     }
     ImGui::EndDisabled();
     ImGui::End();
-    window_ = open ? window_ : Window::None;
+    if (!open) {
+        window_.reset();
+    }
     if (asked_for) {
         asked_for();
     }

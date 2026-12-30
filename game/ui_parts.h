@@ -1,0 +1,49 @@
+#pragma once
+
+#include "engine/data/settings.h"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <span>
+
+// A part of the UI that is built: `role` in the look of `skin`.
+struct UiPart {
+    odl::data::UiRole role;
+    odl::data::UiSkin skin;
+    // It can also show a game that is played by the rules of the other version.
+    bool either_rules = false;
+};
+
+// Every part that is built: docs/systems/ui.md.
+inline constexpr auto ui_parts = [] {
+    std::array<UiPart, odl::data::ui_role_count> plain{};
+    for (std::size_t i = 0; i < plain.size(); ++i) {
+        plain[i] = {static_cast<odl::data::UiRole>(i), odl::data::UiSkin::Plain, true};
+    }
+    return plain;
+}();
+
+// The skin that shows `role`. It is the first of these that `built` has a part of for the game in play: the skin that
+// `asked` names for the role, the skin that it names for all roles, the skin of the version in play, the skin of the
+// other version, the plain window. Nothing when no part can show the role.
+// The Steam skin is drawn with art that only the Steam version has, so the Collector's Edition never gets it.
+inline std::optional<odl::data::UiSkin> ui_skin_of(odl::data::UiRole role, const odl::data::UiChoice& asked,
+                                                   bool is_steam_version, std::span<const UiPart> built = ui_parts) {
+    using odl::data::UiSkin;
+    const auto own = is_steam_version ? UiSkin::Steam : UiSkin::Collectors;
+    const auto other = is_steam_version ? UiSkin::Collectors : UiSkin::Steam;
+    const auto can_show = [&](UiSkin skin) {
+        return std::ranges::any_of(built, [&](const UiPart& part) {
+            return part.role == role && part.skin == skin &&
+                   (skin == own || (part.either_rules && skin != UiSkin::Steam));
+        });
+    };
+    const auto for_role = asked.parts.find(role);
+    const std::array<std::optional<UiSkin>, 5> wanted{
+        for_role != asked.parts.end() ? std::optional(for_role->second) : std::nullopt, asked.skin, own, other,
+        UiSkin::Plain};
+    const auto first = std::ranges::find_if(wanted, [&](const auto& skin) { return skin && can_show(*skin); });
+    return first != wanted.end() ? *first : std::nullopt;
+}

@@ -2,8 +2,11 @@
 
 #include "engine/formats/configuration.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -20,6 +23,34 @@ struct Fixes {
     bool operator==(const Fixes&) const = default;
 };
 
+// Whose look a part of the UI has. `Plain` is a stand-in window of Dear ImGui.
+enum class UiSkin : std::uint8_t { Plain, Collectors, Steam };
+
+// What a part of the UI is for: docs/systems/ui.md.
+enum class UiRole : std::uint8_t {
+    Vitals,
+    Notices,
+    Asides,
+    Conversation,
+    Loot,
+    NewMember,
+    SavedGames,
+    Quests,
+    Inventory,
+    Spells,
+    Character,
+};
+inline constexpr std::size_t ui_role_count = 11;
+
+// The skins that the player asks for.
+struct UiChoice {
+    // For every role that `parts` leaves out. Without one, the skin of the version in play.
+    std::optional<UiSkin> skin;
+    std::map<UiRole, UiSkin> parts;
+
+    bool operator==(const UiChoice&) const = default;
+};
+
 // The engine's own settings, kept as JSON beside the imported tables. If the file is missing, the importer creates it
 // from the game's options and keys; after that the player edits it. docs/formats/configuration.md has its layout.
 struct Settings {
@@ -30,6 +61,7 @@ struct Settings {
 
     formats::GameOptions options;
     Fixes fixes;
+    UiChoice ui;
     // The keys bound to each action, as SDL scancode names (physical key positions).
     std::map<std::string, std::vector<std::string>, std::less<>> keys;
 

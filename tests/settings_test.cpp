@@ -10,12 +10,15 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <map>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 using odl::data::Settings;
+using odl::data::UiRole;
+using odl::data::UiSkin;
 using odl::formats::FormatError;
 using odl::formats::KeyScript;
 using Keys = std::vector<std::string>;
@@ -48,6 +51,8 @@ TEST_CASE("Settings") {
         settings.options.compass = false;
         settings.options.music_volume = 12;
         settings.fixes.run_diagonally = true;
+        settings.ui.skin = UiSkin::Steam;
+        settings.ui.parts = {{UiRole::Vitals, UiSkin::Collectors}, {UiRole::SavedGames, UiSkin::Plain}};
         settings.keys["use"] = {"E"};
         settings.keys["camera"] = {};
         const auto json = settings.serialize();
@@ -66,10 +71,21 @@ TEST_CASE("Settings") {
         CHECK(!settings.fixes.run_diagonally);
         CHECK(parsed(R"({"fixes": {"run_diagonally": true}})").fixes.run_diagonally);
         CHECK(parsed(R"({"fixes": {}})") == Settings());
+        CHECK(parsed(R"({"ui": {}})") == Settings());
+        const auto ui = parsed(R"({"ui": {"parts": {"new_member": "collectors"}}})").ui;
+        CHECK(!ui.skin);
+        CHECK(ui.parts == std::map<UiRole, UiSkin>{{UiRole::NewMember, UiSkin::Collectors}});
+        CHECK(parsed(R"({"ui": {"skin": "plain"}})").ui.skin == UiSkin::Plain);
     }
     SUBCASE("refuse a file that is not theirs") {
         CHECK_THROWS_WITH_AS(parsed(R"({"keys": {"fly": ["F"]}})"), "settings: no action is called fly", FormatError);
+        CHECK_THROWS_WITH_AS(parsed(R"({"ui": {"skin": "wow"}})"), "settings: no skin is called wow", FormatError);
+        CHECK_THROWS_WITH_AS(parsed(R"({"ui": {"parts": {"minimap": "steam"}}})"),
+                             "settings: no part of the UI is called minimap", FormatError);
+        CHECK_THROWS_WITH_AS(parsed(R"({"ui": {"parts": {"quests": "Steam"}}})"), "settings: no skin is called Steam",
+                             FormatError);
         for (const std::string json : {"", "{", "[]", "7", R"({"keys": []})", R"({"keys": {"jump": "J"}})",
+                                       R"({"ui": 3})", R"({"ui": {"skin": 7}})", R"({"ui": {"parts": {"quests": 1}}})",
                                        R"({"options": {"gamma": "bright"}})", R"({"options": 3})",
                                        R"({"fixes": {"run_diagonally": "yes"}})", R"({"fixes": []})"}) {
             CAPTURE(json);

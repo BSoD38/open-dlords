@@ -203,7 +203,7 @@ int play(const Options& options) {
     const auto saves = platform::save_dir() / (game.install.is_steam_version() ? "steam" : "collectors");
     Controls controls(settings);
     platform::Overlay overlay(window.handle, device, target.render_pass());
-    Ui ui(game);
+    Ui ui(game, settings.ui);
     if (!start.save) {
         ui.make_a_member(quick_saves(saves, game));
     }

@@ -417,8 +417,10 @@ is built in this phase at the latest.
 - [ ] A party of more than one member
 - [ ] The map that uncovers itself as the party goes
       ([formats/saved-games.md](formats/saved-games.md#the-maps))
-- [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe). Until
-      then the game program has [plain windows](systems/party-movement.md#the-windows) for a
+- [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe), each part
+      of it in the skin that the player asks for ([systems/ui.md](systems/ui.md)). The roles,
+      the setting and the choice of a part are there. Until the parts of the two skins are,
+      the game program has [plain windows](systems/party-movement.md#the-windows) for a
       new member, a conversation, the quests, what is carried and the spells
 - [ ] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in
       that UI layer: until then every lock opens and every trap is disarmed at the first use

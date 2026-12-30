@@ -74,6 +74,7 @@ add_executable(odl_tests
     terrain_loader_test.cpp
     terrain_scenery_test.cpp
     terrain_test.cpp
+    ui_parts_test.cpp
     game_data_creature_test.cpp
     game_data_effect_test.cpp
     game_data_formats_test.cpp

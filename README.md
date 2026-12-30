@@ -106,6 +106,7 @@ module includes a header of a module it does not use.
 - [How the game draws the overworld](docs/systems/terrain-drawing.md)
 - [How the game draws the sky](docs/systems/sky-drawing.md)
 - [How the party gets about, and how to play](docs/systems/party-movement.md)
+- [The UI: its parts and their skins](docs/systems/ui.md)
 - [How the game's camera sees, and how it follows the party](docs/systems/camera.md)
 - [How the game animates a creature](docs/systems/creature-animation.md)
 - [What a creature does by itself](docs/systems/creature-behaviour.md)

@@ -275,7 +275,7 @@ block button `block`, and the change of weapons `swap_weapon`. It has these besi
 ### The windows
 
 The game's own interface is not made yet. In its place the program has plain windows, in
-English, that take nothing from it:
+English, that take nothing from it. Each is the plain part of a [role of the UI](ui.md):
 
 - **A new member.** A game that is not loaded begins with the choice of a name, a race, a
   sex where the race has two, one of the first four classes and one of the first five

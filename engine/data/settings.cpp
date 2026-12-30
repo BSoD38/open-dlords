@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 
 namespace odl::formats {
@@ -55,6 +56,26 @@ const std::array<DefaultKeys, 20>& default_keys() {
     return keys;
 }
 
+constexpr std::array<std::string_view, 3> skin_names{"plain", "collectors", "steam"};
+constexpr std::array<std::string_view, ui_role_count> role_names{
+    "vitals", "notices", "asides", "conversation", "loot", "new_member",
+    "saved_games", "quests", "inventory", "spells", "character"};
+static_assert(!role_names.back().empty(), "a role of the UI has no name");
+
+template <typename Enum, std::size_t Count>
+Enum named(const std::array<std::string_view, Count>& names, const std::string& name, std::string_view what) {
+    const auto found = std::ranges::find(names, name);
+    if (found == names.end()) {
+        throw formats::FormatError("settings: no " + std::string(what) + " is called " + name);
+    }
+    return static_cast<Enum>(found - names.begin());
+}
+
+template <typename Enum, std::size_t Count>
+std::string name_of(const std::array<std::string_view, Count>& names, Enum value) {
+    return std::string(names[static_cast<std::size_t>(value)]);
+}
+
 } // namespace
 
 std::span<const std::string_view> Settings::actions() {
@@ -80,6 +101,15 @@ Settings Settings::parse(std::span<const std::byte> json) {
         Settings settings;
         settings.options = file.value("options", settings.options);
         settings.fixes = file.value("fixes", settings.fixes);
+        const auto ui = file.value("ui", Json::object());
+        if (ui.contains("skin")) {
+            settings.ui.skin = named<UiSkin>(skin_names, ui.at("skin").get<std::string>(), "skin");
+        }
+        const auto parts = ui.value("parts", Json::object());
+        for (const auto& [role, skin] : parts.items()) {
+            settings.ui.parts[named<UiRole>(role_names, role, "part of the UI")] =
+                named<UiSkin>(skin_names, skin.get<std::string>(), "skin");
+        }
         const auto keys_of_the_file = file.value("keys", Json::object());
         if (!keys_of_the_file.is_object()) {
             throw formats::FormatError("settings: the keys are not listed by action");
@@ -101,6 +131,13 @@ std::string Settings::serialize() const {
     Json file;
     file["options"] = options;
     file["fixes"] = fixes;
+    if (ui.skin) {
+        file["ui"]["skin"] = name_of(skin_names, *ui.skin);
+    }
+    file["ui"]["parts"] = Json::object();
+    for (const auto& [role, skin] : ui.parts) {
+        file["ui"]["parts"][name_of(role_names, role)] = name_of(skin_names, skin);
+    }
     for (const auto action : actions()) {
         const auto bound = keys.find(action);
         file["keys"][std::string(action)] = bound != keys.end() ? bound->second : std::vector<std::string>{};

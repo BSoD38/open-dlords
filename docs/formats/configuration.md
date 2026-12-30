@@ -305,6 +305,12 @@ The engine keeps its own settings in one file, `settings.json`, beside the table
   "fixes": {
     "run_diagonally": false
   },
+  "ui": {
+    "skin": "steam",
+    "parts": {
+      "vitals": "collectors"
+    }
+  },
   "keys": {
     "forward": ["W", "Up"],
     "use": ["Left Shift", "Right Shift"]
@@ -320,6 +326,14 @@ The engine keeps its own settings in one file, `settings.json`, beside the table
   does](../systems/party-movement.md#what-the-code-here-does); stepping aside and going back
   stay as the Collector's Edition has them. A file that was written before a fix was there
   has no line for it: add the line by hand.
+- `ui` has the skins that the player asks for the [parts of the UI](../systems/ui.md): `skin`
+  for all of them, and under `parts` one for a role by itself. A skin is `plain`,
+  `collectors` or `steam`. The roles are `vitals`, `notices`, `asides`, `conversation`,
+  `loot`, `new_member`, `saved_games`, `quests`, `inventory`, `spells` and `character`.
+  Without `skin` the parts have the skin of the version in play. A skin that has no part
+  for a role, or none that can show the game in play, gives way to
+  [the next one](../systems/ui.md#which-part-shows-a-role). A skin or a role that the engine
+  does not have is an error.
 - `keys` lists the keys of each action. A key is named as SDL names its place on the
   keyboard: `W`, `Left Shift`, `Keypad 4`, `PageUp`.
 - What the file leaves out keeps the value the Collector's Edition ships with. An action
