@@ -3,6 +3,7 @@
 #include "temporary_directory.h"
 
 #include "engine/data/encounter_table.h"
+#include "engine/data/font_table.h"
 #include "engine/data/character_rules.h"
 #include "engine/data/spell_table.h"
 #include "engine/data/item_table.h"
@@ -306,6 +307,40 @@ TEST_CASE("game data: a line of text has a sprite on the glyph of each of its le
         const auto sprites = line(ui::font_of(font, 0, -2, 5, false));
         CHECK(sprites.size() == letters);
         CHECK(with_ink(sprites, font.atlas) == letters);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the import has what Steam's program gives each of its atlas fonts, and the "
+                  "Collector's Edition has none") {
+    using odl::data::FontTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto table = FontTable::parse(read_file(imported_from(root) / FontTable::file_name));
+        if (!is_steam_edition(root)) {
+            CHECK(table.atlas_fonts.empty());
+            continue;
+        }
+        CHECK(table.atlas_fonts.size() == 46);
+        for (const std::size_t unused : {0U, 4U, 10U, 14U}) {
+            CHECK(table.atlas_font(unused) == nullptr);
+        }
+        REQUIRE(table.atlas_font(37) != nullptr);
+        CHECK(*table.atlas_font(37) == FontTable::AtlasFont{37, "Fonts/DLII_Font37.FNT", -2, 5, false});
+        const auto folder = odl::formats::find_file_ignoring_case(root, "Fonts");
+        REQUIRE(folder);
+        for (const auto& font : table.atlas_fonts) {
+            CAPTURE(font.file);
+            CHECK(font.spacing >= -15);
+            CHECK(font.spacing <= -1);
+            CHECK(font.space_width >= 2);
+            CHECK(font.space_width <= 12);
+            // The file is one of the install, and a line in the font has a width with these numbers.
+            const auto file = odl::formats::find_file_ignoring_case(*folder, font.file.substr(font.file.find('/') + 1));
+            REQUIRE(file);
+            const auto laid_out =
+                odl::ui::font_of(AtlasFont::parse(read_file(*file)), 0, font.spacing, font.space_width, font.filtered);
+            CHECK(odl::ui::width_of(laid_out, "Dungeon Lords") > 20.0F);
+        }
     }
 }
 

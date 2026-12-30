@@ -11,6 +11,7 @@
 #include "engine/data/settings.h"
 #include "engine/data/effect_table.h"
 #include "engine/data/encounter_table.h"
+#include "engine/data/font_table.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/spell_table.h"
 #include "engine/data/sprite_kind_table.h"
@@ -33,6 +34,7 @@
 #include "engine/importer/settings_import.h"
 #include "engine/importer/effect_extraction.h"
 #include "engine/importer/encounter_extraction.h"
+#include "engine/importer/font_extraction.h"
 #include "engine/importer/sky_model_extraction.h"
 #include "engine/importer/spell_extraction.h"
 #include "engine/importer/sprite_extraction.h"
@@ -75,7 +77,7 @@ using ImportedTables =
     Tables<data::ItemTable, data::SegmentTable, data::SpriteKindTable, data::ModelTable, data::ItemModelTable,
            data::TextureRules, data::BodyTable, data::PropLightTable, data::AttachmentTable, data::BodyTextureTable,
            data::SkyModelTable, data::EffectTable, data::ActionTable, data::EncounterTable, data::SceneRules,
-           data::CharacterRules, data::SpellTable>;
+           data::CharacterRules, data::SpellTable, data::FontTable>;
 
 } // namespace
 
@@ -144,6 +146,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
         throw FormatError("import: a new member is given an item that the game does not have");
     }
     auto spells = extract_spells(image);
+    auto fonts = extract_fonts(image);
     const auto is_a_kind = [&](std::optional<std::uint16_t> kind) { return !kind || *kind < sprites.kinds.size(); };
     const auto has_known_leaves = [&](const data::Model& model) {
         return is_a_kind(model.leaves) && is_a_kind(model.second_leaves);
@@ -158,7 +161,8 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
                           std::move(models), std::move(item_models), std::move(textures), std::move(bodies),
                           std::move(prop_lights), std::move(attachments), std::move(body_textures),
                           std::move(sky_models), std::move(effects), std::move(actions), std::move(encounters),
-                          std::move(scene_rules), std::move(character_rules), std::move(spells));
+                          std::move(scene_rules), std::move(character_rules), std::move(spells),
+                          std::move(fonts));
 
     // Never overwrite existing settings: they belong to the player.
     if (const auto settings = output_dir / data::Settings::file_name; !fs::exists(settings)) {

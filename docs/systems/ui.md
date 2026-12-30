@@ -167,7 +167,8 @@ A line of text is one sprite for each glyph, all of the texture of its font
   bitmap font the texture is `BitmapFont::sheet` without the outline, which the game leaves
   out of nearly all its text. For an atlas font it is the atlas, its colours multiplied by
   their alpha with `ui::premultiply`. The spacing, the width of a space and the filtering of
-  an atlas font are given by the caller: they are in Steam's program and not in the file.
+  an atlas font are given by the caller: they are in Steam's program and not in the file,
+  and the import has them in [`fonts.odl`](../formats/fonts.md#what-the-program-gives-the-atlas-fonts).
 - `ui::add_text` adds the sprites of a line, from where the pen starts. The pen is at the
   top of the glyphs of a bitmap font, and each glyph of an atlas font is as far above it as
   its ascent. The pen moves as in the game, and so does `ui::width_of`, which measures a
@@ -214,8 +215,8 @@ Nothing of the game program draws a sprite yet.
 ## Not there yet
 
 - The widgets, and every part that is not a plain one.
-- What Steam's program gives each atlas font, and the colours that both programs make for
-  the bitmap fonts: [the open points of the fonts](../formats/fonts.md#open-points).
+- What both programs give the bitmap fonts, their slots and the colours of their text:
+  [the open points of the fonts](../formats/fonts.md#open-points).
 - Roles that have no plain part: the quick actions (the hot menu, the action bar), the
   compass and the minimap, the map, the shop, the
   [screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap), the message

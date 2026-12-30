@@ -9,6 +9,7 @@
 #include "segment_loader_code.h"
 #include "effect_code.h"
 #include "encounter_code.h"
+#include "font_code.h"
 #include "character_rules_data.h"
 #include "scene_rules_data.h"
 #include "spell_data.h"
@@ -44,6 +45,7 @@
 #include "engine/importer/prop_light_extraction.h"
 #include "engine/importer/effect_extraction.h"
 #include "engine/importer/encounter_extraction.h"
+#include "engine/importer/font_extraction.h"
 #include "engine/importer/character_rules_extraction.h"
 #include "engine/importer/scene_rules_extraction.h"
 #include "engine/importer/spell_extraction.h"
@@ -72,6 +74,7 @@ using odl::data::AttachmentTable;
 using odl::data::BodyType;
 using odl::data::BodyTable;
 using odl::data::BodyTextureTable;
+using odl::data::FontTable;
 using odl::data::ItemModel;
 using odl::data::ItemModelTable;
 using odl::data::ItemTable;
@@ -771,6 +774,7 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
         build_character_rules(image_base + character_rules_at + 0x1000, test_character_rules());
     constexpr std::uint32_t spells_at = character_rules_at + 0x2000;
     const auto spells = build_spells(image_base + spells_at + 0x1000, test_spells());
+    constexpr std::uint32_t fonts_at = spells_at + 0x2000;
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(third_items_model), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
@@ -804,7 +808,11 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".text16", character_rules_at, 0x1000, character_rules.code, true},
                                  {".rdata4", character_rules_at + 0x1000, 0x1000, character_rules.data, false},
                                  {".text17", spells_at, 0x1000, spells.code, true},
-                                 {".rdata5", spells_at + 0x1000, 0x1000, spells.data, false}});
+                                 {".rdata5", spells_at + 0x1000, 0x1000, spells.data, false},
+                                 {".text18", fonts_at, 0x1000,
+                                  build_font_code(image_base + fonts_at, image_base + fonts_at + 0x800,
+                                                  test_atlas_fonts()),
+                                  true}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -1165,6 +1173,40 @@ TEST_CASE("extract_actions") {
 PeImage image_with_sky(const std::vector<std::string_view>& files, const TestSkyCode& shape = {}) {
     return PeImage::parse(
         build_pe(image_base, {{".text", 0x1000, 0x1000, build_sky_code(code_address, files, shape), true}}));
+}
+
+// The table that the routine keeps the loaded fonts in is in the part of the section that the file does not hold.
+PeImage image_with_fonts(const std::vector<TestAtlasFont>& fonts, const TestFontCode& shape = {}) {
+    return PeImage::parse(build_pe(
+        image_base, {{".text", 0x1000, 0x1000, build_font_code(code_address, code_address + 0x800, fonts, shape), true}}));
+}
+
+TEST_CASE("extract_fonts") {
+    SUBCASE("reads what the routine gives the loader with the file of each atlas font, by the number of the font") {
+        const auto table = extract_fonts(image_with_fonts(test_atlas_fonts()));
+        CHECK(table.atlas_fonts == test_font_table());
+        CHECK(table.source == odl::data::SourceId{});
+    }
+    SUBCASE("finds none in a game without atlas fonts") {
+        CHECK(extract_fonts(image_with_code(from_hex("C3"))).atlas_fonts.empty());
+        TestFontCode other_loader;
+        other_loader.loader_stack_bytes = 4;
+        CHECK(extract_fonts(image_with_fonts(test_atlas_fonts(), other_loader)).atlas_fonts.empty());
+    }
+    SUBCASE("reports code that it does not know") {
+        const auto fails_with = [](const TestAtlasFont& font, const char* message) {
+            auto fonts = test_atlas_fonts();
+            fonts.push_back(font);
+            CHECK_THROWS_WITH_AS(extract_fonts(image_with_fonts(fonts)), message, FormatError);
+        };
+        const char* unknown_numbers = "fonts: the game gives an atlas font numbers that the importer does not know";
+        fails_with({"Fonts\\DLII_Font20.FNT", -129, 4, 0, {}}, unknown_numbers);
+        fails_with({"Fonts\\DLII_Font20.FNT", -2, 256, 0, {}}, unknown_numbers);
+        fails_with({"Fonts\\DLII_Font20.FNT", -2, 4, 2, {}}, unknown_numbers);
+        fails_with({"Fonts\\DLII_Font20.FNT", -2, 4, 0, 21},
+                   "fonts: the game does not keep an atlas font under the number of its file");
+        fails_with({"Fonts\\DLII_Font12.FNT", -2, 4, 0, {}}, "fonts: the game loads two atlas fonts of one number");
+    }
 }
 
 TEST_CASE("extract_sky_models") {
@@ -2367,6 +2409,10 @@ TEST_CASE("import") {
         const auto actions = ActionTable::parse(odl::formats::read_file(imported.path / ActionTable::file_name));
         CHECK(actions.source == odl::data::SourceId::of(executable));
         CHECK(actions.plays(4, 0).size() == 2);
+
+        const auto fonts = FontTable::parse(odl::formats::read_file(imported.path / FontTable::file_name));
+        CHECK(fonts.source == odl::data::SourceId::of(executable));
+        CHECK(fonts.atlas_fonts == test_font_table());
 
         const auto sky_models = SkyModelTable::parse(odl::formats::read_file(imported.path / SkyModelTable::file_name));
         CHECK(sky_models.source == odl::data::SourceId::of(executable));

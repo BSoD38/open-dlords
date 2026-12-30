@@ -14,6 +14,7 @@
 #include "engine/data/prop_light_table.h"
 #include "engine/data/effect_table.h"
 #include "engine/data/encounter_table.h"
+#include "engine/data/font_table.h"
 #include "engine/data/scene_rules.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/source_id.h"
@@ -228,6 +229,66 @@ TEST_CASE("ActionTable file") {
         auto too_many = table;
         too_many.actions.resize(ActionTable::max_actions + 1);
         CHECK_THROWS_WITH_AS(too_many.serialize(), "actions: too many actions", FormatError);
+    }
+}
+
+TEST_CASE("FontTable file") {
+    FontTable table;
+    table.source = {4321, 0x8877665544332211ULL};
+    table.atlas_fonts = {{5, "Fonts/DLII_Font05.FNT", -7, 4, true}, {40, "fonts/dlii_font40.fnt", -128, 255, false}};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip and gives the font of a number") {
+        CHECK(file.size() == 24 + 4 + 2 * (1 + 1 + 21 + 3));
+        const auto loaded = FontTable::parse(file);
+        CHECK(loaded.source == table.source);
+        CHECK(loaded.atlas_fonts == table.atlas_fonts);
+        REQUIRE(loaded.atlas_font(40) != nullptr);
+        CHECK(loaded.atlas_font(40)->spacing == -128);
+        CHECK(loaded.atlas_font(6) == nullptr);
+        CHECK(loaded.atlas_font(300) == nullptr);
+    }
+    SUBCASE("can be empty, as that of a game without atlas fonts") {
+        CHECK(FontTable::parse(FontTable{}.serialize()).atlas_fonts.empty());
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(FontTable::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(FontTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(FontTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(FontTable::parse(longer), "fonts: more data than the fonts take", FormatError);
+        auto endless = file;
+        endless[25] = std::byte{1};
+        CHECK_THROWS_WITH_AS(FontTable::parse(endless), "fonts: too many atlas fonts", FormatError);
+        auto half_filtered = file;
+        half_filtered.back() = std::byte{2};
+        CHECK_THROWS_WITH_AS(FontTable::parse(half_filtered), "fonts: an atlas font that is neither filtered nor not",
+                             FormatError);
+    }
+    SUBCASE("holds the fonts in the order of their numbers, each with a file of the game's folder") {
+        auto swapped = table;
+        std::swap(swapped.atlas_fonts[0], swapped.atlas_fonts[1]);
+        const char* out_of_order = "fonts: the atlas fonts are not in the order of their numbers";
+        CHECK_THROWS_WITH_AS(swapped.serialize(), out_of_order, FormatError);
+        auto twice = table;
+        twice.atlas_fonts[1].number = 5;
+        CHECK_THROWS_WITH_AS(twice.serialize(), out_of_order, FormatError);
+        auto past_the_last = table;
+        past_the_last.atlas_fonts[1].number = FontTable::max_atlas_fonts;
+        CHECK_THROWS_WITH_AS(past_the_last.serialize(), out_of_order, FormatError);
+        for (const char* name : {"", "../Fonts/A.FNT", "Fonts//A.FNT", "Fonts\\A.FNT", "/Fonts/A.FNT", "Fonts/"}) {
+            CAPTURE(name);
+            auto senseless = table;
+            senseless.atlas_fonts[0].file = name;
+            CHECK_THROWS_WITH_AS(senseless.serialize(), "fonts: a file name that makes no sense", FormatError);
+        }
     }
 }
 

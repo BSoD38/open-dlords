@@ -214,12 +214,54 @@ dltool font Fonts/DLII_Font37.FNT a.tga   # the glyphs of an atlas font, and its
 measures it: [the text of the UI](../systems/ui.md#text). Nothing of the game program
 draws text yet.
 
+### What the program gives the atlas fonts
+
+`odl::importer::extract_fonts` takes from the executable what it gives each atlas font:
+
+- it finds the routine that loads the fonts by the name of one of their files,
+  `Fonts\DLII_Font05.FNT`, and runs it in the emulator as far as the first call after the
+  atlas fonts;
+- each call of the loader gives it the name of a file, the width of a space, the spacing
+  and whether the font is filtered. The number of the font is the two digits in the name;
+- it stops at a routine that keeps a loaded font elsewhere than in the entry of that number
+  of one table of four-byte entries, at two fonts of one number, and at a spacing, a width
+  or a filtering that does not fit the file below.
+
+An executable that does not name that file gives an empty table: the Collector's Edition
+does. The program that writes the [item table](item-table.md#getting-the-table) writes this
+one to `fonts.odl`, and `odl::data::FontTable` reads it.
+
+```sh
+dltool import <game-dir> <out-dir>   # writes <out-dir>/fonts.odl among others
+dltool fonts <out-dir>/fonts.odl     # a line for each atlas font: its number, its file and its numbers
+```
+
+`fonts.odl` is little-endian: a 28-byte header, then the atlas fonts in the order of their
+numbers.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | char[4] | `ODLF` |
+| 0x04 | u32 | Format version, 1. A file of another version is imported again |
+| 0x08 | u64 | Size of the executable the table came from |
+| 0x10 | u64 | 64-bit FNV-1a hash of that executable |
+| 0x18 | u32 | Number of atlas fonts, 100 at the most; 0 for the Collector's Edition |
+
+An atlas font:
+
+| Type | Meaning |
+|---|---|
+| u8 | Number, below 100: what the game's text routines are given to name the font |
+| u8, chars | Length of the file's name, then the name, from the folder of the game with `/` between its parts |
+| i8 | Spacing, in pixels of the font |
+| u8 | Width of a space, in pixels of the font |
+| u8 | 1 if the font is filtered at its own size, 0 if not |
+
 ## Open points
 
-- What the code gives each font is not imported: the spacing, the width of a space and the
-  filtering of each atlas font, the slot of each bitmap font, the thirteen colours and the
-  colours made for `DAKFNT01`. The UI will need them, and they belong in a file of the
-  engine's own like the other tables of the executables.
+- What the programs give the bitmap fonts is not imported: the slot and the palette of
+  each, the thirteen colours and the colours made for `DAKFNT01`. The UI will need them,
+  and they belong in `fonts.odl` beside the atlas fonts.
 - Which font and which colour each screen of the game uses.
 - What the character codes below 15 are for. The bitmap fonts have glyphs for some, arrows
   among them. Drawing treats them as any other code, and measuring gives them no width.

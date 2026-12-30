@@ -11,6 +11,7 @@
 #include "engine/data/settings.h"
 #include "engine/data/effect_table.h"
 #include "engine/data/encounter_table.h"
+#include "engine/data/font_table.h"
 #include "engine/data/scene_rules.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/spell_table.h"
@@ -902,6 +903,18 @@ int cmd_skymodels(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_fonts(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <fonts.odl>");
+    }
+    const auto table = odl::data::FontTable::parse(read_file(args[0]));
+    for (const auto& font : table.atlas_fonts) {
+        std::cout << int{font.number} << '\t' << font.file << "\tspacing " << int{font.spacing} << "\tspace "
+                  << int{font.space_width} << (font.filtered ? "\tfiltered" : "") << '\n';
+    }
+    return 0;
+}
+
 int cmd_bodies(std::span<const std::string> args) {
     if (args.size() != 1) {
         throw std::runtime_error("expected <bodies.odl>");
@@ -1308,6 +1321,7 @@ constexpr Command commands[] = {
     {"actions", "<actions.odl>", "List what creatures play for each action of an imported table", cmd_actions},
     {"skymodels", "<sky_models.odl>", "List the models of the sky of an imported table, a line for each sky",
      cmd_skymodels},
+    {"fonts", "<fonts.odl>", "List what the game's program gives each atlas font, of an imported table", cmd_fonts},
     {"effects", "<effects.odl>",
      "List the textures, the kinds of particle emitter and the models of the effects of an imported table",
      cmd_effects},
