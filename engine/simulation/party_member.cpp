@@ -421,6 +421,7 @@ void PartyMember::hold_guard(bool held, const rules::Guard& rules) {
 }
 
 void PartyMember::update(float seconds, double now, const Steering& steering, const Paths& paths) {
+    crushing.update(seconds);
     until_steady_ -= seconds;
     until_recovered_ -= seconds;
     until_ready_ -= seconds;

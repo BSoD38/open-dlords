@@ -162,6 +162,41 @@ TEST_CASE("a door that is blocked again and again crushes a creature to death, u
     }
 }
 
+TEST_CASE("a door that is blocked by the leader takes hit points from it, twice a second at most, and shuts once it is "
+          "dead") {
+    const data::ItemTable items;
+    for (const bool heavy : {false, true}) {
+        CAPTURE(heavy);
+        Door door = slides;
+        door.heavy = heavy;
+        Doorway doorway(door, with_a_wall);
+        data::Character character;
+        character.hit_points = 40;
+        doorway.simulation.fight_by(rules::Fights(false), items);
+        doorway.simulation.lead({30, {0, rest, 60 * units}, 0.0F, doorway.actions});
+        doorway.simulation.leader()->character = &character;
+        doorway.simulation.open_doors(false);
+        double hurt_at = -1.0;
+        int times = 0;
+        for (int i = 0; i < 3000 && character.hit_points > 0; ++i) {
+            const int before = character.hit_points;
+            doorway.run(frame);
+            if (const int lost = before - character.hit_points; lost > 0) {
+                CHECK(doorway.now - hurt_at > 0.49);
+                hurt_at = doorway.now;
+                ++times;
+                CHECK(lost <= (heavy ? 30 : 6));
+                CHECK((lost >= (heavy ? 15 : 2) || character.hit_points == 0));
+                CHECK(!doorway.simulation.blow_effects().empty());
+            }
+        }
+        CHECK(doorway.simulation.leader()->dead());
+        CHECK(times >= (heavy ? 2 : 7));
+        doorway.run(10.0F);
+        CHECK(doorway.door_at() == 0.0F);
+    }
+}
+
 TEST_CASE("a heavy door kills at once, and nobody collides with who is dead") {
     Door heavy = slides;
     heavy.heavy = true;

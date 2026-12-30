@@ -137,7 +137,7 @@ public:
     const std::vector<ModelPlacement>& placements() const { return placements_; }
 
     // A blocked door goes all the way back. In the game it then tries again, for as long as somebody is in its way,
-    // and can crush a creature to death. With this false, it stays back.
+    // and can crush them to death. With this false, it stays back.
     bool blocked_try_again = true;
 
 private:

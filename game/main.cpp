@@ -53,7 +53,7 @@ int usage() {
                  "  --level <name>        Start in the level of that name, not on the overworld\n"
                  "  --hour <0-24>         The hour of the day, 12 if not given\n"
                  "  --doors-give-up       Have a door that somebody blocks go back and stay there. In the\n"
-                 "                        game it tries again and again, and may crush a creature to death\n"
+                 "                        game it tries again and again, and may crush somebody to death\n"
                  "  --no-encounters       Have no creatures appear around the party at random\n"
                  "  --size <W>x<H>        Size of the window, 1280x720 if not given\n"
                  "  --import-dir <dir>    Where the data imported from the game's executable is kept\n"

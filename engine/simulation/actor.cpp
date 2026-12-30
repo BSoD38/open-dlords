@@ -13,10 +13,6 @@ namespace {
 
 const model::AnimationSet no_animations;
 
-// The damage of a door that crushes a creature (1.5C `00497f80`).
-constexpr formats::Dice crushing{1, 5, 1};
-constexpr formats::Dice heavy_crushing{3, 6, 12};
-constexpr float time_between_crushes = 0.5F;
 // Steam `00427eb0`.
 constexpr float time_until_searched = 2.0F;
 
@@ -316,9 +312,8 @@ std::optional<rules::Blow> Actor::be_struck(const rules::Fights& fights, const r
 }
 
 void Actor::crush(bool heavy) {
-    if (until_crushed_again_ <= 0.0F && life.can_be_hurt()) {
-        until_crushed_again_ = time_between_crushes;
-        lose(roll(heavy ? heavy_crushing : crushing, random_));
+    if (life.can_be_hurt()) {
+        lose(crushing_.harm(heavy, random_));
     }
 }
 
@@ -427,7 +422,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
                    const std::optional<Member>& member, std::span<const Fellow> others,
                    const std::optional<Member>& leader) {
     const bool was_seen = is_seen();
-    until_crushed_again_ -= seconds;
+    crushing_.update(seconds);
     until_steady_ -= seconds;
     until_searched_ -= seconds;
     if (!holds.empty()) {

@@ -200,10 +200,10 @@ Not as in the game:
 
 - The leader has the body and the speeds of one without any skill. It therefore cannot dodge,
   or jump back or sideways.
-- It loses hit points to [the blows of creatures](combat.md#what-the-code-here-does) and to
-  [water](statuses.md#under-water) without breath: not to a fall or to a door. One that is struck reels for as long as a creature
-  would, and stands meanwhile. Without hit points it dies and stays where it fell, and no
-  creature minds it any more. A blow [pushes](combat.md#the-push) it, on top of where it goes.
+- It loses hit points to [the blows of creatures](combat.md#what-the-code-here-does), to
+  [water](statuses.md#under-water) without breath and to a door that crushes it: not to a fall. One
+  that is struck reels for as long as a creature would, and stands meanwhile. Without hit points it
+  dies and stays where it fell, and no creature minds it any more. A blow [pushes](combat.md#the-push) it, on top of where it goes.
 - It [swings](combat.md#what-the-code-here-does) the weapon of its kit, or its fists, at what
   is ahead, and plays that over what its legs do. It holds its [guard](combat.md#a-blow) up
   and stands as in a fight by the rule of each release.
@@ -222,7 +222,7 @@ Not as in the game:
   jumps go as in the Collector's Edition, and turn their bodies as it has them. It is off
   unless the player turns it on, and goes for whichever release is played.
 - The option `--doors-give-up` has a door that crushed somebody go back and stay there.
-  Without it a creature that is stuck in a doorway is crushed until it dies, as in the game.
+  Without it whoever is stuck in a doorway is crushed until they die, as in the game.
 
 One that falls out of a level, through a crack between two of its walls, is put back where it
 last stood after 65,536 units.

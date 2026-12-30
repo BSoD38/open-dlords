@@ -303,7 +303,7 @@ level::Clearance Simulation::clear_the_way(const level::Door& door, const std::v
             met.push_back({actor, feet, body, rides});
         }
     };
-    if (leader_) {
+    if (leader_ && !leader_->dead()) {
         meet(nullptr, leader_->movement.feet(), leader_->movement.body());
     }
     for (auto& actor : actors_) {
@@ -325,9 +325,10 @@ level::Clearance Simulation::clear_the_way(const level::Door& door, const std::v
         // the ceiling.
         if (!to && !(who.rides && by.y <= 0.0F)) {
             blocked = true;
-            // shortcut: the leader has no hit points to lose until characters can be made.
             if (who.actor != nullptr) {
                 who.actor->crush(door.heavy);
+            } else if (fights_) {
+                hurt({}, leader_->crushing.harm(door.heavy, random_), std::nullopt);
             }
         }
         who.feet = to.value_or(who.feet);

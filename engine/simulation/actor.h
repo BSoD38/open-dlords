@@ -9,6 +9,7 @@
 #include "engine/rules/fight.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/character_script.h"
+#include "engine/simulation/crushing.h"
 #include "engine/simulation/obstacles.h"
 
 #include <array>
@@ -105,7 +106,7 @@ public:
     // Whether it has died since the last call.
     bool take_death() { return std::exchange(died_, false); }
     bool can_be_searched() const { return !holds.empty() && is_seen() && until_searched_ <= 0.0F; }
-    // A door crushes it, which damages it at most twice a second.
+    // A door crushes it.
     void crush(bool heavy);
     // The blood effect for damage taken since the last call. Nothing when it took none, or its kind shows none.
     std::optional<std::uint8_t> take_blood() { return std::exchange(hurt_, false) ? blood_ : std::nullopt; }
@@ -183,8 +184,8 @@ private:
     const data::ItemRecord* shield_ = nullptr;
     std::uint16_t shield_item_ = 0;
     std::optional<std::int32_t> shield_condition_;
-    // The seconds until it can be crushed again, and until it has recovered from the last damage.
-    float until_crushed_again_ = 0;
+    Crushing crushing_;
+    // The seconds until it has recovered from the last damage.
     float until_steady_ = 0;
 };
 

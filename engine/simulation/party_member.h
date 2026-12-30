@@ -8,6 +8,7 @@
 #include "engine/rules/fight.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/casting.h"
+#include "engine/simulation/crushing.h"
 #include "engine/simulation/party_movement.h"
 
 #include <cstddef>
@@ -131,6 +132,7 @@ public:
     std::size_t body_type() const { return body_type_; }
 
     PartyMovement movement;
+    Crushing crushing;
     // Its character sheet, which has to outlive it. Null for a member that the scripts store nothing about.
     data::Character* character = nullptr;
 
