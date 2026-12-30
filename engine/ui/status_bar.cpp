@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <span>
 
 namespace odl::ui {
 
@@ -12,20 +14,29 @@ namespace {
 constexpr float layout_height = 600.0F;
 constexpr double seconds_per_frame = 0.076;
 // A full bar, without the two pixels that even the shortest one has.
-constexpr int full_bar = 124;
-constexpr float bar_x = 47.0F;
-constexpr float bar_y = 26.0F;
+constexpr std::int64_t full_bar = 124;
+
+std::string file_of(const char* format, std::size_t number) {
+    std::array<char, 48> name{};
+    std::snprintf(name.data(), name.size(), format, number);
+    return name.data();
+}
 
 } // namespace
 
 std::string StatusBar::hit_point_frame_file(std::size_t frame) {
-    std::array<char, 48> name{};
-    std::snprintf(name.data(), name.size(), "interface/Bar_HAnim_v2/Bar_HAnim%04zu.bmp", frame);
-    return name.data();
+    return file_of("interface/Bar_HAnim_v2/Bar_HAnim%04zu.bmp", frame);
 }
 
-void StatusBar::add(std::vector<Sprite>& sprites, int points, int most_points, double seconds,
-                    float screen_height) const {
+std::string StatusBar::experience_frame_file(std::size_t frame) {
+    return file_of("interface/Bar_XPAnim_v2/Bar_XPAnim%04zu.bmp", frame);
+}
+
+std::string StatusBar::portrait_file(std::size_t body_type) {
+    return file_of("interface/Portrait/Port_PC%02zu.bmp", body_type);
+}
+
+void StatusBar::add(std::vector<Sprite>& sprites, const Member& member, double seconds, float screen_height) const {
     const float scale = screen_height / layout_height;
     const auto filter = scale == std::floor(scale) ? Filter::Nearest : Filter::Linear;
     // The left `width` texels of a texture, with its top left corner at `x`, `y` of the layout.
@@ -35,11 +46,25 @@ void StatusBar::add(std::vector<Sprite>& sprites, int points, int most_points, d
                            {x * scale, y * scale, width * scale, texture.height * scale},
                            filter});
     };
-    put(background, background.width, 0.0F, 0.0F);
-    const int filled = most_points > 0 ? std::min(points * full_bar / most_points, full_bar) : 0;
-    if (filled > 0) {
-        const auto frame = static_cast<std::size_t>(std::max(seconds, 0.0) / seconds_per_frame) % hit_point_frames;
-        put(hit_points[frame], static_cast<float>(filled + 2), bar_x, bar_y);
+    const auto whole = [&](const Texture& texture, float x, float y) { put(texture, texture.width, x, y); };
+    const auto frame_count = static_cast<std::size_t>(std::max(seconds, 0.0) / seconds_per_frame);
+    // A bar that has `part` of `all`, with the frames of its animation.
+    const auto bar = [&](std::int64_t part, std::int64_t all, std::span<const Texture> frames, float y) {
+        const auto filled = all > 0 ? std::min(part * full_bar / all, full_bar) : 0;
+        if (filled > 0) {
+            put(frames[frame_count % frames.size()], static_cast<float>(filled + 2), 47.0F, y);
+        }
+    };
+
+    whole(background, 0.0F, 0.0F);
+    if (const auto portrait = portraits.find(member.body_type); portrait != portraits.end()) {
+        whole(portrait->second, 6.0F, 6.0F);
+    }
+    bar(member.hit_points, member.most_hit_points, hit_points, 26.0F);
+    bar(std::int64_t{member.experience} - member.experience_of_level,
+        std::int64_t{member.experience_of_next_level} - member.experience_of_level, experience, 39.0F);
+    if (member.poisoned) {
+        whole(poison, 157.0F, 30.0F);
     }
 }
 

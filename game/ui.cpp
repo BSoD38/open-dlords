@@ -158,12 +158,26 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
       quests_(names_in<formats::TextPak>(game, game.install.is_steam_version() ? "QUESTTEXT.PAK" : "TEXTPAK.000")),
       renderer_(device, render_pass) {
     if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Collectors) {
-        ui::StatusBar bar;
-        bar.background = art(game, ui::StatusBar::background_file, ui::Transparency::GreenKey);
+        using ui::StatusBar;
+        using ui::Transparency;
+        StatusBar bar;
+        bar.background = art(game, StatusBar::background_file, Transparency::GreenKey);
         for (std::size_t frame = 0; frame < bar.hit_points.size(); ++frame) {
-            bar.hit_points[frame] = art(game, ui::StatusBar::hit_point_frame_file(frame), ui::Transparency::Opaque);
+            bar.hit_points[frame] = art(game, StatusBar::hit_point_frame_file(frame), Transparency::Opaque);
         }
-        status_bar_ = bar;
+        for (std::size_t frame = 0; frame < bar.experience.size(); ++frame) {
+            bar.experience[frame] = art(game, StatusBar::experience_frame_file(frame), Transparency::Opaque);
+        }
+        bar.poison = art(game, StatusBar::poison_file, Transparency::GreenKey);
+        for (std::size_t race = 0; race < data::CharacterRules::race_count; ++race) {
+            for (const bool woman : {false, true}) {
+                const auto body_type = data::party_body_type(race, woman);
+                if (!bar.portraits.contains(body_type)) {
+                    bar.portraits[body_type] = art(game, StatusBar::portrait_file(body_type), Transparency::GreenKey);
+                }
+            }
+        }
+        status_bar_ = std::move(bar);
     }
 }
 
@@ -176,7 +190,17 @@ ui::Texture Ui::art(const Game& game, std::string_view file, ui::Transparency tr
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     sprites_.clear();
     if (status_bar_) {
-        status_bar_->add(sprites_, play.character().hit_points, play.most_hit_points(),
+        const auto& member = play.character();
+        // Of what Steam asks for and what it shows, the bar goes by what it asks for: it is full when the member
+        // rises.
+        status_bar_->add(sprites_,
+                         {.hit_points = member.hit_points,
+                          .most_hit_points = play.most_hit_points(),
+                          .experience = member.experience,
+                          .experience_of_level = play.growth().experience_of_level(member.level).asked,
+                          .experience_of_next_level = play.growth().next_level(member).asked,
+                          .poisoned = member.afflictions.poison > 0,
+                          .body_type = data::party_body_type(member.race, member.woman)},
                          static_cast<double>(SDL_GetTicksNS()) * 1e-9, static_cast<float>(extent.height));
     }
     renderer_.draw(commands, extent, sprites_);

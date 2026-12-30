@@ -73,13 +73,12 @@ int Growth::rise(data::Character& member) const {
     return gained;
 }
 
-Growth::NextLevel Growth::next_level(const data::Character& member) const {
-    const int next = member.level + 1;
+Growth::LevelExperience Growth::experience_of_level(int level) const {
     if (!steam_version_) {
-        const auto total = collectors::experience_of_level(next);
+        const auto total = collectors::experience_of_level(level);
         return {total, total};
     }
-    return {steam::experience_of_level(next), steam::shown_experience_of_level(next)};
+    return {steam::experience_of_level(level), steam::shown_experience_of_level(level)};
 }
 
 int Growth::price(const data::Character& member, data::Attribute attribute) const {

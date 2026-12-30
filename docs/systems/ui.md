@@ -88,22 +88,29 @@ The Collector's Edition draws this of a member at the top left of the screen
 
 | What | Art, of `interface/` | Where |
 |---|---|---|
-| A shade over the scene, of the size of the background (1.5C `0048b850`), unless a global is set (1.5C `0077b488`) | | 0, 0 |
 | The background | `PCStatusBarV2_02_OFF.bmp`, 185 × 78, green where it shows nothing | 0, 0 |
-| The portrait | `Portrait/Port_PC%02d.bmp`, green where it shows nothing | 6, 6 |
+| The portrait | `Portrait/Port_PC%02d.bmp`, 35 × 48, green where it shows nothing | 6, 6 |
 | The name, cut to what fits in 122 pixels (1.5C `00460260`) | The font of slot 13 | Centred on 114, at 6 down |
 | The bar of the hit points | One of the 41 bitmaps `Bar_HAnim_v2/Bar_HAnim%04d.bmp`, 128 × 8, numbered from 0 | 47, 26 |
-| The bar of the experience | One of the 17 bitmaps `Bar_XPAnim_v2/Bar_XPAnim%04d.bmp`, numbered from 0 | 47, 39 |
-| A drop, while the member is poisoned | `StatusIcons/PoisonDrop.bmp` | 157, 30 |
+| The bar of the experience | One of the 17 bitmaps `Bar_XPAnim_v2/Bar_XPAnim%04d.bmp`, 128 × 8, numbered from 0 | 47, 39 |
+| A drop, while the level of the member's [poison](statuses.md#poison) is above 0 | `StatusIcons/PoisonDrop.bmp`, 15 × 15, green where it shows nothing | 157, 30 |
 
+- **The portrait has the number of the body type** that the member got when it was made
+  (1.5C `004d7e90`): there is one bitmap for each race and sex of the party, nine in all.
 - **A bar shows the left of its bitmap**, as many columns as it is filled and two more. The
   bar of the hit points is filled by the hit points times 124 over the most that the member
-  can have, rounded down and 124 at most. The bar of the experience is filled the same way
-  by how far the experience is between two bounds (1.5C `004eaf20`). A bar that is filled
-  by nothing is not drawn at all, so the least that shows is 3 columns.
+  can have, rounded down and 124 at most. A bar that is filled by nothing is not drawn at
+  all, so the least that shows is 3 columns.
+- **The bar of the experience** is filled the same way by how far the experience of the
+  member is from the total of its level to the total of the next level (1.5C `004eaf20`).
+  The level of a member rises only when the page of the character opens, so the bar stays
+  full until then.
 - **Both bars are animations.** Every 76 ms, and not before the frame of the screen is over,
   each goes on to its next bitmap, and to the first after the last.
-- A Steam install has the background and the bitmaps of both bars.
+- **Before all that the game fills the rectangle of the background** with colour 0x74 of its
+  palette (1.5C `0048b850`), a violet of 171, 0, 255 in `deep6.pal`, unless a page is open
+  (the global at 1.5C `0077b488`), and records the rectangle (1.5C `0040fd60`).
+- A Steam install has all of this art.
 
 ## What the code here does
 
@@ -212,21 +219,24 @@ A line of text is one sprite for each glyph, all of the texture of its font
 ### The status bar
 
 `ui::StatusBar` (`engine/ui/status_bar.h`) is the part of the Collector's Edition for the
-vitals: the background and the bar of the hit points of
+vitals: the background, the portrait, the two bars and the drop of
 [the game's](#the-status-bar-of-the-collectors-edition), as sprites, scaled by the height of
-the screen over 600. The game program reads their art from the install at its start and
-draws them after the scene and before the plain windows (`Ui::draw`).
+the screen over 600. The game program reads their art from the install at its start, the
+portraits of all nine body types with it, and draws them after the scene and before the
+plain windows (`Ui::draw`).
 
 It shows a game of Steam too, and is what such a game has until the life bar of Steam is
-built: an install of Steam has its art, and Steam's rules have the hit points. It has no
-place for the mana of Steam.
+built: an install of Steam has its art, and Steam's rules have all that it shows. It has no
+place for the mana of Steam. Of the two totals that Steam has for a level, the bar of the
+experience goes by the one that the rules ask for and not by the one that Steam shows, so
+it is full when the member rises.
 
 ## Not as in the game
 
-- The status bar has neither the shade over the scene, the portrait, the name, the bar of
-  the experience nor the drop of poison. The plain line of the hit points stays on the
-  screen with it, as only that line shows the name, the breath and the death of the member.
-- The bar of the hit points goes on to its next bitmap every 76 ms by the clock, whatever
+- The status bar does not have the name of the member. The plain line of the hit points
+  stays on the screen with it, as only that line shows the name, the breath and the death
+  of the member.
+- The bars of the status bar go on to their next bitmaps every 76 ms by the clock, whatever
   the frames of the screen.
 - The brightness setting does not brighten the art of the Collector's Edition.
 - A text in a bitmap font is cut at the edge of the screen, in the middle of a glyph. The
@@ -273,6 +283,7 @@ place for the mana of Steam.
 - The colour of the three places where the Collector's Edition's loader is given a key that
   is not written beside the call.
 - Where each piece of the Collector's Edition goes. It is read with the part that shows it.
-- What the global is that leaves out the shade under the status bar (1.5C `0077b488`), and
-  how dark the shade is.
+- Whether the violet that the game fills the rectangle of the status bar with is the colour
+  through which its interface lets the scene show. The code here draws nothing under the
+  background.
 - Whether Steam's program still draws the status bar of the Collector's Edition.

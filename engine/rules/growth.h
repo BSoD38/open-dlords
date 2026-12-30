@@ -24,12 +24,13 @@ public:
     // release in every frame (`0050aa10`), where it also turns the banked experience into skill points.
     // `SpellBook::learn_of_the_level` has the spells that a level of the Steam release brings.
     int rise(data::Character& member) const;
-    // The total experience of the member's next level. The Steam release goes by `asked` and shows `shown`.
-    struct NextLevel {
+    // The total experience of a level. The Steam release goes by `asked` and shows `shown`.
+    struct LevelExperience {
         std::int32_t asked = 0;
         std::int32_t shown = 0;
     };
-    NextLevel next_level(const data::Character& member) const;
+    LevelExperience experience_of_level(int level) const;
+    LevelExperience next_level(const data::Character& member) const { return experience_of_level(member.level + 1); }
 
     // What the next point of an attribute costs: points in the Collector's Edition (`004eb110`), one attribute point
     // in the Steam release.

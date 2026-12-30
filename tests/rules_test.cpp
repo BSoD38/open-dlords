@@ -813,6 +813,8 @@ TEST_CASE("a member of the Collector's Edition spends what it earns on attribute
     CHECK(member.level == 3);
     CHECK(member.points == 14000);
     CHECK(growth.next_level(member).asked == 14000);
+    CHECK(growth.experience_of_level(3).shown == 6000);
+    CHECK(growth.experience_of_level(1).shown == 0);
     CHECK(growth.rise(member) == 0);
     CHECK(member.points == 14000);
 
@@ -900,6 +902,9 @@ TEST_CASE("a member of the Steam release rises in levels, which bring points, an
     CHECK(member.mana == fights.most_mana(member));
     CHECK(growth.next_level(member).asked == 2500);
     CHECK(growth.next_level(member).shown == 2600);
+    CHECK(growth.experience_of_level(3).shown == 2600);
+    CHECK(growth.experience_of_level(2).shown == 1000);
+    CHECK(growth.experience_of_level(1).shown == 0);
     // The bank buys a skill point for each 1,000 times the level.
     CHECK(member.bank == 1100);
     growth.earn(member, 1000);

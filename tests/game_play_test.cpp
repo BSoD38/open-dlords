@@ -2008,6 +2008,9 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             // the bar has less than 147 there.
             const int red_of_the_bar = std::to_integer<int>(sprites.rgba[(9 * sprites.width + 30) * 4]);
             CHECK(red_of_the_bar > 100);
+            // The face of the portrait, where the background is black.
+            const int red_of_the_face = std::to_integer<int>(sprites.rgba[(9 * sprites.width + 7) * 4]);
+            CHECK(red_of_the_face > 60);
         }
 
         ui.make_a_member({});

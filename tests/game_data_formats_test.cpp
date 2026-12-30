@@ -202,12 +202,30 @@ TEST_CASE("game data: both installs have the art of the status bar of the Collec
         };
         const auto background = art(StatusBar::background_file, Transparency::GreenKey);
         CHECK(background.has_alpha);
-        for (std::size_t frame = 0; frame < StatusBar::hit_point_frames; ++frame) {
-            const auto image = art(StatusBar::hit_point_frame_file(frame), Transparency::Opaque);
-            // Long enough for a full bar, and low enough to lie on the background where the game puts it.
+        // Long enough for a full bar, and low enough to lie on the background where the game puts it.
+        const auto check_frame = [&](const std::string& file, std::uint32_t y) {
+            const auto image = art(file, Transparency::Opaque);
             CHECK(image.width >= 126);
-            CHECK(image.height + 26 <= background.height);
+            CHECK(image.height + y <= background.height);
             CHECK(image.width + 47 <= background.width);
+        };
+        for (std::size_t frame = 0; frame < StatusBar::hit_point_frames; ++frame) {
+            check_frame(StatusBar::hit_point_frame_file(frame), 26);
+        }
+        for (std::size_t frame = 0; frame < StatusBar::experience_frames; ++frame) {
+            check_frame(StatusBar::experience_frame_file(frame), 39);
+        }
+        const auto drop = art(StatusBar::poison_file, Transparency::GreenKey);
+        CHECK(drop.width + 157 <= background.width);
+        CHECK(drop.height + 30 <= background.height);
+        // A member of any race and sex has a portrait, which lies on the background too.
+        for (std::size_t race = 0; race < odl::data::CharacterRules::race_count; ++race) {
+            for (const bool woman : {false, true}) {
+                const auto portrait =
+                    art(StatusBar::portrait_file(odl::data::party_body_type(race, woman)), Transparency::GreenKey);
+                CHECK(portrait.width + 6 <= background.width);
+                CHECK(portrait.height + 6 <= background.height);
+            }
         }
     }
 }
