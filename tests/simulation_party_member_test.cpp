@@ -1127,6 +1127,78 @@ TEST_CASE("a member coughs without a break for as long as it is ill, and no long
     CHECK(!shows_a_cough());
 }
 
+TEST_CASE("a member gets up before a hold ends, falls again when it is held anew, and dies even while it is frozen") {
+    using Way = data::ActionTable::Way;
+    using Role = model::Playback::Role;
+    namespace action = level::creature_action;
+    data::ActionTable table;
+    table.actions.resize(200);
+    const auto once = [&](std::size_t number, std::uint8_t animation, std::uint8_t next) {
+        table.actions[number].plays = {{Way::Once, animation, animation, next, 0.0F, 0.0F}};
+    };
+    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    once(action::die, 50, 55);
+    once(action::stagger, 43, 0);
+    once(rules::action::paralysed, 230, 231);
+    once(rules::action::gets_up_from_paralysis, 232, 0);
+    once(rules::action::stunned, 236, 237);
+    once(rules::action::gets_up_from_stun, 239, 0);
+    const World world({ground});
+    data::Character character;
+    character.hit_points = 1000;
+    simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table);
+    member.character = &character;
+    model::AnimationSet set;
+    for (const auto number : member.animations()) {
+        set.animations[number].duration = 0.5F;
+    }
+    set.animations[232].duration = 1.25F;
+    double now = 0.0;
+    member.start(set, now);
+    auto& on = character.afflictions;
+    const auto plays_after = [&](float seconds) {
+        for (float left = seconds; left > frame / 2.0F; left -= frame) {
+            now += frame;
+            member.update(frame, now, {}, world.paths);
+            on.rooted = std::max(on.rooted - frame, 0.0F);
+        }
+        return static_cast<int>(member.playing().find(Role::Base)->number);
+    };
+    const auto hold = [&](std::uint16_t by) {
+        on.rooted = 3.0F;
+        on.hold_action = by;
+    };
+
+    hold(rules::action::paralysed);
+    CHECK(plays_after(0.25F) == 230);
+    CHECK(plays_after(1.65F) == 231);
+    CHECK(plays_after(0.2F) == 232);
+    hold(rules::action::paralysed);
+    CHECK(plays_after(0.25F) == 230);
+    CHECK(plays_after(1.85F) == 232);
+    // Its hold is over, and it still ends getting up.
+    CHECK(plays_after(1.0F) == 232);
+    CHECK(plays_after(0.5F) == 0);
+
+    hold(rules::action::stunned);
+    CHECK(plays_after(1.5F) == 237);
+    CHECK(plays_after(0.2F) == 239);
+    CHECK(plays_after(2.0F) == 0);
+
+    // One that has staggered out of the pose does not get up from it.
+    hold(rules::action::paralysed);
+    plays_after(1.0F);
+    member.lose(100, rules::Fights(false));
+    CHECK(plays_after(0.1F) == 43);
+    CHECK(plays_after(1.3F) == 0);
+
+    plays_after(3.0F);
+    on.conditions[static_cast<std::size_t>(data::Condition::Frozen)] = 5.0F;
+    plays_after(0.5F);
+    character.hit_points = 0;
+    CHECK(plays_after(1.0F) == 55);
+}
+
 TEST_CASE("what a member plays follows from how it moves") {
     using Way = data::ActionTable::Way;
     namespace action = level::creature_action;

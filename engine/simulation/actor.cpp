@@ -453,7 +453,8 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
     if ((missile_ != 0 || magic_weapon_ != 0) && !life.dead()) {
         hold();
     }
-    if (life.afflictions.has(data::Condition::Frozen) || life.afflictions.has(data::Condition::InVines)) {
+    if (!life.dead() &&
+        (life.afflictions.has(data::Condition::Frozen) || life.afflictions.has(data::Condition::InVines))) {
         playback_.wait(seconds);
     }
     const Performer performer{creature.body_type, creature.mirrored,

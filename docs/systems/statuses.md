@@ -136,6 +136,13 @@ four end together**, whatever time they have left. Status 8 runs that timer at h
 other, so who is slow is held twice as long, but walks after the plain time. Illness raises the timer
 for acting alone.
 
+Every hold starts the pose of its kind anew. **A member gets up before the end** of a paralysis, with
+action 145 once less than a second of the timer for walking is left, and of a stun, with action 152 at 1.4
+seconds, unless a stagger has taken the pose from it (`00496db0`, Steam `004ac850`).
+
+**Frost and vines stop the animations** of the body for as long as the condition is there. Death lets them
+go on, though the frost stays (`0041d9e0`, `0041ba50`, Steam `00427eb0`).
+
 **A member that is ill** holds action 69 over its body until the illness runs out, is cured or the
 member dies, which lets go of it over 0.35 seconds (`00496db0`, `00419c70`, `0041ba50`). The sound of a
 cough comes every 1 to 3 seconds, at random.
@@ -163,7 +170,8 @@ may not be above 150 less the resistance. It ends any fire or wound.
 
 **Stone** is no condition but a state, like death. Random below 125 has to be below 100 less
 the resistance to petrification, by [the contest of levels](combat.md#harm-round-a-point).
-It does not end by itself. A [pool](event-instructions.md#pools-and-fires) cures it, and
+It holds the body for an hour in the pose of a sleeper, action 157 (`0042b900`, Steam `00437640`), and
+does not end by itself. A [pool](event-instructions.md#pools-and-fires) cures it, and
 coming back to life.
 
 **Disease** leaves a quarter of any healing and random below half of it.

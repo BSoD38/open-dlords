@@ -164,6 +164,16 @@ bool can_act(const Afflictions& on) { return !on.stone && on.held <= 0; }
 
 bool can_walk(const Afflictions& on) { return !on.stone && on.rooted <= 0; }
 
+std::optional<std::uint16_t> getting_up(std::uint16_t hold_action, float seconds_left) {
+    if (hold_action == action::paralysed && seconds_left < 1.0F) {
+        return action::gets_up_from_paralysis;
+    }
+    if (hold_action == action::stunned && seconds_left < 1.4F) {
+        return action::gets_up_from_stun;
+    }
+    return std::nullopt;
+}
+
 bool can_cast(const Afflictions& on) { return can_act(on) && !on.has(Condition::Silenced); }
 
 bool fights(const Afflictions& on) { return !on.has(Condition::Charmed) && on.flees <= 0; }
@@ -412,8 +422,13 @@ bool AfflictionRules::turn_to_stone(Afflictions& on, const Being& victim, const 
         return false;
     }
     const int left = resisted(100, HarmType::Petrification, on, victim, by, true, random);
-    on.stone = below(random, 125) < left;
-    return on.stone;
+    if (below(random, 125) >= left) {
+        return false;
+    }
+    constexpr float an_hour = 3600;
+    hold(on, victim, an_hour, action::asleep);
+    on.stone = true;
+    return true;
 }
 
 bool AfflictionRules::possess(Afflictions& on, const Being& victim, std::size_t owner, float seconds, const Being& by,

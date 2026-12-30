@@ -467,8 +467,10 @@ private:
     Disposition disposition_;
     rules::AfflictionRules affliction_rules_{false};
     Casting casting_;
-    // Whether it could not walk at the last update, and whether it dares to attack in this one.
+    // Whether it could not walk at the last update and for how many seconds more, and whether it dares to attack in
+    // this one.
     bool held_ = false;
+    float held_for_ = 0;
     bool dares_ = true;
     // The destination from its script at the last update, and whether it was chasing its target.
     std::optional<formats::Vec3> sent_to_;

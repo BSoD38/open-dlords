@@ -185,8 +185,11 @@ private:
     float until_free_ = 0;
     float until_calm_ = 0;
     Casting casting_;
-    // Whether it could not walk at the last update.
+    // Whether it could not walk at the last update, and for how many seconds more. `lies_by_` is the action of the
+    // hold while its pose shows.
     bool held_ = false;
+    float held_for_ = 0;
+    std::uint16_t lies_by_ = 0;
     // Steam release: `rules::Move::row_if_held` of its last move and the seconds until the held button counts.
     // `held_row_` is that row once the button was held then.
     std::uint8_t row_if_held_ = 0;

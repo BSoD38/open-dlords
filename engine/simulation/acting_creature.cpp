@@ -1083,8 +1083,9 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         return;
     }
     const bool was_held = std::exchange(held_, !rules::can_walk(afflictions));
+    const bool held_anew = std::exchange(held_for_, afflictions.rooted) < afflictions.rooted;
     if (held_) {
-        if (!was_held) {
+        if (!was_held || held_anew) {
             stand_held();
         }
         until_recovered_ -= seconds;

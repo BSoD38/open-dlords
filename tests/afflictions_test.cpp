@@ -357,7 +357,9 @@ TEST_CASE("afflictions: stone holds for good, and only the living turn to it") {
     CHECK(turned < 850);
 
     Afflictions on;
-    on.stone = true;
+    while (!collectors.turn_to_stone(on, creature(), nullptr, random)) {
+    }
+    CHECK(on.hold_action == rules::action::asleep);
     collectors.pass(on, creature(), 1000, random);
     CHECK(!rules::can_act(on));
     CHECK(!rules::can_walk(on));

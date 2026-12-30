@@ -42,7 +42,9 @@ namespace action {
 inline constexpr std::uint16_t frozen = 9;
 inline constexpr std::uint16_t coughing = 69;
 inline constexpr std::uint16_t paralysed = 143;
+inline constexpr std::uint16_t gets_up_from_paralysis = 145;
 inline constexpr std::uint16_t stunned = 149;
+inline constexpr std::uint16_t gets_up_from_stun = 152;
 inline constexpr std::uint16_t asleep = 157;
 } // namespace action
 
@@ -157,6 +159,9 @@ bool dares(const data::Afflictions& on, std::minstd_rand& random);
 bool turns_on_creatures(const data::Afflictions& on, std::minstd_rand& random);
 // Whether the other creatures take it for an enemy this time (1.5C `004957e0`, Steam `004ab0f0`).
 bool is_hated(const data::Afflictions& on, std::minstd_rand& random);
+// The action with which a member gets up from a hold of `hold_action`, once only `seconds_left` of it are left (1.5C
+// `00496db0`, Steam `004ac850`).
+std::optional<std::uint16_t> getting_up(std::uint16_t hold_action, float seconds_left);
 // Whether a creature breaks off its row of blows (1.5C `00497f80`, Steam `004b1470`).
 bool breaks_off_a_row(const data::Afflictions& on, std::minstd_rand& random);
 // Whether a status blocks blows like a worn shield while the guard is up (1.5C `00418690`, Steam `00426910`). Such a

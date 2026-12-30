@@ -82,7 +82,9 @@ std::set<std::uint8_t> PartyMember::animations() const {
                                rules::action::frozen,
                                rules::action::coughing,
                                rules::action::paralysed,
+                               rules::action::gets_up_from_paralysis,
                                rules::action::stunned,
+                               rules::action::gets_up_from_stun,
                                rules::action::asleep};
     for (const auto& row : idles) {
         does.insert(row.begin(), row.end());
@@ -290,6 +292,7 @@ void PartyMember::reel(const rules::Reeling& reeling) {
     reels_ = reeling.how == How::Hard ? action::stagger : action::flinch;
     until_recovered_ = std::max(until_recovered_, reeling.seconds);
     row_ = 0;
+    lies_by_ = 0;
 }
 
 // 1.5C `00443af0` handles the click, and `0048ed70` decides who is able to attack.
@@ -450,11 +453,17 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     }
     const auto& suffers = afflictions();
     const bool was_held = std::exchange(held_, !dead() && !rules::can_walk(suffers));
-    if (held_ && !was_held) {
+    const bool held_anew = std::exchange(held_for_, suffers.rooted) < suffers.rooted;
+    std::optional<std::uint16_t> gets_up;
+    if (held_ && (!was_held || held_anew)) {
         break_off();
-        reels_ = suffers.hold_action != 0 ? suffers.hold_action : action::stand;
+        lies_by_ = suffers.hold_action;
+        reels_ = lies_by_ != 0 ? lies_by_ : action::stand;
+    } else if (held_ && (gets_up = rules::getting_up(lies_by_, suffers.rooted))) {
+        lies_by_ = 0;
+        reels_ = *gets_up;
     }
-    if (suffers.has(data::Condition::Frozen) || suffers.has(data::Condition::InVines)) {
+    if (!dead() && (suffers.has(data::Condition::Frozen) || suffers.has(data::Condition::InVines))) {
         playback_.wait(seconds);
     }
     const bool reels_on = (until_recovered_ > 0.0F || held_) && !dead();
@@ -501,11 +510,10 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         until_idle_ = least_time_until_idle;
     }
     const auto reels = std::exchange(reels_, std::nullopt);
-    if (reels) {
-        does(*reels);
-    }
+    const bool shows_it = reels && does(*reels);
     if (reels && *reels != action::wince) {
-        action_.reset();
+        // Getting up ends in standing by itself.
+        action_ = gets_up && shows_it ? std::optional(action::stand) : std::nullopt;
     } else if (!reels_on && (next != action_ || (landed_after && next == action::stand))) {
         const bool lands = landed_after && next == action::stand;
         const auto number = !lands ? next : *landed_after > hard_landing ? action::land_hard : action::land;

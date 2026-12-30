@@ -296,6 +296,30 @@ TEST_CASE("a creature plays what it does, once its model is there") {
         CHECK(actor.playing()->find(Playback::Role::Leaving) == nullptr);
         CHECK(played_by(actor.playing()) == 50);
     }
+    SUBCASE("the pose of each hold, and its death even while it is frozen") {
+        using Way = data::ActionTable::Way;
+        world.actions.actions.resize(rules::action::asleep + 1);
+        world.actions.actions[rules::action::paralysed].plays = {{Way::Loop, 230, 230, std::nullopt, 0.0F, 0.0F}};
+        world.actions.actions[rules::action::asleep].plays = {{Way::Loop, 54, 54, std::nullopt, 0.0F, 0.0F}};
+        world.actions.actions[action::die].plays = {{Way::Once, 50, 50, std::uint8_t{55}, 0.0F, 0.0F}};
+        const auto poses = lasting_a_second({0, 50, 54, 55, 230});
+        auto& actor = world.add(creature_at(-2000, 0, 1), std::nullopt, 0);
+        actor.start(poses, 300.0F, world.now);
+        auto& on = actor.life.afflictions;
+        on.rooted = 5.0F;
+        on.hold_action = rules::action::paralysed;
+        world.live(0.5F);
+        CHECK(played_by(actor.playing()) == 230);
+        on.rooted = 3600.0F;
+        on.hold_action = rules::action::asleep;
+        world.live(0.5F);
+        CHECK(played_by(actor.playing()) == 54);
+        on.conditions[static_cast<std::size_t>(data::Condition::Frozen)] = 5.0F;
+        world.live(0.5F);
+        actor.life.die();
+        world.live(1.5F);
+        CHECK(played_by(actor.playing()) == 55);
+    }
     SUBCASE("getting up, which wakes it once that is done") {
         auto lies = creature_at(-2000, 0, 1);
         lies.dormant = true;
