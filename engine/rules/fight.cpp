@@ -751,8 +751,8 @@ void Fights::wear_shield(data::Character& member, const data::ItemTable& items, 
     }
 }
 
-void Fights::wear_armour(data::Character& member, const data::ItemTable& items, const Blow& blow,
-                         std::minstd_rand& random) const {
+int Fights::wear_armour(data::Character& member, const data::ItemTable& items, const Blow& blow,
+                        std::minstd_rand& random) const {
     using data::ItemRecord;
     // The kinds of armour in the order that a hit looks for them. It takes the first one worn whose `below` is above a
     // random number from 0 to 99.
@@ -769,7 +769,7 @@ void Fights::wear_armour(data::Character& member, const data::ItemTable& items, 
                                            {ItemRecord::Armour, 4, 95},
                                            {ItemRecord::Jewellery, 2, 100}}};
     if (blow.on_armour <= 1 || (steam_version_ ? member.level < first_level_of_wear : below(random, 100) >= 50)) {
-        return;
+        return 0;
     }
     const int drawn = below(random, 100);
     std::optional<std::size_t> place;
@@ -781,12 +781,12 @@ void Fights::wear_armour(data::Character& member, const data::ItemTable& items, 
         }
     }
     if (!place) {
-        return;
+        return 0;
     }
     const auto& carried = member.carried[*place];
     const auto& item = items.item(static_cast<std::size_t>(carried.item));
     if (!can_wear(item)) {
-        return;
+        return item.armour;
     }
     const auto was = condition_of(item, carried.condition);
     int stands = item.armour;
@@ -800,25 +800,31 @@ void Fights::wear_armour(data::Character& member, const data::ItemTable& items, 
     if (const int harm = damage_past(blow.on_armour, stands, steam_version_, random); harm > 0) {
         set_condition(member, *place, condition_worn_by(harm, item, was, steam_version_, random));
     }
+    return stands;
+}
+
+std::int32_t Fights::weapon_after(const Blow& blow, const data::ItemRecord& item, std::int32_t condition,
+                                  const Fighter& target, int armour, std::minstd_rand& random) const {
+    const bool on_shield = blow.on_shield > 0;
+    const int harm = on_shield ? blow.on_shield : blow.on_armour;
+    if (!steam_version_ || harm <= 1 || !can_wear(item)) {
+        return condition;
+    }
+    const int stands = on_shield ? worn_rating(target.shield, target.shield_left) : armour;
+    const int lost = below(random, std::min(below(random, std::max(stands, 2)), harm / 2) + 1);
+    return std::max(condition - lost, 0);
 }
 
 void Fights::wear_weapon(data::Character& member, const data::ItemTable& items, const Blow& blow,
                          const Fighter& target, std::minstd_rand& random, bool second) const {
     const auto* held = second ? carried_in_second_hand(member, items) : carried_in_hand(member, items);
-    if (!steam_version_ || member.level < first_level_of_wear || held == nullptr) {
+    if (member.level < first_level_of_wear || held == nullptr) {
         return;
     }
     const auto& item = items.item(static_cast<std::size_t>(held->item));
-    const bool on_shield = blow.on_shield > 0;
-    const int harm = on_shield ? blow.on_shield : blow.on_armour;
-    if (harm <= 1 || !can_wear(item)) {
-        return;
-    }
-    const int stands = on_shield ? worn_rating(target.shield, target.shield_left) : target.armour / 2;
-    const int lost = below(random, std::min(below(random, std::max(stands, 2)), harm / 2) + 1);
-    if (lost > 0) {
-        set_condition(member, static_cast<std::size_t>(held - member.carried.data()),
-                      std::max(condition_of(item, held->condition) - lost, 0));
+    const auto was = condition_of(item, held->condition);
+    if (const auto left = weapon_after(blow, item, was, target, target.armour / 2, random); left != was) {
+        set_condition(member, static_cast<std::size_t>(held - member.carried.data()), left);
     }
 }
 

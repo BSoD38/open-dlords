@@ -1122,10 +1122,12 @@ creature that shot fights for one.
   that n is its rating as its condition leaves it, with the member's level in the skill of the piece less
   its grade for one of cloth to plate, and one random number below 3 more and another less, 1 at the
   least. It then gives less with its condition. At 0 it stays and does nothing.
-- **Weapons wear** from level 5 on, with a harm of 2 or more. The weapon loses a random number from 0 to
-  m, m being a random number below n or half the harm, whichever is less. n is the rating of the shield
-  that blocked the blow, as its condition leaves it, else half the armour of who is struck, and 2 at the
-  least. The roll of a worn one is less, as [above](#the-harm-of-a-blow). At 0 it stays.
+- **Weapons wear** with a harm of 2 or more: those of a member from level 5 on, and those of a creature
+  at any level. The weapon loses a random number from 0 to m, m being a random number below n or half the
+  harm, whichever is less. n is the rating of the shield that blocked the blow, as its condition leaves
+  it. Else it is half the armour of a creature that is struck, and of a member the n of the piece that
+  the blow wears, or 0 below level 5. It is 2 at the least. The roll of a worn one is less, as
+  [above](#the-harm-of-a-blow). At 0 it stays, and rolls 0. What a body holds is whole again.
 - **A shield** wears at any level (`00428f40`), by its rating n as its condition leaves it. For a member
   with s levels in Shield n is n × (2 + (s − the grade of the shield) / 10), s at the most; it is 1
   at the least. Nothing comes of harm that is not above a random number up to n. Then n random
@@ -1289,8 +1291,8 @@ What counts so far:
   lets its share through and is less armour. The [grade](treasure.md#how-a-find-is-made) of the
   weapon and of the pieces counts there.
 - **The wear of a member's armour** (`odl::rules::Fights::wear_armour`), by the rule of each release, and
-  in the Steam release that of its weapon (`odl::rules::Fights::wear_weapon`), which then rolls less
-  harm.
+  in the Steam release that of its weapon (`odl::rules::Fights::wear_weapon`) and of the weapons of
+  creatures (`odl::simulation::Actor::wear_weapon`), which then roll less harm.
 - **The push** (`odl::rules::push_of` and `odl::simulation::Push`), of a member and of
   creatures, dead or alive. It wears off as in the game at 30 frames a second, whatever the
   frame rate is. The first of a move's two hits pushes less (`odl::rules::Move::pushes_less`),
@@ -1348,7 +1350,10 @@ Not as in the game:
 - The magic weapon of a creature never runs out of charges.
 - A weapon that was thrown cannot be picked up in the Collector's Edition either, which the
   game was [not read](#open-points) to settle.
-- Nothing is repaired. In the Steam release the weapon of a creature does not wear.
+- Nothing is repaired.
+- What a creature had that falls beside its body is whole, where the game leaves it as worn as it was.
+- A worn weapon also does less with the harm that a spell on it gives, where the Steam release asks for its
+  condition only when no spell does (`0042b0d0`).
 - The guard of the Steam release stays up without a break, where the game takes it down and
   puts it up again every second or two.
 - A creature that has no shield with a rating holds none up. The game has some body types block with

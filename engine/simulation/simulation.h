@@ -391,7 +391,8 @@ private:
     void strike(Actor& actor, const Landing& landing);
     void strike_the_leader(Actor& actor, const Landing& landing);
     void strike_another(Actor& actor, Actor& struck, const Landing& landing);
-    void wear_out_the_leader(const rules::Blow& blow);
+    // Returns the rating of the armour that the blow met: see `rules::Fights::wear_armour`.
+    int wear_out_the_leader(const rules::Blow& blow);
     // A creature's hand gets to the gold of the leader (1.5C `0042ad90`, Steam `00436b90`).
     // shortcut: the leader is not told who stole; show the line with the other notices of the game.
     void rob(Actor& actor);

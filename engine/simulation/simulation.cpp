@@ -925,6 +925,7 @@ void Simulation::strike_another(Actor& actor, Actor& struck, const Landing& land
     if (!blow) {
         return;
     }
+    actor.wear_weapon(*blow, attack.target, attack.target.armour / 2, landing.second_weapon);
     see_to(attack, *blow);
     struck.life.push(way * rules::push_of(*blow, actor.fighter(), struck.fighter(), landing.pushes_less));
     turn_on(struck, actor);
@@ -940,7 +941,7 @@ void Simulation::strike_the_leader(Actor& actor, const Landing& landing) {
                                  .target = fighter_of({}, from)});
     const auto blow = fights_->blow(attack.striker, attack.weapon, attack.target, actor.random());
     const bool is_felt = rules::is_felt_though_stopped(actor.creature.body_type);
-    wear_out_the_leader(blow);
+    actor.wear_weapon(blow, attack.target, wear_out_the_leader(blow), landing.second_weapon);
     hurt({}, blow.harm, std::nullopt, is_felt);
     see_to(attack, blow);
     if (blow.throws_sparks() && is_felt) {
@@ -951,12 +952,12 @@ void Simulation::strike_the_leader(Actor& actor, const Landing& landing) {
 }
 
 // A shield of magic does not wear.
-void Simulation::wear_out_the_leader(const rules::Blow& blow) {
+int Simulation::wear_out_the_leader(const rules::Blow& blow) {
     auto& character = *leader_->character;
     if (!rules::has_magic_shield(character.afflictions)) {
         fights_->wear_shield(character, *items_, blow, random_);
     }
-    fights_->wear_armour(character, *items_, blow, random_);
+    return fights_->wear_armour(character, *items_, blow, random_);
 }
 
 // The item id that the game gives an empty hand.

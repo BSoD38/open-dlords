@@ -244,6 +244,8 @@ data::CreatureState Actor::state() const {
     state.hit_points = hit_points_;
     state.holds = holds;
     state.shield_condition = shield_condition_;
+    state.weapon_condition = weapon_condition_;
+    state.second_weapon_condition = second_weapon_condition_;
     return state;
 }
 
@@ -268,6 +270,12 @@ void Actor::resume(const data::CreatureState& was) {
     hit_points_ = std::clamp(was.hit_points, 1, most_hit_points_);
     if (shield_ != nullptr && was.shield_condition) {
         wear_shield(rules::condition_of(*shield_, was.shield_condition));
+    }
+    if (weapon_item_ != nullptr && was.weapon_condition) {
+        set_weapon_condition(rules::condition_of(*weapon_item_, was.weapon_condition), false);
+    }
+    if (second_weapon_item_ != nullptr && was.second_weapon_condition) {
+        set_weapon_condition(rules::condition_of(*second_weapon_item_, was.second_weapon_condition), true);
     }
     life.resume(was);
     if (life.dead()) {
@@ -370,6 +378,19 @@ void Actor::wear_shield(const rules::Blow& blow) {
     if (shield_ != nullptr && blow.meets_shield() && !rules::has_magic_shield(life.afflictions)) {
         wear_shield(
             rules_.condition_after(blow, {*shield_, rules::condition_of(*shield_, shield_condition_)}, random_));
+    }
+}
+
+void Actor::set_weapon_condition(std::int32_t condition, bool second) {
+    (second ? second_weapon_condition_ : weapon_condition_) = condition;
+    (second ? second_weapon_ : weapon_).left = rules::percent_left(*weapon_item(second), condition);
+}
+
+void Actor::wear_weapon(const rules::Blow& blow, const rules::Fighter& target, int armour, bool second) {
+    const auto& item = *weapon_item(second);
+    const auto was = rules::condition_of(item, second ? second_weapon_condition_ : weapon_condition_);
+    if (const auto left = rules_.weapon_after(blow, item, was, target, armour, random_); left != was) {
+        set_weapon_condition(left, second);
     }
 }
 

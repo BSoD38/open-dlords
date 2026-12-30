@@ -75,6 +75,8 @@ public:
     int be_hurt(std::int32_t harm, bool by_a_member, bool felt = false, bool bleeds = true);
     // Wears its shield, if it has one that wears.
     void wear_shield(const rules::Blow& blow);
+    // Wears the weapon that it dealt this blow with, by the rule of `rules::Fights::weapon_after`.
+    void wear_weapon(const rules::Blow& blow, const rules::Fighter& target, int armour, bool second);
     // Poison takes one, which neither wakes it nor makes it reel.
     void suffer_poison();
     void heal(std::int32_t hit_points);
@@ -138,6 +140,7 @@ private:
     void perish();
     void learn_to_cast(const rules::Fights& fights, const data::SpellTable& spells, float strength);
     void wear_shield(std::int32_t condition);
+    void set_weapon_condition(std::int32_t condition, bool second);
     void take_ranged_weapon(const rules::Fights& fights, const formats::MonsterRecord& kind,
                             const data::ItemTable& items, float strength);
     void take_magic_weapon(const data::ItemRecord& weapon);
@@ -184,6 +187,8 @@ private:
     const data::ItemRecord* shield_ = nullptr;
     std::uint16_t shield_item_ = 0;
     std::optional<std::int32_t> shield_condition_;
+    std::optional<std::int32_t> weapon_condition_;
+    std::optional<std::int32_t> second_weapon_condition_;
     Crushing crushing_;
     // The seconds until it has recovered from the last damage.
     float until_steady_ = 0;

@@ -123,6 +123,8 @@ SegmentState some_segment() {
     creature.lies_for = 4.5F;
     creature.holds = {12, 81};
     creature.shield_condition = 0;
+    creature.weapon_condition = 7;
+    creature.second_weapon_condition = 0;
     creature.afflictions = some_afflictions();
     creature.hides = true;
     creature.behaviour = {12, true, true, true, true, 31, true, 8};
@@ -226,6 +228,7 @@ TEST_CASE("a saved game of this engine comes back from its JSON as it was") {
     CHECK(count_of(json, "\"condition\"") == 1);
     CHECK(count_of(json, "\"make\"") == 2);
     CHECK(count_of(json, "\"shield_condition\"") == 1);
+    CHECK(count_of(json, "\"weapon_condition\"") == 1);
 
     // A saved game with an extra field, as a later program of the same version might write.
     json.insert(json.find('{') + 1, R"("fog": [1, 2], )");

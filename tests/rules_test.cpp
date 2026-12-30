@@ -2342,6 +2342,15 @@ TEST_CASE("a blow that reaches the armour of a member wears one piece of it") {
         CHECK(member.wears(1) == release);
         CHECK(fights.member(member, items).armour == 0);
     }
+
+    // The weapon of the attacker wears by the rating of the piece that the blow met.
+    items.items[3].durability = 0;
+    Character member;
+    member.level = 5;
+    member.carried = {{4, 1, true}};
+    CHECK(Fights(true).wear_armour(member, items, hard, random) == 2);
+    member.level = 4;
+    CHECK(Fights(true).wear_armour(member, items, hard, random) == 0);
 }
 
 TEST_CASE("the weapon of a member wears in the Steam release, and does less damage") {

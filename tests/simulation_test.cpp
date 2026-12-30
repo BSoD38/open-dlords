@@ -903,6 +903,72 @@ TEST_CASE("the shield of a creature wears of the leader's blows, and of the Coll
     }
 }
 
+TEST_CASE("the weapons of a creature wear of its blows in the Steam release, until they do no harm") {
+    using Way = data::ActionTable::Way;
+    constexpr std::uint8_t blow = 10;
+    constexpr std::int32_t unhurt = 1'000'000;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        World world;
+        world.actions.actions.resize(action::stagger + 1);
+        world.actions.actions[blow].plays = {{Way::Once, blow, blow, std::nullopt, 0.0F, 0.0F}};
+        data::ItemTable items;
+        items.items.resize(1);
+        items.items[0].category = data::ItemRecord::Weapon;
+        items.items[0].damage = {0, 0, 30};
+        items.items[0].reach = 1536;
+        items.items[0].durability = 6;
+        const auto animations = lasting_a_second({0, 1, 9, blow});
+        data::Character character;
+        const auto begin = [&](const data::LevelState* state) -> simulation::Actor& {
+            world.start();
+            world.simulation->fight_by(rules::Fights(steam), items);
+            if (state != nullptr) {
+                world.simulation->resume(*state);
+            }
+            world.simulation->lead({30, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
+            character.hit_points = unhurt;
+            world.simulation->leader()->start(animations, world.now);
+            world.simulation->leader()->character = &character;
+            auto kind = monster();
+            kind.attack = 100;
+            kind.chances.strike = 100;
+            auto made = creature_at(-2000, 0, 1);
+            made.reach = 1536.0F;
+            made.second_weapon = 1;
+            const auto added =
+                world.simulation->add_creature(made, kind, std::nullopt, world.actions, &items.items.front());
+            REQUIRE(added);
+            auto& actor = world.simulation->actors()[*added];
+            actor.start(animations, 300.0F, world.now);
+            return actor;
+        };
+        const auto* actor = &begin(nullptr);
+        world.live(60.0F);
+        CHECK(character.hit_points < unhurt);
+        const auto worn = world.simulation->state();
+        CHECK(worn.creatures[0].weapon_condition.has_value() == steam);
+        if (!steam) {
+            CHECK(!worn.creatures[0].second_weapon_condition);
+            continue;
+        }
+
+        // They are as worn when the party comes back.
+        actor = &begin(&worn);
+        CHECK(actor->state().weapon_condition == worn.creatures[0].weapon_condition);
+        CHECK(actor->weapon().left < 100.0F);
+        for (int i = 0; i < 100 && (actor->weapon().left > 0.0F || actor->weapon(true).left > 0.0F); ++i) {
+            world.live(10.0F);
+        }
+        CHECK(actor->weapon().left == 0.0F);
+        CHECK(actor->weapon(true).left == 0.0F);
+        const auto broken = world.simulation->state();
+        begin(&broken);
+        world.live(30.0F);
+        CHECK(character.hit_points == unhurt);
+    }
+}
+
 TEST_CASE("the shield of the leader wears of the blows that it wards off, until it has none") {
     World world;
     world.start();

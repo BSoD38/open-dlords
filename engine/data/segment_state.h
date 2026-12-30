@@ -154,6 +154,9 @@ struct CreatureState {
     std::vector<std::uint16_t> holds;
     // The durability points that its shield has left. Empty when it has all of them.
     std::optional<std::int32_t> shield_condition;
+    // The same of the weapons in its main and its second hand.
+    std::optional<std::int32_t> weapon_condition;
+    std::optional<std::int32_t> second_weapon_condition;
     // Hidden underground until it wakes.
     bool hides = false;
     Behaviour behaviour;

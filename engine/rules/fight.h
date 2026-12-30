@@ -277,13 +277,15 @@ public:
     void wear_shield(data::Character& member, const data::ItemTable& items, const Blow& blow,
                      std::minstd_rand& random) const;
     // Wears one random piece of the member's armour, and removes it if it breaks (1.5C `00425a40`, Steam
-    // `00425380`).
-    void wear_armour(data::Character& member, const data::ItemTable& items, const Blow& blow,
-                     std::minstd_rand& random) const;
-    // Wears the weapon that the member struck `target` with, in the Steam release only (`004258f0`): the one in its
-    // main hand, or with `second` the one in its second hand.
-    // shortcut: the weapons of creatures do not wear; add it once a member can reach level 5, below which they lose
-    // at most one point a blow.
+    // `00425380`). Returns the rating of that piece, which `weapon_after` takes, or 0 when the blow met none.
+    int wear_armour(data::Character& member, const data::ItemTable& items, const Blow& blow,
+                    std::minstd_rand& random) const;
+    // The condition of a weapon after this blow with it. It wears in the Steam release only (`004258f0`), and at 0 it
+    // stays. `armour` is the rating of the armour that the blow met, which counts when no shield of `target` did.
+    std::int32_t weapon_after(const Blow& blow, const data::ItemRecord& item, std::int32_t condition,
+                              const Fighter& target, int armour, std::minstd_rand& random) const;
+    // Wears the weapon that the member struck `target` with: the one in its main hand, or with `second` the one in its
+    // second hand.
     void wear_weapon(data::Character& member, const data::ItemTable& items, const Blow& blow, const Fighter& target,
                      std::minstd_rand& random, bool second = false) const;
     // Rolls whether a creature that avoided this blow lowers its guard and can strike back without waiting.
