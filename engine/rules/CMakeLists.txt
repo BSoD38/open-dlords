@@ -4,6 +4,7 @@ odl_module(rules
         collectors_rules.cpp
         creature_moves.cpp
         fight.cpp
+        growth.cpp
         inventory.cpp
         item_quality.cpp
         making.cpp

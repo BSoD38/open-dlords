@@ -1,0 +1,60 @@
+#pragma once
+
+#include "engine/data/character.h"
+#include "engine/data/character_rules.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <random>
+
+// How a party member earns experience, gains levels and raises its attributes and skills
+// (docs/systems/character-growth.md).
+namespace odl::rules {
+
+class Growth {
+public:
+    // `rules` has to outlive this object.
+    Growth(bool steam_version, const data::CharacterRules& rules) : steam_version_(steam_version), rules_(&rules) {}
+
+    // Gives a living member its share of a kill or of another award (1.5C `0049b4b0`, Steam `004ad750`).
+    void earn(data::Character& member, std::int32_t worth) const;
+    // Sets the level that the member's experience has reached and gives what each new level brings. Returns the number
+    // of levels gained. The Collector's Edition does this when the character page opens (`004ec760`), the Steam
+    // release in every frame (`0050aa10`), where it also turns the banked experience into skill points.
+    // shortcut: a level of the Steam release teaches no spell; add it with the spells that a member casts.
+    int rise(data::Character& member) const;
+    // The total experience of the member's next level. The Steam release goes by `asked` and shows `shown`.
+    struct NextLevel {
+        std::int32_t asked = 0;
+        std::int32_t shown = 0;
+    };
+    NextLevel next_level(const data::Character& member) const;
+
+    // What the next point of an attribute costs: points in the Collector's Edition (`004eb110`), one attribute point
+    // in the Steam release.
+    int price(const data::Character& member, data::Attribute attribute) const;
+    // Buys one point of the attribute. Returns false for a member that is dead or cannot pay.
+    bool raise(data::Character& member, data::Attribute attribute) const;
+    // What the next level of a skill costs: points less the practice gained in the Collector's Edition (`004eb250`),
+    // one skill point in the Steam release, which opens the skill or adds 100 practice (`00453d80`). Nothing for a
+    // skill that the member may not learn or raise now (1.5C `004eb830`, Steam `004fdf70`).
+    std::optional<int> price_of_skill(const data::Character& member, std::size_t skill) const;
+    // The practice that the skill's next level takes.
+    int practice_for(const data::Character& member, std::size_t skill) const;
+    bool raise_skill(data::Character& member, std::size_t skill) const;
+    // Adds practice to a skill that the member has, while its level is below `limit` (1.5C `004eb2d0`, Steam
+    // `004fdca0`). Returns whether the practice counted.
+    bool practise(data::Character& member, std::size_t skill, int points, int limit) const;
+    // The practice for a blow or a missile that hurt a target of `target_level` (1.5C in `00426d60` and `00428ba0`,
+    // Steam in `0042b0d0` and `0042d9b0`). `skill` is that of the weapon, or Kung Fu for bare hands.
+    void practise_attack(data::Character& member, std::size_t skill, int target_level, std::minstd_rand& random) const;
+
+private:
+    bool may_have(const data::Character& member, std::size_t skill) const;
+
+    bool steam_version_;
+    const data::CharacterRules* rules_;
+};
+
+} // namespace odl::rules

@@ -6,6 +6,7 @@
 #include "engine/rules/collectors_rules.h"
 #include "engine/rules/creature_moves.h"
 #include "engine/rules/fight.h"
+#include "engine/rules/growth.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/item_quality.h"
 #include "engine/rules/making.h"
@@ -518,6 +519,47 @@ TEST_CASE("what a member wears is armour to it and adds to its parry, by the rul
     CHECK(steam.member({}, items).armour_quality == 0);
 }
 
+TEST_CASE("gear that asks for more than its wearer has costs strike, parry and time in the Collector's Edition alone") {
+    using odl::data::ItemRecord;
+    // 1 a cuirass that asks for Heavy Armor 2 and a Strength of 20, 2 a sword that asks for Medium Weapons 1.
+    odl::data::ItemTable items;
+    items.items.resize(2);
+    items.items[0].category = ItemRecord::Armour;
+    items.items[0].skill = 14;
+    items.items[0].required_skill_level = 2;
+    items.items[0].required_strength = 20;
+    items.items[1].category = ItemRecord::Weapon;
+    items.items[1].skill = 3;
+    items.items[1].required_skill_level = 1;
+    odl::data::Character member;
+    member.attributes[Attribute::Strength] = 17;
+    member.attributes[Attribute::Dexterity] = 13;
+    member.attributes[Attribute::Agility] = 12;
+    member.carried = {{1, 1, true}, {2, 1, true}};
+    auto fit = member;
+    fit.attributes[Attribute::Strength] = 20;
+    fit.skills = {{3, 1}, {13, 1}, {14, 2}};
+
+    const odl::rules::Fights collectors(false);
+    const auto unhindered = collectors.member(fit, items);
+    // The cuirass: 3 of Strength, 2 levels, 10 for no Heavy Armor at all and 5 for no Medium Armor. The sword: 1 level
+    // and 5 for no Medium Weapons.
+    const auto hindered = collectors.member(member, items);
+    CHECK(hindered.strike == unhindered.strike - 2 * 26);
+    CHECK(hindered.parry == unhindered.parry - 26);
+    CHECK(collectors.wait_after_a_blow(member, items) ==
+          doctest::Approx(collectors.wait_after_a_blow(fit, items) + 0.025F * 26));
+    member.skills[13] = 1;
+    CHECK(collectors.member(member, items).parry == unhindered.parry - 21);
+    // Unworn gear costs nothing.
+    member.carried[0].worn = false;
+    CHECK(collectors.member(member, items).parry == unhindered.parry - 6);
+
+    const odl::rules::Fights steam(true);
+    CHECK(steam.member(member, items).skill == steam.member(fit, items).skill);
+    CHECK(steam.wait_after_a_blow(member, items) == steam.wait_after_a_blow(fit, items));
+}
+
 TEST_CASE("a member of the Steam release dodges by what it wears, and its armour takes off by its skill with "
           "it and less for the quality of the pieces") {
     using End = odl::rules::Blow::End;
@@ -638,11 +680,9 @@ TEST_CASE("a member holds its breath by its Vitality and its Athletics, and wate
     CHECK(*harms.rbegin() == 20);
 }
 
-TEST_CASE("a member waits by its Agility after a blow, swings quicker with its level in the Steam release alone, "
-          "and is paid for a kill") {
+TEST_CASE("a member waits by its Agility after a blow, and swings quicker with its level in the Steam release alone") {
     odl::data::Character character;
     character.level = 5;
-    character.points = 100;
     character.attributes[Attribute::Agility] = 20;
     for (const bool steam : {false, true}) {
         const odl::rules::Fights fights(steam);
@@ -652,12 +692,157 @@ TEST_CASE("a member waits by its Agility after a blow, swings quicker with its l
         CHECK(fights.quickness_of_swings(character, 0) == doctest::Approx(steam ? 1.1F : 1.0F));
         // Two daggers are slower.
         CHECK(fights.quickness_of_swings(character, 3) == doctest::Approx(steam ? 0.88F : 1.0F));
-        auto paid = character;
-        fights.pay(paid, 70);
-        CHECK(paid.experience == 70);
-        // In the Collector's Edition a kill also adds to the points to spend.
-        CHECK(paid.points == (steam ? 100 : 170));
     }
+}
+
+TEST_CASE("a member of the Collector's Edition spends what it earns on attributes and skills, and a level adds to it") {
+    const auto rules = test_character_rules();
+    const odl::rules::Growth growth(false, rules);
+    odl::data::Character member;
+    member.race = 2;
+    member.hit_points = 10;
+    member.attributes[Attribute::Intellect] = 10;
+
+    growth.earn(member, 6500);
+    CHECK(member.experience == 6500);
+    CHECK(member.points == 6500);
+    // The level waits until the character page opens. Levels 2 and 3 add 2,500 and 5,000 points.
+    CHECK(member.level == 1);
+    CHECK(growth.rise(member) == 2);
+    CHECK(member.level == 3);
+    CHECK(member.points == 14000);
+    CHECK(growth.next_level(member).asked == 14000);
+    CHECK(growth.rise(member) == 0);
+    CHECK(member.points == 14000);
+
+    CHECK(growth.price(member, Attribute::Intellect) == 1000);
+    CHECK(growth.raise(member, Attribute::Intellect));
+    CHECK(member.attributes[Attribute::Intellect] == 11);
+    CHECK(member.points == 13000);
+
+    // Skill 2 is open to everyone. A point of Intellect over 10 takes half a percent off.
+    CHECK(growth.price_of_skill(member, 2) == 995);
+    CHECK(growth.raise_skill(member, 2));
+    CHECK(member.skills.at(2) == 1);
+    CHECK(member.points == 12005);
+    // The hidden skill has no price, and skill 1 is only for the classes that list it. Class 1 learns it for half.
+    CHECK(!growth.price_of_skill(member, 0));
+    CHECK(!growth.price_of_skill(member, 1));
+    CHECK(!growth.raise_skill(member, 1));
+    member.classes[0] = 1;
+    CHECK(growth.price_of_skill(member, 1) == 497);
+    // Skill 3 builds on skill 2 at level 4, and cannot rise to the level of skill 2 or above it.
+    CHECK(!growth.price_of_skill(member, 3));
+    member.skills[2] = 4;
+    CHECK(growth.price_of_skill(member, 3));
+    member.skills[3] = 4;
+    CHECK(!growth.price_of_skill(member, 3));
+
+    // Practice counts below the limit, takes its amount off the price, and raises the skill when it reaches the price.
+    member.skills = {{2, 1}};
+    CHECK(growth.practise(member, 2, 990, 3));
+    CHECK(member.practice.at(2) == 990);
+    CHECK(growth.price_of_skill(member, 2) == 1000);
+    CHECK(growth.practise(member, 2, 1005, 3));
+    CHECK(member.skills.at(2) == 2);
+    CHECK(member.practice.at(2) == 5);
+    CHECK(!growth.practise(member, 2, 5, 2));
+    CHECK(!growth.practise(member, 4, 5, 9));
+    CHECK(growth.raise_skill(member, 2));
+    CHECK(member.skills.at(2) == 3);
+    CHECK(member.practice.empty());
+    CHECK(member.points == 12005 - 3975);
+
+    // The practice of an attack: 1 to 5 points, while the skill is less than two levels above the target.
+    std::minstd_rand random;
+    growth.practise_attack(member, 2, 1, random);
+    CHECK(member.practice.empty());
+    growth.practise_attack(member, 2, 2, random);
+    CHECK(member.practice.at(2) >= 1);
+    CHECK(member.practice.at(2) <= 5);
+    growth.practise_attack(member, 0, 9, random);
+    CHECK(member.practice.size() == 1);
+
+    // A dead member earns and buys nothing.
+    auto dead = member;
+    dead.hit_points = 0;
+    growth.earn(dead, 500);
+    CHECK(!growth.raise(dead, Attribute::Intellect));
+    CHECK(!growth.raise_skill(dead, 2));
+    CHECK(dead == [&] {
+        auto same = member;
+        same.hit_points = 0;
+        return same;
+    }());
+}
+
+TEST_CASE("a member of the Steam release rises in levels, which bring points, and banks experience for more") {
+    const auto rules = test_character_rules(true);
+    const odl::rules::Growth growth(true, rules);
+    const odl::rules::Fights fights(true);
+    odl::data::Character member;
+    member.hit_points = 5;
+    member.classes[0] = 1;
+    member.attributes[Attribute::Honor] = 30;
+    member.attributes[Attribute::Vitality] = 10;
+
+    // Each point of Honor over 20 pays a percent more, up to half as much again.
+    growth.earn(member, 1000);
+    CHECK(member.experience == 1100);
+    CHECK(member.bank == 1100);
+    CHECK(growth.rise(member) == 1);
+    CHECK(member.level == 2);
+    CHECK(member.points == 3);
+    CHECK(member.attribute_points == 3);
+    CHECK(member.hit_points == fights.most_hit_points(member));
+    CHECK(member.hit_points > 5);
+    CHECK(member.mana == fights.most_mana(member));
+    CHECK(growth.next_level(member).asked == 2500);
+    CHECK(growth.next_level(member).shown == 2600);
+    // The bank buys a skill point for each 1,000 times the level.
+    CHECK(member.bank == 1100);
+    growth.earn(member, 1000);
+    CHECK(growth.rise(member) == 0);
+    CHECK(member.points == 4);
+    CHECK(member.bank == 200);
+    auto honored = member;
+    honored.attributes[Attribute::Honor] = 90;
+    growth.earn(honored, 1000);
+    CHECK(honored.experience == member.experience + 1500);
+
+    CHECK(growth.price(member, Attribute::Strength) == 1);
+    CHECK(growth.raise(member, Attribute::Strength));
+    CHECK(member.attributes[Attribute::Strength] == 1);
+    CHECK(member.attribute_points == 2);
+
+    // A skill point opens a skill of one of the member's classes. Skill 8 is of class 1 but open to all, so no member
+    // can start it.
+    CHECK(growth.price_of_skill(member, 1) == 1);
+    CHECK(!growth.price_of_skill(member, 8));
+    CHECK(growth.raise_skill(member, 1));
+    CHECK(member.skills.at(1) == 1);
+    CHECK(member.points == 3);
+    // The next point is 100 practice, the price of the second level. A skill does not pass the member's level.
+    CHECK(growth.raise_skill(member, 1));
+    CHECK(member.skills.at(1) == 2);
+    CHECK(member.practice.empty());
+    CHECK(member.points == 2);
+    CHECK(!growth.price_of_skill(member, 1));
+    CHECK(!growth.raise_skill(member, 1));
+    // Practice from use takes the skill one level further, where the practice left over is lost.
+    CHECK(growth.practise(member, 1, 250, 3));
+    CHECK(member.skills.at(1) == 3);
+    CHECK(member.practice.empty());
+    CHECK(!growth.practise(member, 1, 50, 3));
+
+    // An attack on a target ten levels below the member or more gives no practice.
+    std::minstd_rand random;
+    member.level = 12;
+    growth.practise_attack(member, 1, 2, random);
+    CHECK(member.practice.empty());
+    growth.practise_attack(member, 1, 3, random);
+    CHECK(member.practice.at(1) >= 1);
+    CHECK(member.practice.at(1) <= 4);
 }
 
 TEST_CASE("the harder a blow, the worse and the longer its target reels, by the measure of each release") {

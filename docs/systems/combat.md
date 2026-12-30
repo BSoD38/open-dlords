@@ -1071,7 +1071,8 @@ the player leads, on the left button of the mouse or the key of `attack` in the 
 row of its way of holding (`odl::rules::way_of_holding`). `odl::simulation::Simulation` lands
 them: a creature's on that member, and the member's on the creature that it meets, whose script
 it tells, which it provokes and which the member is paid for when it dies of it ([what a kill is
-worth](character-growth.md#what-a-kill-is-worth)). The member holds its guard up on the right
+worth](character-growth.md#what-a-kill-is-worth)), with the practice of a blow that harms
+(`odl::rules::Growth`). The member holds its guard up on the right
 button of the mouse or the key of `block`, and the simulation says whether a blow comes at that
 guard and whether somebody to fight is ahead
 (`odl::simulation::ActingCreature::is_a_foe_ahead`). Who is hurt reels by
@@ -1093,7 +1094,10 @@ What counts so far:
   its gear adds to the armour, the strike, the harm, the wait and to the parry, which is the dodge in
   the Steam release; there the rating of its shield, its skills of armour and the quality of the
   pieces as well. The [bonuses of a find](../formats/item-table.md#item-instances) add to the same
-  numbers and to the attributes, but for those named below.
+  numbers and to the attributes, but for those named below. In the Collector's Edition a piece
+  that asks for more than its wearer has takes [its
+  shortfall](character-growth.md#what-the-attributes-give) off the strike and the parry and adds
+  to the wait.
 - **The guard of a member**, by the rule of each release, and its stance of a fight. A shield
   with a rating blocks every blow that comes at the raised guard from within an eighth of a
   turn of where the member faces.
@@ -1105,8 +1109,7 @@ What counts so far:
   weapon and of the pieces counts there.
 - **The wear of a member's armour** (`odl::rules::Fights::wear_armour`), by the rule of each release, and
   in the Steam release that of its weapon (`odl::rules::Fights::wear_weapon`), which then rolls less
-  harm. No member gets to level 5 by itself yet, so neither shows there but with a saved game of the
-  original.
+  harm.
 - **The push** (`odl::rules::push_of` and `odl::simulation::Push`), of a member and of
   creatures, dead or alive. It wears off as in the game at 30 frames a second, whatever the
   frame rate is.
@@ -1130,7 +1133,7 @@ What counts so far:
 Not as in the game:
 
 - No status and no heraldry counts, and of the skills only those of armour in the Steam
-  release and that of a missile for its aim and its range. A piece that asks for more than its wearer has takes nothing off. What gear adds to the
+  release and that of a missile for its aim and its range. What gear adds to the
   critical blows, the power, the influence and the resistances counts for nothing.
 - A member strikes with the weapon for blows that it wears, or with its fists, in the row of
   its way of holding whichever way it moves: a row never gets to the blow that ends it, the
@@ -1151,7 +1154,6 @@ Not as in the game:
   puts it up again every second or two.
 - A creature that has no shield with a rating holds none up. The game has some body types block with
   none, but none of those would raise it by itself.
-- The level of a member stays what it is, whatever it has earned.
 - The four characters that the game lets nobody hurt, or only with one item, can be hurt
   like any other.
 - The difficulty is the normal one, whatever the settings say.

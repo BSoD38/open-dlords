@@ -1,3 +1,4 @@
+#include "character_rules_data.h"
 #include "script_builder.h"
 #include "treasure_data.h"
 #include "walled_level.h"
@@ -951,6 +952,8 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     fist.reach = 1536;
     fist.damage = {0, 0, 4};
     world.simulation->fight_by(rules::Fights(false), items);
+    const auto character_rules = test_character_rules();
+    world.simulation->grow_by(rules::Growth(false, character_rules));
     const auto animations = lasting_a_second({0, 1, 9, 11, 12});
     auto place = creature_at(-2000, 0, 0).position;
     place.z += 1200.0F;
@@ -1036,6 +1039,8 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     sword.damage = {0, 0, 10};
     sword.flags = data::ItemRecord::HasStrikeEffect;
     sword.strike_effect = 85;
+    sword.skill = 2;
+    character.skills[2] = 1;
     character.carried.push_back({2, 1, true});
     kind.hit_points = {0, 0, 10};
     const auto next = add(creature_at(-2000, 0, 3));
@@ -1055,6 +1060,10 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     CHECK(world.now - armed_from < 1.6);
     CHECK(shown == std::set<int>{108, 125});
     CHECK(character.experience == 140);
+    // The hit gave 1 to 5 points of practice in the skill of the sword. The fists have no skill to practise.
+    REQUIRE(character.practice.size() == 1);
+    CHECK(character.practice.at(2) >= 1);
+    CHECK(character.practice.at(2) <= 5);
     // The killing hit knocks the creature back, away from the leader. The distance is half of the amount by which its
     // speed of 3072, plus 128 for each hit point, exceeds 480, the speed at which it stops.
     CHECK(world.simulation->actors()[ahead].creature.position == firm.position);
@@ -1515,6 +1524,7 @@ struct WorldWithTreasure : World {
         285, {{formats::TreasureRecord::Item, potion}, {formats::TreasureRecord::Gold, gold},
               {formats::TreasureRecord::Experience, 50}}));
     formats::RecordTable lists = treasure_lists_of({});
+    data::CharacterRules character_rules = test_character_rules();
     data::Character character;
     model::AnimationSet moves = lasting_a_second({0, 1, 9, 10, 12});
     const Vec3 chest_at = creature_at(-2000, 0, 0).position;
@@ -1547,6 +1557,7 @@ struct WorldWithTreasure : World {
         events.emplace(segment, tables, scripts, flags, was ? &*was : nullptr);
         simulation.emplace(bsp, waypoints, level::MovingDoors(), this_level, flags, &*events);
         simulation->fight_by(rules::Fights(steam), items);
+        simulation->grow_by(rules::Growth(steam, character_rules));
         simulation->drop_by({treasures, lists, items}, item_models);
         simulation->resume(state != nullptr ? *state : data::LevelState{});
         auto place = chest_at;

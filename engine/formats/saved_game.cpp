@@ -24,6 +24,7 @@ struct SheetLayout {
     std::size_t experience;
     std::size_t skill_points;
     std::size_t level;
+    std::size_t skills;
     std::size_t pack;
     std::size_t pack_places;
 };
@@ -53,7 +54,7 @@ constexpr Layout collectors{
     .terrain_sizes = 0x330,
     .member_lists = 12,
     .sheet_size = 0x8094,
-    .sheet = {.gold = 0xA9, .experience = 0xAD, .skill_points = 0xB1, .level = 0xB5, .pack = 0x844, .pack_places = 256},
+    .sheet = {.gold = 0xA9, .experience = 0xAD, .skill_points = 0xB1, .level = 0xB5, .skills = 0xEF, .pack = 0x844, .pack_places = 256},
     .statuses = 0x78,
     .creature_kind = 0xC8,
     .creature_body = 0x12C,
@@ -69,7 +70,7 @@ constexpr Layout steam{
     .terrain_sizes = 0x360,
     .member_lists = 11,
     .sheet_size = 0xBABE,
-    .sheet = {.gold = 0xBB, .experience = 0xBF, .skill_points = 0xC7, .level = 0xCF, .pack = 0x85E, .pack_places = 405},
+    .sheet = {.gold = 0xBB, .experience = 0xBF, .skill_points = 0xC7, .level = 0xCF, .skills = 0x109, .pack = 0x85E, .pack_places = 405},
     .statuses = 0x120,
     .creature_kind = 0x1E0,
     .creature_body = 0x160,
@@ -379,12 +380,18 @@ SavedGame::Member read_sheet(std::span<const std::byte> bytes, const Layout& lay
     if (release == SavedGame::Release::Steam) {
         member.mana = sheet.read<std::int16_t>();
         member.most_mana = sheet.read<std::int16_t>();
+        member.banked_experience = read_at<std::int32_t>(sheet, 0xC3);
         member.attribute_points = read_at<std::int32_t>(sheet, 0xCB);
     }
     member.gold = read_at<std::int32_t>(sheet, layout.sheet.gold);
     member.experience = read_at<std::int32_t>(sheet, layout.sheet.experience);
     member.skill_points = read_at<std::int32_t>(sheet, layout.sheet.skill_points);
     member.level = read_at<std::int16_t>(sheet, layout.sheet.level);
+    sheet.seek(layout.sheet.skills);
+    for (auto& skill : member.skills) {
+        skill.level = sheet.read<std::int32_t>();
+        skill.practice = sheet.read<std::int32_t>();
+    }
     for (std::size_t place = 0; place < layout.sheet.pack_places; ++place) {
         const auto start = layout.sheet.pack + place * layout.item_size;
         SavedGame::Item item{.place = place, .number = read_at<std::int16_t>(sheet, start)};

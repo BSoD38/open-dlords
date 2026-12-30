@@ -55,6 +55,12 @@ struct SavedGame {
         std::array<Bonus, 5> bonuses{};
     };
 
+    struct Skill {
+        std::int32_t level = 0;
+        // Gained towards the next level.
+        std::int32_t practice = 0;
+    };
+
     struct Member {
         std::int32_t slot = 0;
         std::string name;
@@ -69,9 +75,11 @@ struct SavedGame {
         std::int16_t most_mana = 0;
         std::int32_t gold = 0;
         std::int32_t experience = 0;
+        std::int32_t banked_experience = 0; // Steam release only: not yet turned into skill points
         std::int32_t skill_points = 0; // Collector's Edition: these are also spent on attributes
         std::int32_t attribute_points = 0;
         std::int16_t level = 0;
+        std::array<Skill, 64> skills{}; // by skill number
         std::vector<Item> items;
         Vec3 position;
         float heading = 0; // 1024 units to a full turn; not wrapped, so it can exceed 1024

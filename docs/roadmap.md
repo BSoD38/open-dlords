@@ -348,8 +348,8 @@ is built in this phase at the latest.
       drawn in what it wears and holds
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))
 - [ ] The rest of a fight hand to hand: the blow that ends a row of a member, the second
-      weapon of a pair, of a member and of a creature, the skills that count, what gear asks
-      for, the light that claws take before a row, and the difficulty setting. Every body type
+      weapon of a pair, of a member and of a creature, the skills that count, the light that
+      claws take before a row, and the difficulty setting. Every body type
       has its own blows already
       ([systems/combat.md](systems/combat.md#the-moves-of-each-body-type)).
       What is there and what is not is in
@@ -385,8 +385,12 @@ is built in this phase at the latest.
       resistances
 - [ ] Buying, selling and training, with the [stock of the shops](systems/treasure.md#shop-stock)
       ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
-- [ ] The growth of a member by the rules of each release: points to spend, levels, skills and
-      further classes ([systems/character-growth.md](systems/character-growth.md))
+- [ ] The growth of a member by the rules of each release. The member that is played earns
+      by its kills, rises in levels, spends its points on attributes and skills on a page of
+      its own, and practises the skill of its weapon. Left: further classes, the spells that a
+      level of the Steam release teaches, the practice of other deeds, the awards and the
+      heraldries got in play
+      ([systems/character-growth.md](systems/character-growth.md#what-the-code-here-does))
 - [ ] Statuses and conditions, those that shield and what a burn or a frost does among them,
       and what goes with them: poison, healing by itself, resting, falls, and coming back from
       death. Drowning is there ([systems/statuses.md](systems/statuses.md#what-the-code-here-does))

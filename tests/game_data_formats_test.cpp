@@ -22,6 +22,8 @@
 #include "engine/importer/import.h"
 #include "engine/importer/settings_import.h"
 #include "engine/rules/fight.h"
+#include "engine/rules/growth.h"
+#include "engine/rules/making.h"
 
 #include <doctest/doctest.h>
 
@@ -33,6 +35,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
 #include <utility>
@@ -636,6 +639,73 @@ TEST_CASE("game data: the imported encounters name monsters and levels of the ga
         tables[1].tables = tables[0].tables;
         tables[1].source = tables[0].source;
         CHECK(tables[0] == tables[1]);
+    }
+}
+
+
+RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by points that its gear asks for, or by "
+                  "levels") {
+    using odl::data::Attribute;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto imported = imported_from(root);
+        const auto rules = odl::data::CharacterRules::parse(read_file(imported / odl::data::CharacterRules::file_name));
+        const auto items = odl::data::ItemTable::parse(read_file(imported / odl::data::ItemTable::file_name));
+        const odl::rules::Growth growth(steam, rules);
+        const odl::rules::Fights fights(steam);
+        std::minstd_rand random;
+        auto fighter = odl::rules::new_character(rules, items, steam, {"", 0, false, 1}, random);
+        if (steam) {
+            // A human has an Honor of 10, which adds nothing to what it earns.
+            const int rolled = fighter.attribute_points;
+            growth.earn(fighter, 1000);
+            CHECK(growth.rise(fighter) == 1);
+            CHECK(fighter.level == 2);
+            CHECK(fighter.points == 3);
+            CHECK(fighter.attribute_points == rolled + 3);
+            CHECK(fighter.hit_points == fights.most_hit_points(fighter));
+            // Sword is a skill of the Fighter, which starts at 1. Polearm is a Knight's, and Athletics is open to all,
+            // so no points open it.
+            constexpr std::size_t sword = 2;
+            constexpr std::size_t polearm = 6;
+            constexpr std::size_t athletics = 32;
+            CHECK(fighter.skills.at(sword) == 1);
+            CHECK(growth.raise_skill(fighter, sword));
+            CHECK(fighter.skills.at(sword) == 2);
+            CHECK(fighter.points == 2);
+            CHECK(!growth.price_of_skill(fighter, sword));
+            CHECK(!growth.price_of_skill(fighter, polearm));
+            CHECK(!growth.price_of_skill(fighter, athletics));
+            CHECK(growth.raise(fighter, Attribute::Vitality));
+            CHECK(fights.most_hit_points(fighter) == fighter.hit_points + 2);
+            continue;
+        }
+        // The kit asks for more skill than a new member has, which costs strike and parry until the skills are bought.
+        constexpr std::size_t light_weapons = 2;
+        constexpr std::size_t heavy_weapons = 4;
+        constexpr std::size_t light_armor = 12;
+        constexpr std::size_t light_shield = 15;
+        const auto unskilled = fights.member(fighter, items);
+        CHECK(fighter.points == 10000);
+        CHECK(growth.price(fighter, Attribute::Strength) == 1414);
+        for (const auto skill : {light_weapons, light_armor, light_armor, light_shield}) {
+            CAPTURE(skill);
+            CHECK(growth.raise_skill(fighter, skill));
+        }
+        CHECK(fighter.skills.at(light_armor) == 2);
+        CHECK(fighter.points < 10000);
+        CHECK(fighter.points > 0);
+        const auto skilled = fights.member(fighter, items);
+        CHECK(skilled.parry == unskilled.parry + 6);
+        CHECK(skilled.strike == unskilled.strike + 12);
+        // Only the classes that list Heavy Weapons can start it.
+        CHECK(!growth.price_of_skill(fighter, heavy_weapons));
+        growth.earn(fighter, 2000);
+        CHECK(fighter.level == 1);
+        const int before_the_level = fighter.points;
+        CHECK(growth.rise(fighter) == 1);
+        CHECK(fighter.points == before_the_level + 2500);
     }
 }
 

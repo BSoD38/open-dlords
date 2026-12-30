@@ -627,9 +627,7 @@ bool Simulation::land_on(Actor& target, const Missile& missile) {
     if (const auto kind = rules::hit_effect_of(flying, striker); kind && blow->shows_hit_effect()) {
         blow_effects_.push_back(hit_effect_between(shooter, struck, *kind));
     }
-    if (target.life.dead()) {
-        fights_->pay(character, target.worth());
-    }
+    reward(blow->end, flying.skill, target);
     return blow->end == End::Hit || blow->end == End::Blocked;
 }
 
@@ -740,8 +738,26 @@ void Simulation::strike_ahead() {
         met->life.push(way_towards(leader_->movement.feet(), met->creature.position) *
                        rules::push_of(*blow, striker, met->fighter()));
     }
-    if (met->life.dead()) {
-        fights_->pay(*leader_->character, met->worth());
+    if (blow) {
+        const int kung_fu = fights_->skills().kung_fu;
+        const bool with_kung_fu = in_hand == nullptr && rules::skill_of(*leader_->character, kung_fu) > 0;
+        reward(blow->end, with_kung_fu ? static_cast<std::size_t>(kung_fu) : held.skill, *met);
+    }
+}
+
+// The leader practises the skill of an attack that got to `target`, and is paid if the attack killed it.
+void Simulation::reward(rules::Blow::End end, std::size_t skill, const Actor& target) {
+    using End = rules::Blow::End;
+    if (!growth_) {
+        return;
+    }
+    // The Steam release gives the practice before the shield and the armour are asked (`0042b0d0`), the Collector's
+    // Edition after both (`00426d60`).
+    if (end == End::Hit || (fights_->is_steam_version() && end == End::Blocked)) {
+        growth_->practise_attack(*leader_->character, skill, target.fighter().level, random_);
+    }
+    if (target.life.dead()) {
+        growth_->earn(*leader_->character, target.worth());
     }
 }
 
@@ -874,8 +890,8 @@ void Simulation::drop_from_a_container(const SceneEvents::Treasure& treasure) {
         drop(item, position, raised_by, way_of(heading + aside) * thrown + somewhere(0.0F, 96.0F), std::nullopt,
              true, make_of_a_find(item, treasure.level));
     }
-    if (fights_ && character != nullptr && found.experience > 0) {
-        fights_->pay(*character, found.experience);
+    if (growth_ && character != nullptr && found.experience > 0) {
+        growth_->earn(*character, found.experience);
     }
 }
 

@@ -10,6 +10,7 @@
 #include "engine/data/save.h"
 #include "engine/render/device.h"
 #include "engine/render/targets.h"
+#include "engine/rules/growth.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/making.h"
 #include "engine/scene/level_scene.h"
@@ -122,6 +123,11 @@ public:
     void use_item(std::size_t place);
     // Swaps the melee weapon in hand for the ranged weapon, or back, once the leader is done with what it is doing.
     void swap_weapons();
+    // How the leader grows. `open_character_page` is when the Collector's Edition works out the leader's level.
+    const odl::rules::Growth& growth() const { return growth_; }
+    void open_character_page() { growth_.rise(character_); }
+    void raise(odl::data::Attribute attribute) { growth_.raise(character_, attribute); }
+    void raise_skill(std::size_t skill) { growth_.raise_skill(character_, skill); }
     // Replaces the member with `character` at the same position. Every segment is reset.
     void play_as(odl::data::Character character);
     // The same, with a character created as for a new game. Throws std::out_of_range for a race that does not exist.
@@ -205,6 +211,7 @@ private:
     float hour_;
     const bool steam_version_;
     const odl::rules::Inventory inventory_;
+    const odl::rules::Growth growth_;
     bool swaps_weapons_ = false;
     std::minstd_rand random_{std::random_device{}()};
     odl::data::Character character_;

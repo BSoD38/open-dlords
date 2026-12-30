@@ -160,6 +160,8 @@ std::vector<std::byte> sheet(const Sizes& sizes, bool with_mana) {
         numbers.i16(51).i16(52);
     }
     put(bytes, 0x41, numbers.bytes);
+    // Skill 63, the last one, ends where the heraldries begin.
+    put(bytes, (with_mana ? 0x109 : 0xEF) + 63 * 8, ByteBuilder().i32(6).i32(140).bytes);
     if (with_mana) {
         put(bytes, 0xBB, ByteBuilder().i32(700).i32(8125).i32(9).i32(3).i32(4).i16(5).bytes);
         put(bytes, 0x85E + 404 * 0x30, ByteBuilder().i16(12).u16(5).i32(80).i32(3).fill(12, 0).u16(4)
@@ -304,7 +306,11 @@ TEST_CASE("a saved game of either release is read to its last byte") {
         CHECK(member.most_mana == (is_steam ? 52 : 0));
         CHECK(member.gold == 700);
         CHECK(member.experience == 8125);
+        CHECK(member.banked_experience == (is_steam ? 9 : 0));
         CHECK(member.skill_points == 3);
+        CHECK(member.skills[62].level == 0);
+        CHECK(member.skills[63].level == 6);
+        CHECK(member.skills[63].practice == 140);
         CHECK(member.attribute_points == (is_steam ? 4 : 0));
         CHECK(member.level == 5);
         CHECK(member.position == Vec3{6, 0, 8});

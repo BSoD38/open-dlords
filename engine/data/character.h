@@ -67,8 +67,12 @@ struct Character {
     std::array<std::int16_t, attribute_count> attributes{};
     // The level of each skill that the member has, by skill number.
     std::map<std::uint8_t, std::int32_t> skills;
+    // The practice gained towards the next level of a skill, by skill number.
+    std::map<std::uint8_t, std::int32_t> practice;
     std::int32_t level = 1;
     std::int32_t experience = 0;
+    // Steam release only: the experience that has not been turned into skill points yet.
+    std::int32_t bank = 0;
     // To spend: on anything in the Collector's Edition, on skills in the Steam release.
     std::int32_t points = 0;
     // Only the Steam release has these and mana.

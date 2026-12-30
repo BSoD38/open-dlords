@@ -99,7 +99,7 @@ level::MembersDress dress_of(const data::Character& member, const data::ItemTabl
 Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start)
     : device_(device), render_pass_(render_pass), game_(game),
       blocked_doors_try_again_(start.blocked_doors_try_again), hour_(start.hour), steam_version_(game.install.is_steam_version()),
-      inventory_(steam_version_, game.tables.items) {
+      inventory_(steam_version_, game.tables.items), growth_(steam_version_, game.tables.character_rules) {
     const auto& segments = game.tables.segments;
     character_ = new_member();
     if (start.save) {
@@ -446,6 +446,9 @@ void Play::advance(float seconds, const Controls::Input& input) {
     } else {
         overworld_->advance(seconds, camera_position(), std::nullopt);
         overworld_->stream(camera_position(), blocks_taken_a_frame);
+    }
+    if (steam_version_) {
+        growth_.rise(character_);
     }
     dress_leader();
     listen(seconds);

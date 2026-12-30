@@ -5,6 +5,7 @@
 #include "engine/formats/level_navigation.h"
 #include "engine/level/doors.h"
 #include "engine/rules/fight.h"
+#include "engine/rules/growth.h"
 #include "engine/rules/treasure.h"
 #include "engine/simulation/active_prop.h"
 #include "engine/simulation/actor.h"
@@ -89,6 +90,8 @@ public:
         fights_ = rules;
         items_ = &items;
     }
+    // Sets how the leader is paid for a kill and practises its skills. Without this call it gains nothing.
+    void grow_by(const rules::Growth& growth) { growth_ = growth; }
     // Sets how the dead, containers and broken props drop loot. This needs combat rules. Without this call they drop
     // nothing.
     void drop_by(const rules::TreasureTables& treasures, const data::ItemModelTable& models) {
@@ -181,6 +184,7 @@ private:
     // Resolves a blow that hits: of a creature, and of the leader.
     void strike(Actor& actor, const Landing& landing);
     void strike_ahead();
+    void reward(rules::Blow::End end, std::size_t skill, const Actor& target);
     // The number of the creature that the leader faces as its foe, among those within `reach` world units.
     std::optional<std::uint32_t> foe_ahead(float reach) const;
     // The missile of a creature leaves its hand, towards `target` (1.5C `0044ae80`, Steam `0045d0a0`).
@@ -232,6 +236,7 @@ private:
     WorldFlags* flags_;
     SceneEvents* events_;
     std::optional<rules::Fights> fights_;
+    std::optional<rules::Growth> growth_;
     const data::ItemTable* items_ = nullptr;
     std::optional<rules::TreasureTables> treasures_;
     const data::ItemModelTable* item_models_ = nullptr;

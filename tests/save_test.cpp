@@ -41,8 +41,10 @@ Character some_character() {
     character.heraldries = std::uint64_t{1} << 39 | 2;
     character.attributes = {10, 16, 16, 17, 9, -3};
     character.skills = {{5, 2}, {63, 1}};
+    character.practice = {{5, 150}};
     character.level = 4;
     character.experience = 4800;
+    character.bank = 1900;
     character.points = 1250;
     character.attribute_points = 7;
     character.hit_points = 31;
@@ -162,6 +164,9 @@ SavedGame original(std::int32_t segment, Vec3 position) {
     game.members[1].mana = 44;
     game.members[1].gold = 250;
     game.members[1].experience = 2600;
+    game.members[1].banked_experience = 700;
+    game.members[1].skills[5] = {2, 40};
+    game.members[1].skills[9] = {0, 15};
     game.members[1].skill_points = 4;
     game.members[1].attribute_points = 3;
     game.members[1].level = 3;
@@ -318,6 +323,9 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     character.attributes = {12, 17, 15, 15, 9, 10};
     character.level = 3;
     character.experience = 2600;
+    character.bank = 700;
+    character.skills = {{5, 2}};
+    character.practice = {{5, 40}};
     character.points = 4;
     character.attribute_points = 3;
     character.hit_points = 30;

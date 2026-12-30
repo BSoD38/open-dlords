@@ -299,6 +299,35 @@ void each_item_that_adds(const data::Character& member, const data::ItemTable& i
     });
 }
 
+// 1.5C `004def50`: how far a member falls short of the Strength and of the skill level that a worn item requires. A
+// member that lacks a medium or heavy skill altogether falls short by 5 or 10 more.
+int shortfall(const data::ItemRecord& item, const data::Character& member) {
+    using data::ItemRecord;
+    constexpr std::uint16_t belt = 2;
+    const int of_strength = std::max(item.required_strength - attribute_in_use(member, data::Strength), 0);
+    const bool has_a_skill = item.category == ItemRecord::Weapon || item.category == ItemRecord::Armour ||
+                             item.category == ItemRecord::Shield ||
+                             (item.category == ItemRecord::Jewellery && item.kind == belt);
+    if (!has_a_skill || item.skill < 1 || item.required_skill_level < 1) {
+        return of_strength;
+    }
+    const auto without = [&](int skill, int more) { return skill_of(member, skill) < 1 ? more : 0; };
+    int more = 0;
+    switch (item.skill) {
+    // Heavy weapons, armour and shields, whose medium skill is the number before.
+    case 4:
+    case 14:
+    case 17: more = without(item.skill, 10) + without(item.skill - 1, 5); break;
+    case 3:
+    case 13:
+    case 16: more = without(item.skill, 5); break;
+    // Heavy pole weapons.
+    case 6: more = without(item.skill, 10); break;
+    default: break;
+    }
+    return of_strength + std::max(item.required_skill_level - skill_of(member, item.skill) + more, 0);
+}
+
 // The Steam release spares the armour and the weapons of members below this level.
 constexpr int first_level_of_wear = 5;
 
@@ -337,7 +366,7 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
     fighter.strike = fighter.dexterity;
     fighter.parry = collectors::parry(fighter.dexterity, fighter.agility);
     fighter.more_harm = steam_version_ ? 0 : fighter.strength - 25;
-    fighter.magic_weaponry = skill_of(character, steam_version_ ? 25 : 34);
+    fighter.magic_weaponry = skill_of(character, skills().magic_weaponry);
 
     int strike = 0;
     int pieces = 0;
@@ -362,6 +391,11 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
         (steam_version_ ? fighter.dodge : fighter.parry) += item.parry_bonus + bonus_of(carried, dodge_bonus);
         fighter.more_harm += item.damage_bonus_percent;
         strike += item.strike_bonus + bonus_of(carried, strike_bonus);
+        if (!steam_version_) {
+            const int missing = shortfall(item, character);
+            strike -= missing;
+            fighter.parry -= missing;
+        }
         if (steam_version_ && piece) {
             const int grade = grade_of(item, carried.make);
             ++pieces;
@@ -431,6 +465,7 @@ int Fights::delay_ms(const data::Character& member, const data::ItemTable& items
     int wait_ms = collectors::blow_interval_ms(attribute_in_use(member, data::Agility));
     each_item_that_adds(member, items, steam_version_, [&](const data::ItemRecord& item, const auto& carried) {
         wait_ms += item.attack_delay + bonus_of(carried, delay_bonus);
+        wait_ms += steam_version_ ? 0 : 25 * shortfall(item, member);
     });
     return wait_ms;
 }
@@ -449,13 +484,6 @@ float Fights::quickness_of_swings(const data::Character& member, std::uint8_t ho
     constexpr std::uint8_t two_daggers = 3;
     const float of_the_level = 1.0F + 0.02F * static_cast<float>(member.level);
     return !steam_version_ ? 1.0F : holding == two_daggers ? 0.8F * of_the_level : of_the_level;
-}
-
-void Fights::pay(data::Character& member, std::int32_t worth) const {
-    member.experience += worth;
-    if (!steam_version_) {
-        member.points += worth;
-    }
 }
 
 Blow Fights::blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target,

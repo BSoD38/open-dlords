@@ -93,9 +93,11 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `heraldries` | The numbers of those that it has |
 | `attributes` | Strength, intellect, dexterity, agility, vitality and honor, without what gear adds |
 | `skills` | The level of each skill that it has |
+| `practice` | The practice that it has towards the next level of a skill, for each skill with any. None in a file without the key |
 | `level`, `experience` | |
 | `points` | To spend: on anything in the Collector's Edition, on skills in the Steam release |
 | `attribute_points`, `mana` | Of the Steam release, 0 in the Collector's Edition |
+| `bank` | The experience of the Steam release that has bought no skill point yet. 0 in a file without the key |
 | `hit_points`, `gold` | |
 | `under_water_for` | The seconds for which it has [held its breath](../systems/statuses.md#under-water). 0 in a file without the key |
 | `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn. One that has worn has `condition`, what is left of its durability, and one that is not made as its record says has `make`: its `quality`, its `grade` and its `bonuses`, each with its [kind](item-table.md#item-instances) and its amount. One that was [used](../systems/inventory.md#using-an-item) has `cooldown`, the seconds until it can be used again |
@@ -161,11 +163,12 @@ time of the day; and the state flags. The level is the first of the segment
 [whose footprint](segment-table.md) holds the position.
 
 Of the member's sheet it takes the name, the race and the sex, the classes, the attributes
-without gear, the level, the experience, the points, the hit points, the mana, the gold and
-what it carries, with the condition and the make of each. Its skills, heraldries and quests,
-and what the characters know of it, are left out: [the reader](saved-games.md) does not give
-them yet, so a game of the original does not go on with its quests where they were. The other
-members and what became of the segments are left out too.
+without gear, the skills with their practice, the level, the experience, the points, the bank
+of the Steam release, the hit points, the mana, the gold and what it carries, with the
+condition and the make of each. Its heraldries and quests, and what the characters know of
+it, are left out: [the reader](saved-games.md) does not give them yet, so a game of the
+original does not go on with its quests where they were. The other members and what became of
+the segments are left out too.
 
 A game in segments 1 to 3 is refused. They are terrain with coordinates of their own, and the
 engine has segment 0 alone.

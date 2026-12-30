@@ -408,6 +408,7 @@ void LevelScene::start(float doors, SegmentLogic* logic, const data::LevelState*
                         static_cast<std::uint32_t>(place ? place->number : 0), logic->flags(), logic->events());
     if (tables_ != nullptr) {
         simulation_->fight_by(rules::Fights(install_.is_steam_version()), tables_->items);
+        simulation_->grow_by(rules::Growth(install_.is_steam_version(), tables_->character_rules));
         if (tables_->treasures && tables_->treasure_lists) {
             simulation_->drop_by({*tables_->treasures, *tables_->treasure_lists, tables_->items},
                                  tables_->item_models);

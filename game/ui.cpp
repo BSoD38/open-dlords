@@ -19,9 +19,11 @@ using namespace odl;
 namespace {
 
 // The strings of D6STRING.DAT that name the races, the classes, the sexes and the heraldries.
+constexpr std::uint32_t first_attribute = 1100;
 constexpr std::uint32_t first_race = 1300;
 constexpr std::uint32_t first_class = 1400;
 constexpr std::uint32_t first_sex = 1500;
+constexpr std::uint32_t first_skill = 1800;
 constexpr std::uint32_t first_heraldry = 2400;
 // How many of each a new member can choose from: docs/systems/character-growth.md.
 constexpr std::uint8_t races_offered = 7;
@@ -115,7 +117,8 @@ bool has_women(std::uint8_t race) { return data::party_body_type(race, true) != 
 } // namespace
 
 Ui::Ui(const Game& game)
-    : item_table_(&game.tables.items), strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
+    : item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
+      steam_version_(game.install.is_steam_version()), strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
       items_(names_in<formats::StringTable>(game, "iname.dat")),
       monsters_(names_in<formats::StringTable>(game, "mname.dat")),
       quests_(names_in<formats::TextPak>(game, game.install.is_steam_version() ? "QUESTTEXT.PAK" : "TEXTPAK.000")) {}
@@ -125,7 +128,10 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
     const bool had_keys = takes_keys();
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !ImGui::GetIO().WantTextInput) {
         const auto key = event.key.scancode;
-        const auto asked_for = key == SDL_SCANCODE_L ? Window::Quests : key == SDL_SCANCODE_I ? Window::Items : Window::None;
+        const auto asked_for = key == SDL_SCANCODE_L   ? Window::Quests
+                               : key == SDL_SCANCODE_I ? Window::Items
+                               : key == SDL_SCANCODE_C ? Window::Character
+                                                       : Window::None;
         if (key == SDL_SCANCODE_ESCAPE && window_ != Window::None) {
             window_ = Window::None;
         } else if (key == SDL_SCANCODE_ESCAPE && searches_ && !talks_) {
@@ -135,6 +141,9 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             play.end_talk();
         } else if (asked_for != Window::None && window_ != Window::NewMember) {
             window_ = window_ == asked_for ? Window::None : asked_for;
+            if (window_ == Window::Character) {
+                play.open_character_page();
+            }
             return true;
         }
     }
@@ -174,6 +183,7 @@ void Ui::show(Play& play) {
     case Window::Saves: show_saves(); break;
     case Window::Quests: show_quests(play.character()); break;
     case Window::Items: show_items(play); break;
+    case Window::Character: show_character(play); break;
     case Window::None: break;
     }
 }
@@ -370,6 +380,70 @@ void Ui::show_items(Play& play) {
     ImGui::EndDisabled();
     ImGui::Separator();
     ImGui::Text("Gold: %d", member.gold);
+    ImGui::End();
+    window_ = open ? window_ : Window::None;
+    if (asked_for) {
+        asked_for();
+    }
+}
+
+void Ui::show_character(Play& play) {
+    const auto& member = play.character();
+    const auto& growth = play.growth();
+    // Performed after the page is shown, because it changes what the page lists.
+    std::function<void()> asked_for;
+    const auto offer = [&](int price, int points, std::function<void()> action) {
+        ImGui::SameLine();
+        ImGui::BeginDisabled(price > points);
+        if (ImGui::SmallButton("+")) {
+            asked_for = std::move(action);
+        }
+        ImGui::EndDisabled();
+        if (!steam_version_) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%d points", price);
+        }
+    };
+    bool open = true;
+    ImGui::SetNextWindowSize({460.0F, 560.0F}, ImGuiCond_Appearing);
+    ImGui::Begin((member.name + "###character").c_str(), &open,
+                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+    ImGui::Text("Level %d, experience %d of %d", member.level, member.experience, growth.next_level(member).shown);
+    if (steam_version_) {
+        ImGui::Text("Points: %d for attributes, %d for skills", member.attribute_points, member.points);
+    } else {
+        ImGui::Text("Points: %d", member.points);
+    }
+    ImGui::BeginDisabled(play.leader().dead());
+    ImGui::SeparatorText("Attributes");
+    for (std::uint8_t i = 0; i < data::attribute_count; ++i) {
+        const auto attribute = static_cast<data::Attribute>(i);
+        ImGui::PushID(i);
+        ImGui::Text("%s: %d", name_of(strings_, first_attribute + i).c_str(),
+                    rules::attribute_in_use(member, attribute));
+        offer(growth.price(member, attribute), steam_version_ ? member.attribute_points : member.points,
+              [&play, attribute] { play.raise(attribute); });
+        ImGui::PopID();
+    }
+    ImGui::SeparatorText("Skills");
+    for (const auto skill : character_rules_->skill_order) {
+        const int level = rules::skill_of(member, skill);
+        const auto price = growth.price_of_skill(member, skill);
+        if (level < 1 && !price) {
+            continue;
+        }
+        ImGui::PushID(data::attribute_count + skill);
+        ImGui::Text("%s: %d", name_of(strings_, first_skill + skill).c_str(), level);
+        if (const auto practised = member.practice.find(skill); practised != member.practice.end()) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("practice %d of %d", practised->second, growth.practice_for(member, skill));
+        }
+        if (price) {
+            offer(*price, member.points, [&play, skill] { play.raise_skill(skill); });
+        }
+        ImGui::PopID();
+    }
+    ImGui::EndDisabled();
     ImGui::End();
     window_ = open ? window_ : Window::None;
     if (asked_for) {

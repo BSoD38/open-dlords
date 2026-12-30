@@ -381,10 +381,29 @@ Lion, who is drawn as [the body type](../formats/body-table.md#the-body-types) o
 the elves, 49 for a Dwarf, 64 for a Wylvan, 33 for an Urgoth, 76 for a Zaur and 75 for a
 Thrall.
 
-Nothing spends a point yet, and nothing reads a skill but the fight, for armour in the Steam
-release, and [what a member may put on](inventory.md) there. What it wears is
-[drawn on it](monsters-and-items.md#what-a-member-wears-and-holds) and
+`odl::rules::Growth` is how the member grows, by the rule of its release. It pays a kill and a
+treasure, with Honor in the Steam release; it works the level out and gives what a level
+brings; it tells the price of an attribute and of a skill and whether the member may buy it;
+and it counts the practice of a blow or a missile of the member that harms. The game program
+works the level out as each original does: in every frame in the Steam release, and when the
+character page opens in the Collector's Edition. That page opens with **C**. It shows the
+level, the experience and the points, and has a button beside each attribute, and beside each
+skill that the member has or may start. The gear that asks for more than its wearer has costs
+the member of the Collector's Edition strike, parry and time
+[in the fight](combat.md#what-the-code-here-does).
+
+What it wears is [drawn on it](monsters-and-items.md#what-a-member-wears-and-holds) and
 [protects it](combat.md#what-the-code-here-does), and its blows go by the weapon in its hand.
+
+Not as in the game:
+
+- A level of the Steam release teaches no spell.
+- Practice comes from blows and missiles alone: not from a spell, a theft, a trap or a repair.
+- There is no trainer and no award, and a heraldry is not got in play.
+- The [difficulty](statuses.md#the-strength-of-a-creature) does not raise the worth of a kill.
+- The shortfall of the gear takes nothing off the member's magic.
+- Most skills do nothing yet. [The fight](combat.md#what-the-code-here-does) says which
+  count there, and [what a member may put on](inventory.md) goes by them.
 
 ## Oddities of the original
 

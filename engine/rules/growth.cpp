@@ -1,0 +1,206 @@
+#include "engine/rules/growth.h"
+
+#include "engine/rules/collectors_rules.h"
+#include "engine/rules/dice.h"
+#include "engine/rules/fight.h"
+#include "engine/rules/inventory.h"
+#include "engine/rules/steam_rules.h"
+
+#include <algorithm>
+#include <vector>
+
+namespace odl::rules {
+
+namespace {
+
+constexpr int practice_of_a_skill_point = 100;
+
+bool is_dead(const data::Character& member) { return member.hit_points <= 0; }
+
+std::vector<std::uint8_t> classes_of(const data::Character& member) {
+    std::vector<std::uint8_t> classes;
+    for (const auto taken : member.classes) {
+        if (taken > 0) {
+            classes.push_back(static_cast<std::uint8_t>(taken));
+        }
+    }
+    return classes;
+}
+
+} // namespace
+
+void Growth::earn(data::Character& member, std::int32_t worth) const {
+    if (is_dead(member)) {
+        return;
+    }
+    if (!steam_version_) {
+        member.experience += worth;
+        member.points += worth;
+        return;
+    }
+    const double for_honor = std::clamp(1.0 + (attribute_in_use(member, data::Honor) - 20) / 100.0, 1.0, 1.5);
+    const auto paid = static_cast<std::int32_t>(worth * for_honor);
+    member.experience += paid;
+    member.bank += paid;
+}
+
+int Growth::rise(data::Character& member) const {
+    if (is_dead(member)) {
+        return 0;
+    }
+    const int was = member.level;
+    if (!steam_version_) {
+        member.level = collectors::level_of(member.experience);
+        for (int reached = was + 1; reached <= member.level; ++reached) {
+            member.points += collectors::bonus_points_for_reaching(reached);
+        }
+        return std::max(member.level - was, 0);
+    }
+    member.level = steam::level_of(member.experience);
+    const int price_of_a_point = 1000 * member.level;
+    const int bought = member.bank / price_of_a_point;
+    member.points += bought;
+    member.bank -= bought * price_of_a_point;
+    const int gained = member.level - was;
+    if (gained <= 0) {
+        return 0;
+    }
+    member.points += gained * steam::skill_points_per_level;
+    member.attribute_points += gained * steam::attribute_points_per_level;
+    const Fights fights(true);
+    member.hit_points = fights.most_hit_points(member);
+    member.mana = fights.most_mana(member);
+    return gained;
+}
+
+Growth::NextLevel Growth::next_level(const data::Character& member) const {
+    const int next = member.level + 1;
+    if (!steam_version_) {
+        const auto total = collectors::experience_of_level(next);
+        return {total, total};
+    }
+    return {steam::experience_of_level(next), steam::shown_experience_of_level(next)};
+}
+
+int Growth::price(const data::Character& member, data::Attribute attribute) const {
+    return steam_version_ ? 1
+                          : collectors::attribute_price(*rules_, {member.race, member.woman}, attribute,
+                                                        attribute_in_use(member, attribute));
+}
+
+bool Growth::raise(data::Character& member, data::Attribute attribute) const {
+    auto& points = steam_version_ ? member.attribute_points : member.points;
+    const int asked = price(member, attribute);
+    if (is_dead(member) || asked > points) {
+        return false;
+    }
+    points -= asked;
+    ++member.attributes[attribute];
+    return true;
+}
+
+bool Growth::may_have(const data::Character& member, std::size_t skill) const {
+    const auto lists_it = [&](std::uint8_t of_class) {
+        return of_class < rules_->classes.size() && std::ranges::count(rules_->classes[of_class].skills, skill) != 0;
+    };
+    const bool of_a_class = std::ranges::any_of(classes_of(member), lists_it);
+    const bool for_classes = rules_->skills[skill].of_classes;
+    // The Steam release offers no skill that is open to every class: a member has those from the start or never.
+    return steam_version_ ? for_classes && of_a_class : !for_classes || of_a_class;
+}
+
+std::optional<int> Growth::price_of_skill(const data::Character& member, std::size_t skill) const {
+    if (skill >= rules_->skills.size() || rules_->skills[skill].group == data::SkillGroup::Hidden) {
+        return std::nullopt;
+    }
+    const auto& asked = rules_->skills[skill];
+    const int level = skill_of(member, static_cast<int>(skill));
+    const bool builds_on_another = asked.required_level > 0;
+    const int of_the_other = builds_on_another ? skill_of(member, asked.required_skill) : 0;
+    if (level < 1 ? !may_have(member, skill) || of_the_other < asked.required_level
+                  : builds_on_another && of_the_other <= level) {
+        return std::nullopt;
+    }
+    if (steam_version_) {
+        return level < member.level ? std::optional(1) : std::nullopt;
+    }
+    const auto practised = member.practice.find(static_cast<std::uint8_t>(skill));
+    return practice_for(member, skill) - (practised != member.practice.end() ? practised->second : 0);
+}
+
+int Growth::practice_for(const data::Character& member, std::size_t skill) const {
+    const int level = skill_of(member, static_cast<int>(skill));
+    const int intellect = attribute_in_use(member, data::Intellect);
+    const auto classes = classes_of(member);
+    if (!steam_version_) {
+        return collectors::skill_price(*rules_, classes, skill, level, intellect);
+    }
+    const steam::Classes first_two{classes.empty() ? std::uint8_t{0} : classes[0],
+                                   classes.size() < 2 ? std::uint8_t{0} : classes[1]};
+    return steam::skill_price(*rules_, first_two, skill, level, intellect);
+}
+
+bool Growth::raise_skill(data::Character& member, std::size_t skill) const {
+    const auto asked = price_of_skill(member, skill);
+    if (is_dead(member) || !asked || *asked > member.points) {
+        return false;
+    }
+    const auto number = static_cast<std::uint8_t>(skill);
+    if (!steam_version_ || skill_of(member, number) < 1) {
+        member.points -= *asked;
+        ++member.skills[number];
+        member.practice.erase(number);
+        return true;
+    }
+    if (!practise(member, skill, practice_of_a_skill_point, member.level + 1)) {
+        return false;
+    }
+    member.points -= *asked;
+    return true;
+}
+
+bool Growth::practise(data::Character& member, std::size_t skill, int points, int limit) const {
+    const auto number = static_cast<std::uint8_t>(skill);
+    const auto has = member.skills.find(number);
+    if (points < 1 || has == member.skills.end() || has->second < 1 || has->second >= limit) {
+        return false;
+    }
+    auto& level = has->second;
+    int practice = member.practice[number] + points;
+    if (!steam_version_) {
+        if (const int asked = practice_for(member, skill); practice >= asked) {
+            ++level;
+            practice -= asked;
+        }
+    } else {
+        // A skill can rise more than one level at once, and practice beyond `limit` is lost.
+        for (int asked = practice_for(member, skill); practice >= asked; asked = practice_for(member, skill)) {
+            practice = level < limit ? practice - asked : 0;
+            level += level < limit ? 1 : 0;
+            if (level >= limit) {
+                practice = 0;
+            }
+        }
+    }
+    if (practice > 0) {
+        member.practice[number] = practice;
+    } else {
+        member.practice.erase(number);
+    }
+    return true;
+}
+
+void Growth::practise_attack(data::Character& member, std::size_t skill, int target_level,
+                             std::minstd_rand& random) const {
+    constexpr int levels_too_far_below = 10;
+    if (skill == 0) {
+        return;
+    }
+    if (!steam_version_) {
+        practise(member, skill, 1 + below(random, 5), target_level + 2);
+    } else if (member.level - target_level < levels_too_far_below) {
+        practise(member, skill, 1 + below(random, 4), member.level + 1);
+    }
+}
+
+} // namespace odl::rules

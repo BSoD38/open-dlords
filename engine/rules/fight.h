@@ -164,6 +164,12 @@ struct Guard {
     float more_seconds = 0;
 };
 
+// The numbers of the skills that the combat rules read. A skill has another number in the other release.
+struct Skills {
+    int kung_fu = 0;
+    int magic_weaponry = 0;
+};
+
 // The combat rules of one release.
 // shortcut: always normal difficulty. Statuses and heraldries are ignored, and so are skills other than the
 // Steam release's armour skills; add each once fighters can have it.
@@ -171,12 +177,14 @@ class Fights {
 public:
     explicit Fights(bool steam_version) : steam_version_(steam_version) {}
     bool is_steam_version() const { return steam_version_; }
+    Skills skills() const { return steam_version_ ? Skills{46, 25} : Skills{1, 34}; }
 
     // The stats of a newly created creature. The Steam release rolls its attributes and scales it by difficulty.
     Fighter creature(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
-    // Includes what worn items add (1.5C `004defe0`, Steam `004fae80`, `0041e5a0` and `0041e520`).
-    // shortcut: there is no penalty for unmet item requirements (1.5C `004def50`); add it once members can level up.
-    // Bonuses to influence, power, critical blows and resistances do not count; add them once something reads them.
+    // Includes what worn items add, and in the Collector's Edition what an item costs a member that lacks the
+    // Strength or the skill for it (1.5C `004defe0` and `004def50`, Steam `004fae80`, `0041e5a0` and `0041e520`).
+    // shortcut: bonuses to influence, power, critical blows and resistances do not count; add them once something
+    // reads them.
     Fighter member(const data::Character& character, const data::ItemTable& items) const;
     std::int32_t most_hit_points(const data::Character& member) const;
     // 0 in the Collector's Edition.
@@ -199,10 +207,6 @@ public:
     float wait_after_a_shot(const data::Character& member, const data::ItemTable& items, bool thrown) const;
     // Divides the duration of a member's swings. `holding` is a result of `way_of_holding`.
     float quickness_of_swings(const data::Character& member, std::uint8_t holding) const;
-    // Gives a member the experience for a kill, as the party's only member.
-    // shortcut: never raises the member's level; do so once members can level up.
-    void pay(data::Character& member, std::int32_t worth) const;
-
     Blow blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) const;
     // A shot or thrown item meets `target` (1.5C `00428ba0`, Steam `0042d9b0`). `missile` is the item that flies: the
     // arrow, not the bow. `beyond` is how far the two are apart past that item's range, in world units.

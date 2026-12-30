@@ -191,8 +191,13 @@ void to_json(Json& json, const Character& character) {
     for (const auto& [skill, level] : character.skills) {
         skills.push_back({{"skill", skill}, {"level", level}});
     }
+    auto& practice = json["practice"] = Json::array();
+    for (const auto& [skill, points] : character.practice) {
+        practice.push_back({{"skill", skill}, {"points", points}});
+    }
     json["level"] = character.level;
     json["experience"] = character.experience;
+    json["bank"] = character.bank;
     json["points"] = character.points;
     json["attribute_points"] = character.attribute_points;
     json["hit_points"] = character.hit_points;
@@ -231,8 +236,13 @@ void from_json(const Json& json, Character& character) {
         const auto number = one_of(skill.at("skill"), CharacterRules::max_skills, "skill");
         skill.at("level").get_to(character.skills[static_cast<std::uint8_t>(number)]);
     }
+    for (const auto& skill : json.value("practice", Json::array())) {
+        const auto number = one_of(skill.at("skill"), CharacterRules::max_skills, "skill");
+        skill.at("points").get_to(character.practice[static_cast<std::uint8_t>(number)]);
+    }
     json.at("level").get_to(character.level);
     json.at("experience").get_to(character.experience);
+    character.bank = json.value("bank", 0);
     json.at("points").get_to(character.points);
     json.at("attribute_points").get_to(character.attribute_points);
     json.at("hit_points").get_to(character.hit_points);
@@ -309,7 +319,7 @@ ItemMake make_of(const formats::SavedGame::Item& item) {
     return make;
 }
 
-// shortcut: skills, heraldries, quests and what characters know of the member are left out, because the reader of the
+// shortcut: heraldries, quests and what characters know of the member are left out, because the reader of the
 // original's saved games skips them; read them there once a loaded original game must continue where it was.
 Character character_of(const formats::SavedGame::Member& member, bool steam_version) {
     Character character;
@@ -322,6 +332,16 @@ Character character_of(const formats::SavedGame::Member& member, bool steam_vers
                            &formats::SavedGame::Attribute::without_gear);
     character.level = member.level;
     character.experience = member.experience;
+    character.bank = member.banked_experience;
+    for (std::size_t number = 0; number < member.skills.size(); ++number) {
+        const auto& [level, practice] = member.skills[number];
+        if (level > 0) {
+            character.skills[static_cast<std::uint8_t>(number)] = level;
+        }
+        if (level > 0 && practice > 0) {
+            character.practice[static_cast<std::uint8_t>(number)] = practice;
+        }
+    }
     character.points = member.skill_points;
     character.attribute_points = member.attribute_points;
     character.hit_points = member.hit_points;
