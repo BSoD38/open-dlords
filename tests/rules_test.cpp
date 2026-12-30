@@ -1905,6 +1905,16 @@ TEST_CASE("the dead leave what they had: about them in the Collector's Edition, 
         const Numbers eleven(11, amulet);
         CHECK(odl::rules::remains_of({1, 20, eleven, {}}, tables, false, random).beside.empty());
     }
+    SUBCASE("what it carried besides falls as its treasure does, and took room in the pack") {
+        const Numbers carried{sword};
+        CHECK(odl::rules::remains_of({1, 20, {}, {}, carried}, tables, false, random).beside ==
+              Numbers{potion, altar, sword});
+        const auto steam_thief = odl::rules::remains_of({1, 20, {}, {}, carried}, tables, true, random);
+        CHECK(steam_thief.on_the_body == Numbers{potion, sword});
+        CHECK(steam_thief.beside.empty());
+        const Numbers nine(9, amulet);
+        CHECK(odl::rules::remains_of({1, 20, nine, {}, carried}, tables, false, random).beside == Numbers{sword});
+    }
     SUBCASE("two body types without a treasure of their own have one all the same") {
         std::vector<TreasureEntries> many(210);
         for (std::size_t record = 168; record <= 175; ++record) {

@@ -884,6 +884,8 @@ void Simulation::rob(Actor& actor) {
     }
     victim.gold -= gold;
     const auto pile = rules::theft::pile(gold);
+    // shortcut: what the thief wears takes none of its ten slots; count it too once a thief that wears much is seen
+    // to keep gold that the game has it lose.
     const bool holds_it = actor.holds.size() < level::max_worn;
     if (holds_it && items_ != nullptr && pile <= items_->count()) {
         actor.holds.push_back(pile);
@@ -1250,8 +1252,9 @@ void Simulation::leave_remains(Actor& actor) {
         return;
     }
     const auto attached = attached_to(actor.creature);
-    auto remains = rules::remains_of({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached},
-                                     *treasures_, fights_->is_steam_version(), random_);
+    auto remains =
+        rules::remains_of({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached, actor.holds},
+                          *treasures_, fights_->is_steam_version(), random_);
     drop_beside(actor, remains.beside);
     actor.holds = std::move(remains.on_the_body);
 }

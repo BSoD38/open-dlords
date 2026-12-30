@@ -41,6 +41,8 @@ struct Belongings {
     std::span<const std::uint16_t> worn{};
     // The worn items that are attached to a bone of its body.
     std::span<const std::uint16_t> attached{};
+    // What it carries besides: the gold of its thefts. It takes room in the pack, and falls as the treasure does.
+    std::span<const std::uint16_t> carried{};
 };
 // Where the items go when the creature dies.
 struct Remains {

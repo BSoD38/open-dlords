@@ -107,7 +107,9 @@ public:
     std::int16_t treasure() const { return treasure_; }
     // Whether it has died since the last call.
     bool take_death() { return std::exchange(died_, false); }
-    bool can_be_searched() const { return !holds.empty() && is_seen() && until_searched_ <= 0.0F; }
+    bool can_be_searched() const {
+        return life.dead() && !holds.empty() && is_seen() && until_searched_ <= 0.0F;
+    }
     // A door crushes it.
     void crush(bool heavy);
     // The blood effect for damage taken since the last call. Nothing when it took none, or its kind shows none.
@@ -123,7 +125,8 @@ public:
 
     level::Creature creature;
     ActingCreature life;
-    // The items on its corpse. The corpse stays while it has any.
+    // While it lives, the gold of its thefts. Once it is dead, the items on its corpse: the corpse stays while it
+    // has any.
     std::vector<std::uint16_t> holds;
     // What it has left to cast with.
     rules::SpellPool pool{};

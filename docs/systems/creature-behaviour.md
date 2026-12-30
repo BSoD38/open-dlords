@@ -529,7 +529,9 @@ draws a number and names the next waypoint.
   was in. It [leaps](#leaping) by `odl::rules::Leap`, [stays with](#staying-with-another-creature)
   the member or the creature that its script names or a spell gave it, and [steals](#stealing) and
   runs off; `odl::simulation::Simulation::rob` settles a theft by `odl::rules::theft`, takes the gold
-  of the member that the player leads and gives the thief its pile.
+  of the member that the player leads and gives the thief its pile. The thief carries it in
+  `Actor::holds` for as long as it lives, and [leaves it with its
+  treasure](treasure.md#what-the-dead-leave) when it dies.
 - `odl::simulation::Simulation` chooses the target of each creature among the member and the
   [other creatures](#among-creatures), in `engine/simulation/sides.cpp`. While nobody is on the side
   of the party, charmed, insane, hated or the target of another creature, that is always the
@@ -593,7 +595,8 @@ Not as in the game:
   searched](treasure.md#what-the-dead-leave). One that runs off is gone at once when the party
   is far, without a fade. A missile of the member that meets it ends its flight as a blow does,
   which was not read for the game. It gets item 720 for 501 to 1,000 pieces of gold, as in the
-  game.
+  game. It has room for ten piles whatever it wears: in the game what it wears takes up its
+  ten slots too, and a thief with no slot empty runs off without the gold.
 - A creature that follows another one forgets it when that one is dead or gone. It follows in
   mode 0 alone; the game
   rules out mode −1, and what it does in the other modes was not read.

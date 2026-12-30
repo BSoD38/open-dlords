@@ -446,7 +446,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
     crushing_.update(seconds);
     until_steady_ -= seconds;
     until_searched_ -= seconds;
-    if (!holds.empty()) {
+    if (life.dead() && !holds.empty()) {
         life.lie_for(rules_.seconds_a_body_lies());
     }
     life.update(seconds, {paths, level, flags, random_, member, others, leader});

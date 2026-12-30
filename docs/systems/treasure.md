@@ -95,6 +95,11 @@ shops never run out of. Beside the body fall:
 - everything of body types 53, 56, 85, 156 and 157, which are gone 0.1 seconds after they have
   fallen, in both releases.
 
+**In both**, what a creature carried without wearing it falls as its treasure does: the gold
+of [its thefts](creature-behaviour.md#stealing). The treasure had only the room that this left
+of the ten slots. The Collector's Edition lets every item of the ten slots fall but those
+with one of two flags of the slot, 0x01 and 0x40 (`0053dd80`).
+
 Two seconds after its death the body can be searched: using it opens a window with what it
 holds. Blue stars rise over it, and it stays for as long as it holds anything.
 

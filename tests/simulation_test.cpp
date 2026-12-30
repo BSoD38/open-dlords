@@ -587,6 +587,10 @@ TEST_CASE("a thief takes gold of the member that the player leads, and holds it 
     CHECK(character.gold == 0);
     CHECK(thief.holds == std::vector<std::uint16_t>{smallest_pile});
     CHECK(character.hit_points == 10000);
+    // It lives on with the pile: it is no body to search.
+    world.live(3.0F);
+    CHECK(!thief.life.dead());
+    CHECK(!thief.can_be_searched());
 }
 
 TEST_CASE("the blows of a creature's second weapon do the harm of that weapon") {
@@ -2063,6 +2067,27 @@ TEST_CASE("the dead of the Collector's Edition let fall what they held, and what
     CHECK(world.lying() == std::vector<std::uint16_t>{world.sword, world.potion, world.gold, world.key});
     world.live(1.0F);
     CHECK(world.lying().size() == 4);
+}
+
+TEST_CASE("what a creature carried of its thefts falls with its treasure when it dies") {
+    WorldWithTreasure world;
+    world.begin(false);
+    auto* thief = &world.add_a_victim();
+    thief->holds = {world.bomb};
+    world.live(0.1F);
+    CHECK(!thief->life.dead());
+    CHECK(world.lying().empty());
+    thief->crush(true);
+    world.live(0.1F);
+    CHECK(world.lying() == std::vector<std::uint16_t>{world.sword, world.potion, world.gold, world.bomb});
+    CHECK(thief->holds.empty());
+
+    world.begin(true);
+    thief = &world.add_a_victim();
+    thief->holds = {world.bomb};
+    thief->crush(true);
+    world.live(0.1F);
+    CHECK(thief->holds == std::vector<std::uint16_t>{world.key, world.sword, world.potion, world.gold, world.bomb});
 }
 
 TEST_CASE("the dead of the Steam Edition keep what they had on them until a member has taken all of it") {
