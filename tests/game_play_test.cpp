@@ -1682,6 +1682,72 @@ RELEASE_TEST_CASE("game data: in the play scene an event of the overworld makes 
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene the monster of a quest waits for the member who has the quest, once, and "
+                  "its death settles it") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        // Area 44 of the overworld asks for quest 24 and makes monster 647 in its middle, which sets flag 70.
+        constexpr std::size_t quest = 24;
+        const formats::Vec3 spot{942080.0F, 0.0F, 1789952.0F};
+        const auto made = [&] {
+            std::vector<const simulation::Actor*> actors;
+            for (const auto& actor : std::as_const(*play).simulation().actors()) {
+                if (actor.creature.kind == 647 && !actor.life.gone() && !actor.life.dead()) {
+                    actors.push_back(&actor);
+                }
+            }
+            return actors;
+        };
+        const auto flag = [&] {
+            const auto flags = play->save().flags;
+            return std::ranges::any_of(flags, [](const auto& set) { return set.segment == 0 && set.number == 70; });
+        };
+        auto save = play->save();
+        save.members.front().position.x = spot.x - 12000.0F;
+        save.members.front().position.z = spot.z;
+        play->load(save);
+        play->advance(frame, {});
+        CHECK(made().empty());
+
+        save.members.front().character->quests[quest] = 1;
+        play->load(save);
+        play->advance(frame, {});
+        play->advance(frame, {});
+        REQUIRE(made().size() == 1);
+        CHECK(flag());
+
+        // It is there once also in a saved game, where one blow of a strong member is enough for it.
+        save = play->save();
+        save.members.front().character->hit_points = 30000;
+        save.members.front().character->attributes.fill(200);
+        for (auto& level : save.segments.front().levels) {
+            for (auto& creature : level.made) {
+                creature.state.hit_points = 1;
+                save.members.front().position = creature.state.position - formats::Vec3{0.0F, 0.0F, 2000.0F};
+            }
+        }
+        play->load(save);
+        play->advance(frame, {});
+        REQUIRE(made().size() == 1);
+        const auto body_type = made().front()->creature.body_type;
+        for (float fought = 0.0F; !made().empty(); fought += frame) {
+            REQUIRE(fought < 120.0F);
+            strike_at_the_nearest(*play, body_type);
+        }
+        CHECK(play->character().quests[quest] == 2);
+        CHECK(!flag());
+        play->load(play->save());
+        play->advance(frame, {});
+        CHECK(made().empty());
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a member that jumps at the shut gate of the sewer, or under the "
                   "vault behind it, stays where a body can be") {
     for (const auto& root : install_dirs<Release>()) {

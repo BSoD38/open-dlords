@@ -335,8 +335,8 @@ characters](npc-scripts.md#state-a-script-can-read-and-write) call `qflag`: 0 no
 under way, 2 done.
 
 - Opcode 83 gives a value of the actor a new number, if it has the old one that the trigger
-  names. Opcode 106 jumps when a value of the actor is a given number. Without an actor
-  neither does anything.
+  names. Opcode 106 jumps when a value of the actor is a given number. Neither does anything
+  for a creature that is no member of the party, or without an actor.
 - Values 120 and 121 are no quests: segments 47 and 50 use them as the state of a pair of
   teleporters.
 
@@ -366,6 +366,15 @@ a state flag **of segment 0** is cleared, wherever the party is:
 The Steam release has other quests for two of them, 32 and 85 for monster 648 and 88 for 654,
 and more than one for four: 36 and 89 for 656, 48 and 84 for 663, 53 and 90 for 668, 63, 86
 and 87 for 673, 64 and 91 for 674.
+
+A monster that was summoned settles nothing. Who killed it makes no difference.
+
+The events of the overworld make most of these monsters: when a member with the quest under
+way comes into an area, the flag is set and the monster is made, and nothing is made while the
+flag is set. All of them [stay](../formats/data-tables.md#the-flags-of-a-creature), so none is
+lost by going away from it. The flag of monster 807 is 201, which its death does not clear.
+Monster 675 of quest 40 is made in the same way with flag 99, and its death settles nothing:
+the quest is done once the painting that it stole, item 341, is brought back.
 
 ## Tests of flags
 
@@ -456,9 +465,10 @@ release calls. What they do, for those not named above:
 
 ## What the code here does
 
-`odl::simulation::SceneEvents` passes over all of these but opcode 41 and those that
-[scene-logic.md](scene-logic.md#what-the-code-here-does) names. The tables of the pools, the
-fires, the beams and the chessmen are
+`odl::simulation::SceneEvents` passes over all of these but opcodes 41, 83 and 106 and those
+that [scene-logic.md](scene-logic.md#what-the-code-here-does) names. What the death of a
+monster settles is in `odl::rules::kill_quests_of`, and `odl::simulation::Simulation` does it
+as the creature dies. The tables of the pools, the fires, the beams and the chessmen are
 [imported](../formats/scene-tables.md#tables-of-the-executable) and nothing reads them yet.
 
 ## Open points

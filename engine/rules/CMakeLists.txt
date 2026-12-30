@@ -10,6 +10,7 @@ odl_module(rules
         growth.cpp
         inventory.cpp
         item_quality.cpp
+        kill_quests.cpp
         making.cpp
         spell_book.cpp
         spells.cpp

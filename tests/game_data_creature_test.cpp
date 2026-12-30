@@ -20,6 +20,7 @@
 #include "engine/formats/terrain_files.h"
 #include "engine/rules/creature_moves.h"
 #include "engine/rules/inventory.h"
+#include "engine/rules/kill_quests.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/character_script.h"
 #include "engine/simulation/creature_animation.h"
@@ -401,6 +402,40 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
         CHECK(walked > 30);
         CHECK(steps_into_something == 0);
         CHECK(started == std::set<std::size_t>{0, 1, 77});
+    }
+}
+
+RELEASE_TEST_CASE("game data: a monster that an event makes for a quest settles that quest as it dies") {
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto scene = load_scene_slot(game_file(root, R"(events\.dcl)").parent_path(), 0);
+        const auto& triggers = scene.triggers.triggers;
+        std::size_t checked = 0;
+        for (const auto& trigger : triggers) {
+            if (!trigger.active || trigger.event != "@IFNOTSTATEONQUESTCALLEVENT") {
+                continue;
+            }
+            const auto flag = trigger.arguments[0];
+            const auto quest = trigger.arguments[2];
+            CAPTURE(quest);
+            CHECK(trigger.arguments[3] == 1);
+            const auto& makes = triggers.at(static_cast<std::size_t>(trigger.arguments[4]) - 1);
+            REQUIRE(makes.event == "@MAKEMONSTER");
+            const auto monster = static_cast<std::uint16_t>(makes.arguments[0]);
+            // Quest 40 is done once the painting that this one stole is back.
+            constexpr std::uint16_t thief = 675;
+            if (monster == thief) {
+                continue;
+            }
+            // The only one whose flag stays set.
+            constexpr std::uint16_t mog = 807;
+            const auto settled = odl::rules::kill_quests_of(monster, steam);
+            CHECK(settled.flag == (monster == mog ? std::nullopt : std::optional(flag)));
+            CHECK(std::ranges::count(settled.quests, quest) == 1);
+            ++checked;
+        }
+        CHECK(checked == (steam ? 36 : 29));
     }
 }
 

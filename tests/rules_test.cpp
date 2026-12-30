@@ -9,6 +9,7 @@
 #include "engine/rules/growth.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/item_quality.h"
+#include "engine/rules/kill_quests.h"
 #include "engine/rules/making.h"
 #include "engine/rules/steam_rules.h"
 #include "engine/rules/treasure.h"
@@ -1936,6 +1937,24 @@ TEST_CASE("a few items set a flag of a segment as they are picked up") {
     CHECK(odl::rules::flag_of_a_pickup(item, 45, 100139) == odl::rules::PickupFlag{45, 130});
     CHECK(!odl::rules::flag_of_a_pickup(item, 45, 100140));
     CHECK(!odl::rules::flag_of_a_pickup(item, 44, 100139));
+}
+
+TEST_CASE("the death of a few monsters settles quests, some of them others in the Steam version") {
+    const auto quests_of = [](std::uint16_t monster, bool steam) {
+        const auto quests = odl::rules::kill_quests_of(monster, steam).quests;
+        return std::vector<int>(quests.begin(), quests.end());
+    };
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        CHECK(quests_of(1, steam).empty());
+        CHECK(!odl::rules::kill_quests_of(1, steam).flag);
+        CHECK(quests_of(647, steam) == std::vector{24});
+        CHECK(odl::rules::kill_quests_of(647, steam).flag == 70);
+        CHECK(quests_of(807, steam) == std::vector{81});
+        CHECK(!odl::rules::kill_quests_of(807, steam).flag);
+    }
+    CHECK(quests_of(673, false) == std::vector{63});
+    CHECK(quests_of(673, true) == std::vector{63, 86, 87});
 }
 
 TEST_CASE("a member gets a whole stack or a whole purse, and with Alchemy more of a reagent where the release has it") {

@@ -329,6 +329,41 @@ TEST_CASE("a summoned creature that is killed is gone at once, and the leader is
     CHECK(field.character.experience == 0);
 }
 
+TEST_CASE("the death of a quest's monster settles the quest and has its event make another, unless it was summoned") {
+    constexpr std::uint16_t boar_bone = 648;
+    constexpr std::int32_t made = 71;
+    const auto kill = [](Field& field, std::uint32_t number) {
+        const auto as_a_creature = rules::Fighter{.strike = 1000};
+        while (!field.actor(number).life.dead()) {
+            field.actor(number).be_struck(rules::Fights(false), as_a_creature, {{0, 0, 5}},
+                                          field.actor(number).fighter());
+        }
+        field.live(2.0F * frame);
+    };
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        Field field(steam);
+        auto& quests = field.character.quests;
+        quests[25] = 1;
+        quests[32] = 1;
+        quests[85] = 3;
+        field.flags.set(0, made, 1);
+
+        REQUIRE(field.simulation->summon(me, beast, 0) == 1);
+        const auto spawn = field.simulation->take_spawns().front();
+        kill(field, field.add(spawn.position, spawn.number, boar_bone, {.body_type = 2, .hit_points = 1}));
+        CHECK(quests[25] == 1);
+        CHECK(field.flags.get(0, made) == 1);
+
+        kill(field, field.add(start + Vec3{0.0F, 0.0F, 9000.0F}, first, boar_bone, {.hit_points = 1}));
+        CHECK(quests[25] == (steam ? 1 : 2));
+        CHECK(quests[32] == (steam ? 2 : 1));
+        // One that is not under way stays as it is.
+        CHECK(quests[85] == 3);
+        CHECK(field.flags.get(0, made) == 0);
+    }
+}
+
 TEST_CASE("the leader is paid for a monster that it has hurt, whoever kills it") {
     Field field;
     const auto foe = field.add(start + Vec3{0.0F, 0.0F, 6000.0F}, first, monster, {.hit_points = 60});

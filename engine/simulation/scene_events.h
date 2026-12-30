@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/character.h"
 #include "engine/data/encounter_table.h"
 #include "engine/data/segment_state.h"
 #include "engine/formats/event_scripts.h"
@@ -28,9 +29,9 @@ struct SceneTables {
 };
 
 // Runs the scene logic of a segment: docs/systems/scene-logic.md.
-// shortcut: events only do what concerns flags, records of the scene tables, dormant creatures, doors, walking props
-// and the party's position. Specials about the clock and about items never hold, and a switch needs no key. Add each
-// with what it needs.
+// shortcut: events only do what concerns flags, records of the scene tables, dormant creatures, doors, walking props,
+// quests and the party's position. Specials about the clock and about items never hold, and a switch needs no key. Add
+// each with what it needs.
 class SceneEvents {
 public:
     using Occupant = data::SegmentState::Occupant;
@@ -147,19 +148,20 @@ public:
     std::int32_t segment() const { return segment_; }
 
     // Advances by `seconds`. `level` is the number of the level that the occupants are on, or `SceneBounds::terrain`.
-    // `gone` tells whether a creature is dead or no longer there.
+    // `gone` tells whether a creature is dead or no longer there. `member`, here and below, is the character of the
+    // party member, whose quests events ask for and set. Without it, they do neither.
     void update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
-                const std::function<bool(formats::SceneObjectId)>& gone);
+                const std::function<bool(formats::SceneObjectId)>& gone, data::Character* member = nullptr);
     // The party member uses a prop, which also springs its trap the first time. False when the prop has no armed trap
     // and is no switch.
-    bool operate(formats::SceneObjectId prop);
+    bool operate(formats::SceneObjectId prop, data::Character* member = nullptr);
     // Whether the prop is a switch or has a trap that is still armed.
     bool can_operate(formats::SceneObjectId prop) const;
     // Whether what has happened so far leaves a prop on: a switch that turns it is on, or its trap or lock has been
     // dealt with, which opens a container. For a prop that is made after the outcome that told of it.
     bool has_turned_on(formats::SceneObjectId prop, bool is_container) const;
     // A door has finished the move of its `SentDoor`: see `level::MovingDoors::Arrival`.
-    void door_arrived(formats::SceneObjectId door, bool open, bool at_the_end);
+    void door_arrived(formats::SceneObjectId door, bool open, bool at_the_end, data::Character* member = nullptr);
     // The door moves that events wait for in a level, with their original parameters. They are removed from the
     // outcome.
     std::vector<SentDoor> take_doors_under_way(std::uint32_t level);
@@ -206,9 +208,15 @@ private:
     };
 
     void resume(const data::SegmentState& state);
+    // Before anything that runs triggers.
+    void begin(data::Character* member);
     void pass_time(float seconds);
     void walk_props(float seconds);
     void run(Trigger& trigger, const Actor& actor, std::size_t from = 0);
+    // The value of a quest of the actor. Null for an actor that is not the party member.
+    std::int8_t* quest_of(const Actor& actor, std::int32_t number) const;
+    bool quest_holds(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor) const;
+    void set_quest(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor);
     // Runs a trigger, then disables it unless its record says that it repeats.
     void fire(Trigger& trigger, const Actor& actor);
     // False when the event has nothing to wait for.
@@ -236,6 +244,8 @@ private:
     std::vector<bool> was_inside_;
     std::int32_t level_ = formats::SceneBounds::terrain;
     std::optional<Occupant> member_;
+    // Only valid during the call that `begin` starts.
+    data::Character* character_ = nullptr;
     int steps_left_ = 0;
     std::vector<Waiting> waiting_;
     // Keyed by object id.

@@ -173,10 +173,6 @@ data::Character* character_of(const CharacterScript::Situation& situation) {
     return situation.member ? situation.member->character : nullptr;
 }
 
-bool is_a_quest(std::int32_t number) {
-    return number >= 0 && number < std::int32_t{data::Character::quest_count};
-}
-
 std::uint32_t bit(std::int32_t number) { return 1U << (static_cast<std::uint32_t>(number) % 32U); }
 
 const Fellow* fellow(const CharacterScript::Situation& situation, std::uint32_t number) {
@@ -525,7 +521,7 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
         }
         break;
     case SetQuest:
-        if (const auto quest = operand(1); member != nullptr && is_a_quest(quest)) {
+        if (const auto quest = operand(1); member != nullptr && data::Character::is_a_quest(quest)) {
             member->quests[static_cast<std::size_t>(quest)] = static_cast<std::int8_t>(operand(2));
         }
         break;
@@ -755,8 +751,9 @@ std::int32_t CharacterScript::call(const NpcOperand& function, const Situation& 
         return known != member->acquaintances.end() && (known->second.flags & bit(number)) != 0 ? 1 : 0;
     };
     const auto quest = [&](std::int32_t number) {
-        return member != nullptr && is_a_quest(number) ? std::int32_t{member->quests[static_cast<std::size_t>(number)]}
-                                                       : 0;
+        return member != nullptr && data::Character::is_a_quest(number)
+                   ? std::int32_t{member->quests[static_cast<std::size_t>(number)]}
+                   : 0;
     };
     switch (function.function) {
     case Flag: return state_.flags[index % state_.flags.size()];

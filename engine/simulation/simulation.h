@@ -397,6 +397,9 @@ private:
     void reward(rules::Blow::End end, std::size_t skill, Actor& target);
     // Pays the leader for the death of a creature that it has hurt, once. Nobody is paid for a summoned one.
     void pay_for(Actor& dead);
+    // Whoever killed it.
+    void settle_kill_quests(const Actor& dead);
+    data::Character* character_of_the_leader() const { return leader_ ? leader_->character : nullptr; }
     // The number of the creature that the leader faces as its foe, among those within `reach` world units.
     std::optional<std::uint32_t> foe_ahead(float reach) const;
     // The missile of a creature leaves its hand, towards `target` (1.5C `0044ae80`, Steam `0045d0a0`).

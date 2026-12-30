@@ -3,6 +3,7 @@
 #include "engine/level/floor.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/item_quality.h"
+#include "engine/rules/kill_quests.h"
 #include "engine/simulation/blow_effects.h"
 #include "engine/simulation/collision.h"
 
@@ -356,7 +357,7 @@ void Simulation::move_doors(float seconds) {
     }
     for (const auto& arrival : doors_.take_arrivals()) {
         if (events_ != nullptr) {
-            events_->door_arrived(id_of(arrival.door), arrival.open, arrival.at_the_end);
+            events_->door_arrived(id_of(arrival.door), arrival.open, arrival.at_the_end, character_of_the_leader());
         }
     }
 }
@@ -466,6 +467,7 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         }
         if (actor.take_death() && !actor.life.gone()) {
             pay_for(actor);
+            settle_kill_quests(actor);
             leave_remains(actor);
         } else if (actor.life.dead() && actor.life.gone() && !was_gone) {
             leave_the_rest(actor);
@@ -1076,6 +1078,25 @@ void Simulation::pay_for(Actor& dead) {
     }
 }
 
+void Simulation::settle_kill_quests(const Actor& dead) {
+    constexpr std::int8_t under_way = 1;
+    constexpr std::int8_t done = 2;
+    if (summoned(dead) != nullptr) {
+        return;
+    }
+    const auto settled = rules::kill_quests_of(dead.creature.kind, fights_ && fights_->is_steam_version());
+    if (auto* character = character_of_the_leader()) {
+        for (const auto quest : settled.quests) {
+            if (auto& value = character->quests[quest]; value == under_way) {
+                value = done;
+            }
+        }
+    }
+    if (settled.flag) {
+        flags_->set(0, *settled.flag, 0);
+    }
+}
+
 bool Simulation::use_item(std::size_t place) {
     if (!fights_ || !leader_ || leader_->character == nullptr || !leader_->can_use_items() ||
         leader_->casting().is_held()) {
@@ -1272,7 +1293,7 @@ std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
     const auto object = taken.object != 0 ? id_of(taken.object) : formats::SceneObjectId{};
     if (events_ != nullptr) {
         if (taken.object != 0) {
-            events_->operate(object);
+            events_->operate(object, leader_->character);
         }
         if (const auto set = rules::flag_of_a_pickup(items_->item(taken.item), events_->segment(), object.value)) {
             flags_->set(set->segment, set->flag, 1);
@@ -1338,7 +1359,7 @@ void Simulation::run_events(float seconds, const std::optional<Member>& member) 
                (dead_.contains(id.record()) || std::ranges::any_of(actors_, [&](const Actor& actor) {
                     return (actor.life.gone() || actor.life.dead()) && actor.creature.object == id.record();
                 }));
-    });
+    }, character_of_the_leader());
 }
 
 // Applies what the events of the segment did in this level.
@@ -1412,7 +1433,7 @@ void Simulation::send(const SceneEvents::SentDoor& sent) {
                     sent.with ? doors_.with_id(sent.with->record()) : std::nullopt);
     } else if (!sent.on_and_on) {
         // The game treats a door that the level does not have as already arrived.
-        events_->door_arrived(sent.door, sent.open, true);
+        events_->door_arrived(sent.door, sent.open, true, character_of_the_leader());
     }
 }
 
@@ -1423,7 +1444,7 @@ ActiveProp* Simulation::prop_that_turns(formats::SceneObjectId id) {
 }
 
 bool Simulation::use(std::uint32_t object, double now) {
-    if (events_ != nullptr && events_->operate(id_of(object))) {
+    if (events_ != nullptr && events_->operate(id_of(object), character_of_the_leader())) {
         see_to_the_outcome(now);
         return true;
     }

@@ -85,6 +85,12 @@ EventScripts events() {
     add("area to prop", {instruction(EventScripts::MoveAreaToProp, {0, 1, 2})});
     add("make", {instruction(EventScripts::MakeCreatures, {0, 1, 2, 3, 4, 5, 6, 7, 8})});
     add("encounters", {instruction(EventScripts::SetEncounters, {0, 1, 2})});
+    add("quest", {instruction(EventScripts::SetQuest, {0, 1, 2})});
+    // Sets one flag unless the quest has the value, and another if it has.
+    add("jump if quest", {instruction(EventScripts::JumpIfQuest, {0, 1}, 3),
+                          instruction(EventScripts::ToggleState, {2}), instruction(EventScripts::End),
+                          instruction(EventScripts::ToggleState, {3})});
+    add("quest later", {waits(EventScripts::Wait, {3}), instruction(EventScripts::SetQuest, {0, 1, 2})});
     return scripts;
 }
 
@@ -95,6 +101,7 @@ struct Scene {
     std::optional<SceneEvents> running;
     std::vector<SceneEvents::Occupant> occupants;
     std::set<std::uint32_t> gone;
+    data::Character* character = nullptr;
 
     // `trigger` and `area` return the number of the new record.
     std::int16_t trigger(std::string event, std::initializer_list<std::int32_t> arguments, std::int16_t state = 0,
@@ -147,7 +154,8 @@ struct Scene {
         if (!running) {
             start();
         }
-        running->update(seconds, level, occupants, [&](SceneObjectId id) { return gone.contains(id.value); });
+        running->update(
+            seconds, level, occupants, [&](SceneObjectId id) { return gone.contains(id.value); }, character);
     }
     // Toggles a flag, which runs the triggers that follow it.
     void change(std::int32_t number) {
@@ -934,4 +942,74 @@ TEST_CASE("an event turns the random encounters of its segment on or off and giv
     CHECK(given(scene) == Given{{std::nullopt, 13}, {2, 7}});
     scene.running->turn_encounters_on();
     CHECK(scene.running->encounters_on() == true);
+}
+
+TEST_CASE("an event asks for a quest of the member who set it off, and sets it") {
+    constexpr std::size_t quest = 24;
+    Scene scene;
+    data::Character member;
+    member.quests[quest] = 1;
+    scene.character = &member;
+
+    SUBCASE("a jump holds for that value alone") {
+        scene.area(0, scene.trigger("jump if quest", {quest, 1, 20, 21}));
+        scene.area(0, scene.trigger("jump if quest", {quest, 2, 22, 23}));
+        scene.member_at(50);
+        scene.update();
+        CHECK(scene.flag(20) == 0);
+        CHECK(scene.flag(21) == 1);
+        CHECK(scene.flag(22) == 1);
+        CHECK(scene.flag(23) == 0);
+    }
+    SUBCASE("a value changes only from the one that the event names") {
+        scene.area(0, scene.trigger("quest", {quest, 0, 7}));
+        scene.member_at(50);
+        scene.update();
+        CHECK(member.quests[quest] == 1);
+        scene.area(0, scene.trigger("quest", {quest, 1, 2}));
+        scene.start();
+        scene.update();
+        CHECK(member.quests[quest] == 2);
+    }
+    SUBCASE("a switch counts as used by the member") {
+        scene.add_switch(prop, static_cast<std::int16_t>(-scene.trigger("quest", {quest, 1, 2})));
+        scene.start();
+        CHECK(scene.running->operate(prop, &member));
+        CHECK(member.quests[quest] == 2);
+    }
+    SUBCASE("an event that waited goes on for the member that there is then") {
+        scene.area(0, scene.trigger("quest later", {quest, 1, 2, 500}), Watch::PartyMember, SceneRepeat::Once);
+        scene.member_at(50);
+        scene.update();
+        data::Character loaded = member;
+        scene.character = &loaded;
+        scene.update(this_level, 0.6F);
+        CHECK(member.quests[quest] == 1);
+        CHECK(loaded.quests[quest] == 2);
+    }
+    SUBCASE("a creature and nobody have no quests, and there is none of such a number") {
+        const auto jumps = scene.trigger("jump if quest", {quest, 1, 20, 21}, 9);
+        const auto sets = scene.trigger("quest", {quest, 1, 2}, 9);
+        scene.area(0, jumps, Watch::OtherCreature);
+        scene.area(0, sets, Watch::OtherCreature);
+        scene.occupants = {{{50, 50, 50}, sleeper}};
+        scene.update();
+        CHECK(scene.flag(20) == 1);
+        scene.occupants.clear();
+        scene.change(9);
+        CHECK(scene.flag(20) == 0);
+        CHECK(scene.flag(21) == 0);
+        CHECK(member.quests[quest] == 1);
+
+        for (const std::int32_t number : {-1, 256}) {
+            scene.area(0, scene.trigger("quest", {number, 0, 5}));
+            scene.area(0, scene.trigger("jump if quest", {number, 0, 30, 31}));
+        }
+        const auto before = member;
+        scene.start();
+        scene.member_at(50);
+        scene.update();
+        CHECK(member == before);
+        CHECK(scene.flag(31) == 0);
+    }
 }
