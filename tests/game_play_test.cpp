@@ -1740,6 +1740,9 @@ RELEASE_TEST_CASE("game data: in the play scene the monster of a quest waits for
             REQUIRE(fought < 120.0F);
             strike_at_the_nearest(*play, body_type);
         }
+        // Every creature that the area made has 1 hit point, and they fight each other. When one of them and not
+        // the member kills the monster, the simulation sees to the death a frame later.
+        play->advance(frame, {});
         CHECK(play->character().quests[quest] == 2);
         CHECK(!flag());
         play->load(play->save());
