@@ -395,6 +395,10 @@ are drawn. A text stands on the line that is given:
   of the player at steam `03412760` is 2.
 - The cross and LEAVE do the same.
 
+### The pages of the pack, the worn gear and the character
+
+They have [a page of their own](ui-pages.md).
+
 ## What the code here does
 
 The UI is made of **parts**. A part shows one **role**, which is what it is for, in one

@@ -426,7 +426,9 @@ is built in this phase at the latest.
       meter of this engine's own, and the screen of a lock or a trap of each version. Until
       the other parts of the two skins are, the game
       program has [plain windows](systems/player-movement.md#the-windows) for a new
-      character, a conversation, the quests, what is carried and the spells
+      character, a conversation, the quests, what is carried and the spells. What the pages of
+      the pack, the worn gear and the character look like in both versions is read
+      ([systems/ui-pages.md](systems/ui-pages.md))
 - [x] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in
       that UI layer: both versions' screens, played with the mouse
       ([systems/ui.md](systems/ui.md#the-lock-screen))

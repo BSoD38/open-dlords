@@ -18,6 +18,11 @@ drinks a potion. Read from the executables of both releases. What the worn items
 | Uses an item | `00424070` | `00435460` |
 | Takes what is used off the stack | `00422c30` | `00424840` |
 | The bonuses of what is worn | `004defe0` | `004fae80` |
+| Drops an item | `004dd140` | `004f9db0` |
+| Mends an item | `004dd460` | `00509890` |
+| Identifies an item | `004dd300` | |
+| The slot that a new item gets | | `0052cb50`, `0045ed20` |
+| Moves an item to another slot | | `0044c1a0` |
 
 ## The places on the body
 
@@ -106,6 +111,94 @@ the Steam release and 2.75 in the Collector's Edition.
 - In the Steam release the item has a cooldown before it can be used again: 15 seconds for healing, 30
   for mana and 600 for the crystal. It counts for that place in the pack. The Collector's Edition has
   none.
+
+## Dropping an item
+
+An item with one of the flags of 0x40001 cannot be dropped, and a worn one has to come off
+first. Both give a sound and no more. What is dropped lies where the player stands, as
+[anything on the ground](treasure.md#how-long-an-item-lies-there), and keeps its record but
+for the marks of being worn and of being put away.
+
+- **In the Collector's Edition** a part of a stack can be dropped: [the quantity
+  box](ui-pages.md#the-quantity-box) asks how many. Crystals, runes, rune spells and what is no
+  stack go as a whole. Of a spellbook the same number goes off its most charges.
+- **In the Steam release** the whole stack is dropped.
+
+## Mending
+
+| | Collector's Edition | Steam release |
+|---|---|---|
+| Needs | The skill Repair | A repair kit, an item of category 20 and kind 1 |
+| Mends | 10 × Repair, less what was mended lately | 5 × (Repair + 5 × the `level` of the kit) |
+| What | Anything with a `durability` | Weapons, armour and shields that are worn off |
+| Costs | What was mended counts as tired, and goes off [as the skill says](character-growth.md#the-skills) | The kit, when a random number below what it can mend is less than what it did mend |
+
+Neither mends more than what is worn off, which is `durability` less what the item has left. In
+the Collector's Edition nothing happens while no points are left. In the Steam release every repair that mends something gives [skill
+experience](character-growth.md#attributes-and-skills) in Repair: 5 and a random number below
+5 × the `level` of the kit. A kit also works for a character without the skill.
+
+## Identifying
+
+Items with an `identify_level` above 0 have to be identified before the player sees [what they
+do](ui-pages.md#the-description-of-an-item). They work the same before that.
+
+**In the Collector's Edition** the character tries it with the skill Identify. With d for the
+skill less the `identify_level` and less how tired the character is:
+
+| d | Chance |
+|---|---|
+| 0 or more | Certain |
+| −1, rested | 50 % |
+| −2, rested | 25 % |
+| Less, or tired | None |
+
+A try with a chance that fails makes the character as tired as the `identify_level`, unless it
+is more tired already, and [the time that takes that
+off](character-growth.md#the-skills) starts again. A try without a chance costs nothing, and
+neither does one that works.
+
+**In the Steam release** no class has the skill, and only a shop identifies.
+
+## The slots of Steam's pack
+
+The pack of the Collector's Edition is a list of 256 places in no order that shows. In the Steam
+release the player sees the slots, so an item stays where it is put. Of the 405 records of
+[the sheet](../formats/saved-games.md#the-sheet):
+
+| Slots | For |
+|---|---|
+| 0 to 119 | The six bags, 20 each |
+| 120 to 139 | [What is worn](ui-pages.md#the-equipment-window): helmet, necklace, shoulders, torso, belt, trousers, boots, gloves, bracers, two rings, main weapon, shield or second weapon, ranged weapon, ammunition |
+| 140 to 299 | The spells that the character has learned, 40 slots each: arcane, crystals, nether, runes |
+| 300 to 339 | The abilities of its classes |
+| 340 to 389 | Reagents |
+| 390 to 404 | Runes |
+
+**A new item** goes to the first empty slot of its bag:
+
+| Bag | Slots | Items |
+|---|---|---|
+| Weapons | 0 to 19 | Categories 1 to 3 |
+| Armor | 20 to 39 | Armour, shields, belts |
+| Jewelry | 40 to 59 | Other jewellery |
+| Potions & Scrolls | 60 to 79 | Potions, scrolls, food, lights, lockpicks and kits, and a spell that the character cannot learn |
+| Keys & Quest | 80 to 99 | Categories 0, 6 and 15 |
+| Junk Bag | 100 to 119 | Any other |
+
+- When its bag is full it goes to the first empty slot of the junk bag, and then to the first
+  of all six.
+- **When all 120 are full it falls on the ground** where the player stands.
+- A spell that the character [can learn](spells.md#learning-mana-and-cooldowns), and does not
+  know yet, goes to the slots of the spells at once and not to a bag.
+- An item that stacks adds to the stack that is there, wherever that is but among the spells
+  and the abilities.
+
+**Moving an item to another slot** exchanges the two, whatever is in them; stacks are not
+joined. On a worn slot the item goes to the place that is its own, whichever of them was
+meant, but for the two rings and the hand of a weapon. One that does not go there gives a
+sound and stays. An item that is moved from a worn slot to a bag exchanges with what is there
+only when that can be worn in its place.
 
 ## What the code here does
 

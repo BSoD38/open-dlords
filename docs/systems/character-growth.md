@@ -179,7 +179,7 @@ What each is read for, besides the strike and the spells:
 | Scout | Shows creatures on the map within (4096 × Scout + 4096) / 6 |
 | Bargain | [Prices](#prices) |
 | Repair | Mends 10 points of durability a level, one of which comes back every 3,600 / (10 × Repair) seconds |
-| Identify | Certain when the skill less the item's level and less the player's fatigue is 0 or more. At −1 the chance is one in two, at −2 one in four, both only for a rested player. Each try tires by 1, and 5 × (Identify + 1) of that go in an hour |
+| Identify | Certain when the skill less the item's level and less the player's fatigue is 0 or more. At −1 the chance is one in two, at −2 one in four, both only for a rested player. [A try that fails](inventory.md#identifying) makes the player as tired as the item's level, and 5 × (Identify + 1) of that go in an hour |
 | Iron Will | [Staggers less](combat.md#stagger) |
 | Sneak | Hides with 10 × Sneak %, from 5 to 95. A creature minds the skill less a third of its own level |
 | Steal | 5 × (2 × Steal − level) %, 50 at the most |

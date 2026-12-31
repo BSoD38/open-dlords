@@ -1,0 +1,656 @@
+# The pages of the pack, the worn gear and the character
+
+What the two versions show of what the player character carries, what it wears and what it
+is: where every piece and text goes, and what a click does. The rules behind the clicks are in
+[inventory.md](inventory.md) and [character-growth.md](character-growth.md), and how a page
+becomes a part of the UI is in [ui.md](ui.md). Everything here was read from the executables,
+and nothing was compared with the running games.
+
+| | Collector's Edition | Steam version |
+|---|---|---|
+| What is carried | [One page with twelve tabs](#the-pack), 15 icons at a time, scrolled | [Six bags](#the-bags) of 20 slots, each a window of its own |
+| What is worn | [A page beside the pack](#the-worn-gear), with the player drawn in the middle | [A window](#the-equipment-window) with 14 slots and the attributes |
+| The character | [One page in two halves](#the-character-page): the attributes at the left, classes and skills at the right | Attributes in the equipment window, [classes and skills](#the-class-and-skill-window) in another |
+| Spells | Four tabs of the pack | A window of its own |
+| Putting an item on | A click | Dragging it to its slot |
+| Raising an attribute | At once, with every click | Taken back with a click until the window closes |
+| Dropping an item | [The quantity box](#the-quantity-box), which opens on a right click | A right click while the item is held by the pointer |
+| At a time | One page, with the pack beside it | One window and any number of bags |
+
+The world goes on behind the pages of both.
+
+A text of the Collector's Edition is at its top left corner, and "centred on 104" gives the
+middle of its width. A text of Steam stands on the line that is given, as in [the lock
+screen](ui.md#in-steam). Numbers in brackets after a text are those of
+`D6STRING.DAT`. Positions of the Collector's Edition are in pixels of a screen of 800 × 600,
+from its top left corner; W is the width of the screen, and what is given from W moves with
+the right edge. Those of Steam are in [the layout](ui.md#how-large-it-is-on-the-screen).
+
+## The description of an item
+
+Both versions make a list of lines first (1.5C `004e08a0`, steam `00509d70`) and draw it in a
+frame that fits it (1.5C `004e1010`, steam `004f8970`). The first line is the name.
+
+**An item is identified** when its record in the pack has the flag 4, or when its
+`identify_level` is 0. In Steam an item of `quality` 6 has to be identified as well.
+
+### The name
+
+Unidentified, it is `? KIND ?` in the Collector's Edition and `? KIND` in Steam. The kind is:
+
+| Category | String |
+|---|---|
+| 1, a weapon | 4800 + its kind |
+| 4, armour | 4850 + its kind |
+| 17, jewellery | 4900 + its kind |
+| Any other | 4950 + its category |
+
+Identified, it is the name of the item. In Steam a find, which is an item of `quality` 6 that
+[rolled a quality and a grade](treasure.md#how-a-find-is-made), has words before and after
+that name (steam `004fbcc0`). With q for the rolled quality and g for the grade, none of
+them for q below 2 or g of 0:
+
+- **q = 2**: before it string 1200 + g, or 1216 + g for armour, jewellery and shields; after
+  it `+g`.
+- **Before it, q of 3 to 5**: from g = 6 on, string 1200 + n, with n = g − 4 held between 1
+  and 5, and 5 more for q = 4 and 10 more for q = 5. For g of 3 to 5 and q = 4 it is string
+  1216. Else nothing.
+- **After it, q of 3 to 5**, by the bonuses that were rolled, the first of these that holds:
+  1. a bonus of the types 15 to 20 (the resistances): string 1236 + the type;
+  2. two bonuses of the types 1 to 6 (the attributes), by the first two a and b in either
+     order: 1241 for 1 and 2, 1242 for 1 and 3, 1243 for 1 and 4, 1244 for 1 and 5, 1245 for
+     2 and 3, 1246 for 2 and 4, 1247 for 2 and 5, 1248 for 3 and 4, 1249 for 3 and 5, 1250
+     for 4 and 5. Any other pair has no word;
+  3. a bonus of the types 8 to 11, 13 or 14, or one of 7 or 12 when there is no bonus of an
+     attribute: string 1226 + the type;
+  4. one bonus of an attribute: string 1226 + the type.
+
+  Of several resistances, and of several bonuses of the third rule, the last one counts.
+
+### The lines in the Collector's Edition
+
+In this order. `+n` has its sign always. A line for an unidentified item is in the last
+column; where that is empty the line is left out.
+
+| Items | Line | Unidentified |
+|---|---|---|
+| Categories 0 and 6 | SPECIAL ITEM (5035), then the invoke line | SPECIAL ITEM |
+| Weapons | [The lines of a weapon](#the-lines-of-a-weapon) | |
+| Ammunition (3) | The invoke line, then DAMAGE | DAMAGE: ??? (5163) |
+| Armour (4) | SKILL (5029) with the name of the skill, 1800 + `skill`, when that is above 0; the invoke line; ARMOR: +n (5031) with `armour` | SKILL; ARMOR: ??? (5166) |
+| Shields (5) | The same with SHIELD: +n (5032) | SKILL; SHIELD: ??? (5167) |
+| Belts (17, kind 2) | The same with ARMOR: +n (5033) | SKILL; ARMOR: ??? |
+| Other jewellery | The invoke line; +ARMOR: +n (5034) with `armour_bonus` when that is not 0 | ARMOR: ??? when it is not 0 |
+| Jewellery with a count above 0 | CHARGES: n (5017) | The same |
+| Spells, potions, scrolls, reagents, runes, crystals (7 to 12, 21, 22) | [The lines of a spell](#the-lines-of-a-spell) | The same |
+| Letters (15) | SPECIAL MESSAGE (5039), then the invoke line | SPECIAL MESSAGE |
+| Lockpicks (20) | The invoke line; LEVEL: n (5036) with `level` for kind 0, else SPECIAL ITEM (5037); QUANTITY: n (5038) when the count is not 0 | The same without the invoke line |
+| **Then all** | `+REGEN: n` (5152) with two decimals, in five places, when `regeneration_seconds` is above 0 | |
+| | For each resistance that is not 0: its name, 9900 + its place, `: n%` | |
+| | +STRIKE: +n (5040), +DAMAGE: +n% (5041), +PARRY: +n (5042), +SPEED: +n (5043), which is `attack_delay` with its sign turned, +INFLUENCE: +n (5044): each when it is not 0 | |
+| | STRENGTH: n (5045), what the item asks for, when above 0 | |
+| | PENALTY: −n (5046), [what the item takes off its wearer](character-growth.md#what-the-attributes-give), when above 0 | |
+| With a `durability`, but not categories 7, 11 and 12 | DAMAGED: left/most (n%) (5047) with the part that is worn off | DAMAGED: ??/?? (n%) (5177) |
+| In a shop | PRICE: $n (5048) | The same |
+
+The invoke line is INVOKE (5173), `: ` and what the item does when it is used (1.5C
+`004e0430`): SPECIAL (5174) for an `invoke` of 1. For one of 2 it is the name of the spell
+when `use_effect` is 4, 6 or 8, and CURE POISON (5175) for `use_effect` 7 with
+`use_parameter` 3. Otherwise there is no line.
+
+#### The lines of a weapon
+
+(1.5C `004e04e0`, steam `00509aa0`.)
+
+1. SKILL and the name of the skill, when `skill` is above 0.
+2. When `level` is above 0: LVL n (5159) and MAGIC WEAPONRY, which is string 1834 in the
+   Collector's Edition and 1825 in Steam. Unidentified it is LVL ??? (5165) and the same.
+3. Only when identified:
+   - for kind 3, the name of the charge, 4700 + `charge_type`, and `left/most`;
+   - when `flags` has 0x10000, the name of `strike_effect`: 4650 for 57, 4651 for 58, 4652
+     for 50, 4653 for 85 and 4654 for 74;
+   - for each of the four hit effects that is not 0, its name, 4750 + the effect, and
+     `chance%`. Effect 7, poison, is `POISON Xs c%`, with X (5176), its strength s and its
+     chance c;
+   - the invoke line.
+
+   A bow (kind 2) that names a `projectile_item` shows the strike effect and the hit effects
+   of that item.
+4. For the kinds 0 to 2, and kind 3 when `flags` has 0x20000: DAMAGE: a - b (5026), a being
+   the base and the count of the dice, and b the base and the count times the sides.
+   Unidentified, DAMAGE: ???. A bow that names a projectile shows the damage of that.
+5. For every kind, when identified and `effective_against` is not 0: PRO .VS. (5030) and, with
+   a space before each, the names 1600 + the bit of each bit that is set.
+6. For the kinds of 4: RANGE: f' i" (5028) with the feet and inches of the reach, 256 units
+   being a foot. Unidentified, RANGE: ??? (5164). Ranged weapons show `range`, melee weapons
+   `reach`.
+
+#### The lines of a spell
+
+(1.5C `004dfbb0`.)
+
+| Category | Lines |
+|---|---|
+| 7, a spellbook | LVL n (5159) and SPELLBOOK (5018); CHARGES: left/most |
+| 12, a crystal | LVL n and CELESTIAL CRYSTAL (5019); CHARGES: left/most, both divided by `charges_per_use`; MANA: left/most (5025) |
+| 21, a nether spell | LVL n and NETHER SPELL (5020); QUANTITY: n (5021); the names of the reagents it is made of, one on each line |
+| 22, a rune spell | LVL n and RUNE SPELL (5023); QUANTITY: n; for each rune of it, its name, ` : ` and how many |
+| 10, a reagent | NETHER KATAL (5022); QUANTITY: n |
+| 11, a rune | RUNE STONE (5024); MANA: left/most |
+| 8, 9 | QUANTITY: n |
+
+An item whose spell is not found has no `LVL n`. A count of what is most that is not above 0
+is left out with its slash.
+
+### The lines in Steam
+
+The strings have the numbers of the Collector's Edition unless another is given. The order:
+
+1. The name.
+2. By category:
+   - weapons: the list above, with DAMAGED after LVL;
+   - armour, shields and belts: SKILL, the invoke line, and DAMAGED for the first two;
+   - other jewellery: the invoke line;
+   - categories 0 and 6: SPECIAL ITEM, the invoke line;
+   - letters: (Right-Click To Read) (5288), the invoke line;
+   - ammunition: the invoke line, DAMAGE;
+   - lockpicks and repair kits: the invoke line, LEVEL: n, or SPECIAL ITEM for another
+     kind, and QUANTITY: n;
+   - potions, scrolls and reagents: QUANTITY: n, with NETHER KATAL before it for a reagent;
+   - runes: RUNE STONE;
+   - spells: `LVL n` and SPELLBOOK, CELESTIAL CRYSTAL, NETHER SPELL or RUNE SPELL. In a slot
+     of the bags also the two reasons why the character cannot learn it: the skill, strings
+     5246 to 5249 in the order arcane, crystal, nether, rune, when it has none of it, and
+     Level n Required (5251). Then for a nether spell its first reagent, `name (count)` with
+     how many are carried, or the name and Required (5252). Then Mana n (5239).
+3. When identified, the sums of the item and of its rolled bonuses, each when it is not 0:
+   the six attributes as `name : +n`, the name filled up to 12 characters; ARMOR; SHIELD;
+   +POWER (5254); +STRIKE; +DAMAGE in percent; +CRITICAL (5253); +PARRY; +HASTE in percent
+   (5043, another word than in the Collector's Edition), `attack_delay` with the sign that it
+   has; +INFLUENCE; +REGEN; the resistances as `name : n%`, 100 at the most.
+   Unidentified armour and shields have ARMOR: ??? or SHIELD: ???.
+4. (Right-Click To Learn) (5250) for a spell that can be learned.
+5. PRICE: $n, the value of the item times its count, when it is above 0. While the pointer
+   mends or identifies for money it is REPAIR: $n (5256) or IDENTIFY: $n (5257).
+
+The invoke line has a second one after it, Item Must Be Equipped To Invoke (5275), for every
+category but 0.
+
+A line can ask for a font. A name takes one by the rolled quality:
+
+| Quality | 0, 2, 6 and 7 | 1 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Font of the name | 38 | 48 | 44 | 45 | 46 |
+
+Every other line is in the font 34, but for these:
+
+| Font | Lines |
+|---|---|
+| 33 | The text under a title when the pointer is over an attribute or a number; the invoke lines |
+| 36 | (Right-Click …), REPAIR and IDENTIFY |
+| 49 | What the character lacks: the skill, the level, the reagent, a SKILL of level 0; DAMAGED from 10 % to 24 %. From 25 % on DAMAGED is in the font 33 |
+
+### The frame in the Collector's Edition
+
+Nine bitmaps of `interface/`, green where they show nothing, around a black rectangle of an
+alpha of 128:
+
+| Bitmap | Where, from x and y of the frame |
+|---|---|
+| `textULcorner` | −8, −9 |
+| `texttopbar` | From 33, 0, repeated over the width less 17 |
+| `textURcorner` | After the top bar |
+| `textrightbar` | Under that corner, its right edges in line, repeated over the height |
+| `textBRcorner` | Under the right bar, its right edges in line |
+| `textleftbar` | From −1, 22, its upper rows without the last 9, repeated over the height less 6 |
+| `textBLcorner` | 0, under the left bar |
+| `textbotbar` | After that corner, the lower edges in line, repeated over the width |
+| `titlebar` | The plate behind the first line: centred, 8 above y |
+
+The black rectangle is from 4, 4 and 24 wider and higher than the text.
+
+- **The width** is that of the longest line, 148 at the least, and 8 more. **The height** is
+  16 for each line but the first, one line at the least, and 2 more.
+- **The place**: a negative x says where the right edge goes, and the frame then ends 32
+  before it. x is 8 at the least, and the frame ends 36 before the right edge of the screen
+  at the most. y goes up until 16 × (the number of lines + 2) fits above the lower edge.
+- **All text is in the font slot 13.** The first line is centred on 16 + half of the width,
+  3 above y. Over 118 wide, its plate is as much wider: its left half and its right half are
+  drawn, the second from there on.
+- **The other lines** start 22 below y, 16 apart. A line with a colon has the end of what is
+  before it at the same place as every other such line; one without is centred.
+- **When there is a price to raise**, `advcostbar` is centred under the frame, 22 + 16 for
+  each line below y: ADV COST (5104) at 8, 5 in it, and the number centred on 102.
+
+The x of an item is −(W − 277) for the pack, so that the frame lies left of the icons; 318 for
+worn gear, right of its page; and the width of the quantity box and 20 for the item in that.
+The y is that of the top of the icon.
+
+### The frame in Steam
+
+Pieces of the texture 11, `interface_DL2012/`, on the record numbers of [Steam's
+table](ui.md#what-the-two-versions-have) (steam `004f83e0`):
+
+- Black, at an alpha of 204, behind.
+- The corners are the records 47 to 50, 13 × 14: from −3, −4 at the upper left, and 13 less
+  than the width across at the right; the lower ones from the height less 20 down.
+- The upper and the lower edge are record 51, 208 × 5, repeated and cut; the left and the
+  right one the records 52 and 54, 5 × 208.
+- Over the upper right part lies record 53, repeated downwards 114 at a time, and in the
+  lower corners the records 164 and 165, 67 × 66 and 68 × 66.
+- **The width** is that of the longest line and 42. **The height** is 24 for the first line, 16
+  for each other and 36 more.
+- The first line stands 25 below the top, 13 across. The next is 24 below it, and the others
+  16 apart. None is centred.
+- A negative x or y says where the right or the lower edge goes. The frame stays 8 inside the
+  layout.
+- Every line has a capital at the start of each word, but for the texts of the skills, which
+  stay as they are.
+
+The description of an item in a bag ends 10 left of its slot, and that of worn gear starts 62
+right of the left edge of its slot. The lower edge of both is at the top of the slot.
+
+## The pages of the Collector's Edition
+
+One routine (1.5C `004ecf40`) runs a page after the other until one closes for good. A page
+runs the frame of the game in its loop, as [the lock screen](ui.md#the-screen-of-a-lock-or-a-trap)
+does.
+
+| Page | Routine | Opens with |
+|---|---|---|
+| The worn gear and the pack, on the tab EQUIP | `004e3480` | The key of the equipment; the tab EQUIP of another page |
+| The pack alone, on any other tab | `004dd550` | A click on that tab; the button INVENTORY of a lock |
+| The character | `004ec760` | The key of the character |
+
+The key of the character on the page of the gear goes to the character, and the key of the
+equipment on that of the character goes to the gear. The key of the page itself, Esc and the
+cross close it.
+
+The bitmaps are in `interface/`:
+
+| Bitmap | Size | For |
+|---|---|---|
+| `inventorypage2H` | 347 × 457 | The pack |
+| `equippage2D_01` | 300 × 482 | The worn gear |
+| `tradeqty` | | The quantity box |
+| `alchemist2` | | The panel of a mixture |
+| `statpage_05` | 183 × 455 | The attributes |
+| `class_skillspage_05` | 399 × 470 | The classes and the skills |
+| `inventorytabbuttonsilver`, `inventorytabbuttongold` | | A tab, and the open one |
+| `invscrollup`, `invscrolldown`, `invscrollskull` | | The scroll bar |
+| `hsliderleft`, `hsliderright`, `hsliderskull` | | The slider of a quantity |
+| `nethermixbutton` | | A button of the box or of the mixture |
+| `redxbutton_glow` | | The cross while the pointer is on it |
+| `stat_add` | | An attribute that can be raised |
+
+### The pack
+
+(1.5C `004e21f0`, `004e2070`.) L is W − 355, the left edge of the page.
+
+| What | Font slot | Where |
+|---|---|---|
+| The page | | L, 32 |
+| GOLD (5120) | 5 | L + 135, 458 |
+| How much | 13 | Ends at L + 280, 458 |
+| The title of the tab, 7250 + its number | 13 | Centred on L + 208, 65 |
+| The tabs | | L + 9, 95 and 27 more for each |
+| The caption of a tab, 7200 + its number | 13 | Centred on its button, 6 below its top |
+| The icons, three in a row and five rows | | L + 104 and 71 more, 90 and 71 more |
+| The arrows of the scroll bar, for 200 ms after a click | | L + 318, 87 and 431 |
+| The skull | | L + 323, 103 + s, with s from 0 to 311 |
+| The lit cross, while the pointer is on it | | L + 317, 49 |
+
+What answers a click, with w and h for the size of the arrows:
+
+| What | Rectangle |
+|---|---|
+| The cross | 26 × 22 at L + 315, 48 |
+| Up | w × (h + s) at L + 318, 87 |
+| The skull, which is dragged | 14 × 15 at L + 321, 102 + s |
+| Down | w × (h + 313 − s) at L + 318, 118 + s |
+| A tab, an icon | Its bitmap |
+
+A click of the scroll bar goes on by a row. The wheel and the keys do not scroll: the wheel
+moves the camera behind the page. With n items there are r = (n − 16) / 3 + 1 rows more than
+fit when n is above 15, and the skull stands at the row times 311 / r.
+
+**The tabs.** An item that was put away (flag 0x100 of its record) is only in the tabs 3 and 4:
+
+| Tab | Caption | Lists |
+|---|---|---|
+| 0 | EQUIP | Weapons, armour, shields and jewellery that are not worn. Items with the flag 0x2000000 only for a woman |
+| 1 | KEYS | Keys (6), lockpicks (20) |
+| 2 | LETTERS | Letters (15) |
+| 3 | JUNK | What was put away |
+| 4 | ALL | Everything but category 0 |
+| 5 | TRADE | Never shown. Its row stays empty |
+| 6 | ARCANE | Spellbooks (7) |
+| 7 | CELESTIAL | Crystals (12) |
+| 8 | NETHER | Nether spells (21), and the reagents (10) that are not in the mixture |
+| 9 | RUNE | Rune spells (22) and runes (11) |
+| 10 | POTION | Potions, scrolls and food (8, 9, 13) |
+| 11 | INVOKE | Lights (16) and everything with an `invoke` above 0 |
+
+**The order** (1.5C `004dbcd0`) is by category, 0, 1, 2, 3, 4, 5, 17, 8, 9, 7, 12, 21, 10, 22,
+11, 15, 6, 20, 16, 13, 14, 19, 18, and in a category by kind: weapons 3, 0, 2, 1; armour 5, 0,
+7, 9, 8, 1, 2, 3, 4, 10, 11, 6; jewellery 2, 0, 1; ammunition 4, 5, 3, 2, 1, 0.
+
+**An icon**
+
+- is the bitmap of [the icon table](../formats/icon-table.md), 34 for a number that is not in
+  it, at its own size;
+- has the wear of armour, belts and shields over it (1.5C `004e1f40`): red 240 at an alpha
+  of 64, 4 inside the icon at the left, the right and the bottom, and as high as the part
+  that is worn off of the height less 8;
+- of a crystal or a rune shows its charge by two bitmaps (1.5C `004dc3d0`): with c of the
+  most m left, the rows from 47 − 28 × c / m on, or 55 − 37 × c / m for a rune, are of its
+  own icon, and those above of the next number, which is the empty one. One row at the
+  least while anything is left. The numbers are cut to whole ones.
+
+**What a click does**
+
+| Click | On the page of the gear | On another tab |
+|---|---|---|
+| Left, on an item | Puts it on, or takes it off | Closes the page and uses or casts it. In the tab JUNK it takes it out of there, in the tab NETHER it puts a reagent into the mixture, eight at the most. From a lock, it is the lockpick |
+| Right, on an item | Opens [the quantity box](#the-quantity-box). A worn item, and one with a flag of 0x40001, gives a sound and no more | The same |
+| The pointer over it | Its description | The same |
+
+While the quantity box is open, the worn gear and the player are not drawn, and the pack
+answers no click but those of its scroll bar and tabs.
+
+### The worn gear
+
+(1.5C `004e1950`.) The page is at 10, 59. The places, from there:
+
+| At | Across 21 | 54 | 119 | 215 | 248 |
+|---|---|---|---|---|---|
+| 33 | Trinket | Trinket | Helmet | Ring | Ring |
+| 66 | Belt | | | Ring | Ring |
+| 104 | Shoulders | | | Gloves | |
+| 175 | Armour | | | Shield | |
+| 246 | Trousers | | | Main weapon | |
+| 317 | Boots | | | Second or ranged weapon | |
+
+- Which place an item takes (1.5C `004e1600`): armour of the kinds 0, 1, 3, 4, 5 and 7 the
+  armour, the trousers, the gloves, the boots, the helmet and the shoulders; jewellery of
+  the kinds 0, 1 and 2 the trinkets, the rings and the belt. The main weapon is one of kind
+  0, or of kind 3 with the flag 0x20000; the other weapons are in the last place.
+- The trinkets, the rings and the belt show the `worn_icon`, when it is not 0.
+- A click takes the item off.
+
+| Text | Label, font slot 5 | Value, ending at | Font slot of the value |
+|---|---|---|---|
+| ARMOR (5114) | 38, 474 | 138 | 13 |
+| PARRY (5115) | 38, 496 | 138 | 10 |
+| INFLUENCE (5116) | 38, 518 | 138 | 13 |
+| STRIKE (5117) | 177, 474 | 277 | 10 |
+| DAMAGE (5118), with its sign | 177, 496 | 277 | 13 |
+| SPEED (5119), with its sign | 177, 518 | 277 | 10 |
+
+The numbers are those of the fight with everything that is worn. The speed is 100 × (800 −
+the delay that the gear adds) / the attack interval − 100, and the interval 200 at the
+least. When the gear asks for more than its wearer has, PENALTY −n (5049) is centred on 160,
+178, in the font slot 10.
+
+**The player** is drawn between the places (1.5C `004e32a0`): a black rectangle of 113 × 266
+at 104, 173 at an alpha of 144, and in it the model of the player in the pose of the moment,
+seen from the front.
+
+### The quantity box
+
+(1.5C `004e47b0`.) Drawn at 10, 174 in place of the worn gear.
+
+| What | Font slot | Where |
+|---|---|---|
+| The name | 13 | Centred on 169, 207 |
+| The icon | | 29, 236 |
+| The first label, and its value | 5, 10 | 110, 241; ends at 223 |
+| VALUE (5051), and its value | 5, 13 | Centred on 129, 292; ends at 223 |
+| The slider: the left arrow, the skull, the right arrow | | 103, 261; 118 + p, 267; 220, 261, with p from 0 to 90 |
+| The upper button and its caption | 5 | 242, 236; centred on 275, 242 |
+| The lower button and DROP (5057) | 5 | 242, 269; centred on 275, 275 |
+| The lit cross, while the pointer is on it | | 279, 191 |
+
+| The item | First label | VALUE | Upper button |
+|---|---|---|---|
+| Not identified | ID CHANCE (5168), [the chance](inventory.md#identifying) in percent | ??? | IDENTIFY (5055) |
+| Worn off, and the character has the skill Repair | REPAIR (5169), how much of it would be whole again, in percent | $n | REPAIR (5056) |
+| Any other | QUANTITY (5137), as many as the slider says | $n | CANCEL (5052) |
+
+- The amount is p × most / 90 + 1, and the most at the most. An item that is no stack, a
+  crystal and a rune are one. The arrows go on by 1 and show for 200 ms.
+- The arrows answer from their own place to that of the skull: 103 to 103 + their width + p,
+  and 128 + p to the right end. The cross is 20 × 20 at 279, 191.
+- Every button closes the box. So does the cross, and that alone does nothing else.
+- The same box is that of a shop, with other captions.
+
+### The mixture
+
+On the tab NETHER, when a reagent was clicked: `alchemist2` at 10, 174, the icon of what the
+reagents make at 29, 389, QUANTITY (5105) at 111, 394, a slider with its arrows at 103 and 220,
+422, and two buttons: CLEAR (5015) at 242, 389 and MIX (5016) at 242, 422. The
+[spells](spells.md) say what comes of it.
+
+### The character page
+
+(1.5C `004eb9f0`, and `004ec760` for its clicks.)
+
+**The left half**, `statpage_05` at 8, 68:
+
+| What | Font slot | Where |
+|---|---|---|
+| The race (1300 + n) and the sex (1500 + n), in capitals | 13 | Centred on 104, 77 |
+| The attribute i, its name (1100 + i) | 5 | 31, 115 + 23 × i |
+| With the gear, and without | 13 | Centred on 115 and on 148, 115 + 23 × i |
+| `stat_add`, when it can be raised | | 166, 113 + 23 × i |
+| The glow around it | | 20, 109 + 23 × i |
+| HERALDRY (5011) | 13 | Centred on 57, 263 |
+| The first ten heraldries, five in a row | | 29 and 31 more, 281 and 40 more |
+| The numbers, their names (8100 + i) | 5 | 31, 385 + 23 × i |
+| Two values of each | 13 | Centred on 119 and on 160, 385 + 23 × i |
+
+- The glow is `intf_efx/att_efxa%02d`, 8 bitmaps of 66 ms each.
+- The six numbers are LIFE, STRIKE, DAMAGE, SPEED, PARRY and INFLUENCE. The first has the hit
+  points and the most; the others the number without the gear and with it. DAMAGE and SPEED
+  have their sign.
+- An attribute answers over 160 × 19 at 23, 111 + 23 × i.
+
+**The right half**, `class_skillspage_05` at R, 8 with R = W − 407:
+
+| What | Font slot | Where |
+|---|---|---|
+| LEVEL (5106) and the level | 5, 13 | Centred on R + 71, 24 and 41 |
+| EXP (5107) and all experience | 5, 13 | Centred on R + 335, 24 and on R + 334, 41 |
+| ADV PNTS (5108) and the points to spend | 5, 13 | Centred on R + 45, 74 and 91 |
+| NEXT LVL (5109) and `+n` | 5, 13 | Centred on R + 361, 74 and 91 |
+| CLASS SPECIALIZATIONS (5012) | 13 | Centred on R + 203, 41 |
+| The class in place i of the sheet | | R + 88 + 47 × i, 68 |
+| The group g of the skills (8150 + g) | 13 | Centred on R + 55, 130 + 58 × g |
+| The skill n of the group g | | R + 20 + 37 × n, 146 + 58 × g |
+| Its level, when above 0 | 13 | Ends 8 before the right edge of the icon, 18 above its lower one |
+| The glow of a skill that can be raised | | 2 left of the icon and 2 above it |
+
+- The icons of the classes are in `ClassIcons/`, of the skills in `skills/` and of the
+  heraldries in `interface/heraldry/`. Their names are tables of the program at `00607634`,
+  `006076c0` and `00607c48`. A class whose quest is not done, and a skill of level 0, has the
+  bitmap with `_bw` after its name.
+- The skills stand in the order of a table of 45 rows of 10 bytes at `00659140`: the skill, its
+  icon, room for flags, whether it needs a class, and the group, −1 for none. A skill that
+  needs a class is shown only when a class of the character gives it or it has a level in it.
+- The groups are WEAPONRY, DEFENSE, GENERAL, MAGIC, THIEF and DIABOLIC.
+- The glow is `skill_efxa%02d`, 11 bitmaps of 66 ms each. A skill of the character's classes
+  that cannot be raised now has a golden frame there instead.
+- The cross is 23 × 22 at R + 373, 25, and lit at R + 374, 26.
+
+**The clicks**: an attribute or a skill with the glow is raised at once, for [its
+price](character-growth.md), and sparks fly from it for 200 ms. Nothing takes that back.
+
+**The texts under the pointer** are in [the frame of a
+description](#the-frame-in-the-collectors-edition). The first line is the title, and the lines
+go on until an empty string:
+
+| Over | Strings from | Where |
+|---|---|---|
+| An attribute i | 8200 + 4 × i, and the price | Right of the left half, at the height of the row |
+| A class c | 8300 + the entry c of a table at `006593d0` | Left end of the right half less 18, below it |
+| A skill s | 8500 + the entry s of a table at `00659304`, none for −1, and the price | The same |
+| A heraldry h | 2400 + h, then 7800 + 3 × h and the two after it | Right of the left half |
+| The upper left corner, 176 × 60 | PERSONAL STATS (5154): the resistances, DEATHS (5155), KILLS (5156) | 12, 202 |
+
+## The windows of Steam
+
+The windows and the bags are drawn over the running game (steam `00453d80`). While one of them
+is open the pointer is there, and Esc closes all of them. A key or a button of the action
+bar opens a window and closes it again:
+
+| Window | Routine | Texture | Where |
+|---|---|---|---|
+| Equipment (C) | `00500640`, `004ff950` | 8 | 16, 152 |
+| Class and skills (V) | `00501a00` | 10 | 16, 152 |
+| Bags (I) | `004ff130`, `004fec20` | 4 | From the lower right |
+
+Opening a window closes the one that is open. The bags stay. In every window the cross at the
+upper right is lit while the pointer is on it, and closes it.
+
+### The bags
+
+The pack has 120 slots, 20 in each bag: Weapons, Armor, Jewelry, Potions & Scrolls, Keys &
+Quest and Junk Bag (5195 to 5200). [Where a new item goes](inventory.md#the-slots-of-steams-pack) is
+a rule of the pack. The key closes all bags when one is open, and else opens all, in the
+order 0, 1, 3, 4, 5, 2.
+
+A bag is record 6, 319 × 268. The bags stand on each other in the order in which they were
+opened:
+
+- the first one is at 951, 631, and has the gold under it: record 7, 319 × 23 from 0, 268;
+- each next one is 278 further up;
+- one that would be above 10 starts a new column, 329 further left, at 631 again. So a
+  column has three.
+
+From the corner of a bag:
+
+| What | Font | Where |
+|---|---|---|
+| The title | 31 | Centred on 152, on the line at 19 |
+| The slots, 5 in a row and 4 rows | | 23 and 55 more, 33 and 55 more, 52 × 52 |
+| How many, for potions and scrolls (8, 9), `***` from 1,000 on | 43 | Ends 42 right of the left edge of the slot, on the line 14 below its top |
+| GOLD (5120) and how much | 31, 34 | 28, and ends at 284, on the line at 279 |
+| The cross, lit | | Record 8: 17 × 17 at 278, 8, from 5, 315 |
+
+The slot under the pointer has record 27 of the texture 6 over it, 1 across and 1 down, as
+in [the lock screen](ui.md#in-steam).
+
+### What the pointer does
+
+| Action | Does |
+|---|---|
+| Left press on an item | Picks it up: its icon goes with the pointer, and the slot shows it in grey |
+| Release on another slot, or a second left press there | [Moves it there](inventory.md#the-slots-of-steams-pack) |
+| Release on the same slot | Keeps it on the pointer until the next press |
+| Right press while an item is on the pointer | Drops it on the ground, the whole stack |
+| Right press on a spell that can be learned | Learns it: it goes to the spellbook, and New Spell %s Added To Spellbook (5245) is shown. One that cannot be learned gives a sound |
+| Right press on a repair kit | The pointer mends: the next left press on a weapon, a piece of armour or a shield [mends it](inventory.md#mending). A right press ends it |
+| Right press on a potion, a scroll, food, a light, or an item with an `invoke` above 0 | Uses it |
+| Right press on any other item with a text | Shows the text in a window, or closes it |
+| Right press on any other item | Nothing. Gear is put on by moving it |
+
+### The equipment window
+
+Record 28, 500 × 598, at 16, 152. The slots are places of the layout, 52 × 52, 349 down and
+55 more for each:
+
+| | At 45 | At 434 |
+|---|---|---|
+| 1 | Helmet (120) | Gloves (127) |
+| 2 | Necklace (121) | Bracers (128) |
+| 3 | Shoulders (122) | Ring (129) |
+| 4 | Torso or robes (123) | Ring (130) |
+| 5 | Belt (124) | Main weapon (131) |
+| 6 | Trousers (125) | Shield or second weapon (132) |
+| 7 | Boots (126) | Ranged weapon (133) |
+
+The number is that of the slot in the pack. Ammunition has slot 134, and nothing shows it.
+
+The texts, from 16, 152:
+
+| What | Font | Where |
+|---|---|---|
+| The name | 32 | From 106 less half of its width, on the line at 24 |
+| `Lvl n - race class` (5194), of the first class | 37 | From the same place, on the line at 40 |
+| The attribute i (1100 + i) | 33 | 52, on the line at 85 + 18 × i |
+| Its value, with the gear | 36 | Ends at 224; while there are points, centred on 283 |
+| HEALTH (5127), `now/most` | 33, 34 | 98; ends at 227, on the line at 547 |
+| Mana (5239), `now/most` | 33, 34 | The same on the line at 565 |
+| ARMOR (5114) and the number | 33, 34 | 270; ends at 399, on the line at 547 |
+| EXP (5107) and all experience | 33, 34 | 270; ends at 399, on the line at 565 |
+
+The window opens in one of two ways, by whether the character has points for attributes. It
+keeps that way until it closes.
+
+**With no points**, record 98 is the panel at the right, 207 × 91 at 252, 90, and the six
+numbers are in it: the names 8100 + i in the font 33 from 272, and the values in the font 34
+ending at 444, on the lines at 85 + 18 × i:
+
+| Name | Value |
+|---|---|
+| STRIKE | `(Lvl n)  p%`, the chance to hit a target of the player's own level, from 5 to 100 |
+| DAMAGE | `a-b`, and `/a-b` for a second weapon |
+| CRITICAL | `p%` with two decimals |
+| SPEED | With its sign, as in the Collector's Edition |
+| PARRY/DODGE | `p/d`, both with two decimals |
+| PROTECTION | `p%` with one decimal: how much of 1,000 points of damage the armour takes off |
+
+**With points**, record 99 is the panel, 211 × 108 at 242, 72: Bonus Points (5211) in the font 33
+on the line at 85, centred on 398, and how many in the font 34 on the line at 130, centred on
+396. Each attribute has an arrow down at 238, 69 + 18 × i and one up at 302, 69 + 18 × i,
+30 × 25, lit by the records 113 and 114. The arrow up answers while there are points, and the arrow down while
+points were put into that attribute since the window opened.
+
+- What was put in counts with the value that is shown, and with nothing else yet.
+- **Closing the window makes it final** (steam `004ff8a0`): each attribute rises by what was
+  put into it, with the gear and without, and the numbers of the character are worked out
+  again. There is no button for it.
+
+The texts under the pointer: an attribute has the strings from 8200 + 5 × i, a number those
+from 8800 + 4 × i, until an empty one, the first as the title and the others in the font 33.
+
+### The class and skill window
+
+Record 39 of the texture 10, 562 × 635, at 16, 152. In places of the layout:
+
+| What | Font | Where |
+|---|---|---|
+| The name; `Lvl n - race class` | 32, 37 | From 122 less half of the width of the name, on the lines at 186 and 203 |
+| The class in place i, its name (1400 + n) | 31 | Centred on 101 + 96 × i, on the line at 245 |
+| Its icon, 52 × 52 | | 77 + 96 × i, 259 |
+| Skill Points (5206) and how many | 37, 34 | Centred on 202 and on 270, on the lines at 398 and 397 |
+| The box of that number | | Record 166: 36 × 28 at 254, 380 |
+| The group g, for the first five (8150 + g) | 31 | 56, on the line at 445 + 50 × g |
+| The skill n of the group g | | Record 41: 37 × 41 at 157 + 37 × n, 420 + 50 × g |
+| The skill n that the class in place i gives (group 5) | | The same piece at 65 + 96 × i + 40 × n, 321 |
+| The icon in it, 29 × 29 | | 4 across and 4 down in it |
+| The level | 20 | Ends 29 right of the left edge, on the line 29 below the top |
+| How far the next level is | | Record 42: 29 × 2 at 2, 36, its left part, 1 pixel at the least once anything is there |
+| HERALDRY (5011) | 31 | 56, on the line at 723 |
+| The heraldries, 11 in a row, 22 at the most | | 157 + 34 × n, 680 and 43 more, 35 × 44 |
+
+- The icon of the class n is at 612 + 54 × ((n − 1) mod 7), 320 + 54 × ((n − 1) / 7) of the
+  texture; that of the icon number k of a skill at 614 + 37 × (k mod 11), 4 + 37 × (k / 11); that of
+  the heraldry h at 2 + 36 × (h mod 14), 2 + 46 × (h / 14) of the texture 27. A class whose quest
+  is not done is drawn in grey.
+- The skills stand in the order of a table of 57 rows of 12 bytes at `00787f38`: the skill, its icon,
+  room for flags, whether it needs a class, the group, −1 for none, and room for the class. The
+  groups are WEAPONRY, DEFENSE, MAGIC, THIEF and GENERAL.
+- A left press on a skill [spends a point](character-growth.md#attributes-and-skills) on it, at
+  once.
+- **The texts under the pointer**: a class has `n Class` (5286), or Quest for n Class (5283); a
+  skill has its name and Skill (5262), the strings 8501 + 5 × the skill and the three after it that
+  are not empty, LEVEL: n, Progress: a/b (c%) (5261), and what the next point does, strings 5276
+  or 5277.
+
+## Open points
+
+- In the Collector's Edition: the sizes of the small bitmaps, which come from the files, and the
+  camera that the player in the page of the gear is seen by.
+- In Steam: the exact rounding of the damage (`004fe260`).
+- Whether a player of Steam can walk while a window is open.
