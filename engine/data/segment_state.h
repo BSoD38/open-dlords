@@ -278,6 +278,8 @@ struct SegmentState {
         std::int32_t number = 0;
         bool on = false;
         bool enabled = false;
+        // Needs its key no more.
+        bool unlocked = false;
 
         bool operator==(const Switch&) const = default;
     };

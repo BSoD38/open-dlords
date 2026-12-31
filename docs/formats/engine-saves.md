@@ -142,7 +142,7 @@ not as the tables have them are there.
 | `number` | Of the segment, 0 for the overworld |
 | `triggers` | Whether it is on, the value of its flag when that was last looked at, and its arguments if an event has changed them. A flag that was seen fires nothing again |
 | `areas` | Whether it is on, and whether the member is in it |
-| `switches` | How it stands, and whether it can be used |
+| `switches` | How it stands, whether it can be used, and in `unlocked` whether it [needs its key no more](../systems/scene-logic.md#switches) |
 | `specials`, `traps` | The numbers of those that are over. Traps count from 0. The prop of one that is over is open |
 | `props` | Those that an event has shown, hidden or sent on a walk: how far each is from where it was made, where it goes and how fast |
 | `waiting` | The events that go on later: the trigger, the instruction, who set it off, and what it waits for |

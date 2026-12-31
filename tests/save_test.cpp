@@ -97,7 +97,7 @@ SegmentState some_segment() {
     segment.number = 7;
     segment.triggers = {{3, true, -2, {}}, {4, false, 0, {200007, 0, 0, 0, 0, 0, 0, 1}}};
     segment.areas = {{12, true, true}};
-    segment.switches = {{1, true, false}};
+    segment.switches = {{1, true, false}, {2, false, true, true}};
     segment.specials = {5};
     segment.traps = {0, 8};
     segment.props = {{{331}, std::nullopt, {0, 2048, 0}, {0, 4096, 0}, 1024}, {{200020}, false, {}, {}, 0}};

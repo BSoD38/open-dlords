@@ -673,7 +673,7 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
                 continue;
             }
             // All that a party can do without a word: be in every area, kill whoever has to be, and
-            // use every switch and every prop with a trap.
+            // use every switch, with its key, and every prop with a trap.
             odl::simulation::WorldFlags flags;
             SceneEvents running(segment, scene, events, flags);
             std::set<std::uint32_t> gone;
@@ -695,7 +695,9 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
                     update(area.level, {});
                 }
                 for (const auto& one : scene.switches.switches) {
-                    running.operate(one.object);
+                    odl::data::Character member;
+                    member.give(one.key);
+                    running.operate(one.object, &member);
                     update(1, {});
                 }
                 for (const auto& trap : scene.traps.traps) {

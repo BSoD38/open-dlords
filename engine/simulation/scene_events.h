@@ -31,8 +31,8 @@ struct SceneTables {
 };
 
 // Runs the scene logic of a segment: docs/systems/scene-logic.md.
-// shortcut: opcodes that `run` has no case for are passed over, specials about the clock and about items never hold,
-// and a switch needs no key. Add each with what it needs.
+// shortcut: opcodes that `run` has no case for are passed over, and specials about the clock and about items never
+// hold. Add each with what it needs.
 class SceneEvents {
 public:
     using Occupant = data::SegmentState::Occupant;
@@ -190,9 +190,10 @@ public:
     void update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
                 const std::function<bool(formats::SceneObjectId)>& gone, data::Character* member = nullptr);
     // The party member uses a prop. The first use rolls the record that the trap table has for the prop (1.5C
-    // `0053be80`, Steam `0056f0b0`): one that is left without an effect is dealt with at once, and a lock or a trap
-    // waits in `take_attempt` at each use until `conclude` deals with it. False when the prop has no armed trap and is
-    // no switch.
+    // `0053be80`, Steam `0056f0b0`): one that is left without an effect is dealt with at once, as is any for a member
+    // with the key of the prop's switch. Otherwise a lock or a trap waits in `take_attempt` at each use until
+    // `conclude` deals with it. A switch whose key the member lacks stays as it is. False when the prop has no armed
+    // trap and is no switch.
     bool operate(formats::SceneObjectId prop, data::Character* member = nullptr);
     std::optional<Attempt> take_attempt() { return std::exchange(attempt_, std::nullopt); }
     // What an attempt at the lock or the trap of a prop has come to (1.5C `0053c650` and `0053c7a0`, Steam
@@ -295,8 +296,14 @@ private:
     void roll(std::size_t trap);
     // The record is done: its prop opens or is operated (1.5C `0053c130`, Steam `0056f390`).
     void deal_with(formats::SceneTraps::Trap& trap);
-    // False for a prop that is no switch.
-    bool operate_switch(formats::SceneObjectId prop);
+    // The end of the switches for a prop that is none.
+    std::vector<formats::SceneSwitches::Switch>::iterator switch_on(formats::SceneObjectId prop);
+    bool carries_key(const formats::SceneSwitches::Switch& one) const {
+        return one.key > 0 && character_ != nullptr && character_->carries(one.key);
+    }
+    // False for a prop that is no switch. `forced` when the lock or trap of the prop has just been dealt with without
+    // the key.
+    bool operate_switch(formats::SceneObjectId prop, bool forced);
     // Switches the prop of a switch too, if the switch has one that changes with it.
     void show_switch(const formats::SceneSwitches::Switch& one, bool on, bool at_rest);
     // Sets a switch and the others of its ring to a position. The flag of the first switch follows.

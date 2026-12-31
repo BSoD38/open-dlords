@@ -420,13 +420,19 @@ waits: each use gives it out
 adds the practice of the skills, with that of Bash for Steam's outcome 4, and a trap that
 goes off sends its missile at the leader from above its prop. Until a screen is there the
 game program answers every attempt with outcome 0, so every lock opens and every trap is
-disarmed at the first use. Not there: the key that passes a lock, and the screen for an
-item that lies, whose lock or trap is dealt with as the item is picked up. What a record
-has rolled is not saved, so one that waits is rolled again after a load.
+disarmed at the first use. A member with the key of the switch on the prop passes the lock or
+the trap. Not there: the screen for an item that lies, whose lock or trap is dealt with as
+the item is picked up. What a record has rolled is not saved, so one that waits is rolled
+again after a load.
+
+The keys of [the switches](#switches) follow the rules above, for the member that the party
+is played with. A switch that lacks its key stays as it is, and so far nothing tells the
+player why: the game shows a line of text. A key that a switch holds is one of
+`odl::simulation::LyingItems` that nobody can pick up.
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 
-Not there: keys, specials about the clock and about items, the screen of a lock or a trap, the sounds
+Not there: specials about the clock and about items, the screen of a lock or a trap, the sounds
 of doors and of props, messages and everything else that events do. A door of opcode 47
 goes as far as it does in the game at 35 ms a frame, at any frame rate. A creature that an
 event sends to another level stays where it is.

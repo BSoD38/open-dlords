@@ -170,6 +170,12 @@ RELEASE_TEST_CASE("game data: the switches of a puzzle open its door once all of
             odl::simulation::WorldFlags flags;
             SceneEvents events(puzzle.segment, load_scene_slot(declarations.parent_path(), puzzle.segment), scripts,
                                flags);
+            odl::data::Character member;
+            for (const auto& one : load_scene_slot(declarations.parent_path(), puzzle.segment).switches.switches) {
+                if (one.key > 0) {
+                    member.give(one.key);
+                }
+            }
             const auto opens = [&] {
                 events.update(0.0F, static_cast<std::int32_t>(door.level()), {}, [](SceneObjectId) { return false; });
                 return std::ranges::any_of(events.take_outcome(door.level()).doors,
@@ -178,7 +184,7 @@ RELEASE_TEST_CASE("game data: the switches of a puzzle open its door once all of
             CHECK(!opens());
             for (const auto prop : puzzle.props) {
                 CAPTURE(prop);
-                CHECK(events.operate({prop}));
+                CHECK(events.operate({prop}, &member));
                 CHECK(opens() == (prop == puzzle.props.back()));
             }
         }

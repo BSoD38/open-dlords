@@ -375,6 +375,149 @@ TEST_CASE("a switch that starts on sets its flag, one that works once stays, and
     CHECK(scene.switched().empty());
 }
 
+namespace {
+
+constexpr std::int16_t key = 40;
+
+// A switch with a key, whose flag is flag 7, and a member who may carry the key.
+struct SceneWithALock : Scene {
+    data::Character member;
+
+    SceneWithALock(int lock_flags, bool has_key) {
+        add_switch(prop, 7);
+        lock().key = key;
+        lock().flags = static_cast<std::uint8_t>(lock_flags);
+        if (has_key) {
+            member.give(key);
+        }
+    }
+    SceneSwitches::Switch& lock() { return tables.switches.switches.front(); }
+    // With no effects, the prop is a plain container.
+    void add_trap(std::uint32_t effects = 1) {
+        SceneTraps::Trap trap;
+        trap.object = prop;
+        trap.effects = effects;
+        trap.armed = true;
+        tables.traps.traps.push_back(trap);
+    }
+    // Returns whether a lock was there to open.
+    bool open_the_lock() {
+        return running->take_attempt() &&
+               running->conclude(prop, rules::LockAttempt::Outcome::Solved, false, &member);
+    }
+    // Returns whether the switch is on afterwards.
+    bool use() {
+        if (!running) {
+            start();
+        }
+        CHECK(running->operate(prop, &member));
+        return flag(7) != 0;
+    }
+    std::vector<SceneEvents::AttachedItem> attached() { return running->take_outcome(this_level).attached; }
+};
+
+} // namespace
+
+TEST_CASE("a switch with a key works for a member who carries it, and needs it only to go on") {
+    SceneWithALock scene(0, false);
+    CHECK(!scene.use());
+    CHECK(scene.running->operate(prop));
+    CHECK(scene.flag(7) == 0);
+    CHECK(scene.running->can_operate(prop));
+    scene.member.give(key);
+    CHECK(scene.use());
+    CHECK(scene.member.carries(key));
+    scene.member.take(key);
+    CHECK(!scene.use());
+    CHECK(!scene.use());
+
+    SceneWithALock both_ways(SceneSwitches::LockedBothWays, true);
+    CHECK(both_ways.use());
+    both_ways.member.take(key);
+    CHECK(both_ways.use());
+    both_ways.member.give(key);
+    CHECK(!both_ways.use());
+}
+
+TEST_CASE("a switch that is disabled leaves the key alone") {
+    SceneWithALock scene(SceneSwitches::ConsumesKey, true);
+    scene.lock().enabled = false;
+    CHECK(!scene.use());
+    CHECK(scene.member.carries(key));
+}
+
+TEST_CASE("a switch uses up one key, gives it back or stays unlocked as its record says") {
+    SceneWithALock consuming(SceneSwitches::ConsumesKey, true);
+    consuming.member.give(key);
+    CHECK(consuming.use());
+    CHECK(consuming.member.carries(key));
+    CHECK(!consuming.use());
+    CHECK(consuming.use());
+    CHECK(!consuming.member.carries(key));
+    CHECK(!consuming.use());
+    CHECK(!consuming.use());
+
+    SceneWithALock returning(SceneSwitches::ConsumesKey | SceneSwitches::GivesKeyBack, true);
+    CHECK(returning.use());
+    CHECK(!returning.member.carries(key));
+    CHECK(!returning.use());
+    CHECK(returning.member.carries(key));
+
+    SceneWithALock staying(SceneSwitches::ConsumesKey | SceneSwitches::StaysUnlocked, true);
+    CHECK(staying.use());
+    CHECK(!staying.member.carries(key));
+    staying.start_again();
+    CHECK(!staying.use());
+    CHECK(staying.use());
+}
+
+TEST_CASE("a lock that is dealt with stands in for the key of its switch") {
+    constexpr int stands_in = SceneSwitches::StaysUnlocked | SceneSwitches::LockStandsIn;
+    SceneWithALock forced(stands_in, false);
+    forced.add_trap();
+    CHECK(!forced.use());
+    CHECK(forced.open_the_lock());
+    CHECK(forced.flag(7) == 1);
+    CHECK(!forced.use());
+    CHECK(forced.use());
+
+    // The key passes the lock, which then stands in for nothing: the switch keeps asking for the key.
+    SceneWithALock passed(stands_in, true);
+    passed.add_trap();
+    CHECK(passed.use());
+    CHECK_FALSE(passed.open_the_lock());
+    passed.member.take(key);
+    CHECK(!passed.use());
+    CHECK(!passed.use());
+
+    SceneWithALock plain(stands_in, false);
+    plain.add_trap(0);
+    CHECK(plain.use());
+
+    SceneWithALock apart(0, false);
+    apart.add_trap();
+    CHECK(!apart.use());
+    CHECK(apart.open_the_lock());
+    CHECK(apart.running->take_outcome(this_level).opened == std::vector{prop});
+    CHECK(apart.flag(7) == 0);
+}
+
+TEST_CASE("a switch holds the key that it has used up until it goes off, by whatever turns it") {
+    using Attached = std::vector<SceneEvents::AttachedItem>;
+    constexpr int holds = SceneSwitches::ConsumesKey | SceneSwitches::HoldsKey;
+    SceneWithALock scene(holds, true);
+    scene.lock().next = 2;
+    scene.add_switch({200021}, 8, 1);
+    CHECK(scene.use());
+    CHECK(scene.attached() == Attached{{prop, key, true}});
+
+    SUBCASE("a member") { CHECK(!scene.use()); }
+    SUBCASE("its ring") { scene.running->operate({200021}, &scene.member); }
+    SUBCASE("an event") { scene.running->turn_switch(1, false); }
+    CHECK(scene.attached() == Attached{{prop, 0, false}});
+    CHECK(!scene.member.carries(key));
+}
+
 TEST_CASE("the trap of a prop that is opened sets its flag, once") {
     Scene scene;
     SceneTraps::Trap trap;

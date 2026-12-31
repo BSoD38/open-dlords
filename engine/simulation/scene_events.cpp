@@ -17,6 +17,7 @@ using formats::SceneBounds;
 using formats::SceneObjectId;
 using formats::SceneRepeat;
 using formats::SceneSpecials;
+using formats::SceneSwitches;
 using formats::SceneTriggers;
 using formats::Vec3;
 
@@ -168,8 +169,8 @@ data::SegmentState SceneEvents::state() const {
     for (std::size_t i = 0; i < tables_.switches.switches.size(); ++i) {
         const auto& now = tables_.switches.switches[i];
         const auto& made = as_made_.switches.switches[i];
-        if (now.on != made.on || now.enabled != made.enabled) {
-            state.switches.push_back({number_of(i), now.on, now.enabled});
+        if (now.on != made.on || now.enabled != made.enabled || now.unlocked) {
+            state.switches.push_back({number_of(i), now.on, now.enabled, now.unlocked});
         }
     }
     for (std::size_t i = 0; i < tables_.specials.specials.size(); ++i) {
@@ -221,6 +222,7 @@ void SceneEvents::resume(const data::SegmentState& state) {
             }
             one->on = was.on;
             one->enabled = was.enabled;
+            one->unlocked = was.unlocked;
         }
     }
     for (const auto number : state.specials) {
@@ -467,18 +469,43 @@ void SceneEvents::deal_with(formats::SceneTraps::Trap& trap) {
     }
 }
 
-bool SceneEvents::operate_switch(SceneObjectId prop) {
-    const auto found = std::ranges::find_if(tables_.switches.switches, [&](const auto& candidate) {
+std::vector<SceneSwitches::Switch>::iterator SceneEvents::switch_on(SceneObjectId prop) {
+    return std::ranges::find_if(tables_.switches.switches, [&](const auto& candidate) {
         return !candidate.level_part && candidate.object == prop;
     });
+}
+
+// 1.5C `00454d50`, Steam `00474740`.
+bool SceneEvents::operate_switch(SceneObjectId prop, bool forced) {
+    const auto found = switch_on(prop);
     if (found == tables_.switches.switches.end()) {
         return false;
     }
-    if (found->enabled) {
-        turn(static_cast<std::int32_t>(found - tables_.switches.switches.begin()) + 1, !found->on, false);
-        if (auto* trigger = record_of(tables_.triggers.triggers, -std::int32_t{found->target})) {
-            run(*trigger, Occupant{});
+    const auto has = [&](SceneSwitches::Flag flag) { return (found->flags & flag) != 0; };
+    const bool is_locked = found->key > 0 && !found->unlocked;
+    const bool asks_for_key = is_locked && (!found->on || has(SceneSwitches::LockedBothWays)) &&
+                              !(forced && has(SceneSwitches::LockStandsIn));
+    if (!found->enabled || (asks_for_key && !carries_key(*found))) {
+        return true;
+    }
+    turn(static_cast<std::int32_t>(found - tables_.switches.switches.begin()) + 1, !found->on, false);
+    if (is_locked) {
+        const bool uses_up = asks_for_key && has(SceneSwitches::ConsumesKey);
+        if (uses_up) {
+            character_->take(found->key);
         }
+        if (found->on) {
+            if (uses_up && has(SceneSwitches::HoldsKey)) {
+                outcome_.attached.push_back({prop, found->key, true});
+            }
+            found->unlocked = has(SceneSwitches::StaysUnlocked) &&
+                              (has(SceneSwitches::ConsumesKey) || (forced && has(SceneSwitches::LockStandsIn)));
+        } else if (has(SceneSwitches::GivesKeyBack) && !forced && character_ != nullptr) {
+            character_->give(found->key);
+        }
+    }
+    if (auto* trigger = record_of(tables_.triggers.triggers, -std::int32_t{found->target})) {
+        run(*trigger, Occupant{});
     }
     return true;
 }
@@ -487,18 +514,21 @@ bool SceneEvents::operate(SceneObjectId prop, data::Character* member) {
     begin(member);
     const auto trap = std::ranges::find(tables_.traps.traps, prop, &formats::SceneTraps::Trap::object);
     const bool armed = trap != tables_.traps.traps.end() && trap->armed;
+    const auto behind = switch_on(prop);
+    const bool has_key = behind != tables_.switches.switches.end() && carries_key(*behind);
     if (armed) {
         const auto index = static_cast<std::size_t>(trap - tables_.traps.traps.begin());
         if (!rolls_[index]) {
             roll(index);
         }
-        if (const auto& rolled = rolls_[index]) {
+        const auto& rolled = rolls_[index];
+        if (rolled && !has_key) {
             attempt_ = Attempt{prop, rolled->effect, trap->level, rolled->jammed};
             return true;
         }
         deal_with(*trap);
     }
-    return operate_switch(prop) || armed;
+    return operate_switch(prop, armed && !has_key) || armed;
 }
 
 bool SceneEvents::conclude(SceneObjectId prop, rules::LockAttempt::Outcome outcome, bool steam_version,
@@ -529,7 +559,7 @@ bool SceneEvents::conclude(SceneObjectId prop, rules::LockAttempt::Outcome outco
     }
     if (done) {
         deal_with(*trap);
-        operate_switch(prop);
+        operate_switch(prop, true);
     }
     return true;
 }
@@ -569,6 +599,9 @@ void SceneEvents::turn(std::int32_t number, bool on, bool at_rest) {
             one->on = on;
             one->enabled = one->enabled && !one->once;
             show_switch(*one, on, at_rest);
+            if (!on && !one->level_part && one->key > 0 && (one->flags & SceneSwitches::HoldsKey) != 0) {
+                outcome_.attached.push_back({one->object});
+            }
         }
         next = static_cast<std::int32_t>(one->next);
         if (next == number) {

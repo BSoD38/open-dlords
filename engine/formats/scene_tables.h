@@ -110,9 +110,11 @@ struct SceneSwitches {
     enum Flag : std::uint8_t {
         Animated = 0x01,
         ConsumesKey = 0x02,
+        GivesKeyBack = 0x04,   // to whoever switches it off
         HoldsKey = 0x08,       // the key item sits on the prop while the switch is on
         StaysUnlocked = 0x10,
         LockedBothWays = 0x20, // the key is needed to switch it off too
+        LockStandsIn = 0x40,   // whoever has just dealt with the lock or trap of the prop needs no key
     };
 
     struct Switch {
@@ -131,6 +133,8 @@ struct SceneSwitches {
         bool enabled = false;
         bool on = false;
         bool once = false;
+        // Needs its key no more. Not read from the file, whose value the game ignores.
+        bool unlocked = false;
     };
 
     std::vector<Switch> switches;

@@ -412,9 +412,8 @@ is built in this phase at the latest.
       on a level where the party is not
       ([systems/random-encounters.md](systems/random-encounters.md#what-the-code-here-does))
 - [ ] The rest of what events do: blasts, pools and fires, messages and what they do to a
-      member
-      ([systems/event-instructions.md](systems/event-instructions.md)), and the keys, the locks
-      and what a trap does ([systems/scene-logic.md](systems/scene-logic.md#traps))
+      member ([systems/event-instructions.md](systems/event-instructions.md)), and the screen
+      of a lock or a trap ([systems/scene-logic.md](systems/scene-logic.md#traps))
 - [ ] A party of more than one member
 - [ ] The map that uncovers itself as the party goes
       ([formats/saved-games.md](formats/saved-games.md#the-maps))
