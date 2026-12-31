@@ -257,7 +257,8 @@ private:
     Ahead what_is_ahead(bool items_too = true);
     void use(std::uint32_t prop);
     // Does to the lock or the trap what an outcome of the attempt says, and closes an attempt that is over.
-    void conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome);
+    // `by_the_player` is false for what a Bash or the attempt that the player makes by itself comes to.
+    void conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome, bool by_the_player);
     void gain(const std::optional<odl::simulation::Simulation::Got>& got);
     // The factor from world units to the units of the current scene.
     float scene_units() const;

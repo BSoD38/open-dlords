@@ -217,9 +217,10 @@ public:
     bool can_use(std::uint32_t object) const;
     // False for a prop or an item that nobody can use for now, whatever it is.
     bool is_usable(std::uint32_t object) const;
-    // The lock or the trap that the player has come to by `use`, and what the attempt at it has come to.
+    // The lock or the trap that the player has come to by `use`, and what the attempt at it has come to. `helper` is
+    // the number of the item that the player chose for an attempt that it played itself, 0 for none.
     std::optional<SceneEvents::Attempt> take_attempt();
-    void conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome);
+    void conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome, std::int32_t helper = 0);
     bool can_break(std::uint32_t object) const;
     // What the player received: an amount of an item, or of gold.
     struct Got {

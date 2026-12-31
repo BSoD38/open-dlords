@@ -361,6 +361,46 @@ TEST_CASE("a trap that is disarmed gives experience in Disarm Trap and Inspect, 
     }
 }
 
+TEST_CASE("a lockpick that helped a player's own attempt loses one of its stack when the attempt is solved or fails, "
+          "and the last one is gone from what the player carries") {
+    using Result = rules::LockAttempt::Outcome;
+    constexpr std::int32_t lockpicks = 1;
+    constexpr std::int32_t potions = 2;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        simulation::SceneTables tables;
+        tables.traps.traps.push_back({.object = {1}, .effects = 1U << 8, .armed = true, .level = 2});
+        const formats::EventScripts scripts;
+        simulation::WorldFlags flags;
+        simulation::SceneEvents events(0, tables, scripts, flags);
+        Battle battle(steam, &events);
+        battle.items.items[lockpicks - 1].category = ItemRecord::Tool;
+        battle.items.items[potions - 1].category = ItemRecord::Potion;
+        auto& carried = battle.character.carried;
+        carried = {{.item = potions, .amount = 2}, {.item = lockpicks, .amount = 3}};
+        battle.simulation->use(1, battle.now);
+        const auto attempt = battle.simulation->take_attempt();
+        REQUIRE(attempt);
+        const auto left_after = [&](Result result, std::int32_t helper) {
+            battle.simulation->conclude(*attempt, result, helper);
+            const auto found = std::ranges::find(carried, lockpicks, &data::Character::Carried::item);
+            return found != carried.end() ? found->amount : 0;
+        };
+        // A miss at a lock and a Bash use nothing, and neither does an attempt without a lockpick.
+        CHECK(left_after(Result::Missed, lockpicks) == 3);
+        CHECK(left_after(Result::BashFailed, lockpicks) == 3);
+        CHECK(left_after(Result::Bashed, lockpicks) == 3);
+        CHECK(left_after(Result::Failed, 0) == 3);
+        CHECK(left_after(Result::Failed, lockpicks) == 2);
+        CHECK(left_after(Result::Solved, lockpicks) == 1);
+        // Another item that was chosen stays whole.
+        CHECK(left_after(Result::Solved, potions) == 1);
+        CHECK(carried.front().amount == 2);
+        CHECK(left_after(Result::Solved, lockpicks) == 0);
+        CHECK(carried.size() == 1);
+    }
+}
+
 TEST_CASE("a stream does damage for as long as it touches, and one that drains heals its caster") {
     Battle battle;
     battle.add(start + Vec3{0.0F, 0.0F, 1500.0F}, first, monster, {.hit_points = 30000, .speed = 0, .strike = 0});

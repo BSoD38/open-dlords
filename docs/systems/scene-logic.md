@@ -277,6 +277,16 @@ twice its level, which is the time after it has done so twice its level and once
 A lock that is jammed has a count of −1. The screen then offers nothing but to leave, so
 the prop stays shut.
 
+**The item that was chosen is used.** The message carries its place among what the player
+carries for the outcomes 0 and 2 of the player's own attempt. A miss at a lock, outcome 1,
+sends no message, and the automatic attempt sends no place (`0043f000`; Steam `0044cde0`,
+for its Bash as well). Before the host answers, it takes one off that item
+(`004ac7d0`, Steam `004c6910`) by the routine that takes what is used off a stack
+([a use](inventory.md) of an item goes by it too; `00422c30`, Steam `00424840`). The record
+of a lockpick has a quantity of 3, so a pack of them is a stack of three, and the pack is
+gone with the third. An item of another kind is treated as that routine treats it: one of a
+stack is gone, what holds charges loses one, and a thing with a count of 0 loses nothing.
+
 ## Events
 
 An event runs with the arguments of the trigger that called it and with an actor, the
@@ -413,23 +423,22 @@ an effect is dealt with at once, and with the ambush chance it names its monster
 waits: each use gives it out (`take_attempt`) until an outcome deals with it (`conclude`),
 which does to the record what [the table above](#what-an-attempt-comes-to) says for the
 version. `Simulation::conclude` adds the experience of the skills, with that of Bash for
-Steam's outcome 4, and a trap that goes off sends its missile at the player from above its
-prop. The game program makes the attempt at the use of the prop (`Play::use`), steps it
-every frame, gives it the item that the player chooses (`Play::choose_for_lock`) and gives
-each outcome to `conclude`. The attempt is over with an outcome that
-ends it, when the player leaves, when it dies, when it is turned to stone under Steam's rules,
-and when it is put elsewhere. For as long
-as it lasts the player bends over the prop (`PlayerCharacter::work_at_a_prop`): it plays
-action 57 and neither walks, turns nor acts. A medium or heavy stagger and a hold end
-that, and the attempt goes on.
-[The lock screen](ui.md#the-lock-screen) of the Collector's Edition plays it,
-[that of Steam](ui.md#the-lock-screen-of-steam) or
-[a plain window](player-movement.md#the-windows). The viewer answers every attempt
-with outcome 0. A player with the key of the switch on the prop passes the lock or the trap.
-Not there: the screen for an item that lies, whose lock or trap is dealt with as the item is
-picked up. What a record has rolled is saved with the segment, as the game saves it: a lock
-or a trap that waits keeps its effect, stays jammed and has gone off as often as before when
-the player comes back or a game is loaded.
+Steam's outcome 4, and takes one off the stack of a lockpick that helped the player's own
+attempt. Another item that was chosen loses nothing here. A trap that goes off sends its
+missile at the player from above its prop. The game program makes the attempt at the use of
+the prop (`Play::use`), steps it every frame, gives it the item that the player chooses
+(`Play::choose_for_lock`) and gives each outcome to `conclude`. The attempt is over with an
+outcome that ends it, when the player leaves, when it dies, when it is turned to stone under
+Steam's rules, and when it is put elsewhere. For as long as it lasts the player bends over
+the prop (`PlayerCharacter::work_at_a_prop`): it plays action 57 and neither walks, turns
+nor acts. A medium or heavy stagger and a hold end that, and the attempt goes on. [The lock
+screen](ui.md#the-lock-screen) of the Collector's Edition plays it, [that of
+Steam](ui.md#the-lock-screen-of-steam) or [a plain window](player-movement.md#the-windows).
+The viewer answers every attempt with outcome 0. A player with the key of the switch on the
+prop passes the lock or the trap. Not there: the screen for an item that lies, whose lock or
+trap is dealt with as the item is picked up. What a record has rolled is saved with the
+segment, as the game saves it: a lock or a trap that waits keeps its effect, stays jammed
+and has gone off as often as before when the player comes back or a game is loaded.
 
 The keys of [the switches](#switches) follow the rules above, for the player character. A switch that lacks its key stays as it is, and so far nothing tells
 the player why: the game shows a line of text. A key that a switch holds is one of
@@ -502,5 +511,3 @@ same but for the first two of these points. What differs:
 
 - Whether the loader of a segment (`0043a630`) draws anything while it loads.
 - Whether the movement sound of a door loops.
-- Of the screen of a lock or a trap: whether a lockpick wears out. The host puts the item
-  back as it came.

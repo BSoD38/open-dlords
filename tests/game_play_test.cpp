@@ -2632,9 +2632,10 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             return by_a_window;
         };
         // Presses the frame of each symbol to find while the pointer is at that symbol of the ring, until the attempt
-        // ends. The middle of the first frame is at `x`, `y`, and each next one is `step` further across.
+        // ends. The middle of the first frame is at `x`, `y`, and each next one is `step` further across. At the
+        // best chance the pointer of Steam takes 17 seconds for its ring, after the 3 of the countdown.
         const auto pick_the_symbols = [&](float x, float y, float step) {
-            for (int frames = 0; play->lock() != nullptr && frames < 1000; ++frames) {
+            for (int frames = 0; play->lock() != nullptr && frames < 1500; ++frames) {
                 const auto& attempt = play->lock()->attempt;
                 const auto place = std::min(static_cast<std::size_t>(attempt.position()), std::size_t{6});
                 const auto to_find = attempt.to_find();
@@ -2727,6 +2728,19 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->lock()->attempt.chance() == chance);
         CHECK(taken(SDL_SCANCODE_ESCAPE));
         CHECK(play->lock() == nullptr);
+
+        // A lockpick that helped is used up: the player has one, which is gone once its attempt has come to an end.
+        play->load(with_a_lockpick);
+        shown_after(1);
+        play->use_what_is_ahead();
+        REQUIRE(play->lock() != nullptr);
+        play->choose_for_lock(play->character().carried.size() - 1);
+        CHECK(play->character().carries(198));
+        shown_after(1);
+        CHECK(pressed_at(287, 117));
+        pick_the_symbols(50.0F, 182.0F, 42.0F);
+        CHECK(play->lock() == nullptr);
+        CHECK(!play->character().carries(198));
 
         if (game.install.is_steam_version()) {
             // Unasked, a game of Steam has the screen of Steam, which is sprites. Its layout is 1280 by 1024 over the

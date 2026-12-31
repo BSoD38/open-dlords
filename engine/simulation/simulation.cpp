@@ -1725,10 +1725,23 @@ std::optional<SceneEvents::Attempt> Simulation::take_attempt() {
     return events_ != nullptr ? events_->take_attempt() : std::nullopt;
 }
 
-void Simulation::conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome) {
+void Simulation::conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome,
+                          std::int32_t helper) {
     using Result = rules::LockAttempt::Outcome;
     const bool steam = combat_rules_ && combat_rules_->is_steam_version();
     auto* character = character_of_the_player();
+    // 1.5C `004ac7d0`, Steam `004c6910`: a lockpick that helped loses one of its stack.
+    // shortcut: another item that was chosen loses nothing, where the game takes one of its stack or a charge
+    // (1.5C `00422c30`, Steam `00424840`); take it once choosing such an item is worth anything.
+    const bool known = items_ != nullptr && helper > 0 && static_cast<std::size_t>(helper) <= items_->count();
+    if (character != nullptr && known && (outcome == Result::Solved || outcome == Result::Failed) &&
+        rules::LockAttempt::is_lockpick(items_->item(static_cast<std::size_t>(helper)))) {
+        auto& carried = character->carried;
+        const auto lockpicks = std::ranges::find(carried, helper, &data::Character::Carried::item);
+        if (lockpicks != carried.end() && --lockpicks->amount <= 0) {
+            carried.erase(lockpicks);
+        }
+    }
     if (events_ == nullptr || !events_->conclude(attempt.prop, outcome, steam, character) || !growth_ ||
         character == nullptr) {
         return;

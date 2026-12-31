@@ -568,7 +568,8 @@ void Play::advance(float seconds, const Controls::Input& input) {
     if (lock_ && (player().dead() || turned_to_stone)) {
         leave_lock();
     } else if (lock_) {
-        conclude_lock(lock_->attempt.advance(seconds, random_));
+        const bool by_the_player = !lock_->attempt.automatic();
+        conclude_lock(lock_->attempt.advance(seconds, random_), by_the_player);
     }
     if (const auto* body = searched();
         body == nullptr || length(body->creature.position - player().movement.feet()) > reach) {
@@ -750,9 +751,9 @@ void Play::leave_lock() {
     }
 }
 
-void Play::conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome) {
+void Play::conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome, bool by_the_player) {
     if (outcome) {
-        simulation().conclude(lock_->at, *outcome);
+        simulation().conclude(lock_->at, *outcome, by_the_player ? lock_->helper : 0);
     }
     if (lock_->attempt.ended()) {
         leave_lock();
@@ -778,13 +779,13 @@ void Play::start_lock() {
 
 void Play::bash_lock() {
     if (lock_) {
-        conclude_lock(lock_->attempt.bash(random_));
+        conclude_lock(lock_->attempt.bash(random_), false);
     }
 }
 
 void Play::pick_symbol(std::size_t index) {
     if (lock_) {
-        conclude_lock(lock_->attempt.pick(index, random_));
+        conclude_lock(lock_->attempt.pick(index, random_), true);
     }
 }
 
