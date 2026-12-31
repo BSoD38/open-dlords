@@ -390,7 +390,7 @@ SavedGame::Member read_sheet(std::span<const std::byte> bytes, const Layout& lay
     sheet.seek(layout.sheet.skills);
     for (auto& skill : member.skills) {
         skill.level = sheet.read<std::int32_t>();
-        skill.practice = sheet.read<std::int32_t>();
+        skill.skill_experience = sheet.read<std::int32_t>();
     }
     for (std::size_t place = 0; place < layout.sheet.pack_places; ++place) {
         const auto start = layout.sheet.pack + place * layout.item_size;

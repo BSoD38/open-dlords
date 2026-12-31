@@ -62,7 +62,7 @@ struct SavedGame {
     struct Skill {
         std::int32_t level = 0;
         // Gained towards the next level.
-        std::int32_t practice = 0;
+        std::int32_t skill_experience = 0;
     };
 
     struct Member {

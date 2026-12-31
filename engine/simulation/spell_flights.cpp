@@ -48,7 +48,7 @@ bool is_whole_breath(std::uint16_t spell) {
     return std::ranges::find(breaths, spell) != breaths.end();
 }
 
-// Any other dose of a sprite is multiplied by the length of the frame in which the sprite lands. This is that of a
+// Any other damage of a sprite is multiplied by the length of the frame in which the sprite lands. This is that of a
 // game at 60 frames a second.
 constexpr float seconds_of_a_sprite = 1.0F / 60.0F;
 

@@ -20,7 +20,8 @@ namespace {
 
 using formats::Vec3;
 
-// Bits of the flags of a waypoint in the file. A stroll never picks a waypoint with any bit of `not_picked`.
+// Bits of the flags of a waypoint in the file. A wandering creature never picks a waypoint with any bit of
+// `not_picked`.
 constexpr std::uint16_t door_shut = 0x01;
 constexpr std::uint16_t hazard = 0x02;
 // A creature must reach a waypoint with either flag before it may leave its route. `kept_to_when_dry` has no effect
@@ -416,7 +417,7 @@ std::optional<std::size_t> Paths::nearest(const Vec3& eyes, Medium medium) const
     return found != looked_at ? found->second : candidates.front().second;
 }
 
-std::optional<std::size_t> Paths::stroll(std::size_t from, Medium medium, std::minstd_rand& random) const {
+std::optional<std::size_t> Paths::wander_destination(std::size_t from, Medium medium, std::minstd_rand& random) const {
     if (closed(waypoints_[from])) {
         return std::nullopt;
     }

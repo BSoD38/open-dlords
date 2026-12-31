@@ -79,7 +79,7 @@ public:
     std::optional<std::size_t> nearest(const formats::Vec3& eyes, Medium medium) const;
     // The next destination of an idle creature (1.5C `004d5c10`). It follows random links, never to the same waypoint
     // twice, until it is far enough or cannot go on.
-    std::optional<std::size_t> stroll(std::size_t from, Medium medium, std::minstd_rand& random) const;
+    std::optional<std::size_t> wander_destination(std::size_t from, Medium medium, std::minstd_rand& random) const;
     // A waypoint to spawn the creatures of an encounter at (1.5C `004d58a0`). Going out from `from`, nearest first, it
     // keeps the good waypoints that a good one links to, and draws one of the first ten. Nothing when there is none.
     std::optional<std::size_t> place_for_an_encounter(std::size_t from,
@@ -129,7 +129,7 @@ private:
         std::uint16_t id = 0;
         bool at_a_door = false;
         bool shut = false;
-        // Not picked on a stroll.
+        // Not picked by a wandering creature.
         bool avoided = false;
         bool kept_to = false;
         bool in_water = false;

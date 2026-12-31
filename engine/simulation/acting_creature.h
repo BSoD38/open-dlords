@@ -64,7 +64,7 @@ struct Surroundings {
     std::optional<Target> target;
     // Every creature of the scene, the creature itself among them.
     std::span<const Fellow> others{};
-    // The party member, while `member` is another creature or nobody.
+    // The party member, while `target` is another creature or nobody.
     std::optional<Target> leader{};
 
     const std::optional<Target>& party_member() const { return leader ? leader : target; }
@@ -120,7 +120,7 @@ struct Landing {
     // The hit is one of the weapon of its second hand.
     bool second_weapon = false;
 };
-// A creature and its AI. It strolls along the waypoints of its level or follows its script, wakes, notices the party,
+// A creature and its AI. It wanders along the waypoints of its level or follows its script, wakes, notices the party,
 // chases it and attacks it. See docs/systems/creature-behaviour.md.
 class ActingCreature {
 public:
@@ -285,7 +285,7 @@ public:
     bool take_theft() { return std::exchange(robs_, false); }
     // Whether it is near enough to the member to rob it (1.5C `00417e90`).
     bool reaches_to_rob(const Target& member) const;
-    // Runs off with what it stole, for a minute: it has no target, strolls at a run, and one without a script is gone
+    // Runs off with what it stole, for a minute: it has no target, wanders at a run, and one without a script is gone
     // once the party is far away (1.5C `0042ad90`).
     // shortcut: it is gone at once, where the game fades it; fade it with the dead that fade.
     void run_off(const Paths& paths);
@@ -396,7 +396,7 @@ private:
     float melee_reach_ = 0;
     float hit_depth_ = 1024.0F;
     bool can_run_ = false;
-    bool stalks_from_afar_ = false;
+    bool long_combat_walk_ = false;
     bool never_holds_back_ = false;
     bool hunts_ = false;
     bool bystander_ = false;

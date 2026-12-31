@@ -25,7 +25,7 @@ constexpr std::uint32_t caster = 0;
 constexpr std::uint32_t foe = 20;
 constexpr std::uint32_t bystander = 21;
 constexpr float step = 1.0F / 60.0F;
-// Spells whose dose is counted by the second and of the whole breath.
+// Spells whose damage is counted by the second and of the whole breath.
 constexpr std::uint16_t by_the_second = 83;
 constexpr std::uint16_t whole_breath = 18;
 
@@ -235,7 +235,7 @@ TEST_CASE("an effect that does not fly gives its spell where it is, once, at the
     }
 }
 
-TEST_CASE("a beam goes from the caster's hand to its foe, and doses whom it meets for every second of its 2.4") {
+TEST_CASE("a beam goes from the caster's hand to its foe, and damages whom it meets for every second of its 2.4") {
     auto world = two_that_face_each_other(4096.0F);
     SpellFlights flights;
     auto launch = from_the_caster(105);
@@ -274,7 +274,7 @@ TEST_CASE("a beam goes from the caster's hand to its foe, and doses whom it meet
     }
 }
 
-TEST_CASE("each sprite of a stream touches one creature, once, with its share of the dose") {
+TEST_CASE("each sprite of a stream touches one creature, once, with its share of the damage") {
     auto world = two_that_face_each_other(2048.0F);
     SpellFlights flights;
 
@@ -289,7 +289,7 @@ TEST_CASE("each sprite of a stream touches one creature, once, with its share of
         flights.drop_what_is_over();
         CHECK(flights.empty());
     }
-    SUBCASE("a dose by the second is that of a sixtieth of one") {
+    SUBCASE("damage by the second is that of a sixtieth of one") {
         REQUIRE(flights.launch(from_the_caster(69, 73)));
         const auto record = fly(flights, world, 5.0F);
         REQUIRE(!record.touches.empty());
@@ -317,7 +317,7 @@ TEST_CASE("each sprite of a stream touches one creature, once, with its share of
     }
 }
 
-TEST_CASE("a cloud goes to its target and doses everybody in it but the caster, all the time that it lasts") {
+TEST_CASE("a cloud goes to its target and damages everybody in it but the caster, all the time that it lasts") {
     auto world = two_that_face_each_other(8192.0F);
     world.bodies[bystander] = World::standing({0.0F, 0.0F, 8192.0F + 2457.0F + 512.0F + 100.0F});
     SpellFlights flights;

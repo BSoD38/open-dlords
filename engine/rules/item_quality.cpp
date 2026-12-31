@@ -97,7 +97,7 @@ std::optional<ItemMake> rolled_make(const ItemRecord& item, int level, float dif
     return make;
 }
 
-int level_of_remains(int level_of_the_creature, std::minstd_rand& random) {
+int loot_level(int level_of_the_creature, std::minstd_rand& random) {
     return std::max(level_of_the_creature / 5 + below(random, 3) - 1, 1);
 }
 

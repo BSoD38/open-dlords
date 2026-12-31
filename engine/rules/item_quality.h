@@ -10,12 +10,12 @@
 // The quality, grade and condition of items (docs/systems/treasure.md).
 namespace odl::rules {
 
-// Rolls the quality of a found item. `level` is that of the lock or trap on its container, or `level_of_remains`.
+// Rolls the quality of a found item. `level` is that of the lock or trap on its container, or `loot_level`.
 // `difficulty` is `CombatRules::difficulty`. Empty when the item's record has a fixed quality (Steam `0045e020`).
 std::optional<data::ItemMake> rolled_make(const data::ItemRecord& item, int level, float difficulty,
                                           std::minstd_rand& random);
 // The `level` for rolling the items that a dead creature leaves (Steam `00571230` and `004c9300`).
-int level_of_remains(int level_of_the_creature, std::minstd_rand& random);
+int loot_level(int level_of_the_creature, std::minstd_rand& random);
 // The quality of an item in a new member's starting kit, which is not random. Empty when the item's record has a
 // fixed quality (Steam `0052cf40`).
 std::optional<data::ItemMake> make_in_a_kit(const data::ItemRecord& item);

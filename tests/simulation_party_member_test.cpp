@@ -798,8 +798,8 @@ TEST_CASE("a light stagger keeps a member from attacking and shows over what it 
     table.actions[action::stand].plays = {{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
     table.actions[action::walk].plays = {{PlaybackMode::Loop, 1, 1, std::nullopt, 0.0F, 0.0F}};
     table.actions[101].plays = {{PlaybackMode::Overlay, 175, 175, std::nullopt, 0.0F, 0.0F}};
-    table.actions[action::wince].plays = {{PlaybackMode::Overlay, 42, 42, std::nullopt, 0.0F, 0.0F}};
-    table.actions[action::stagger].plays = {{PlaybackMode::Once, 43, 43, std::uint8_t{0}, 0.0F, 0.0F}};
+    table.actions[action::stagger_light].plays = {{PlaybackMode::Overlay, 42, 42, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::stagger_heavy].plays = {{PlaybackMode::Once, 43, 43, std::uint8_t{0}, 0.0F, 0.0F}};
     const World world({ground});
     const rules::CombatRules combat_rules(false);
     data::Character character;
@@ -884,7 +884,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
     loops(action::guard_back, 29);
     loops(action::guard_forward, 45);
     table.actions[101].plays = {{PlaybackMode::Overlay, 175, 175, std::nullopt, 0.0F, 0.0F}};
-    table.actions[action::wince].plays = {{PlaybackMode::Overlay, 42, 42, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::stagger_light].plays = {{PlaybackMode::Overlay, 42, 42, std::nullopt, 0.0F, 0.0F}};
     for (const std::uint8_t idle : std::array<std::uint8_t, 5>{32, 33, 37, 38, 39}) {
         const auto animation = static_cast<std::uint8_t>(idle + 100);
         table.actions[idle].plays = {{PlaybackMode::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
@@ -1227,7 +1227,7 @@ TEST_CASE("a member gets up before a hold ends, falls again when it is held anew
     };
     table.actions[action::stand].plays = {{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
     once(action::die, 50, 55);
-    once(action::stagger, 43, 0);
+    once(action::stagger_heavy, 43, 0);
     once(rules::action::paralysed, 230, 231);
     once(rules::action::gets_up_from_paralysis, 232, 0);
     once(rules::action::stunned, 236, 237);

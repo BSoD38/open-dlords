@@ -113,7 +113,7 @@
 - [x] What launches each kind of effect: read and written down, not run
       ([systems/effect-launching.md](systems/effect-launching.md))
 - [x] Level files: the waypoints' flags for doors, water and lava, the last two of which come
-      from the liquid leaves ([systems/creature-behaviour.md](systems/creature-behaviour.md#strolling))
+      from the liquid leaves ([systems/creature-behaviour.md](systems/creature-behaviour.md#wandering))
 - [x] Level files: waypoint flag `0x08`, which keeps a creature on its way to the waypoint,
       and the leaves of contents −4, which are open space to the game
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#the-way-there),
@@ -188,7 +188,7 @@
 - [x] Animations blended as the game blends them: one over another, eased in and out
       ([systems/creature-animation.md](systems/creature-animation.md#blending))
 - [x] Standalone viewer: a body doing the game's actions ([viewer.md](viewer.md#actions))
-- [x] What the creatures of a level do while nobody is near: they stroll by the waypoints,
+- [x] What the creatures of a level do while nobody is near: they wander by the waypoints,
       and characters go where their scripts send them, on the levels of the standalone viewer
       ([systems/creature-behaviour.md](systems/creature-behaviour.md))
 - [x] The same for the characters of the overworld, on its ground and on the floors of what
@@ -391,8 +391,8 @@ is built in this phase at the latest.
       ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
 - [ ] The growth of a member by the rules of each release. The member that is played earns by its
       kills, levels up, spends its points on attributes and skills on a page of its own, and
-      practises the skill of its weapon. Left: further classes, the practice of other deeds, the
-      awards and the heraldries got in play
+      gains experience in the skill of its weapon. Left: further classes, skill experience from
+      other deeds, the awards and the heraldries got in play
       ([systems/character-growth.md](systems/character-growth.md#what-the-code-here-does))
 - [x] Statuses and conditions, those that shield, poison, and what a burn or a frost does among them,
       and drowning ([systems/statuses.md](systems/statuses.md#what-the-code-here-does))

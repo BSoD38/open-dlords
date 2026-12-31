@@ -53,7 +53,7 @@ meet](#how-an-effect-gives-its-spell).
 | Turns an effect to its target, and flies it | `0051df20`, `0051e240` |
 | Says which creature a flight meets, and which one a sprite of a stream | `0050d4f0`, `00527190` |
 | Says whether a creature guards, and whether it sends back | `004187f0`, `00418690` |
-| Applies the spell of an effect that has ended, and gives the dose of one | `0044f740`, `0041f1d0` |
+| Applies the spell of an effect that has ended, and deals the stream damage of one | `0044f740`, `0041f1d0` |
 | Gives the spell of an effect to all within reach | `00527bb0` |
 | Runs the emitters that go for a creature | `00520f50`, `005211c0` |
 | Runs the emitter that turns at its maker | `005231d0` |
@@ -459,9 +459,9 @@ that it is over.
   after the first of their two seconds.
 - **The kinds that are emitters and nothing else** apply it at once.
 
-**As a dose, for as long as it lasts.** `0041f1d0` (Steam `00421ed0`) adds the dose to what the
-creature [has taken of that spell](spells.md#streams-beams-and-clouds). Such a spell has no
-other result: nothing is applied when its effect ends.
+**As damage over time, for as long as it lasts.** `0041f1d0` (Steam `00421ed0`) adds the damage
+to what the creature [has taken of that spell](spells.md#streams-beams-and-clouds). Such a
+spell has no other result: nothing is applied when its effect ends.
 
 | Kinds | Whom | When |
 |---|---|---|
@@ -870,7 +870,7 @@ two seconds then. `odl::scene::EffectsOfStatuses` launches and ends those of a l
 
 **What carries a spell flies in the simulation.** `odl::simulation::SpellFlights` launches the
 effect of a spell, moves it with each step of the simulation, and says where its spell arrives
-and whom it touches with what share of the dose. It draws nothing: an `effects::ActiveEffects`
+and whom it touches with what share of the damage. It draws nothing: an `effects::ActiveEffects`
 moves its missiles, beams and emitters and an `effects::Flow` its sprites, the same two that
 move a drawn effect. The simulation asks for the drawn effect of each launch among its
 `effect_launches`, with the number of the flight in `Bound::flight`. Such an effect is not moved
@@ -905,9 +905,9 @@ This is what differs from the game:
   sprites, which no kind fills.
 - **A creature is a cylinder** to a missile and a beam, as wide as it is to one that walks into
   it, where the game tests the triangles of the posed model.
-- **A sprite's dose does not depend on the frame rate.** The game multiplies the dose of a
-  spell that is counted by the second by the length of the frame in which the sprite lands.
-  Here that is a sixtieth of a second.
+- **A sprite's damage does not depend on the frame rate.** The game multiplies the damage
+  of a spell that is counted by the second by the length of the frame in which the sprite
+  lands. Here that is a sixtieth of a second.
 - **A stream sways and a cloud travels by the clock.** The game moves both only in a frame
   that sends a sprite, so how fast depends on how many frames it draws. Here they move all
   the time, by what that comes to at 60 frames a second: 1,024 units a second for the kind

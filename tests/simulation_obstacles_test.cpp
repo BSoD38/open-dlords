@@ -633,7 +633,7 @@ TEST_CASE("a creature that something stops stands, and tries again a second late
     kind.speed = 64;
     std::minstd_rand random;
     simulation::WorldFlags flags;
-    // It strolls between two waypoints of a level, and is walled in at the first.
+    // It wanders between two waypoints of a level, and is walled in at the first.
     const auto bsp = walled_level();
     constexpr float units = formats::world_units_per_level_unit;
     made.position = {-500 * units, level::rest_before_a_plane * units, 0};

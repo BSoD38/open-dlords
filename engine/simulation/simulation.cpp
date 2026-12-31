@@ -1110,16 +1110,16 @@ void Simulation::land(const MemberLanding& landing) {
     }
 }
 
-// The leader practises the skill of an attack that got to `target`, and is paid if the attack killed it.
+// The leader gains experience in the skill of an attack that got to `target`, and is paid if the attack killed it.
 void Simulation::reward_attack(rules::AttackResult::Outcome outcome, std::size_t skill, Actor& target) {
     using Outcome = rules::AttackResult::Outcome;
     if (!growth_) {
         return;
     }
-    // The Steam release gives the practice before the shield and the armour are asked (`0042b0d0`), the Collector's
-    // Edition after both (`00426d60`).
+    // The Steam release gives the skill experience before the shield and the armour are asked (`0042b0d0`), the
+    // Collector's Edition after both (`00426d60`).
     if (outcome == Outcome::Hit || (combat_rules_->is_steam_version() && outcome == Outcome::Blocked)) {
-        growth_->practise_attack(*leader_->character, skill, target.fighter().level, random_);
+        growth_->add_attack_experience(*leader_->character, skill, target.fighter().level, random_);
     }
     reward_kill(target);
 }
@@ -1333,11 +1333,11 @@ void Simulation::drop_carried_items(Actor& actor) {
         return;
     }
     const auto attached = attached_to(actor.creature);
-    auto remains =
-        rules::remains_of({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached, actor.holds},
-                          *treasures_, combat_rules_->is_steam_version(), random_);
-    drop_beside(actor, remains.beside);
-    actor.holds = std::move(remains.on_the_body);
+    auto loot =
+        rules::roll_loot({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached, actor.holds},
+                         *treasures_, combat_rules_->is_steam_version(), random_);
+    drop_beside(actor, loot.dropped);
+    actor.holds = std::move(loot.on_corpse);
 }
 
 void Simulation::drop_corpse_items(const Actor& actor) {
@@ -1346,8 +1346,8 @@ void Simulation::drop_corpse_items(const Actor& actor) {
     }
     const auto attached = attached_to(actor.creature);
     drop_beside(actor,
-                rules::left_by_a_body({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached},
-                                      *items_, combat_rules_->is_steam_version()));
+                rules::loot_left_on_corpse({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached},
+                                           *items_, combat_rules_->is_steam_version()));
 }
 
 // 1.5C `0053d540`, Steam `005709b0`.
@@ -1356,7 +1356,7 @@ void Simulation::drop_beside(const Actor& actor, std::span<const std::uint16_t> 
     for (const auto item : items) {
         drop(item, actor.creature.position, raised_by, random_offset(256.0F, 512.0F),
              rules::seconds_to_lie(items_->item(item)), false,
-             make_of_a_find(item, rules::level_of_remains(actor.level(), random_)));
+             make_of_a_find(item, rules::loot_level(actor.level(), random_)));
     }
 }
 
@@ -1424,7 +1424,7 @@ std::optional<Simulation::Got> Simulation::take_from(Actor& body, std::size_t wh
     }
     const auto item = body.holds[which];
     body.holds.erase(body.holds.begin() + static_cast<std::ptrdiff_t>(which));
-    return give_to_the_leader(item, make_of_a_find(item, rules::level_of_remains(body.level(), random_)));
+    return give_to_the_leader(item, make_of_a_find(item, rules::loot_level(body.level(), random_)));
 }
 
 Simulation::Got Simulation::give_to_the_leader(std::uint16_t number, std::optional<data::ItemMake> make) {
@@ -1735,15 +1735,15 @@ void Simulation::conclude(const SceneEvents::Attempt& attempt, rules::LockAttemp
     }
     // 1.5C `0053c650`; Steam `0056f8b0`, and `004530d0` for its Bash.
     const auto skills = rules::LockAttempt::skills(steam);
-    const auto practise = [&](int skill, int min_points) {
+    const auto add_skill_experience = [&](int skill, int min_points) {
         const int points = min_points + static_cast<int>(random_below(random_, static_cast<std::size_t>(min_points)));
-        growth_->practise(*member, static_cast<std::size_t>(skill), points, attempt.level + 2);
+        growth_->add_skill_experience(*member, static_cast<std::size_t>(skill), points, attempt.level + 2);
     };
     if (outcome == Result::Solved && attempt.effect > 0) {
-        practise(skills.disarm_trap, attempt.level + 5);
-        practise(skills.inspect, attempt.level + 5);
+        add_skill_experience(skills.disarm_trap, attempt.level + 5);
+        add_skill_experience(skills.inspect, attempt.level + 5);
     } else if (outcome == Result::Bashed && steam) {
-        practise(skills.bash, attempt.level + 2);
+        add_skill_experience(skills.bash, attempt.level + 2);
     }
 }
 

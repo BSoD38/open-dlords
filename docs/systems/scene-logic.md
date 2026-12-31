@@ -403,17 +403,16 @@ pointer has passed. No screen plays it yet.
 `SceneEvents::operate` rolls the record of a prop at its first use. One that is left without
 an effect is dealt with at once, and with the ambush chance it names its monster, which the
 `Simulation` spawns at the prop as it spawns the creatures of an encounter. A lock or a trap
-waits: each use gives it out
-(`take_attempt`) until an outcome deals with it (`conclude`), which does to the record what
-[the table above](#what-an-attempt-comes-to) says for the version. `Simulation::conclude`
-adds the practice of the skills, with that of Bash for Steam's outcome 4, and a trap that
-goes off sends its missile at the leader from above its prop. Until a screen is there the
-game program answers every attempt with outcome 0, so every lock opens and every trap is
-disarmed at the first use. A member with the key of the switch on the prop passes the lock or
-the trap. Not there: the screen for an item that lies, whose lock or trap is dealt with as
-the item is picked up. What a record has rolled is saved with the segment, as the game
-saves it: a lock or a trap that waits keeps its effect, stays jammed and has gone off as
-often as before when the party comes back or a game is loaded.
+waits: each use gives it out (`take_attempt`) until an outcome deals with it (`conclude`),
+which does to the record what [the table above](#what-an-attempt-comes-to) says for the
+version. `Simulation::conclude` adds the experience of the skills, with that of Bash for
+Steam's outcome 4, and a trap that goes off sends its missile at the leader from above its
+prop. Until a screen is there the game program answers every attempt with outcome 0, so every
+lock opens and every trap is disarmed at the first use. A member with the key of the switch
+on the prop passes the lock or the trap. Not there: the screen for an item that lies, whose
+lock or trap is dealt with as the item is picked up. What a record has rolled is saved with
+the segment, as the game saves it: a lock or a trap that waits keeps its effect, stays jammed
+and has gone off as often as before when the party comes back or a game is loaded.
 
 The keys of [the switches](#switches) follow the rules above, for the member that the party
 is played with. A switch that lacks its key stays as it is, and so far nothing tells the

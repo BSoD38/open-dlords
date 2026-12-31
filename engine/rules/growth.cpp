@@ -13,7 +13,7 @@ namespace odl::rules {
 
 namespace {
 
-constexpr int practice_of_a_skill_point = 100;
+constexpr int experience_of_a_skill_point = 100;
 
 bool is_dead(const data::Character& member) { return member.hit_points <= 0; }
 
@@ -123,11 +123,12 @@ std::optional<int> Growth::price_of_skill(const data::Character& member, std::si
     if (steam_version_) {
         return level < member.level ? std::optional(1) : std::nullopt;
     }
-    const auto practised = member.practice.find(static_cast<std::uint8_t>(skill));
-    return practice_for(member, skill) - (practised != member.practice.end() ? practised->second : 0);
+    const auto gained_experience = member.skill_experience.find(static_cast<std::uint8_t>(skill));
+    return skill_experience_for_next_level(member, skill) -
+           (gained_experience != member.skill_experience.end() ? gained_experience->second : 0);
 }
 
-int Growth::practice_for(const data::Character& member, std::size_t skill) const {
+int Growth::skill_experience_for_next_level(const data::Character& member, std::size_t skill) const {
     const int level = skill_of(member, static_cast<int>(skill));
     const int intellect = attribute_in_use(member, data::Intellect);
     const auto classes = classes_of(member);
@@ -148,57 +149,58 @@ bool Growth::raise_skill(data::Character& member, std::size_t skill) const {
     if (!steam_version_ || skill_of(member, number) < 1) {
         member.points -= *asked;
         ++member.skills[number];
-        member.practice.erase(number);
+        member.skill_experience.erase(number);
         return true;
     }
-    if (!practise(member, skill, practice_of_a_skill_point, member.level + 1)) {
+    if (!add_skill_experience(member, skill, experience_of_a_skill_point, member.level + 1)) {
         return false;
     }
     member.points -= *asked;
     return true;
 }
 
-bool Growth::practise(data::Character& member, std::size_t skill, int points, int limit) const {
+bool Growth::add_skill_experience(data::Character& member, std::size_t skill, int points, int limit) const {
     const auto number = static_cast<std::uint8_t>(skill);
     const auto has = member.skills.find(number);
     if (points < 1 || has == member.skills.end() || has->second < 1 || has->second >= limit) {
         return false;
     }
     auto& level = has->second;
-    int practice = member.practice[number] + points;
+    int experience = member.skill_experience[number] + points;
     if (!steam_version_) {
-        if (const int asked = practice_for(member, skill); practice >= asked) {
+        if (const int asked = skill_experience_for_next_level(member, skill); experience >= asked) {
             ++level;
-            practice -= asked;
+            experience -= asked;
         }
     } else {
-        // A skill can rise more than one level at once, and practice beyond `limit` is lost.
-        for (int asked = practice_for(member, skill); practice >= asked; asked = practice_for(member, skill)) {
-            practice = level < limit ? practice - asked : 0;
+        // A skill can rise more than one level at once, and experience beyond `limit` is lost.
+        for (int asked = skill_experience_for_next_level(member, skill); experience >= asked;
+             asked = skill_experience_for_next_level(member, skill)) {
+            experience = level < limit ? experience - asked : 0;
             level += level < limit ? 1 : 0;
             if (level >= limit) {
-                practice = 0;
+                experience = 0;
             }
         }
     }
-    if (practice > 0) {
-        member.practice[number] = practice;
+    if (experience > 0) {
+        member.skill_experience[number] = experience;
     } else {
-        member.practice.erase(number);
+        member.skill_experience.erase(number);
     }
     return true;
 }
 
-void Growth::practise_attack(data::Character& member, std::size_t skill, int target_level,
-                             std::minstd_rand& random) const {
+void Growth::add_attack_experience(data::Character& member, std::size_t skill, int target_level,
+                                   std::minstd_rand& random) const {
     constexpr int levels_too_far_below = 10;
     if (skill == 0) {
         return;
     }
     if (!steam_version_) {
-        practise(member, skill, 1 + below(random, 5), target_level + 2);
+        add_skill_experience(member, skill, 1 + below(random, 5), target_level + 2);
     } else if (member.level - target_level < levels_too_far_below) {
-        practise(member, skill, 1 + below(random, 4), member.level + 1);
+        add_skill_experience(member, skill, 1 + below(random, 4), member.level + 1);
     }
 }
 

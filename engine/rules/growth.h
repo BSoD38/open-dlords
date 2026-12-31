@@ -37,19 +37,20 @@ public:
     int price(const data::Character& member, data::Attribute attribute) const;
     // Buys one point of the attribute. Returns false for a member that is dead or cannot pay.
     bool raise(data::Character& member, data::Attribute attribute) const;
-    // What the next level of a skill costs: points less the practice gained in the Collector's Edition (`004eb250`),
-    // one skill point in the Steam release, which opens the skill or adds 100 practice (`00453d80`). Nothing for a
-    // skill that the member may not learn or raise now (1.5C `004eb830`, Steam `004fdf70`).
+    // What the next level of a skill costs: points less the skill experience gained in the Collector's Edition
+    // (`004eb250`), one skill point in the Steam release, which opens the skill or adds 100 skill experience
+    // (`00453d80`). Nothing for a skill that the member may not learn or raise now (1.5C `004eb830`, Steam `004fdf70`).
     std::optional<int> price_of_skill(const data::Character& member, std::size_t skill) const;
-    // The practice that the skill's next level takes.
-    int practice_for(const data::Character& member, std::size_t skill) const;
+    // The experience that the skill's next level takes.
+    int skill_experience_for_next_level(const data::Character& member, std::size_t skill) const;
     bool raise_skill(data::Character& member, std::size_t skill) const;
-    // Adds practice to a skill that the member has, while its level is below `limit` (1.5C `004eb2d0`, Steam
-    // `004fdca0`). Returns whether the practice counted.
-    bool practise(data::Character& member, std::size_t skill, int points, int limit) const;
-    // The practice for an attack or a missile that hurt a target of `target_level` (1.5C in `00426d60` and `00428ba0`,
-    // Steam in `0042b0d0` and `0042d9b0`). `skill` is that of the weapon, or Kung Fu for bare hands.
-    void practise_attack(data::Character& member, std::size_t skill, int target_level, std::minstd_rand& random) const;
+    // Adds experience to a skill that the member has, while its level is below `limit` (1.5C `004eb2d0`, Steam
+    // `004fdca0`). Returns whether the experience counted.
+    bool add_skill_experience(data::Character& member, std::size_t skill, int points, int limit) const;
+    // The skill experience for an attack or a missile that hurt a target of `target_level` (1.5C in `00426d60` and
+    // `00428ba0`, Steam in `0042b0d0` and `0042d9b0`). `skill` is that of the weapon, or Kung Fu for bare hands.
+    void add_attack_experience(data::Character& member, std::size_t skill, int target_level,
+                               std::minstd_rand& random) const;
 
 private:
     bool may_have(const data::Character& member, std::size_t skill) const;

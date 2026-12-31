@@ -69,9 +69,9 @@ std::set<std::uint8_t> PartyMember::animations() const {
                                action::wade,
                                action::land_hard,
                                action::fall,
-                               action::flinch,
-                               action::wince,
-                               action::stagger,
+                               action::stagger_medium,
+                               action::stagger_light,
+                               action::stagger_heavy,
                                action::die,
                                action::guard,
                                action::guard_to_the_right,
@@ -293,11 +293,11 @@ void PartyMember::stagger(const rules::Stagger& stagger) {
     guards_ = false;
     raises_guard_ = false;
     if (stagger.severity == Severity::Light) {
-        stagger_action_ = action::wince;
+        stagger_action_ = action::stagger_light;
         until_ready_ = std::max(until_ready_, stagger.seconds);
         return;
     }
-    stagger_action_ = stagger.severity == Severity::Heavy ? action::stagger : action::flinch;
+    stagger_action_ = stagger.severity == Severity::Heavy ? action::stagger_heavy : action::stagger_medium;
     until_recovered_ = std::max(until_recovered_, stagger.seconds);
     combo_state_ = 0;
     hold_action_ = 0;
@@ -519,7 +519,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     }
     const auto stagger_action = std::exchange(stagger_action_, std::nullopt);
     const bool shows_it = stagger_action && does(*stagger_action);
-    if (stagger_action && *stagger_action != action::wince) {
+    if (stagger_action && *stagger_action != action::stagger_light) {
         // Getting up ends in standing by itself.
         action_ = gets_up && shows_it ? std::optional(action::stand) : std::nullopt;
     } else if (!is_staggered && (next != action_ || (landed_after && next == action::stand))) {

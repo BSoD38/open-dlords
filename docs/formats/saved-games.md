@@ -244,7 +244,7 @@ Everything that belongs to the character itself. The offsets that have been read
 | 0xB1 | 0xC7 | i32 | Points to spend: on everything in 1.5C, on skills in Steam |
 | | 0xCB | i32 | Points for attributes |
 | 0xB5 | 0xCF | i16 | Level |
-| 0xEF | 0x109 | 64 × 2 × i32 | Each skill: level, and practice towards the next |
+| 0xEF | 0x109 | 64 × 2 × i32 | Each skill: level, and experience towards the next |
 | 0x2EF | 0x309 | bits | Heraldries |
 | 0x3A0 | 0x3BA | 256 bytes | Quests |
 | 0x844 | 0x85E | records | The pack: 256 places of 20 bytes, or 405 of 48. See [an item](item-table.md#item-instances) |

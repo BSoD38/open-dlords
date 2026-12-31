@@ -322,9 +322,9 @@ void to_json(Json& json, const Character& character) {
     for (const auto& [skill, level] : character.skills) {
         skills.push_back({{"skill", skill}, {"level", level}});
     }
-    auto& practice = json["practice"] = Json::array();
-    for (const auto& [skill, points] : character.practice) {
-        practice.push_back({{"skill", skill}, {"points", points}});
+    auto& skill_experience = json["skill_experience"] = Json::array();
+    for (const auto& [skill, points] : character.skill_experience) {
+        skill_experience.push_back({{"skill", skill}, {"points", points}});
     }
     json["level"] = character.level;
     json["experience"] = character.experience;
@@ -349,9 +349,9 @@ void to_json(Json& json, const Character& character) {
             quests.push_back({{"quest", quest}, {"value", character.quests[quest]}});
         }
     }
-    auto& acquaintances = json["acquaintances"] = Json::array();
-    for (const auto& [script, known] : character.acquaintances) {
-        acquaintances.push_back({{"script", script}, {"flags", known.flags}, {"topics", known.topics}});
+    auto& dialogue_states = json["dialogue_states"] = Json::array();
+    for (const auto& [script, known] : character.dialogue_states) {
+        dialogue_states.push_back({{"script", script}, {"flags", known.flags}, {"topics", known.topics}});
     }
 }
 
@@ -373,9 +373,9 @@ void from_json(const Json& json, Character& character) {
         const auto number = one_of(skill.at("skill"), CharacterRules::max_skills, "skill");
         skill.at("level").get_to(character.skills[static_cast<std::uint8_t>(number)]);
     }
-    for (const auto& skill : json.value("practice", Json::array())) {
+    for (const auto& skill : json.value("skill_experience", Json::array())) {
         const auto number = one_of(skill.at("skill"), CharacterRules::max_skills, "skill");
-        skill.at("points").get_to(character.practice[static_cast<std::uint8_t>(number)]);
+        skill.at("points").get_to(character.skill_experience[static_cast<std::uint8_t>(number)]);
     }
     json.at("level").get_to(character.level);
     json.at("experience").get_to(character.experience);
@@ -393,10 +393,10 @@ void from_json(const Json& json, Character& character) {
     for (const auto& quest : json.at("quests")) {
         quest.at("value").get_to(character.quests[one_of(quest.at("quest"), Character::quest_count, "quest")]);
     }
-    for (const auto& known : json.at("acquaintances")) {
-        auto& acquaintance = character.acquaintances[known.at("script").get<std::int32_t>()];
-        known.at("flags").get_to(acquaintance.flags);
-        known.at("topics").get_to(acquaintance.topics);
+    for (const auto& known : json.at("dialogue_states")) {
+        auto& dialogue = character.dialogue_states[known.at("script").get<std::int32_t>()];
+        known.at("flags").get_to(dialogue.flags);
+        known.at("topics").get_to(dialogue.topics);
     }
 }
 
@@ -501,12 +501,12 @@ Character character_of(const formats::SavedGame::Member& member, const ItemTable
     character.experience = member.experience;
     character.bank = member.banked_experience;
     for (std::size_t number = 0; number < member.skills.size(); ++number) {
-        const auto& [level, practice] = member.skills[number];
+        const auto& [level, skill_experience] = member.skills[number];
         if (level > 0) {
             character.skills[static_cast<std::uint8_t>(number)] = level;
         }
-        if (level > 0 && practice > 0) {
-            character.practice[static_cast<std::uint8_t>(number)] = practice;
+        if (level > 0 && skill_experience > 0) {
+            character.skill_experience[static_cast<std::uint8_t>(number)] = skill_experience;
         }
     }
     character.points = member.skill_points;

@@ -437,7 +437,7 @@ RELEASE_TEST_CASE("game data: a bat flies about every level and a fish swims abo
                 const auto medium = number == bat ? Medium::Land : Medium::Water;
                 const auto from = paths.nearest({}, medium);
                 std::minstd_rand random;
-                const auto to = from ? paths.stroll(*from, medium, random) : std::nullopt;
+                const auto to = from ? paths.wander_destination(*from, medium, random) : std::nullopt;
                 if (!to || to == from || !paths.route(*from, *to, medium)) {
                     continue;
                 }
@@ -834,7 +834,7 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
 }
 
 RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send them round its water, its props and each "
-                  "other, and none strolls") {
+                  "other, and none wanders") {
     using odl::data::ModelTable;
     using odl::formats::Terrain;
     using odl::formats::Vec3;
@@ -963,9 +963,9 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
             for (int step = 0; step < 30; ++step) {
                 alone.update(1.0F / 30.0F, {behaviour, flags, random, [](float) { return false; }, std::nullopt});
             }
-            const bool strolls =
+            const bool wanders =
                 behaviour.mode == odl::simulation::Behaviour::goes_about && !alone.orders().destination;
-            CHECK(!strolls);
+            CHECK(!wanders);
             alive.push_back({.acting = odl::simulation::ActingCreature(creature, kind, 300.0F, std::move(script)),
                              .random = random,
                              .number = creature.number,

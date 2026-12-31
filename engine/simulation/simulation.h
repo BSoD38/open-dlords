@@ -133,7 +133,7 @@ public:
         spell_rules_.emplace(*combat_rules_, spells);
         status_rules_.emplace(combat_rules_->is_steam_version());
     }
-    // Sets how the leader is paid for a kill and practises its skills. Without this call it gains nothing.
+    // Sets how the leader is paid for a kill and gains skill experience. Without this call it gains nothing.
     void set_growth_rules(const rules::Growth& growth) { growth_ = growth; }
     // Sets how the dead, containers and broken props drop loot. This needs combat rules. Without this call they drop
     // nothing.
@@ -348,8 +348,8 @@ private:
     void update_statuses(Combatant who, float seconds);
     void update_all_statuses(float seconds);
 
-    // The leader practises the skill of a spell that it casts.
-    void practise(const data::Spell& spell, const rules::Cast& cast);
+    // The leader gains experience in the skill of a spell that it casts.
+    void add_skill_experience(const data::Spell& spell, const rules::Cast& cast);
     rules::SpellCaster spell_caster(std::optional<Combatant> who, const rules::SpellEffect& effect);
     rules::SpellTarget spell_target(Combatant who, const formats::Vec3& from);
     // Has a creature that is ready for it cast a spell.
@@ -598,7 +598,8 @@ private:
     std::optional<rules::Spells> spell_rules_;
     std::optional<rules::StatusRules> status_rules_;
     // What the streams have given: by who casts, who is touched and the spell.
-    std::map<std::tuple<std::optional<std::uint32_t>, std::uint32_t, std::uint16_t>, rules::StreamDoses> doses_;
+    std::map<std::tuple<std::optional<std::uint32_t>, std::uint32_t, std::uint16_t>, rules::StreamDamageTicker>
+        stream_tickers_;
     // In seconds. The pools of all creatures fill at once.
     float until_pools_fill_ = rules::seconds_to_give_back;
     std::optional<rules::TreasureTables> treasures_;

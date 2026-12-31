@@ -20,7 +20,7 @@ using formats::Vec3;
 constexpr float time_between_choices = 1.0F;
 // The delay before it searches for a path to its target again, after it found none.
 constexpr float time_between_tries = 0.5F;
-// A strolling creature picks its next destination when it is this close to the current one.
+// A wandering creature picks its next destination when it is this close to the current one.
 constexpr float almost_there = 1024.0F;
 constexpr float time_to_stand = 0.25F;
 // World units a second.
@@ -94,9 +94,9 @@ constexpr float start_of_a_flight = 480.0F;
 constexpr float vanishes_from = 8192.0F;
 constexpr std::int32_t script_that_vanishes = 157;
 constexpr std::size_t body_type_with_one_weapon_in_a_leap = 16;
-// A creature that never runs uses the stalking walk only when its target is nearer than this, or for a big body type
+// A creature that never runs uses the combat walk only when its target is nearer than this, or for a big body type
 // twice this.
-constexpr float stalks_from = 4096.0F;
+constexpr float combat_walk_range = 4096.0F;
 constexpr std::array<std::size_t, 14> big_body_types{8, 16, 25, 35, 36, 40, 44, 63, 69, 72, 73, 74, 79, 83};
 
 // How close it approaches (1.5C `0053ae90`, and `0049a0b6` for one that only wants to talk).
@@ -154,7 +154,7 @@ ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRec
     : script_(std::move(script)), body_height_(height_of(kind)),
       record_radius_(kind.radius > 0 ? static_cast<float>(kind.radius) : min_radius), reach_(creature.reach),
       melee_reach_(creature.reach), can_run_((kind.flags & MonsterRecord::NeverRuns) == 0),
-      stalks_from_afar_(std::ranges::find(big_body_types, creature.body_type) != big_body_types.end()),
+      long_combat_walk_(std::ranges::find(big_body_types, creature.body_type) != big_body_types.end()),
       never_holds_back_(creature.body_type == body_type_that_never_holds_back),
       hunts_((kind.flags & MonsterRecord::Hunts) != 0), bystander_((kind.flags & MonsterRecord::Bystander) != 0),
       hides_(creature.hides), comes_out_by_itself_(creature.comes_out_by_itself),
@@ -365,7 +365,7 @@ void ActingCreature::stagger(float seconds, rules::Stagger::Severity severity) {
     stands_for_ = 0.0F;
     steps_back_ = false;
     gait_.reset();
-    start(severity == Severity::Knockdown ? level::creature_action::fall_down : level::creature_action::flinch);
+    start(severity == Severity::Knockdown ? level::creature_action::fall_down : level::creature_action::stagger_medium);
 }
 
 std::optional<Landing> ActingCreature::take_hit() {
@@ -1134,13 +1134,13 @@ void ActingCreature::choose_path(const Surroundings& around, const std::optional
         }
         return;
     }
-    const bool strolls =
+    const bool wanders =
         behaviour_.mode == Behaviour::goes_about && !target() && !(script_ && script_->orders().destination);
-    if (!strolls || walk_.left_to_go() >= almost_there) {
+    if (!wanders || walk_.left_to_go() >= almost_there) {
         return;
     }
     const auto from = paths.nearest(walk_.eyes(), walk_.medium);
-    auto to = from ? paths.stroll(*from, walk_.medium, around.random) : std::nullopt;
+    auto to = from ? paths.wander_destination(*from, walk_.medium, around.random) : std::nullopt;
     // shortcut: one that flees goes by the waypoint of a few that is the farthest from the party; read where the
     // Steam version sends it (`00436b30`) once it is seen to run another way there.
     if (to && status_effects.flees > 0.0F && around.party_member()) {
@@ -1148,7 +1148,7 @@ void ActingCreature::choose_path(const Surroundings& around, const std::optional
             return length(paths.position(waypoint) - around.party_member()->feet);
         };
         for (int tried = 0; tried < 3; ++tried) {
-            const auto other = paths.stroll(*from, walk_.medium, around.random);
+            const auto other = paths.wander_destination(*from, walk_.medium, around.random);
             to = other && away(*other) > away(*to) ? other : to;
         }
     }
@@ -1185,9 +1185,9 @@ std::size_t ActingCreature::gait() const {
     if (walk_.runs) {
         return level::creature_action::run;
     }
-    const bool stalks =
-        fights() && (can_run_ || distance_ < (stalks_from_afar_ ? 2.0F * stalks_from : stalks_from));
-    return stalks ? level::creature_action::stalk : level::creature_action::walk;
+    const bool is_combat_walk =
+        fights() && (can_run_ || distance_ < (long_combat_walk_ ? 2.0F * combat_walk_range : combat_walk_range));
+    return is_combat_walk ? level::creature_action::combat_walk : level::creature_action::walk;
 }
 
 void ActingCreature::update(float seconds, const Surroundings& around) {

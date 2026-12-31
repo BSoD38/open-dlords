@@ -37,9 +37,9 @@ std::int32_t hit_points_of(const formats::MonsterRecord& kind, std::minstd_rand&
 std::set<std::uint8_t> animations_of(const level::Creature& creature, bool lands_and_flies,
                                      const std::optional<CharacterScript>& script, const data::ActionTable& table) {
     namespace action = level::creature_action;
-    std::set<std::size_t> actions{action::stand,     action::walk,      action::run,    action::stalk,
-                                  action::step_back, action::flinch,    action::fall_down, action::die,
-                                  creature.action};
+    std::set<std::size_t> actions{action::stand,       action::walk,      action::run,
+                                  action::combat_walk, action::step_back, action::stagger_medium,
+                                  action::fall_down,   action::die,       creature.action};
     if (script) {
         actions.merge(script->actions());
     }
@@ -486,9 +486,9 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
             const float chance = static_cast<float>(random_below(random_, 100)) / 100.0F;
             return act(playback_, *animations_, *actions_, number, performer, now, chance, life.action_rate());
         };
-        // Some body types have no animation for stalking.
-        const bool played = does(action_) || (action_ == level::creature_action::stalk &&
-                                              does(level::creature_action::walk));
+        // Some body types have no combat walk.
+        const bool played =
+            does(action_) || (action_ == level::creature_action::combat_walk && does(level::creature_action::walk));
         const auto* base = playback_.find(model::Playback::Role::Base);
         done_at_ = played && base != nullptr ? base->ends : now;
     }

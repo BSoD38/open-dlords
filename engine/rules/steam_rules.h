@@ -27,7 +27,7 @@ struct Classes {
 int max_hit_points(Classes classes, int level, int vitality);
 int max_mana(Classes classes, int level, int intellect);
 
-// The practice needed for the next level of a skill. One skill point is worth 100 practice.
+// The experience needed for the next level of a skill. One skill point is worth 100 skill experience.
 int skill_price(const data::CharacterRules& rules, Classes classes, std::size_t skill, int level, int intellect);
 
 // `cost` is the mana cost of the item, `spell_level` the level of the spell.

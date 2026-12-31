@@ -848,30 +848,31 @@ TEST_CASE("a member of the Collector's Edition spends what it earns on attribute
     member.skills[3] = 4;
     CHECK(!growth.price_of_skill(member, 3));
 
-    // Practice counts below the limit, takes its amount off the price, and raises the skill when it reaches the price.
+    // Skill experience counts below the limit, takes its amount off the price, and raises the skill when it reaches the
+    // price.
     member.skills = {{2, 1}};
-    CHECK(growth.practise(member, 2, 990, 3));
-    CHECK(member.practice.at(2) == 990);
+    CHECK(growth.add_skill_experience(member, 2, 990, 3));
+    CHECK(member.skill_experience.at(2) == 990);
     CHECK(growth.price_of_skill(member, 2) == 1000);
-    CHECK(growth.practise(member, 2, 1005, 3));
+    CHECK(growth.add_skill_experience(member, 2, 1005, 3));
     CHECK(member.skills.at(2) == 2);
-    CHECK(member.practice.at(2) == 5);
-    CHECK(!growth.practise(member, 2, 5, 2));
-    CHECK(!growth.practise(member, 4, 5, 9));
+    CHECK(member.skill_experience.at(2) == 5);
+    CHECK(!growth.add_skill_experience(member, 2, 5, 2));
+    CHECK(!growth.add_skill_experience(member, 4, 5, 9));
     CHECK(growth.raise_skill(member, 2));
     CHECK(member.skills.at(2) == 3);
-    CHECK(member.practice.empty());
+    CHECK(member.skill_experience.empty());
     CHECK(member.points == 12005 - 3975);
 
-    // The practice of an attack: 1 to 5 points, while the skill is less than two levels above the target.
+    // The skill experience of an attack: 1 to 5 points, while the skill is less than two levels above the target.
     std::minstd_rand random;
-    growth.practise_attack(member, 2, 1, random);
-    CHECK(member.practice.empty());
-    growth.practise_attack(member, 2, 2, random);
-    CHECK(member.practice.at(2) >= 1);
-    CHECK(member.practice.at(2) <= 5);
-    growth.practise_attack(member, 0, 9, random);
-    CHECK(member.practice.size() == 1);
+    growth.add_attack_experience(member, 2, 1, random);
+    CHECK(member.skill_experience.empty());
+    growth.add_attack_experience(member, 2, 2, random);
+    CHECK(member.skill_experience.at(2) >= 1);
+    CHECK(member.skill_experience.at(2) <= 5);
+    growth.add_attack_experience(member, 0, 9, random);
+    CHECK(member.skill_experience.size() == 1);
 
     // A dead member earns and buys nothing.
     auto dead = member;
@@ -935,27 +936,27 @@ TEST_CASE("a member of the Steam release gains levels, which bring points, and b
     CHECK(growth.raise_skill(member, 1));
     CHECK(member.skills.at(1) == 1);
     CHECK(member.points == 3);
-    // The next point is 100 practice, the price of the second level. A skill does not pass the member's level.
+    // The next point is 100 skill experience, the price of the second level. A skill does not pass the member's level.
     CHECK(growth.raise_skill(member, 1));
     CHECK(member.skills.at(1) == 2);
-    CHECK(member.practice.empty());
+    CHECK(member.skill_experience.empty());
     CHECK(member.points == 2);
     CHECK(!growth.price_of_skill(member, 1));
     CHECK(!growth.raise_skill(member, 1));
-    // Practice from use takes the skill one level further, where the practice left over is lost.
-    CHECK(growth.practise(member, 1, 250, 3));
+    // Experience from use takes the skill one level further, where the experience left over is lost.
+    CHECK(growth.add_skill_experience(member, 1, 250, 3));
     CHECK(member.skills.at(1) == 3);
-    CHECK(member.practice.empty());
-    CHECK(!growth.practise(member, 1, 50, 3));
+    CHECK(member.skill_experience.empty());
+    CHECK(!growth.add_skill_experience(member, 1, 50, 3));
 
-    // An attack on a target ten levels below the member or more gives no practice.
+    // An attack on a target ten levels below the member or more gives no skill experience.
     std::minstd_rand random;
     member.level = 12;
-    growth.practise_attack(member, 1, 2, random);
-    CHECK(member.practice.empty());
-    growth.practise_attack(member, 1, 3, random);
-    CHECK(member.practice.at(1) >= 1);
-    CHECK(member.practice.at(1) <= 4);
+    growth.add_attack_experience(member, 1, 2, random);
+    CHECK(member.skill_experience.empty());
+    growth.add_attack_experience(member, 1, 3, random);
+    CHECK(member.skill_experience.at(1) >= 1);
+    CHECK(member.skill_experience.at(1) <= 4);
 }
 
 TEST_CASE("the harder a hit, the worse and the longer its target staggers, by the measure of each release") {
@@ -1638,7 +1639,7 @@ TEST_CASE("a new member of the Collector's Edition has its race's attributes and
     CHECK(urgoth.mana == 0);
     CHECK(urgoth.gold == 0);
     CHECK(urgoth.quests == decltype(urgoth.quests){});
-    CHECK(urgoth.acquaintances.empty());
+    CHECK(urgoth.dialogue_states.empty());
 
     // A female is weaker and less hardy, cleverer and nimbler.
     const auto female = odl::rules::new_character(rules, no_items, false, {"Mara", 4, true}, random);
@@ -1892,47 +1893,46 @@ TEST_CASE("the dead leave what they had: about them in the Collector's Edition, 
     std::minstd_rand random;
     const Numbers worn{sword, amulet, key, arrows, knife, tail, relic, letter};
     const Numbers attached{sword, arrows, knife, tail, relic, letter};
-    const odl::rules::Belongings had{1, 20, worn, attached};
+    const odl::rules::LootSource had{1, 20, worn, attached};
 
-    const auto collectors = odl::rules::remains_of(had, tables, false, random);
-    CHECK(collectors.beside == Numbers{sword, arrows, knife, relic, letter, potion, altar});
-    CHECK(collectors.on_the_body.empty());
-    CHECK(odl::rules::left_by_a_body(had, items, false) == Numbers{key});
+    const auto collectors = odl::rules::roll_loot(had, tables, false, random);
+    CHECK(collectors.dropped == Numbers{sword, arrows, knife, relic, letter, potion, altar});
+    CHECK(collectors.on_corpse.empty());
+    CHECK(odl::rules::loot_left_on_corpse(had, items, false) == Numbers{key});
 
-    const auto steam = odl::rules::remains_of(had, tables, true, random);
-    CHECK(steam.on_the_body == Numbers{key, sword, potion});
-    CHECK(steam.beside == Numbers{relic, letter});
-    CHECK(odl::rules::left_by_a_body(had, items, true).empty());
+    const auto steam = odl::rules::roll_loot(had, tables, true, random);
+    CHECK(steam.on_corpse == Numbers{key, sword, potion});
+    CHECK(steam.dropped == Numbers{relic, letter});
+    CHECK(odl::rules::loot_left_on_corpse(had, items, true).empty());
 
     SUBCASE("some body types hold nothing") {
-        const auto of_one = odl::rules::remains_of({1, 85, worn, attached}, tables, true, random);
-        CHECK(of_one.on_the_body.empty());
-        CHECK(of_one.beside == Numbers{key, sword, relic, letter, potion});
+        const auto of_one = odl::rules::roll_loot({1, 85, worn, attached}, tables, true, random);
+        CHECK(of_one.on_corpse.empty());
+        CHECK(of_one.dropped == Numbers{key, sword, relic, letter, potion});
     }
     SUBCASE("what a shop never runs out of is left one time in three") {
         int left = 0;
         const Numbers one{spear};
         for (int i = 0; i < 3000; ++i) {
-            left += static_cast<int>(
-                odl::rules::remains_of({0, 20, one, one}, tables, true, random).on_the_body.size());
+            left += static_cast<int>(odl::rules::roll_loot({0, 20, one, one}, tables, true, random).on_corpse.size());
         }
         CHECK(left == doctest::Approx(1000.0).epsilon(0.1));
     }
     SUBCASE("a pack has room for ten with what is worn") {
         const Numbers nine(9, amulet);
-        CHECK(odl::rules::remains_of({1, 20, nine, {}}, tables, false, random).beside == Numbers{potion});
+        CHECK(odl::rules::roll_loot({1, 20, nine, {}}, tables, false, random).dropped == Numbers{potion});
         const Numbers eleven(11, amulet);
-        CHECK(odl::rules::remains_of({1, 20, eleven, {}}, tables, false, random).beside.empty());
+        CHECK(odl::rules::roll_loot({1, 20, eleven, {}}, tables, false, random).dropped.empty());
     }
     SUBCASE("what it carried besides falls as its treasure does, and took room in the pack") {
         const Numbers carried{sword};
-        CHECK(odl::rules::remains_of({1, 20, {}, {}, carried}, tables, false, random).beside ==
+        CHECK(odl::rules::roll_loot({1, 20, {}, {}, carried}, tables, false, random).dropped ==
               Numbers{potion, altar, sword});
-        const auto steam_thief = odl::rules::remains_of({1, 20, {}, {}, carried}, tables, true, random);
-        CHECK(steam_thief.on_the_body == Numbers{potion, sword});
-        CHECK(steam_thief.beside.empty());
+        const auto steam_thief = odl::rules::roll_loot({1, 20, {}, {}, carried}, tables, true, random);
+        CHECK(steam_thief.on_corpse == Numbers{potion, sword});
+        CHECK(steam_thief.dropped.empty());
         const Numbers nine(9, amulet);
-        CHECK(odl::rules::remains_of({1, 20, nine, {}, carried}, tables, false, random).beside == Numbers{sword});
+        CHECK(odl::rules::roll_loot({1, 20, nine, {}, carried}, tables, false, random).dropped == Numbers{sword});
     }
     SUBCASE("two body types without a treasure of their own have one all the same") {
         std::vector<TreasureEntries> many(210);
@@ -1945,9 +1945,9 @@ TEST_CASE("the dead leave what they had: about them in the Collector's Edition, 
         const auto theirs = treasures_of(many);
         const odl::rules::TreasureTables of_many{theirs, lists, items};
         for (int i = 0; i < 50; ++i) {
-            CHECK(odl::rules::remains_of({0, 88, {}, {}}, of_many, false, random).beside == Numbers{amulet});
-            CHECK(odl::rules::remains_of({0, 90, {}, {}}, of_many, false, random).beside == Numbers{sword});
-            CHECK(odl::rules::remains_of({0, 91, {}, {}}, of_many, false, random).beside.empty());
+            CHECK(odl::rules::roll_loot({0, 88, {}, {}}, of_many, false, random).dropped == Numbers{amulet});
+            CHECK(odl::rules::roll_loot({0, 90, {}, {}}, of_many, false, random).dropped == Numbers{sword});
+            CHECK(odl::rules::roll_loot({0, 91, {}, {}}, of_many, false, random).dropped.empty());
         }
     }
 }
@@ -2139,8 +2139,8 @@ TEST_CASE("an item that somebody finds is made the better the higher the level o
 
     std::set<int> levels;
     for (int i = 0; i < 100; ++i) {
-        levels.insert(odl::rules::level_of_remains(24, random));
-        CHECK(odl::rules::level_of_remains(1, random) == 1);
+        levels.insert(odl::rules::loot_level(24, random));
+        CHECK(odl::rules::loot_level(1, random) == 1);
     }
     CHECK(levels == std::set{3, 4, 5});
 }

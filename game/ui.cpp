@@ -844,9 +844,11 @@ void Ui::show_character(Play& play) {
         }
         ImGui::PushID(data::attribute_count + skill);
         ImGui::Text("%s: %d", name_of(strings_, first_skill + skill).c_str(), level);
-        if (const auto practised = member.practice.find(skill); practised != member.practice.end()) {
+        if (const auto gained_experience = member.skill_experience.find(skill);
+            gained_experience != member.skill_experience.end()) {
             ImGui::SameLine();
-            ImGui::TextDisabled("practice %d of %d", practised->second, growth.practice_for(member, skill));
+            ImGui::TextDisabled("experience %d of %d", gained_experience->second,
+                                growth.skill_experience_for_next_level(member, skill));
         }
         if (price) {
             offer(*price, member.points, [&play, skill] { play.raise_skill(skill); });

@@ -240,7 +240,7 @@ void CharacterScript::update(float seconds, const Situation& situation) {
     }
     if (auto topic = std::exchange(state_.asked, std::nullopt); topic && state_.talks && state_.handlers[asked_about]) {
         if (auto* member = character_of(situation)) {
-            for (auto& known : member->acquaintances[number_].topics) {
+            for (auto& known : member->dialogue_states[number_].topics) {
                 known.asked = known.asked || formats::same_ignoring_case(known.word, *topic);
             }
         }
@@ -420,7 +420,7 @@ std::vector<CharacterScript::Topic> CharacterScript::topics(const data::Characte
         topics.push_back({offered, false});
     }
     const auto own = static_cast<std::ptrdiff_t>(topics.size());
-    if (const auto known = member.acquaintances.find(number_); known != member.acquaintances.end()) {
+    if (const auto known = member.dialogue_states.find(number_); known != member.dialogue_states.end()) {
         for (const auto& topic : known->second.topics) {
             const auto answered = std::ranges::find_if(texts_.keywords, [&](const std::string& keyword) {
                 return formats::same_ignoring_case(keyword, topic.word);
@@ -575,12 +575,12 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
     case SetMemberBit:
     case SetBitOfParty:
         if (member != nullptr) {
-            set_bit(member->acquaintances[number_].flags);
+            set_bit(member->dialogue_states[number_].flags);
         }
         break;
     case SetMemberBitWithOthers:
         if (member != nullptr) {
-            set_bit(member->acquaintances[operand(0) == itself ? number_ : operand(0)].flags, 1);
+            set_bit(member->dialogue_states[operand(0) == itself ? number_ : operand(0)].flags, 1);
         }
         break;
     case SetTimer:
@@ -774,8 +774,8 @@ std::int32_t CharacterScript::call(const NpcOperand& function, const Situation& 
         if (member == nullptr) {
             return 0;
         }
-        const auto known = member->acquaintances.find(script);
-        return known != member->acquaintances.end() && (known->second.flags & bit(number)) != 0 ? 1 : 0;
+        const auto known = member->dialogue_states.find(script);
+        return known != member->dialogue_states.end() && (known->second.flags & bit(number)) != 0 ? 1 : 0;
     };
     const auto quest = [&](std::int32_t number) {
         return member != nullptr && data::Character::is_a_quest(number)

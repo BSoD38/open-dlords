@@ -313,7 +313,7 @@ TEST_CASE("an event launches an effect at a prop, and one with a spell from the 
     CHECK(battle.character.hit_points < 100000);
 }
 
-TEST_CASE("a trap that is disarmed is practice for Disarm Trap and Inspect, and Steam's Bash for Bash") {
+TEST_CASE("a trap that is disarmed gives experience in Disarm Trap and Inspect, and Steam's Bash for Bash") {
     using Result = rules::LockAttempt::Outcome;
     constexpr std::uint8_t bash = 36;
     for (const bool steam : {false, true}) {
@@ -335,7 +335,7 @@ TEST_CASE("a trap that is disarmed is practice for Disarm Trap and Inspect, and 
         auto& member = battle.character;
         member.skills = {{disarm_trap, 1}, {inspect, 4}, {pick_locks, 1}, {bash, 1}};
         const auto comes_to = [&](std::uint32_t chest, Result result) {
-            member.practice.clear();
+            member.skill_experience.clear();
             battle.simulation->use(chest, battle.now);
             const auto attempt = battle.simulation->take_attempt();
             REQUIRE(attempt);
@@ -344,20 +344,20 @@ TEST_CASE("a trap that is disarmed is practice for Disarm Trap and Inspect, and 
         };
 
         comes_to(1, Result::Missed);
-        CHECK(member.practice.empty());
+        CHECK(member.skill_experience.empty());
         // 7 to 13 points for a trap of level 2, and none for a skill that is two levels above it.
         comes_to(1, Result::Solved);
-        CHECK(member.practice[disarm_trap] >= 7);
-        CHECK(member.practice[disarm_trap] <= 13);
-        CHECK(member.practice.size() == 1);
+        CHECK(member.skill_experience[disarm_trap] >= 7);
+        CHECK(member.skill_experience[disarm_trap] <= 13);
+        CHECK(member.skill_experience.size() == 1);
 
         comes_to(2, Result::Bashed);
-        CHECK(member.practice[bash] >= (steam ? 4 : 0));
-        CHECK(member.practice[bash] <= (steam ? 7 : 0));
-        CHECK(member.practice.size() == 1);
+        CHECK(member.skill_experience[bash] >= (steam ? 4 : 0));
+        CHECK(member.skill_experience[bash] <= (steam ? 7 : 0));
+        CHECK(member.skill_experience.size() == 1);
 
         comes_to(4, Result::Solved);
-        CHECK(member.practice.empty());
+        CHECK(member.skill_experience.empty());
     }
 }
 

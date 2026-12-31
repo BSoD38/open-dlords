@@ -261,7 +261,8 @@ TEST_CASE("a creature goes after the leader") {
 TEST_CASE("a door hurts a creature twice a second at most and staggers it, unless its script forbids it") {
     namespace action = level::creature_action;
     auto actions = no_actions();
-    actions.actions[action::flinch].plays = {{data::ActionTable::PlaybackMode::Once, 40, 40, std::nullopt, 0.0F, 0.0F}};
+    actions.actions[action::stagger_medium].plays = {
+        {data::ActionTable::PlaybackMode::Once, 40, 40, std::nullopt, 0.0F, 0.0F}};
     model::AnimationSet animations;
     animations.animations[40].duration = 0.3F;
     const auto bsp = solid_level({{ground}});
@@ -310,16 +311,16 @@ TEST_CASE("a door hurts a creature twice a second at most and staggers it, unles
     kind.blood = 3;
     simulation::Actor giant(creature, kind, std::nullopt, actions);
     giant.start(animations, 0.0F, now);
-    int flinches = 0;
+    int staggers = 0;
     for (int i = 0; i < 8; ++i) {
         giant.crush(false);
         now += 0.6;
         giant.update(0.0F, now, paths, 1, flags, std::nullopt);
-        flinches += giant.playing() != nullptr && giant.playing()->find(model::Playback::Role::Base) != nullptr &&
+        staggers += giant.playing() != nullptr && giant.playing()->find(model::Playback::Role::Base) != nullptr &&
                     giant.playing()->find(model::Playback::Role::Base)->started == now;
         giant.update(0.6F, now, paths, 1, flags, std::nullopt);
     }
-    CHECK(flinches == 1);
+    CHECK(staggers == 1);
     CHECK(!giant.take_blood());
 }
 

@@ -27,7 +27,7 @@ the code and nothing was tried in the running games.
 | Gives what a level brings | `004ec760` | `0050aa10` |
 | Price of an attribute | `004eb110` | 1 point |
 | Price of a skill | `004eb250`, `004eb210`, `004eb180` | `004fdc40`, `004fdbf0` |
-| Practice of a skill | `004eb2d0` | `004fdca0` |
+| Experience of a skill | `004eb2d0` | `004fdca0` |
 | Works the sheet out again | `004eb090` | `004fdae0` |
 | What the gear adds | `004defe0` | `004fae80` |
 | Makes a new character | `004da510`, `004d7f10` | `004f6620`, `004f3db0` |
@@ -98,7 +98,7 @@ From level L to the next:
    factors of those classes of the member that learn the skill well, 0.5 or 0.75 each, and k
    is how many they are.
 3. Each point of Intellect over 10 takes 0.5 % off, and each below adds as much.
-4. The practice that the member has is taken off.
+4. The skill experience that the member has is taken off.
 
 So a skill that no class of the member learns well costs twice as much with each level, one
 that a class does learn well 1.8 times, and with two such classes 1.62 times.
@@ -107,10 +107,10 @@ At level 0, a skill that belongs to classes can be started only by one of them, 
 skill that it builds on must have the level that is asked for. Above 0, the skill that it
 builds on must be higher than the skill is now.
 
-**Practice** adds to a skill that the member already has, up to a limit; when it reaches the
-price the skill rises and the rest is kept.
+**Skill experience** adds to a skill that the member already has, up to a limit; when it
+reaches the price the skill rises and the rest is kept.
 
-| Deed | Practice | Up to level |
+| Deed | Skill experience | Up to level |
 |---|---|---|
 | A melee hit or missile that does damage | 1 + random below 5, in the skill of the weapon, or Kung Fu | The target's level + 2 |
 | A theft that works | 1 + random below 5, in Steal | The victim's level + 2 |
@@ -226,15 +226,16 @@ that it holds.
 An attribute costs 1 point, always, and has no highest value. The affinities of the races are
 still in the file and nothing reads them.
 
-A level of a skill costs practice: 100 × the level that it has, 100 for the first. Half as
-much again is asked for the general skills, and for those of the thief unless the first or
-second class is Rogue. A fifth of the Intellect comes off in percent, 20 at the most.
+A level of a skill costs skill experience: 100 × the level that it has, 100 for the first.
+Half as much again is asked for the general skills, and for those of the thief unless the
+first or second class is Rogue. A fifth of the Intellect comes off in percent, 20 at the
+most.
 
-A skill point opens a skill or gives 100 practice, and does so only while the skill is below
-the member's level. Use gives practice too, and counts for much more than in the Collector's
-Edition:
+A skill point opens a skill or gives 100 skill experience, and does so only while the skill
+is below the member's level. Use gives skill experience too, and counts for much more than
+in the Collector's Edition:
 
-| Deed | Practice | Up to level |
+| Deed | Skill experience | Up to level |
 |---|---|---|
 | A melee hit or missile that damages a target less than 10 levels below | 1 + random below 4 | The member's level + 1 |
 | A spell of level s on such a target | s / 2 + 2 + random below s + 4, in its school | The member's level + 1 |
@@ -385,12 +386,12 @@ Thrall.
 `odl::rules::Growth` is how the member grows, by the rule of its release. It pays a kill and a
 treasure, with Honor in the Steam release; it works the level out and gives what a level
 brings; it tells the price of an attribute and of a skill and whether the member may buy it;
-and it counts the practice of a melee hit or a missile of the member that does damage. The
-game program works the level out as each original does: in every frame in the Steam release,
-and when the character page opens in the Collector's Edition. That page opens with **C**. It
-shows the level, the experience and the points, and has a button beside each attribute, and
-beside each skill that the member has or may start. The gear that asks for more than its
-wearer has costs the member of the Collector's Edition strike, parry and time [in the
+and it gives the skill experience of a melee hit or a missile of the member that does damage.
+The game program works the level out as each original does: in every frame in the Steam
+release, and when the character page opens in the Collector's Edition. That page opens with
+**C**. It shows the level, the experience and the points, and has a button beside each
+attribute, and beside each skill that the member has or may start. The gear that asks for more
+than its wearer has costs the member of the Collector's Edition strike, parry and time [in the
 fight](combat.md#what-the-code-here-does).
 
 What it wears is [drawn on it](monsters-and-items.md#what-a-member-wears-and-holds) and
@@ -399,8 +400,8 @@ hand.
 
 Not as in the game:
 
-- Practice comes from attacks, from missiles and from a trap that is disarmed: not from a spell, a
-  theft or a repair.
+- Skill experience comes from attacks, from missiles and from a trap that is disarmed: not from a
+  spell, a theft or a repair.
 - There is no trainer and no award, and a heraldry is not got in play.
 - Most skills do nothing yet. [The fight](combat.md#what-the-code-here-does) says which
   count there, and [what a member may put on](inventory.md) goes by them.
@@ -424,5 +425,5 @@ Not as in the game:
 
 - Whether the Collector's Edition's level really lags until the page is opened, and whether
   Steam's level really comes before the bar is full: to be seen in the running games.
-- How much practice breaking a lock open gives in the Steam release (`0045374b`).
+- How much skill experience breaking a lock open gives in the Steam release (`0045374b`).
 - Which classes past the second the Steam release reads anywhere else.

@@ -44,7 +44,7 @@ std::uint16_t from_a_list(const TreasureRecord::Entry& entry, const formats::Rec
 }
 
 // Some body types have their own treasure record, used when the creature's record names none (1.5C `00492930`).
-std::size_t first_treasure(const Belongings& had, std::minstd_rand& random) {
+std::size_t first_treasure(const LootSource& had, std::minstd_rand& random) {
     if (had.treasure != 0) {
         return static_cast<std::size_t>(std::max<std::int16_t>(had.treasure, 0));
     }
@@ -57,30 +57,30 @@ std::size_t first_treasure(const Belongings& had, std::minstd_rand& random) {
 bool triggers_something(const ItemRecord& item) { return (item.pickup_trigger & 0x8000U) != 0; }
 
 // 1.5C `0053dd80`.
-Remains collectors_remains(const Belongings& had, std::span<const std::uint16_t> pack, const data::ItemTable& items) {
-    Remains remains;
+LootDrop collectors_loot(const LootSource& had, std::span<const std::uint16_t> pack, const data::ItemTable& items) {
+    LootDrop loot;
     for (const auto number : had.attached) {
         const auto* item = found(items, number);
         if (item != nullptr && !item->has(ItemRecord::BoundToOwner)) {
-            remains.beside.push_back(number);
+            loot.dropped.push_back(number);
         }
     }
-    remains.beside.insert(remains.beside.end(), pack.begin(), pack.end());
-    return remains;
+    loot.dropped.insert(loot.dropped.end(), pack.begin(), pack.end());
+    return loot;
 }
 
 // Steam `00571230`.
-Remains steam_remains(const Belongings& had, std::span<const std::uint16_t> pack, const data::ItemTable& items,
-                      std::minstd_rand& random) {
+LootDrop steam_loot(const LootSource& had, std::span<const std::uint16_t> pack, const data::ItemTable& items,
+                    std::minstd_rand& random) {
     constexpr std::uint16_t thrown = 1;
     constexpr std::array<std::size_t, 5> body_types_that_hold_nothing{53, 56, 85, 156, 157};
     const bool holds =
         std::ranges::find(body_types_that_hold_nothing, had.body_type) == body_types_that_hold_nothing.end();
-    Remains remains;
+    LootDrop loot;
     const auto leave = [&](std::uint16_t number, const ItemRecord& item) {
-        const bool on_the_body = holds && item.pickup_text == 0 && !triggers_something(item) &&
-                                 remains.on_the_body.size() < room_of_a_pack;
-        (on_the_body ? remains.on_the_body : remains.beside).push_back(number);
+        const bool on_corpse =
+            holds && item.pickup_text == 0 && !triggers_something(item) && loot.on_corpse.size() < room_of_a_pack;
+        (on_corpse ? loot.on_corpse : loot.dropped).push_back(number);
     };
     std::vector<std::uint16_t> quest_items;
     for (const auto& all : {had.worn, pack}) {
@@ -110,7 +110,7 @@ Remains steam_remains(const Belongings& had, std::span<const std::uint16_t> pack
             leave(number, *item);
         }
     }
-    return remains;
+    return loot;
 }
 
 } // namespace
@@ -161,16 +161,15 @@ std::size_t treasure_of_a_broken_prop(std::size_t kind, std::size_t segment, std
     return in_a_late_segment && below(random, 3) != 0 ? record + 1 : record;
 }
 
-Remains remains_of(const Belongings& had, const TreasureTables& tables, bool steam_version,
-                   std::minstd_rand& random) {
+LootDrop roll_loot(const LootSource& had, const TreasureTables& tables, bool steam_version, std::minstd_rand& random) {
     auto pack = rolled_treasure(first_treasure(had, random), tables, false, random).items;
     pack.resize(std::min(pack.size(), room_of_a_pack - std::min(had.worn.size() + had.carried.size(), room_of_a_pack)));
     pack.insert(pack.end(), had.carried.begin(), had.carried.end());
-    return steam_version ? steam_remains(had, pack, tables.items, random)
-                         : collectors_remains(had, pack, tables.items);
+    return steam_version ? steam_loot(had, pack, tables.items, random) : collectors_loot(had, pack, tables.items);
 }
 
-std::vector<std::uint16_t> left_by_a_body(const Belongings& had, const data::ItemTable& items, bool steam_version) {
+std::vector<std::uint16_t> loot_left_on_corpse(const LootSource& had, const data::ItemTable& items,
+                                               bool steam_version) {
     std::vector<std::uint16_t> left;
     for (const auto number : had.worn) {
         const auto* item = found(items, number);

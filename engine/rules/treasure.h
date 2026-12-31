@@ -34,7 +34,7 @@ bool finds_better_treasure(const data::Character& member);
 // The treasure record of a prop that breaks (1.5C `0042a6f0`, Steam `00436490`).
 std::size_t treasure_of_a_broken_prop(std::size_t kind, std::size_t segment, std::minstd_rand& random);
 
-struct Belongings {
+struct LootSource {
     // The first treasure record of the creature's record. Items from the second one are never dropped.
     std::int16_t treasure = 0;
     std::size_t body_type = 0;
@@ -45,17 +45,16 @@ struct Belongings {
     std::span<const std::uint16_t> carried{};
 };
 // Where the items go when the creature dies.
-struct Remains {
-    std::vector<std::uint16_t> beside;
+struct LootDrop {
+    std::vector<std::uint16_t> dropped;
     // The Steam release leaves most items on the corpse, for a member to loot.
-    std::vector<std::uint16_t> on_the_body;
+    std::vector<std::uint16_t> on_corpse;
 };
 // 1.5C `0053dd80`, Steam `00571230`.
-Remains remains_of(const Belongings& had, const TreasureTables& tables, bool steam_version,
-                   std::minstd_rand& random);
+LootDrop roll_loot(const LootSource& had, const TreasureTables& tables, bool steam_version, std::minstd_rand& random);
 // The items that drop once the corpse disappears (1.5C `0053e050`). The Steam release has dropped them all before
 // that.
-std::vector<std::uint16_t> left_by_a_body(const Belongings& had, const data::ItemTable& items, bool steam_version);
+std::vector<std::uint16_t> loot_left_on_corpse(const LootSource& had, const data::ItemTable& items, bool steam_version);
 
 // How long an item that a creature drops stays on the ground, in seconds. Nothing for an item that never disappears
 // (1.5C `0053cc90`, Steam `00570060`).

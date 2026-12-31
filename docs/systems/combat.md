@@ -187,8 +187,9 @@ its shield: its guard comes down, and what is left of its own wait is gone.
 
 **A big attacker** is felt all the same when a shield blocks its attack or armour stops it: the
 target [staggers](#stagger) as from a hit of 0 damage, whenever it was hurt last, which has a
-member wince for 0.1 seconds and takes its guard down, and [it is pushed](#the-push). The big
-body types are 8, 16, 25, 35, 36, 40, 44, 51, 61, 63, 69, 72, 73, 74, 79, 83, 146, 149, 150 and
+member play its light stagger for 0.1 seconds and takes its guard down, and [it is
+pushed](#the-push). The big body types are 8, 16, 25, 35, 36, 40, 44, 51, 61, 63, 69, 72, 73,
+74, 79, 83, 146, 149, 150 and
 152. In the Steam release nobody staggers from 0 damage, so the push alone is left there.
 
 **The stance of a fight.** A member stands in animation 9 in place of 0 while it has somebody
@@ -1251,7 +1252,7 @@ double click, which the Steam release asks for. `odl::simulation::Simulation` la
 creature's on that member, and each hit of the member's on the creature that it meets or that
 its sweep reached, whose script it tells, which it provokes and which earns the member
 experience when it dies ([what a kill is worth](character-growth.md#what-a-kill-is-worth)), with
-the practice of a hit that does damage (`odl::rules::Growth`).
+the skill experience of a hit that does damage (`odl::rules::Growth`).
 `odl::rules::CombatRules::attacker` is the member as the attacker of one hit, with the weapon
 and the skill that deal it. The member holds its guard up on the right button of the mouse or
 the key of `block`, and the simulation says whether an attack comes at that guard and whether

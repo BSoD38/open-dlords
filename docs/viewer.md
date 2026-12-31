@@ -245,9 +245,9 @@ Which levels those are comes from the import too.
 
 The monsters that the level's object file places are where the game puts them
 ([systems/monsters-and-items.md](systems/monsters-and-items.md)): each as the body type of its
-kind, with the heading it is placed with, and set down on the floor under it unless its
-record keeps it where it is. A monster plays the animation that the game starts a creature
-in, all those of one body type in the same pose. One that is awake then strolls by the level's
+kind, with the heading it is placed with, and set down on the floor under it unless its record
+keeps it where it is. A monster plays the animation that the game starts a creature in, all
+those of one body type in the same pose. One that is awake then wanders by the level's
 waypoints, or goes where its script sends it, as an innkeeper does behind the counter
 ([systems/creature-behaviour.md](systems/creature-behaviour.md)). It goes [around the props
 and the others](systems/creature-behaviour.md#a-way-around) on its way. The light on it

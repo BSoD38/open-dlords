@@ -55,7 +55,7 @@ struct SpellEffect {
         // Steam: the caster runs at the target.
         Charge,
         Summon,
-        // `Spells::dose`.
+        // `Spells::stream_damage_in_frame`.
         Stream,
     };
     // Where `radius` is measured from.
@@ -71,13 +71,13 @@ struct SpellEffect {
         // The caster's side and the caster.
         OwnSide,
     };
-    enum class Dosing : std::uint8_t {
+    enum class StreamDamageMode : std::uint8_t {
         // For each second of touch.
-        BySecond,
+        PerSecond,
         // For each second and by the distance, shared by the parts of the effect.
-        ByDistance,
-        // The whole dose for all the parts of the effect.
-        ByPart,
+        PerSecondByDistance,
+        // For all the parts of the effect together.
+        Total,
     };
 
     std::uint16_t spell = 0;
@@ -128,8 +128,8 @@ struct SpellEffect {
     // Steam: the caster attacks once at once.
     bool strikes = false;
 
-    Dosing dosing = Dosing::BySecond;
-    float dose = 0;
+    StreamDamageMode stream_damage_mode = StreamDamageMode::PerSecond;
+    float stream_damage = 0;
     bool ills = false;
     bool poisons = false;
     bool paralyses_by_touch = false;
@@ -228,25 +228,26 @@ struct WeaponEnchantment {
     bool operator==(const WeaponEnchantment&) const = default;
 };
 
-// The doses that the stream of one caster gave one target (1.5C `0041e8c0`, Steam `0042f9d0`).
-class StreamDoses {
+// Adds up the damage of one stream spell of a caster on one target, and deals it in ticks (1.5C `0041e8c0`, Steam
+// `0042f9d0`).
+class StreamDamageTicker {
 public:
-    explicit StreamDoses(bool steam_version) : steam_version_(steam_version) {}
+    explicit StreamDamageTicker(bool steam_version) : steam_version_(steam_version) {}
 
-    void add(float dose);
+    void add(float damage);
 
-    struct Due {
-        // For `Spells::stream_damage`, when damage is due.
+    struct Tick {
+        // For `Spells::stream_tick_damage`, when damage is due.
         std::optional<int> points{};
         // `Spells::statuses_of_a_stream` are due.
         bool applies_statuses = false;
-        // The stream has left the target: these doses are done with.
+        // The stream has left the target, and this ticker is done.
         bool over = false;
 
-        bool operator==(const Due&) const = default;
+        bool operator==(const Tick&) const = default;
     };
-    // Once a frame, after the doses of the frame.
-    Due pass(int ms);
+    // Called once a frame, after the calls of `add` for the frame.
+    Tick advance(int ms);
 
 private:
     bool steam_version_;
@@ -254,7 +255,7 @@ private:
     bool touched_ = false;
     bool does_damage_ = false;
     int ms_ = 500;
-    int ms_since_a_dose_ = 0;
+    int ms_since_a_hit_ = 0;
 };
 
 // What the streams of one frame hand on: the fire or frost of one is also that of each that comes after it.
@@ -320,14 +321,14 @@ public:
 
     WeaponEnchantment enchantment(const SpellEffect& effect, const SpellCaster& caster) const;
 
-    // What a stream gives a target that it touched for a frame of `seconds`, empty for nothing (1.5C `0041f1d0`, Steam
-    // `00421ed0`). `parts` and, with `Dosing::ByPart`, `measure` come from the record of the effect; with
-    // `Dosing::ByDistance` `measure` is the distance to the target.
-    std::optional<float> dose(const SpellEffect& effect, const SpellCaster& caster, float seconds, float measure = 0,
-                              float parts = 1) const;
+    // The damage of a stream to a target that it touched for a frame of `seconds`, empty for nothing (1.5C `0041f1d0`,
+    // Steam `00421ed0`). `parts` and, with `StreamDamageMode::Total`, `measure` come from the record of the effect;
+    // with `StreamDamageMode::PerSecondByDistance` `measure` is the distance to the target.
+    std::optional<float> stream_damage_in_frame(const SpellEffect& effect, const SpellCaster& caster, float seconds,
+                                                float measure = 0, float parts = 1) const;
     // `flags` starts anew in each frame.
-    SpellDamage stream_damage(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, int points,
-                              StreamFlags& flags, std::minstd_rand& random) const;
+    SpellDamage stream_tick_damage(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
+                                   int points, StreamFlags& flags, std::minstd_rand& random) const;
     StreamStatuses statuses_of_a_stream(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
                                         std::minstd_rand& random) const;
     // The hit points that the caster of a stream gets of those that it took.

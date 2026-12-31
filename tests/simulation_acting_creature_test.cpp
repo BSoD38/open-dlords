@@ -114,7 +114,7 @@ bool is_near(float value, float expected, float tolerance) {
 
 } // namespace
 
-TEST_CASE("a creature with nothing to do strolls from waypoint to waypoint without a rest") {
+TEST_CASE("a creature with nothing to do wanders from waypoint to waypoint without a rest") {
     Living living(creature_at(-200, 0), kind_of(64));
     std::set<std::size_t> passed;
     for (int second = 0; second < 120; ++second) {
@@ -331,7 +331,7 @@ TEST_CASE("a creature goes up a step within a moment, not at once") {
     CHECK(living.from(living.paths.position(1)) <= simulation::Walk::arrival);
 }
 
-TEST_CASE("on the overworld a character goes where its script sends it, and nobody strolls") {
+TEST_CASE("on the overworld a character goes where its script sends it, and nobody wanders") {
     const simulation::Paths paths([](const Vec3&, const auto&) { return 2000.0F; });
     const auto after = [&](std::optional<ScriptBuilder> script) {
         auto made = creature_at(0, 0);
@@ -390,7 +390,7 @@ TEST_CASE("a monster goes after whom it has seen, runs the most of the distance 
     const float left = living.from(living.target->feet);
     CHECK(left < beside_it);
     CHECK(left > 716.8F);
-    CHECK(living.started() == Started{action::run, action::stalk, action::stand});
+    CHECK(living.started() == Started{action::run, action::combat_walk, action::stand});
     CHECK(is_near(simulation::heading_towards(living.creature.position(), living.target->feet),
                   living.creature.heading(), 2.0F));
     SUBCASE("and stays there until they go") {
@@ -402,9 +402,9 @@ TEST_CASE("a monster goes after whom it has seen, runs the most of the distance 
         living.target = target_at(200, 100);
         living.live(5.0F);
         CHECK(living.from(living.target->feet) < beside_it);
-        CHECK(living.started() == Started{action::stalk, action::stand});
+        CHECK(living.started() == Started{action::combat_walk, action::stand});
     }
-    SUBCASE("and strolls once there is nobody") {
+    SUBCASE("and wanders once there is nobody") {
         living.actions.clear();
         living.target.reset();
         living.live(5.0F);
@@ -680,7 +680,7 @@ TEST_CASE("the attack of a staggered monster does not land, and it attacks again
 
     living.creature.stagger(0.3F);
     living.live(frame);
-    CHECK(living.started().back() == action::flinch);
+    CHECK(living.started().back() == action::stagger_medium);
 }
 
 TEST_CASE("a monster holds its shield up by its chance and by what its target does, and does nothing else then") {
@@ -774,7 +774,7 @@ TEST_CASE("a monster loses its guard when it staggers, dies or counters an attac
     with_its_shield_up([&](Living& living) {
         living.creature.stagger(0.3F);
         living.live(frame);
-        CHECK(living.started() == Started{action::flinch});
+        CHECK(living.started() == Started{action::stagger_medium});
     });
     with_its_shield_up([&](Living& living) {
         living.creature.die();
@@ -876,7 +876,7 @@ TEST_CASE("a monster that waits to strike again holds back, and steps aside or b
         bool started(std::size_t number) const { return std::ranges::count(living.started(), number) > 0; }
     };
     const auto moves_on = [](const Waiting& waiting) {
-        return waiting.started(action::walk) || waiting.started(action::stalk) || waiting.started(action::run);
+        return waiting.started(action::walk) || waiting.started(action::combat_walk) || waiting.started(action::run);
     };
 
     SUBCASE("one that never steps stays where it struck, though its target goes a little away") {
@@ -948,7 +948,7 @@ TEST_CASE("a character that its script has sent somewhere does not run because i
     SUBCASE("not even when it goes after them") {
         CHECK(starts_with(ScriptBuilder().then(attack)) == Started{action::run});
         CHECK(starts_with(ScriptBuilder().then(attack).then(go_to_waypoint, {this_level, 103})) ==
-              Started{action::stalk});
+              Started{action::combat_walk});
     }
 }
 
@@ -1095,25 +1095,25 @@ TEST_CASE("a creature without a target stays with the one that it follows, and r
     }
 }
 
-TEST_CASE("a monster of a kind that never runs walks, and stalks only when near") {
-    const auto stalks_from = [](std::size_t body_type) {
+TEST_CASE("a monster of a kind that never runs walks, and has its combat walk only when near") {
+    const auto combat_walk_range = [](std::size_t body_type) {
         auto made = creature_at(-1000, 300);
         made.heading = 256.0F;
         made.body_type = body_type;
         Living slow(made, kind_of(64, MonsterRecord::NeverRuns));
         slow.target = target_at(-200, 300);
-        while (slow.started() != Started{action::walk, action::stalk}) {
+        while (slow.started() != Started{action::walk, action::combat_walk}) {
             REQUIRE(slow.now < 20.0F);
             slow.live(frame);
         }
         const float from = slow.from(slow.target->feet);
         slow.live(20.0F);
-        CHECK(slow.started() == Started{action::walk, action::stalk, action::stand});
+        CHECK(slow.started() == Started{action::walk, action::combat_walk, action::stand});
         return from;
     };
-    CHECK(is_near(stalks_from(1), 4096.0F, 150.0F));
+    CHECK(is_near(combat_walk_range(1), 4096.0F, 150.0F));
     // A big creature.
-    CHECK(is_near(stalks_from(8), 8192.0F, 150.0F));
+    CHECK(is_near(combat_walk_range(8), 8192.0F, 150.0F));
 }
 
 TEST_CASE("a monster does not run to somebody near") {
@@ -1122,7 +1122,7 @@ TEST_CASE("a monster does not run to somebody near") {
     Living living(made, kind_of(64));
     living.target = target_at(-760, 300);
     living.live(10.0F);
-    CHECK(living.started() == Started{action::stalk, action::stand});
+    CHECK(living.started() == Started{action::combat_walk, action::stand});
 }
 
 TEST_CASE("a monster runs again only a while after it has walked") {
@@ -1130,7 +1130,7 @@ TEST_CASE("a monster runs again only a while after it has walked") {
     made.heading = 256.0F;
     Living living(made, kind_of(64));
     living.target = target_at(-600, 300);
-    while (living.started() != Started{action::run, action::stalk}) {
+    while (living.started() != Started{action::run, action::combat_walk}) {
         REQUIRE(living.now < 10.0F);
         living.live(frame);
     }

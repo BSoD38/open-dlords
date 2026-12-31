@@ -182,8 +182,8 @@ TEST_CASE("what is in the water at a waypoint decides who uses it") {
     CHECK(paths.route(2, 0, Medium::Both) == Route({0}));
     CHECK(paths.nearest({0, 0, 200 * units}, Medium::Water) == 1);
     std::minstd_rand random;
-    CHECK(paths.stroll(0, Medium::Land, random) == 0);
-    CHECK(paths.stroll(0, Medium::Both, random) == 1);
+    CHECK(paths.wander_destination(0, Medium::Land, random) == 0);
+    CHECK(paths.wander_destination(0, Medium::Both, random) == 1);
 }
 
 TEST_CASE("a waypoint is kept to by either of two flags, one of which the water takes away") {
@@ -203,14 +203,14 @@ TEST_CASE("a waypoint is kept to by either of two flags, one of which the water 
     CHECK(!paths.kept_to(4));
 }
 
-TEST_CASE("a stroll goes from link to link, and ends where it is far enough or cannot go on") {
+TEST_CASE("wandering goes from link to link, and ends where it is far enough or cannot go on") {
     const auto bsp = walled_level();
     std::minstd_rand random;
     const auto ends_of = [&](const std::vector<WaypointAt>& waypoints, std::size_t from = 0) {
         const simulation::Paths paths(bsp, waypoints_at(waypoints));
         std::set<std::optional<std::size_t>> ends;
         for (int i = 0; i < 200; ++i) {
-            ends.insert(paths.stroll(from, Medium::Land, random));
+            ends.insert(paths.wander_destination(from, Medium::Land, random));
         }
         return ends;
     };

@@ -11,7 +11,7 @@ the code and nothing was tried in the running games.
 |---|---|---|
 | Applies a spell | `0041f7a0` | `00430270` |
 | A value that grows, a roll that grows | `0041c680`, `0041c980` | `00420ab0`, `00421110` |
-| Collects the doses of a stream, does their damage | `0041f1d0`, `0041e8c0` | `00421ed0`, `0042f9d0` |
+| Adds up the damage of a stream and deals it in ticks | `0041f1d0`, `0041e8c0` | `00421ed0`, `0042f9d0` |
 | Casts an attack spell | `00422e30` | `00433a50` |
 | Launches what each spell launches | `00421550` | `00431e40` |
 | Casts another spell, uses an item | `00424070` | `00435460` |
@@ -233,33 +233,34 @@ Items heal and cure by [a way of their own](../formats/item-table.md#use-effects
 
 ### Streams, beams and clouds
 
-These give a dose and not a roll. The doses are added up for each caster, target and spell, and
-every 400 ms they do damage, rounded to a whole n, the first at once: 1d(n − n / 2) + n / 2 up to 6,
-and above that (n / 6)d6 + the rest of n / 6 + n / 6. What the rounding leaves counts for the next.
-200 ms after the last touch the rest does its damage. The roll grows with the skill, but not for 9,
-24, 73, 129, 134, 136 and 138; those of 18 to 21 grow with the caster's level, by a tenth for each 5
-above the fifth. The damage is that of a spell on one target, so shields and resistance count each
-time.
+These do damage over time and not a roll at once. It is added up for each caster, target and spell,
+and every 400 ms it is dealt, rounded to a whole n, the first at once: 1d(n − n / 2) + n / 2 up to
+6, and above that (n / 6)d6 + the rest of n / 6 + n / 6. What the rounding leaves counts for the
+next. 200 ms after the last touch the rest does its damage. The roll grows with the skill, but not
+for 9, 24, 73, 129, 134, 136 and 138; those of 18 to 21 grow with the caster's level, by a tenth for
+each 5 above the fifth. The damage is that of a spell on one target, so shields and resistance count
+each time.
 
-| Counted | Spell: dose |
+| Counted | Spell: damage |
 |---|---|
 | By the second | 1 Shrieking Star: 4 within 1,792. 19 Banshee Scream: 12 within 5,120. 24 Gazer Beam: 4. 36 Lightning Bolt: 15. 37 Locust Swarm: 5. 38 Poisonous Cloud: 2. 65 Drain Life: 20. 71 Zap: 10. 72 Whirlwind: 7. 83 Solar Ray: 6. 134: 7. 136 Wraithdrain: 8. 138 Nether Beam: 7 |
 | By the whole breath | 9 Dragon Breath: 18. 18 Fire Breath: 36. 20 Poison Breath: 6. 21 Queen Breath: 12. 43 Blasting Wind: 7. 129 Nether Stream: 12. 8 and 10: 0, they make ill |
 | By the frame, for each sprite that touches | 35 Ice Shards: 12. 70 Shooting Sparks: 7. 73 Flamethrower: 28. 119 Shards of Stone: 48 |
 
 [Whom an effect touches, and when](effect-drawing.md#how-an-effect-gives-its-spell), goes by its
-kind. A beam, a cloud and an effect that goes about give the dose of a second times the length
-of the frame, every frame. A stream gives a dose with each sprite that lands on a creature, and
+kind. A beam, a cloud and an effect that goes about give the damage of a second times the length
+of the frame, every frame. A stream gives damage with each sprite that lands on a creature, and
 a sprite does that once:
 
-- **A dose by the whole breath** is that dose times the time between two sprites, by the time
-  that the stream sends them. So a creature that every sprite lands on takes the whole of it.
-- **Any other dose** is multiplied by the length of the frame in which the sprite lands, so the
-  damage depends on the frame rate. With 40 sprites a second a creature that all of them land
-  on takes two thirds of the dose a second at 60 frames a second, and twice that at 30. Shards
-  of Stone sends 67 a second.
+- **Damage by the whole breath** is that damage times the time between two sprites, by the
+  time that the stream sends them. So a creature that every sprite lands on takes the whole
+  of it.
+- **Any other damage** is multiplied by the length of the frame in which the sprite lands, so
+  the damage depends on the frame rate. With 40 sprites a second a creature that all of them
+  land on takes two thirds of the damage a second at 60 frames a second, and twice that at 30.
+  Shards of Stone sends 67 a second.
 
-The doses of 1 and 19 are whole within a distance and fall in a straight line to 0 at the
+The damage of 1 and 19 is whole within a distance and falls in a straight line to 0 at the
 radius: from 0.8 of the radius for 1, which grows by 1,792 a step to 3,584 at the most, and from
 2,560 for 19. In the Steam release 1 and 37 fall from 1,843 to 0 at 2,304, 19 as here, and 72
 from 1,638 to 0 at 2,048.
@@ -487,9 +488,9 @@ fails after three. Vines and Stun do the same, with a count of their own.
   10, 7 or 9 and random below 6, 6, 9, 6 or 7, grown by the skill.
 - **Spells for a weapon** do not grow: 7 lasts 60 seconds, 96 and 107 last 30, and 117 lasts 20. 107 and 117
   give + 10 strike and + 25 % damage.
-- **Streams** do their damage once a second: n / 2 rolls of 1 or 2, + the rest + 1. Doses that
-  differ: 37: 6, 43: 8, 35: 28, 36: 24, 38: 4, 65: 36, 70: 20, 71: 12, 72: 24, 73: 38, 83: 10. 1 and
-  37 reach 2,304 and 72 reaches 2,048, whole within four fifths and by the distance beyond. 73
+- **Streams** do their damage once a second: n / 2 rolls of 1 or 2, + the rest + 1. Damage that
+  differs: 37: 6, 43: 8, 35: 28, 36: 24, 38: 4, 65: 36, 70: 20, 71: 12, 72: 24, 73: 38, 83: 10. 1
+  and 37 reach 2,304 and 72 reaches 2,048, whole within four fifths and by the distance beyond. 73
   grows, 83 is fire, and the rest comes 500 ms after the last touch.
 - **Summoned creatures** come in the same numbers without growth and stay 180 seconds, or 120
   for 130 to 132, 240 for 133, and 60 for 99 and 102; each level adds 6 × m. None breaks free.
@@ -516,7 +517,7 @@ fails after three. Vines and Stun do the same, with a count of their own.
   same frame, whoever cast it. After Ice Shards, and in the Steam release after Solar Ray, no stream
   of the frame pushes.
 - Collector's Edition: the damage of 35, 70, 73 and 119 depends on the frame rate, since a
-  sprite gives its dose times the length of the frame that it lands in.
+  sprite gives its damage times the length of the frame that it lands in.
 - Steam: the clock of the mana takes off n × the rate where n / the rate is due. At less than one
   point a second a member gets more than it should: 1.7 a second for a rate of 0.6.
 - Steam: 134 has no radius and does nothing. Boon Blades lasts 20 seconds and is shown with
@@ -547,8 +548,9 @@ when, with the times by action and body type, `invoked_cast_of` the same for the
 Collector's Edition, `cast_of_a_weapon` for a weapon that shoots magic, and `next_spell` what a creature
 casts.
 
-`odl::rules::Spells` tells what a spell is, whom it can meet, and what it does to one target after the
-distance, a shield and the resistance. `odl::rules::StreamDoses` adds up the doses of a stream.
+`odl::rules::Spells` tells what a spell is, whom it can meet, and what it does to one target after
+the distance, a shield and the resistance. `odl::rules::StreamDamageTicker` adds up the damage of a
+stream and deals it in ticks.
 
 `odl::rules::summoning` gives what a [spell summons](#summoning) in either release, and
 `odl::simulation::Simulation::summon` puts it round its caster. How long each stays and whom it

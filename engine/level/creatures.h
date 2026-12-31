@@ -44,15 +44,15 @@ inline constexpr std::size_t jump = 6;
 inline constexpr std::size_t land = 8;
 inline constexpr std::size_t strike = 10;
 inline constexpr std::size_t die = 12;
-inline constexpr std::size_t flinch = 11;
+inline constexpr std::size_t stagger_medium = 11;
 // Guarding: standing, then stepping right, left, back and forward with the guard up.
 inline constexpr std::size_t guard = 13;
 inline constexpr std::size_t guard_to_the_right = 42;
 inline constexpr std::size_t guard_to_the_left = 43;
 inline constexpr std::size_t guard_back = 44;
 inline constexpr std::size_t guard_forward = 62;
-// Approaches a target before a fight, if the body type has an animation for that.
-inline constexpr std::size_t stalk = 63;
+// The walk near a target in combat, if the body type has an animation for that.
+inline constexpr std::size_t combat_walk = 63;
 // Is knocked onto its back by a hit, as only a few body types are.
 inline constexpr std::size_t fall_down = 76;
 // Gets up from the ground. A dormant character is awake when this action ends.
@@ -65,10 +65,10 @@ inline constexpr std::size_t use_item = 52;
 inline constexpr std::size_t fly = 88;
 inline constexpr std::size_t swim = 99;
 inline constexpr std::size_t wade = 100;
-// A party member's stagger animations: `wince` for a light hit, played over the current action, and `stagger` for a
-// hard hit.
-inline constexpr std::size_t wince = 138;
-inline constexpr std::size_t stagger = 139;
+// A party member's stagger animations: `stagger_light` for a light hit, played over the current action, and
+// `stagger_heavy` for a hard hit. `stagger_medium` is that of creatures too.
+inline constexpr std::size_t stagger_light = 138;
+inline constexpr std::size_t stagger_heavy = 139;
 inline constexpr std::size_t land_hard = 153;
 // Reaches for the gold of its target.
 inline constexpr std::size_t steal = 166;

@@ -296,9 +296,9 @@ TEST_CASE("Playback plays one animation of a set and queues the one that loops a
 
 TEST_CASE("Playback eases what it plays in and what that replaces out") {
     const auto model = built(boned()).models.front();
-    Files files{{"stand", moving({1, 1})}, {"strike", moving({1, 5, 9, 13, 17})}, {"wince", moving({2, 2})}};
+    Files files{{"stand", moving({1, 1})}, {"strike", moving({1, 5, 9, 13, 17})}, {"stagger", moving({2, 2})}};
     data::Model entry;
-    entry.animations = {{0, "stand"}, {10, "strike"}, {11, "wince"}};
+    entry.animations = {{0, "stand"}, {10, "strike"}, {11, "stagger"}};
     const auto set = AnimationSet::of(entry, model, reading(files));
     Playback playback;
     REQUIRE(playback.play(set, 0, 0.0));

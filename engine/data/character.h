@@ -56,13 +56,13 @@ struct Character {
     };
 
     // A member's history with the characters that run one script.
-    struct Acquaintance {
+    struct DialogueState {
         // The 32 bits that their script stores about the member.
         std::uint32_t flags = 0;
         // What the member can ask them about, in the order learned.
         std::vector<Topic> topics;
 
-        bool operator==(const Acquaintance&) const = default;
+        bool operator==(const DialogueState&) const = default;
     };
 
     // A UUID, which the first save gives. Empty before.
@@ -77,8 +77,8 @@ struct Character {
     std::array<std::int16_t, attribute_count> attributes{};
     // The level of each skill that the member has, by skill number.
     std::map<std::uint8_t, std::int32_t> skills;
-    // The practice gained towards the next level of a skill, by skill number.
-    std::map<std::uint8_t, std::int32_t> practice;
+    // The experience gained towards the next level of a skill, by skill number.
+    std::map<std::uint8_t, std::int32_t> skill_experience;
     std::int32_t level = 1;
     std::int32_t experience = 0;
     // Steam release only: the experience that has not been turned into skill points yet.
@@ -100,7 +100,7 @@ struct Character {
     bool ranged_in_hand = false;
     std::array<std::int8_t, quest_count> quests{};
     // By script number.
-    std::map<std::int32_t, Acquaintance> acquaintances;
+    std::map<std::int32_t, DialogueState> dialogue_states;
 
     bool carries(std::int32_t item) const {
         return std::ranges::find(carried, item, &Carried::item) != carried.end();
@@ -130,7 +130,7 @@ struct Character {
     }
     // Adds a topic for the characters of a script, unless it is already known (case-insensitive).
     void learn(std::int32_t script, std::string_view topic) {
-        auto& topics = acquaintances[script].topics;
+        auto& topics = dialogue_states[script].topics;
         const auto known = [&](const Topic& each) { return formats::same_ignoring_case(each.word, topic); };
         if (std::ranges::none_of(topics, known)) {
             topics.push_back({std::string(topic)});

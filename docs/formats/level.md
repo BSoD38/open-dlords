@@ -382,7 +382,7 @@ Then 32 bytes per waypoint:
 | 0 | 3 floats | Position, in level units |
 | 12 | f32 | 0. Any other number would keep out creatures wider than it |
 | 16 | 6 × i16 | Linked waypoints by index, −1 for an unused slot |
-| 28 | u16 | Flags; bits `0x01`, `0x02`, `0x08`, `0x10`, `0x20` occur. [creature-behaviour.md](../systems/creature-behaviour.md#strolling) has what creatures do by them. An event that moves a [door](#doors) sets bit `0x01` of the waypoint it names when the door has shut and clears it when the door has opened (`0045ae10`) |
+| 28 | u16 | Flags; bits `0x01`, `0x02`, `0x08`, `0x10`, `0x20` occur. [creature-behaviour.md](../systems/creature-behaviour.md#wandering) has what creatures do by them. An event that moves a [door](#doors) sets bit `0x01` of the waypoint it names when the door has shut and clears it when the door has opened (`0045ae10`) |
 | 30 | u16 | Id, unique in the level and below 20,000. The game builds a table from id to waypoint, by which the events that move doors find theirs |
 
 `.l2n` has one i32 per leaf of the `.bsp`: the index of that leaf's waypoint, or −1.

@@ -201,7 +201,7 @@ continues up to the capacity, or 1 slot short of it for list items.
 
 ## What the code here does
 
-- `odl::rules::rolled_treasure` rolls a record, and `remains_of` and `left_by_a_body` say what a
+- `odl::rules::rolled_treasure` rolls a record, and `roll_loot` and `loot_left_on_corpse` say what a
   creature leaves, on its body and beside it.
 - `odl::rules::rolled_make` makes a find, and `make_in_a_kit` what a new member is given. An
   `odl::data::ItemMake` goes with the item from where it lies to who carries it.

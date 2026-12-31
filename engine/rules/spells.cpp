@@ -19,7 +19,7 @@ using formats::Dice;
 using Work = SpellEffect::Work;
 using Centre = SpellEffect::Centre;
 using Whom = SpellEffect::Whom;
-using Dosing = SpellEffect::Dosing;
+using StreamDamageMode = SpellEffect::StreamDamageMode;
 using Effects = std::array<SpellEffect, data::SpellTable::max_spells>;
 
 constexpr DamageTraits magic{DamageType::Magic};
@@ -117,8 +117,12 @@ SpellEffect party_wide(SpellEffect effect, const ScalingValue& radius) {
     return effect;
 }
 
-SpellEffect stream(float dose, const DamageTraits& damage_traits, bool scales) {
-    return {.work = Work::Stream, .whom = Whom::Foes, .scales = scales, .damage_traits = damage_traits, .dose = dose};
+SpellEffect stream(float damage, const DamageTraits& damage_traits, bool scales) {
+    return {.work = Work::Stream,
+            .whom = Whom::Foes,
+            .scales = scales,
+            .damage_traits = damage_traits,
+            .stream_damage = damage};
 }
 
 void fill_both(Effects& at) {
@@ -142,10 +146,10 @@ void fill_both(Effects& at) {
         at[spell] = stream(0, spell == 129 ? magic : fire, false);
         at[spell].burns = true;
     }
-    at[9].dose = 18;
-    at[18].dose = 36;
-    at[73].dose = 28;
-    at[129].dose = 12;
+    at[9].stream_damage = 18;
+    at[18].stream_damage = 36;
+    at[73].stream_damage = 28;
+    at[129].stream_damage = 12;
     at[129].paralyses_by_touch = true;
     at[8] = at[10] = stream(0, gas, false);
     at[8].ills = at[10].ills = true;
@@ -158,7 +162,7 @@ void fill_both(Effects& at) {
     at[19] = stream(12, petrification, false);
     at[19].types = living;
     at[19].with_members = true;
-    at[19].dosing = Dosing::ByDistance;
+    at[19].stream_damage_mode = StreamDamageMode::PerSecondByDistance;
     at[19].radius = {5120};
     at[19].full_within = 0.5F;
     for (const std::size_t spell : {18, 19, 20, 21}) {
@@ -185,7 +189,7 @@ void fill_both(Effects& at) {
         at[spell].shield_faces_caster = true;
     }
     for (const std::size_t spell : {8, 9, 10, 18, 20, 21, 43, 129}) {
-        at[spell].dosing = Dosing::ByPart;
+        at[spell].stream_damage_mode = StreamDamageMode::Total;
     }
 }
 
@@ -263,7 +267,7 @@ void fill_collectors(Effects& at) {
     at[90] = party_wide({.work = Work::Heal, .scales = true, .dice = {5, 5, 15}, .shown = healing_light}, party);
     at[86] = {.work = Work::Heal, .scales = true, .dice = {1, 1, 0}};
 
-    at[1].dosing = Dosing::ByDistance;
+    at[1].stream_damage_mode = StreamDamageMode::PerSecondByDistance;
     at[1].radius = {1792, 1792, 3584};
     at[1].full_within = 0.8F;
 }
@@ -370,22 +374,23 @@ void fill_steam(Effects& at) {
     at[100] = {.work = Work::Heal};
     at[102] = {.work = Work::Summon, .scales = true};
 
-    at[1].dosing = at[37].dosing = at[72].dosing = at[134].dosing = Dosing::ByDistance;
+    at[1].stream_damage_mode = at[37].stream_damage_mode = at[72].stream_damage_mode = at[134].stream_damage_mode =
+        StreamDamageMode::PerSecondByDistance;
     at[1].radius = at[37].radius = {2304};
     at[72].radius = {2048};
     at[1].full_within = at[37].full_within = at[72].full_within = 0.8F;
-    at[35].dose = 28;
-    at[36].dose = 24;
-    at[37].dose = 6;
-    at[38].dose = 4;
-    at[43].dose = 8;
-    at[65].dose = 36;
-    at[70].dose = 20;
-    at[71].dose = 12;
-    at[72].dose = 24;
-    at[73].dose = 38;
+    at[35].stream_damage = 28;
+    at[36].stream_damage = 24;
+    at[37].stream_damage = 6;
+    at[38].stream_damage = 4;
+    at[43].stream_damage = 8;
+    at[65].stream_damage = 36;
+    at[70].stream_damage = 20;
+    at[71].stream_damage = 12;
+    at[72].stream_damage = 24;
+    at[73].stream_damage = 38;
     at[73].scales = true;
-    at[83].dose = 10;
+    at[83].stream_damage = 10;
     at[83].damage_traits = {DamageType::Fire, true, false};
 }
 
@@ -475,31 +480,31 @@ bool is_met_by_type(const SpellEffect& effect, const SpellTarget& target) {
 
 } // namespace
 
-void StreamDoses::add(float dose) {
-    left_ += dose;
-    does_damage_ = does_damage_ || dose > 0;
+void StreamDamageTicker::add(float damage) {
+    left_ += damage;
+    does_damage_ = does_damage_ || damage > 0;
     touched_ = true;
-    ms_since_a_dose_ = 0;
+    ms_since_a_hit_ = 0;
 }
 
-StreamDoses::Due StreamDoses::pass(int ms) {
+StreamDamageTicker::Tick StreamDamageTicker::advance(int ms) {
     ms_ += ms;
-    ms_since_a_dose_ += ms;
-    Due due{.over = ms_since_a_dose_ > (steam_version_ ? 500 : 200)};
+    ms_since_a_hit_ += ms;
+    Tick tick{.over = ms_since_a_hit_ > (steam_version_ ? 500 : 200)};
     const bool periodic = ms_ > (steam_version_ ? 1000 : 400);
     if (periodic) {
         ms_ = 0;
     }
-    if ((!periodic && !due.over) || (does_damage_ && left_ <= 0)) {
-        return due;
+    if ((!periodic && !tick.over) || (does_damage_ && left_ <= 0)) {
+        return tick;
     }
     if (does_damage_) {
-        due.points = truncated(left_ + 0.5F);
-        left_ = std::max(left_ - static_cast<float>(*due.points), 0.0F);
+        tick.points = truncated(left_ + 0.5F);
+        left_ = std::max(left_ - static_cast<float>(*tick.points), 0.0F);
     }
-    due.applies_statuses = touched_;
+    tick.applies_statuses = touched_;
     touched_ = false;
-    return due;
+    return tick;
 }
 
 Spells::Spells(const CombatRules& combat_rules, const data::SpellTable& spells)
@@ -927,29 +932,30 @@ WeaponEnchantment Spells::enchantment(const SpellEffect& effect, const SpellCast
     }
 }
 
-std::optional<float> Spells::dose(const SpellEffect& effect, const SpellCaster& caster, float seconds, float measure,
-                                  float parts) const {
+std::optional<float> Spells::stream_damage_in_frame(const SpellEffect& effect, const SpellCaster& caster, float seconds,
+                                                    float measure, float parts) const {
     if (effect.work != Work::Stream) {
         return std::nullopt;
     }
-    switch (effect.dosing) {
-    case Dosing::BySecond: return effect.dose * seconds;
-    case Dosing::ByPart: return parts > 0 && measure > 0 ? std::optional{effect.dose * measure / parts} : std::nullopt;
-    case Dosing::ByDistance: {
+    switch (effect.stream_damage_mode) {
+    case StreamDamageMode::PerSecond: return effect.stream_damage * seconds;
+    case StreamDamageMode::Total:
+        return parts > 0 && measure > 0 ? std::optional{effect.stream_damage * measure / parts} : std::nullopt;
+    case StreamDamageMode::PerSecondByDistance: {
         const float edge = radius(effect, caster);
         if (measure >= edge || parts <= 0) {
             return std::nullopt;
         }
         const float inner = edge * effect.full_within;
         const float part = std::min((edge - measure) / (edge - inner), 1.0F);
-        return effect.dose * part * seconds / parts;
+        return effect.stream_damage * part * seconds / parts;
     }
     }
     return std::nullopt;
 }
 
-SpellDamage Spells::stream_damage(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, int points,
-                                  StreamFlags& flags, std::minstd_rand& random) const {
+SpellDamage Spells::stream_tick_damage(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
+                                       int points, StreamFlags& flags, std::minstd_rand& random) const {
     auto now = effect;
     now.burns = flags.burns = flags.burns || effect.burns;
     now.freezes = flags.freezes = flags.freezes || effect.freezes;

@@ -626,7 +626,7 @@ TEST_CASE("a character's script says a message, and goes on once the member has 
     CHECK(running.script.take_lines() == Lines{{"I carry a Letter for Fargrove, and no more", false}});
     CHECK(running.script.take_lines().empty());
     CHECK(running.mode_after(100.0F) == Behaviour::goes_about);
-    const auto& known = running.sheet.acquaintances[37].topics;
+    const auto& known = running.sheet.dialogue_states[37].topics;
     REQUIRE(known.size() == 2);
     CHECK(known[0].word == "Letter");
     CHECK(known[1].word == "Fargrove");
@@ -674,7 +674,7 @@ TEST_CASE("what a character says over its head it goes on from by itself") {
     CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
     CHECK(!running.script.waits_to_be_read());
     CHECK(running.script.take_lines() == Lines{{"Closed, by order of Lord Davenmor!", true}});
-    CHECK(running.sheet.acquaintances[87].topics.front().word == "Lord Davenmor");
+    CHECK(running.sheet.dialogue_states[87].topics.front().word == "Lord Davenmor");
     CHECK(running.mode_after(0.1F) == -1);
 
     // Only the latest lines are kept when nobody takes them.
@@ -794,8 +794,8 @@ TEST_CASE("a character's script teaches a member topics for other characters too
                     0, 37, {{"Seers", "Ellowyn"}, {}});
     running.meet();
     running.after(0.0F);
-    CHECK(running.sheet.acquaintances[37].topics.front().word == "Seers");
-    CHECK(running.sheet.acquaintances[52].topics.front().word == "Ellowyn");
+    CHECK(running.sheet.dialogue_states[37].topics.front().word == "Seers");
+    CHECK(running.sheet.dialogue_states[52].topics.front().word == "Ellowyn");
 }
 
 TEST_CASE("a character's script gives and takes items and sets quests, and asks about them") {
@@ -852,7 +852,7 @@ TEST_CASE("a character's script shows the member a quest, and what it keeps of t
     running.after(0.0F);
     CHECK(running.script.take_shown_quest() == 83);
     CHECK(!running.script.take_shown_quest());
-    CHECK(running.sheet.acquaintances[37].flags == 2);
+    CHECK(running.sheet.dialogue_states[37].flags == 2);
     CHECK(running.sheet.carried == std::vector<data::Character::Carried>{{120, 1, false}});
 }
 
@@ -896,7 +896,7 @@ TEST_CASE("a character's script asks a question, and goes on by the reply that t
     CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
     CHECK(running.script.waits_to_be_read());
     CHECK(running.script.take_lines() == Lines{{"Do you vow it?", false}});
-    CHECK(running.sheet.acquaintances[17].topics.size() == 1);
+    CHECK(running.sheet.dialogue_states[17].topics.size() == 1);
     REQUIRE(running.script.replies().size() == 3);
     CHECK(running.script.replies()[2] == "NOT NOW");
 

@@ -209,7 +209,7 @@ for messages and trade.
 
 | Keyword | Effect |
 |---|---|
-| `setmode(n)` | Sets the behaviour mode; only 0, 8, 9, 17 and −1 are accepted, and none while the NPC is dormant, but one that is given −1 then stays where it is [once it wakes](creature-behaviour.md#waking). In mode 0 it [strolls about](creature-behaviour.md#characters), in −1, 8 and 9 it [stays where it is](creature-behaviour.md#the-modes-of-a-creature) |
+| `setmode(n)` | Sets the behaviour mode; only 0, 8, 9, 17 and −1 are accepted, and none while the NPC is dormant, but one that is given −1 then stays where it is [once it wakes](creature-behaviour.md#waking). In mode 0 it [wanders about](creature-behaviour.md#characters), in −1, 8 and 9 it [stays where it is](creature-behaviour.md#the-modes-of-a-creature) |
 | `ignore(n)` | Non-zero makes the NPC ignore others and drops its target, so that it [notices](creature-behaviour.md#noticing) nobody |
 | `passive` | Forgets who provoked it and drops its target |
 | `attack` | Turns hostile to the current party member |

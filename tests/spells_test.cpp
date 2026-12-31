@@ -527,48 +527,48 @@ TEST_CASE("spells: enchanting a weapon") {
     CHECK(steam.enchantment(steam.effect(107), member(5)) == rules::WeaponEnchantment{30, 10, 25, 9, 30});
 }
 
-TEST_CASE("spells: the doses of a stream") {
+TEST_CASE("spells: the damage ticks of a stream") {
     const auto collectors = spells_of(false);
     const auto steam = spells_of(true);
-    CHECK(collectors.dose(collectors.effect(24), member(), 0.5F) == 2.0F);
-    CHECK(collectors.dose(collectors.effect(9), member(), 0.5F, 0.5F, 3) == 3.0F);
-    CHECK_FALSE(collectors.dose(collectors.effect(9), member(), 0.5F, 0, 3));
-    CHECK(collectors.dose(collectors.effect(8), member(), 0.5F, 1, 3) == 0.0F);
-    CHECK(collectors.dose(collectors.effect(19), member(), 0.5F, 2560) == 6.0F);
-    CHECK(collectors.dose(collectors.effect(19), member(), 0.5F, 3840, 2) == 1.5F);
-    CHECK_FALSE(collectors.dose(collectors.effect(19), member(), 0.5F, 5120));
-    CHECK_FALSE(collectors.dose(collectors.effect(2), member(), 0.5F));
-    CHECK_FALSE(steam.dose(steam.effect(134), member(), 0.5F));
-    // Every stream has a dose but the two that only sicken.
+    CHECK(collectors.stream_damage_in_frame(collectors.effect(24), member(), 0.5F) == 2.0F);
+    CHECK(collectors.stream_damage_in_frame(collectors.effect(9), member(), 0.5F, 0.5F, 3) == 3.0F);
+    CHECK_FALSE(collectors.stream_damage_in_frame(collectors.effect(9), member(), 0.5F, 0, 3));
+    CHECK(collectors.stream_damage_in_frame(collectors.effect(8), member(), 0.5F, 1, 3) == 0.0F);
+    CHECK(collectors.stream_damage_in_frame(collectors.effect(19), member(), 0.5F, 2560) == 6.0F);
+    CHECK(collectors.stream_damage_in_frame(collectors.effect(19), member(), 0.5F, 3840, 2) == 1.5F);
+    CHECK_FALSE(collectors.stream_damage_in_frame(collectors.effect(19), member(), 0.5F, 5120));
+    CHECK_FALSE(collectors.stream_damage_in_frame(collectors.effect(2), member(), 0.5F));
+    CHECK_FALSE(steam.stream_damage_in_frame(steam.effect(134), member(), 0.5F));
+    // Every stream does damage but the two that only sicken.
     for (const auto* spells : {&collectors, &steam}) {
         for (std::size_t number = 1; number < 146; ++number) {
             const auto& effect = spells->effect(number);
             if (effect.work == Work::Stream) {
                 CAPTURE(number);
-                CHECK((effect.dose > 0) == (number != 8 && number != 10));
+                CHECK((effect.stream_damage > 0) == (number != 8 && number != 10));
             }
         }
     }
 
-    using Due = rules::StreamDoses::Due;
-    rules::StreamDoses doses(false);
-    doses.add(3.4F);
-    CHECK(doses.pass(20) == Due{3, true, false});
-    CHECK(doses.pass(20) == Due{});
-    doses.add(1);
-    CHECK(doses.pass(200) == Due{});
-    CHECK(doses.pass(20) == Due{1, true, true});
+    using Tick = rules::StreamDamageTicker::Tick;
+    rules::StreamDamageTicker ticker(false);
+    ticker.add(3.4F);
+    CHECK(ticker.advance(20) == Tick{3, true, false});
+    CHECK(ticker.advance(20) == Tick{});
+    ticker.add(1);
+    CHECK(ticker.advance(200) == Tick{});
+    CHECK(ticker.advance(20) == Tick{1, true, true});
 
-    rules::StreamDoses later(true);
+    rules::StreamDamageTicker later(true);
     later.add(3.4F);
-    CHECK(later.pass(500) == Due{});
+    CHECK(later.advance(500) == Tick{});
     later.add(0.2F);
-    CHECK(later.pass(1) == Due{4, true, false});
-    CHECK(later.pass(500) == Due{.over = true});
+    CHECK(later.advance(1) == Tick{4, true, false});
+    CHECK(later.advance(500) == Tick{.over = true});
 
-    rules::StreamDoses harmless(false);
+    rules::StreamDamageTicker harmless(false);
     harmless.add(0);
-    CHECK(harmless.pass(20) == Due{{}, true, false});
+    CHECK(harmless.advance(20) == Tick{{}, true, false});
 }
 
 TEST_CASE("spells: the damage and the status effects of a stream") {
@@ -579,7 +579,7 @@ TEST_CASE("spells: the damage and the status effects of a stream") {
         return range_of([&] {
             auto met = target();
             rules::StreamFlags flags;
-            return spells.stream_damage(spells.effect(number), caster, met, points, flags, random).attack.force;
+            return spells.stream_tick_damage(spells.effect(number), caster, met, points, flags, random).attack.force;
         });
     };
     CHECK(force(collectors, 24, 5, member(5)) == Range{3, 5});
@@ -592,9 +592,9 @@ TEST_CASE("spells: the damage and the status effects of a stream") {
 
     auto one = target();
     rules::StreamFlags flags;
-    CHECK(collectors.stream_damage(collectors.effect(119), nobody, one, 9, flags, random).pushes);
-    CHECK(collectors.stream_damage(collectors.effect(35), nobody, one, 9, flags, random).seconds_frozen > 0.0F);
-    const auto after_ice = collectors.stream_damage(collectors.effect(119), nobody, one, 9, flags, random);
+    CHECK(collectors.stream_tick_damage(collectors.effect(119), nobody, one, 9, flags, random).pushes);
+    CHECK(collectors.stream_tick_damage(collectors.effect(35), nobody, one, 9, flags, random).seconds_frozen > 0.0F);
+    const auto after_ice = collectors.stream_tick_damage(collectors.effect(119), nobody, one, 9, flags, random);
     CHECK_FALSE(after_ice.pushes);
     CHECK(after_ice.seconds_frozen > 0.0F);
 

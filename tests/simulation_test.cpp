@@ -101,7 +101,7 @@ data::ActionTable table_of_actions() {
     table.actions[action::stand].plays = {{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
     table.actions[action::walk].plays = {{PlaybackMode::Loop, 1, 1, std::nullopt, 0.0F, 0.0F}};
     table.actions[action::run].plays = {{PlaybackMode::Loop, 2, 2, std::nullopt, 0.5F, 0.0F}};
-    table.actions[action::stalk].plays = {{PlaybackMode::Loop, 40, 41, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::combat_walk].plays = {{PlaybackMode::Loop, 40, 41, std::nullopt, 0.0F, 0.0F}};
     table.actions[action::get_up].plays = {{PlaybackMode::Once, 78, 78, std::nullopt, 0.0F, 0.0F}};
     return table;
 }
@@ -387,7 +387,7 @@ TEST_CASE("a character's script finds another creature of its level") {
     CHECK(!actor.life.behaviour().has_target);
 }
 
-TEST_CASE("a creature whose body type cannot stalk walks up to its target, and stands there as in a fight") {
+TEST_CASE("a creature whose body type has no combat walk walks up to its target, and stands there as in a fight") {
     const auto played_on_the_way = [](const model::AnimationSet& set) {
         World world;
         world.start();
@@ -437,8 +437,8 @@ TEST_CASE("the attacks of a creature cost the leader hit points and stagger it, 
     using PlaybackMode = data::ActionTable::PlaybackMode;
     constexpr std::uint8_t result = 10;
     World world;
-    world.actions.actions.resize(action::stagger + 1);
-    for (const std::size_t number : {std::size_t{result}, action::stagger, action::die}) {
+    world.actions.actions.resize(action::stagger_heavy + 1);
+    for (const std::size_t number : {std::size_t{result}, action::stagger_heavy, action::die}) {
         const auto animation = static_cast<std::uint8_t>(number);
         world.actions.actions[number].plays = {{PlaybackMode::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
     }
@@ -529,10 +529,10 @@ TEST_CASE("a leader with a shield takes no damage from the attacks that its rais
     constexpr std::uint8_t result = 10;
     constexpr float towards_it = 512.0F;
     World world;
-    world.actions.actions.resize(action::stagger + 1);
+    world.actions.actions.resize(action::stagger_heavy + 1);
     world.actions.actions[result].plays = {{PlaybackMode::Once, result, result, std::nullopt, 0.0F, 0.0F}};
     world.actions.actions[action::guard].plays = {{PlaybackMode::Loop, 21, 21, std::nullopt, 0.0F, 0.0F}};
-    world.actions.actions[action::stagger].plays = {{PlaybackMode::Once, 139, 139, std::nullopt, 0.0F, 0.0F}};
+    world.actions.actions[action::stagger_heavy].plays = {{PlaybackMode::Once, 139, 139, std::nullopt, 0.0F, 0.0F}};
     world.start();
     data::ItemTable items;
     items.items.resize(1);
@@ -650,7 +650,7 @@ TEST_CASE("the attacks with a creature's second weapon do the damage of that wea
     constexpr std::uint8_t result = 10;
     const auto lost_to_one_that_reaches = [&](std::int16_t reach) {
         World world;
-        world.actions.actions.resize(action::stagger + 1);
+        world.actions.actions.resize(action::stagger_heavy + 1);
         world.actions.actions[result].plays = {{PlaybackMode::Once, result, result, std::nullopt, 0.0F, 0.0F}};
         world.start();
         data::ItemTable items;
@@ -684,12 +684,13 @@ TEST_CASE("the attacks with a creature's second weapon do the damage of that wea
     CHECK(lost_to_one_that_reaches(0) == 0);
 }
 
-TEST_CASE("a hit that a shield or armour stops throws sparks, and one of a big creature has the leader wince all "
-          "the same and lose its guard by the rules of the Collector's Edition") {
+TEST_CASE(
+    "a hit that a shield or armour stops throws sparks, and one of a big creature staggers the leader lightly all "
+    "the same and lose its guard by the rules of the Collector's Edition") {
     using PlaybackMode = data::ActionTable::PlaybackMode;
     constexpr std::uint8_t result = 10;
     constexpr std::uint8_t sparks = 109;
-    constexpr std::uint8_t winces = 138;
+    constexpr std::uint8_t light_staggers = 138;
     constexpr std::size_t man = 30;
     constexpr std::size_t giant = 8;
     struct Fought {
@@ -704,10 +705,10 @@ TEST_CASE("a hit that a shield or armour stops throws sparks, and one of a big c
     const auto fight = [&](bool steam, std::size_t body_type, std::int16_t shield, std::int16_t armour,
                            std::uint16_t strike_effect = 0) {
         World world;
-        world.actions.actions.resize(action::stagger + 1);
+        world.actions.actions.resize(action::stagger_heavy + 1);
         world.actions.actions[result].plays = {{PlaybackMode::Once, result, result, std::nullopt, 0.0F, 0.0F}};
-        world.actions.actions[action::wince].plays = {
-            {PlaybackMode::Overlay, winces, winces, std::nullopt, 0.0F, 0.0F}};
+        world.actions.actions[action::stagger_light].plays = {
+            {PlaybackMode::Overlay, light_staggers, light_staggers, std::nullopt, 0.0F, 0.0F}};
         world.start();
         data::ItemTable items;
         items.items.resize(2);
@@ -716,7 +717,7 @@ TEST_CASE("a hit that a shield or armour stops throws sparks, and one of a big c
         items.items[1].category = data::ItemRecord::Armour;
         items.items[1].armour = armour;
         world.simulation->set_combat_rules(rules::CombatRules(steam), items);
-        const auto animations = lasting_a_second({0, 1, 9, result, winces});
+        const auto animations = lasting_a_second({0, 1, 9, result, light_staggers});
         world.simulation->set_leader({man, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
         auto& leader = *world.simulation->leader();
         leader.start(animations, world.now);
@@ -968,7 +969,7 @@ TEST_CASE("the weapons of a creature wear from its attacks in the Steam release,
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         World world;
-        world.actions.actions.resize(action::stagger + 1);
+        world.actions.actions.resize(action::stagger_heavy + 1);
         world.actions.actions[result].plays = {{PlaybackMode::Once, result, result, std::nullopt, 0.0F, 0.0F}};
         data::ItemTable items;
         items.items.resize(1);
@@ -1173,7 +1174,7 @@ TEST_CASE("a creature that nothing hurts throws sparks from the leader's hits, a
 TEST_CASE("the attacks of the leader hit the creature ahead until it is dead, which earns experience") {
     using PlaybackMode = data::ActionTable::PlaybackMode;
     World world;
-    for (const std::size_t number : {action::flinch, action::die}) {
+    for (const std::size_t number : {action::stagger_medium, action::die}) {
         const auto animation = static_cast<std::uint8_t>(number);
         world.actions.actions[number].plays = {{PlaybackMode::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
     }
@@ -1291,10 +1292,10 @@ TEST_CASE("the attacks of the leader hit the creature ahead until it is dead, wh
     CHECK(world.now - armed_from < 1.6);
     CHECK(shown == std::set<int>{108, 125});
     CHECK(character.experience == 140);
-    // The hit gave 1 to 5 points of practice in the skill of the sword. The fists have no skill to practise.
-    REQUIRE(character.practice.size() == 1);
-    CHECK(character.practice.at(2) >= 1);
-    CHECK(character.practice.at(2) <= 5);
+    // The hit gave 1 to 5 points of experience in the skill of the sword. The fists have no skill.
+    REQUIRE(character.skill_experience.size() == 1);
+    CHECK(character.skill_experience.at(2) >= 1);
+    CHECK(character.skill_experience.at(2) <= 5);
     // The killing hit knocks the creature back, away from the leader. The distance is half of the amount by which its
     // speed of 3072, plus 128 for each hit point, exceeds 480, the speed at which it stops.
     CHECK(world.simulation->actors()[ahead].creature.position == firm.position);
@@ -1305,7 +1306,7 @@ TEST_CASE("the attacks of the leader hit the creature ahead until it is dead, wh
 }
 
 TEST_CASE("the second weapon of a pair deals the second hit of a move, a sweep meets what is in its arc, and a "
-          "kick practises Kung Fu") {
+          "kick gives experience in Kung Fu") {
     World world;
     world.start();
     // 1 the empty hand, 2 and 3 two daggers.
@@ -1408,8 +1409,8 @@ TEST_CASE("the second weapon of a pair deals the second hit of a move, a sweep m
         // A fist does 4, and Kung Fu of 1 adds 1 or 2 to each punch and kick.
         REQUIRE(!lost[ahead].empty());
         CHECK(*lost[ahead].begin() >= 5);
-        REQUIRE(character.practice.size() == 1);
-        CHECK(character.practice.contains(1));
+        REQUIRE(character.skill_experience.size() == 1);
+        CHECK(character.skill_experience.contains(1));
     }
 }
 

@@ -1,6 +1,6 @@
 # What a creature does by itself
 
-What a creature of a level or of the overworld does, up to the first hit. A monster strolls
+What a creature of a level or of the overworld does, up to the first hit. A monster wanders
 about, a character does what its script has it do, and both stand and walk by the actions of
 [creature-animation.md](creature-animation.md). Some are dormant until [something wakes
 them](#waking), and one that [notices](#noticing) a member of the party [goes after
@@ -8,7 +8,7 @@ them](#going-after-somebody). Where a monster is placed and what it is drawn as 
 [monsters-and-items.md](monsters-and-items.md).
 
 Read from `dlords.exe` 1.5C; addresses are of that file. The Steam executable has the same
-speeds, the same reach of a stroll and the same tests of a waypoint's flags (`004f2110`,
+speeds, the same reach when it wanders and the same tests of a waypoint's flags (`004f2110`,
 `004b1d43`), notices by the same ranges and angles (`004ab0f0`), and has the same rules for
 who can be spoken to (`004aa4a0`) and for one that has got up (`004ad3b0`). It adds two
 exceptions to whom a creature notices, about allies and about members that are unseen, which
@@ -65,7 +65,7 @@ milliseconds (`+0x13c`, `+0x140`).
 | Mode | The creature |
 |---|---|
 | 0 | Is free. Its routine makes that 1 in the frame where it gets to walk |
-| 1 | Goes about by itself: it strolls, follows its route or goes after somebody |
+| 1 | Goes about by itself: it wanders, follows its route or goes after somebody |
 | −1 | Stays where it is |
 | 5 | Has its shield up (`00424d70`) |
 | 7 | Is dead |
@@ -195,14 +195,15 @@ forgets them; if they are nearer, it looks for a way again half a second later. 
 that its script sends somewhere goes there first, unless it is provoked.
 
 **Pace.** From 4,096 units away it runs. Within 1,536 it walks, and does not run again for four
-seconds; one that has nobody to go after any more walks again by the same rule. A character that
-its script has sent somewhere does not start to run because its target is far away, not even when it
-is provoked and goes after them; it runs when its script says so alone (`00497f80`, Steam
-`004b1470`). As a creature walks up to its target it stalks: its movement is of kind 17, for which
-the game asks for state 63, the advance of a fight, animation 46 (`00497f80`, Steam `004b2f90`). A
-body type without that animation walks. One that never runs, by flag `0x08` of its record, stalks
-within 4,096 units, 14 large body types within 8,192, and walks when it is farther away. A run is
-1.75 times the walking speed of the creature's record, and 3 times for a borloth, body type 73.
+seconds; one that has nobody to go after any more walks again by the same rule. A character that its
+script has sent somewhere does not start to run because its target is far away, not even when it is
+provoked and goes after them; it runs when its script says so alone (`00497f80`, Steam `004b1470`).
+As a creature walks up to its target it changes to its combat walk: its movement is of kind 17, for
+which the game asks for state 63, the advance of a fight, animation 46 (`00497f80`, Steam
+`004b2f90`). A body type without that animation walks. One that never runs, by flag `0x08` of its
+record, does so within 4,096 units, 14 large body types within 8,192, and walks when it is farther
+away. A run is 1.75 times the walking speed of the creature's record, and 3 times for a borloth,
+body type 73.
 
 **How near.** It stops where it could strike (`0053ae90`): the distance seen from above is
 less than its radius and 0.75 of the other's, each taken as 512 at least, and the reach of
@@ -267,7 +268,8 @@ chance to leap, 20, 25 or 35 in the game's table, leaps at its target on its way
 chance, while all of this holds:
 
 - it has a target, farther than 2,048 units and nearer than 6,000;
-- it walks or runs, and does not stalk, step aside or back, or [run off](#stealing);
+- it walks or runs, and is not in its combat walk, and does not step aside or back, or [run
+  off](#stealing);
 - it has more than 32 units to go, and no script has sent it somewhere;
 - it is not in the air, and has not just landed.
 
@@ -405,7 +407,7 @@ Item 720 is a scroll, in both releases: the pile for 501 to 1,000 is item 730.
 **Running off.** A thief with no slot empty runs off, and one that got its pile does when
 random below 100 is below 75 − 2 × its level, 20 at the least. For 60 seconds it has no target,
 picks nothing to do and runs; its first way goes 480 units straight back from where it faces,
-and after that it strolls. One with NPC number 0 or 157 is taken out of the level, gold and
+and after that it wanders. One with NPC number 0 or 157 is taken out of the level, gold and
 all, once no member is within 8,192 units of it (`004965c0`), which the game shows as a fade.
 An attack aimed at one with NPC number 0 ends its flight before the attack is rolled
 (`00426d60`). When the 60 seconds are over, in the Collector's Edition it may have a target
@@ -414,7 +416,7 @@ picked at random for its target.
 
 Not settled: how fast it fades (`0048f250`), and whether a missile or a spell ends its flight.
 
-## Strolling
+## Wandering
 
 A creature that is awake, has no target and was not sent anywhere picks a place to go to
 (`00495e70`), again and again: it looks once a second, and picks the next when it is within
@@ -433,11 +435,11 @@ It goes by the waypoints' flags:
 
 | Flag | Meaning |
 |---|---|
-| `0x01` | At a door that is shut. No stroll starts there, and none goes there |
+| `0x01` | At a door that is shut. No wandering creature starts there or goes there |
 | `0x02` | In lava. Only a creature that starts from such a waypoint uses it. The loader sets it for one whose leaf of the `.bsp` is lava as well (`0050fba0`), which [no level has](../formats/level.md#leaf) |
 | `0x04` | In water, set by the loader and never in a file. A creature whose record has flag `0x800` uses these alone, one with `0x2000` all, and any other none of them |
 | `0x08` | Kept to on [the way somewhere](#the-way-there). The loader takes it from a waypoint in water in level 2 of segment 47 (`0050fba0`) |
-| `0x10`, `0x20` | Not picked on a stroll, but used on the way to somewhere, where the first is kept to as `0x08` is. The loader sets the second where the first is |
+| `0x10`, `0x20` | Not picked by a wandering creature, but used on the way to somewhere, where the first is kept to as `0x08` is. The loader sets the second where the first is |
 
 A fourth number of a waypoint, 0 in every file, would keep out what is wider than it.
 
@@ -531,15 +533,15 @@ instruction of an event](event-instructions.md#what-cannot-be-hurt).
 
 ## On the overworld
 
-A stroll there goes to a place 32 to 63 cells of 1024 world units away along both axes, to
-either side (`00495e70`). It is kept 8,192 units within the 4 × 4 blocks that the game holds
-at a time. A creature outside them stays where it is (`004944b0`).
+A wandering creature there goes to a place 32 to 63 cells of 1024 world units away along
+both axes, to either side (`00495e70`). It is kept 8,192 units within the 4 × 4 blocks that
+the game holds at a time. A creature outside them stays where it is (`004944b0`).
 
 **Water** stops it (`00497f80`, `004644d0`): a creature whose way leads to where the middle
 of its body is under water waits two seconds in front of it. One with flag `0x800` in its
 record does so where the water ends, and one with `0x2000` goes through both.
 
-No creature of the game's list strolls: every script sends its character somewhere or holds
+No creature of the game's list wanders: every script sends its character somewhere or holds
 it in place. Of the 69 characters 25 walk to and fro between places that their scripts give
 as positions, the farthest 228,000 world units from where it is placed, which is 1.7 blocks.
 Four animals take a few steps, and the others stay. None of the routes touches water. Five
@@ -552,7 +554,7 @@ goes on after each `delay`. It also goes on when somebody [comes near or goes
 away](npc-scripts.md#who-is-greeted). What bears on where the character goes:
 
 - `setmode` sets the [mode](#the-modes-of-a-creature) (`004c8f70`). In mode 0 the character
-  strolls like a monster. In modes −1, 8 and 9 it stays where it is.
+  wanders like a monster. In modes −1, 8 and 9 it stays where it is.
 - `destnav` and `setdest` send it somewhere. It goes there and stays, whatever its mode is.
   Clearing the destination sets it free again.
 - `facedir` has it turn that way while it stands, and −1 leaves it as it is.
@@ -570,9 +572,9 @@ draws a number and names the next waypoint.
 ## What the code here does
 
 - `odl::simulation::Paths` has the waypoints and the solids of a level: the nearest waypoint,
-  a stroll, a route, and whether one creature sees another. For the overworld it is made of
-  two functions, one that gives the ground under a creature and one that says what is under
-  water, and every route is a straight line.
+  where a wandering creature goes, a route, and whether one creature sees another. For the
+  overworld it is made of two functions, one that gives the ground under a creature and one
+  that says what is under water, and every route is a straight line.
 - `odl::simulation::Obstacles` has what creatures collide with: each other, the props and the
   doors, each where it is at the moment.
 - `odl::simulation::Walk` turns and moves a creature along a route, and [around what is in
@@ -682,7 +684,7 @@ It does not do:
 - Strike another monster by mistake: an attack or a sweep meets another creature only when one of
   the two is on the side of the party, insane or hated, or is the target of the other. A monster
   that the missile of another one hits does not turn on it.
-- A stroll on the overworld, which nothing there needs. A creature free to stroll stands.
+- Wandering on the overworld, which nothing there needs. A creature free to wander stands.
 - Using the switches of the overworld.
 - Draw a creature that swims any differently from one that walks.
 

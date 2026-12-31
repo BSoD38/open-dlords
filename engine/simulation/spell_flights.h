@@ -49,10 +49,10 @@ public:
         std::uint16_t spell = 0;
         std::optional<std::uint32_t> caster;
         std::uint32_t creature = 0;
-        // What the spell's dose is multiplied by: seconds, or for a spell whose dose is that of the whole breath, a
-        // share of it.
+        // What the spell's stream damage is multiplied by: seconds, or for a spell whose damage is that of the whole
+        // breath, a share of it.
         float share = 0;
-        // From the place of the effect to the creature's body; 0 for a beam or a sprite. The dose of a few spells
+        // From the place of the effect to the creature's body; 0 for a beam or a sprite. The damage of a few spells
         // falls with it.
         float distance = 0;
         formats::Vec3 at;

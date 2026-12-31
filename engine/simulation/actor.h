@@ -42,7 +42,7 @@ public:
     // `radius` is that of its bounding sphere, in world units.
     void start(const model::AnimationSet& animations, float radius, double now);
     bool is_started() const;
-    // Advances it by `seconds`, up to `now`. `member`, `others` and `leader`: see `Surroundings`.
+    // Advances it by `seconds`, up to `now`. `target`, `others` and `leader`: see `Surroundings`.
     void update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
                 const std::optional<Target>& target, std::span<const Fellow> others = {},
                 const std::optional<Target>& leader = std::nullopt);

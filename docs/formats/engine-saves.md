@@ -35,7 +35,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
         "under_water_for": 0.0,
         "carried": [{ "item": 120, "amount": 1, "worn": false }],
         "quests": [{ "quest": 83, "value": 1 }],
-        "acquaintances": [
+        "dialogue_states": [
           { "script": 37, "flags": 2, "topics": [{ "word": "Letter", "asked": true }] }
         ]
       }
@@ -93,7 +93,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `heraldries` | The numbers of those that it has |
 | `attributes` | Strength, intellect, dexterity, agility, vitality and honor, without what gear adds |
 | `skills` | The level of each skill that it has |
-| `practice` | The practice that it has towards the next level of a skill, for each skill with any. None in a file without the key |
+| `skill_experience` | The experience that it has towards the next level of a skill, for each skill with any. None in a file without the key |
 | `level`, `experience` | |
 | `points` | To spend: on anything in the Collector's Edition, on skills in the Steam release |
 | `attribute_points`, `mana` | Of the Steam release, 0 in the Collector's Edition |
@@ -105,7 +105,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `ranged_in_hand` | Whether it holds [its ranged weapon](../systems/inventory.md#the-melee-and-the-ranged-weapon) and not the melee one. `false` in a file without the key |
 | `status_effects` | [Its status effects](#status-effects). Nothing in a file without the key |
 | `quests` | The values that are not 0, of 256 |
-| `acquaintances` | For the characters of each [script](../systems/npc-scripts.md) that had to do with the member: the 32 bits that the script keeps of it (`pflag`), and what the member can ask them about, in the order learned, with whether it has asked |
+| `dialogue_states` | For the characters of each [script](../systems/npc-scripts.md) that had to do with the member: the 32 bits that the script keeps of it (`pflag`), and what the member can ask them about, in the order learned, with whether it has asked |
 
 A race, a heraldry, a skill, a quest or a status that the game has no number for is refused, and so is an
 `id` that is no UUID: it becomes the name of a folder.
@@ -197,7 +197,7 @@ time of the day; and the state flags. The level is the first of the segment
 [whose footprint](segment-table.md) holds the position.
 
 Of the member's sheet it takes the name, the race and the sex, the classes, the attributes
-without gear, the skills with their practice, the level, the experience, the points, the bank
+without gear, the skills with their experience, the level, the experience, the points, the bank
 of the Steam release, the hit points, the mana, the gold and what it carries, with the
 condition, the make, the charges and the cooldown of each. Its heraldries and quests, and what
 the characters know of it, are left out: [the reader](saved-games.md) does not give them yet,

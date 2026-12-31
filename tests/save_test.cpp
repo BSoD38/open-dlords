@@ -65,7 +65,7 @@ Character some_character() {
     character.heraldries = std::uint64_t{1} << 39 | 2;
     character.attributes = {10, 16, 16, 17, 9, -3};
     character.skills = {{5, 2}, {63, 1}};
-    character.practice = {{5, 150}};
+    character.skill_experience = {{5, 150}};
     character.level = 4;
     character.experience = 4800;
     character.bank = 1900;
@@ -86,8 +86,8 @@ Character some_character() {
     character.ranged_in_hand = true;
     character.quests[82] = 2;
     character.quests[255] = -1;
-    character.acquaintances[37] = {0x80000002, {{"Letter", true}, {"Fargrove", false}}};
-    character.acquaintances[88] = {30, {}};
+    character.dialogue_states[37] = {0x80000002, {{"Letter", true}, {"Fargrove", false}}};
+    character.dialogue_states[88] = {30, {}};
     return character;
 }
 
@@ -458,7 +458,7 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     character.experience = 2600;
     character.bank = 700;
     character.skills = {{5, 2}};
-    character.practice = {{5, 40}};
+    character.skill_experience = {{5, 40}};
     character.points = 4;
     character.attribute_points = 3;
     character.hit_points = 30;

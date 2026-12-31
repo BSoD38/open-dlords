@@ -310,7 +310,7 @@ TEST_CASE("a saved game of either release is read to its last byte") {
         CHECK(member.skill_points == 3);
         CHECK(member.skills[62].level == 0);
         CHECK(member.skills[63].level == 6);
-        CHECK(member.skills[63].practice == 140);
+        CHECK(member.skills[63].skill_experience == 140);
         CHECK(member.attribute_points == (is_steam ? 4 : 0));
         CHECK(member.level == 5);
         CHECK(member.position == Vec3{6, 0, 8});

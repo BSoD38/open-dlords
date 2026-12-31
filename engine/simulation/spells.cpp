@@ -99,7 +99,7 @@ rules::Refusal Simulation::cast(std::size_t place) {
     stop_hiding({});
     if (steam || item.use_effect == data::ItemRecord::AttackSpell) {
         const auto cast = rules::cast_of(*spell, caster, random_);
-        practise(*spell, cast);
+        add_skill_experience(*spell, cast);
         leader_->cast(cast);
     } else if (const auto invoked = rules::invoked_cast_of(*spell, caster)) {
         leader_->cast(*invoked);
@@ -107,8 +107,8 @@ rules::Refusal Simulation::cast(std::size_t place) {
     return rules::Refusal::None;
 }
 
-// Steam `00433a50`. The Collector's Edition gives no practice for a spell.
-void Simulation::practise(const data::Spell& spell, const rules::Cast& cast) {
+// Steam `00433a50`. The Collector's Edition gives no skill experience for a spell.
+void Simulation::add_skill_experience(const data::Spell& spell, const rules::Cast& cast) {
     constexpr int worthy_within = 10;
     using At = rules::Launch::At;
     if (!growth_ || !combat_rules_->is_steam_version()) {
@@ -120,8 +120,9 @@ void Simulation::practise(const data::Spell& spell, const rules::Cast& cast) {
     const auto* foe = at_a_foe ? actor_with(leader_->as_a_target().foe.value_or(0)) : nullptr;
     const int level = foe != nullptr ? foe->level() : at_a_foe ? 0 : character.level;
     if (character.level - level < worthy_within) {
-        growth_->practise(character, static_cast<std::size_t>(spell_book_->skill_for(spell)),
-                          spell.level / 2 + 2 + rules::below(random_, spell.level + 4), character.level + 1);
+        growth_->add_skill_experience(character, static_cast<std::size_t>(spell_book_->skill_for(spell)),
+                                      spell.level / 2 + 2 + rules::below(random_, spell.level + 4),
+                                      character.level + 1);
     }
 }
 
@@ -357,7 +358,7 @@ void Simulation::update_spell_flights() {
         apply_spell(arrival.spell, arrival.caster, arrival.at, arrival.on ? arrival.on : arrival.launched_at);
     }
     for (const auto& touch : spell_flights_.take_touches()) {
-        using Dosing = rules::SpellEffect::Dosing;
+        using StreamDamageMode = rules::SpellEffect::StreamDamageMode;
         const auto& effect = spell_rules_->effect(touch.spell);
         const auto on = find_combatant(touch.creature);
         if (effect.work != rules::SpellEffect::Work::Stream || !on || !lives(*on)) {
@@ -368,12 +369,13 @@ void Simulation::update_spell_flights() {
         if (!spell_rules_->meets(effect, caster, spell_target(*on, touch.at), by == on)) {
             continue;
         }
-        const auto dose = effect.dosing == Dosing::ByPart
-                              ? spell_rules_->dose(effect, caster, 0.0F, touch.share, 1.0F)
-                              : spell_rules_->dose(effect, caster, touch.share, touch.distance, 1.0F);
-        if (dose) {
-            doses_.try_emplace({touch.caster, touch.creature, touch.spell}, combat_rules_->is_steam_version())
-                .first->second.add(*dose);
+        const auto damage =
+            effect.stream_damage_mode == StreamDamageMode::Total
+                ? spell_rules_->stream_damage_in_frame(effect, caster, 0.0F, touch.share, 1.0F)
+                : spell_rules_->stream_damage_in_frame(effect, caster, touch.share, touch.distance, 1.0F);
+        if (damage) {
+            stream_tickers_.try_emplace({touch.caster, touch.creature, touch.spell}, combat_rules_->is_steam_version())
+                .first->second.add(*damage);
         }
     }
 }
@@ -381,10 +383,10 @@ void Simulation::update_spell_flights() {
 // 1.5C `0041e8c0`, Steam `0042f9d0`.
 void Simulation::update_spell_streams(float seconds) {
     rules::StreamFlags flags;
-    std::erase_if(doses_, [&](auto& entry) {
-        auto& [who, doses] = entry;
+    std::erase_if(stream_tickers_, [&](auto& entry) {
+        auto& [who, ticker] = entry;
         const auto& [caster, creature, number] = who;
-        const auto due = doses.pass(static_cast<int>(std::lround(seconds * 1000.0F)));
+        const auto due = ticker.advance(static_cast<int>(std::lround(seconds * 1000.0F)));
         const auto on = find_combatant(creature);
         if (!on || !lives(*on)) {
             return true;
@@ -395,7 +397,8 @@ void Simulation::update_spell_streams(float seconds) {
         const ArrivedSpell spell{effect, spell_caster(by, effect), by, from, {}};
         if (due.points) {
             auto target = spell_target(*on, from);
-            const auto done = spell_rules_->stream_damage(effect, spell.caster, target, *due.points, flags, random_);
+            const auto done =
+                spell_rules_->stream_tick_damage(effect, spell.caster, target, *due.points, flags, random_);
             statuses_of(*on).aura = target.divine_aura;
             const int lost = deal_damage(spell, *on, target, done);
             provoke(*on, by);

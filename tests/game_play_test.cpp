@@ -432,7 +432,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         elf.is_female = true;
         elf.carried = {{120, 1, false}};
         elf.quests[83] = 1;
-        elf.acquaintances[37].flags = 2;
+        elf.dialogue_states[37].flags = 2;
         const auto feet = play->leader().movement.feet();
         play->play_as(rules::Choice{"Brom", 2, false, 4, 3});
         CHECK(play->character().name == "Brom");
@@ -986,10 +986,10 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         REQUIRE(dead() == 0);
         constexpr std::size_t goblin = 20;
         // A goblin approaches with a full-body animation, with nothing held on its upper body.
-        const auto& stalks = game.tables.actions.plays(level::creature_action::stalk, goblin);
-        REQUIRE(stalks.size() == 1);
-        CHECK(stalks.front().mode == data::ActionTable::PlaybackMode::Loop);
-        CHECK(stalks.front().animation == std::optional<std::uint8_t>(46));
+        const auto& combat_walks = game.tables.actions.plays(level::creature_action::combat_walk, goblin);
+        REQUIRE(combat_walks.size() == 1);
+        CHECK(combat_walks.front().mode == data::ActionTable::PlaybackMode::Loop);
+        CHECK(combat_walks.front().animation == std::optional<std::uint8_t>(46));
         // The animations seen of the leader's three-swing combo and of a goblin's two chops.
         std::set<int> swung;
         std::set<int> chopped;
@@ -1046,9 +1046,9 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
             }
         }
         // A light hit also plays on the `Overlay` layer.
-        constexpr int winces = 42;
+        constexpr int light_staggers = 42;
         swung.erase(-1);
-        swung.erase(winces);
+        swung.erase(light_staggers);
         chopped.erase(-1);
         CHECK(swung == std::set<int>{175, 176, 177});
         // The second chop follows only if the first has not knocked the leader out of reach.
