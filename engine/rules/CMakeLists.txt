@@ -9,6 +9,7 @@ odl_module(rules
         encounters.cpp
         growth.cpp
         inventory.cpp
+        item_description.cpp
         item_quality.cpp
         kill_quests.cpp
         lock_attempt.cpp

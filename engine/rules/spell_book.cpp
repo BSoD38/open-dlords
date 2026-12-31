@@ -53,16 +53,6 @@ bool is_one_of(std::uint16_t spell, std::initializer_list<std::uint16_t> spells)
 
 bool is_dead(const Character& character) { return character.hit_points <= 0; }
 
-std::optional<SpellSchool> school_of(const ItemRecord& item) {
-    switch (item.category) {
-    case ItemRecord::ArcaneSpell: return SpellSchool::Arcane;
-    case ItemRecord::Crystal: return SpellSchool::Celestial;
-    case ItemRecord::NetherSpell: return SpellSchool::Nether;
-    case ItemRecord::RuneSpell: return SpellSchool::Rune;
-    default: return std::nullopt;
-    }
-}
-
 bool is_magic_weapon(const ItemRecord& item) {
     constexpr std::uint16_t takes_charges = 4;
     return item.category == ItemRecord::Weapon && item.ammunition_kind == takes_charges;
@@ -89,12 +79,22 @@ std::optional<std::size_t> reagent_of(const Character& character, const data::It
     return std::nullopt;
 }
 
+} // namespace
+
+std::optional<SpellSchool> school_of(const ItemRecord& item) {
+    switch (item.category) {
+    case ItemRecord::ArcaneSpell: return SpellSchool::Arcane;
+    case ItemRecord::Crystal: return SpellSchool::Celestial;
+    case ItemRecord::NetherSpell: return SpellSchool::Nether;
+    case ItemRecord::RuneSpell: return SpellSchool::Rune;
+    default: return std::nullopt;
+    }
+}
+
 const data::SpellRecipe* recipe_of(const std::vector<data::SpellRecipe>& recipes, std::uint16_t spell) {
     const auto recipe = std::ranges::find(recipes, spell, &data::SpellRecipe::spell);
     return recipe != recipes.end() ? &*recipe : nullptr;
 }
-
-} // namespace
 
 const ItemRecord* SpellBook::record_of(const Carried& carried) const {
     const bool known = carried.item > 0 && static_cast<std::size_t>(carried.item) <= items_->count();

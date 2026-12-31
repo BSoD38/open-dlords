@@ -50,8 +50,8 @@ Identified, it is the name of the item. In Steam a find, which is an item of `qu
 that name (steam `004fbcc0`). With q for the rolled quality and g for the grade, none of
 them for q below 2 or g of 0:
 
-- **q = 2**: before it string 1200 + g, or 1216 + g for armour, jewellery and shields; after
-  it `+g`.
+- **q = 2**: before it string 1200, or 1216 + g for armour, jewellery and shields; after it
+  `+g`.
 - **Before it, q of 3 to 5**: from g = 6 on, string 1200 + n, with n = g − 4 held between 1
   and 5, and 5 more for q = 4 and 10 more for q = 5. For g of 3 to 5 and q = 4 it is string
   1216. Else nothing.
@@ -60,7 +60,7 @@ them for q below 2 or g of 0:
   2. two bonuses of the types 1 to 6 (the attributes), by the first two a and b in either
      order: 1241 for 1 and 2, 1242 for 1 and 3, 1243 for 1 and 4, 1244 for 1 and 5, 1245 for
      2 and 3, 1246 for 2 and 4, 1247 for 2 and 5, 1248 for 3 and 4, 1249 for 3 and 5, 1250
-     for 4 and 5. Any other pair has no word;
+     for 4 and 5. Any other pair has no word, nor has one whose first is 5;
   3. a bonus of the types 8 to 11, 13 or 14, or one of 7 or 12 when there is no bonus of an
      attribute: string 1226 + the type;
   4. one bonus of an attribute: string 1226 + the type.
@@ -117,10 +117,12 @@ when `use_effect` is 4, 6 or 8, and CURE POISON (5175) for `use_effect` 7 with
    A bow (kind 2) that names a `projectile_item` shows the strike effect and the hit effects
    of that item.
 4. For the kinds 0 to 2, and kind 3 when `flags` has 0x20000: DAMAGE: a - b (5026), a being
-   the base and the count of the dice, and b the base and the count times the sides.
+   the base and the count of the dice, and b the base and the count times the sides. Steam
+   adds the rolled bonus of type 12 to both, here and for ammunition.
    Unidentified, DAMAGE: ???. A bow that names a projectile shows the damage of that.
 5. For every kind, when identified and `effective_against` is not 0: PRO .VS. (5030) and, with
-   a space before each, the names 1600 + the bit of each bit that is set.
+   a space before each, the names 1600 + the bit of each bit that is set. A bow shows those of
+   its projectile.
 6. For the kinds of 4: RANGE: f' i" (5028) with the feet and inches of the reach, 256 units
    being a foot. Unidentified, RANGE: ??? (5164). Ranged weapons show `range`, melee weapons
    `reach`.
@@ -133,11 +135,11 @@ when `use_effect` is 4, 6 or 8, and CURE POISON (5175) for `use_effect` 7 with
 |---|---|
 | 7, a spellbook | LVL n (5159) and SPELLBOOK (5018); CHARGES: left/most |
 | 12, a crystal | LVL n and CELESTIAL CRYSTAL (5019); CHARGES: left/most, both divided by `charges_per_use`; MANA: left/most (5025) |
-| 21, a nether spell | LVL n and NETHER SPELL (5020); QUANTITY: n (5021); the names of the reagents it is made of, one on each line |
-| 22, a rune spell | LVL n and RUNE SPELL (5023); QUANTITY: n; for each rune of it, its name, ` : ` and how many |
-| 10, a reagent | NETHER KATAL (5022); QUANTITY: n |
+| 21, a nether spell | LVL n and NETHER SPELL (5020); CHARGES: n, how many the stack has; the names of the reagents it is made of, 9200 + the kind, one on each line |
+| 22, a rune spell | LVL n and RUNE SPELL (5023); CHARGES: n, the casts that the stones of the character pay for; for each rune of it, its name, 9250 + the kind, ` : ` and the charges that a cast takes |
+| 10, a reagent | NETHER KATAL (5022); QUANTITY: n (5021) |
 | 11, a rune | RUNE STONE (5024); MANA: left/most |
-| 8, 9 | QUANTITY: n |
+| 8, 9 | CHARGES: n |
 
 An item whose spell is not found has no `LVL n`. A count of what is most that is not above 0
 is left out with its slash.
@@ -149,13 +151,14 @@ The strings have the numbers of the Collector's Edition unless another is given.
 1. The name.
 2. By category:
    - weapons: the list above, with DAMAGED after LVL;
-   - armour, shields and belts: SKILL, the invoke line, and DAMAGED for the first two;
+   - armour, shields, belts and bracers (17, kinds 2 and 4): SKILL, the invoke line, and
+     DAMAGED for the first two;
    - other jewellery: the invoke line;
    - categories 0 and 6: SPECIAL ITEM, the invoke line;
    - letters: (Right-Click To Read) (5288), the invoke line;
    - ammunition: the invoke line, DAMAGE;
-   - lockpicks and repair kits: the invoke line, LEVEL: n, or SPECIAL ITEM for another
-     kind, and QUANTITY: n;
+   - lockpicks and repair kits (20, kinds 0 and 1): the invoke line, LEVEL: n, or SPECIAL ITEM
+     for another kind, and QUANTITY: n;
    - potions, scrolls and reagents: QUANTITY: n, with NETHER KATAL before it for a reagent;
    - runes: RUNE STONE;
    - spells: `LVL n` and SPELLBOOK, CELESTIAL CRYSTAL, NETHER SPELL or RUNE SPELL. In a slot
@@ -164,17 +167,20 @@ The strings have the numbers of the Collector's Edition unless another is given.
      Level n Required (5251). Then for a nether spell its first reagent, `name (count)` with
      how many are carried, or the name and Required (5252). Then Mana n (5239).
 3. When identified, the sums of the item and of its rolled bonuses, each when it is not 0:
-   the six attributes as `name : +n`, the name filled up to 12 characters; ARMOR; SHIELD;
+   the six attributes as `name : +n`, the name filled up to 12 characters; ARMOR, with the
+   rating as its condition leaves it for what has one, a shield too; SHIELD, that rating alone;
    +POWER (5254); +STRIKE; +DAMAGE in percent; +CRITICAL (5253); +PARRY; +HASTE in percent
    (5043, another word than in the Collector's Edition), `attack_delay` with the sign that it
-   has; +INFLUENCE; +REGEN; the resistances as `name : n%`, 100 at the most.
+   has; +INFLUENCE; +REGEN; the resistances as `name : n%`, 100 at the most, and only those
+   that the record of the item has. +DAMAGE has nothing of the rolled bonuses.
    Unidentified armour and shields have ARMOR: ??? or SHIELD: ???.
-4. (Right-Click To Learn) (5250) for a spell that can be learned.
-5. PRICE: $n, the value of the item times its count, when it is above 0. While the pointer
-   mends or identifies for money it is REPAIR: $n (5256) or IDENTIFY: $n (5257).
+4. (Right-Click To Learn) (5250) for a spell that can be learned, even one that is known.
+5. PRICE: $n, the value of the item times the grade that it rolled, when it is above 0. While
+   the pointer mends or identifies for money it is REPAIR: $n (5256) or IDENTIFY: $n (5257).
 
-The invoke line has a second one after it, Item Must Be Equipped To Invoke (5275), for every
-category but 0.
+DAMAGED shows its numbers for an unidentified item too. For an `invoke` of 2 there is a line
+after that of INVOKE, or in its place when there is none: Item Must Be Equipped To Invoke
+(5275), for every category but 0.
 
 A line can ask for a font. A name takes one by the rolled quality:
 
@@ -259,11 +265,16 @@ right of the left edge of its slot. The lower edge of both is at the top of the 
 
 ### What the code here does
 
-`ui::ItemFrame` and `ui::SteamItemFrame` draw the frames, from lines with a style, and know
-nothing of items.
+`rules::ItemDescriptions` gives the lines of an item of either version, each with its kind: the
+name by its quality, a plain line, a detail, a hint or a warning. It takes the strings with
+their `%d` and `%s` in them. `ui::ItemFrame` and `ui::SteamItemFrame` draw the frames, from
+lines with a style, and know nothing of items.
 
-Not as in the game: the frame of the Collector's Edition stays whole 9 below the upper edge of
-the screen. In the game only its bitmaps do.
+Not as in the game:
+
+- The prices of a shop, REPAIR and IDENTIFY are left out, as there are no shops.
+- The frame of the Collector's Edition stays whole 9 below the upper edge of the screen. In the
+  game only its bitmaps do.
 
 ## The pages of the Collector's Edition
 

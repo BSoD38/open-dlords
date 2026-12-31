@@ -27,6 +27,7 @@
 #include "engine/importer/settings_import.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/growth.h"
+#include "engine/rules/item_description.h"
 #include "engine/rules/making.h"
 #include "engine/ui/art.h"
 #include "engine/ui/custom/breath_meter.h"
@@ -295,6 +296,60 @@ TEST_CASE("game data: the Steam install has the textures of its player frame") {
             const std::size_t y = 320 + 54 * (number / 7) + 26;
             CHECK(std::to_integer<int>(icons.rgba[(y * icons.width + x) * 4 + 3]) == 255);
         }
+    }
+}
+
+RELEASE_TEST_CASE("game data: every item has a description of texts that the game has") {
+    using odl::data::ItemTable;
+    using odl::data::SpellTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto items = ItemTable::parse(read_file(imported / ItemTable::file_name));
+        const auto spells = SpellTable::parse(read_file(imported / SpellTable::file_name));
+        const auto names_in = [&](const std::string& file) {
+            odl::rules::ItemDescriptions::Names names;
+            for (const auto& entry : StringTable::parse(read_file(game_file(root, file))).entries) {
+                names[entry.id] = utf8_of(entry.text);
+            }
+            return names;
+        };
+        const auto strings = names_in(R"(d6string\.dat)");
+        const auto item_names = names_in(R"(iname\.dat)");
+        const odl::rules::ItemDescriptions descriptions(is_steam_edition(root), items, spells, strings, item_names);
+
+        std::vector<odl::data::Character::Carried> samples{{}, {.amount = 7, .condition = 1, .spent = 2}};
+        for (std::int16_t quality = 1; quality <= 5; ++quality) {
+            for (std::int16_t kind = 1; kind <= 20; ++kind) {
+                const auto grade = static_cast<std::int16_t>(1 + kind % 10);
+                samples.push_back({.make = odl::data::ItemMake{quality, grade, {{kind, 3}, {1, 2}}}});
+            }
+        }
+        std::size_t described = 0;
+        for (std::size_t number = 1; number <= items.count(); ++number) {
+            // The natural attacks of creatures have neither.
+            if (items.item(number).world_model == 0 || !item_names.contains(static_cast<std::uint32_t>(number))) {
+                continue;
+            }
+            ++described;
+            CAPTURE(number);
+            for (auto carried : samples) {
+                carried.item = static_cast<std::int32_t>(number);
+                for (const bool identified : {false, true}) {
+                    const auto lines = descriptions.lines({}, carried, identified);
+                    REQUIRE(!lines.empty());
+                    REQUIRE(lines.size() < 30);
+                    for (const auto& line : lines) {
+                        CAPTURE(line.text);
+                        REQUIRE(!line.text.empty());
+                        REQUIRE(line.text.find('#') == std::string::npos);
+                        REQUIRE(line.text.find("%d") == std::string::npos);
+                        REQUIRE(line.text.find("%s") == std::string::npos);
+                    }
+                }
+            }
+        }
+        CHECK(described > 800);
     }
 }
 

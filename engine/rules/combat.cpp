@@ -72,14 +72,6 @@ double skill_with(const data::ItemRecord& piece, int quality, const data::Charac
     return 0.02 * (asked - 10) * (known <= 0 ? known : std::min(known * 0.5, 5.0));
 }
 
-bool is_piece_of_armour(const data::ItemRecord& item, bool steam_version) {
-    using data::ItemRecord;
-    constexpr std::uint16_t belt = 2;
-    constexpr std::uint16_t bracers = 4;
-    return item.category == ItemRecord::Armour ||
-           (item.category == ItemRecord::Jewellery && (item.kind == belt || (steam_version && item.kind == bracers)));
-}
-
 // What Kung Fu adds to the damage of a punch or a kick.
 int kung_fu_damage(const Fighter& attacker, std::minstd_rand& random) {
     const auto level = static_cast<std::uint32_t>(attacker.kung_fu);
@@ -328,13 +320,6 @@ std::int32_t condition_worn_by(int damage, const data::ItemRecord& item, std::in
     return below(random, item.durability) < item.durability / 2 + left ? left : 0;
 }
 
-// The kinds of the bonuses of a find that count in a fight.
-enum Bonus : int { armour_bonus = 7, dodge_bonus = 8, strike_bonus = 9, delay_bonus = 11, damage_bonus = 12 };
-
-int bonus_of(const data::Character::Carried& carried, Bonus kind) {
-    return carried.make ? carried.make->bonus(kind) : 0;
-}
-
 // Calls `use` for each worn item that adds its bonuses. In the Collector's Edition the only weapon that does is the one
 // in the main hand.
 template <typename Use>
@@ -347,8 +332,19 @@ void each_item_that_adds(const data::Character& character, const data::ItemTable
     });
 }
 
-// 1.5C `004def50`: how far a player falls short of the Strength and of the skill level that a worn item requires. A
-// player that lacks a medium or heavy skill altogether falls short by 5 or 10 more.
+// The Steam release spares the armour and the weapons of players below this level.
+constexpr int first_level_of_wear = 5;
+
+} // namespace
+
+bool is_piece_of_armour(const data::ItemRecord& item, bool steam_version) {
+    using data::ItemRecord;
+    constexpr std::uint16_t belt = 2;
+    constexpr std::uint16_t bracers = 4;
+    return item.category == ItemRecord::Armour ||
+           (item.category == ItemRecord::Jewellery && (item.kind == belt || (steam_version && item.kind == bracers)));
+}
+
 int shortfall(const data::ItemRecord& item, const data::Character& character) {
     using data::ItemRecord;
     constexpr std::uint16_t belt = 2;
@@ -375,11 +371,6 @@ int shortfall(const data::ItemRecord& item, const data::Character& character) {
     }
     return of_strength + std::max(item.required_skill_level - skill_of(character, item.skill) + more, 0);
 }
-
-// The Steam release spares the armour and the weapons of players below this level.
-constexpr int first_level_of_wear = 5;
-
-} // namespace
 
 CombatRules::CombatRules(bool steam_version, int difficulty)
     : steam_version_(steam_version), difficulty_(difficulty < 1    ? 0.65F
@@ -459,10 +450,10 @@ Fighter CombatRules::player_fighter(const data::Character& character, const data
             fighter.shield = item.armour;
             fighter.shield_left = left;
         }
-        fighter.armour += item.armour_bonus + bonus_of(carried, armour_bonus);
-        (steam_version_ ? fighter.dodge : fighter.worn_parry) += item.parry_bonus + bonus_of(carried, dodge_bonus);
+        fighter.armour += item.armour_bonus + bonus_of(carried.make, armour_bonus);
+        (steam_version_ ? fighter.dodge : fighter.worn_parry) += item.parry_bonus + bonus_of(carried.make, dodge_bonus);
         fighter.damage_bonus_percent += item.damage_bonus_percent;
-        strike += item.strike_bonus + bonus_of(carried, strike_bonus);
+        strike += item.strike_bonus + bonus_of(carried.make, strike_bonus);
         if (!steam_version_) {
             const int missing = shortfall(item, character);
             strike -= missing;
@@ -488,8 +479,6 @@ Fighter CombatRules::player_fighter(const data::Character& character, const data
 std::array<int, 6> CombatRules::resistances(const data::Character& character, const data::ItemTable& items,
                                             const data::Race& race) const {
     enum : std::size_t { magic, fire, petrification, poison, ice, gas };
-    // The kinds of the bonuses of a find that add to a resistance.
-    constexpr std::array<int, 6> bonuses{15, 16, 19, 18, 17, 20};
     std::array<int, 6> percent{};
     std::ranges::copy(race.resistances, percent.begin());
     each_item_that_adds(character, items, steam_version_, [&](const data::ItemRecord& item, const auto& carried) {
@@ -497,7 +486,7 @@ std::array<int, 6> CombatRules::resistances(const data::Character& character, co
             if (item.category != data::ItemRecord::Shield && item.resistances[i] != 0) {
                 percent[i] = std::min(percent[i] + item.resistances[i], 100);
             }
-            percent[i] += carried.make ? carried.make->bonus(bonuses[i]) : 0;
+            percent[i] += bonus_of(carried.make, resistance_bonuses[i]);
         }
     });
     const auto add = [&](int heraldry, std::initializer_list<std::size_t> types) {
@@ -714,7 +703,7 @@ std::int32_t CombatRules::fall_damage(const data::Character& character, float he
 Weapon CombatRules::weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make,
                            const std::optional<std::int32_t>& condition) const {
     auto damage = item.damage;
-    damage.base += static_cast<std::uint32_t>(make ? std::max(make->bonus(damage_bonus), 0) : 0);
+    damage.base += static_cast<std::uint32_t>(std::max(bonus_of(make, damage_bonus), 0));
     return {damage, item.accuracy, steam_version_ ? grade_of(item, make) : 1, percent_left(item, condition)};
 }
 
@@ -774,7 +763,7 @@ float CombatRules::delay_after(double of_the_attack_ms, const MonsterRecord& kin
 int CombatRules::delay_ms(const data::Character& character, const data::ItemTable& items) const {
     int wait_ms = collectors::attack_interval_ms(attribute_in_use(character, data::Agility));
     each_item_that_adds(character, items, steam_version_, [&](const data::ItemRecord& item, const auto& carried) {
-        wait_ms += item.attack_delay + bonus_of(carried, delay_bonus);
+        wait_ms += item.attack_delay + bonus_of(carried.make, delay_bonus);
         wait_ms += steam_version_ ? 0 : 25 * shortfall(item, character);
     });
     return wait_ms;

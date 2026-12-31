@@ -53,6 +53,11 @@ struct CasterState {
     bool target_in_reach = true;
 };
 
+// The school of a page, a crystal, a mixture or a rune spell, by its category. Empty for any other item.
+std::optional<data::SpellSchool> school_of(const data::ItemRecord& item);
+// What a spell takes, from one of the lists of `data::SpellTable`. Null when it is not in there.
+const data::SpellRecipe* recipe_of(const std::vector<data::SpellRecipe>& recipes, std::uint16_t spell);
+
 class SpellBook {
 public:
     // `items` and `spells` have to outlive this object.
@@ -82,6 +87,10 @@ public:
     // The charges of a page, a crystal, a stone, a magic weapon or a worn item with a spell. A crystal has 100 and more
     // of them for one cast.
     int charges_of(const data::Character::Carried& carried) const;
+    // How many casts what the player carries still pays for, of the spell in `carried`, as `Entry::casts`. For the
+    // Steam version's nether spells that is the first stack of the reagent, and for rune spells the stones.
+    std::optional<int> casts_left(const data::Character& character, const data::Character::Carried& carried,
+                                  const data::Spell& spell) const;
     // A shot of a magic weapon takes one (1.5C `0042bd10`, Steam `00437a40`). Returns false when none is left.
     bool take_a_charge(data::Character& character, std::size_t place) const;
 
@@ -119,8 +128,6 @@ private:
     const data::ItemRecord* record_of(const data::Character::Carried& carried) const;
     int mana_for(const data::Character& character, const data::ItemRecord& item, const data::Spell& spell) const;
     std::optional<std::size_t> reagent_for(const data::Character& character, const data::Spell& spell) const;
-    std::optional<int> casts_left(const data::Character& character, const data::Character::Carried& carried,
-                                  const data::Spell& spell) const;
     Refusal refusal_of(const data::Character& character, const data::Character::Carried& carried,
                        const CasterState& now) const;
     void take_stones(data::Character& character, std::uint16_t spell) const;

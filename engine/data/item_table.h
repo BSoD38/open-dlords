@@ -136,7 +136,7 @@ struct ItemRecord {
     std::uint32_t reach = 0;
     std::uint32_t medium_range = 0;
     std::uint32_t range = 0;
-    formats::Dice damage;
+    formats::Dice damage{};
     std::array<HitEffect, 4> hit_effects{};
     std::uint16_t strike_effect = 0;
     std::uint16_t charge_type = 0;

@@ -163,6 +163,12 @@ std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fi
 // it is blocked or stopped (1.5C `00426d60`).
 float push_of(const AttackResult& result, const Fighter& attacker, const Fighter& target, bool less = false);
 
+// Whether the rating of a jewel or a piece of armour counts as armour: belts do, and in the Steam version bracers.
+bool is_piece_of_armour(const data::ItemRecord& item, bool steam_version);
+// How far a player falls short of the Strength and of the skill level that an item requires, in the Collector's
+// Edition. A player that lacks a medium or heavy skill altogether falls short by 5 or 10 more (1.5C `004def50`).
+int shortfall(const data::ItemRecord& item, const data::Character& character);
+
 struct HeldShield {
     const data::ItemRecord& item;
     std::int32_t condition = 0;

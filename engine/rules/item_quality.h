@@ -3,12 +3,28 @@
 #include "engine/data/item_make.h"
 #include "engine/data/item_table.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <random>
 
 // The quality, grade and condition of items (docs/systems/treasure.md).
 namespace odl::rules {
+
+// What a rolled bonus adds to, after the six attributes: the values of `data::ItemMake::Bonus::kind`.
+enum BonusKind : int {
+    armour_bonus = 7,
+    dodge_bonus = 8,
+    strike_bonus = 9,
+    critical_bonus = 10,
+    delay_bonus = 11,
+    damage_bonus = 12,
+    power_bonus = 13,
+    influence_bonus = 14,
+};
+// The kinds that add to a resistance, by `data::DamageType`.
+inline constexpr std::array<int, 6> resistance_bonuses{15, 16, 19, 18, 17, 20};
+inline int bonus_of(const std::optional<data::ItemMake>& make, int kind) { return make ? make->bonus(kind) : 0; }
 
 // Rolls the quality of a found item. `level` is that of the lock or trap on its container, or `loot_level`.
 // `difficulty` is `CombatRules::difficulty`. Empty when the item's record has a fixed quality (Steam `0045e020`).
