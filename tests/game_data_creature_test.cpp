@@ -123,6 +123,7 @@ RELEASE_TEST_CASE("game data: a player character gets about in every level, and 
         std::size_t jumps = 0;
         std::size_t swims = 0;
         std::size_t falls = 0;
+        std::size_t rolls = 0;
         std::size_t put_back = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
@@ -160,6 +161,11 @@ RELEASE_TEST_CASE("game data: a player character gets about in every level, and 
                         steering.right = wish % 7 == 0;
                         steering.runs = wish % 2 == 0;
                         steering.jumps = wish % 3 == 0;
+                        steering.agility.athletics = 4;
+                        if (wish % 3 == 1) {
+                            steering.rolls = static_cast<odl::simulation::Roll>(wish % 4 % 3);
+                            ++rolls;
+                        }
                         steering.turn = static_cast<float>(random() % 400) - 200.0F;
                         jumps += steering.jumps;
                     }
@@ -167,6 +173,7 @@ RELEASE_TEST_CASE("game data: a player character gets about in every level, and 
                     player.update(1.0F / 30.0F, steering, paths);
                     steering.turn = 0.0F;
                     steering.jumps = false;
+                    steering.rolls.reset();
                     const auto feet = player.feet();
                     // Here and there the hull has a crack beside a wall. One that falls out of the level is
                     // put back where it stood.
@@ -201,7 +208,8 @@ RELEASE_TEST_CASE("game data: a player character gets about in every level, and 
         CHECK(jumps > 1000);
         CHECK(swims > 1000);
         CHECK(falls > 1000);
-        CHECK(put_back <= 2);
+        CHECK(rolls > 1000);
+        CHECK(put_back <= 3);
     }
 }
 

@@ -219,6 +219,125 @@ TEST_CASE("jumps rise, last and carry as in the game") {
     CHECK(player.landed_after());
 }
 
+TEST_CASE("Athletics makes a player step back and aside faster, up to half as fast again") {
+    const World world({ground});
+    const auto player = world.player_at({0, rest, 0});
+    const auto speeds = [&](const simulation::Agility& agility) {
+        Steering back;
+        back.back = true;
+        back.agility = agility;
+        Steering left;
+        left.left = true;
+        left.agility = agility;
+        return std::array{speed_over_a_second(player, back, world.paths),
+                          speed_over_a_second(player, left, world.paths)};
+    };
+    CHECK(speeds({2})[0] == doctest::Approx(960.0F * 1.3F).epsilon(0.003));
+    CHECK(speeds({2})[1] == doctest::Approx(1500.0F * 1.3F).epsilon(0.003));
+    CHECK(speeds({2, true})[0] == doctest::Approx(960.0F * 1.4F).epsilon(0.003));
+    CHECK(speeds({9, true})[1] == doctest::Approx(1500.0F * 1.5F).epsilon(0.003));
+}
+
+TEST_CASE("a jump to a side is a low hop and one backwards a flip, for a player with the Athletics for it") {
+    const World world({ground});
+    const auto leaps = [&](const Steering& steering) {
+        auto player = world.player_at({0, rest, 0});
+        // It goes the other way before it leaps.
+        Steering before;
+        before.forward = steering.back;
+        before.left = steering.right;
+        before.right = steering.left;
+        run(player, before, world.paths, 1.0F);
+        const auto from = player.feet();
+        auto jumps = steering;
+        jumps.jumps = true;
+        player.update(frame, jumps, world.paths);
+        const auto motion = player.motion();
+        float highest = 0.0F;
+        while (player.in_the_air()) {
+            player.update(frame, steering, world.paths);
+            highest = std::max(highest, player.feet().y - from.y);
+        }
+        return std::tuple{motion, player.feet() - from, highest};
+    };
+    Steering right;
+    right.right = true;
+    Steering left;
+    left.left = true;
+    Steering back;
+    back.back = true;
+
+    CHECK(std::get<Motion>(leaps(right)) == Motion::StepsRight);
+    right.agility.athletics = left.agility.athletics = 1;
+    const auto [hops_right, to_the_right, low] = leaps(right);
+    CHECK(hops_right == Motion::HopsRight);
+    CHECK(to_the_right.x > 1000.0F);
+    CHECK(to_the_right.x < 1600.0F);
+    CHECK(std::abs(to_the_right.z) < 1.0F);
+    CHECK(low == doctest::Approx(95.0F).epsilon(0.05));
+    const auto [hops_left, to_the_left, _] = leaps(left);
+    CHECK(hops_left == Motion::HopsLeft);
+    CHECK(to_the_left.x == doctest::Approx(-to_the_right.x));
+
+    back.agility.athletics = 3;
+    CHECK(std::get<Motion>(leaps(back)) == Motion::StepsBack);
+    back.agility.athletics = 4;
+    const auto [flips, backwards, high] = leaps(back);
+    CHECK(flips == Motion::Backflips);
+    CHECK(backwards.z < -1500.0F);
+    CHECK(high == doctest::Approx(1908.0F).epsilon(0.02));
+
+    // With forward held it jumps ahead, whatever else is held.
+    right.forward = true;
+    CHECK(std::get<Motion>(leaps(right)) == Motion::Jumps);
+}
+
+TEST_CASE("a player with the Athletics for it rolls for a second, and nothing pushes it meanwhile") {
+    using simulation::Roll;
+    const World world({ground, box({100, 0, -4000}, {200, 200, 4000})});
+    const auto rolls = [&](Roll way, int athletics, Steering steering = {}) {
+        auto player = world.player_at({0, rest, 0});
+        steering.agility.athletics = athletics;
+        steering.rolls = way;
+        player.update(frame, steering, world.paths);
+        steering.rolls.reset();
+        return std::pair{player, steering};
+    };
+    CHECK(rolls(Roll::Forward, 1).first.motion() == Motion::Stands);
+    CHECK(rolls(Roll::Left, 2).first.motion() == Motion::Stands);
+
+    auto [left, steering] = rolls(Roll::Left, 3);
+    CHECK(left.motion() == Motion::RollsLeft);
+    left.push({0, 0, 3360});
+    steering.forward = steering.jumps = true;
+    run(left, steering, world.paths, 0.9F);
+    CHECK(left.motion() == Motion::RollsLeft);
+    CHECK(left.feet().z == doctest::Approx(0.0F));
+    CHECK(left.feet().y == doctest::Approx(rest));
+    CHECK(left.feet().x < -1800.0F);
+    run(left, {}, world.paths, 0.1F);
+    CHECK(left.motion() == Motion::Stands);
+    run(left, {}, world.paths, 1.0F);
+    CHECK(left.feet().x > -2600.0F);
+
+    // At a wall it is over at once.
+    auto right = rolls(Roll::Right, 3).first;
+    run(right, {}, world.paths, 0.8F);
+    CHECK(right.feet().x < 100.0F * units);
+    CHECK(right.motion() == Motion::Stands);
+
+    // It goes on at a run while forward is held.
+    const auto walks = rolls(Roll::Forward, 2);
+    const auto runs = rolls(Roll::Forward, 2, forward(true));
+    CHECK(walks.first.motion() == Motion::RollsForward);
+    auto slow = walks.first;
+    auto fast = runs.first;
+    run(slow, walks.second, world.paths, 0.9F);
+    run(fast, runs.second, world.paths, 0.9F);
+    CHECK(slow.feet().z == doctest::Approx(2688.0F * 0.9F).epsilon(0.1));
+    CHECK(fast.feet().z == doctest::Approx(4704.0F * 0.9F).epsilon(0.12));
+}
+
 TEST_CASE("a player does not turn while it jumps, and does not jump again before it is down") {
     const World world({ground});
     auto player = world.player_at({0, rest, 0});
@@ -841,6 +960,19 @@ TEST_CASE("a light stagger keeps a player from attacking and shows over what it 
     CHECK(length(player.movement.feet() - from) > 10.0F);
     CHECK(!hit_lands_within(1.0F));
 
+    // A player that rolls loses hit points without a stagger, and starts no attack.
+    hit_lands_within(3.0F);
+    Steering rolls;
+    rolls.rolls = simulation::Roll::Forward;
+    rolls.agility.athletics = 2;
+    CHECK(!hit_lands_within(frame, rolls));
+    player.lose(27, combat_rules);
+    player.strike(wait, 1.0F);
+    CHECK(!hit_lands_within(0.8F));
+    CHECK(plays(Role::Overlay) == -1);
+    CHECK(player.movement.motion() == Motion::RollsForward);
+    character.hit_points = 998;
+
     // For 0.2 seconds after such a hit it does not swing.
     hit_lands_within(3.0F);
     player.lose(2, combat_rules);
@@ -983,6 +1115,12 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
         CHECK(fighting.plays() == 21);
         fighting.live(frame, rules, going(&Steering::jumps));
         CHECK(!player.movement.in_the_air());
+        // Nor does it roll.
+        auto rolls = blocks;
+        rolls.rolls = simulation::Roll::Forward;
+        rolls.agility.athletics = 2;
+        fighting.live(frame, rules, rolls);
+        CHECK(player.movement.motion() == Motion::Stands);
 
         // No swing starts while the guard is up.
         player.strike(wait, 1.0F);
@@ -1059,6 +1197,15 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
         fighting.live(2.0F, rules, blocks);
         CHECK(!player.movement.in_the_air());
         CHECK(fighting.plays() == 21);
+        // It rolls behind it as well.
+        auto rolls = blocks;
+        rolls.rolls = simulation::Roll::Forward;
+        rolls.agility.athletics = 2;
+        fighting.live(frame, rules, rolls);
+        CHECK(player.movement.motion() == Motion::RollsForward);
+        CHECK(player.guards());
+        fighting.live(2.0F, rules, blocks);
+        CHECK(player.movement.motion() == Motion::Stands);
 
         // A swing lowers the guard, which goes up again after the attack delay while the button is held.
         player.strike(wait, 1.0F);
@@ -1342,6 +1489,8 @@ TEST_CASE("what a player plays follows from how it moves") {
     loops(action::walk, 1);
     loops(action::wade, 40);
     loops(action::jump, 7);
+    loops(action::hop_left, 30);
+    loops(action::roll_forward, 32);
     table.actions[action::land].plays = {{PlaybackMode::Once, 8, 8, std::uint8_t{0}, 0.0F, 0.0F}};
     table.actions[action::land_hard].plays = {{PlaybackMode::Once, 19, 19, std::uint8_t{0}, 0.0F, 0.0F}};
     for (const std::uint8_t idle : std::array<std::uint8_t, 5>{32, 33, 37, 38, 39}) {
@@ -1355,7 +1504,8 @@ TEST_CASE("what a player plays follows from how it moves") {
     for (const auto number : player.animations()) {
         set.animations[number].duration = 1.0F;
     }
-    CHECK(player.animations() == std::set<std::uint8_t>{0, 1, 7, 8, 9, 19, 40, 62, 132, 133, 137, 138, 139, 170});
+    CHECK(player.animations() ==
+          std::set<std::uint8_t>{0, 1, 7, 8, 9, 19, 30, 32, 40, 62, 132, 133, 137, 138, 139, 170});
     double now = 0.0;
     player.start(set, now);
     const auto plays_after = [&](const Steering& steering, float seconds) {
@@ -1375,6 +1525,19 @@ TEST_CASE("what a player plays follows from how it moves") {
     CHECK(plays_after(jumps, frame) == 7);
     CHECK(plays_after({}, 0.8F) == 8);
     CHECK(plays_after({}, 1.5F) == 0);
+    // A hop ends without the animation of a landing.
+    Steering hops;
+    hops.left = hops.jumps = true;
+    hops.agility.athletics = 2;
+    CHECK(plays_after(hops, frame) == 30);
+    CHECK(plays_after({}, 0.4F) == 30);
+    CHECK(plays_after({}, 0.1F) == 0);
+    Steering rolls;
+    rolls.rolls = simulation::Roll::Forward;
+    rolls.agility.athletics = 2;
+    CHECK(plays_after(rolls, frame) == 32);
+    CHECK(plays_after({}, 0.9F) == 32);
+    CHECK(plays_after({}, 0.2F) == 0);
     CHECK(plays_after({}, 2.0F) == 132);
     CHECK(plays_after(forward(), frame) == 1);
     // From here on the player plays the game's idle animations in order, none of them on the `Overlay` layer.

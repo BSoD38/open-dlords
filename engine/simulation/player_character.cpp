@@ -63,6 +63,12 @@ std::set<std::uint8_t> PlayerCharacter::animations(std::uint8_t style) const {
                                action::step_left,
                                action::step_back,
                                action::jump,
+                               action::hop_left,
+                               action::hop_right,
+                               action::backflip,
+                               action::roll_forward,
+                               action::roll_left,
+                               action::roll_right,
                                action::land,
                                action::strike,
                                action::swim,
@@ -145,8 +151,15 @@ std::size_t PlayerCharacter::next_idle() {
 
 bool PlayerCharacter::on_its_feet() const {
     using Motion = PlayerMovement::Motion;
-    const auto motion = movement.motion();
-    return motion != Motion::Jumps && motion != Motion::Falls && motion != Motion::Swims;
+    switch (movement.motion()) {
+    case Motion::Stands:
+    case Motion::Walks:
+    case Motion::Runs:
+    case Motion::StepsBack:
+    case Motion::StepsLeft:
+    case Motion::StepsRight: return true;
+    default: return false;
+    }
 }
 
 // 1.5C `00442420`, Steam `0044ab40`: forward has priority. `back_before_sideways` decides between back and sideways.
@@ -189,6 +202,12 @@ std::size_t PlayerCharacter::action_now() const {
     case Motion::StepsLeft: return action::step_left;
     case Motion::StepsRight: return action::step_right;
     case Motion::Jumps: return action::jump;
+    case Motion::HopsLeft: return action::hop_left;
+    case Motion::HopsRight: return action::hop_right;
+    case Motion::Backflips: return action::backflip;
+    case Motion::RollsForward: return action::roll_forward;
+    case Motion::RollsLeft: return action::roll_left;
+    case Motion::RollsRight: return action::roll_right;
     case Motion::Falls: return action::fall;
     case Motion::Swims: return action::swim;
     case Motion::Stands: break;
@@ -219,7 +238,7 @@ int PlayerCharacter::lose(std::int32_t hit_points, const rules::CombatRules& com
         return hit_points;
     }
     status_rules.wake(character->status_effects);
-    if (casting_.bears(hit_points, combat_rules.max_hit_points(*character))) {
+    if (casting_.bears(hit_points, combat_rules.max_hit_points(*character)) || movement.stands_firm()) {
         until_steady_ = combat_rules.seconds_recently_hurt();
         return hit_points;
     }
@@ -276,7 +295,7 @@ PlayerCharacter::Breath PlayerCharacter::breathe(float seconds, bool under_water
 }
 
 void PlayerCharacter::feel(const rules::CombatRules& combat_rules) {
-    if (character == nullptr || dead() || casting_.is_steady()) {
+    if (character == nullptr || dead() || casting_.is_steady() || movement.stands_firm()) {
         return;
     }
     if (const auto reaction = combat_rules.stagger({0, character->hit_points, combat_rules.max_hit_points(*character)},
@@ -496,15 +515,23 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
     // 1.5C `00442420`: a move that roots the player stops its walk and leaves it free to turn.
     if (until_free_ > 0.0F) {
         steered.forward = steered.back = steered.left = steered.right = steered.jumps = false;
+        steered.rolls.reset();
     }
     const rules::Guard::Step* step = nullptr;
     if (guards_) {
         guard_step_ = step_behind_the_guard(steered);
         step = guard_step_ ? step_of(guard_, *guard_step_) : nullptr;
         steered.runs = false;
-        steered.jumps = steered.jumps && guard_.while_held;
+        if (!guard_.while_held) {
+            steered.jumps = false;
+            steered.rolls.reset();
+        }
         steered.pace *= step != nullptr ? step->pace : 1.0F;
     }
+    if (dead() || is_staggered || works_at_a_prop_) {
+        movement.break_off();
+    }
+    const auto was = movement.motion();
     movement.update(seconds, steered, paths);
     const Performer performer{body_type_, false,
                               movement.swims() ? creature_stance::swimming
@@ -528,7 +555,8 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
         // Getting up ends in standing by itself.
         action_ = gets_up && shows_it ? std::optional(action::stand) : std::nullopt;
     } else if (!is_staggered && (next != action_ || (landed_after && next == action::stand))) {
-        const bool lands = landed_after && next == action::stand;
+        const bool hopped = was == PlayerMovement::Motion::HopsLeft || was == PlayerMovement::Motion::HopsRight;
+        const bool lands = landed_after && next == action::stand && !hopped;
         const auto number = !lands ? next : *landed_after > hard_landing ? action::land_hard : action::land;
         if (!does(number)) {
             does(action::stand);

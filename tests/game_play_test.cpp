@@ -140,6 +140,29 @@ TEST_CASE("the keys of the game steer the player for as long as they are held") 
     CHECK(!controls.take(frame).steering.left);
 }
 
+TEST_CASE("two quick presses of a movement key ask for one roll that way") {
+    using simulation::Roll;
+    Controls controls{data::Settings()};
+    const auto rolls = [&](SDL_Scancode scancode, std::uint64_t at_ms) {
+        auto press = key(scancode, true);
+        press.key.timestamp = at_ms * 1'000'000;
+        controls.handle(press);
+        controls.handle(key(scancode, false));
+        return controls.take(frame).steering.rolls;
+    };
+    CHECK(!rolls(SDL_SCANCODE_W, 1000));
+    CHECK(rolls(SDL_SCANCODE_W, 1299) == Roll::Forward);
+    CHECK(!controls.take(frame).steering.rolls);
+    CHECK(!rolls(SDL_SCANCODE_W, 1599));
+    CHECK(!rolls(SDL_SCANCODE_A, 1700));
+    // The other key of the same command counts as well.
+    CHECK(rolls(SDL_SCANCODE_LEFT, 1800) == Roll::Left);
+    CHECK(!rolls(SDL_SCANCODE_D, 1900));
+    CHECK(rolls(SDL_SCANCODE_D, 2000) == Roll::Right);
+    CHECK(!rolls(SDL_SCANCODE_S, 2100));
+    CHECK(!rolls(SDL_SCANCODE_S, 2200));
+}
+
 TEST_CASE("a jump is asked for once, a player always runs, and a key does what the settings give it") {
     Controls controls{data::Settings()};
     controls.handle(key(SDL_SCANCODE_SPACE, true));

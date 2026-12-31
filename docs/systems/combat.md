@@ -222,8 +222,9 @@ combo goes on with 0x1c and 0x1d, in the weapon stance 2 with 0x1e after them, a
 no combo: action 26, S +1, one hit after 0.525 seconds, and in the weapon stance 3 two hits,
 after 0.4 and 0.9. With Kung Fu the three combos are 0x2f for one that goes ahead, 0x37 for a
 step to the left and 0x33 for one to the right, and the attack of a step back hits after 0.2
-and 0.53 seconds. The hops of Athletics count as the steps of their side. A player in a jump
-has style 1, or 0x3b with Kung Fu, and its damage is a quarter more. The attacks of all these
+and 0.53 seconds. The [hops](player-movement.md#the-moves-of-athletics) of Athletics count as the
+steps of their side. A player in a jump has style 1, or 0x3b with Kung Fu, and its damage is a quarter
+more. One that rolls starts no attack (`00443af0`). The attacks of all these
 combos, their hits, their sweeps and their times are those of the body types [in the table
 below](#the-moves-of-each-body-type) that hold their weapon alike: 62 for one hand, 80 for
 both, 101 for a weapon in each hand, 71 for a pole and 136 for Kung Fu. The weapon stance 4
@@ -1214,8 +1215,6 @@ player when the creature that shot fights for one.
   second weapon, so only the stance of an item could.
 - What the action button does with a prop whose kind has flag `0x4000` in front of the player: it
   calls `004acd10` in place of a swing.
-- What sets the object flag `0x8000`: it gives an attacker S −5, and who has it, or `0x1000` as a
-  player that hangs on a ledge does, is not pushed and does not stagger.
 - The attacks of the body types, the steps aside and back and the rule by which a hit makes
   a creature step back are read from the code and were not compared with the running game.
 - Whether the Collector's Edition hands back a weapon that was thrown. The Steam release
@@ -1339,8 +1338,7 @@ Not as in the game:
   or staggers. Heraldries count for the resistances alone. In the Collector's Edition the skill of a
   weapon to throw adds nothing to the strike of its missile. What gear adds to the critical hits,
   the power and the influence counts for nothing.
-- A player in the air starts no attack, so the attack of a jump is left out, which the game
-  was [not read](#open-points) to settle. There are no hops of Athletics, and there is no
+- A player in the air starts no attack, so those of a jump and of a hop are left out. There is no
   killing blow.
 - A push goes along the ground alone, also in the air. A creature is not pushed off a ledge: it
   stops where there is no floor within a step. The first creature of a level pushes like any

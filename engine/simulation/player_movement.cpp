@@ -21,8 +21,6 @@ constexpr float running = 1.75F;
 constexpr float back_speed = 960.0F;
 constexpr float sideways_speed = 1500.0F;
 constexpr float sideways_on_the_move = 0.5F;
-// The speed factor of a player without the skill, for moving backwards and for moving only sideways.
-constexpr float nimbleness = 1.1F;
 // Each of the two speeds of a diagonal, as a share of the forward speed (Steam `00405b90`, `00405f00`).
 constexpr float share_on_a_diagonal = 0.7071F * 0.9F;
 // How far the body turns towards the direction of movement, in units of angle (1.5C `00404050`, Steam `00405f00`).
@@ -46,6 +44,7 @@ constexpr float stands_below = 150.0F;
 constexpr float ease_on_the_ground = 5.0F;
 constexpr float ease_in_the_air = 6.0F;
 constexpr float ease_of_a_descent = 2.0F;
+constexpr float ease_of_a_roll = 10.0F;
 constexpr float in_water = 0.66F;
 constexpr float push_in_water = 0.5F;
 
@@ -60,6 +59,26 @@ constexpr float drag_of_a_jump = 0.8F;
 constexpr float drag_of_a_running_jump = 0.65F;
 constexpr float drop_in_a_jump = 4096.0F;
 constexpr float jumps_from = 256.0F;
+
+// The levels of Athletics that the moves take (1.5C `004043b0`, `00404830`).
+constexpr int athletics_of_a_hop = 1;
+constexpr int athletics_of_a_forward_roll = 2;
+constexpr int athletics_of_a_side_roll = 3;
+constexpr int athletics_of_a_backflip = 4;
+
+constexpr float rise_of_a_hop = 512.0F;
+constexpr float drag_of_a_hop = 0.4F;
+constexpr float speed_of_a_hop = 6.0F * sideways_speed;
+constexpr float ease_of_a_rising_hop = 3.5F;
+constexpr float ease_of_a_descending_hop = 10.0F;
+constexpr float rise_of_a_backflip = 5120.0F;
+constexpr float drag_of_a_backflip = 1.0F;
+constexpr float speed_of_a_backflip = 4.0F * back_speed;
+
+constexpr float seconds_of_a_roll = 1.0F;
+constexpr float speed_of_a_side_roll = 1.5F * sideways_speed;
+// For so long after a roll the speeds still ease as in the roll.
+constexpr float seconds_after_a_roll = 0.2F;
 
 // It slides on ground that is steeper than 45 degrees.
 constexpr float steepest = 0.7071F;
@@ -90,6 +109,12 @@ float eased(float value, float target, float ease, float seconds) {
     return target + (value - target) * std::exp(-ease * seconds);
 }
 
+// The speed factor for moving backwards and for moving only sideways (1.5C `00403f30`, `00404200`).
+float nimbleness(const Agility& agility) {
+    const int tenths = 1 + agility.athletics + (agility.is_an_acrobat ? 1 : 0);
+    return std::min(1.0F + 0.1F * static_cast<float>(tenths), 1.5F);
+}
+
 } // namespace
 
 PlayerMovement::PlayerMovement(const Vec3& feet, float heading, const Body& body)
@@ -110,6 +135,7 @@ void PlayerMovement::ease_speeds(float seconds, const Steering& steering) {
         forward_speed_ = std::min(std::hypot(to.x - feet_.x, to.z - feet_.z) / seconds, speed_of_a_charge);
         sideways_speed_ = 0.0F;
         charges_ = true;
+        rolling_.reset();
         return;
     }
     if (std::exchange(charges_, false)) {
@@ -121,19 +147,26 @@ void PlayerMovement::ease_speeds(float seconds, const Steering& steering) {
     if (jump_ || in_the_air()) {
         const bool rises = jump_ && drop_between(jump_->drag, in_the_air_for_, in_the_air_for_ + seconds) <
                                         jump_->rise * seconds;
-        ease = rises ? ease_in_the_air : ease_of_a_descent;
-        forward = rises ? jump_->speed : 0.0F;
+        ease = !jump_ ? ease_of_a_descent : rises ? jump_->ease_rising : jump_->ease_descending;
+        forward = rises ? jump_->forward : 0.0F;
+        sideways = rises ? jump_->sideways : 0.0F;
+    } else if (rolls()) {
+        ease = ease_of_a_roll;
+        forward = rolling_->forward * (steering.forward && can_run(steering) ? running : 1.0F) * steering.pace;
+        sideways = rolling_->sideways * steering.pace;
     } else {
+        const float nimble = nimbleness(steering.agility);
+        ease = rolling_ ? ease_of_a_roll : ease_on_the_ground;
         const bool on_the_move = steering.forward != steering.back;
         if (on_the_move) {
-            forward = steering.back ? -back_speed * nimbleness : forward_speed * (can_run(steering) ? running : 1.0F);
+            forward = steering.back ? -back_speed * nimble : forward_speed * (can_run(steering) ? running : 1.0F);
         }
         if (steering.left != steering.right) {
             const bool diagonal = steering.runs_diagonally && on_the_move && !steering.back;
             if (diagonal) {
                 forward *= share_on_a_diagonal;
             }
-            const float speed = diagonal ? forward : sideways_speed * (on_the_move ? sideways_on_the_move : nimbleness);
+            const float speed = diagonal ? forward : sideways_speed * (on_the_move ? sideways_on_the_move : nimble);
             sideways = steering.right ? speed : -speed;
         }
         forward *= steering.pace;
@@ -155,7 +188,7 @@ void PlayerMovement::ease_speeds(float seconds, const Steering& steering) {
 void PlayerMovement::turn_the_body(float seconds, const Steering& steering) {
     const bool diagonal = steering.runs_diagonally && !steering.back;
     float wanted = 0.0F;
-    if (!jump_ && !in_the_air() && steering.left != steering.right && steering.forward != steering.back) {
+    if (!jump_ && !rolls() && !in_the_air() && steering.left != steering.right && steering.forward != steering.back) {
         const float forwards = diagonal ? body_turn_on_a_diagonal : body_turn_going_forward;
         const float to_its_side = steering.back ? -body_turn_going_back : forwards;
         wanted = steering.right ? to_its_side : -to_its_side;
@@ -199,17 +232,70 @@ void PlayerMovement::land(const Floor& floor) {
     jump_.reset();
 }
 
+void PlayerMovement::keep_speed_towards(float forward, float sideways) {
+    forward_speed_ = forward_speed_ * forward > 0.0F ? forward_speed_ : 0.0F;
+    sideways_speed_ = sideways_speed_ * sideways > 0.0F ? sideways_speed_ : 0.0F;
+}
+
 void PlayerMovement::take_off(const Steering& steering, const Paths& paths) {
-    if (jump_ || (!grounded_ && !floor_near(paths, feet_, 0.0F, jumps_from))) {
+    if (jump_ || rolls() || (!grounded_ && !floor_near(paths, feet_, 0.0F, jumps_from))) {
         return;
     }
-    const bool runs = steering.forward && can_run(steering);
-    leave_the_ground();
     // A standing jump also goes forward.
-    jump_ = runs ? Jump{rise_of_a_running_jump, drop_in_a_jump * drag_of_a_running_jump,
-                        forward_speed * running * speed_of_a_running_jump}
-                 : Jump{rise_of_a_jump, drop_in_a_jump * drag_of_a_jump, forward_speed};
-    sideways_speed_ = 0.0F;
+    Jump jump{.rise = rise_of_a_jump,
+              .drag = drop_in_a_jump * drag_of_a_jump,
+              .forward = forward_speed,
+              .ease_rising = ease_in_the_air,
+              .ease_descending = ease_of_a_descent};
+    int asks_for = 0;
+    if (steering.forward) {
+        if (can_run(steering)) {
+            jump.rise = rise_of_a_running_jump;
+            jump.drag = drop_in_a_jump * drag_of_a_running_jump;
+            jump.forward = forward_speed * running * speed_of_a_running_jump;
+        }
+    } else if (steering.left != steering.right) {
+        asks_for = athletics_of_a_hop;
+        jump = {.rise = rise_of_a_hop,
+                .drag = drop_in_a_jump * drag_of_a_hop,
+                .sideways = steering.right ? speed_of_a_hop : -speed_of_a_hop,
+                .ease_rising = ease_of_a_rising_hop,
+                .ease_descending = ease_of_a_descending_hop,
+                .motion = steering.right ? Motion::HopsRight : Motion::HopsLeft};
+    } else if (steering.back) {
+        asks_for = athletics_of_a_backflip;
+        jump.rise = rise_of_a_backflip;
+        jump.drag = drop_in_a_jump * drag_of_a_backflip;
+        jump.forward = -speed_of_a_backflip;
+        jump.motion = Motion::Backflips;
+    }
+    if (steering.agility.athletics < asks_for) {
+        return;
+    }
+    leave_the_ground();
+    jump_ = jump;
+    keep_speed_towards(jump.forward, jump.sideways);
+}
+
+void PlayerMovement::start_roll(Roll way, const Agility& agility) {
+    const int asks_for = way == Roll::Forward ? athletics_of_a_forward_roll : athletics_of_a_side_roll;
+    if (!grounded_ || rolls() || agility.athletics < asks_for) {
+        return;
+    }
+    Rolling roll{.left = seconds_of_a_roll};
+    switch (way) {
+    case Roll::Forward: roll.forward = forward_speed; break;
+    case Roll::Left:
+        roll.motion = Motion::RollsLeft;
+        roll.sideways = -speed_of_a_side_roll;
+        break;
+    case Roll::Right:
+        roll.motion = Motion::RollsRight;
+        roll.sideways = speed_of_a_side_roll;
+        break;
+    }
+    rolling_ = roll;
+    keep_speed_towards(roll.forward, roll.sideways);
 }
 
 void PlayerMovement::walk(float seconds, const Paths& paths) {
@@ -263,6 +349,9 @@ void PlayerMovement::fly(float seconds, const Paths& paths) {
         jump_.reset();
         in_the_air_for_ = 0.0F;
     }
+    if (highest_ - feet_.y > recognised_as_a_fall) {
+        rolling_.reset();
+    }
     if (highest_ - feet_.y > out_of_the_world) {
         feet_ = last_footing_;
         land({feet_.y});
@@ -304,10 +393,13 @@ PlayerMovement::Motion PlayerMovement::motion_now(const Steering& steering) cons
         return goes ? Motion::Swims : Motion::Stands;
     }
     if (jump_) {
-        return Motion::Jumps;
+        return jump_->motion;
     }
     if (!grounded_) {
         return highest_ - feet_.y > recognised_as_a_fall ? Motion::Falls : motion_;
+    }
+    if (rolls()) {
+        return rolling_->motion;
     }
     if (steering.forward != steering.back) {
         return steering.back ? Motion::StepsBack : can_run(steering) ? Motion::Runs : Motion::Walks;
@@ -315,7 +407,8 @@ PlayerMovement::Motion PlayerMovement::motion_now(const Steering& steering) cons
     if (steering.left != steering.right) {
         return steering.right ? Motion::StepsRight : Motion::StepsLeft;
     }
-    const bool walked = motion_ != Motion::Jumps && motion_ != Motion::Falls && motion_ != Motion::Swims;
+    const bool walked = motion_ == Motion::Walks || motion_ == Motion::Runs || motion_ == Motion::StepsBack ||
+                        motion_ == Motion::StepsLeft || motion_ == Motion::StepsRight;
     const float coasts_from = motion_ == Motion::Runs ? 2.0F * stands_below : stands_below;
     return walked && std::hypot(forward_speed_, sideways_speed_) > coasts_from ? motion_ : Motion::Stands;
 }
@@ -330,6 +423,7 @@ void PlayerMovement::step(float seconds, const Steering& steering, const Paths& 
     if (swims_) {
         if (!swam) {
             jump_.reset();
+            rolling_.reset();
             buoyed_up_ = 0.0F;
         }
         grounded_ = false;
@@ -338,7 +432,15 @@ void PlayerMovement::step(float seconds, const Steering& steering, const Paths& 
         if (swam) {
             leave_the_ground();
         }
+        const auto from = feet_;
         grounded_ ? walk(seconds, paths) : fly(seconds, paths);
+        // A roll ends at what stops it.
+        if (rolls() && std::hypot(feet_.x - from.x, feet_.z - from.z) < stands_below * seconds) {
+            rolling_->left = 0.0F;
+        }
+    }
+    if (rolling_ && (rolling_->left -= seconds) <= -seconds_after_a_roll) {
+        rolling_.reset();
     }
     if (const float lava = depth_in(Liquid::Lava, paths, body_, feet_); lava > 0.0F) {
         land({feet_.y + lava + over_lava});
@@ -350,6 +452,9 @@ void PlayerMovement::update(float seconds, const Steering& steering, const Paths
     pitch_ = std::clamp(pitch_ + steering.pitch, min_pitch, max_pitch);
     if (can_turn()) {
         heading_ = std::fmod(heading_ + steering.turn + 2.0F * heading_units_per_turn, heading_units_per_turn);
+    }
+    if (steering.rolls) {
+        start_roll(*steering.rolls, steering.agility);
     }
     if (steering.jumps) {
         if (swims_) {

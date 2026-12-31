@@ -39,6 +39,7 @@ public:
         held_ = {};
         holds_the_block_button_ = false;
         holds_after_a_double_click_ = false;
+        last_press_.reset();
     }
 
 private:
@@ -67,6 +68,8 @@ private:
     };
 
     bool held(Action action) const;
+    // Has the player roll on the second of two quick presses of a movement key.
+    void press(Action action, std::uint64_t at);
     void turn(float by);
 
     std::array<Action, SDL_SCANCODE_COUNT> action_of_{};
@@ -76,6 +79,12 @@ private:
     // timestamp of the press that a second press can follow, in nanoseconds.
     bool holds_after_a_double_click_ = false;
     std::optional<std::uint64_t> pressed_attack_at_;
+    // The last key press that had an action, and its SDL timestamp in nanoseconds.
+    struct Press {
+        Action action = Action::None;
+        std::uint64_t at = 0;
+    };
+    std::optional<Press> last_press_;
     Input next_;
     odl::data::Fixes fixes_;
     // Turn and pitch rates from the keys, in angle units per second.

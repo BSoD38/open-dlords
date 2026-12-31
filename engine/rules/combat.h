@@ -199,6 +199,7 @@ struct Skills {
     int magic_weaponry = 0;
     int parry = 0;
     int iron_will = 0;
+    int athletics = 0;
 };
 
 // The combat rules of one release. `difficulty` is the monster difficulty: 0 easy, 1 normal, 2 hard, 3 the hardest of
@@ -212,7 +213,7 @@ public:
     bool is_steam_version() const { return steam_version_; }
     // What the difficulty multiplies a creature by before anything is drawn or added.
     float difficulty() const { return difficulty_; }
-    Skills skills() const { return steam_version_ ? Skills{46, 25, 17, 43} : Skills{1, 34, 11, 22}; }
+    Skills skills() const { return steam_version_ ? Skills{46, 25, 17, 43, 32} : Skills{1, 34, 11, 22, 18}; }
 
     // How strong the difficulty makes a new creature: at 1 it is as its record says. `tenths` is what a random
     // encounter adds for its creature, in tenths (1.5C `00603be4`, Steam `0047a790`). The Steam release draws part of

@@ -429,6 +429,12 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
                                     .sneaking = player_->character->status_effects.has(data::Status::Sneaking)});
         }
         auto steered = steering_;
+        if (combat_rules_ && player_->character != nullptr) {
+            constexpr int acrobat = 3;
+            const auto& character = *player_->character;
+            steered.agility = {rules::skill_of(character, combat_rules_->skills().athletics),
+                               rules::has_heraldry(character, acrobat)};
+        }
         if (status_rules_ && player_->character != nullptr) {
             steered.pace *= status_rules_->pace(player_->character->status_effects, true);
             charge(steered);
@@ -437,6 +443,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
         steering_.turn = 0.0F;
         steering_.pitch = 0.0F;
         steering_.jumps = false;
+        steering_.rolls.reset();
         steering_.strikes = false;
         obstacles_.set_creature(level::player_number, player_->movement.body(), player_->movement.feet());
         while (const auto landing = player_->take_hit()) {

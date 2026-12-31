@@ -36,7 +36,8 @@ No key has a player walk. Each press of forward sets the flag that has it run (`
 command of the Shift keys is named after a run toggle and uses what is ahead.
 
 Forward and back held together cancel each other, and so do left and right. Two presses of
-forward within 300 ms set a flag of their own, for a move that takes a skill.
+forward, left or right within 300 ms, from press to press, have the player
+[roll](#the-moves-of-athletics) that way (`004152f0`, `00415410`, `004154a0`).
 
 The mouse turns the player by 0.34 units for each count to the side, and its pitch by 0.17 for each
 count up or down, at the sensitivities the game ships with ([the
@@ -47,7 +48,7 @@ it lands.
 
 ## On foot
 
-The speeds are of one that has no skill in it, in units a second. Four routines make them
+The speeds are of one without Athletics, in units a second. Four routines make them
 of the keys (`00403e70`, `00403f30`, `00404050`, `00404200`, called by `00404830`), and the
 routine that steers a player has it run and slows it in water (`00490760`):
 
@@ -58,6 +59,9 @@ routine that steers a player has it run and slows it in water (`00490760`):
 | Back | 1056 |
 | Sideways | 1650 |
 | Sideways while going forward or back | 750 |
+
+Back, and sideways alone, are 960 and 1500 times a factor of the player's skill: 1.1, and 0.1 more
+for each level of Athletics and for the heraldry of The Acrobat, 1.5 at the most.
 
 A speed eases towards the one that is asked for: the difference shrinks by a factor of e in a
 fifth of a second. It starts at 480 at least, so that a player sets off at once.
@@ -108,6 +112,32 @@ what is no more than 384 over its feet.
 
 A fall looks like one, action 153's, once it is deeper than 512. A landing plays an action of
 its own, and a harder one after more than 2048.
+
+## The moves of Athletics
+
+A jump goes ahead while forward is held, and also while no key is. With another key held it is
+another move, which takes a level of Athletics. Without that level the player does not jump at all
+(`004043b0`, `005419f0`):
+
+| Held | Level | Move | Rises by | `C` | Speed that it eases towards while it rises | Action |
+|---|---|---|---|---|---|---|
+| Left or right | 1 | Hops to that side | 512 a second | 1638 | 9000 | 128, 129 |
+| Back | 4 | Flips backwards | 5120 a second | 4096 | 3840 | 133 |
+
+A hop is some 95 units high and 1,400 long, and a flip 1,900 high. The speed of a hop eases by a
+factor of e in 0.29 seconds while it rises and in a tenth after that; that of a flip is eased as in
+any jump. A hop ends without the action of a landing.
+
+**A roll** takes two quick presses of a key and Athletics 2 for forward (action 130), or 3 for a side
+(131 to the left, 132 to the right; `00404830`). It lasts a second, and is over at once when the
+player gets slower than 150 a second, as at a wall (`00490760`). Forward it goes at the speed of a
+walk, or of a run while forward is held, and to a side at 2250. The speed eases by a factor of e in a
+tenth of a second, and goes on so for a fifth after the roll. The player can turn meanwhile, but not
+jump.
+
+No guard goes up in a jump, in a roll or on a ledge (`00443a40`). No attack starts in a roll or on a
+ledge, but one does [in a jump](combat.md#an-attack) (`00443af0`). Who rolls or hangs on a ledge is
+not pushed and does not stagger, but is hit as ever.
 
 ## In water
 
@@ -207,8 +237,13 @@ that the vault stands on.
 
 Not as in the game:
 
-- The player has the body and the speeds of one without any skill. It therefore cannot dodge,
-  or jump back or sideways.
+- A roll begins only on the ground. In the game one also begins in the air and in the water.
+- A roll to a side goes at 2250 whatever else is held. In the game it goes at 750 while forward or
+  back is held, as the factor of a step aside counts for it.
+- A roll or a hop that sets off against the way that the player went loses the old speed at once. In
+  the game the two speeds add up, and the roll is over when they cancel each other.
+- In the Collector's Edition no roll starts behind a raised guard, as no jump does. In the game the
+  player slides along there and still looks as in its guard.
 - It loses hit points to [the attacks of creatures](combat.md#what-the-code-here-does), to
   [water](statuses.md#under-water) without breath and to a door that crushes it: not to a fall. One
   that is struck staggers for as long as a creature would, and stands meanwhile. Without hit points
@@ -387,6 +422,7 @@ numbers differ:
 | `C` of a jump back | 4096 | 3481 |
 | `C` of a fall | 12288 | 8192 in a level, and 2048 on the overworld |
 | A jump to the side | Rises by 512 a second | Counts as one from a run, and rises by 3200 |
+| A jump back takes | Athletics 4 | Athletics 5 (`004064b0`) |
 | Jumping from above the ground | Up to 256 | Up to 384 |
 
 Nobody runs in water there either (`004af370`, `004a6940`), and a player that goes sideways in
@@ -415,7 +451,6 @@ overworld. [What a liquid does](#in-water) was: the same.
 - Of the Steam release: the routines that were not set beside the Collector's Edition's,
   and that the engine moves the player of either release by the Collector's
   Edition's numbers.
-- The skills: what each adds to a speed, a jump or a fall, and the moves that take one.
 - What a fall costs. Four floors of `KhadsChamber34` fall away under the player and drop
   it some 10,000 units into a pool.
 - Ladders and ledges.

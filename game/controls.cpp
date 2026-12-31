@@ -74,6 +74,22 @@ void Controls::turn(float by) {
     (held(Action::Camera) ? next_.swing : next_.steering.turn) += by;
 }
 
+// 1.5C `004152f0`, `00415410`, `004154a0`.
+void Controls::press(Action action, std::uint64_t at) {
+    constexpr std::uint64_t double_press_ns = 300'000'000;
+    const auto before = std::exchange(last_press_, Press{action, at});
+    if (!before || before->action != action || at - before->at >= double_press_ns) {
+        return;
+    }
+    using odl::simulation::Roll;
+    switch (action) {
+    case Action::Forward: next_.steering.rolls = Roll::Forward; break;
+    case Action::Left: next_.steering.rolls = Roll::Left; break;
+    case Action::Right: next_.steering.rolls = Roll::Right; break;
+    default: break;
+    }
+}
+
 Controls::Command Controls::handle(const SDL_Event& event) {
     switch (event.type) {
     case SDL_EVENT_KEY_DOWN:
@@ -124,7 +140,9 @@ Controls::Command Controls::handle(const SDL_Event& event) {
     if (event.key.scancode == SDL_SCANCODE_F) {
         return Command::Doors;
     }
-    switch (action_of_[event.key.scancode]) {
+    const auto action = action_of_[event.key.scancode];
+    press(action, event.key.timestamp);
+    switch (action) {
     case Action::Jump:
         next_.steering.jumps = true;
         return Command::None;

@@ -175,7 +175,7 @@ What each is read for, besides the strike and the spells:
 
 | Skill | Does |
 |---|---|
-| Athletics | Breath: 10 seconds more a level, 60 at the most. Jumps 10 % higher and 10 % more a level, 50 % at the most. Falls: 512 units less a level. The quick steps to the side and back, from levels 2 and 3 |
+| Athletics | Breath: 10 seconds more a level, 60 at the most. Steps back and aside 10 % faster and 10 % more a level, 50 % at the most. Falls: 512 units less a level. [Its moves](player-movement.md#the-moves-of-athletics): the hops aside from level 1, the roll ahead from 2, the rolls aside from 3 and the flip backwards from 4 |
 | Scout | Shows creatures on the map within (4096 × Scout + 4096) / 6 |
 | Bargain | [Prices](#prices) |
 | Repair | Mends 10 points of durability a level, one of which comes back every 3,600 / (10 × Repair) seconds |
@@ -290,8 +290,8 @@ counted in the attack. There is no penalty for gear that asks for more than its 
 - **Prices** (`005090e0`): 15 % with The Merchant, 10 % with item 253, half a percent for each
   point of Honor over 20, and 5 % + 2 % a level of Bargain; 50 % at the most. Honor works
   alone here.
-- **Athletics**: 10 seconds of breath for each level and one more, with no limit; jumps 2.5 %
-  higher a level, with The Acrobat's tenth 35 % at the most.
+- **Athletics**: 10 seconds of breath for each level and one more, with no limit; 2.5 % faster
+  ahead a level, with The Acrobat's tenth 35 % at the most. The flip backwards takes level 5.
 - **Scout** sees secrets at 1152 + 128 a level, from 1,024 to 2,560, and creatures on the map
   at 4096 × (Scout + 1).
 - **Repair** (`00509890`): a kit mends 5 × (Repair + 5 × its quality).
@@ -317,7 +317,7 @@ table says.
 | 0 The Lady & the Lion | Strike +2 |
 | 1 The Magician | Arcane magic +10 % |
 | 2 The Astrologer | Celestial magic +10 % |
-| 3 The Acrobat | Attacks 10 % faster, jumps a tenth higher, falls 1,024 units less (Steam 1,536) |
+| 3 The Acrobat | Attacks 10 % faster, steps back and aside a tenth faster (Steam: goes ahead a tenth faster), falls 1,024 units less (Steam 1,536) |
 | 4 The Fool of Fortune | Up to a quarter more gold, and better [treasure](treasure.md) |
 | 5 The Dragon | Fire resistance +10 |
 | 6 The Warrior | Damage +10 % |

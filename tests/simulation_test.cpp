@@ -3222,3 +3222,30 @@ TEST_CASE("a thrown weapon flies on past where its target stood, and lies for fi
     CHECK(world.ground_items().empty());
     CHECK(world.simulation->missiles().empty());
 }
+
+TEST_CASE("the Athletics of a player in the numbers of its version gives it the moves that ask for it") {
+    constexpr std::uint8_t collectors_athletics = 18;
+    constexpr std::uint8_t steam_athletics = 32;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const auto hops_with = [&](std::uint8_t skill) {
+            World world;
+            world.start();
+            const data::ItemTable no_items;
+            world.simulation->set_combat_rules(rules::CombatRules(steam), no_items);
+            data::Character character;
+            character.hit_points = 100;
+            character.skills[skill] = 1;
+            world.simulation->set_player({30, creature_at(-2000, 0, 0).position, 0.0F, world.actions});
+            world.simulation->player()->character = &character;
+            world.live(0.5F);
+            simulation::Steering steering;
+            steering.left = steering.jumps = true;
+            world.simulation->set_steering(steering);
+            world.live(frame);
+            return world.simulation->player()->movement.motion() == simulation::PlayerMovement::Motion::HopsLeft;
+        };
+        CHECK(hops_with(collectors_athletics) == !steam);
+        CHECK(hops_with(steam_athletics) == steam);
+    }
+}

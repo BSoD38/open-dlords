@@ -74,6 +74,13 @@ inline constexpr std::size_t stagger_heavy = 139;
 inline constexpr std::size_t land_hard = 153;
 // Reaches for the gold of its target.
 inline constexpr std::size_t steal = 166;
+// A player character's moves of Athletics.
+inline constexpr std::size_t hop_left = 128;
+inline constexpr std::size_t hop_right = 129;
+inline constexpr std::size_t roll_forward = 130;
+inline constexpr std::size_t roll_left = 131;
+inline constexpr std::size_t roll_right = 132;
+inline constexpr std::size_t backflip = 133;
 inline constexpr std::size_t fall = 158;
 } // namespace creature_action
 

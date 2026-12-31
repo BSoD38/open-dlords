@@ -589,8 +589,8 @@ std::int32_t CombatRules::max_mana(const data::Character& character) const {
 std::int32_t CombatRules::max_breath(const data::Character& character) const {
     constexpr int max_by_skill = 60;
     const int unskilled = attribute_in_use(character, data::Vitality) + 10;
-    return unskilled +
-           (steam_version_ ? 10 * (skill_of(character, 32) + 1) : std::min(10 * skill_of(character, 18), max_by_skill));
+    const int by_skill = 10 * skill_of(character, skills().athletics);
+    return unskilled + (steam_version_ ? by_skill + 10 : std::min(by_skill, max_by_skill));
 }
 
 std::int32_t CombatRules::drowning_damage(const data::Character& character, std::minstd_rand& random) const {

@@ -11,6 +11,16 @@
 
 namespace odl::simulation {
 
+// What its skill gives the moves of a player character.
+struct Agility {
+    // Its level in Athletics.
+    int athletics = 0;
+    // It has the heraldry of The Acrobat.
+    bool is_an_acrobat = false;
+};
+
+enum class Roll : std::uint8_t { Forward, Left, Right };
+
 // The player's input for the character.
 struct Steering {
     bool forward = false;
@@ -22,8 +32,9 @@ struct Steering {
     bool runs_diagonally = false;
     // Under water the body also follows the pitch while the player does not swim forward, as when it fights.
     bool tilts_under_water = false;
-    // To be set once for each jump, and once for each swing at what is ahead.
+    // To be set once for each jump, for each roll, and for each swing at what is ahead.
     bool jumps = false;
+    std::optional<Roll> rolls{};
     bool strikes = false;
     // True while the block button is held.
     bool blocks = false;
@@ -33,17 +44,33 @@ struct Steering {
     std::optional<formats::Vec3> charges_to{};
     // A multiplier of the speeds on the ground.
     float pace = 1;
+    Agility agility{};
     // The turn to the right and the change of pitch downwards, both in units of angle.
     float turn = 0;
     float pitch = 0;
 };
 
-// How a player character moves, in world units: walking, running, jumping, falling and swimming. See
+// How a player character moves, in world units: walking, running, jumping, rolling, falling and swimming. See
 // docs/systems/player-movement.md.
-// shortcut: assumes no skills, so no dodging and no sideways jump; check the skill once characters can be made.
 class PlayerMovement {
 public:
-    enum class Motion : std::uint8_t { Stands, Walks, Runs, StepsBack, StepsLeft, StepsRight, Jumps, Falls, Swims };
+    enum class Motion : std::uint8_t {
+        Stands,
+        Walks,
+        Runs,
+        StepsBack,
+        StepsLeft,
+        StepsRight,
+        Jumps,
+        HopsLeft,
+        HopsRight,
+        Backflips,
+        RollsForward,
+        RollsLeft,
+        RollsRight,
+        Falls,
+        Swims,
+    };
 
     // Positive pitch looks down: `min_pitch` is the limit upwards.
     static constexpr float min_pitch = -192.0F;
@@ -57,8 +84,16 @@ public:
     void face(float heading) { heading_ = heading; }
     // Nobody turns during a jump.
     bool can_turn() const { return !jump_; }
+    // Nothing pushes or staggers a player that rolls.
+    bool stands_firm() const { return rolls(); }
     // Knocks it back. `velocity` is the initial velocity.
-    void push(const formats::Vec3& velocity) { push_.add(velocity); }
+    void push(const formats::Vec3& velocity) {
+        if (!stands_firm()) {
+            push_.add(velocity);
+        }
+    }
+    // Ends a roll at once.
+    void break_off() { rolling_.reset(); }
 
     const formats::Vec3& feet() const { return feet_; }
     const Body& body() const { return body_; }
@@ -89,6 +124,10 @@ private:
     void fly(float seconds, const Paths& paths);
     void swim(float seconds, float depth, const Paths& paths);
     void take_off(const Steering& steering, const Paths& paths);
+    void start_roll(Roll way, const Agility& agility);
+    // The speed that a jump or a roll takes over from the movement before it: none against its own direction.
+    void keep_speed_towards(float forward, float sideways);
+    bool rolls() const { return rolling_ && rolling_->left > 0.0F; }
     void leave_the_ground();
     void land(const Floor& floor);
     // Moves along the ground and stays out of obstacles.
@@ -113,13 +152,26 @@ private:
     formats::Vec3 floor_normal_{0.0F, 1.0F, 0.0F};
     // How long it has been sliding down ground that is too steep to stand on.
     float sliding_ = 0;
-    // The current jump, until it ends or the head hits something.
+    // The current jump, until it ends or the head hits something. The speeds are those that it eases towards while it
+    // rises.
     struct Jump {
         float rise = 0;
         float drag = 0;
-        float speed = 0;
+        float forward = 0;
+        float sideways = 0;
+        float ease_rising = 0;
+        float ease_descending = 0;
+        Motion motion = Motion::Jumps;
     };
     std::optional<Jump> jump_;
+    // The current roll and the seconds left of it. It stays until `left` is `-seconds_after_a_roll`.
+    struct Rolling {
+        Motion motion = Motion::RollsForward;
+        float forward = 0;
+        float sideways = 0;
+        float left = 0;
+    };
+    std::optional<Rolling> rolling_;
     float in_the_air_for_ = 0;
     float highest_ = 0;
     // How far below its feet it is drawn.
