@@ -15,6 +15,7 @@
 #include "engine/render/scenery_renderer.h"
 #include "engine/render/terrain_renderer.h"
 #include "engine/scene/effects.h"
+#include "engine/scene/item_models.h"
 #include "engine/scene/segment_logic.h"
 #include "engine/scene/shown_props.h"
 #include "engine/scene/sky.h"
@@ -207,12 +208,10 @@ private:
     // Does so for the blocks with a prop that walked in the last update, or that the simulation has turned since
     // the last call.
     void show_changed_props();
-    // Draws the items placed by hand on a block that still lie there, and those that have been dropped.
+    // Draws the items placed by hand on a block that still lie there, and those that have been dropped, but for one
+    // whose model is still being read.
     void show_items_of(std::uint32_t block);
     void show_dropped_items();
-    // The scenery's number of an item's model, which is loaded when it is first asked for. Empty for one that cannot
-    // be shown.
-    std::optional<std::size_t> item_model(std::size_t number);
     // Finds the acting monsters among those of a block that has been loaded.
     void settle_monsters(std::uint32_t block, terrain::Monsters monsters);
     // Adds a creature that the simulation has spawned in mid-play. It is drawn once its models are loaded.
@@ -269,6 +268,8 @@ private:
     std::optional<SegmentLogic> logic_;
     // Monsters collide only with the props of the loaded blocks.
     std::optional<simulation::Simulation> simulation_;
+    // Of dropped items, and of what the player holds. The scenery's own number of each starts at `first_item_model`.
+    ItemModels item_models_;
     std::optional<DrawnPlayer> drawn_player_;
     // By weapon stance.
     std::map<std::uint8_t, model::AnimationSet> player_animations_;

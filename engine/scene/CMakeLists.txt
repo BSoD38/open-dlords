@@ -2,6 +2,7 @@ odl_module(scene
     USES camera assets render effects sky terrain simulation level model data formats
     SOURCES
         effects.cpp
+        item_models.cpp
         level_scene.cpp
         overworld_scene.cpp
         own_poses.cpp

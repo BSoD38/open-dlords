@@ -242,15 +242,15 @@ public:
             }
         }
         for (auto& [item_model, drawable] : brought.held) {
-            const auto [held, is_new] = scene_.item_models_.try_emplace(item_model);
-            if (is_new && drawable) {
-                held->second = scene_.object_renderer_.add(std::move(*drawable));
-            }
+            scene_.item_models_.add(item_model, [&held = drawable] { return std::move(held); });
         }
     }
 
     void add_items() {
         scene_.simulation_->add_items(level_.items.items);
+        for (const auto& item : scene_.simulation_->items().all()) {
+            scene_.item_models_.load(item.ground_item.model);
+        }
         scene_.show_items();
         const auto not_shown = scene_.simulation_->items().all().size() - scene_.item_count();
         report(level_.items.refused + level_.items.without_model + not_shown,
@@ -444,7 +444,7 @@ private:
             return true;
         }
         const auto bone = body.shape.bone_of(tables_.attachments.sockets[*attachment.socket]);
-        const auto model = bone ? scene_.item_model(attachment.model) : std::nullopt;
+        const auto model = bone ? scene_.item_models_.load(attachment.model) : std::nullopt;
         if (!model) {
             return false;
         }
@@ -599,20 +599,6 @@ void LevelScene::add_objects() {
     fade_lights(0.0F);
 }
 
-std::optional<std::size_t> LevelScene::item_model(std::size_t number) {
-    const auto [found, is_new] = item_models_.try_emplace(number);
-    if (is_new) {
-        try {
-            if (auto drawable = models_->load_item_model(number)) {
-                found->second = object_renderer_.add(std::move(*drawable));
-            }
-        } catch (const std::exception& error) {
-            install_.report("item model " + std::to_string(number) + ": " + error.what());
-        }
-    }
-    return found->second;
-}
-
 void LevelScene::show_items() {
     const auto first = static_cast<std::ptrdiff_t>(first_item_);
     std::vector<Lit> lit_before(std::make_move_iterator(lit_objects_.begin() + first),
@@ -622,7 +608,7 @@ void LevelScene::show_items() {
     lit_objects_.resize(first_item_);
     // `id`: 0 for an item in flight, which is lit anew wherever it is.
     const auto show = [&](std::uint32_t id, const level::GroundItem& item) {
-        const auto model = item_model(item.model);
+        const auto model = item_models_.find_or_request(item.model);
         if (!model) {
             return;
         }
@@ -772,7 +758,9 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
         show_beams(*effects_, *simulation_, tables_->scene_rules.beams);
         emitters_of_items_.follow(*effects_, *simulation_);
     }
-    if (item_changes_ != simulation_->items().changes() || missiles_shown_ || !simulation_->missiles().empty()) {
+    const bool has_new_model = item_models_.add_one_read();
+    if (has_new_model || item_changes_ != simulation_->items().changes() || missiles_shown_ ||
+        !simulation_->missiles().empty()) {
         show_items();
     }
     for (const auto& monster : acting_monsters_) {

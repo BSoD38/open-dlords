@@ -18,6 +18,7 @@
 #include "engine/render/level_renderer.h"
 #include "engine/render/model_renderer.h"
 #include "engine/scene/effects.h"
+#include "engine/scene/item_models.h"
 #include "engine/scene/segment_logic.h"
 #include "engine/scene/shown_props.h"
 #include "engine/scene/sky.h"
@@ -191,10 +192,8 @@ private:
     // Makes the simulation and the objects of the level.
     void start(float doors, SegmentLogic* logic, const data::LevelState* state);
     void add_objects();
-    // The renderer's index of an item's model, which is loaded when it is first asked for. Empty for one that cannot
-    // be shown.
-    std::optional<std::size_t> item_model(std::size_t number);
-    // Rebuilds the item objects, at the end of `objects_`, from where the items lie now.
+    // Rebuilds the item objects, at the end of `objects_`, from where the items lie now. An item whose model is still
+    // being read is left out.
     void show_items();
     // Removes the player and the items, which follow the monsters in `objects_`, and puts them there again.
     void drop_after_the_monsters();
@@ -276,7 +275,10 @@ private:
     std::vector<std::uint32_t> shown_items_;
     std::uint32_t item_changes_ = 0;
     bool missiles_shown_ = false;
-    std::map<std::size_t, std::optional<std::size_t>> item_models_;
+    ItemModels item_models_{install_, [this](std::size_t number) { return models_->load_item_model(number); },
+                            [this](std::size_t, model::Drawable drawable) {
+                                return object_renderer_.add(std::move(drawable));
+                            }};
     EmittersOfItems emitters_of_items_;
     EmittersOfCreatures emitters_of_creatures_;
     EffectsOfStatuses effects_of_statuses_;

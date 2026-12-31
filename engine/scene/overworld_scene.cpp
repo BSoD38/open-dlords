@@ -88,6 +88,11 @@ OverworldScene::OverworldScene(const render::Device& device, VkRenderPass render
       settings_(overworld_settings(tables.segments)), files_(assets::overworld_files(install)),
       renderer_(device, render_pass), scenery_(device, render_pass), sky_(device, render_pass, install),
       has_scenery_(with_scenery && models != nullptr && tables.prop_kinds), flags_(flags),
+      item_models_(install, [models](std::size_t number) { return models->load_item_model(number); },
+                   [this](std::size_t number, model::Drawable drawable) {
+                       scenery_.set_item_model(first_item_model + number, std::move(drawable));
+                       return first_item_model + number;
+                   }),
       loader_(terrain::BlockSource::reading(files_), assets::ground_noise(install), scenery_source(models, state)),
       effects_(device, render_pass, install, tables.effects, models) {
     view_distance = game_view_distance();
@@ -150,6 +155,11 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
         }
     }
     simulation_->add_items(terrain::placed_items_of(files_.placements(), tables_.items, tables_.item_models, ground));
+    for (const auto& item : simulation_->items().all()) {
+        if (item.ground_item.object == 0) {
+            item_models_.load(item.ground_item.model);
+        }
+    }
     cast_ = cast;
     return cast;
 }
@@ -395,24 +405,10 @@ void OverworldScene::show_items_of(std::uint32_t block) {
     scenery_.set_items(block, items);
 }
 
-std::optional<std::size_t> OverworldScene::item_model(std::size_t number) {
-    const auto model = first_item_model + number;
-    if (!scenery_.has_item_model(model)) {
-        try {
-            if (auto drawable = models_->load_item_model(number)) {
-                scenery_.set_item_model(model, std::move(*drawable));
-            }
-        } catch (const std::exception& error) {
-            install_.report("item model " + std::to_string(number) + ": " + error.what());
-        }
-    }
-    return scenery_.has_item_model(model) ? std::optional(model) : std::nullopt;
-}
-
 void OverworldScene::show_dropped_items() {
     std::vector<terrain::SceneryProp> dropped;
     const auto show = [&](const level::GroundItem& item) {
-        const auto model = item.object == 0 ? item_model(item.model) : std::nullopt;
+        const auto model = item.object == 0 ? item_models_.find_or_request(item.model) : std::nullopt;
         if (!model) {
             return;
         }
@@ -703,12 +699,13 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
         launch_effects(effects_, *simulation_, surroundings());
         show_beams(effects_, *simulation_, tables_.scene_rules.beams);
         emitters_of_items_.follow(effects_, *simulation_);
+        const bool has_new_model = item_models_.add_one_read();
         if (const auto changes = simulation_->items().changes(); std::exchange(item_changes_, changes) != changes) {
             for (const auto& [number, block] : blocks_) {
                 show_items_of(number);
             }
             show_dropped_items();
-        } else if (missiles_shown_ || !simulation_->missiles().empty()) {
+        } else if (has_new_model || missiles_shown_ || !simulation_->missiles().empty()) {
             show_dropped_items();
         }
         show_changed_props();
@@ -810,7 +807,7 @@ void OverworldScene::dress_player(std::uint8_t style, const level::PlayerOutfit&
             attachment.socket
                 ? scenery_.body(player_scenery_body).bone_of(tables_.attachments.sockets[*attachment.socket])
                 : std::nullopt;
-        const auto model = bone ? item_model(attachment.model) : std::nullopt;
+        const auto model = bone ? item_models_.load(attachment.model) : std::nullopt;
         if (!model) {
             ++left_out_.pieces;
             continue;
