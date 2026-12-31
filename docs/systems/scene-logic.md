@@ -347,8 +347,8 @@ left them. The state flags of every segment stay as they were.
 ## What the code here does
 
 `odl::simulation::SceneEvents` runs the logic of one segment, on whichever of its levels the
-party is: the areas, the specials that wait for deaths, switches with their rings, traps as
-far as their flag, and triggers with their events. Of what an event does it does all that
+party is: the areas, the specials that wait for deaths, switches with their rings, the locks
+and the traps of props, and triggers with their events. Of what an event does it does all that
 concerns flags, the records of the tables and dormant creatures, the waits, the doors of
 opcodes 5, 6, 35, 36, 47 and 105, the moves of opcodes 42, 59 and 111, the
 [walk](event-instructions.md#objects-that-move) of opcode 86, the
@@ -400,12 +400,22 @@ Edition and adds to the progress under Steam's. It gives each outcome by its num
 says where the pointer is in places of the ring, so that either screen can show it. A step
 can be longer than a frame of the game: the pointer takes only what is left of the step
 once the countdown is over, and a member that tries by itself tries every place that the
-pointer has passed. Nothing in play uses it yet. What an outcome comes to is for the scene
-to do, and so is the practice of Bash that Steam gives for outcome 4.
+pointer has passed. No screen plays it yet.
+
+`SceneEvents::operate` rolls the record of a prop at its first use. One that is left without
+an effect is dealt with at once. A lock or a trap waits: each use gives it out
+(`take_attempt`) until an outcome deals with it (`conclude`), which does to the record what
+[the table above](#what-an-attempt-comes-to) says for the version. Until a screen is there
+the game program answers every attempt with outcome 0, so every lock opens and every trap
+is disarmed at the first use. Not there: the missile of a trap that goes off, the practice
+of the skills, the ambush of a record that is left without an effect, the key that passes
+a lock, and the screen for an item that lies, whose lock or trap is dealt with as the item
+is picked up. What a record has rolled is not saved, so one that waits is rolled again
+after a load.
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 
-Not there: keys, specials about the clock and about items, the disarming of traps, the sounds
+Not there: keys, specials about the clock and about items, the screen of a lock or a trap, the sounds
 of doors and of props, messages, new monsters and everything else that events do. A door of opcode 47
 goes as far as it does in the game at 35 ms a frame, at any frame rate. A creature that an
 event sends to another level stays where it is.

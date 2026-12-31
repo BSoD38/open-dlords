@@ -5,6 +5,7 @@
 #include "engine/platform/window.h"
 #include "engine/render/model_renderer.h"
 #include "engine/rules/fight.h"
+#include "engine/rules/lock_attempt.h"
 #include "engine/scene/view.h"
 #include "engine/simulation/collision.h"
 
@@ -726,6 +727,10 @@ void Play::use(std::uint32_t prop) {
         level_->use(prop);
     } else {
         overworld_->use(prop);
+    }
+    // shortcut: every attempt at a lock or a trap succeeds at once; open its screen here once the UI has one.
+    if (const auto attempt = simulation().take_attempt()) {
+        simulation().conclude(*attempt, odl::rules::LockAttempt::Outcome::Solved);
     }
 }
 

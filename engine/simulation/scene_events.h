@@ -6,6 +6,7 @@
 #include "engine/formats/event_scripts.h"
 #include "engine/formats/scene_tables.h"
 #include "engine/formats/vec3.h"
+#include "engine/rules/lock_attempt.h"
 #include "engine/simulation/world_flags.h"
 
 #include <cstddef>
@@ -13,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <random>
 #include <span>
 #include <utility>
 #include <vector>
@@ -119,6 +121,24 @@ public:
 
         bool operator==(const Treasure&) const = default;
     };
+    // A lock or a trap that a party member has come to, for `rules::LockAttempt`.
+    struct Attempt {
+        formats::SceneObjectId prop;
+        // 0 for a lock, otherwise the one effect that the trap has kept of those of its record.
+        int effect = 0;
+        int level = 0;
+        bool jammed = false;
+
+        bool operator==(const Attempt&) const = default;
+    };
+    // A trap that has gone off at the member who tried it.
+    struct Sprung {
+        formats::SceneObjectId prop;
+        int effect = 0;
+        int level = 0;
+
+        bool operator==(const Sprung&) const = default;
+    };
     // What the events have done to the objects of one level of the segment.
     struct Outcome {
         std::vector<formats::SceneObjectId> woken;
@@ -128,6 +148,7 @@ public:
         // The props whose traps or locks have been dealt with. A container among them opens.
         std::vector<formats::SceneObjectId> opened;
         std::vector<Treasure> treasures;
+        std::vector<Sprung> sprung;
         std::vector<SentDoor> doors;
         // Doors that stop where they are.
         std::vector<formats::SceneObjectId> stopped;
@@ -154,9 +175,16 @@ public:
     // party member, whose quests events ask for and set. Without it, they do neither.
     void update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
                 const std::function<bool(formats::SceneObjectId)>& gone, data::Character* member = nullptr);
-    // The party member uses a prop, which also springs its trap the first time. False when the prop has no armed trap
-    // and is no switch.
+    // The party member uses a prop. The first use rolls the record that the trap table has for the prop (1.5C
+    // `0053be80`, Steam `0056f0b0`): one that is left without an effect is dealt with at once, and a lock or a trap
+    // waits in `take_attempt` at each use until `conclude` deals with it. False when the prop has no armed trap and is
+    // no switch.
     bool operate(formats::SceneObjectId prop, data::Character* member = nullptr);
+    std::optional<Attempt> take_attempt() { return std::exchange(attempt_, std::nullopt); }
+    // What an attempt at the lock or the trap of a prop has come to (1.5C `0053c650` and `0053c7a0`, Steam
+    // `0056f8b0` and `0056f9f0`). False when no lock or trap waits at the prop.
+    bool conclude(formats::SceneObjectId prop, rules::LockAttempt::Outcome outcome, bool steam_version,
+                data::Character* member = nullptr);
     // Whether the prop is a switch or has a trap that is still armed.
     bool can_operate(formats::SceneObjectId prop) const;
     // Whether what has happened so far leaves a prop on: a switch that turns it is on, or its trap or lock has been
@@ -233,6 +261,17 @@ private:
     bool send_door(Trigger& trigger, const formats::EventScripts::Instruction& instruction, std::size_t at,
                    const Actor& actor);
     static SentDoor order_of(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    // What the first use of a record of the trap table has left it as.
+    struct Roll {
+        int effect = 0;
+        bool jammed = false;
+        int times_sprung = 0;
+    };
+    void roll(std::size_t trap);
+    // The record is done: its prop opens or is operated (1.5C `0053c130`, Steam `0056f390`).
+    void deal_with(formats::SceneTraps::Trap& trap);
+    // False for a prop that is no switch.
+    bool operate_switch(formats::SceneObjectId prop);
     // Switches the prop of a switch too, if the switch has one that changes with it.
     void show_switch(const formats::SceneSwitches::Switch& one, bool on, bool at_rest);
     // Sets a switch and the others of its ring to a position. The flag of the first switch follows.
@@ -252,6 +291,11 @@ private:
     std::vector<std::int32_t> last_seen_;
     // Of every area, whether the member of the party was in it.
     std::vector<bool> was_inside_;
+    // Of every record of the trap table: nothing until its first use, and for one that it left without an effect.
+    // shortcut: not saved, so a lock or a trap that waits is rolled again after a load; save it with the segment.
+    std::vector<std::optional<Roll>> rolls_;
+    std::optional<Attempt> attempt_;
+    std::minstd_rand random_{std::random_device{}()};
     std::int32_t level_ = formats::SceneBounds::terrain;
     std::optional<Occupant> member_;
     // Only valid during the call that `begin` starts.

@@ -1749,6 +1749,35 @@ TEST_CASE("a container opens once, and another prop with a trap stays as it is")
     CHECK(!simulation.props()[1].on());
 }
 
+TEST_CASE("a container with a lock opens once the attempt at it has succeeded") {
+    using Result = rules::LockAttempt::Outcome;
+    World world;
+    world.add_trap(1, 7);
+    world.tables.traps.traps.back().effects = 1;
+    world.tables.traps.traps.back().level = 3;
+    world.start();
+    auto& simulation = *world.simulation;
+    simulation.add_props(std::vector{world.prop(1, PropRecord::Container)});
+
+    CHECK_FALSE(simulation.take_attempt());
+    CHECK(simulation.use(1, world.now));
+    const auto attempt = simulation.take_attempt();
+    REQUIRE(attempt);
+    CHECK(attempt->effect == 0);
+    CHECK(attempt->level == 3);
+    CHECK_FALSE(simulation.take_attempt());
+    simulation.conclude(*attempt, Result::Missed);
+    world.live(frame);
+    CHECK_FALSE(simulation.props()[0].on());
+    CHECK(simulation.can_use(1));
+
+    simulation.conclude(*attempt, Result::Solved);
+    world.live(frame);
+    CHECK(simulation.props()[0].on());
+    CHECK(world.flags.get(segment, 7) == 1);
+    CHECK_FALSE(simulation.can_use(1));
+}
+
 TEST_CASE("creatures collide with a prop that moves where it is now, and with none that is in pieces") {
     World world;
     world.start();

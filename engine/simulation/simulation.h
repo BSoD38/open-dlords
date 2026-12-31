@@ -201,6 +201,9 @@ public:
     // nothing can happen.
     bool use(std::uint32_t object, double now);
     bool can_use(std::uint32_t object) const;
+    // The lock or the trap that the leader has come to by `use`, and what the attempt at it has come to.
+    std::optional<SceneEvents::Attempt> take_attempt();
+    void conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome);
     bool can_break(std::uint32_t object) const;
     // What the leader received: an amount of an item, or of gold.
     struct Got {

@@ -392,6 +392,175 @@ TEST_CASE("the trap of a prop that is opened sets its flag, once") {
     CHECK(scene.flag(5) == 0);
 }
 
+namespace {
+
+using Result = odl::rules::LockAttempt::Outcome;
+
+SceneTraps::Trap trap_with(std::uint32_t effects, std::int8_t level, SceneObjectId object = prop) {
+    SceneTraps::Trap trap;
+    trap.object = object;
+    trap.effects = effects;
+    trap.level = level;
+    trap.armed = true;
+    return trap;
+}
+
+} // namespace
+
+TEST_CASE("the first use of a prop rolls its lock or its trap, which then waits for an attempt") {
+    using Attempt = SceneEvents::Attempt;
+    Scene scene;
+    const auto add = [&](std::uint32_t object, std::uint32_t effects, std::int8_t harmless_chance) {
+        auto trap = trap_with(effects, 4, {object});
+        trap.state = static_cast<std::int16_t>(object - 200000);
+        trap.harmless_chance = harmless_chance;
+        scene.tables.traps.traps.push_back(trap);
+    };
+    add(200021, 1U << 3, 0);
+    add(200022, 1U, 0);
+    add(200023, 1U << 3, 100);
+    // The game knows 14 effects.
+    add(200024, 1U << 14, 0);
+    scene.start();
+
+    for (int use = 0; use < 2; ++use) {
+        CHECK(scene.running->operate({200021}));
+        CHECK(scene.running->take_attempt() == Attempt{{200021}, 3, 4, false});
+        CHECK_FALSE(scene.running->take_attempt());
+        CHECK(scene.running->operate({200022}));
+        CHECK(scene.running->take_attempt() == Attempt{{200022}, 0, 4, false});
+    }
+    CHECK(scene.running->can_operate({200021}));
+    CHECK(scene.flag(21) == 0);
+    CHECK(scene.running->take_outcome(this_level).opened.empty());
+
+    CHECK(scene.running->operate({200023}));
+    CHECK(scene.running->operate({200024}));
+    CHECK_FALSE(scene.running->take_attempt());
+    CHECK(scene.flag(23) == 1);
+    CHECK(scene.running->take_outcome(this_level).opened == std::vector<SceneObjectId>{{200023}, {200024}});
+    CHECK_FALSE(scene.running->can_operate({200023}));
+}
+
+TEST_CASE("a record of several effects keeps one of them for good, whichever") {
+    std::set<int> kept;
+    for (int time = 0; time < 200; ++time) {
+        Scene scene;
+        scene.tables.traps.traps.push_back(trap_with(1U | 1U << 5 | 1U << 13, 2));
+        scene.start();
+        scene.running->operate(prop);
+        const auto first = scene.running->take_attempt();
+        REQUIRE(first);
+        scene.running->operate(prop);
+        CHECK(scene.running->take_attempt() == first);
+        kept.insert(first->effect);
+    }
+    CHECK(kept == std::set{0, 5, 13});
+}
+
+TEST_CASE("what an attempt at a lock or a trap comes to") {
+    struct Case {
+        Result result;
+        bool steam;
+        bool lock;
+        bool opens;
+        bool goes_off;
+        bool jams;
+    };
+    for (const auto& given : {Case{Result::Solved, false, true, true, false, false},
+                              Case{Result::Missed, false, true, false, false, false},
+                              Case{Result::Failed, false, true, false, false, true},
+                              Case{Result::BashFailed, false, true, false, false, false},
+                              Case{Result::Bashed, false, true, true, false, false},
+                              Case{Result::Failed, true, true, false, false, true},
+                              Case{Result::BashFailed, true, true, false, false, false},
+                              Case{Result::Bashed, true, true, true, false, false},
+                              Case{Result::Solved, false, false, true, false, false},
+                              Case{Result::Missed, false, false, false, false, false},
+                              Case{Result::Failed, false, false, false, true, false},
+                              Case{Result::BashFailed, false, false, false, true, false},
+                              Case{Result::Bashed, false, false, true, true, false},
+                              Case{Result::Solved, true, false, true, false, false},
+                              Case{Result::Failed, true, false, false, true, false},
+                              Case{Result::BashFailed, true, false, false, true, false},
+                              Case{Result::Bashed, true, false, true, false, false}}) {
+        CAPTURE(static_cast<int>(given.result));
+        CAPTURE(given.steam);
+        CAPTURE(given.lock);
+        Scene scene;
+        auto trap = trap_with(given.lock ? 1U : 1U << 7, 3);
+        trap.state = 5;
+        trap.treasure = 9;
+        scene.tables.traps.traps.push_back(trap);
+        scene.start();
+        scene.running->conclude(prop, Result::Solved, given.steam);
+        CHECK(scene.running->can_operate(prop));
+
+        scene.running->operate(prop);
+        REQUIRE(scene.running->take_attempt());
+        scene.running->conclude(prop, given.result, given.steam);
+        const auto outcome = scene.running->take_outcome(this_level);
+        CHECK(outcome.opened == (given.opens ? std::vector{prop} : std::vector<SceneObjectId>{}));
+        CHECK(outcome.treasures.size() == (given.opens ? 1 : 0));
+        CHECK(outcome.sprung == (given.goes_off ? std::vector{SceneEvents::Sprung{prop, 7, 3}}
+                                                : std::vector<SceneEvents::Sprung>{}));
+        CHECK(scene.flag(5) == (given.opens ? 1 : 0));
+        CHECK(scene.running->can_operate(prop) == !given.opens);
+        scene.running->operate(prop);
+        const auto again = scene.running->take_attempt();
+        CHECK(again.has_value() == !given.opens);
+        CHECK((again && again->jammed) == given.jams);
+    }
+}
+
+TEST_CASE("a trap that wears out is dealt with once it has gone off more than twice its level") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        Scene scene;
+        auto trap = trap_with(1U << 2, 1);
+        trap.wears_out = true;
+        scene.tables.traps.traps.push_back(trap);
+        scene.tables.traps.traps.push_back(trap_with(1U << 2, 1, {200021}));
+        scene.start();
+        scene.running->operate(prop);
+        scene.running->operate({200021});
+        const auto opens_by = [&](Result result, SceneObjectId object = prop) {
+            scene.running->conclude(object, result, steam);
+            const auto outcome = scene.running->take_outcome(this_level);
+            CHECK(outcome.sprung.size() == 1);
+            return !outcome.opened.empty();
+        };
+        // A Bash that fails counts in Steam alone.
+        CHECK_FALSE(opens_by(Result::BashFailed));
+        for (int time = steam ? 1 : 0; time < 3; ++time) {
+            CHECK_FALSE(opens_by(Result::Failed));
+        }
+        CHECK(opens_by(Result::Failed));
+
+        for (int time = 0; time < 10; ++time) {
+            CHECK_FALSE(opens_by(Result::Failed, {200021}));
+        }
+    }
+}
+
+TEST_CASE("a switch behind a lock is operated once the lock is dealt with") {
+    Scene scene;
+    scene.add_switch(prop, 7);
+    scene.tables.traps.traps.push_back(trap_with(1U, 2));
+    scene.start();
+    CHECK(scene.running->operate(prop));
+    CHECK(scene.flag(7) == 0);
+    scene.running->conclude(prop, Result::Missed, false);
+    CHECK(scene.flag(7) == 0);
+    scene.running->conclude(prop, Result::Solved, false);
+    CHECK(scene.flag(7) == 1);
+    scene.running->take_attempt();
+
+    CHECK(scene.running->operate(prop));
+    CHECK(scene.flag(7) == 0);
+    CHECK_FALSE(scene.running->take_attempt());
+}
+
 TEST_CASE("a switch that is a part of the level is no prop of the same number") {
     Scene scene;
     scene.add_switch(prop, 7);

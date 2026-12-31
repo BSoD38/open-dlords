@@ -20,6 +20,7 @@
 #include "engine/level/props.h"
 #include "engine/platform/window.h"
 #include "engine/render/targets.h"
+#include "engine/rules/lock_attempt.h"
 #include "engine/scene/level_scene.h"
 #include "engine/sky/sky_models.h"
 
@@ -195,6 +196,10 @@ public:
             aimed->actor->life.speak();
         } else if (found) {
             scene.use(*found);
+            // The viewer has no screen of a lock or a trap: every attempt succeeds.
+            if (const auto attempt = simulation.take_attempt()) {
+                simulation.conclude(*attempt, rules::LockAttempt::Outcome::Solved);
+            }
         }
     }
 

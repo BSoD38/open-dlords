@@ -1301,6 +1301,11 @@ std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
     if (events_ != nullptr) {
         if (taken.object != 0) {
             events_->operate(object, leader_->character);
+            // shortcut: a lock or a trap on an item that lies is dealt with as the item is picked up; show its screen
+            // first, as the game does (1.5C `004a95c0`), once a record of the game is found on such an item.
+            if (const auto attempt = events_->take_attempt()) {
+                conclude(*attempt, rules::LockAttempt::Outcome::Solved);
+            }
         }
         if (const auto set = rules::flag_of_a_pickup(items_->item(taken.item), events_->segment(), object.value)) {
             flags_->set(set->segment, set->flag, 1);
@@ -1466,6 +1471,17 @@ bool Simulation::use(std::uint32_t object, double now) {
         return true;
     }
     return false;
+}
+
+std::optional<SceneEvents::Attempt> Simulation::take_attempt() {
+    return events_ != nullptr ? events_->take_attempt() : std::nullopt;
+}
+
+void Simulation::conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome) {
+    if (events_ != nullptr) {
+        events_->conclude(attempt.prop, outcome, fights_ && fights_->is_steam_version(),
+                          character_of_the_leader());
+    }
 }
 
 bool Simulation::can_break(std::uint32_t object) const {

@@ -1,6 +1,9 @@
 #include "engine/simulation/scene_events.h"
 
+#include "engine/rules/dice.h"
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <iterator>
@@ -120,7 +123,8 @@ std::vector<Entry> on_level(std::vector<Entry>& all, std::uint32_t level, Object
 SceneEvents::SceneEvents(std::int32_t segment, SceneTables tables, const EventScripts& scripts, WorldFlags& flags,
                          const data::SegmentState* state)
     : segment_(segment), as_made_(tables), tables_(std::move(tables)), scripts_(&scripts), flags_(&flags),
-      last_seen_(tables_.triggers.triggers.size()), was_inside_(tables_.bounds.areas.size()) {
+      last_seen_(tables_.triggers.triggers.size()), was_inside_(tables_.bounds.areas.size()),
+      rolls_(tables_.traps.traps.size()) {
     if (state != nullptr) {
         resume(*state);
         return;
@@ -403,6 +407,7 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             on_level(outcome_.switched, level, &SwitchedProp::prop),
             on_level(outcome_.opened, level, std::identity{}),
             on_level(outcome_.treasures, level, &Treasure::prop),
+            on_level(outcome_.sprung, level, &Sprung::prop),
             on_level(outcome_.doors, level, &SentDoor::door),
             on_level(outcome_.stopped, level, std::identity{}),
             on_level(outcome_.waypoints, level, &DoorWaypoint::door),
@@ -412,30 +417,96 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             std::move(made)};
 }
 
-bool SceneEvents::operate(SceneObjectId prop, data::Character* member) {
-    begin(member);
-    const auto trap = std::ranges::find(tables_.traps.traps, prop, &formats::SceneTraps::Trap::object);
-    const bool opens = trap != tables_.traps.traps.end() && std::exchange(trap->armed, false);
-    if (opens) {
-        if (trap->state > 0) {
-            set_flag(trap->state, 1);
-        }
-        outcome_.opened.push_back(prop);
-        if (trap->treasure > 0) {
-            outcome_.treasures.push_back({prop, static_cast<std::size_t>(trap->treasure), trap->level});
+// shortcut: a record that is left without an effect never makes its ambush monster; make it at the prop and drop the
+// treasure, with the ambush chance, once the four records of the game that have one are reached.
+void SceneEvents::roll(std::size_t trap) {
+    const auto& record = tables_.traps.traps[trap];
+    std::array<int, formats::SceneTraps::effect_count> effects{};
+    int count = 0;
+    for (int effect = 0; effect < formats::SceneTraps::effect_count; ++effect) {
+        if ((record.effects >> effect & 1U) != 0) {
+            effects[static_cast<std::size_t>(count++)] = effect;
         }
     }
+    if (rules::below(random_, 100) >= record.harmless_chance && count > 0) {
+        rolls_[trap] = Roll{effects[static_cast<std::size_t>(rules::below(random_, count))]};
+    }
+}
+
+void SceneEvents::deal_with(formats::SceneTraps::Trap& trap) {
+    trap.armed = false;
+    if (trap.state > 0) {
+        set_flag(trap.state, 1);
+    }
+    outcome_.opened.push_back(trap.object);
+    if (trap.treasure > 0) {
+        outcome_.treasures.push_back({trap.object, static_cast<std::size_t>(trap.treasure), trap.level});
+    }
+}
+
+bool SceneEvents::operate_switch(SceneObjectId prop) {
     const auto found = std::ranges::find_if(tables_.switches.switches, [&](const auto& candidate) {
         return !candidate.level_part && candidate.object == prop;
     });
     if (found == tables_.switches.switches.end()) {
-        return opens;
+        return false;
     }
     if (found->enabled) {
         turn(static_cast<std::int32_t>(found - tables_.switches.switches.begin()) + 1, !found->on, false);
         if (auto* trigger = record_of(tables_.triggers.triggers, -std::int32_t{found->target})) {
             run(*trigger, Occupant{});
         }
+    }
+    return true;
+}
+
+bool SceneEvents::operate(SceneObjectId prop, data::Character* member) {
+    begin(member);
+    const auto trap = std::ranges::find(tables_.traps.traps, prop, &formats::SceneTraps::Trap::object);
+    const bool armed = trap != tables_.traps.traps.end() && trap->armed;
+    if (armed) {
+        const auto index = static_cast<std::size_t>(trap - tables_.traps.traps.begin());
+        if (!rolls_[index]) {
+            roll(index);
+        }
+        if (const auto& rolled = rolls_[index]) {
+            attempt_ = Attempt{prop, rolled->effect, trap->level, rolled->jammed};
+            return true;
+        }
+        deal_with(*trap);
+    }
+    return operate_switch(prop) || armed;
+}
+
+bool SceneEvents::conclude(SceneObjectId prop, rules::LockAttempt::Outcome outcome, bool steam_version,
+                         data::Character* member) {
+    using Result = rules::LockAttempt::Outcome;
+    begin(member);
+    const auto trap = std::ranges::find(tables_.traps.traps, prop, &formats::SceneTraps::Trap::object);
+    if (trap == tables_.traps.traps.end() || !trap->armed) {
+        return false;
+    }
+    auto& rolled = rolls_[static_cast<std::size_t>(trap - tables_.traps.traps.begin())];
+    if (!rolled) {
+        return false;
+    }
+    bool done = outcome == Result::Solved || outcome == Result::Bashed;
+    if (rolled->effect == 0) {
+        rolled->jammed = rolled->jammed || outcome == Result::Failed;
+    } else {
+        // Steam's Bash opens a trap without setting it off, and a Bash that fails wears a trap out as a failure does.
+        const bool wears = outcome == Result::Failed || (steam_version && outcome == Result::BashFailed);
+        if (wears || outcome == Result::BashFailed || (!steam_version && outcome == Result::Bashed)) {
+            outcome_.sprung.push_back({prop, rolled->effect, trap->level});
+        }
+        if (wears && trap->wears_out) {
+            done = rolled->times_sprung > 2 * trap->level;
+            rolled->times_sprung += done ? 0 : 1;
+        }
+    }
+    if (done) {
+        deal_with(*trap);
+        operate_switch(prop);
     }
     return true;
 }
