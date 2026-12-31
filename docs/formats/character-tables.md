@@ -13,6 +13,8 @@ What the game does with them is in
 | [The skills that a class learns for less](#classes) | `00657f28` | none | `004eb180`, `004eb830` |
 | [The skills of each class](#classes) | `00658b50` | `007879c8` | `004eb830`, `004fdf70` |
 | [What a class asks for](#classes) | `00651aa0` | `00786e68` | `004c9610`, none |
+| [The descriptions of the skills](#the-skills) | `00659304` | none | `004eb9f0` |
+| [The descriptions of the classes](#classes) | `006593d0` | none | `004eb9f0` |
 | [The spells](#spells) | `00661e40` | `0078d988` | All that casts; `0052a830` lists their rows by number |
 | [The reagents](#what-a-spell-is-made-of) | `00663b18` | `0078f978` | `004dc8d0`, `00424a10` |
 | [The stones of the runes](#what-a-spell-is-made-of) | `00663d68` | none | `0052a830` |
@@ -65,6 +67,10 @@ end.
 The groups are weapons, defence, general, magic, thief and special in the Collector's
 Edition, and weapons, defence, magic, thief, general and special in the Steam release.
 
+**The descriptions**, a number for each skill in the order of their numbers: where its strings
+start, from string 8500 on, and −1 for the hidden skill 0. Each skill has five strings. The
+Steam release has no such table: its strings start at 8501 + 5 × the skill.
+
 ## Classes
 
 A class has a number; 1 to 4 are the first ones, Fighter, Mage, Adept and Rogue.
@@ -75,6 +81,10 @@ A class has a number; 1 to 4 are the first ones, Fighter, Mage, Adept and Rogue.
 - **What it asks for**: six attributes for each class number from 0 on, and right behind them
   (`00651de8`) rows of a class, a skill and a level. The first five have no requirements. The
   Steam release has the attributes alone, and nothing reads them.
+
+- **The descriptions**: a number for each class number from 0 on, where its strings start,
+  from string 8300 on. Classes 1 to 4 have four strings each and the others five; class 0 has
+  the number of class 1.
 
 30 classes of the Collector's Edition ask for skills.
 
@@ -170,17 +180,18 @@ with `ODLH`, then:
 |---|---|
 | 8 races | 6 × u8 attributes, 6 × i8 affinities, 6 × u8 resistances |
 | 6 × i8 | The female affinities |
-| u8, skills | Number of skills, 64 at the most; for each the factor (float), the skill it builds on, the level asked for, the group (0 hidden, 1 weapons, 2 defence, 3 magic, 4 thief, 5 general, 6 special) and whether only a class starts it, a byte each |
+| u8, skills | Number of skills, 64 at the most; for each the factor (float), the skill it builds on, the level asked for, the group (0 hidden, 1 weapons, 2 defence, 3 magic, 4 thief, 5 general, 6 special) and whether only a class starts it, a byte each, and the place of its description as an i16, −1 for none |
 | bytes | The numbers of the skills in the order of the list |
 | u8, classes | Number of classes, 64 at the most, from class 0 on |
 | u8, kit | The kit of everyone |
 
 A class is 6 × u8 for the least attributes and then five lists, each with its number in a
 byte: least skills (skill, level), favoured skills (skill, factor as a float), its skills, its
-kit, and the items that it takes off (u16 each).
+kit, and the items that it takes off (u16 each). The place of its description follows as an
+i16, −1 for none.
 
 An item of a kit is the item (u16), the amount (i32) and the placement (i16), which is 0 in an
-import of the Collector's Edition. The version of the layout is 2.
+import of the Collector's Edition. The version of the layout is 3.
 
 ### spells.odl
 

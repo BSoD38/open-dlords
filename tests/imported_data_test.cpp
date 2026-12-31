@@ -1745,6 +1745,10 @@ TEST_CASE("CharacterRules file") {
                 "character rules: a list of skills that does not name each once");
         refused([](CharacterRules& r) { r.classes[2].skills.push_back(18); },
                 "character rules: a class with a skill that makes no sense");
+        refused([](CharacterRules& r) { r.skills[2].description = -2; },
+                "character rules: a skill that makes no sense");
+        refused([](CharacterRules& r) { r.classes[2].description = -2; },
+                "character rules: a class with a description that makes no sense");
     }
 }
 

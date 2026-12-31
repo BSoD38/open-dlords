@@ -15,7 +15,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'H'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 2;
+constexpr std::uint32_t format_version = 3;
 
 template <typename Numbers>
 void read_bytes_into(ByteReader& reader, Numbers& numbers) {
@@ -54,7 +54,7 @@ void CharacterRules::require_sense() const {
     const auto is_a_skill = [&](std::uint8_t skill) { return skill < skills.size(); };
     if (!std::all_of(skills.begin(), skills.end(), [&](const Skill& skill) {
             return is_a_factor(skill.price_factor) && skill.group < SkillGroup::count &&
-                   is_a_skill(skill.required_skill);
+                   is_a_skill(skill.required_skill) && skill.description >= -1;
         })) {
         throw FormatError("character rules: a skill that makes no sense");
     }
@@ -81,6 +81,9 @@ void CharacterRules::require_sense() const {
             })) {
             throw FormatError("character rules: a class with a skill that makes no sense");
         }
+        if (each.description < -1) {
+            throw FormatError("character rules: a class with a description that makes no sense");
+        }
     }
 }
 
@@ -101,6 +104,7 @@ CharacterRules CharacterRules::parse(std::span<const std::byte> file) {
         skill.required_level = reader.read<std::uint8_t>();
         skill.group = static_cast<SkillGroup>(reader.read<std::uint8_t>());
         skill.of_classes = reader.read<std::uint8_t>() != 0;
+        skill.description = reader.read<std::int16_t>();
     }
     rules.skill_order.resize(rules.skills.size());
     read_bytes_into(reader, rules.skill_order);
@@ -124,6 +128,7 @@ CharacterRules CharacterRules::parse(std::span<const std::byte> file) {
         for (auto& item : each.takes_off) {
             item = reader.read<std::uint16_t>();
         }
+        each.description = reader.read<std::int16_t>();
     }
     rules.kit = read_kit(reader);
     if (!reader.at_end()) {
@@ -149,6 +154,7 @@ std::vector<std::byte> CharacterRules::serialize() const {
         append(file, skill.required_level, 1);
         append(file, static_cast<std::uint8_t>(skill.group), 1);
         append(file, skill.of_classes ? 1 : 0, 1);
+        append(file, static_cast<std::uint16_t>(skill.description), 2);
     }
     append_bytes(file, skill_order);
     append(file, classes.size(), 1);
@@ -185,6 +191,7 @@ std::vector<std::byte> CharacterRules::serialize() const {
         for (const auto item : each.takes_off) {
             append(file, item, 2);
         }
+        append(file, static_cast<std::uint16_t>(each.description), 2);
     }
     append_kit(kit);
     return file;

@@ -31,11 +31,12 @@ std::int32_t rolled_attribute_points(std::minstd_rand& random) {
 
 // Steam `004fe0b0`.
 bool starts_with(const data::CharacterRules& rules, std::uint8_t first_class, std::size_t skill) {
-    const auto& [price, required, level, group, of_classes] = rules.skills[skill];
+    const auto group = rules.skills[skill].group;
     const bool of_its_class = first_class < rules.classes.size() &&
                               std::ranges::count(rules.classes[first_class].skills, skill) != 0;
     return group != SkillGroup::Hidden && group != SkillGroup::General &&
-           (group != SkillGroup::Thief || first_class == rogue) && (!of_classes || of_its_class);
+           (group != SkillGroup::Thief || first_class == rogue) &&
+           (!rules.skills[skill].of_classes || of_its_class);
 }
 
 // 1.5C `00509fe0`, Steam `0052cf40`: equips armour, weapons, shields and belts, except items that the kit gives no

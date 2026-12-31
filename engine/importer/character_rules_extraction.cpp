@@ -237,6 +237,44 @@ std::optional<Requirements> read_requirements(ByteReader& reader) {
     return found;
 }
 
+// Where the description of each skill starts among their strings: skill 0 has none, and each other one has five
+// strings.
+std::optional<std::vector<std::int16_t>> read_skill_descriptions(ByteReader& reader, std::size_t skills) {
+    constexpr std::int32_t strings_of_each = 5;
+    std::vector<std::int16_t> firsts;
+    std::vector<bool> taken(skills);
+    while (firsts.size() < skills) {
+        const auto first = reader.read<std::int32_t>();
+        if (firsts.empty() ? first != -1 : first < 0 || first % strings_of_each != 0) {
+            return std::nullopt;
+        }
+        if (first >= 0) {
+            const auto place = static_cast<std::size_t>(first / strings_of_each);
+            if (place + 1 >= skills || taken[place]) {
+                return std::nullopt;
+            }
+            taken[place] = true;
+        }
+        firsts.push_back(static_cast<std::int16_t>(first));
+    }
+    return firsts;
+}
+
+// The same for the classes, by class number from 0 on. Each has four or five strings, and class 0 shares those of
+// class 1.
+std::optional<std::vector<std::int16_t>> read_class_descriptions(ByteReader& reader, std::size_t classes) {
+    std::vector<std::int16_t> firsts;
+    while (firsts.size() < classes) {
+        const auto first = reader.read<std::int32_t>();
+        const auto after = first - (firsts.empty() ? 0 : firsts.back());
+        if (firsts.size() < 2 ? first != 0 : after < 4 || after > 5) {
+            return std::nullopt;
+        }
+        firsts.push_back(static_cast<std::int16_t>(first));
+    }
+    return firsts;
+}
+
 // The address and size of the fake player that a routine is run on.
 constexpr std::uint32_t player_at = 0x70000000;
 constexpr std::uint32_t player_size = 0x2000;
@@ -405,6 +443,18 @@ CharacterRules extract_character_rules(const PeImage& image) {
         }
         for (const auto& row : requirements.skills) {
             class_at(row.of_class).min_skills.push_back({row.skill, row.value});
+        }
+        const auto of_skills =
+            find_table(image, file, "the descriptions of the skills",
+                       [&](ByteReader& reader) { return read_skill_descriptions(reader, rules.skills.size()); });
+        for (std::size_t number = 0; number < of_skills.size(); ++number) {
+            rules.skills[number].description = of_skills[number];
+        }
+        const auto of_classes =
+            find_table(image, file, "the descriptions of the classes",
+                       [&](ByteReader& reader) { return read_class_descriptions(reader, rules.classes.size()); });
+        for (std::size_t number = 0; number < of_classes.size(); ++number) {
+            rules.classes[number].description = of_classes[number];
         }
     }
     const auto kit = find_starting_kit(image);

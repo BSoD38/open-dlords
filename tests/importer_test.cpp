@@ -1492,6 +1492,10 @@ TEST_CASE("extract_character_rules") {
         refused([](CharacterRules& r) { r.classes[4].favoured_skills[0].price_factor = 1.0F; },
                 "the skills that a class favours");
         refused([](CharacterRules& r) { r.classes[6].min_attributes[1] = 7; }, "what a class asks for");
+        refused([](CharacterRules& r) { r.skills[4].description = r.skills[5].description; },
+                "the descriptions of the skills");
+        refused([](CharacterRules& r) { r.skills[4].description = 5 * 17; }, "the descriptions of the skills");
+        refused([](CharacterRules& r) { r.classes[4].description += 2; }, "the descriptions of the classes");
     }
     SUBCASE("refuses a game with more prices than skills") {
         auto shorter = rules;

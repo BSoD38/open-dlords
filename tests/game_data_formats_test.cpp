@@ -1010,6 +1010,21 @@ RELEASE_TEST_CASE("game data: the imported skills and spells are the ones that i
                                         [](const auto& each) { return !each.min_skills.empty(); });
         CHECK(asks == (steam ? 0 : 30));
 
+        // Each skill and class of the Collector's Edition has a description, whose first line has text.
+        const auto strings = StringTable::parse(read_file(game_file(root, R"(d6string\.dat)")));
+        const auto described = [&](std::int32_t first, std::int16_t description) {
+            const auto* line = strings.find(static_cast<std::uint32_t>(first + description));
+            return description >= 0 && line != nullptr && !line->empty();
+        };
+        for (std::size_t number = 0; number < rules.skills.size(); ++number) {
+            CAPTURE(number);
+            CHECK(described(CharacterRules::skill_descriptions, rules.skills[number].description) ==
+                  (!steam && number > 0));
+        }
+        for (const auto& each : rules.classes) {
+            CHECK(described(CharacterRules::class_descriptions, each.description) == !steam);
+        }
+
         // The kit of a new character: every item of it exists in the game, and each of the four classes that a player
         // starts as adds a melee weapon to the common kit, which has none.
         const auto weapons_of = [&](const std::vector<odl::data::KitItem>& kit) {

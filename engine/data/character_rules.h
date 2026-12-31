@@ -33,6 +33,8 @@ struct Skill {
     SkillGroup group = SkillGroup::Hidden;
     // Only the classes that list the skill may start it.
     bool of_classes = false;
+    // The first of the strings that describe it, counted from `skill_descriptions`. -1 for none, as in all of Steam.
+    std::int16_t description = -1;
 
     bool operator==(const Skill&) const = default;
 };
@@ -70,6 +72,8 @@ struct CharacterClass {
     // The class's starting items, added to the common `kit` after the items in `takes_off` are removed from it.
     std::vector<KitItem> kit;
     std::vector<std::uint16_t> takes_off;
+    // As that of a skill, counted from `class_descriptions`.
+    std::int16_t description = -1;
 
     bool operator==(const CharacterClass&) const = default;
 };
@@ -81,6 +85,9 @@ struct CharacterRules {
     static constexpr std::size_t race_count = 8;
     static constexpr std::size_t max_skills = 64;
     static constexpr std::size_t max_classes = 64;
+    // Numbers of strings of the game.
+    static constexpr std::int32_t class_descriptions = 8300;
+    static constexpr std::int32_t skill_descriptions = 8500;
 
     SourceId source;
     std::array<Race, race_count> races;

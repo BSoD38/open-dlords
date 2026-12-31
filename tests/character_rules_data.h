@@ -38,6 +38,9 @@ inline odl::data::CharacterRules test_character_rules(bool steam = false) {
             skill.required_skill = number % 3 == 0 ? static_cast<std::uint8_t>(number - 1) : std::uint8_t{0};
             skill.required_level = number % 3 == 0 ? 4 : 0;
         }
+        if (!steam && number > 0) {
+            skill.description = static_cast<std::int16_t>(5 * ((number * 7) % (skills - 1)));
+        }
         rules.skills.push_back(skill);
         rules.skill_order.push_back(number);
     }
@@ -55,7 +58,9 @@ inline odl::data::CharacterRules test_character_rules(bool steam = false) {
             each.min_attributes = {20, 5, static_cast<std::uint8_t>(5 * number), 0, 15, 45};
             each.min_skills = {{1, 3}, {2, number}, {4, 7}, {number, 2}};
         }
+        each.description = static_cast<std::int16_t>(4 * (number - 1) + (number > 6 ? number - 6 : 0));
     }
+    rules.classes[0].description = steam ? -1 : 0;
     const auto placed = [&](std::int16_t placement) { return steam ? placement : std::int16_t{0}; };
     rules.kit = {{21, 0, placed(123)}, {22, 0, placed(125)}, {12, 3, placed(10)}};
     rules.classes[1].kit = {{30, 0, placed(131)}, {23, 0, placed(123)}, {14, 1, placed(-1)}};
@@ -187,6 +192,15 @@ inline TestTables build_character_rules(std::uint32_t data_address, const odl::d
             }
         }
         data.fill(12, 0);
+
+        start_table();
+        for (const auto& skill : rules.skills) {
+            data.i32(skill.description);
+        }
+        start_table();
+        for (const auto& each : rules.classes) {
+            data.i32(each.description);
+        }
     }
     data.fill(16, 0xEE);
     code.u8(0xC3);
