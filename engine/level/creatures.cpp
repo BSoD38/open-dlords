@@ -53,6 +53,7 @@ std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& 
     }
     creature.number = spawn.number;
     creature.instance = spawn.instance;
+    creature.object = spawn.object;
     creature.action = first_action(kind, spawn.instance);
     if (gear != nullptr) {
         creature.mirrored = mirrored(spawn.number, kind.body_type, gear->attachments);
@@ -99,10 +100,9 @@ PlacedCreatures placed_creatures(const formats::LevelObjects& objects, const for
         if (object.kind != formats::LevelObjects::Kind::Monster) {
             continue;
         }
-        const Spawn spawn{object.number,     object.position, object.angles,
-                          object.options[0], number++,        object.options[1]};
+        const Spawn spawn{object.number, object.position,   object.angles, object.options[0],
+                          number++,      object.options[1], object_number};
         if (auto creature = spawned(spawn, monsters, bodies, with_terrain, resting_position, gear)) {
-            creature->object = object_number;
             placed.creatures.push_back(std::move(*creature));
         } else {
             ++placed.refused;

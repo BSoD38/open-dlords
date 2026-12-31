@@ -29,6 +29,8 @@ public:
         bool flew = false;
         // See `data::LevelState::Dropped`.
         std::uint32_t held_by = 0;
+        // See `data::SegmentState::PlacedItem`, which it is saved as.
+        std::optional<std::int32_t> slot{};
     };
 
     // Adds the items that the level or overworld has from the start, except those already taken.
@@ -38,6 +40,8 @@ public:
     std::optional<Item> take(std::uint32_t id);
     // Removes the items that the prop holds.
     void take_from_prop(std::uint32_t object);
+    void put_in_slot(std::int32_t slot, const level::LyingItem& item);
+    void take_from_slot(std::int32_t slot);
     // Moves an item that the level or the overworld has from the start, by its object number, and turns it if it goes
     // round in a circle. False when no such item lies there.
     bool put(std::uint32_t object, const formats::Vec3& position, const data::SegmentState::Circle* circle);

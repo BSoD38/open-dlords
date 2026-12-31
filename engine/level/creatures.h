@@ -137,6 +137,8 @@ struct Spawn {
     std::uint32_t number = first_placed_creature;
     // The second option of a level's record.
     std::uint32_t instance = 0;
+    // See `Creature::object`.
+    std::uint32_t object = 0;
 };
 
 // The world transform of a creature's body.

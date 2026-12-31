@@ -112,6 +112,8 @@ SegmentState some_segment() {
     segment.attached = {{{100006}, 293, true}, {{100007}, 0, false}};
     segment.encounters_on = false;
     segment.stops_healing = true;
+    segment.placed_items = {{2, 323, {345}, {0, 1280, 0}, 128, false}};
+    segment.chessmen[2] = {-1, 3};
     segment.encounter_tables = {{std::nullopt, 13}, {2, 7}};
     auto& spawner = segment.spawners.emplace_back();
     spawner.next = {659, 1, {10, 20, 30}, 512, 300, 0x90, false};

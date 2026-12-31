@@ -384,6 +384,28 @@ void ActingCreature::put(const Vec3& feet) {
     unsettled_ = true;
 }
 
+void ActingCreature::send_to(const data::ScriptState::Destination& where) {
+    behaviour_.mode = Behaviour::goes_about;
+    behaviour_.stays_awake_in_place = false;
+    if (script_) {
+        script_->send_to(where);
+    }
+}
+
+void ActingCreature::stand_by() {
+    behaviour_ = {.mode = Behaviour::stays, .stays_awake_in_place = true, .ignores = true};
+    if (script_) {
+        script_->send_to(std::nullopt);
+    }
+}
+
+void ActingCreature::set_free() {
+    behaviour_ = {.provoked = true};
+    if (script_) {
+        script_->send_to(std::nullopt);
+    }
+}
+
 bool ActingCreature::speak() {
     if (dead()) {
         return false;

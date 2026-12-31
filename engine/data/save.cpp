@@ -291,6 +291,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Beam, kind, number, from, from_
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Occupant, position, creature)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Vulnerability, creature, can_be_hurt)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::AttachedItem, prop, item, held)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::PlacedItem, slot, item, prop, offset, heading, usable)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Chessman, direction, square)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Waiting, trigger, at, actor, seconds_left, door, while_set)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GivenEncounterTable, level, table)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::NewCreature, monster, level, position, heading, radius, spawn_flags,
@@ -300,7 +302,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Spawner, next, area, effect, pr
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState, number, triggers, areas, switches, specials, traps,
                                                 rolled_traps, props, beams, waiting, woken, vulnerabilities,
                                                 attached, encounters_on, encounter_tables, spawners, stops_healing,
-                                                levels)
+                                                placed_items, chessmen, levels)
 
 void to_json(Json& json, const Character& character) {
     if (!character.id.empty()) {

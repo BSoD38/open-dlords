@@ -68,6 +68,8 @@ enum Opcode : std::uint8_t {
     ShowQuest = 0x66,
     Run = 0x68,
     SetBit = 0x69,
+    Teleport = 0x6B,
+    PlayEffect = 0x6C,
     GoToPosition = 0x6E,
     Fade = 0x6F,
     DropItem = 0x70,
@@ -448,6 +450,10 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
     const auto& operands = instruction.operands;
     const auto operand = [&](std::size_t i) { return value(operands[i], situation); };
     const auto flag = [&] { return state_.flags.data() + (static_cast<std::uint32_t>(operand(0)) % state_.flags.size()); };
+    const auto position = [&] {
+        const auto at = [&](std::size_t i) { return static_cast<float>(operand(i)) * position_unit; };
+        return Destination{operand(0), std::nullopt, {at(1), at(2), at(3)}};
+    };
     const auto member_flag = [&] {
         return state_.member_flags.data() + (static_cast<std::uint32_t>(operand(0)) % state_.member_flags.size());
     };
@@ -697,13 +703,26 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
         break;
     }
     case GoToPosition: {
-        const auto at = [&](std::size_t i) { return static_cast<float>(operand(i)) * position_unit; };
-        const auto level = operand(0);
-        state_.orders.destination = level != no_destination
-                                  ? std::optional(Destination{level, std::nullopt, {at(1), at(2), at(3)}})
-                                  : std::nullopt;
+        const auto to = position();
+        state_.orders.destination = to.level != no_destination ? std::optional(to) : std::nullopt;
         break;
     }
+    // 1.5C `004caed0`, `00457060`.
+    case Teleport: {
+        const auto to = position();
+        if (state_.orders.destination) {
+            state_.orders.destination = to;
+        }
+        deeds_.emplace_back(Place{to, operand(4) != 0});
+        break;
+    }
+    // shortcut: its sound is left out, and the spell that it can name, which no script of the game does. Add the sound
+    // with the others.
+    case PlayEffect:
+        if (const auto kind = operand(0); std::in_range<std::uint8_t>(kind)) {
+            deeds_.emplace_back(static_cast<std::uint8_t>(kind));
+        }
+        break;
     default: break;
     }
     return true;

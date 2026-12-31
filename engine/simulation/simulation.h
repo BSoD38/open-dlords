@@ -461,6 +461,17 @@ private:
     void drop_from_a_broken_prop(const ActiveProp& prop);
     // Puts an item at the bone of a prop, or takes away what the prop holds.
     void attach(const SceneEvents::AttachedItem& wanted);
+    // Has the items that events have placed in this level lie there.
+    void follow_placed_items();
+    bool is_usable_in_slot(std::int32_t slot) const;
+    void move_chessman(const SceneEvents::ChessMove& move);
+    void reset_chess(const SceneEvents::Chessmen& men);
+    // Takes a placed creature out of the world and spawns it again, whole.
+    void spawn_anew(Actor& actor, const formats::Vec3& place, float heading);
+    // Null when no creature placed in this level has the id.
+    Actor* creature_with(formats::SceneObjectId id);
+    void put_elsewhere(Actor& actor, std::int32_t level, const formats::Vec3& place, bool onto_the_ground);
+    void do_what_the_script_does(Actor& actor, const std::vector<CharacterScript::Deed>& deeds);
     void drop_from_a_container(const SceneEvents::Treasure& treasure);
     // A trap sends the missile of its effect at the leader (1.5C `0053bd30`, Steam `0056ef70`).
     void spring(const SceneEvents::Sprung& sprung);
@@ -620,6 +631,8 @@ private:
     std::vector<Fellow> fellows_;
     bool sides_matter_ = false;
     std::vector<data::CreatureState> remembered_;
+    // What `follow_placed_items` has put into `lying_`.
+    std::vector<data::SegmentState::PlacedItem> placed_items_;
     std::vector<std::uint32_t> remembered_broken_;
     std::optional<PartyMember> leader_;
     Steering steering_;

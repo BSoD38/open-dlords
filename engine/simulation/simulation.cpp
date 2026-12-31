@@ -493,6 +493,7 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
             if (const auto dropped = script->take_dropped(); treasures_) {
                 drop_beside(actor, dropped);
             }
+            do_what_the_script_does(actor, script->take_deeds());
         }
         let_fly({&actor});
         if (const auto blood = actor.take_blood()) {
@@ -520,6 +521,22 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
     see_to_the_streams(seconds);
     if (leader_) {
         pass_encounter_time(seconds, length(leader_->movement.feet() - started_at));
+    }
+}
+
+void Simulation::do_what_the_script_does(Actor& actor, const std::vector<CharacterScript::Deed>& deeds) {
+    constexpr float up_to = 0.75F;
+    for (const auto& deed : deeds) {
+        if (const auto* place = std::get_if<CharacterScript::Place>(&deed)) {
+            const auto& at = place->at.position;
+            const bool in_the_open = place->at.level == formats::SceneBounds::terrain;
+            put_elsewhere(actor, place->at.level, in_the_open ? on_the_ground(at).value_or(at) : at,
+                          place->onto_the_ground);
+        } else {
+            const auto feet = actor.life.position();
+            blow_effects_.push_back(
+                {std::get<std::uint8_t>(deed), feet, feet + Vec3{0.0F, up_to * actor.life.tall(), 0.0F}});
+        }
     }
 }
 
@@ -1335,7 +1352,7 @@ void Simulation::drop_beside(const Actor& actor, std::span<const std::uint16_t> 
 // shortcut: an item that has flown is never picked up, as in the Steam release (`004365b0`). The routine of the
 // Collector's Edition does not ask (`0042a810`); follow it once the original is seen to hand a thrown weapon back.
 bool Simulation::can_be_picked_up(const LyingItems::Item& item) const {
-    return items_ != nullptr && !item.flew && item.held_by == 0 &&
+    return items_ != nullptr && !item.flew && item.held_by == 0 && (!item.slot || is_usable_in_slot(*item.slot)) &&
            (item.lying.object == 0 || is_usable(item.lying.object)) &&
            !items_->item(item.lying.item).has(data::ItemRecord::CannotBePickedUp);
 }
@@ -1352,6 +1369,10 @@ std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
     const auto& taken = picked.lying;
     const auto object = taken.object != 0 ? id_of(taken.object) : formats::SceneObjectId{};
     if (events_ != nullptr) {
+        if (picked.slot) {
+            events_->empty_slot(*picked.slot);
+            std::erase_if(placed_items_, [&](const auto& placed) { return placed.slot == *picked.slot; });
+        }
         if (taken.object != 0) {
             events_->operate(object, leader_->character);
             // shortcut: a lock or a trap on an item that lies is dealt with as the item is picked up; show its screen
@@ -1428,20 +1449,34 @@ void Simulation::run_events(float seconds, const std::optional<Member>& member) 
     run_spawners(seconds, occupants);
 }
 
+Actor* Simulation::creature_with(formats::SceneObjectId id) {
+    const auto found =
+        std::ranges::find_if(actors_, [&](const Actor& actor) { return id_of(actor.creature.object) == id; });
+    return found != actors_.end() ? &*found : nullptr;
+}
+
+// shortcut: a creature stays where it is when an event or its script sends it to another level of the segment; move it
+// there once several levels run at a time.
+void Simulation::put_elsewhere(Actor& actor, std::int32_t level, const Vec3& place, bool onto_the_ground) {
+    if (level != level_) {
+        return;
+    }
+    const auto ground = onto_the_ground ? floor_near(paths_, place, 0.0F, farthest_ground) : std::nullopt;
+    actor.life.put({place.x, ground ? ground->height : place.y, place.z});
+    actor.moved = true;
+}
+
 // Applies what the events of the segment did in this level.
 void Simulation::see_to_the_outcome(double now) {
     const auto outcome = events_->take_outcome(id_of(0).level());
-    const auto creature_with = [&](formats::SceneObjectId id) {
-        return std::ranges::find_if(actors_, [&](const Actor& actor) { return id_of(actor.creature.object) == id; });
-    };
     for (const auto id : outcome.woken) {
-        if (const auto found = creature_with(id); found != actors_.end()) {
+        if (auto* found = creature_with(id)) {
             found->life.wake();
         }
     }
     for (const auto& [id, can_be_hurt] : outcome.vulnerabilities) {
-        const auto found = creature_with(id);
-        if (found != actors_.end() && !found->life.dead() && !found->life.afflictions.stone) {
+        auto* found = creature_with(id);
+        if (found != nullptr && !found->life.dead() && !found->life.afflictions.stone) {
             found->life.set_can_be_hurt(can_be_hurt);
         }
     }
@@ -1487,22 +1522,22 @@ void Simulation::see_to_the_outcome(double now) {
         paths_.shut_door_at(waypoint, shut);
     }
     for (const auto& moved : outcome.moved) {
-        const auto found = creature_with(*moved.creature);
-        // shortcut: a creature stays where it is when an event sends it to another level of the segment; move it
-        // there once several levels run at a time.
-        if (found == actors_.end() || moved.level != level_) {
-            continue;
+        if (auto* found = creature_with(*moved.creature)) {
+            put_elsewhere(*found, moved.level, moved.position, moved.onto_the_ground);
         }
-        const auto ground = moved.onto_the_ground ? floor_near(paths_, moved.position, 0.0F, farthest_ground)
-                                                  : std::nullopt;
-        found->life.put({moved.position.x, ground ? ground->height : moved.position.y, moved.position.z});
-        found->moved = true;
     }
     for (const auto& wanted : outcome.new_creatures) {
         spawn_one(wanted);
     }
     for (const auto& wanted : outcome.attached) {
         attach(wanted);
+    }
+    follow_placed_items();
+    if (outcome.chess_reset) {
+        reset_chess(*outcome.chess_reset);
+    }
+    for (const auto& move : outcome.chess_moves) {
+        move_chessman(move);
     }
     for (const auto& launched : outcome.launched) {
         launch_for_an_event(launched);

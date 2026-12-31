@@ -473,9 +473,7 @@ release calls. What they do, for those not named above:
 `odl::simulation::SceneEvents` does every instruction that a trigger runs, but for these,
 which it passes over:
 
-- the items that events place (50, 51, 53, 72 and 110),
 - the sounds (68 and 113, and those that go with the effects),
-- the chessmen (98 and 100),
 - of the [changes of a prop](carried-emitters.md#an-event-changes-a-prop) (41), all but the
   first, which shows and hides a prop or starts and stops its emitter.
 
@@ -516,6 +514,18 @@ blast, and `Simulation::make_the_leader_whole` the heal of a gift. Opcode 109 st
 - The end of the game leaves the program, without the film and the credits, and without state
   flag 7 of segment 14, which nothing reads after that.
 - A blast pushes along the ground alone, and as far at any frame rate.
+
+`SceneEvents` keeps what the slots hold, as `data::SegmentState::PlacedItem`: the item itself
+and the prop that it is over. `Simulation::follow_placed_items` has it lie there once the prop
+is known. Not as in the game: the slot always finds its item again, also after the party was
+away.
+
+`SceneEvents` moves the chessmen from square to square, and `Simulation::move_chessman` and
+`Simulation::reset_chess` have the creatures follow. What else the men do comes from their
+script. Not as in the game: neither they nor the party fade in, and the one member of the party
+is put on the first of the eight places. The men also lack the shadow stones that the script has
+them carry, as [`equipitem`](npc-scripts.md) is passed over. Each stone is the key to one pair of
+doors of the segment.
 
 `SceneEvents` keeps the spawners, and `odl::simulation::Simulation::run_spawners` runs those
 of the level that the party is on. The others stand still until the party is there. Not as in

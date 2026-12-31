@@ -82,6 +82,31 @@ assets::Level level_with_everything(const Game& game) {
 
 using Pixels = std::vector<std::byte>;
 
+// A member of 100,000 hit points on a level of the game.
+struct Visit {
+    static constexpr std::int32_t whole = 100000;
+
+    scene::LevelScene scene;
+    scene::SegmentLogic logic;
+    data::Character character;
+
+    Visit(const render::Device& graphics, VkRenderPass pass, const Game& game, std::size_t segment,
+          std::size_t level)
+        : scene(graphics, pass, game.install, &game.tables, &game.models), logic(game.install, segment) {
+        scene.load(game.levels.load(assets::LevelPlace{segment, level}), 0.0F, &logic);
+        character.hit_points = whole;
+        simulation::PartyMember member(30, {}, 0.0F, game.tables.actions);
+        member.character = &character;
+        scene.simulation().lead(std::move(member));
+    }
+    void pass_time(float seconds) {
+        for (float left = seconds; left > 0.0F; left -= 1.0F / 30.0F) {
+            scene.advance(1.0F / 30.0F, {}, std::nullopt);
+        }
+    }
+    simulation::PartyMovement& movement() { return scene.simulation().leader()->movement; }
+};
+
 } // namespace
 
 RELEASE_TEST_CASE("game data: a level scene shows the objects of its level, as they are now") {
@@ -332,7 +357,6 @@ RELEASE_TEST_CASE("game data: the fire of three devices reaches a member who sta
 
 RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a member, a blast pushes it, a prop heals it and "
                   "an event ends the game") {
-    constexpr float whole = 100000;
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -340,27 +364,6 @@ RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a memb
         }
         const Game game(root);
         render::OffscreenTarget target(*graphics, picture_size);
-        struct Visit {
-            scene::LevelScene scene;
-            scene::SegmentLogic logic;
-            data::Character character;
-
-            Visit(const render::Device& graphics, VkRenderPass pass, const Game& game, std::size_t segment,
-                  std::size_t level)
-                : scene(graphics, pass, game.install, &game.tables, &game.models), logic(game.install, segment) {
-                scene.load(game.levels.load(assets::LevelPlace{segment, level}), 0.0F, &logic);
-                character.hit_points = static_cast<std::int32_t>(whole);
-                simulation::PartyMember member(30, {}, 0.0F, game.tables.actions);
-                member.character = &character;
-                scene.simulation().lead(std::move(member));
-            }
-            void pass_time(float seconds) {
-                for (float left = seconds; left > 0.0F; left -= 1.0F / 30.0F) {
-                    scene.advance(1.0F / 30.0F, {}, std::nullopt);
-                }
-            }
-            simulation::PartyMovement& movement() { return scene.simulation().leader()->movement; }
-        };
         const auto area_of = [&](std::size_t segment, std::int32_t level, std::int16_t trigger) {
             const auto tables = assets::scene_logic(game.install, segment)->tables;
             const auto found = std::ranges::find_if(tables.bounds.areas, [&](const auto& area) {
@@ -387,11 +390,11 @@ RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a memb
             visit.movement().put({middle.x, ground ? ground->height : middle.y, middle.z});
             if (flag != 0) {
                 visit.pass_time(0.5F);
-                CHECK(visit.character.hit_points == static_cast<std::int32_t>(whole));
+                CHECK(visit.character.hit_points == Visit::whole);
                 visit.logic.flags().set(segment, flag, 1);
             }
             visit.pass_time(3.0F);
-            CHECK(visit.character.hit_points < static_cast<std::int32_t>(whole));
+            CHECK(visit.character.hit_points < Visit::whole);
         }
         {
             Visit visit(*graphics, target.render_pass(), game, 45, 2);
@@ -447,6 +450,130 @@ RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a memb
             logic.events()->update(1.1F, 1, {}, [](formats::SceneObjectId) { return false; });
             CHECK(logic.events()->game_is_over());
         }
+    }
+}
+
+RELEASE_TEST_CASE("game data: the chessmen of the shadow ruins come to the board, walk over it, fight and begin again") {
+    constexpr std::int32_t segment = 45;
+    constexpr std::int32_t reset = 66;
+    constexpr std::uint32_t first_man = 106;
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root);
+        render::OffscreenTarget target(*graphics, picture_size);
+        Visit visit(*graphics, target.render_pass(), game, segment, 1);
+        const auto& chess = game.tables.scene_rules.chess;
+        const auto man = [&](std::uint32_t number) -> simulation::Actor& {
+            const auto actors = visit.scene.simulation().actors();
+            const auto found = std::ranges::find(actors, first_man + number,
+                                                 [](const auto& actor) { return actor.creature.object; });
+            REQUIRE(found != actors.end());
+            return *found;
+        };
+        const auto away = [&](std::uint32_t number, std::size_t square) {
+            const auto way = man(number).creature.position - chess.squares[number][square];
+            return std::hypot(way.x, way.z);
+        };
+        const auto stand_on = [&](std::size_t row, std::size_t square) {
+            const auto place = chess.squares[row][square];
+            const auto ground = simulation::floor_near(visit.scene.simulation().paths(), place, 0.0F, 4096.0F);
+            REQUIRE(ground);
+            visit.movement().put({place.x, ground->height, place.z});
+        };
+        const auto step_aside = [&] {
+            const auto moved = visit.logic.events()->take_party_move();
+            visit.movement().put(moved ? moved->position : chess.party_start.front());
+            visit.pass_time(0.2F);
+        };
+        const auto are_on_the_board = [&] {
+            for (std::uint32_t number = 0; number < 4; ++number) {
+                CAPTURE(number);
+                CHECK(away(number, 0) < 3000.0F);
+                CHECK(!man(number).life.dead());
+                CHECK(!man(number).life.can_be_hurt());
+                CHECK(!man(number).life.target());
+            }
+        };
+        visit.pass_time(1.0F);
+        CHECK(away(0, 0) > 30000.0F);
+        visit.logic.flags().set(segment, reset, 1);
+        visit.pass_time(1.5F);
+        are_on_the_board();
+        step_aside();
+
+        // This square is that of man 2.
+        stand_on(1, 1);
+        visit.pass_time(6.0F);
+        MESSAGE("man 2 is " << away(2, 0) << " from his square");
+        CHECK(away(2, 0) < 300.0F);
+        CHECK(away(1, 0) > 1000.0F);
+        CHECK(!man(2).life.target());
+        step_aside();
+        stand_on(1, 1);
+        visit.pass_time(1.5F);
+        CHECK(man(2).life.target() == level::first_party_member);
+        CHECK(man(2).life.can_be_hurt());
+        CHECK(!man(1).life.target());
+        CHECK(visit.logic.flags().get(segment, reset) == 0);
+
+        CHECK(man(2).be_hurt(1000000, true) > 0);
+        visit.pass_time(1.0F);
+        CHECK(man(2).life.dead());
+        visit.logic.flags().set(segment, reset, 1);
+        visit.pass_time(2.0F);
+        are_on_the_board();
+        step_aside();
+        stand_on(1, 1);
+        visit.pass_time(6.0F);
+        CHECK(away(2, 0) < 300.0F);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: an event puts the totem over its pylon on the overworld, where another lets it be taken") {
+    constexpr std::uint32_t pylon = 345;
+    constexpr std::uint16_t totem = 323;
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root);
+        render::OffscreenTarget target(*graphics, picture_size);
+        simulation::WorldFlags flags;
+        scene::OverworldScene outside(*graphics, target.render_pass(), game.install, game.tables, &game.models, true,
+                                      &flags);
+        outside.view_distance = 8.0 * formats::Terrain::cell_size;
+        // Sets off the first event once a member comes into it.
+        const auto around = assets::scene_logic(game.install, 0)->tables.bounds.areas.at(20);
+        const auto middle = (around.min + around.max) * 0.5F;
+        const glm::dvec3 over{middle.x, outside.land().height_at(middle.x, middle.z) + 4096.0, middle.z};
+        outside.load_whole_view(over);
+        const auto placed = [&] {
+            const auto items = outside.simulation()->items().all();
+            const auto found = std::ranges::find(items, totem, [](const auto& item) { return item.lying.item; });
+            return found != items.end() ? &*found : nullptr;
+        };
+        outside.advance(1.0F / 30.0F, over, std::nullopt);
+        CHECK(placed() == nullptr);
+        outside.lead(30, {middle.x, static_cast<float>(over.y) - 4096.0F, middle.z}, 0.0F, 0);
+        outside.advance(1.0F / 30.0F, over, std::nullopt);
+        const auto prop = outside.events()->prop_position({pylon});
+        REQUIRE(prop);
+        REQUIRE(placed() != nullptr);
+        CHECK(length(placed()->lying.position - *prop - formats::Vec3{0.0F, 1280.0F, 0.0F}) < 1.0F);
+        CHECK(!outside.simulation()->can_be_picked_up(*placed()));
+        flags.set(0, 17, 1);
+        outside.advance(1.0F / 30.0F, over, std::nullopt);
+        REQUIRE(placed() != nullptr);
+        CHECK(outside.simulation()->can_be_picked_up(*placed()));
+        flags.set(0, 16, 1);
+        outside.advance(1.0F / 30.0F, over, std::nullopt);
+        CHECK(placed() == nullptr);
+        CHECK(graphics->validation_messages() == 0);
     }
 }
 

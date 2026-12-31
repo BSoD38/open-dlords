@@ -27,6 +27,16 @@ void LyingItems::take_from_prop(std::uint32_t object) {
     ++changes_;
 }
 
+void LyingItems::put_in_slot(std::int32_t slot, const level::LyingItem& item) {
+    items_.push_back({.id = next_id_++, .lying = item, .slot = slot});
+    ++changes_;
+}
+
+void LyingItems::take_from_slot(std::int32_t slot) {
+    std::erase_if(items_, [&](const Item& item) { return item.slot == slot; });
+    ++changes_;
+}
+
 const LyingItems::Item* LyingItems::find(std::uint32_t id) const {
     const auto found = std::ranges::find(items_, id, &Item::id);
     return found != items_.end() ? &*found : nullptr;
@@ -80,8 +90,8 @@ void LyingItems::pass_time(float seconds, const std::optional<formats::Vec3>& me
 
 void LyingItems::put_into(data::LevelState& state) const {
     state.taken = taken_;
-    for (const auto& [id, lying, seconds_left, make, flew, held_by] : items_) {
-        if (lying.object == 0 && !flew) {
+    for (const auto& [id, lying, seconds_left, make, flew, held_by, slot] : items_) {
+        if (lying.object == 0 && !flew && !slot) {
             state.dropped.push_back({lying.item, lying.position, lying.angles, seconds_left,
                                      lying.emitter == level::blue_stars, make, held_by});
         }

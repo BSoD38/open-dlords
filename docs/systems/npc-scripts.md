@@ -220,14 +220,14 @@ for messages and trade.
 | `encrange(n)`, `byerange(n)` | Set the distance at which the NPC [greets](#who-is-greeted) a player and at which it lets them go |
 | `destnav(bsp)(nav)` | Sets the destination to a navigation point, by its id in a level counted from 1 in the segment; `nav` 0 clears it; `bsp` −1 uses the global navigation table |
 | `setdest(bsp)(x)(y)(z)` | Sets the destination to a position; `bsp` −2 clears it, other negative values mean outdoors |
-| `teleport(bsp)(x)(y)(z)(facing)` | Moves the NPC there at once |
+| `teleport(bsp)(x)(y)(z)(ground)` | Moves the NPC there at once, and down onto the ground when the last number is not 0 (`00457060`) |
 | `facedir(n)`, `setdir(n)` | Set the facing the NPC returns to, and its facing now |
 | `setfade(n)` | 0 fades the NPC out until it is unseen, non-zero makes it unseen at once and fades it in |
 | `vanish(n)` | Removes the NPC; suspends |
 | `suicide` | Kills the NPC |
 | `playanim(n)` | Plays an animation on the NPC |
 | `propanimate(tag)(bsp)(anim)` | Has the prop with that tag in that level, 0 for the overworld, play one of the [eight actions](prop-animation.md#actions) (`0053c930`, Steam `0056fb50`). Scripts ask for 18, 20, 22, 23 and 24, for the talking heads |
-| `playefx(effect)(sound)(spell)`, `playsfx(sound)` | Play an effect or a sound at the NPC |
+| `playefx(effect)(sound)(spell)`, `playsfx(sound)` | Play an effect or a sound at the NPC. The effect goes from its feet to three quarters of its height; no script names a spell |
 | `equipitem(item)(n)` | Non-zero equips the item on the NPC, 0 removes it |
 | `dropitem(item)` | Drops an item on the ground |
 
@@ -351,6 +351,10 @@ A member without one has nothing, and nothing is kept of them.
 - `dropitem` has the item lie beside the character, as what [the
   dead](treasure.md#what-the-dead-leave) drop does. Script 46 drops the five stones that way
   that open segment 45, one after the other.
+- `teleport` puts the character elsewhere in the level, and `playefx` shows the effect on it.
+  Bosses go from place to place that way, and the
+  [chessmen](event-instructions.md#the-chessmen) come to their board. To another level of the
+  segment nobody goes yet.
 - A blow of the member's [tells the character](#who-is-told-of-a-blow), and does nothing else
   to one with `bflag` 2.
 
@@ -371,8 +375,8 @@ A member without one has nothing, and nothing is kept of them.
 
 The game shows the lines, the replies and the topics in [a
 window](party-movement.md#the-windows). Still passed over: `enablelexiop` and `disablelexiop`,
-trade and training, what a script does to the member's body and classes, `equipitem` and
-`incombat`. How far a script has come is kept with [what became of its
+trade and training, what a script does to the member's body and classes, `equipitem`,
+`incombat` and all sounds. How far a script has come is kept with [what became of its
 segment](../formats/engine-saves.md#what-became-of-a-segment).
 
 ## Not yet known

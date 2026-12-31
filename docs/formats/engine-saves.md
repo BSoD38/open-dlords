@@ -151,6 +151,8 @@ not as the tables have them are there.
 | `woken` | Creatures that an event woke on a level where the party has not been since |
 | `vulnerabilities` | Creatures of such a level that an event has made [impossible to hurt](../systems/event-instructions.md#what-cannot-be-hurt), or possible to hurt again: the `creature` and `can_be_hurt`, in the order in which it was said |
 | `attached` | Items that an event or a switch has [put at a prop](../systems/event-instructions.md#items) of such a level: the `prop`, the `item`, 0 to take away what the prop holds, and `held` for one that nobody can pick up |
+| `placed_items` | Items that events have [placed over props](../systems/event-instructions.md#items) and that nobody has taken: the `slot`, the `item`, the `prop`, the `offset` from it, the `heading`, and whether the item is `usable`, that is, can be picked up |
+| `chessmen` | The four [chessmen](../systems/event-instructions.md#the-chessmen): the `direction` each goes, 1 or -1, and the `square` he is on, from 0, or -1 before his first move |
 | `spawners` | The [spawners](../systems/event-instructions.md#spawners) that go on: the kind that comes `next`, what the trigger says of the place, the effect and the times, the `seconds_left` until it goes on, whether its effect has been shown, how many it has `spawned` and are `left_in_group`, and the numbers of those that are `living` |
 | `encounters_on` | Whether the game starts [random encounters](segment-table.md#the-random-encounters) there, once an event or a pick-up has said so |
 | `stops_healing` | Whether [nothing heals](../systems/event-instructions.md#the-text-and-the-end) there |

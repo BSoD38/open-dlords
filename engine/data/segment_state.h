@@ -379,6 +379,29 @@ struct SegmentState {
 
         bool operator==(const AttachedItem&) const = default;
     };
+    // An item that an event has placed over a prop, and that is still there.
+    struct PlacedItem {
+        // No two of them have the same. From 0 to 7.
+        std::int32_t slot = 0;
+        std::int32_t item = 0;
+        formats::SceneObjectId prop;
+        // From the prop to the item, in world units.
+        formats::Vec3 offset;
+        float heading = 0;
+        // Whether anybody can pick it up.
+        bool usable = true;
+
+        bool operator==(const PlacedItem&) const = default;
+    };
+    // A man of the chess puzzle, who goes to and fro over the four squares of his row.
+    struct Chessman {
+        // 1 or -1.
+        std::int32_t direction = 1;
+        // Counted from 0. -1 before his first move.
+        std::int32_t square = -1;
+
+        bool operator==(const Chessman&) const = default;
+    };
     // One creature that an event asks for at a spot.
     struct NewCreature {
         // Bit of `spawn_flags`: the creature is spawned there even where there is no room for it.
@@ -463,6 +486,8 @@ struct SegmentState {
     // The same for creatures that events have made invulnerable, or vulnerable again, in order.
     std::vector<Vulnerability> vulnerabilities;
     std::vector<AttachedItem> attached;
+    std::vector<PlacedItem> placed_items;
+    std::array<Chessman, 4> chessmen{};
     // Whether the game makes random encounters in the segment. Empty while the setting of the segment holds.
     std::optional<bool> encounters_on;
     std::vector<GivenEncounterTable> encounter_tables;

@@ -35,6 +35,22 @@ constexpr std::int32_t from_where_it_is = -2;
 // In units of angle.
 constexpr float full_turn = 1024.0F;
 
+// The chess puzzle: its segment, and the flags that its triggers, its areas and the scripts of its men share.
+namespace chess {
+constexpr std::int32_t segment = 45;
+constexpr std::int32_t men = static_cast<std::int32_t>(data::ChessPuzzle::men);
+constexpr std::int32_t squares = static_cast<std::int32_t>(data::ChessPuzzle::squares_per_man);
+// One flag for each man.
+constexpr std::int32_t has_moved = 40;
+constexpr std::int32_t is_free = 44;
+constexpr std::int32_t no_more_moves = 48;
+constexpr std::int32_t somebody_is_free = 49;
+// One for each square, row by row: a member stands on it.
+constexpr std::int32_t is_taken = 50;
+// Has the scripts of the men put them on the board.
+constexpr std::int32_t to_the_board = 67;
+} // namespace chess
+
 constexpr std::int32_t action_of(PropAction action) { return static_cast<std::int32_t>(action); }
 
 // The record of that number, counted from 1.
@@ -205,6 +221,8 @@ data::SegmentState SceneEvents::state() const {
     state.spawners = spawners_;
     state.beams = beams_;
     state.stops_healing = stops_healing_;
+    state.placed_items = placed_items_;
+    state.chessmen = chessmen_;
     return state;
 }
 
@@ -280,6 +298,8 @@ void SceneEvents::resume(const data::SegmentState& state) {
     spawners_ = state.spawners;
     beams_ = state.beams;
     stops_healing_ = state.stops_healing;
+    placed_items_ = state.placed_items;
+    chessmen_ = state.chessmen;
 }
 
 void SceneEvents::begin(data::Character* member) {
@@ -511,6 +531,10 @@ void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end, d
 SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
     auto launched = std::exchange(outcome_.launched, {});
     auto blasts = std::exchange(outcome_.blasts, {});
+    std::optional<Chessmen> chess_reset;
+    if (outcome_.chess_reset && outcome_.chess_reset->front().level() == level) {
+        chess_reset = std::exchange(outcome_.chess_reset, std::nullopt);
+    }
     return {on_level(outcome_.woken, level, std::identity{}),
             on_level(outcome_.vulnerabilities, level, &Vulnerability::creature),
             on_level(outcome_.switched, level, &SwitchedProp::prop),
@@ -528,7 +552,9 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             asked_for_on(outcome_.new_creatures, level),
             on_level(outcome_.attached, level, &AttachedItem::prop),
             asked_for_on(launched, level),
-            asked_for_on(blasts, level)};
+            asked_for_on(blasts, level),
+            on_level(outcome_.chess_moves, level, &ChessMove::creature),
+            chess_reset};
 }
 
 void SceneEvents::roll(std::size_t trap) {
@@ -1004,6 +1030,76 @@ void SceneEvents::set_game_status(Trigger& trigger, const EventScripts::Instruct
     }
 }
 
+data::SegmentState::PlacedItem* SceneEvents::item_in(std::int32_t slot) {
+    const auto found = std::ranges::find(placed_items_, slot, &data::SegmentState::PlacedItem::slot);
+    return found != placed_items_.end() ? &*found : nullptr;
+}
+
+void SceneEvents::empty_slot(std::int32_t slot) {
+    std::erase_if(placed_items_, [&](const data::SegmentState::PlacedItem& item) { return item.slot == slot; });
+}
+
+// Opcode 72 (1.5C `004590de`, Steam `004710bf`).
+void SceneEvents::place_item(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    constexpr std::int32_t slots = 8;
+    const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
+    const auto slot = operand(5);
+    if (operand(1) > 0 && slot >= 0 && slot < slots && item_in(slot) == nullptr) {
+        placed_items_.push_back({slot,
+                                 operand(0),
+                                 object_of(operand(1)),
+                                 {static_cast<float>(operand(2)), static_cast<float>(operand(3)),
+                                  static_cast<float>(operand(4))},
+                                 static_cast<float>(operand(6)),
+                                 operand(7) == 0});
+    }
+}
+
+// Opcode 98 (1.5C `0045e0d0` and `0045e060`, Steam `0046d310` and `0046d2a0`).
+void SceneEvents::move_chessman(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    const auto man = operand_of(trigger, instruction, 1);
+    if (segment_ != chess::segment || flag(chess::no_more_moves) != 0 || man < 0 || man >= chess::men) {
+        return;
+    }
+    const auto is_taken = [&](std::int32_t row, std::int32_t square) {
+        return row >= 0 && row < chess::men && flag(chess::is_taken + row * chess::squares + square) != 0;
+    };
+    constexpr std::int32_t last = chess::squares - 1;
+    auto& now = chessmen_[static_cast<std::size_t>(man)];
+    const auto next = std::clamp(now.square + now.direction, 0, last);
+    ChessMove move{object_of(operand_of(trigger, instruction, 0)), man, std::nullopt, is_taken(man, next)};
+    set_flag(chess::has_moved + man, 1);
+    if (!move.set_free) {
+        now.square = next;
+        now.direction = next == 0 ? 1 : next == last ? -1 : now.direction;
+        move.square = next;
+        move.set_free = is_taken(man, next + now.direction) || is_taken(man - 1, next) || is_taken(man + 1, next);
+    }
+    if (move.set_free) {
+        set_flag(chess::is_free + man, 1);
+        set_flag(chess::no_more_moves, 1);
+        set_flag(chess::somebody_is_free, 1);
+        set_flag(chess::to_the_board, 0);
+    }
+    outcome_.chess_moves.push_back(move);
+}
+
+// Opcode 100 (1.5C `0045df00`, Steam `0046d130`).
+void SceneEvents::reset_chess(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    chessmen_ = {};
+    if (segment_ != chess::segment) {
+        return;
+    }
+    set_flag(chess::to_the_board, 1);
+    auto& men = outcome_.chess_reset.emplace();
+    for (std::int32_t man = 0; man < chess::men; ++man) {
+        set_flag(chess::has_moved + man, 0);
+        set_flag(chess::is_free + man, 0);
+        const auto index = static_cast<std::size_t>(man);
+        men[index] = object_of(operand_of(trigger, instruction, index));
+    }
+}
+
 // Opcodes 106 and 83 (1.5C `004575d0`, Steam `0046f3f0`).
 bool SceneEvents::quest_holds(Trigger& trigger, const EventScripts::Instruction& instruction,
                               const Actor& actor) const {
@@ -1174,6 +1270,22 @@ SceneEvents::Trigger* SceneEvents::run_to_a_call(Trigger& trigger, const Actor& 
         case EventScripts::TakeItemToo:
         case EventScripts::SwapItem: take_item(trigger, instruction, actor); break;
         case EventScripts::AttachItem: attach_item(trigger, instruction); break;
+        case EventScripts::JumpIfSlotFree: jump_if(item_in(operand(0)) == nullptr); break;
+        case EventScripts::JumpIfSlotHolds: {
+            constexpr std::int32_t any = -1;
+            const auto* item = item_in(operand(0));
+            jump_if(item != nullptr && (operand(1) == any || operand(1) == item->item));
+            break;
+        }
+        case EventScripts::RemovePlacedItem: empty_slot(operand(0)); break;
+        case EventScripts::PlaceItem: place_item(trigger, instruction); break;
+        case EventScripts::SetPlacedItemUsable:
+            if (auto* item = item_in(operand(0))) {
+                item->usable = operand(1) != 0;
+            }
+            break;
+        case EventScripts::MoveChessman: move_chessman(trigger, instruction); break;
+        case EventScripts::ResetChess: reset_chess(trigger, instruction); break;
         case EventScripts::Wait:
             waiting_.push_back({static_cast<std::size_t>(&trigger - tables_.triggers.triggers.data()), at - 1, actor,
                                 static_cast<float>(operand(0)) / 1000.0F, std::nullopt});

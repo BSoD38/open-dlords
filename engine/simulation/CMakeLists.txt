@@ -12,6 +12,7 @@ odl_module(simulation
         creature_animation.cpp
         encounters.cpp
         event_harm.cpp
+        event_puzzles.cpp
         lying_items.cpp
         obstacles.cpp
         party_member.cpp

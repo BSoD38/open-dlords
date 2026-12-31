@@ -213,6 +213,12 @@ public:
     void push(const formats::Vec3& velocity) { push_.add(velocity); }
     // Sets its position, when a door pushes or carries it.
     void put(const formats::Vec3& feet);
+    void face(float heading) { walk_.heading = heading; }
+    // Has it walk to a place, or stay where it is and mind nobody, or go about as a monster does. Called for events
+    // about a creature with a script.
+    void send_to(const data::ScriptState::Destination& where);
+    void stand_by();
+    void set_free();
     // Call when it has played an action to its end.
     void finish(std::size_t action);
 

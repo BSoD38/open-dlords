@@ -2,6 +2,7 @@
 
 #include "engine/data/character.h"
 #include "engine/data/encounter_table.h"
+#include "engine/data/scene_rules.h"
 #include "engine/data/segment_state.h"
 #include "engine/formats/event_scripts.h"
 #include "engine/formats/scene_tables.h"
@@ -9,6 +10,7 @@
 #include "engine/rules/lock_attempt.h"
 #include "engine/simulation/world_flags.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -204,6 +206,19 @@ public:
 
         bool operator==(const Exposure&) const = default;
     };
+    // What a man of the chess puzzle does now.
+    struct ChessMove {
+        formats::SceneObjectId creature;
+        // From 0, as in `data::ChessPuzzle`.
+        std::int32_t man = 0;
+        // The square of his row that he walks to. Empty for one who stays where he is.
+        std::optional<std::int32_t> square;
+        // From now on he is a monster like any other.
+        bool set_free = false;
+
+        bool operator==(const ChessMove&) const = default;
+    };
+    using Chessmen = std::array<formats::SceneObjectId, data::ChessPuzzle::men>;
     // What the events have done to the objects of one level of the segment.
     struct Outcome {
         std::vector<formats::SceneObjectId> woken;
@@ -230,6 +245,9 @@ public:
         std::vector<AttachedItem> attached;
         std::vector<Launched> launched;
         std::vector<Blast> blasts;
+        std::vector<ChessMove> chess_moves;
+        // The men, in order, once the chess puzzle goes back to its start.
+        std::optional<Chessmen> chess_reset;
     };
 
     // `scripts` and `flags` have to outlive it. With `state`, it resumes from that state, and each level's outcome
@@ -287,6 +305,10 @@ public:
     // What has happened to the objects of a level since the last call. Level 0 is the terrain. Effects and blasts on
     // other levels are dropped: nobody is there.
     Outcome take_outcome(std::uint32_t level);
+    // The items that events have placed and that are still there, on every level.
+    std::span<const data::SegmentState::PlacedItem> placed_items() const { return placed_items_; }
+    // Somebody has picked up the item of a slot, or an event removes it.
+    void empty_slot(std::int32_t slot);
     // Those on the level of the last update.
     std::vector<Push> take_pushes() { return std::exchange(pushes_, {}); }
     std::vector<Exposure> take_exposures() { return std::exchange(exposures_, {}); }
@@ -373,6 +395,11 @@ private:
     void join_with_beam(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     void give(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor);
     void set_game_status(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    // Null for a free slot.
+    data::SegmentState::PlacedItem* item_in(std::int32_t slot);
+    void place_item(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    void move_chessman(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    void reset_chess(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     // Runs a trigger, then disables it unless its record says that it repeats.
     void fire(Trigger& trigger, const Actor& actor);
     static void has_fired(Trigger& trigger);
@@ -435,6 +462,8 @@ private:
     bool stops_healing_ = false;
     bool game_is_over_ = false;
     std::vector<data::SegmentState::Beam> beams_;
+    std::vector<data::SegmentState::PlacedItem> placed_items_;
+    std::array<data::SegmentState::Chessman, data::ChessPuzzle::men> chessmen_{};
     // Of the update under way.
     float seconds_ = 0;
     std::optional<Moved> party_move_;
