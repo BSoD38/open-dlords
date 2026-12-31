@@ -1313,3 +1313,44 @@ RELEASE_TEST_CASE("game data: a player that steps to a side stands on a foot tha
         }
     }
 }
+
+TEST_CASE("game data: a game of Steam has the monsters that the encounter tables of the Collector's Edition name, and "
+          "not the other way round") {
+    const auto collectors = install_dirs<CollectorsEdition>();
+    const auto steam = install_dirs<SteamEdition>();
+    if (collectors.empty() || steam.empty()) {
+        return;
+    }
+    using odl::data::EncounterTable;
+    using odl::formats::MonsterRecord;
+    const auto monsters_in = [](const std::filesystem::path& root) {
+        return odl::formats::RecordTable::parse(
+            odl::formats::read_file(*odl::formats::find_file_ignoring_case(root, "D6MONS.DAT")), MonsterRecord::size);
+    };
+    const auto of_collectors = monsters_in(collectors.front());
+    const auto of_steam = monsters_in(steam.front());
+    // The numbers in the tables of an install that are not monsters of the same body type in both.
+    const auto strangers = [&](const std::filesystem::path& root) {
+        const auto places =
+            EncounterTable::parse(odl::formats::read_file(imported_from(root) / EncounterTable::file_name));
+        std::set<std::uint16_t> numbers;
+        const auto look_at = [&](const auto& tables) {
+            for (const auto& table : tables) {
+                for (const auto& row : table) {
+                    numbers.insert(row.begin(), row.end());
+                }
+            }
+        };
+        look_at(places.tables);
+        look_at(places.water_tables);
+        numbers.erase(0);
+        std::erase_if(numbers, [&](std::uint16_t number) {
+            return number <= of_collectors.count() && number <= of_steam.count() &&
+                   MonsterRecord::parse(of_collectors.record(number)).body_type ==
+                       MonsterRecord::parse(of_steam.record(number)).body_type;
+        });
+        return numbers;
+    };
+    CHECK(strangers(collectors.front()).empty());
+    CHECK(strangers(steam.front()).contains(391));
+}

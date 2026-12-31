@@ -58,6 +58,8 @@ const std::array<DefaultKeys, 20>& default_keys() {
     return keys;
 }
 
+constexpr std::array<std::string_view, 2> version_names{"collectors", "steam"};
+constexpr std::array<std::string_view, rule_group_count> rule_group_names{"movement", "encounters", "locks", "loot"};
 constexpr std::array<std::string_view, 4> skin_names{"plain", "collectors", "steam", "custom"};
 constexpr std::array<std::string_view, ui_role_count> role_names{
     "vitals",      "notices", "overhead_texts", "conversation", "loot",      "new_character",
@@ -76,6 +78,8 @@ Enum named(const std::array<std::string_view, Count>& names, const std::string& 
 
 } // namespace
 
+std::string_view name_of(GameVersion version) { return version_names[static_cast<std::size_t>(version)]; }
+std::string_view name_of(RuleGroup group) { return rule_group_names[static_cast<std::size_t>(group)]; }
 std::string_view name_of(UiSkin skin) { return skin_names[static_cast<std::size_t>(skin)]; }
 std::string_view name_of(UiRole role) { return role_names[static_cast<std::size_t>(role)]; }
 
@@ -107,6 +111,14 @@ Settings Settings::parse(std::span<const std::byte> json) {
             throw formats::FormatError("settings: a display size that cannot be drawn");
         }
         settings.fixes = file.value("fixes", settings.fixes);
+        const auto rules = file.value("rules", Json::object());
+        if (!rules.is_object()) {
+            throw formats::FormatError("settings: the rules are not listed by group");
+        }
+        for (const auto& [group, version] : rules.items()) {
+            settings.rules[named<RuleGroup>(rule_group_names, group, "group of rules")] =
+                named<GameVersion>(version_names, version.get<std::string>(), "version of the game");
+        }
         const auto ui = file.value("ui", Json::object());
         if (ui.contains("skin")) {
             settings.ui.skin = named<UiSkin>(skin_names, ui.at("skin").get<std::string>(), "skin");
@@ -138,6 +150,10 @@ std::string Settings::serialize() const {
     file["options"] = options;
     file["display"] = display;
     file["fixes"] = fixes;
+    file["rules"] = Json::object();
+    for (const auto& [group, version] : rules) {
+        file["rules"][std::string(name_of(group))] = name_of(version);
+    }
     if (ui.skin) {
         file["ui"]["skin"] = name_of(*ui.skin);
     }

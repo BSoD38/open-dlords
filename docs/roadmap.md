@@ -304,8 +304,7 @@ is built in this phase at the latest.
 
 - [x] Run the import at first start and whenever the game's executable changes, into the
       user's data directory ([viewer.md](viewer.md#the-import))
-- [ ] One folder per install for the import, so both releases can sit side by side: they share
-      one now, which is written again each time the other release is started
+- [x] One folder per version for the import, so that both can sit side by side
 - [x] Terrain and BSP rendering, animation, and the collision and pathfinding of creatures
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#what-the-code-here-does))
 - [x] The game's own program, `open-dlords`, in which one plays a single character
@@ -466,7 +465,9 @@ is built in this phase at the latest.
 ## Phase 4: beyond parity
 
 - [ ] Per-feature switches between Collector's Edition and Steam rules, UI, levelling and
-      content
+      content. The movement, the random encounters, the locks and what the dead leave can be of
+      either version ([systems/rulesets.md](systems/rulesets.md)). Left: the fight, the spells and
+      the levelling, which rest on the character sheet and the tables of the version
 - [ ] Fixes for what is broken, janky or awkward to play in the original, each a setting of its own
       that is off unless the player turns it on. Of two kinds. The first is what the Collector's
       Edition has wrong and the Steam release put right: the fix is the Steam release's rule, read

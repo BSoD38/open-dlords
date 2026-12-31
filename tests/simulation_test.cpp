@@ -3319,6 +3319,51 @@ TEST_CASE("a thrown weapon flies on past where its target stood, and lies for fi
     CHECK(world.simulation->missiles().empty());
 }
 
+TEST_CASE("the dead leave what they had as in the version that the rules of the loot are of") {
+    for (const bool steam_loot : {false, true}) {
+        CAPTURE(steam_loot);
+        WorldWithTreasure world;
+        world.begin(!steam_loot);
+        auto& victim = world.add_a_victim();
+        world.simulation->set_rulesets({.steam_loot = steam_loot});
+        victim.crush(true);
+        world.live(0.1F);
+        CHECK(world.ground_items().empty() == steam_loot);
+        CHECK(victim.holds.empty() == !steam_loot);
+        CHECK(world.simulation->has_lost(victim, 1) == !steam_loot);
+        // The corpse of the Collector's Edition is gone after 5 seconds, and that of Steam stays while it holds
+        // anything and for 15 seconds more.
+        world.live(6.0F, 0.5F);
+        CHECK(victim.is_seen() == steam_loot);
+        while (!victim.holds.empty()) {
+            REQUIRE(world.simulation->take_from(victim, 0));
+        }
+        world.live(6.0F, 0.5F);
+        CHECK(victim.is_seen() == steam_loot);
+        world.live(10.0F, 0.5F);
+        CHECK(!victim.is_seen());
+    }
+}
+
+TEST_CASE("a player moves as in the version that the rules of the movement are of, from the next update on") {
+    WorldWithTreasure world;
+    world.begin(false);
+    const auto& movement = world.simulation->player()->movement;
+    CHECK(!movement.is_steam_version());
+    world.simulation->set_rulesets({.steam_movement = true});
+    CHECK(movement.is_steam_version());
+    // Rules that stay as they are leave the view of the player alone.
+    simulation::Steering steering;
+    steering.pitch = 20.0F;
+    world.simulation->set_steering(steering);
+    world.live(frame);
+    const float pitch = movement.pitch();
+    world.simulation->set_rulesets({.steam_movement = true, .steam_loot = true});
+    CHECK(movement.pitch() == pitch);
+    world.simulation->set_rulesets({});
+    CHECK(!movement.is_steam_version());
+}
+
 TEST_CASE("the Athletics of a player in the numbers of its version gives it the moves that ask for it") {
     constexpr std::uint8_t collectors_athletics = 18;
     constexpr std::uint8_t steam_athletics = 32;

@@ -312,9 +312,6 @@ public:
         return hit_reaction(damage, recently_hurt, body_type, random, iron_will).stagger;
     }
     float seconds_recently_hurt() const { return steam_version_ ? 0.1F : 3.0F; }
-    // How long a corpse with no loot stays (1.5C `0041ba50`, Steam `00427eb0`).
-    // shortcut: five body types should disappear as soon as they have fallen; handle them once corpses fade out.
-    float corpse_duration() const { return steam_version_ ? 15.0F : 5.0F; }
     Guard guard() const {
         return steam_version_ ? Guard{{0.75F, 1.675F}, {0.75F, 1.5F}, {0.9F, 1.35F}, true, true}
                               : Guard{{0.45F}, {0.6F}, {1.0F}, false, false, 1.0F, 1.0F};

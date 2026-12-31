@@ -116,10 +116,22 @@ public:
     void settle(double now);
     data::LevelState state() const;
 
+    // The rules that need not be of the version of the combat rules: true for those of the Steam version.
+    struct Rulesets {
+        bool steam_movement = false;
+        bool steam_locks = false;
+        // What the dead leave.
+        bool steam_loot = false;
+    };
+    // Applies at once, to the player and the creatures that are there too. Until this is called they are of the
+    // version of the combat rules, which `set_combat_rules` goes back to.
+    void set_rulesets(const Rulesets& rulesets);
     // Sets the combat rules for the creatures added from now on, and the item table for the player's weapons, which has
     // to outlive this object. Without these, nobody attacks.
     void set_combat_rules(const rules::CombatRules& rules, const data::ItemTable& items) {
         combat_rules_ = rules;
+        const bool steam = rules.is_steam_version();
+        rulesets_ = {steam, steam, steam};
         items_ = &items;
         spell_flights_ = SpellFlights(rules.is_steam_version());
     }
@@ -161,10 +173,11 @@ public:
     };
     // Without this call no creature is spawned in mid-play.
     void set_spawning(const Spawning& spawning) { spawning_ = spawning; }
-    // Replaces the rules that `set_spawning` gave.
-    void set_encounter_rules(const rules::Encounters& rules) {
+    // Replaces the rules that `set_spawning` gave, and its tables unless `places` is null.
+    void set_encounter_rules(const rules::Encounters& rules, const data::EncounterTable* places = nullptr) {
         if (spawning_) {
             spawning_->rules = rules;
+            spawning_->places = places != nullptr ? places : spawning_->places;
         }
     }
     // While paused, no random encounter starts and the time to the next one does not pass, as while one of the game's
@@ -204,7 +217,7 @@ public:
     void add_items(std::span<const level::GroundItem> items);
 
     // Adds the player character.
-    // Comes after the combat rules, by whose release the player moves.
+    // Comes after the combat rules, by whose release the player moves unless `set_rulesets` says otherwise.
     void set_player(PlayerCharacter player);
     // The player's input from the next update on. Turning and jumping apply only once.
     void set_steering(const Steering& steering) { steering_ = steering; }
@@ -596,6 +609,7 @@ private:
     WorldFlags* flags_;
     SceneEvents* events_;
     std::optional<rules::CombatRules> combat_rules_;
+    Rulesets rulesets_;
     std::optional<rules::Growth> growth_;
     const data::ItemTable* items_ = nullptr;
     const data::SpellTable* spells_ = nullptr;

@@ -8,6 +8,7 @@
 #include "engine/assets/tables.h"
 #include "engine/camera/follow.h"
 #include "engine/data/save.h"
+#include "engine/data/settings.h"
 #include "engine/render/device.h"
 #include "engine/render/targets.h"
 #include "engine/rules/encounters.h"
@@ -41,6 +42,12 @@ struct Game {
     odl::assets::Tables tables;
     odl::assets::ModelLibrary models;
     odl::assets::LevelLibrary levels;
+    // The tables of the other version, for the rules that need them. Empty when the player has not given its folder.
+    std::optional<odl::assets::Tables> other_version;
+
+    odl::data::GameVersion version() const {
+        return install.is_steam_version() ? odl::data::GameVersion::Steam : odl::data::GameVersion::Collectors;
+    }
 };
 
 struct Start {
@@ -56,6 +63,7 @@ struct Start {
     // `odl::rules::Encounters`.
     int random_encounters = 1;
     int monster_difficulty = 1;
+    odl::data::RuleChoice rules;
     // No random encounter starts: see `odl::simulation::Simulation::pause_encounters`.
     bool no_random_encounters = false;
 };
@@ -84,6 +92,10 @@ public:
     };
 
     Play(const odl::render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start);
+
+    // Applies at once. A player who is at a lock leaves it when the rules of the locks change.
+    void set_rules(odl::data::RuleChoice rules);
+    bool goes_by_steam(odl::data::RuleGroup group) const;
 
     void advance(float seconds, const Controls::Input& input);
     // Makes the player pick up the item at its feet, or else use the nearest thing in front of it: a prop, an item, a
@@ -274,12 +286,13 @@ private:
     const odl::rules::Inventory inventory_;
     const odl::rules::Growth growth_;
     const odl::rules::SpellBook spell_book_;
+    const int random_encounters_;
     const int monster_difficulty_;
-    const odl::rules::Encounters encounters_;
+    odl::data::RuleChoice rules_;
     const bool no_random_encounters_;
     // One for all the scenes. No saved game has it.
     odl::simulation::Simulation::EncounterClock encounter_clock_;
-    // Gives the simulation of a scene that was just made what the player has set, and the clock of the encounters.
+    // Gives the simulation of a scene what the player has set, and the clock of the encounters.
     void set_up(odl::simulation::Simulation& simulation);
     bool swaps_weapons_ = false;
     // The item whose spell was cast last. 0 for none.

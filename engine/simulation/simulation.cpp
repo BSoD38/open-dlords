@@ -153,6 +153,7 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
         actor.arm(*combat_rules_, kind, weapon, *items_, spawned != spawned_.end() ? spawned->second.stronger : 0,
                   spells_);
     }
+    actor.leave_loot_as_in(rulesets_.steam_loot);
     const auto was = std::ranges::find(remembered_, creature.object, &data::CreatureState::object);
     if (was != remembered_.end() && creature.object != 0) {
         actor.resume(*was);
@@ -273,8 +274,19 @@ bool Simulation::circles(std::uint32_t object) const {
 
 void Simulation::set_player(PlayerCharacter player) {
     player_ = std::move(player);
-    player_->movement.move_as_in(combat_rules_ && combat_rules_->is_steam_version());
+    player_->movement.move_as_in(rulesets_.steam_movement);
     obstacles_.set_creature(level::player_number, player_->movement.body(), player_->movement.feet());
+}
+
+void Simulation::set_rulesets(const Rulesets& rulesets) {
+    rulesets_ = rulesets;
+    // `move_as_in` sets the pitch anew.
+    if (player_ && player_->movement.is_steam_version() != rulesets_.steam_movement) {
+        player_->movement.move_as_in(rulesets_.steam_movement);
+    }
+    for (auto& actor : actors_) {
+        actor.leave_loot_as_in(rulesets_.steam_loot);
+    }
 }
 
 void Simulation::update(float seconds, double now, const std::optional<Target>& player) {
@@ -1208,7 +1220,7 @@ void Simulation::update_breath(float seconds) {
     const auto& movement = player_->movement;
     const float height = movement.body().height;
     const auto head = raised(movement.feet(), height - under_its_top);
-    const float max_tilt = combat_rules_->is_steam_version() ? 248.0F : 256.0F;
+    const float max_tilt = movement.is_steam_version() ? 248.0F : 256.0F;
     const float bent = height / 2.0F * std::max(movement.tilt(), 0.0F) / max_tilt;
     const auto mouth = raised(head, -bent);
     const bool breathes_water = player_->character->status_effects.has(data::Status::BreathOfAir);
@@ -1346,7 +1358,7 @@ bool Simulation::has_lost(const Actor& actor, std::size_t item_model) const {
     if (std::ranges::find(actor.creature.gear, item_model, &level::Attachment::model) == actor.creature.gear.end()) {
         return true;
     }
-    return actor.life.dead() && treasures_ && combat_rules_ && !combat_rules_->is_steam_version() &&
+    return actor.life.dead() && treasures_ && combat_rules_ && !rulesets_.steam_loot &&
            std::ranges::any_of(actor.creature.gear, [&](const level::Attachment& gear) {
                return gear.socket && gear.item != 0 && gear.model == item_model &&
                       !items_->item(gear.item).has(data::ItemRecord::BoundToOwner);
@@ -1360,7 +1372,7 @@ void Simulation::drop_carried_items(Actor& actor) {
     const auto attached = attached_to(actor.creature);
     auto loot =
         rules::roll_loot({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached, actor.holds},
-                         *treasures_, combat_rules_->is_steam_version(), random_);
+                         *treasures_, rulesets_.steam_loot, random_);
     drop_beside(actor, loot.dropped);
     actor.holds = std::move(loot.on_corpse);
 }
@@ -1372,7 +1384,7 @@ void Simulation::drop_corpse_items(const Actor& actor) {
     const auto attached = attached_to(actor.creature);
     drop_beside(actor,
                 rules::loot_left_on_corpse({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached},
-                                           *items_, combat_rules_->is_steam_version()));
+                                           *items_, rulesets_.steam_loot));
 }
 
 // 1.5C `0053d540`, Steam `005709b0`.
@@ -1784,7 +1796,6 @@ std::optional<SceneEvents::Attempt> Simulation::take_attempt() {
 void Simulation::conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome,
                           std::int32_t helper) {
     using Result = rules::LockAttempt::Outcome;
-    const bool steam = combat_rules_ && combat_rules_->is_steam_version();
     auto* character = character_of_the_player();
     // 1.5C `004ac7d0`, Steam `004c6910`: a lockpick that helped loses one of its stack.
     // shortcut: another item that was chosen loses nothing, where the game takes one of its stack or a charge
@@ -1798,12 +1809,12 @@ void Simulation::conclude(const SceneEvents::Attempt& attempt, rules::LockAttemp
             carried.erase(lockpicks);
         }
     }
-    if (events_ == nullptr || !events_->conclude(attempt.prop, outcome, steam, character) || !growth_ ||
+    if (events_ == nullptr || !events_->conclude(attempt.prop, outcome, rulesets_.steam_locks, character) || !growth_ ||
         character == nullptr) {
         return;
     }
     // 1.5C `0053c650`; Steam `0056f8b0`, and `004530d0` for its Bash.
-    const auto skills = rules::LockAttempt::skills(steam);
+    const auto skills = rules::LockAttempt::skills(combat_rules_ && combat_rules_->is_steam_version());
     const auto add_skill_experience = [&](int skill, int min_points) {
         const int points = min_points + static_cast<int>(random_below(random_, static_cast<std::size_t>(min_points)));
         growth_->add_skill_experience(*character, static_cast<std::size_t>(skill), points, attempt.level + 2);
@@ -1811,7 +1822,7 @@ void Simulation::conclude(const SceneEvents::Attempt& attempt, rules::LockAttemp
     if (outcome == Result::Solved && attempt.effect > 0) {
         add_skill_experience(skills.disarm_trap, attempt.level + 5);
         add_skill_experience(skills.inspect, attempt.level + 5);
-    } else if (outcome == Result::Bashed && steam) {
+    } else if (outcome == Result::Bashed && rulesets_.steam_locks) {
         add_skill_experience(skills.bash, attempt.level + 2);
     }
 }

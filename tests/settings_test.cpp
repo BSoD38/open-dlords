@@ -17,6 +17,8 @@
 #include <string_view>
 #include <vector>
 
+using odl::data::GameVersion;
+using odl::data::RuleGroup;
 using odl::data::Settings;
 using odl::data::UiRole;
 using odl::data::UiSkin;
@@ -54,6 +56,7 @@ TEST_CASE("Settings") {
         settings.display = {.fullscreen = true, .width = 1920, .height = 1080};
         settings.fixes.run_diagonally = true;
         settings.fixes.tilt_under_water = true;
+        settings.rules = {{RuleGroup::Movement, GameVersion::Steam}, {RuleGroup::Loot, GameVersion::Collectors}};
         settings.ui.skin = UiSkin::Steam;
         settings.ui.parts = {{UiRole::Vitals, UiSkin::Collectors},
                              {UiRole::SavedGames, UiSkin::Plain},
@@ -78,6 +81,10 @@ TEST_CASE("Settings") {
         CHECK(parsed(R"({"fixes": {"run_diagonally": true}})").fixes.run_diagonally);
         CHECK(parsed(R"({"fixes": {}})") == Settings());
         CHECK(parsed(R"({"ui": {}})") == Settings());
+        CHECK(parsed(R"({"rules": {}})") == Settings());
+        CHECK(parsed(R"({"rules": {"encounters": "collectors", "locks": "steam"}})").rules ==
+              odl::data::RuleChoice{{RuleGroup::Encounters, GameVersion::Collectors},
+                                    {RuleGroup::Locks, GameVersion::Steam}});
         CHECK(parsed(R"({"display": {"fullscreen": true}})").display.width == Settings().display.width);
         const auto ui = parsed(R"({"ui": {"parts": {"new_character": "collectors"}}})").ui;
         CHECK(!ui.skin);
@@ -91,7 +98,12 @@ TEST_CASE("Settings") {
                              "settings: no part of the UI is called minimap", FormatError);
         CHECK_THROWS_WITH_AS(parsed(R"({"ui": {"parts": {"quests": "Steam"}}})"), "settings: no skin is called Steam",
                              FormatError);
-        for (const std::string json : {"", "{", "[]", "7", R"({"keys": []})", R"({"keys": {"jump": "J"}})",
+        CHECK_THROWS_WITH_AS(parsed(R"({"rules": {"weather": "steam"}})"),
+                             "settings: no group of rules is called weather", FormatError);
+        CHECK_THROWS_WITH_AS(parsed(R"({"rules": {"loot": "custom"}})"),
+                             "settings: no version of the game is called custom", FormatError);
+        for (const std::string json : {"", "{", "[]", "7", R"({"rules": []})", R"({"rules": {"loot": 1}})",
+                                       R"({"keys": []})", R"({"keys": {"jump": "J"}})",
                                        R"({"ui": 3})", R"({"ui": {"skin": 7}})", R"({"ui": {"parts": {"quests": 1}}})",
                                        R"({"options": {"gamma": "bright"}})", R"({"options": 3})",
                                        R"({"fixes": {"run_diagonally": "yes"}})", R"({"fixes": []})",

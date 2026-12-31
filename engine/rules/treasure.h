@@ -56,6 +56,10 @@ LootDrop roll_loot(const LootSource& had, const TreasureTables& tables, bool ste
 // that.
 std::vector<std::uint16_t> loot_left_on_corpse(const LootSource& had, const data::ItemTable& items, bool steam_version);
 
+// How long a corpse with no loot stays, in seconds (1.5C `0041ba50`, Steam `00427eb0`).
+// shortcut: five body types should disappear as soon as they have fallen; handle them once corpses fade out.
+constexpr float corpse_duration(bool steam_version) { return steam_version ? 15.0F : 5.0F; }
+
 // How long an item that a creature drops stays on the ground, in seconds. Nothing for an item that never disappears
 // (1.5C `0053cc90`, Steam `00570060`).
 std::optional<float> seconds_to_lie(const data::ItemRecord& item);

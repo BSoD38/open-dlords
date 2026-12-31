@@ -55,6 +55,9 @@ public:
     // game where nobody casts.
     void arm(const rules::CombatRules& combat_rules, const formats::MonsterRecord& kind, const data::ItemRecord* weapon,
              const data::ItemTable& items, int stronger = 0, const data::SpellTable* spells = nullptr);
+    // Has what it leaves when it dies go by the rules of the Steam version or of the Collector's Edition, in place of
+    // those that `arm` took.
+    void leave_loot_as_in(bool steam_version) { steam_loot_ = steam_version; }
     // Saving and restoring. Call `resume` after `arm` and before `start`.
     data::CreatureState state() const;
     void resume(const data::CreatureState& was);
@@ -176,6 +179,7 @@ private:
     bool bystander_ = false;
     std::int16_t treasure_ = 0;
     bool died_ = false;
+    bool steam_loot_ = false;
     // The seconds until its corpse can be searched.
     float until_searched_ = 0;
     rules::CombatRules rules_{false};

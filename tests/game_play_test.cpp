@@ -1364,6 +1364,69 @@ RELEASE_TEST_CASE("game data: in the play scene a game loaded on the map it was 
     }
 }
 
+RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the player asks for, at once") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        using data::RuleGroup;
+        LoadedGame game(root);
+        const bool steam = game.install.is_steam_version();
+        const auto other = steam ? data::GameVersion::Collectors : data::GameVersion::Steam;
+        const render::OffscreenTarget target(*graphics, {320, 180});
+        Start start = quiet();
+        for (const auto group : {RuleGroup::Movement, RuleGroup::Encounters, RuleGroup::Locks, RuleGroup::Loot}) {
+            start.rules[group] = other;
+        }
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
+        const auto moves_by_steam = [&] { return play->player().movement.is_steam_version(); };
+        CHECK(moves_by_steam() != steam);
+        // Without the folder of the Collector's Edition a game of Steam keeps its own encounters.
+        CHECK(play->goes_by_steam(RuleGroup::Encounters));
+
+        const auto to_the_chest = [&] {
+            constexpr std::int32_t chest = 562;
+            const auto placements = assets::overworld_files(game.install).placements();
+            const auto placed = std::ranges::find(placements, chest, &formats::TerrainPlacement::id);
+            REQUIRE(placed != placements.end());
+            const float heading = std::fmod(placed->angles.y + 512.0F, 1024.0F);
+            const float faces = heading * 6.2831853F / 1024.0F;
+            auto save = play->save();
+            save.players.front().position =
+                placed->position - formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 1500.0F;
+            save.players.front().heading = heading;
+            play->load(save);
+            play->advance(frame, {});
+            play->use_what_is_ahead();
+            REQUIRE(play->lock() != nullptr);
+        };
+        // The rules are kept when a saved game is loaded.
+        to_the_chest();
+        CHECK(moves_by_steam() != steam);
+        CHECK(play->lock()->attempt.is_steam_version() != steam);
+        // The player stays at the trap for as long as the rules of the locks are the same.
+        auto rules = start.rules;
+        rules.erase(RuleGroup::Movement);
+        play->set_rules(rules);
+        CHECK(moves_by_steam() == steam);
+        CHECK(play->lock() != nullptr);
+        play->set_rules({});
+        CHECK(play->lock() == nullptr);
+        play->advance(frame, {});
+        play->use_what_is_ahead();
+        REQUIRE(play->lock() != nullptr);
+        CHECK(play->lock()->attempt.is_steam_version() == steam);
+
+        for (const auto& folder : steam ? install_dirs<CollectorsEdition>() : install_dirs<SteamEdition>()) {
+            game.other_version = assets::Tables::read(assets::Install(folder, {}), imported_from(folder));
+            play->set_rules(start.rules);
+            CHECK(play->goes_by_steam(RuleGroup::Encounters) != steam);
+            play->advance(frame, {});
+        }
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the overworld and picks up what it held") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();

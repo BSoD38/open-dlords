@@ -350,7 +350,10 @@ going on around it, and goes from one to another where the game's events take it
 ```sh
 open-dlords "/path/to/Dungeon Lords"
 open-dlords "/path/to/Dungeon Lords" --level Inn21
+open-dlords "/path/to/Dungeon Lords" "/path/to/the other version"
 ```
+
+The second folder is for [the rules that need both versions](rulesets.md#the-folders-of-both-versions).
 
 Without `--level` it starts on the overworld, at the first of its
 [arrivals](../formats/segment-table.md). CMake builds it with
@@ -364,7 +367,7 @@ Without `--level` it starts on the overworld, at the first of its
 | `--doors-give-up` | A door that somebody blocks goes back and stays there |
 | `--no-encounters` | No [random encounters](random-encounters.md#what-the-code-here-does) |
 | `--size <W>x<H>` | Plays in a window of that size, whatever `display` in `settings.json` says |
-| `--import-dir <dir>` | Where the data imported from the game's executable is kept |
+| `--import-dir <dir>` | Where the data imported from the executable in the first folder is kept |
 | `--device <name>` | Part of the name of the GPU to use |
 | `--validate` | Has Vulkan's validation layer check every call |
 | `--frames <n>` | Exits after n frames |
@@ -426,7 +429,8 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   behind it, and the player [bends over the prop](scene-logic.md#the-screen-of-a-lock-or-a-trap)
   meanwhile. This window is for who asks for the plain part in the settings: unasked, a game has
   [the lock screen](ui.md#the-lock-screen) of its version.
-- **The settings**, with F1: fullscreen and the resolution, a box for each of the fixes, and the
+- **The settings**, with F1: fullscreen and the resolution, a box for each of the fixes, the version
+  that each [group of rules](rulesets.md) is of, and the
   skin of each [part of the UI](ui.md#which-part-shows-a-role) that has more than one. A change
   shows at once and goes to [`settings.json`](../formats/configuration.md#what-the-code-here-does).
   The keys stay with the player. It is a debug window and no part of the UI.

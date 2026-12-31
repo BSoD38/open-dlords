@@ -314,6 +314,9 @@ and `saves`. `odl::data::Settings` reads and writes it:
     "orbit_camera": false,
     "stiff_camera": false
   },
+  "rules": {
+    "movement": "steam"
+  },
   "ui": {
     "skin": "steam",
     "parts": {
@@ -343,6 +346,10 @@ and `saves`. `odl::data::Settings` reads and writes it:
   handled](../systems/camera.md#the-two-settings): the first has the mouse turn it round a player
   who stands still, the second has it follow without easing. A file that was written before a fix
   was there has no line for it until the window of the settings writes one.
+- `rules` has the version whose rules the player asks for, `collectors` or `steam`, for each of the
+  groups `movement`, `encounters`, `locks` and `loot`: [the rules of either
+  version](../systems/rulesets.md). A group that is left out goes by the version in play. A group or
+  a version that the engine does not have is an error.
 - `ui` has the skins that the player asks for the [parts of the UI](../systems/ui.md): `skin`
   for all of them, and under `parts` one for a role by itself. A skin is `plain`,
   `collectors`, `steam` or `custom`, the last for a part of this engine's own. The roles are
@@ -367,7 +374,7 @@ The game program writes the file when there is none (`odl::importer::settings_in
 options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`
 binds to the command of that release. After that the file is the player's. F1 opens a plain
 [window of the settings](../systems/player-movement.md#the-windows) in the game, which changes
-`display`, `fixes` and `ui` at once and writes those three to the file. The rest of what the
+`display`, `fixes`, `rules` and `ui` at once and writes those four to the file. The rest of what the
 engine reads from the file is kept as it is there.
 A `settings.json` in the folder `imported` is moved to its place when there is none there yet.
 `--import-dir` does not change where the file is. Not taken over:
@@ -378,7 +385,7 @@ A `settings.json` in the folder `imported` is moved to its place when there is n
 - the buttons of the mouse.
 
 The [game program](../systems/player-movement.md#the-game-program) takes its keys and its
-fixes, its display and its skins from the file. Of the options it takes `random_encounters` and
+fixes, its rules, its display and its skins from the file. Of the options it takes `random_encounters` and
 `monster_difficulty`, when it starts, and does nothing with the others yet.
 
 ## Open points

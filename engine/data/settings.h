@@ -41,6 +41,15 @@ struct Display {
     bool operator==(const Display&) const = default;
 };
 
+enum class GameVersion : std::uint8_t { Collectors, Steam };
+
+// A part of the rules that can be of either version, whichever is played: docs/systems/rulesets.md.
+enum class RuleGroup : std::uint8_t { Movement, Encounters, Locks, Loot };
+inline constexpr std::size_t rule_group_count = 4;
+
+// The version whose rules the player asks for. A group that is left out goes by the rules of the version in play.
+using RuleChoice = std::map<RuleGroup, GameVersion>;
+
 // Whose look a part of the UI has. `Plain` is a stand-in window of Dear ImGui, and `Custom` a look of this engine's
 // own, which neither version of the game has.
 enum class UiSkin : std::uint8_t { Plain, Collectors, Steam, Custom };
@@ -64,6 +73,8 @@ enum class UiRole : std::uint8_t {
 inline constexpr std::size_t ui_role_count = 13;
 
 // The names that the settings file has for them.
+std::string_view name_of(GameVersion version);
+std::string_view name_of(RuleGroup group);
 std::string_view name_of(UiSkin skin);
 std::string_view name_of(UiRole role);
 
@@ -85,6 +96,7 @@ struct Settings {
     formats::GameOptions options;
     Display display;
     Fixes fixes;
+    RuleChoice rules;
     UiChoice ui;
     // The keys bound to each action, as SDL scancode names (physical key positions).
     std::map<std::string, std::vector<std::string>, std::less<>> keys;

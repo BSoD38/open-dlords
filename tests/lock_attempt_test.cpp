@@ -52,7 +52,7 @@ ItemRecord lockpick_of(std::uint16_t level) {
 }
 
 LockAttempt attempt_of(bool steam, const Character& character, int effect, int level, std::minstd_rand& random) {
-    return {steam, character, effect, level, false, test_scene_rules(), random};
+    return {steam, LockAttempt::skills(steam), character, effect, level, false, test_scene_rules(), random};
 }
 
 void run_the_pointer(LockAttempt& attempt, std::minstd_rand& random) {
@@ -379,7 +379,7 @@ TEST_CASE("by the rules of Steam each press of the button BASH adds to a progres
 TEST_CASE("a jammed lock offers nothing, and a trap is never jammed") {
     for (const bool steam : {false, true}) {
         std::minstd_rand random(3);
-        LockAttempt jammed(steam, alive(), lock, 2, true, test_scene_rules(), random);
+        LockAttempt jammed(steam, LockAttempt::skills(steam), alive(), lock, 2, true, test_scene_rules(), random);
         CHECK_FALSE(jammed.can_start());
         jammed.start();
         CHECK(jammed.countdown() == 0.0F);
@@ -387,7 +387,26 @@ TEST_CASE("a jammed lock offers nothing, and a trap is never jammed") {
         CHECK_FALSE(jammed.automatic());
         CHECK(jammed.bash_progress() == 0);
 
-        LockAttempt a_trap(steam, alive(), trap, 2, true, test_scene_rules(), random);
+        LockAttempt a_trap(steam, LockAttempt::skills(steam), alive(), trap, 2, true, test_scene_rules(), random);
         CHECK(a_trap.can_start());
     }
+}
+
+TEST_CASE("a character tries by the rules of either version with the skills of its own") {
+    std::minstd_rand random(3);
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        auto character = expert(!steam);
+        character.skills[skills_of(!steam).pick_locks] = 1;
+        const LockAttempt attempt(steam, LockAttempt::skills(!steam), character, lock, 9, false, test_scene_rules(),
+                                  random);
+        CHECK(attempt.is_steam_version() == steam);
+        CHECK(attempt.chance() == (steam ? 1 : 0));
+        const LockAttempt easy(steam, LockAttempt::skills(!steam), character, lock, 1, false, test_scene_rules(),
+                               random);
+        CHECK(easy.chance() == 50);
+    }
+    // The Collector's Edition has no Bash: its character counts as one that has none of the skill.
+    const LockAttempt attempt(true, LockAttempt::skills(false), alive(), lock, 1, false, test_scene_rules(), random);
+    CHECK(attempt.bash_chance() == 10);
 }

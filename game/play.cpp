@@ -1,4 +1,5 @@
 #include "play.h"
+#include "rulesets.h"
 
 #include "engine/camera/perspective.h"
 #include "engine/data/character_id.h"
@@ -103,8 +104,7 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
       blocked_doors_try_again_(start.blocked_doors_try_again), hour_(start.hour), steam_version_(game.install.is_steam_version()),
       inventory_(steam_version_, game.tables.items), growth_(steam_version_, game.tables.character_rules),
       spell_book_(steam_version_, game.tables.items, game.tables.spells),
-      monster_difficulty_(start.monster_difficulty),
-      encounters_(steam_version_, start.random_encounters, start.monster_difficulty),
+      random_encounters_(start.random_encounters), monster_difficulty_(start.monster_difficulty), rules_(start.rules),
       no_random_encounters_(start.no_random_encounters) {
     const auto& segments = game.tables.segments;
     character_ = new_character({.name = "Adventurer"});
@@ -221,9 +221,33 @@ void Play::enter_the_overworld() {
     set_up(*overworld_->simulation());
 }
 
+bool Play::goes_by_steam(data::RuleGroup group) const {
+    return rules_of(group, rules_, game_.version(), game_.other_version.has_value()) == data::GameVersion::Steam;
+}
+
+void Play::set_rules(data::RuleChoice rules) {
+    const bool steam_locks = goes_by_steam(data::RuleGroup::Locks);
+    rules_ = std::move(rules);
+    if (goes_by_steam(data::RuleGroup::Locks) != steam_locks) {
+        leave_lock();
+    }
+    for (const auto& [number, scene] : levels_) {
+        set_up(scene->simulation());
+    }
+    if (overworld_) {
+        set_up(*overworld_->simulation());
+    }
+}
+
 void Play::set_up(simulation::Simulation& simulation) {
     simulation.set_blocked_doors_try_again(blocked_doors_try_again_);
-    simulation.set_encounter_rules(encounters_);
+    simulation.set_rulesets({.steam_movement = goes_by_steam(data::RuleGroup::Movement),
+                             .steam_locks = goes_by_steam(data::RuleGroup::Locks),
+                             .steam_loot = goes_by_steam(data::RuleGroup::Loot)});
+    const bool steam_encounters = goes_by_steam(data::RuleGroup::Encounters);
+    const auto& tables = steam_version_ && !steam_encounters ? *game_.other_version : game_.tables;
+    simulation.set_encounter_rules(rules::Encounters(steam_encounters, random_encounters_, monster_difficulty_),
+                                   &tables.encounters);
     simulation.pause_encounters(no_random_encounters_);
     simulation.set_encounter_clock(encounter_clock_);
 }
@@ -564,7 +588,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
     listen(seconds);
     std::erase_if(gains_, [&](Gain& gain) { return (gain.seconds_left -= seconds) <= 0.0F; });
     // Steam `004530d0` shuts its screen once the player is no longer well.
-    const bool turned_to_stone = steam_version_ && character_.status_effects.stone;
+    const bool turned_to_stone = lock_ && lock_->attempt.is_steam_version() && character_.status_effects.stone;
     if (lock_ && (player().dead() || turned_to_stone)) {
         leave_lock();
     } else if (lock_) {
@@ -742,8 +766,10 @@ void Play::use(std::uint32_t prop) {
         overworld_->use(prop);
     }
     if (const auto at = simulation().take_attempt()) {
-        lock_.emplace(*at, odl::rules::LockAttempt(steam_version_, character_, at->effect, at->level, at->jammed,
-                                                   game_.tables.scene_rules, random_));
+        lock_.emplace(*at, odl::rules::LockAttempt(goes_by_steam(data::RuleGroup::Locks),
+                                                   odl::rules::LockAttempt::skills(steam_version_), character_,
+                                                   at->effect, at->level, at->jammed, game_.tables.scene_rules,
+                                                   random_));
         simulation().player()->work_at_a_prop(true);
     }
 }

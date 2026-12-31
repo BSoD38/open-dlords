@@ -48,10 +48,9 @@ std::array<std::uint8_t, size> shuffled(std::minstd_rand& random) {
 } // namespace
 
 // 1.5C `0043eda0`, Steam `0044cb80`.
-LockAttempt::LockAttempt(bool steam_version, const data::Character& character, int effect, int level, bool jammed,
-                         const SceneRules& rules, std::minstd_rand& random)
+LockAttempt::LockAttempt(bool steam_version, const Skills& skills, const data::Character& character, int effect,
+                         int level, bool jammed, const SceneRules& rules, std::minstd_rand& random)
     : steam_version_(steam_version), lock_(effect == 0), level_(level), jammed_(jammed) {
-    const auto skills = LockAttempt::skills(steam_version);
     const auto from_skill = [&, bonus = heraldry_bonus(character)](int skill) {
         return 25 * (skill_of(character, skill) - level + 2) + bonus;
     };

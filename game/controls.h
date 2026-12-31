@@ -17,7 +17,7 @@ public:
     enum class Command { None, Use, Doors, SwapWeapon, Cast, Save, Load, Leave };
 
     // Throws for a key name that SDL does not know.
-    // The keys turn the player as in the release that it plays.
+    // The keys turn the player as in the release whose rules its movement goes by.
     explicit Controls(const odl::data::Settings& settings, bool steam_version = false);
 
     // Returns the command that an event triggers immediately, and accumulates the other input for `take`.
@@ -35,6 +35,7 @@ public:
     // The input for the last `seconds`.
     Input take(float seconds);
     void set_fixes(const odl::data::Fixes& fixes) { fixes_ = fixes; }
+    void turn_as_in(bool steam_version) { steam_version_ = steam_version; }
     // Releases all held keys, because something else now receives the keyboard.
     void let_go() {
         held_ = {};

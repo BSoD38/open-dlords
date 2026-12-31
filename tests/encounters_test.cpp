@@ -826,6 +826,22 @@ TEST_CASE("no random encounter starts while a character talks with the player") 
     CHECK(!world.met_within(120.0F).empty());
 }
 
+TEST_CASE("the encounters go by other tables once they are given") {
+    Open world({{.group = {0, 0, 1}}, {.group = {0, 0, 1}}, {.group = {0, 0, 1}}});
+    auto others = world.places;
+    for (auto& row : others.tables[1]) {
+        row.fill(3);
+    }
+    world.simulation.set_encounter_rules(Encounters(true));
+    auto spawns = world.met_within(61.0F);
+    REQUIRE(!spawns.empty());
+    CHECK(spawns.front().monster == 1);
+    world.simulation.set_encounter_rules(Encounters(false), &others);
+    spawns = world.met_within(600.0F);
+    REQUIRE(!spawns.empty());
+    CHECK(spawns.front().monster == 3);
+}
+
 TEST_CASE("an encounter makes each of its creatures stronger by tenths below its strength plus one, and a saved game "
           "keeps them") {
     std::optional<Open> world;

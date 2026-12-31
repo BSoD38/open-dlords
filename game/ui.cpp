@@ -1,3 +1,4 @@
+#include "rulesets.h"
 #include "ui.h"
 
 #include "engine/formats/font.h"
@@ -116,6 +117,32 @@ void choose_skin(const std::string& label, std::optional<data::UiSkin>& chosen,
     ImGui::EndCombo();
 }
 
+void choose_rules(data::RuleGroup group, const char* covers, data::RuleChoice& rules, data::GameVersion in_play,
+                  bool has_both) {
+    const std::string unset = "(as the game: " + std::string(name_of(in_play)) + ")";
+    const auto chosen = rules.find(group);
+    const bool is_set = chosen != rules.end();
+    const auto shown = is_set ? std::string(name_of(chosen->second)) : unset;
+    const bool applies = !is_set || can_go_by(group, chosen->second, in_play, has_both);
+    if (ImGui::BeginCombo((std::string(name_of(group)) + ": " + covers).c_str(), shown.c_str())) {
+        if (ImGui::Selectable(unset.c_str(), !is_set)) {
+            rules.erase(group);
+        }
+        for (const auto version : {data::GameVersion::Collectors, data::GameVersion::Steam}) {
+            const bool can = can_go_by(group, version, in_play, has_both);
+            const auto label = std::string(name_of(version)) + (can ? "" : " (needs its game folder too)");
+            const auto flags = can ? ImGuiSelectableFlags_None : ImGuiSelectableFlags_Disabled;
+            if (ImGui::Selectable(label.c_str(), is_set && shown == name_of(version), flags)) {
+                rules[group] = version;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (!applies) {
+        ImGui::TextDisabled("  not in use: start the game with the folders of both versions");
+    }
+}
+
 void choose_resolution(data::Display& display, SDL_Window* window) {
     const auto label = [](std::uint32_t width, std::uint32_t height) {
         return std::to_string(width) + " x " + std::to_string(height);
@@ -211,6 +238,7 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
        VkFormat colour_format)
     : item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
       spells_(&game.tables.spells), steam_version_(game.install.is_steam_version()),
+      has_both_versions_(game.other_version.has_value()),
       strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
       items_(names_in<formats::StringTable>(game, "iname.dat")),
       monsters_(names_in<formats::StringTable>(game, "mname.dat")),
@@ -684,6 +712,13 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
                     &edited.fixes.tilt_under_water);
     ImGui::Checkbox("orbit_camera: turn round a player who stands still", &edited.fixes.orbit_camera);
     ImGui::Checkbox("stiff_camera: follow the mouse without easing", &edited.fixes.stiff_camera);
+    ImGui::SeparatorText("rules");
+    const auto in_play = steam_version_ ? data::GameVersion::Steam : data::GameVersion::Collectors;
+    constexpr std::array<const char*, data::rule_group_count> covered{
+        "speeds, jumps and rolls", "random encounters", "picking and bashing locks and traps", "what the dead leave"};
+    for (std::size_t i = 0; i < covered.size(); ++i) {
+        choose_rules(static_cast<data::RuleGroup>(i), covered[i], edited.rules, in_play, has_both_versions_);
+    }
     ImGui::SeparatorText("ui");
     auto& [skin, parts] = edited.ui;
     choose_skin("skin, for every part that is not set", skin, all_skins);
@@ -821,8 +856,8 @@ void Ui::show_lock(const Play::Lock& lock, Play& play) {
     ImGui::BeginDisabled(!attempt.can_start());
     const bool starts = ImGui::Button(is_lock ? "Pick the lock" : "Disarm");
     ImGui::SameLine();
-    const bool bashes = ImGui::Button(
-        steam_version_ ? ("Bash (" + std::to_string(attempt.bash_progress()) + "%)###bash").c_str() : "Bash");
+    const auto progress = attempt.is_steam_version() ? " (" + std::to_string(attempt.bash_progress()) + "%)" : "";
+    const bool bashes = ImGui::Button(("Bash" + progress + "###bash").c_str());
     ImGui::SameLine();
     if (ImGui::Button("Inventory")) {
         window_ = Role::Inventory;

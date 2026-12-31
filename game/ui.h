@@ -63,7 +63,8 @@ public:
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play);
     // Reads the art of the parts that `skins` asks for, in place of those shown now.
     void set_skins(const Game& game, odl::data::UiChoice skins);
-    // Lays out the debug window that F1 opens, which offers the display, the fixes and the skins of `settings`.
+    // Lays out the debug window that F1 opens, which offers the display, the fixes, the rules and the skins of
+    // `settings`.
     // Returns the settings that the player has changed, if any. `window` is on the display whose modes it lists.
     // shortcut: a stand-in until the game has a screen for its settings.
     std::optional<odl::data::Settings> show_settings(const odl::data::Settings& settings, SDL_Window* window);
@@ -119,6 +120,8 @@ private:
     const odl::data::CharacterRules* character_rules_;
     const odl::data::SpellTable* spells_;
     bool steam_version_;
+    // Whether the player has given the folder of the other version too.
+    bool has_both_versions_;
     odl::data::UiChoice skins_;
     // UTF-8 names, keyed by their ids in the game's files.
     Names strings_;

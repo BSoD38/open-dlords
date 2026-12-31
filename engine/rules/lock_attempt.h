@@ -43,9 +43,12 @@ public:
         return item.category == data::ItemRecord::Tool && item.kind == 0;
     }
 
+    // `skills` are those of the version that the character is of, which need not be the one whose rules it goes by.
     // `effect` is 0 for a lock, and the effect of a trap otherwise.
-    LockAttempt(bool steam_version, const data::Character& character, int effect, int level, bool jammed,
-                const data::SceneRules& rules, std::minstd_rand& random);
+    LockAttempt(bool steam_version, const Skills& skills, const data::Character& character, int effect, int level,
+                bool jammed, const data::SceneRules& rules, std::minstd_rand& random);
+
+    bool is_steam_version() const { return steam_version_; }
 
     // Whether the player may start or bash: not during the countdown or the run, and not at a jammed lock.
     bool can_start() const { return !ended_ && !running_ && countdown_ <= 0 && !(lock_ && jammed_); }

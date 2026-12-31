@@ -2,6 +2,7 @@
 
 #include "engine/level/gear.h"
 #include "engine/rules/item_quality.h"
+#include "engine/rules/treasure.h"
 #include "engine/simulation/creature_animation.h"
 
 #include <algorithm>
@@ -82,6 +83,7 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
     fighter_.body_type = creature.body_type;
     worth_ = combat_rules.experience(kind, strength);
     rules_ = combat_rules;
+    steam_loot_ = combat_rules.is_steam_version();
     life.set_hit_depth(combat_rules.hit_depth());
     life.set_speed(combat_rules.speed(kind, strength));
     hit_points_ = max_hit_points_ = combat_rules.hit_points(kind, hit_points_, strength);
@@ -341,7 +343,7 @@ void Actor::crush(bool heavy) {
 void Actor::die() {
     life.die();
     status_rules_.die(life.status_effects);
-    life.set_corpse_time(rules_.corpse_duration());
+    life.set_corpse_time(rules::corpse_duration(steam_loot_));
     until_searched_ = time_until_searched;
     died_ = true;
     moved = true;
@@ -462,7 +464,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
     until_steady_ -= seconds;
     until_searched_ -= seconds;
     if (life.dead() && !holds.empty()) {
-        life.set_corpse_time(rules_.corpse_duration());
+        life.set_corpse_time(rules::corpse_duration(steam_loot_));
     }
     life.update(seconds, {paths, level, flags, random_, target, others, untargeted_player});
     if ((missile_ != 0 || magic_weapon_ != 0) && !life.dead()) {

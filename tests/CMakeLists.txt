@@ -77,6 +77,7 @@ add_executable(odl_tests
     terrain_loader_test.cpp
     terrain_scenery_test.cpp
     terrain_test.cpp
+    rulesets_test.cpp
     ui_parts_test.cpp
     ui_atlas_test.cpp
     ui_custom_breath_meter_test.cpp

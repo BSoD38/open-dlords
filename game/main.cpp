@@ -34,6 +34,8 @@ constexpr float max_frame_seconds = 0.1F;
 
 struct Options {
     std::filesystem::path game_dir;
+    // The folder of the other version of the game. May be empty.
+    std::filesystem::path other_game_dir;
     std::filesystem::path import_dir;
     std::filesystem::path load;
     Start start;
@@ -44,10 +46,12 @@ struct Options {
 };
 
 int usage() {
-    std::cerr << "usage: open-dlords <game-dir> [options]\n\n"
+    std::cerr << "usage: open-dlords <game-dir> [<other-game-dir>] [options]\n\n"
                  "Plays the game that is installed in <game-dir>: so far, one player character walks\n"
                  "about on the overworld or in a level, and talks with the characters there. A new game\n"
                  "asks who the character is.\n\n"
+                 "The game has two versions, the Collector's Edition and Steam's. <other-game-dir> is the\n"
+                 "folder of the one that is not played, for the rules that need it.\n\n"
                  "  --load <file>         Go on from a saved game: one of this program, or one of the game's\n"
                  "                        own, of which it takes the character that is played, the place, the\n"
                  "                        hour and the state flags.\n"
@@ -58,7 +62,7 @@ int usage() {
                  "                        game it tries again and again, and may crush somebody to death\n"
                  "  --no-encounters       Have no creatures appear around the player at random\n"
                  "  --size <W>x<H>        Play in a window of that size, whatever settings.json says\n"
-                 "  --import-dir <dir>    Where the data imported from the game's executable is kept\n"
+                 "  --import-dir <dir>    Where the data imported from the executable in <game-dir> is kept\n"
                  "  --device <name>       Part of the name of the GPU to use\n"
                  "  --validate            Have Vulkan's validation layer check every call\n"
                  "  --frames <n>          Leave after showing n frames\n\n"
@@ -78,9 +82,12 @@ int usage() {
                  "tilt_under_water has the body lean to where the player looks also while it hovers and\n"
                  "fights under water. orbit_camera has the mouse turn the camera round a player who\n"
                  "stands still, and a player who moves or acts turn to face away from the camera.\n"
-                 "stiff_camera has the camera follow the mouse without easing. F1 opens a window that\n"
-                 "changes the fixes, the resolution, fullscreen and the skins of the UI while you play,\n"
-                 "and writes them to the file.\n";
+                 "stiff_camera has the camera follow the mouse without easing.\n\n"
+                 "Its rules can each be those of either version, collectors or steam: movement,\n"
+                 "encounters, locks and loot. The encounters of the Collector's Edition in a game of Steam\n"
+                 "need the folders of both.\n\n"
+                 "F1 opens a window that changes the fixes, the rules, the resolution, fullscreen and the\n"
+                 "skins of the UI while you play, and writes them to the file.\n";
     return 2;
 }
 
@@ -137,10 +144,10 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.device.validate = true;
         } else if (arg == "--frames") {
             options.frames = number<std::uint64_t>(value(), "a number of frames");
-        } else if (arg.starts_with("--") || !options.game_dir.empty()) {
+        } else if (arg.starts_with("--") || !options.other_game_dir.empty()) {
             return std::nullopt;
         } else {
-            options.game_dir = std::filesystem::path(arg);
+            (options.game_dir.empty() ? options.game_dir : options.other_game_dir) = std::filesystem::path(arg);
         }
     }
     if (options.game_dir.empty()) {
@@ -193,8 +200,15 @@ std::vector<Ui::SavedGame> quick_saves(const std::filesystem::path& folder, cons
 }
 
 int play(const Options& options) {
-    Game game(options.game_dir, options.import_dir,
-              [](const std::string& message) { std::cerr << "open-dlords: " << message << '\n'; });
+    const auto report = [](const std::string& message) { std::cerr << "open-dlords: " << message << '\n'; };
+    Game game(options.game_dir, options.import_dir, report);
+    if (!options.other_game_dir.empty()) {
+        const assets::Install other(options.other_game_dir, report);
+        if (other.is_steam_version() == game.install.is_steam_version()) {
+            throw std::runtime_error("both folders have the same version of the game");
+        }
+        game.other_version = assets::Tables::read(other, platform::default_import_dir(other.is_steam_version()));
+    }
     game.models.load_resident();
     const platform::Sdl sdl;
     const auto settings_file = platform::settings_file();
@@ -215,9 +229,10 @@ int play(const Options& options) {
     }
     start.random_encounters = static_cast<int>(settings.options.random_encounters);
     start.monster_difficulty = static_cast<int>(settings.options.monster_difficulty);
+    start.rules = settings.rules;
     Play play(device, target.render_pass(), game, start);
     const auto saves = platform::save_dir(game.install.is_steam_version());
-    Controls controls(settings, game.install.is_steam_version());
+    Controls controls(settings, play.goes_by_steam(data::RuleGroup::Movement));
     platform::Overlay overlay(window.handle, device, target.render_pass());
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
     if (!start.save) {
@@ -295,11 +310,16 @@ int play(const Options& options) {
                     ui.set_skins(game, changed->ui);
                 }
                 controls.set_fixes(changed->fixes);
+                if (changed->rules != settings.rules) {
+                    play.set_rules(changed->rules);
+                    controls.turn_as_in(play.goes_by_steam(data::RuleGroup::Movement));
+                }
                 settings = *changed;
                 // The player may have edited the rest of the file since the start.
                 auto kept = read_settings();
                 kept.display = settings.display;
                 kept.fixes = settings.fixes;
+                kept.rules = settings.rules;
                 kept.ui = settings.ui;
                 const auto json = kept.serialize();
                 formats::replace_file(settings_file, std::as_bytes(std::span(json)));
