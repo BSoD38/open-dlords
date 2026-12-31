@@ -1257,65 +1257,66 @@ TEST_CASE("a member opens a combo by how it moves, and ends it by its skill or, 
     };
 
     SUBCASE("it opens by where it steps") {
-        CHECK(next_move({.holding = 1}, lowest).style == 0x15);
-        CHECK(next_move({.holding = 1, .footing = Footing::Left}, lowest).style == 0x1B);
-        CHECK(next_move({.holding = 1, .footing = Footing::Right}, lowest).style == 0x1B);
-        const auto back = next_move({.holding = 1, .footing = Footing::Back}, lowest);
+        CHECK(next_move({.weapon_stance = 1}, lowest).style == 0x15);
+        CHECK(next_move({.weapon_stance = 1, .footing = Footing::Left}, lowest).style == 0x1B);
+        CHECK(next_move({.weapon_stance = 1, .footing = Footing::Right}, lowest).style == 0x1B);
+        const auto back = next_move({.weapon_stance = 1, .footing = Footing::Back}, lowest);
         CHECK(back.action == 26);
         CHECK(back.hits == std::vector<Hit>{{0.525F}});
         CHECK(back.combo_state == 0);
         CHECK(back.bonus == StyleBonus{.strike = 1});
-        // Of the two ways of holding a pair, only the first swings both weapons back.
-        CHECK(next_move({.holding = 3, .footing = Footing::Back}, lowest).hits ==
+        // Of the two stances with a pair, only the first swings both weapons back.
+        CHECK(next_move({.weapon_stance = 3, .footing = Footing::Back}, lowest).hits ==
               std::vector<Hit>{{0.4F}, {0.9F, std::nullopt, true}});
-        CHECK(next_move({.holding = 4, .footing = Footing::Back}, lowest).hits == std::vector<Hit>{{0.525F}});
-        CHECK(next_move({.holding = 6}, lowest).style == 0x2F);
-        CHECK(next_move({.holding = 6, .footing = Footing::Left}, lowest).style == 0x37);
-        CHECK(next_move({.holding = 6, .footing = Footing::Right}, lowest).style == 0x33);
-        CHECK(next_move({.holding = 6, .footing = Footing::Back}, lowest).hits ==
+        CHECK(next_move({.weapon_stance = 4, .footing = Footing::Back}, lowest).hits == std::vector<Hit>{{0.525F}});
+        CHECK(next_move({.weapon_stance = 6}, lowest).style == 0x2F);
+        CHECK(next_move({.weapon_stance = 6, .footing = Footing::Left}, lowest).style == 0x37);
+        CHECK(next_move({.weapon_stance = 6, .footing = Footing::Right}, lowest).style == 0x33);
+        CHECK(next_move({.weapon_stance = 6, .footing = Footing::Back}, lowest).hits ==
               std::vector<Hit>{{0.2F}, {0.53F, std::nullopt, true}});
     }
     SUBCASE("in the Collector's Edition the last move of a combo with a weapon asks for skill") {
-        CHECK(clicked({.holding = 1}) == Styles{0x15, 0x16, 0x17});
-        CHECK(clicked({.holding = 1, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x1A});
-        CHECK(clicked({.holding = 2}) == Styles{0x15, 0x16, 0x17, 0x18});
-        CHECK(clicked({.holding = 2, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x18, 0x1A});
-        CHECK(clicked({.holding = 5, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x18, 0x1A});
-        CHECK(clicked({.holding = 1, .footing = Footing::Left}) == Styles{0x1B, 0x1C, 0x1D});
-        CHECK(clicked({.holding = 1, .footing = Footing::Left, .skilled = true}) == Styles{0x1B, 0x1C, 0x1D, 0x20});
-        CHECK(clicked({.holding = 2, .footing = Footing::Left, .skilled = true}) ==
+        CHECK(clicked({.weapon_stance = 1}) == Styles{0x15, 0x16, 0x17});
+        CHECK(clicked({.weapon_stance = 1, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x1A});
+        CHECK(clicked({.weapon_stance = 2}) == Styles{0x15, 0x16, 0x17, 0x18});
+        CHECK(clicked({.weapon_stance = 2, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x18, 0x1A});
+        CHECK(clicked({.weapon_stance = 5, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x18, 0x1A});
+        CHECK(clicked({.weapon_stance = 1, .footing = Footing::Left}) == Styles{0x1B, 0x1C, 0x1D});
+        CHECK(clicked({.weapon_stance = 1, .footing = Footing::Left, .skilled = true}) ==
+              Styles{0x1B, 0x1C, 0x1D, 0x20});
+        CHECK(clicked({.weapon_stance = 2, .footing = Footing::Left, .skilled = true}) ==
               Styles{0x1B, 0x1C, 0x1D, 0x1E, 0x20});
-        // Both ways of holding a pair have the same combo.
-        CHECK(clicked({.holding = 4, .skilled = true}) == clicked({.holding = 3, .skilled = true}));
-        CHECK(clicked({.holding = 3, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x1A});
+        // Both stances with a pair have the same combo.
+        CHECK(clicked({.weapon_stance = 4, .skilled = true}) == clicked({.weapon_stance = 3, .skilled = true}));
+        CHECK(clicked({.weapon_stance = 3, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x1A});
 
         // The last move of one weapon: two hits, and no walking for 1.4 seconds.
-        const auto last = next_move({.holding = 1, .combo_state = 0x3F, .skilled = true}, lowest);
+        const auto last = next_move({.weapon_stance = 1, .combo_state = 0x3F, .skilled = true}, lowest);
         CHECK(last.action == 121);
         CHECK(last.hits == std::vector<Hit>{{0.33F}, {0.95F, std::nullopt, true}});
         CHECK(last.busy == doctest::Approx(1.4F));
         CHECK(last.bonus == StyleBonus{4, 100, 256.0F});
         // That of a pair: a hit of each weapon, then a sweep of each to its side.
-        const auto of_a_pair = next_move({.holding = 3, .combo_state = 0x3F, .skilled = true}, lowest);
+        const auto of_a_pair = next_move({.weapon_stance = 3, .combo_state = 0x3F, .skilled = true}, lowest);
         CHECK(of_a_pair.hits == std::vector<Hit>{{0.73F},
                                                  {0.76F, std::nullopt, true},
                                                  {1.1F, Hit::Sweep{0, 256, 0.16F}},
                                                  {1.1F, Hit::Sweep{1024, 768, 0.16F}, true}});
     }
     SUBCASE("bare hands strike twice, and Kung Fu has combos that ask for no skill in the Collector's Edition") {
-        const auto punch = next_move({.holding = 0}, lowest);
+        const auto punch = next_move({.weapon_stance = 0}, lowest);
         CHECK(punch.action == 101);
         CHECK(punch.hits == std::vector<Hit>{{0.65F}});
         CHECK(punch.takes == doctest::Approx(0.8F));
         CHECK(punch.window == doctest::Approx(0.3F));
         CHECK(punch.bonus == StyleBonus{.more_reach = 256.0F});
-        CHECK(clicked({.holding = 0, .skilled = true}) == Styles{0x15, 0x16});
-        CHECK(clicked({.holding = 0, .footing = Footing::Left}) == Styles{0x1B, 0x1C});
+        CHECK(clicked({.weapon_stance = 0, .skilled = true}) == Styles{0x15, 0x16});
+        CHECK(clicked({.weapon_stance = 0, .footing = Footing::Left}) == Styles{0x1B, 0x1C});
 
-        CHECK(clicked({.holding = 6}) == Styles{0x2F, 0x30, 0x31, 0x2B});
-        CHECK(clicked({.holding = 6, .footing = Footing::Left}) == Styles{0x37, 0x38, 0x39, 0x2D});
-        CHECK(clicked({.holding = 6, .footing = Footing::Right}) == Styles{0x33, 0x34, 0x35, 0x2C});
-        CHECK(next_move({.holding = 6, .combo_state = 0x21}, lowest).bonus == StyleBonus{2, 400, 256.0F});
+        CHECK(clicked({.weapon_stance = 6}) == Styles{0x2F, 0x30, 0x31, 0x2B});
+        CHECK(clicked({.weapon_stance = 6, .footing = Footing::Left}) == Styles{0x37, 0x38, 0x39, 0x2D});
+        CHECK(clicked({.weapon_stance = 6, .footing = Footing::Right}) == Styles{0x33, 0x34, 0x35, 0x2C});
+        CHECK(next_move({.weapon_stance = 6, .combo_state = 0x21}, lowest).bonus == StyleBonus{2, 400, 256.0F});
         for (const int style : {0x15, 0x16, 0x1A, 0x1B, 0x20, 1}) {
             CHECK(!odl::rules::counts_kung_fu(static_cast<std::uint8_t>(style)));
         }
@@ -1324,13 +1325,13 @@ TEST_CASE("a member opens a combo by how it moves, and ends it by its skill or, 
         }
     }
     SUBCASE("in the Steam release no click gives the last move, and a held button does after any move") {
-        CHECK(clicked({.steam_version = true, .holding = 1, .skilled = true}) == Styles{0x15, 0x16, 0x17});
-        CHECK(clicked({.steam_version = true, .holding = 2, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x18});
-        CHECK(clicked({.steam_version = true, .holding = 6, .skilled = true}) == Styles{0x2F, 0x30, 0x31});
-        CHECK(next_move({.steam_version = true, .holding = 1}, lowest).combo_state_if_held == 0);
+        CHECK(clicked({.steam_version = true, .weapon_stance = 1, .skilled = true}) == Styles{0x15, 0x16, 0x17});
+        CHECK(clicked({.steam_version = true, .weapon_stance = 2, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x18});
+        CHECK(clicked({.steam_version = true, .weapon_stance = 6, .skilled = true}) == Styles{0x2F, 0x30, 0x31});
+        CHECK(next_move({.steam_version = true, .weapon_stance = 1}, lowest).combo_state_if_held == 0);
 
         struct Held {
-            std::uint8_t holding;
+            std::uint8_t weapon_stance;
             Footing footing;
             std::uint8_t combo_state;
             float seconds;
@@ -1340,26 +1341,29 @@ TEST_CASE("a member opens a combo by how it moves, and ends it by its skill or, 
                                  Held{5, Footing::Ahead, 0x40, 1.0F, 0x1A}, Held{1, Footing::Left, 0x4A, 0.4F, 0x20},
                                  Held{3, Footing::Right, 0x4A, 0.8F, 0x20}, Held{6, Footing::Ahead, 0x22, 0.8F, 0x2B},
                                  Held{6, Footing::Right, 0x2C, 1.2F, 0x2C}, Held{6, Footing::Left, 0x36, 1.2F, 0x2D}}) {
-            CAPTURE(held.holding);
+            CAPTURE(held.weapon_stance);
             CAPTURE(held.combo_state);
             const auto move = next_move(
-                {.steam_version = true, .holding = held.holding, .footing = held.footing, .skilled = true}, lowest);
+                {.steam_version = true, .weapon_stance = held.weapon_stance, .footing = held.footing, .skilled = true},
+                lowest);
             CHECK(move.combo_state_if_held == held.combo_state);
             CHECK(move.held_for == doctest::Approx(held.seconds));
-            const auto last = next_move(
-                {.steam_version = true, .holding = held.holding, .combo_state = held.combo_state, .skilled = true},
-                lowest);
+            const auto last = next_move({.steam_version = true,
+                                         .weapon_stance = held.weapon_stance,
+                                         .combo_state = held.combo_state,
+                                         .skilled = true},
+                                        lowest);
             CHECK(last.style == held.style);
             CHECK(last.combo_state == 0);
             CHECK(last.combo_state_if_held == 0);
         }
     }
-    SUBCASE("the actions of a way of holding are those of every move that it can make") {
-        CHECK(odl::rules::attack_actions(MemberAttacker{.holding = 0}) == Actions{26, 101, 102, 106, 107});
+    SUBCASE("the actions of a weapon stance are those of every move that it can make") {
+        CHECK(odl::rules::attack_actions(MemberAttacker{.weapon_stance = 0}) == Actions{26, 101, 102, 106, 107});
         const Actions with_one_weapon{26, 101, 102, 103, 106, 107, 108, 121, 122};
-        CHECK(odl::rules::attack_actions(MemberAttacker{.holding = 1}) == with_one_weapon);
-        CHECK(odl::rules::attack_actions(MemberAttacker{.steam_version = true, .holding = 1}) == with_one_weapon);
-        CHECK(odl::rules::attack_actions(MemberAttacker{.holding = 6}) ==
+        CHECK(odl::rules::attack_actions(MemberAttacker{.weapon_stance = 1}) == with_one_weapon);
+        CHECK(odl::rules::attack_actions(MemberAttacker{.steam_version = true, .weapon_stance = 1}) == with_one_weapon);
+        CHECK(odl::rules::attack_actions(MemberAttacker{.weapon_stance = 6}) ==
               Actions{10, 26, 111, 112, 113, 114, 115, 134, 135, 136});
     }
 }
@@ -1423,12 +1427,12 @@ TEST_CASE("a member strikes with its skill in the weapon that deals the hit, or 
         CHECK(kick.weapon_skill == 0);
     }
     SUBCASE("without Kung Fu a member holds its fists as anybody, and with it in a way of its own") {
-        CHECK(odl::rules::way_of_holding(character, items, 46) == 0);
+        CHECK(odl::rules::weapon_stance(character, items, 46) == 0);
         character.skills[46] = 1;
-        CHECK(odl::rules::way_of_holding(character, items, 46) == 6);
-        CHECK(odl::rules::way_of_holding(character, items, 1) == 0);
+        CHECK(odl::rules::weapon_stance(character, items, 46) == 6);
+        CHECK(odl::rules::weapon_stance(character, items, 1) == 0);
         character.carried.push_back({2, 1, true});
-        CHECK(odl::rules::way_of_holding(character, items, 46) != 6);
+        CHECK(odl::rules::weapon_stance(character, items, 46) != 6);
     }
 }
 
@@ -1682,29 +1686,29 @@ TEST_CASE("a new member is given the kit of everyone and that of its class, and 
         CHECK(fighter.carried ==
               Carried{{21, 1, false}, {22, 1, true}, {12, 3, false}, {30, 1, true}, {23, 1, true}, {14, 1, !steam}});
         CHECK(odl::rules::weapon_in_hand(fighter, items) == &item(30));
-        CHECK(odl::rules::way_of_holding(fighter, items, kung_fu) == 1);
+        CHECK(odl::rules::weapon_stance(fighter, items, kung_fu) == 1);
 
         const auto mage = of_class(2);
         CHECK(mage.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}, {31, 1, true}, {15, 200, false}});
-        CHECK(odl::rules::way_of_holding(mage, items, kung_fu) == 5);
+        CHECK(odl::rules::weapon_stance(mage, items, kung_fu) == 5);
 
         // A class without its own kit has only the common kit, and fights with its fists.
         const auto adept = of_class(3);
         CHECK(adept.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}});
         CHECK(odl::rules::weapon_in_hand(adept, items) == nullptr);
-        CHECK(odl::rules::way_of_holding(adept, items, kung_fu) == 0);
+        CHECK(odl::rules::weapon_stance(adept, items, kung_fu) == 0);
 
         // A second visible melee weapon is in the other hand. A throwing weapon is in neither.
         auto rogue = of_class(4);
         CHECK(rogue.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}, {32, 1, true}, {32, 1, true},
                                        {33, 1, true}});
         CHECK(odl::rules::weapon_in_hand(rogue, items) == &item(32));
-        CHECK(odl::rules::way_of_holding(rogue, items, kung_fu) == 3);
+        CHECK(odl::rules::weapon_stance(rogue, items, kung_fu) == 3);
         rogue.carried[4].worn = false;
-        CHECK(odl::rules::way_of_holding(rogue, items, kung_fu) == 1);
+        CHECK(odl::rules::weapon_stance(rogue, items, kung_fu) == 1);
         // A weapon whose stance no body type has is ignored.
         item(32).stance = 7;
-        CHECK(odl::rules::way_of_holding(rogue, items, kung_fu) == 0);
+        CHECK(odl::rules::weapon_stance(rogue, items, kung_fu) == 0);
         item(32).stance = 1;
 
         // An item that the table does not have is carried and no more.

@@ -200,22 +200,22 @@ what is under it through. Nothing is drawn while the breath is whole.
 
 ### The portrait on the member frame
 
-The portrait in [the member frame](#the-member-frame-of-steam) is a picture that Steam
+The portrait in [the member frame](#the-member-frame-of-steam) is an image that Steam
 takes of the creature itself, as it stands in the scene with what it wears (steam
 `00505010`). Lengths are in world units, and angles in units of 1,024 to the full turn.
 
 - **When it is taken.** A routine that runs with every frame (steam `0044b950`) takes the
-  picture of a member that has none yet. The routine that builds the model of a creature
-  from what it wears (steam `00498fb0`) marks the picture of that creature as stale, and it
-  is taken again two frames after. So the picture is a still of the member as it stood at
-  that moment, and it changes with the gear. That routine also has the member
-  [stand anew](creature-animation.md#a-member-that-is-dressed), so the picture after a
-  change of gear is of a member that has just begun to ease from the pose of its skeleton
-  into standing. The picture of the creature in the second frame is taken whenever that
+  portrait of a member that has none yet. The routine that builds the model of a creature
+  from what it wears (steam `00498fb0`) marks the portrait of that creature as stale, and
+  it is taken again two frames after. So the portrait is a still of the member as it stood
+  at that moment, and it changes with the gear. That routine also has the member [stand
+  anew](creature-animation.md#a-member-that-is-dressed), so the portrait after a change of
+  gear is of a member that has just begun to ease from the pose of its skeleton into
+  standing. The portrait of the creature in the second frame is taken whenever that
   creature is another than the last.
 - **Where the camera stands** (steam `00504bf0`). From the feet of the creature it is 3,360
   ahead by the heading of the creature, 132 to its left and 1,424 up. The creature is then
-  turned to face 60 units to the left of the camera for as long as the picture takes, and
+  turned to face 60 units to the left of the camera for as long as the portrait takes, and
   has its heading back after. So it is seen from the same side whatever way it faced.
 - **What the camera looks at** is the bone `ArrowHead` of the creature's model, or for a
   model without it the bone `HelmBase`, where [a helm](../formats/attachment-table.md)
@@ -239,14 +239,14 @@ takes of the creature itself, as it stands in the scene with what it wears (stea
   scene, and no fog. The view is that of the whole screen, with
   [the zoom](camera.md#the-two-releases) of 1.3. The square is then copied into a texture
   of 128 × 128, and the frame of the game is drawn over it.
-- **The wider the screen, the less the picture shows.** The focal length of the view is the
-  larger side of the screen over 1.3, in pixels, and the square is 128 pixels on any
+- **The wider the screen, the less the portrait shows.** The focal length of the view is
+  the larger side of the screen over 1.3, in pixels, and the square is 128 pixels on any
   screen. On a screen 1,280 wide the 67 pixels that the frame shows are 229 units of the
   creature, a head. On one 1,920 wide they are 152 units, and on one 3,840 wide 76.
-- **How the frame draws it** (steam `00414f80`): 67 × 67 pixels of the picture from 31, 46
-  on, filtered linearly, with the colours of the picture and the alpha of the round mask,
-  which is 67 × 67 at 330, 75 of the frame's texture. The alpha of the picture is not
-  used. The second frame shows the pixels from 31, 36 on.
+- **How the frame draws it** (steam `00414f80`): 67 × 67 pixels of the portrait from 31,
+  46 on, filtered linearly, with the colours of the portrait and the alpha of the round
+  mask, which is 67 × 67 at 330, 75 of the frame's texture. The alpha of the portrait is
+  not used. The second frame shows the pixels from 31, 36 on.
 
 ### The screen of a lock or a trap
 
@@ -270,8 +270,8 @@ alike:
 
 What both do alike:
 
-- **The nine symbols are the same pictures**, in three sets: blue-grey, coloured and
-  golden. The Collector's Edition loads the first two as bitmaps of 27 × 27,
+- **The nine symbols are the same images**, in three sets: blue-grey, coloured and golden.
+  The Collector's Edition loads the first two as bitmaps of 27 × 27,
   `interface/traps/DEVGD_BW%02d.bmp` and `DEVGD_CLR%02d.bmp` from 00 to 08, and leaves the
   golden `devGD%02d.bmp` of that folder alone. Steam has all three in its texture, 38 × 38
   and 40 apart, from 406 across: the blue-grey at 16 down, the coloured at 56 and the golden
@@ -585,10 +585,10 @@ game makes one the capital of the other: its fonts show ß for both.
 
 ### The portrait
 
-`scene::portrait_of` (`engine/scene/portrait.h`) works out
-[the shot](#the-portrait-on-the-member-frame) for a creature: the creature turned and
-upright, the camera with its view, and the light as the sums of `level::lighting_by` leave
-it. `scene::portrait_pose` gives the pose for the picture, which is not the pose that the
+`scene::portrait_of` (`engine/scene/portrait.h`) works out [the
+shot](#the-portrait-on-the-member-frame) for a creature: the creature turned and upright,
+the camera with its view, and the light as the sums of `level::lighting_by` leave it.
+`scene::portrait_pose` gives the pose for the portrait, which is not the pose that the
 creature has in the scene: the start of the animation in which it stands at ease, or the
 rest pose of a model without that animation.
 
@@ -596,23 +596,23 @@ The camera goes by the head itself. The head is the vertices of the body that th
 `Bip01 Head`, or a bone under it, moves more than any other bone does, in that pose. What
 the body wears is not counted, so a helm does not change the shot. The camera looks from
 the side that the game's camera is on, from as far as makes the larger of the head's width
-and height half as wide as the picture, which is about what the game shows of a human on a
-screen 1,280 wide. It aims over the middle of the head by as much as puts that middle in
+and height half as wide as the portrait, which is about what the game shows of a human on
+a screen 1,280 wide. It aims over the middle of the head by as much as puts that middle in
 the middle of the 67 × 67 pixels that the frame shows. All nine body types of a member
 have that bone. A body without it, or with no vertex on it, gets the game's shot.
 
 `draw_portrait` of `scene::LevelScene` and of `scene::OverworldScene` draws the leader alone
 by it, with what it wears and holds. It is drawn into a target of its own, a
-`render::OffscreenTarget` with the colour format of the frames, which gives the picture
+`render::OffscreenTarget` with the colour format of the frames, which gives the portrait
 back as an image. `scene::portrait_field_of_view` gives the field of view for a screen, as
 the game's view has it.
 
-`Ui::prepare` of the game program takes the picture, before the render pass of a frame:
+`Ui::prepare` of the game program takes the portrait, before the render pass of a frame:
 when the member frame has none, when what the scene draws the leader dressed by
-(`Play::shown_dress`) is no longer what the picture was taken of, and when the size of the
-screen is another. `MemberFrame::shown_portrait` cuts the 67 × 67 pixels that the frame
-shows out of the picture and gives each the alpha of the round mask. That is a texture of
-its own, which the frame draws as any of its pieces, before them all.
+(`Play::shown_dress`) is no longer what the portrait was taken of, and when the size of
+the screen is another. `MemberFrame::shown_portrait` cuts the 67 × 67 pixels that the
+frame shows out of the portrait and gives each the alpha of the round mask. That is a
+texture of its own, which the frame draws as any of its pieces, before them all.
 
 ### The custom breath meter
 
@@ -676,7 +676,7 @@ its sprites.
 - The portrait is taken in the frame after the one in which a window changes what the
   leader wears, once the scene has dressed the leader, and the game takes it two frames
   after. It is taken again when the size of the screen changes, which was not read for the
-  game. A member whose model changes with the same gear on keeps the picture that it had.
+  game. A member whose model changes with the same gear on keeps the portrait that it had.
 - A member without a class has no icon of one on the member frame. The game draws what is
   beside the sheet.
 - In a game of Steam nothing but the empty bar of the hit points says that the member is

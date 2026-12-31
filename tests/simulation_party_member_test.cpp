@@ -561,7 +561,7 @@ TEST_CASE("a member gets about on the overworld, and no further than its edge") 
     CHECK(in_the_lake.swims());
 }
 
-TEST_CASE("a member swings in the combo of its way of holding, and each hit lands after its time") {
+TEST_CASE("a member swings in the combo of its weapon stance, and each hit lands after its time") {
     using Way = data::ActionTable::Way;
     namespace action = level::creature_action;
     constexpr float wait = 0.5F;

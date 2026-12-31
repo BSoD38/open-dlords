@@ -34,7 +34,7 @@ using Rgb = std::array<float, 3>;
 using Pixel = std::array<std::uint8_t, 4>;
 
 // A glyph of a font of the game: rows of pixels, each a colour and an alpha.
-struct Picture {
+struct GlyphBitmap {
     int width = 0;
     int height = 0;
     // How far the first row is below the pen.
@@ -47,7 +47,7 @@ struct Picture {
         return std::ranges::any_of(pixels, [](const Pixel& pixel) { return pixel[3] >= 128; });
     }
 };
-using Pictures = std::array<Picture, 256>;
+using GlyphBitmaps = std::array<GlyphBitmap, 256>;
 
 float brightness(const Pixel& pixel) { return static_cast<float>(pixel[0] + pixel[1] + pixel[2]) / 3.0F; }
 
@@ -71,7 +71,7 @@ struct Style {
     std::optional<Rgb> rim;
 };
 
-std::optional<Style> style_of(const Pictures& pictures, const Font& made, bool hard) {
+std::optional<Style> style_of(const GlyphBitmaps& bitmaps, const Font& made, bool hard) {
     struct Seen {
         float brightness = 0;
         Pixel pixel{};
@@ -79,13 +79,13 @@ std::optional<Style> style_of(const Pictures& pictures, const Font& made, bool h
     };
     std::vector<Seen> seen;
     for (const char letter : letters) {
-        const auto& picture = pictures[static_cast<unsigned char>(letter)];
-        for (int y = 0; y < picture.height; ++y) {
-            for (int x = 0; x < picture.width; ++x) {
-                if (picture.shows(x, y)) {
-                    const bool at_the_edge = !picture.shows(x - 1, y) || !picture.shows(x + 1, y) ||
-                                             !picture.shows(x, y - 1) || !picture.shows(x, y + 1);
-                    seen.push_back({brightness(picture.at(x, y)), picture.at(x, y), at_the_edge});
+        const auto& bitmap = bitmaps[static_cast<unsigned char>(letter)];
+        for (int y = 0; y < bitmap.height; ++y) {
+            for (int x = 0; x < bitmap.width; ++x) {
+                if (bitmap.shows(x, y)) {
+                    const bool at_the_edge = !bitmap.shows(x - 1, y) || !bitmap.shows(x + 1, y) ||
+                                             !bitmap.shows(x, y - 1) || !bitmap.shows(x, y + 1);
+                    seen.push_back({brightness(bitmap.at(x, y)), bitmap.at(x, y), at_the_edge});
                 }
             }
         }
@@ -123,16 +123,16 @@ std::optional<Style> style_of(const Pictures& pictures, const Font& made, bool h
         int first = 0;
         int last = -1;
     };
-    const auto lit = [&](const Picture& picture, int x, int y) {
-        return picture.shows(x, y) && (!rimmed || brightness(picture.at(x, y)) >= middle);
+    const auto lit = [&](const GlyphBitmap& bitmap, int x, int y) {
+        return bitmap.shows(x, y) && (!rimmed || brightness(bitmap.at(x, y)) >= middle);
     };
     const auto rows_of = [&](char letter) {
-        const auto& picture = pictures[static_cast<unsigned char>(letter)];
-        Span rows{picture.height, -1};
-        for (int y = 0; y < picture.height; ++y) {
-            for (int x = 0; x < picture.width; ++x) {
-                if (lit(picture, x, y)) {
-                    rows = {std::min(rows.first, y + picture.drop), y + picture.drop};
+        const auto& bitmap = bitmaps[static_cast<unsigned char>(letter)];
+        Span rows{bitmap.height, -1};
+        for (int y = 0; y < bitmap.height; ++y) {
+            for (int x = 0; x < bitmap.width; ++x) {
+                if (lit(bitmap, x, y)) {
+                    rows = {std::min(rows.first, y + bitmap.drop), y + bitmap.drop};
                 }
             }
         }
@@ -147,7 +147,7 @@ std::optional<Style> style_of(const Pictures& pictures, const Font& made, bool h
     Style style;
     style.cap_height = static_cast<float>(capital.last - capital.first + 1);
     style.line = capital.last + 1;
-    const auto& h = pictures['H'];
+    const auto& h = bitmaps['H'];
     style.lead = h.width;
     for (int y = 0; y < h.height; ++y) {
         for (int x = 0; x < style.lead; ++x) {
@@ -158,11 +158,11 @@ std::optional<Style> style_of(const Pictures& pictures, const Font& made, bool h
     }
     float count = 0;
     for (const char letter : letters) {
-        const auto& picture = pictures[static_cast<unsigned char>(letter)];
-        Span shown{picture.width, -1};
-        for (int y = 0; y < picture.height; ++y) {
-            for (int x = 0; x < picture.width; ++x) {
-                if (picture.shows(x, y)) {
+        const auto& bitmap = bitmaps[static_cast<unsigned char>(letter)];
+        Span shown{bitmap.width, -1};
+        for (int y = 0; y < bitmap.height; ++y) {
+            for (int x = 0; x < bitmap.width; ++x) {
+                if (bitmap.shows(x, y)) {
                     shown = {std::min(shown.first, x), std::max(shown.last, x)};
                 }
             }
@@ -312,16 +312,16 @@ Baked bake(const Style& style) {
     return baked;
 }
 
-formats::Image add_fallback(Font& made, const Pictures& pictures, bool hard, std::uint32_t texture) {
-    const auto style = style_of(pictures, made, hard);
+formats::Image add_fallback(Font& made, const GlyphBitmaps& bitmaps, bool hard, std::uint32_t texture) {
+    const auto style = style_of(bitmaps, made, hard);
     if (!style) {
         return {};
     }
     auto baked = bake(*style);
     made.fallback = std::move(baked.glyphs);
     made.fallback_texture = texture;
-    for (std::size_t code = U' ' + 1; code < pictures.size(); ++code) {
-        made.lacking[code] = baked.inked[code] && !pictures[code].shows_anything();
+    for (std::size_t code = U' ' + 1; code < bitmaps.size(); ++code) {
+        made.lacking[code] = baked.inked[code] && !bitmaps[code].shows_anything();
     }
     // No font of the game has the y with two dots: what one shows for 0xFF is the sharp s, 0xDF.
     made.lacking[0xFF] = baked.inked[0xFF];
@@ -333,43 +333,43 @@ formats::Image add_fallback(Font& made, const Pictures& pictures, bool hard, std
 formats::Image add_fallback(Font& made, const formats::BitmapFont& font, const formats::FontPalette& palette,
                             std::uint32_t texture) {
     const auto colours = palette.row(formats::FontPalette::drawn_row);
-    Pictures pictures;
-    for (std::size_t code = 0; code < std::min(font.glyphs.size(), pictures.size()); ++code) {
+    GlyphBitmaps bitmaps;
+    for (std::size_t code = 0; code < std::min(font.glyphs.size(), bitmaps.size()); ++code) {
         const auto& glyph = font.glyphs[code];
-        auto& picture = pictures[code];
-        picture.width = glyph.width;
-        picture.height = glyph.width == 0 ? 0 : static_cast<int>(glyph.pixels.size() / glyph.width);
+        auto& bitmap = bitmaps[code];
+        bitmap.width = glyph.width;
+        bitmap.height = glyph.width == 0 ? 0 : static_cast<int>(glyph.pixels.size() / glyph.width);
         for (const auto value : glyph.pixels) {
             if (value == 0 || value == formats::BitmapFont::outline) {
-                picture.pixels.push_back({});
+                bitmap.pixels.push_back({});
             } else if (font.kind == formats::BitmapFont::Kind::Mask) {
-                picture.pixels.push_back({255, 255, 255, 255});
+                bitmap.pixels.push_back({255, 255, 255, 255});
             } else {
                 const auto rgb = formats::rgb565_to_rgb888(colours[value]);
-                picture.pixels.push_back({rgb[0], rgb[1], rgb[2], 255});
+                bitmap.pixels.push_back({rgb[0], rgb[1], rgb[2], 255});
             }
         }
     }
-    return add_fallback(made, pictures, true, texture);
+    return add_fallback(made, bitmaps, true, texture);
 }
 
 formats::Image add_fallback(Font& made, const formats::AtlasFont& font, std::uint32_t texture) {
-    Pictures pictures;
+    GlyphBitmaps bitmaps;
     for (const auto& glyph : font.glyphs) {
-        auto& picture = pictures[glyph.character];
-        picture.width = static_cast<int>(glyph.width);
-        picture.height = static_cast<int>(glyph.height);
-        picture.drop = -glyph.ascent;
+        auto& bitmap = bitmaps[glyph.character];
+        bitmap.width = static_cast<int>(glyph.width);
+        bitmap.height = static_cast<int>(glyph.height);
+        bitmap.drop = -glyph.ascent;
         for (std::uint32_t y = glyph.y; y < glyph.y + glyph.height; ++y) {
             for (std::uint32_t x = glyph.x; x < glyph.x + glyph.width; ++x) {
                 const auto* texel = &font.atlas.rgba[(std::size_t{y} * font.atlas.width + x) * 4];
-                auto& pixel = picture.pixels.emplace_back();
+                auto& pixel = bitmap.pixels.emplace_back();
                 std::ranges::transform(texel, texel + pixel.size(), pixel.begin(),
                                        [](std::byte channel) { return std::to_integer<std::uint8_t>(channel); });
             }
         }
     }
-    return add_fallback(made, pictures, false, texture);
+    return add_fallback(made, bitmaps, false, texture);
 }
 
 } // namespace odl::ui

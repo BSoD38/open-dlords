@@ -1295,18 +1295,18 @@ RELEASE_TEST_CASE("game data: in the play scene a game loaded on the map it was 
             start.save = saved;
             const auto fresh = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
             CHECK(play->save() == fresh->save());
-            const auto restarted_picture = drawn(*play);
-            const auto fresh_picture = drawn(*fresh);
+            const auto restarted_image = drawn(*play);
+            const auto fresh_image = drawn(*fresh);
             std::size_t other_pixels = 0;
-            for (std::size_t i = 0; i < fresh_picture.size(); i += 4) {
+            for (std::size_t i = 0; i < fresh_image.size(); i += 4) {
                 const auto differs = [&](std::size_t channel) {
-                    return std::abs(std::to_integer<int>(restarted_picture[i + channel]) -
-                                    std::to_integer<int>(fresh_picture[i + channel])) > 8;
+                    return std::abs(std::to_integer<int>(restarted_image[i + channel]) -
+                                    std::to_integer<int>(fresh_image[i + channel])) > 8;
                 };
                 other_pixels += differs(0) || differs(1) || differs(2) ? 1 : 0;
             }
             // The wind in the grass and the flames do not start again.
-            CHECK(other_pixels < fresh_picture.size() / 4 / (level ? 50 : 5));
+            CHECK(other_pixels < fresh_image.size() / 4 / (level ? 50 : 5));
             CHECK(graphics->validation_messages() == 0);
         }
     }
@@ -1916,7 +1916,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member changes its weapons and
             const auto with_the_sword = drawn();
             CHECK(play->leader().style() == 1);
 
-            // Armour that comes off leaves the way of holding as it is, and the body eases into standing anew.
+            // Armour that comes off leaves the weapon stance as it is, and the body eases into standing anew.
             const auto& carried = play->character().carried;
             const auto armour = std::ranges::find_if(carried, [&](const auto& each) {
                 return each.worn && items.item(static_cast<std::size_t>(each.item)).category == data::ItemRecord::Armour;
@@ -1990,14 +1990,14 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait of the leader is of
         const Game game(root, imported_from(root), [](const std::string&) {});
         // The scenes are made to draw into `frames`, and draw the portrait into another target.
         render::OffscreenTarget frames(*graphics, {320, 180});
-        render::OffscreenTarget picture(*graphics, {scene::portrait_size, scene::portrait_size});
+        render::OffscreenTarget portrait_target(*graphics, {scene::portrait_size, scene::portrait_size});
         std::optional<formats::Image> first;
         for (const auto& level : {std::optional<std::string>(), std::optional<std::string>("Inn21")}) {
             Start start = quiet();
             start.level = level;
             Play play(*graphics, frames.render_pass(), game, start);
             play.advance(frame, {});
-            const auto taken = picture.render(
+            const auto taken = portrait_target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) {
                     play.draw_portrait(commands, extent, scene::portrait_field_of_view(1280.0F, 1024.0F));
                 },
@@ -2011,7 +2011,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait of the leader is of
             CHECK(brightest_at(2, 2) == 0);
             CHECK(brightest_at(125, 2) == 0);
             CHECK(brightest_at(125, 64) == 0);
-            // The camera looks at the bone of the helm, and the face fills most of what a frame shows of the picture.
+            // The camera looks at the bone of the helm, and the face fills most of what a frame shows of the portrait.
             CHECK(brightest_at(64, 64) > 60);
             int of_the_head = 0;
             int lit = 0;
@@ -2026,7 +2026,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait of the leader is of
             if (!first) {
                 first = taken;
             }
-            // The same picture wherever the leader stands and whatever lights the place, but for the edges.
+            // The same portrait wherever the leader stands and whatever lights the place, but for the edges.
             std::size_t apart = 0;
             for (std::size_t i = 0; i < taken.rgba.size(); ++i) {
                 apart += static_cast<std::size_t>(
@@ -2038,7 +2038,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait of the leader is of
                 for (int i = 0; i < 8; ++i) {
                     play.advance(0.25F, {});
                 }
-                const auto later = picture.render(
+                const auto later = portrait_target.render(
                     [&](VkCommandBuffer commands, VkExtent2D extent) {
                         play.draw_portrait(commands, extent, scene::portrait_field_of_view(1280.0F, 1024.0F));
                     },
@@ -2058,7 +2058,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait has the head of a l
         }
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget frames(*graphics, {320, 180});
-        render::OffscreenTarget picture(*graphics, {scene::portrait_size, scene::portrait_size});
+        render::OffscreenTarget portrait_target(*graphics, {scene::portrait_size, scene::portrait_size});
         Play play(*graphics, frames.render_pass(), game, quiet());
         for (std::uint8_t race = 0; race < data::CharacterRules::race_count; ++race) {
             for (const bool woman : {false, true}) {
@@ -2079,7 +2079,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait has the head of a l
                 play.load(bare);
                 play.advance(frame, {});
                 for (const float screen_width : {1280.0F, 3840.0F}) {
-                    const auto taken = picture.render(
+                    const auto taken = portrait_target.render(
                         [&](VkCommandBuffer commands, VkExtent2D extent) {
                             play.draw_portrait(commands, extent, scene::portrait_field_of_view(screen_width, 1024.0F));
                         },
@@ -2323,7 +2323,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 CHECK(light_of_the_ring(sprites_of(unprepared)) < 81 * 10);
                 CHECK(light_of_the_ring(sprites) > 81 * 60);
                 // The portrait is of the member as the scene shows it: when the member takes what it wears off in a
-                // window, the picture is taken again in the frame after, once the scene has dressed the member.
+                // window, the portrait is taken again in the frame after, once the scene has dressed the member.
                 for (std::size_t place = play->character().carried.size(); place-- > 0;) {
                     if (play->character().carried[place].worn) {
                         play->take_off(place);

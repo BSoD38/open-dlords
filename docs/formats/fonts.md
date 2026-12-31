@@ -45,11 +45,12 @@ glyphs or the field at 10, and none checks a character code against the number o
 
 Nine fonts, `DAKFNT12` to `DAKFNT19` and `DAKFNT21`, have glyphs above 127: 53 of them, at
 their places in Windows-1252. They are ¡, ¨, ª, º, ¿ and the letters from À to ü without Å,
-Æ, Ï, Ð, ×, Ø, Ý, Þ and the small letters of those. 255 has the picture of 223, ß, which is
-what the 0x20 that [Steam adds to a capital](../systems/ui.md#the-member-frame-of-steam)
-makes of 223. `DAKFNT18` has 175 and 239 in place of 191 and 255. The other 13 fonts have
-nothing above 127, and no font has anything from 128 to 160. The record of a character
-without a glyph has a width and shows nothing.
+Æ, Ï, Ð, ×, Ø, Ý, Þ and the small letters of those. 255 has the glyph bitmap of 223, ß,
+which is what the 0x20 that [Steam adds to a
+capital](../systems/ui.md#the-member-frame-of-steam) makes of 223. `DAKFNT18` has 175 and
+239 in place of 191 and 255. The other 13 fonts have nothing above 127, and no font has
+anything from 128 to 160. The record of a character without a glyph has a width and shows
+nothing.
 
 ## Palettes
 

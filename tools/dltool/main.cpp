@@ -1191,17 +1191,18 @@ int cmd_rawitems(std::span<const std::string> args) {
 
 int cmd_save(std::span<const std::string> args) {
     if (args.empty() || args.size() > 2) {
-        throw std::runtime_error("expected <file.sav|file.svg> [picture.tga]");
+        throw std::runtime_error("expected <file.sav|file.svg> [screenshot.tga]");
     }
     const auto game = SavedGame::parse(read_file(args[0]));
     const bool steam = game.release == SavedGame::Release::Steam;
     std::cout << (steam ? "Steam" : "Collector's Edition") << ", version " << game.version
               << (game.network_game ? ", network game" : "") << '\n'
               << game.title << '\n'
-              << game.date << "\npicture " << game.picture.width << 'x' << game.picture.height << "\nin segment "
-              << game.segment << " at " << game.position.x << ' ' << game.position.y << ' ' << game.position.z
-              << "\nday " << game.clock / 86400 << ", " << game.clock / 3600 % 24 << ':' << std::setw(2)
-              << std::setfill('0') << game.clock / 60 % 60 << "\nmember " << game.played << " is played\n";
+              << game.date << "\nscreenshot " << game.screenshot.width << 'x' << game.screenshot.height
+              << "\nin segment " << game.segment << " at " << game.position.x << ' ' << game.position.y << ' '
+              << game.position.z << "\nday " << game.clock / 86400 << ", " << game.clock / 3600 % 24 << ':'
+              << std::setw(2) << std::setfill('0') << game.clock / 60 % 60 << "\nmember " << game.played
+              << " is played\n";
 
     for (const auto& member : game.members) {
         std::cout << "member " << member.slot << ": " << member.name << "\trace " << member.race << ", gender "
@@ -1280,7 +1281,7 @@ int cmd_save(std::span<const std::string> args) {
     }
     std::cout << '\n';
     if (args.size() > 1) {
-        save_image(args[1], game.picture);
+        save_image(args[1], game.screenshot);
     }
     return 0;
 }
@@ -1296,28 +1297,31 @@ constexpr Command commands[] = {
     {"strings", "<file>", "List a string table (D6STRING.DAT, iname.dat, mname.dat, pname.dat)", cmd_strings},
     {"textpak", "<file>", "List a text pak (TEXTPAK.000, QUESTTEXT.PAK)", cmd_textpak},
     {"npcpak", "<file>", "List the scripts stored in NPCDATA.PAK", cmd_npcpak},
-    {"npcscript", "<file> <number> [bytecode-out]", "Show one script's keywords and messages, optionally saving its bytecode",
-     cmd_npcscript},
+    {"npcscript", "<file> <number> [bytecode-out]",
+     "Show one script's keywords and messages, optionally saving its bytecode", cmd_npcscript},
     {"npcdis", "<file> <number> [codefile]", "Disassemble one script, optionally interleaved with its source listing",
      cmd_npcdis},
     {"codefile", "<file>", "Print an npccode/CODEFILE.NNN listing with bytecode offsets", cmd_codefile},
     {"altex", "<file> [out-dir]", "Describe an .al8/.al4 texture, optionally exporting frames as TGA", cmd_altex},
     {"font", "<file.FNT> [out.tga]",
-     "List the glyphs of a font, optionally writing them out: the atlas of a Fonts/DLII font, a sheet of 16 to a row otherwise",
+     "List the glyphs of a font, optionally writing them out: the atlas of a Fonts/DLII font, a sheet of 16 to a row "
+     "otherwise",
      cmd_font},
-    {"save", "<file.sav|file.svg> [picture.tga]",
-     "Show the party, the segments and the flags of a saved game, optionally writing its picture out", cmd_save},
-    {"config", "<file>",
-     "List the options of gameopt.dat or config.dat, or what the lines of a .kbd file bind and run", cmd_config},
-    {"import", "<game-dir> <out-dir>",
-     "Import what the game keeps inside its executable into the engine's own files", cmd_import},
+    {"save", "<file.sav|file.svg> [screenshot.tga]",
+     "Show the party, the segments and the flags of a saved game, optionally writing its screenshot out", cmd_save},
+    {"config", "<file>", "List the options of gameopt.dat or config.dat, or what the lines of a .kbd file bind and run",
+     cmd_config},
+    {"import", "<game-dir> <out-dir>", "Import what the game keeps inside its executable into the engine's own files",
+     cmd_import},
     {"items", "<items.odl> [iname.dat]", "List an imported item table", cmd_items},
     {"item", "<items.odl> <number>", "Print every field of one item", cmd_item},
-    {"segments", "<segments.odl>", "List the segments, fog colours and daylight of an imported segment table", cmd_segments},
+    {"segments", "<segments.odl>", "List the segments, fog colours and daylight of an imported segment table",
+     cmd_segments},
     {"encounters", "<encounters.odl> [mname.dat]",
      "List the boxes, the tables of the places and the tables of monsters of the random encounters", cmd_encounters},
     {"scenerules", "<scene_rules.odl>",
-     "List the pools, fires, beams, sounds of doors and other tables that the events of a scene go by", cmd_scene_rules},
+     "List the pools, fires, beams, sounds of doors and other tables that the events of a scene go by",
+     cmd_scene_rules},
     {"characterrules", "<character_rules.odl> [D6STRING.DAT]",
      "List the races, the skills and the classes with what they ask for", cmd_character_rules},
     {"spells", "<spells.odl> [D6STRING.DAT]", "List the spells, and what each is made of", cmd_spells},
@@ -1356,10 +1360,12 @@ constexpr Command commands[] = {
     {"table", "<npcs|lists|treasures|monsters|sounds|props> <file>",
      "List D6NPC.DAT, D6TRLIST.DAT, D6TREAS.DAT, D6MONS.DAT or D6MONSND.DAT", cmd_table},
     {"level", "<file.bsp>", "Summarise a level from its .bsp and the files beside it", cmd_level},
-    {"levelobj", "<file.bsp> <out-dir>", "Export a level's geometry and textures as Wavefront OBJ, MTL and TGA", cmd_levelobj},
+    {"levelobj", "<file.bsp> <out-dir>", "Export a level's geometry and textures as Wavefront OBJ, MTL and TGA",
+     cmd_levelobj},
     {"levelents", "<file.bsp>",
      "List a level's entities, models, doors, textures, lights, waypoints and placed objects", cmd_levelents},
-    {"events", "<folder> [event]", "List the event scripts of EVENTS.DCL and EVENTS.COD, or show one with its instructions", cmd_events},
+    {"events", "<folder> [event]",
+     "List the event scripts of EVENTS.DCL and EVENTS.COD, or show one with its instructions", cmd_events},
     {"scene", "<folder> <segment>", "List the areas, specials, switches, traps and triggers of one segment", cmd_scene},
     {"gr2", "<file.gr2> [bones|tracks]", "Summarise the models and animations of a Granny file", cmd_gr2},
     {"gr2tree", "<file.gr2> [depth] [elements]", "Show every structure of a Granny file by its members' names",
@@ -1368,7 +1374,8 @@ constexpr Command commands[] = {
      cmd_gr2texture},
     {"gr2check", "<folder>", "Read every Granny file under a folder and say which cannot be read", cmd_gr2check},
     {"terrain", "<game-dir>", "Summarise the overworld's terrain and list what is placed on it", cmd_terrain},
-    {"terrainmap", "<game-dir> <out.tga>", "Draw the overworld from above, one pixel for each tile of ground", cmd_terrainmap},
+    {"terrainmap", "<game-dir> <out.tga>", "Draw the overworld from above, one pixel for each tile of ground",
+     cmd_terrainmap},
 };
 
 int usage() {

@@ -13,15 +13,15 @@ Where two sizes or addresses stand together, the first is the Collector's Editio
 | Writes a saved game | `00516dc0` | `0053c540` |
 | Reads one into a game alone | `005177e0` | `0053cec0` |
 | Reads one as the host of a network game | `00518aa0` | `0053afa0` |
-| Reads the title, the party and the picture for the list | `00516230` | |
+| Reads the title, the party and the screenshot for the list | `00516230` | |
 | Packs the state files into the archive | `00516450` | `0053bfc0` |
 | Unpacks them | `00516980` | `00539f40` |
 | Writes the state file of a segment | `00515f20` | `00539790` |
 | Reads it back | `00515fd0` | `00539840` |
 | Writes the state file of the world | `00518150` | `0053a490` |
 
-`SavedGame::parse` in `engine/formats` reads both, and `dltool save <file> [picture.tga]`
-prints what it finds.
+`SavedGame::parse` in `engine/formats` reads both, and `dltool save <file>
+[screenshot.tga]` prints what it finds.
 
 ## The file
 
@@ -29,7 +29,7 @@ prints what it finds.
 |---|---|---|
 | 0x00 | i32 | Version: 150, or 201. Steam also reads [version 200](#versions) |
 | 0x04 | 2 × i32 | Always 0: no routine gives them another value |
-| 0x0C | i32 | Offset of the [title](#title-party-and-picture) |
+| 0x0C | i32 | Offset of the [title](#title-party-and-screenshot) |
 | 0x10 | i32 | Offset of the [state](#the-state-of-the-game) |
 | 0x14 | 2 × i32 | 0 |
 | 0x1C | i32 | Offset of the [archive](#the-archive) |
@@ -40,7 +40,7 @@ prints what it finds.
 The header is 100 bytes. The parts follow it without a gap, in the order of the sections
 below, and the last member ends the file.
 
-## Title, party and picture
+## Title, party and screenshot
 
 This is what the list of saved games shows.
 
@@ -51,10 +51,10 @@ This is what the list of saved games shows.
 | i32 | 1 for a network game |
 | i32 | Members in the party |
 | 52 bytes each | char[0x20] name, then five i32: place, level, race, gender, condition |
-| i32, i32 | Width and height of the picture |
+| i32, i32 | Width and height of the screenshot |
 | pixels | Rows from the top. 1.5C: 64 × 64, u16 in 5-6-5 bits. Steam: 256 × 256, four bytes: blue, green, red and one that means nothing |
 
-The picture is the screen as it was, made smaller without smoothing (`0052cb10`, `00550b20`).
+The screenshot is the screen as it was, made smaller without smoothing (`0052cb10`, `00550b20`).
 
 ## The archive
 
@@ -328,7 +328,7 @@ ask for versions 130 and 560 further on, after they have refused every file that
 ## What the code here does
 
 The reader refuses a file with a version it does not know, with a part that is not where the
-header says, or with a byte left over. It gives out the title, the party, the picture, the
+header says, or with a byte left over. It gives out the title, the party, the screenshot, the
 flags and timers of the world, which segments the party has been in and how much each holds,
 and what is known of each member. The engine saves in [a format of its own](engine-saves.md),
 which such a file can be loaded into.

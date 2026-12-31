@@ -117,7 +117,7 @@ struct SavedGame {
     std::string date;
     bool network_game = false;
     std::vector<Listed> listed;
-    Image picture;
+    Image screenshot;
 
     std::vector<Segment> visited;
     std::vector<FogMap> fog_maps;

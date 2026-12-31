@@ -53,4 +53,4 @@ These are produced at run time and need no reader:
   release.
 - Audio is `.wav` and `.mp3`; video is Bink `.bik`.
 - [Saved games](saved-games.md) are `.svg` files in `save/`, and `.sav` in the Collector's
-  Edition. `savegfx/` has the pictures of the screens that list them.
+  Edition. `savegfx/` has the images of the screens that list them.

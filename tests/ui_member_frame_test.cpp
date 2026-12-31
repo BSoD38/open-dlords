@@ -278,13 +278,13 @@ TEST_CASE("the member frame of Steam has, under all else, the portrait of the me
     }
 }
 
-TEST_CASE("the portrait of the member frame is what its ring shows of the picture of the member, cut round by the "
+TEST_CASE("the portrait of the member frame is what its ring shows of the image of the member, cut round by the "
           "mask of the frame's texture") {
-    // A picture whose every pixel has its place for its colour, and an art whose alpha is its column.
-    odl::formats::Image picture{128, 128, false, {}};
+    // An image whose every pixel has its place for its colour, and an art whose alpha is its column.
+    odl::formats::Image portrait_image{128, 128, false, {}};
     for (std::uint32_t pixel = 0; pixel < 128 * 128; ++pixel) {
-        picture.rgba.insert(picture.rgba.end(),
-                            {std::byte(pixel % 128), std::byte(pixel / 128), std::byte{200}, std::byte{255}});
+        portrait_image.rgba.insert(portrait_image.rgba.end(),
+                                   {std::byte(pixel % 128), std::byte(pixel / 128), std::byte{200}, std::byte{255}});
     }
     odl::formats::Image art{512, 512, true, {}};
     for (std::uint32_t pixel = 0; pixel < 512 * 512; ++pixel) {
@@ -293,7 +293,7 @@ TEST_CASE("the portrait of the member frame is what its ring shows of the pictur
         art.rgba.insert(art.rgba.end(), {std::byte{9}, std::byte{9}, std::byte{9}, std::byte(alpha)});
     }
     // The mask is at 330, 75 of the art, where the row counts for nothing here.
-    const auto shown = ui::MemberFrame::shown_portrait(picture, art);
+    const auto shown = ui::MemberFrame::shown_portrait(portrait_image, art);
     CHECK(shown.width == 67);
     CHECK(shown.height == 67);
     CHECK(shown.has_alpha);
@@ -303,15 +303,15 @@ TEST_CASE("the portrait of the member frame is what its ring shows of the pictur
         return std::array{std::to_integer<int>(at[0]), std::to_integer<int>(at[1]), std::to_integer<int>(at[2]),
                           std::to_integer<int>(at[3])};
     };
-    // Nothing shows where the mask has no alpha, and the pixel at 31 + 1, 46 of the picture where it has all.
+    // Nothing shows where the mask has no alpha, and the pixel at 31 + 1, 46 of the image where it has all.
     CHECK(pixel(0, 0) == std::array{0, 0, 0, 0});
     CHECK(pixel(1, 0) == std::array{32, 46, 200, 255});
     // Elsewhere a fifth of the colours, which the renderer of sprites takes multiplied by their alpha.
     CHECK(pixel(66, 66) == std::array{(31 + 66) / 5, (46 + 66) / 5, 40, 51});
 
     SUBCASE("an image that has not the pixels asked for is refused") {
-        picture.width = 97;
-        CHECK_THROWS_AS(ui::MemberFrame::shown_portrait(picture, art), std::invalid_argument);
+        portrait_image.width = 97;
+        CHECK_THROWS_AS(ui::MemberFrame::shown_portrait(portrait_image, art), std::invalid_argument);
         CHECK_THROWS_AS(ui::MemberFrame::shown_portrait({128, 128, false, {}}, art), std::invalid_argument);
         CHECK_THROWS_AS(ui::MemberFrame::shown_portrait(art, {396, 512, true, std::vector<std::byte>(396 * 512 * 4)}),
                         std::invalid_argument);

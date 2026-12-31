@@ -81,7 +81,7 @@ In the Collector's Edition a weapon that is put on is in the hand at once, but f
 melee weapon. In the Steam release the ranged weapon is in the hand, or is not, until the key is
 pressed or it comes off.
 
-The way of holding, which picks the [combo](combat.md#an-attack) and the animations, is that of the
+The weapon stance, which picks the [combo](combat.md#an-attack) and the animations, is that of the
 melee weapon that is worn, whichever is in the hand (`004825a0`, Steam `00498fb0`). Before a foe, a
 member with a bow in its hand stands in animation 62 and any other in 9.
 
@@ -141,4 +141,4 @@ Not as in the game:
 - Whether the routine that takes a weapon in hand (`004df580`, Steam `00509580`) breaks off the
   swing of the member. The dresser that it calls [does
   not](creature-animation.md#a-member-that-is-dressed). The code here drops the attack that is on
-  its way and starts the combo again when the way of holding changes.
+  its way and starts the combo again when the weapon stance changes.

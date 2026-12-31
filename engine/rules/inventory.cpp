@@ -144,11 +144,11 @@ std::uint16_t missile_in_hand(const Character& member, const data::ItemTable& it
     return item <= items.count() ? item : std::uint16_t{0};
 }
 
-std::uint8_t way_of_holding(const Character& member, const data::ItemTable& items, int kung_fu) {
+std::uint8_t weapon_stance(const Character& member, const data::ItemTable& items, int kung_fu) {
     constexpr std::uint8_t fists = 0;
     constexpr std::uint8_t two_daggers = 3;
     constexpr std::uint8_t fists_of_kung_fu = 6;
-    constexpr std::uint16_t ways = 7;
+    constexpr std::uint16_t stance_count = 7;
     const auto hands = hands_of(member, items);
     if (hands.main == nullptr) {
         return skill_of(member, kung_fu) > 0 ? fists_of_kung_fu : fists;
@@ -157,7 +157,7 @@ std::uint8_t way_of_holding(const Character& member, const data::ItemTable& item
         return two_daggers;
     }
     const auto stance = record_of(*hands.main, items)->stance;
-    return stance < ways ? static_cast<std::uint8_t>(stance) : fists;
+    return stance < stance_count ? static_cast<std::uint8_t>(stance) : fists;
 }
 
 int attribute_in_use(const Character& member, data::Attribute attribute) {

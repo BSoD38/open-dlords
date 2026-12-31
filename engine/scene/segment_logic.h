@@ -107,7 +107,7 @@ private:
     const assets::ModelLibrary* models_;
     // Keyed by body type.
     std::map<std::size_t, std::set<std::uint8_t>> played_;
-    // How the party member of each body type holds its weapon, which the body table does not say for these body types.
+    // The weapon stance of the party member of each body type, which the body table does not say for these body types.
     std::map<std::size_t, std::uint8_t> styles_;
     // The numbers that `missing_from` has returned, by the set.
     std::map<const model::AnimationSet*, std::set<std::uint8_t>> completed_;

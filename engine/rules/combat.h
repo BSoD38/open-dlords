@@ -261,8 +261,8 @@ public:
     // The same after it shoots a bow, or throws a weapon (1.5C `0042c1e0` and `0042c620`, Steam `00437f40` and
     // `004383c0`).
     float shot_delay(const data::Character& member, const data::ItemTable& items, bool thrown) const;
-    // Divides the duration of a member's swings. `holding` is a result of `way_of_holding`.
-    float quickness_of_swings(const data::Character& member, std::uint8_t holding) const;
+    // Divides the duration of a member's swings. `stance` is a result of `weapon_stance`.
+    float quickness_of_swings(const data::Character& member, std::uint8_t stance) const;
     AttackResult resolve_attack(const Fighter& attacker, const Weapon& weapon, const Fighter& target,
                                 std::minstd_rand& random) const;
     // A shot or thrown item meets `target` (1.5C `00428ba0`, Steam `0042d9b0`). `missile` is the item that flies: the

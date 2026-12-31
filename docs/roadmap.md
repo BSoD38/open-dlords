@@ -163,8 +163,8 @@
 - [x] The lights that props paint on the walls of a level, imported with those they carry
       ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint))
 - [x] The body types of creatures and characters, which the executables set up in code,
-      imported: the model, scale and animations of each, and the animations of each way
-      to hold a weapon ([formats/body-table.md](formats/body-table.md))
+      imported: the model, scale and animations of each, and the animations of each weapon
+      stance ([formats/body-table.md](formats/body-table.md))
 - [x] Granny GR2 models and animations: the container, both compression schemes, meshes,
       skeletons, materials and animation curves ([formats/gr2.md](formats/gr2.md))
 - [x] Granny GR2: the textures compressed inside the files

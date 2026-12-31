@@ -90,7 +90,8 @@ std::set<std::uint8_t> PartyMember::animations() const {
         does.insert(row.begin(), row.end());
     }
     for (const bool steam_version : {false, true}) {
-        does.merge(rules::attack_actions(rules::MemberAttacker{.steam_version = steam_version, .holding = style_}));
+        does.merge(
+            rules::attack_actions(rules::MemberAttacker{.steam_version = steam_version, .weapon_stance = style_}));
     }
     for (const bool thrown : {false, true}) {
         does.insert(rules::shot_of_a_member(thrown).action);
@@ -337,7 +338,7 @@ void PartyMember::strike(float wait, float quickness, rules::MemberAttacker who,
     if (!gets_ready_to_strike()) {
         return;
     }
-    who.holding = style_;
+    who.weapon_stance = style_;
     who.combo_state = held ? who.combo_state : combo_state_;
     who.footing = footing();
     const auto move =

@@ -7,8 +7,8 @@
 
 namespace odl::importer {
 
-// Finds the routine that sets up a creature's model and the one that gives the model the animations of a way
-// of holding a weapon. Runs them for successive body types, up to the last one that is not set up as body
+// Finds the routine that sets up a creature's model and the one that gives the model the animations of a weapon stance.
+// Runs them for successive body types, up to the last one that is not set up as body
 // type 0. The source is left unset.
 data::BodyTable extract_bodies(const PeImage& image);
 

@@ -322,7 +322,7 @@ void Ui::prepare(Play& play, VkExtent2D screen) {
     if (!member_frame_ || screen.width == 0 || screen.height == 0) {
         return;
     }
-    // shortcut: the picture is stale by what the scene dresses the leader by alone; when its model can change
+    // shortcut: the portrait is stale by what the scene dresses the leader by alone; when its model can change
     // otherwise (another leader, another shape), have the scenes say when they rebuild it.
     const auto* dress = play.shown_dress();
     if (dress == nullptr ||
@@ -331,10 +331,10 @@ void Ui::prepare(Play& play, VkExtent2D screen) {
     }
     const float field_of_view =
         scene::portrait_field_of_view(static_cast<float>(screen.width), static_cast<float>(screen.height));
-    const auto picture = portrait_target_.render(
+    const auto portrait_image = portrait_target_.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw_portrait(commands, extent, field_of_view); },
         {0.0F, 0.0F, 0.0F, 1.0F});
-    const auto shown = ui::MemberFrame::shown_portrait(picture, frame_art_);
+    const auto shown = ui::MemberFrame::shown_portrait(portrait_image, frame_art_);
     if (member_frame_->portrait.width > 0.0F) {
         renderer_.set_texture(member_frame_->portrait.number, shown);
     } else {

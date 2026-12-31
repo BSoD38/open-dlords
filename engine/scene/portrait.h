@@ -18,7 +18,7 @@
 // docs/systems/ui.md#the-portrait-on-the-member-frame.
 namespace odl::scene {
 
-// The side of the square picture, in pixels.
+// The side of the square portrait, in pixels.
 inline constexpr std::uint32_t portrait_size = 128;
 
 // In world units.
@@ -30,7 +30,7 @@ struct PortraitShot {
 };
 PortraitShot portrait_shot(const formats::Vec3& feet, float heading);
 
-// The field of view of the picture, in radians. The game cuts the picture out of the middle of a view of the whole
+// The field of view of the portrait, in radians. The game cuts the portrait out of the middle of a view of the whole
 // screen, so the wider the screen is in pixels, the narrower the view.
 float portrait_field_of_view(float screen_width, float screen_height);
 
@@ -65,8 +65,8 @@ struct Portrait {
     glm::vec3 specular{0.0F};
 };
 // `units` is the number of scene units to the world unit. The camera is on the side of the game's. For a body with
-// the bone `Bip01 Head` it stands as far off as makes the head half as wide as the picture, in the middle of what
-// the member frame shows, on any screen. Another body gets the game's shot.
+// the bone `Bip01 Head` it stands as far off as makes the head half as wide as the portrait, in the middle of what the
+// member frame shows, on any screen. Another body gets the game's shot.
 Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodies, float field_of_view, float units);
 
 } // namespace odl::scene

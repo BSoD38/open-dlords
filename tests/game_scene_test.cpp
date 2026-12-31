@@ -40,7 +40,7 @@ using namespace odl;
 
 namespace {
 
-constexpr VkExtent2D picture_size{512, 512};
+constexpr VkExtent2D target_size{512, 512};
 
 struct Game {
     explicit Game(const std::filesystem::path& root)
@@ -127,7 +127,7 @@ RELEASE_TEST_CASE("game data: a level scene shows the objects of its level, as t
             return from_above({position.x / level_unit, position.y / level_unit + 100.0, position.z / level_unit},
                               200.0F);
         };
-        render::OffscreenTarget target(*graphics, picture_size);
+        render::OffscreenTarget target(*graphics, target_size);
         const auto make = [&] {
             return std::make_unique<scene::LevelScene>(*graphics, target.render_pass(), game.install, &game.tables,
                                                        &game.models);
@@ -225,7 +225,7 @@ RELEASE_TEST_CASE("game data: a level scene stops the emitters of nine gates of 
         }
         const Game game(root);
         constexpr std::size_t segment = 45;
-        render::OffscreenTarget target(*graphics, picture_size);
+        render::OffscreenTarget target(*graphics, target_size);
         scene::LevelScene scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
         scene::SegmentLogic logic(game.install, segment);
         scene.load(game.levels.load(assets::LevelPlace{segment, 1}), 0.0F, &logic);
@@ -269,7 +269,7 @@ RELEASE_TEST_CASE("game data: two isles and a crystal of the shadow ruins go rou
         constexpr std::size_t segment = 45;
         constexpr std::uint32_t isle = 73, crystal = 139;
         constexpr formats::Vec3 centre{38912.0F, -1024.0F, 53760.0F};
-        render::OffscreenTarget target(*graphics, picture_size);
+        render::OffscreenTarget target(*graphics, target_size);
         scene::LevelScene scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
         scene::SegmentLogic logic(game.install, segment);
         scene.load(game.levels.load(assets::LevelPlace{segment, 1}), 0.0F, &logic);
@@ -330,7 +330,7 @@ RELEASE_TEST_CASE("game data: the fire of three devices reaches a member who sta
             return;
         }
         const Game game(root);
-        render::OffscreenTarget target(*graphics, picture_size);
+        render::OffscreenTarget target(*graphics, target_size);
         for (const auto& [segment, prop, way] :
              {Device{45, 84, {1.0F, 0.0F, 0.0F}}, Device{46, 52, {-1.0F, 0.0F, 0.0F}},
               Device{47, 115, {-1.0F, 0.0F, 0.0F}}}) {
@@ -363,7 +363,7 @@ RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a memb
             return;
         }
         const Game game(root);
-        render::OffscreenTarget target(*graphics, picture_size);
+        render::OffscreenTarget target(*graphics, target_size);
         const auto area_of = [&](std::size_t segment, std::int32_t level, std::int16_t trigger) {
             const auto tables = assets::scene_logic(game.install, segment)->tables;
             const auto found = std::ranges::find_if(tables.bounds.areas, [&](const auto& area) {
@@ -463,7 +463,7 @@ RELEASE_TEST_CASE("game data: the chessmen of the shadow ruins come to the board
             return;
         }
         const Game game(root);
-        render::OffscreenTarget target(*graphics, picture_size);
+        render::OffscreenTarget target(*graphics, target_size);
         Visit visit(*graphics, target.render_pass(), game, segment, 1);
         const auto& chess = game.tables.scene_rules.chess;
         const auto man = [&](std::uint32_t number) -> simulation::Actor& {
@@ -542,7 +542,7 @@ RELEASE_TEST_CASE("game data: an event puts the totem over its pylon on the over
             return;
         }
         const Game game(root);
-        render::OffscreenTarget target(*graphics, picture_size);
+        render::OffscreenTarget target(*graphics, target_size);
         simulation::WorldFlags flags;
         scene::OverworldScene outside(*graphics, target.render_pass(), game.install, game.tables, &game.models, true,
                                       &flags);
@@ -585,7 +585,7 @@ RELEASE_TEST_CASE("game data: events join two props of the shadow ruins with a b
             return;
         }
         const Game game(root);
-        render::OffscreenTarget target(*graphics, picture_size);
+        render::OffscreenTarget target(*graphics, target_size);
         const auto brightness = [&](scene::LevelScene& scene, const scene::Camera& camera) {
             const auto image = target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) {
@@ -661,7 +661,7 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene the effects 
             return;
         }
         const Game game(root);
-        render::OffscreenTarget target(*graphics, picture_size);
+        render::OffscreenTarget target(*graphics, target_size);
         const auto alive_and_seen = [](const simulation::Actor& actor) {
             return actor.is_seen() && !actor.life.dead();
         };
@@ -750,7 +750,7 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
             return;
         }
         const Game game(root);
-        render::OffscreenTarget target(*graphics, picture_size);
+        render::OffscreenTarget target(*graphics, target_size);
         // Not the guardians that sleep at the entrance: an event keeps them from damage once the member is there.
         const auto can_leave_gear = [&](const simulation::Actor& actor) {
             return actor.is_seen() && !actor.life.dead() && !actor.creature.dormant &&
@@ -851,7 +851,7 @@ RELEASE_TEST_CASE("game data: the leader is dressed again in a level and on the 
             return;
         }
         const Game game(root);
-        render::OffscreenTarget target(*graphics, picture_size);
+        render::OffscreenTarget target(*graphics, target_size);
         const auto first = [&](const auto& is_wanted) {
             std::uint16_t number = 1;
             while (!is_wanted(game.tables.items.item(number))) {
@@ -937,7 +937,7 @@ RELEASE_TEST_CASE("game data: the overworld scene has the blocks around the came
             return;
         }
         const Game game(root);
-        render::OffscreenTarget target(*graphics, picture_size);
+        render::OffscreenTarget target(*graphics, target_size);
         scene::OverworldScene scene(*graphics, target.render_pass(), game.install, game.tables, &game.models);
         scene.view_distance = 16.0 * formats::Terrain::cell_size;
         const auto& arrivals = game.tables.segments.segment(scene::OverworldScene::segment).entries;

@@ -335,12 +335,12 @@ void read_archive(std::span<const std::byte> file, const Layout& layout, SavedGa
     require_all_read(reader);
 }
 
-Image read_picture(ByteReader& reader, std::size_t bytes_per_pixel) {
+Image read_screenshot(ByteReader& reader, std::size_t bytes_per_pixel) {
     Image image;
     image.width = reader.read<std::uint32_t>();
     image.height = reader.read<std::uint32_t>();
     if (image.width > Image::max_dimension || image.height > Image::max_dimension) {
-        throw FormatError("saved game with a picture that is too large");
+        throw FormatError("saved game with a screenshot that is too large");
     }
     const auto pixels = std::size_t{image.width} * image.height;
     ByteReader source(reader.read_bytes(pixels * bytes_per_pixel));
@@ -462,7 +462,7 @@ SavedGame SavedGame::parse(std::span<const std::byte> file) {
         member.gender = reader.read<std::int32_t>();
         member.condition = reader.read<std::int32_t>();
     }
-    game.picture = read_picture(reader, layout.bytes_per_pixel);
+    game.screenshot = read_screenshot(reader, layout.bytes_per_pixel);
 
     require_here(reader, archive_offset);
     read_archive(reader.read_bytes(archive_size), layout, game);

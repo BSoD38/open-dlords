@@ -246,7 +246,7 @@ void Play::stand(Spot spot, bool onto_the_ground) {
         dress_leader();
     } else {
         const auto body_type = data::party_body_type(character_.race, character_.woman);
-        const auto style = way_of_holding();
+        const auto style = weapon_stance();
         const auto dress = dress_of(character_, game_.tables.items);
         if (level_ != nullptr) {
             level_->set_leader(body_type, spot.feet, spot.heading, style, dress);
@@ -268,8 +268,8 @@ void Play::leave_statuses_behind() {
     }
 }
 
-std::uint8_t Play::way_of_holding() const {
-    return rules::way_of_holding(character_, game_.tables.items, rules::CombatRules(steam_version_).skills().kung_fu);
+std::uint8_t Play::weapon_stance() const {
+    return rules::weapon_stance(character_, game_.tables.items, rules::CombatRules(steam_version_).skills().kung_fu);
 }
 
 const level::MembersDress* Play::shown_dress() const {
@@ -277,7 +277,7 @@ const level::MembersDress* Play::shown_dress() const {
 }
 
 void Play::dress_leader() {
-    const auto style = way_of_holding();
+    const auto style = weapon_stance();
     const auto dress = dress_of(character_, game_.tables.items);
     if (level_ != nullptr) {
         level_->dress_leader(style, dress);

@@ -69,8 +69,8 @@ public:
     void stream(const glm::dvec3& camera, std::size_t most);
     // Like `stream`, but takes every block in view and waits for them.
     void load_whole_view(const glm::dvec3& camera);
-    // Adds the member that the player controls. `style` is how it holds what is in its hands and `dress` is what it
-    // is dressed by: see `simulation::Simulation::set_leader`. To be called once, and only when there is a simulation.
+    // Adds the member that the player controls. `style` is its weapon stance and `dress` is what it is dressed by: see
+    // `simulation::Simulation::set_leader`. To be called once, and only when there is a simulation.
     void set_leader(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
                     const level::MembersDress& dress = {});
     // Dresses the leader again. Does nothing when `style` and `dress` are what it has.

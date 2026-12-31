@@ -27,7 +27,7 @@ std::uint16_t missile_in_hand(const data::Character& member, const data::ItemTab
 // worn melee weapon, or the two-dagger stance when a second one is visible. A ranged weapon in hand does not change it.
 // With no melee weapon it is 6 for a member that knows Kung Fu, the skill `kung_fu` of the release
 // (`CombatRules::skills`), and 0 for any other.
-std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable& items, int kung_fu);
+std::uint8_t weapon_stance(const data::Character& member, const data::ItemTable& items, int kung_fu);
 // The member's level in a skill, 0 without it.
 int skill_of(const data::Character& member, int skill);
 // A heraldry counts only while its owner is alive (1.5C `004eb3e0`, Steam `004fddc0`).

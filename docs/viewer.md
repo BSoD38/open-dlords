@@ -42,7 +42,7 @@ names a model by a creature's body type instead.
 | `--size <W>x<H>` | Size of the window or the screenshot; 1280x720 if not given |
 | `--yaw <degrees>`, `--pitch <degrees>`, `--zoom <factor>` | Where the camera starts |
 | `--body <number>` | Shows the model of a creature's [body type](#body-types), with the animations the game gives it |
-| `--style <0-6>` | Gives the body type the animations of a way to hold a weapon |
+| `--style <0-6>` | Gives the body type the animations of a weapon stance |
 | `--skin <0-2>`, `--hair-style <0-6>`, `--hair-colour <0-3>` | Give the body type the [looks](#body-types) that the player picks for a member of the party |
 | `--action <number>` | Has the body do an [action](#actions) of the game |
 | `--animation <file>` | Plays the animation of another file of `grn_model` on the model |
@@ -67,7 +67,7 @@ In the window:
 | Page Up, Page Down | 25 files back, 25 on |
 | Up, Down | The animation before, the animation after, of those that go with the model |
 | B | The next body type that is made of the model |
-| S | The next way to hold a weapon: none, then each of the seven |
+| S | The next weapon stance: none, then each of the seven |
 | A, Shift+A | The body does the next [action](#actions) of the game, the one before |
 | D | It does the action again |
 | F | It stands in a fight, or at ease |

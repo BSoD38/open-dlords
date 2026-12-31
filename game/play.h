@@ -211,7 +211,7 @@ private:
     // In the Collector's Edition the statuses of a member end when it changes level (`004922f0`), and its conditions
     // do not. The Steam version keeps both.
     void leave_statuses_behind();
-    std::uint8_t way_of_holding() const;
+    std::uint8_t weapon_stance() const;
     // Shows on the leader what its character wears and holds now.
     void dress_leader();
     void move(const odl::simulation::SceneEvents::Moved& moved);

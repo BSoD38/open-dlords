@@ -47,7 +47,7 @@ using InArc = std::function<std::vector<Swept>(const rules::Hit::Sweep&)>;
 
 class PartyMember {
 public:
-    // `body_type` is an index into the body table, and `style` is its weapon stance (rules::way_of_holding). The table
+    // `body_type` is an index into the body table, and `style` is its weapon stance (rules::weapon_stance). The table
     // of actions has to outlive it.
     PartyMember(std::size_t body_type, const formats::Vec3& feet, float heading, const data::ActionTable& actions,
                 std::uint8_t style = 0);

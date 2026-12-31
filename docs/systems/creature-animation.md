@@ -192,7 +192,7 @@ such a piece the animation that its body is in.
   the stance it is in, with what the game does before an action over the body, and at a speed
   for what the whole body is in; `update` takes it back into its stance afterwards.
 - `PartyMember::dress_again` is for [a member that is dressed](#a-member-that-is-dressed): the
-  scenes call it when what the leader wears or its way of holding changes, and the `start` that
+  scenes call it when what the leader wears or its weapon stance changes, and the `start` that
   follows eases the member into standing at ease.
 - The [viewer](../viewer.md#actions) has a body do the actions one after another.
 

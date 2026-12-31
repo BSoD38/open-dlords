@@ -35,11 +35,11 @@ constexpr float range_per_radius = 32.0F;
 constexpr float nearest = 64.0F;
 constexpr float farthest = 65536.0F;
 
-// The larger of the head's width and height takes this much of the picture's width: about what the game has for
-// the head of a human on a screen 1,280 pixels wide.
+// The larger of the head's width and height takes this much of the portrait's width: about what the game has for the
+// head of a human on a screen 1,280 pixels wide.
 constexpr float head_fills = 0.5F;
-// The member frame shows 67 of the picture's 128 pixels from 46 down, so the middle of what it shows is this much
-// of the picture's height under the middle of the picture.
+// The member frame shows 67 of the portrait's 128 pixels from 46 down, so the middle of what it shows is this much of
+// the portrait's height under its middle.
 constexpr float shown_under_the_middle = (46.0F + 67.0F / 2.0F - 64.0F) / 128.0F;
 
 glm::vec3 as_glm(const Vec3& place) {

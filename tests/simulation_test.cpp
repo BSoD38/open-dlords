@@ -1376,9 +1376,9 @@ TEST_CASE("the second weapon of a pair deals the second hit of a move, a sweep m
     SUBCASE("a pair of daggers") {
         character.carried = {{2, 1, true}, {3, 1, true}};
         character.skills[2] = 5;
-        const auto holding = rules::way_of_holding(character, items, combat_rules.skills().kung_fu);
-        REQUIRE(holding == 3);
-        world.simulation->set_leader({30, place, heading, world.actions, holding});
+        const auto stance = rules::weapon_stance(character, items, combat_rules.skills().kung_fu);
+        REQUIRE(stance == 3);
+        world.simulation->set_leader({30, place, heading, world.actions, stance});
         world.simulation->leader()->start(animations, world.now);
         world.simulation->leader()->character = &character;
         const auto ahead = add(0.0F, 1);
@@ -1395,9 +1395,9 @@ TEST_CASE("the second weapon of a pair deals the second hit of a move, a sweep m
     }
     SUBCASE("bare hands with Kung Fu") {
         character.skills[1] = 1;
-        const auto holding = rules::way_of_holding(character, items, combat_rules.skills().kung_fu);
-        REQUIRE(holding == 6);
-        world.simulation->set_leader({30, place, heading, world.actions, holding});
+        const auto stance = rules::weapon_stance(character, items, combat_rules.skills().kung_fu);
+        REQUIRE(stance == 6);
+        world.simulation->set_leader({30, place, heading, world.actions, stance});
         world.simulation->leader()->start(animations, world.now);
         world.simulation->leader()->character = &character;
         const auto ahead = add(0.0F, 1);

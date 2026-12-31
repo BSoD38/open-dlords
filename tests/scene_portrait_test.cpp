@@ -68,7 +68,7 @@ struct Standing {
     }
 };
 
-glm::vec3 on_the_picture(const scene::Portrait& portrait, const formats::Vec3& place, float units) {
+glm::vec3 on_the_portrait(const scene::Portrait& portrait, const formats::Vec3& place, float units) {
     const auto clip = portrait.camera.view_projection *
                       glm::vec4(glm::vec3(place.x, place.y, place.z) * units - glm::vec3(portrait.camera.position), 1.0F);
     return glm::vec3(clip) / clip.w;
@@ -106,13 +106,14 @@ struct Headed : Standing {
     }
 };
 
-// Where the picture has a box of the turned creature: its middle, and the larger of its width and its height. The
-// picture is 2 wide and 2 high, with y down.
+// Where the portrait has a box of the turned creature: its middle, and the larger of its width and its height. The
+// portrait is 2 wide and 2 high, with y down.
 std::pair<glm::vec2, float> seen(const scene::Portrait& portrait, const Box& box) {
     glm::vec2 least(2.0F);
     glm::vec2 greatest(-2.0F);
     for (const auto& vertex : box_on(0, box).vertices) {
-        const auto at = on_the_picture(portrait, level::world_position(portrait.turned.transform, vertex.position), 1.0F);
+        const auto at =
+            on_the_portrait(portrait, level::world_position(portrait.turned.transform, vertex.position), 1.0F);
         least = glm::min(least, glm::vec2(at));
         greatest = glm::max(greatest, glm::vec2(at));
     }
@@ -213,12 +214,12 @@ TEST_CASE("a portrait looks at the bone of the helm of the turned creature") {
 
     const auto way = 2.0F * std::numbers::pi_v<float> * portrait.turned.heading / 1024.0F;
     const formats::Vec3 head{1000.0F + 100.0F * std::sin(way), 1850.0F, 2000.0F + 100.0F * std::cos(way)};
-    const auto middle = on_the_picture(portrait, head, 1.0F);
+    const auto middle = on_the_portrait(portrait, head, 1.0F);
     CHECK(middle.x == doctest::Approx(0.0F).epsilon(0.001));
     CHECK(middle.y == doctest::Approx(0.0F).epsilon(0.001));
-    // Vulkan's y points down, and what is to the creature's left is on the right of the picture.
-    CHECK(on_the_picture(portrait, head + formats::Vec3{0.0F, 100.0F, 0.0F}, 1.0F).y < 0.0F);
-    CHECK(on_the_picture(portrait, head + formats::Vec3{-100.0F, 0.0F, 0.0F}, 1.0F).x > 0.0F);
+    // Vulkan's y points down, and what is to the creature's left is on the right of the portrait.
+    CHECK(on_the_portrait(portrait, head + formats::Vec3{0.0F, 100.0F, 0.0F}, 1.0F).y < 0.0F);
+    CHECK(on_the_portrait(portrait, head + formats::Vec3{-100.0F, 0.0F, 0.0F}, 1.0F).x > 0.0F);
 
     SUBCASE("a bone named ArrowHead comes before it, and a body without either is looked at near its top") {
         Standing with_arrow("ArrowHead");
@@ -227,7 +228,7 @@ TEST_CASE("a portrait looks at the bone of the helm of the turned creature") {
 
         Standing bare("Spine");
         const auto topped = scene::portrait_of(bare.subject, bare.bodies, 0.2F, 1.0F);
-        const auto top = on_the_picture(topped, {1000.0F, 50.0F + 0.925F * 2000.0F, 2000.0F}, 1.0F);
+        const auto top = on_the_portrait(topped, {1000.0F, 50.0F + 0.925F * 2000.0F, 2000.0F}, 1.0F);
         CHECK(top.x == doctest::Approx(0.0F).epsilon(0.001));
         CHECK(top.y == doctest::Approx(0.0F).epsilon(0.001));
     }
@@ -236,7 +237,7 @@ TEST_CASE("a portrait looks at the bone of the helm of the turned creature") {
         CHECK(small.camera.position.z == doctest::Approx(5360.0 / 16.0));
         CHECK(small.light.position.y == doctest::Approx(2434.0F / 16.0F));
         CHECK(small.light.range == doctest::Approx(32000.0F / 16.0F));
-        const auto same = on_the_picture(small, head, 1.0F / 16.0F);
+        const auto same = on_the_portrait(small, head, 1.0F / 16.0F);
         CHECK(same.x == doctest::Approx(0.0F).epsilon(0.001));
         CHECK(same.y == doctest::Approx(0.0F).epsilon(0.001));
     }

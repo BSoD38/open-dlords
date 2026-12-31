@@ -54,8 +54,8 @@ lights it as it lights an object that has no light factors of its own
 distance as a prop is, by the same routine (`0048df40`).
 
 A monster that has just been spawned is in animation 0 of its body type, its [idle
-animation](creature-animation.md#the-idle-animation), in the way to hold a weapon that the
-body type is set up with.
+animation](creature-animation.md#the-idle-animation), in the weapon stance that the body
+type is set up with.
 
 ## What a monster wears and holds
 
@@ -475,7 +475,7 @@ dimensions of the one texture of the body that it replaces.
 - Two flags that the attaching routine sets on some pieces, `0x10000` and `0x80000` of the
   object, and the light or the glow that some items carry.
 - Whether the game lights a piece as it lights the body.
-- The way a monster holds its weapon goes by its body type here, not by the weapon it has.
+- The weapon stance of a monster goes by its body type here, not by the weapon it has.
 - Whether a monster that is not mirrored looks left-handed in the game, as it does here.
   The game's text calls the member that is not mirrored left-handed, which fits.
 - How a dead one lies was not read.

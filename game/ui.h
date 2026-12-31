@@ -52,8 +52,8 @@ public:
     void advance(float seconds, const Play& play);
     // Lays out the UI for this frame and performs what the player asks for.
     void show(Play& play);
-    // Takes the pictures of the play that the parts show and that are stale: the portrait of the leader, for a
-    // screen of `screen` pixels. To be called once a frame, before its render pass.
+    // Takes the images of the play that the parts show and that are stale: the portrait of the leader, for a screen of
+    // `screen` pixels. To be called once a frame, before its render pass.
     void prepare(Play& play, VkExtent2D screen);
     // Draws the parts that are not plain. To be called inside the render pass, after the scene and before the
     // overlay.

@@ -106,8 +106,7 @@ enum class Footing : std::uint8_t { Ahead, Left, Right, Back };
 // What decides the next move of a party member.
 struct MemberAttacker {
     bool steam_version = false;
-    // A result of `way_of_holding`.
-    std::uint8_t holding = 0;
+    std::uint8_t weapon_stance = 0;
     // `Move::combo_state` of its last move while that move's combo can still go on, else 0. In the Steam release also
     // `Move::combo_state_if_held` of its last move, once the button was held for long enough.
     std::uint8_t combo_state = 0;
@@ -159,8 +158,8 @@ Move next_move(const MemberAttacker& who, const Roll& roll);
 std::vector<Move> every_move(const Attacker& who);
 // The actions of every move that the creature can make from any `Attacker::combo_state`.
 std::set<std::size_t> attack_actions(Attacker who);
-// The same for a party member with this way of holding in this release, however it moves and whatever its skill in
-// its weapon. Bare hands have none.
+// The same for a party member with this weapon stance in this release, however it moves and whatever its skill in its
+// weapon. Bare hands have none.
 std::set<std::size_t> attack_actions(MemberAttacker who);
 
 // A creature's theft of a member's gold (1.5C `0042ad90`, Steam `00436b90`: the same in both).

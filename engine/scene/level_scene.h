@@ -60,8 +60,8 @@ public:
     // Starts the current level again from `state`, with every door shut that it does not mention. The walls and the
     // models stay loaded. `logic` is as for `load`. The previous logic is not used any more.
     void restart(SegmentLogic* logic, const data::LevelState* state);
-    // Adds the member that the player controls. `feet` is in world units, `style` is how it holds what is in its
-    // hands and `dress` is what it is dressed by: see `simulation::Simulation::set_leader`. To be called once per
+    // Adds the member that the player controls. `feet` is in world units, `style` is its weapon stance and `dress` is
+    // what it is dressed by: see `simulation::Simulation::set_leader`. To be called once per
     // level, and only with tables and models.
     void set_leader(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
                     const level::MembersDress& dress = {});

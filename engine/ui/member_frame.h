@@ -29,10 +29,10 @@ struct MemberFrame {
     // The class whose icon the frame has, of the classes of a member in the order taken: a class number from 1,
     // or 0 or less for none.
     static int shown_class(std::span<const std::int8_t> classes);
-    // What the frame shows of `picture`, the square picture of 128 pixels that the game takes of a member: the
+    // What the frame shows of `portrait_image`, the square image of 128 pixels that the game takes of a member: the
     // part behind its ring, through the round mask that is in `frame_art`, the image of `texture_file`. Its
     // colours are multiplied by its alpha. Throws std::invalid_argument for an image that is too small.
-    static formats::Image shown_portrait(const formats::Image& picture, const formats::Image& frame_art);
+    static formats::Image shown_portrait(const formats::Image& portrait_image, const formats::Image& frame_art);
 
     struct Member {
         // Each byte is a character code of the game.

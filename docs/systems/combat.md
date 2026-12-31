@@ -201,38 +201,38 @@ to 0 for a swing, and passes no time with the actions of one that waits.
 **What it strikes with** is the weapon in its hand. A hand that holds nothing holds item 1,
 the fist: 1 to 2 damage, a reach of 1,536, the skill Fist.
 
-**The way of holding** is one of the seven [styles of a body type](../formats/body-table.md#styles),
+**The weapon stance** is one of the seven [styles of a body type](../formats/body-table.md#styles),
 and the game works it out whenever it dresses a member (`004825a0`, Steam `00498fb0`). It is the
 stance, 0x24 of the item, of the first melee weapon it wears: of kind 0, or a magic weapon of kind 3
 with flag `0x20000`. It is 3, two daggers, when a weapon that shows is in the second hand, whatever
 the two are. With no weapon it is 0, the fists, or 6 for one that knows Kung Fu.
 
 **The combo** starts with style 0x15, and goes on with 0x16 and 0x17. After that comes the
-finisher, 0x1a, in the ways of holding 1, 3 and 4; in the others 0x18 comes first. Only a
+finisher, 0x1a, in the weapon stances 1, 3 and 4; in the others 0x18 comes first. Only a
 member with 5 or more in the skill of the weapon in its first hand gets to the finisher: for
 any other the combo is over before it. The combo of the fists is over after 0x16, and Kung
-Fu adds nothing to it: it counts for the combos of the way of holding 6, which are other
+Fu adds nothing to it: it counts for the combos of the weapon stance 6, which are other
 styles.
 
 **How the member moves** picks the combo, where a creature rolls for it. One that stands,
 walks or runs starts with 0x15. One that steps aside, to either side, starts with 0x1b, whose
-combo goes on with 0x1c and 0x1d, in the way of holding 2 with 0x1e after them, and ends with
+combo goes on with 0x1c and 0x1d, in the weapon stance 2 with 0x1e after them, and ends with
 0x20; that of the fists is over after 0x1c. One that steps back strikes with style 1, which is
-no combo: action 26, S +1, one hit after 0.525 seconds, and in the way of holding 3 two hits,
+no combo: action 26, S +1, one hit after 0.525 seconds, and in the weapon stance 3 two hits,
 after 0.4 and 0.9. With Kung Fu the three combos are 0x2f for one that goes ahead, 0x37 for a
 step to the left and 0x33 for one to the right, and the attack of a step back hits after 0.2
 and 0.53 seconds. The hops of Athletics count as the steps of their side. A member in a jump
 has style 1, or 0x3b with Kung Fu, and its damage is a quarter more. The attacks of all these
 combos, their hits, their sweeps and their times are those of the body types [in the table
 below](#the-moves-of-each-body-type) that hold their weapon alike: 62 for one hand, 80 for
-both, 101 for a weapon in each hand, 71 for a pole and 136 for Kung Fu. The way of holding 4
+both, 101 for a weapon in each hand, 71 for a pole and 136 for Kung Fu. The weapon stance 4
 has the attacks of 3 but for that of a step back, and the fists hit 0.65 and 0.5 seconds after
 0x1b and 0x1c as after 0x15 and 0x16. The finishers of the combos of Kung Fu, 0x2b to 0x2d,
 ask for no skill.
 
 **The second hit** of a move, and the second of its two sweeps, is a second attack: S is 10
 less, plus the skill for two weapons of that kind, and the skill of the weapon counts half. In
-the ways of holding 3 and 4 it is dealt with the weapon in the second hand, with its roll, its
+the weapon stances 3 and 4 it is dealt with the weapon in the second hand, with its roll, its
 skill and what it adds; in the others with the same weapon.
 
 **The Steam release starts the finisher another way** (`004389d0`, `0044be60`). No click gets
@@ -241,8 +241,8 @@ attack of a combo has a time set, and when that time is up while the left button
 is held, and held since a double click, the finisher starts at once, whatever is left of the
 wait. A double click is a press within 200 ms of the one before it (`004b5b00`). Until the
 time is up no click starts an attack (`0044bd70`). The time is 0.4 seconds for the combo of
-0x15, 0.7 in the way of holding 2 and 1 second in 5; 0.4 for the combo of 0x1b, 0.8 in the
-ways of holding 3, 4 and 5; 0.8 for the combo of 0x2f and 1.2 for those of 0x33 and 0x37. The
+0x15, 0.7 in the weapon stance 2 and 1 second in 5; 0.4 for the combo of 0x1b, 0.8 in the
+weapon stances 3, 4 and 5; 0.8 for the combo of 0x2f and 1.2 for those of 0x33 and 0x37. The
 skill is that of the item in the first hand, and the fist has the skill Fist, which nobody
 has: by the code a member never gets to the finisher of Kung Fu there.
 
@@ -250,7 +250,7 @@ Each swing plays its action, 101 for 0x15 to 104 for 0x18, and 0x15 adds 256 to 
 The times are the seconds after which the attack lands, those that the swing takes, and
 those in which the next can follow:
 
-| Way of holding | 0x15 | 0x16 | 0x17 | 0x18 |
+| Weapon stance | 0x15 | 0x16 | 0x17 | 0x18 |
 |---|---|---|---|---|
 | 0, fists | 0.65, 0.8, 0.3 | 0.5, none, none | | |
 | 1, one hand | 0.43, 0.4, 0.4 | 0.36, 0.4, 0.4 | 0.33, 0.5, 0.4 | |
@@ -262,8 +262,8 @@ With a weapon in each hand the second one strikes too, 0.73, 0.5 and 0.4 seconds
 swing starts.
 
 The Steam release has the same numbers, and divides the time after which an attack lands and
-the time that a swing takes by 1 + 0.02 × the level of the member: by 0.8 of that in the way
-of holding number 3, and by 1.35 times it for a member with flag `0x80` (`004389d0`). The
+the time that a swing takes by 1 + 0.02 × the level of the member: by 0.8 of that in the
+weapon stance number 3, and by 1.35 times it for a member with flag `0x80` (`004389d0`). The
 time for which an attack keeps the member from walking is handed over whole.
 
 **An attack that keeps the member from walking** stops its steps and its jump and leaves it
@@ -1208,8 +1208,8 @@ member when the creature that shot fights for one.
   it down was read for the Collector's Edition alone (`0049a4a0`).
 - The combos of a member, the attack of a held button and the skills in an attack are read from
   the code and were not compared with the running game.
-- What gives a member the way of holding 4, two swords: the routine that dresses it sets 3 for any second
-  weapon, so only the stance of an item could.
+- What gives a member the weapon stance 4, two swords: the routine that dresses it sets 3 for any
+  second weapon, so only the stance of an item could.
 - What the action button does with a prop whose kind has flag `0x4000` in front of the member: it calls
   `004acd10` in place of a swing.
 - What sets the object flag `0x8000`: it gives an attacker S −5, and who has it, or `0x1000` as a
@@ -1243,22 +1243,22 @@ moves of each body type](#the-moves-of-each-body-type), which are code and not r
 game's files, since the game has them in its program alone. `odl::simulation::ActingCreature`
 has a creature start them, with their hits, sweeps and combos, and
 `odl::simulation::PartyMember` the member that the player leads, on the left button of the mouse
-or the key of `attack` in the settings: the moves of its way of holding
-(`odl::rules::way_of_holding`) and of where it steps, with the finisher by the rule of each
+or the key of `attack` in the settings: the moves of its weapon stance
+(`odl::rules::weapon_stance`) and of where it steps, with the finisher by the rule of each
 release (`odl::rules::MemberAttacker`). `game/controls` tells a button that is held since a
 double click, which the Steam release asks for. `odl::simulation::Simulation` lands them: a
 creature's on that member, and each hit of the member's on the creature that it meets or that
 its sweep reached, whose script it tells, which it provokes and which earns the member
-experience when it dies ([what a kill is
-worth](character-growth.md#what-a-kill-is-worth)), with the practice of a hit that does damage
-(`odl::rules::Growth`). `odl::rules::CombatRules::attacker` is the member as the attacker of one
-hit, with the weapon and the skill that deal it. The member holds its guard up on the right
-button of the mouse or the key of `block`, and the simulation says whether an attack comes at
-that guard and whether somebody to fight is ahead (`odl::simulation::Simulation::foe_ahead`).
-Who is hurt staggers by `odl::rules::CombatRules::hit_reaction`, in each release by its own
-rule, and the simulation says whose [blood](effect-launching.md#hits-and-what-they-do) shows,
-where a hit that does no damage throws its sparks and which weapons and claws show an effect of
-their own (`odl::rules::hit_effect_of`), all of which the scenes launch.
+experience when it dies ([what a kill is worth](character-growth.md#what-a-kill-is-worth)), with
+the practice of a hit that does damage (`odl::rules::Growth`).
+`odl::rules::CombatRules::attacker` is the member as the attacker of one hit, with the weapon
+and the skill that deal it. The member holds its guard up on the right button of the mouse or
+the key of `block`, and the simulation says whether an attack comes at that guard and whether
+somebody to fight is ahead (`odl::simulation::Simulation::foe_ahead`). Who is hurt staggers by
+`odl::rules::CombatRules::hit_reaction`, in each release by its own rule, and the simulation
+says whose [blood](effect-launching.md#hits-and-what-they-do) shows, where a hit that does no
+damage throws its sparks and which weapons and claws show an effect of their own
+(`odl::rules::hit_effect_of`), all of which the scenes launch.
 
 What counts so far:
 

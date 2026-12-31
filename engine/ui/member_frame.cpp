@@ -53,7 +53,7 @@ constexpr float class_icon_scale = 0.66F;
 // `breath_inset` narrower on each side, and in two columns beside that one, which end `breath_inset` above the lower
 // edge and reach no higher than `breath_inset` below the upper one.
 constexpr Rect portrait_place{23.0F, 46.0F, 67.0F, 67.0F};
-// The top left corners of what the frame shows of the picture of a member, and of the mask in the frame's texture.
+// The top left corners of what the frame shows of the portrait of a member, and of the mask in the frame's texture.
 // Both are as large as the place of the portrait.
 constexpr std::uint32_t portrait_side = 67;
 constexpr std::uint32_t shown_from_x = 31;
@@ -108,18 +108,19 @@ int MemberFrame::shown_class(std::span<const std::int8_t> classes) {
     return taken(4) > 0 ? taken(4) : shown;
 }
 
-formats::Image MemberFrame::shown_portrait(const formats::Image& picture, const formats::Image& frame_art) {
+formats::Image MemberFrame::shown_portrait(const formats::Image& portrait_image, const formats::Image& frame_art) {
     const auto has = [](const formats::Image& image, std::uint32_t x, std::uint32_t y) {
         return image.width >= x + portrait_side && image.height >= y + portrait_side &&
                image.rgba.size() == std::size_t{image.width} * image.height * 4;
     };
-    if (!has(picture, shown_from_x, shown_from_y) || !has(frame_art, mask_x, mask_y)) {
+    if (!has(portrait_image, shown_from_x, shown_from_y) || !has(frame_art, mask_x, mask_y)) {
         throw std::invalid_argument("ui: an image is too small for the portrait of the member frame");
     }
     formats::Image shown{portrait_side, portrait_side, true, {}};
     shown.rgba.reserve(std::size_t{portrait_side} * portrait_side * 4);
     for (std::uint32_t y = 0; y < portrait_side; ++y) {
-        const auto* colours = &picture.rgba[(std::size_t{shown_from_y + y} * picture.width + shown_from_x) * 4];
+        const auto* colours =
+            &portrait_image.rgba[(std::size_t{shown_from_y + y} * portrait_image.width + shown_from_x) * 4];
         const auto* mask = &frame_art.rgba[(std::size_t{mask_y + y} * frame_art.width + mask_x) * 4];
         for (std::uint32_t x = 0; x < portrait_side; ++x) {
             shown.rgba.insert(shown.rgba.end(), colours + x * 4, colours + x * 4 + 3);

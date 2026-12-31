@@ -251,11 +251,11 @@ TEST_CASE("a saved game of either release is read to its last byte") {
         CHECK(game.listed[1].level == 5);
         CHECK(game.listed[1].condition == 3);
 
-        CHECK(game.picture.width == 2);
-        CHECK(game.picture.height == 1);
+        CHECK(game.screenshot.width == 2);
+        CHECK(game.screenshot.height == 1);
         const auto expected = is_steam ? ByteBuilder().hex("10 20 30 FF 00 00 FF FF").bytes
                                        : ByteBuilder().hex("FF 00 00 FF 00 00 FF FF").bytes;
-        CHECK(game.picture.rgba == expected);
+        CHECK(game.screenshot.rgba == expected);
 
         REQUIRE(game.visited.size() == 2);
         CHECK(game.visited[0].number == 0);

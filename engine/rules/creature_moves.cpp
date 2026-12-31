@@ -172,9 +172,9 @@ Move showing(Move move, std::size_t action) {
     return move;
 }
 
-// The way of holding that gives a human-shaped body type the swings of a party member (docs/formats/body-table.md,
+// The weapon stance that gives a human-shaped body type the swings of a party member (docs/formats/body-table.md,
 // "Styles"): 1, 2, 3, 5 or 6. 0 for a body type that does not fight like a member.
-int hold_of(std::size_t body_type) {
+int stance_of(std::size_t body_type) {
     switch (body_type) {
     case 0x3E:
     case 0x4E:
@@ -258,20 +258,20 @@ Move fist_move(const Attacker& who, const Roll& roll, std::optional<std::uint8_t
     return punch(rolled < 2 ? 0x2F : rolled == 2 ? 0x33 : 0x37);
 }
 
-// `hold`: 0, 1, 2, 3, 5 or 6. A creature has no hold of 0.
-Move human_move(int hold, const Attacker& who, const Roll& roll, std::optional<std::uint8_t> opener = std::nullopt) {
-    if (hold == 6) {
+// `stance`: 0, 1, 2, 3, 5 or 6. A creature has no stance 0.
+Move human_move(int stance, const Attacker& who, const Roll& roll, std::optional<std::uint8_t> opener = std::nullopt) {
+    if (stance == 6) {
         return fist_move(who, roll, opener);
     }
     const auto style = [&]() -> std::uint8_t {
         switch (who.combo_state) {
         case 0x3D: return 0x16;
         case 0x3E: return 0x17;
-        case 0x3F: return hold == 1 || hold == 3 ? 0x1A : 0x18;
+        case 0x3F: return stance == 1 || stance == 3 ? 0x1A : 0x18;
         case 0x40: return 0x1A;
         case 0x47: return 0x1C;
         case 0x48: return 0x1D;
-        case 0x49: return hold == 2 ? 0x1E : 0x20;
+        case 0x49: return stance == 2 ? 0x1E : 0x20;
         case 0x4A: return 0x20;
         default: return opener ? *opener : roll(2) == 0 ? 0x15 : 0x1B;
         }
@@ -279,11 +279,11 @@ Move human_move(int hold, const Attacker& who, const Roll& roll, std::optional<s
     if (style == back_swing) {
         return hit(style, 0.525F);
     }
-    if (hold == 0) {
+    if (stance == 0) {
         return style == 0x15 || style == 0x1B ? combo(hit(style, 0.65F), 800, 300) : hit(style, 0.5F);
     }
     if (style == 0x1A) {
-        switch (hold) {
+        switch (stance) {
         case 1: return twice(hit(style, 0.33F, 1.4F), 0.95F);
         case 2: return twice(hit(style, 0.73F, 2.2F), 1.66F);
         case 3:
@@ -293,7 +293,7 @@ Move human_move(int hold, const Attacker& who, const Roll& roll, std::optional<s
         }
     }
     if (style == 0x20) {
-        switch (hold) {
+        switch (stance) {
         case 1: return twice(only_swept(style, 0.33F, {1023, 0, 0.43F}, 1.6F), 0.76F);
         case 2: return twice(only_swept(style, 0.23F, {1023, 256, 0.33F}, 1.5F), 0.96F);
         case 3: return swept(only_swept(style, 0.3F, {1023, 0, 0.53F}, 1.5F), 0.16F, {1023, 0, 0.36F});
@@ -306,7 +306,7 @@ Move human_move(int hold, const Attacker& who, const Roll& roll, std::optional<s
         float window;
         float second = 0;
     };
-    // By hold: 1, 2, 3 and 5.
+    // By stance: 1, 2, 3 and 5.
     using Swings = std::array<Swing, 4>;
     const auto swings = [style]() -> Swings {
         switch (style) {
@@ -320,7 +320,7 @@ Move human_move(int hold, const Attacker& who, const Roll& roll, std::optional<s
         default: return {{{0.33F, 400, 400}, {0.16F, 300, 400}, {0.33F, 400, 400}, {0.33F, 400, 400}}};
         }
     }();
-    const auto& swing = swings.at(hold == 5 ? 3 : static_cast<std::size_t>(hold) - 1);
+    const auto& swing = swings.at(stance == 5 ? 3 : static_cast<std::size_t>(stance) - 1);
     auto move = combo(hit(style, swing.lands), swing.takes, swing.window);
     return swing.second > 0 ? twice(std::move(move), swing.second) : move;
 }
@@ -702,8 +702,8 @@ Move move_of(const Attacker& who, const Roll& roll) {
     case 0x5A: return hit(2, 0.45F, 1.2F);
     default: break;
     }
-    const auto hold = hold_of(who.body_type);
-    return hold != 0 ? human_move(hold, who, roll) : hit(0, 0.35F);
+    const auto stance = stance_of(who.body_type);
+    return stance != 0 ? human_move(stance, who, roll) : hit(0, 0.35F);
 }
 
 } // namespace
@@ -818,29 +818,30 @@ Move next_move(const MemberAttacker& who, const Roll& roll) {
     const auto is_one_of = [](std::uint8_t combo_state, std::initializer_list<std::uint8_t> combo_states) {
         return std::ranges::find(combo_states, combo_state) != combo_states.end();
     };
-    // The game has a hold of 4 strike as a hold of 3 does, but for the back swing.
-    const int hold = who.holding == 4 ? paired : who.holding;
+    // The game has stance 4 strike as stance 3 does, but for the back swing.
+    const int stance = who.weapon_stance == 4 ? paired : who.weapon_stance;
     const auto opener = [&]() -> std::uint8_t {
         switch (who.footing) {
-        case Footing::Left: return hold == kung_fu ? 0x37 : 0x1B;
-        case Footing::Right: return hold == kung_fu ? 0x33 : 0x1B;
+        case Footing::Left: return stance == kung_fu ? 0x37 : 0x1B;
+        case Footing::Right: return stance == kung_fu ? 0x33 : 0x1B;
         case Footing::Back: return back_swing;
         case Footing::Ahead: break;
         }
-        return hold == kung_fu ? 0x2F : 0x15;
+        return stance == kung_fu ? 0x2F : 0x15;
     }();
-    auto move = human_move(hold, {.combo_state = who.combo_state}, roll, opener);
-    if (move.style == back_swing && who.holding == paired) {
+    auto move = human_move(stance, {.combo_state = who.combo_state}, roll, opener);
+    if (move.style == back_swing && who.weapon_stance == paired) {
         move = twice(hit(back_swing, 0.4F), 0.9F);
     }
     move.combo_state = move.window > 0 ? combo_state_after(move.style, 0) : std::uint8_t{0};
     move.bonus = bonus_of(move.style, 0, roll);
-    if (hold == fists && is_one_of(move.combo_state, {0x3E, 0x48})) {
+    if (stance == fists && is_one_of(move.combo_state, {0x3E, 0x48})) {
         move.combo_state = 0;
     }
     // The states from which the next move ends the combo.
-    const bool ends_next = (move.combo_state == 0x3F && hold != two_handed && hold != 5) || move.combo_state == 0x40 ||
-                           (move.combo_state == 0x49 && hold != two_handed) || move.combo_state == 0x4A;
+    const bool ends_next = (move.combo_state == 0x3F && stance != two_handed && stance != 5) ||
+                           move.combo_state == 0x40 || (move.combo_state == 0x49 && stance != two_handed) ||
+                           move.combo_state == 0x4A;
     if (!who.steam_version) {
         move.combo_state = ends_next && !who.skilled ? std::uint8_t{0} : move.combo_state;
         return move;
@@ -857,9 +858,9 @@ Move next_move(const MemberAttacker& who, const Roll& roll) {
         move.held_for = seconds;
     };
     if (move.style >= 0x15 && move.style <= 0x19) {
-        held(0x40, hold == two_handed ? 0.7F : hold == 5 ? 1.0F : 0.4F);
+        held(0x40, stance == two_handed ? 0.7F : stance == 5 ? 1.0F : 0.4F);
     } else if (move.style >= 0x1B && move.style <= 0x1F) {
-        held(0x4A, hold == paired || hold == 5 ? 0.8F : 0.4F);
+        held(0x4A, stance == paired || stance == 5 ? 0.8F : 0.4F);
     } else if (move.style >= 0x2F && move.style <= 0x32) {
         held(0x22, 0.8F);
     } else if (move.style >= 0x33 && move.style <= 0x36) {
@@ -990,7 +991,7 @@ std::set<std::size_t> attack_actions(Attacker who) {
 std::set<std::size_t> attack_actions(MemberAttacker who) {
     constexpr std::uint8_t fists = 0;
     constexpr std::uint8_t fists_of_kung_fu = 6;
-    who.skilled = who.holding != fists && who.holding != fists_of_kung_fu;
+    who.skilled = who.weapon_stance != fists && who.weapon_stance != fists_of_kung_fu;
     std::set<std::size_t> actions;
     std::set<std::uint8_t> combo_states{0};
     std::vector<std::uint8_t> open{0};
