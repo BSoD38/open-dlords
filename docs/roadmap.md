@@ -410,8 +410,8 @@ is built in this phase at the latest.
       by the difficulty and by its encounter. Still to do: the creatures that an event asks for
       on a level where the party is not
       ([systems/random-encounters.md](systems/random-encounters.md#what-the-code-here-does))
-- [ ] The rest of what events do: blasts, pools and fires, effects, messages and what they do
-      to a member
+- [ ] The rest of what events do: the chessmen, the items that they place, their sounds, and
+      the film at the end
       ([systems/event-instructions.md](systems/event-instructions.md#what-the-code-here-does)),
       and the screen
       of a lock or a trap ([systems/scene-logic.md](systems/scene-logic.md#traps))

@@ -204,6 +204,7 @@ data::SegmentState SceneEvents::state() const {
     state.encounter_tables = encounter_tables_;
     state.spawners = spawners_;
     state.beams = beams_;
+    state.stops_healing = stops_healing_;
     return state;
 }
 
@@ -278,6 +279,7 @@ void SceneEvents::resume(const data::SegmentState& state) {
     encounter_tables_ = state.encounter_tables;
     spawners_ = state.spawners;
     beams_ = state.beams;
+    stops_healing_ = state.stops_healing;
 }
 
 void SceneEvents::begin(data::Character* member) {
@@ -508,6 +510,7 @@ void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end, d
 
 SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
     auto launched = std::exchange(outcome_.launched, {});
+    auto blasts = std::exchange(outcome_.blasts, {});
     return {on_level(outcome_.woken, level, std::identity{}),
             on_level(outcome_.vulnerabilities, level, &Vulnerability::creature),
             on_level(outcome_.switched, level, &SwitchedProp::prop),
@@ -524,7 +527,8 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             asked_for_on(outcome_.spawn_requests, level),
             asked_for_on(outcome_.new_creatures, level),
             on_level(outcome_.attached, level, &AttachedItem::prop),
-            asked_for_on(launched, level)};
+            asked_for_on(launched, level),
+            asked_for_on(blasts, level)};
 }
 
 void SceneEvents::roll(std::size_t trap) {
@@ -948,6 +952,58 @@ void SceneEvents::join_with_beam(Trigger& trigger, const EventScripts::Instructi
     }
 }
 
+// Opcode 23 (1.5C `00457816`, Steam `0046f660`).
+// shortcut: a change of the maximum hit points, which no trigger asks for, is left out; add it once a member has some
+// that do not come from its Vitality.
+void SceneEvents::give(Trigger& trigger, const EventScripts::Instruction& instruction, const Actor& actor) {
+    enum Gift : std::int32_t { Healing = 0, OfAttribute = 2, OfHeraldry = 3, OfSkill = 4 };
+    constexpr std::int32_t first_heraldry = 100;
+    auto* member = character_of(actor);
+    if (member == nullptr || member->hit_points <= 0 || member->afflictions.stone) {
+        return;
+    }
+    auto gift = operand_of(trigger, instruction, 0);
+    auto which = operand_of(trigger, instruction, 1);
+    const auto is_below = [&](std::size_t count) { return which >= 0 && static_cast<std::size_t>(which) < count; };
+    auto* given = operand_of(trigger, instruction, 2) > 0 ? quest_of(actor, operand_of(trigger, instruction, 2)) : nullptr;
+    if (given != nullptr && *given != 0) {
+        gift = Healing;
+    }
+    if (gift == OfHeraldry) {
+        which = which == first_heraldry ? 0 : which;
+        if (rules::below(random_, 2) == 0) {
+            gift = OfAttribute;
+            which = data::Honor;
+        } else if (is_below(data::Character::heraldry_count) && (member->heraldries >> which & 1U) != 0) {
+            gift = Healing;
+        }
+    }
+    if (gift == Healing) {
+        heals_member_ = true;
+    } else if (gift == OfAttribute) {
+        which = is_below(data::attribute_count) ? which : rules::below(random_, data::attribute_count);
+        ++member->attributes[static_cast<std::size_t>(which)];
+    } else if (gift == OfHeraldry && is_below(data::Character::heraldry_count)) {
+        member->heraldries |= std::uint64_t{1} << which;
+    } else if (gift == OfSkill && is_below(data::CharacterRules::max_skills)) {
+        ++member->skills[static_cast<std::uint8_t>(which)];
+    }
+    if (given != nullptr && *given == 0) {
+        *given = 1;
+    }
+}
+
+// Opcode 109 (1.5C `004a7c90`, Steam `004c1de0`).
+void SceneEvents::set_game_status(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    enum Status : std::int32_t { StopsHealing = 1, Over = 2, OverWithoutFilm = 3 };
+    switch (operand_of(trigger, instruction, 0)) {
+    case StopsHealing: stops_healing_ = operand_of(trigger, instruction, 1) != 0; break;
+    case Over:
+    case OverWithoutFilm: game_is_over_ = true; break;
+    default: break;
+    }
+}
+
 // Opcodes 106 and 83 (1.5C `004575d0`, Steam `0046f3f0`).
 bool SceneEvents::quest_holds(Trigger& trigger, const EventScripts::Instruction& instruction,
                               const Actor& actor) const {
@@ -1209,6 +1265,20 @@ SceneEvents::Trigger* SceneEvents::run_to_a_call(Trigger& trigger, const Actor& 
             }
             break;
         case EventScripts::PushOut: push_out(trigger, instruction, actor); break;
+        case EventScripts::PushAway:
+            outcome_.blasts.push_back({operand(3), place(0), static_cast<float>(operand(4)), operand(5),
+                                       object_of(operand(6))});
+            break;
+        case EventScripts::ActAsPool:
+        case EventScripts::ActAsFire:
+            if (actor && !actor->creature) {
+                exposures_.push_back({instruction.opcode == EventScripts::ActAsFire, operand(0),
+                                      static_cast<float>(operand(2)), place(3)});
+            }
+            break;
+        case EventScripts::GiveToMember: give(trigger, instruction, actor); break;
+        case EventScripts::SetGameStatus: set_game_status(trigger, instruction); break;
+        case EventScripts::EndGame: game_is_over_ = true; break;
         case EventScripts::WalkProp:
             if (operand(0) > 0) {
                 auto& prop = prop_with(object_of(operand(0)));

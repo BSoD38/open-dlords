@@ -178,6 +178,32 @@ public:
 
         bool operator==(const Launched&) const = default;
     };
+    // Everybody near a point is pushed away from it.
+    struct Blast {
+        // A level of the segment, or `SceneBounds::terrain`.
+        std::int32_t level = formats::SceneBounds::terrain;
+        // In world units from the origin of the level.
+        formats::Vec3 centre;
+        float radius = 0;
+        // Pushes as hard as a blow of so much harm.
+        std::int32_t strength = 0;
+        // The creature that stays where it is.
+        formats::SceneObjectId spared;
+
+        bool operator==(const Blast&) const = default;
+    };
+    // The party member stands in a pool or in a fire.
+    struct Exposure {
+        bool to_fire = false;
+        // The row of `data::SceneRules::pools` or `fires`.
+        std::int32_t row = 0;
+        // In world units: full strength up to this distance from `centre`, and none from twice as far. 0 for full
+        // strength everywhere.
+        float radius = 0;
+        formats::Vec3 centre;
+
+        bool operator==(const Exposure&) const = default;
+    };
     // What the events have done to the objects of one level of the segment.
     struct Outcome {
         std::vector<formats::SceneObjectId> woken;
@@ -203,6 +229,7 @@ public:
         std::vector<NewCreature> new_creatures;
         std::vector<AttachedItem> attached;
         std::vector<Launched> launched;
+        std::vector<Blast> blasts;
     };
 
     // `scripts` and `flags` have to outlive it. With `state`, it resumes from that state, and each level's outcome
@@ -257,11 +284,20 @@ public:
     // Null for a prop that no event has given a light.
     const data::SegmentState::AddedLight* light_of(formats::SceneObjectId prop) const;
     std::span<const data::SegmentState::Beam> beams() const { return beams_; }
-    // What has happened to the objects of a level since the last call. Level 0 is the terrain. Effects launched on
-    // other levels are dropped: nobody is there to see them.
+    // What has happened to the objects of a level since the last call. Level 0 is the terrain. Effects and blasts on
+    // other levels are dropped: nobody is there.
     Outcome take_outcome(std::uint32_t level);
     // Those on the level of the last update.
     std::vector<Push> take_pushes() { return std::exchange(pushes_, {}); }
+    std::vector<Exposure> take_exposures() { return std::exchange(exposures_, {}); }
+    // Whether an event has made the party member whole since the last call.
+    bool take_healing() { return std::exchange(heals_member_, false); }
+    // See `data::SegmentState::stops_healing`.
+    bool stops_healing() const { return stops_healing_; }
+    // An event has ended the game.
+    bool game_is_over() const { return game_is_over_; }
+    // Moves the party as an event does.
+    void move_party(const Moved& moved) { party_move_ = moved; }
     std::optional<Moved> take_party_move() { return std::exchange(party_move_, std::nullopt); }
     // Whether the game makes random encounters in the segment, as an event or a pick-up has set it. Empty while the
     // setting of the segment holds.
@@ -335,6 +371,8 @@ private:
     void launch(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     void add_light(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     void join_with_beam(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    void give(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor);
+    void set_game_status(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     // Runs a trigger, then disables it unless its record says that it repeats.
     void fire(Trigger& trigger, const Actor& actor);
     static void has_fired(Trigger& trigger);
@@ -392,6 +430,10 @@ private:
     std::map<std::uint32_t, Prop> props_;
     Outcome outcome_;
     std::vector<Push> pushes_;
+    std::vector<Exposure> exposures_;
+    bool heals_member_ = false;
+    bool stops_healing_ = false;
+    bool game_is_over_ = false;
     std::vector<data::SegmentState::Beam> beams_;
     // Of the update under way.
     float seconds_ = 0;

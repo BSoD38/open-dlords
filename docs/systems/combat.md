@@ -910,8 +910,8 @@ above 1 falls on its back one time in two, action 76, and lies for 1.75 seconds.
 A blow that does harm pushes its target straight away from the one that strikes, the blow that
 kills it too. How hard, from the harm that it does:
 
-1. 128 × the harm + 3,072 for a member and for the body types of the table, or 1,536 for any other
-   creature, 5,120 at the most.
+1. 128 × the harm + 3,072 for a member, for the body types of the table and for harm that nobody
+   does, or 1,536 for any other creature, 5,120 at the most.
 2. More for a big attacker:
 
    | Body type of the attacker | More |

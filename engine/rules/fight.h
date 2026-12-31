@@ -66,6 +66,9 @@ struct Fighter {
     int armour_percent = 0;
 };
 
+// The attacker of harm that nobody does: it pushes as that of a member does (1.5C `00426890`).
+inline constexpr Fighter no_striker{.member = true};
+
 // The attacker of a move of this style. The Collector's Edition reads `strike` and the Steam release `skill`.
 inline Fighter with_style(Fighter attacker, const StyleBonus& style) {
     attacker.strike += 2 * style.strike;

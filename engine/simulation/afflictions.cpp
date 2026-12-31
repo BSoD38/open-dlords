@@ -187,6 +187,9 @@ int Simulation::hurt(Somebody on, std::int32_t harm, std::optional<Somebody> by,
 }
 
 void Simulation::heal(Somebody who, std::int32_t hit_points) {
+    if (events_ != nullptr && events_->stops_healing()) {
+        return;
+    }
     if (who.actor != nullptr) {
         who.actor->heal(hit_points);
     } else if (!leader_->dead()) {

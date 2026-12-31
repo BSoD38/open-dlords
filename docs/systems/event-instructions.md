@@ -475,8 +475,7 @@ which it passes over:
 
 - the items that events place (50, 51, 53, 72 and 110),
 - the sounds (68 and 113, and those that go with the effects),
-- the pools and the fires (39 and 40), the blast (108) and the chessmen (98 and 100),
-- the gift (23), and the end (84 and 109),
+- the chessmen (98 and 100),
 - of the [changes of a prop](carried-emitters.md#an-event-changes-a-prop) (41), all but the
   first, which shows and hides a prop or starts and stops its emitter.
 
@@ -502,15 +501,29 @@ back to the segment, as the torch and the crystal are; both would go with their 
 trigger has them do; and a beam joins the sockets 7 and 20 alone, the two that the triggers
 name.
 
+`Simulation::expose_the_leader` does the pools and the fires, by the rows that the importer
+has [read](../formats/scene-tables.md#tables-of-the-executable), `Simulation::push_away` the
+blast, and `Simulation::make_the_leader_whole` the heal of a gift. Opcode 109 stops
+`Simulation::heal` and the cures of a member. Not as in the game:
+
+- A pool of kind 0 does not bring back the dead, and a member who dies of the burning
+  between two turns of fire 5 is not carried away.
+- No shield stops the harm of a pool or a fire. The game asks for the way from the member's
+  feet to those same feet, so there a raised shield stops it for one who happens to look one
+  certain way.
+- A gift of type 1 gives nothing, since the most hit points of a member are worked out from
+  its sheet. No trigger has it.
+- The end of the game leaves the program, without the film and the credits, and without state
+  flag 7 of segment 14, which nothing reads after that.
+- A blast pushes along the ground alone, and as far at any frame rate.
+
 `SceneEvents` keeps the spawners, and `odl::simulation::Simulation::run_spawners` runs those
 of the level that the party is on. The others stand still until the party is there. Not as in
 the game: opcodes 48, 49 and 80 take one item of a stack and not all of it. No trigger names
 an item that stacks.
 
 What the death of a monster settles is in `odl::rules::kill_quests_of`, and
-`odl::simulation::Simulation` does it as the creature dies. The tables of the pools, the
-fires and the chessmen are
-[imported](../formats/scene-tables.md#tables-of-the-executable) and nothing reads them yet.
+`odl::simulation::Simulation` does it as the creature dies.
 
 ## Open points
 

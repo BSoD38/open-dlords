@@ -94,6 +94,9 @@ EventScripts events() {
     add("from prop", {instruction(EventScripts::LaunchFromProp, {0, 1, 2, 3, 4})});
     add("light", {instruction(EventScripts::AddLight, {0, 1, 2, 3, 4})});
     add("beam", {instruction(EventScripts::JoinWithBeam, {0, 1, 2, 3, 4, 5, 6})});
+    add("give", {instruction(EventScripts::GiveToMember, {0, 1, 2})});
+    add("status", {instruction(EventScripts::SetGameStatus, {0, 1})});
+    add("end", {instruction(EventScripts::EndGame, {0})});
     add("area to prop", {instruction(EventScripts::MoveAreaToProp, {0, 1, 2})});
     add("spawn", {instruction(EventScripts::SpawnCreatures, {0, 1, 2, 3, 4, 5, 6, 7, 8})});
     add("spawn one", {instruction(EventScripts::SpawnCreature, {0, 1, 2, 3, 4, 5, 6, 7})});
@@ -1862,4 +1865,78 @@ TEST_CASE("an event says whether a creature can be hurt, also on a level where n
     scene.change(8);
     scene.start_again();
     CHECK(scene.running->take_outcome(3).vulnerabilities == Set{{{300007}, false}, {{300007}, true}});
+}
+
+TEST_CASE("an event gives the member who set it off an attribute, a heraldry or a skill, and once if a quest says so") {
+    constexpr std::int32_t attribute = 2;
+    constexpr std::int32_t heraldry = 3;
+    constexpr std::int32_t skill = 4;
+    constexpr std::int32_t quest = 7;
+    Scene scene;
+    data::Character member;
+    member.hit_points = 10;
+    member.attributes.fill(20);
+    member.skills[5] = 2;
+    scene.character = &member;
+    scene.area(0, scene.trigger("give", {attribute, data::Dexterity, 0}));
+    scene.area(0, scene.trigger("give", {skill, 5, quest}));
+    scene.update();
+    CHECK(member.attributes[data::Dexterity] == 20);
+    scene.member_at(50);
+    scene.update();
+    CHECK(member.attributes[data::Dexterity] == 21);
+    CHECK(member.skills[5] == 3);
+    CHECK(member.quests[quest] == 1);
+    CHECK(!scene.running->take_healing());
+    // The skill was given once, and from now on that event heals.
+    scene.update();
+    CHECK(member.attributes[data::Dexterity] == 22);
+    CHECK(member.skills[5] == 3);
+    CHECK(scene.running->take_healing());
+    CHECK(!scene.running->take_healing());
+
+    member.hit_points = 0;
+    scene.update();
+    CHECK(member.attributes[data::Dexterity] == 22);
+
+    // One time in two it is Honor instead.
+    Scene other;
+    member.hit_points = 10;
+    other.character = &member;
+    other.member_at(50);
+    other.area(0, other.trigger("give", {heraldry, 17, 0}));
+    for (int i = 0; i < 64; ++i) {
+        other.update();
+    }
+    CHECK(member.heraldries == std::uint64_t{1} << 17);
+    CHECK(member.attributes[data::Honor] > 20);
+    CHECK(member.attributes[data::Honor] < 84);
+    CHECK(other.running->take_healing());
+}
+
+TEST_CASE("an event stops healing until another allows it, and the end of the game is not saved") {
+    Scene scene;
+    scene.trigger("status", {1, 1}, 1);
+    scene.trigger("status", {1, 0}, 2);
+    scene.trigger("end", {1}, 3);
+    scene.start();
+    CHECK(!scene.running->stops_healing());
+    scene.change(1);
+    CHECK(scene.running->stops_healing());
+    scene.start_again();
+    CHECK(scene.running->stops_healing());
+    scene.change(2);
+    CHECK(!scene.running->stops_healing());
+    CHECK(!scene.running->game_is_over());
+    scene.change(3);
+    CHECK(scene.running->game_is_over());
+    scene.start_again();
+    CHECK(!scene.running->game_is_over());
+    for (const std::int32_t type : {2, 3}) {
+        Scene other;
+        other.trigger("status", {type, 0}, 1);
+        other.start();
+        other.change(1);
+        CHECK(other.running->game_is_over());
+    }
 }

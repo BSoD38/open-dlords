@@ -280,6 +280,9 @@ int play(const Options& options) {
         const float passed = std::min(static_cast<float>(now - last) * 1e-9F, longest_frame);
         last = now;
         play.advance(passed, controls.take(passed));
+        // shortcut: the film and the credits are left out; play them once the engine plays films, and go back to a
+        // main menu once there is one.
+        running = running && !play.is_over();
         ui.advance(passed, play);
         overlay.begin_frame();
         ui.show(play);

@@ -453,6 +453,7 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
     if (events_ != nullptr) {
         run_events(seconds, member);
         see_to_the_outcome(now);
+        see_to_the_member(seconds);
     }
     pass_the_time_of_the_summoned(seconds);
     pass_the_time_of_afflictions(seconds);
@@ -1505,6 +1506,9 @@ void Simulation::see_to_the_outcome(double now) {
     }
     for (const auto& launched : outcome.launched) {
         launch_for_an_event(launched);
+    }
+    for (const auto& blast : outcome.blasts) {
+        push_away(blast);
     }
     asked_for_.insert(asked_for_.end(), outcome.spawn_requests.begin(), outcome.spawn_requests.end());
     if (leader_) {

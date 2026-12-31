@@ -635,7 +635,7 @@ int Simulation::harm(const Arrived& spell, Somebody on, const rules::SpellTarget
         afflict(spell, on, Condition::Paralysed, done.seconds_paralysed);
     }
     if (done.pushes) {
-        rules::Fighter pusher;
+        auto pusher = rules::no_striker;
         if (spell.by) {
             pusher = fighter_of(*spell.by, body.feet);
         }
@@ -685,6 +685,9 @@ void Simulation::cure(Somebody who, const rules::SpellCure& what) {
     const auto being = being_of(who);
     if (what.points > 0) {
         heal(who, affliction_rules_->healed(on, what.points, random_));
+    }
+    if (who.actor == nullptr && events_ != nullptr && events_->stops_healing()) {
+        return;
     }
     if (what.seconds_off_holds > 0.0F) {
         affliction_rules_->loosen(on, being, what.seconds_off_holds);

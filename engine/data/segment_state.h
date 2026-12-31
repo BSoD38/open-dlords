@@ -467,6 +467,8 @@ struct SegmentState {
     std::optional<bool> encounters_on;
     std::vector<GivenEncounterTable> encounter_tables;
     std::vector<Spawner> spawners;
+    // Nothing gives hit points back, and no cure works on a party member.
+    bool stops_healing = false;
     // The levels that the party has visited.
     std::vector<LevelState> levels;
 

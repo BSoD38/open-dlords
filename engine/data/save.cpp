@@ -299,7 +299,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Spawner, next, area, effect, pr
                                    limit, counts, seconds_left, effect_shown, spawned, left_in_group, living)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState, number, triggers, areas, switches, specials, traps,
                                                 rolled_traps, props, beams, waiting, woken, vulnerabilities,
-                                                attached, encounters_on, encounter_tables, spawners, levels)
+                                                attached, encounters_on, encounter_tables, spawners, stops_healing,
+                                                levels)
 
 void to_json(Json& json, const Character& character) {
     if (!character.id.empty()) {

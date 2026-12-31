@@ -111,6 +111,7 @@ SegmentState some_segment() {
     segment.vulnerabilities = {{{100004}, false}, {{100004}, true}};
     segment.attached = {{{100006}, 293, true}, {{100007}, 0, false}};
     segment.encounters_on = false;
+    segment.stops_healing = true;
     segment.encounter_tables = {{std::nullopt, 13}, {2, 7}};
     auto& spawner = segment.spawners.emplace_back();
     spawner.next = {659, 1, {10, 20, 30}, 512, 300, 0x90, false};

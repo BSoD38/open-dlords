@@ -402,6 +402,9 @@ void Play::travel(const SceneEvents::Journey& journey) {
     // stay (1.5C `00531460`).
     const auto place = party_place();
     const auto left = std::ranges::find(segments_, place ? place->segment : 0, &data::SegmentState::number);
+    if (place && left != segments_.end()) {
+        left->stops_healing = false;
+    }
     if (place && left != segments_.end() && game_.tables.monsters) {
         const auto& monsters = *game_.tables.monsters;
         for (auto& on_level : left->levels) {

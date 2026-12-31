@@ -1,4 +1,5 @@
 #include "field.h"
+#include "flagged_events.h"
 #include "script_builder.h"
 
 #include "engine/data/spell_table.h"
@@ -270,27 +271,12 @@ TEST_CASE("a trap that goes off sends the missile of its effect from above its p
 TEST_CASE("an event launches an effect at a prop, and one with a spell from the prop's bone harms who is before it") {
     constexpr std::uint32_t statue = 7;
     using formats::EventScripts;
-    formats::EventScripts scripts;
-    simulation::SceneTables tables;
-    const auto on_change = [&](std::int16_t flag, EventScripts::Opcode opcode,
-                               const std::vector<std::int32_t>& arguments) {
-        EventScripts::Instruction instruction{opcode, false, {}, std::nullopt};
-        formats::SceneTriggers::Trigger trigger;
-        for (std::size_t i = 0; i < arguments.size(); ++i) {
-            instruction.arguments.push_back(static_cast<std::uint16_t>(i));
-            trigger.arguments[i] = arguments[i];
-        }
-        trigger.event = std::to_string(flag);
-        trigger.active = true;
-        trigger.state = flag;
-        scripts.events.push_back({trigger.event, {}, {}, {instruction}});
-        tables.triggers.triggers.push_back(trigger);
-    };
-    on_change(1, EventScripts::LaunchAtProp, {121, 0, 0, statue, 500});
-    on_change(2, EventScripts::LaunchFromProp, {25, 19, spell::fire_breath, statue, 512});
-    on_change(3, EventScripts::LaunchFromProp, {25, 19, spell::fire_breath, statue, 0});
+    FlaggedEvents logic;
+    logic.on_change(1, EventScripts::LaunchAtProp, {121, 0, 0, statue, 500});
+    logic.on_change(2, EventScripts::LaunchFromProp, {25, 19, spell::fire_breath, statue, 512});
+    logic.on_change(3, EventScripts::LaunchFromProp, {25, 19, spell::fire_breath, statue, 0});
     simulation::WorldFlags flags;
-    simulation::SceneEvents events(0, tables, scripts, flags);
+    simulation::SceneEvents events(0, logic.tables, logic.scripts, flags);
     Battle battle(false, &events);
     const auto place = start + Vec3{0.0F, 0.0F, 1500.0F};
     model::Drawable drawable;

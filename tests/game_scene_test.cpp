@@ -4,6 +4,7 @@
 #include "engine/assets/install.h"
 #include "engine/assets/level_library.h"
 #include "engine/assets/model_library.h"
+#include "engine/assets/scene_logic.h"
 #include "engine/assets/tables.h"
 #include "engine/formats/data_tables.h"
 #include "engine/formats/terrain.h"
@@ -16,6 +17,7 @@
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/active_prop.h"
 #include "engine/simulation/actor.h"
+#include "engine/simulation/collision.h"
 #include "engine/terrain/land.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -31,6 +33,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace odl;
@@ -323,6 +326,126 @@ RELEASE_TEST_CASE("game data: the fire of three devices reaches a member who sta
                 scene.advance(1.0F / 30.0F, {}, simulation::member_at(before_it));
             }
             CHECK(character.hit_points < 100000);
+        }
+    }
+}
+
+RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a member, a blast pushes it, a prop heals it and "
+                  "an event ends the game") {
+    constexpr float whole = 100000;
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root);
+        render::OffscreenTarget target(*graphics, picture_size);
+        struct Visit {
+            scene::LevelScene scene;
+            scene::SegmentLogic logic;
+            data::Character character;
+
+            Visit(const render::Device& graphics, VkRenderPass pass, const Game& game, std::size_t segment,
+                  std::size_t level)
+                : scene(graphics, pass, game.install, &game.tables, &game.models), logic(game.install, segment) {
+                scene.load(game.levels.load(assets::LevelPlace{segment, level}), 0.0F, &logic);
+                character.hit_points = static_cast<std::int32_t>(whole);
+                simulation::PartyMember member(30, {}, 0.0F, game.tables.actions);
+                member.character = &character;
+                scene.simulation().lead(std::move(member));
+            }
+            void pass_time(float seconds) {
+                for (float left = seconds; left > 0.0F; left -= 1.0F / 30.0F) {
+                    scene.advance(1.0F / 30.0F, {}, std::nullopt);
+                }
+            }
+            simulation::PartyMovement& movement() { return scene.simulation().leader()->movement; }
+        };
+        const auto area_of = [&](std::size_t segment, std::int32_t level, std::int16_t trigger) {
+            const auto tables = assets::scene_logic(game.install, segment)->tables;
+            const auto found = std::ranges::find_if(tables.bounds.areas, [&](const auto& area) {
+                return area.level == level && area.trigger == trigger;
+            });
+            REQUIRE(found != tables.bounds.areas.end());
+            return *found;
+        };
+        struct Hazard {
+            std::int32_t segment;
+            std::int16_t trigger;
+            // Has to be set, 0 for none.
+            std::int32_t flag;
+        };
+        for (const auto& [segment, trigger, flag] :
+             {Hazard{9, 75, 0}, Hazard{45, 320, 0}, Hazard{47, 227, 0}, Hazard{47, 228, 41}}) {
+            CAPTURE(segment);
+            CAPTURE(trigger);
+            const auto number = static_cast<std::size_t>(segment);
+            Visit visit(*graphics, target.render_pass(), game, number, 1);
+            const auto area = area_of(number, 1, trigger);
+            const auto middle = (area.min + area.max) * 0.5F;
+            const auto ground = simulation::floor_near(visit.scene.simulation().paths(), middle, 0.0F, 8192.0F);
+            visit.movement().put({middle.x, ground ? ground->height : middle.y, middle.z});
+            if (flag != 0) {
+                visit.pass_time(0.5F);
+                CHECK(visit.character.hit_points == static_cast<std::int32_t>(whole));
+                visit.logic.flags().set(segment, flag, 1);
+            }
+            visit.pass_time(3.0F);
+            CHECK(visit.character.hit_points < static_cast<std::int32_t>(whole));
+        }
+        {
+            Visit visit(*graphics, target.render_pass(), game, 45, 2);
+            visit.character.hit_points = 40;
+            visit.movement().put({0.0F, area_of(45, 2, 497).max.y - 4096.0F, 0.0F});
+            visit.pass_time(0.1F);
+            CHECK(visit.character.hit_points == 8);
+            CHECK(visit.character.afflictions.burn.left > 7.0F);
+            visit.pass_time(0.4F);
+            CHECK(visit.scene.simulation().leader()->dead());
+            const auto moved = visit.logic.events()->take_party_move();
+            REQUIRE(moved);
+            CHECK(moved->level == 1);
+        }
+        {
+            constexpr std::int32_t blast_begins = 9;
+            Visit visit(*graphics, target.render_pass(), game, 48, 1);
+            const auto tables = assets::scene_logic(game.install, 48)->tables;
+            const auto& blast = tables.triggers.triggers.at(45);
+            const formats::Vec3 centre{static_cast<float>(blast.arguments[0]), static_cast<float>(blast.arguments[1]),
+                                       static_cast<float>(blast.arguments[2])};
+            const auto away = [&] { return length(visit.movement().feet() - centre); };
+            for (const auto& side : {formats::Vec3{1500.0F, 1500.0F, 0.0F}, formats::Vec3{-1500.0F, 1500.0F, 0.0F},
+                                     formats::Vec3{0.0F, 1500.0F, 1500.0F}, formats::Vec3{0.0F, 1500.0F, -1500.0F}}) {
+                const auto place = centre + side;
+                const auto ground = simulation::floor_near(visit.scene.simulation().paths(), place, 0.0F, 4096.0F);
+                if (ground && std::abs(ground->height - centre.y) < 2000.0F) {
+                    visit.movement().put({place.x, ground->height, place.z});
+                    break;
+                }
+            }
+            REQUIRE(away() < 3072.0F);
+            visit.pass_time(0.5F);
+            const float was = away();
+            visit.logic.flags().set(48, blast_begins, 1);
+            visit.pass_time(2.0F);
+            MESSAGE("from " << was << " to " << away());
+            CHECK(away() > was + 500.0F);
+        }
+        {
+            Visit visit(*graphics, target.render_pass(), game, 7, 1);
+            visit.character.hit_points = 1;
+            visit.scene.simulation().use(3, 0.0);
+            visit.pass_time(0.1F);
+            CHECK(visit.character.hit_points > 1);
+        }
+        {
+            constexpr std::int32_t farewell = 6;
+            scene::SegmentLogic logic(game.install, 14);
+            logic.flags().set(14, farewell, 1);
+            logic.events()->update(0.5F, 1, {}, [](formats::SceneObjectId) { return false; });
+            CHECK(!logic.events()->game_is_over());
+            logic.events()->update(1.1F, 1, {}, [](formats::SceneObjectId) { return false; });
+            CHECK(logic.events()->game_is_over());
         }
     }
 }

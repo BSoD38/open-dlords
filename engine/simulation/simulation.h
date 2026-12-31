@@ -2,6 +2,7 @@
 
 #include "engine/data/character_rules.h"
 #include "engine/data/encounter_table.h"
+#include "engine/data/scene_rules.h"
 #include "engine/data/segment_state.h"
 #include "engine/data/segment_table.h"
 #include "engine/effects/effect_lives.h"
@@ -140,6 +141,9 @@ public:
         treasures_.emplace(treasures);
         item_models_ = &models;
     }
+    // Sets what the pools and the fires of the events do. The rules have to outlive this object. Without this call
+    // these do nothing.
+    void play_by(const data::SceneRules& rules) { scene_rules_ = &rules; }
     // What spawns creatures around the leader in mid-play: at random, as the segment's settings
     // say (1.5C `004653f0`), or for an event. The tables have to outlive this object.
     struct Spawning {
@@ -490,6 +494,15 @@ private:
     void see_to_the_outcome(double now);
     void send(const SceneEvents::SentDoor& sent);
     void launch_for_an_event(const SceneEvents::Launched& launched);
+    // What the events did to the leader in this update.
+    void see_to_the_member(float seconds);
+    void make_the_leader_whole();
+    void expose_the_leader(const SceneEvents::Exposure& exposure, float seconds);
+    // Harm at the feet of the leader: no guard faces it, and it pushes nobody. Returns what the resistance has left.
+    int harm_the_leader(int amount, data::HarmType type);
+    void burn_the_leader(int amount);
+    void consume_the_leader();
+    void push_away(const SceneEvents::Blast& blast);
     // Moves a prop or an item to where the events have it.
     void follow_events(formats::SceneObjectId object, double now);
     bool leader_stands_on(const SolidProp& prop) const;
@@ -564,6 +577,11 @@ private:
     const data::ItemTable* items_ = nullptr;
     const data::SpellTable* spells_ = nullptr;
     const data::CharacterRules* characters_ = nullptr;
+    const data::SceneRules* scene_rules_ = nullptr;
+    static constexpr float seconds_until_a_pool_acts = 2.0F;
+    // In seconds, for a leader who stands in one.
+    float until_pool_acts_ = seconds_until_a_pool_acts;
+    float until_fire_acts_ = 0;
     std::optional<rules::SpellBook> spell_book_;
     std::optional<rules::Spells> spell_rules_;
     std::optional<rules::AfflictionRules> affliction_rules_;

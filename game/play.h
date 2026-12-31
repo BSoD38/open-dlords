@@ -127,6 +127,8 @@ public:
     // How long the leader can still hold its breath, and the maximum, in seconds.
     std::int32_t breath() const;
     std::int32_t most_breath() const;
+    // An event has ended the game.
+    bool is_over() { return events() != nullptr && events()->game_is_over(); }
     // What the leader can put on and use. A dead leader does nothing of what follows. `place` is an index into
     // `Character::carried`.
     const odl::rules::Inventory& inventory() const { return inventory_; }
