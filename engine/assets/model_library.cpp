@@ -72,6 +72,20 @@ std::map<fs::path, Contents> read_all(const std::set<fs::path>& files, Read read
     return all;
 }
 
+// Returns the contents of `file` in `kept`, and reads them into it the first time.
+template <typename Contents, std::invocable Read>
+Contents kept_or_read(std::map<fs::path, Contents>& kept, std::mutex& mutex, const fs::path& file, Read read) {
+    {
+        const std::scoped_lock lock(mutex);
+        if (const auto found = kept.find(file); found != kept.end()) {
+            return found->second;
+        }
+    }
+    auto contents = read();
+    const std::scoped_lock lock(mutex);
+    return kept.emplace(file, std::move(contents)).first->second;
+}
+
 } // namespace
 
 ModelLibrary::ModelLibrary(const Install& install, const Tables& tables) : install_(&install), tables_(&tables) {
@@ -123,14 +137,20 @@ void ModelLibrary::load_resident() {
         read_all<formats::Gr2Scene>(animations, [this](const fs::path& file) { return scene(file); });
 }
 
+void ModelLibrary::keep_all_files() {
+    kept_ = std::make_unique<Kept>();
+}
+
 bool ModelLibrary::is_resident(const fs::path& file) const {
     return resident_models_.contains(file) || resident_animations_.contains(file);
 }
 
 formats::Gr2Scene ModelLibrary::scene(const fs::path& file) const {
-    const auto resident = resident_animations_.find(file);
-    return resident != resident_animations_.end() ? resident->second
-                                                  : formats::Gr2Scene::parse(formats::read_file(file));
+    if (const auto resident = resident_animations_.find(file); resident != resident_animations_.end()) {
+        return resident->second;
+    }
+    const auto parse = [&] { return formats::Gr2Scene::parse(formats::read_file(file)); };
+    return kept_ ? kept_or_read(kept_->scenes, kept_->mutex, file, parse) : parse();
 }
 
 model::Drawable ModelLibrary::read(const fs::path& file) const {
@@ -140,8 +160,10 @@ model::Drawable ModelLibrary::read(const fs::path& file) const {
 }
 
 model::Drawable ModelLibrary::load(const fs::path& file) const {
-    const auto resident = resident_models_.find(file);
-    return resident != resident_models_.end() ? resident->second : read(file);
+    if (const auto resident = resident_models_.find(file); resident != resident_models_.end()) {
+        return resident->second;
+    }
+    return kept_ ? kept_or_read(kept_->models, kept_->mutex, file, [&] { return read(file); }) : read(file);
 }
 
 std::optional<model::Animation> ModelLibrary::animation(const fs::path& file, const model::Model& model) const {

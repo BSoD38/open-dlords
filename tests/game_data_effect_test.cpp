@@ -306,7 +306,7 @@ RELEASE_TEST_CASE("game data: the imported prop lights are of kinds the game has
             const auto name = ModelTable::opened_file(models.models[static_cast<std::size_t>(kind.model)].file);
             const auto file = find_file_ignoring_case(*folder, name);
             REQUIRE(file);
-            const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+            const auto drawable = untextured_drawable(*file);
             without_their_bone += !drawable.bone_position(drawable.initial_pose(), light.bone);
         }
         CHECK(kinds_with_lights.size() == (steam ? 65 : 64));
@@ -443,7 +443,7 @@ RELEASE_TEST_CASE("game data: every kind of prop that names an emitter has one o
             const auto name = ModelTable::opened_file(models.models[static_cast<std::size_t>(kind.model)].file);
             const auto file = find_file_ignoring_case(*folder, name);
             REQUIRE(file);
-            const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+            const auto drawable = untextured_drawable(*file);
             without_their_bone += !drawable.bone_position(drawable.initial_pose(), anchor.bone);
         }
         CHECK(kinds_with_one == 49);

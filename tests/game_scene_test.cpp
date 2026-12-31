@@ -44,7 +44,9 @@ constexpr VkExtent2D target_size{512, 512};
 
 struct Game {
     explicit Game(const std::filesystem::path& root)
-        : install(root, [](const std::string&) {}), tables(assets::Tables::read(install, imported_from(root))) {}
+        : install(root, [](const std::string&) {}), tables(assets::Tables::read(install, imported_from(root))) {
+        models.keep_all_files();
+    }
 
     assets::Install install;
     assets::Tables tables;

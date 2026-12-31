@@ -291,6 +291,11 @@ RELEASE_TEST_CASE("game data: the body types of player characters stay in memory
         const auto read = from_files.load_body(30).value();
         const auto shared = resident.load_body(30).value();
         CHECK(shared.textures == read.textures);
+        odl::assets::ModelLibrary keeping(game.install, game.tables);
+        keeping.keep_all_files();
+        for (int i = 0; i < 2; ++i) {
+            CHECK(keeping.load_body(30).value().textures == read.textures);
+        }
         CHECK(shared.meshes.size() == read.meshes.size());
         const auto of_files = from_files.body_animations(30, 1, read.models.front()).animations;
         const auto of_memory = resident.body_animations(30, 1, shared.models.front()).animations;

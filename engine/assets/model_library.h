@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <span>
@@ -31,7 +33,10 @@ public:
     // each with all their animations. Every function below then takes them from memory. To be called before other
     // threads use the library.
     void load_resident();
-    // Whether the file is kept in memory.
+    // Keeps every file that is read from now on in memory too, for tests that load the same scenes many times. To be
+    // called before other threads use the library.
+    void keep_all_files();
+    // Whether the file is kept in memory from the start.
     bool is_resident(const std::filesystem::path& file) const;
 
     // The file that the game opens for a name from one of its tables. Empty for an empty name.
@@ -101,6 +106,13 @@ private:
     const Tables* tables_;
     std::map<std::filesystem::path, model::Drawable> resident_models_;
     std::map<std::filesystem::path, formats::Gr2Scene> resident_animations_;
+    struct Kept {
+        std::mutex mutex;
+        std::map<std::filesystem::path, model::Drawable> models;
+        std::map<std::filesystem::path, formats::Gr2Scene> scenes;
+    };
+    // Empty unless all files are kept.
+    std::unique_ptr<Kept> kept_;
 };
 
 } // namespace odl::assets

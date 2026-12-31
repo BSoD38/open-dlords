@@ -86,13 +86,20 @@ inline odl::model::AnimationSet::SceneSource scenes_of(const std::filesystem::pa
     };
 }
 
+// The model of a Granny file without its textures, which take as long to decompress as all the rest.
+inline odl::model::Drawable untextured_drawable(const std::filesystem::path& file) {
+    auto scene = odl::formats::Gr2Scene::parse(odl::formats::read_file(file));
+    scene.textures.clear();
+    return odl::model::Drawable::build(scene, {}, nullptr);
+}
+
 // Model `number` of the table as a new prop shows it, without textures.
 inline odl::model::Drawable prop_drawable(const std::filesystem::path& folder, const odl::data::ModelTable& models,
                                           std::size_t number) {
     const auto file =
         odl::formats::find_file_ignoring_case(folder, odl::data::ModelTable::opened_file(models.models[number].file));
     REQUIRE(file);
-    auto drawable = odl::model::Drawable::build(odl::formats::Gr2Scene::parse(odl::formats::read_file(*file)), {}, nullptr);
+    auto drawable = untextured_drawable(*file);
     odl::model::bind_starting_animation(drawable, models.models[number], scenes_of(folder));
     return drawable;
 }
