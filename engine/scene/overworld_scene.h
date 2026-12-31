@@ -75,6 +75,8 @@ public:
               const level::MembersDress& dress = {});
     // Dresses the leader again. Does nothing when `style` and `dress` are what it has.
     void dress_leader(std::uint8_t style, const level::MembersDress& dress);
+    // What the leader is drawn dressed by. Null without a leader.
+    const level::MembersDress* leaders_dress() const { return leader_ ? &leader_->dress : nullptr; }
     // Advances the overworld by `seconds`, with or without a party member in it.
     void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
     // To be called inside the render pass, once per frame.

@@ -252,10 +252,11 @@ void Ui::prepare(Play& play, VkExtent2D screen) {
     if (!member_frame_ || screen.width == 0 || screen.height == 0) {
         return;
     }
-    // shortcut: the picture is stale by what the leader wears alone; when its model can change otherwise (another
-    // leader, another shape), have the scenes say when they rebuild it.
-    auto dress = play.leaders_dress();
-    if (portrayed_ == dress && portrayed_on_.width == screen.width && portrayed_on_.height == screen.height) {
+    // shortcut: the picture is stale by what the scene dresses the leader by alone; when its model can change
+    // otherwise (another leader, another shape), have the scenes say when they rebuild it.
+    const auto* dress = play.shown_dress();
+    if (dress == nullptr ||
+        (portrayed_ == *dress && portrayed_on_.width == screen.width && portrayed_on_.height == screen.height)) {
         return;
     }
     const float field_of_view =
@@ -269,7 +270,7 @@ void Ui::prepare(Play& play, VkExtent2D screen) {
     } else {
         member_frame_->portrait = texture(shown);
     }
-    portrayed_ = std::move(dress);
+    portrayed_ = *dress;
     portrayed_on_ = screen;
 }
 

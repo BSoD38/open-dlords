@@ -271,13 +271,13 @@ std::uint8_t Play::way_of_holding() const {
     return rules::way_of_holding(character_, game_.tables.items, rules::Fights(steam_version_).skills().kung_fu);
 }
 
-level::MembersDress Play::leaders_dress() const {
-    return dress_of(character_, game_.tables.items);
+const level::MembersDress* Play::shown_dress() const {
+    return level_ != nullptr ? level_->leaders_dress() : overworld_->leaders_dress();
 }
 
 void Play::dress_leader() {
     const auto style = way_of_holding();
-    const auto dress = leaders_dress();
+    const auto dress = dress_of(character_, game_.tables.items);
     if (level_ != nullptr) {
         level_->dress_leader(style, dress);
     } else {

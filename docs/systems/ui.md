@@ -405,11 +405,11 @@ picture back as an image. `scene::portrait_field_of_view` gives the field of vie
 screen, as the game's view has it.
 
 `Ui::prepare` of the game program takes the picture, before the render pass of a frame:
-when the member frame has none, when what the leader wears is no longer what the picture
-was taken of, and when the size of the screen is another. `MemberFrame::shown_portrait`
-cuts the 67 × 67 pixels that the frame shows out of the picture and gives each the alpha of
-the round mask. That is a texture of its own, which the frame draws as any of its pieces,
-before them all.
+when the member frame has none, when what the scene draws the leader dressed by
+(`Play::shown_dress`) is no longer what the picture was taken of, and when the size of the
+screen is another. `MemberFrame::shown_portrait` cuts the 67 × 67 pixels that the frame
+shows out of the picture and gives each the alpha of the round mask. That is a texture of
+its own, which the frame draws as any of its pieces, before them all.
 
 ### The custom breath meter
 
@@ -463,10 +463,10 @@ its sprites.
   [out of place](#the-breath-meter-of-steam) on any other.
 - In a game of the Collector's Edition neither the breath nor the death of the member
   shows, as in the game.
-- The portrait is taken in the frame in which what the leader wears changes, and the game
-  takes it two frames after. It is taken again when the size of the screen changes, which
-  was not read for the game. A member whose model changes with the same gear on keeps the
-  picture that it had.
+- The portrait is taken in the frame after the one in which a window changes what the
+  leader wears, once the scene has dressed the leader, and the game takes it two frames
+  after. It is taken again when the size of the screen changes, which was not read for the
+  game. A member whose model changes with the same gear on keeps the picture that it had.
 - A member without a class has no icon of one on the member frame. The game draws what is
   beside the sheet.
 - In a game of Steam nothing but the empty bar of the hit points says that the member is

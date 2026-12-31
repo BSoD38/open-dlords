@@ -2135,15 +2135,20 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 Ui unprepared(game, *graphics, target.render_pass());
                 CHECK(light_of_the_ring(sprites_of(unprepared)) < 81 * 10);
                 CHECK(light_of_the_ring(sprites) > 81 * 60);
-                // The portrait is taken again when the member wears something else, and for another screen.
-                auto bare = at_the_start;
-                for (auto& carried : bare.members.front().character->carried) {
-                    carried.worn = false;
+                // The portrait is of the member as the scene shows it: when the member takes what it wears off in a
+                // window, the picture is taken again in the frame after, once the scene has dressed the member.
+                for (std::size_t place = play->character().carried.size(); place-- > 0;) {
+                    if (play->character().carried[place].worn) {
+                        play->take_off(place);
+                    }
                 }
-                play->load(bare);
+                ui.prepare(*play, target.extent());
+                CHECK(light_of_the_ring(sprites_of(ui)) == light_of_the_ring(sprites));
+                play->advance(frame, {});
                 ui.prepare(*play, target.extent());
                 const int light_when_bare = light_of_the_ring(sprites_of(ui));
                 CHECK(light_when_bare != light_of_the_ring(sprites));
+                // And for another screen.
                 ui.prepare(*play, {1280, 1024});
                 CHECK(light_of_the_ring(sprites_of(ui)) != light_when_bare);
                 play->load(at_the_start);
