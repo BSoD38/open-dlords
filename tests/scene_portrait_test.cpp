@@ -1,6 +1,7 @@
 #include "engine/scene/portrait.h"
 
 #include "engine/model/world_transform.h"
+#include "engine/simulation/creature_animation.h"
 
 #include <doctest/doctest.h>
 
@@ -69,6 +70,23 @@ glm::vec3 on_the_picture(const scene::Portrait& portrait, const formats::Vec3& p
 }
 
 } // namespace
+
+TEST_CASE("a portrait is taken of a creature that stands at ease and upright, whatever it does") {
+    Standing standing("HelmBase");
+    formats::Gr2Scene::Curve along_x{1, {0.0F, 1.0F}, {7.0F, 0.0F, 0.0F, 9.0F, 0.0F, 0.0F}};
+    model::AnimationSet animations;
+    animations.animations[simulation::creature_stance::fighting] = {1.0F, {{{"HelmBase", along_x, {}, {}}}}};
+    CHECK(scene::portrait_pose(standing.body, animations).bones == standing.body.pose(nullptr, 0.0F).bones);
+
+    animations.animations[simulation::creature_stance::at_ease] = {1.0F, {{{"HelmBase", along_x, {}, {}}}}};
+    CHECK(scene::portrait_pose(standing.body, animations).bones.front()[12] == doctest::Approx(7.0F));
+
+    standing.subject.creature.pitch = 100.0F;
+    const auto portrait = scene::portrait_of(standing.subject, standing.bodies, 0.2F, 1.0F);
+    CHECK(portrait.turned.pitch == 0.0F);
+    CHECK(portrait.turned.transform == model::world_transform({1000.0F, 50.0F, 2000.0F},
+                                                              {0.0F, portrait.turned.heading, 0.0F}, 1.0F));
+}
 
 TEST_CASE("a portrait looks at the bone of the helm of the turned creature") {
     Standing standing("HelmBase");

@@ -208,8 +208,10 @@ takes of the creature itself, as it stands in the scene with what it wears (stea
   picture of a member that has none yet. The routine that builds the model of a creature
   from what it wears (steam `00498fb0`) marks the picture of that creature as stale, and it
   is taken again two frames after. So the picture is a still of the member as it stood at
-  that moment, and it changes with the gear. The picture of the creature in the second
-  frame is taken whenever that creature is another than the last.
+  that moment, and it changes with the gear. That routine also starts the stand action of
+  the member anew (steam `0045bb60`), so the picture after a change of gear is of a member
+  that has just begun to stand. The picture of the creature in the second frame is taken
+  whenever that creature is another than the last.
 - **Where the camera stands** (steam `00504bf0`). From the feet of the creature it is 3,360
   ahead by the heading of the creature, 132 to its left and 1,424 up. The creature is then
   turned to face 60 units to the left of the camera for as long as the picture takes, and
@@ -396,13 +398,17 @@ two textures and the two atlas fonts from the install at its start, the fonts wi
 ### The portrait
 
 `scene::portrait_of` (`engine/scene/portrait.h`) works out
-[the shot](#the-portrait-on-the-member-frame) for a creature: the creature turned, the
-camera with its view, and the light as the sums of `level::lighting_by` leave it.
+[the shot](#the-portrait-on-the-member-frame) for a creature: the creature turned and
+upright, the camera with its view, and the light as the sums of `level::lighting_by` leave
+it. `scene::portrait_pose` gives the pose for the picture, which is not the pose that the
+creature has in the scene: the start of the animation in which it stands at ease, or the
+rest pose of a model without that animation.
+
 `draw_portrait` of `scene::LevelScene` and of `scene::OverworldScene` draws the leader alone
-by it, with what it wears and holds, in the pose that it has. It is drawn into a target of
-its own, a `render::OffscreenTarget` with the colour format of the frames, which gives the
-picture back as an image. `scene::portrait_field_of_view` gives the field of view for a
-screen, as the game's view has it.
+by it, with what it wears and holds. It is drawn into a target of its own, a
+`render::OffscreenTarget` with the colour format of the frames, which gives the picture
+back as an image. `scene::portrait_field_of_view` gives the field of view for a screen, as
+the game's view has it.
 
 `Ui::prepare` of the game program takes the picture, before the render pass of a frame:
 when the member frame has none, when what the scene draws the leader dressed by
@@ -463,6 +469,8 @@ its sprites.
   [out of place](#the-breath-meter-of-steam) on any other.
 - In a game of the Collector's Edition neither the breath nor the death of the member
   shows, as in the game.
+- The portrait is of the member standing at ease and upright, whatever it does. The game
+  takes the pose of the moment.
 - The portrait is taken in the frame after the one in which a window changes what the
   leader wears, once the scene has dressed the leader, and the game takes it two frames
   after. It is taken again when the size of the screen changes, which was not read for the

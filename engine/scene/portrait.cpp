@@ -3,6 +3,7 @@
 #include "engine/camera/perspective.h"
 #include "engine/level/lighting.h"
 #include "engine/level/props.h"
+#include "engine/simulation/creature_animation.h"
 #include "engine/simulation/walking.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -51,12 +52,19 @@ float portrait_field_of_view(float screen_width, float screen_height) {
     return 2.0F * std::atan(static_cast<float>(portrait_size) / 2.0F / focal_length);
 }
 
+model::Pose portrait_pose(const model::Drawable& body, const model::AnimationSet& animations) {
+    model::Playback standing;
+    standing.play(animations, simulation::creature_stance::at_ease, 0.0);
+    return model::pose_at(body, animations, standing, 0.0);
+}
+
 Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodies, float field_of_view, float units) {
     const auto& feet = subject.creature.position;
     const auto shot = portrait_shot(feet, subject.creature.heading);
     Portrait portrait;
     portrait.turned = subject.creature;
     portrait.turned.heading = shot.heading;
+    portrait.turned.pitch = 0.0F;
     portrait.turned.transform = level::transform_of(portrait.turned, bodies);
     const auto& transform = portrait.turned.transform;
 

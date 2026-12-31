@@ -908,18 +908,29 @@ void LevelScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, floa
     }
     const auto& member = *simulation_->leader();
     const auto& lit_as = lit_objects_[leader->object];
+    const auto standing = [&](std::size_t model) {
+        return portrait_pose(object_renderer_.drawable(model), animations_of(model));
+    };
     auto body = objects_[leader->object];
+    const auto pose = standing(body.model);
+    body.pose = &pose;
     const auto portrait = portrait_of(
-        {member.drawn(), member.movement.body().height, &object_renderer_.drawable(body.model),
-         body.pose != nullptr ? body.pose : &object_renderer_.pose(body.model), leader->centre,
-         lit_as.sphere ? lit_as.sphere->radius * level::world_units_per_level_unit : 0.0F, lit_as.factors, true},
+        {member.drawn(), member.movement.body().height, &object_renderer_.drawable(body.model), &pose,
+         leader->centre, lit_as.sphere ? lit_as.sphere->radius * level::world_units_per_level_unit : 0.0F,
+         lit_as.factors, true},
         tables_->bodies, field_of_view, level_units_per_world_unit);
     body.transform = glm::make_mat4(portrait.turned.transform.data());
     body.lighting = render::Lighting{{&portrait.light, 1}, portrait.ambient, portrait.specular};
     std::vector<render::ModelRenderer::Instance> drawn{body};
+    // Of the pieces with their own skeleton. Reserved, so that the instances can point at them.
+    std::vector<model::Pose> poses_of_pieces;
+    poses_of_pieces.reserve(pieces_.size());
     for (const auto& piece : pieces_) {
         if (piece.monster == leader->object && !piece.lost) {
             drawn.push_back(worn_by(body, piece));
+            if (!piece.bone) {
+                drawn.back().pose = &poses_of_pieces.emplace_back(standing(piece.model));
+            }
         }
     }
     render::View view;

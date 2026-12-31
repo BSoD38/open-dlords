@@ -858,13 +858,14 @@ void OverworldScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, 
         return;
     }
     const auto& member = *simulation_->leader();
-    const auto portrait = portrait_of({member.drawn(), member.movement.body().height,
-                                       &scenery_.body(leaders_body_type), &leader_->pose, leader_->centre,
+    const auto& body = scenery_.body(leaders_body_type);
+    const auto pose = portrait_pose(body, *leader_->animations);
+    const auto portrait = portrait_of({member.drawn(), member.movement.body().height, &body, &pose, leader_->centre,
                                        leader_->shown.radius, scenery_.factors, true},
                                       tables_.bodies, field_of_view, 1.0F);
     auto turned = leader_->shown;
     place(turned, portrait.turned, leader_->centre);
-    scenery_.set_monsters(leaders_block, {turned}, leader_->pieces, leader_->dressed, {{&leader_->pose}, {}});
+    scenery_.set_monsters(leaders_block, {turned}, leader_->pieces, leader_->dressed, {{&pose}, {}});
     auto light = portrait.light;
     light.position -= glm::vec3(portrait.camera.position);
     scenery_.draw_monsters_alone(commands, extent, leaders_block, portrait.camera.view_projection,

@@ -5,6 +5,7 @@
 #include "engine/formats/vec3.h"
 #include "engine/level/creatures.h"
 #include "engine/model/drawable.h"
+#include "engine/model/playback.h"
 #include "engine/model/pose.h"
 #include "engine/render/model_renderer.h"
 #include "engine/scene/view.h"
@@ -33,12 +34,17 @@ PortraitShot portrait_shot(const formats::Vec3& feet, float heading);
 // screen, so the wider the screen is in pixels, the less the picture shows.
 float portrait_field_of_view(float screen_width, float screen_height);
 
+// The pose that a portrait is taken in, whatever the creature does: the start of the animation in which it stands
+// at ease, or the rest pose of a model without that animation. Not as the game, which takes the pose of the moment.
+model::Pose portrait_pose(const model::Drawable& body, const model::AnimationSet& animations);
+
 struct PortraitSubject {
-    // As the scene draws it.
+    // As the scene draws it. The portrait has it upright, whatever its pitch.
     level::Creature creature;
     // Its height in world units, for a body without a bone of the head.
     float height = 0;
     const model::Drawable* body = nullptr;
+    // As `portrait_pose` gives it.
     const model::Pose* pose = nullptr;
     // Of its bounding sphere: the centre in model space, and the radius in world units.
     glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};

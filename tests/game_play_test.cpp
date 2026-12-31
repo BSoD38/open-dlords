@@ -2003,6 +2003,18 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait of the leader is of
                     std::abs(std::to_integer<int>(taken.rgba[i]) - std::to_integer<int>(first->rgba[i])));
             }
             CHECK(apart < taken.rgba.size());
+            // And whatever the leader does: left alone it looks about, stretches and turns round.
+            for (int moment = 0; moment < 10; ++moment) {
+                for (int i = 0; i < 8; ++i) {
+                    play.advance(0.25F, {});
+                }
+                const auto later = picture.render(
+                    [&](VkCommandBuffer commands, VkExtent2D extent) {
+                        play.draw_portrait(commands, extent, scene::portrait_field_of_view(1280.0F, 1024.0F));
+                    },
+                    {0.0F, 0.0F, 0.0F, 1.0F});
+                CHECK(later.rgba == taken.rgba);
+            }
         }
     }
 }

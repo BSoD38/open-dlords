@@ -128,6 +128,9 @@ Not as in the game:
 - In the Steam release a second weapon whose main one breaks or comes off counts as the main one.
 - The ranged weapon of a member whom an original saved game brings is not in the hand until the key is
   pressed.
+- A member that puts something on or takes it off goes on with the animation that it plays. Steam starts
+  its stand action anew when it builds the model from what the member wears (steam `00498fb0`,
+  `0045bb60`), which was not read for the Collector's Edition.
 
 ## Oddities of the original
 
