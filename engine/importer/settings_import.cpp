@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <set>
+#include <span>
 #include <string>
 
 namespace odl::importer {
@@ -112,6 +113,20 @@ data::Settings import_settings(const std::filesystem::path& game_dir, bool steam
         take_keys(settings, formats::KeyScript::parse(formats::read_file(*keys_file)), steam);
     }
     return settings;
+}
+
+data::Settings settings_in(const std::filesystem::path& file, const std::filesystem::path& import_dir,
+                           const std::filesystem::path& game_dir, bool steam) {
+    if (!std::filesystem::exists(file)) {
+        if (const auto misplaced = import_dir / file.filename(); std::filesystem::exists(misplaced)) {
+            formats::replace_file(file, formats::read_file(misplaced));
+            std::filesystem::remove(misplaced);
+        } else {
+            const auto text = import_settings(game_dir, steam).serialize();
+            formats::replace_file(file, std::as_bytes(std::span(text)));
+        }
+    }
+    return data::Settings::parse(formats::read_file(file));
 }
 
 } // namespace odl::importer

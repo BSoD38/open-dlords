@@ -96,4 +96,6 @@ std::filesystem::path default_import_dir() {
 
 std::filesystem::path save_dir() { return in_the_players_folder("saves", "no folder for the saved games"); }
 
+std::filesystem::path settings_file() { return in_the_players_folder("settings.json", "no folder for the settings"); }
+
 } // namespace odl::platform

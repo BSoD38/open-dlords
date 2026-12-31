@@ -6,6 +6,7 @@
 #include "engine/formats/image.h"
 #include "engine/formats/io.h"
 #include "engine/formats/text.h"
+#include "engine/importer/settings_import.h"
 #include "engine/platform/overlay.h"
 #include "engine/platform/window.h"
 
@@ -60,7 +61,7 @@ int usage() {
                  "  --device <name>       Part of the name of the GPU to use\n"
                  "  --validate            Have Vulkan's validation layer check every call\n"
                  "  --frames <n>          Leave after showing n frames\n\n"
-                 "The keys are those of settings.json in the import folder, which is made of the game's own\n"
+                 "The keys are those of settings.json beside the saved games, which is made of the game's own\n"
                  "options and keys when it is not there. With the Collector's Edition's, by where they are\n"
                  "on a QWERTY keyboard: W, S, A and D or the arrows to go forward, back, left and right,\n"
                  "Space to jump, Shift to use what is ahead or to speak to the character there, 1 of the\n"
@@ -198,7 +199,8 @@ int play(const Options& options) {
     if (!options.load.empty()) {
         start.save = saved_in(options.load, game);
     }
-    const auto settings = data::Settings::parse(formats::read_file(options.import_dir / data::Settings::file_name));
+    const auto settings = importer::settings_in(platform::settings_file(), platform::default_import_dir(),
+                                                options.game_dir, game.install.is_steam_version());
     start.random_encounters = static_cast<int>(settings.options.random_encounters);
     start.monster_difficulty = static_cast<int>(settings.options.monster_difficulty);
     Play play(device, target.render_pass(), game, start);

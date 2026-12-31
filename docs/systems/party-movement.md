@@ -272,7 +272,7 @@ Without `--level` it starts on the overworld, at the first of its
 | `--validate` | Has Vulkan's validation layer check every call |
 | `--frames <n>` | Exits after n frames |
 
-The keys are those of `settings.json`, which the importer makes of
+The keys are those of `settings.json`, which the game program makes of
 [the game's own](../formats/configuration.md#what-the-code-here-does): those of
 [the table](#the-commands) unless the player has others, by where they are on a QWERTY
 keyboard. The same file has the fixes that the player turns on, so far

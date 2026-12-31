@@ -64,7 +64,7 @@
       ([formats/segment-table.md](formats/segment-table.md#changes-while-a-segment-runs))
 - [x] Configuration and key bindings: the options of `gameopt.dat` and `config.dat`, the
       console with its commands and the names of its keys, and the engine's own
-      `settings.json`, which the importer makes of them
+      `settings.json`, which the game program makes of them
       ([formats/configuration.md](formats/configuration.md))
 - [x] Level files: BSP/BOL, TWD, NVS, LF/LS, LGT, INT, L2N, RGB
       ([formats/level.md](formats/level.md))

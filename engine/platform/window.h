@@ -35,5 +35,7 @@ render::DeviceOptions for_window(render::DeviceOptions options, const Window& wi
 std::filesystem::path default_import_dir();
 // The folder among the user's files for saved games.
 std::filesystem::path save_dir();
+// The file among the user's files for the engine's settings.
+std::filesystem::path settings_file();
 
 } // namespace odl::platform

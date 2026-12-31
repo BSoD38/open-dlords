@@ -291,8 +291,9 @@ dltool config default.kbd
 
 The first prints the options as JSON, the second a line for each key with its command.
 
-The engine keeps its own settings in one file, `settings.json`, beside the tables that the
-[importer](../viewer.md#the-import) writes. `odl::data::Settings` reads and writes it:
+The engine keeps its own settings in one file, `settings.json`, in the per-user data folder that
+SDL gives for `open-dlords` (`~/.local/share/open-dlords` on Linux), beside the folders `imported`
+and `saves`. `odl::data::Settings` reads and writes it:
 
 ```json
 {
@@ -349,10 +350,11 @@ The actions are `forward`, `back`, `left`, `right`, `turn_left`, `turn_right`, `
 the block button. The game has no command for the last three, which are R, F5 and F9 unless the file says
 otherwise, and a key that has another action as well does that one.
 
-The importer writes the file when there is none (`odl::importer::import_settings`): the
+The game program writes the file when there is none (`odl::importer::settings_in`): the
 options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`
-binds to the command of that release. After that the file is the player's, and an import
-leaves it alone. Not taken over:
+binds to the command of that release. After that the file is the player's, and stays as it is.
+A `settings.json` in the folder `imported` is moved to its place when there is none there yet.
+`--import-dir` does not change where the file is. Not taken over:
 
 - an action that `default.kbd` gives no key keeps the engine's;
 - the Steam release has no command for `camera`, which keeps Control, and none that holds

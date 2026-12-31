@@ -10,6 +10,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <map>
 #include <span>
 #include <string>
@@ -175,4 +176,39 @@ TEST_CASE("the settings are made of the game's own files") {
 
     odl::formats::write_file(game.path / "GameOpt.DAT", ByteBuilder().fill(10, 0).bytes);
     CHECK_THROWS_AS(import_settings(game.path, false), FormatError);
+}
+
+TEST_CASE("the settings file") {
+    using odl::importer::settings_in;
+    const TemporaryDirectory game;
+    const TemporaryDirectory player;
+    const auto file = player.path / "settings.json";
+    const auto imported = player.path / "imported";
+    std::filesystem::create_directory(imported);
+    const auto bind_use_to = [&](std::string_view key) {
+        odl::formats::write_file(game.path / "default.kbd",
+                                 ByteBuilder().text("bind " + std::string(key) + " run_toggle\n").bytes);
+    };
+    const auto use_keys = [&] { return settings_in(file, imported, game.path, false).keys["use"]; };
+    bind_use_to("e");
+
+    SUBCASE("is made of the game's keys once, and then left alone") {
+        CHECK(use_keys() == Keys{"E"});
+        bind_use_to("u");
+        CHECK(use_keys() == Keys{"E"});
+        std::filesystem::remove(file);
+        CHECK(use_keys() == Keys{"U"});
+    }
+    SUBCASE("is moved out of the import folder") {
+        odl::formats::write_file(imported / "settings.json", ByteBuilder().text(R"({"keys": {"use": ["Q"]}})").bytes);
+        CHECK(use_keys() == Keys{"Q"});
+        CHECK(std::filesystem::exists(file));
+        CHECK(!std::filesystem::exists(imported / "settings.json"));
+    }
+    SUBCASE("comes before one in the import folder") {
+        CHECK(use_keys() == Keys{"E"});
+        odl::formats::write_file(imported / "settings.json", ByteBuilder().text(R"({"keys": {"use": ["Q"]}})").bytes);
+        CHECK(use_keys() == Keys{"E"});
+        CHECK(std::filesystem::exists(imported / "settings.json"));
+    }
 }

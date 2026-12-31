@@ -621,7 +621,8 @@ RELEASE_TEST_CASE("game data: the options and the keys of the game read, and mak
         odl::importer::take_keys(taken, cheats, steam);
         CHECK(taken == unbound);
 
-        CHECK(Settings::parse(read_file(imported_from(root) / Settings::file_name)) ==
+        const TemporaryDirectory folder;
+        CHECK(odl::importer::settings_in(folder.path / "settings.json", folder.path / "imported", root, steam) ==
               odl::importer::import_settings(root, steam));
     }
 }
