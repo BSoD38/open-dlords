@@ -13,6 +13,7 @@ using data::ItemRecord;
 using formats::TreasureRecord;
 
 constexpr std::size_t room_of_a_pack = 10;
+constexpr std::uint32_t max_value = 1'000'000;
 
 bool has(std::span<const std::uint16_t> items, std::uint16_t item) {
     return std::ranges::find(items, item) != items.end();
@@ -221,10 +222,23 @@ bool turns_encounters_on(const data::ItemRecord& item) {
     return triggers_something(item) && (item.pickup_trigger & 0xFFU) == 2;
 }
 
-std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& character, bool steam_version,
+std::int32_t added_by_alchemy(const data::ItemRecord& item, const data::Character& character, bool steam_version,
                               std::minstd_rand& random) {
     constexpr std::uint8_t alchemy = 37;
-    constexpr std::uint32_t max_value = 1'000'000;
+    std::int32_t added = 0;
+    const auto skill = character.skills.find(alchemy);
+    if (!steam_version && item.category == ItemRecord::Reagent && skill != character.skills.end()) {
+        const auto value = static_cast<int>(std::min(item.value, max_value));
+        const int more = 5 * std::clamp(skill->second, 0, 1000);
+        for (int limit = more; below(random, more + value) < limit; limit /= 2) {
+            ++added;
+        }
+    }
+    return added;
+}
+
+std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& character, bool steam_version,
+                              std::minstd_rand& random) {
     const auto value = static_cast<int>(std::min(item.value, max_value));
     const auto quantity = static_cast<int>(std::min(item.quantity, max_value));
     if (item.category == ItemRecord::Gold) {
@@ -235,15 +249,7 @@ std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Characte
     if (!item.has(ItemRecord::Stackable) || item.category == ItemRecord::Crystal || item.category == ItemRecord::Rune) {
         return 1;
     }
-    int amount = std::max(quantity, 1);
-    const auto skill = character.skills.find(alchemy);
-    if (!steam_version && item.category == ItemRecord::Reagent && skill != character.skills.end()) {
-        const int more = 5 * std::clamp(skill->second, 0, 1000);
-        for (int limit = more; below(random, more + value) < limit; limit /= 2) {
-            ++amount;
-        }
-    }
-    return amount;
+    return std::max(quantity, 1) + added_by_alchemy(item, character, steam_version, random);
 }
 
 } // namespace odl::rules

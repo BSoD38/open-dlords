@@ -73,6 +73,12 @@ public:
     // crystal (`0042aab0`). Requires `can_use`.
     float use(data::Character& character, std::size_t place, std::minstd_rand& random) const;
 
+    // The most of the item that the player can drop at once, 0 for an item that it cannot drop. 1 for what is only
+    // dropped as a whole, however many there are (1.5C `004dd140` and `004dd550`, Steam `004f9db0`).
+    int max_drop(const data::Character& character, std::size_t place) const;
+    // Takes what the player drops out of `carried`, and returns it. Nothing unless `amount` is from 1 to `max_drop`.
+    std::optional<data::Character::Carried> drop(data::Character& character, std::size_t place, int amount) const;
+
 private:
     const data::ItemRecord* item_at(const data::Character& character, std::size_t place) const;
     // Collector's Edition.
@@ -85,6 +91,7 @@ private:
     void come_off(data::Character& character, std::size_t place, std::optional<std::uint16_t> slot) const;
     void fill_other_crystals(data::Character& character, std::size_t place) const;
     bool takes_a_charge(const data::ItemRecord& item) const;
+    bool drops_as_a_whole(const data::ItemRecord& item) const;
     void limit_health_and_mana(data::Character& character) const;
 
     bool steam_version_;

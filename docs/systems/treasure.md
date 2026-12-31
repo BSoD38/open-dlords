@@ -108,8 +108,8 @@ does for 15 (`00427eb0`), which begin once it holds nothing.
 
 ## How long an item lies there
 
-What a prop dropped stays. What a creature left stays when it is a quest item, and is gone
-otherwise after:
+What a prop dropped stays. What a creature left or a player [dropped](inventory.md#dropping-an-item)
+stays when it is a quest item, and is gone otherwise after (1.5C `0053cc90`, Steam `00570060`):
 
 | Item | Seconds |
 |---|---|
@@ -208,7 +208,8 @@ continues up to the capacity, or 1 slot short of it for list items.
 - `odl::simulation::GroundItems` has the items that lie in a level or on the overworld: those
   that are placed there and those that something has dropped.
 - `odl::simulation::Simulation` drops them, has the player pick one up (`pick_up`), and has it
-  take one from a body (`take_from`). What has become of them is in [a saved
+  take one from a body (`take_from`) or [drop one that it
+  carries](inventory.md#what-the-code-here-does) (`drop_carried`). What has become of them is in [a saved
   game](../formats/engine-saves.md#what-became-of-a-segment).
 
 Not as in the game:

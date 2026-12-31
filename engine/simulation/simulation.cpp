@@ -1409,6 +1409,24 @@ void Simulation::drop_beside(const Vec3& feet, std::uint16_t item, std::optional
          std::move(make), false, std::move(carried));
 }
 
+bool Simulation::drop_carried(std::size_t place, std::int32_t amount) {
+    if (!treasures_ || !combat_rules_ || !player_ || player_->character == nullptr || player_->dead()) {
+        return false;
+    }
+    auto& character = *player_->character;
+    // An item without a model would be lost.
+    if (place >= character.carried.size() ||
+        !level::ground_item(character.carried[place].item, {}, {}, *items_, *item_models_).item) {
+        return false;
+    }
+    auto dropped = rules::Inventory(combat_rules_->is_steam_version(), *items_).drop(character, place, amount);
+    if (!dropped) {
+        return false;
+    }
+    drop_beside(player_->movement.feet(), static_cast<std::uint16_t>(dropped->item), dropped->make, dropped);
+    return true;
+}
+
 // shortcut: an item that has flown is never picked up, as in the Steam release (`004365b0`). The routine of the
 // Collector's Edition does not ask (`0042a810`); follow it once the original is seen to hand a thrown weapon back.
 bool Simulation::can_be_picked_up(const GroundItems::Item& item) const {
@@ -1462,7 +1480,13 @@ std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
         }
         return std::nullopt;
     }
-    return give_to_the_player(picked.carried ? std::move(*picked.carried) : find(taken.item, std::move(picked.make)));
+    if (!picked.carried) {
+        return give_to_the_player(find(taken.item, std::move(picked.make)));
+    }
+    picked.carried->item = taken.item;
+    picked.carried->amount += rules::added_by_alchemy(items_->item(taken.item), *player_->character,
+                                                      combat_rules_ && combat_rules_->is_steam_version(), random_);
+    return give_to_the_player(std::move(*picked.carried));
 }
 
 std::optional<Simulation::Got> Simulation::take_from(Actor& body, std::size_t which) {

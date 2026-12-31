@@ -650,4 +650,46 @@ float Inventory::use(Character& character, std::size_t place, std::minstd_rand& 
     return item.use_effect == ItemRecord::RestoreMagic ? busy_with_a_crystal : busy;
 }
 
+int Inventory::max_drop(const Character& character, std::size_t place) const {
+    const auto* item = item_at(character, place);
+    if (item == nullptr || item->has(ItemRecord::QuestItem) || item->has(ItemRecord::BoundToOwner)) {
+        return 0;
+    }
+    const auto& carried = character.carried[place];
+    if (carried.worn || carried.learned) {
+        return 0;
+    }
+    if (!item->has(ItemRecord::Stackable) || drops_as_a_whole(*item)) {
+        return 1;
+    }
+    // A spellbook has one charge, and only those with theirs are dropped.
+    return item->category == ItemRecord::ArcaneSpell ? std::max(carried.amount - carried.spent, 0) : carried.amount;
+}
+
+bool Inventory::drops_as_a_whole(const ItemRecord& item) const {
+    return item.has(ItemRecord::Stackable) &&
+           (steam_version_ || item.category == ItemRecord::Crystal || item.category == ItemRecord::Rune ||
+            item.category == ItemRecord::RuneSpell);
+}
+
+std::optional<Carried> Inventory::drop(Character& character, std::size_t place, int amount) const {
+    if (amount < 1 || amount > max_drop(character, place)) {
+        return std::nullopt;
+    }
+    const auto& item = *item_at(character, place);
+    auto& stack = character.carried[place];
+    auto dropped = std::make_optional(stack);
+    dropped->slot.reset();
+    if (!drops_as_a_whole(item)) {
+        dropped->amount = amount;
+        dropped->spent = item.has(ItemRecord::Stackable) ? 0 : std::min(stack.spent, static_cast<int>(item.quantity));
+    }
+    stack.amount -= dropped->amount;
+    stack.spent -= dropped->spent;
+    if (stack.amount <= 0) {
+        character.carried.erase(character.carried.begin() + static_cast<std::ptrdiff_t>(place));
+    }
+    return dropped;
+}
+
 } // namespace odl::rules

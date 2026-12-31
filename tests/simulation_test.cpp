@@ -2646,6 +2646,91 @@ TEST_CASE("an event moves an item that lies in the level, and keeps everybody fr
     CHECK(!world.simulation->can_be_picked_up(item));
 }
 
+TEST_CASE("what the player drops lies beside it, and is the same item when it is picked up again") {
+    using Carried = data::Character::Carried;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        WorldWithTreasure world;
+        auto& record = world.items.items[world.sword - 1];
+        record.durability = 100;
+        record.quantity = 3;
+        world.begin(steam);
+        Carried worn_down{.item = world.sword, .condition = 40, .spent = 1};
+        if (steam) {
+            worn_down.make = data::ItemMake{2, 1, {{7, 3}}};
+        }
+        world.character.carried = {{world.potion, 5, false}, worn_down, {world.key, 1, false}};
+        const auto before = world.character.carried;
+        CHECK(!world.simulation->drop_carried(0, 0));
+        CHECK(!world.simulation->drop_carried(0, 6));
+        CHECK(!world.simulation->drop_carried(1, 2));
+        CHECK(!world.simulation->drop_carried(2, 1));
+        CHECK(!world.simulation->drop_carried(3, 1));
+        CHECK(world.character.carried == before);
+        CHECK(world.ground_items().empty());
+
+        REQUIRE(world.simulation->drop_carried(1, 1));
+        CHECK(world.character.carried == std::vector<Carried>{before[0], before[2]});
+        REQUIRE(world.ground_items() == std::vector<std::uint16_t>{world.sword});
+        const auto& lies = world.simulation->items().all()[0];
+        const auto offset = lies.ground_item.position - world.simulation->player()->movement.feet();
+        const float distance = std::hypot(offset.x, offset.z);
+        CHECK(distance > 250.0F);
+        CHECK(distance < 520.0F);
+        CHECK(lies.seconds_left == 60.0F);
+
+        const auto left = world.simulation->state();
+        world.begin(steam, &left);
+        CHECK(world.simulation->state().dropped == left.dropped);
+        REQUIRE(world.simulation->pick_up(world.simulation->items().all()[0].id));
+        auto again = world.character.carried;
+        for (auto& each : again) {
+            CHECK(each.slot.has_value() == steam);
+            each.slot.reset();
+        }
+        CHECK(again == std::vector<Carried>{before[0], before[2], worn_down});
+
+        // The Steam version drops the whole stack.
+        REQUIRE(world.simulation->drop_carried(0, 1));
+        CHECK(world.character.carried.size() == (steam ? 2 : 3));
+        const auto got = world.simulation->pick_up(world.simulation->items().all()[0].id);
+        REQUIRE(got);
+        CHECK(got->amount == (steam ? 5 : 1));
+        CHECK(world.character.carried.size() == 3);
+        const auto stack = std::ranges::find(world.character.carried, world.potion, &Carried::item);
+        REQUIRE(stack != world.character.carried.end());
+        CHECK(stack->amount == 5);
+    }
+}
+
+TEST_CASE("the player drops nothing that would be lost, and nothing once it is dead") {
+    WorldWithTreasure world;
+    world.items.items[world.sword - 1].world_model = 0;
+    world.begin(false);
+    world.character.carried = {{world.sword, 1, false}, {world.potion, 1, false}};
+    CHECK(!world.simulation->drop_carried(0, 1));
+    world.simulation->player()->lose(1000, rules::CombatRules(false));
+    CHECK(!world.simulation->drop_carried(1, 1));
+    CHECK(world.character.carried.size() == 2);
+    CHECK(world.ground_items().empty());
+}
+
+TEST_CASE("reagents that a player with Alchemy drops are more when it picks them up again") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        WorldWithTreasure world;
+        world.items.items[world.potion - 1].category = data::ItemRecord::Reagent;
+        world.begin(steam);
+        world.character.skills[37] = 100;
+        world.character.carried = {{world.potion, 4, false}};
+        REQUIRE(world.simulation->drop_carried(0, steam ? 1 : 4));
+        CHECK(world.character.carried.empty());
+        REQUIRE(world.simulation->pick_up(world.simulation->items().all()[0].id));
+        REQUIRE(world.character.carried.size() == 1);
+        CHECK((world.character.carried[0].amount > 4) == !steam);
+    }
+}
+
 TEST_CASE("what lies there for a time goes once nobody is near, or at once when the player is far away") {
     data::ItemTable items;
     items.items.resize(2);

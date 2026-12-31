@@ -449,7 +449,8 @@ seen from the front.
 | Any other | QUANTITY (5137), as many as the slider says | $n | CANCEL (5052) |
 
 - The amount is p × most / 90 + 1, and the most at the most. An item that is no stack, a
-  crystal and a rune are one. The arrows go on by 1 and show for 200 ms.
+  crystal, a rune and a rune spell are one, and of spellbooks the most is how many have their
+  charge. The arrows go on by 1 and show for 200 ms.
 - The arrows answer from their own place to that of the skull: 103 to 103 + their width + p,
   and 128 + p to the right end. The cross is 20 × 20 at 279, 191.
 - Every button closes the box. So does the cross, and that alone does nothing else.

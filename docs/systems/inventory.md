@@ -19,6 +19,7 @@ drinks a potion. Read from the executables of both releases. What the worn items
 | Takes what is used off the stack | `00422c30` | `00424840` |
 | The bonuses of what is worn | `004defe0` | `004fae80` |
 | Drops an item | `004dd140` | `004f9db0` |
+| Where a dropped item lands | `0053d540` | `005709b0` |
 | Mends an item | `004dd460` | `00509890` |
 | Identifies an item | `004dd300` | |
 | The slot that a new item gets | | `0052cb50`, `0045ed20`, `0045f010` |
@@ -126,13 +127,15 @@ the Steam release and 2.75 in the Collector's Edition.
 ## Dropping an item
 
 An item with one of the flags of 0x40001 cannot be dropped, and a worn one has to come off
-first. Both give a sound and no more. What is dropped lies where the player stands, as
-[anything on the ground](treasure.md#how-long-an-item-lies-there), and keeps its record but
-for the marks of being worn and of being put away.
+first. Both give a sound and no more. What is dropped falls 256 to 512 units from the player in
+any direction, as what a creature leaves does, and is gone
+[after the same time](treasure.md#how-long-an-item-lies-there). It keeps its record, but for the
+marks of being worn and of being a duplicate, so it is the same item when somebody picks it up.
 
 - **In the Collector's Edition** a part of a stack can be dropped: [the quantity
   box](ui-pages.md#the-quantity-box) asks how many. Crystals, runes, rune spells and what is no
-  stack go as a whole. Of a spellbook the same number goes off its most charges.
+  stack go as a whole. Of spellbooks only as many can go as have their charge, and those go
+  with it.
 - **In the Steam release** the whole stack is dropped.
 
 ## Mending
@@ -218,9 +221,13 @@ weapons to the main hand, so that the second ring and the second weapon exchange
 ## What the code here does
 
 `odl::rules::Inventory` (`engine/rules/inventory.h`) has the rules of either release: `can_put_on`,
-`put_on`, `take_off`, `swap_weapons`, `can_use` and `use`. `Character::ranged_in_hand` says whether
-the player holds the ranged weapon instead of the melee one. `CombatRules` counts [what
-the worn items add](combat.md#what-the-code-here-does), the bonuses of a find among them.
+`put_on`, `take_off`, `swap_weapons`, `can_use`, `use`, `max_drop` and `drop`.
+`Character::ranged_in_hand` says whether the player holds the ranged weapon instead of the melee
+one. `CombatRules` counts [what the worn items add](combat.md#what-the-code-here-does), the bonuses
+of a find among them.
+
+`Simulation::drop_carried` drops an item, and what lies there keeps the whole `Carried` for who picks
+it up. `Play::drop` does the same, which nothing calls yet.
 
 In the Steam release every item has its slot in `Carried::slot`, what is worn and what is learned as
 well, and `Character::place_in` finds what is in one; `odl::data::PackSlot` names them. In the
@@ -242,6 +249,8 @@ of what the character carries ([the windows](player-movement.md#the-windows)) ha
 Not as in the game:
 
 - Nothing tells the player that the pack is full.
+- Nothing is identified or mended.
+- An item without a model for the ground cannot be dropped.
 - `Inventory` has what restores health, mana and the crystals and what cures, and
   [`SpellBook`](spells.md#what-the-code-here-does) what casts a spell. Nothing brings the dead back.
 - The ranged weapon of a player whom an original saved game brings is not in the hand until the key
@@ -249,6 +258,8 @@ Not as in the game:
 
 ## Oddities of the original
 
+- Collector's Edition: [Alchemy](treasure.md#picking-an-item-up) adds to reagents each time that they
+  are picked up, also to those that the player has dropped itself. The code here does the same.
 - Steam: the bonus to the attack delay that a find rolls lengthens that delay, so it slows its
   wielder down.
 - Steam: a weapon for two hands that is moved from the second hand to an empty main one lands in a

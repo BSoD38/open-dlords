@@ -251,6 +251,9 @@ public:
     // creature, by its index in `Actor::holds`. Nothing when the player cannot take it.
     std::optional<Got> pick_up(std::uint32_t id);
     std::optional<Got> take_from(Actor& body, std::size_t which);
+    // The player drops this much of an item that it carries, by its index in `Character::carried`, up to
+    // `rules::Inventory::max_drop`. It lands beside the player. False when it cannot be dropped.
+    bool drop_carried(std::size_t place, std::int32_t amount);
     // The player uses one of an item that it carries, by its index in `Character::carried`. False when it cannot now.
     bool use_item(std::size_t place);
     // What bears on a cast of the player besides its sheet.

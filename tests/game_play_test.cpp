@@ -2296,6 +2296,51 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene a player drops items, and a saved game has them") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto& items = game.tables.items;
+        const auto first = [&](const auto& is_wanted) {
+            std::size_t number = 1;
+            while (!is_wanted(items.item(number))) {
+                ++number;
+            }
+            return static_cast<std::int32_t>(number);
+        };
+        const auto armour = first([](const data::ItemRecord& item) {
+            return item.category == data::ItemRecord::Armour && item.durability > 60 && item.world_model != 0;
+        });
+        const auto potion = first([](const data::ItemRecord& item) {
+            return item.category == data::ItemRecord::Potion && item.has(data::ItemRecord::Stackable);
+        });
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        auto save = play->save();
+        auto& character = *save.players.front().character;
+        const auto place = character.carried.size();
+        character.carried.push_back({.item = armour, .condition = 10});
+        character.carried.push_back({.item = potion, .amount = 3});
+        play->load(save);
+        const auto& carried = play->character().carried;
+
+        CHECK(!play->drop(place + 1, 4));
+        CHECK(play->drop(place + 1, 1));
+        const auto worn_down = carried[place];
+        CHECK(play->drop(place, 1));
+        CHECK(!play->drop(place + 5, 1));
+
+        const auto saved = play->save();
+        play->load(saved);
+        CHECK(play->character() == *saved.players.front().character);
+        CHECK(std::ranges::any_of(std::as_const(*play).simulation().items().all(),
+                                  [&](const auto& each) { return each.carried == worn_down; }));
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene the portrait of the player is of its head alone, lit from the front, "
                   "on the overworld and in a level") {
     for (const auto& root : install_dirs<Release>()) {

@@ -80,5 +80,8 @@ bool turns_encounters_on(const data::ItemRecord& item);
 
 std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& character, bool steam_version,
                               std::minstd_rand& random);
+// What Alchemy adds to that for a reagent, each time that it is picked up.
+std::int32_t added_by_alchemy(const data::ItemRecord& item, const data::Character& character, bool steam_version,
+                              std::minstd_rand& random);
 
 } // namespace odl::rules

@@ -18,6 +18,7 @@ using odl::data::Character;
 using odl::data::ItemRecord;
 using odl::data::PackSlot;
 using odl::rules::Inventory;
+using Carried = Character::Carried;
 using Hand = Inventory::Hand;
 using Numbers = std::vector<std::int32_t>;
 constexpr int kung_fu = 1;
@@ -749,4 +750,92 @@ TEST_CASE("only the Steam release has mana, which its potions and crystals give 
     character.mana = 0;
     CHECK(rules.use(character, 0, random) == doctest::Approx(1.8F));
     CHECK(character.mana == std::min(max_points, std::max(100, max_points * 35 / 100)));
+}
+
+TEST_CASE("a player drops a part of a stack in the Collector's Edition, and all of it in the Steam release") {
+    auto items = table();
+    items.items[potion - 1].flags = ItemRecord::Stackable;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const Inventory rules(steam, items);
+        auto character = character_with({potion});
+        character.carried[0].amount = 5;
+        const int most = steam ? 1 : 5;
+        CHECK(rules.max_drop(character, 0) == most);
+        for (const int amount : {-1, 0, most + 1}) {
+            CHECK(!rules.drop(character, 0, amount));
+        }
+        CHECK(!rules.drop(character, 1, 1));
+        if (steam) {
+            CHECK(rules.drop(character, 0, 1) == Carried{potion, 5});
+        } else {
+            CHECK(rules.drop(character, 0, 2) == Carried{potion, 2});
+            CHECK(character.carried == std::vector<Carried>{{potion, 3}});
+            CHECK(rules.drop(character, 0, 3) == Carried{potion, 3});
+        }
+        CHECK(character.carried.empty());
+    }
+}
+
+TEST_CASE("crystals, runes and rune spells are dropped as a whole, and what is no stack one at a time") {
+    auto items = table();
+    const Inventory rules(false, items);
+    auto& stack = items.items[crystal - 1];
+    stack.flags = ItemRecord::Stackable;
+    stack.quantity = 100;
+    for (const auto category : {ItemRecord::Crystal, ItemRecord::Rune, ItemRecord::RuneSpell}) {
+        CAPTURE(category);
+        stack.category = category;
+        auto character = character_with({crystal});
+        const Carried crystals{.item = crystal, .amount = 3, .spent = 130, .recharging = 1.5F};
+        character.carried[0] = crystals;
+        CHECK(rules.max_drop(character, 0) == 1);
+        CHECK(rules.drop(character, 0, 1) == crystals);
+        CHECK(character.carried.empty());
+    }
+
+    items.items[ring - 1].quantity = 3;
+    auto character = character_with({ring});
+    character.carried[0].amount = 2;
+    character.carried[0].spent = 4;
+    CHECK(rules.max_drop(character, 0) == 1);
+    CHECK(rules.drop(character, 0, 1) == Carried{.item = ring, .spent = 3});
+    CHECK(character.carried == std::vector<Carried>{{.item = ring, .spent = 1}});
+}
+
+TEST_CASE("a player drops nothing that is worn, bound to it, learned, or without a charge") {
+    auto items = table();
+    items.items[letter - 1].flags = ItemRecord::QuestItem;
+    items.items[belt - 1].flags = ItemRecord::BoundToOwner;
+    items.items[crystal - 1].category = ItemRecord::NetherSpell;
+    items.items[crystal - 1].flags = ItemRecord::Stackable;
+    const Inventory rules(false, items);
+    auto character = character_with({sword, letter, belt, mana_potion, crystal, jacket});
+    character.carried[0].worn = true;
+    character.carried[3].learned = true;
+    character.carried[4].amount = 0;
+    for (std::size_t place = 0; place < 5; ++place) {
+        CAPTURE(place);
+        CHECK(rules.max_drop(character, place) == 0);
+        CHECK(!rules.drop(character, place, 1));
+    }
+    CHECK(rules.max_drop(character, 5) == 1);
+    CHECK(character.carried.size() == 6);
+}
+
+TEST_CASE("only spellbooks with their charge are dropped") {
+    auto items = table();
+    auto& book = items.items[letter - 1];
+    book.category = ItemRecord::ArcaneSpell;
+    book.flags = ItemRecord::Stackable;
+    book.quantity = 1;
+    const Inventory rules(false, items);
+    auto character = character_with({letter});
+    character.carried[0].amount = 5;
+    character.carried[0].spent = 2;
+    CHECK(rules.max_drop(character, 0) == 3);
+    CHECK(rules.drop(character, 0, 2) == Carried{letter, 2});
+    CHECK(character.carried == std::vector<Carried>{{.item = letter, .amount = 3, .spent = 2}});
+    CHECK(rules.drop(character, 0, 1) == Carried{letter, 1});
+    CHECK(rules.max_drop(character, 0) == 0);
 }

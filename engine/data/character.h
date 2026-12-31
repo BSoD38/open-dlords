@@ -156,11 +156,12 @@ struct Character {
         const auto found = std::ranges::find(carried, slot, &Carried::slot);
         return found != carried.end() ? std::optional(static_cast<std::size_t>(found - carried.begin())) : std::nullopt;
     }
-    // Adds `amount` of an item: to an unworn stack of the same make and in full condition, if there is one that has no
-    // slot. In the Steam version `rules::Inventory::put_in_slots` comes after it.
+    // Adds `amount` of an item in full condition.
     void give(std::int32_t item, std::int32_t amount = 1, std::optional<ItemMake> make = std::nullopt) {
         give(Carried{item, amount, false, std::nullopt, std::move(make)});
     }
+    // Adds an item that is not worn: to an unworn stack of the same make and in full condition, if there is one that
+    // has no slot. In the Steam version `rules::Inventory::put_in_slots` comes after it.
     void give(Carried given) {
         given.slot.reset();
         const auto same = std::ranges::find_if(carried, [&](const Carried& each) {
