@@ -561,7 +561,7 @@ TEST_CASE("a member gets about on the overworld, and no further than its edge") 
     CHECK(in_the_lake.swims());
 }
 
-TEST_CASE("a member swings in the row of its way of holding, and each blow lands after its time") {
+TEST_CASE("a member swings in the combo of its way of holding, and each hit lands after its time") {
     using Way = data::ActionTable::Way;
     namespace action = level::creature_action;
     constexpr float wait = 0.5F;
@@ -599,7 +599,7 @@ TEST_CASE("a member swings in the row of its way of holding, and each blow lands
             for (float left = seconds; left > frame / 2.0F; left -= frame) {
                 now += frame;
                 member.update(frame, now, std::exchange(steering, {}), world.paths);
-                member.take_blow();
+                member.take_hit();
             }
             member.strike(wait, quickness);
             now += frame;
@@ -611,8 +611,8 @@ TEST_CASE("a member swings in the row of its way of holding, and each blow lands
             }
             auto ahead = member;
             float after = frame;
-            auto landing = ahead.take_blow();
-            for (double then = now; !landing; after += frame, landing = ahead.take_blow()) {
+            auto landing = ahead.take_hit();
+            for (double then = now; !landing; after += frame, landing = ahead.take_hit()) {
                 REQUIRE(after < 2.0F);
                 ahead.update(frame, then += frame, {}, world.paths);
             }
@@ -701,20 +701,20 @@ TEST_CASE("the move that ends a combo roots a member and lands more than once, a
         member.strike(wait, 1.0F, skilled);
         live(member, 0.2F, holds);
         CHECK(shown_by(member) == 175);
-        CHECK(!member.take_held_row());
+        CHECK(!member.take_held_combo_state());
         // A click does nothing while that time runs.
         member.strike(wait, 1.0F, skilled);
         live(member, 0.25F, holds);
         CHECK(shown_by(member) == 175);
-        const auto row = member.take_held_row();
-        REQUIRE(row);
-        CHECK(*row == 0x40);
-        CHECK(!member.take_held_row());
-        while (member.take_blow()) {
+        const auto combo_state = member.take_held_combo_state();
+        REQUIRE(combo_state);
+        CHECK(*combo_state == 0x40);
+        CHECK(!member.take_held_combo_state());
+        while (member.take_hit()) {
         }
 
         auto held = skilled;
-        held.row = *row;
+        held.combo_state = *combo_state;
         member.strike(wait, 1.0F, held);
         live(member, frame);
         CHECK(shown_by(member) == 178);
@@ -725,15 +725,15 @@ TEST_CASE("the move that ends a combo roots a member and lands more than once, a
         live(member, 1.0F, walks);
         CHECK(member.movement.feet() == feet);
         CHECK(member.movement.heading() != heading);
-        const auto first = member.take_blow();
-        const auto second = member.take_blow();
+        const auto first = member.take_hit();
+        const auto second = member.take_hit();
         REQUIRE(first);
         REQUIRE(second);
         CHECK(first->style == 0x1A);
         CHECK(first->bonus == rules::StyleBonus{4, 100, 256.0F});
         CHECK(!first->second);
         CHECK(second->second);
-        CHECK(!member.take_blow());
+        CHECK(!member.take_hit());
         live(member, 0.6F, forward());
         CHECK(length(member.movement.feet() - feet) > 100.0F);
     }
@@ -741,7 +741,7 @@ TEST_CASE("the move that ends a combo roots a member and lands more than once, a
         auto member = made(one_weapon);
         member.strike(wait, 1.0F, skilled);
         live(member, 0.45F);
-        CHECK(!member.take_held_row());
+        CHECK(!member.take_held_combo_state());
         member.strike(wait, 1.0F, skilled);
         live(member, frame);
         CHECK(shown_by(member) == 176);
@@ -750,7 +750,7 @@ TEST_CASE("the move that ends a combo roots a member and lands more than once, a
         auto member = made(one_weapon);
         member.strike(wait, 1.0F, {.skilled = true});
         live(member, 1.0F, holds);
-        CHECK(!member.take_held_row());
+        CHECK(!member.take_held_combo_state());
     }
     SUBCASE("each sweep lands on what is in its arc, the later the further along, and quickness shortens that") {
         auto member = made(pair);
@@ -762,7 +762,7 @@ TEST_CASE("the move that ends a combo roots a member and lands more than once, a
         };
         // The last move of a pair hits at 0.73 and 0.76 seconds, and sweeps each weapon to its side from 1.1 on,
         // in 0.16 seconds.
-        member.strike(wait, 2.0F, {.row = 0x3F, .skilled = true}, in_arc);
+        member.strike(wait, 2.0F, {.combo_state = 0x3F, .skilled = true}, in_arc);
         CHECK(asked == std::vector<rules::Hit::Sweep>{{0, 256, 0.16F}, {1024, 768, 0.16F}});
         struct Landed {
             float after;
@@ -771,7 +771,7 @@ TEST_CASE("the move that ends a combo roots a member and lands more than once, a
         std::vector<Landed> landed;
         for (float after = frame; after < 1.0F; after += frame) {
             live(member, frame);
-            while (const auto landing = member.take_blow()) {
+            while (const auto landing = member.take_hit()) {
                 landed.push_back({after, *landing});
             }
         }
@@ -788,7 +788,7 @@ TEST_CASE("the move that ends a combo roots a member and lands more than once, a
     }
 }
 
-TEST_CASE("a light blow keeps a member from striking and shows over what it does, and a hard one stops it") {
+TEST_CASE("a light stagger keeps a member from attacking and shows over what it does, and a heavy one stops it") {
     using Way = data::ActionTable::Way;
     using Role = model::Playback::Role;
     namespace action = level::creature_action;
@@ -801,7 +801,7 @@ TEST_CASE("a light blow keeps a member from striking and shows over what it does
     table.actions[action::wince].plays = {{Way::Over, 42, 42, std::nullopt, 0.0F, 0.0F}};
     table.actions[action::stagger].plays = {{Way::Once, 43, 43, std::uint8_t{0}, 0.0F, 0.0F}};
     const World world({ground});
-    const rules::Fights fights(false);
+    const rules::CombatRules combat_rules(false);
     data::Character character;
     character.hit_points = 1000;
     simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table);
@@ -814,12 +814,12 @@ TEST_CASE("a light blow keeps a member from striking and shows over what it does
     }
     double now = 0.0;
     member.start(set, now);
-    const auto blow_lands_within = [&](float seconds, const Steering& steering = {}) {
+    const auto hit_lands_within = [&](float seconds, const Steering& steering = {}) {
         bool lands = false;
         for (float left = seconds; left > frame / 2.0F; left -= frame) {
             now += frame;
             member.update(frame, now, steering, world.paths);
-            lands = member.take_blow() || lands;
+            lands = member.take_hit() || lands;
         }
         return lands;
     };
@@ -831,36 +831,36 @@ TEST_CASE("a light blow keeps a member from striking and shows over what it does
     // A fist swing lands after 0.65 seconds, unless damage comes first. This damage can be divided by 3 once before
     // it reaches 0, and the member keeps walking.
     member.strike(wait, 1.0F);
-    CHECK(!blow_lands_within(0.3F));
-    member.lose(2, fights);
+    CHECK(!hit_lands_within(0.3F));
+    member.lose(2, combat_rules);
     CHECK(character.hit_points == 998);
     auto from = member.movement.feet();
-    CHECK(!blow_lands_within(0.1F, forward()));
+    CHECK(!hit_lands_within(0.1F, forward()));
     CHECK(plays(Role::Over) == 42);
     CHECK(plays(Role::Base) == 1);
     CHECK(length(member.movement.feet() - from) > 10.0F);
-    CHECK(!blow_lands_within(1.0F));
+    CHECK(!hit_lands_within(1.0F));
 
-    // For 0.2 seconds after such a blow it does not swing.
-    blow_lands_within(3.0F);
-    member.lose(2, fights);
+    // For 0.2 seconds after such a hit it does not swing.
+    hit_lands_within(3.0F);
+    member.lose(2, combat_rules);
     member.strike(wait, 1.0F);
-    CHECK(!blow_lands_within(1.0F));
+    CHECK(!hit_lands_within(1.0F));
     member.strike(wait, 1.0F);
-    CHECK(blow_lands_within(0.7F));
+    CHECK(hit_lands_within(0.7F));
 
     // Damage that can be divided by 3 four times before it reaches 0 stops the member for 1.3 seconds.
-    blow_lands_within(3.0F);
+    hit_lands_within(3.0F);
     member.strike(wait, 1.0F);
-    CHECK(!blow_lands_within(0.3F));
-    member.lose(27, fights);
+    CHECK(!hit_lands_within(0.3F));
+    member.lose(27, combat_rules);
     from = member.movement.feet();
-    CHECK(!blow_lands_within(frame, forward()));
+    CHECK(!hit_lands_within(frame, forward()));
     CHECK(plays(Role::Base) == 43);
     member.strike(wait, 1.0F);
-    CHECK(!blow_lands_within(1.2F, forward()));
+    CHECK(!hit_lands_within(1.2F, forward()));
     CHECK(length(member.movement.feet() - from) < 1.0F);
-    blow_lands_within(0.3F, forward());
+    hit_lands_within(0.3F, forward());
     CHECK(length(member.movement.feet() - from) > 10.0F);
 }
 
@@ -890,8 +890,8 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         table.actions[idle].plays = {{Way::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
     }
     const World world({ground});
-    const rules::Fights collectors(false);
-    const rules::Fights steam(true);
+    const rules::CombatRules collectors(false);
+    const rules::CombatRules steam(true);
 
     struct Fighting {
         Fighting(const data::ActionTable& actions, const World& in)
@@ -911,7 +911,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
                 member.hold_guard(steering.blocks, rules);
                 member.update(frame, now, steering, world->paths);
                 steering.jumps = false;
-                lands = member.take_blow() || lands;
+                lands = member.take_hit() || lands;
             }
             return lands;
         }
@@ -1122,7 +1122,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         CHECK(!member.can_use_items());
     }
 
-    SUBCASE("dressed again, it stops what its model plays and eases into standing, and its blow still lands") {
+    SUBCASE("dressed again, it stops what its model plays and eases into standing, and its attack still lands") {
         table.actions[action::stand].plays.front().ease = 0.3F;
         Fighting fighting(table, world);
         auto& member = fighting.member;
@@ -1277,7 +1277,7 @@ TEST_CASE("a member gets up before a hold ends, falls again when it is held anew
     // One that has staggered out of the pose does not get up from it.
     hold(rules::action::paralysed);
     plays_after(1.0F);
-    member.lose(100, rules::Fights(false));
+    member.lose(100, rules::CombatRules(false));
     CHECK(plays_after(0.1F) == 43);
     CHECK(plays_after(1.3F) == 0);
 

@@ -37,7 +37,7 @@ struct Launch {
     std::optional<int> socket{};
     // Added to the yaw of the aim, in units of angle (1024 to a turn).
     float turn = 0;
-    // The launch waits until `Cast::held_for` is over, however often harm has put that off.
+    // The launch waits until `Cast::held_for` is over, however often damage has delayed that.
     bool held = false;
 
     bool operator==(const Launch&) const = default;
@@ -64,10 +64,10 @@ struct Cast {
     float busy = 0;
     // The caster cannot attack or cast again for this long.
     float ready_after = 0;
-    // Steam only, 0 when harm cannot put off the cast. While it runs, harm puts the cast off (`put_off`) and does not
-    // make the caster reel.
+    // Steam only, 0 when damage cannot delay the cast. While it runs, damage delays the cast (`put_off`) and does not
+    // stagger the caster.
     float held_for = 0;
-    // Steam only. For this long, harm does not make the caster reel and the caster cannot start another cast.
+    // Steam only. For this long, damage does not stagger the caster and the caster cannot start another cast.
     float steady_for = 0;
 
     bool operator==(const Cast&) const = default;
@@ -84,7 +84,7 @@ struct Caster {
     // Steam: the member casts with an item of `ItemRecord::Potion`.
     bool drinks_a_potion = false;
     // For a member, `ItemRecord::use_time_ms` of the item that holds the spell. For a creature, `Spell::cast_time_ms`
-    // plus the delay of its record by its strength (`Fights::wait_after_a_blow` less the 500 ms of a blow).
+    // plus the delay of its record by its strength (`CombatRules::attack_delay` less the 500 ms of an attack).
     int time_ms = 0;
     // Collector's Edition: the levels that the skill of a member, or a third of the level of a creature, is above
     // the level of the spell, times the multiplier of the school (docs/systems/spells.md, "How a spell grows").
@@ -105,9 +105,9 @@ std::optional<Cast> invoked_cast_of(const data::Spell& spell, const Caster& memb
 // or 200 for a weapon without a kind of ammunition, plus the delay between the attacks of the caster.
 std::optional<Cast> cast_of_a_weapon(int number, const Caster& caster);
 
-// Steam: how much longer `Cast::held_for` runs after harm (`00427b00`). `times`: how many times harm has already put
-// off this cast.
-float put_off(float held_for, int harm, int most_hit_points, int times);
+// Steam: how much longer `Cast::held_for` runs after damage (`00427b00`). `times`: how many times damage has already
+// delayed this cast.
+float put_off(float held_for, int damage, int most_hit_points, int times);
 
 // How the missile of a spell is aimed (1.5C `0044ae80`, Steam `0045d0a0`): from 0.75 of the caster's height at 0.75 of
 // the target's height, when the missile leaves. Distances are in world units.

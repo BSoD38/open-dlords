@@ -18,8 +18,8 @@ inline odl::data::SpellTable test_spells(bool steam = false) {
         spell.school = static_cast<SpellSchool>(row / 8);
         spell.level = static_cast<std::uint8_t>(1 + row % 8 / 2);
         spell.place = static_cast<std::uint8_t>(row % 2);
-        spell.purpose = row % 5 == 0 ? Spell::Summons : row % 3 == 0 ? Spell::Helps : Spell::Harms;
-        spell.aims_at_an_enemy = spell.purpose == Spell::Harms;
+        spell.purpose = row % 5 == 0 ? Spell::Summons : row % 3 == 0 ? Spell::Helps : Spell::Attacks;
+        spell.aims_at_an_enemy = spell.purpose == Spell::Attacks;
         spell.needs_a_clear_way = row % 7 == 0;
         spell.cast_time_ms = static_cast<std::uint16_t>(700 + 50 * row);
         spell.learned_at_level = steam ? static_cast<std::uint8_t>(row / 2) : std::uint8_t{0};

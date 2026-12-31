@@ -80,7 +80,7 @@ constexpr float runs_after_from = 6144.0F;
 constexpr std::size_t borloth = 73;
 constexpr float run_pace_of_a_borloth = 3.0F;
 // A thief reaches for gold that is within `reach_of_a_theft` world units, and its hand gets there after
-// `time_of_a_theft`, that of body type 22 sooner. It then waits half a second longer than after a blow (1.5C
+// `time_of_a_theft`, that of body type 22 sooner. It then waits half a second longer than after an attack (1.5C
 // `0042ac30`).
 constexpr float reach_of_a_theft = 1664.0F;
 constexpr float time_of_a_theft = 0.75F;
@@ -104,7 +104,7 @@ constexpr float least_radius = 512.0F;
 constexpr float talking_distance = 2560.0F;
 constexpr float next_to_it = 64.0F;
 // An attack hits only within this angle to either side of where the creature faces (1.5C `00417e90`).
-constexpr float half_the_arc_of_a_blow = 144.0F;
+constexpr float half_the_arc_of_an_attack = 144.0F;
 
 // It chooses its next action in a fight only while its target is within this angle to either side (1.5C `00492010`).
 constexpr float half_the_arc_of_a_choice = 192.0F;
@@ -284,7 +284,7 @@ void ActingCreature::die() {
     until_loosed_.reset();
     casting_.stop();
     step_.reset();
-    row_ = 0;
+    combo_state_ = 0;
     drop_target();
     walk_.stay();
     gait_.reset();
@@ -298,7 +298,7 @@ bool ActingCreature::stands_for_a_talk(const std::optional<Member>& party_member
 bool ActingCreature::is_ready() const {
     return !dead() && !gone() && !hidden() && behaviour_.mode == Behaviour::goes_about && dares_ &&
            rules::can_act(afflictions) && until_ready_ <= 0.0F && until_free_ <= 0.0F && until_recovered_ <= 0.0F &&
-           row_ == 0 && !guards() && !in_the_air_for_ && !casting_.under_way() && !casting_.is_steady();
+           combo_state_ == 0 && !guards() && !in_the_air_for_ && !casting_.under_way() && !casting_.is_steady();
 }
 
 bool ActingCreature::is_ready_for(const Member& target) const {
@@ -326,7 +326,7 @@ void ActingCreature::stand_held() {
     until_theft_.reset();
     until_loosed_.reset();
     until_guard_falls_ = 0.0F;
-    row_ = 0;
+    combo_state_ = 0;
     step_.reset();
     walk_.stay();
     gait_.reset();
@@ -350,26 +350,26 @@ void ActingCreature::answer() {
     }
 }
 
-void ActingCreature::flinch(float seconds, rules::Reeling::How how) {
-    using How = rules::Reeling::How;
+void ActingCreature::stagger(float seconds, rules::Stagger::Severity severity) {
+    using Severity = rules::Stagger::Severity;
     until_guard_falls_ = 0.0F;
     until_shield_ = time_after_a_guard;
     until_recovered_ = std::max(until_recovered_, seconds);
     coming_.clear();
     until_theft_.reset();
     until_free_ = 0.0F;
-    if (how != How::Lightly) {
-        row_ = 0;
+    if (severity != Severity::Light) {
+        combo_state_ = 0;
     }
     step_.reset();
     until_step_ = 0.0F;
     stands_for_ = 0.0F;
-    gives_ground_ = false;
+    steps_back_ = false;
     gait_.reset();
-    start(how == How::ThrownDown ? level::creature_action::fall_down : level::creature_action::flinch);
+    start(severity == Severity::Knockdown ? level::creature_action::fall_down : level::creature_action::flinch);
 }
 
-std::optional<Landing> ActingCreature::take_blow() {
+std::optional<Landing> ActingCreature::take_hit() {
     if (landed_.empty()) {
         return std::nullopt;
     }
@@ -571,18 +571,18 @@ bool ActingCreature::is_within(const Member& member, float reach) const {
 bool ActingCreature::reaches(const Member& target, float more_reach) const {
     const float aside =
         std::remainder(heading_towards(walk_.position, target.feet) - walk_.heading, heading_units_per_turn);
-    return in_sight_ && std::abs(aside) < half_the_arc_of_a_blow && is_within(target, reach_ + more_reach);
+    return in_sight_ && std::abs(aside) < half_the_arc_of_an_attack && is_within(target, reach_ + more_reach);
 }
 
 float ActingCreature::reach_with(bool second) const {
     return second && strikes_ && strikes_->second ? strikes_->second->reach : reach_;
 }
 
-std::optional<float> ActingCreature::away_from_its_blow(const Member& struck, float more_reach, bool second,
-                                                        const Paths& paths) const {
+std::optional<float> ActingCreature::hit_score_on(const Member& struck, float more_reach, bool second,
+                                                  const Paths& paths) const {
     const float aside = std::abs(
         std::remainder(heading_towards(walk_.position, struck.feet) - walk_.heading, heading_units_per_turn));
-    if (aside >= half_the_arc_of_a_blow || !is_within(struck, reach_with(second) + more_reach) ||
+    if (aside >= half_the_arc_of_an_attack || !is_within(struck, reach_with(second) + more_reach) ||
         !(looks_at_ == struck.number ? in_sight_ : look_at(struck, paths, std::nullopt).in_sight)) {
         return std::nullopt;
     }
@@ -592,12 +592,12 @@ std::optional<float> ActingCreature::away_from_its_blow(const Member& struck, fl
 void ActingCreature::attack(const Member& target, const Surroundings& around) {
     auto& random = around.random;
     auto who = strikes_->who;
-    who.row = until_next_ <= 0.0F ? row_ : std::uint8_t{0};
+    who.combo_state = until_next_ <= 0.0F ? combo_state_ : std::uint8_t{0};
     who.distance = distance_;
     who.leaps = leaps();
     who.flies = hovers();
     const auto& second = strikes_->second;
-    const bool with_second = second && who.row == 0 && random_below(random, 3) == 0 &&
+    const bool with_second = second && who.combo_state == 0 && random_below(random, 3) == 0 &&
                              gets_to(target, second->reach, hit_through_for_a_choice) &&
                              !(who.leaps && who.body_type == body_type_with_one_weapon_in_a_leap);
     if (with_second) {
@@ -621,7 +621,7 @@ void ActingCreature::attack(const Member& target, const Surroundings& around) {
         }
         until_claws_out_ = light->out_after;
     }
-    row_ = move.row;
+    combo_state_ = move.combo_state;
     until_next_ = move.takes + move.takes_more * static_cast<float>(random_below(random, 100)) / 100.0F;
     until_free_ = move.busy;
     until_ready_ = std::max({affliction_rules_.wait_after_an_attack(afflictions, strikes_->wait, true),
@@ -698,7 +698,7 @@ void ActingCreature::shoot_at(const Member& target, const Paths& paths) {
     until_free_ = std::max(shot.busy, shot.leaves);
     holds_back_ = !never_holds_back_;
     step_.reset();
-    row_ = 0;
+    combo_state_ = 0;
     if (!loaded_) {
         until_loaded_ = shot.appears;
     }
@@ -730,11 +730,11 @@ void ActingCreature::think_of_a_step(const Surroundings& around) {
     if (can_attack) {
         holds_back_ = false;
     }
-    const bool gives_ground = std::exchange(gives_ground_, false);
+    const bool steps_back = std::exchange(steps_back_, false);
     if (!fights() || !around.member || walk_.speed <= 0.0F) {
         return;
     }
-    if (gives_ground) {
+    if (steps_back) {
         until_free_ = 0.0F;
         start_step(Side::Back, around);
         until_step_ = time_until_a_step_after_giving_ground;
@@ -819,8 +819,8 @@ void ActingCreature::take_step(float seconds, const Surroundings& around) {
     }
 }
 
-std::optional<float> ActingCreature::away_from_a_blow(const Member& member, float heading, float reach,
-                                                      const Paths& paths) const {
+std::optional<float> ActingCreature::hit_score_from(const Member& member, float heading, float reach,
+                                                    const Paths& paths) const {
     const Vec3 feet = position();
     const float within = reach + std::max(member.body.radius - least_radius, 0.0F);
     const bool as_high =
@@ -828,7 +828,7 @@ std::optional<float> ActingCreature::away_from_a_blow(const Member& member, floa
     const float aside =
         std::abs(std::remainder(heading_towards(member.feet, feet) - heading, heading_units_per_turn));
     const float away = std::max(walk_.distance_to(member.feet) - record_radius_, 0.0F);
-    if (dead() || gone() || hidden() || !as_high || aside >= half_the_arc_of_a_blow || away > within ||
+    if (dead() || gone() || hidden() || !as_high || aside >= half_the_arc_of_an_attack || away > within ||
         !paths.sees(member.feet, member.body.height, feet, tall_)) {
         return std::nullopt;
     }
@@ -850,7 +850,7 @@ std::optional<float> ActingCreature::away_as_a_foe(const Member& member, float h
 bool ActingCreature::be_struck(std::uint32_t by) {
     const bool by_a_member = by == level::first_party_member;
     const bool struck = !script_ || script_->can_be_struck();
-    // The script is told of every blow that cannot hit the creature, and of the blow that provokes it.
+    // The script is told of every attack when the creature cannot be hit, and of the attack that provokes it.
     if (by_a_member && script_ && !(struck && behaviour_.provoked)) {
         script_->be_attacked();
     }
@@ -905,7 +905,7 @@ void ActingCreature::run_off(const Paths& paths) {
     pursues_ = false;
     until_ready_ = 0.0F;
     until_free_ = 0.0F;
-    row_ = 0;
+    combo_state_ = 0;
     until_choice_ = time_between_choices;
     const float facing = walk_.heading * 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
     const auto& from = walk_.position;
@@ -1246,15 +1246,15 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
     until_free_ -= seconds;
     until_step_ = std::max(until_step_ - seconds, 0.0F);
     stands_for_ -= seconds;
-    if (row_ != 0 && until_next_ <= 0.0F) {
-        row_ = 0;
-    } else if (row_ != 0 && (until_next_ -= seconds) <= 0.0F) {
+    if (combo_state_ != 0 && until_next_ <= 0.0F) {
+        combo_state_ = 0;
+    } else if (combo_state_ != 0 && (until_next_ -= seconds) <= 0.0F) {
         // Two times in three the next move of the combo follows at once, if its target is then in reach.
-        if (random_below(around.random, 3) != 0 && !rules::breaks_off_a_row(afflictions, around.random)) {
+        if (random_below(around.random, 3) != 0 && !rules::breaks_off_combo(afflictions, around.random)) {
             until_ready_ = 0.0F;
             until_free_ = 0.0F;
         } else {
-            row_ = 0;
+            combo_state_ = 0;
         }
     }
     landed_.clear();

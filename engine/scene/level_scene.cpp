@@ -534,7 +534,7 @@ void LevelScene::start(float doors, SegmentLogic* logic, const data::LevelState*
     simulation_.emplace(level_.bsp, level_.navigation, level::MovingDoors(level_.bsp, level_.doors, doors),
                         static_cast<std::uint32_t>(place ? place->number : 0), logic->flags(), logic->events());
     if (tables_ != nullptr) {
-        simulation_->fight_by(rules::Fights(steam_version_, difficulty_), tables_->items);
+        simulation_->fight_by(rules::CombatRules(steam_version_, difficulty_), tables_->items);
         simulation_->cast_by(tables_->spells, tables_->character_rules);
         simulation_->play_by(tables_->scene_rules);
         simulation_->grow_by(rules::Growth(install_.is_steam_version(), tables_->character_rules));
@@ -768,7 +768,7 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
     }
     show_arrived();
     if (effects_) {
-        launch_blow_effects(*effects_, *simulation_, surroundings());
+        launch_effects(*effects_, *simulation_, surroundings());
         show_beams(*effects_, *simulation_, tables_->scene_rules.beams);
         emitters_of_items_.follow(*effects_, *simulation_);
     }

@@ -30,8 +30,8 @@ void for_each_place(Puzzle& chess, Use use) {
 
 bool makes_sense(const std::vector<Hazard>& hazards, std::uint8_t kinds) {
     return std::all_of(hazards.begin(), hazards.end(), [&](const Hazard& hazard) {
-        return hazard.kind < kinds && hazard.interval > 0 && hazard.harm.count <= Dice::most &&
-               hazard.harm.sides <= Dice::most && hazard.harm.base <= Dice::most;
+        return hazard.kind < kinds && hazard.interval > 0 && hazard.damage.count <= Dice::most &&
+               hazard.damage.sides <= Dice::most && hazard.damage.base <= Dice::most;
     });
 }
 
@@ -50,9 +50,9 @@ std::vector<Hazard> read_hazards(ByteReader& reader) {
         hazard.kind = reader.read<std::uint8_t>();
         hazard.level = reader.read<std::uint8_t>();
         hazard.interval = reader.read<std::uint32_t>();
-        hazard.harm.count = reader.read<std::uint32_t>();
-        hazard.harm.sides = reader.read<std::uint32_t>();
-        hazard.harm.base = reader.read<std::uint32_t>();
+        hazard.damage.count = reader.read<std::uint32_t>();
+        hazard.damage.sides = reader.read<std::uint32_t>();
+        hazard.damage.base = reader.read<std::uint32_t>();
     }
     return hazards;
 }
@@ -63,9 +63,9 @@ void append_hazards(std::vector<std::byte>& file, const std::vector<Hazard>& haz
         append(file, hazard.kind, 1);
         append(file, hazard.level, 1);
         append(file, hazard.interval, 4);
-        append(file, hazard.harm.count, 4);
-        append(file, hazard.harm.sides, 4);
-        append(file, hazard.harm.base, 4);
+        append(file, hazard.damage.count, 4);
+        append(file, hazard.damage.sides, 4);
+        append(file, hazard.damage.base, 4);
     }
 }
 

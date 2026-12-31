@@ -99,20 +99,21 @@ those that
 
 It does not matter whether the character is dormant.
 
-## Who is told of a blow
+## Who is told of an attack
 
-A blow of a member's that meets a living character with a script raises event 0
+An attack of a member's that meets a living character with a script raises event 0
 (`act-attack`) before anything is rolled (`0041cdc0`; Steam `00421470`): the member is
 linked, and the handler runs.
 
-- With `bflag` 2 set, no blow strikes the character (`00418600`; Steam `0041e4a0`): it takes
-  no harm, does not flinch and takes no target, and the event is raised for every blow.
+- With `bflag` 2 set, no attack strikes the character (`00418600`; Steam `0041e4a0`): it
+  takes no damage, does not stagger and takes no target, and the event is raised for every
+  attack.
 - Without it the character takes the member for its target, and the event is raised only if
   nothing had provoked it: the member is the one who did from then on, until `passive`. This
-  goes for one that `vulnerable` keeps from harm as well.
+  goes for one that `vulnerable` keeps from damage as well.
 
-The handler is all that such a character does about a blow. That of the messenger of the
-opening has him say that he means no harm.
+The handler is all that such a character does about an attack. That of the messenger of
+the opening has him say that he means no harm.
 
 ## Host and clients
 
@@ -288,7 +289,7 @@ Three things that scripts ask for lead nowhere in the Collector's Edition:
 Found by comparing the interpreter, the evaluator and the per-update driver of both
 executables, and the routines behind the instructions for messages, screens, props and the
 end of a conversation. Those that the scripts share with the rest of the game, which hand
-over items, experience, harm and spells, are with [growth](character-growth.md),
+over items, experience, damage and spells, are with [growth](character-growth.md),
 [combat](combat.md) and [spells](spells.md).
 
 Rules that differ, and that a reimplementation has to switch with the rule set:
@@ -355,8 +356,8 @@ A member without one has nothing, and nothing is kept of them.
   Bosses go from place to place that way, and the
   [chessmen](event-instructions.md#the-chessmen) come to their board. To another level of the
   segment nobody goes yet.
-- A blow of the member's [tells the character](#who-is-told-of-a-blow), and does nothing else
-  to one with `bflag` 2.
+- An attack of the member's [tells the character](#who-is-told-of-an-attack), and does
+  nothing else to one with `bflag` 2.
 
 - `qa` and `priorityqa` hand over the question as a line, and its replies. The script is
   suspended until the member has picked one: reading on is no answer. The pick becomes a line
@@ -381,6 +382,6 @@ segment](../formats/engine-saves.md#what-became-of-a-segment).
 
 ## Not yet known
 
-- Whether the routines for items, experience, harm and spells differ between the releases.
+- Whether the routines for items, experience, damage and spells differ between the releases.
 - The 31 opcodes and 17 functions no shipped script uses. They are deferred until modding
   work needs them.

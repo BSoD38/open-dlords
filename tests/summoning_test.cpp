@@ -142,7 +142,7 @@ TEST_CASE("a spell puts what it summons ahead of its caster, at the most a group
         CHECK(spawns[i].position.z == doctest::Approx(spot.z + places[i].second * cell));
     }
     field.live(frame);
-    const auto effects = field.simulation->blow_effects();
+    const auto effects = field.simulation->effect_launches();
     REQUIRE(effects.size() == 4);
     CHECK(effects[0].kind == 65);
     CHECK(effects[0].from == spawns[0].position);
@@ -322,7 +322,7 @@ TEST_CASE("a summoned creature that is killed is gone at once, and the leader is
     const auto ally = field.summon_one(beast, {.body_type = 2, .hit_points = 1});
     const auto as_a_member = rules::Fighter{.member = true, .strike = 1000};
     while (!field.actor(ally).life.dead()) {
-        field.actor(ally).be_struck(rules::Fights(false), as_a_member, {{0, 0, 5}}, field.actor(ally).fighter());
+        field.actor(ally).be_struck(rules::CombatRules(false), as_a_member, {{0, 0, 5}}, field.actor(ally).fighter());
     }
     field.live(2.0F * frame);
     CHECK(field.actor(ally).life.gone());
@@ -335,7 +335,7 @@ TEST_CASE("the death of a quest's monster settles the quest and has its event sp
     const auto kill = [](Field& field, std::uint32_t number) {
         const auto as_a_creature = rules::Fighter{.strike = 1000};
         while (!field.actor(number).life.dead()) {
-            field.actor(number).be_struck(rules::Fights(false), as_a_creature, {{0, 0, 5}},
+            field.actor(number).be_struck(rules::CombatRules(false), as_a_creature, {{0, 0, 5}},
                                           field.actor(number).fighter());
         }
         field.live(2.0F * frame);
@@ -371,7 +371,7 @@ TEST_CASE("the leader is paid for a monster that it has hurt, whoever kills it")
     const auto as_a_member = rules::Fighter{.member = true, .strike = 1000};
     const auto before = field.hit_points_of(foe);
     while (field.hit_points_of(foe) == before) {
-        field.actor(foe).be_struck(rules::Fights(false), as_a_member, {{0, 0, 1}}, field.actor(foe).fighter());
+        field.actor(foe).be_struck(rules::CombatRules(false), as_a_member, {{0, 0, 1}}, field.actor(foe).fighter());
     }
     for (int i = 0; i < 60 * 30 && !field.actor(foe).life.dead(); ++i) {
         field.live(frame);
@@ -546,7 +546,7 @@ TEST_CASE("the sweep of a creature meets each of those beside it") {
     std::map<std::uint32_t, int> met;
     for (int i = 0; i < 120 * 30; ++i) {
         creature.update(frame, {paths, 1, flags, random, target, others, leader});
-        while (const auto landing = creature.take_blow()) {
+        while (const auto landing = creature.take_hit()) {
             met[landing->on] += landing->sweeps ? 1 : 0;
         }
     }

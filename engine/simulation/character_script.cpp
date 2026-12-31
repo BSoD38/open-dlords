@@ -109,7 +109,7 @@ enum Function : std::uint8_t {
     Bit = 0x34,
 };
 
-// The events that a script has handlers for: a member's blow has hit the character, the member has walked away, the
+// The events that a script has handlers for: a member's attack has hit the character, the member has walked away, the
 // member asks about a topic, nobody is left, the member has spoken to the character, and the member has ended the
 // conversation.
 constexpr std::size_t attacked = 0;
@@ -149,7 +149,7 @@ bool never_lets_go(std::int32_t script) {
 
 // What the game returns as the distance to a target when there is none.
 constexpr std::int32_t range_without_target = 1000;
-// Character bits: no blow can hit it, and it does not listen.
+// Character bits: it cannot be hit, and it does not listen.
 constexpr std::uint32_t unstruck = 1U << 2U;
 constexpr std::uint32_t deaf = 1U << 3U;
 // The party distance when there is no member: far away.

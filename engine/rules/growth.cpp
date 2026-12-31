@@ -1,8 +1,8 @@
 #include "engine/rules/growth.h"
 
 #include "engine/rules/collectors_rules.h"
+#include "engine/rules/combat.h"
 #include "engine/rules/dice.h"
-#include "engine/rules/fight.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/steam_rules.h"
 
@@ -67,9 +67,9 @@ int Growth::rise(data::Character& member) const {
     }
     member.points += gained * steam::skill_points_per_level;
     member.attribute_points += gained * steam::attribute_points_per_level;
-    const Fights fights(true);
-    member.hit_points = fights.most_hit_points(member);
-    member.mana = fights.most_mana(member);
+    const CombatRules combat_rules(true);
+    member.hit_points = combat_rules.most_hit_points(member);
+    member.mana = combat_rules.most_mana(member);
     return gained;
 }
 

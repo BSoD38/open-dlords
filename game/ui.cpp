@@ -142,7 +142,7 @@ void choose_resolution(data::Display& display, SDL_Window* window) {
 // The names of the item bonuses. The first one is for kind 1.
 constexpr std::array<const char*, 20> bonus_names{
     "strength", "intellect", "dexterity", "agility", "vitality", "honor", "armour", "parry", "strike",
-    "critical blows", "attack delay", "harm", "power", "influence", "magic resistance", "fire resistance",
+    "critical hits", "attack delay", "damage", "power", "influence", "magic resistance", "fire resistance",
     "ice resistance", "poison resistance", "petrify resistance", "gas resistance"};
 
 std::string condition_and_make(const data::Character::Carried& carried, const data::ItemTable& items) {

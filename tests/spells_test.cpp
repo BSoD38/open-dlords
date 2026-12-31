@@ -15,9 +15,9 @@ namespace {
 
 using namespace odl;
 using data::Condition;
-using data::HarmType;
+using data::DamageType;
 using data::Status;
-using rules::Blow;
+using rules::AttackResult;
 using rules::SpellCaster;
 using rules::SpellTarget;
 using Work = rules::SpellEffect::Work;
@@ -30,7 +30,7 @@ rules::Spells spells_of(bool steam_version) {
     for (std::uint16_t number = 1; number < 146; ++number) {
         table.spells.push_back({.number = number, .level = level_of_all});
     }
-    return {rules::Fights(steam_version), table};
+    return {rules::CombatRules(steam_version), table};
 }
 
 SpellCaster member(int above_the_spell = 0, float heraldries = 0) {
@@ -80,7 +80,7 @@ Range force_of(const rules::Spells& spells, std::size_t number, const SpellCaste
     std::minstd_rand random;
     return range_of([&] {
         auto met = at;
-        return spells.harm(spells.effect(number), caster, met, apart, random).blow.force;
+        return spells.damage(spells.effect(number), caster, met, apart, random).attack.force;
     });
 }
 
@@ -100,7 +100,7 @@ TEST_CASE("spells: what does nothing in the Collector's Edition") {
     CHECK(spells_of(true).effect(102).work == Work::Summon);
 }
 
-TEST_CASE("spells: harm grows with the skill above the level of the spell") {
+TEST_CASE("spells: damage grows with the skill above the level of the spell") {
     const auto collectors = spells_of(false);
     CHECK(force_of(collectors, 2, nobody, target()) == Range{6, 12});
     CHECK(force_of(collectors, 2, member(), target()) == Range{6, 12});
@@ -136,7 +136,7 @@ TEST_CASE("spells: the difficulty of the Steam release scales what a creature do
     CHECK(force_of(spells_of(false), 2, strong, target(true)) == Range{6, 12});
 }
 
-TEST_CASE("spells: harm falls off towards the edge of the radius") {
+TEST_CASE("spells: damage falls off towards the edge of the radius") {
     const auto collectors = spells_of(false);
     const auto& blast = collectors.effect(2);
     CHECK(collectors.radius(blast, nobody) == 1536.0F);
@@ -164,7 +164,7 @@ TEST_CASE("spells: resistance") {
     const auto collectors = spells_of(false);
     const auto steam = spells_of(true);
     const auto left = [&](const rules::Spells& spells, const SpellTarget& at, const SpellCaster& caster,
-                          std::optional<HarmType> type, bool by_level = false) {
+                          std::optional<DamageType> type, bool by_level = false) {
         return range_of([&] {
             auto met = at;
             return spells.left_after_resistance(1000, type, caster, met, by_level, random);
@@ -172,39 +172,39 @@ TEST_CASE("spells: resistance") {
     };
     auto some = target();
     some.resistances = {40, 100, 0, 1, 0, 0};
-    CHECK(left(collectors, some, nobody, HarmType::Magic) == Range{610, 800});
-    CHECK(left(collectors, some, nobody, HarmType::Fire) == Range{0, 0});
-    CHECK(left(collectors, some, nobody, HarmType::Petrification) == Range{1000, 1000});
+    CHECK(left(collectors, some, nobody, DamageType::Magic) == Range{610, 800});
+    CHECK(left(collectors, some, nobody, DamageType::Fire) == Range{0, 0});
+    CHECK(left(collectors, some, nobody, DamageType::Petrification) == Range{1000, 1000});
     CHECK(left(collectors, some, nobody, {}) == Range{1000, 1000});
 
     auto warded = target();
     warded.statuses = bits({Status::WardOfFire});
-    CHECK(left(collectors, warded, nobody, HarmType::Fire) == Range{0, 550});
-    CHECK(left(collectors, warded, nobody, HarmType::Ice) == Range{1000, 1000});
+    CHECK(left(collectors, warded, nobody, DamageType::Fire) == Range{0, 550});
+    CHECK(left(collectors, warded, nobody, DamageType::Ice) == Range{1000, 1000});
     auto piercing = member();
     piercing.power.spellfire = 9;
-    CHECK(left(collectors, warded, piercing, HarmType::Fire).second > 550);
+    CHECK(left(collectors, warded, piercing, DamageType::Fire).second > 550);
     warded.statuses = bits({Status::Sanctuary});
-    CHECK(left(collectors, warded, nobody, HarmType::Ice) == Range{0, 550});
-    CHECK(left(collectors, warded, nobody, HarmType::Gas) == Range{1000, 1000});
+    CHECK(left(collectors, warded, nobody, DamageType::Ice) == Range{0, 550});
+    CHECK(left(collectors, warded, nobody, DamageType::Gas) == Range{1000, 1000});
     warded.statuses = bits({Status::RuneWarrior});
-    CHECK(left(collectors, warded, nobody, HarmType::Gas) == Range{710, 850});
+    CHECK(left(collectors, warded, nobody, DamageType::Gas) == Range{710, 850});
     warded.statuses = bits({Status::Untouchable});
     CHECK(left(collectors, warded, nobody, {}) == Range{0, 0});
 
     auto of_level_5 = target();
     of_level_5.fighter.level = 5;
     of_level_5.resistances[0] = 50;
-    CHECK(left(steam, of_level_5, creature(10), HarmType::Magic, true) == Range{770, 880});
-    CHECK(left(steam, of_level_5, creature(10), HarmType::Magic) == Range{510, 750});
-    CHECK(left(collectors, of_level_5, creature(10), HarmType::Magic, true).second == 800);
+    CHECK(left(steam, of_level_5, creature(10), DamageType::Magic, true) == Range{770, 880});
+    CHECK(left(steam, of_level_5, creature(10), DamageType::Magic) == Range{510, 750});
+    CHECK(left(collectors, of_level_5, creature(10), DamageType::Magic, true).second == 800);
 
     auto party_member = target(true);
     party_member.resistances[0] = 100;
     auto piercer = creature();
     piercer.body_type = 83;
-    CHECK(left(collectors, party_member, creature(), HarmType::Magic) == Range{0, 0});
-    CHECK(left(collectors, party_member, piercer, HarmType::Magic) == Range{70, 620});
+    CHECK(left(collectors, party_member, creature(), DamageType::Magic) == Range{0, 0});
+    CHECK(left(collectors, party_member, piercer, DamageType::Magic) == Range{70, 620});
 
     auto with_aura = target();
     with_aura.statuses = bits({Status::DivineAura});
@@ -221,66 +221,69 @@ TEST_CASE("spells: a raised shield") {
     const auto steam = spells_of(true);
     auto guarding = target();
     guarding.fighter.guards = true;
-    CHECK(collectors.harm(collectors.effect(2), nobody, guarding, 0, random).blow.end == Blow::End::Hit);
+    CHECK(collectors.damage(collectors.effect(2), nobody, guarding, 0, random).attack.outcome ==
+          AttackResult::Outcome::Hit);
     guarding.fighter.shield = 5;
-    const auto blocked = collectors.harm(collectors.effect(2), nobody, guarding, 0, random);
-    CHECK(blocked.blow.end == Blow::End::Blocked);
-    CHECK(blocked.blow.harm == 0);
-    CHECK(blocked.blow.on_shield >= 6);
+    const auto blocked = collectors.damage(collectors.effect(2), nobody, guarding, 0, random);
+    CHECK(blocked.attack.outcome == AttackResult::Outcome::Blocked);
+    CHECK(blocked.attack.damage == 0);
+    CHECK(blocked.attack.on_shield >= 6);
     CHECK_FALSE(blocked.pushes);
 
     // A shield in full condition stops all in the Steam release, and a worn one lets most through.
-    CHECK(steam.harm(steam.effect(2), nobody, guarding, 0, random).blow.end == Blow::End::Blocked);
+    CHECK(steam.damage(steam.effect(2), nobody, guarding, 0, random).attack.outcome == AttackResult::Outcome::Blocked);
     guarding.fighter.shield_left = 5;
     int hits = 0;
     for (int i = 0; i < 1000; ++i) {
-        const auto blow = steam.harm(steam.effect(2), nobody, guarding, 0, random).blow;
-        CHECK(blow.meets_shield());
-        hits += blow.end == Blow::End::Hit ? 1 : 0;
-        CHECK((blow.end == Blow::End::Blocked || blow.force + 1 >= blow.on_shield));
+        const auto result = steam.damage(steam.effect(2), nobody, guarding, 0, random).attack;
+        CHECK(result.meets_shield());
+        hits += result.outcome == AttackResult::Outcome::Hit ? 1 : 0;
+        CHECK((result.outcome == AttackResult::Outcome::Blocked || result.force + 1 >= result.on_shield));
     }
     CHECK(hits > 700);
 
     guarding.fighter.shield = 0;
     guarding.statuses = bits({Status::AntiMagicShield});
-    CHECK(collectors.harm(collectors.effect(2), nobody, guarding, 0, random).blow.end == Blow::End::Blocked);
+    CHECK(collectors.damage(collectors.effect(2), nobody, guarding, 0, random).attack.outcome ==
+          AttackResult::Outcome::Blocked);
     guarding.fighter.guards = false;
-    CHECK(collectors.harm(collectors.effect(2), nobody, guarding, 0, random).blow.end == Blow::End::Hit);
+    CHECK(collectors.damage(collectors.effect(2), nobody, guarding, 0, random).attack.outcome ==
+          AttackResult::Outcome::Hit);
 }
 
-TEST_CASE("spells: fire, frost and what else comes with harm") {
+TEST_CASE("spells: fire, frost and what else comes with damage") {
     std::minstd_rand random;
     const auto collectors = spells_of(false);
     const auto steam = spells_of(true);
     auto one = target();
     for (int i = 0; i < 100; ++i) {
-        const auto fire = collectors.harm(collectors.effect(3), nobody, one, 0, random);
+        const auto fire = collectors.damage(collectors.effect(3), nobody, one, 0, random);
         REQUIRE(fire.burning);
         CHECK(fire.pushes);
-        CHECK(fire.burning->strength == fire.blow.force / 2);
+        CHECK(fire.burning->strength == fire.attack.force / 2);
         CHECK(fire.burning->seconds ==
               doctest::Approx(std::min(0.25 * (fire.burning->strength + 10), 5.0)));
     }
-    CHECK(collectors.harm(collectors.effect(33), nobody, one, 0, random).seconds_frozen == 5.0F);
-    CHECK(steam.harm(steam.effect(41), nobody, one, 0, random).seconds_slowed == 6.0F);
-    CHECK(steam.harm(steam.effect(32), nobody, one, 0, random).seconds_paralysed == 2.0F);
+    CHECK(collectors.damage(collectors.effect(33), nobody, one, 0, random).seconds_frozen == 5.0F);
+    CHECK(steam.damage(steam.effect(41), nobody, one, 0, random).seconds_slowed == 6.0F);
+    CHECK(steam.damage(steam.effect(32), nobody, one, 0, random).seconds_paralysed == 2.0F);
 
     auto hot = target();
     hot.resistances[1] = 100;
-    CHECK_FALSE(collectors.harm(collectors.effect(15), nobody, hot, 0, random).burning);
+    CHECK_FALSE(collectors.damage(collectors.effect(15), nobody, hot, 0, random).burning);
     auto rune_warrior = target();
     rune_warrior.statuses = bits({Status::RuneWarrior});
-    CHECK(collectors.harm(collectors.effect(33), nobody, rune_warrior, 0, random).seconds_frozen == 0.0F);
+    CHECK(collectors.damage(collectors.effect(33), nobody, rune_warrior, 0, random).seconds_frozen == 0.0F);
 
-    CHECK(steam.harm(steam.effect(77), creature(), one, 0, random).seconds_frozen == 8.0F);
-    CHECK(steam.harm(steam.effect(77), creature(), one, 0, random).seconds_frozen == 8.0F);
+    CHECK(steam.damage(steam.effect(77), creature(), one, 0, random).seconds_frozen == 8.0F);
+    CHECK(steam.damage(steam.effect(77), creature(), one, 0, random).seconds_frozen == 8.0F);
     auto often_frozen = target(true);
     for (const float seconds : {8.0F, 4.0F, 2.0F, 0.0F, 0.0F}) {
-        CHECK(steam.harm(steam.effect(77), creature(), often_frozen, 0, random).seconds_frozen == seconds);
+        CHECK(steam.damage(steam.effect(77), creature(), often_frozen, 0, random).seconds_frozen == seconds);
     }
 }
 
-TEST_CASE("spells: hit points that harm gives back") {
+TEST_CASE("spells: hit points that damage gives back") {
     std::minstd_rand random;
     const auto collectors = spells_of(false);
     const auto steam = spells_of(true);
@@ -290,10 +293,10 @@ TEST_CASE("spells: hit points that harm gives back") {
         return range_of([&] {
             auto met = target();
             met.type = 4;
-            return spells.harm(spells.effect(number), caster, met, 0, random).gives_back;
+            return spells.damage(spells.effect(number), caster, met, 0, random).gives_back;
         });
     };
-    // At 9 x 12 or more every hit drains, up to a third of the harm and 1.
+    // At 9 x 12 or more every hit drains, up to a third of the damage and 1.
     CHECK(back(collectors, 14, drains) == Range{1, 9});
     CHECK(back(collectors, 14, member()) == Range{0, 0});
     CHECK(back(steam, 115, member()) == Range{8, 21});
@@ -568,7 +571,7 @@ TEST_CASE("spells: the doses of a stream") {
     CHECK(harmless.pass(20) == Due{{}, true, false});
 }
 
-TEST_CASE("spells: the harm and the ailments of a stream") {
+TEST_CASE("spells: the damage and the ailments of a stream") {
     std::minstd_rand random;
     const auto collectors = spells_of(false);
     const auto steam = spells_of(true);
@@ -576,7 +579,7 @@ TEST_CASE("spells: the harm and the ailments of a stream") {
         return range_of([&] {
             auto met = target();
             rules::StreamFlags flags;
-            return spells.harm_of_a_stream(spells.effect(number), caster, met, points, flags, random).blow.force;
+            return spells.stream_damage(spells.effect(number), caster, met, points, flags, random).attack.force;
         });
     };
     CHECK(force(collectors, 24, 5, member(5)) == Range{3, 5});
@@ -589,9 +592,9 @@ TEST_CASE("spells: the harm and the ailments of a stream") {
 
     auto one = target();
     rules::StreamFlags flags;
-    CHECK(collectors.harm_of_a_stream(collectors.effect(119), nobody, one, 9, flags, random).pushes);
-    CHECK(collectors.harm_of_a_stream(collectors.effect(35), nobody, one, 9, flags, random).seconds_frozen > 0.0F);
-    const auto after_ice = collectors.harm_of_a_stream(collectors.effect(119), nobody, one, 9, flags, random);
+    CHECK(collectors.stream_damage(collectors.effect(119), nobody, one, 9, flags, random).pushes);
+    CHECK(collectors.stream_damage(collectors.effect(35), nobody, one, 9, flags, random).seconds_frozen > 0.0F);
+    const auto after_ice = collectors.stream_damage(collectors.effect(119), nobody, one, 9, flags, random);
     CHECK_FALSE(after_ice.pushes);
     CHECK(after_ice.seconds_frozen > 0.0F);
 
@@ -624,13 +627,13 @@ TEST_CASE("fights: what a member resists") {
     find.bonuses = {{17, 6}};
     member.carried = {{.item = 1, .worn = true, .make = find}, {.item = 2, .worn = true}, {.item = 3}};
     const std::array<int, 6> all{100, 15, 20, 0, 16, 7};
-    CHECK(rules::Fights(true).resistances(member, items, race) == all);
+    CHECK(rules::CombatRules(true).resistances(member, items, race) == all);
 
     // A tenth of a hundred armour is lost to the quality of 1, and half to the level of 10.
     rules::Fighter armoured{.member = true, .level = 10, .armour = 100};
     std::minstd_rand random;
-    CHECK(rules::Fights(true).harm_past_armour(100, 10, armoured, random) == 55);
-    CHECK(rules::Fights(true).harm_past_armour(100, 13, armoured, random) == 68);
-    CHECK(rules::Fights(true).harm_past_armour(100, {}, armoured, random) == 55);
-    CHECK(rules::Fights(false).harm_past_armour(100, 13, armoured, random) == 100);
+    CHECK(rules::CombatRules(true).damage_past_armour(100, 10, armoured, random) == 55);
+    CHECK(rules::CombatRules(true).damage_past_armour(100, 13, armoured, random) == 68);
+    CHECK(rules::CombatRules(true).damage_past_armour(100, {}, armoured, random) == 55);
+    CHECK(rules::CombatRules(false).damage_past_armour(100, 13, armoured, random) == 100);
 }

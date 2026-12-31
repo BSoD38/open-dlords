@@ -1,6 +1,6 @@
 #include <doctest/doctest.h>
 
-#include "engine/rules/fight.h"
+#include "engine/rules/combat.h"
 #include "engine/rules/inventory.h"
 
 #include <algorithm>
@@ -350,50 +350,50 @@ TEST_CASE("what flies from a member's hand is the arrow that its bow names, or t
     CHECK(odl::rules::missile_in_hand(member, items) == knives);
 }
 
-TEST_CASE("the bonuses of what a member wears count in its attributes, its strike, its harm and its delay") {
+TEST_CASE("the bonuses of what a member wears count in its attributes, its strike, its damage and its delay") {
     const auto items = table();
     Character member = member_with({jacket, sword});
     member.attributes = {30, 30, 30, 30, 30, 30};
     member.carried[0].make = odl::data::ItemMake{0, 0, {{Attribute::Strength + 1, 5}, {Attribute::Strength + 1, 2}}};
-    // Kinds 7 to 12: armour, dodge or parry, strike, critical blows, attack delay and harm.
+    // Kinds 7 to 12: armour, dodge or parry, strike, critical hits, attack delay and damage.
     member.carried[1].make = odl::data::ItemMake{0, 0, {{7, 3}, {8, 4}, {9, 6}, {11, 50}, {12, 9}}};
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
-        const odl::rules::Fights fights(steam);
-        const auto bare = fights.member(member, items);
-        const auto waits = fights.wait_after_a_blow(member, items);
+        const odl::rules::CombatRules combat_rules(steam);
+        const auto bare = combat_rules.member(member, items);
+        const auto waits = combat_rules.attack_delay(member, items);
         auto dressed = member;
         dressed.carried[0].worn = dressed.carried[1].worn = true;
         CHECK(odl::rules::attribute_in_use(dressed, Attribute::Strength) == 37);
         CHECK(odl::rules::attribute_in_use(dressed, Attribute::Intellect) == 30);
-        const auto with = fights.member(dressed, items);
+        const auto with = combat_rules.member(dressed, items);
         CHECK(with.strength == bare.strength + 7);
         CHECK(with.armour == bare.armour + 3);
         CHECK(with.parry == bare.parry + (steam ? 0 : 4));
         CHECK(with.dodge == bare.dodge + (steam ? 4 : 0));
         CHECK(with.strike == bare.strike + 12);
-        CHECK(with.more_harm == bare.more_harm + (steam ? 0 : 7));
-        CHECK(fights.wait_after_a_blow(dressed, items) == doctest::Approx(waits + 0.05F));
+        CHECK(with.damage_bonus_percent == bare.damage_bonus_percent + (steam ? 0 : 7));
+        CHECK(combat_rules.attack_delay(dressed, items) == doctest::Approx(waits + 0.05F));
         const auto& in_hand = *odl::rules::carried_in_hand(dressed, items);
-        CHECK(fights.weapon(items.item(sword), in_hand.make).harm.base == items.item(sword).damage.base + 9);
+        CHECK(combat_rules.weapon(items.item(sword), in_hand.make).damage.base == items.item(sword).damage.base + 9);
     }
 }
 
 TEST_CASE("a member that takes off what adds to its Vitality keeps no more hit points than it can have") {
     const auto items = table();
     const Inventory rules(true, items);
-    const odl::rules::Fights fights(true);
+    const odl::rules::CombatRules combat_rules(true);
     auto member = member_with({ring});
     member.attributes = {30, 30, 30, 30, 30, 30};
     member.skills[40] = 1;
     member.carried[0].make = odl::data::ItemMake{0, 0, {{Attribute::Vitality + 1, 40}, {Attribute::Intellect + 1, 40}}};
     rules.put_on(member, 0);
-    member.hit_points = fights.most_hit_points(member);
-    member.mana = fights.most_mana(member);
+    member.hit_points = combat_rules.most_hit_points(member);
+    member.mana = combat_rules.most_mana(member);
     const auto before = member;
     rules.take_off(member, 0);
-    CHECK(member.hit_points == fights.most_hit_points(member));
-    CHECK(member.mana == fights.most_mana(member));
+    CHECK(member.hit_points == combat_rules.most_hit_points(member));
+    CHECK(member.mana == combat_rules.most_mana(member));
     CHECK(member.hit_points < before.hit_points);
     CHECK(member.mana < before.mana);
 }
@@ -404,12 +404,12 @@ TEST_CASE("a potion gives health back, by its record or by a part of the most th
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         const Inventory rules(steam, items);
-        const odl::rules::Fights fights(steam);
+        const odl::rules::CombatRules combat_rules(steam);
         auto member = member_with({potion, large_potion, letter});
         member.level = 30;
         member.attributes = {60, 60, 60, 60, 200, 60};
         member.carried[0].amount = 2;
-        const int most = fights.most_hit_points(member);
+        const int most = combat_rules.most_hit_points(member);
         REQUIRE(most > 300);
         CHECK(rules.can_use(member, 0));
         CHECK(!rules.can_use(member, 2));
@@ -492,7 +492,7 @@ TEST_CASE("only the Steam release has mana, which its potions and crystals give 
     member.attributes = {60, 200, 60, 60, 60, 60};
     CHECK(!Inventory(false, items).can_use(member, 0));
     CHECK(!Inventory(false, items).can_use(member, 1));
-    const int most = odl::rules::Fights(true).most_mana(member);
+    const int most = odl::rules::CombatRules(true).most_mana(member);
     REQUIRE(most > 100);
     CHECK(rules.use(member, 1, random) == doctest::Approx(1.5F));
     // A crystal is not used up.

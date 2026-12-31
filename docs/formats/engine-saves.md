@@ -122,11 +122,11 @@ with: 0 to 1,000,000, 16 for the level of a poison and 3 for a `count`.
 | `conditions` | The time left of each of the 14 [conditions](../systems/statuses.md#the-conditions), by their numbers |
 | `held`, `rooted` | For how long it cannot act, and cannot walk |
 | `hold_action` | The action that its body plays while it is held |
-| `poison`, `next_poison`, `poison_wanes` | The level of the [poison](../systems/statuses.md#poison), the time to its next harm and until it may lose a level |
+| `poison`, `next_poison`, `poison_wanes` | The level of the [poison](../systems/statuses.md#poison), the time to its next damage and until it may lose a level |
 | `diseased`, `stone` | |
 | `owner`, `owned_for` | The member that it fights for, and for how long, 0 for good |
 | `flees`, `aura` | Of the Steam release: how long it runs away in fear, and the points left of Divine Aura |
-| `burn` | [Its fire or wound](../systems/statuses.md#fire-and-wounds): the time `left` of the `whole`, the time to the `next` harm, the `strength`, the `sprite` of the flames with their `place` from its feet, `size` and `growth` a second |
+| `burn` | [Its fire or wound](../systems/statuses.md#fire-and-wounds): the time `left` of the `whole`, the time to the `next` damage, the `strength`, the `sprite` of the flames with their `place` from its feet, `size` and `growth` a second |
 | `enchantment` | The `spell` on its melee weapon, and the time `left` |
 | `holds`, `frosts` | Of the Steam release: how often a member was held or frozen lately (`count`), and when that is `forgotten_in` |
 
@@ -172,9 +172,10 @@ not as the tables have them are there.
 A record, a door, a creature, a prop or an item that the game's files do not have is passed over. A
 creature or an item that is nowhere near the world is refused.
 
-Not kept: a blow on its way, the walk of a creature from waypoint to waypoint, which it plans
-anew, and an [area that an event has moved](../systems/event-instructions.md#an-area-that-goes-with-a-prop),
-which the original does not keep either. Nor what a creature has cast: it has its whole pool again.
+Not kept: an attack on its way, the walk of a creature from waypoint to waypoint, which it plans
+anew, and an [area that an event has
+moved](../systems/event-instructions.md#an-area-that-goes-with-a-prop), which the original does not
+keep either. Nor what a creature has cast: it has its whole pool again.
 
 ## Rules
 

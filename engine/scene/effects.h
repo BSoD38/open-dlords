@@ -153,8 +153,7 @@ private:
 };
 
 // Launches the effects for the hits of a simulation's last update.
-void launch_blow_effects(Effects& effects, const simulation::Simulation& simulation,
-                         const effects::Surroundings& around);
+void launch_effects(Effects& effects, const simulation::Simulation& simulation, const effects::Surroundings& around);
 
 // Has `effects` draw the beams that events have put between props.
 void show_beams(Effects& effects, const simulation::Simulation& simulation, std::span<const data::BeamKind> kinds);

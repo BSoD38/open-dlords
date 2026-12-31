@@ -3,28 +3,28 @@
 #include "temporary_directory.h"
 
 #include "engine/assets/install.h"
+#include "engine/data/character_rules.h"
 #include "engine/data/encounter_table.h"
 #include "engine/data/font_table.h"
-#include "engine/data/character_rules.h"
-#include "engine/data/spell_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/segment_table.h"
 #include "engine/data/settings.h"
+#include "engine/data/spell_table.h"
 #include "engine/formats/al_texture.h"
 #include "engine/formats/code_file.h"
 #include "engine/formats/configuration.h"
 #include "engine/formats/data_tables.h"
 #include "engine/formats/font.h"
+#include "engine/formats/image.h"
 #include "engine/formats/io.h"
 #include "engine/formats/npc_pak.h"
 #include "engine/formats/npc_script.h"
 #include "engine/formats/rgb565.h"
-#include "engine/formats/image.h"
 #include "engine/formats/string_table.h"
 #include "engine/formats/text_pak.h"
 #include "engine/importer/import.h"
 #include "engine/importer/settings_import.h"
-#include "engine/rules/fight.h"
+#include "engine/rules/combat.h"
 #include "engine/rules/growth.h"
 #include "engine/rules/making.h"
 #include "engine/ui/art.h"
@@ -807,7 +807,7 @@ RELEASE_TEST_CASE("game data: the imported item table covers every item the data
                 steam_fields_fit_version &= item.weight == 0 && item.cooldown_ms == 0 && item.quality == 0;
             }
         }
-        // Every strike effect of a weapon is one that its blows show.
+        // Every strike effect of a weapon is one that its attacks show.
         CHECK(weapons_showing == std::map<int, int>{{68, 11}, {114, 8}, {118, 3}, {122, 16}, {125, 10}});
         CHECK(existing == (steam ? 946 : 938));
         CHECK(bites == 26);
@@ -1031,7 +1031,7 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
         const auto rules = odl::data::CharacterRules::parse(read_file(imported / odl::data::CharacterRules::file_name));
         const auto items = odl::data::ItemTable::parse(read_file(imported / odl::data::ItemTable::file_name));
         const odl::rules::Growth growth(steam, rules);
-        const odl::rules::Fights fights(steam);
+        const odl::rules::CombatRules combat_rules(steam);
         std::minstd_rand random;
         auto fighter = odl::rules::new_character(rules, items, steam, {"", 0, false, 1}, random);
         if (steam) {
@@ -1042,7 +1042,7 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
             CHECK(fighter.level == 2);
             CHECK(fighter.points == 3);
             CHECK(fighter.attribute_points == rolled + 3);
-            CHECK(fighter.hit_points == fights.most_hit_points(fighter));
+            CHECK(fighter.hit_points == combat_rules.most_hit_points(fighter));
             // Sword is a skill of the Fighter, which starts at 1. Polearm is a Knight's, and Athletics is open to all,
             // so no points open it.
             constexpr std::size_t sword = 2;
@@ -1056,7 +1056,7 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
             CHECK(!growth.price_of_skill(fighter, polearm));
             CHECK(!growth.price_of_skill(fighter, athletics));
             CHECK(growth.raise(fighter, Attribute::Vitality));
-            CHECK(fights.most_hit_points(fighter) == fighter.hit_points + 2);
+            CHECK(combat_rules.most_hit_points(fighter) == fighter.hit_points + 2);
             continue;
         }
         // The kit asks for more skill than a new member has, which costs strike and parry until the skills are bought.
@@ -1064,7 +1064,7 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
         constexpr std::size_t heavy_weapons = 4;
         constexpr std::size_t light_armor = 12;
         constexpr std::size_t light_shield = 15;
-        const auto unskilled = fights.member(fighter, items);
+        const auto unskilled = combat_rules.member(fighter, items);
         CHECK(fighter.points == 10000);
         CHECK(growth.price(fighter, Attribute::Strength) == 1414);
         for (const auto skill : {light_weapons, light_armor, light_armor, light_shield}) {
@@ -1074,7 +1074,7 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
         CHECK(fighter.skills.at(light_armor) == 2);
         CHECK(fighter.points < 10000);
         CHECK(fighter.points > 0);
-        const auto skilled = fights.member(fighter, items);
+        const auto skilled = combat_rules.member(fighter, items);
         CHECK(skilled.parry == unskilled.parry + 6);
         CHECK(skilled.strike == unskilled.strike + 12);
         // Only the classes that list Heavy Weapons can start it.

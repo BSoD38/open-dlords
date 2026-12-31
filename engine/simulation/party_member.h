@@ -4,8 +4,8 @@
 #include "engine/level/creatures.h"
 #include "engine/model/playback.h"
 #include "engine/rules/afflictions.h"
+#include "engine/rules/combat.h"
 #include "engine/rules/creature_moves.h"
-#include "engine/rules/fight.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/casting.h"
 #include "engine/simulation/crushing.h"
@@ -56,7 +56,7 @@ public:
     // interrupt the animation unless `dress_again` came before. The animations have to outlive the member.
     void start(const model::AnimationSet& animations, double now);
     // Its model is built anew from what it wears: everything that the model plays stops, and the next `start` eases
-    // it into standing at ease as the action of standing has it (1.5C `004825a0`, Steam `00498fb0`). A blow that is
+    // it into standing at ease as the action of standing has it (1.5C `004825a0`, Steam `00498fb0`). An attack that is
     // on its way still lands. `style` is its weapon stance, and another one breaks off the swing as well. `start`
     // has to follow, with the animations of the stance.
     void dress_again(std::uint8_t style);
@@ -74,11 +74,11 @@ public:
     // character loses none. `from_a_big_body_type`: the attacker's body type is one of
     // `rules::is_felt_though_stopped`, whose damage staggers a member that was hurt a moment ago like any other.
     // Returns what it lost.
-    int lose(std::int32_t hit_points, const rules::Fights& fights, bool from_a_big_body_type = false);
+    int lose(std::int32_t hit_points, const rules::CombatRules& combat_rules, bool from_a_big_body_type = false);
     // Poison takes one hit point, which neither wakes it nor makes it stagger.
     void suffer_poison();
-    // A blow that does no damage still staggers it, like a blow of 0 damage.
-    void feel(const rules::Fights& fights);
+    // A hit that does no damage still staggers it, like a hit of 0 damage.
+    void feel(const rules::CombatRules& combat_rules);
     // Advances its breathing by `seconds`. `most` is how long it can hold its breath, in seconds. Out of the water
     // the breath refills at once. Requires a character.
     enum class Breath : std::uint8_t { Lasts, Bubbles, Drowns };
@@ -88,11 +88,11 @@ public:
     bool dead() const { return character != nullptr && character->hit_points <= 0; }
     // Starts the next move of its combo, if it is on its feet and the attack delay is over. `wait` is the minimum
     // delay after an attack, in seconds. The times of the move are divided by `quickness` (rules::Fights), but for
-    // the time for which it cannot walk. Of `who` it reads the release and the skill, and a `row` that is not 0,
-    // which is that of `take_held_row`. A sweep of the move reaches what `in_arc` returns.
+    // the time for which it cannot walk. Of `who` it reads the release and the skill, and a `combo_state` that is not
+    // 0, which is that of `take_held_combo_state`. A sweep of the move reaches what `in_arc` returns.
     void strike(float wait, float quickness, rules::MemberAttacker who = {}, const InArc& in_arc = {});
-    // Steam release: the row of the move that it starts now because the attack button was held. Returned once.
-    std::optional<std::uint8_t> take_held_row() { return std::exchange(held_row_, std::nullopt); }
+    // Steam release: the combo of the move that it starts now because the attack button was held. Returned once.
+    std::optional<std::uint8_t> take_held_combo_state() { return std::exchange(held_combo_state_, std::nullopt); }
     // Swings once to break the prop with this number, if it can attack.
     void strike_at(std::uint32_t prop);
     // Shoots or throws, if it can attack. `wait` is the minimum delay after the shot, in seconds.
@@ -105,19 +105,19 @@ public:
     bool can_turn() const {
         return !dead() && until_recovered_ <= 0.0F && rules::can_walk(afflictions()) && movement.can_turn();
     }
-    // The blow that a spell strikes at once need not wait for the end of the cast.
+    // The attack that a spell makes at once need not wait for the end of the cast.
     void get_ready() { until_ready_ = 0.0F; }
     // Plays the animation of using an item, which keeps it busy for `seconds`.
     void use_item(float seconds);
     // Begins a cast, whose item has been paid for.
     void cast(const rules::Cast& cast);
-    // Ends its blow, shot or cast at once.
+    // Ends its attack, shot or cast at once.
     void break_off();
     Casting& casting() { return casting_; }
     const Casting& casting() const { return casting_; }
-    // Whether it has dealt or taken a blow a moment ago.
+    // Whether it has dealt or taken a hit a moment ago.
     bool in_a_fight() const { return until_calm_ > 0.0F; }
-    void deal_a_blow() { until_calm_ = seconds_of_a_fight; }
+    void enter_combat() { until_calm_ = seconds_of_a_fight; }
     // Raises the guard by the rules of a release while the block button is `held`. The guard goes up once the member
     // is on its feet and the attack delay is over. Staggering lowers it. A guard raised by a press lowers by itself
     // after a time.
@@ -130,7 +130,7 @@ public:
         holds_bow_ = holds_bow;
     }
     // The next hit of its attacks that has landed and was not taken yet.
-    std::optional<MemberLanding> take_blow();
+    std::optional<MemberLanding> take_hit();
     // The weapon stance that its animations and swings belong to.
     std::uint8_t style() const { return style_; }
     std::size_t body_type() const { return body_type_; }
@@ -151,9 +151,9 @@ private:
     std::size_t action_now() const;
     bool on_its_feet() const;
     rules::Footing footing() const;
-    int iron_will(const rules::Fights& fights) const;
+    int iron_will(const rules::CombatRules& combat_rules) const;
     bool gets_ready_to_strike();
-    void reel(const rules::Reeling& reeling);
+    void stagger(const rules::Stagger& stagger);
     std::optional<std::size_t> step_behind_the_guard(const Steering& steering) const;
     std::size_t next_idle();
 
@@ -174,10 +174,10 @@ private:
     // next update.
     float until_recovered_ = 0;
     float until_steady_ = 0;
-    std::optional<std::size_t> reels_;
-    // `rules::Move::row` of its last move while the combo can go on, and the action of a move or of using an item to
-    // start in the next update.
-    std::uint8_t row_ = 0;
+    std::optional<std::size_t> stagger_action_;
+    // `rules::Move::combo_state` of its last move while the combo can go on, and the action of a move or of using an
+    // item to start in the next update.
+    std::uint8_t combo_state_ = 0;
     struct Start {
         std::size_t action = 0;
         float rate = 1;
@@ -189,7 +189,7 @@ private:
     // Then the seconds for which it cannot walk.
     float until_ready_ = 0;
     float until_swung_ = 0;
-    float until_row_ends_ = 0;
+    float until_combo_ends_ = 0;
     float until_free_ = 0;
     float until_calm_ = 0;
     Casting casting_;
@@ -198,11 +198,11 @@ private:
     bool held_ = false;
     float held_for_ = 0;
     std::uint16_t lies_by_ = 0;
-    // Steam release: `rules::Move::row_if_held` of its last move and the seconds until the held button counts.
-    // `held_row_` is that row once the button was held then.
-    std::uint8_t row_if_held_ = 0;
+    // Steam release: `rules::Move::combo_state_if_held` of its last move and the seconds until the held button counts.
+    // `held_combo_state_` is that state once the button was held then.
+    std::uint8_t combo_state_if_held_ = 0;
     float until_held_ = 0;
-    std::optional<std::uint8_t> held_row_;
+    std::optional<std::uint8_t> held_combo_state_;
     // The hits on their way, each with the seconds until it lands, and those that have landed.
     struct Coming {
         float after = 0;

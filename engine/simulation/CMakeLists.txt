@@ -5,7 +5,6 @@ odl_module(simulation
         active_prop.cpp
         actor.cpp
         afflictions.cpp
-        blow_effects.cpp
         casting.cpp
         character_script.cpp
         collision.cpp
@@ -13,6 +12,7 @@ odl_module(simulation
         encounters.cpp
         event_harm.cpp
         event_puzzles.cpp
+        hit_effects.cpp
         lying_items.cpp
         obstacles.cpp
         party_member.cpp

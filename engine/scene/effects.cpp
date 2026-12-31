@@ -311,10 +311,9 @@ void Effects::light_the_frame(bool flicker_anew) {
     }
 }
 
-void launch_blow_effects(Effects& effects, const simulation::Simulation& simulation,
-                         const effects::Surroundings& around) {
+void launch_effects(Effects& effects, const simulation::Simulation& simulation, const effects::Surroundings& around) {
     constexpr float before_a_shield = 128.0F;
-    for (const auto& effect : simulation.blow_effects()) {
+    for (const auto& effect : simulation.effect_launches()) {
         auto from = effect.from;
         auto to = effect.to;
         const auto socket =

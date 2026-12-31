@@ -47,7 +47,7 @@ public:
     // Adds practice to a skill that the member has, while its level is below `limit` (1.5C `004eb2d0`, Steam
     // `004fdca0`). Returns whether the practice counted.
     bool practise(data::Character& member, std::size_t skill, int points, int limit) const;
-    // The practice for a blow or a missile that hurt a target of `target_level` (1.5C in `00426d60` and `00428ba0`,
+    // The practice for an attack or a missile that hurt a target of `target_level` (1.5C in `00426d60` and `00428ba0`,
     // Steam in `0042b0d0` and `0042d9b0`). `skill` is that of the weapon, or Kung Fu for bare hands.
     void practise_attack(data::Character& member, std::size_t skill, int target_level, std::minstd_rand& random) const;
 

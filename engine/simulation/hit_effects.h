@@ -9,7 +9,7 @@
 
 namespace odl::simulation {
 
-// What the effects of a blow or a spell need to know about the attacker or the target.
+// What the effects of an attack or a spell need to know about the attacker or the target.
 struct Side {
     std::uint32_t number = 0;
     std::size_t body_type = 0;
@@ -24,13 +24,14 @@ struct Side {
 Side side_of(const Actor& actor);
 Side side_of(const PartyMember& member);
 
-// 1.5C `00426d60`: a guard blocks a blow that comes from within an eighth of a turn to either side of where it faces.
+// 1.5C `00426d60`: a guard blocks an attack that comes from within an eighth of a turn to either side of where it
+// faces.
 bool is_at_the_guard_of(const Side& struck, const formats::Vec3& from, float half_the_arc = 128.0F);
 // The unit vector from one place towards another.
 formats::Vec3 way_towards(const formats::Vec3& from, const formats::Vec3& to);
 
-Simulation::BlowEffect blood_of(const Side& hurt, std::uint8_t kind);
-Simulation::BlowEffect hit_effect_between(const Side& striker, const Side& struck, std::uint8_t kind);
-Simulation::BlowEffect sparks_between(const Side& striker, const Side& struck, bool blocked);
+Simulation::EffectLaunch blood_of(const Side& hurt, std::uint8_t kind);
+Simulation::EffectLaunch hit_effect_between(const Side& attacker, const Side& struck, std::uint8_t kind);
+Simulation::EffectLaunch sparks_between(const Side& attacker, const Side& struck, bool blocked);
 
 } // namespace odl::simulation

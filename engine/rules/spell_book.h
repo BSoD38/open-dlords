@@ -30,7 +30,7 @@ enum class Refusal : std::uint8_t {
     NoTarget,
     OutOfReach,
     OnCooldown,
-    // The member has given or taken a blow in the last 5 seconds, and cannot sneak.
+    // The member has dealt or taken a hit in the last 5 seconds, and cannot sneak.
     InAFight,
 };
 
@@ -42,7 +42,7 @@ struct CasterState {
     bool ill = false;
     // The member is in another action or cast.
     bool busy = false;
-    // Within 5 seconds of a blow given or taken.
+    // Within 5 seconds of a hit dealt or taken.
     bool in_a_fight = false;
     // The creature that the member aims at, or else the enemy ahead of it.
     bool has_a_target = true;

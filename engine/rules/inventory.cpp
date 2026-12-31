@@ -1,8 +1,8 @@
 #include "engine/rules/inventory.h"
 
 #include "engine/rules/afflictions.h"
+#include "engine/rules/combat.h"
 #include "engine/rules/dice.h"
-#include "engine/rules/fight.h"
 
 #include <algorithm>
 #include <optional>
@@ -349,7 +349,7 @@ void Inventory::swap_weapons(Character& member) const {
 }
 
 void Inventory::limit_health_and_mana(Character& member) const {
-    const Fights rules(steam_version_);
+    const CombatRules rules(steam_version_);
     member.hit_points = std::min(member.hit_points, rules.most_hit_points(member));
     member.mana = std::min(member.mana, rules.most_mana(member));
 }
@@ -404,7 +404,7 @@ float Inventory::use(Character& member, std::size_t place, std::minstd_rand& ran
         suffering.cure(member.afflictions, {.member = true, .hit_points = member.hit_points},
                        static_cast<Cure>(item.use_parameter));
     } else {
-        const Fights rules(steam_version_);
+        const CombatRules rules(steam_version_);
         const bool heals = item.use_effect == ItemRecord::RestoreHealth;
         const int most = heals ? rules.most_hit_points(member) : rules.most_mana(member);
         int amount = item.use_parameter;

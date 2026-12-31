@@ -27,7 +27,7 @@ namespace {
 constexpr std::size_t hazard_rows = 32;
 constexpr std::uint32_t shortest_interval = 100;
 constexpr std::uint32_t longest_interval = 60'000;
-constexpr std::uint32_t most_harm = 1000;
+constexpr std::uint32_t most_damage = 1000;
 constexpr std::uint32_t end_of_beams = 0xFFFFFFFF;
 // The number of door rows, after the silent first row, that have both sounds.
 constexpr std::size_t rows_with_both_sounds = 5;
@@ -39,9 +39,9 @@ std::optional<std::vector<Hazard>> read_hazards(ByteReader& reader, std::uint8_t
     bool ended = false;
     for (std::size_t row = 0; row < hazard_rows; ++row) {
         Hazard hazard;
-        hazard.harm.count = reader.read<std::uint32_t>();
-        hazard.harm.sides = reader.read<std::uint32_t>();
-        hazard.harm.base = reader.read<std::uint32_t>();
+        hazard.damage.count = reader.read<std::uint32_t>();
+        hazard.damage.sides = reader.read<std::uint32_t>();
+        hazard.damage.base = reader.read<std::uint32_t>();
         const auto kind = reader.read<std::uint16_t>();
         const auto level = reader.read<std::uint16_t>();
         hazard.interval = reader.read<std::uint32_t>();
@@ -51,7 +51,7 @@ std::optional<std::vector<Hazard>> read_hazards(ByteReader& reader, std::uint8_t
         }
         if (ended || kind >= kinds || level > 0xFF || hazard.interval < shortest_interval ||
             hazard.interval > longest_interval ||
-            std::max({hazard.harm.count, hazard.harm.sides, hazard.harm.base}) > most_harm) {
+            std::max({hazard.damage.count, hazard.damage.sides, hazard.damage.base}) > most_damage) {
             return std::nullopt;
         }
         hazard.kind = static_cast<std::uint8_t>(kind);

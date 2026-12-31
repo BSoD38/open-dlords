@@ -56,7 +56,7 @@ struct Battle : Field {
         for (std::uint16_t number = 1; number < 146; ++number) {
             spells.spells.push_back({.number = number,
                                      .level = 1,
-                                     .purpose = number == spell::heal ? data::Spell::Heals : data::Spell::Harms,
+                                     .purpose = number == spell::heal ? data::Spell::Heals : data::Spell::Attacks,
                                      .cast_time_ms = 500,
                                      .caster_action = 30});
         }
@@ -99,7 +99,7 @@ struct Battle : Field {
 
 } // namespace
 
-TEST_CASE("a creature casts a missile that flies to the leader and harms it, and what it casts takes from its pool") {
+TEST_CASE("a creature casts a missile that flies to the leader and damages it, and what it casts takes from its pool") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         Battle battle(steam);
@@ -113,7 +113,7 @@ TEST_CASE("a creature casts a missile that flies to the leader and harms it, and
     }
 }
 
-TEST_CASE("a blast harms those near the point where it arrives, but neither its caster nor those far off") {
+TEST_CASE("a blast damages those near the point where it arrives, but neither its caster nor those far off") {
     Battle battle;
     battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
     battle.add(start + ahead + Vec3{900.0F, 0.0F, 0.0F}, second, monster, {.speed = 0, .strike = 0});
@@ -135,7 +135,7 @@ TEST_CASE("a missile of a summoned creature flies at its foe, and not at the lea
     CHECK(battle.character.hit_points == 100000);
 }
 
-TEST_CASE("a caster that reels loses its spell in the Collector's Edition, and puts it off in the Steam version") {
+TEST_CASE("a staggered caster loses its spell in the Collector's Edition, and delays it in the Steam version") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         Battle battle(steam);
@@ -255,7 +255,7 @@ TEST_CASE("a trap that goes off sends the missile of its effect from above its p
 
         battle.simulation->conclude(*attempt, Result::Failed);
         battle.live(frame);
-        const auto effects = battle.simulation->blow_effects();
+        const auto effects = battle.simulation->effect_launches();
         REQUIRE(effects.size() == 1);
         CHECK(effects[0].kind == kind);
         CHECK_FALSE(effects[0].source);
@@ -294,7 +294,7 @@ TEST_CASE("an event launches an effect at a prop, and one with a spell from the 
         flags.set(0, flag, 1);
         battle.live(frame);
         battle.live(frame);
-        const auto effects = battle.simulation->blow_effects();
+        const auto effects = battle.simulation->effect_launches();
         return std::vector(effects.begin(), effects.end());
     };
     const auto swirl = shown_after(1);
@@ -361,7 +361,7 @@ TEST_CASE("a trap that is disarmed is practice for Disarm Trap and Inspect, and 
     }
 }
 
-TEST_CASE("a stream harms for as long as it touches, and one that drains heals its caster") {
+TEST_CASE("a stream does damage for as long as it touches, and one that drains heals its caster") {
     Battle battle;
     battle.add(start + Vec3{0.0F, 0.0F, 1500.0F}, first, monster, {.hit_points = 30000, .speed = 0, .strike = 0});
     const auto spit = [&](std::uint16_t number, std::uint8_t kind) {
@@ -401,7 +401,7 @@ TEST_CASE("the leader casts from a scroll, which is used up, and heals itself") 
         battle.character.hit_points = 1;
         battle.work(spell::heal, me, me);
         CHECK(battle.character.hit_points > 1);
-        CHECK(battle.character.hit_points <= rules::Fights(steam).most_hit_points(battle.character));
+        CHECK(battle.character.hit_points <= rules::CombatRules(steam).most_hit_points(battle.character));
         battle.character.afflictions.conditions[static_cast<std::size_t>(Condition::Paralysed)] = 2.0F;
         battle.character.afflictions.held = 2.0F;
         CHECK(battle.simulation->state_of_the_caster().held);
@@ -427,7 +427,7 @@ TEST_CASE("a magic weapon shoots its spell in the hand of the leader and of a cr
 }
 
 TEST_CASE("a magic weapon shoots at the foe of a creature that has just healed another, and in the Steam version keeps "
-          "the creature from reeling") {
+          "the creature from staggering") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         Battle battle(steam);
@@ -467,7 +467,7 @@ TEST_CASE("no creature begins a cast while a character talks with the leader") {
     CHECK(battle.comes_true(20.0F, [&] { return caster.pool[0] < 1000; }));
 }
 
-TEST_CASE("the leader drinks nothing while harm puts off its cast in the Steam version") {
+TEST_CASE("the leader drinks nothing while damage delays its cast in the Steam version") {
     Battle battle(true);
     const auto number = static_cast<std::uint16_t>(battle.items.items.size() + 1);
     ItemRecord potion;
@@ -524,7 +524,7 @@ TEST_CASE("a creature with the Anti-Magic Shield sends a missile back while its 
     CHECK(battle.character.hit_points == 100000);
 }
 
-TEST_CASE("vengeance gives back a part of the harm of a spell and of a blow") {
+TEST_CASE("vengeance reflects a part of the damage of a spell and of an attack") {
     Battle battle(true);
     battle.add(start + ahead, first, monster, {.hit_points = 100000, .speed = 0, .strike = 0});
     battle.work(spell::vengeance, me, me);
@@ -599,7 +599,7 @@ TEST_CASE("the Blessed Spirit heals the leader, and the pool of a creature fills
     CHECK(battle.comes_true(5.0F, [&] { return battle.character.hit_points > 1; }));
     const auto left = battle.actor(first).pool;
     CHECK(std::ranges::count(left, 0) == 1);
-    battle.character.hit_points = rules::Fights(false).most_hit_points(battle.character);
+    battle.character.hit_points = rules::CombatRules(false).most_hit_points(battle.character);
     battle.live(16.0F);
     CHECK(std::ranges::count(battle.actor(first).pool, 0) == 0);
 }
@@ -667,7 +667,7 @@ TEST_CASE("the statuses and the casts of the leader show") {
     CHECK(battle.simulation->status_effects().empty());
 }
 
-TEST_CASE("the lit claws of a creature show on its hands until its blow is over or it dies") {
+TEST_CASE("the lit claws of a creature show on its hands until its attack is over or it dies") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         Battle battle(steam);

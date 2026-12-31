@@ -6,7 +6,7 @@
 #include <array>
 #include <limits>
 
-// Who goes for whom, and whom a blow meets: docs/systems/creature-behaviour.md.
+// Who attacks whom, and whom an attack can hit: docs/systems/creature-behaviour.md.
 namespace odl::simulation {
 
 namespace {
@@ -126,15 +126,15 @@ std::optional<Member> Simulation::minded_by(Actor& actor, float seconds, const s
     return spares_the_party ? std::nullopt : member;
 }
 
-// shortcut: two monsters without a side never strike each other, though the blow of one that meets the other in its
-// way lands on it in the game; drop the first condition once a fight of several monsters is compared with the original.
-bool Simulation::lands_on(const Actor& striker, const Actor& other, bool sweeps) {
-    if (!stands_out(striker) && !stands_out(other) && striker.life.target() != other.creature.number) {
+// shortcut: two monsters without a side never hit each other, though in the game an attack that has the other in its
+// way lands on it; drop the first condition once a fight of several monsters is compared with the original.
+bool Simulation::lands_on(const Actor& attacker, const Actor& other, bool sweeps) {
+    if (!stands_out(attacker) && !stands_out(other) && attacker.life.target() != other.creature.number) {
         return false;
     }
-    const auto one = striker.creature.body_type;
+    const auto one = attacker.creature.body_type;
     const auto two = other.creature.body_type;
-    if (&striker == &other || !is_there(other)) {
+    if (&attacker == &other || !is_there(other)) {
         return false;
     }
     if (sweeps) {
@@ -146,28 +146,27 @@ bool Simulation::lands_on(const Actor& striker, const Actor& other, bool sweeps)
 }
 
 bool Simulation::can_hurt_the_leader(const Actor& actor) const {
-    return fights_ && leader_ && leader_->character != nullptr && !leader_->dead() &&
-           !(fights_->is_steam_version() && actor.life.behaviour().ally);
+    return combat_rules_ && leader_ && leader_->character != nullptr && !leader_->dead() &&
+           !(combat_rules_->is_steam_version() && actor.life.behaviour().ally);
 }
 
 // 1.5C `00417e90`, Steam `0041dc40`.
-std::optional<std::uint32_t> Simulation::met_by_a_blow_of(const Actor& striker, float more_reach,
-                                                          bool second) const {
+std::optional<std::uint32_t> Simulation::target_hit_by(const Actor& attacker, float more_reach, bool second) const {
     std::optional<std::uint32_t> met;
     float nearest = std::numeric_limits<float>::infinity();
     const auto consider = [&](const Member& somebody) {
-        const auto away = striker.life.away_from_its_blow(somebody, more_reach, second, paths_);
+        const auto away = attacker.life.hit_score_on(somebody, more_reach, second, paths_);
         if (away && *away < nearest) {
             nearest = *away;
             met = somebody.number;
         }
     };
-    if (can_hurt_the_leader(striker)) {
+    if (can_hurt_the_leader(attacker)) {
         consider(leader_->as_member());
     }
     if (sides_matter_) {
         for (const auto& other : actors_) {
-            if (lands_on(striker, other, false)) {
+            if (lands_on(attacker, other, false)) {
                 consider(other.as_a_target());
             }
         }
@@ -177,12 +176,12 @@ std::optional<std::uint32_t> Simulation::met_by_a_blow_of(const Actor& striker, 
 
 // 1.5C `0041ba50`, Steam `00427eb0`.
 // shortcut: a monster that another one has shot by mistake does not turn on it; have it do so with `lands_on`.
-void Simulation::turn_on(Actor& struck, const Actor& striker) {
+void Simulation::turn_on(Actor& struck, const Actor& attacker) {
     auto& life = struck.life;
-    const bool are_foes = life.behaviour().ally != striker.life.behaviour().ally ||
-                          striker.life.target() == struck.creature.number;
+    const bool are_foes =
+        life.behaviour().ally != attacker.life.behaviour().ally || attacker.life.target() == struck.creature.number;
     if (are_foes && !life.target() && life.looks_for_a_target() && !life.disposition().charmed) {
-        life.take_for_target(striker.creature.number);
+        life.take_for_target(attacker.creature.number);
     }
 }
 

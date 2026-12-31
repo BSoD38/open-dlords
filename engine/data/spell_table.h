@@ -15,7 +15,7 @@ enum class SpellSchool : std::uint8_t { Arcane, Celestial, Nether, Rune, Creatur
 
 struct Spell {
     // Why a creature casts the spell.
-    enum Purpose : std::uint8_t { Harms = 0, Heals = 2, Helps = 7, Arms = 8, Summons = 10 };
+    enum Purpose : std::uint8_t { Attacks = 0, Heals = 2, Helps = 7, Arms = 8, Summons = 10 };
 
     std::uint16_t number = 0;
     SpellSchool school = SpellSchool::Arcane;
@@ -23,7 +23,7 @@ struct Spell {
     std::uint8_t level = 0;
     // Position among the spells of its school and level.
     std::uint8_t place = 0;
-    Purpose purpose = Harms;
+    Purpose purpose = Attacks;
     bool aims_at_an_enemy = false;
     // A creature casts it only with a clear line to the target.
     bool needs_a_clear_way = false;

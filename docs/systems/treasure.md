@@ -145,19 +145,19 @@ With g the level, from 1 to 10:
    chance it is 5.
 3. **Quality 1** becomes the lowest quality of the record, when that is above 0. It has no grade and
    no bonus.
-4. **The grade** of any other is g. It is what [combat](combat.md#the-harm-of-a-blow) calls the
-   quality of a weapon or a piece of armour, where one without a grade counts as 1.
+4. **The grade** of any other is g. It is what [combat](combat.md#the-damage-of-an-attack)
+   calls the quality of a weapon or a piece of armour, where one without a grade counts as 1.
 
 One of quality 2 or better has bonuses, with t = 1, or 2 for quality 4 and 3 for quality 5:
 
-- A weapon does (g + 1) × t percent more harm. Anything else adds armour: 3 × g for quality 2, else
-  5 × g × t. Quality 2 has nothing more.
+- A weapon does (g + 1) × t percent more damage. Anything else adds armour: 3 × g for quality 2,
+  else 5 × g × t. Quality 2 has nothing more.
 - Then one of four mixes, each part by g × t: an attribute (below 4); an attribute and
   something of the gear (4); something of the gear and two different attributes; or two different
   attributes and a resistance. At 5 a weapon has the third mix, and anything else the third or the
   fourth. Above 5 any of them comes up, but a weapon never has the fourth.
 - The attributes are any but Honor. What is of the gear is the parry, the strike, critical
-  blows, the attack delay, the influence or the power. The [numbers of the
+  hits, the attack delay, the influence or the power. The [numbers of the
   bonuses](../formats/item-table.md#item-instances) are with the item's record.
 
 **The kit of a new member** (`0052cf40`) is not rolled: an item of quality 6 gets its lowest quality,
@@ -215,8 +215,8 @@ Not as in the game:
 
 - An item lies where it lands at once: it does not fly there.
 - The text of an item is not shown.
-- Of the bonuses of an item, those to the critical blows, the power and the influence add nothing yet to
-  who wears it.
+- Of the bonuses of an item, those to the critical hits, the power and the influence add nothing yet
+  to who wears it.
 - Items that are made alike are counted together, where the game has a place for each.
 - The bodies that are gone after 0.1 seconds lie there as long as any other.
 - A creature rolls its treasure as it dies, not as it is spawned. So nobody can steal any of it.

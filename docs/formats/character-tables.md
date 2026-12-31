@@ -110,12 +110,12 @@ but for the name.
 | | 0x2C | The level of a member that can learn it |
 | 0x2A | 0x2E | 1 if it is aimed at an enemy. No reader was found in the Steam release |
 | 0x2C | 0x30 | Bit 0: a creature needs a clear way to its target. Bit 1 is set in some and read nowhere |
-| 0x2E | 0x32 | What a creature casts it for: 0 harm, 2 healing, 7 help, 8 a weapon, 10 summoning |
+| 0x2E | 0x32 | What a creature casts it for: 0 damage, 2 healing, 7 help, 8 a weapon, 10 summoning |
 | 0x30 | 0x34 | [Action](action-table.md) of the caster |
 | 0x32 | 0x36 | 0 |
 
-The harm, the reach and the time of a spell are not here: they are constants in the routine
-that applies it, and are on [the page of the spells](../systems/spells.md).
+The damage, the reach and the time of a spell are not here: they are constants in the
+routine that applies it, and are on [the page of the spells](../systems/spells.md).
 
 ### What a spell is made of
 

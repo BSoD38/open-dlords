@@ -10,8 +10,8 @@
 #include "engine/formats/level_navigation.h"
 #include "engine/level/doors.h"
 #include "engine/rules/afflictions.h"
+#include "engine/rules/combat.h"
 #include "engine/rules/encounters.h"
-#include "engine/rules/fight.h"
 #include "engine/rules/growth.h"
 #include "engine/rules/spell_book.h"
 #include "engine/rules/spells.h"
@@ -49,8 +49,8 @@ struct Side;
 // effects of the scene logic. Everything that it is made from has to outlive it.
 class Simulation {
 public:
-    // The effect of a blow: its kind, and the positions that it is launched from and to.
-    struct BlowEffect {
+    // An effect of a hit: its kind, and the positions that it is launched from and to.
+    struct EffectLaunch {
         // When set, this replaces `to`: the effect appears in front of a shield, towards the attacker. It names the
         // number of the creature that holds the shield, and the shield's socket on its body.
         struct Shield {
@@ -118,8 +118,8 @@ public:
 
     // Sets the combat rules for the creatures added from now on, and the item table for the leader's weapons, which
     // has to outlive this object. Without these, nobody attacks.
-    void fight_by(const rules::Fights& rules, const data::ItemTable& items) {
-        fights_ = rules;
+    void fight_by(const rules::CombatRules& rules, const data::ItemTable& items) {
+        combat_rules_ = rules;
         items_ = &items;
         spell_flights_ = SpellFlights(rules.is_steam_version());
     }
@@ -129,9 +129,9 @@ public:
     void cast_by(const data::SpellTable& spells, const data::CharacterRules& characters) {
         spells_ = &spells;
         characters_ = &characters;
-        spell_book_.emplace(fights_->is_steam_version(), *items_, spells);
-        spell_rules_.emplace(*fights_, spells);
-        affliction_rules_.emplace(fights_->is_steam_version());
+        spell_book_.emplace(combat_rules_->is_steam_version(), *items_, spells);
+        spell_rules_.emplace(*combat_rules_, spells);
+        affliction_rules_.emplace(combat_rules_->is_steam_version());
     }
     // Sets how the leader is paid for a kill and practises its skills. Without this call it gains nothing.
     void grow_by(const rules::Growth& growth) { growth_ = growth; }
@@ -269,9 +269,8 @@ public:
     std::span<const std::uint32_t> walked_props() const { return walked_props_; }
     // Whether a prop or an item goes round a point.
     bool circles(std::uint32_t object) const;
-    // The effects of the blows that hit in the last update, and of other damage, and those of the spells launched
-    // in it.
-    std::span<const BlowEffect> blow_effects() const { return blow_effects_; }
+    // The effects of the hits and other damage of the last update, and those of the spells launched in it.
+    std::span<const EffectLaunch> effect_launches() const { return effect_launches_; }
     // The beams that events have put between props of this level.
     std::vector<Beam> beams() const;
     // The light that an event has given a prop with an emitter. Null for a prop without one.
@@ -308,17 +307,17 @@ private:
 
         bool operator==(const Somebody&) const = default;
     };
-    // A blow or a missile that gets to somebody.
+    // A melee attack or a missile that reaches somebody.
     struct Attack {
         Somebody by;
         Somebody on;
         // The weapon that strikes, or the missile.
         const data::ItemRecord& item;
-        rules::Fighter striker;
+        rules::Fighter attacker;
         rules::Weapon weapon;
         rules::Fighter target;
         bool missile = false;
-        // Whether `on` gives back a part of the harm.
+        // Whether `on` reflects a part of the damage.
         bool avenged = false;
     };
 
@@ -334,13 +333,13 @@ private:
     rules::Fighter fighter_of(Somebody who, const formats::Vec3& struck_from, float half_the_arc = 128.0F) const;
     // The attack as the afflictions of both change it.
     Attack weighed(Attack attack);
-    // What an attack does besides its harm and its push, and its effects.
-    void see_to(const Attack& attack, const rules::Blow& blow);
+    // What an attack does besides its damage and its push, and its effects.
+    void see_to(const Attack& attack, const rules::AttackResult& result);
     void spit_at(const Attack& attack);
     rules::Touch touch_of(Somebody who);
     // Takes hit points and returns how many. `by`: who is hurt in turn by one that takes vengeance. `felt`: see
     // `Actor::be_hurt`.
-    int hurt(Somebody on, std::int32_t harm, std::optional<Somebody> by, bool felt = false, bool bleeds = true);
+    int hurt(Somebody on, std::int32_t damage, std::optional<Somebody> by, bool felt = false, bool bleeds = true);
     void heal(Somebody who, std::int32_t hit_points);
     void push(Somebody who, const formats::Vec3& velocity);
     void provoke(Somebody who, std::optional<Somebody> by);
@@ -378,7 +377,8 @@ private:
     };
     void work(const Arrived& spell, Somebody on, float apart);
     // Returns what `on` lost.
-    int harm(const Arrived& spell, Somebody on, const rules::SpellTarget& target, const rules::SpellHarm& done);
+    int deal_damage(const Arrived& spell, Somebody on, const rules::SpellTarget& target,
+                    const rules::SpellDamage& done);
     void afflict(const Arrived& spell, Somebody on, data::Condition condition, float seconds);
     void give(const Arrived& spell, Somebody on, const rules::SpellTarget& target);
     void cure(Somebody who, const rules::SpellCure& what);
@@ -395,34 +395,34 @@ private:
     bool may_go_for(const Actor& actor, const Actor& other, bool for_the_party);
     // Whether any creature may have another one for its target.
     bool sides_matter() const;
-    // Whether a blow of `striker` that gets to `other` lands on it.
-    static bool lands_on(const Actor& striker, const Actor& other, bool sweeps);
-    // In the Steam version no blow or missile of an ally hurts a member (`0042b0d0`, `0042d9b0`).
+    // Whether an attack of `attacker` that reaches `other` lands on it.
+    static bool lands_on(const Actor& attacker, const Actor& other, bool sweeps);
+    // In the Steam version no attack or missile of an ally hurts a member (`0042b0d0`, `0042d9b0`).
     bool can_hurt_the_leader(const Actor& actor) const;
-    std::optional<std::uint32_t> met_by_a_blow_of(const Actor& striker, float more_reach, bool second) const;
+    std::optional<std::uint32_t> target_hit_by(const Actor& attacker, float more_reach, bool second) const;
     // A creature without a target takes for it the one that has struck it, if that is of another side.
-    static void turn_on(Actor& struck, const Actor& striker);
+    static void turn_on(Actor& struck, const Actor& attacker);
     // Null when no active creature has this number.
     Actor* actor_with(std::uint32_t number);
-    // Resolves a blow that hits: of a creature, and of the leader.
+    // Resolves an attack that lands: of a creature, and of the leader.
     void strike(Actor& actor, const Landing& landing);
     void strike_the_leader(Actor& actor, const Landing& landing);
     void strike_another(Actor& actor, Actor& struck, const Landing& landing);
-    // Returns the rating of the armour that the blow met: see `rules::Fights::wear_armour`.
-    int wear_out_the_leader(const rules::Blow& blow);
+    // Returns the rating of the armour that was hit: see `rules::CombatRules::wear_armour`.
+    int wear_out_the_leader(const rules::AttackResult& result);
     // A creature's hand gets to the gold of the leader (1.5C `0042ad90`, Steam `00436b90`).
     // shortcut: the leader is not told who stole; show the line with the other notices of the game.
     void rob(Actor& actor);
-    void strike_with_the_leader(std::uint8_t held_row);
+    void strike_with_the_leader(std::uint8_t held_combo_state);
     // Whether an attack of this character shoots with a magic weapon, and otherwise whether it strikes.
     bool shoots_magic(const data::Character& character) const;
-    bool strikes_blows(const data::Character& character) const;
+    bool attacks_in_melee(const data::Character& character) const;
     void shoot_magic_with_the_leader();
     float wait_of_the_leader(float seconds, bool melee) const;
     // The unit vector of the leader's look, raised by `above_it` units of angle.
     formats::Vec3 way_of_the_look(float above_it = 0) const;
     void land(const MemberLanding& landing);
-    void reward(rules::Blow::End end, std::size_t skill, Actor& target);
+    void reward(rules::AttackResult::Outcome outcome, std::size_t skill, Actor& target);
     // Pays the leader for the death of a creature that it has hurt, once. Nobody is paid for a summoned one.
     void pay_for(Actor& dead);
     // Whoever killed it.
@@ -510,7 +510,7 @@ private:
     void make_the_leader_whole();
     void expose_the_leader(const SceneEvents::Exposure& exposure, float seconds);
     // Harm at the feet of the leader: no guard faces it, and it pushes nobody. Returns what the resistance has left.
-    int harm_the_leader(int amount, data::HarmType type);
+    int harm_the_leader(int amount, data::DamageType type);
     void burn_the_leader(int amount);
     void consume_the_leader();
     void push_away(const SceneEvents::Blast& blast);
@@ -583,7 +583,7 @@ private:
 
     WorldFlags* flags_;
     SceneEvents* events_;
-    std::optional<rules::Fights> fights_;
+    std::optional<rules::CombatRules> combat_rules_;
     std::optional<rules::Growth> growth_;
     const data::ItemTable* items_ = nullptr;
     const data::SpellTable* spells_ = nullptr;
@@ -622,9 +622,9 @@ private:
     std::vector<ActiveProp> props_;
     std::vector<std::pair<std::uint32_t, bool>> shown_props_;
     std::vector<std::uint32_t> walked_props_;
-    std::vector<BlowEffect> blow_effects_;
+    std::vector<EffectLaunch> effect_launches_;
     // For the next update.
-    std::vector<BlowEffect> effects_to_come_;
+    std::vector<EffectLaunch> effects_to_come_;
     float until_props_move_ = 0;
     std::vector<Actor> actors_;
     // The creatures as they were when the update began.

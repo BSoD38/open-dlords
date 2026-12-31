@@ -1,6 +1,6 @@
 # What a creature does by itself
 
-What a creature of a level or of the overworld does, up to the first blow. A monster strolls
+What a creature of a level or of the overworld does, up to the first hit. A monster strolls
 about, a character does what its script has it do, and both stand and walk by the actions of
 [creature-animation.md](creature-animation.md). Some are dormant until [something wakes
 them](#waking), and one that [notices](#noticing) a member of the party [goes after
@@ -53,7 +53,7 @@ the creature (`0319fca0`, 1,224 bytes each), whose first field points to its mon
 
 **The condition** (i16 at `+0x388`) is 0 for a creature that is well, 2 for one turned to
 stone and 3 for a dead one: one whose hit points are at 0 or less (`0041ba50`), or a monster
-placed dead (`0049c220`). The blow that turns to stone rolls against the resistance to
+placed dead (`0049c220`). A hit that turns to stone rolls against the resistance to
 petrification, sets 2 and holds the creature for an hour (`0042b900`). Nothing was found
 that stores 1. The tests for "under 3" ask for a creature that is not dead, and those for 0
 for one that is alive and well.
@@ -116,7 +116,7 @@ exceptions: a mimic (script 139) goes about at once, and the character of script
 where it is.
 
 - Three characters of the levels lie or sit until a flag of their segment is set. Events set
-  two of these flags, and a blow to the third character sets its own.
+  two of these flags, and an attack to the third character sets its own.
 - On the overworld 13 walking trees stand rooted like any other tree (action 77). The eldest
   gets up once somebody is within 4,096 units. The others and one more character wait for
   flags that conversations set.
@@ -131,8 +131,8 @@ was followed.
 
 A creature that is awake, in mode 0 and out for a fight looks for a target again and again
 (`004957e0`). A monster always is. A character minds nobody until something **provokes**
-it: its script (`attack`, `findtarget(-2)`), or a blow, unless its script lets [none strike
-it](npc-scripts.md#who-is-told-of-a-blow).
+it: its script (`attack`, `findtarget(-2)`), or an attack, unless its script lets [none
+strike it](npc-scripts.md#who-is-told-of-an-attack).
 
 - It notices whoever is in front of it, up to 101 degrees to either side, within 49,152 world
   units, in a clear line. Distances are between the middles of the two.
@@ -159,25 +159,25 @@ monsters 600 and 695.
 One that is [charmed](statuses.md#the-conditions) goes for nobody. One that is insane chooses one
 time in two as if it were on the side of the party.
 
-**Whom a blow meets** (`00417e90`, Steam `0041dc40`) does not hang on the target: it is the one in
-reach, up to 50 degrees to either side, with the lowest sum of the distance and twice the angle.
-Spared are those of the same body type, and of the pairs 38 and 57, and 20 and 31, unless they are
-hated. A [sweep](combat.md#the-moves-of-each-body-type) spares the same body type alone
+**Whom an attack hits** (`00417e90`, Steam `0041dc40`) does not depend on the target: it is the
+one in reach, up to 50 degrees to either side, with the lowest sum of the distance and twice the
+angle. Spared are those of the same body type, and of the pairs 38 and 57, and 20 and 31, unless
+they are hated. A [sweep](combat.md#the-moves-of-each-body-type) spares the same body type alone
 (`004181f0`, Steam `0041e000`), and a missile meets whoever is in its way.
 
 One that is struck keeps its target, and takes the one who struck it when it has none
-(`0041ba50`, Steam `00427eb0`). Only the blow of a member tells a script and provokes a
+(`0041ba50`, Steam `00427eb0`). Only the attack of a member tells a script and provokes a
 character. The experience goes to the members who have hurt the creature, whoever kills it.
 
 ### On the side of the party
 
 A creature that a member has [summoned](spells.md#summoning), or possesses, never goes for a member.
 Its targets (`00494f20`, Steam `004aa800`) are the monsters within 10,240 units and up to 146
-degrees to either side, or within 4,096 behind it: none that is on the same side, no bystander
-(flag `0x800000` of the record) and no character that nobody has provoked. In the Collector's
-Edition its blows and missiles hurt a member who is in the way, in the Steam release they do not
-(`0042b0d0`, `0042d9b0`). The member can hurt it as well, but does not get it as the foe ahead
-(`00494910`, Steam `004a9e60`).
+degrees to either side, or within 4,096 behind it: none that is on the same side, no bystander (flag
+`0x800000` of the record) and no character that nobody has provoked. In the Collector's Edition its
+attacks and missiles hurt a member who is in the way, in the Steam release they do not (`0042b0d0`,
+`0042d9b0`). The member can hurt it as well, but does not get it as the foe ahead (`00494910`, Steam
+`004a9e60`).
 
 An oddity of the Steam release: with no other foe about, it keeps the target that it has, even one that
 has just been possessed and stands on its own side.
@@ -221,11 +221,11 @@ fight](creature-animation.md#the-idle-animation).
 
 ## Steps aside and back
 
-**Holding back.** A creature that has started a blow does not close in on its target while it
-waits for the next. The routine that decides what it does (`00429dc0`, Steam `00435ac0`) clears
-the flag that has it go to its target, `0x8000` of the flags at `+0x10`, and sets it again when
-it picks going there, and that routine runs only for a creature that is free to act. So the
-creature stands where its blow left it and turns with its target.
+**Holding back.** A creature that has started an attack does not close in on its target while
+it waits for the next. The routine that decides what it does (`00429dc0`, Steam `00435ac0`)
+clears the flag that has it go to its target, `0x8000` of the flags at `+0x10`, and sets it
+again when it picks going there, and that routine runs only for a creature that is free to act.
+So the creature stands where its attack left it and turns with its target.
 
 **A step.** Every half second of that wait the game thinks of a step (`00429b80`, Steam
 `00426570`), for a creature whose target is alive, that is on no step and is not
@@ -248,7 +248,7 @@ its end, and after one back the creature stands for half a second. A step that s
 is over, and the creature thinks of the next half a second later. Raising its shield ends a
 step as well.
 
-A creature that [gives ground](combat.md#the-flinch) takes the same step back.
+A creature that [steps back](combat.md#stagger) takes the same step back.
 
 **On its way** a creature steps by a rule of the routine that moves it (`00497f80`): with
 between 384 and 1,280 units left to go, a target that is alive and no step, it takes the angle
@@ -277,11 +277,11 @@ seconds (`005419f0`, Steam `00575b10`), with K = 10,923 in the Collector's Editi
 the Steam release: over flat ground 0.54 seconds and 667 units at the top, or 0.625 seconds and
 770 units. So a leap covers some 2.2 times the distance that the creature walks in a second, or
 2.5 times. It plays action 6 as it leaves and action 8 as it lands, the second only when no
-blow of its own keeps it busy, and it waits for nothing after it lands. A leap ends as well when
-the body bumps into a creature or a prop, and the creature [falls](#falling) from there.
+attack of its own keeps it busy, and it waits for nothing after it lands. A leap ends as well
+when the body bumps into a creature or a prop, and the creature [falls](#falling) from there.
 
-**Its blow.** In the air it picks nothing but a blow: the first time that it is free to strike
-and near enough, it starts [the move that its body type has for a
+**Its attack.** In the air it picks nothing but an attack: the first time that it is free to
+strike and near enough, it starts [the move that its body type has for a
 leap](combat.md#the-moves-of-each-body-type), and it casts no spell.
 
 The rise is 2,560 and not 3,200 whenever the player who leads does not hold the key that walks
@@ -294,23 +294,23 @@ taking a step in the air.
 ## Falling
 
 A creature with no floor under it falls (`005419f0`, Steam `00575b10`): one that a
-[blow](combat.md#the-push) pushed over a ledge, that bumped into something in a leap, that can
-no longer fly, or that was [stored](monsters-and-items.md#setting-an-object-down) or spawned over
+[hit](combat.md#the-push) pushed over a ledge, that bumped into something in a leap, that can no
+longer fly, or that was [stored](monsters-and-items.md#setting-an-object-down) or spawned over
 the floor. One that stands still or is dormant falls as well (`00497f80`, `00542dd0`). After t
 seconds it has come down C × 4/3 × t³ units, and at least 4 units in each frame:
 
 | While it falls | Collector's Edition | Steam |
 |---|---|---|
 | `C` | 12,288 | 8,192 in a level, 2,048 on the overworld |
-| `C` while a blow still pushes it | 2,048 | 2,048 |
+| `C` while a hit still pushes it | 2,048 | 2,048 |
 | `C` while [a hold](statuses.md#the-conditions) keeps it still | 12,288 | 4,096, and 2,048 in water |
 
 With [status 30](statuses.md#the-statuses) `C` is 5,324.8. In water a creature sinks 500 units a
 second. The dead and the petrified fall as well. In the air it is set down on whatever is no more
 than 384 units over its feet, half of what it steps over on foot.
 
-A fall harms no creature, however deep it is, and has no animation: the actions of a fall and of a
-landing are the [member's](party-movement.md#jumps-and-falls).
+A fall damages no creature, however deep it is, and has no animation: the actions of a fall and of
+a landing are the [member's](party-movement.md#jumps-and-falls).
 
 ## Flying
 
@@ -333,8 +333,8 @@ lower than half of it. Above that it sinks 1,024 a second, but only a kind with 
 Any other comes down by its way alone: it goes in a straight line to the next point, and takes the
 height of that point when it is the lower one. Its steps in flight are no higher than 64 units.
 
-**Its actions.** A creature with `0x20000` plays action 88 in the air when it moves and animation 152
-when it does not, also in a fight, and has [blows for the
+**Its actions.** A creature with `0x20000` plays action 88 in the air when it moves and animation
+152 when it does not, also in a fight, and has [attacks for the
 air](combat.md#the-moves-of-each-body-type). One that only flies has its flight in the animations of
 its walk.
 
@@ -377,12 +377,12 @@ the party as if it had seen a member. A summoned one keeps its field.
 Nine records of the monster table have a chance to steal, [field
 0x11D](../formats/data-tables.md#what-a-creature-does-in-a-fight). A thief tries before it
 picks anything else (`00429dc0`, `0042ac30`; Steam `00435ac0`, `004369b0`), unless it was
-[summoned](spells.md#summoning), when it is free to
-strike and at the start of a row: random below 100 is below its chance, its target is within
-1,664 units, and the search of a blow finds somebody within that reach. It then plays action
-166, and its hand is there after 0.75 seconds, after 0.4 for body type 22. It waits a second
-and the delay of its record before it does anything else, half a second longer than after a
-blow. A flinch, a hold or its death in between drops the theft.
+[summoned](spells.md#summoning), when it is free to strike and at the start of a combo:
+random below 100 is below its chance, its target is within 1,664 units, and the search of an
+attack finds somebody within that reach. It then plays action 166, and its hand is there
+after 0.75 seconds, after 0.4 for body type 22. It waits a second and the delay of its
+record before it does anything else, half a second longer than after an attack. A stagger, a
+hold or its death in between drops the theft.
 
 **What it gets** (`0042ad90`, Steam `00436b90`). The one that it finds within 1,664 units has to
 be a member of the party that is alive and well. With c = 5 × (the thief's level + 10) − the
@@ -406,11 +406,11 @@ Item 720 is a scroll, in both releases: the pile for 501 to 1,000 is item 730.
 random below 100 is below 75 − 2 × its level, 20 at the least. For 60 seconds it has no target,
 picks nothing to do and runs; its first way goes 480 units straight back from where it faces,
 and after that it strolls. One with NPC number 0 or 157 is taken out of the level, gold and
-all, once no member is within 8,192 units of it (`004965c0`), which the game shows as a fade. A
-blow aimed at one with NPC number 0 ends its flight before the blow is rolled (`00426d60`).
-When the 60 seconds are over, in the Collector's Edition it may have a target again and still
-runs wherever it goes; in the Steam release it walks again and has a member picked at random
-for its target.
+all, once no member is within 8,192 units of it (`004965c0`), which the game shows as a fade.
+An attack aimed at one with NPC number 0 ends its flight before the attack is rolled
+(`00426d60`). When the 60 seconds are over, in the Collector's Edition it may have a target
+again and still runs wherever it goes; in the Steam release it walks again and has a member
+picked at random for its target.
 
 Not settled: how fast it fades (`0048f250`), and whether a missile or a spell ends its flight.
 
@@ -514,13 +514,13 @@ another creature only steps away from it.
 A creature starts with the hit points that its record of [the monster
 table](../formats/data-tables.md) has rolled (`00492b60`). A roll of 32,500 or more counts as
 32,000 and up to 499: such a creature is as good as unkillable. A
-[door](party-movement.md#doors) and [the blows of the member](combat.md#what-the-code-here-does)
-that the player leads take some away here.
+[door](party-movement.md#doors) and [the attacks of the
+member](combat.md#what-the-code-here-does) that the player leads take some away here.
 
-One that is hurt [flinches](combat.md#the-flinch) (`0041ba50`, `0041b760`), which is action
-11, and stands still for as long as it reels. The blow that it had on its way does not land.
-A few body types are thrown on their backs instead, which is action 76. The blow
-[pushes](combat.md#the-push) it as well, also the one that kills it.
+One that is hurt [staggers](combat.md#stagger) (`0041ba50`, `0041b760`), which is action 11,
+and stands still for as long as it staggers. The attack that it had on its way does not
+land. A few body types are knocked down instead, which is action 76. The hit
+[pushes](combat.md#the-push) it as well, even one that kills it.
 
 One without hit points dies, with action 12, and lets go of what it holds over its body. It is
 gone five seconds later in the Collector's Edition, and in the Steam release 15 seconds after
@@ -583,16 +583,16 @@ draws a number and names the next waypoint.
   them](npc-scripts.md#what-the-code-here-does).
 - `odl::simulation::SceneEvents` runs the [scene
   logic](scene-logic.md#what-the-code-here-does) of a segment, whose events wake creatures.
-- `odl::simulation::ActingCreature` puts them together: it wakes, notices, goes after its
-  target, takes its bow or its blade by how far the target is, holds back and steps aside or
-  back while it waits after a blow, and says which action starts when. It does none of this
-  while a character [talks with the member](#who-does-anything), and keeps the action it
-  was in. It [leaps](#leaping) by `odl::rules::Leap`, [stays with](#staying-with-another-creature)
-  the member or the creature that its script names or a spell gave it, and [steals](#stealing) and
-  runs off; `odl::simulation::Simulation::rob` settles a theft by `odl::rules::theft`, takes the gold
-  of the member that the player leads and gives the thief its pile. The thief carries it in
-  `Actor::holds` for as long as it lives, and [leaves it with its
-  treasure](treasure.md#what-the-dead-leave) when it dies.
+- `odl::simulation::ActingCreature` puts them together: it wakes, notices, goes after its target,
+  takes its bow or its blade by how far the target is, holds back and steps aside or back while it
+  waits after an attack, and says which action starts when. It does none of this while a character
+  [talks with the member](#who-does-anything), and keeps the action it was in. It [leaps](#leaping)
+  by `odl::rules::Leap`, [stays with](#staying-with-another-creature) the member or the creature
+  that its script names or a spell gave it, and [steals](#stealing) and runs off;
+  `odl::simulation::Simulation::rob` settles a theft by `odl::rules::theft`, takes the gold of the
+  member that the player leads and gives the thief its pile. The thief carries it in `Actor::holds`
+  for as long as it lives, and [leaves it with its treasure](treasure.md#what-the-dead-leave) when
+  it dies.
 - `ActingCreature` also has a creature [fall](#falling), [fly](#flying) and [swim](#swimming), in the
   levels and on the overworld alike. `Walk::floats` moves one that flies or swims through the open
   space of a level, off its floors, and the [search](#a-way-around) and the waypoints serve it as they
@@ -650,16 +650,16 @@ Not as in the game:
   In the game it would forget them and notice them again, over and over.
 - A dead creature is gone at once after its five seconds. The game fades it, and five body types
   go after a tenth of a second.
-- A creature steps aside or back while it waits after a blow alone. The steps that the game has
-  it take on its way are left out: the way around is this engine's own, and they would go by
-  its corners. A step is dropped where the straight line to its end cannot be walked.
+- A creature steps aside or back while it waits after an attack alone. The steps that the game
+  has it take on its way are left out: the way around is this engine's own, and they would go
+  by its corners. A step is dropped where the straight line to its end cannot be walked.
 - Where a prop that moves is, creatures learn ten times a second, and as often they look
   whether anything is between them and the member of the party.
 - A leap always rises at 3,200, whatever keys the player holds.
 - A fall goes by the `C` of the Collector's Edition in both versions, as the member's does, and also
   for a creature that is held. Status 30 does not slow it. A creature does nothing else while it falls.
-- A creature that falls out of a level is put back where it left the floor. One that a blow pushes to
-  where there is no floor at all, however deep, stops at the edge.
+- A creature that falls out of a level is put back where it left the floor. One that an attack
+  pushes to where there is no floor at all, however deep, stops at the edge.
 - A flyer lower than half its flying height rises to it and is not put there at once. One that stands
   still sinks to its height, whatever its speed is.
 - Each creature counts the 15 seconds between two rolls to take off or land by itself, from when it is
@@ -669,19 +669,19 @@ Not as in the game:
 - A thief steals from the member that the player leads alone, and nobody is told: there is no
   line of text for it yet. Its pile holds what the item's range gives when [the dead are
   searched](treasure.md#what-the-dead-leave). One that runs off is gone at once when the party
-  is far, without a fade. A missile of the member that meets it ends its flight as a blow does,
-  which was not read for the game. It gets item 720 for 501 to 1,000 pieces of gold, as in the
-  game. It has room for ten piles whatever it wears: in the game what it wears takes up its
-  ten slots too, and a thief with no slot empty runs off without the gold.
+  is far, without a fade. A missile of the member that meets it ends its flight as an attack
+  does, which was not read for the game. It gets item 720 for 501 to 1,000 pieces of gold, as
+  in the game. It has room for ten piles whatever it wears: in the game what it wears takes up
+  its ten slots too, and a thief with no slot empty runs off without the gold.
 - A creature that follows another one forgets it when that one is dead or gone. It follows in
   mode 0 alone; the game
   rules out mode −1, and what it does in the other modes was not read.
 
 It does not do:
 
-- Strike another monster by mistake: a blow or a sweep meets another creature only when one of the
-  two is on the side of the party, insane or hated, or is the target of the other. A monster that
-  the missile of another one hits does not turn on it.
+- Strike another monster by mistake: an attack or a sweep meets another creature only when one of
+  the two is on the side of the party, insane or hated, or is the target of the other. A monster
+  that the missile of another one hits does not turn on it.
 - A stroll on the overworld, which nothing there needs. A creature free to stroll stands.
 - Using the switches of the overworld.
 - Draw a creature that swims any differently from one that walks.

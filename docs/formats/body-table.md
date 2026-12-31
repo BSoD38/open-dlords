@@ -121,13 +121,13 @@ number. A number stands for the same thing in every body type, as far as a body 
 | 70 to 75 | Looking around while standing |
 | 76 to 89 | More casting, climbing, being choked, turning on the spot |
 | 110, 115 | Drinking, disarming a trap |
-| 121 to 125 | Attacks in a row |
+| 121 to 125 | Combos |
 | 130, 131 | A pose of the creature's own and the way out of it: a mimic as a chest, a creature in chains or in a sarcophagus |
 | 140 to 144 | More attacks, and the poses of a statue |
 | 150 to 165 | Flying and hovering |
 | 170 to 172 | Swimming and wading |
-| 175 to 183, 195 to 198 | The single blows of the attacks in a row |
-| 185 to 189, 200 to 202 | The blows and kicks of fighting without a weapon |
+| 175 to 183, 195 to 198 | The single attacks of the combos |
+| 185 to 189, 200 to 202 | The attacks and kicks of fighting without a weapon |
 | 230 to 241 | Kneeling, lying on the ground, getting up, landing from a fall |
 | 245 | One more attack, of three body types |
 

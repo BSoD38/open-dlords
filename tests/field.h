@@ -89,7 +89,7 @@ struct Field {
         character.hit_points = 100000;
         simulation.emplace([](const odl::formats::Vec3&, const odl::simulation::Obstacles&) { return 0.0F; },
                            std::move(wet), flags, events);
-        simulation->fight_by(odl::rules::Fights(steam), items);
+        simulation->fight_by(odl::rules::CombatRules(steam), items);
         simulation->grow_by(odl::rules::Growth(steam, character_rules));
         simulation->drop_by({odl::formats::RecordTable{}, odl::formats::RecordTable{}, items}, item_models);
         simulation->spawn_by({&places, &monsters, odl::rules::Encounters(steam), 0, true, {}});

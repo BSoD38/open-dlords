@@ -11,7 +11,7 @@ the code and nothing was tried in the running games.
 |---|---|---|
 | Applies a spell | `0041f7a0` | `00430270` |
 | A value that grows, a roll that grows | `0041c680`, `0041c980` | `00420ab0`, `00421110` |
-| Collects the doses of a stream, does their harm | `0041f1d0`, `0041e8c0` | `00421ed0`, `0042f9d0` |
+| Collects the doses of a stream, does their damage | `0041f1d0`, `0041e8c0` | `00421ed0`, `0042f9d0` |
 | Casts an attack spell | `00422e30` | `00433a50` |
 | Launches what each spell launches | `00421550` | `00431e40` |
 | Casts another spell, uses an item | `00424070` | `00435460` |
@@ -25,7 +25,7 @@ the code and nothing was tried in the running games.
 | Counts the creatures that one has summoned | `00429ad0` | `004264c0` |
 | Finds who needs healing | `00495390` | `004aac80` |
 | Gives creatures some of their magic back | `00497f80`, `0049b520` | `004b1470`, `004b4580` |
-| Harm stops a cast, or puts it off | `0041b760` | `00427b00` |
+| Damage stops a cast, or puts it off | `0041b760` | `00427b00` |
 | Brings a member back to life | `00419890` | `00426de0` |
 
 "XdY + Z" is the sum of X rolls from 1 to Y, and Z. Distances are in world units. A spell's
@@ -33,7 +33,7 @@ number means the same spell in both releases for the most part, but some have an
 do something else in the Steam release.
 
 Nothing fails by chance: no roll decides whether a cast works, and there is no save against a
-spell but the [resistance](combat.md#harm-round-a-point).
+spell but the [resistance](combat.md#area-damage).
 
 ## In the Collector's Edition
 
@@ -109,7 +109,7 @@ it, 0.2 to 2.7 seconds after the start by the action and the body type. A spell
 - No cast is over sooner than a tenth of a second after the point where its missile leaves. One with
   action 49 takes 2.1 seconds at the least, one with action 50 3.3.
 
-**It is lost, with its charge,** when the caster [reels](combat.md#the-flinch), is held or
+**It is lost, with its charge,** when the caster [staggers](combat.md#stagger), is held or
 dies before the missile has left. A spell without a missile has worked by then.
 
 ### How a spell grows
@@ -126,9 +126,9 @@ the most.
 - **A roll**: d tenths of its highest result, times m, are added to it. Below 0 as many are
   taken off, first from what is added, then from the dice.
 
-So the heraldries and Spellfire add nothing to the harm of a spell at its own level.
+So the heraldries and Spellfire add nothing to the damage of a spell at its own level.
 
-### Harm in an area
+### Damage in an area
 
 Everybody within the radius is rolled for apart, whole within three quarters of it and then
 straight down to 0. The distance is that between the centres + 512, less twice the radius of the
@@ -136,7 +136,7 @@ target's cylinder. The caster is spared, and members are by members. A Dispel sp
 and the types that it does not name. What is hurt is [pushed](combat.md#the-push) away from the
 caster, or from the centre when nobody cast it.
 
-| Spell | Harm | Radius: base, step, most | Type | More |
+| Spell | Damage | Radius: base, step, most | Type | More |
 |---|---|---|---|---|
 | 2 Magic Missile | 2d4 + 4 | 1536, 512, 3072 | Magic | |
 | 16 Fire Burst | 2d4 + 2, twice | 1536, 512, 3072 | Magic | |
@@ -153,16 +153,16 @@ Two strike one target: 14 Dispel Undead, 4d4 + 8 and only against types 2, 4 and
 Pain Sting, 1d5 + 3, whole within 1,024 of its point and down to 0 at 1,536. After L hit points lost
 Pain Sting also paralyses for (1dL + L + 10) × 100 ms, a roll that grows.
 
-A fire that the harm h starts, after the resistance, has the strength h / 2, 2 at the least, and
-lasts 250 × (h / 2 + 10) ms. A frost lasts 250 × (h + 10) ms, and that of a stream 250 × (h / 2 + 10).
-Both last 5 seconds at the most, and the target resists that time once more. A frost also fails when
-random below 100 is above what the resistance to ice leaves of 150. Status 12 keeps both off.
+A fire that the damage h starts, after the resistance, has the strength h / 2, 2 at the least, and
+lasts 250 × (h / 2 + 10) ms. A frost lasts 250 × (h + 10) ms, and that of a stream 250 × (h / 2 +
+10). Both last 5 seconds at the most, and the target resists that time once more. A frost also fails
+when random below 100 is above what the resistance to ice leaves of 150. Status 12 keeps both off.
 
 ### Conditions
 
 The first six work round the caster, whole within three quarters of the radius (Silence nine
 tenths) and falling to its edge, with no highest radius. The resistance to petrification
-[shortens them](combat.md#harm-round-a-point).
+[shortens them](combat.md#area-damage).
 
 | Spell | Radius: base, step | Seconds | What |
 |---|---|---|---|
@@ -233,12 +233,12 @@ Items heal and cure by [a way of their own](../formats/item-table.md#use-effects
 
 ### Streams, beams and clouds
 
-These give a dose and not a roll. The doses are added up for each caster, target and spell,
-and every 400 ms they do harm, rounded to a whole n, the first at once: 1d(n − n / 2) + n / 2 up
-to 6, and above that (n / 6)d6 + the rest of n / 6 + n / 6. What the rounding leaves counts for the
-next. 200 ms after the last touch the rest does its harm. The roll grows with the skill, but not for
-9, 24, 73, 129, 134, 136 and 138; those of 18 to 21 grow with the caster's level, by a tenth for each
-5 above the fifth. The harm is that of a spell on one target, so shields and resistance count each
+These give a dose and not a roll. The doses are added up for each caster, target and spell, and
+every 400 ms they do damage, rounded to a whole n, the first at once: 1d(n − n / 2) + n / 2 up to 6,
+and above that (n / 6)d6 + the rest of n / 6 + n / 6. What the rounding leaves counts for the next.
+200 ms after the last touch the rest does its damage. The roll grows with the skill, but not for 9,
+24, 73, 129, 134, 136 and 138; those of 18 to 21 grow with the caster's level, by a tenth for each 5
+above the fifth. The damage is that of a spell on one target, so shields and resistance count each
 time.
 
 | Counted | Spell: dose |
@@ -255,9 +255,9 @@ a sprite does that once:
 - **A dose by the whole breath** is that dose times the time between two sprites, by the time
   that the stream sends them. So a creature that every sprite lands on takes the whole of it.
 - **Any other dose** is multiplied by the length of the frame in which the sprite lands, so the
-  harm hangs on the frame rate. With 40 sprites a second a creature that all of them land on
-  takes two thirds of the dose a second at 60 frames a second, and twice that at 30. Shards of
-  Stone sends 67 a second.
+  damage depends on the frame rate. With 40 sprites a second a creature that all of them land
+  on takes two thirds of the dose a second at 60 frames a second, and twice that at 30. Shards
+  of Stone sends 67 a second.
 
 The doses of 1 and 19 are whole within a distance and fall in a straight line to 0 at the
 radius: from 0.8 of the radius for 1, which grows by 1,792 a step to 3,584 at the most, and from
@@ -391,11 +391,11 @@ Mana, reagent and cooldown come back then. A scroll does not.
   `00433a50`, which every spell goes through, asks whether the caster is free and undoes them.
 - Silenced: no spell of the book. A scroll, a ring or an ability is spent for nothing, but for 129,
   142, 143 and 145. A potion works.
-- Sneak (145) cannot begin for 5 seconds after a blow given or taken. Its cooldown stands still while the
-  member sneaks.
+- Sneak (145) cannot begin for 5 seconds after a hit dealt or taken. Its cooldown stands still while
+  the member sneaks.
 
 **Mana comes back** at (Intellect + L) / 5 a second: five times as fast in camp, a fifth for
-5 seconds after a blow given or taken, a twentieth faster a level of Channel, and faster with
+5 seconds after a hit dealt or taken, a twentieth faster a level of Channel, and faster with
 [some heraldries](character-growth.md#the-heraldries). None comes during a cast.
 
 ### How long it takes in Steam
@@ -414,24 +414,24 @@ action is slowed down or sped up to fit. The caster is ready a tenth of a second
 
 ### A cast that is struck
 
-A cast with a countdown is put off by harm and not broken: by 500 × the harm / the most hit
-points in percent of its whole time, up to 30, 20 and 10 % for the first three
-and nothing after that. Its caster does not reel meanwhile. A hold, frost, vines and death still break
-it, and what it took is gone. Until the countdown is over the caster begins no other cast (`00433a50`) and uses
+A cast with a countdown is put off by damage and not broken: by 500 × the damage / the most hit
+points in percent of its whole time, up to 30, 20 and 10 % for the first three and nothing after
+that. Its caster does not stagger meanwhile. A hold, frost, vines and death still break it, and what
+it took is gone. Until the countdown is over the caster begins no other cast (`00433a50`) and uses
 no item (`00435460`). A weapon that shoots magic still shoots (`00437a40`).
 
-- **The countdown** runs for 1 to 3, 6, 8 to 10, 13, 15, 17 to 21, 24, 33, 38, 41, 47, 50, 51, 55, 58, 61,
-  64, 66, 69, 72, 79, 80, 90, 91, 99, 102, 103, 129 to 134, 138, 139 and 141. The missiles of a creature
-  do not wait for it: harm puts off only its spells without a missile.
-- **Every cast** that launches something, one without a countdown too, and every shot of a [weapon that
-  shoots magic](effect-launching.md#weapons-and-items) keeps the caster from reeling and from casting
-  again for one second. Only 111, 113, 114, 117 and 140 do not.
+- **The countdown** runs for 1 to 3, 6, 8 to 10, 13, 15, 17 to 21, 24, 33, 38, 41, 47, 50, 51, 55,
+  58, 61, 64, 66, 69, 72, 79, 80, 90, 91, 99, 102, 103, 129 to 134, 138, 139 and 141. The missiles
+  of a creature do not wait for it: damage puts off only its spells without a missile.
+- **Every cast** that launches something, one without a countdown too, and every shot of a [weapon
+  that shoots magic](effect-launching.md#weapons-and-items) keeps the caster from staggering and
+  from casting again for one second. Only 111, 113, 114, 117 and 140 do not.
 
 ### How a spell grows in Steam
 
-d is never below 0, and a member's gear does not count. The multiplier m counts at the
-spell's own level too: a roll gains m − 1 of its highest result, and d tenths of that. Only the
-harm, the healing and what the summoned get grow; times and most radii do not.
+d is never below 0, and a member's gear does not count. The multiplier m counts at the spell's
+own level too: a roll gains m − 1 of its highest result, and d tenths of that. Only the damage,
+the healing and what the summoned get grow; times and most radii do not.
 
 ### What spells do in Steam
 
@@ -441,13 +441,13 @@ spared. Dispel Undead spares a member that it is aimed at.
 Only 2, 16, 41, 109 and 112 fall off, from three quarters of the radius on. The others hit everybody
 whole, up to 2,048 beyond the radius. What a creature does to a member is multiplied by the
 [difficulty](statuses.md#the-strength-of-a-creature), or on easy loses random below a quarter + 2.
-Armour then takes its part [as of a blow](combat.md#the-harm-of-a-blow). A creature that is possessed or
-was summoned by a member spares members.
+Armour then takes its part [as of an attack](combat.md#the-damage-of-an-attack). A creature that is
+possessed or was summoned by a member spares members.
 
 A frost lasts 8 seconds. On a member it is half as long after each other in the last 20 seconds, and
 fails after three. Vines and Stun do the same, with a count of their own.
 
-| Spell | Harm | Radius | Type | More |
+| Spell | Damage | Radius | Type | More |
 |---|---|---|---|---|
 | 2 Magic Missile | 2d4 + 6 | 1024 | Magic | |
 | 16 Missile Barrage | 2d4 + 10, twice | 1024 | Magic | |
@@ -480,16 +480,17 @@ fails after three. Vines and Stun do the same, with a count of their own.
 - **Statuses** have times of their own, in [the table](statuses.md#the-statuses). New are 125
   Vengeance, 143 Flash, 144 Divine Aura and 145 Sneak.
 - **142 Charge** (`00406ba0`) has the member run at the target, 24,576 units a second and straight
-  through whatever its own keys say. It ends within 256 units of where the two bodies touch: the target
-  is then the one that the member fights, and the member is free to act. Nobody is harmed by it.
-- **Strikes** (29, 39, 40, 46 and 82) are one blow. In place of the weapon's roll it does 8, 7,
+  through whatever its own keys say. It ends within 256 units of where the two bodies touch: the
+  target is then the one that the member fights, and the member is free to act. Nobody is damaged by
+  it.
+- **Strikes** (29, 39, 40, 46 and 82) are one hit. In place of the weapon's roll it does 8, 7,
   10, 7 or 9 and random below 6, 6, 9, 6 or 7, grown by the skill.
 - **Spells for a weapon** do not grow: 7 lasts 60 seconds, 96 and 107 last 30, and 117 lasts 20. 107 and 117
   give + 10 strike and + 25 % damage.
-- **Streams** do their harm once a second: n / 2 rolls of 1 or 2, + the rest + 1. Doses that differ:
-  37: 6, 43: 8, 35: 28, 36: 24, 38: 4, 65: 36, 70: 20, 71: 12, 72: 24, 73: 38, 83: 10. 1 and 37 reach
-  2,304 and 72 reaches 2,048, whole within four fifths and by the distance beyond. 73 grows, 83 is fire, and
-  the rest comes 500 ms after the last touch.
+- **Streams** do their damage once a second: n / 2 rolls of 1 or 2, + the rest + 1. Doses that
+  differ: 37: 6, 43: 8, 35: 28, 36: 24, 38: 4, 65: 36, 70: 20, 71: 12, 72: 24, 73: 38, 83: 10. 1 and
+  37 reach 2,304 and 72 reaches 2,048, whole within four fifths and by the distance beyond. 73
+  grows, 83 is fire, and the rest comes 500 ms after the last touch.
 - **Summoned creatures** come in the same numbers without growth and stay 180 seconds, or 120
   for 130 to 132, 240 for 133, and 60 for 99 and 102; each level adds 6 × m. None breaks free.
   102 summons one of monster 802. Each level adds m tenths to the [difficulty's
@@ -511,11 +512,11 @@ fails after three. Vines and Stun do the same, with a count of their own.
   nothing.
 - Steam: the four later blasts of Cataclysm wait for the countdown too. When a member's cast is
   put off for long enough they all come at once.
-- The fire or frost of a stream also counts for every stream that does its harm after it in the same
-  frame, whoever cast it. After Ice Shards, and in the Steam release after Solar Ray, no stream of the
-  frame pushes.
-- Collector's Edition: the harm of 35, 70, 73 and 119 hangs on the frame rate, since a sprite
-  gives its dose times the length of the frame that it lands in.
+- The fire or frost of a stream also counts for every stream that does its damage after it in the
+  same frame, whoever cast it. After Ice Shards, and in the Steam release after Solar Ray, no stream
+  of the frame pushes.
+- Collector's Edition: the damage of 35, 70, 73 and 119 depends on the frame rate, since a
+  sprite gives its dose times the length of the frame that it lands in.
 - Steam: the clock of the mana takes off n × the rate where n / the rate is due. At less than one
   point a second a member gets more than it should: 1.7 a second for a rate of 0.6.
 - Steam: 134 has no radius and does nothing. Boon Blades lasts 20 seconds and is shown with
@@ -554,12 +555,13 @@ distance, a shield and the resistance. `odl::rules::StreamDoses` adds up the dos
 belongs to is [saved](../formats/engine-saves.md#what-became-of-a-segment).
 
 `odl::simulation::Simulation` has the member that the player leads and the creatures cast, in
-`engine/simulation/spells.cpp`: `cast` for an item of the member, `choose_a_spell` for a creature that is
-ready to attack, and `work` for what a spell does where it arrives. `odl::simulation::Casting` is a cast
-under way, which a hold, death and in the Collector's Edition a reel end, and which harm puts off in the
-Steam release. `odl::simulation::SpellFlights` has the missiles, the beams, the streams and the clouds
-fly, by the rules of [their effects](effect-drawing.md#what-the-code-here-does), and says whom each
-meets. The [window of the spells](party-movement.md#the-windows) is a stand-in, as the others are.
+`engine/simulation/spells.cpp`: `cast` for an item of the member, `choose_a_spell` for a creature
+that is ready to attack, and `work` for what a spell does where it arrives.
+`odl::simulation::Casting` is a cast under way, which a hold, death and in the Collector's Edition a
+stagger end, and which damage puts off in the Steam release. `odl::simulation::SpellFlights` has the
+missiles, the beams, the streams and the clouds fly, by the rules of [their
+effects](effect-drawing.md#what-the-code-here-does), and says whom each meets. The [window of the
+spells](party-movement.md#the-windows) is a stand-in, as the others are.
 
 Not as in the game:
 

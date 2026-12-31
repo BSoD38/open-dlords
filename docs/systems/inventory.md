@@ -39,12 +39,12 @@ strike and its parry](character-growth.md#what-the-attributes-give) (`004def50`)
 The Steam release refuses an item when the member
 
 - is a man and the item has the flag `0x2000000`;
-- has no level in the skill that armour, a weapon for blows, a belt or bracers name;
+- has no level in the skill that armour, a melee weapon, a belt or bracers name;
 - has no Shield (16) for a shield, no Throw Weapon (9) for a thrown weapon, or no Bow (10) for any
   other ranged one;
 - has no Two-Hand Weapon (7) for a weapon for two hands, besides the skill of the weapon.
 
-A magic weapon that can be used for blows asks for none of these.
+A magic weapon that can be used for attacks asks for none of these.
 
 One item of a stack is put on, and the rest stays in the pack. A weapon to throw is no stack: its
 record is not stackable, so it is one item whatever its count says.
@@ -58,7 +58,7 @@ record is not stackable, so it is one item whatever its count says.
   hand has one already. With Medium Dual Weapons (8) as well, a medium one (skill 3) does too. Without
   that, a medium weapon put on beside a light one takes the main hand, and the light one moves to
   the second.
-- Any other weapon for blows takes the place of the main one.
+- Any other melee weapon takes the place of the main one.
 - A second weapon and a ranged one are not worn together: either takes the other off.
 - A main hand that is empty takes the second weapon, or else the ranged one.
 
@@ -81,15 +81,15 @@ In the Collector's Edition a weapon that is put on is in the hand at once, but f
 melee weapon. In the Steam release the ranged weapon is in the hand, or is not, until the key is
 pressed or it comes off.
 
-The way of holding, which picks the [row of blows](combat.md#a-blow) and the animations, is that of the
-melee weapon that is worn, whichever is in the hand (`004825a0`, Steam `00498fb0`). Before a foe, a member
-with a bow in its hand stands in animation 62 and any other in 9.
+The way of holding, which picks the [combo](combat.md#an-attack) and the animations, is that of the
+melee weapon that is worn, whichever is in the hand (`004825a0`, Steam `00498fb0`). Before a foe, a
+member with a bow in its hand stands in animation 62 and any other in 9.
 
 ## Using an item
 
-A member uses an item once it is on its feet, its guard is down and it is done with the blow or the
-drink before. Action 52 shows it, and it is busy for 1.8 seconds. With a crystal it is 1.5 in the Steam
-release and 2.75 in the Collector's Edition.
+A member uses an item once it is on its feet, its guard is down and it is done with the attack or
+the drink before. Action 52 shows it, and it is busy for 1.8 seconds. With a crystal it is 1.5 in
+the Steam release and 2.75 in the Collector's Edition.
 
 | Effect | Collector's Edition | Steam release |
 |---|---|---|
@@ -132,12 +132,13 @@ Not as in the game:
 
 ## Oddities of the original
 
-- Steam: the attack delay that a find rolls is added to the wait after a blow, so the bonus slows
-  its wielder down.
+- Steam: the bonus to the attack delay that a find rolls lengthens that delay, so it slows its
+  wielder down.
 
 ## Open points
 
 - Nothing here was compared with the running game.
-- Whether the routine that takes a weapon in hand (`004df580`, Steam `00509580`) breaks off the swing of
-  the member. The dresser that it calls [does not](creature-animation.md#a-member-that-is-dressed). The
-  code here drops the blow that is on its way and starts the row again when the way of holding changes.
+- Whether the routine that takes a weapon in hand (`004df580`, Steam `00509580`) breaks off the
+  swing of the member. The dresser that it calls [does
+  not](creature-animation.md#a-member-that-is-dressed). The code here drops the attack that is on
+  its way and starts the combo again when the way of holding changes.

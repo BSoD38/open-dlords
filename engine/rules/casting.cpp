@@ -490,7 +490,7 @@ std::vector<HandEmitter> emitters_of(std::uint16_t spell, const Caster& caster, 
     return emitters;
 }
 
-// Steam: harm puts off the first launch of these spells.
+// Steam: damage delays the first launch of these spells.
 bool can_be_put_off(std::uint16_t spell) {
     return is_one_of(spell, {1,  2,  3,  6,  8,  9,  10, 13, 15, 17, 18,  19,  20,  21,  24,  33,
                              38, 41, 47, 50, 51, 55, 58, 61, 64, 66, 69,  72,  79,  80,  90,  91,
@@ -654,9 +654,10 @@ std::optional<Cast> cast_of_a_weapon(int number, const Caster& caster) {
     return cast;
 }
 
-float put_off(float held_for, int harm, int most_hit_points, int times) {
-    const float percent = std::min(500.0F * static_cast<float>(harm) / static_cast<float>(std::max(most_hit_points, 1)),
-                                   30.0F - 10.0F * static_cast<float>(times));
+float put_off(float held_for, int damage, int most_hit_points, int times) {
+    const float percent =
+        std::min(500.0F * static_cast<float>(damage) / static_cast<float>(std::max(most_hit_points, 1)),
+                 30.0F - 10.0F * static_cast<float>(times));
     return held_for * std::max(percent, 0.0F) / 100.0F;
 }
 
@@ -721,7 +722,7 @@ std::optional<ChosenSpell> drawn_spell(const MonsterRecord& kind, const data::Sp
         if (!can_cast(spell, pool, situation)) {
             continue;
         }
-        if (spell->purpose == Spell::Harms || spell->purpose == Spell::Summons) {
+        if (spell->purpose == Spell::Attacks || spell->purpose == Spell::Summons) {
             on = On::Target;
         } else if (spell->purpose == Spell::Heals) {
             on = situation.someone_is_hurt ? On::WhoIsHurt : On::Nobody;

@@ -14,10 +14,10 @@ namespace {
 
 constexpr int different_attributes = 5;
 constexpr int armour = 7;
-constexpr int harm = 12;
+constexpr int damage = 12;
 constexpr int first_resistance = 15;
 constexpr int resistances = 6;
-// The kinds of the combat bonuses: parry, strike, critical blows, attack delay, influence and power.
+// The kinds of the combat bonuses: parry, strike, critical hits, attack delay, influence and power.
 constexpr std::array<int, 6> of_gear{8, 9, 10, 11, 14, 13};
 
 // Can also lower `grade`. Returns 1 for the lowest result.
@@ -62,7 +62,7 @@ std::optional<ItemMake> rolled_make(const ItemRecord& item, int level, float dif
     const bool weapon = item.category == ItemRecord::Weapon;
     const int times = std::max(quality - 2, 1);
     if (weapon) {
-        add(harm, (grade + 1) * times);
+        add(damage, (grade + 1) * times);
     } else {
         add(armour, grade * (quality == 2 ? 3 : 5 * times));
     }

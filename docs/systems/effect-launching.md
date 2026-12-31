@@ -20,9 +20,9 @@ triggers and the NPC scripts of both releases name the same effects.
 | Applies a spell that has no missile | `0041f7a0` | `00430270` |
 | Shoots a weapon that shoots magic | `0042bd10` | `00437a40` |
 | Uses an item | `00424070` | `00435460` |
-| A blow lands, a shot or thrown item lands | `00426d60`, `00428ba0` | |
+| An attack lands, a shot or thrown item lands | `00426d60`, `00428ba0` | |
 | Shows a hit effect by its number | `00426780` | |
-| Shows the kind for a blow that does not hurt | `00426340` | `00429290` |
+| Shows the kind for a hit that does no damage | `00426340` | `00429290` |
 | Puts an effect at a creature's body | `0041b340` | |
 | Hurts a creature | `0041ba50` | `00427eb0` |
 | Gives a creature a [condition](statuses.md#the-conditions) | `0041dae0` | `00429c70` |
@@ -66,7 +66,7 @@ These are the types that matter here:
 
 | Type | What it does |
 |---|---|
-| 1 | A blow lands: the game works out [what it does](#blows-and-what-they-do) |
+| 1 | An attack lands: the game works out [what it does](#hits-and-what-they-do) |
 | 2 | A missile leaves a creature that is not of the party |
 | 3 | A missile leaves a party member |
 | 4 | [A prop breaks](#props-and-places) |
@@ -77,7 +77,8 @@ These are the types that matter here:
 | 50 | A sound |
 | 60 | An item shows in a socket of the creature, in place of what the socket showed: the arrow of a shot, a weapon to throw |
 
-A creature that reels, is held, dies or goes away loses all its actions but those of types 41 and 43.
+A creature that staggers, is held, dies or goes away loses all its actions but those of types 41 and
+43.
 
 **A missile** is queued with its kind, the number of its spell, a delay, an angle and where
 on the creature it starts (`00421310`). When it is due the game works out how it is aimed:
@@ -94,10 +95,10 @@ on the creature it starts (`00421310`). When it is due the game works out how it
 - **Where it starts** is the [socket](#spells) that it is queued with, if it has one, and not the
   place it is aimed from.
 
-**In Steam** the target of a member is the one of the cast, or else its target of the moment, and the
-way it looks counts for 65,536 units. An action can also wait for the countdown of
-[a cast that harm puts off](spells.md#a-cast-that-is-struck): types 3, 7 and 50 do when they are
-queued so, and a creature's missile never does.
+**In Steam** the target of a member is the one of the cast, or else its target of the moment, and
+the way it looks counts for 65,536 units. An action can also wait for the countdown of [a cast that
+damage puts off](spells.md#a-cast-that-is-struck): types 3, 7 and 50 do when they are queued so, and
+a creature's missile never does.
 
 ## Spells
 
@@ -261,13 +262,13 @@ is not there.
 **An item that blows up** when it is picked up, flag `0x100000`, shows kind 102 at its place
 and hurts all around (`0042a810`).
 
-## Blows and what they do
+## Hits and what they do
 
-**A blow that does not hurt** throws sparks, kind 109 (`00426340`, Steam `00429290`), at a
+**A hit that does no damage** throws sparks, kind 109 (`00426340`, Steam `00429290`), at a
 place and on no creature: when the creature it lands on cannot be hurt, when that creature
 blocks it with a shield, and in the Collector's Edition when the armour stops it. In the
-Steam release a parry by the skill of that name throws them too. A blow that misses, that the
-Collector's Edition has parried, or that gets through and does nothing throws none.
+Steam release a parry by the skill of that name throws them too. An attack that misses, that
+the Collector's Edition has parried, or that gets through and does nothing throws none.
 
 - **At a shield** they are 128 units from the socket that holds it, towards the attacker's
   chest: socket 15 of a member's body, and of a creature's the one that a table by its body type
@@ -278,8 +279,8 @@ Collector's Edition has parried, or that gets through and does nothing throws no
   for body types 43 and 61; 1,024 for 25, 40, 63, 87 to 90, 149 and 150; and 1,280 for 152. Body
   types 63, 149 and 150 have them 768 units lower.
 
-**A hit effect** is shown at the body of the creature that the blow lands on, 512 units
-towards the one that struck (`00426780`, `0041b340`). The routine for a blow picks its
+**A hit effect** is shown at the body of the creature that the attack lands on, 512 units
+towards the one that struck (`00426780`, `0041b340`). The routine for an attack picks its
 number from the enchantment on the weapon, from the kind of monster that strikes, or from
 the spell that the weapon carries. A shot or thrown item that lands does the same.
 
@@ -291,18 +292,18 @@ the spell that the weapon carries. A shot or thrown item that lands does the sam
 | 4 | 125 | | 9 | 95 |
 | 5 | 122 | | 10 | 96 |
 
-It is shown of a blow that hits, whatever harm it does, and of one that a shield or armour
-stops, but not of one that misses or is warded off. A weapon with a [strike
+It is shown of an attack that hits, whatever damage it does, and of one that a shield or
+armour stops, but not of one that misses or is avoided. A weapon with a [strike
 effect](combat.md#what-a-hit-may-add) that its bearer can use has number 7 for 50, 2 for 57, 3
 for 58, 6 for 74 and 8 for 85: 48 weapons in either release. Otherwise the claw of a creature
 has 1 for body type 10, 4 for 45 and 157, 5 for 57, 69, 72, 74 and 156, and 9 for 154.
 
-A creature with status 28 that blocks a blow hurts the one that struck, which shows kind 95
-on it.
+A creature with status 28 that blocks an attack hurts the one that struck, which shows kind
+95 on it.
 
 **A creature that is hurt** (`0041ba50`) shows a kind three quarters up its body and 212
 units in front of it, by a number in its record: 107 for 0, 108 for 1, 112 for 2, and nothing
-for any other. A member of the party shows 107. Four causes of harm show nothing.
+for any other. A member of the party shows 107. Four causes of damage show nothing.
 
 **A creature that dies** queues kind 113 for the moments its body comes down, for some
 kinds of creature: once or twice, between 0.75 and 4.03 seconds later. One kind of monster
@@ -423,16 +424,16 @@ commands](npc-scripts.md). Every script of the game that does names kind 123.
 | 62, 64 | A spell |
 | 63 | A spell, and a party member that comes back to life |
 | 65 | [A creature that a spell calls](#spells) |
-| 68, 95, 114, 122 | [A hit effect](#blows-and-what-they-do) |
+| 68, 95, 114, 122 | [A hit effect](#hits-and-what-they-do) |
 | 96, 125 | A hit effect, and the code of a level |
 | 102 | A spell that hurts around a place, an item that blows up, and what a lit kind leaves |
-| 107, 108, 112 | [A creature that is hurt](#blows-and-what-they-do) |
-| 109 | [A blow that does not hurt](#blows-and-what-they-do) |
+| 107, 108, 112 | [A creature that is hurt](#hits-and-what-they-do) |
+| 109 | [A hit that does no damage](#hits-and-what-they-do) |
 | 111 | A spell and a trap |
-| 113 | A creature that dies or lands a blow, a prop that breaks, and an event |
+| 113 | A creature that dies or lands an attack, a prop that breaks, and an event |
 | 115 | A spell, a weapon that shoots magic and a trap |
 | 116, 127 | What a lit kind leaves |
-| 118 | A hit effect, and a blow that some body types ward off |
+| 118 | A hit effect, and an attack that some body types block |
 | 120 | One kind of monster that dies |
 | 121 | An event, and the code of a level |
 | 123 | An event, an NPC script and the code of a level |
@@ -451,7 +452,7 @@ nothing in the game starts it. An event or a script could name any of them.
 
 ## Not read
 
-- The code of the Steam Edition for blows, statuses, props and places.
+- The code of the Steam Edition for attacks, statuses, props and places.
 - Where the number of a hit effect comes from in each case.
 - The sounds that go with the effects.
 - Event opcodes 54 and 94, and what fills the records that launch an effect on a timer.

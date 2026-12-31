@@ -487,7 +487,7 @@ the creatures that are bound to a member from the spells of members.
 A creature guards (`004187f0`, Steam `004269e0`) while it does its action 5 with something to
 guard with, a shield or a status, and faces where the thing comes from: within 160 of the
 1,024 parts of a turn to either side for a missile, and within 280 for the sprite of a stream.
-[The blow of a weapon](combat.md) has an arc of 128.
+[The attack of a weapon](combat.md) has an arc of 128.
 
 It sends the thing back (`00418690`) if it holds an item with [the flag for
 it](../formats/item-table.md#flags), has status 29, or is of body type 63, 149 or 150. Statuses
@@ -507,13 +507,13 @@ table](../formats/effect-table.md#the-models), at a scale of the kind:
 | Kinds | Models | Scale | How long |
 |---|---|---|---|
 | 1 to 9 | 1 to 9 | 20 | 1 and 6 with the status, the others fade out over 2 s |
-| 10 to 18 | 1 to 9 | 5 | 11 fades out over 2 s, the others with the status or the harm |
+| 10 to 18 | 1 to 9 | 5 | 11 fades out over 2 s, the others with the status or the damage |
 | 44 to 49 | 16 to 21 | 8 | 45 fades out over 2 s, the others with the status |
 | 70 to 78 | 1 to 9 | 4 | 77 with the status, the others fade out over 2 s |
 | 60 to 65 | 10 to 15 | 4 | 2 s, fading over the last 0.5 s |
 | 106 | 0 | 10 | It flies |
 | 37 to 40 | 25 to 28 | The body's | 39 fades out over 2 s, the others with the status |
-| 30 | 22 | The radius of the creature's kind × 0.01953125 | With the harm: it plays animation 101 as it starts and 103 as it ends |
+| 30 | 22 | The radius of the creature's kind × 0.01953125 | With the damage: it plays animation 101 as it starts and 103 as it ends |
 
 All but kind 106 are on a creature and go with it every frame (`005205e0`, `005209c0`). The
 effect has the creature, and with it one of the
@@ -538,20 +538,20 @@ effect has two seconds left at the most, and fades out evenly over them.
   it](effect-launching.md#statuses-and-conditions), kind 77 for either of statuses 3
   and 4, and kind 38 for status 29 alone. Status 28 launches kind 38 as well and does not
   give status 29, so under status 28 alone that model fades out from the start.
-- Kinds 10, 12, 16, 18 and 30 go with a [condition](statuses.md#the-conditions): 2, 0, 1, 8 and 13. The creature
-  keeps a number for each of sixteen types, four bytes each from 0x394, and the kind stays
-  while the number of its type is above zero. For these five the number is the time that
-  the harm has left, in milliseconds.
+- Kinds 10, 12, 16, 18 and 30 go with a [condition](statuses.md#the-conditions): 2, 0, 1, 8 and 13.
+  The creature keeps a number for each of sixteen types, four bytes each from 0x394, and the kind
+  stays while the number of its type is above zero. For these five the number is the time that the
+  damage has left, in milliseconds.
 - The game looks for nothing for the other kinds, so they fade out from the start.
 
-The routine that gives a creature harm of a type adds its amount to the type's number
+The routine that gives a creature damage of a type adds its amount to the type's number
 (`0041dae0`, Steam `00429c70`). Types 0, 3 and 13 also hold the creature for that long
 (`0041d8d0`): they put it in mode 12 with its timers at the amount. What ends a number:
 
 - The frame counts the numbers of types 1, 2, 7 and 8 down by its time (`00496db0`).
 - Those of types 0, 3 and 13 are set to 0 when the timer of the hold has run out, and that
   of type 12 too unless the creature is dead (`00497f80`, `0049a4a0`).
-- A blow ends types 0 and 8, unless type 3, 12 or 13 holds the creature (`0041ba50`).
+- A hit ends types 0 and 8, unless type 3, 12 or 13 holds the creature (`0041ba50`).
 - A cure sets them to 0, a group of types at a time (`00419c70`).
 
 So kinds 12 and 30 end with the hold, and kinds 10, 16 and 18 when their time is up. Not
@@ -566,17 +566,17 @@ animation stands still (`0041d9e0`).
 | Kind | Collector's Edition | Steam release |
 |---|---|---|
 | 1 | With status 1 | Fades out from the start |
-| 11 | Fades out from the start | With the harm of type 3 |
-| 13 | With status 10 | With the harm of type 6 |
+| 11 | Fades out from the start | With the damage of type 3 |
+| 13 | With status 10 | With the damage of type 6 |
 | 14 | With status 5 | With the number that follows those of the sixteen types |
 | 45 | Fades out from the start | With status 6, and 180 units above the creature's position as 44 and 46 to 49 are |
 | 77 | With status 3 or 4 | With status 3 alone |
 
-Its kind 6 is never more than half opaque: where the Collector's Edition draws it at an
-opacity `o`, the Steam release draws it at `o` × 127 ÷ 255. Its kinds 44 to 49 pulse: their
-opacity is that times a share that goes up to 79 of 255 and back down to 23 over two
-seconds, by 67.2 of 255 a second. What gives the Steam release's statuses and harm their kinds was
-not read, so which of these a player sees is not known.
+Its kind 6 is never more than half opaque: where the Collector's Edition draws it at an opacity
+`o`, the Steam release draws it at `o` × 127 ÷ 255. Its kinds 44 to 49 pulse: their opacity is
+that times a share that goes up to 79 of 255 and back down to 23 over two seconds, by 67.2 of 255
+a second. What gives the Steam release's statuses and damage their kinds was not read, so which of
+these a player sees is not known.
 
 Kinds 44 and 46 to 49 take from the socket only where it is across the ground, and stand 180
 units above the creature's position. Kinds 60 to 65 are at the creature's position, turned
@@ -872,8 +872,8 @@ effect of a spell, moves it with each step of the simulation, and says where its
 and whom it touches with what share of the dose. It draws nothing: an `effects::EffectLives`
 moves its missiles, beams and emitters and an `effects::Flow` its sprites, the same two that
 move a drawn effect. The simulation asks for the drawn effect of each launch among its
-`blow_effects`, with the number of the flight in `Bound::flight`. Such an effect is not moved by
-itself. It goes where its flight is and shows the sprites of that flight, so both end at the
+`effect_launches`, with the number of the flight in `Bound::flight`. Such an effect is not moved
+by itself. It goes where its flight is and shows the sprites of that flight, so both end at the
 same place.
 
 `odl::render::BillboardRenderer` draws billboards. It draws a `Lightning` from the two ends
@@ -904,9 +904,9 @@ This is what differs from the game:
   sprites, which no kind fills.
 - **A creature is a cylinder** to a missile and a beam, as wide as it is to one that walks into
   it, where the game tests the triangles of the posed model.
-- **A sprite's dose does not hang on the frame rate.** The game multiplies the dose of a spell
-  that is counted by the second by the length of the frame in which the sprite lands. Here
-  that is a sixtieth of a second.
+- **A sprite's dose does not depend on the frame rate.** The game multiplies the dose of a
+  spell that is counted by the second by the length of the frame in which the sprite lands.
+  Here that is a sixtieth of a second.
 - **A stream sways and a cloud travels by the clock.** The game moves both only in a frame
   that sends a sprite, so how fast depends on how many frames it draws. Here they move all
   the time, by what that comes to at 60 frames a second: 1,024 units a second for the kind
@@ -958,8 +958,8 @@ This is what differs from the game:
 What is not done:
 
 - Flag 0x100000 changes nothing: the renderer draws without multisample antialiasing.
-- The game's own scenes launch what a spell and a magic weapon, a status and a condition, a blow, a door
-  that hurts somebody and a member under water show. The viewer launches any kind.
+- The game's own scenes launch what a spell and a magic weapon, a status and a condition, a hit, a
+  door that hurts somebody and a member under water show. The viewer launches any kind.
 - Kinds 32 and 42 play no sound.
 - A spell applies where its missile stopped, also for the kinds that the game first moves 256
   units nearer the camera.
@@ -991,18 +991,16 @@ What is not done:
   launches](effect-launching.md#the-kinds-that-nothing-launches), kinds 39 and 51 to 55
   among them.
 - Of the Steam release, how the missiles, the streams, the clouds, the beams and the lightning
-  are drawn was not compared, nor what gives a status or a harm its kind. One
-  difference was seen in them: a routine of its flights (`005420f0`) asks, for the kinds
-  with bit 1 in a table by kind (`006e1cb0`), whether the place is in water or lava
-  (`0041c980`). Nothing in the Collector's Edition's effects asks what a point is in
-  (`00405470`). Those of the
-  effects on a creature were: the models (`005442c0`, `00544890`, `00543ca0`, `00543b70`),
-  the sockets (`00542880`, `005427b0`, `0055f890`), kind 30 (`00544a10`, `00544bf0`), kinds
-  60 to 65 (`00544c50`, `00544d50`), the rings that rise (`00544e30`, `005451e0`), the
-  bubbles (`0054ab50`, `005424a0`, `0054ac70`, `005426f0`), the emitters that go for a
-  creature (`00541eb0`, `00542210`, `0052ff40`, `0054aed0`, `0054b140`), kind 133
-  (`0054bb00`) and the blood (`005467f0`). They do the same with the same numbers, but for
-  [the models of the statuses](#models) and the speed of kind 34. Its routines of the other
-  rings (`00545330`, `00545510`) take a kind 20 that the Collector's Edition has not, and
-  widen kind 28 at 16,384 units a second against 32,768; they were read once and not set
-  against the engine's rings.
+  are drawn was not compared, nor what gives a status or a type of damage its kind. One
+  difference was seen in them: a routine of its flights (`005420f0`) asks, for the kinds with
+  bit 1 in a table by kind (`006e1cb0`), whether the place is in water or lava (`0041c980`).
+  Nothing in the Collector's Edition's effects asks what a point is in (`00405470`). Those of
+  the effects on a creature were: the models (`005442c0`, `00544890`, `00543ca0`, `00543b70`),
+  the sockets (`00542880`, `005427b0`, `0055f890`), kind 30 (`00544a10`, `00544bf0`), kinds 60
+  to 65 (`00544c50`, `00544d50`), the rings that rise (`00544e30`, `005451e0`), the bubbles
+  (`0054ab50`, `005424a0`, `0054ac70`, `005426f0`), the emitters that go for a creature
+  (`00541eb0`, `00542210`, `0052ff40`, `0054aed0`, `0054b140`), kind 133 (`0054bb00`) and the
+  blood (`005467f0`). They do the same with the same numbers, but for [the models of the
+  statuses](#models) and the speed of kind 34. Its routines of the other rings (`00545330`,
+  `00545510`) take a kind 20 that the Collector's Edition has not, and widen kind 28 at 16,384
+  units a second against 32,768; they were read once and not set against the engine's rings.

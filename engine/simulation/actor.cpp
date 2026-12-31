@@ -74,18 +74,19 @@ Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, s
     }
 }
 
-void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon,
-                const data::ItemTable& items, int stronger, const data::SpellTable* spells) {
-    constexpr std::uint16_t for_blows = 0;
-    const float strength = fights.strength_of_a_creature(random_, stronger);
-    fighter_ = fights.creature(kind, strength, random_);
+void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRecord& kind,
+                const data::ItemRecord* weapon, const data::ItemTable& items, int stronger,
+                const data::SpellTable* spells) {
+    constexpr std::uint16_t melee = 0;
+    const float strength = combat_rules.strength_of_a_creature(random_, stronger);
+    fighter_ = combat_rules.creature(kind, strength, random_);
     fighter_.kind = creature.kind;
     fighter_.body_type = creature.body_type;
-    worth_ = fights.experience(kind, strength);
-    rules_ = fights;
-    life.hit_to(fights.depth_of_a_hit());
-    life.go_at(fights.speed(kind, strength));
-    hit_points_ = most_hit_points_ = fights.hit_points(kind, hit_points_, strength);
+    worth_ = combat_rules.experience(kind, strength);
+    rules_ = combat_rules;
+    life.hit_to(combat_rules.depth_of_a_hit());
+    life.go_at(combat_rules.speed(kind, strength));
+    hit_points_ = most_hit_points_ = combat_rules.hit_points(kind, hit_points_, strength);
     fighter_.shield = creature.shield;
     if (const auto shield = level::shield_of(creature.worn, items);
         shield != 0 && rules::wears_out_its_shield(creature.body_type)) {
@@ -97,25 +98,25 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
         numbers_.merge(simulation::animations_of({level::creature_action::guard}, creature.body_type, *actions_));
     }
     if (spells != nullptr) {
-        learn_to_cast(fights, *spells, strength);
+        learn_to_cast(combat_rules, *spells, strength);
     }
     if (kind.chances.strike <= 0) {
         return;
     }
-    take_ranged_weapon(fights, kind, items, strength);
+    take_ranged_weapon(combat_rules, kind, items, strength);
     if (weapon != nullptr && weapon->kind == shoots_magic && creature.ranged_weapon == 0) {
         take_magic_weapon(*weapon);
     }
-    if (weapon == nullptr || weapon->kind != for_blows) {
+    if (weapon == nullptr || weapon->kind != melee) {
         return;
     }
     weapon_item_ = weapon;
-    weapon_ = fights.weapon(*weapon);
+    weapon_ = combat_rules.weapon(*weapon);
     std::optional<Striking::Second> second;
     if (const auto number = creature.second_weapon; number != 0 && number <= items.count()) {
         const auto& item = items.item(number);
         second_weapon_item_ = &item;
-        second_weapon_ = fights.weapon(item);
+        second_weapon_ = combat_rules.weapon(item);
         second = {number, item.stance, item.has(data::ItemRecord::Claw), item.has(data::ItemRecord::Bite),
                   static_cast<float>(item.reach)};
     }
@@ -127,7 +128,7 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
                               .claws = weapon->has(data::ItemRecord::Claw),
                               .bites = weapon->has(data::ItemRecord::Bite),
                               .has_second_weapon = second.has_value()};
-    life.strike({who, fights.wait_after_a_blow(kind, strength), second});
+    life.strike({who, combat_rules.attack_delay(kind, strength), second});
     life.step(kind.chances.step_aside, kind.chances.step_back);
     std::vector<rules::Attacker> ways{who};
     if (second) {
@@ -140,11 +141,11 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     }
     std::set<std::size_t> shown{level::creature_action::step_right, level::creature_action::step_left};
     if (kind.chances.steal > 0) {
-        life.steal(kind.chances.steal, fights.is_steam_version());
+        life.steal(kind.chances.steal, combat_rules.is_steam_version());
         shown.insert(level::creature_action::steal);
     }
     if (kind.chances.leap > 0) {
-        life.leap(kind.chances.leap, rules::leap_of(creature.body_type, fights.is_steam_version()));
+        life.leap(kind.chances.leap, rules::leap_of(creature.body_type, combat_rules.is_steam_version()));
         for (auto in_the_air : std::vector(ways)) {
             in_the_air.leaps = true;
             ways.push_back(in_the_air);
@@ -163,15 +164,15 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     numbers_.merge(simulation::animations_of(shown, creature.body_type, *actions_));
 }
 
-void Actor::learn_to_cast(const rules::Fights& fights, const data::SpellTable& spells, float strength) {
-    constexpr float wait_of_a_blow = 0.5F;
+void Actor::learn_to_cast(const rules::CombatRules& combat_rules, const data::SpellTable& spells, float strength) {
+    constexpr float attack_base_delay = 0.5F;
     casts_ = true;
-    affliction_rules_ = rules::AfflictionRules(fights.is_steam_version());
+    affliction_rules_ = rules::AfflictionRules(combat_rules.is_steam_version());
     life.suffer_by(affliction_rules_);
     pool = kind_.magic;
-    delay_of_a_cast_ = fights.wait_after_a_blow(kind_, strength) - wait_of_a_blow;
+    delay_of_a_cast_ = combat_rules.attack_delay(kind_, strength) - attack_base_delay;
     auto shown = rules::cast_actions_of(
-        kind_, spells, {.steam_version = fights.is_steam_version(), .body_type = creature.body_type});
+        kind_, spells, {.steam_version = combat_rules.is_steam_version(), .body_type = creature.body_type});
     shown.insert({rules::action::frozen, rules::action::paralysed, rules::action::stunned, rules::action::asleep});
     numbers_.merge(simulation::animations_of(shown, creature.body_type, *actions_));
 }
@@ -197,7 +198,7 @@ void Actor::take_magic_weapon(const data::ItemRecord& weapon) {
 }
 
 // shortcut: a creature's arrows never run out, as in the game, which counts them and uses none up.
-void Actor::take_ranged_weapon(const rules::Fights& fights, const formats::MonsterRecord& kind,
+void Actor::take_ranged_weapon(const rules::CombatRules& combat_rules, const formats::MonsterRecord& kind,
                                const data::ItemTable& items, float strength) {
     constexpr std::uint16_t thrown = 1;
     constexpr std::uint16_t bow = 2;
@@ -215,10 +216,10 @@ void Actor::take_ranged_weapon(const rules::Fights& fights, const formats::Monst
         return;
     }
     missile_ = missile;
-    missile_weapon_ = fights.weapon(items.item(missile));
+    missile_weapon_ = combat_rules.weapon(items.item(missile));
     const auto shot = rules::shot_of(creature.body_type, weapon.kind == thrown);
     life.shoot({shot, static_cast<float>(weapon.reach), static_cast<float>(weapon.range),
-                fights.wait_after_a_shot(kind, strength)});
+                combat_rules.shot_delay(kind, strength)});
     numbers_.merge(simulation::animations_of({shot.action}, creature.body_type, *actions_));
 }
 
@@ -302,46 +303,46 @@ void Actor::resume(const data::CreatureState& was) {
     moved = true;
 }
 
-std::optional<rules::Blow> Actor::be_struck(const rules::Fights& fights, const rules::Fighter& striker,
-                                            const rules::Weapon& weapon, const rules::Fighter& as_it_is,
-                                            const std::optional<float>& beyond, std::uint32_t by) {
+std::optional<rules::AttackResult> Actor::be_struck(const rules::CombatRules& combat_rules,
+                                                    const rules::Fighter& attacker, const rules::Weapon& weapon,
+                                                    const rules::Fighter& as_it_is, const std::optional<float>& beyond,
+                                                    std::uint32_t by) {
     const bool spared = life.script() != nullptr && !life.script()->can_be_struck();
     if (!life.be_struck(by)) {
-        return spared ? std::nullopt : std::optional(rules::Blow{rules::Blow::End::Stopped});
+        return spared ? std::nullopt : std::optional(rules::AttackResult{rules::AttackResult::Outcome::Absorbed});
     }
-    const auto blow = beyond ? fights.missile(striker, weapon, as_it_is, *beyond, random_)
-                             : fights.blow(striker, weapon, as_it_is, random_);
+    const auto result = beyond ? combat_rules.resolve_missile(attacker, weapon, as_it_is, *beyond, random_)
+                               : combat_rules.resolve_attack(attacker, weapon, as_it_is, random_);
     // A missile wears a shield in the Steam release alone (`0042d9b0`; 1.5C `00428ba0` wears none).
-    if (!beyond || fights.is_steam_version()) {
-        wear_shield(blow);
+    if (!beyond || combat_rules.is_steam_version()) {
+        wear_shield(result);
     }
-    const bool from_a_big_body_type =
-        !striker.member && !beyond && rules::is_felt_though_stopped(striker.body_type);
-    if (blow.harm > 0) {
-        hurt_by_a_member_ = hurt_by_a_member_ || striker.member;
-        lose(blow.harm, from_a_big_body_type);
-    } else if (from_a_big_body_type && blow.throws_sparks()) {
-        if (const auto reeling =
-                fights.reeling({0, hit_points_, most_hit_points_}, false, creature.body_type, random_)) {
-            life.flinch(reeling->seconds, reeling->how);
+    const bool from_a_big_body_type = !attacker.member && !beyond && rules::is_felt_though_stopped(attacker.body_type);
+    if (result.damage > 0) {
+        hurt_by_a_member_ = hurt_by_a_member_ || attacker.member;
+        lose(result.damage, from_a_big_body_type);
+    } else if (from_a_big_body_type && result.throws_sparks()) {
+        if (const auto stagger =
+                combat_rules.stagger({0, hit_points_, most_hit_points_}, false, creature.body_type, random_)) {
+            life.stagger(stagger->seconds, stagger->severity);
         }
     }
-    if (fights.answers_at_once(blow, random_)) {
+    if (combat_rules.counters_at_once(result, random_)) {
         life.answer();
     }
-    return blow;
+    return result;
 }
 
 void Actor::crush(bool heavy) {
     if (life.can_be_hurt()) {
-        lose(crushing_.harm(heavy, random_));
+        lose(crushing_.damage(heavy, random_));
     }
 }
 
 void Actor::perish() {
     life.die();
     affliction_rules_.die(life.afflictions);
-    life.lie_for(rules_.seconds_a_body_lies());
+    life.lie_for(rules_.corpse_duration());
     until_searched_ = time_until_searched;
     died_ = true;
     moved = true;
@@ -360,37 +361,39 @@ int Actor::lose(std::int32_t hit_points, bool from_a_big_body_type) {
     }
     affliction_rules_.wake(life.afflictions);
     if (life.casting().bears(hit_points, most_hit_points_)) {
-        until_steady_ = rules_.seconds_shaken();
+        until_steady_ = rules_.seconds_recently_hurt();
         return hit_points;
     }
-    const bool shaken = std::exchange(until_steady_, rules_.seconds_shaken()) > 0.0F && !from_a_big_body_type;
-    const auto shock = rules_.shock({hit_points, hit_points_, most_hit_points_}, shaken, creature.body_type, random_);
-    if (shock.reeling) {
+    const bool recently_hurt =
+        std::exchange(until_steady_, rules_.seconds_recently_hurt()) > 0.0F && !from_a_big_body_type;
+    const auto reaction =
+        rules_.hit_reaction({hit_points, hit_points_, most_hit_points_}, recently_hurt, creature.body_type, random_);
+    if (reaction.stagger) {
         if (!rules_.is_steam_version()) {
             life.casting().stop();
         }
-        life.flinch(shock.reeling->seconds, shock.reeling->how);
-    } else if (shock.slight && random_below(random_, 3) == 0) {
-        life.give_ground();
+        life.stagger(reaction.stagger->seconds, reaction.stagger->severity);
+    } else if (reaction.slight && random_below(random_, 3) == 0) {
+        life.step_back();
     }
     return hit_points;
 }
 
-int Actor::be_hurt(std::int32_t harm, bool by_a_member, bool felt, bool bleeds) {
-    if (harm <= 0 || !life.can_be_hurt()) {
+int Actor::be_hurt(std::int32_t damage, bool by_a_member, bool felt, bool bleeds) {
+    if (damage <= 0 || !life.can_be_hurt()) {
         return 0;
     }
     hurt_by_a_member_ = hurt_by_a_member_ || by_a_member;
     const bool bled = hurt_;
-    const int lost = lose(harm, felt);
+    const int lost = lose(damage, felt);
     hurt_ = bled || (bleeds && lost > 0);
     return lost;
 }
 
-void Actor::wear_shield(const rules::Blow& blow) {
-    if (shield_ != nullptr && blow.meets_shield() && !rules::has_magic_shield(life.afflictions)) {
+void Actor::wear_shield(const rules::AttackResult& result) {
+    if (shield_ != nullptr && result.meets_shield() && !rules::has_magic_shield(life.afflictions)) {
         wear_shield(
-            rules_.condition_after(blow, {*shield_, rules::condition_of(*shield_, shield_condition_)}, random_));
+            rules_.condition_after(result, {*shield_, rules::condition_of(*shield_, shield_condition_)}, random_));
     }
 }
 
@@ -399,10 +402,10 @@ void Actor::set_weapon_condition(std::int32_t condition, bool second) {
     (second ? second_weapon_ : weapon_).left = rules::percent_left(*weapon_item(second), condition);
 }
 
-void Actor::wear_weapon(const rules::Blow& blow, const rules::Fighter& target, int armour, bool second) {
+void Actor::wear_weapon(const rules::AttackResult& result, const rules::Fighter& target, int armour, bool second) {
     const auto& item = *weapon_item(second);
     const auto was = rules::condition_of(item, second ? second_weapon_condition_ : weapon_condition_);
-    if (const auto left = rules_.weapon_after(blow, item, was, target, armour, random_); left != was) {
+    if (const auto left = rules_.weapon_after(result, item, was, target, armour, random_); left != was) {
         set_weapon_condition(left, second);
     }
 }
@@ -460,7 +463,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
     until_steady_ -= seconds;
     until_searched_ -= seconds;
     if (life.dead() && !holds.empty()) {
-        life.lie_for(rules_.seconds_a_body_lies());
+        life.lie_for(rules_.corpse_duration());
     }
     life.update(seconds, {paths, level, flags, random_, member, others, leader});
     if ((missile_ != 0 || magic_weapon_ != 0) && !life.dead()) {

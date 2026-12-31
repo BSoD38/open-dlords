@@ -1,4 +1,4 @@
-#include "engine/simulation/blow_effects.h"
+#include "engine/simulation/hit_effects.h"
 #include "engine/simulation/simulation.h"
 
 #include "engine/data/scene_rules.h"
@@ -10,7 +10,7 @@
 // What the events of a segment do to the bodies that are there (docs/systems/event-instructions.md).
 namespace odl::simulation {
 
-using data::HarmType;
+using data::DamageType;
 using formats::Vec3;
 
 void Simulation::see_to_the_member(float seconds) {
@@ -33,12 +33,12 @@ void Simulation::see_to_the_member(float seconds) {
 // 1.5C `00457816`, Steam `0046f660`.
 void Simulation::make_the_leader_whole() {
     using rules::Cure;
-    if (!leader_ || leader_->character == nullptr || leader_->dead() || !fights_) {
+    if (!leader_ || leader_->character == nullptr || leader_->dead() || !combat_rules_) {
         return;
     }
     auto& member = *leader_->character;
-    member.hit_points = std::max(member.hit_points, fights_->most_hit_points(member));
-    member.mana = std::max(member.mana, fights_->most_mana(member));
+    member.hit_points = std::max(member.hit_points, combat_rules_->most_hit_points(member));
+    member.mana = std::max(member.mana, combat_rules_->most_mana(member));
     if (!affliction_rules_ || events_->stops_healing()) {
         return;
     }
@@ -78,7 +78,7 @@ void Simulation::expose_the_leader(const SceneEvents::Exposure& exposure, float 
     if (strength <= 0.0F) {
         return;
     }
-    const int rolled = rules::roll(hazard.harm, random_);
+    const int rolled = rules::roll(hazard.damage, random_);
     const auto scaled = [&](int amount) { return static_cast<int>(static_cast<float>(amount) * strength); };
     const auto poison = [&] {
         affliction_rules_->poison(on, being_of({}), scaled(hazard.level), nullptr, false, random_);
@@ -92,7 +92,7 @@ void Simulation::expose_the_leader(const SceneEvents::Exposure& exposure, float 
         case data::PoolHurts: hurt({}, scaled(rolled), std::nullopt, false, false); break;
         case data::PoolPoisons:
             poison();
-            harm_the_leader(scaled(rolled), HarmType::Poison);
+            harm_the_leader(scaled(rolled), DamageType::Poison);
             break;
         default: break;
         }
@@ -104,22 +104,22 @@ void Simulation::expose_the_leader(const SceneEvents::Exposure& exposure, float 
     case data::FireHeals: heal({}, rolled); break;
     case data::FirePoisons:
         poison();
-        harm_the_leader(scaled(rolled), HarmType::Gas);
+        harm_the_leader(scaled(rolled), DamageType::Gas);
         break;
     case data::FireKills: consume_the_leader(); break;
     default: break;
     }
 }
 
-int Simulation::harm_the_leader(int amount, HarmType type) {
+int Simulation::harm_the_leader(int amount, DamageType type) {
     if (leader_->dead()) {
         return 0;
     }
     const int left =
         affliction_rules_->resisted(amount, type, leader_->character->afflictions, being_of({}), nullptr, false, random_);
     if (left > 0) {
-        wear_out_the_leader({rules::Blow::End::Hit, left, left});
-        hurt({}, left, std::nullopt, false, type == HarmType::Fire);
+        wear_out_the_leader({rules::AttackResult::Outcome::Hit, left, left});
+        hurt({}, left, std::nullopt, false, type == DamageType::Fire);
     }
     return left;
 }
@@ -129,7 +129,7 @@ void Simulation::burn_the_leader(int amount) {
     if (on.has(data::Status::FireProof)) {
         return;
     }
-    const int taken = harm_the_leader(amount, HarmType::Fire);
+    const int taken = harm_the_leader(amount, DamageType::Fire);
     if (taken > 0 && !leader_->dead()) {
         const int strength = std::max(taken / 2, 1);
         affliction_rules_->burn(on, being_of({}),
@@ -139,22 +139,18 @@ void Simulation::burn_the_leader(int amount) {
                                  .place = {},
                                  .size = 2048.0F,
                                  .growth = 256.0F},
-                                HarmType::Fire, random_);
+                                DamageType::Fire, random_);
     }
 }
 
 void Simulation::consume_the_leader() {
-    constexpr int harm = 32;
-    hurt({}, harm, std::nullopt, false, false);
+    constexpr int damage = 32;
+    hurt({}, damage, std::nullopt, false, false);
     if (!leader_->dead()) {
-        affliction_rules_->burn(leader_->character->afflictions, being_of({}),
-                                {.left = 8.0F,
-                                 .strength = harm,
-                                 .sprite = 126,
-                                 .place = {},
-                                 .size = 2048.0F,
-                                 .growth = 512.0F},
-                                std::nullopt, random_);
+        affliction_rules_->burn(
+            leader_->character->afflictions, being_of({}),
+            {.left = 8.0F, .strength = damage, .sprite = 126, .place = {}, .size = 2048.0F, .growth = 512.0F},
+            std::nullopt, random_);
         return;
     }
     // The place is in the game's code.
@@ -168,15 +164,15 @@ void Simulation::consume_the_leader() {
 
 // 1.5C `0045a719`, Steam `00472805`.
 void Simulation::push_away(const SceneEvents::Blast& blast) {
-    if (!fights_) {
+    if (!combat_rules_) {
         return;
     }
-    const rules::Blow blow{rules::Blow::End::Hit, blast.strength, blast.strength};
+    const rules::AttackResult result{rules::AttackResult::Outcome::Hit, blast.strength, blast.strength};
     const auto reach = [&](Somebody who) {
         const auto feet = side(who).feet;
         if (lives(who) && !afflictions_of(who).stone && length(feet - blast.centre) < blast.radius) {
             push(who, way_towards(blast.centre, feet) *
-                          rules::push_of(blow, rules::no_striker, fighter_of(who, blast.centre)));
+                          rules::push_of(result, rules::no_striker, fighter_of(who, blast.centre)));
         }
     };
     if (leader_ && leader_->character != nullptr) {

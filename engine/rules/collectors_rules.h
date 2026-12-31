@@ -28,7 +28,7 @@ int skill_price(const data::CharacterRules& rules, std::span<const std::uint8_t>
 
 int most_hit_points(int vitality);
 int parry(int dexterity, int agility);
-int blow_interval_ms(int agility);
+int attack_interval_ms(int agility);
 // The chance to hit, in percent. A roll from 0 to 99 hits when it is not above this value.
 int chance_to_hit(int attack, int defence);
 

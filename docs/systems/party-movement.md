@@ -127,8 +127,8 @@ nothing lifts it, and it sinks by 500 a second only while it does not move. A ju
 while forward is held, all of it is under the surface, and it neither strikes, shoots nor casts.
 It leans forward by its look and 64 more, from 0 to 256 units (248 in the Steam release), as the
 animation of swimming climbs by itself. The lean changes by 256 units a second, and by 768 during
-a blow, a shot or a cast, which end it. The body turns about its feet, so it is drawn farther back
-and higher, each by its height times the lean over 256, which keeps its head in place.
+an attack, a shot or a cast, which end it. The body turns about its feet, so it is drawn farther
+back and higher, each by its height times the lean over 256, which keeps its head in place.
 
 Lava holds a member up: it stands 16 over the surface. Lava is a leaf of contents −5 for
 the game, and [no level has one](../formats/level.md#leaf). The routines that ask for such a
@@ -141,9 +141,9 @@ The lava of `dungc193` and `KhadsChamber34` is water to the game: two pools 384 
 units deep in the first, and two of 1,024 and 1,536 in the second. A member wades or swims
 in it and the leader hears the sound of water. Nothing was found that hurts a member for
 being in it: no area of the segment lies over a pool, no object is placed in or near one,
-and no trigger of the segment runs an event that harms. What is left is what any water
-does. A member whose head is under and whose breath is gone loses hit points every four
-seconds (`00496ac0`).
+and no trigger of the segment runs an event that does damage. What is left is what any
+water does. A member whose head is under and whose breath is gone loses hit points every
+four seconds (`00496ac0`).
 
 In the Steam release that lava is water too. Its level files are those of the
 Collector's Edition byte for byte, and so are the five scene tables of segment 50, which
@@ -210,13 +210,14 @@ Not as in the game:
 
 - The leader has the body and the speeds of one without any skill. It therefore cannot dodge,
   or jump back or sideways.
-- It loses hit points to [the blows of creatures](combat.md#what-the-code-here-does), to
+- It loses hit points to [the attacks of creatures](combat.md#what-the-code-here-does), to
   [water](statuses.md#under-water) without breath and to a door that crushes it: not to a fall. One
-  that is struck reels for as long as a creature would, and stands meanwhile. Without hit points it
-  dies and stays where it fell, and no creature minds it any more. A blow [pushes](combat.md#the-push) it, on top of where it goes.
+  that is struck staggers for as long as a creature would, and stands meanwhile. Without hit points
+  it dies and stays where it fell, and no creature minds it any more. An attack
+  [pushes](combat.md#the-push) it, on top of where it goes.
 - It [swings](combat.md#what-the-code-here-does) the weapon of its kit, or its fists, at what
-  is ahead, and plays that over what its legs do. It holds its [guard](combat.md#a-blow) up
-  and stands as in a fight by the rule of each release.
+  is ahead, and plays that over what its legs do. It holds its [guard](combat.md#an-attack)
+  up and stands as in a fight by the rule of each release.
 - It stands and swings in the way of holding of the weapon that it has when the scene is
   made, and is [dressed](monsters-and-items.md#what-a-member-wears-and-holds) in what it
   wears then. One with empty hands never passes the time with actions 37 and 38.
@@ -236,8 +237,8 @@ Not as in the game:
   body but at where it would be upright.
 - With the setting `tilt_under_water` of `settings.json` the body leans to where the member looks
   also while it hovers, strikes, shoots or casts under water: by the look itself, up as well as
-  down. Whom a blow reaches does not change. It is off unless the player turns it on, and goes for
-  whichever release is played.
+  down. Whom an attack reaches does not change. It is off unless the player turns it on, and goes
+  for whichever release is played.
 - The option `--doors-give-up` has a door that crushed somebody go back and stay there.
   Without it whoever is stuck in a doorway is crushed until they die, as in the game.
 

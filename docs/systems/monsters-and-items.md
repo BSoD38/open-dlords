@@ -398,12 +398,12 @@ them: [carried-emitters.md](carried-emitters.md#an-item-that-lies-in-the-world).
   `mirrored` that of the mirroring. The game rolls with its own random numbers. Here the
   rolls of a monster come from a seed made of its creature number and its kind, so a
   place looks the same each time it is loaded.
-- `attachments_of_member` is the rule of what a member of the party shows of what it
-  wears, by its people, its sex and its looks, and `armour_of_member` gives the kind of
-  armour on each part of its body. A member here has no slots for its hands: the first
-  weapon for blows that it wears is in the hand of socket 0, or the ranged one while the member
-  [holds that](inventory.md#what-the-code-here-does), and the second in the other. All that it
-  wears counts, where a monster shows the first ten items.
+- `attachments_of_member` is the rule of what a member of the party shows of what it wears, by
+  its people, its sex and its looks, and `armour_of_member` gives the kind of armour on each
+  part of its body. A member here has no slots for its hands: the first melee weapon that it
+  wears is in the hand of socket 0, or the ranged one while the member [holds
+  that](inventory.md#what-the-code-here-does), and the second in the other. All that it wears
+  counts, where a monster shows the first ten items.
 - `texture_swaps_of_member` gives the texture swaps of a member of the party by its
   body type, its looks (`odl::data::Look`) and the kind of armour on each part, and `hair_of`
   the hair of a look. The swaps come in the order that `Drawable::swap_textures` takes,

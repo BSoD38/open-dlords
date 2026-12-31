@@ -30,7 +30,7 @@ struct Summoning {
     float seconds = 0;
     // The seconds before they can break free. Empty for those that never do.
     std::optional<float> loyal_for{};
-    // What it adds to the strength of each, in tenths: see `Fights::strength_of_a_creature`.
+    // What it adds to the strength of each, in tenths: see `CombatRules::strength_of_a_creature`.
     int stronger = 0;
 
     bool operator==(const Summoning&) const = default;

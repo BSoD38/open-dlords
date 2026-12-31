@@ -57,7 +57,7 @@ std::size_t action_of(std::uint8_t style) {
     }
 }
 
-std::uint8_t row_after(std::uint8_t style, std::size_t body_type) {
+std::uint8_t combo_state_after(std::uint8_t style, std::size_t body_type) {
     const auto is_one_of = [body_type](std::initializer_list<std::size_t> body_types) {
         for (const auto each : body_types) {
             if (each == body_type) {
@@ -109,23 +109,26 @@ StyleBonus bonus_of(std::uint8_t style, std::size_t body_type, const Roll& roll)
     case 5:
     case 0x15: return {.more_reach = 256};
     case 0xF:
-        return body_type == 0x19 || body_type == 0x98 ? StyleBonus{.strike = 2, .more_harm = 100, .more_reach = 256}
-                                            : StyleBonus{.more_reach = 256};
-    case 0x11: return body_type == 0x4F ? StyleBonus{.strike = 4, .more_harm = 200, .more_reach = 512} : StyleBonus{};
+        return body_type == 0x19 || body_type == 0x98
+                   ? StyleBonus{.strike = 2, .damage_bonus_percent = 100, .more_reach = 256}
+                   : StyleBonus{.more_reach = 256};
+    case 0x11:
+        return body_type == 0x4F ? StyleBonus{.strike = 4, .damage_bonus_percent = 200, .more_reach = 512}
+                                 : StyleBonus{};
     case 0x1A:
-    case 0x20: return {.strike = 4, .more_harm = 100, .more_reach = 256};
-    case 0x2B: return {.strike = 2, .more_harm = 400, .more_reach = 256};
+    case 0x20: return {.strike = 4, .damage_bonus_percent = 100, .more_reach = 256};
+    case 0x2B: return {.strike = 2, .damage_bonus_percent = 400, .more_reach = 256};
     case 0x2C:
-    case 0x2D: return {.strike = 2, .more_harm = 300, .more_reach = 768};
+    case 0x2D: return {.strike = 2, .damage_bonus_percent = 300, .more_reach = 768};
     case 0x30:
     case 0x32:
     case 0x34:
     case 0x36:
     case 0x38:
-    case 0x3A: return {.more_harm = 100};
-    case 0x3B: return {.strike = 2, .more_harm = 50 + static_cast<int>(roll(50)), .more_reach = 256};
+    case 0x3A: return {.damage_bonus_percent = 100};
+    case 0x3B: return {.strike = 2, .damage_bonus_percent = 50 + static_cast<int>(roll(50)), .more_reach = 256};
     case 0x3C:
-    case 0x3D: return {.strike = 2, .more_harm = 100, .more_reach = 256};
+    case 0x3D: return {.strike = 2, .damage_bonus_percent = 100, .more_reach = 256};
     default: return {};
     }
 }
@@ -233,7 +236,7 @@ Move fist_move(const Attacker& who, const Roll& roll, std::optional<std::uint8_t
     if (who.leaps) {
         return hit(0x3B, 0.23F);
     }
-    switch (who.row) {
+    switch (who.combo_state) {
     case 0x1F: return low_kick(0x30);
     case 0x20: return punch(0x31);
     case 0x21:
@@ -261,7 +264,7 @@ Move human_move(int hold, const Attacker& who, const Roll& roll, std::optional<s
         return fist_move(who, roll, opener);
     }
     const auto style = [&]() -> std::uint8_t {
-        switch (who.row) {
+        switch (who.combo_state) {
         case 0x3D: return 0x16;
         case 0x3E: return 0x17;
         case 0x3F: return hold == 1 || hold == 3 ? 0x1A : 0x18;
@@ -324,7 +327,7 @@ Move human_move(int hold, const Attacker& who, const Roll& roll, std::optional<s
 
 Move move_of(const Attacker& who, const Roll& roll) {
     const auto coin = [&roll] { return roll(2) == 0; };
-    const auto row = who.row;
+    const auto combo_state = who.combo_state;
     switch (who.body_type) {
     case 4:
     case 5: {
@@ -342,10 +345,10 @@ Move move_of(const Attacker& who, const Roll& roll) {
     case 0x36:
     case 0x37:
     case 0x38: {
-        if (row == 0xB) {
+        if (combo_state == 0xB) {
             return combo(hit(0xD, 0.4F), 400, 400);
         }
-        if (row == 0xC) {
+        if (combo_state == 0xC) {
             return hit(0xE, 0.33F);
         }
         const auto opener = roll(12);
@@ -364,13 +367,13 @@ Move move_of(const Attacker& who, const Roll& roll) {
     }
     case 0x10: return who.claws ? twice(hit(who.leaps ? 9 : 8, 0.3F, 1.2F), 0.6F) : hit(2, 0.35F, 0.9F);
     case 0x13: {
-        if (row == 0x15) {
+        if (combo_state == 0x15) {
             return hit(0xB, 0.25F);
         }
-        if (row == 0xB) {
+        if (combo_state == 0xB) {
             return combo(hit(0xD, 0.45F), 500, 200, 100);
         }
-        if (row == 0xC) {
+        if (combo_state == 0xC) {
             return hit(0xE, 0.45F);
         }
         const auto opener = roll(9);
@@ -378,14 +381,14 @@ Move move_of(const Attacker& who, const Roll& roll) {
                : opener < 5 ? hit(0, 0.5F)
                             : combo(hit(0xC, 0.45F), 550, 200, 100);
     }
-    case 0x14: return row == 0x15 ? hit(0xB, 0.25F) : combo(hit(10, 0.45F), 600, 200, 100);
+    case 0x14: return combo_state == 0x15 ? hit(0xB, 0.25F) : combo(hit(10, 0.45F), 600, 200, 100);
     case 0x15: return hit(2, 0.3F, 0.9F);
     case 0x19:
     case 0x98: {
-        if (row != 0x15 && roll(5) == 0) {
+        if (combo_state != 0x15 && roll(5) == 0) {
             return hit(0xF, 0.95F, 1.6F);
         }
-        auto move = row == 0x15 ? hit(0xB, 0.45F) : combo(hit(10, 0.6F), 850, 300);
+        auto move = combo_state == 0x15 ? hit(0xB, 0.45F) : combo(hit(10, 0.6F), 850, 300);
         const auto rests = who.kind == 416 && roll(8) == 0;
         move.busy = rests ? 3.0F : 1.5F;
         move.least_wait = rests ? 3.0F : 0;
@@ -402,10 +405,10 @@ Move move_of(const Attacker& who, const Roll& roll) {
     case 0x1B:
     case 0x2F:
     case 0x35:
-        if (row == 0xB) {
+        if (combo_state == 0xB) {
             return combo(hit(0xD, 0.4F), 650, 350, 50);
         }
-        if (row == 0xC) {
+        if (combo_state == 0xC) {
             return hit(0xE, 0.36F);
         }
         if (roll(3) == 0) {
@@ -416,7 +419,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
     case 0x32: return hit(2, 0.96F, 1.8F);
     case 0x22:
     case 0x97:
-        switch (row) {
+        switch (combo_state) {
         case 1: return combo(hit(6, 0.42F, 0.6F), 500, 400);
         case 2: return hit(7, 0.52F, 1.3F);
         case 0xB: return combo(hit(0xD, 0.26F, 0.6F), 330, 300, 100);
@@ -447,7 +450,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
     case 0x24:
     case 0x92: return who.flies ? hit(0x13, 0.63F, 1.2F) : hit(2, 0.46F, 1.8F);
     case 0x25:
-        if (row == 0x15) {
+        if (combo_state == 0x15) {
             return twice(hit(0xB, 0.56F), 0.6F);
         }
         switch (roll(4)) {
@@ -458,10 +461,10 @@ Move move_of(const Attacker& who, const Roll& roll) {
         }
     case 0x26:
     case 0x39:
-        if (row == 0xB) {
+        if (combo_state == 0xB) {
             return hit(0xE, 0.23F);
         }
-        if (row == 0x15) {
+        if (combo_state == 0x15) {
             return hit(0xB, 0.7F, 1.8F);
         }
         if (who.stance == 5) {
@@ -489,7 +492,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
         }
     case 0x2A:
     case 0x9F:
-        switch (row) {
+        switch (combo_state) {
         case 1: return combo(hit(6, 0.2F, 0.5F), 400, 300);
         case 2: return twice(hit(7, 0.83F, 1.73F), 1.5F);
         case 0xB: return combo(hit(0xD, 0.33F, 0.4F), 350, 200);
@@ -522,7 +525,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
         if (who.leaps) {
             return twice(hit(9, 0.26F, 1.5F), 0.5F);
         }
-        switch (row) {
+        switch (combo_state) {
         case 1: return combo(hit(6, 0.63F, 1.7F), 1200, 300);
         case 2: return twice(hit(7, 0.56F, 1.7F), 0.66F);
         case 0xB: return twice(combo(hit(0xD, 0.26F, 1.7F), 1200, 300), 1.0F);
@@ -537,7 +540,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
     }
     case 0x2D:
     case 0x9A:
-        switch (row) {
+        switch (combo_state) {
         case 0x15: return hit(0xB, 0.53F);
         case 0xB: return combo(hit(0xD, 0.3F), 400, 400);
         case 0xC: return hit(0xE, 0.53F);
@@ -546,7 +549,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
     case 0x2E:
     case 0x93:
     case 0x94:
-        switch (row) {
+        switch (combo_state) {
         case 0x3D: return combo(hit(0x16, 0.3F, 0.93F), 400, 300);
         case 0x3E: return twice(combo(hit(0x17, 0.23F, 1.13F), 600, 300), 0.36F);
         case 0x3F: return hit(0x18, 0.26F, 1.2F);
@@ -557,7 +560,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
             return coin() ? combo(hit(0x15, 0.26F, 1.0F), 450, 300) : combo(hit(0x1B, 0.3F, 1.06F), 500, 300);
         }
     case 0x30:
-        switch (row) {
+        switch (combo_state) {
         case 1: return combo(hit(6, 0.4F), 600, 300);
         case 2: return combo(hit(7, 0.93F), 1400, 300);
         case 3: return hit(0x3C, 1.06F, 2.2F);
@@ -580,7 +583,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
         }
         return coin() ? combo(hit(0xC, 0.56F), 700, 300) : combo(hit(5, 0.6F), 1000, 400);
     case 0x33:
-        switch (row) {
+        switch (combo_state) {
         case 0xB: return combo(hit(0xD, 0.4F, 1.5F), 1000, 300);
         case 0xC: return hit(0xE, 0.4F, 1.45F);
         case 1: return combo(hit(6, 0.16F, 1.35F), 830, 300);
@@ -589,7 +592,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
             return coin() ? combo(hit(0xC, 0.16F, 1.4F), 900, 300) : combo(hit(5, 0.4F, 1.45F), 950, 300);
         }
     case 0x34:
-        switch (row) {
+        switch (combo_state) {
         case 0xB: return combo(hit(0xD, 0.56F), 800, 300);
         case 0xC: return hit(0xE, 0.63F);
         default: return combo(hit(0xC, 0.5F), 600, 300);
@@ -611,7 +614,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
     case 0x45:
     case 0x48:
     case 0x4A:
-        switch (row) {
+        switch (combo_state) {
         case 0x3D: return combo(hit(0x16, 0.2F), 600, 300);
         case 0x3E: return combo(hit(0x17, 0.6F), 800, 300);
         case 0x3F: return hit(0x18, 0.2F);
@@ -625,10 +628,10 @@ Move move_of(const Attacker& who, const Roll& roll) {
         }
         return roll(3) == 0 ? combo(hit(10, 1.43F, 2.6F), 2000, 300) : combo(hit(0xC, 0.6F), 800, 300);
     case 0x46:
-        if (row == 0xB) {
+        if (combo_state == 0xB) {
             return combo(hit(0xD, 0.36F), 800, 300);
         }
-        if (row == 0xC) {
+        if (combo_state == 0xC) {
             return hit(0xE, 0.33F);
         }
         if (!who.flies && roll(who.kind == 797 ? 2 : 4) == 0) {
@@ -639,7 +642,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
         if (who.leaps) {
             return twice(hit(9, 0.56F, 1.8F), 1.1F);
         }
-        switch (row) {
+        switch (combo_state) {
         case 0x3D: return combo(hit(0x16, 0.33F, 1.25F), 750, 300);
         case 0x3E: return combo(hit(0x17, 0.33F, 1.0F), 550, 300);
         case 0x3F: return hit(0x18, 0.54F, 2.5F);
@@ -649,17 +652,17 @@ Move move_of(const Attacker& who, const Roll& roll) {
             return coin() ? combo(hit(0x15, 0.33F, 1.5F), 1000, 300) : combo(hit(0xC, 0.53F, 1.65F), 1150, 300);
         }
     case 0x4D:
-        switch (row) {
+        switch (combo_state) {
         case 0x1F: return showing(combo(hit(0x30, 0.13F, 0.35F), 300, 400), 112);
         case 0x20: return showing(combo(hit(0x31, 0.23F, 0.7F), 650, 400), 113);
         case 0x21: return showing(hit(0x32, 0.46F, 1.6F), 114);
         default: return showing(combo(hit(0x2F, 0.43F, 0.85F), 800, 400), 111);
         }
     case 0x4F: {
-        if (row == 1) {
+        if (combo_state == 1) {
             return twice(combo(hit(6, 0.56F, 1.0F), 700, 300), 0.58F);
         }
-        if (row == 2) {
+        if (combo_state == 2) {
             return hit(7, 0.56F, 1.5F);
         }
         const auto opener = roll(8);
@@ -669,10 +672,10 @@ Move move_of(const Attacker& who, const Roll& roll) {
                              : hit(0x11, 1.43F, 3.0F);
     }
     case 0x53: {
-        if (row == 0xB) {
+        if (combo_state == 0xB) {
             return twice(hit(0xD, 1.33F, 2.2F), 1.35F);
         }
-        if (row == 0x15) {
+        if (combo_state == 0x15) {
             return twice(hit(0xB, 0.4F, 1.5F), 0.9F);
         }
         const auto opener = roll(4);
@@ -683,7 +686,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
     case 0x55:
     case 0x9C:
     case 0x9D:
-        switch (row) {
+        switch (combo_state) {
         case 0x3D: return combo(hit(0x16, 1.0F, 1.6F), 1100, 300);
         case 0x3E: return combo(hit(0x17, 0.9F, 1.5F), 1000, 300);
         case 0x3F: return hit(0x18, 1.13F, 1.6F);
@@ -727,7 +730,7 @@ std::optional<float> met_along(const Hit::Sweep& sweep, float aside) {
 
 Move next_move(const Attacker& who, const Roll& roll) {
     auto move = move_of(who, roll);
-    move.row = move.window > 0 ? row_after(move.style, who.body_type) : std::uint8_t{0};
+    move.combo_state = move.window > 0 ? combo_state_after(move.style, who.body_type) : std::uint8_t{0};
     move.bonus = bonus_of(move.style, who.body_type, roll);
     return move;
 }
@@ -745,8 +748,8 @@ std::optional<ClawLight> claw_light_of(const Attacker& who, const Move& move) {
     constexpr std::uint8_t blood = 60;
     constexpr std::uint8_t ice = 74;
     constexpr std::uint8_t crystal = 85;
-    // A lost try waits 400 ms, or 300, and half the delay of the creature's record. Its wait after a blow is that
-    // delay and 500 ms, so these are 150 ms, or 50, and half that wait.
+    // A lost try waits 400 ms, or 300, and half the delay of the creature's record. Its attack interval is that delay
+    // and 500 ms, so these are 150 ms, or 50, and half that interval.
     switch (who.body_type) {
     case 10:
     case 12:
@@ -812,8 +815,8 @@ Move next_move(const MemberAttacker& who, const Roll& roll) {
     constexpr int two_handed = 2;
     constexpr int paired = 3;
     constexpr int kung_fu = 6;
-    const auto is_one_of = [](std::uint8_t row, std::initializer_list<std::uint8_t> rows) {
-        return std::ranges::find(rows, row) != rows.end();
+    const auto is_one_of = [](std::uint8_t combo_state, std::initializer_list<std::uint8_t> combo_states) {
+        return std::ranges::find(combo_states, combo_state) != combo_states.end();
     };
     // The game has a hold of 4 strike as a hold of 3 does, but for the back swing.
     const int hold = who.holding == 4 ? paired : who.holding;
@@ -826,31 +829,31 @@ Move next_move(const MemberAttacker& who, const Roll& roll) {
         }
         return hold == kung_fu ? 0x2F : 0x15;
     }();
-    auto move = human_move(hold, {.row = who.row}, roll, opener);
+    auto move = human_move(hold, {.combo_state = who.combo_state}, roll, opener);
     if (move.style == back_swing && who.holding == paired) {
         move = twice(hit(back_swing, 0.4F), 0.9F);
     }
-    move.row = move.window > 0 ? row_after(move.style, 0) : std::uint8_t{0};
+    move.combo_state = move.window > 0 ? combo_state_after(move.style, 0) : std::uint8_t{0};
     move.bonus = bonus_of(move.style, 0, roll);
-    if (hold == fists && is_one_of(move.row, {0x3E, 0x48})) {
-        move.row = 0;
+    if (hold == fists && is_one_of(move.combo_state, {0x3E, 0x48})) {
+        move.combo_state = 0;
     }
-    // The rows from which the next move ends the combo.
-    const bool ends_next = (move.row == 0x3F && hold != two_handed && hold != 5) || move.row == 0x40 ||
-                           (move.row == 0x49 && hold != two_handed) || move.row == 0x4A;
+    // The states from which the next move ends the combo.
+    const bool ends_next = (move.combo_state == 0x3F && hold != two_handed && hold != 5) || move.combo_state == 0x40 ||
+                           (move.combo_state == 0x49 && hold != two_handed) || move.combo_state == 0x4A;
     if (!who.steam_version) {
-        move.row = ends_next && !who.skilled ? std::uint8_t{0} : move.row;
+        move.combo_state = ends_next && !who.skilled ? std::uint8_t{0} : move.combo_state;
         return move;
     }
-    const bool was_held = is_one_of(who.row, {0x40, 0x4A, 0x22, 0x2C, 0x36});
-    if (ends_next || was_held || is_one_of(move.row, {0x21, 0x22, 0x2B, 0x2C, 0x35, 0x36})) {
-        move.row = 0;
+    const bool was_held = is_one_of(who.combo_state, {0x40, 0x4A, 0x22, 0x2C, 0x36});
+    if (ends_next || was_held || is_one_of(move.combo_state, {0x21, 0x22, 0x2B, 0x2C, 0x35, 0x36})) {
+        move.combo_state = 0;
     }
     if (!who.skilled || was_held) {
         return move;
     }
-    const auto held = [&](std::uint8_t row, float seconds) {
-        move.row_if_held = row;
+    const auto held = [&](std::uint8_t combo_state, float seconds) {
+        move.combo_state_if_held = combo_state;
         move.held_for = seconds;
     };
     if (move.style >= 0x15 && move.style <= 0x19) {
@@ -964,10 +967,10 @@ Shot shot_of_a_member(bool thrown) {
 
 std::set<std::size_t> attack_actions(Attacker who) {
     std::set<std::size_t> actions;
-    std::set<std::uint8_t> rows{0};
+    std::set<std::uint8_t> combo_states{0};
     std::vector<std::uint8_t> open{0};
     while (!open.empty()) {
-        who.row = open.back();
+        who.combo_state = open.back();
         open.pop_back();
         for (const auto distance : {0.0F, 4096.0F}) {
             who.distance = distance;
@@ -975,8 +978,8 @@ std::set<std::size_t> attack_actions(Attacker who) {
                 if (move.action) {
                     actions.insert(*move.action);
                 }
-                if (rows.insert(move.row).second) {
-                    open.push_back(move.row);
+                if (combo_states.insert(move.combo_state).second) {
+                    open.push_back(move.combo_state);
                 }
             }
         }
@@ -989,10 +992,10 @@ std::set<std::size_t> attack_actions(MemberAttacker who) {
     constexpr std::uint8_t fists_of_kung_fu = 6;
     who.skilled = who.holding != fists && who.holding != fists_of_kung_fu;
     std::set<std::size_t> actions;
-    std::set<std::uint8_t> rows{0};
+    std::set<std::uint8_t> combo_states{0};
     std::vector<std::uint8_t> open{0};
     while (!open.empty()) {
-        who.row = open.back();
+        who.combo_state = open.back();
         open.pop_back();
         for (const auto footing : {Footing::Ahead, Footing::Left, Footing::Right, Footing::Back}) {
             who.footing = footing;
@@ -1000,9 +1003,9 @@ std::set<std::size_t> attack_actions(MemberAttacker who) {
                 if (move.action) {
                     actions.insert(*move.action);
                 }
-                for (const auto row : {move.row, move.row_if_held}) {
-                    if (rows.insert(row).second) {
-                        open.push_back(row);
+                for (const auto combo_state : {move.combo_state, move.combo_state_if_held}) {
+                    if (combo_states.insert(combo_state).second) {
+                        open.push_back(combo_state);
                     }
                 }
             }

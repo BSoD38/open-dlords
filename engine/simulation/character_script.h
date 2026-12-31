@@ -111,7 +111,7 @@ public:
     void update(float seconds, const Situation& situation);
     // The member speaks to the character. False when they are out of reach or it does not listen.
     bool speak(const Member& member);
-    // Whether a blow can hit it. The script of one that cannot be hit is still told of each blow (1.5C `00418600`).
+    // Whether attacks can hit it. The script of one that cannot be hit is still told of each attack (1.5C `00418600`).
     bool can_be_struck() const;
     void be_attacked() { state_.attacked = true; }
     // Overrides what the script last said about it, until the script says it again.

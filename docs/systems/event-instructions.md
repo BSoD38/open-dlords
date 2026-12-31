@@ -23,7 +23,7 @@ what [the last section but two](#the-steam-release) lists.
 | Spawn a creature with the tests of the spot, or exactly there | `00465220`, `00465340` | `0047b660`, `0047b770` |
 | Set a spawner up, run it for a frame | `0045ca10`, `0045cec0` | `0046bca0`, `0046c110` |
 | Move a chessman, set it free, put the puzzle back | `0045e0d0`, `0045e060`, `0045df00` | `0046d310`, `0046d2a0`, `0046d130` |
-| The push of a blow | `00426890` | `00425d20` |
+| The push of an attack | `00426890` | `00425d20` |
 | Take an item out of a pack | `0044c250` | `0045f0c0` |
 | Give a member an item (message `0x2b`) | `004a93f0`, `004a9140` | `004c3510`, `004c32a0` |
 | Drop an item near a spot, make one at a place | `0053d2d0`, `0053d650` | `00570700`, `00570af0` |
@@ -132,13 +132,13 @@ Opcodes 39 and 40 act on the actor when it is a member of the party. An area run
 every frame for each member inside, and a timer of the member's own lets one act once in an
 interval. What it does is a row of one of two tables in the executable:
 
-| Pool | What it does | Harm | Every |
+| Pool | What it does | Damage | Every |
 |---|---|---|---|
 | 0 | Heals fully, and brings back who is dead or turned to stone | | 5 s |
 | 1 | Hurts | 1d4 + 4 | 3 s |
 | 2 | Poisons at level 15 and hurts as poison | 6d6 + 6 | 2 s |
 
-| Fire | What it does | Harm | Every |
+| Fire | What it does | Damage | Every |
 |---|---|---|---|
 | 0 | Burns | 1d3 | 0.5 s |
 | 1 | Burns, the same at any distance | 3d2 | 0.5 s |
@@ -152,8 +152,8 @@ interval. What it does is a row of one of two tables in the executable:
   the level, two i16; and the interval in milliseconds, an i32. Both releases have the same
   rows, and the rest are 0. The kinds of a pool are 0 heal, 1 hurt and 2 poison; those of a
   fire 0 burn, 1 heal, 2 burn at any distance, 3 poison and 4 kill.
-- With a radius, the harm is whole within it from the centre and falls to nothing at twice
-  as far. Without one it is whole everywhere.
+- With a radius, the damage is whole within it from the centre and falls to nothing at
+  twice as far. Without one it is whole everywhere.
 - A pool acts for the first time two seconds after the member came in, a fire at once. The
   timer starts over for a member who was out for a frame.
 - Fires 0, 1 and 3 leave a member with [status 13](statuses.md#the-statuses) alone. A fire that
@@ -162,8 +162,7 @@ interval. What it does is a row of one of two tables in the executable:
 - Fire 5 always hurts by 32. Its row says 8d8 + 32, and neither release rolls it.
 
 The triggers use pool 1 and fire 5 in segment 45, fire 1 in segment 9 and fires 3 and 4 in
-segment 47. What the harm comes to is with
-[harm round a point](combat.md#harm-round-a-point) and with
+segment 47. What the damage comes to is with [area damage](combat.md#area-damage) and with
 [fire and poison](statuses.md#fire-and-wounds).
 
 ## Props

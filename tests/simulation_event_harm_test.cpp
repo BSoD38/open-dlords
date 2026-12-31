@@ -26,8 +26,8 @@ constexpr std::int32_t on_the_x = 500000;
 // Rows 0 to 2 of either table: those of `data::PoolKind` and `data::FireKind` in order, so that a row is a kind.
 data::SceneRules hazards() {
     data::SceneRules rules;
-    const auto row = [](std::uint8_t kind, std::uint8_t level, std::uint32_t interval, std::uint32_t harm) {
-        return data::Hazard{kind, level, interval, {0, 0, harm}};
+    const auto row = [](std::uint8_t kind, std::uint8_t level, std::uint32_t interval, std::uint32_t damage) {
+        return data::Hazard{kind, level, interval, {0, 0, damage}};
     };
     rules.pools = {row(data::PoolHeals, 0, 5000, 0), row(data::PoolHurts, 0, 3000, 8), row(data::PoolPoisons, 15, 2000, 8)};
     rules.fires = {row(data::FireBurns, 0, 500, 40), row(data::FireHeals, 0, 500, 3),
@@ -228,9 +228,8 @@ TEST_CASE("an event makes a member whole and cures it, unless healing has been s
         world.logic.while_near(start + Vec3{9000.0F, 0.0F, 0.0F}, 1000.0F, EventScripts::GiveToMember, {0, 0, 0});
         world.begin(segment, steam);
         auto& member = world.field->character;
-        const auto most = world.field->simulation->leader() != nullptr
-                              ? rules::Fights(steam).most_hit_points(member)
-                              : 0;
+        const auto most =
+            world.field->simulation->leader() != nullptr ? rules::CombatRules(steam).most_hit_points(member) : 0;
         const auto hurt_and_step_in = [&] {
             member.hit_points = 1;
             member.mana = 0;
@@ -245,7 +244,7 @@ TEST_CASE("an event makes a member whole and cures it, unless healing has been s
         };
         hurt_and_step_in();
         CHECK(member.hit_points == most);
-        CHECK(member.mana == rules::Fights(steam).most_mana(member));
+        CHECK(member.mana == rules::CombatRules(steam).most_mana(member));
         CHECK(world.on().poison == 0);
         CHECK(!world.on().has(Condition::Blind));
 

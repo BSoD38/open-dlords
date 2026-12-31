@@ -141,8 +141,8 @@ release, and works without the other.
   leader moves or jumps, it faces away from the camera at once, and from then on the mouse turns
   both. The keys to the side and back do what they always do from that heading. An attack, a
   raised guard, a cast and the key that uses things turn the leader the same way, as each of
-  them goes by its heading. One that cannot turn, as in a jump or while it reels, turns when it
-  can. With Control held the camera goes round a leader who moves without turning it.
+  them goes by its heading. One that cannot turn, as in a jump or while it staggers, turns when
+  it can. With Control held the camera goes round a leader who moves without turning it.
 - **`stiff_camera`.** The direction the camera stands in, how high it stands, its place and how far
   up or down it looks are where they are to be at once. The distance that the player sets, the way
   back from an obstacle and the raise over it are eased as before. The game's own option of the

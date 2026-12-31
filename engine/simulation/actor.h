@@ -6,7 +6,7 @@
 #include "engine/level/creatures.h"
 #include "engine/model/playback.h"
 #include "engine/rules/casting.h"
-#include "engine/rules/fight.h"
+#include "engine/rules/combat.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/character_script.h"
 #include "engine/simulation/crushing.h"
@@ -53,7 +53,7 @@ public:
     // Sets up its combat stats by the rules of a release, and its weapon: null for none. The items must outlive it.
     // `stronger` is what a random encounter adds to the strength of its creature, in tenths. `spells`: null for a
     // game where nobody casts.
-    void arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon,
+    void arm(const rules::CombatRules& combat_rules, const formats::MonsterRecord& kind, const data::ItemRecord* weapon,
              const data::ItemTable& items, int stronger = 0, const data::SpellTable* spells = nullptr);
     // Saving and restoring. Call `resume` after `arm` and before `start`.
     data::CreatureState state() const;
@@ -63,21 +63,21 @@ public:
     // once.
     std::uint16_t missile() const { return missile_; }
     bool take_shot() { return life.take_shot(); }
-    // A blow hits it: that of a member, which provokes it, or of the creature with the number `by`. `as_it_is`: its
-    // `fighter()` with its guard and what its afflictions change. `beyond`: the blow is that of a missile, which met
-    // it this far past its range, in world units. Nothing when no blow can hit it.
-    std::optional<rules::Blow> be_struck(const rules::Fights& fights, const rules::Fighter& striker,
-                                         const rules::Weapon& weapon, const rules::Fighter& as_it_is,
-                                         const std::optional<float>& beyond = std::nullopt,
-                                         std::uint32_t by = level::first_party_member);
-    // A spell, a fire or another's harm that no guard is asked about takes hit points from it. Returns how many.
-    // `felt`: it reels as if nothing had hurt it a moment ago.
-    int be_hurt(std::int32_t harm, bool by_a_member, bool felt = false, bool bleeds = true);
+    // An attack hits it: that of a member, which provokes it, or of the creature with the number `by`. `as_it_is`: its
+    // `fighter()` with its guard and what its afflictions change. `beyond`: the attack is a missile, which met it this
+    // far past its range, in world units. Nothing when it cannot be hit.
+    std::optional<rules::AttackResult> be_struck(const rules::CombatRules& combat_rules, const rules::Fighter& attacker,
+                                                 const rules::Weapon& weapon, const rules::Fighter& as_it_is,
+                                                 const std::optional<float>& beyond = std::nullopt,
+                                                 std::uint32_t by = level::first_party_member);
+    // Takes damage that a guard cannot block, as from a spell or a fire. Returns the hit points lost. `felt`: it
+    // staggers as if nothing had hurt it a moment ago.
+    int be_hurt(std::int32_t damage, bool by_a_member, bool felt = false, bool bleeds = true);
     // Wears its shield, if it has one that wears.
-    void wear_shield(const rules::Blow& blow);
-    // Wears the weapon that it dealt this blow with, by the rule of `rules::Fights::weapon_after`.
-    void wear_weapon(const rules::Blow& blow, const rules::Fighter& target, int armour, bool second);
-    // Poison takes one, which neither wakes it nor makes it reel.
+    void wear_shield(const rules::AttackResult& result);
+    // Wears the weapon of this attack, by the rule of `rules::CombatRules::weapon_after`.
+    void wear_weapon(const rules::AttackResult& result, const rules::Fighter& target, int armour, bool second);
+    // Poison takes one hit point, which neither wakes nor staggers it.
     void suffer_poison();
     void heal(std::int32_t hit_points);
     std::int32_t hit_points() const { return hit_points_; }
@@ -141,10 +141,10 @@ private:
     // `from_a_big_body_type`: see `PartyMember::lose`. Returns what it lost.
     int lose(std::int32_t hit_points, bool from_a_big_body_type = false);
     void perish();
-    void learn_to_cast(const rules::Fights& fights, const data::SpellTable& spells, float strength);
+    void learn_to_cast(const rules::CombatRules& combat_rules, const data::SpellTable& spells, float strength);
     void wear_shield(std::int32_t condition);
     void set_weapon_condition(std::int32_t condition, bool second);
-    void take_ranged_weapon(const rules::Fights& fights, const formats::MonsterRecord& kind,
+    void take_ranged_weapon(const rules::CombatRules& combat_rules, const formats::MonsterRecord& kind,
                             const data::ItemTable& items, float strength);
     void take_magic_weapon(const data::ItemRecord& weapon);
     // Draws what it now has in its hands, and nothing else of its weapons (1.5C `00418f80`).
@@ -178,7 +178,7 @@ private:
     bool died_ = false;
     // The seconds until its corpse can be searched.
     float until_searched_ = 0;
-    rules::Fights rules_{false};
+    rules::CombatRules rules_{false};
     rules::AfflictionRules affliction_rules_{false};
     rules::Fighter fighter_;
     rules::Weapon weapon_;

@@ -11,7 +11,7 @@ class Crushing {
 public:
     void update(float seconds) { until_again_ -= seconds; }
     // The hit points that it takes: 0 while the last time was too short ago.
-    int harm(bool heavy, std::minstd_rand& random) {
+    int damage(bool heavy, std::minstd_rand& random) {
         if (until_again_ > 0.0F) {
             return 0;
         }

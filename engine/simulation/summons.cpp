@@ -29,7 +29,7 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
     constexpr std::uint8_t comes_with = 65;
     const bool is_member = caster == level::first_party_member;
     const auto* creature = is_member ? nullptr : actor_with(caster);
-    if (!spawning_ || !fights_ || (is_member ? !leader_ : creature == nullptr)) {
+    if (!spawning_ || !combat_rules_ || (is_member ? !leader_ : creature == nullptr)) {
         return 0;
     }
     rules::Summoner by{.member = is_member,
@@ -42,7 +42,7 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
         there += spawned.summoned ? 1 : 0;
         by.own += spawned.summoned && spawned.summoned->owner == caster ? 1 : 0;
     }
-    const auto what = rules::summoning(fights_->is_steam_version(), spell, by, random_);
+    const auto what = rules::summoning(combat_rules_->is_steam_version(), spell, by, random_);
     if (!what || what->monster > spawning_->monsters->count()) {
         return 0;
     }

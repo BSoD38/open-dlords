@@ -41,7 +41,7 @@ whole number towards zero unless it says otherwise. The attributes are 0 Strengt
 
 Both releases share it out in the same way:
 
-1. A creature keeps who of the party has harmed it. The living among them count, by the
+1. A creature keeps who of the party has damaged it. The living among them count, by the
    player each belongs to.
 2. The worth of the creature, field 0x9C of [its record](../formats/data-tables.md), is
    divided by the number of those players.
@@ -49,7 +49,7 @@ Both releases share it out in the same way:
    gets it, whether it struck or not**. What the divisions leave over is lost.
 
 So in a game alone the worth is divided by the living members of the party. A member that
-harmed the creature and lives counts one more kill. The share is paid in the next turn of
+damaged the creature and lives counts one more kill. The share is paid in the next turn of
 the game's loop; who is dead by then gets nothing.
 
 The [difficulty](statuses.md#the-strength-of-a-creature) raises the worth, by 18.75 % at
@@ -112,11 +112,11 @@ price the skill rises and the rest is kept.
 
 | Deed | Practice | Up to level |
 |---|---|---|
-| A blow or missile that harms | 1 + random below 5, in the skill of the weapon, or Kung Fu | The target's level + 2 |
+| A melee hit or missile that does damage | 1 + random below 5, in the skill of the weapon, or Kung Fu | The target's level + 2 |
 | A theft that works | 1 + random below 5, in Steal | The victim's level + 2 |
 | A trap of level t disarmed | t + 5 + random below t + 5, in Disarm Trap and again in Inspect | t + 2 |
 
-With prices in the thousands that is a trickle: some 330 blows for a level that costs 1,000.
+With prices in the thousands that is a trickle: some 330 hits for a level that costs 1,000.
 
 A trainer (`004c8900`) raises an attribute or a skill by 1 for gold, or gives a heraldry. It
 raises only the number of the attribute that is in use, not the one kept without the gear.
@@ -139,10 +139,10 @@ with it armour and a shield, spells, crystals or what a thief needs. The Fighter
 doublet of everyone's kit off for a better one.
 
 The routine that gives an item (`00509fe0`) puts it on if it is armour, a weapon, a shield or
-a belt: it sets the bit of the item that says worn, and takes nothing off for it. A weapon
-for blows goes to the hand, one to shoot or to throw with to the place of those. The amount
-that the kit names goes into the count of the item, and is the charges of a spell, a rune or
-a crystal. It is how many there are of an item that is stackable (flag `0x10`). The windows
+a belt: it sets the bit of the item that says worn, and takes nothing off for it. A melee
+weapon goes to the hand, one to shoot or to throw with to the place of those. The amount that
+the kit names goes into the count of the item, and is the charges of a spell, a rune or a
+crystal. It is how many there are of an item that is stackable (flag `0x10`). The windows
 count any other item as one (`004dd550`, `004e3480`, `004e55c0`), so the weapon to throw of
 the thief's kit, which is not stackable and is given with an amount of 50, is one weapon.
 
@@ -153,12 +153,12 @@ the thief's kit, which is not stackable and is given with an amount of 50, is on
 | Most hit points | 20 + 2 × Vitality |
 | Strike | Dexterity |
 | Parry | (Agility + Dexterity) × 0.25 − 5 |
-| Time between two blows, ms | 800 − (5 × a + 200 × (a − 11) / a) with a the Agility from 12 to 99, and 200 at the least |
+| Attack interval, ms | 800 − (5 × a + 200 × (a − 11) / a) with a the Agility from 12 to 99, and 200 at the least |
 | Damage, % | Strength − 25, not below 0 |
 | Influence | Honor × 0.5 |
 
-The time between two blows is 724 ms at an Agility of 12, 610 at 20, 455 at 40 and 200 from
-the nineties up.
+The attack interval is 724 ms at an Agility of 12, 610 at 20, 455 at 40 and 200 from the
+nineties up.
 
 There is no mana: spells take [charges](spells.md#in-the-collectors-edition). A
 number for the weight that a member can carry (1500 × Strength / 32) and one for its load are
@@ -167,7 +167,7 @@ kept and saved, and no rule reads them.
 **Gear that asks for more than its wearer has** is worn all the same. The shortfall p is the
 Strength that is missing, plus the skill level that is missing, plus 5 or 10 for each skill
 below it that the member does not have at all. Each such thing takes p off strike and parry,
-adds 25 × p ms between two blows, and (p + 1) / 2 comes off the member's magic.
+adds 25 × p ms to the attack interval, and (p + 1) / 2 comes off the member's magic.
 
 ### The skills
 
@@ -180,7 +180,7 @@ What each is read for, besides the strike and the spells:
 | Bargain | [Prices](#prices) |
 | Repair | Mends 10 points of durability a level, one of which comes back every 3,600 / (10 × Repair) seconds |
 | Identify | Certain when the skill less the item's level and less the member's fatigue is 0 or more. At −1 the chance is one in two, at −2 one in four, both only for a rested member. Each try tires by 1, and 5 × (Identify + 1) of that go in an hour |
-| Iron Will | [Flinches less](combat.md#the-flinch) |
+| Iron Will | [Staggers less](combat.md#stagger) |
 | Sneak | Hides with 10 × Sneak %, from 5 to 95. A creature minds the skill less a third of its own level |
 | Steal | 5 × (2 × Steal − level) %, 50 at the most |
 | Alchemy | More pieces when reagents are picked up |
@@ -236,7 +236,7 @@ Edition:
 
 | Deed | Practice | Up to level |
 |---|---|---|
-| A blow or missile that harms a target less than 10 levels below | 1 + random below 4 | The member's level + 1 |
+| A melee hit or missile that damages a target less than 10 levels below | 1 + random below 4 | The member's level + 1 |
 | A spell of level s on such a target | s / 2 + 2 + random below s + 4, in its school | The member's level + 1 |
 | A theft that works | 1 + random below 4 | The victim's level + 2 |
 | A trap of level t disarmed | t + 5 + random below t + 5, in Disarm Trap and again in Inspect | t + 2 |
@@ -264,7 +264,7 @@ The figures, the races and their attributes are those of the Collector's Edition
 |---|---|
 | Most hit points | 10 + 2 × Vitality + k × level + the late growth of Vitality |
 | Most mana | m × Intellect − 2 + (a + 2) × level + b + the late growth of Intellect |
-| Strike, parry, time between two blows, influence | As in the Collector's Edition |
+| Strike, parry, attack interval, influence | As in the Collector's Edition |
 
 The **late growth** is, for each level from 6 to the member's own, half of the attribute
 times (that level − 1) / 5. Both numbers end at 65,535.
@@ -281,8 +281,8 @@ times (that level − 1) / 5. Both numbers end at 65,535.
 | Second class Rogue | 9 for a Mage | | as for Fighter | |
 
 The third to fifth classes, and any but the first four, add nothing to these. Strength no
-longer adds to the damage in percent; [what it adds](combat.md#the-harm-of-a-blow) is counted
-in the blow. There is no penalty for gear that asks for more than its wearer has.
+longer adds to the damage in percent; [what it adds](combat.md#the-damage-of-an-attack) is
+counted in the attack. There is no penalty for gear that asks for more than its wearer has.
 
 ### Other rules in Steam
 
@@ -316,7 +316,7 @@ table says.
 | 0 The Lady & the Lion | Strike +2 |
 | 1 The Magician | Arcane magic +10 % |
 | 2 The Astrologer | Celestial magic +10 % |
-| 3 The Acrobat | Blows 10 % faster, jumps a tenth higher, falls 1,024 units less (Steam 1,536) |
+| 3 The Acrobat | Attacks 10 % faster, jumps a tenth higher, falls 1,024 units less (Steam 1,536) |
 | 4 The Fool of Fortune | Up to a quarter more gold, and better [treasure](treasure.md) |
 | 5 The Dragon | Fire resistance +10 |
 | 6 The Warrior | Damage +10 % |
@@ -325,28 +325,28 @@ table says.
 | 9 The Night Walker | Strike +2, parry +2 |
 | 10 The Alchemist | Potions heal a tenth more; poison resistance +10 |
 | 11 The Merchant | Prices 15 % better, influence +15 |
-| 12 The Tiger | Strike +2, parry +2, blows 10 % faster |
-| 13 The Protector | A tenth less harm |
+| 12 The Tiger | Strike +2, parry +2, attacks 10 % faster |
+| 13 The Protector | A tenth less damage |
 | 14 The Justiciar | Against the undead: strike +5, damage +25 % |
 | 15 The Conjurer | Nether magic +10 % |
 | 16 The Healer | Healing spells a fifth stronger |
 | 17 The Thief | Locks, traps and inspecting +10 |
 | 18 The Master | One time in ten twice the damage |
-| 19 The Angel | A blow that would kill leaves 1 hit point, if there was more than 1 |
-| 20 The Defender | A fifth less harm; Rune magic +15 %; magic resistance +10 |
-| 21 The Conqueror | Strike +3, fear on a blow +25 % (Steam 20 %) |
-| 22 The Raven | Nether magic +15 %, damage +10 %, blows 10 % faster |
+| 19 The Angel | A hit that would kill leaves 1 hit point, if there was more than 1 |
+| 20 The Defender | A fifth less damage; Rune magic +15 %; magic resistance +10 |
+| 21 The Conqueror | Strike +3, fear on a hit +25 % (Steam 20 %) |
+| 22 The Raven | Nether magic +15 %, damage +10 %, attacks 10 % faster |
 | 23 The Wizard | Arcane and Nether magic +15 %; fire and ice resistance +10 |
 | 24 The Watcher | Celestial magic +15 %, parry +4, petrification resistance +10 |
-| 25 The Avenger | Strike +4, damage +20 %, blows 20 % faster |
+| 25 The Avenger | Strike +4, damage +20 %, attacks 20 % faster |
 | 26 The Hunter | With a bow: strike +5, damage +25 %, 25 % faster |
 | 27 The Jester | Nether magic +15 %, locks and traps +10, poison resistance +10 |
-| 28 The Eagle | Strike +4, blows 20 % faster, critical +5 % |
+| 28 The Eagle | Strike +4, attacks 20 % faster, critical +5 % |
 | 29 The Guardian | With a pole weapon: strike +4, damage +20 %, 20 % faster |
 | 30 The Sun & the Moon | Arcane and Nether magic +15 %, bare hands +2 |
-| 31 The Four Winds | Parry +5, blows 20 % faster, critical +5 %, all resistances +10 |
-| 32 The Serpent | Critical +5 %, bare hands +2, blows 10 % faster, poison resistance +10 |
-| 33 The Vixen | All magic +10 %, all resistances +10, strike +2, damage +10 %, blows 10 % faster, fear +10 % |
+| 31 The Four Winds | Parry +5, attacks 20 % faster, critical +5 %, all resistances +10 |
+| 32 The Serpent | Critical +5 %, bare hands +2, attacks 10 % faster, poison resistance +10 |
+| 33 The Vixen | All magic +10 %, all resistances +10, strike +2, damage +10 %, attacks 10 % faster, fear +10 % |
 | 34 The Scribe | Pages a tenth faster (Steam: mana) |
 | 35 The Noble | Strike +2, damage +10 %, parry +2 |
 | 36 The Knave of Stars | Celestial magic +5 %, crystals and runes a twentieth faster (Steam: mana) |
@@ -369,7 +369,7 @@ do not count towards the level. In the Steam release they go to the bank.
 ## What the code here does
 
 `odl::data::CharacterRules` holds the races, the skills and the classes. The experience of a
-level, the prices, the hit points, the mana and the time between two blows are functions of
+level, the prices, the hit points, the mana and the attack interval are functions of
 `engine/rules`, a set for each release: `odl::rules::collectors` and `odl::rules::steam`.
 
 `odl::data::Character` is a member of the party, and
@@ -385,21 +385,22 @@ Thrall.
 `odl::rules::Growth` is how the member grows, by the rule of its release. It pays a kill and a
 treasure, with Honor in the Steam release; it works the level out and gives what a level
 brings; it tells the price of an attribute and of a skill and whether the member may buy it;
-and it counts the practice of a blow or a missile of the member that harms. The game program
-works the level out as each original does: in every frame in the Steam release, and when the
-character page opens in the Collector's Edition. That page opens with **C**. It shows the
-level, the experience and the points, and has a button beside each attribute, and beside each
-skill that the member has or may start. The gear that asks for more than its wearer has costs
-the member of the Collector's Edition strike, parry and time
-[in the fight](combat.md#what-the-code-here-does).
+and it counts the practice of a melee hit or a missile of the member that does damage. The
+game program works the level out as each original does: in every frame in the Steam release,
+and when the character page opens in the Collector's Edition. That page opens with **C**. It
+shows the level, the experience and the points, and has a button beside each attribute, and
+beside each skill that the member has or may start. The gear that asks for more than its
+wearer has costs the member of the Collector's Edition strike, parry and time [in the
+fight](combat.md#what-the-code-here-does).
 
 What it wears is [drawn on it](monsters-and-items.md#what-a-member-wears-and-holds) and
-[protects it](combat.md#what-the-code-here-does), and its blows go by the weapon in its hand.
+[protects it](combat.md#what-the-code-here-does), and its attacks go by the weapon in its
+hand.
 
 Not as in the game:
 
-- Practice comes from blows, from missiles and from a trap that is disarmed: not from a spell, a theft or a
-  repair.
+- Practice comes from attacks, from missiles and from a trap that is disarmed: not from a spell, a
+  theft or a repair.
 - There is no trainer and no award, and a heraldry is not got in play.
 - Most skills do nothing yet. [The fight](combat.md#what-the-code-here-does) says which
   count there, and [what a member may put on](inventory.md) goes by them.

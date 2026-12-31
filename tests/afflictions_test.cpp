@@ -13,7 +13,7 @@
 
 using odl::data::Afflictions;
 using odl::data::Condition;
-using odl::data::HarmType;
+using odl::data::DamageType;
 using odl::data::ItemRecord;
 using odl::data::Status;
 using odl::rules::AfflictionRules;
@@ -44,7 +44,7 @@ Being member() {
     return being;
 }
 
-Being resisting(HarmType type, int percent) {
+Being resisting(DamageType type, int percent) {
     Being being = creature();
     being.resistances[static_cast<std::size_t>(type)] = percent;
     return being;
@@ -65,7 +65,7 @@ Afflictions::Burn fire(float seconds, int strength) {
 }
 
 struct Course {
-    int harm = 0;
+    int damage = 0;
     int times = 0;
     int poisoned = 0;
 };
@@ -75,8 +75,8 @@ Course run(const AfflictionRules& in, Afflictions& on, const Being& victim, floa
     Course course;
     for (float passed = 0; passed < seconds; passed += frame) {
         const auto now = in.pass(on, victim, frame, random);
-        course.harm += now.harm;
-        course.times += now.harm > 0 ? 1 : 0;
+        course.damage += now.damage;
+        course.times += now.damage > 0 ? 1 : 0;
         course.poisoned += now.poisoned ? 1 : 0;
     }
     return course;
@@ -210,7 +210,7 @@ TEST_CASE("afflictions: a frightened creature of the Steam version runs away, th
     }
 }
 
-TEST_CASE("afflictions: harm ends sleep and charm within half a second, unless something else holds") {
+TEST_CASE("afflictions: damage ends sleep and charm within half a second, unless something else holds") {
     std::minstd_rand random(1);
     Afflictions on;
     collectors.afflict(on, creature(), Condition::Asleep, 20, nullptr, random);
@@ -231,7 +231,7 @@ TEST_CASE("afflictions: harm ends sleep and charm within half a second, unless s
 TEST_CASE("afflictions: frost puts out a fire, and a fire thaws frost within a second") {
     std::minstd_rand random(1);
     Afflictions on;
-    CHECK(collectors.burn(on, creature(), fire(8, 10), HarmType::Fire, random));
+    CHECK(collectors.burn(on, creature(), fire(8, 10), DamageType::Fire, random));
     CHECK(collectors.freeze(on, creature(), 6, false, random));
     CHECK(on.burn == Afflictions::Burn{});
     CHECK(on.hold_action == rules::action::frozen);
@@ -242,7 +242,7 @@ TEST_CASE("afflictions: frost puts out a fire, and a fire thaws frost within a s
     CHECK(collectors.burn(wounded, creature(), wound, std::nullopt, random));
     CHECK(wounded.has(Condition::Frozen));
 
-    CHECK(collectors.burn(on, creature(), fire(8, 10), HarmType::Fire, random));
+    CHECK(collectors.burn(on, creature(), fire(8, 10), DamageType::Fire, random));
     CHECK(!on.has(Condition::Frozen));
     CHECK(on.held == 1.0F);
     CHECK(on.rooted == 1.0F);
@@ -258,8 +258,8 @@ TEST_CASE("afflictions: Rune Warrior keeps frost and fire off, and so does Venge
             in->give(on, creature(), status, 15);
             CHECK(on.burn.left == (shows ? 15.0F : 0.0F));
             CHECK(on.burn.size == doctest::Approx(shows ? 130.0F : 0.0F));
-            CHECK(run(*in, on, creature(), 5, random).harm == 0);
-            CHECK(in->burn(on, creature(), fire(8, 10), HarmType::Fire, random) == !shows);
+            CHECK(run(*in, on, creature(), 5, random).damage == 0);
+            CHECK(in->burn(on, creature(), fire(8, 10), DamageType::Fire, random) == !shows);
             if (shows) {
                 CHECK(!in->freeze(on, creature(), 6, true, random));
             }
@@ -272,7 +272,7 @@ TEST_CASE("afflictions: a fire burns every one to one and a half seconds, and a 
     std::minstd_rand random(5);
     for (int tried = 0; tried < 50; ++tried) {
         Afflictions on;
-        collectors.burn(on, creature(), fire(12, 10), HarmType::Fire, random);
+        collectors.burn(on, creature(), fire(12, 10), DamageType::Fire, random);
         CHECK(on.burn.next >= 0.5F);
         CHECK(on.burn.next < 0.75F);
         const auto burnt = run(collectors, on, creature(), 12, random);
@@ -280,8 +280,8 @@ TEST_CASE("afflictions: a fire burns every one to one and a half seconds, and a 
         CHECK(burnt.times >= 7);
         CHECK(burnt.times <= 12);
         // The strength goes 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1.
-        CHECK(burnt.harm >= burnt.times);
-        CHECK(burnt.harm <= 57);
+        CHECK(burnt.damage >= burnt.times);
+        CHECK(burnt.damage <= 57);
 
         auto wound = fire(6, 1);
         wound.sprite = 0;
@@ -291,9 +291,9 @@ TEST_CASE("afflictions: a fire burns every one to one and a half seconds, and a 
         CHECK(bled.times <= 12);
     }
     Afflictions on;
-    CHECK(!collectors.burn(on, resisting(HarmType::Fire, 100), fire(12, 10), HarmType::Fire, random));
-    CHECK(collectors.burn(on, resisting(HarmType::Fire, 100), fire(12, 10), std::nullopt, random));
-    CHECK(run(collectors, on, resisting(HarmType::Fire, 100), 12, random).harm == 0);
+    CHECK(!collectors.burn(on, resisting(DamageType::Fire, 100), fire(12, 10), DamageType::Fire, random));
+    CHECK(collectors.burn(on, resisting(DamageType::Fire, 100), fire(12, 10), std::nullopt, random));
+    CHECK(run(collectors, on, resisting(DamageType::Fire, 100), 12, random).damage == 0);
 }
 
 TEST_CASE("afflictions: a second fire keeps the larger of each") {
@@ -329,9 +329,9 @@ TEST_CASE("afflictions: poison takes a point at once and then by its level") {
     CHECK(collectors.cure(on, creature(), Cure::Poison));
     CHECK(run(collectors, on, creature(), 60, random).poisoned == 0);
 
-    CHECK(!collectors.poison(on, resisting(HarmType::Poison, 100), 16, nullptr, true, random));
+    CHECK(!collectors.poison(on, resisting(DamageType::Poison, 100), 16, nullptr, true, random));
     // 100 of 100 leaves a level of 2 at most, and a resistance of 50 a quarter to a half less.
-    const auto half = resisting(HarmType::Poison, 50);
+    const auto half = resisting(DamageType::Poison, 50);
     CHECK(collectors.poison(on, half, 8, nullptr, true, random));
     CHECK(on.poison >= 5);
     CHECK(on.poison <= 7);
@@ -350,7 +350,7 @@ TEST_CASE("afflictions: stone holds for good, and only the living turn to it") {
     for (int i = 0; i < 1000; ++i) {
         Afflictions on;
         turned += collectors.turn_to_stone(on, creature(), nullptr, random) ? 1 : 0;
-        CHECK(!collectors.turn_to_stone(on, resisting(HarmType::Petrification, 100), nullptr, random));
+        CHECK(!collectors.turn_to_stone(on, resisting(DamageType::Petrification, 100), nullptr, random));
     }
     // 100 of 125.
     CHECK(turned > 750);
@@ -446,42 +446,44 @@ TEST_CASE("afflictions: resistance takes half to all of its percentage off") {
         for (int i = 0; i < 200; ++i) {
             Afflictions on;
             const int left =
-                in->resisted(1000, HarmType::Ice, on, resisting(HarmType::Ice, 60), nullptr, false, random);
+                in->resisted(1000, DamageType::Ice, on, resisting(DamageType::Ice, 60), nullptr, false, random);
             CHECK(left <= 700);
             CHECK(left > 400);
-            CHECK(in->resisted(1000, HarmType::Fire, on, resisting(HarmType::Ice, 60), nullptr, false, random) == 1000);
-            CHECK(in->resisted(1000, HarmType::Ice, on, resisting(HarmType::Ice, 100), nullptr, false, random) == 0);
+            CHECK(in->resisted(1000, DamageType::Fire, on, resisting(DamageType::Ice, 60), nullptr, false, random) ==
+                  1000);
+            CHECK(in->resisted(1000, DamageType::Ice, on, resisting(DamageType::Ice, 100), nullptr, false, random) ==
+                  0);
             in->give(on, creature(), Status::WardOfIce, 5);
-            CHECK(in->resisted(1000, HarmType::Ice, on, creature(), nullptr, false, random) <= 550);
-            CHECK(in->resisted(1000, HarmType::Fire, on, creature(), nullptr, false, random) == 1000);
+            CHECK(in->resisted(1000, DamageType::Ice, on, creature(), nullptr, false, random) <= 550);
+            CHECK(in->resisted(1000, DamageType::Fire, on, creature(), nullptr, false, random) == 1000);
             in->give(on, creature(), Status::FireProof, 5);
-            CHECK(in->resisted(1000, HarmType::Fire, on, creature(), nullptr, false, random) == 0);
+            CHECK(in->resisted(1000, DamageType::Fire, on, creature(), nullptr, false, random) == 0);
             in->give(on, creature(), Status::Untouchable, 5);
-            CHECK(in->resisted(1000, HarmType::Gas, on, creature(), nullptr, false, random) == 0);
+            CHECK(in->resisted(1000, DamageType::Gas, on, creature(), nullptr, false, random) == 0);
         }
     }
     Being spared = creature();
     spared.kind = 659;
     Afflictions on;
     const Being by = member();
-    CHECK(collectors.resisted(10, HarmType::Magic, on, spared, &by, false, random) == 0);
-    CHECK(collectors.resisted(10, HarmType::Magic, on, spared, nullptr, false, random) == 10);
+    CHECK(collectors.resisted(10, DamageType::Magic, on, spared, &by, false, random) == 0);
+    CHECK(collectors.resisted(10, DamageType::Magic, on, spared, nullptr, false, random) == 10);
     CHECK(!collectors.afflict(on, spared, Condition::Blind, 5, &by, random));
 }
 
 TEST_CASE("afflictions: in the Steam version each level apart is a tenth of the resistance") {
     std::minstd_rand random(1);
-    Being target = resisting(HarmType::Magic, 40);
+    Being target = resisting(DamageType::Magic, 40);
     Being by = member();
     target.level = 5;
     by.level = 15;
     for (int i = 0; i < 100; ++i) {
         Afflictions on;
-        CHECK(steam.resisted(1000, HarmType::Magic, on, target, &by, true, random) == 1000);
+        CHECK(steam.resisted(1000, DamageType::Magic, on, target, &by, true, random) == 1000);
         // 80 percent: 400 to 790 come off.
         by.level = 1;
         target.level = 11;
-        const int left = steam.resisted(1000, HarmType::Magic, on, target, &by, true, random);
+        const int left = steam.resisted(1000, DamageType::Magic, on, target, &by, true, random);
         CHECK(left >= 210);
         CHECK(left <= 600);
         by.level = 15;
@@ -492,32 +494,32 @@ TEST_CASE("afflictions: in the Steam version each level apart is a tenth of the 
 TEST_CASE("afflictions: in the Steam version a member is held half as long each time, and three times at most") {
     std::minstd_rand random(1);
     const auto weapon = weapon_with(2, 20);
-    const Being striker = creature();
+    const Being attacker = creature();
     for (const bool is_member : {false, true}) {
         CAPTURE(is_member);
         Being target = is_member ? member() : creature();
         Afflictions on;
-        Afflictions of_striker;
+        Afflictions of_attacker;
         for (const float times : {1.0F, 0.5F, 0.25F, 0.0F}) {
             on.held = 0;
             on.rooted = 0;
-            steam.hit(on, target, of_striker, striker, {weapon, {}, 1}, random);
+            steam.hit(on, target, of_attacker, attacker, {weapon, {}, 1}, random);
             CHECK(on.held == (is_member ? 8.0F * times : 20.0F));
         }
         steam.pass(on, target, 20, random);
         on.held = 0;
-        steam.hit(on, target, of_striker, striker, {weapon, {}, 1}, random);
+        steam.hit(on, target, of_attacker, attacker, {weapon, {}, 1}, random);
         CHECK(on.held == (is_member ? 8.0F : 20.0F));
     }
 }
 
 TEST_CASE("afflictions: the effects of a weapon take hold on who is hit") {
     std::minstd_rand random(1);
-    const Being striker = member();
+    const Being attacker = member();
     const auto after = [&](std::uint16_t effect, std::uint16_t strength, const Being& target) {
         Afflictions on;
-        Afflictions of_striker;
-        collectors.hit(on, target, of_striker, striker, {weapon_with(effect, strength), {}, 20}, random);
+        Afflictions of_attacker;
+        collectors.hit(on, target, of_attacker, attacker, {weapon_with(effect, strength), {}, 20}, random);
         return on;
     };
     CHECK(left_of(after(1, 6, creature()), Condition::Asleep) == 6.0F);
@@ -534,11 +536,11 @@ TEST_CASE("afflictions: the effects of a weapon take hold on who is hit") {
     CHECK(after(10, 6, creature()) == Afflictions{});
     CHECK(after(14, 6, creature()) == Afflictions{});
     for (const std::uint16_t effect : std::array<std::uint16_t, 8>{1, 2, 3, 4, 5, 6, 11, 12}) {
-        CHECK(after(effect, 6, resisting(HarmType::Petrification, 100)) == Afflictions{});
+        CHECK(after(effect, 6, resisting(DamageType::Petrification, 100)) == Afflictions{});
     }
 
     // Half of 20 as the strength, for 250 × (10 + 6) ms, whatever the resistance.
-    const auto bled = after(15, 1, resisting(HarmType::Petrification, 100));
+    const auto bled = after(15, 1, resisting(DamageType::Petrification, 100));
     CHECK(bled.burn.sprite == 0);
     CHECK(bled.burn.strength == 10);
     CHECK(bled.burn.left == 4.0F);
@@ -558,8 +560,8 @@ TEST_CASE("afflictions: a killing blow needs a weak target") {
         int times = 0;
         for (int i = 0; i < 1000; ++i) {
             Afflictions on;
-            Afflictions of_striker;
-            times += collectors.hit(on, target, of_striker, member(), {weapon, {}, 5}, random).kills ? 1 : 0;
+            Afflictions of_attacker;
+            times += collectors.hit(on, target, of_attacker, member(), {weapon, {}, 5}, random).kills ? 1 : 0;
         }
         return times;
     };
@@ -572,22 +574,22 @@ TEST_CASE("afflictions: a killing blow needs a weak target") {
 
 TEST_CASE("afflictions: the strike effect of a weapon burns or chills") {
     std::minstd_rand random(1);
-    Fighter striker;
+    Fighter attacker;
     ItemRecord blade;
     blade.flags = ItemRecord::HasStrikeEffect;
     blade.strike_effect = 85;
-    CHECK(rules::strike_effect_of(blade, striker) == StrikeEffect{8, 126});
+    CHECK(rules::strike_effect_of(blade, attacker) == StrikeEffect{8, 126});
     CHECK(rules::effect_kind_of({8, 126}) == 125);
     CHECK(!rules::effect_kind_of({}));
     blade.strike_effect = 74;
     blade.level = 10;
     // A creature strikes with it as with one of level 4.
-    CHECK(rules::strike_effect_of(blade, striker) == StrikeEffect{6, 0, 1.5F});
-    striker.member = true;
+    CHECK(rules::strike_effect_of(blade, attacker) == StrikeEffect{6, 0, 1.5F});
+    attacker.member = true;
     const StrikeEffect enchantment{1, 95};
-    CHECK(rules::strike_effect_of(blade, striker, enchantment) == enchantment);
-    striker.magic_weaponry = 10;
-    CHECK(rules::strike_effect_of(blade, striker, enchantment) == StrikeEffect{6, 0, 3.0F});
+    CHECK(rules::strike_effect_of(blade, attacker, enchantment) == enchantment);
+    attacker.magic_weaponry = 10;
+    CHECK(rules::strike_effect_of(blade, attacker, enchantment) == StrikeEffect{6, 0, 3.0F});
 
     ItemRecord claw;
     claw.attack_flags = ItemRecord::Claw;
@@ -596,39 +598,39 @@ TEST_CASE("afflictions: the strike effect of a weapon burns or chills") {
     CHECK(rules::strike_effect_of(claw, beast) == StrikeEffect{0, 0, 3.0F});
 
     Afflictions on;
-    Afflictions of_striker;
-    CHECK(!collectors.hit(on, creature(), of_striker, member(), {blade, {8, 126}, 7}, random).kills);
+    Afflictions of_attacker;
+    CHECK(!collectors.hit(on, creature(), of_attacker, member(), {blade, {8, 126}, 7}, random).kills);
     // Half of 7 as the strength, for 250 × (3 + 6) ms.
     CHECK(on.burn.sprite == 126);
     CHECK(on.burn.strength == 3);
     CHECK(on.burn.left == 2.25F);
 }
 
-TEST_CASE("afflictions: the touches add to a blow and are spent on it") {
+TEST_CASE("afflictions: the touches add to a hit and are spent on it") {
     std::minstd_rand random(1);
     for (const auto* in : {&collectors, &steam}) {
         const bool is_steam = in == &steam;
         CAPTURE(is_steam);
-        Afflictions of_striker;
-        in->give(of_striker, member(), Status::BurningHands, 60);
+        Afflictions of_attacker;
+        in->give(of_attacker, member(), Status::BurningHands, 60);
         Afflictions on;
-        auto taken = in->hit(on, creature(), of_striker, member(), {{}, {}, 40}, random);
+        auto taken = in->hit(on, creature(), of_attacker, member(), {{}, {}, 40}, random);
         CHECK(taken.shown.number == 5);
         CHECK(on.burn.sprite == 110);
         // 250 × (20 + 6) ms, 5 or 6 seconds at the most, and 100 × 10 ms.
         CHECK(on.burn.left == (is_steam ? 7.0F : 6.0F));
         CHECK(on.burn.strength == 22);
-        CHECK(of_striker.statuses[0].left == (is_steam ? 57.0F : 57.5F));
+        CHECK(of_attacker.statuses[0].left == (is_steam ? 57.0F : 57.5F));
 
-        of_striker = {};
-        in->give(of_striker, member(), Status::FreezingTouch, 60);
+        of_attacker = {};
+        in->give(of_attacker, member(), Status::FreezingTouch, 60);
         on = {};
-        in->hit(on, creature(), of_striker, member(), {{}, {}, 40, true}, random);
+        in->hit(on, creature(), of_attacker, member(), {{}, {}, 40, true}, random);
         CHECK(on == Afflictions{});
-        CHECK(of_striker.statuses[0].left == 60.0F);
-        in->hit(on, creature(), of_striker, member(), {{}, {}, 40, false, {7.9F}}, random);
+        CHECK(of_attacker.statuses[0].left == 60.0F);
+        in->hit(on, creature(), of_attacker, member(), {{}, {}, 40, false, {7.9F}}, random);
         CHECK(left_of(on, Condition::Frozen) == 7.0F);
-        CHECK(of_striker.statuses[0].left == 57.5F);
+        CHECK(of_attacker.statuses[0].left == 57.5F);
     }
 }
 
@@ -666,112 +668,112 @@ TEST_CASE("afflictions: a creature that fights for a member does so for a time")
     CHECK(taken(18) == 0);
 }
 
-TEST_CASE("afflictions: what a blow of the Collector's Edition makes of them") {
+TEST_CASE("afflictions: what a hit of the Collector's Edition does to them") {
     std::minstd_rand random(1);
-    Afflictions of_striker;
+    Afflictions of_attacker;
     Afflictions on;
     const auto weighed = [&](bool missile) {
-        Fighter striker;
-        striker.strike = 40;
-        striker.more_harm = 10;
+        Fighter attacker;
+        attacker.strike = 40;
+        attacker.damage_bonus_percent = 10;
         Fighter target;
         target.parry = 30;
         target.worn_parry = 4;
         target.parry_skill = 3;
         target.armour = 20;
-        collectors.weigh(striker, of_striker, target, on, missile, random);
-        return std::pair(striker, target);
+        collectors.weigh(attacker, of_attacker, target, on, missile, random);
+        return std::pair(attacker, target);
     };
-    auto [striker, target] = weighed(false);
-    CHECK(striker.strike == 40);
+    auto [attacker, target] = weighed(false);
+    CHECK(attacker.strike == 40);
     CHECK(target.parry == 30);
 
-    of_striker.statuses = {{Status::RuneStrike, 5}, {Status::RuneWarrior, 5}, {Status::Unseen, 5}};
+    of_attacker.statuses = {{Status::RuneStrike, 5}, {Status::RuneWarrior, 5}, {Status::Unseen, 5}};
     on.statuses = {{Status::RuneArmour, 5}, {Status::RuneWarrior, 5}, {Status::Faint, 5}, {Status::RuneShield, 5}};
-    std::tie(striker, target) = weighed(false);
+    std::tie(attacker, target) = weighed(false);
     // 2 × (2 + 5 + 4 − 15).
-    CHECK(striker.strike == 32);
-    CHECK(striker.more_harm == 45);
+    CHECK(attacker.strike == 32);
+    CHECK(attacker.damage_bonus_percent == 45);
     CHECK(target.parry == 35);
     CHECK(target.armour == 30);
     CHECK(target.shield > 0);
-    std::tie(striker, target) = weighed(true);
-    CHECK(striker.strike == 10);
-    CHECK(striker.more_harm == 10);
+    std::tie(attacker, target) = weighed(true);
+    CHECK(attacker.strike == 10);
+    CHECK(attacker.damage_bonus_percent == 10);
     CHECK(target.armour == 20);
 
-    of_striker = {};
-    of_striker.statuses = {{Status::Weakened, 5}, {Status::Bloodlust, 5}};
-    of_striker.enchantment = {96, 30};
+    of_attacker = {};
+    of_attacker.statuses = {{Status::Weakened, 5}, {Status::Bloodlust, 5}};
+    of_attacker.enchantment = {96, 30};
     on = {};
     on.statuses = {{Status::Softened, 5}};
     on.stone = true;
-    std::tie(striker, target) = weighed(false);
+    std::tie(attacker, target) = weighed(false);
     // (40 + 2 × (20 + 10)) / 2 − 20.
-    CHECK(striker.strike == 30);
+    CHECK(attacker.strike == 30);
     // (10 + 35) / 2 − 50 + 50.
-    CHECK(striker.more_harm == 22);
+    CHECK(attacker.damage_bonus_percent == 22);
     CHECK(target.parry == 4);
     CHECK(target.parry_skill == 0);
 
-    of_striker = {};
+    of_attacker = {};
     on = {};
-    collectors.afflict(of_striker, creature(), Condition::Blind, 5, nullptr, random);
+    collectors.afflict(of_attacker, creature(), Condition::Blind, 5, nullptr, random);
     collectors.afflict(on, creature(), Condition::InVines, 1, nullptr, random);
-    std::tie(striker, target) = weighed(false);
+    std::tie(attacker, target) = weighed(false);
     // 2 × (−10 + 10 + 4 quarters of a second + 4).
-    CHECK(striker.strike == 56);
+    CHECK(attacker.strike == 56);
     CHECK(target.armour == 30);
-    std::tie(striker, target) = weighed(true);
-    CHECK(striker.strike == 46);
+    std::tie(attacker, target) = weighed(true);
+    CHECK(attacker.strike == 46);
 }
 
-TEST_CASE("afflictions: what a blow of the Steam version makes of them") {
+TEST_CASE("afflictions: what a hit of the Steam version does to them") {
     std::minstd_rand random(1);
-    const rules::Fights fights(true);
-    Fighter striker;
-    striker.member = true;
-    striker.dexterity = 0;
-    striker.level = 1;
+    const rules::CombatRules combat_rules(true);
+    Fighter attacker;
+    attacker.member = true;
+    attacker.dexterity = 0;
+    attacker.level = 1;
     Fighter target;
     target.level = 60;
     target.agility = 100;
     const rules::Weapon weapon{{0, 0, 40}};
-    const auto hits = [&](const Afflictions& of_striker, const Afflictions& on) {
-        Fighter by = striker;
+    const auto hits = [&](const Afflictions& of_attacker, const Afflictions& on) {
+        Fighter by = attacker;
         Fighter whom = target;
-        steam.weigh(by, of_striker, whom, on, false, random);
+        steam.weigh(by, of_attacker, whom, on, false, random);
         int times = 0;
         int most = 0;
         for (int i = 0; i < 500; ++i) {
-            const auto blow = fights.blow(by, weapon, whom, random);
-            times += blow.end == rules::Blow::End::Hit ? 1 : 0;
-            most = std::max(most, blow.force);
+            const auto result = combat_rules.resolve_attack(by, weapon, whom, random);
+            times += result.outcome == rules::AttackResult::Outcome::Hit ? 1 : 0;
+            most = std::max(most, result.force);
         }
         return std::pair(times, most);
     };
     // The levels leave a chance of 5 percent, and the dodge most of the rest.
     CHECK(hits({}, {}).first < 30);
-    Afflictions of_striker;
-    of_striker.statuses = {{Status::RuneStrike, 5}};
+    Afflictions of_attacker;
+    of_attacker.statuses = {{Status::RuneStrike, 5}};
     Afflictions on;
     on.stone = true;
-    CHECK(hits(of_striker, on).first == 500);
-    CHECK(hits(of_striker, on).second == 78);
-    of_striker.statuses.push_back({Status::Weakened, 5});
-    CHECK(hits(of_striker, on).second == 29);
+    CHECK(hits(of_attacker, on).first == 500);
+    CHECK(hits(of_attacker, on).second == 78);
+    of_attacker.statuses.push_back({Status::Weakened, 5});
+    CHECK(hits(of_attacker, on).second == 29);
 
     Fighter by;
     Fighter whom;
     whom.dodge = 9;
-    of_striker = {};
-    of_striker.enchantment = {107, 5};
+    of_attacker = {};
+    of_attacker.enchantment = {107, 5};
     on = {};
     on.statuses = {{Status::RuneArmour, 5}, {Status::Softened, 5}, {Status::RuneWarrior, 5}, {Status::Berserk, 5}};
     on.conditions[static_cast<std::size_t>(Condition::Afraid)] = 3;
-    steam.weigh(by, of_striker, whom, on, false, random);
+    steam.weigh(by, of_attacker, whom, on, false, random);
     CHECK(by.skill == 12);
-    CHECK(by.more_harm == 125);
+    CHECK(by.damage_bonus_percent == 125);
     CHECK(!by.never_misses);
     CHECK(whom.dodges == Fighter::Dodges::Half);
     CHECK(whom.dodge == 9);
@@ -786,7 +788,7 @@ TEST_CASE("afflictions: a status of the Steam version strikes in place of the we
     CHECK(!steam.touch_weapon({}));
     std::minstd_rand random(1);
     // A third of 30 and 1, and below 5.
-    const int back = steam.harm_of_vengeance(30, random);
+    const int back = steam.vengeance_damage(30, random);
     CHECK(back >= 11);
     CHECK(back <= 15);
     // Twice a fifth of 20 and 1, and below 5.
@@ -811,7 +813,7 @@ TEST_CASE("afflictions: waits, casts and walks") {
     std::minstd_rand random(1);
     int broken = 0;
     for (int i = 0; i < 1000; ++i) {
-        broken += rules::breaks_off_a_row(on, random) ? 1 : 0;
+        broken += rules::breaks_off_combo(on, random) ? 1 : 0;
     }
     CHECK(broken > 700);
     CHECK(broken < 800);

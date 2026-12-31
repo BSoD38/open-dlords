@@ -295,7 +295,7 @@ struct Open {
         actions.actions.resize(200);
         character.level = 5;
         character.hit_points = 10;
-        simulation.fight_by(rules::Fights(false), items);
+        simulation.fight_by(rules::CombatRules(false), items);
         simulation.spawn_by({&places, &monsters, Encounters(false), segment, true, timing});
         simulation.hold_encounters(false);
         simulation.lead({30, start, 0.0F, actions});
@@ -439,7 +439,7 @@ struct Indoors {
         character.level = 5;
         character.hit_points = 10;
         simulation.emplace(bsp, waypoints, level::MovingDoors(), 1, flags, nullptr);
-        simulation->fight_by(rules::Fights(false), items);
+        simulation->fight_by(rules::CombatRules(false), items);
         simulation->spawn_by({&places, &monsters, Encounters(false), a_dungeon, false, usual});
         simulation->hold_encounters(false);
         simulation->lead({30, {-3200.0F, 0.0F, 0.0F}, 0.0F, actions});
@@ -715,16 +715,16 @@ TEST_CASE("a spawner waits while anybody is in its area, and shows its effect be
     REQUIRE(added);
     world.start_it();
     CHECK(world.met_within(5.0F).empty());
-    CHECK(world.simulation.blow_effects().empty());
+    CHECK(world.simulation.effect_launches().empty());
     world.simulation.actors()[*added].life.die();
 
     bool shown = false;
     for (int i = 0; i < 3 && !shown; ++i) {
         CHECK(world.met_within(1.5F * frame).empty());
-        shown = !world.simulation.blow_effects().empty();
+        shown = !world.simulation.effect_launches().empty();
     }
     REQUIRE(shown);
-    const auto& effect_shown = world.simulation.blow_effects()[0];
+    const auto& effect_shown = world.simulation.effect_launches()[0];
     CHECK(effect_shown.kind == effect);
     CHECK(effect_shown.from == Vec3{520000.0F, 0.0F, 500000.0F});
     CHECK(effect_shown.to == Vec3{520000.0F, 200.0F, 500000.0F});

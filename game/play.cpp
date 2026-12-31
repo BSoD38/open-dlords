@@ -1,10 +1,10 @@
 #include "play.h"
 
-#include "engine/data/character_id.h"
 #include "engine/camera/perspective.h"
+#include "engine/data/character_id.h"
 #include "engine/platform/window.h"
 #include "engine/render/model_renderer.h"
-#include "engine/rules/fight.h"
+#include "engine/rules/combat.h"
 #include "engine/rules/lock_attempt.h"
 #include "engine/scene/view.h"
 #include "engine/simulation/collision.h"
@@ -134,11 +134,11 @@ void Play::rise() {
     }
 }
 
-std::int32_t Play::most_hit_points() const { return rules::Fights(steam_version_).most_hit_points(character_); }
+std::int32_t Play::most_hit_points() const { return rules::CombatRules(steam_version_).most_hit_points(character_); }
 
-std::int32_t Play::most_mana() const { return rules::Fights(steam_version_).most_mana(character_); }
+std::int32_t Play::most_mana() const { return rules::CombatRules(steam_version_).most_mana(character_); }
 
-std::int32_t Play::most_breath() const { return rules::Fights(steam_version_).most_breath(character_); }
+std::int32_t Play::most_breath() const { return rules::CombatRules(steam_version_).most_breath(character_); }
 
 std::int32_t Play::breath() const { return std::max(most_breath() - leader().breath_spent(), 0); }
 
@@ -269,7 +269,7 @@ void Play::leave_statuses_behind() {
 }
 
 std::uint8_t Play::way_of_holding() const {
-    return rules::way_of_holding(character_, game_.tables.items, rules::Fights(steam_version_).skills().kung_fu);
+    return rules::way_of_holding(character_, game_.tables.items, rules::CombatRules(steam_version_).skills().kung_fu);
 }
 
 const level::MembersDress* Play::shown_dress() const {

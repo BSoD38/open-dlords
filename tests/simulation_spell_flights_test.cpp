@@ -408,11 +408,11 @@ TEST_CASE("a simulation moves the flights that are launched in it, and shows an 
     for (int frame = 0; frame < 60 && arrivals.empty(); ++frame) {
         now += 1.0 / 60.0;
         simulation.update(step, now, std::nullopt);
-        CHECK(simulation.blow_effects().size() == (frame == 0 ? 1 : 0));
+        CHECK(simulation.effect_launches().size() == (frame == 0 ? 1 : 0));
         if (frame == 0) {
-            CHECK(simulation.blow_effects()[0].kind == 111);
-            CHECK(simulation.blow_effects()[0].source == foe);
-            CHECK(simulation.blow_effects()[0].flight == number);
+            CHECK(simulation.effect_launches()[0].kind == 111);
+            CHECK(simulation.effect_launches()[0].source == foe);
+            CHECK(simulation.effect_launches()[0].flight == number);
         }
         REQUIRE(simulation.surroundings().flight_of(*number) != nullptr);
         arrivals = simulation.spell_flights().take_arrivals();

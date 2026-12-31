@@ -1615,7 +1615,7 @@ TEST_CASE("SceneRules file") {
         CHECK_THROWS_WITH_AS(SceneRules::parse(unknown_pool), "scene rules: a pool or a fire that makes no sense",
                              FormatError);
         refused([](SceneRules& r) { r.fires[0].interval = 0; }, "scene rules: a pool or a fire that makes no sense");
-        refused([](SceneRules& r) { r.fires[0].harm.sides = 0x8000; },
+        refused([](SceneRules& r) { r.fires[0].damage.sides = 0x8000; },
                 "scene rules: a pool or a fire that makes no sense");
         refused([](SceneRules& r) { r.trap_symbols[0] = 0b11111; }, "scene rules: a trap without five symbols");
         refused([](SceneRules& r) { r.trap_symbols[3] = 0b10'0000'1111; }, "scene rules: a trap without five symbols");

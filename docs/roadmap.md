@@ -347,28 +347,27 @@ is built in this phase at the latest.
       ([systems/combat.md](systems/combat.md#what-the-code-here-does)). It is
       drawn in what it wears and holds
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))
-- [ ] The rest of a fight hand to hand: the blow of a
-      member in a jump, and the skills that add to a blow as a status does (Sneak, Backstab,
-      Critical Strike, Inflict Wounds, Crushing Blow).
-      A member has its rows by where it steps, the blow that ends them, its second weapon,
-      and the skills of its weapons, Kung Fu, Parry and Iron Will, and every body type
-      has its own blows, with its second weapon and in a leap as well
-      ([systems/combat.md](systems/combat.md#the-moves-of-each-body-type)).
-      What is there and what is not is in
+- [ ] The rest of a fight hand to hand: the attack of a member in a jump, and the skills
+      that add to an attack as a status does (Sneak, Backstab, Critical Strike, Inflict
+      Wounds, Crushing Blow). A member has its combos by the direction it steps in, their
+      finishers, its second weapon, and the skills of its weapons, Kung Fu, Parry and Iron
+      Will, and every body type has its own attacks, with its second weapon and in a leap
+      as well ([systems/combat.md](systems/combat.md#the-moves-of-each-body-type)). What is
+      there and what is not is in
       [systems/combat.md](systems/combat.md#what-the-code-here-does)
 - [ ] Shooting and throwing, by members and by creatures: the
-      [missiles](systems/combat.md#a-missile), [harm round a
-      point](systems/combat.md#harm-round-a-point). Creatures and the member that the player
-      leads shoot and throw, magic weapons among them, and a missile lands on whom it meets.
-      Left: the arrow in a member's hand, a missile that stays in whom it hit, and the sounds
+      [missiles](systems/combat.md#a-missile), [area damage](systems/combat.md#area-damage).
+      Creatures and the member that the player leads shoot and throw, magic weapons among
+      them, and a missile lands on whom it meets. Left: the arrow in a member's hand, a
+      missile that stays in whom it hit, and the sounds
       ([systems/combat.md](systems/combat.md#what-the-code-here-does))
 - [ ] What creatures do besides striking, holding up a shield and [stepping aside and
       back](systems/creature-behaviour.md#steps-aside-and-back). They
       [leap](systems/creature-behaviour.md#leaping) and strike in the air, [stay
       with](systems/creature-behaviour.md#staying-with-another-creature) the creature or the
-      member that a script names, and [steal gold](systems/creature-behaviour.md#stealing)
-      and run off with it. They [fall](systems/creature-behaviour.md#falling), also off a
-      ledge that a blow pushes them over, [fly](systems/creature-behaviour.md#flying) and
+      member that a script names, and [steal gold](systems/creature-behaviour.md#stealing) and
+      run off with it. They [fall](systems/creature-behaviour.md#falling), also off a ledge
+      that a hit pushes them over, [fly](systems/creature-behaviour.md#flying) and
       [swim](systems/creature-behaviour.md#swimming). Left: the steps on their way, the line
       of text and the fade of a theft, and going after and fighting other creatures and not
       the party alone
@@ -386,8 +385,8 @@ is built in this phase at the latest.
 - [x] The [make of a find](systems/treasure.md#how-a-find-is-made) in the Steam release, and the
       [wear](systems/combat.md#wear) of shields, of the armour of a member and there of weapons,
       with what a worn one still does
-- [ ] The rest of the condition and the quality of an item: repairs, and what gear adds to the critical
-      blows, the power and the influence
+- [ ] The rest of the condition and the quality of an item: repairs, and what gear adds to the
+      critical hits, the power and the influence
 - [ ] Buying, selling and training, with the [stock of the shops](systems/treasure.md#shop-stock)
       ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
 - [ ] The growth of a member by the rules of each release. The member that is played earns
@@ -427,7 +426,7 @@ is built in this phase at the latest.
       conversation, the quests, what is carried and the spells
 - [ ] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in
       that UI layer: until then every lock opens and every trap is disarmed at the first use
-- [ ] Audio and video playback, with the sounds of blows, casts, doors, props and events
+- [ ] Audio and video playback, with the sounds of attacks, casts, doors, props and events
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an
       optional Steamworks backend. Interoperating with the original clients is a non-goal.
       The host's saved game has everything of every player, what each has seen of the maps
@@ -447,8 +446,8 @@ is built in this phase at the latest.
       - The host checks the file before it tells anyone. If it refuses the file, the session
         goes on as it was
       - Every load gives the session a new number, and every message carries that number.
-        Messages with an old number are dropped, so that a blow or a pick-up from before the
-        load does nothing in the loaded game
+        Messages with an old number are dropped, so that an attack or a pick-up from before
+        the load does nothing in the loaded game
       - The game stands still, with a notice, until every player has loaded. One who takes too
         long does not hold up the others, and comes in when ready, as one who joins does
       - The host alone decides what happens in the world, dice included. The players'

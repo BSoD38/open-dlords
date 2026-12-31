@@ -78,7 +78,7 @@ int parry(int dexterity, int agility) {
     return static_cast<int>((dexterity + agility) * 0.25 - 5.0);
 }
 
-int blow_interval_ms(int agility) {
+int attack_interval_ms(int agility) {
     const int counted = std::clamp(agility, 12, 99);
     const int saved = static_cast<int>(5.0 * counted + (counted - 11) * (200.0 / counted));
     return std::max(800 - saved, 200);

@@ -24,7 +24,7 @@ struct Hazard {
     std::uint8_t level = 0;
     // Milliseconds between two applications to a member.
     std::uint32_t interval = 0;
-    formats::Dice harm;
+    formats::Dice damage;
 
     bool operator==(const Hazard&) const = default;
 };

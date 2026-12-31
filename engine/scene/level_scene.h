@@ -47,7 +47,7 @@ namespace odl::scene {
 class LevelScene {
 public:
     // Without tables and models a level is empty and without fog or sky. All arguments have to outlive the scene.
-    // `difficulty` is the monster difficulty of `rules::Fights`.
+    // `difficulty` is the monster difficulty of `rules::CombatRules`.
     LevelScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                const assets::Tables* tables, const assets::ModelLibrary* models, int difficulty = 1);
     ~LevelScene();

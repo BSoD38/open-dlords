@@ -39,7 +39,7 @@ TEST_CASE("what stops a cast leaves nothing of it to come") {
     CHECK(casting.take_launches().size() == 1);
 }
 
-TEST_CASE("harm puts off what waits for the cast") {
+TEST_CASE("damage delays what waits for the cast") {
     Casting casting;
     CHECK_FALSE(casting.bears(10, 100));
     casting.begin({.launches = {launch(1, 1.0F, true), launch(2, 1.0F)}, .held_for = 1.0F, .steady_for = 1.0F});

@@ -15,9 +15,9 @@ public:
     void update(float seconds);
     // What has not left yet never does: after a hold or death, and in the Collector's Edition a stagger.
     void stop();
-    // Harm comes to the caster, who has `most_hit_points`. True when it does not make the caster reel. In the Steam
-    // version it can put off the cast.
-    bool bears(int harm, int most_hit_points);
+    // The caster, who has `most_hit_points`, takes damage. True when that does not stagger the caster. In the Steam
+    // version it can delay the cast.
+    bool bears(int damage, int most_hit_points);
 
     // What left since the last call.
     std::vector<rules::Launch> take_launches() { return std::exchange(left_, {}); }
@@ -27,7 +27,7 @@ public:
     bool under_way() const { return !coming_.empty(); }
     // Whether the caster cannot begin another cast, however ready it is to attack.
     bool is_steady() const { return steady_for_ > 0.0F; }
-    // Steam: whether harm can still put off the cast. Until then its caster uses nothing else.
+    // Steam: whether damage can still delay the cast. Until then its caster uses nothing else.
     bool is_held() const { return held_for_ > 0.0F; }
 
 private:
@@ -35,7 +35,7 @@ private:
     std::vector<rules::Launch> left_;
     std::vector<rules::HandEmitter> emitters_;
     float steady_for_ = 0;
-    // How long the harm can still put off the last cast, and how long it could at first.
+    // How long damage can still delay the last cast, and how long it could at first.
     float held_for_ = 0;
     float whole_ = 0;
     int times_put_off_ = 0;

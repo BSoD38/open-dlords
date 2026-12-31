@@ -48,7 +48,7 @@ inline TestSceneRulesImage build_scene_rules(std::uint32_t data_address, const o
     const auto hazards = [&](const std::vector<odl::data::Hazard>& rows) {
         constexpr std::size_t row_size = 20;
         for (const auto& row : rows) {
-            data.u32(row.harm.count).u32(row.harm.sides).u32(row.harm.base);
+            data.u32(row.damage.count).u32(row.damage.sides).u32(row.damage.base);
             data.u16(row.kind).u16(row.level).u32(row.interval);
         }
         data.fill((32 - rows.size()) * row_size, 0);

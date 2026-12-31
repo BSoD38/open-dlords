@@ -26,7 +26,7 @@ struct Fighter {
     // The part of `parry` that worn items give, which is all that one who is held or blind has.
     int worn_parry = 0;
     // A damage bonus in percent.
-    int more_harm = 0;
+    int damage_bonus_percent = 0;
     // Steam release only. A creature's `agility` is the parry value of its record. `skill` is the skill with
     // the weapon in use, plus the strike bonuses of worn items.
     int strength = 0;
@@ -73,76 +73,76 @@ inline constexpr Fighter no_striker{.member = true};
 inline Fighter with_style(Fighter attacker, const StyleBonus& style) {
     attacker.strike += 2 * style.strike;
     attacker.skill += style.strike;
-    attacker.more_harm += style.more_harm;
+    attacker.damage_bonus_percent += style.damage_bonus_percent;
     return attacker;
 }
 
 struct Weapon {
-    formats::Dice harm;
+    formats::Dice damage;
     int accuracy = 0;
     // Steam release only. At least 1.
     int quality = 1;
-    // Its remaining condition in percent, which limits the roll of `harm`.
+    // Its remaining condition in percent, which limits the roll of `damage`.
     float left = 100.0F;
 };
 
-struct Blow {
-    // `Stopped`: absorbed by armour, or the target is invulnerable.
-    enum class End : std::uint8_t { Missed, Parried, Dodged, Blocked, Stopped, Hit };
+struct AttackResult {
+    // `Absorbed`: by armour, or the target is invulnerable.
+    enum class Outcome : std::uint8_t { Missed, Parried, Dodged, Blocked, Absorbed, Hit };
 
-    End end = End::Hit;
+    Outcome outcome = Outcome::Hit;
     // Hit points lost. Can be 0 even for a `Hit`.
-    int harm = 0;
-    // The damage before armour, which determines the knockback. For a blocked blow it is the damage that was blocked,
-    // and for a blow that a worn shield blocks in part, the damage that got through.
+    int damage = 0;
+    // The damage before armour, which determines the knockback. For a blocked attack it is the damage that was blocked,
+    // and for an attack that a worn shield blocks in part, the damage that got through.
     int force = 0;
     // The damage that hit a raised shield. A worn shield can let part of it through.
     int on_shield = 0;
     // The damage that reached the armour, whether or not the armour stopped it.
     int on_armour = 0;
-    // Steam release only: a creature blocked the whole blow and strikes back at once.
-    bool answered = false;
+    // Steam release only: a creature blocked the whole attack and strikes back at once.
+    bool countered = false;
 
-    bool meets_shield() const { return end == End::Blocked || on_shield > 0; }
-    bool throws_sparks() const { return meets_shield() || end == End::Stopped; }
-    bool shows_hit_effect() const { return throws_sparks() || end == End::Hit; }
+    bool meets_shield() const { return outcome == Outcome::Blocked || on_shield > 0; }
+    bool throws_sparks() const { return meets_shield() || outcome == Outcome::Absorbed; }
+    bool shows_hit_effect() const { return throws_sparks() || outcome == Outcome::Hit; }
 
-    bool operator==(const Blow&) const = default;
+    bool operator==(const AttackResult&) const = default;
 };
 
 // How a target staggers when hurt, and for how long it can do nothing else.
-struct Reeling {
-    // `Lightly` only makes a party member wait. Few body types can be `ThrownDown`.
-    enum class How : std::uint8_t { Lightly, Plainly, Hard, ThrownDown };
+struct Stagger {
+    // `Light` only makes a party member wait. Few body types can get a `Knockdown`.
+    enum class Severity : std::uint8_t { Light, Medium, Heavy, Knockdown };
 
-    How how = How::Lightly;
+    Severity severity = Severity::Light;
     float seconds = 0;
 
-    bool operator==(const Reeling&) const = default;
+    bool operator==(const Stagger&) const = default;
 };
 
 // Hit points lost, remaining and maximum.
-struct Harm {
+struct DamageTaken {
     std::int32_t lost = 0;
     std::int32_t left = 0;
     std::int32_t most = 0;
 };
 
 // What damage does to the bearing of its target.
-struct Shock {
-    std::optional<Reeling> reeling{};
+struct HitReaction {
+    std::optional<Stagger> stagger{};
     // The damage is too little to stagger a target that was hurt a moment ago, or in the Steam release any target. A
     // creature then steps back from its attacker one time in three.
     bool slight = false;
 };
 
-// Where a blow makes sparks: `apart` world units from the target towards the attacker, and `lower` units below
-// the height of the blow (1.5C `00426340`, Steam `00429290`).
+// Where an attack makes sparks: `apart` world units from the target towards the attacker, and `lower` units below the
+// height of the attack (1.5C `00426340`, Steam `00429290`).
 struct Sparks {
     float apart = 380;
     float lower = 0;
-    // Effect kinds: the usual one, and the one shown when the target's guard blocks the blow. They differ only
-    // for the three body types with a magic shield.
+    // Effect kinds: the usual one, and the one shown when the target's guard blocks the attack. They differ only for
+    // the three body types with a magic shield.
     std::uint8_t kind = 109;
     std::uint8_t kind_at_its_guard = 109;
 };
@@ -150,18 +150,18 @@ Sparks sparks_of(std::size_t body_type);
 // Whether blocking wears the shield of a creature of this body type. A few body types block with magic or with their
 // own hide instead (1.5C `00426020`, Steam `00428f40`).
 bool wears_out_its_shield(std::size_t body_type);
-// Whether attackers of this body type stagger their target even when a shield or armour stops the blow
-// (1.5C `00426d60`, Steam `0042b0d0`). The same body types stagger a target that was hurt a moment ago like any other,
-// and do not stagger from little damage themselves (1.5C `0041ba50`, Steam `00427eb0`).
+// Whether attackers of this body type stagger their target even when a shield or armour absorbs the hit (1.5C
+// `00426d60`, Steam `0042b0d0`). The same body types stagger a target that was hurt a moment ago like any other, and do
+// not stagger from little damage themselves (1.5C `0041ba50`, Steam `00427eb0`).
 bool is_felt_though_stopped(std::size_t body_type);
-// The effect shown on the target of a blow with this item: the weapon's own, or that of the claws of a few
-// body types. Most have none (1.5C `00426d60` and `00426780`, Steam `0042b0d0` and `00429580`). `strike_effect_of`
-// has that of an enchantment too.
-std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fighter& striker);
+// The effect shown on the target of an attack with this item: the weapon's own, or that of the claws of a few body
+// types. Most have none (1.5C `00426d60` and `00426780`, Steam `0042b0d0` and `00429580`). `strike_effect_of` has that
+// of an enchantment too.
+std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fighter& attacker);
 // Knockback speed in world units per second, 0 for none (1.5C `00426890` and `00543ca0`, Steam `00425d20` and
 // `005755b0`). `less`: the hit is one of `Move::pushes_less`, which pushes by half its force, and not at all when
 // it is blocked or stopped (1.5C `00426d60`).
-float push_of(const Blow& blow, const Fighter& striker, const Fighter& target, bool less = false);
+float push_of(const AttackResult& result, const Fighter& attacker, const Fighter& target, bool less = false);
 
 struct HeldShield {
     const data::ItemRecord& item;
@@ -207,9 +207,9 @@ struct Skills {
 // shortcut: heraldries are ignored, and so are the skills that only add to a hit what a status would (Sneak, Backstab,
 // Critical Strike and the like); add each once fighters can have it. Statuses count once the caller has passed the
 // fighters through `AfflictionRules::weigh`.
-class Fights {
+class CombatRules {
 public:
-    explicit Fights(bool steam_version, int difficulty = 1);
+    explicit CombatRules(bool steam_version, int difficulty = 1);
     bool is_steam_version() const { return steam_version_; }
     // What the difficulty multiplies a creature by before anything is drawn or added.
     float difficulty() const { return difficulty_; }
@@ -224,9 +224,9 @@ public:
     Fighter creature(const formats::MonsterRecord& kind, float strength, std::minstd_rand& random) const;
     // Includes what worn items add, and in the Collector's Edition what an item costs a member that lacks the
     // Strength or the skill for it (1.5C `004defe0` and `004def50`, Steam `004fae80`, `0041e5a0` and `0041e520`).
-    // shortcut: bonuses to influence, power and critical blows do not count; add them once something reads them.
+    // shortcut: bonuses to influence, power and critical hits do not count; add them once something reads them.
     Fighter member(const data::Character& character, const data::ItemTable& items) const;
-    // A member's resistances in percent, by `data::HarmType`: those of its `race`, its gear and its heraldries. The
+    // A member's resistances in percent, by `data::DamageType`: those of its `race`, its gear and its heraldries. The
     // record of a shield adds none (1.5C `004defe0` and `00418900`, Steam `004fae80` and `0041eb50`).
     std::array<int, 6> resistances(const data::Character& member, const data::ItemTable& items,
                                    const data::Race& race) const;
@@ -235,8 +235,8 @@ public:
     // of the weapon, or Kung Fu for a style that counts it. The second hit of a move has 10 less strike and half the
     // skill in the Collector's Edition, where a skill of two weapons adds its level; in the Steam release the skill
     // counts no higher than halfway to that of two weapons.
-    Fighter striker(const data::Character& character, const data::ItemTable& items, const data::ItemRecord& weapon,
-                    std::uint8_t style, bool second) const;
+    Fighter attacker(const data::Character& character, const data::ItemTable& items, const data::ItemRecord& weapon,
+                     std::uint8_t style, bool second) const;
     // How far the member falls short of what all that it wears requires. 0 in the Steam release (1.5C `004defe0`).
     int shortfall_of_gear(const data::Character& member, const data::ItemTable& items) const;
     std::int32_t most_hit_points(const data::Character& member) const;
@@ -245,7 +245,7 @@ public:
     // How long a member can hold its breath, in seconds (1.5C `004d7380`, Steam `004f31a0`).
     std::int32_t most_breath(const data::Character& member) const;
     // The damage a member takes each time it is hurt by drowning (1.5C `00496ac0`, Steam `004ac530`).
-    std::int32_t harm_of_drowning(const data::Character& member, std::minstd_rand& random) const;
+    std::int32_t drowning_damage(const data::Character& member, std::minstd_rand& random) const;
     Weapon weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make = std::nullopt,
                   const std::optional<std::int32_t>& condition = std::nullopt) const;
     // A creature's hit points: `rolled` is from its record's dice.
@@ -254,59 +254,60 @@ public:
     std::int32_t experience(const formats::MonsterRecord& kind, float strength) const;
     float speed(const formats::MonsterRecord& kind, float strength) const;
     // The delay after a creature's attack, in seconds, and after it shoots or throws.
-    float wait_after_a_blow(const formats::MonsterRecord& kind, float strength) const;
-    float wait_after_a_shot(const formats::MonsterRecord& kind, float strength) const;
+    float attack_delay(const formats::MonsterRecord& kind, float strength) const;
+    float shot_delay(const formats::MonsterRecord& kind, float strength) const;
     // The minimum delay after a party member's attack, in seconds.
-    float wait_after_a_blow(const data::Character& member, const data::ItemTable& items) const;
+    float attack_delay(const data::Character& member, const data::ItemTable& items) const;
     // The same after it shoots a bow, or throws a weapon (1.5C `0042c1e0` and `0042c620`, Steam `00437f40` and
     // `004383c0`).
-    float wait_after_a_shot(const data::Character& member, const data::ItemTable& items, bool thrown) const;
+    float shot_delay(const data::Character& member, const data::ItemTable& items, bool thrown) const;
     // Divides the duration of a member's swings. `holding` is a result of `way_of_holding`.
     float quickness_of_swings(const data::Character& member, std::uint8_t holding) const;
-    Blow blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) const;
+    AttackResult resolve_attack(const Fighter& attacker, const Weapon& weapon, const Fighter& target,
+                                std::minstd_rand& random) const;
     // A shot or thrown item meets `target` (1.5C `00428ba0`, Steam `0042d9b0`). `missile` is the item that flies: the
     // arrow, not the bow. `beyond` is how far the two are apart past that item's range, in world units.
-    // A `Blow::End::Parried` or `Stopped` missile flies on.
-    Blow missile(Fighter attacker, const Weapon& missile, const Fighter& target, float beyond,
-                 std::minstd_rand& random) const;
+    // An `AttackResult::Outcome::Parried` or `Absorbed` missile flies on.
+    AttackResult resolve_missile(Fighter attacker, const Weapon& missile, const Fighter& target, float beyond,
+                                 std::minstd_rand& random) const;
     // The damage of a spell that gets through armour (Steam `00427eb0`). Armour absorbs none in the Collector's
     // Edition. Without an `attacker_level` nobody caused it.
-    int harm_past_armour(int harm, std::optional<int> attacker_level, const Fighter& target,
-                         std::minstd_rand& random) const;
-    // The condition of a shield after it was hit by a blow (1.5C `00426020`, Steam `00428f40`). At 0 the shield
-    // breaks in the Collector's Edition. In the Steam release it stays, but blocks little.
-    std::int32_t condition_after(const Blow& blow, const HeldShield& shield, std::minstd_rand& random) const;
+    int damage_past_armour(int damage, std::optional<int> attacker_level, const Fighter& target,
+                           std::minstd_rand& random) const;
+    // The condition of a shield after it was hit (1.5C `00426020`, Steam `00428f40`). At 0 the shield breaks in the
+    // Collector's Edition. In the Steam release it stays, but blocks little.
+    std::int32_t condition_after(const AttackResult& result, const HeldShield& shield, std::minstd_rand& random) const;
     // Wears the member's shield, and removes it if it breaks.
-    void wear_shield(data::Character& member, const data::ItemTable& items, const Blow& blow,
+    void wear_shield(data::Character& member, const data::ItemTable& items, const AttackResult& result,
                      std::minstd_rand& random) const;
     // Wears one random piece of the member's armour, and removes it if it breaks (1.5C `00425a40`, Steam
-    // `00425380`). Returns the rating of that piece, which `weapon_after` takes, or 0 when the blow met none.
-    int wear_armour(data::Character& member, const data::ItemTable& items, const Blow& blow,
+    // `00425380`). Returns the rating of that piece, which `weapon_after` takes, or 0 when no armour was hit.
+    int wear_armour(data::Character& member, const data::ItemTable& items, const AttackResult& result,
                     std::minstd_rand& random) const;
-    // The condition of a weapon after this blow with it. It wears in the Steam release only (`004258f0`), and at 0 it
-    // stays. `armour` is the rating of the armour that the blow met, which counts when no shield of `target` did.
-    std::int32_t weapon_after(const Blow& blow, const data::ItemRecord& item, std::int32_t condition,
+    // The condition of a weapon after this attack with it. It wears in the Steam release only (`004258f0`), and at 0 it
+    // stays. `armour` is the rating of the armour that was hit, which counts when no shield of `target` was hit.
+    std::int32_t weapon_after(const AttackResult& result, const data::ItemRecord& item, std::int32_t condition,
                               const Fighter& target, int armour, std::minstd_rand& random) const;
     // Wears the weapon that the member struck `target` with: the one in its main hand, or with `second` the one in its
     // second hand.
-    void wear_weapon(data::Character& member, const data::ItemTable& items, const Blow& blow, const Fighter& target,
-                     std::minstd_rand& random, bool second = false) const;
-    // Rolls whether a creature that avoided this blow lowers its guard and can strike back without waiting.
-    bool answers_at_once(const Blow& blow, std::minstd_rand& random) const;
-    // How a target of this body type staggers from damage, or nothing if it does not. `shaken` is whether it was
-    // already hurt in the last `seconds_shaken` (1.5C `0041ba50` and `0041b760`, Steam `00427eb0` and
+    void wear_weapon(data::Character& member, const data::ItemTable& items, const AttackResult& result,
+                     const Fighter& target, std::minstd_rand& random, bool second = false) const;
+    // Rolls whether a creature that avoided this attack lowers its guard and can strike back without waiting.
+    bool counters_at_once(const AttackResult& result, std::minstd_rand& random) const;
+    // How a target of this body type staggers from damage, or nothing if it does not. `recently_hurt` is whether it was
+    // already hurt in the last `seconds_recently_hurt` (1.5C `0041ba50` and `0041b760`, Steam `00427eb0` and
     // `00427b00`).
     // `iron_will` is a party member's level in that skill, which lessens the damage that staggers it.
-    Shock shock(const Harm& harm, bool shaken, std::size_t body_type, std::minstd_rand& random,
-                int iron_will = 0) const;
-    std::optional<Reeling> reeling(const Harm& harm, bool shaken, std::size_t body_type, std::minstd_rand& random,
-                                   int iron_will = 0) const {
-        return shock(harm, shaken, body_type, random, iron_will).reeling;
+    HitReaction hit_reaction(const DamageTaken& damage, bool recently_hurt, std::size_t body_type,
+                             std::minstd_rand& random, int iron_will = 0) const;
+    std::optional<Stagger> stagger(const DamageTaken& damage, bool recently_hurt, std::size_t body_type,
+                                   std::minstd_rand& random, int iron_will = 0) const {
+        return hit_reaction(damage, recently_hurt, body_type, random, iron_will).stagger;
     }
-    float seconds_shaken() const { return steam_version_ ? 0.1F : 3.0F; }
+    float seconds_recently_hurt() const { return steam_version_ ? 0.1F : 3.0F; }
     // How long a corpse with no loot stays (1.5C `0041ba50`, Steam `00427eb0`).
     // shortcut: five body types should disappear as soon as they have fallen; handle them once corpses fade out.
-    float seconds_a_body_lies() const { return steam_version_ ? 15.0F : 5.0F; }
+    float corpse_duration() const { return steam_version_ ? 15.0F : 5.0F; }
     Guard guard() const {
         return steam_version_ ? Guard{{0.75F, 1.675F}, {0.75F, 1.5F}, {0.9F, 1.35F}, true, true}
                               : Guard{{0.45F}, {0.6F}, {1.0F}, false, false, 1.0F, 1.0F};
@@ -323,7 +324,7 @@ public:
 private:
     void set_condition(data::Character& member, std::size_t place, std::int32_t left) const;
     int delay_ms(const data::Character& member, const data::ItemTable& items) const;
-    float wait_after(double of_the_attack_ms, const formats::MonsterRecord& kind, float strength) const;
+    float delay_after(double of_the_attack_ms, const formats::MonsterRecord& kind, float strength) const;
 
     bool steam_version_;
     float difficulty_;

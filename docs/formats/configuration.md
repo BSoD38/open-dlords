@@ -196,7 +196,7 @@ uses what is ahead, and `+cam_swingleft` brings the camera nearer.
 | `+lookleft`, `+lookright` | LOOK LEFT, RIGHT | Numpad 4; Numpad 6 | Turns the member |
 | `+lookup`, `+lookdown` | LOOK UP, DOWN | Page Up; Page Down | Changes its look |
 | `jump` | JUMP | Space, Numpad 0 | |
-| `+actionbutton` | ACTION BUTTON | Numpad 1 | [Swings at what is ahead](../systems/combat.md#a-blow) (`00443af0`). The left button of the mouse does the same |
+| `+actionbutton` | ACTION BUTTON | Numpad 1 | [Swings at what is ahead](../systems/combat.md#an-attack) (`00443af0`). The left button of the mouse does the same |
 | `+blockbutton` | BLOCK BUTTON | Numpad 3 | The right button of the mouse does the same |
 | `run_toggle` | GET-ACTIVATE-TALK | Left and right Shift | Uses what is ahead (`00415810`, answered by `00443640`) |
 | `realtime_turnbase` | EQUIP & INVENTORY | E | |

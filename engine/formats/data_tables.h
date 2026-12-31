@@ -96,7 +96,7 @@ struct TreasureRecord {
 // D6MONS.DAT. The fields of a record that the game reads, except three that are 0 for every creature in this game.
 struct MonsterRecord {
     static constexpr std::size_t size = 340;
-    static constexpr std::size_t harm_types = 6;
+    static constexpr std::size_t damage_types = 6;
     static constexpr std::size_t magic_kinds = 6;
 
     struct Gear {
@@ -167,7 +167,7 @@ struct MonsterRecord {
     std::int16_t weight = 0;
     std::array<std::uint16_t, 6> attributes{};
     // Resistances in percent to magic, fire, petrification, poison, ice and gas, in the same order as an item's six.
-    std::array<std::uint16_t, harm_types> resistances{};
+    std::array<std::uint16_t, damage_types> resistances{};
     // The dice count is also the creature's level.
     Dice hit_points;
     // `attack` is its value in the roll for its own attack or shot. `defences` are its values against the two rolls

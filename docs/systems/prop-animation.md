@@ -137,7 +137,7 @@ Nine records of 1.5C and seven of the Steam release have a second model:
 
 ### A prop that breaks
 
-A blow does not look for props. The game takes what the leader could
+An attack does not look for props. The game takes what the leader could
 [use](scene-logic.md#using-a-prop), and where that is a prop that breaks, both of these have
 the member strike at it:
 
@@ -148,10 +148,10 @@ the member strike at it:
 A trap on the prop would come first, but no prop that breaks has one in either release. The
 member then plays action 10 over what it does and cannot act again for 0.5 seconds
 (`0042a640`, Steam `004363b0`). After 0.35 seconds the prop breaks, wherever the member is by
-then (`0042a6f0`, `0053b420`, Steam `00436490`, `0056e610`), unless a flinch has broken off
-the blow (`0044ad00`). It shows its second model and does action 19, launches [effect
+then (`0042a6f0`, `0053b420`, Steam `00436490`, `0056e610`), unless a stagger has broken off
+the attack (`0044ad00`). It shows its second model and does action 19, launches [effect
 113](effect-launching.md#props-and-places) with a sound, and drops its
-[treasure](treasure.md#where-treasure-is-used). Every one breaks at the first blow, whatever
+[treasure](treasure.md#where-treasure-is-used). Every one breaks at the first hit, whatever
 the member holds.
 
 The levels have 655 such props and the overworld 27, the same in both releases.

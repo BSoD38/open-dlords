@@ -110,13 +110,14 @@ stands idle.
 - **Over the body, once**: most attacks and casts of people. The body goes on walking or
   standing under them.
 - **With the whole body, once, then standing**: the attacks whose files move all of the
-  body, such as kicks, jumps, bites and the last blow of a row, eased in over 0.2 seconds.
+  body, such as kicks, jumps, bites and the finisher of a combo, eased in over 0.2
+  seconds.
 - **Over the body, held**: three actions. They hold a gun at the ready, hold a block and
   show the cough of a member that is [ill](statuses.md#the-conditions).
 
 Some body types have no animations for the upper body alone. For lists of body types in the code,
-the monsters that attack in a row among them, the actions that are played over the body
-for everyone else are played with the whole body.
+the monsters with combos among them, the actions that are played over the body for everyone else
+are played with the whole body.
 
 An action over the body needs a body that stands or walks. Before one the game looks at the
 animation the body is in (`0044aae0`, `0044abe0`):
@@ -154,8 +155,8 @@ It does this to what the member plays, whatever changed:
 - **It stops everything that the model plays**, at once and without easing (`0046fc10`): the
   animation of the body, what is played over it and what is held over it.
 - **It removes the member's delayed actions of type 60**, which show an item in a socket
-  ([effect-launching.md](effect-launching.md#delayed-actions)). The others stay, so a blow
-  that is on its way still lands.
+  ([effect-launching.md](effect-launching.md#delayed-actions)). The others stay, so an
+  attack that is on its way still lands.
 - **It ends by putting the member in the state of standing**, with a flag set (`006aaeb8`;
   Steam `007e36ec`) that makes the idle animation 0 whatever the member is in. The animation
   eases in over 0.3 seconds from nothing, so the body goes from the pose of its skeleton

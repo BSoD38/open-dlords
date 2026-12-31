@@ -65,7 +65,7 @@ TEST_CASE("a cast launches the missile of the spell from the hand, lit by an emi
         CHECK(fire.steady_for == 1.0F);
         const auto of_a_creature = cast(spell_of(2), {.steam_version = true, .body_type = man, .time_ms = 2000});
         CHECK(of_a_creature.held_for == 2.0F);
-        CHECK_MESSAGE(!of_a_creature.launches.front().held, "harm does not put off the missile of a creature");
+        CHECK_MESSAGE(!of_a_creature.launches.front().held, "damage does not delay the missile of a creature");
     }
 }
 
@@ -201,7 +201,7 @@ TEST_CASE("a weapon that shoots magic sends the missiles of its number") {
     CHECK(!cast_of_a_weapon(13, member));
 }
 
-TEST_CASE("harm puts a cast off, less each time") {
+TEST_CASE("damage delays a cast, less each time") {
     CHECK(put_off(3.0F, 5, 200, 0) == doctest::Approx(0.375F));
     CHECK(put_off(3.0F, 50, 200, 0) == doctest::Approx(0.9F));
     CHECK(put_off(3.0F, 50, 200, 1) == doctest::Approx(0.6F));
@@ -252,11 +252,11 @@ TEST_CASE("a creature chooses its spell by its distance, its pool and who needs 
                                  .purpose = purpose,
                                  .needs_a_clear_way = clear_way});
     };
-    add(1, Spell::Harms, true);
-    add(2, Spell::Harms);
+    add(1, Spell::Attacks, true);
+    add(2, Spell::Attacks);
     add(4, Spell::Heals);
     add(6, Spell::Summons);
-    add(31, Spell::Harms);
+    add(31, Spell::Attacks);
     MonsterRecord kind;
     kind.body_type = man;
     kind.magic = {0, 9, 0, 0, 0};

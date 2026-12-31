@@ -219,7 +219,7 @@ the second number is the heading, 1024 to a full turn. It is not kept below one.
 | 0x12C or 0x160 | Numbers of the creature that change: its condition, what it is doing, whom it fights |
 | 3 floats, i32 | Speed |
 | 7 × i32 | Timers |
-| u8, i16 | Who has harmed it; whom it talks with |
+| u8, i16 | Who has damaged it; whom it talks with |
 | i16 | Not −1 for a member that others go along with: 0x12 more bytes say who |
 | i16, i16, i32 | Water it stands in; the state of its body |
 | 3 floats, i32 | |

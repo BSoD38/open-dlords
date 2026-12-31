@@ -3,7 +3,7 @@
 
 #include "engine/data/character_rules.h"
 #include "engine/formats/io.h"
-#include "engine/rules/fight.h"
+#include "engine/rules/combat.h"
 #include "engine/rules/making.h"
 #include "engine/rules/spell_book.h"
 
@@ -490,7 +490,7 @@ TEST_CASE("mana comes back by the Intellect and the level, faster in camp and sl
     CHECK(after(5, {.casting = true}) == 0);
     member.skills[channel] = 20;
     CHECK(after(1, {}) == 20);
-    CHECK(after(1000, {}) == odl::rules::Fights(true).most_mana(member));
+    CHECK(after(1000, {}) == odl::rules::CombatRules(true).most_mana(member));
     member.hit_points = 0;
     CHECK(after(1, {}) == 0);
 

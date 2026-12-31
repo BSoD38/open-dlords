@@ -172,7 +172,7 @@ TEST_CASE("a door that is blocked by the leader takes hit points from it, twice 
         Doorway doorway(door, with_a_wall);
         data::Character character;
         character.hit_points = 40;
-        doorway.simulation.fight_by(rules::Fights(false), items);
+        doorway.simulation.fight_by(rules::CombatRules(false), items);
         doorway.simulation.lead({30, {0, rest, 60 * units}, 0.0F, doorway.actions});
         doorway.simulation.leader()->character = &character;
         doorway.simulation.open_doors(false);
@@ -187,7 +187,7 @@ TEST_CASE("a door that is blocked by the leader takes hit points from it, twice 
                 ++times;
                 CHECK(lost <= (heavy ? 30 : 6));
                 CHECK((lost >= (heavy ? 15 : 2) || character.hit_points == 0));
-                CHECK(!doorway.simulation.blow_effects().empty());
+                CHECK(!doorway.simulation.effect_launches().empty());
             }
         }
         CHECK(doorway.simulation.leader()->dead());
@@ -258,7 +258,7 @@ TEST_CASE("a creature goes after the leader") {
     CHECK(doorway.creature().creature.position.z > 6000.0F);
 }
 
-TEST_CASE("a door hurts a creature twice a second at most, which flinches, unless its script forbids it") {
+TEST_CASE("a door hurts a creature twice a second at most and staggers it, unless its script forbids it") {
     namespace action = level::creature_action;
     auto actions = no_actions();
     actions.actions[action::flinch].plays = {
@@ -305,7 +305,7 @@ TEST_CASE("a door hurts a creature twice a second at most, which flinches, unles
         CHECK(actor.life.dead() == can_be_hurt);
     }
 
-    // A creature with many hit points does not flinch at a second crush that follows at once, as it takes too little
+    // A creature with many hit points does not stagger from a second crush that follows at once, as it takes too little
     // damage. Its kind shows nothing when it is hurt.
     kind.hit_points.base = 30000;
     kind.blood = 3;

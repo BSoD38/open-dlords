@@ -32,9 +32,9 @@ void Casting::stop() {
     held_for_ = 0.0F;
 }
 
-bool Casting::bears(int harm, int most_hit_points) {
+bool Casting::bears(int damage, int most_hit_points) {
     if (held_for_ > 0.0F) {
-        held_for_ += rules::put_off(whole_, harm, most_hit_points, times_put_off_++);
+        held_for_ += rules::put_off(whole_, damage, most_hit_points, times_put_off_++);
         return true;
     }
     return is_steady();

@@ -77,12 +77,12 @@ two columns name the routines that read the field in the record.
 | 0x26 | i16 | Height of the creature, in world units: of the cylinder that it [collides](../systems/creature-behaviour.md#collisions) by, and for the bounding sphere it has until its bounds are computed from its model's vertices. 1648 for 0 | `0047dff0` | `00495510` |
 | 0x28 | u32 | Speed: the creature [walks](../systems/creature-behaviour.md#the-way-there) 28 world units a second for each unit. 0 for one that stays where it is, up to 240 | set-up, `00497f80` | set-up, `004b1470` |
 | 0x2C | 6 × u16 | Attributes | set-up | set-up |
-| 0x4C | 6 × u16 | Resistances in percent, one for each of six types of harm: the routine that is asked how much harm of a type a creature takes leaves that share out (`00418a10`). At most 100. They are in the order of an [item](item-table.md)'s six: magic, fire, petrification, poison, ice and gas. [Below](#the-resistances) | set-up | set-up |
+| 0x4C | 6 × u16 | Resistances in percent, one for each of six types of damage: the routine that is asked how much damage of a type a creature takes leaves that share out (`00418a10`). At most 100. They are in the order of an [item](item-table.md)'s six: magic, fire, petrification, poison, ice and gas. [Below](#the-resistances) | set-up | set-up |
 | 0x6C | 3 × u32 | Hit points as a roll: count, sides, base. The count is also the creature's level, which spells and strikes ask for and the Steam release shows. The engine's reader refuses a record with any of the three above 32767 | set-up, `0048ecf0` | set-up, `004a6320`, `004f8bf0`, `0050ab80` |
 | 0x7A | i16 | Attack: what the creature brings to the roll for whether its strike or its shot lands (`00426d60`, `00428ba0`). 0 to 80. Scaled with the difficulty setting, as the two below are | set-up | set-up |
-| 0x7C | i16 | What the creature brings against that roll where the routine has it ward the strike off, the first of two rolls. −2 to 50 | set-up | set-up |
+| 0x7C | i16 | What the creature brings against that roll to avoid the attack, in the first of two rolls. −2 to 50 | set-up | set-up |
 | 0x7E | i16 | Defence: what it brings against the second roll. −20 to 80. What the creature wears adds to it | set-up, `0047e580` | set-up, `004994a0` |
-| 0x82 | u16 | Blood: the [effect](../systems/effect-drawing.md) that a blow leaves on the creature, kind 107 for 0, 108 for 1 and 112 for 2. Any other number leaves none; 3 is on 24 records below 385 | `0041ba50` | `00427eb0` |
+| 0x82 | u16 | Blood: the [effect](../systems/effect-drawing.md) that an attack leaves on the creature, kind 107 for 0, 108 for 1 and 112 for 2. Any other number leaves none; 3 is on 24 records below 385 | `0041ba50` | `00427eb0` |
 | 0x8A | i16 | Height that the creature keeps over the ground while it flies, in world units. 1536 where it is below 1. 256 to 2048 on 64 records | `00495e70`, `00497f80`, `0049a4a0` | `004ab840`, `004b1470` |
 | 0x90 | u16 | A spell that the creature casts from near: [below](#what-a-creature-does-in-a-fight) | `00429dc0` | `00435ac0` |
 | 0x92 | u16 | A second such spell | `00429dc0` | `00435ac0` |
@@ -113,14 +113,14 @@ A roll is `base` plus `count` rolls of 1 to `sides`. A hit point roll of 32,500 
 replaced by 32,000 plus a random 0 to 499.
 
 Gear placements, judged by the items found in each: 1 main weapon, 4 shield, 5 hair or
-headgear, 6 ranged weapon, 7 to 9 shoulder pieces, 11 body armour, 12 leg armour, 13 belt,
-14 gloves, 15 boots. Placements 2, 3 and 10 hold a mix. The code that dresses a creature
-reads three of them: a weapon of placement 1 is held in the right hand, one of placement 2
-in the left, and one of placement 6 is not shown
+headgear, 6 ranged weapon, 7 to 9 shoulder pieces, 11 body armour, 12 leg armour, 13 belt, 14
+gloves, 15 boots. Placements 2, 3 and 10 hold a mix. The code that dresses a creature reads
+three of them: a weapon of placement 1 is held in the right hand, one of placement 2 in the
+left, and one of placement 6 is not shown
 ([monsters-and-items.md](../systems/monsters-and-items.md#what-a-monster-wears-and-holds))
 until the creature [takes it in its hand](../systems/combat.md#which-weapon-a-creature-holds)
 to shoot or throw. The weapons of placement 6 are bows and weapons to throw, and those of
-placement 1 are weapons for blows but for a few magic ones.
+placement 1 are melee weapons but for a few magic ones.
 
 The records from 385 on are those of this game, and each has a body type that the game has a
 model for. The records below 385 carry the names of other settings, and their body types
@@ -161,8 +161,8 @@ creature of type 14 looks for a target although it has flag `0x01` (`004957e0`, 
 The routines of spells and of strikes ask for the type; what comes of it is in
 [combat.md](../systems/combat.md) and [spells.md](../systems/spells.md). What they single out:
 
-- A spell that is told to harm only some creatures harms types 2, 4 and 7 in one case and
-  types 2, 3, 4, 6 and 7 in the other (`0041d300`, `0041f7a0`).
+- A spell that is told to damage only some creatures damages types 2, 4 and 7 in one case
+  and types 2, 3, 4, 6 and 7 in the other (`0041d300`, `0041f7a0`).
 - One of the things that a spell does takes only on types 0, 1, 8, 9 and 11 (`0041f1d0`).
 - A strike asks whether the weapon is strong against the type, which an
   [item](item-table.md) says with one bit for each type (`00426d60`).
@@ -181,19 +181,19 @@ A creature with a target and nothing under way picks what it does next (`00429dc
 
 | Offset | The creature | Records |
 |---|---|---|
-| 0x118 | Strikes at all. With 0 it never goes for a blow: 21 records, heads and stones that only talk or cast. 100 on the others | 414 |
+| 0x118 | Strikes at all. With 0 it never goes for an attack: 21 records, heads and stones that only talk or cast. 100 on the others | 414 |
 | 0x119 | Casts a spell of its sixteen at a target within 32768 units and no nearer than 3,072 ([some](#what-a-creature-does-in-a-fight) cast from nearer). The routine that picks one (`004194a0`) takes them at random and leaves out those the creature has too little left for | 147 |
 | 0x11A | [Leaps](../systems/creature-behaviour.md#leaping) at a target that is neither too near nor too far, when it walks or runs (`00497f80`, Steam `004b1470`): wolves, rats, spiders, scorpions, hounds | 38 |
 | 0x11B | Casts the spell at 0x90, where the target is within the reach at 0x94 | 72 |
 | 0x11C | Casts the spell at 0x92, where the target is within the reach at 0x12C | 14 |
 | 0x11D | [Steals](../systems/creature-behaviour.md#stealing) from a target within 1,664 units (`0042ac30`). What comes of it is settled when the animation is that far (`0042ad90`): from a member of the party the creature takes gold by its level, and may then run off. The nine thieves | 9 |
 | 0x11E | Raises its shield, when it carries one | 276 |
-| 0x11F | [Steps to one side](../systems/creature-behaviour.md#steps-aside-and-back) while it waits after a blow, three times in four that it thinks of a step (`00429b80`, Steam `00426570`) | 351 |
+| 0x11F | [Steps to one side](../systems/creature-behaviour.md#steps-aside-and-back) while it waits after an attack, three times in four that it thinks of a step (`00429b80`, Steam `00426570`) | 351 |
 | 0x120 | Steps back, the fourth time (the same) | 330 |
 | 0x121 | [Takes to the air](../systems/creature-behaviour.md#flying), once every 15 seconds, when it is on the ground and may do both: [flag `0x20000`](#the-flags-of-a-creature). In the air it comes down with the rest of the chance, where the ground is no farther than its flying height and 1,024 units (`00497f80`, Steam `004b1470`) | 22 |
 
 The order is: stealing, the spell at 0x90, the spell at 0x92, a spell of the sixteen, the
-shield, and a blow when nothing else was picked.
+shield, and an attack when nothing else was picked.
 
 Some creatures have rules of their own in that routine, two by the number of their record
 and the others by their body type. The Steam routine has the same tests with the same numbers.
@@ -207,9 +207,8 @@ and the others by their body type. The Steam routine has the same tests with the
 - **Body types 37, 52, 69, 74, 83 and 124** cast one from 2,048 units on, where the others need
   3,072. **Body type 67**, Ikrella the Witch, casts one only between 1,536 and 5,192.
 - **Body type 40**, the Swamp Fiend and Malokan, with a thrown weapon in its hand: nine times in
-  ten it leaves out the test of its reach and the blow, and always while a wait of its own
-  still runs (creature `+0x448`). One more test goes with it (`00511040`), which was not
-  read.
+  ten it leaves out the test of its reach and the attack, and always while a wait of its own
+  still runs (creature `+0x448`). One more test goes with it (`00511040`), which was not read.
 - A creature of NPC number 104 whose target is no member of the party and nearer than 7,168
   units, and that picked nothing, steps aside (`00429b80`) and does not close in.
 
@@ -219,7 +218,7 @@ The six at 0x4C are percentages against magic, fire, petrification, poison, ice 
 types 0 to 5. The set-up copies them to the creature (`00492b60`, to `+0x36e`), and a member
 of the party gets its six from what it wears: the six of each [item](item-table.md) worn are
 added type by type, each up to 100, shields left out (`004defe0`, `00492190`, `004922f0`).
-The routine that is asked how much harm of a type a creature takes (`00418a10`, Steam
+The routine that is asked how much damage of a type a creature takes (`00418a10`, Steam
 `0041ec60`) reads both the same way, which is what gives the order.
 
 What passes it a type agrees: a weapon's hit effects (`00425250`) roll sleep, stun,
@@ -229,10 +228,10 @@ of its record (`0041cf30`). A member also gets 10 for a heraldry, by the type th
 heraldry's own line of text names (`00418900`, Steam `0041eb50`). So type 2 is what anything
 that holds a creature is rolled against, and not stone alone.
 
-The same routine does [more with the number](../systems/combat.md#harm-round-a-point): statuses add to it or raise it, a caster's level takes from it,
-100 or more leaves no harm, and the harm loses half the percentage and a random share of
-the other half, the percentage counted as 95 at most. Record 659 takes no harm from a member
-of the party.
+The same routine does [more with the number](../systems/combat.md#area-damage): statuses add to it
+or raise it, a caster's level takes from it, 100 or more leaves no damage, and the damage loses half
+the percentage and a random share of the other half, the percentage counted as 95 at most. Record
+659 takes no damage from a member of the party.
 
 ### The flags of a creature
 
@@ -245,7 +244,7 @@ of the party.
 | `0x200` | Something to ride: who is on it is drawn and moved with it. A horse and a mine trolley, both below 385 | `0043a030`, `0042b560`, `00495e70` | `00446970`, `00437370`, `004ab840` | 0 |
 | `0x800` | It stays in the water | `00494400`, `00496ac0`, `00497f80` | `004a99b0`, `004ac530`, `004b1470` | 8 |
 | `0x2000` | It goes in the water and out of it | `00494400`, `00497f80` | `004a99b0`, `004b1470` | 5 |
-| `0x4000` | Its own blows push nobody | `00426890` | `00425d20` | 24 |
+| `0x4000` | Its own attacks push nobody | `00426890` | `00425d20` | 24 |
 | `0x8000` | It [hunts](../systems/creature-behaviour.md#noticing) the party wherever that is | `004957e0`, `00497f80` | `004ab0f0`, `004b1470` | 74 |
 | `0x10000` | A raft: ridden as with `0x200`, and whoever boards it is not set on its back. One record, below 385 | `0042b2d0`, `0042b390`, `0042b560`, `00495e70`, `0050a750` | `00437110`, `004371c0`, `00437370`, `004ab840` | 0 |
 | `0x20000` | It both walks and flies, and changes by the chance at 0x121 | set-up | set-up | 23 |

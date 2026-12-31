@@ -11,7 +11,7 @@
 namespace odl::rules {
 
 // Rolls the quality of a found item. `level` is that of the lock or trap on its container, or `level_of_remains`.
-// `difficulty` is `Fights::difficulty`. Empty when the item's record has a fixed quality (Steam `0045e020`).
+// `difficulty` is `CombatRules::difficulty`. Empty when the item's record has a fixed quality (Steam `0045e020`).
 std::optional<data::ItemMake> rolled_make(const data::ItemRecord& item, int level, float difficulty,
                                           std::minstd_rand& random);
 // The `level` for rolling the items that a dead creature leaves (Steam `00571230` and `004c9300`).

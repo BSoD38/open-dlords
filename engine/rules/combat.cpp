@@ -1,4 +1,4 @@
-#include "engine/rules/fight.h"
+#include "engine/rules/combat.h"
 
 #include "engine/rules/afflictions.h"
 #include "engine/rules/collectors_rules.h"
@@ -26,8 +26,8 @@ constexpr int plate = 15;
 
 // A delay that every creature adds to the attack delay of its record (1.5C `0042cbb0`, and `0042c1e0` and `0042c620`
 // for a shot and a throw).
-constexpr double wait_of_a_blow_ms = 500.0;
-constexpr double wait_of_a_shot_ms = 1166.0;
+constexpr double attack_base_delay_ms = 500.0;
+constexpr double shot_base_delay_ms = 1166.0;
 
 double percent(std::minstd_rand& random) { return below(random, 10000) / 100.0; }
 
@@ -73,53 +73,53 @@ double skill_with(const data::ItemRecord& piece, int quality, const data::Charac
 }
 
 // What Kung Fu adds to the damage of a punch or a kick.
-int harm_of_kung_fu(const Fighter& attacker, std::minstd_rand& random) {
+int kung_fu_damage(const Fighter& attacker, std::minstd_rand& random) {
     const auto level = static_cast<std::uint32_t>(attacker.kung_fu);
     return level > 0 ? roll({1, level + 1, level / 2}, random) : 0;
 }
 
 // 1.5C `00426d60`: one roll is used for both the parry and the armour check. The Parry skill counts `parries` times.
-Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random,
-                     int parries = 2) {
+AttackResult resolve_collectors_attack(const Fighter& attacker, const Weapon& weapon, const Fighter& target,
+                                       std::minstd_rand& random, int parries = 2) {
     const int drawn = below(random, 100);
     if (drawn > collectors::chance_to_hit(attacker.strike, target.parry + parries * target.parry_skill)) {
-        return {Blow::End::Parried};
+        return {AttackResult::Outcome::Parried};
     }
-    int harm = roll(weapon.harm, random);
-    if (const int share = harm * attacker.more_harm; share != 0) {
-        harm += share / 100;
+    int damage = roll(weapon.damage, random);
+    if (const int share = damage * attacker.damage_bonus_percent; share != 0) {
+        damage += share / 100;
         // The remainder of the share is the percent chance of one more point.
         if (below(random, 100) < std::abs(share) % 100) {
-            harm += share < 0 ? -1 : 1;
+            damage += share < 0 ? -1 : 1;
         }
     }
     if (target.guards && target.shield > 0) {
-        return {Blow::End::Blocked, 0, harm, harm};
+        return {AttackResult::Outcome::Blocked, 0, damage, damage};
     }
-    const int on_armour = harm;
+    const int on_armour = damage;
     const int accuracy = weapon.accuracy + attacker.kung_fu / 2;
     if (drawn > collectors::chance_to_hit(attacker.strike + 2 * accuracy, target.armour - attacker.weapon_skill)) {
-        return {Blow::End::Stopped, 0, harm, 0, on_armour};
+        return {AttackResult::Outcome::Absorbed, 0, damage, 0, on_armour};
     }
-    harm += harm_of_kung_fu(attacker, random);
-    if (!attacker.member && target.member && harm > 1) {
-        harm -= below(random, 2);
+    damage += kung_fu_damage(attacker, random);
+    if (!attacker.member && target.member && damage > 1) {
+        damage -= below(random, 2);
     }
-    harm = std::max(harm, 0);
-    return {Blow::End::Hit, harm, harm, 0, on_armour};
+    damage = std::max(damage, 0);
+    return {AttackResult::Outcome::Hit, damage, damage, 0, on_armour};
 }
 
-// 1.5C `00428ba0`: a blow without the attacker's damage bonus. A creature brings 10 less against it.
-Blow collectors_missile(Fighter attacker, const Weapon& missile, Fighter target, int farther,
-                        std::minstd_rand& random) {
+// 1.5C `00428ba0`: an attack without the attacker's damage bonus. A creature brings 10 less against it.
+AttackResult resolve_collectors_missile(Fighter attacker, const Weapon& missile, Fighter target, int farther,
+                                        std::minstd_rand& random) {
     attacker.strike -= 2 * farther;
-    attacker.more_harm = 0;
+    attacker.damage_bonus_percent = 0;
     attacker.weapon_skill = 0;
     if (!target.member) {
         target.parry -= 10;
         target.armour -= 10;
     }
-    return collectors_blow(attacker, missile, target, random, 1);
+    return resolve_collectors_attack(attacker, missile, target, random, 1);
 }
 
 // Extra knockback from the body type of the attacker.
@@ -185,8 +185,8 @@ float share_of_a_push(std::size_t body_type) {
     }
 }
 
-// Steam `0042b0d0`: how much of a blow's damage gets through a raised shield, in percent. A shield in full
-// condition blocks all of it.
+// Steam `0042b0d0`: how much of an attack's damage gets through a raised shield, in percent. A shield in full condition
+// blocks all of it.
 int share_let_through(const Fighter& target, std::minstd_rand& random) {
     if (below(random, 100) < 10 * (static_cast<int>(target.shield_left) / 10 + 1)) {
         return 0;
@@ -205,7 +205,7 @@ int gap_between(int attacker_level, int target_level) {
 }
 
 // Steam `00427eb0` and `00426150`: the damage that gets through the armour of `target`. `more_armour` is in percent.
-int past_armour(const Fights& rules, int force, int attacker_level, const Fighter& target, int more_armour,
+int past_armour(const CombatRules& rules, int force, int attacker_level, const Fighter& target, int more_armour,
                 std::minstd_rand& random) {
     const double factor = rules.strength_of_a_creature(random);
     const int keeps = factor > 1.0 ? static_cast<int>(factor + 0.5) : 0;
@@ -220,8 +220,8 @@ int past_armour(const Fights& rules, int force, int attacker_level, const Fighte
 
 // Steam `0042b0d0`. A missile (`0042d9b0`) rolls its damage in its own way, and a raised shield that still has a rating
 // stops all of it.
-Blow steam_blow(const Fights& rules, const Fighter& attacker, const Weapon& weapon, const Fighter& target,
-                std::minstd_rand& random, bool missile = false) {
+AttackResult resolve_steam_attack(const CombatRules& rules, const Fighter& attacker, const Weapon& weapon,
+                                  const Fighter& target, std::minstd_rand& random, bool missile = false) {
     const double gap = gap_between(attacker.level, target.level);
     const double factor = rules.strength_of_a_creature(random);
     double base = 90.0;
@@ -234,7 +234,7 @@ Blow steam_blow(const Fights& rules, const Fighter& attacker, const Weapon& weap
     const int easier = !target.member && target.agility < 0 ? -target.agility : 0;
     const double aim = 0.2 * (attacker.dexterity + attacker.skill + easier) / (1.0 + (attacker.level - 1) / 100.0);
     if (percent(random) < std::clamp(100.0 - (base + gap + aim), 0.0, 95.0) && !attacker.never_misses) {
-        return {Blow::End::Missed};
+        return {AttackResult::Outcome::Missed};
     }
     const bool is_open = target.dodges == Fighter::Dodges::None;
     const double parry =
@@ -246,48 +246,48 @@ Blow steam_blow(const Fights& rules, const Fighter& attacker, const Weapon& weap
     const double dodge = is_open ? 0.0 : std::max(quickness + target.dodge, 0.0);
     const double drawn = percent(random);
     if (drawn < parry) {
-        return {Blow::End::Parried};
+        return {AttackResult::Outcome::Parried};
     }
     if (drawn < parry + dodge) {
-        return {Blow::End::Dodged};
+        return {AttackResult::Outcome::Dodged};
     }
     const int quality = std::max(weapon.quality, 1);
-    double harm = 0.0;
+    double damage = 0.0;
     if (missile) {
         // A creature that shoots at a member of a lower level counts as that level.
         const bool outranks = !attacker.member && target.member && target.level < attacker.level;
-        const int rolled = roll(weapon.harm, random);
-        harm = rolled + rolled * (outranks ? target.level : attacker.level) / 10.0;
+        const int rolled = roll(weapon.damage, random);
+        damage = rolled + rolled * (outranks ? target.level : attacker.level) / 10.0;
     } else {
-        harm = worn_rating(roll(weapon.harm, random), weapon.left) +
-               static_cast<int>(attacker.strength / 10.0 * quality) - quality;
+        damage = worn_rating(roll(weapon.damage, random), weapon.left) +
+                 static_cast<int>(attacker.strength / 10.0 * quality) - quality;
     }
-    harm += harm * attacker.more_harm / 100.0;
-    harm += harm_of_kung_fu(attacker, random);
+    damage += damage * attacker.damage_bonus_percent / 100.0;
+    damage += kung_fu_damage(attacker, random);
     if (attacker.weakened) {
-        harm *= 0.75;
+        damage *= 0.75;
     } else if (attacker.member && below(random, 10000) < 300 + 100 * attacker.dexterity / 7) {
-        harm *= 2.0;
+        damage *= 2.0;
     }
     if (!attacker.member && target.member && factor > 1.0) {
-        harm *= factor;
-    } else if (!attacker.member && target.member && factor < 1.0 && target.level < 4 && harm > 1.0) {
-        harm -= below(random, 2);
+        damage *= factor;
+    } else if (!attacker.member && target.member && factor < 1.0 && target.level < 4 && damage > 1.0) {
+        damage -= below(random, 2);
     }
-    const int on_shield = target.guards && target.shield > 0 ? static_cast<int>(harm) : 0;
+    const int on_shield = target.guards && target.shield > 0 ? static_cast<int>(damage) : 0;
     if (target.guards && target.shield > 0) {
-        const bool answered = !missile && !target.member && below(random, 2) == 0;
-        const bool stopped = answered || (missile && worn_rating(target.shield, target.shield_left) > 0);
-        harm = stopped ? 0.0 : harm * share_let_through(target, random) / 100.0;
-        if (harm < 1.0) {
-            return {Blow::End::Blocked, 0, on_shield, on_shield, 0, answered};
+        const bool countered = !missile && !target.member && below(random, 2) == 0;
+        const bool stopped = countered || (missile && worn_rating(target.shield, target.shield_left) > 0);
+        damage = stopped ? 0.0 : damage * share_let_through(target, random) / 100.0;
+        if (damage < 1.0) {
+            return {AttackResult::Outcome::Blocked, 0, on_shield, on_shield, 0, countered};
         }
     }
-    const auto force = std::max(static_cast<int>(harm), 0);
+    const auto force = std::max(static_cast<int>(damage), 0);
 
     const int more_armour = std::max(target.armour_percent - 5 * weapon.accuracy - attacker.kung_fu, -75);
-    return {Blow::End::Hit, past_armour(rules, force, attacker.level, target, more_armour, random), force, on_shield,
-            force};
+    return {AttackResult::Outcome::Hit, past_armour(rules, force, attacker.level, target, more_armour, random), force,
+            on_shield, force};
 }
 
 steam::Classes classes_of(const data::Character& member) {
@@ -298,20 +298,20 @@ steam::Classes classes_of(const data::Character& member) {
 }
 
 // The damage that gets past an item which withstands `stands` points of it, and so wears the item. 0 for none.
-int damage_past(int harm, int stands, bool steam_version, std::minstd_rand& random) {
-    if (harm <= 1 || harm <= (steam_version ? below(random, stands + 1) : stands)) {
+int damage_past(int damage, int stands, bool steam_version, std::minstd_rand& random) {
+    if (damage <= 1 || damage <= (steam_version ? below(random, stands + 1) : stands)) {
         return 0;
     }
     for (int i = 1; i <= stands; ++i) {
-        harm -= below(random, steam_version ? i / 2 + 2 : i + 1);
+        damage -= below(random, steam_version ? i / 2 + 2 : i + 1);
     }
-    return std::max(harm, 1);
+    return std::max(damage, 1);
 }
 
 // The condition of an item after damage got past it. 0 when it breaks.
-std::int32_t condition_worn_by(int harm, const data::ItemRecord& item, std::int32_t condition, bool steam_version,
+std::int32_t condition_worn_by(int damage, const data::ItemRecord& item, std::int32_t condition, bool steam_version,
                                std::minstd_rand& random) {
-    const int lost = below(random, std::max(harm, 2));
+    const int lost = below(random, std::max(damage, 2));
     const auto left = std::max(condition - lost, 0);
     if (steam_version || lost == 0) {
         return left;
@@ -321,7 +321,7 @@ std::int32_t condition_worn_by(int harm, const data::ItemRecord& item, std::int3
 }
 
 // The kinds of the bonuses of a find that count in a fight.
-enum Bonus : int { armour_bonus = 7, dodge_bonus = 8, strike_bonus = 9, delay_bonus = 11, harm_bonus = 12 };
+enum Bonus : int { armour_bonus = 7, dodge_bonus = 8, strike_bonus = 9, delay_bonus = 11, damage_bonus = 12 };
 
 int bonus_of(const data::Character::Carried& carried, Bonus kind) {
     return carried.make ? carried.make->bonus(kind) : 0;
@@ -373,15 +373,14 @@ constexpr int first_level_of_wear = 5;
 
 } // namespace
 
-Fights::Fights(bool steam_version, int difficulty)
-    : steam_version_(steam_version),
-      difficulty_(difficulty < 1    ? 0.65F
-                  : difficulty == 1 ? 1.0F
-                  : !steam_version  ? 1.75F
-                  : difficulty == 2 ? 2.0F
-                                    : 3.0F) {}
+CombatRules::CombatRules(bool steam_version, int difficulty)
+    : steam_version_(steam_version), difficulty_(difficulty < 1    ? 0.65F
+                                                 : difficulty == 1 ? 1.0F
+                                                 : !steam_version  ? 1.75F
+                                                 : difficulty == 2 ? 2.0F
+                                                                   : 3.0F) {}
 
-float Fights::strength_of_a_creature(std::minstd_rand& random, int tenths) const {
+float CombatRules::strength_of_a_creature(std::minstd_rand& random, int tenths) const {
     if (!steam_version_) {
         return static_cast<float>(tenths) * 0.1F + difficulty_;
     }
@@ -393,7 +392,7 @@ float Fights::strength_of_a_creature(std::minstd_rand& random, int tenths) const
     return strength + static_cast<float>(tenths * 0.1);
 }
 
-Fighter Fights::creature(const MonsterRecord& kind, float strength, std::minstd_rand& random) const {
+Fighter CombatRules::creature(const MonsterRecord& kind, float strength, std::minstd_rand& random) const {
     // The Collector's Edition cuts the fraction off the sum, so a value below 0 rises by 1 even at a strength of 1.
     const auto scaled = [&](std::int16_t value) {
         if (!is_scaled(kind)) {
@@ -418,7 +417,7 @@ Fighter Fights::creature(const MonsterRecord& kind, float strength, std::minstd_
     return fighter;
 }
 
-Fighter Fights::member(const data::Character& character, const data::ItemTable& items) const {
+Fighter CombatRules::member(const data::Character& character, const data::ItemTable& items) const {
     using data::ItemRecord;
     constexpr std::uint16_t belt = 2;
     constexpr std::uint16_t bracers = 4;
@@ -430,7 +429,7 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
     fighter.agility = attribute_in_use(character, data::Agility);
     fighter.strike = fighter.dexterity;
     fighter.parry = collectors::parry(fighter.dexterity, fighter.agility);
-    fighter.more_harm = steam_version_ ? 0 : fighter.strength - 25;
+    fighter.damage_bonus_percent = steam_version_ ? 0 : fighter.strength - 25;
     fighter.magic_weaponry = skill_of(character, skills().magic_weaponry);
     fighter.parry_skill = skill_of(character, skills().parry);
     if (const auto* weapon = weapon_in_hand(character, items); weapon != nullptr && weapon->skill > 0) {
@@ -458,7 +457,7 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
         }
         fighter.armour += item.armour_bonus + bonus_of(carried, armour_bonus);
         (steam_version_ ? fighter.dodge : fighter.worn_parry) += item.parry_bonus + bonus_of(carried, dodge_bonus);
-        fighter.more_harm += item.damage_bonus_percent;
+        fighter.damage_bonus_percent += item.damage_bonus_percent;
         strike += item.strike_bonus + bonus_of(carried, strike_bonus);
         if (!steam_version_) {
             const int missing = shortfall(item, character);
@@ -482,8 +481,8 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
     return fighter;
 }
 
-std::array<int, 6> Fights::resistances(const data::Character& member, const data::ItemTable& items,
-                                       const data::Race& race) const {
+std::array<int, 6> CombatRules::resistances(const data::Character& member, const data::ItemTable& items,
+                                            const data::Race& race) const {
     enum : std::size_t { magic, fire, petrification, poison, ice, gas };
     // The kinds of the bonuses of a find that add to a resistance.
     constexpr std::array<int, 6> bonuses{15, 16, 19, 18, 17, 20};
@@ -515,14 +514,15 @@ std::array<int, 6> Fights::resistances(const data::Character& member, const data
     return percent;
 }
 
-int Fights::harm_past_armour(int harm, std::optional<int> attacker_level, const Fighter& target,
-                             std::minstd_rand& random) const {
-    return steam_version_ ? past_armour(*this, harm, attacker_level.value_or(target.level), target, target.armour_percent,
-                                       random) : harm;
+int CombatRules::damage_past_armour(int damage, std::optional<int> attacker_level, const Fighter& target,
+                                    std::minstd_rand& random) const {
+    return steam_version_ ? past_armour(*this, damage, attacker_level.value_or(target.level), target,
+                                        target.armour_percent, random)
+                          : damage;
 }
 
-Fighter Fights::striker(const data::Character& character, const data::ItemTable& items, const data::ItemRecord& weapon,
-                        std::uint8_t style, bool second) const {
+Fighter CombatRules::attacker(const data::Character& character, const data::ItemTable& items,
+                              const data::ItemRecord& weapon, std::uint8_t style, bool second) const {
     constexpr int two_hand = 7;
     constexpr int dual_weapon = 8;
     constexpr int dual_two_hand = 49;
@@ -565,7 +565,7 @@ Fighter Fights::striker(const data::Character& character, const data::ItemTable&
     return fighter;
 }
 
-int Fights::shortfall_of_gear(const data::Character& member, const data::ItemTable& items) const {
+int CombatRules::shortfall_of_gear(const data::Character& member, const data::ItemTable& items) const {
     int missing = 0;
     if (!steam_version_) {
         each_item_that_adds(member, items, false, [&](const data::ItemRecord& item, const auto& /*carried*/) {
@@ -575,37 +575,37 @@ int Fights::shortfall_of_gear(const data::Character& member, const data::ItemTab
     return missing;
 }
 
-std::int32_t Fights::most_hit_points(const data::Character& member) const {
+std::int32_t CombatRules::most_hit_points(const data::Character& member) const {
     const int vitality = attribute_in_use(member, data::Vitality);
     return steam_version_ ? steam::most_hit_points(classes_of(member), member.level, vitality)
                           : collectors::most_hit_points(vitality);
 }
 
-std::int32_t Fights::most_mana(const data::Character& member) const {
+std::int32_t CombatRules::most_mana(const data::Character& member) const {
     const int intellect = attribute_in_use(member, data::Intellect);
     return steam_version_ ? steam::most_mana(classes_of(member), member.level, intellect) : 0;
 }
 
-std::int32_t Fights::most_breath(const data::Character& member) const {
+std::int32_t CombatRules::most_breath(const data::Character& member) const {
     constexpr int most_by_skill = 60;
     const int unskilled = attribute_in_use(member, data::Vitality) + 10;
     return unskilled + (steam_version_ ? 10 * (skill_of(member, 32) + 1)
                                        : std::min(10 * skill_of(member, 18), most_by_skill));
 }
 
-std::int32_t Fights::harm_of_drowning(const data::Character& member, std::minstd_rand& random) const {
+std::int32_t CombatRules::drowning_damage(const data::Character& member, std::minstd_rand& random) const {
     const int tenth = most_hit_points(member) / 10;
     return std::max(tenth, 1) + 1 + below(random, std::max(tenth, 2));
 }
 
-Weapon Fights::weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make,
-                      const std::optional<std::int32_t>& condition) const {
-    auto harm = item.damage;
-    harm.base += static_cast<std::uint32_t>(make ? std::max(make->bonus(harm_bonus), 0) : 0);
-    return {harm, item.accuracy, steam_version_ ? grade_of(item, make) : 1, percent_left(item, condition)};
+Weapon CombatRules::weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make,
+                           const std::optional<std::int32_t>& condition) const {
+    auto damage = item.damage;
+    damage.base += static_cast<std::uint32_t>(make ? std::max(make->bonus(damage_bonus), 0) : 0);
+    return {damage, item.accuracy, steam_version_ ? grade_of(item, make) : 1, percent_left(item, condition)};
 }
 
-std::int32_t Fights::hit_points(const MonsterRecord& kind, std::int32_t rolled, float strength) const {
+std::int32_t CombatRules::hit_points(const MonsterRecord& kind, std::int32_t rolled, float strength) const {
     if (!is_scaled(kind) || strength <= 1.0F) {
         return rolled;
     }
@@ -614,7 +614,7 @@ std::int32_t Fights::hit_points(const MonsterRecord& kind, std::int32_t rolled, 
                           : std::min(whole((strength - 1.0F) * points * 0.5F + 0.5F + points), 32500);
 }
 
-std::int32_t Fights::experience(const MonsterRecord& kind, float strength) const {
+std::int32_t CombatRules::experience(const MonsterRecord& kind, float strength) const {
     const auto worth = static_cast<std::int32_t>(kind.experience);
     if (!is_scaled(kind) || strength <= 1.0F) {
         return worth;
@@ -624,7 +624,7 @@ std::int32_t Fights::experience(const MonsterRecord& kind, float strength) const
                           : whole((strength - 1.0F) * as_float * 0.25F + 0.5F + as_float);
 }
 
-float Fights::speed(const MonsterRecord& kind, float strength) const {
+float CombatRules::speed(const MonsterRecord& kind, float strength) const {
     const auto speed = static_cast<float>(kind.speed);
     if (!is_scaled(kind) || speed <= 0.0F) {
         return speed;
@@ -636,15 +636,15 @@ float Fights::speed(const MonsterRecord& kind, float strength) const {
     return slower ? std::max(static_cast<float>(whole(static_cast<float>(speed * 0.8))), 1.0F) : speed;
 }
 
-float Fights::wait_after_a_blow(const MonsterRecord& kind, float strength) const {
-    return wait_after(wait_of_a_blow_ms, kind, strength);
+float CombatRules::attack_delay(const MonsterRecord& kind, float strength) const {
+    return delay_after(attack_base_delay_ms, kind, strength);
 }
 
-float Fights::wait_after_a_shot(const MonsterRecord& kind, float strength) const {
-    return wait_after(wait_of_a_shot_ms, kind, strength);
+float CombatRules::shot_delay(const MonsterRecord& kind, float strength) const {
+    return delay_after(shot_base_delay_ms, kind, strength);
 }
 
-float Fights::wait_after(double of_the_attack_ms, const MonsterRecord& kind, float strength) const {
+float CombatRules::delay_after(double of_the_attack_ms, const MonsterRecord& kind, float strength) const {
     const auto delay = static_cast<float>(kind.delay);
     const auto scaled = [&] {
         if (steam_version_) {
@@ -658,8 +658,8 @@ float Fights::wait_after(double of_the_attack_ms, const MonsterRecord& kind, flo
     return static_cast<float>((of_the_attack_ms + of_its_record) / 1000.0);
 }
 
-int Fights::delay_ms(const data::Character& member, const data::ItemTable& items) const {
-    int wait_ms = collectors::blow_interval_ms(attribute_in_use(member, data::Agility));
+int CombatRules::delay_ms(const data::Character& member, const data::ItemTable& items) const {
+    int wait_ms = collectors::attack_interval_ms(attribute_in_use(member, data::Agility));
     each_item_that_adds(member, items, steam_version_, [&](const data::ItemRecord& item, const auto& carried) {
         wait_ms += item.attack_delay + bonus_of(carried, delay_bonus);
         wait_ms += steam_version_ ? 0 : 25 * shortfall(item, member);
@@ -667,43 +667,44 @@ int Fights::delay_ms(const data::Character& member, const data::ItemTable& items
     return wait_ms;
 }
 
-float Fights::wait_after_a_blow(const data::Character& member, const data::ItemTable& items) const {
+float CombatRules::attack_delay(const data::Character& member, const data::ItemTable& items) const {
     constexpr int least_ms = 200;
     return static_cast<float>(std::max(delay_ms(member, items), least_ms)) / 1000.0F;
 }
 
-float Fights::wait_after_a_shot(const data::Character& member, const data::ItemTable& items, bool thrown) const {
+float CombatRules::shot_delay(const data::Character& member, const data::ItemTable& items, bool thrown) const {
     return static_cast<float>(std::max(delay_ms(member, items), 0) + (thrown ? 600 : 700)) / 1000.0F;
 }
 
 // Steam `004389d0`.
-float Fights::quickness_of_swings(const data::Character& member, std::uint8_t holding) const {
+float CombatRules::quickness_of_swings(const data::Character& member, std::uint8_t holding) const {
     constexpr std::uint8_t two_daggers = 3;
     const float of_the_level = 1.0F + 0.02F * static_cast<float>(member.level);
     return !steam_version_ ? 1.0F : holding == two_daggers ? 0.8F * of_the_level : of_the_level;
 }
 
-Blow Fights::blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target,
-                  std::minstd_rand& random) const {
-    return steam_version_ ? steam_blow(*this, attacker, weapon, target, random)
-                          : collectors_blow(attacker, weapon, target, random);
+AttackResult CombatRules::resolve_attack(const Fighter& attacker, const Weapon& weapon, const Fighter& target,
+                                         std::minstd_rand& random) const {
+    return steam_version_ ? resolve_steam_attack(*this, attacker, weapon, target, random)
+                          : resolve_collectors_attack(attacker, weapon, target, random);
 }
 
-Blow Fights::missile(Fighter attacker, const Weapon& missile, const Fighter& target, float beyond,
-                     std::minstd_rand& random) const {
+AttackResult CombatRules::resolve_missile(Fighter attacker, const Weapon& missile, const Fighter& target, float beyond,
+                                          std::minstd_rand& random) const {
     constexpr float lost_every = 3072.0F;
     const int farther = static_cast<int>(std::max(beyond, 0.0F) / lost_every);
     if (!steam_version_) {
-        return collectors_missile(attacker, missile, target, farther, random);
+        return resolve_collectors_missile(attacker, missile, target, farther, random);
     }
     attacker.skill -= farther;
-    return steam_blow(*this, attacker, missile, target, random, true);
+    return resolve_steam_attack(*this, attacker, missile, target, random, true);
 }
 
-std::int32_t Fights::condition_after(const Blow& blow, const HeldShield& shield, std::minstd_rand& random) const {
+std::int32_t CombatRules::condition_after(const AttackResult& result, const HeldShield& shield,
+                                          std::minstd_rand& random) const {
     constexpr int most_skill = 1000;
     const auto& [item, condition, skill, grade] = shield;
-    if (blow.on_shield <= 1 || !can_wear(item)) {
+    if (result.on_shield <= 1 || !can_wear(item)) {
         return condition;
     }
     int stands = item.armour;
@@ -715,14 +716,14 @@ std::int32_t Fights::condition_after(const Blow& blow, const HeldShield& shield,
         }
         stands = std::max(stands, 1);
     }
-    const int harm = damage_past(blow.on_shield, stands, steam_version_, random);
-    if (harm == 0 || (steam_version_ && harm < 2 && below(random, 2) == 0)) {
+    const int damage = damage_past(result.on_shield, stands, steam_version_, random);
+    if (damage == 0 || (steam_version_ && damage < 2 && below(random, 2) == 0)) {
         return condition;
     }
-    return condition_worn_by(harm, item, condition, steam_version_, random);
+    return condition_worn_by(damage, item, condition, steam_version_, random);
 }
 
-void Fights::set_condition(data::Character& member, std::size_t place, std::int32_t left) const {
+void CombatRules::set_condition(data::Character& member, std::size_t place, std::int32_t left) const {
     if (left == 0 && !steam_version_) {
         member.carried.erase(member.carried.begin() + static_cast<std::ptrdiff_t>(place));
     } else {
@@ -730,29 +731,29 @@ void Fights::set_condition(data::Character& member, std::size_t place, std::int3
     }
 }
 
-void Fights::wear_shield(data::Character& member, const data::ItemTable& items, const Blow& blow,
-                         std::minstd_rand& random) const {
+void CombatRules::wear_shield(data::Character& member, const data::ItemTable& items, const AttackResult& result,
+                              std::minstd_rand& random) const {
     constexpr int shields = 16;
     const auto place = place_of_worn(
         member, items, [](const data::ItemRecord& item) { return item.category == data::ItemRecord::Shield; });
-    if (!place || !blow.meets_shield()) {
+    if (!place || !result.meets_shield()) {
         return;
     }
     const auto& carried = member.carried[*place];
     const auto& item = items.item(static_cast<std::size_t>(carried.item));
     const auto was = condition_of(item, carried.condition);
-    const auto left = condition_after(
-        blow,
-        {item, was, item.skill == shields ? std::optional(skill_of(member, shields)) : std::nullopt,
-         grade_of(item, carried.make)},
-        random);
+    const auto left =
+        condition_after(result,
+                        {item, was, item.skill == shields ? std::optional(skill_of(member, shields)) : std::nullopt,
+                         grade_of(item, carried.make)},
+                        random);
     if (left != was) {
         set_condition(member, *place, left);
     }
 }
 
-int Fights::wear_armour(data::Character& member, const data::ItemTable& items, const Blow& blow,
-                        std::minstd_rand& random) const {
+int CombatRules::wear_armour(data::Character& member, const data::ItemTable& items, const AttackResult& result,
+                             std::minstd_rand& random) const {
     using data::ItemRecord;
     // The kinds of armour in the order that a hit looks for them. It takes the first one worn whose `below` is above a
     // random number from 0 to 99.
@@ -768,7 +769,7 @@ int Fights::wear_armour(data::Character& member, const data::ItemTable& items, c
                                            {ItemRecord::Armour, 3, 90},
                                            {ItemRecord::Armour, 4, 95},
                                            {ItemRecord::Jewellery, 2, 100}}};
-    if (blow.on_armour <= 1 || (steam_version_ ? member.level < first_level_of_wear : below(random, 100) >= 50)) {
+    if (result.on_armour <= 1 || (steam_version_ ? member.level < first_level_of_wear : below(random, 100) >= 50)) {
         return 0;
     }
     const int drawn = below(random, 100);
@@ -797,45 +798,45 @@ int Fights::wear_armour(data::Character& member, const data::ItemTable& items, c
         }
     }
     stands = std::max(stands + below(random, 3) - below(random, 3), 1);
-    if (const int harm = damage_past(blow.on_armour, stands, steam_version_, random); harm > 0) {
-        set_condition(member, *place, condition_worn_by(harm, item, was, steam_version_, random));
+    if (const int damage = damage_past(result.on_armour, stands, steam_version_, random); damage > 0) {
+        set_condition(member, *place, condition_worn_by(damage, item, was, steam_version_, random));
     }
     return stands;
 }
 
-std::int32_t Fights::weapon_after(const Blow& blow, const data::ItemRecord& item, std::int32_t condition,
-                                  const Fighter& target, int armour, std::minstd_rand& random) const {
-    const bool on_shield = blow.on_shield > 0;
-    const int harm = on_shield ? blow.on_shield : blow.on_armour;
-    if (!steam_version_ || harm <= 1 || !can_wear(item)) {
+std::int32_t CombatRules::weapon_after(const AttackResult& result, const data::ItemRecord& item, std::int32_t condition,
+                                       const Fighter& target, int armour, std::minstd_rand& random) const {
+    const bool on_shield = result.on_shield > 0;
+    const int damage = on_shield ? result.on_shield : result.on_armour;
+    if (!steam_version_ || damage <= 1 || !can_wear(item)) {
         return condition;
     }
     const int stands = on_shield ? worn_rating(target.shield, target.shield_left) : armour;
-    const int lost = below(random, std::min(below(random, std::max(stands, 2)), harm / 2) + 1);
+    const int lost = below(random, std::min(below(random, std::max(stands, 2)), damage / 2) + 1);
     return std::max(condition - lost, 0);
 }
 
-void Fights::wear_weapon(data::Character& member, const data::ItemTable& items, const Blow& blow,
-                         const Fighter& target, std::minstd_rand& random, bool second) const {
+void CombatRules::wear_weapon(data::Character& member, const data::ItemTable& items, const AttackResult& result,
+                              const Fighter& target, std::minstd_rand& random, bool second) const {
     const auto* held = second ? carried_in_second_hand(member, items) : carried_in_hand(member, items);
     if (member.level < first_level_of_wear || held == nullptr) {
         return;
     }
     const auto& item = items.item(static_cast<std::size_t>(held->item));
     const auto was = condition_of(item, held->condition);
-    if (const auto left = weapon_after(blow, item, was, target, target.armour / 2, random); left != was) {
+    if (const auto left = weapon_after(result, item, was, target, target.armour / 2, random); left != was) {
         set_condition(member, static_cast<std::size_t>(held - member.carried.data()), left);
     }
 }
 
-bool Fights::answers_at_once(const Blow& blow, std::minstd_rand& random) const {
-    switch (blow.end) {
-    case Blow::End::Blocked: return steam_version_ ? blow.answered : below(random, 2) == 0;
-    case Blow::End::Missed:
-    case Blow::End::Parried:
-    case Blow::End::Dodged: return below(random, steam_version_ ? 3 : 2) == 0;
-    case Blow::End::Stopped:
-    case Blow::End::Hit: return false;
+bool CombatRules::counters_at_once(const AttackResult& result, std::minstd_rand& random) const {
+    switch (result.outcome) {
+    case AttackResult::Outcome::Blocked: return steam_version_ ? result.countered : below(random, 2) == 0;
+    case AttackResult::Outcome::Missed:
+    case AttackResult::Outcome::Parried:
+    case AttackResult::Outcome::Dodged: return below(random, steam_version_ ? 3 : 2) == 0;
+    case AttackResult::Outcome::Absorbed:
+    case AttackResult::Outcome::Hit: return false;
     }
     return false;
 }
@@ -869,38 +870,38 @@ bool is_felt_though_stopped(std::size_t body_type) {
     return std::ranges::find(big, body_type) != big.end();
 }
 
-std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fighter& striker) {
-    return effect_kind_of(strike_effect_of(item, striker));
+std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fighter& attacker) {
+    return effect_kind_of(strike_effect_of(item, attacker));
 }
 
-float push_of(const Blow& blow, const Fighter& striker, const Fighter& target, bool less) {
+float push_of(const AttackResult& result, const Fighter& attacker, const Fighter& target, bool less) {
     constexpr std::array<std::size_t, 9> never_pushed{500, 501, 544, 552, 569, 605, 606, 740, 744};
-    const bool felt = blow.end == Blow::End::Hit ||
-                      (!less && blow.throws_sparks() && is_felt_though_stopped(striker.body_type));
-    if (!felt || blow.force <= 0 || !striker.pushes ||
+    const bool felt = result.outcome == AttackResult::Outcome::Hit ||
+                      (!less && result.throws_sparks() && is_felt_though_stopped(attacker.body_type));
+    if (!felt || result.force <= 0 || !attacker.pushes ||
         std::ranges::find(never_pushed, target.kind) != never_pushed.end()) {
         return 0.0F;
     }
-    const float added = added_push(striker.body_type);
-    const float least = striker.member || added > 0.0F ? 3072.0F : 1536.0F;
-    const auto force = static_cast<float>(less ? blow.force / 2 : blow.force);
+    const float added = added_push(attacker.body_type);
+    const float least = attacker.member || added > 0.0F ? 3072.0F : 1536.0F;
+    const auto force = static_cast<float>(less ? result.force / 2 : result.force);
     const float push = std::min(128.0F * force + least, 5120.0F) + added;
     const auto weight = static_cast<float>(std::min(target.weight, 200));
     return push * share_of_a_push(target.body_type) * (1.0F - 0.0008F * weight);
 }
 
-Shock Fights::shock(const Harm& harm, bool shaken, std::size_t body_type, std::minstd_rand& random,
-                    int iron_will) const {
-    using How = Reeling::How;
-    if (is_felt_though_stopped(body_type) && harm.lost < 5 + below(random, 5)) {
+HitReaction CombatRules::hit_reaction(const DamageTaken& damage, bool recently_hurt, std::size_t body_type,
+                                      std::minstd_rand& random, int iron_will) const {
+    using Severity = Stagger::Severity;
+    if (is_felt_though_stopped(body_type) && damage.lost < 5 + below(random, 5)) {
         return {};
     }
-    const bool slight = steam_version_ ? shaken || std::int64_t{harm.lost} * 20 <= harm.most
-                                       : shaken && harm.lost <= below(random, harm.left) + 2;
+    const bool slight = steam_version_ ? recently_hurt || std::int64_t{damage.lost} * 20 <= damage.most
+                                       : recently_hurt && damage.lost <= below(random, damage.left) + 2;
     if (slight) {
         return {.slight = true};
     }
-    auto felt = std::int64_t{harm.lost};
+    auto felt = std::int64_t{damage.lost};
     if (iron_will > 0) {
         felt -= (steam_version_ ? iron_will * felt / 20 : 0) + below(random, iron_will + 2);
         if (felt < 1) {
@@ -909,7 +910,7 @@ Shock Fights::shock(const Harm& harm, bool shaken, std::size_t body_type, std::m
     }
     int hardness = 0;
     if (steam_version_) {
-        hardness = static_cast<int>(felt * 20 / std::max(harm.most, 1));
+        hardness = static_cast<int>(felt * 20 / std::max(damage.most, 1));
         if (hardness < 2) {
             return {};
         }
@@ -919,29 +920,29 @@ Shock Fights::shock(const Harm& harm, bool shaken, std::size_t body_type, std::m
         }
     }
     hardness = std::min(hardness, 6);
-    // Only the goblins and one beast can be thrown on their backs.
+    // Only the goblins and one beast can be knocked down.
     constexpr std::size_t goblin = 20;
     constexpr std::size_t goblin_mage = 31;
     constexpr std::size_t goblin_mage_of_flame = 155;
     constexpr std::size_t borloth = 73;
     if ((body_type == goblin || body_type == goblin_mage || body_type == goblin_mage_of_flame) && hardness > 1 &&
         below(random, 2) == 0) {
-        return {Reeling{How::ThrownDown, 1.75F}};
+        return {Stagger{Severity::Knockdown, 1.75F}};
     }
     if (body_type == borloth && hardness >= 4 && below(random, 3) == 0) {
-        return {Reeling{How::ThrownDown, 4.0F}};
+        return {Stagger{Severity::Knockdown, 4.0F}};
     }
     // At the boundary between two stagger levels, a coin flip decides.
     const bool coin = below(random, 2) != 0;
-    const int plain = steam_version_ ? 3 : 2;
-    auto how = How::Hard;
-    if (hardness < plain || (!steam_version_ && hardness == plain && coin)) {
-        how = How::Lightly;
-    } else if (hardness == plain || (hardness == plain + 1 && coin)) {
-        how = How::Plainly;
+    const int medium = steam_version_ ? 3 : 2;
+    auto severity = Severity::Heavy;
+    if (hardness < medium || (!steam_version_ && hardness == medium && coin)) {
+        severity = Severity::Light;
+    } else if (hardness == medium || (hardness == medium + 1 && coin)) {
+        severity = Severity::Medium;
     }
     constexpr std::array<int, 3> more_tenths{1, 3, 9};
-    return {Reeling{how, static_cast<float>(hardness + more_tenths[static_cast<std::size_t>(how)]) / 10.0F}};
+    return {Stagger{severity, static_cast<float>(hardness + more_tenths[static_cast<std::size_t>(severity)]) / 10.0F}};
 }
 
 } // namespace odl::rules

@@ -17,7 +17,7 @@ constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::b
 constexpr std::uint32_t format_version = 1;
 
 bool is_a_purpose(Spell::Purpose purpose) {
-    return purpose == Spell::Harms || purpose == Spell::Heals || purpose == Spell::Helps || purpose == Spell::Arms ||
+    return purpose == Spell::Attacks || purpose == Spell::Heals || purpose == Spell::Helps || purpose == Spell::Arms ||
            purpose == Spell::Summons;
 }
 

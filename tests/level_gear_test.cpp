@@ -514,7 +514,7 @@ TEST_CASE("a member of the party shows what it wears by rules of its own") {
         CHECK(level::attachments_of_member(1, {2, false, {}, std::vector<std::uint16_t>{2, 12}}, gear) ==
               std::vector<Attachment>{{2, 2, level::MembersShield}, {12, 10, level::LeftHand}});
     }
-    SUBCASE("the first weapon for blows in one hand, the second in the other, and no other") {
+    SUBCASE("the first melee weapon in one hand, the second in the other, and no other") {
         CHECK(worn_by({bow, 1, wand, staff, 1}) ==
               std::vector<Attachment>{{1, 1, level::RightHand}, {staff, 1, level::LeftHand}});
         CHECK(worn_by({13, 17}).empty());

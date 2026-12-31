@@ -691,7 +691,7 @@ TEST_CASE("what a character says over its head it goes on from by itself") {
     CHECK(kept.back() == Line{"b", true});
 }
 
-TEST_CASE("a character's script is told of each blow of the member's, and can have none strike it") {
+TEST_CASE("a character's script is told of each attack of the member's, and can have none hit it") {
     ScriptBuilder script;
     script.then(HandleEvent, {0, 40}).then(SetBit, {2, 1}).then(Delay, {30000}).then(End);
     script.then(BePassive).then(Blurb, {message(0)}).then(End);
@@ -702,7 +702,7 @@ TEST_CASE("a character's script is told of each blow of the member's, and can ha
     running.after(0.0F);
     CHECK(!running.script.can_be_struck());
     CHECK(!running.script.is_with_member());
-    for (int blow = 0; blow < 2; ++blow) {
+    for (int result = 0; result < 2; ++result) {
         running.behaviour.has_target = true;
         running.script.be_attacked();
         running.after(0.0F);

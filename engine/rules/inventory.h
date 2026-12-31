@@ -26,7 +26,7 @@ std::uint16_t missile_in_hand(const data::Character& member, const data::ItemTab
 // Which of a body type's seven weapon stances the member uses (1.5C `004825a0`, Steam `00498fb0`): that of its first
 // worn melee weapon, or the two-dagger stance when a second one is visible. A ranged weapon in hand does not change it.
 // With no melee weapon it is 6 for a member that knows Kung Fu, the skill `kung_fu` of the release
-// (`Fights::skills`), and 0 for any other.
+// (`CombatRules::skills`), and 0 for any other.
 std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable& items, int kung_fu);
 // The member's level in a skill, 0 without it.
 int skill_of(const data::Character& member, int skill);

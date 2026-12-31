@@ -4,9 +4,9 @@ odl_module(rules
         casting.cpp
         afflictions.cpp
         collectors_rules.cpp
+        combat.cpp
         creature_moves.cpp
         encounters.cpp
-        fight.cpp
         growth.cpp
         inventory.cpp
         item_quality.cpp

@@ -123,7 +123,7 @@ module includes a header of a module it does not use.
 - [Treasure and shop stock](docs/systems/treasure.md)
 - [What a member wears, holds and uses](docs/systems/inventory.md)
 - [How a character grows: attributes, skills, classes, heraldries and levels](docs/systems/character-growth.md)
-- [Combat: who hits, and what a blow does](docs/systems/combat.md)
+- [Combat: who hits, and what an attack does](docs/systems/combat.md)
 - [Spells](docs/systems/spells.md)
 - [Statuses, poison, healing, falls, death, and the strength of monsters](docs/systems/statuses.md)
 - [What the instructions of an event do](docs/systems/event-instructions.md)

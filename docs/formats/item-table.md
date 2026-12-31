@@ -313,7 +313,7 @@ Bits of the u32 at 0x86.
 | Bit | Meaning |
 |---|---|
 | 0x4 | A bite or a sting. The routine that starts an attack (`1.5C` `0042cbb0`) picks the movement of some kinds of creature by it. Set on 26 natural attacks |
-| 0x8 | A claw: as 0x4, and the blow of [some body types](../systems/combat.md#what-a-hit-may-add) carries an effect of its own. Set on 17 natural attacks |
+| 0x8 | A claw: as 0x4, and the attack of [some body types](../systems/combat.md#what-a-hit-may-add) carries an effect of its own. Set on 17 natural attacks |
 | 0x100 | Axe. A Dwarf wielding one gets +1 strike and 10 points more damage percentage; any other player character gets −2 strike. Set on 16 weapons |
 
 ## Categories
@@ -392,12 +392,12 @@ places for them, and [a saved game](saved-games.md) holds them as they are.
 | 0x10 | 4 bytes | 1.5C: not read. Steam: i32, how long the item's cooldown is |
 | 0x14 | i32 | Steam: what is left of the cooldown |
 | 0x18 | u16 | Steam: quality, from 0xCE. An item whose quality there is 6 [rolls its own](../systems/treasure.md#how-a-find-is-made) |
-| 0x1A | i16 | Steam: its grade, from 0xD0. A number above 1 multiplies the harm and the price |
+| 0x1A | i16 | Steam: its grade, from 0xD0. A number above 1 multiplies the damage and the price |
 | 0x1C | 5 × i16 | Steam: kinds of up to five bonuses, from 0xD2 |
 | 0x26 | 5 × i16 | Steam: their amounts, from 0xDC |
 
 The kinds of bonus (`004fae80`) are 1 to 6 for the attributes, 7 armour, 8 parry, 9 strike, 10
-critical blows, 11 the attack delay in milliseconds, 12 what is added to the harm that the weapon
+critical hits, 11 the attack delay in milliseconds, 12 what is added to the damage that the weapon
 rolls, 13 power, 14 influence, and 15 to 20 the resistances against magic, fire, ice, poison, being
 turned to stone and gas. No record of the table has any: the items roll them.
 

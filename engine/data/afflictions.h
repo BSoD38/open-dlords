@@ -67,8 +67,8 @@ enum class Condition : std::uint8_t {
 };
 inline constexpr std::size_t condition_count = 14;
 
-// The types of harm, which index the resistances of a monster and of an item.
-enum class HarmType : std::uint8_t { Magic = 0, Fire = 1, Petrification = 2, Poison = 3, Ice = 4, Gas = 5 };
+// The types of damage, which index the resistances of a monster and of an item.
+enum class DamageType : std::uint8_t { Magic = 0, Fire = 1, Petrification = 2, Poison = 3, Ice = 4, Gas = 5 };
 
 // The saved state of one creature or party member. All times are in seconds.
 struct Afflictions {
@@ -83,9 +83,9 @@ struct Afflictions {
     struct Burn {
         float left = 0;
         float whole = 0;
-        // Until the next harm.
+        // Until the next damage.
         float next = 0;
-        // 0 for flames that do no harm.
+        // 0 for flames that do no damage.
         std::int32_t strength = 0;
         // The sprite kind of the flames, 0 for a wound.
         std::uint8_t sprite = 0;

@@ -51,7 +51,7 @@ public:
 
     // Without models, or when `with_scenery` is false, there is nothing on the ground. With `flags` its logic uses
     // what has happened in the world so far. All arguments have to outlive the scene, except `state`, which it
-    // resumes from. `difficulty` is the monster difficulty of `rules::Fights`.
+    // resumes from. `difficulty` is the monster difficulty of `rules::CombatRules`.
     OverworldScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                    const assets::Tables& tables, const assets::ModelLibrary* models, bool with_scenery = true,
                    simulation::WorldFlags* flags = nullptr, const data::SegmentState* state = nullptr,

@@ -180,12 +180,11 @@ textures 110 and 106 for status 22. The routines that end those statuses stop it
 The routine that carries out an attack (`0042cbb0`) asks for hand emitters for the [lit
 claws](combat.md#the-moves-of-each-body-type) of thirteen body types.
 
-It also asks for one along a weapon that has a
-[strike effect](../formats/item-table.md#flags), item flag `0x10000`: the emitter is of the
-kind that the item's record names as its strike effect (offset 0x5C), with the weapon's item
-number, sound 17 and sound 18 to keep, for the time of the blow and a quarter of a second. It is
-asked for on the right hand, place 0, and likewise on the left for a weapon in the other
-hand.
+It also asks for one along a weapon that has a [strike effect](../formats/item-table.md#flags),
+item flag `0x10000`: the emitter is of the kind that the item's record names as its strike
+effect (offset 0x5C), with the weapon's item number, sound 17 and sound 18 to keep, for the time
+of the attack and a quarter of a second. It is asked for on the right hand, place 0, and
+likewise on the left for a weapon in the other hand.
 
 | Strike effect | Texture |
 |---|---|

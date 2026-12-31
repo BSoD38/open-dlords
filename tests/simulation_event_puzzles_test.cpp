@@ -98,7 +98,7 @@ struct Match {
         actions.actions.resize(200);
         character.hit_points = 100000;
         simulation.emplace(bsp, waypoints, level::MovingDoors(), 1, board.flags, &*board.events);
-        simulation->fight_by(rules::Fights(false), items);
+        simulation->fight_by(rules::CombatRules(false), items);
         simulation->play_by(rules);
         simulation->lead({30, beside_the_board, 0.0F, actions});
         simulation->leader()->character = &character;
@@ -261,7 +261,7 @@ TEST_CASE("a reset takes the men and the party back, and spawns a man anew who c
     const auto left_from = simulation.leader()->movement.feet();
     match.change(reset);
     match.live(frame);
-    const auto shown = simulation.blow_effects();
+    const auto shown = simulation.effect_launches();
     REQUIRE(shown.size() == 2);
     CHECK(shown[0].from == left_from);
     const auto came_to = shown[1].from;
@@ -426,7 +426,7 @@ TEST_CASE("a character's script puts its character elsewhere, with an effect whe
     REQUIRE(field.simulation->add_creature(creature, kind, simulation::CharacterScript(script.code, 0), field.actions));
     field.live(frame);
     const float at = static_cast<float>(there) * 102.4F;
-    const auto shown = field.simulation->blow_effects();
+    const auto shown = field.simulation->effect_launches();
     REQUIRE(shown.size() == 2);
     CHECK(shown[0].kind == 123);
     CHECK(std::hypot(shown[0].from.x - creature.position.x, shown[0].from.z - creature.position.z) < 200.0F);

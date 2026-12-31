@@ -542,7 +542,7 @@ int cmd_scene_rules(std::span<const std::string> args) {
         for (std::size_t row = 0; row < hazards.size(); ++row) {
             const auto& hazard = hazards[row];
             std::cout << "  " << row << '\t' << kinds[hazard.kind] << "\tlevel " << int{hazard.level} << '\t'
-                      << hazard.harm.count << 'd' << hazard.harm.sides << '+' << hazard.harm.base << "\tevery "
+                      << hazard.damage.count << 'd' << hazard.damage.sides << '+' << hazard.damage.base << "\tevery "
                       << hazard.interval << " ms\n";
         }
     };
@@ -686,8 +686,7 @@ int cmd_spells(std::span<const std::string> args) {
     constexpr std::array schools{"arcane", "celestial", "nether", "rune", "creatures"};
     const auto purpose = [](Spell::Purpose what) {
         switch (what) {
-        case Spell::Harms:
-            return "harms";
+        case Spell::Attacks: return "attacks";
         case Spell::Heals:
             return "heals";
         case Spell::Helps:

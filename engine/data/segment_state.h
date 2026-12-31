@@ -231,7 +231,7 @@ struct LevelState {
         std::uint32_t number = 0;
         // Without an object number.
         CreatureState state;
-        // What its encounter added to its strength, in tenths: see `rules::Fights::strength_of_a_creature`.
+        // What its encounter added to its strength, in tenths: see `rules::CombatRules::strength_of_a_creature`.
         int stronger = 0;
         std::optional<Summoned> summoned{};
 

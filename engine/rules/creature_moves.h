@@ -12,11 +12,11 @@
 // creature is drawn with (docs/systems/combat.md, "The moves of each body type").
 namespace odl::rules {
 
-// What the style of an attack adds to it: `strike` to the attacker's strike bonus, `more_harm` to its damage in
-// percent, and `more_reach` to the weapon's reach in world units.
+// What the style of an attack adds to it: `strike` to the attacker's strike bonus, `damage_bonus_percent` to its damage
+// in percent, and `more_reach` to the weapon's reach in world units.
 struct StyleBonus {
     int strike = 0;
-    int more_harm = 0;
+    int damage_bonus_percent = 0;
     float more_reach = 0;
 
     bool operator==(const StyleBonus&) const = default;
@@ -40,7 +40,7 @@ struct Hit {
     // whoever is inside the arc when the move starts.
     std::optional<Sweep> sweep{};
     // The second hit of a move, or its second sweep. A party member deals it with the weapon in its second hand, if
-    // it holds one, and with less strike (`Fights::striker`).
+    // it holds one, and with less strike (`CombatRules::attacker`).
     bool second = false;
 
     bool operator==(const Hit&) const = default;
@@ -60,16 +60,16 @@ struct Move {
     float takes = 0;
     float takes_more = 0;
     float window = 0;
-    // The attacker's `Attacker::row` for its next move. 0 after a move that nothing follows.
-    std::uint8_t row = 0;
+    // The attacker's `Attacker::combo_state` for its next move. 0 after a move that nothing follows.
+    std::uint8_t combo_state = 0;
     // The delay until the attacker's next attack is at least this, in seconds.
     float least_wait = 0;
     StyleBonus bonus{};
     // Steam release, party members only. If the attack button is still held `held_for` seconds after this move
-    // starts, and that hold began with a double click, the member starts the move of `row_if_held`. Both are 0 when
-    // holding the button does nothing.
+    // starts, and that hold began with a double click, the member starts the move of `combo_state_if_held`. Both are 0
+    // when holding the button does nothing.
     float held_for = 0;
-    std::uint8_t row_if_held = 0;
+    std::uint8_t combo_state_if_held = 0;
 
     // Whether `hit` is the first of the two hits of this move, sweeps aside. See `push_of`.
     bool pushes_less(const Hit& hit) const;
@@ -84,8 +84,8 @@ struct Attacker {
     std::size_t body_type = 0;
     std::size_t kind = 0;
     std::uint32_t instance = 0;
-    // `Move::row` of its last move while that move's combo can still go on, else 0.
-    std::uint8_t row = 0;
+    // `Move::combo_state` of its last move while that move's combo can still go on, else 0.
+    std::uint8_t combo_state = 0;
     // The item id of its weapon, the weapon's stance, and whether its attack flags mark a claw or a bite.
     std::uint16_t weapon = 0;
     std::uint16_t stance = 0;
@@ -108,9 +108,9 @@ struct MemberAttacker {
     bool steam_version = false;
     // A result of `way_of_holding`.
     std::uint8_t holding = 0;
-    // `Move::row` of its last move while that move's combo can still go on, else 0. In the Steam release also
-    // `Move::row_if_held` of its last move, once the button was held for long enough.
-    std::uint8_t row = 0;
+    // `Move::combo_state` of its last move while that move's combo can still go on, else 0. In the Steam release also
+    // `Move::combo_state_if_held` of its last move, once the button was held for long enough.
+    std::uint8_t combo_state = 0;
     Footing footing = Footing::Ahead;
     // Whether its level in the skill of the weapon in its main hand is 5 or more. A combo with a weapon ends with its
     // strongest move only for such a member. Bare hands have the hidden skill 0, which nothing raises.
@@ -133,14 +133,14 @@ using Roll = std::function<std::size_t(std::size_t below)>;
 Move next_move(const Attacker& who, const Roll& roll);
 
 // The light of a weapon with claws: a creature of thirteen body types lights each of its two claws up before it
-// strikes with it, and both go out a while after a blow (1.5C `0042cbb0`, Steam `004389d0`: the same in both).
+// strikes with it, and both go out a while after an attack (1.5C `0042cbb0`, Steam `004389d0`: the same in both).
 struct ClawLight {
     // The kind of emitter on the hand of a lit claw.
     std::uint8_t emitter = 0;
     // Which of the two claws the move lights, if that one is out.
     std::array<bool, 2> lights{};
-    // Whether lighting one takes the try: no blow starts, and the creature waits `wait` seconds and `of_its_wait` of
-    // its wait after a blow.
+    // Whether lighting one takes the try: no attack starts, and the creature waits `wait` seconds and `of_its_wait` of
+    // its attack interval.
     bool takes_the_try = false;
     float wait = 0;
     float of_its_wait = 0;
@@ -157,7 +157,7 @@ std::optional<ClawLight> claw_light_of(const Attacker& who, const Move& move);
 Move next_move(const MemberAttacker& who, const Roll& roll);
 // Every move that `next_move` can return for the creature, whatever is rolled.
 std::vector<Move> every_move(const Attacker& who);
-// The actions of every move that the creature can make from any `Attacker::row`.
+// The actions of every move that the creature can make from any `Attacker::combo_state`.
 std::set<std::size_t> attack_actions(Attacker who);
 // The same for a party member with this way of holding in this release, however it moves and whatever its skill in
 // its weapon. Bare hands have none.

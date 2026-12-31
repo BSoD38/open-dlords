@@ -4,8 +4,8 @@
 #include "engine/formats/data_tables.h"
 #include "engine/level/creatures.h"
 #include "engine/rules/afflictions.h"
+#include "engine/rules/combat.h"
 #include "engine/rules/creature_moves.h"
-#include "engine/rules/fight.h"
 #include "engine/simulation/casting.h"
 #include "engine/simulation/character_script.h"
 #include "engine/simulation/push.h"
@@ -84,12 +84,12 @@ struct Disposition {
 
 // How a creature attacks.
 struct Striking {
-    // What decides its moves. The creature itself fills in `row` and `distance`.
+    // What decides its moves. The creature itself fills in `combo_state` and `distance`.
     rules::Attacker who;
     // The delay between an attack and the next one, in seconds. A move can make it longer.
     float wait = 0;
     // The weapon of its second hand: its item id, stance and attack flags as in `rules::Attacker`, and its reach in
-    // world units. It strikes with it one time in three, for a first blow, when it reaches with it (1.5C `0042cbb0`).
+    // world units. One first attack in three uses it, if the target is within its reach (1.5C `0042cbb0`).
     struct Second {
         std::uint16_t weapon = 0;
         std::uint16_t stance = 0;
@@ -135,9 +135,9 @@ public:
     void shoot(const Shooting& how) { shoots_ = how; }
     // Sets the version whose rules say how its afflictions bear on it.
     void suffer_by(const rules::AfflictionRules& rules) { affliction_rules_ = rules; }
-    // Sets `rules::Fights::depth_of_a_hit` of the game version.
+    // Sets `rules::CombatRules::depth_of_a_hit` of the game version.
     void hit_to(float depth) { depth_of_a_hit_ = depth; }
-    // Sets its speed, in the unit of its record: see `rules::Fights::speed`.
+    // Sets its speed, in the unit of its record: see `rules::CombatRules::speed`.
     void go_at(float speed) { speed_ = speed; }
     // Lets it raise its shield now and then. `chance` is the value of its record, in percent.
     void hold_shield(int chance) { shield_chance_ = chance; }
@@ -192,10 +192,10 @@ public:
     void die();
     void lie_for(float seconds) { until_gone_ = seconds; }
     // Staggers it from damage: it does nothing else for `seconds`, and an attack in progress never lands.
-    void flinch(float seconds, rules::Reeling::How how = rules::Reeling::How::Plainly);
+    void stagger(float seconds, rules::Stagger::Severity severity = rules::Stagger::Severity::Medium);
     // Damage that does not stagger it makes it step back from its target, if it has room behind it.
-    void give_ground() { gives_ground_ = true; }
-    // It has avoided a blow and counters: it lowers its guard and need not wait to attack.
+    void step_back() { steps_back_ = true; }
+    // It has avoided an attack and counters: it lowers its guard and need not wait to attack.
     void answer();
     // Whether it does nothing now because a character talks with the member.
     bool stands_for_a_talk(const std::optional<Member>& party_member) const;
@@ -271,8 +271,8 @@ public:
     bool strikes() const { return !coming_.empty(); }
     // Whether it is in its fighting stance.
     bool fights() const { return target() && behaviour_.provoked; }
-    // Whether a fight goes on around it: its shield is up, it reels from a blow, or it waits out its own attack
-    // (1.5C `00442380`).
+    // Whether it is in combat: its shield is up, it is staggered, or it waits out its own attack delay (1.5C
+    // `00442380`).
     bool in_a_fight() const {
         return !dead() && !gone() &&
                (guards() || until_recovered_ > 0.0F || until_ready_ > 0.0F || until_free_ > 0.0F);
@@ -281,7 +281,7 @@ public:
     std::optional<std::size_t> take_action() { return std::exchange(action_, std::nullopt); }
     float action_rate() const { return action_rate_; }
     // The next hit of its attack that lands in this update. Each is returned once.
-    std::optional<Landing> take_blow();
+    std::optional<Landing> take_hit();
     // Whether its hand gets to the gold of its target in this update. Returned once.
     bool take_theft() { return std::exchange(robs_, false); }
     // Whether it is near enough to the member to rob it (1.5C `00417e90`).
@@ -297,21 +297,19 @@ public:
     bool take_shot() { return std::exchange(loosed_, false); }
     // Whether its attack would hit its target, with a reach longer by `more_reach` (1.5C `00417e90`).
     bool reaches(const Member& target, float more_reach = 0) const;
-    // A score for its blow: the blow hits whoever has the lowest score. Nothing when it does not reach them. `second`:
+    // A score for its attack, which hits whoever has the lowest score. Nothing when it does not reach them. `second`:
     // with the weapon of its second hand.
-    std::optional<float> away_from_its_blow(const Member& struck, float more_reach, bool second,
-                                            const Paths& paths) const;
-    // A score for a member's blow with this `reach`: the blow hits the creature with the lowest score. Nothing when
-    // the blow cannot reach it.
-    std::optional<float> away_from_a_blow(const Member& member, float heading, float reach,
-                                          const Paths& paths) const;
+    std::optional<float> hit_score_on(const Member& struck, float more_reach, bool second, const Paths& paths) const;
+    // A score for a member's attack with this `reach`, which hits the creature with the lowest score. Nothing when the
+    // attack cannot reach it.
+    std::optional<float> hit_score_from(const Member& member, float heading, float reach, const Paths& paths) const;
     // A score for choosing the foe of a member that faces along `heading`: the lowest score wins (1.5C `00494910`).
     // Empty when the creature is farther than `reach`, is more than `arc` units of angle to either side, sides with
     // the party, or has a script and has not been provoked.
     std::optional<float> away_as_a_foe(const Member& member, float heading, float reach, float arc,
                                        const Paths& paths) const;
-    // A blow of the creature or member with this number hits it. That of a member tells its script and turns it
-    // hostile to the party, unless no blow can hit it (1.5C `0041cdc0`). False when the blow does no damage.
+    // An attack of the creature or member with this number hits it. A hit by a member is reported to its script and
+    // turns it hostile to the party, unless it cannot be hit (1.5C `0041cdc0`). False when the hit does no damage.
     bool be_struck(std::uint32_t by = level::first_party_member);
 
     // What it suffers from. Whoever counts their time changes them.
@@ -430,9 +428,9 @@ private:
     // The seconds until it may attack again, and those for which its attack keeps it where it stands.
     float until_ready_ = 0;
     float until_free_ = 0;
-    // `rules::Move::row` of its last move, or 0 when no move can follow it, and the seconds until the next move of
-    // the combo can start. That move starts only in the update in which the time runs out.
-    std::uint8_t row_ = 0;
+    // `rules::Move::combo_state` of its last move, or 0 when no move can follow it, and the seconds until the next move
+    // of the combo can start. That move starts only in the update in which the time runs out.
+    std::uint8_t combo_state_ = 0;
     float until_next_ = 0;
     int steal_chance_ = 0;
     bool turns_back_ = false;
@@ -492,7 +490,7 @@ private:
     bool follows_from_afar_ = false;
     // Whether it has stopped closing in on its target until it can attack again.
     bool holds_back_ = false;
-    bool gives_ground_ = false;
+    bool steps_back_ = false;
     // See `Seen`: of its target, or of whom it may take for it, and of the party member.
     float distance_ = std::numeric_limits<float>::infinity();
     bool in_sight_ = false;

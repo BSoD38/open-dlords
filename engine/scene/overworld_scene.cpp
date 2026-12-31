@@ -126,7 +126,7 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
                                      obstacles.has_props(terrain::Land::block_at(feet.x, feet.z)));
         },
         [this](const formats::Vec3& feet) { return land_.under_water(feet); }, logic_->flags(), logic_->events());
-    simulation_->fight_by(rules::Fights(steam_version_, difficulty_), tables_.items);
+    simulation_->fight_by(rules::CombatRules(steam_version_, difficulty_), tables_.items);
     simulation_->cast_by(tables_.spells, tables_.character_rules);
     simulation_->play_by(tables_.scene_rules);
     simulation_->grow_by(rules::Growth(install_.is_steam_version(), tables_.character_rules));
@@ -700,7 +700,7 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
             add_spawned(spawn);
         }
         show_arrived();
-        launch_blow_effects(effects_, *simulation_, surroundings());
+        launch_effects(effects_, *simulation_, surroundings());
         show_beams(effects_, *simulation_, tables_.scene_rules.beams);
         emitters_of_items_.follow(effects_, *simulation_);
         if (const auto changes = simulation_->items().changes(); std::exchange(item_changes_, changes) != changes) {

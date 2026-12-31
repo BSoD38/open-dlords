@@ -6,7 +6,7 @@
 #include "engine/importer/settings_import.h"
 #include "engine/platform/overlay.h"
 #include "engine/platform/window.h"
-#include "engine/rules/fight.h"
+#include "engine/rules/combat.h"
 #include "engine/rules/inventory.h"
 #include "engine/scene/portrait.h"
 #include "engine/simulation/creature_animation.h"
@@ -824,7 +824,8 @@ RELEASE_TEST_CASE("game data: in the play scene a new member holds the shield of
             REQUIRE(base != nullptr);
             return static_cast<int>(base->number);
         };
-        CHECK(rules::Fights(game.install.is_steam_version()).member(play->character(), game.tables.items).shield > 0);
+        CHECK(rules::CombatRules(game.install.is_steam_version()).member(play->character(), game.tables.items).shield >
+              0);
         // Each step presses block anew, as the guard of the Collector's Edition drops after a second or two.
         const auto behind_a_new_guard = [&](Controls::Input input) {
             plays_after(0.05F, {});
@@ -853,8 +854,8 @@ RELEASE_TEST_CASE("game data: in the play scene a new member holds the shield of
     }
 }
 
-RELEASE_TEST_CASE("game data: in the play scene a goblin's blow at the raised shield of a new member throws sparks, and "
-                  "costs no hit points") {
+RELEASE_TEST_CASE("game data: in the play scene a goblin's attack at the raised shield of a new member throws sparks, "
+                  "and costs no hit points") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -897,7 +898,7 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin's blow at the raised sh
             const auto before = play->character().hit_points;
             const auto emitting = play->effects()->emitting();
             play->advance(frame, input);
-            const auto effects = simulation.blow_effects();
+            const auto effects = simulation.effect_launches();
             sparked = std::ranges::any_of(effects, at_the_shield);
             if (sparked && effects.size() == 1) {
                 CHECK(play->character().hit_points == before);
@@ -908,8 +909,8 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin's blow at the raised sh
     }
 }
 
-RELEASE_TEST_CASE("game data: in the play scene the messenger and the guard of Fargrove take no harm of a member's "
-                  "blows, and only tell them off") {
+RELEASE_TEST_CASE("game data: in the play scene the messenger and the guard of Fargrove take no damage from a member's "
+                  "attacks, and only tell them off") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -951,7 +952,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger and the guard of F
 }
 
 RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins of the opening dead with the "
-                  "weapon of its kit, which bleed, reel and fall of its blows, and earns what they are worth") {
+                  "weapon of its kit, which bleed, stagger and are knocked down, and earns what they are worth") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -969,8 +970,8 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         CHECK(held->reach > 0);
         CHECK(play->leader().style() == 1);
         // The worn kit items give it armour.
-        const rules::Fights fights(game.install.is_steam_version());
-        CHECK(fights.member(play->character(), game.tables.items).armour > 0);
+        const rules::CombatRules combat_rules(game.install.is_steam_version());
+        CHECK(combat_rules.member(play->character(), game.tables.items).armour > 0);
         // In front of the sewer gate with the state that makes the goblins attack, and with enough hit points to
         // outlast them.
         auto before_the_gate = play->save();
@@ -1000,7 +1001,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
             const auto* layer = layer_of(playback, Role::Over);
             return layer != nullptr ? int{layer->number} : -1;
         };
-        // The goblins' full-body animations, when each fell on its back, and who has bled.
+        // The goblins' full-body animations, when each was knocked down, and who has bled.
         std::set<int> done;
         std::vector<std::optional<double>> fell(actors.size());
         std::set<std::uint32_t> bled;
@@ -1029,7 +1030,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
                 if (base->number == on_its_back) {
                     fell[i] = base->started;
                 }
-                // A goblin on its back starts no chop for 1.75 seconds.
+                // A goblin that was knocked down starts no chop for 1.75 seconds.
                 const auto* chop = layer_of(actor.playing(), Role::Over);
                 if (fell[i] && chop != nullptr && chop->started > *fell[i]) {
                     CHECK(chop->started - *fell[i] >= 1.75 - 2.0 * double{frame});
@@ -1055,10 +1056,10 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         chopped.erase(121);
         chopped.erase(122);
         CHECK(chopped.empty());
-        // The goblins take hits, are thrown on their backs, and die with one of two animations.
-        constexpr int takes_a_blow = 40;
+        // The goblins take hits, are knocked down, and die with one of two animations.
+        constexpr int takes_a_hit = 40;
         constexpr int falls = 41;
-        CHECK(done.contains(takes_a_blow));
+        CHECK(done.contains(takes_a_hit));
         CHECK(done.contains(falls));
         CHECK((done.contains(50) || done.contains(51)));
         CHECK(std::ranges::any_of(fell, [](const auto& when) { return when.has_value(); }));
@@ -1215,8 +1216,8 @@ RELEASE_TEST_CASE("game data: in the play scene a member breaks one crate as it 
             int dust = 0;
             for (int i = 0; i < 60; ++i) {
                 play->advance(frame, {});
-                dust += static_cast<int>(std::ranges::count(std::as_const(*play).simulation().blow_effects(), 113,
-                                                            &simulation::Simulation::BlowEffect::kind));
+                dust += static_cast<int>(std::ranges::count(std::as_const(*play).simulation().effect_launches(), 113,
+                                                            &simulation::Simulation::EffectLaunch::kind));
             }
             return dust;
         };
@@ -1772,7 +1773,7 @@ RELEASE_TEST_CASE("game data: in the play scene the monster of a quest waits for
         REQUIRE(made().size() == 1);
         CHECK(flag());
 
-        // It is there once also in a saved game, where one blow of a strong member is enough for it.
+        // It is there once also in a saved game, where one hit of a strong member is enough for it.
         save = play->save();
         save.members.front().character->hit_points = 30000;
         save.members.front().character->attributes.fill(200);
@@ -2539,7 +2540,7 @@ RELEASE_TEST_CASE("game data: in the play scene the ballista of the sewer throws
         };
         const auto& simulation = std::as_const(*play).simulation();
 
-        // It waits unloaded until a blow wakes it.
+        // It waits unloaded until a hit wakes it.
         for (int i = 0; i < 120; ++i) {
             play->advance(frame, {});
         }
@@ -2605,7 +2606,7 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin mage throws its missile
         std::set<int> thrown;
         for (int i = 0; i < 60 * 60 && play->character().hit_points == 30000; ++i) {
             play->advance(frame, {});
-            for (const auto& effect : simulation.blow_effects()) {
+            for (const auto& effect : simulation.effect_launches()) {
                 if (effect.flight && effect.source == mage().creature.number) {
                     thrown.insert(effect.kind);
                 }

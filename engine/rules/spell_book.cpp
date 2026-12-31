@@ -1,7 +1,7 @@
 #include "engine/rules/spell_book.h"
 
+#include "engine/rules/combat.h"
 #include "engine/rules/dice.h"
-#include "engine/rules/fight.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/steam_rules.h"
 
@@ -395,7 +395,7 @@ void SpellBook::pass_time(Character& member, float seconds, const Rest& rest) co
     if (const int points = static_cast<int>(rate * member.mana_clock); points > 0) {
         // The original takes points × rate off the clock, not points / rate.
         member.mana_clock = std::max(member.mana_clock - static_cast<float>(points) * rate, 0.0F);
-        member.mana = std::min(member.mana + points, std::max(member.mana, Fights(true).most_mana(member)));
+        member.mana = std::min(member.mana + points, std::max(member.mana, CombatRules(true).most_mana(member)));
     }
 }
 
@@ -528,7 +528,7 @@ SpellPower SpellBook::power(const Character& member, const Spell& spell) const {
             .skill = skill_of(member, skill_for(spell)),
             .heraldries = heraldries,
             .spellfire = skill_of(member, skills.spellfire),
-            .shortfall = Fights(steam_version_).shortfall_of_gear(member, *items_),
+            .shortfall = CombatRules(steam_version_).shortfall_of_gear(member, *items_),
             .drain_life = skill_of(member, skills.drain_life),
             .healer = has_heraldry(member, 16)};
 }
