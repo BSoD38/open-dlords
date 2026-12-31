@@ -61,7 +61,9 @@ std::optional<std::array<float, 16>> socket_transform(const model::Drawable& bod
 
 Effects::Effects(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                  const data::EffectTable& table, const assets::ModelLibrary* models)
-    : install_(install), table_(table), textures_(install, table), effects_(table, textures_.frame_counts()),
+    : install_(install), table_(table),
+      textures_(models != nullptr ? models->effect_textures() : assets::EffectTextures(install, table)),
+      effects_(table, textures_.frame_counts()),
       renderer_(device, render_pass), model_renderer_(device, render_pass), models_(models) {}
 
 Effects::ModelLighting Effects::ModelLighting::of(const level::ObjectLighting& lighting,

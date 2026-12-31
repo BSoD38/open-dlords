@@ -88,7 +88,8 @@ Contents kept_or_read(std::map<fs::path, Contents>& kept, std::mutex& mutex, con
 
 } // namespace
 
-ModelLibrary::ModelLibrary(const Install& install, const Tables& tables) : install_(&install), tables_(&tables) {
+ModelLibrary::ModelLibrary(const Install& install, const Tables& tables)
+    : install_(&install), tables_(&tables), effect_textures_(install, tables.effects) {
     if (!install.find(model_folder)) {
         throw std::runtime_error("no " + model_folder + " folder in " + formats::text_of(install.directory()));
     }
@@ -135,6 +136,7 @@ void ModelLibrary::load_resident() {
     resident_models_ = read_all<model::Drawable>(models, [this](const fs::path& file) { return read(file); });
     resident_animations_ =
         read_all<formats::Gr2Scene>(animations, [this](const fs::path& file) { return scene(file); });
+    effect_textures_.load_resident();
 }
 
 void ModelLibrary::keep_all_files() {

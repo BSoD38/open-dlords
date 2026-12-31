@@ -4,6 +4,7 @@
 #include "engine/formats/io.h"
 
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <limits>
 #include <stdexcept>
@@ -32,7 +33,30 @@ EffectTextures::EffectTextures(const Install& install, const data::EffectTable& 
     }
 }
 
+void EffectTextures::load_resident() {
+    const auto read_all = [textures = *this] {
+        Frames frames;
+        for (std::size_t number = 0; number < textures.files_.size(); ++number) {
+            try {
+                frames.emplace(number, textures.load(number));
+            } catch (const std::exception&) {
+                // Reported when something asks for the texture.
+            }
+        }
+        return frames;
+    };
+    resident_ = std::async(std::launch::async, read_all).share();
+}
+
+bool EffectTextures::is_resident(std::size_t number) const {
+    return resident_.valid() && resident_.wait_for(std::chrono::seconds(0)) == std::future_status::ready &&
+           resident_.get().contains(number);
+}
+
 std::vector<formats::Image> EffectTextures::load(std::size_t number) const {
+    if (is_resident(number)) {
+        return resident_.get().at(number);
+    }
     if (number >= files_.size() || !files_[number]) {
         throw std::runtime_error("the game has no effect texture " + std::to_string(number));
     }

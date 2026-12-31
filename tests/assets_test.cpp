@@ -17,6 +17,7 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -26,6 +27,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 using namespace odl;
@@ -147,6 +149,30 @@ TEST_CASE("the textures of effects") {
     for (const std::size_t none : {0U, 2U, 3U, 4U}) {
         CHECK_THROWS_AS(textures.load(none), std::runtime_error);
     }
+}
+
+TEST_CASE("the resident textures of effects need their files no more, and copies share them") {
+    GameFolder game;
+    game.add("art/two.al8", image_file(2));
+    game.add("art/broken.al8", image_file(1));
+    data::EffectTable table;
+    table.textures = {"", "art/two.al8", "art/broken.al8"};
+    const auto install = game.install();
+    EffectTextures textures(install, table);
+    game.add("art/broken.al8", bytes_of("nothing like it"));
+    CHECK(!textures.is_resident(1));
+    textures.load_resident();
+    const auto copy = textures;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!textures.is_resident(1)) {
+        REQUIRE(std::chrono::steady_clock::now() < deadline);
+        std::this_thread::yield();
+    }
+    fs::remove(game.folder.path / "art/two.al8");
+    CHECK(textures.load(1).size() == 2);
+    CHECK(copy.load(1).size() == 2);
+    CHECK(!textures.is_resident(2));
+    CHECK_THROWS(textures.load(2));
 }
 
 TEST_CASE("the textures of the sky, with nothing for those that cannot be read") {

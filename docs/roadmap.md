@@ -265,9 +265,9 @@
       the rigid meshes of a model's instances drawn instanced
 - [x] Renderer: reversed depth, from far to near, which stays precise far away
       ([viewer.md](viewer.md#parts))
-- [x] Resident memory: the body types of player characters, the models of effects, and the props and
-      body types that five or more levels or blocks of the overworld have, each with its animations,
-      loaded when the game starts and kept until it ends
+- [x] Resident memory: the body types of player characters, the models and the textures of effects,
+      and the props and body types that five or more levels or blocks of the overworld have, each with
+      its animations, loaded when the game starts and kept until it ends
 
 ## Phase 2: reverse-engineer the logic
 

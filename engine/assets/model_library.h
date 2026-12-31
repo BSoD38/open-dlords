@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/assets/effect_textures.h"
 #include "engine/assets/install.h"
 #include "engine/assets/tables.h"
 #include "engine/formats/gr2_scene.h"
@@ -30,8 +31,8 @@ public:
 
     // Loads the files that are needed at once or often and keeps them in memory as long as the library exists: the
     // body types of player characters, the props and body types in many parts of the world, and the models of effects,
-    // each with all their animations. Every function below then takes them from memory. To be called before other
-    // threads use the library.
+    // each with all their animations. Every function below then takes them from memory. The textures of effects
+    // follow on another thread. To be called before other threads use the library.
     void load_resident();
     // Keeps every file that is read from now on in memory too, for tests that load the same scenes many times. To be
     // called before other threads use the library.
@@ -88,6 +89,7 @@ public:
                                         const model::Model& model, const std::set<std::uint8_t>& numbers = {}) const;
 
     void add_leaves(model::Drawable& drawable, const data::Model& entry) const;
+    const EffectTextures& effect_textures() const { return effect_textures_; }
     // The image of a file of the game's sprites. Throws when it cannot be read.
     formats::Image sprite(std::string_view file) const;
 
@@ -104,6 +106,7 @@ private:
 
     const Install* install_;
     const Tables* tables_;
+    EffectTextures effect_textures_;
     std::map<std::filesystem::path, model::Drawable> resident_models_;
     std::map<std::filesystem::path, formats::Gr2Scene> resident_animations_;
     struct Kept {
