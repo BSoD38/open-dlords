@@ -55,6 +55,19 @@ VkExtent2D Window::pixels() const {
     return {static_cast<std::uint32_t>(std::max(width, 0)), static_cast<std::uint32_t>(std::max(height, 0))};
 }
 
+void Window::resize(VkExtent2D size, bool fullscreen) const {
+    const auto width = static_cast<int>(size.width);
+    const auto height = static_cast<int>(size.height);
+    SDL_DisplayMode mode{};
+    const bool has_mode = SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(handle), width, height, 0.0F,
+                                                              true, &mode);
+    // Without a mode, fullscreen keeps that of the desktop.
+    if (!SDL_SetWindowFullscreenMode(handle, has_mode ? &mode : nullptr) ||
+        !SDL_SetWindowFullscreen(handle, fullscreen) || !SDL_SetWindowSize(handle, width, height)) {
+        throw sdl_error();
+    }
+}
+
 float aspect(VkExtent2D size) {
     return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
 }

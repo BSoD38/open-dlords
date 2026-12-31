@@ -14,9 +14,13 @@
 #include <cmath>
 #include <exception>
 #include <functional>
+#include <iterator>
+#include <set>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 using namespace odl;
 
@@ -89,6 +93,51 @@ void choose(const char* label, std::uint8_t& chosen, std::uint8_t first, std::ui
     ImGui::EndCombo();
 }
 
+constexpr std::array all_skins{data::UiSkin::Plain, data::UiSkin::Collectors, data::UiSkin::Steam,
+                               data::UiSkin::Custom};
+
+void choose_skin(const std::string& label, std::optional<data::UiSkin>& chosen,
+                 std::span<const data::UiSkin> offered) {
+    constexpr const char* unset = "(not set)";
+    if (!ImGui::BeginCombo(label.c_str(), chosen ? std::string(name_of(*chosen)).c_str() : unset)) {
+        return;
+    }
+    if (ImGui::Selectable(unset, !chosen)) {
+        chosen.reset();
+    }
+    for (const auto skin : offered) {
+        if (ImGui::Selectable(std::string(name_of(skin)).c_str(), chosen == skin)) {
+            chosen = skin;
+        }
+    }
+    ImGui::EndCombo();
+}
+
+void choose_resolution(data::Display& display, SDL_Window* window) {
+    const auto label = [](std::uint32_t width, std::uint32_t height) {
+        return std::to_string(width) + " x " + std::to_string(height);
+    };
+    if (!ImGui::BeginCombo("resolution", label(display.width, display.height).c_str())) {
+        return;
+    }
+    // A display has a mode for each refresh rate of a size, and need not have one of the default size.
+    std::set<std::pair<std::uint32_t, std::uint32_t>, std::greater<>> sizes{
+        {data::Display().width, data::Display().height}};
+    int count = 0;
+    SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(SDL_GetDisplayForWindow(window), &count);
+    for (int i = 0; i < count; ++i) {
+        sizes.emplace(modes[i]->w, modes[i]->h);
+    }
+    SDL_free(modes);
+    for (const auto& [width, height] : sizes) {
+        if (ImGui::Selectable(label(width, height).c_str(), width == display.width && height == display.height)) {
+            display.width = width;
+            display.height = height;
+        }
+    }
+    ImGui::EndCombo();
+}
+
 // The names of the item bonuses. The first one is for kind 1.
 constexpr std::array<const char*, 20> bonus_names{
     "strength", "intellect", "dexterity", "agility", "vitality", "honor", "armour", "parry", "strike",
@@ -156,12 +205,23 @@ bool has_women(std::uint8_t race) { return data::party_body_type(race, true) != 
 Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass, data::UiChoice skins,
        VkFormat colour_format)
     : item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
-      spells_(&game.tables.spells), steam_version_(game.install.is_steam_version()), skins_(std::move(skins)),
+      spells_(&game.tables.spells), steam_version_(game.install.is_steam_version()),
       strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
       items_(names_in<formats::StringTable>(game, "iname.dat")),
       monsters_(names_in<formats::StringTable>(game, "mname.dat")),
       quests_(names_in<formats::TextPak>(game, game.install.is_steam_version() ? "QUESTTEXT.PAK" : "TEXTPAK.000")),
-      renderer_(device, render_pass) {
+      renderer_(device, render_pass),
+      portrait_target_(device, VkExtent2D{scene::portrait_size, scene::portrait_size}, colour_format) {
+    set_skins(game, std::move(skins));
+}
+
+void Ui::set_skins(const Game& game, data::UiChoice skins) {
+    skins_ = std::move(skins);
+    status_bar_.reset();
+    member_frame_.reset();
+    breath_meter_.reset();
+    portrayed_.reset();
+    textures_ = 0;
     if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Collectors) {
         using ui::StatusBar;
         using ui::Transparency;
@@ -188,7 +248,6 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
     if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Steam) {
         using ui::MemberFrame;
         frame_art_ = ui::read_art(game.install.read(MemberFrame::texture_file), ui::Transparency::Alpha);
-        portrait_target_.emplace(device, VkExtent2D{scene::portrait_size, scene::portrait_size}, colour_format);
         member_frame_ = MemberFrame{.texture = texture(frame_art_),
                                     .portrait = {},
                                     .class_icons = art(game, MemberFrame::class_icons_file, ui::Transparency::Alpha),
@@ -261,7 +320,7 @@ void Ui::prepare(Play& play, VkExtent2D screen) {
     }
     const float field_of_view =
         scene::portrait_field_of_view(static_cast<float>(screen.width), static_cast<float>(screen.height));
-    const auto picture = portrait_target_->render(
+    const auto picture = portrait_target_.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw_portrait(commands, extent, field_of_view); },
         {0.0F, 0.0F, 0.0F, 1.0F});
     const auto shown = ui::MemberFrame::shown_portrait(picture, frame_art_);
@@ -327,6 +386,10 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !ImGui::GetIO().WantTextInput) {
         const auto key = event.key.scancode;
         const auto asked_for = window_of(key);
+        if (key == SDL_SCANCODE_F1 || (key == SDL_SCANCODE_ESCAPE && settings_open_)) {
+            settings_open_ = !settings_open_;
+            return true;
+        }
         if (key == SDL_SCANCODE_ESCAPE && window_) {
             window_.reset();
         } else if (key == SDL_SCANCODE_ESCAPE && searches_ && !talks_) {
@@ -391,6 +454,49 @@ void Ui::show(Play& play) {
     case Role::Character: show_character(play); break;
     default: break;
     }
+}
+
+std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, SDL_Window* window) {
+    if (!settings_open_) {
+        return std::nullopt;
+    }
+    auto edited = settings;
+    ImGui::SetNextWindowPos({ImGui::GetIO().DisplaySize.x - 16.0F, 16.0F}, ImGuiCond_Always, {1.0F, 0.0F});
+    ImGui::Begin("Settings (settings.json)", &settings_open_, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::PushItemWidth(160.0F);
+    ImGui::SeparatorText("display");
+    ImGui::Checkbox("fullscreen", &edited.display.fullscreen);
+    choose_resolution(edited.display, window);
+    ImGui::SeparatorText("fixes");
+    ImGui::Checkbox("run_diagonally: run at 45 degrees with the body turned", &edited.fixes.run_diagonally);
+    ImGui::Checkbox("tilt_under_water: lean to the look also while hovering and fighting",
+                    &edited.fixes.tilt_under_water);
+    ImGui::SeparatorText("ui");
+    auto& [skin, parts] = edited.ui;
+    choose_skin("skin, for every part that is not set", skin, all_skins);
+    for (std::size_t i = 0; i < data::ui_role_count; ++i) {
+        const auto role = static_cast<Role>(i);
+        std::vector<data::UiSkin> offered;
+        std::ranges::copy_if(all_skins, std::back_inserter(offered), [&](data::UiSkin wanted) {
+            auto asked = edited.ui;
+            asked.parts[role] = wanted;
+            return ui_skin_of(role, asked, steam_version_) == wanted;
+        });
+        if (offered.size() < 2) {
+            continue;
+        }
+        const auto set = parts.find(role);
+        auto chosen = set != parts.end() ? std::optional(set->second) : std::nullopt;
+        choose_skin(std::string(name_of(role)), chosen, offered);
+        if (chosen) {
+            parts[role] = *chosen;
+        } else {
+            parts.erase(role);
+        }
+    }
+    ImGui::PopItemWidth();
+    ImGui::End();
+    return edited != settings ? std::optional(std::move(edited)) : std::nullopt;
 }
 
 void Ui::show_new_member(Play& play) {

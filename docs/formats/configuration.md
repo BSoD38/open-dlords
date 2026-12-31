@@ -303,6 +303,11 @@ and `saves`. `odl::data::Settings` reads and writes it:
     "width": 800,
     "height": 600
   },
+  "display": {
+    "fullscreen": false,
+    "width": 1280,
+    "height": 720
+  },
   "fixes": {
     "run_diagonally": false,
     "tilt_under_water": false
@@ -321,7 +326,11 @@ and `saves`. `odl::data::Settings` reads and writes it:
 ```
 
 - `options` has the options of both tables above, under the names given there. The size of
-  the screen is always a width and a height.
+  the screen is always a width and a height. The engine does not use that one: it is the
+  resolution that the original was played at.
+- `display` has how the game is shown: the size of its window, or with `fullscreen` the display
+  mode, of which the closest one that the display has is taken. A size of 0 or one that is too
+  large to draw is an error.
 - `fixes` has what the player has put right of the original, each by itself and each off
   until it is set to `true`. `run_diagonally` has forward and a sideways key together run at
   45 degrees with the body turned that way, [as the Steam release
@@ -329,7 +338,7 @@ and `saves`. `odl::data::Settings` reads and writes it:
   stay as the Collector's Edition has them. `tilt_under_water` has the body lean to where the
   member looks also while it hovers and fights under water, where both releases do so only while
   it swims forward. A file that was written before a fix was there
-  has no line for it: add the line by hand.
+  has no line for it until the window of the settings writes one.
 - `ui` has the skins that the player asks for the [parts of the UI](../systems/ui.md): `skin`
   for all of them, and under `parts` one for a role by itself. A skin is `plain`,
   `collectors`, `steam` or `custom`, the last for a part of this engine's own. The roles are
@@ -352,7 +361,10 @@ otherwise, and a key that has another action as well does that one.
 
 The game program writes the file when there is none (`odl::importer::settings_in`): the
 options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`
-binds to the command of that release. After that the file is the player's, and stays as it is.
+binds to the command of that release. After that the file is the player's. F1 opens a plain
+[window of the settings](../systems/party-movement.md#the-windows) in the game, which changes
+`display`, `fixes` and `ui` at once and writes those three to the file. The rest of what the
+engine reads from the file is kept as it is there.
 A `settings.json` in the folder `imported` is moved to its place when there is none there yet.
 `--import-dir` does not change where the file is. Not taken over:
 
@@ -362,7 +374,8 @@ A `settings.json` in the folder `imported` is moved to its place when there is n
 - the buttons of the mouse.
 
 The [game program](../systems/party-movement.md#the-game-program) takes its keys and its
-fixes from the file. It does nothing with the options yet.
+fixes, its display and its skins from the file. Of the options it takes `random_encounters` and
+`monster_difficulty`, when it starts, and does nothing with the others yet.
 
 ## Open points
 
@@ -371,4 +384,4 @@ fixes from the file. It does nothing with the options yet.
 - What three flags of the Steam release's mouse routine are for: a left press let go within
   150 ms (`007dac50`), a second press within 200 ms (`008b8604`), and one that a count up or
   down clears (`007dab24`).
-- The engine does nothing with the options, and has no screen to change them or the keys.
+- The engine does nothing with most of the options, and has no screen to change them or the keys.

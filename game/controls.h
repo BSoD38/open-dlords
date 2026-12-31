@@ -31,6 +31,7 @@ public:
     };
     // The input for the last `seconds`.
     Input take(float seconds);
+    void set_fixes(const odl::data::Fixes& fixes) { fixes_ = fixes; }
     // Releases all held keys, because something else now receives the keyboard.
     void let_go() {
         held_ = {};
@@ -74,8 +75,7 @@ private:
     bool holds_after_a_double_click_ = false;
     std::optional<std::uint64_t> pressed_attack_at_;
     Input next_;
-    bool runs_diagonally_ = false;
-    bool tilts_under_water_ = false;
+    odl::data::Fixes fixes_;
     // Turn and look rates from the keys, in angle units per second.
     float turn_rate_ = 0;
     float look_rate_ = 0;

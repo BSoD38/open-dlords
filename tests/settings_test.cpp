@@ -51,6 +51,7 @@ TEST_CASE("Settings") {
         settings.options.monster_difficulty = 3;
         settings.options.compass = false;
         settings.options.music_volume = 12;
+        settings.display = {.fullscreen = true, .width = 1920, .height = 1080};
         settings.fixes.run_diagonally = true;
         settings.fixes.tilt_under_water = true;
         settings.ui.skin = UiSkin::Steam;
@@ -77,6 +78,7 @@ TEST_CASE("Settings") {
         CHECK(parsed(R"({"fixes": {"run_diagonally": true}})").fixes.run_diagonally);
         CHECK(parsed(R"({"fixes": {}})") == Settings());
         CHECK(parsed(R"({"ui": {}})") == Settings());
+        CHECK(parsed(R"({"display": {"fullscreen": true}})").display.width == Settings().display.width);
         const auto ui = parsed(R"({"ui": {"parts": {"new_member": "collectors"}}})").ui;
         CHECK(!ui.skin);
         CHECK(ui.parts == std::map<UiRole, UiSkin>{{UiRole::NewMember, UiSkin::Collectors}});
@@ -92,7 +94,9 @@ TEST_CASE("Settings") {
         for (const std::string json : {"", "{", "[]", "7", R"({"keys": []})", R"({"keys": {"jump": "J"}})",
                                        R"({"ui": 3})", R"({"ui": {"skin": 7}})", R"({"ui": {"parts": {"quests": 1}}})",
                                        R"({"options": {"gamma": "bright"}})", R"({"options": 3})",
-                                       R"({"fixes": {"run_diagonally": "yes"}})", R"({"fixes": []})"}) {
+                                       R"({"fixes": {"run_diagonally": "yes"}})", R"({"fixes": []})",
+                                       R"({"display": {"width": 0}})", R"({"display": {"height": 100000}})",
+                                       R"({"display": {"width": -1}})", R"({"display": {"fullscreen": 1}})"}) {
             CAPTURE(json);
             CHECK_THROWS_AS(parsed(json), FormatError);
         }

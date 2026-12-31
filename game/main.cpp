@@ -37,7 +37,8 @@ struct Options {
     std::filesystem::path import_dir;
     std::filesystem::path load;
     Start start;
-    VkExtent2D size{1280, 720};
+    // Without one, the display of the settings.
+    std::optional<VkExtent2D> size;
     render::DeviceOptions device;
     std::optional<std::uint64_t> frames;
 };
@@ -56,7 +57,7 @@ int usage() {
                  "  --doors-give-up       Have a door that somebody blocks go back and stay there. In the\n"
                  "                        game it tries again and again, and may crush somebody to death\n"
                  "  --no-encounters       Have no creatures appear around the party at random\n"
-                 "  --size <W>x<H>        Size of the window, 1280x720 if not given\n"
+                 "  --size <W>x<H>        Play in a window of that size, whatever settings.json says\n"
                  "  --import-dir <dir>    Where the data imported from the game's executable is kept\n"
                  "  --device <name>       Part of the name of the GPU to use\n"
                  "  --validate            Have Vulkan's validation layer check every call\n"
@@ -75,7 +76,8 @@ int usage() {
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
                  "forward and a sideways key together run at 45 degrees, as in the Steam release, and\n"
                  "tilt_under_water has the body lean to where the member looks also while it hovers and\n"
-                 "fights under water.\n";
+                 "fights under water. F1 opens a window that changes the fixes, the resolution,\n"
+                 "fullscreen and the skins of the UI while you play, and writes them to the file.\n";
     return 2;
 }
 
@@ -192,15 +194,22 @@ int play(const Options& options) {
               [](const std::string& message) { std::cerr << "open-dlords: " << message << '\n'; });
     game.models.load_resident();
     const platform::Sdl sdl;
-    const platform::Window window("open-dlords", options.size);
+    const auto settings_file = platform::settings_file();
+    const auto read_settings = [&] {
+        return importer::settings_in(settings_file, options.game_dir, game.install.is_steam_version());
+    };
+    auto settings = read_settings();
+    const auto size_of = [](const data::Display& display) { return VkExtent2D{display.width, display.height}; };
+    const platform::Window window("open-dlords", options.size.value_or(size_of(settings.display)));
+    if (settings.display.fullscreen && !options.size) {
+        or_say_why_not([&] { window.resize(size_of(settings.display), true); });
+    }
     const render::Device device(platform::for_window(options.device, window));
     render::WindowTarget target(device, window.pixels());
     auto start = options.start;
     if (!options.load.empty()) {
         start.save = saved_in(options.load, game);
     }
-    const auto settings =
-        importer::settings_in(platform::settings_file(), options.game_dir, game.install.is_steam_version());
     start.random_encounters = static_cast<int>(settings.options.random_encounters);
     start.monster_difficulty = static_cast<int>(settings.options.monster_difficulty);
     Play play(device, target.render_pass(), game, start);
@@ -271,6 +280,25 @@ int play(const Options& options) {
         ui.advance(passed, play);
         overlay.begin_frame();
         ui.show(play);
+        if (const auto changed = ui.show_settings(settings, window.handle)) {
+            or_say_why_not([&] {
+                if (changed->display != settings.display) {
+                    window.resize(size_of(changed->display), changed->display.fullscreen);
+                }
+                if (changed->ui != settings.ui) {
+                    ui.set_skins(game, changed->ui);
+                }
+                controls.set_fixes(changed->fixes);
+                settings = *changed;
+                // The player may have edited the rest of the file since the start.
+                auto kept = read_settings();
+                kept.display = settings.display;
+                kept.fixes = settings.fixes;
+                kept.ui = settings.ui;
+                const auto json = kept.serialize();
+                formats::replace_file(settings_file, std::as_bytes(std::span(json)));
+            });
+        }
         if (const auto file = ui.take_chosen_save()) {
             or_say_why_not([&] { play.load(saved_in(*file, game)); });
         }

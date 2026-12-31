@@ -266,7 +266,7 @@ Without `--level` it starts on the overworld, at the first of its
 | `--hour <0-24>` | The time of the day |
 | `--doors-give-up` | A door that somebody blocks goes back and stays there |
 | `--no-encounters` | No [random encounters](random-encounters.md#what-the-code-here-does) |
-| `--size <W>x<H>` | Size of the window |
+| `--size <W>x<H>` | Plays in a window of that size, whatever `display` in `settings.json` says |
 | `--import-dir <dir>` | Where the data imported from the game's executable is kept |
 | `--device <name>` | Part of the name of the GPU to use |
 | `--validate` | Has Vulkan's validation layer check every call |
@@ -287,6 +287,7 @@ block button `block`, and the change of weapons `swap_weapon`. It has these besi
 | F5, F9 | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what the member has saved |
 | L, I, B | Open and shut the list of quests, of what the member carries, and of [its spells](#the-windows) |
 | R | Casts the spell that it cast last (`cast` in the settings) |
+| F1 | Opens and shuts [the window of the settings](#the-windows) |
 | Escape | Shuts a window or ends a conversation, and leaves when there is none |
 
 ### The windows
@@ -316,6 +317,10 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
 - **A body** that the member searches, with [what is on it](treasure.md#what-the-dead-leave): a
   click takes one thing, and using the body again takes all. The keys stay with the leader, and
   walking away shuts the window.
+- **The settings**, with F1: fullscreen and the resolution, a box for each of the fixes, and the
+  skin of each [part of the UI](ui.md#which-part-shows-a-role) that has more than one. A change
+  shows at once and goes to [`settings.json`](../formats/configuration.md#what-the-code-here-does).
+  The keys stay with the leader. It is a debug window and no part of the UI.
 - What the member has picked up is named at the upper left for a few seconds. It picks up what
   lies at its feet, or ahead of it, with the key that uses things.
 - **The hit points** of the member, at the lower left, and its breath once it has spent some. Once

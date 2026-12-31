@@ -22,6 +22,9 @@ struct Window {
     Window& operator=(const Window&) = delete;
 
     VkExtent2D pixels() const;
+    // Fullscreen takes the display mode closest to `size`. The window system may apply either later, and then sends
+    // a resize event.
+    void resize(VkExtent2D size, bool fullscreen) const;
 
     SDL_Window* handle;
 };

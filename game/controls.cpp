@@ -21,8 +21,7 @@ constexpr float ease_of_keys = 5.0F;
 
 } // namespace
 
-Controls::Controls(const odl::data::Settings& settings)
-    : runs_diagonally_(settings.fixes.run_diagonally), tilts_under_water_(settings.fixes.tilt_under_water) {
+Controls::Controls(const odl::data::Settings& settings) : fixes_(settings.fixes) {
     constexpr std::array<std::pair<std::string_view, Action>, 20> actions{{
         // Listed first, so that any other action wins a key that is bound to both: an action that the settings file
         // leaves out keeps its default key.
@@ -169,8 +168,8 @@ Controls::Input Controls::take(float seconds) {
     next_.steering.right = held(Action::Right);
     // No key makes a member walk: docs/systems/party-movement.md.
     next_.steering.runs = true;
-    next_.steering.runs_diagonally = runs_diagonally_;
-    next_.steering.tilts_under_water = tilts_under_water_;
+    next_.steering.runs_diagonally = fixes_.run_diagonally;
+    next_.steering.tilts_under_water = fixes_.tilt_under_water;
     next_.steering.blocks = holds_the_block_button_ || held(Action::Block);
     next_.steering.holds_strike = holds_after_a_double_click_;
     next_.holds_the_swing = held(Action::Camera);

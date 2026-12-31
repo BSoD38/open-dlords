@@ -201,6 +201,9 @@ TEST_CASE("a jump is asked for once, a leader always runs, and a key does what t
     settings.fixes.tilt_under_water = true;
     CHECK(Controls{settings}.take(frame).steering.runs_diagonally);
     CHECK(Controls{settings}.take(frame).steering.tilts_under_water);
+    others.set_fixes(settings.fixes);
+    CHECK(others.take(frame).steering.runs_diagonally);
+    CHECK(others.take(frame).steering.tilts_under_water);
 
     settings.keys["jump"] = {"Spacebar"};
     CHECK_THROWS_WITH_AS(Controls{settings}, doctest::Contains("Spacebar"), std::runtime_error);
@@ -2259,7 +2262,19 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 Ui asked(game, *graphics, target.render_pass(),
                          {.skin = {}, .parts = {{data::UiRole::Vitals, data::UiSkin::Collectors}}});
                 CHECK(has_the_status_bar(asked));
+                // The skins can change in play. The frame that comes back has its portrait again.
+                const int light_before = light_of_the_ring(sprites_of(ui));
+                ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Vitals, data::UiSkin::Collectors}}});
+                CHECK(has_the_status_bar(ui));
+                ui.set_skins(game, {});
+                CHECK(!has_the_status_bar(ui));
+                ui.prepare(*play, target.extent());
+                CHECK(light_of_the_ring(sprites_of(ui)) == light_before);
             } else {
+                CHECK(has_the_status_bar(ui));
+                ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
+                CHECK(!has_the_status_bar(ui));
+                ui.set_skins(game, {});
                 CHECK(has_the_status_bar(ui));
             }
         }
@@ -2286,6 +2301,25 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CHECK(!ui.is_open());
             CHECK(shown_after(1) == 0);
         }
+
+        // The window of the settings takes the mouse, and the keys still control the leader. Escape shuts it.
+        const auto settings_shown = [&] {
+            overlay.begin_frame();
+            const auto changed = ui.show_settings(data::Settings(), window.get());
+            ImGui::Render();
+            CHECK(!changed);
+            return ImGui::GetIO().MetricsRenderWindows;
+        };
+        CHECK(settings_shown() == 0);
+        CHECK(taken(SDL_SCANCODE_F1));
+        CHECK(ui.is_open());
+        settings_shown();
+        CHECK(settings_shown() > 0);
+        CHECK(!taken(SDL_SCANCODE_W));
+        CHECK(!taken(SDL_SCANCODE_W, false));
+        CHECK(taken(SDL_SCANCODE_ESCAPE));
+        CHECK(!ui.is_open());
+        CHECK(settings_shown() == 0);
 
         // A click on a saved game shuts the window and is reported once.
         ui.choose_a_save({{"quick.json", "Brom, level 3"}});

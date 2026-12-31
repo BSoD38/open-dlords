@@ -58,8 +58,15 @@ public:
     // Draws the parts that are not plain. To be called inside the render pass, after the scene and before the
     // overlay.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play);
-    // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot.
-    bool is_open() const { return takes_keys() || searches_; }
+    // Reads the art of the parts that `skins` asks for, in place of those shown now.
+    void set_skins(const Game& game, odl::data::UiChoice skins);
+    // Lays out the debug window that F1 opens, which offers the display, the fixes and the skins of `settings`.
+    // Returns the settings that the player has changed, if any. `window` is on the display whose modes it lists.
+    // shortcut: a stand-in until the game has a screen for its settings.
+    std::optional<odl::data::Settings> show_settings(const odl::data::Settings& settings, SDL_Window* window);
+    // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot or the
+    // debug window of the settings.
+    bool is_open() const { return takes_keys() || searches_ || settings_open_; }
 
 private:
     using Role = odl::data::UiRole;
@@ -109,6 +116,7 @@ private:
     std::optional<std::filesystem::path> chosen_save_;
     bool talks_ = false;
     bool searches_ = false;
+    bool settings_open_ = false;
     std::size_t lines_shown_ = 0;
     std::array<char, 32> name_{"Adventurer"};
     odl::rules::Choice choice_;
@@ -121,7 +129,7 @@ private:
     std::optional<odl::ui::MemberFrame> member_frame_;
     // For the portrait of the member frame: what the play draws the leader into, the image of the frame's texture,
     // which has the mask, and what the portrait was last taken of and for which screen.
-    std::optional<odl::render::OffscreenTarget> portrait_target_;
+    odl::render::OffscreenTarget portrait_target_;
     odl::formats::Image frame_art_;
     std::optional<odl::level::MembersDress> portrayed_;
     VkExtent2D portrayed_on_{};

@@ -1,6 +1,7 @@
 #include "engine/data/settings.h"
 
 #include "engine/formats/byte_reader.h"
+#include "engine/formats/image.h"
 
 #include <nlohmann/json.hpp>
 
@@ -20,6 +21,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
 namespace odl::data {
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Fixes, run_diagonally, tilt_under_water)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Display, fullscreen, width, height)
 
 namespace {
 
@@ -71,12 +73,10 @@ Enum named(const std::array<std::string_view, Count>& names, const std::string& 
     return static_cast<Enum>(found - names.begin());
 }
 
-template <typename Enum, std::size_t Count>
-std::string name_of(const std::array<std::string_view, Count>& names, Enum value) {
-    return std::string(names[static_cast<std::size_t>(value)]);
-}
-
 } // namespace
+
+std::string_view name_of(UiSkin skin) { return skin_names[static_cast<std::size_t>(skin)]; }
+std::string_view name_of(UiRole role) { return role_names[static_cast<std::size_t>(role)]; }
 
 std::span<const std::string_view> Settings::actions() {
     static const auto names = [] {
@@ -100,6 +100,11 @@ Settings Settings::parse(std::span<const std::byte> json) {
         const auto file = Json::parse(std::string_view(reinterpret_cast<const char*>(json.data()), json.size()));
         Settings settings;
         settings.options = file.value("options", settings.options);
+        settings.display = file.value("display", settings.display);
+        const auto [narrowest, widest] = std::minmax({settings.display.width, settings.display.height});
+        if (narrowest == 0 || widest > formats::Image::max_dimension) {
+            throw formats::FormatError("settings: a display size that cannot be drawn");
+        }
         settings.fixes = file.value("fixes", settings.fixes);
         const auto ui = file.value("ui", Json::object());
         if (ui.contains("skin")) {
@@ -130,13 +135,14 @@ Settings Settings::parse(std::span<const std::byte> json) {
 std::string Settings::serialize() const {
     Json file;
     file["options"] = options;
+    file["display"] = display;
     file["fixes"] = fixes;
     if (ui.skin) {
-        file["ui"]["skin"] = name_of(skin_names, *ui.skin);
+        file["ui"]["skin"] = name_of(*ui.skin);
     }
     file["ui"]["parts"] = Json::object();
     for (const auto& [role, skin] : ui.parts) {
-        file["ui"]["parts"][name_of(role_names, role)] = name_of(skin_names, skin);
+        file["ui"]["parts"][std::string(name_of(role))] = name_of(skin);
     }
     for (const auto action : actions()) {
         const auto bound = keys.find(action);

@@ -15,6 +15,7 @@
 namespace odl::data {
 
 // Optional fixes of the original game's behaviour, each switched on its own: docs/roadmap.md, Phase 4.
+// `Ui::show_settings` of the game program has a checkbox for each.
 struct Fixes {
     // Forward and a sideways key together run at 45 degrees with the body turned that way, as in the
     // Steam release. Sidestepping and going back are as the Collector's Edition has them.
@@ -24,6 +25,16 @@ struct Fixes {
     bool tilt_under_water = false;
 
     bool operator==(const Fixes&) const = default;
+};
+
+// How the game is shown. `GameOptions` has the resolution of the original, which the engine does not use.
+struct Display {
+    bool fullscreen = false;
+    // The size of the window, or the display mode when fullscreen.
+    std::uint32_t width = 1280;
+    std::uint32_t height = 720;
+
+    bool operator==(const Display&) const = default;
 };
 
 // Whose look a part of the UI has. `Plain` is a stand-in window of Dear ImGui, and `Custom` a look of this engine's
@@ -47,6 +58,10 @@ enum class UiRole : std::uint8_t {
 };
 inline constexpr std::size_t ui_role_count = 12;
 
+// The names that the settings file has for them.
+std::string_view name_of(UiSkin skin);
+std::string_view name_of(UiRole role);
+
 // The skins that the player asks for.
 struct UiChoice {
     // For every role that `parts` leaves out. Without one, the skin of the version in play.
@@ -63,6 +78,7 @@ struct Settings {
     static std::span<const std::string_view> actions();
 
     formats::GameOptions options;
+    Display display;
     Fixes fixes;
     UiChoice ui;
     // The keys bound to each action, as SDL scancode names (physical key positions).
