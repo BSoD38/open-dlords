@@ -648,6 +648,21 @@ Record 39 of the texture 10, 562 × 635, at 16, 152. In places of the layout:
   are not empty, LEVEL: n, Progress: a/b (c%) (5261), and what the next point does, strings 5276
   or 5277.
 
+## What the code here does
+
+The pages are not drawn yet: [plain windows](player-movement.md#the-windows) stand in for them.
+What they are built on is there, in `game/`:
+
+- **The pointer** is a `Pointer` (`ui_pointer.h`): its place in pixels of the screen, whether the
+  left button is held, and the press, the release or the steps of the wheel of one event.
+  `Ui::handle` gives it to the page on top with each event of the mouse (`Ui::use_pointer`), so
+  that a press and its release within one frame are both seen, each once. Between events
+  `Ui::pointer_` has the place, for what is under it. When the window of the program loses the
+  focus the left button is held no more, without a release, so a drag ends and moves nothing.
+  A press or the wheel over a plain window is for that window alone.
+- **`ui_pages.cpp`** reads the art of the pages, adds their sprites and does what a press asks.
+  So far it has [the two lock screens](ui.md#the-lock-screen).
+
 ## Open points
 
 - In the Collector's Edition: the sizes of the small bitmaps, which come from the files, and the

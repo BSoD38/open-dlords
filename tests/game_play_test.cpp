@@ -309,6 +309,72 @@ TEST_CASE("the mouse turns the player, or the camera round it, and the keys do s
     CHECK(pitched == doctest::Approx(-turned * 128.0F / 192.0F));
 }
 
+TEST_CASE("each event of the mouse gives the pointer to a page once") {
+    using Button = Pointer::Button;
+    Pointer at_rest;
+    const auto after = [&](const SDL_Event& event, bool over_a_plain_window = false) {
+        const auto pointer = pointer_after(at_rest, event, over_a_plain_window);
+        at_rest = pointer.value_or(at_rest).at_rest();
+        return pointer;
+    };
+    const auto button = [](std::uint8_t which, bool down, float x, float y) {
+        SDL_Event event{};
+        event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+        event.button.button = which;
+        event.button.x = x;
+        event.button.y = y;
+        return event;
+    };
+    const auto moved_to = [](float x, float y) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_MOUSE_MOTION;
+        event.motion.x = x;
+        event.motion.y = y;
+        return event;
+    };
+    SDL_Event wheel{};
+    wheel.type = SDL_EVENT_MOUSE_WHEEL;
+    wheel.wheel.integer_y = -2;
+    wheel.wheel.mouse_x = 7.0F;
+    SDL_Event focus_lost{};
+    focus_lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+
+    // A drag, and a click within one frame.
+    CHECK(after(button(SDL_BUTTON_LEFT, true, 10.0F, 20.0F))->pressed == Button::Left);
+    const auto dragged = after(moved_to(30.0F, 40.0F));
+    CHECK(dragged->held);
+    CHECK(!dragged->pressed);
+    CHECK(dragged->x == 30.0F);
+    CHECK(dragged->y == 40.0F);
+    const auto let_go = after(button(SDL_BUTTON_LEFT, false, 31.0F, 40.0F));
+    CHECK(let_go->released == Button::Left);
+    CHECK(!let_go->held);
+    CHECK(let_go->x == 31.0F);
+    CHECK(after(button(SDL_BUTTON_RIGHT, true, 0.0F, 0.0F))->pressed == Button::Right);
+    CHECK(after(button(SDL_BUTTON_RIGHT, false, 0.0F, 0.0F))->released == Button::Right);
+
+    const auto scrolled = after(wheel);
+    CHECK(scrolled->wheel == -2);
+    CHECK(scrolled->x == 7.0F);
+    CHECK(after(moved_to(8.0F, 0.0F))->wheel == 0);
+
+    // The release that comes after the focus is lost is that of no press.
+    after(button(SDL_BUTTON_LEFT, true, 0.0F, 0.0F));
+    CHECK(!after(focus_lost)->held);
+    CHECK(!after(button(SDL_BUTTON_LEFT, false, 0.0F, 0.0F))->released);
+
+    // Over a window of Dear ImGui a press and the wheel are for that window, and a drag goes on.
+    CHECK(!after(button(SDL_BUTTON_LEFT, true, 0.0F, 0.0F), true));
+    CHECK(!after(wheel, true));
+    CHECK(!after(moved_to(0.0F, 0.0F), true)->held);
+    after(button(SDL_BUTTON_LEFT, true, 0.0F, 0.0F));
+    CHECK(after(moved_to(1.0F, 0.0F), true)->held);
+    CHECK(after(button(SDL_BUTTON_LEFT, false, 1.0F, 0.0F), true)->released == Button::Left);
+
+    CHECK(!after(button(SDL_BUTTON_MIDDLE, true, 0.0F, 0.0F)));
+    CHECK(!after(key(SDL_SCANCODE_W, true)));
+}
+
 RELEASE_TEST_CASE("game data: the play scene has the player go about with the camera behind it") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();

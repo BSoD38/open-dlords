@@ -446,23 +446,9 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             return true;
         }
     }
-    // The place of the mouse is in the units of the window, which a display can have several pixels to.
-    const auto density_of = [](SDL_WindowID id) {
-        auto* window = SDL_GetWindowFromID(id);
-        return window != nullptr ? std::max(SDL_GetWindowPixelDensity(window), 1.0F) : 1.0F;
-    };
-    if (event.type == SDL_EVENT_MOUSE_MOTION) {
-        const float density = density_of(event.motion.windowID);
-        mouse_x_ = event.motion.x * density;
-        mouse_y_ = event.motion.y * density;
-    }
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT &&
-        (lock_screen_ || steam_lock_screen_) && play.lock() != nullptr && drawn_on_.height != 0 &&
-        !ImGui::GetIO().WantCaptureMouse) {
-        const float density = density_of(event.button.windowID);
-        mouse_x_ = event.button.x * density;
-        mouse_y_ = event.button.y * density;
-        press_the_lock_screen(mouse_x_, mouse_y_, play);
+    if (const auto pointer = pointer_after(pointer_, event, ImGui::GetIO().WantCaptureMouse)) {
+        pointer_ = pointer->at_rest();
+        use_pointer(*pointer, play);
     }
     switch (event.type) {
     case SDL_EVENT_KEY_DOWN:

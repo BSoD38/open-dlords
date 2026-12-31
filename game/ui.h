@@ -2,6 +2,7 @@
 
 #include "play.h"
 #include "ui_parts.h"
+#include "ui_pointer.h"
 
 #include "engine/render/sprite_renderer.h"
 #include "engine/ui/art.h"
@@ -27,6 +28,10 @@
 
 // The entry of `names` for `number`, or the number after a # when there is none.
 std::string name_of(const std::map<std::uint32_t, std::string>& names, std::uint32_t number);
+
+// The pointer that a page gets with `event`, from `pointer` at rest before it. Nothing for an event that is not of the
+// mouse, and for a press or a turn of the wheel over a window of Dear ImGui.
+std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bool over_a_plain_window);
 
 // The player-facing UI: character creation, saved games, conversations, quests, the inventory, the spells, recently
 // received loot, a corpse's loot, a lock or a trap, hit points, the character page, and the text over NPCs' heads.
@@ -113,6 +118,8 @@ private:
         return play.lock() != nullptr && (lock_screen_ || steam_lock_screen_);
     }
     void add_lock_screen(const Play& play, float width, float height);
+    // Gives the pointer to the page that is on top, at each event of the mouse.
+    void use_pointer(const Pointer& pointer, Play& play);
     // Does what a press of the left mouse button at `x`, `y` asks of the lock screen, in pixels of the screen that
     // `draw` last drew on.
     void press_the_lock_screen(float x, float y, Play& play);
@@ -170,10 +177,9 @@ private:
     // The icon of an item for each icon number: in one texture in a game of the Collector's Edition, on the three
     // atlases of the game in one of Steam. Empty when no part shows them.
     std::vector<odl::ui::Region> item_icons_;
-    // The size of the screen that `draw` last drew on, and where the mouse last was on it, in pixels.
+    // The size of the screen that `draw` last drew on, in pixels, and the pointer on it, at rest.
     VkExtent2D drawn_on_{};
-    float mouse_x_ = -1.0F;
-    float mouse_y_ = -1.0F;
+    Pointer pointer_;
     // There when the custom part shows the breath.
     std::optional<odl::ui::custom::BreathMeter> breath_meter_;
     std::vector<odl::ui::Sprite> sprites_;

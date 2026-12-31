@@ -21,6 +21,45 @@ using SymbolsToFind = std::array<ui::LockScreen::ToFind, rules::LockAttempt::max
 
 } // namespace
 
+std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bool over_a_plain_window) {
+    // An event has the place in the units of the window, which a display can have several pixels to.
+    const auto move_to = [&pointer](SDL_WindowID id, float x, float y) {
+        auto* window = SDL_GetWindowFromID(id);
+        const float density = window != nullptr ? std::max(SDL_GetWindowPixelDensity(window), 1.0F) : 1.0F;
+        pointer.x = x * density;
+        pointer.y = y * density;
+    };
+    switch (event.type) {
+    case SDL_EVENT_MOUSE_MOTION:
+        move_to(event.motion.windowID, event.motion.x, event.motion.y);
+        return pointer;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP: {
+        const bool down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        const bool left = event.button.button == SDL_BUTTON_LEFT;
+        if ((!left && event.button.button != SDL_BUTTON_RIGHT) || (down && over_a_plain_window)) {
+            return std::nullopt;
+        }
+        move_to(event.button.windowID, event.button.x, event.button.y);
+        const auto button = left ? Pointer::Button::Left : Pointer::Button::Right;
+        down ? pointer.press(button) : pointer.release(button);
+        return pointer;
+    }
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (over_a_plain_window) {
+            return std::nullopt;
+        }
+        move_to(event.wheel.windowID, event.wheel.mouse_x, event.wheel.mouse_y);
+        pointer.wheel = event.wheel.integer_y;
+        return pointer;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        pointer.held = false;
+        return pointer;
+    default:
+        return std::nullopt;
+    }
+}
+
 void Ui::load_pages(const Game& game) {
     item_icons_.clear();
     load_lock_screen(game);
@@ -32,6 +71,12 @@ void Ui::load_pages(const Game& game) {
 void Ui::add_pages(const Play& play, float width, float height) {
     if (shows_lock_screen(play)) {
         add_lock_screen(play, width, height);
+    }
+}
+
+void Ui::use_pointer(const Pointer& pointer, Play& play) {
+    if (shows_lock_screen(play) && drawn_on_.height != 0 && pointer.pressed == Pointer::Button::Left) {
+        press_the_lock_screen(pointer.x, pointer.y, play);
     }
 }
 
@@ -95,7 +140,7 @@ void Ui::add_lock_screen(const Play& play, float width, float height) {
     if (lock_screen_) {
         lock_screen_->add(sprites_, attempt, width, height);
     } else {
-        const auto under_the_mouse = steam_lock_screen_->pressed(attempt, mouse_x_, mouse_y_, width, height);
+        const auto under_the_mouse = steam_lock_screen_->pressed(attempt, pointer_.x, pointer_.y, width, height);
         steam_lock_screen_->add(sprites_, attempt, under_the_mouse, width, height);
     }
 }
