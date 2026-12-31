@@ -143,7 +143,7 @@ public:
     }
     // Sets what the pools and the fires of the events do. The rules have to outlive this object. Without this call
     // these do nothing.
-    void play_by(const data::SceneRules& rules) { scene_rules_ = &rules; }
+    void set_scene_rules(const data::SceneRules& rules) { scene_rules_ = &rules; }
     // What spawns creatures around the leader in mid-play: at random, as the segment's settings
     // say (1.5C `004653f0`), or for an event. The tables have to outlive this object.
     struct Spawning {
@@ -462,16 +462,16 @@ private:
     // Puts an item at the bone of a prop, or takes away what the prop holds.
     void attach(const SceneEvents::AttachedItem& wanted);
     // Has the items that events have placed in this level lie there.
-    void follow_placed_items();
+    void sync_placed_items();
     bool is_usable_in_slot(std::int32_t slot) const;
     void move_chessman(const SceneEvents::ChessMove& move);
     void reset_chess(const SceneEvents::Chessmen& men);
-    // Takes a placed creature out of the world and spawns it again, whole.
-    void spawn_anew(Actor& actor, const formats::Vec3& place, float heading);
+    // Takes a placed creature out of the world and spawns it again with full hit points.
+    void respawn(Actor& actor, const formats::Vec3& place, float heading);
     // Null when no creature placed in this level has the id.
     Actor* creature_with(formats::SceneObjectId id);
-    void put_elsewhere(Actor& actor, std::int32_t level, const formats::Vec3& place, bool onto_the_ground);
-    void do_what_the_script_does(Actor& actor, const std::vector<CharacterScript::Deed>& deeds);
+    void teleport_creature(Actor& actor, std::int32_t level, const formats::Vec3& place, bool onto_the_ground);
+    void run_script_commands(Actor& actor, const std::vector<CharacterScript::Command>& commands);
     void drop_from_a_container(const SceneEvents::Treasure& treasure);
     // A trap sends the missile of its effect at the leader (1.5C `0053bd30`, Steam `0056ef70`).
     void spring(const SceneEvents::Sprung& sprung);
@@ -504,18 +504,18 @@ private:
     void run_events(float seconds, const std::optional<Target>& member);
     void apply_event_outcome(double now);
     void send(const SceneEvents::SentDoor& sent);
-    void launch_for_an_event(const SceneEvents::Launched& launched);
+    void launch_event_effect(const SceneEvents::Launched& launched);
     // What the events did to the leader in this update.
-    void see_to_the_member(float seconds);
-    void make_the_leader_whole();
-    void expose_the_leader(const SceneEvents::Exposure& exposure, float seconds);
-    // Harm at the feet of the leader: no guard faces it, and it pushes nobody. Returns what the resistance has left.
-    int harm_the_leader(int amount, data::DamageType type);
+    void apply_events_to_the_leader(float seconds);
+    void fully_heal_the_leader();
+    void apply_hazard_to_the_leader(const SceneEvents::Exposure& exposure, float seconds);
+    // Damage at the feet of the leader: no guard blocks it, and it pushes nobody. Returns what the resistance has left.
+    int damage_the_leader(int amount, data::DamageType type);
     void burn_the_leader(int amount);
-    void consume_the_leader();
+    void incinerate_the_leader();
     void push_away(const SceneEvents::Blast& blast);
     // Moves a prop or an item to where the events have it.
-    void follow_events(formats::SceneObjectId object, double now);
+    void sync_with_events(formats::SceneObjectId object, double now);
     bool leader_stands_on(const SolidProp& prop) const;
     void push(const SceneEvents::Push& push);
     void move_solids(float seconds, double now);
@@ -590,10 +590,10 @@ private:
     const data::SpellTable* spells_ = nullptr;
     const data::CharacterRules* characters_ = nullptr;
     const data::SceneRules* scene_rules_ = nullptr;
-    static constexpr float seconds_until_a_pool_acts = 2.0F;
+    static constexpr float first_pool_tick_delay = 2.0F;
     // In seconds, for a leader who stands in one.
-    float until_pool_acts_ = seconds_until_a_pool_acts;
-    float until_fire_acts_ = 0;
+    float until_pool_tick_ = first_pool_tick_delay;
+    float until_fire_tick_ = 0;
     std::optional<rules::SpellBook> spell_book_;
     std::optional<rules::Spells> spell_rules_;
     std::optional<rules::StatusRules> status_rules_;
@@ -633,7 +633,7 @@ private:
     std::vector<Fellow> fellows_;
     bool sides_matter_ = false;
     std::vector<data::CreatureState> remembered_;
-    // What `follow_placed_items` has put into `ground_items_`.
+    // What `sync_placed_items` has put into `ground_items_`.
     std::vector<data::SegmentState::PlacedItem> placed_items_;
     std::vector<std::uint32_t> remembered_broken_;
     std::optional<PartyMember> leader_;

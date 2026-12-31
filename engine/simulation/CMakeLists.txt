@@ -10,7 +10,7 @@ odl_module(simulation
         collision.cpp
         creature_animation.cpp
         encounters.cpp
-        event_harm.cpp
+        event_damage.cpp
         event_puzzles.cpp
         hit_effects.cpp
         ground_items.cpp

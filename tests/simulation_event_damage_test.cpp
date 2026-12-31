@@ -20,7 +20,7 @@ namespace {
 
 constexpr std::int32_t segment = 0;
 constexpr std::int32_t the_shadow_ruins = 45;
-constexpr std::int32_t in_the_open = formats::SceneBounds::terrain;
+constexpr std::int32_t overworld = formats::SceneBounds::terrain;
 constexpr std::int32_t on_the_x = 500000;
 
 // Rows 0 to 2 of either table: those of `data::PoolKind` and `data::FireKind` in order, so that a row is a kind.
@@ -49,7 +49,7 @@ struct Haunted {
         events.emplace(in_segment, logic.tables, logic.scripts, flags);
         field.emplace(steam, std::function<bool(const Vec3&)>{}, &*events);
         field->simulation->set_spell_rules(spells, field->character_rules);
-        field->simulation->play_by(rules);
+        field->simulation->set_scene_rules(rules);
         resist(0);
     }
     void resist(std::uint8_t percent) {
@@ -69,7 +69,7 @@ struct Haunted {
 
 TEST_CASE("a pool hurts the member who stands in it after two seconds and then at each interval") {
     Haunted world;
-    world.logic.while_near(start, 1000.0F, EventScripts::ActAsPool, {data::PoolHurts, in_the_open, 0, 0, 0, 0});
+    world.logic.while_near(start, 1000.0F, EventScripts::ActAsPool, {data::PoolHurts, overworld, 0, 0, 0, 0});
     world.begin();
     world.field->live(1.9F);
     CHECK(world.lost() == 0);
@@ -93,9 +93,9 @@ TEST_CASE("a pool hurts the member who stands in it after two seconds and then a
 
 TEST_CASE("a pool poisons, and another heals and undoes stone") {
     Haunted world;
-    world.logic.while_near(start, 1000.0F, EventScripts::ActAsPool, {data::PoolPoisons, in_the_open, 0, 0, 0, 0});
+    world.logic.while_near(start, 1000.0F, EventScripts::ActAsPool, {data::PoolPoisons, overworld, 0, 0, 0, 0});
     world.logic.while_near(start + Vec3{9000.0F, 0.0F, 0.0F}, 1000.0F, EventScripts::ActAsPool,
-                           {data::PoolHeals, in_the_open, 0, 0, 0, 0});
+                           {data::PoolHeals, overworld, 0, 0, 0, 0});
     world.begin();
     world.field->live(2.1F);
     CHECK(world.on().poison == 15);
@@ -112,14 +112,14 @@ TEST_CASE("a pool poisons, and another heals and undoes stone") {
 TEST_CASE("a fire burns at once and sets the member on fire, less far from its centre and not one who is fireproof") {
     Haunted world;
     world.logic.while_near(start, 5000.0F, EventScripts::ActAsFire,
-                           {data::FireBurns, in_the_open, 1000, on_the_x, 0, on_the_x});
+                           {data::FireBurns, overworld, 1000, on_the_x, 0, on_the_x});
     world.begin();
     world.field->live(frame);
     CHECK(world.lost() == 40);
     CHECK(world.on().burn.strength == 20);
     CHECK(world.on().burn.left > 4.0F);
 
-    const auto harm_at = [&](float away) {
+    const auto damage_at = [&](float away) {
         world.field->simulation->leader()->movement.set_position(start + Vec3{9000.0F, 0.0F, 0.0F});
         world.field->live(frame);
         world.field->character.hit_points = 100000;
@@ -128,11 +128,11 @@ TEST_CASE("a fire burns at once and sets the member on fire, less far from its c
         world.field->live(frame);
         return world.lost();
     };
-    CHECK(harm_at(1000.0F) == 40);
-    CHECK(harm_at(1500.0F) == 20);
-    CHECK(harm_at(2000.0F) == 0);
+    CHECK(damage_at(1000.0F) == 40);
+    CHECK(damage_at(1500.0F) == 20);
+    CHECK(damage_at(2000.0F) == 0);
     world.resist(100);
-    CHECK(harm_at(0.0F) == 0);
+    CHECK(damage_at(0.0F) == 0);
     world.resist(0);
     world.on().statuses = {{Status::FireProof, 60.0F}};
     world.field->character.hit_points = 100000;
@@ -147,7 +147,7 @@ TEST_CASE("a fire burns the same at any distance, heals by its roll or gives gas
         CAPTURE(static_cast<int>(kind));
         Haunted world;
         world.logic.while_near(start, 5000.0F, EventScripts::ActAsFire,
-                               {kind, in_the_open, 1000, on_the_x + 1500, 0, on_the_x});
+                               {kind, overworld, 1000, on_the_x + 1500, 0, on_the_x});
         world.begin();
         world.field->character.hit_points = kind == data::FireHeals ? 5 : 100000;
         world.field->live(frame);
@@ -194,9 +194,9 @@ TEST_CASE("a blast pushes everybody near it away, but for one creature and for t
     constexpr std::size_t giants = 36;
     Haunted world;
     const auto centre = start + Vec3{0.0F, 0.0F, 1000.0F};
-    world.logic.on_change(1, EventScripts::PushAway,
-                          {static_cast<std::int32_t>(centre.x), 0, static_cast<std::int32_t>(centre.z), in_the_open, 3072,
-                           4, spared});
+    world.logic.on_change(
+        1, EventScripts::PushAway,
+        {static_cast<std::int32_t>(centre.x), 0, static_cast<std::int32_t>(centre.z), overworld, 3072, 4, spared});
     world.begin();
     const Fighting still{.speed = 0, .strike = 0};
     world.field->add(centre + Vec3{0.0F, 0.0F, 2000.0F}, first, monster, still);
@@ -219,7 +219,7 @@ TEST_CASE("a blast pushes everybody near it away, but for one creature and for t
     CHECK(world.field->simulation->leader()->movement.feet().z < start.z - 1000.0F);
 }
 
-TEST_CASE("an event makes a member whole and cures it, unless healing has been stopped") {
+TEST_CASE("an event fully heals a member and cures it, unless healing has been stopped") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         Haunted world;

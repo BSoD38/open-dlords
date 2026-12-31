@@ -8,7 +8,7 @@ namespace odl::simulation {
 using formats::Vec3;
 using PlacedItem = data::SegmentState::PlacedItem;
 
-void Simulation::follow_placed_items() {
+void Simulation::sync_placed_items() {
     if (items_ == nullptr || item_models_ == nullptr) {
         return;
     }
@@ -72,9 +72,9 @@ void Simulation::reset_chess(const SceneEvents::Chessmen& men) {
             continue;
         }
         if (actor->life.dead() || actor->life.gone() || actor->life.can_be_hurt()) {
-            spawn_anew(*actor, chess.men_start[man], heading);
+            respawn(*actor, chess.men_start[man], heading);
         } else {
-            put_elsewhere(*actor, level_, chess.men_start[man], false);
+            teleport_creature(*actor, level_, chess.men_start[man], false);
             actor->life.face(heading);
             actor->life.stand_by();
         }
@@ -88,7 +88,7 @@ void Simulation::reset_chess(const SceneEvents::Chessmen& men) {
     }
 }
 
-void Simulation::spawn_anew(Actor& actor, const Vec3& place, float heading) {
+void Simulation::respawn(Actor& actor, const Vec3& place, float heading) {
     const auto object = std::exchange(actor.creature.object, 0U);
     actor.life.leave();
     actor.moved = true;

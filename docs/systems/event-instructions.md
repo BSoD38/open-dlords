@@ -482,12 +482,12 @@ done when the party comes there.
 
 What an event says of a prop or of an item that lies is in `data::SegmentState::Prop`:
 whether it is shown, on, or can be used, whose place it has, its walk and its circle.
-`Simulation::follow_events` puts the prop where the events have it, and carries the leader
+`Simulation::sync_with_events` puts the prop where the events have it, and carries the leader
 who stands on an isle of shadow. Not as in the game: opcode 64 has no sound, and does actions
 19 and 21 alone, which are all that the triggers ask for; an item of the overworld that an
 event moves would stay where it was placed, which no trigger does.
 
-`Simulation::launch_for_an_event` launches the effects of opcodes 38, 78 and 97, and those with
+`Simulation::launch_event_effect` launches the effects of opcodes 38, 78 and 97, and those with
 a spell as [flights](spells.md) that nobody casts. An effect on a level where the party is not
 is dropped. Opcode 90 keeps a light in `SegmentState::Prop`, and both scenes light the models
 by it. In a level it lights the walls as a [moving light](level-drawing.md#moving-lights)
@@ -498,16 +498,16 @@ back to the segment, as the torch and the crystal are; both would go with their 
 trigger has them do; and a beam joins the sockets 7 and 20 alone, the two that the triggers
 name.
 
-`Simulation::expose_the_leader` does the pools and the fires, by the rows that the importer
-has [read](../formats/scene-tables.md#tables-of-the-executable), `Simulation::push_away` the
-blast, and `Simulation::make_the_leader_whole` the heal of a gift. Opcode 109 stops
-`Simulation::heal` and the cures of a member. Not as in the game:
+`Simulation::apply_hazard_to_the_leader` does the pools and the fires, by the rows that the importer
+has [read](../formats/scene-tables.md#tables-of-the-executable), `Simulation::push_away` the blast,
+and `Simulation::fully_heal_the_leader` the healing of a gift. Opcode 109 stops `Simulation::heal`
+and the cures of a member. Not as in the game:
 
 - A pool of kind 0 does not bring back the dead, and a member who dies of the burning
   between two turns of fire 5 is not carried away.
-- No shield stops the harm of a pool or a fire. The game asks for the way from the member's
-  feet to those same feet, so there a raised shield stops it for one who happens to look one
-  certain way.
+- No shield stops the damage of a pool or a fire. The game asks for the way from the
+  member's feet to those same feet, so there a raised shield stops it for one who happens to
+  look one certain way.
 - A gift of type 1 gives nothing, since the most hit points of a member are worked out from
   its sheet. No trigger has it.
 - The end of the game leaves the program, without the film and the credits, and without state
@@ -515,7 +515,7 @@ blast, and `Simulation::make_the_leader_whole` the heal of a gift. Opcode 109 st
 - A blast pushes along the ground alone, and as far at any frame rate.
 
 `SceneEvents` keeps what the slots hold, as `data::SegmentState::PlacedItem`: the item itself
-and the prop that it is over. `Simulation::follow_placed_items` has it lie there once the prop
+and the prop that it is over. `Simulation::sync_placed_items` has it lie there once the prop
 is known. Not as in the game: the slot always finds its item again, also after the party was
 away.
 

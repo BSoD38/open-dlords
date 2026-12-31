@@ -355,8 +355,9 @@ RELEASE_TEST_CASE("game data: the fire of three devices reaches a member who sta
     }
 }
 
-RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a member, a blast pushes it, a prop heals it and "
-                  "an event ends the game") {
+RELEASE_TEST_CASE(
+    "game data: a pool and the fires of three dungeons damage a member, a blast pushes it, a prop heals it and "
+    "an event ends the game") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {

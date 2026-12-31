@@ -268,7 +268,7 @@ TEST_CASE("a trap that goes off sends the missile of its effect from above its p
     }
 }
 
-TEST_CASE("an event launches an effect at a prop, and one with a spell from the prop's bone harms who is before it") {
+TEST_CASE("an event launches an effect at a prop, and one with a spell from the prop's bone damages who is before it") {
     constexpr std::uint32_t statue = 7;
     using formats::EventScripts;
     FlaggedEvents logic;

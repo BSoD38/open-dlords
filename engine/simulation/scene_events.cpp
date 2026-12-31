@@ -1209,7 +1209,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
     std::vector<Call> calls{{&trigger, from}};
     while (true) {
         auto& last = calls.back();
-        if (auto* called = run_to_a_call(*last.trigger, actor, last.at)) {
+        if (auto* called = run_until_call(*last.trigger, actor, last.at)) {
             calls.push_back({called, 0});
             continue;
         }
@@ -1222,7 +1222,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
     }
 }
 
-SceneEvents::Trigger* SceneEvents::run_to_a_call(Trigger& trigger, const Actor& actor, std::size_t& at) {
+SceneEvents::Trigger* SceneEvents::run_until_call(Trigger& trigger, const Actor& actor, std::size_t& at) {
     const auto* event = scripts_->find(trigger.event);
     if (event == nullptr) {
         return nullptr;

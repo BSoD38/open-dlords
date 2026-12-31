@@ -187,7 +187,7 @@ public:
         // In world units from the origin of the level.
         formats::Vec3 centre;
         float radius = 0;
-        // Pushes as hard as a blow of so much harm.
+        // Pushes as hard as a hit of so much damage.
         std::int32_t strength = 0;
         // The creature that stays where it is.
         formats::SceneObjectId spared;
@@ -312,7 +312,7 @@ public:
     // Those on the level of the last update.
     std::vector<Push> take_pushes() { return std::exchange(pushes_, {}); }
     std::vector<Exposure> take_exposures() { return std::exchange(exposures_, {}); }
-    // Whether an event has made the party member whole since the last call.
+    // Whether an event has fully healed the party member since the last call.
     bool take_healing() { return std::exchange(heals_member_, false); }
     // See `data::SegmentState::stops_healing`.
     bool stops_healing() const { return stops_healing_; }
@@ -366,7 +366,7 @@ private:
     // Runs a trigger and those that it calls.
     void run(Trigger& trigger, const Actor& actor, std::size_t from = 0);
     // Runs a trigger from the instruction `at` until it calls another one, which is returned, or is over.
-    Trigger* run_to_a_call(Trigger& trigger, const Actor& actor, std::size_t& at);
+    Trigger* run_until_call(Trigger& trigger, const Actor& actor, std::size_t& at);
     // Null for an actor that is not the party member.
     data::Character* character_of(const Actor& actor) const;
     // The value of a quest of the actor. Null for an actor that is not the party member.

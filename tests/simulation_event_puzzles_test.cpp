@@ -99,7 +99,7 @@ struct Match {
         character.hit_points = 100000;
         simulation.emplace(bsp, waypoints, level::MovingDoors(), 1, board.flags, &*board.events);
         simulation->set_combat_rules(rules::CombatRules(false), items);
-        simulation->play_by(rules);
+        simulation->set_scene_rules(rules);
         simulation->set_leader({30, beside_the_board, 0.0F, actions});
         simulation->leader()->character = &character;
         for (std::uint32_t man = 0; man < 4; ++man) {
@@ -245,7 +245,7 @@ TEST_CASE("a chessman walks to his square and minds nobody until he is set free"
     CHECK(!match.man(1).life.target());
 }
 
-TEST_CASE("a reset takes the men and the party back, and spawns a man anew who can be hurt or is dead") {
+TEST_CASE("a reset takes the men and the party back, and respawns a man who can be hurt or is dead") {
     Match match;
     auto& simulation = *match.simulation;
     const auto& beginning = match.rules.chess.men_start;

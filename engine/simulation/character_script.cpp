@@ -713,14 +713,14 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
         if (state_.orders.destination) {
             state_.orders.destination = to;
         }
-        deeds_.emplace_back(Place{to, operand(4) != 0});
+        commands_.emplace_back(Place{to, operand(4) != 0});
         break;
     }
     // shortcut: its sound is left out, and the spell that it can name, which no script of the game does. Add the sound
     // with the others.
     case PlayEffect:
         if (const auto kind = operand(0); std::in_range<std::uint8_t>(kind)) {
-            deeds_.emplace_back(static_cast<std::uint8_t>(kind));
+            commands_.emplace_back(static_cast<std::uint8_t>(kind));
         }
         break;
     default: break;

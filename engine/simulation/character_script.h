@@ -65,7 +65,7 @@ public:
         bool onto_the_ground = false;
     };
     // A place, or the kind of an effect that the script shows on its character.
-    using Deed = std::variant<Place, std::uint8_t>;
+    using Command = std::variant<Place, std::uint8_t>;
 
     struct Topic {
         std::string text;
@@ -167,7 +167,7 @@ public:
     // The items that it has dropped since the last call.
     std::vector<std::uint16_t> take_dropped() { return std::exchange(dropped_, {}); }
     // What it has done to its character since the last call, in order.
-    std::vector<Deed> take_deeds() { return std::exchange(deeds_, {}); }
+    std::vector<Command> take_commands() { return std::exchange(commands_, {}); }
     // Has its character go somewhere, or no longer go there, as if the script had said so. Called for an event.
     void send_to(const std::optional<Destination>& where) { state_.orders.destination = where; }
     // Every action that it may ask for.
@@ -211,7 +211,7 @@ private:
     std::optional<std::uint16_t> spell_;
     std::optional<bool> flight_;
     std::vector<std::uint16_t> dropped_;
-    std::vector<Deed> deeds_;
+    std::vector<Command> commands_;
     data::ScriptState state_;
 };
 

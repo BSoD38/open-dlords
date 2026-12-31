@@ -128,7 +128,7 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
         [this](const formats::Vec3& feet) { return land_.under_water(feet); }, logic_->flags(), logic_->events());
     simulation_->set_combat_rules(rules::CombatRules(steam_version_, difficulty_), tables_.items);
     simulation_->set_spell_rules(tables_.spells, tables_.character_rules);
-    simulation_->play_by(tables_.scene_rules);
+    simulation_->set_scene_rules(tables_.scene_rules);
     simulation_->set_growth_rules(rules::Growth(install_.is_steam_version(), tables_.character_rules));
     if (tables_.treasures && tables_.treasure_lists) {
         simulation_->set_loot_rules({*tables_.treasures, *tables_.treasure_lists, tables_.items}, tables_.item_models);

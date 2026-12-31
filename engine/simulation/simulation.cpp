@@ -235,7 +235,7 @@ bool Simulation::add_prop(const ModelledProp& made, double now) {
         props_.push_back(std::move(prop));
     }
     if (events_ != nullptr) {
-        follow_events(id_of(object), now);
+        sync_with_events(id_of(object), now);
     }
     return turns;
 }
@@ -457,7 +457,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& me
     if (events_ != nullptr) {
         run_events(seconds, member);
         apply_event_outcome(now);
-        see_to_the_member(seconds);
+        apply_events_to_the_leader(seconds);
     }
     update_summoned(seconds);
     update_all_statuses(seconds);
@@ -497,7 +497,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& me
             if (const auto dropped = script->take_dropped(); treasures_) {
                 drop_beside(actor, dropped);
             }
-            do_what_the_script_does(actor, script->take_deeds());
+            run_script_commands(actor, script->take_commands());
         }
         launch_spells({&actor});
         if (const auto blood = actor.take_blood()) {
@@ -528,18 +528,18 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& me
     }
 }
 
-void Simulation::do_what_the_script_does(Actor& actor, const std::vector<CharacterScript::Deed>& deeds) {
+void Simulation::run_script_commands(Actor& actor, const std::vector<CharacterScript::Command>& commands) {
     constexpr float up_to = 0.75F;
-    for (const auto& deed : deeds) {
-        if (const auto* place = std::get_if<CharacterScript::Place>(&deed)) {
+    for (const auto& command : commands) {
+        if (const auto* place = std::get_if<CharacterScript::Place>(&command)) {
             const auto& at = place->at.position;
-            const bool in_the_open = place->at.level == formats::SceneBounds::terrain;
-            put_elsewhere(actor, place->at.level, in_the_open ? on_the_ground(at).value_or(at) : at,
-                          place->onto_the_ground);
+            const bool on_the_overworld = place->at.level == formats::SceneBounds::terrain;
+            teleport_creature(actor, place->at.level, on_the_overworld ? on_the_ground(at).value_or(at) : at,
+                              place->onto_the_ground);
         } else {
             const auto feet = actor.life.position();
             effect_launches_.push_back(
-                {std::get<std::uint8_t>(deed), feet, feet + Vec3{0.0F, up_to * actor.life.body_height(), 0.0F}});
+                {std::get<std::uint8_t>(command), feet, feet + Vec3{0.0F, up_to * actor.life.body_height(), 0.0F}});
         }
     }
 }
@@ -1468,7 +1468,7 @@ Actor* Simulation::creature_with(formats::SceneObjectId id) {
 
 // shortcut: a creature stays where it is when an event or its script sends it to another level of the segment; move it
 // there once several levels run at a time.
-void Simulation::put_elsewhere(Actor& actor, std::int32_t level, const Vec3& place, bool onto_the_ground) {
+void Simulation::teleport_creature(Actor& actor, std::int32_t level, const Vec3& place, bool onto_the_ground) {
     if (level != level_) {
         return;
     }
@@ -1516,7 +1516,7 @@ void Simulation::apply_event_outcome(double now) {
     }
     for (const auto id : outcome.walked) {
         walked_props_.push_back(id.record());
-        follow_events(id, now);
+        sync_with_events(id, now);
     }
     for (const auto& pushed_out : events_->take_pushes()) {
         push(pushed_out);
@@ -1534,7 +1534,7 @@ void Simulation::apply_event_outcome(double now) {
     }
     for (const auto& teleport : outcome.teleports) {
         if (auto* found = creature_with(*teleport.creature)) {
-            put_elsewhere(*found, teleport.level, teleport.position, teleport.onto_the_ground);
+            teleport_creature(*found, teleport.level, teleport.position, teleport.onto_the_ground);
         }
     }
     for (const auto& wanted : outcome.new_creatures) {
@@ -1543,7 +1543,7 @@ void Simulation::apply_event_outcome(double now) {
     for (const auto& wanted : outcome.attached) {
         attach(wanted);
     }
-    follow_placed_items();
+    sync_placed_items();
     if (outcome.chess_reset) {
         reset_chess(*outcome.chess_reset);
     }
@@ -1551,7 +1551,7 @@ void Simulation::apply_event_outcome(double now) {
         move_chessman(move);
     }
     for (const auto& launched : outcome.launched) {
-        launch_for_an_event(launched);
+        launch_event_effect(launched);
     }
     for (const auto& blast : outcome.blasts) {
         push_away(blast);
@@ -1567,7 +1567,7 @@ void Simulation::apply_event_outcome(double now) {
     }
 }
 
-void Simulation::launch_for_an_event(const SceneEvents::Launched& launched) {
+void Simulation::launch_event_effect(const SceneEvents::Launched& launched) {
     auto from = launched.from;
     if (launched.prop) {
         const auto* prop = standing_prop(*launched.prop);
@@ -1625,7 +1625,7 @@ void Simulation::send(const SceneEvents::SentDoor& sent) {
     }
 }
 
-void Simulation::follow_events(formats::SceneObjectId id, double now) {
+void Simulation::sync_with_events(formats::SceneObjectId id, double now) {
     // An isle that carries the leader. It is not tilted by its circle.
     constexpr std::size_t shadow_isle = 285;
     const auto to = events_->prop_position(id);

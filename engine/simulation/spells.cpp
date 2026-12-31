@@ -638,7 +638,7 @@ int Simulation::deal_damage(const ArrivedSpell& spell, Combatant on, const rules
         apply_condition(spell, on, Condition::Paralysed, done.seconds_paralysed);
     }
     if (done.pushes) {
-        auto pusher = rules::no_striker;
+        auto pusher = rules::no_attacker;
         if (spell.by) {
             pusher = fighter_of(*spell.by, body.feet);
         }
