@@ -48,7 +48,8 @@ does not count.
 
 - **Has the actor the item** (opcode 30): any entry of its pack will do.
 - **Take it** (48, and 49 which is the same): the first entry with the item is emptied, a
-  stack with all that is in it. An item worn or held is taken off first.
+  stack with all that is in it. An item worn or held is taken off first. Two triggers of
+  segment 46 ask for an item (30) and take it.
 - **Swap one for another** (80): the old one is taken the same way and the new one given
   like any found item, into a stack or a free entry, with the line of text for it. A sword
   that was held is no longer in the hand.
@@ -470,12 +471,16 @@ release calls. What they do, for those not named above:
 ## What the code here does
 
 `odl::simulation::SceneEvents` passes over all of these but the [tests of
-flags](#tests-of-flags) (58, 67, 96 and 101), opcodes 41, 76, 83, 93, 94 and 106 and those that
+flags](#tests-of-flags) (58, 67, 96 and 101), the [items](#items) (30, 48, 49, 80 and 99),
+opcodes 41, 76, 83, 93, 94 and 106 and those that
 [scene-logic.md](scene-logic.md#what-the-code-here-does) names. What opcode 93 says of a
-creature on a level where the party is not is kept, and done when the party comes there.
+creature, and what opcode 99 makes at a prop, on a level where the party is not is kept, and
+done when the party comes there.
 
 `SceneEvents` keeps the spawners, and `odl::simulation::Simulation::run_spawners` runs those
-of the level that the party is on. The others stand still until the party is there.
+of the level that the party is on. The others stand still until the party is there. Not as in
+the game: opcodes 48, 49 and 80 take one item of a stack and not all of it. No trigger names
+an item that stacks.
 
 What the death of a monster settles is in `odl::rules::kill_quests_of`, and
 `odl::simulation::Simulation` does it as the creature dies. The tables of the pools, the

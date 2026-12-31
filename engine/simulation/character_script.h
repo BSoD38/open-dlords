@@ -155,6 +155,8 @@ public:
     std::optional<bool> take_flight() { return std::exchange(flight_, std::nullopt); }
     // The number of the spell that it casts at its target now. Returned once.
     std::optional<std::uint16_t> take_spell() { return std::exchange(spell_, std::nullopt); }
+    // The items that it has dropped since the last call.
+    std::vector<std::uint16_t> take_dropped() { return std::exchange(dropped_, {}); }
     // Every action that it may ask for.
     std::set<std::size_t> actions() const;
 
@@ -195,6 +197,7 @@ private:
     std::optional<std::size_t> next_;
     std::optional<std::uint16_t> spell_;
     std::optional<bool> flight_;
+    std::vector<std::uint16_t> dropped_;
     data::ScriptState state_;
 };
 

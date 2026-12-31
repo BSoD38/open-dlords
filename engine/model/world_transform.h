@@ -15,6 +15,9 @@ inline constexpr float angle_units_per_turn = 1024.0F;
 // world's up axis, by its Y angle, then about model-space Y by its Z angle.
 Matrix world_transform(const formats::Vec3& position, const formats::Vec3& angles, float scale);
 
+// The angles that `world_transform` makes this rotation from, whatever the scale and the position.
+formats::Vec3 angles_of(const Matrix& transform);
+
 // A world transform with the model-space X axis negated, which is how the game places an object
 // that it draws mirrored (`004735d0`).
 Matrix mirrored(const Matrix& transform);

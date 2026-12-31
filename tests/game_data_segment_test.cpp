@@ -1,6 +1,7 @@
 #include "game_data.h"
 #include "installs.h"
 
+#include "engine/data/model_table.h"
 #include "engine/data/scene_rules.h"
 #include "engine/data/segment_table.h"
 #include "engine/formats/data_tables.h"
@@ -9,6 +10,8 @@
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_objects.h"
 #include "engine/formats/scene_tables.h"
+#include "engine/formats/terrain_files.h"
+#include "engine/model/drawable.h"
 #include "engine/simulation/scene_events.h"
 #include "engine/simulation/world_flags.h"
 
@@ -179,6 +182,80 @@ RELEASE_TEST_CASE("game data: the switches of a puzzle open its door once all of
                 CHECK(opens() == (prop == puzzle.props.back()));
             }
         }
+    }
+}
+
+RELEASE_TEST_CASE("game data: every prop that an event or a switch puts an item on has the bone that holds it") {
+    using odl::data::ModelTable;
+    using odl::data::SegmentTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto declarations = game_file(root, R"(events\.dcl)");
+        const auto code = find_file_ignoring_case(declarations.parent_path(), "EVENTS.COD");
+        REQUIRE(code.has_value());
+        const auto scripts = EventScripts::parse(read_file(declarations), read_file(*code));
+        const auto& imported = imported_from(root);
+        const auto segments = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
+        const auto models = ModelTable::parse(read_file(imported / ModelTable::file_name));
+        const auto kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+
+        const auto terrain = TerrainFiles::find(root);
+        REQUIRE(terrain);
+        const auto placements = TerrainFiles(*terrain).placements();
+        const auto kind_of = [&](std::size_t segment, SceneObjectId id) -> std::optional<std::size_t> {
+            if (id.level() == 0) {
+                const auto placed = std::ranges::find(placements, id.value, &TerrainPlacement::id);
+                return placed != placements.end() && placed->kind == TerrainPlacement::Kind::Prop
+                           ? std::optional<std::size_t>(placed->number)
+                           : std::nullopt;
+            }
+            const auto& level = segments.segments[segment].levels.at(id.level() - 1);
+            const auto path = game_file(root, level.name + R"(\.bsp)");
+            const auto objects = LevelObjects::parse(read_companion(path, "bol")).objects;
+            const auto& object = objects.at(id.record() - 1);
+            return object.kind == LevelObjects::Kind::Prop ? std::optional<std::size_t>(object.number) : std::nullopt;
+        };
+
+        std::map<std::size_t, bool> holds_items;
+        std::size_t by_events = 0;
+        std::size_t by_switches = 0;
+        for (std::size_t segment = 0; segment < segments.segments.size(); ++segment) {
+            CAPTURE(segment);
+            const auto scene = load_scene_slot(declarations.parent_path(), static_cast<int>(segment));
+            std::set<std::uint32_t> holders;
+            for (const auto& trigger : scene.triggers.triggers) {
+                const auto* event = scripts.find(trigger.event);
+                REQUIRE(event != nullptr);
+                for (const auto& instruction : event->instructions) {
+                    if (instruction.opcode == EventScripts::AttachItem) {
+                        holders.insert(static_cast<std::uint32_t>(trigger.arguments.at(instruction.arguments.at(1))));
+                        ++by_events;
+                    }
+                }
+            }
+            for (const auto& one : scene.switches.switches) {
+                if (!one.level_part && one.key > 0 && (one.flags & SceneSwitches::HoldsKey) != 0) {
+                    holders.insert(one.object.value);
+                    ++by_switches;
+                }
+            }
+            for (const auto value : holders) {
+                CAPTURE(value);
+                const SceneObjectId id{value};
+                const auto kind = kind_of(segment, id);
+                REQUIRE(kind.has_value());
+                const auto model = static_cast<std::size_t>(PropRecord::parse(kinds.record(*kind)).model);
+                const auto [found, is_new] = holds_items.try_emplace(model);
+                if (is_new) {
+                    found->second = prop_drawable(*folder, models, model).bone_of("GemBase").has_value();
+                }
+                CHECK(found->second);
+            }
+        }
+        CHECK(by_events == 15);
+        CHECK(by_switches == 31);
     }
 }
 

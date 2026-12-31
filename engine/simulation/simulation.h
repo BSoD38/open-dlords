@@ -435,6 +435,8 @@ private:
     // says.
     std::optional<data::ItemMake> make_of_a_find(std::uint16_t item, int level);
     void drop_from_a_broken_prop(const ActiveProp& prop);
+    // Puts an item at the bone of a prop, or takes away what the prop holds.
+    void attach(const SceneEvents::AttachedItem& wanted);
     void drop_from_a_container(const SceneEvents::Treasure& treasure);
     // A trap sends the missile of its effect at the leader (1.5C `0053bd30`, Steam `0056ef70`).
     void spring(const SceneEvents::Sprung& sprung);
@@ -446,6 +448,8 @@ private:
         std::size_t kind = 0;
         formats::Vec3 position;
         float heading = 0;
+        // The world transform of its bone for items, if it has that bone.
+        std::optional<model::Matrix> gem_base{};
     };
     static StandingProp standing(const ModelledProp& made);
     // Null for a prop that is not there.

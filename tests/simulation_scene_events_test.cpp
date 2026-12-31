@@ -88,6 +88,13 @@ EventScripts events() {
     add("spawner", {instruction(EventScripts::StartSpawner,
                                 {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18})});
     add("encounters", {instruction(EventScripts::SetEncounters, {0, 1, 2})});
+    // Sets one flag unless the actor has the item, and another if it has.
+    add("jump if item", {instruction(EventScripts::JumpIfHasItem, {0}, 3), instruction(EventScripts::ToggleState, {1}),
+                         instruction(EventScripts::End), instruction(EventScripts::ToggleState, {2})});
+    add("take", {instruction(EventScripts::TakeItem, {0})});
+    add("take too", {instruction(EventScripts::TakeItemToo, {0})});
+    add("swap", {instruction(EventScripts::SwapItem, {0, 1})});
+    add("attach", {instruction(EventScripts::AttachItem, {0, 1, 2, 3})});
     add("quest", {instruction(EventScripts::SetQuest, {0, 1, 2})});
     // Sets one flag unless the quest has the value, and another if it has.
     add("jump if quest", {instruction(EventScripts::JumpIfQuest, {0, 1}, 3),
@@ -1210,6 +1217,63 @@ TEST_CASE("an event turns the random encounters of its segment on or off and giv
     CHECK(given(scene) == Given{{std::nullopt, 13}, {2, 7}});
     scene.running->turn_encounters_on();
     CHECK(scene.running->encounters_on() == true);
+}
+
+TEST_CASE("an event asks for an item of the member who set it off, takes it or swaps it for another") {
+    constexpr std::int32_t gem = 293;
+    constexpr std::int32_t ring = 297;
+    Scene scene;
+    data::Character member;
+    member.give(gem);
+    scene.character = &member;
+    const auto runs_for_the_member = [&](std::string event, std::initializer_list<std::int32_t> arguments) {
+        scene.tables = {};
+        scene.area(0, scene.trigger(std::move(event), arguments));
+        scene.member_at(50);
+        scene.start();
+        scene.update();
+    };
+    runs_for_the_member("jump if item", {gem, 20, 21});
+    CHECK(scene.flag(20) == 0);
+    CHECK(scene.flag(21) == 1);
+    runs_for_the_member("jump if item", {ring, 22, 23});
+    CHECK(scene.flag(22) == 1);
+    CHECK(scene.flag(23) == 0);
+
+    runs_for_the_member("take", {ring});
+    runs_for_the_member("swap", {ring, 5});
+    CHECK(member.carries(gem));
+    CHECK(member.carried.size() == 1);
+    runs_for_the_member("swap", {gem, ring});
+    CHECK(!member.carries(gem));
+    CHECK(member.carries(ring));
+    runs_for_the_member("take", {ring});
+    CHECK(member.carried.empty());
+    member.give(gem);
+    runs_for_the_member("take too", {gem});
+    CHECK(member.carried.empty());
+
+    // A creature that sets it off carries nothing.
+    member.give(gem);
+    scene.tables = {};
+    scene.area(0, scene.trigger("take", {gem}), Watch::OtherCreature);
+    scene.occupants = {{{50, 50, 50}, sleeper}};
+    scene.start();
+    scene.update();
+    CHECK(member.carries(gem));
+}
+
+TEST_CASE("an event attaches an item to a prop, which waits for the party to come to the prop's level") {
+    Scene scene;
+    scene.trigger("attach", {293, static_cast<std::int32_t>(prop.value), 20, 0}, 3);
+    scene.trigger("attach", {294, 300009, 20, 0}, 3);
+    scene.trigger("attach", {294, 0, 20, 0}, 3);
+    scene.change(3);
+    using Attached = std::vector<SceneEvents::AttachedItem>;
+    CHECK(scene.running->take_outcome(this_level).attached == Attached{{prop, 293, false}});
+    CHECK(scene.running->take_outcome(this_level).attached.empty());
+    scene.start_again();
+    CHECK(scene.running->take_outcome(3).attached == Attached{{{300009}, 294, false}});
 }
 
 TEST_CASE("an event asks for a quest of the member who set it off, and sets it") {

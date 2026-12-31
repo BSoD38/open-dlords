@@ -79,7 +79,8 @@ bool are_somewhere(const SegmentState& segment) {
         }) && std::ranges::all_of(level.made, [](const LevelState::Made& made) {
             return is_a_place(made.state.position, made.state.heading);
         }) && std::ranges::all_of(level.dropped, [](const LevelState::Dropped& item) {
-            return is_a_place(item.position, item.heading);
+            return is_a_place(item.position, item.angles.y) && std::isfinite(item.angles.x) &&
+                   std::isfinite(item.angles.z);
         });
     });
 }
@@ -245,19 +246,25 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Waypoint, id, shut)
 void to_json(Json& json, const LevelState::Dropped& dropped) {
     json["item"] = dropped.item;
     json["position"] = dropped.position;
-    json["heading"] = dropped.heading;
+    json["angles"] = dropped.angles;
     json["seconds_left"] = dropped.seconds_left;
     json["stars"] = dropped.stars;
     write_if_any(json, "make", dropped.make);
+    if (dropped.held_by != 0) {
+        json["held_by"] = dropped.held_by;
+    }
 }
 
 void from_json(const Json& json, LevelState::Dropped& dropped) {
     json.at("item").get_to(dropped.item);
     json.at("position").get_to(dropped.position);
-    json.at("heading").get_to(dropped.heading);
+    // Saved games from before items were attached to props have the heading alone.
+    dropped.angles = json.contains("angles") ? json.at("angles").get<formats::Vec3>()
+                                             : formats::Vec3{0.0F, json.at("heading").get<float>(), 0.0F};
     json.at("seconds_left").get_to(dropped.seconds_left);
     json.at("stars").get_to(dropped.stars);
     read_if_any(json, "make", dropped.make);
+    dropped.held_by = json.value("held_by", 0U);
 }
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(LevelState::Summoned, owner, seconds_left, loyal_for)
@@ -278,6 +285,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Switch, number, on, enabled)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Prop, prop, shown, offset, walks_to, speed)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Occupant, position, creature)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Vulnerability, creature, can_be_hurt)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::AttachedItem, prop, item, held)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Waiting, trigger, at, actor, seconds_left, door, while_set)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GivenEncounterTable, level, table)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::NewCreature, monster, level, position, heading, radius, spawn_flags,
@@ -285,8 +293,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::NewCreature, monster, level, po
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Spawner, next, area, effect, prop, effect_height, delay, pause, flag,
                                    limit, counts, seconds_left, effect_shown, made, left_in_group, living)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState, number, triggers, areas, switches, specials, traps, props,
-                                                waiting, woken, vulnerabilities, encounters_on, encounter_tables,
-                                                spawners, levels)
+                                                waiting, woken, vulnerabilities, attached, encounters_on,
+                                                encounter_tables, spawners, levels)
 
 void to_json(Json& json, const Character& character) {
     if (!character.id.empty()) {

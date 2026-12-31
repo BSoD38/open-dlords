@@ -4,6 +4,7 @@
 #include "walled_level.h"
 
 #include "engine/level/floor.h"
+#include "engine/model/world_transform.h"
 #include "engine/rules/inventory.h"
 #include "engine/simulation/creature_animation.h"
 #include "engine/simulation/prop_animation.h"
@@ -2054,6 +2055,73 @@ TEST_CASE("a container drops its treasure before it as it opens, where the leade
     CHECK(world.character.gold == purse->amount);
     CHECK(world.character.carried.size() == 1);
     CHECK(world.simulation->state().dropped.empty());
+}
+
+TEST_CASE("a character whose script drops an item has it lie beside them, where the leader can take it") {
+    constexpr std::uint8_t drops_an_item = 0x70;
+    constexpr std::uint8_t waits = 0x21;
+    WorldWithTreasure world;
+    world.begin(false);
+    const auto script =
+        ScriptBuilder().then(drops_an_item, {0}).then(drops_an_item, {WorldWithTreasure::key}).then(waits, {30000});
+    const auto character = creature_at(-2000, 0, 1);
+    REQUIRE(world.simulation->add_creature(character, monster(),
+                                           simulation::CharacterScript(script.code, 0), world.actions));
+    world.live(1.0F);
+    REQUIRE(world.lying() == std::vector<std::uint16_t>{WorldWithTreasure::key});
+    const auto& item = world.simulation->items().all()[0];
+    const auto way = item.lying.position - character.position;
+    CHECK(std::hypot(way.x, way.z) < 520.0F);
+    CHECK(!item.seconds_left);
+    CHECK(world.simulation->pick_up(item.id));
+    CHECK(world.character.carries(WorldWithTreasure::key));
+}
+
+TEST_CASE("an item that is attached to a prop lies at its bone, turned as the bone is, where the leader can take it") {
+    WorldWithTreasure world;
+    formats::SceneTriggers::Trigger attaches;
+    attaches.event = "attach";
+    attaches.active = true;
+    attaches.state = 7;
+    attaches.arguments = {WorldWithTreasure::sword, this_level * 100000 + 1};
+    world.tables.triggers.triggers = {attaches};
+    world.scripts.events.push_back({"attach", {}, {}, {{formats::EventScripts::AttachItem, false, {0, 1}, {}}}});
+    world.begin(false);
+    auto pedestal = wall();
+    constexpr float half = 0.70710678F;
+    // A quarter of a turn about the upright axis of the model.
+    pedestal.models.front().bones.push_back(
+        {"GemBase", 0, {3, {100, 0, 300}, {0, 0, half, half}}, model::identity});
+    auto given = world.prop(1);
+    given.model.drawable = &pedestal;
+    given.prop.position = world.chest_at;
+    given.prop.angles = {0.0F, 128.0F, 0.0F};
+    given.prop.transform = model::world_transform(given.prop.position, given.prop.angles, 2.0F);
+    world.simulation->add_props(std::vector{given});
+    world.live(frame);
+    CHECK(world.lying().empty());
+    world.flags.set(segment, 7, 1);
+    world.live(frame);
+    REQUIRE(world.lying() == std::vector<std::uint16_t>{WorldWithTreasure::sword});
+    const auto& item = world.simulation->items().all()[0];
+    const auto way = item.lying.position - world.chest_at;
+    CHECK(way.y == doctest::Approx(600.0F));
+    CHECK(std::hypot(way.x, way.z) == doctest::Approx(200.0F));
+    const auto expected = model::world_transform(item.lying.position, {0.0F, 128.0F + 256.0F, 0.0F}, 1.0F);
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        CHECK(std::abs(item.lying.transform[i] - expected[i]) < 0.01F);
+    }
+    CHECK(!item.seconds_left);
+    CHECK(world.simulation->can_be_picked_up(item));
+
+    const auto left = world.simulation->state();
+    REQUIRE(left.dropped.size() == 1);
+    CHECK(left.dropped[0].angles == item.lying.angles);
+    world.begin(false, &left);
+    CHECK(world.simulation->items().all()[0].lying.angles == left.dropped[0].angles);
+    CHECK(world.simulation->state().dropped == left.dropped);
+    CHECK(world.simulation->pick_up(world.simulation->items().all()[0].id));
+    CHECK(world.character.carries(WorldWithTreasure::sword));
 }
 
 TEST_CASE("a prop that breaks drops what it held with stars over it") {

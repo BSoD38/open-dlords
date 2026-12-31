@@ -1381,6 +1381,24 @@ TEST_CASE("ordered_by_depth sorts triangles front to back by their nearest verte
     }
 }
 
+TEST_CASE("angles_of finds angles that turn a model as its transform does, at any scale") {
+    for (const float x : {0.0F, 100.0F, -300.0F, 512.0F}) {
+        // At 256 and -256 the model's X axis is upright.
+        for (const float y : {0.0F, 90.0F, 256.0F, -256.0F, 400.0F, -200.0F}) {
+            for (const float z : {0.0F, 60.0F, -480.0F}) {
+                CAPTURE(x);
+                CAPTURE(y);
+                CAPTURE(z);
+                const auto turned = model::world_transform({1, 2, 3}, {x, y, z}, 2.5F);
+                const auto again = model::world_transform({1, 2, 3}, model::angles_of(turned), 2.5F);
+                for (std::size_t i = 0; i < turned.size(); ++i) {
+                    CHECK(std::abs(again[i] - turned[i]) < 0.01F);
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("world_transform places a model at its object's position, rotated by the object's angles and at its scale") {
     using model::transform_point;
     using model::world_transform;

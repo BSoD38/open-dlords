@@ -348,6 +348,9 @@ A member without one has nothing, and nothing is kept of them.
   `race` and `class` read and write that sheet. `showquest` says which quest to show.
 - `setfade` makes the character unseen or seen at once: it is not drawn, is in nobody's way
   and cannot be spoken to while unseen.
+- `dropitem` has the item lie beside the character, as what [the
+  dead](treasure.md#what-the-dead-leave) drop does. Script 46 drops the five stones that way
+  that open segment 45, one after the other.
 - A blow of the member's [tells the character](#who-is-told-of-a-blow), and does nothing else
   to one with `bflag` 2.
 

@@ -195,13 +195,15 @@ struct LevelState {
         std::uint16_t item = 0;
         // In world units.
         formats::Vec3 position;
-        float heading = 0;
+        formats::Vec3 angles;
         // Seconds until it despawns. Empty for an item that stays.
         std::optional<float> seconds_left;
         // Whether it emits star particles, as items dropped by a prop do.
         bool stars = false;
         // Empty for an item that is made as its record says.
         std::optional<ItemMake> make{};
+        // The object number of the prop that holds it, which nobody takes it from. 0 for none.
+        std::uint32_t held_by = 0;
 
         bool operator==(const Dropped&) const = default;
     };
@@ -307,6 +309,16 @@ struct SegmentState {
 
         bool operator==(const Vulnerability&) const = default;
     };
+    // An item put at the bone `GemBase` of a prop, or taken away from there.
+    struct AttachedItem {
+        formats::SceneObjectId prop;
+        // 0 takes away what the prop holds.
+        std::int32_t item = 0;
+        // Nobody can pick it up.
+        bool held = false;
+
+        bool operator==(const AttachedItem&) const = default;
+    };
     // One creature that an event asks for at a spot.
     struct NewCreature {
         // Bit of `spawn_flags`: the creature is made there even where there is no room for it.
@@ -388,6 +400,7 @@ struct SegmentState {
     std::vector<formats::SceneObjectId> woken;
     // The same for creatures that events have made invulnerable, or vulnerable again, in order.
     std::vector<Vulnerability> vulnerabilities;
+    std::vector<AttachedItem> attached;
     // Whether the game makes random encounters in the segment. Empty while the setting of the segment holds.
     std::optional<bool> encounters_on;
     std::vector<GivenEncounterTable> encounter_tables;

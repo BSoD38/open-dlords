@@ -148,6 +148,7 @@ not as the tables have them are there.
 | `waiting` | The events that go on later: the trigger, the instruction, who set it off, and what it waits for |
 | `woken` | Creatures that an event woke on a level where the party has not been since |
 | `vulnerabilities` | Creatures of such a level that an event has made [impossible to hurt](../systems/event-instructions.md#what-cannot-be-hurt), or possible to hurt again: the `creature` and `can_be_hurt`, in the order in which it was said |
+| `attached` | Items that an event or a switch has [put at a prop](../systems/event-instructions.md#items) of such a level: the `prop`, the `item`, 0 to take away what the prop holds, and `held` for one that nobody can pick up |
 | `spawners` | The [spawners](../systems/event-instructions.md#spawners) that go on: the kind that comes `next`, what the trigger says of the place, the effect and the times, the `seconds_left` until it goes on, whether its effect has been shown, how many it has `made` and are `left_in_group`, and the numbers of those that are `living` |
 | `encounters_on` | Whether the game makes [random encounters](segment-table.md#the-random-encounters) there, once an event or a pick-up has said so |
 | `encounter_tables` | The [tables](encounter-table.md#the-table-of-a-place) that events have given the levels: the `table`, and the `level` counted from 1, none for every level |
@@ -161,7 +162,7 @@ not as the tables have them are there.
 | `broken` | The [props in pieces](../systems/prop-animation.md#a-prop-that-breaks), by their numbers among the objects |
 | `made` | The living creatures that [an encounter made](../systems/random-encounters.md#what-the-code-here-does): the monster, its [spawn flags](../systems/monsters-and-items.md#a-monster), its number among the objects, what one of `creatures` has, and `stronger`, the tenths that the encounter or the spell added to its [strength](../systems/statuses.md#the-strength-of-a-creature). One that a [spell has summoned](../systems/spells.md#summoning) has `summoned`: its `owner`, 0 for the member and none once it has broken free, the `seconds_left` until it leaves, and `loyal_for`, the seconds until it may break free |
 | `taken` | The items placed there that somebody has picked up, likewise |
-| `dropped` | What a prop or a creature has [dropped](../systems/treasure.md#how-long-an-item-lies-there): the number of the item, its place and heading, the seconds until it is gone for one that does not stay, whether stars rise from it, and its `make` as of one that is carried |
+| `dropped` | What a prop or a creature has [dropped](../systems/treasure.md#how-long-an-item-lies-there): the number of the item, its place and its `angles` (in an older file the `heading` alone), the seconds until it is gone for one that does not stay, whether stars rise from it, its `make` as of one that is carried, and in `held_by` the number of the prop that holds it, 0 for none |
 
 A record, a door, a creature, a prop or an item that the game's files do not have is passed over. A
 creature or an item that is nowhere near the world is refused.

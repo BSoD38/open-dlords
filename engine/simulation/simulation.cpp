@@ -1,6 +1,8 @@
 #include "engine/simulation/simulation.h"
 
 #include "engine/level/floor.h"
+#include "engine/level/props.h"
+#include "engine/model/world_transform.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/item_quality.h"
 #include "engine/rules/kill_quests.h"
@@ -177,7 +179,11 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
 }
 
 Simulation::StandingProp Simulation::standing(const ModelledProp& made) {
-    return {made.prop.kind, made.prop.position, made.prop.angles.y};
+    StandingProp prop{made.prop.kind, made.prop.position, made.prop.angles.y};
+    if (const auto bone = made.model.drawable->bone_of("GemBase")) {
+        prop.gem_base = model::multiply(made.model.drawable->initial_pose().bones[*bone], made.prop.transform);
+    }
+    return prop;
 }
 
 std::vector<std::size_t> Simulation::add_props(std::span<const ModelledProp> props) {
@@ -460,6 +466,9 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         if (auto* script = actor.life.script()) {
             if (const auto spell = script->take_spell()) {
                 have_cast(actor, *spell);
+            }
+            if (const auto dropped = script->take_dropped(); treasures_) {
+                drop_beside(actor, dropped);
             }
         }
         let_fly({&actor});
@@ -1184,6 +1193,23 @@ void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, co
     }
 }
 
+void Simulation::attach(const SceneEvents::AttachedItem& wanted) {
+    const auto object = wanted.prop.record();
+    if (wanted.item == 0) {
+        lying_.take_from_prop(object);
+        return;
+    }
+    const auto* prop = standing_prop(wanted.prop);
+    if (!treasures_ || prop == nullptr || !prop->gem_base) {
+        return;
+    }
+    const auto& base = *prop->gem_base;
+    if (const auto made = level::lying(wanted.item, level::world_position(base, {}), model::angles_of(base), *items_,
+                                       *item_models_).item) {
+        lying_.drop(*made, std::nullopt, std::nullopt, false, wanted.held ? object : 0);
+    }
+}
+
 std::optional<data::ItemMake> Simulation::make_of_a_find(std::uint16_t item, int level) {
     return fights_ && fights_->is_steam_version()
                ? rules::rolled_make(items_->item(item), level, fights_->difficulty(), random_)
@@ -1222,7 +1248,7 @@ void Simulation::drop_from_a_container(const SceneEvents::Treasure& treasure) {
     if (!treasures_ || container == nullptr) {
         return;
     }
-    const auto& [kind, position, heading] = *container;
+    const auto& [kind, position, heading, gem_base] = *container;
     const float raised_by = kind == 454 ? 160.0F : kind == 145 ? 1024.0F : 512.0F;
     auto* character = leader_ ? leader_->character : nullptr;
     const auto found = rules::rolled_treasure(
@@ -1284,7 +1310,8 @@ void Simulation::drop_beside(const Actor& actor, std::span<const std::uint16_t> 
 // shortcut: an item that has flown is never picked up, as in the Steam release (`004365b0`). The routine of the
 // Collector's Edition does not ask (`0042a810`); follow it once the original is seen to hand a thrown weapon back.
 bool Simulation::can_be_picked_up(const LyingItems::Item& item) const {
-    return items_ != nullptr && !item.flew && !items_->item(item.lying.item).has(data::ItemRecord::CannotBePickedUp);
+    return items_ != nullptr && !item.flew && item.held_by == 0 &&
+           !items_->item(item.lying.item).has(data::ItemRecord::CannotBePickedUp);
 }
 
 // 1.5C `0042a810`, Steam `004365b0`.
@@ -1443,6 +1470,9 @@ void Simulation::see_to_the_outcome(double now) {
     }
     for (const auto& wanted : outcome.new_creatures) {
         make_one(wanted);
+    }
+    for (const auto& wanted : outcome.attached) {
+        attach(wanted);
     }
     asked_for_.insert(asked_for_.end(), outcome.made.begin(), outcome.made.end());
     if (leader_) {

@@ -190,6 +190,7 @@ data::SegmentState SceneEvents::state() const {
     state.waiting = waiting_;
     state.woken = outcome_.woken;
     state.vulnerabilities = outcome_.vulnerabilities;
+    state.attached = outcome_.attached;
     state.encounters_on = encounters_on_;
     state.encounter_tables = encounter_tables_;
     state.spawners = spawners_;
@@ -249,6 +250,7 @@ void SceneEvents::resume(const data::SegmentState& state) {
     });
     outcome_.woken = state.woken;
     outcome_.vulnerabilities = state.vulnerabilities;
+    outcome_.attached = state.attached;
     encounters_on_ = state.encounters_on;
     encounter_tables_ = state.encounter_tables;
     spawners_ = state.spawners;
@@ -432,7 +434,8 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             on_level(outcome_.shown, level, &ShownProp::prop),
             on_level(outcome_.walked, level, std::identity{}),
             made_on(outcome_.made, level),
-            made_on(outcome_.new_creatures, level)};
+            made_on(outcome_.new_creatures, level),
+            on_level(outcome_.attached, level, &AttachedItem::prop)};
 }
 
 void SceneEvents::roll(std::size_t trap) {
@@ -655,11 +658,42 @@ bool SceneEvents::send_door(Trigger& trigger, const EventScripts::Instruction& i
     return true;
 }
 
+data::Character* SceneEvents::character_of(const Actor& actor) const {
+    return actor && !actor->creature ? character_ : nullptr;
+}
+
 std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) const {
-    const bool is_the_member = actor && !actor->creature;
-    return is_the_member && character_ != nullptr && data::Character::is_a_quest(number)
-               ? &character_->quests[static_cast<std::size_t>(number)]
+    auto* character = character_of(actor);
+    return character != nullptr && data::Character::is_a_quest(number)
+               ? &character->quests[static_cast<std::size_t>(number)]
                : nullptr;
+}
+
+// Opcodes 30, 48, 49, 80 and 99 (1.5C `004575d0`, Steam `0046f3f0`). Kept out of `run` as `ask_for_creatures` is.
+[[gnu::noinline]] bool SceneEvents::has_item(Trigger& trigger, const EventScripts::Instruction& instruction,
+                                             const Actor& actor) const {
+    const auto* character = character_of(actor);
+    return character != nullptr && character->carries(operand_of(trigger, instruction, 0));
+}
+
+[[gnu::noinline]] void SceneEvents::take_item(Trigger& trigger, const EventScripts::Instruction& instruction,
+                                              const Actor& actor) {
+    if (!has_item(trigger, instruction, actor)) {
+        return;
+    }
+    // shortcut: the game takes a whole stack; do so once an event takes an item that stacks.
+    character_->take(operand_of(trigger, instruction, 0));
+    if (instruction.opcode == EventScripts::SwapItem) {
+        character_->give(operand_of(trigger, instruction, 1));
+    }
+}
+
+[[gnu::noinline]] void SceneEvents::attach_item(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    const auto prop = operand_of(trigger, instruction, 1);
+    if (prop > 0) {
+        outcome_.attached.push_back({SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(prop)),
+                                     operand_of(trigger, instruction, 0)});
+    }
 }
 
 // Opcodes 106 and 83 (1.5C `004575d0`, Steam `0046f3f0`). Kept out of `run` as `ask_for_creatures` is.
@@ -807,6 +841,11 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
         case EventScripts::AdvancePlace: advance_place(trigger, instruction); break;
         case EventScripts::JumpIfQuest: jump_if(quest_holds(trigger, instruction, actor)); break;
         case EventScripts::SetQuest: set_quest(trigger, instruction, actor); break;
+        case EventScripts::JumpIfHasItem: jump_if(has_item(trigger, instruction, actor)); break;
+        case EventScripts::TakeItem:
+        case EventScripts::TakeItemToo:
+        case EventScripts::SwapItem: take_item(trigger, instruction, actor); break;
+        case EventScripts::AttachItem: attach_item(trigger, instruction); break;
         case EventScripts::Wait:
             waiting_.push_back({static_cast<std::size_t>(&trigger - tables_.triggers.triggers.data()), at - 1, actor,
                                 static_cast<float>(operand(0)) / 1000.0F, std::nullopt});

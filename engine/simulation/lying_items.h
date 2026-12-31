@@ -27,13 +27,17 @@ public:
         std::optional<data::ItemMake> make{};
         // It was shot or thrown, and lies where the world stopped it. It is not saved.
         bool flew = false;
+        // See `data::LevelState::Dropped`.
+        std::uint32_t held_by = 0;
     };
 
     // Adds the items that the level or overworld has from the start, except those already taken.
     void place(std::span<const level::LyingItem> items);
     void drop(const level::LyingItem& item, std::optional<float> seconds_left,
-              std::optional<data::ItemMake> make = std::nullopt, bool flew = false);
+              std::optional<data::ItemMake> make = std::nullopt, bool flew = false, std::uint32_t held_by = 0);
     std::optional<Item> take(std::uint32_t id);
+    // Removes the items that the prop holds.
+    void take_from_prop(std::uint32_t object);
     // Removes the items that disappear. `member` is the position of the party.
     void pass_time(float seconds, const std::optional<formats::Vec3>& member, const data::ItemTable& items);
 

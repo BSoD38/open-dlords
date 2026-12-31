@@ -15,8 +15,13 @@ void LyingItems::place(std::span<const level::LyingItem> items) {
 }
 
 void LyingItems::drop(const level::LyingItem& item, std::optional<float> seconds_left,
-                      std::optional<data::ItemMake> make, bool flew) {
-    items_.push_back({next_id_++, item, seconds_left, std::move(make), flew});
+                      std::optional<data::ItemMake> make, bool flew, std::uint32_t held_by) {
+    items_.push_back({next_id_++, item, seconds_left, std::move(make), flew, held_by});
+    ++changes_;
+}
+
+void LyingItems::take_from_prop(std::uint32_t object) {
+    std::erase_if(items_, [&](const Item& item) { return item.held_by == object && object != 0; });
     ++changes_;
 }
 
@@ -58,10 +63,10 @@ void LyingItems::pass_time(float seconds, const std::optional<formats::Vec3>& me
 
 void LyingItems::put_into(data::LevelState& state) const {
     state.taken = taken_;
-    for (const auto& [id, lying, seconds_left, make, flew] : items_) {
+    for (const auto& [id, lying, seconds_left, make, flew, held_by] : items_) {
         if (lying.object == 0 && !flew) {
-            state.dropped.push_back({lying.item, lying.position, lying.angles.y, seconds_left,
-                                     lying.emitter == level::blue_stars, make});
+            state.dropped.push_back({lying.item, lying.position, lying.angles, seconds_left,
+                                     lying.emitter == level::blue_stars, make, held_by});
         }
     }
 }
@@ -70,11 +75,11 @@ void LyingItems::resume(const data::LevelState& state, const data::ItemTable& it
                         const data::ItemModelTable& models) {
     taken_ = state.taken;
     for (const auto& was : state.dropped) {
-        if (auto made = level::lying(was.item, was.position, {0.0F, was.heading, 0.0F}, items, models).item) {
+        if (auto made = level::lying(was.item, was.position, was.angles, items, models).item) {
             if (was.stars) {
                 made->emitter = level::blue_stars;
             }
-            drop(*made, was.seconds_left, was.make);
+            drop(*made, was.seconds_left, was.make, false, was.held_by);
         }
     }
 }

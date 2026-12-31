@@ -105,6 +105,7 @@ SegmentState some_segment() {
                        {3, 0, {}, 0, odl::formats::SceneObjectId{200004}, 9}};
     segment.woken = {{100003}};
     segment.vulnerabilities = {{{100004}, false}, {{100004}, true}};
+    segment.attached = {{{100006}, 293, true}, {{100007}, 0, false}};
     segment.encounters_on = false;
     segment.encounter_tables = {{std::nullopt, 13}, {2, 7}};
     auto& spawner = segment.spawners.emplace_back();
@@ -131,7 +132,9 @@ SegmentState some_segment() {
     level.broken = {21, 30};
     level.taken = {40};
     level.made = {{3, 0x10, 0x10002, {}, 2}, {4, 0x10, 0x10003, {}, 0, {{0, 12.5F, 3.0F}}}};
-    level.dropped = {{81, {1, 2, 3}, 128, 59.5F, false}, {546, {-4, 5, 6}, 0, {}, true, odl::data::ItemMake{2, 1, {{7, 3}}}}};
+    level.dropped = {{81, {1, 2, 3}, {0, 128, 0}, 59.5F, false},
+                     {546, {-4, 5, 6}, {}, {}, true, odl::data::ItemMake{2, 1, {{7, 3}}}},
+                     {293, {7, 8, 9}, {-31.5F, 700, 12}, {}, false, {}, 9}};
     auto& creature = level.creatures.emplace_back();
     creature.object = 9;
     creature.position = {100, 0, -200};

@@ -37,6 +37,7 @@ class SceneEvents {
 public:
     using Occupant = data::SegmentState::Occupant;
     using Vulnerability = data::SegmentState::Vulnerability;
+    using AttachedItem = data::SegmentState::AttachedItem;
     using NewCreature = data::SegmentState::NewCreature;
     using Spawner = data::SegmentState::Spawner;
     struct SwitchedProp {
@@ -172,6 +173,7 @@ public:
         // not saved; make it at once when several levels run at a time.
         std::vector<MadeCreatures> made;
         std::vector<NewCreature> new_creatures;
+        std::vector<AttachedItem> attached;
     };
 
     // `scripts` and `flags` have to outlive it. With `state`, it resumes from that state, and each level's outcome
@@ -259,6 +261,8 @@ private:
     void pass_time(float seconds);
     void walk_props(float seconds);
     void run(Trigger& trigger, const Actor& actor, std::size_t from = 0);
+    // Null for an actor that is not the party member.
+    data::Character* character_of(const Actor& actor) const;
     // The value of a quest of the actor. Null for an actor that is not the party member.
     std::int8_t* quest_of(const Actor& actor, std::int32_t number) const;
     bool quest_holds(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor) const;
@@ -273,6 +277,9 @@ private:
     void set_can_be_hurt(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     void make_creature(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     void start_spawner(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    bool has_item(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor) const;
+    void take_item(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor);
+    void attach_item(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     // Runs a trigger, then disables it unless its record says that it repeats.
     void fire(Trigger& trigger, const Actor& actor);
     // False when the event has nothing to wait for.

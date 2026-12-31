@@ -26,6 +26,8 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <ranges>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -205,12 +207,19 @@ RELEASE_TEST_CASE("game data: a level scene stops the emitters of nine gates of 
         };
         const auto at_first = emitting_after_a_frame(std::nullopt);
         const auto drawn = scene.prop_count();
+        const auto lying_at_first = scene.simulation().items().all().size();
         // An area about where the party arrives sets the state that stops them. The gates are
-        // emitters without a model: none is drawn before or after.
+        // emitters without a model: none is drawn before or after. The same state has three stones appear at the bones
+        // of props, two of them with an emitter.
         const auto arrived = simulation::member_at({5120.0F, 0.0F, 0.0F});
-        CHECK(emitting_after_a_frame(arrived) == at_first - 9);
+        CHECK(emitting_after_a_frame(arrived) == at_first - 9 + 2);
+        std::set<std::uint16_t> stones;
+        for (const auto& item : scene.simulation().items().all() | std::views::drop(lying_at_first)) {
+            stones.insert(item.lying.item);
+        }
+        CHECK(stones == std::set<std::uint16_t>{205, 212, 213});
         logic.flags().set(segment, 6, 1);
-        CHECK(emitting_after_a_frame(arrived) == at_first - 8);
+        CHECK(emitting_after_a_frame(arrived) == at_first - 8 + 2);
         CHECK(scene.prop_count() == drawn);
         // The plume of protection is not drawn either, and stands in the way: a cylinder of 0.7 of its 2,048.
         const formats::Vec3 plume{143360.0F, 1000.0F, -1855.0F};

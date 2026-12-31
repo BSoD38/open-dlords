@@ -70,6 +70,7 @@ enum Opcode : std::uint8_t {
     SetBit = 0x69,
     GoToPosition = 0x6E,
     Fade = 0x6F,
+    DropItem = 0x70,
     SetTimer = 0x72,
     SetMemberFlag = 0x73,
     AddToMemberFlag = 0x74,
@@ -505,6 +506,11 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
     case TakeItem:
         if (member != nullptr) {
             member->take(operand(0));
+        }
+        break;
+    case DropItem:
+        if (const auto item = operand(0); item > 0) {
+            dropped_.push_back(static_cast<std::uint16_t>(item));
         }
         break;
     // The character gives even what it does not have.
