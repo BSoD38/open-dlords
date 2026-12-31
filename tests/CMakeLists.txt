@@ -116,16 +116,6 @@ foreach(variable DLORDS_COLLECTORS_DIR DLORDS_STEAM_DIR)
 endforeach()
 add_test(NAME odl_remove_imports COMMAND ${CMAKE_COMMAND} -E rm -rf ${imports})
 set_tests_properties(odl_remove_imports PROPERTIES FIXTURES_CLEANUP odl_imports)
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/game_data_tests.cmake
-    "foreach(test IN LISTS odl_tests_TESTS)\n"
-    "  if(test MATCHES \"^game data: \")\n"
-    "    set_tests_properties(\"\${test}\" PROPERTIES\n"
-    "      FIXTURES_REQUIRED odl_imports ENVIRONMENT \"ODL_TEST_IMPORTS=${imports}\"\n"
-    "      SKIP_REGULAR_EXPRESSION \"odl: skipped\")\n"
-    "  endif()\n"
-    "endforeach()\n"
-)
-set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES ${CMAKE_CURRENT_BINARY_DIR}/game_data_tests.cmake)
 
 get_property(modules GLOBAL PROPERTY ODL_MODULES)
 set(layers "")
@@ -165,23 +155,7 @@ if(TARGET odl_render)
                 odl::terrain odl::importer odl::data
                 odl::formats doctest::doctest odl_warnings
     )
-    add_test(NAME odl_render_tests COMMAND odl_render_tests "-tce=game data: *")
-    set_tests_properties(odl_render_tests PROPERTIES SKIP_REGULAR_EXPRESSION "odl: skipped")
-    # `other`: the game-data cases that name none of the three scenes.
-    foreach(scene level overworld play other)
-        foreach(release Collector Steam)
-            if(scene STREQUAL other)
-                set(cases "-tc=game data: *${release}*" "-tce=*level scene*,*overworld scene*,*play scene*")
-            else()
-                set(cases "-tc=game data: *${scene} scene*${release}*")
-            endif()
-            add_test(NAME odl_scene_${scene}_${release} COMMAND odl_render_tests ${cases})
-            set_tests_properties(odl_scene_${scene}_${release} PROPERTIES
-                FIXTURES_REQUIRED odl_imports ENVIRONMENT "ODL_TEST_IMPORTS=${imports}"
-                SKIP_REGULAR_EXPRESSION "odl: skipped"
-            )
-        endforeach()
-    endforeach()
+    doctest_discover_tests(odl_render_tests)
 
     # Draws the game's own data to an image, without a window.
     set(level_shot --level Inn21 --props-on --doors 1 --launch orb --seconds 2
@@ -201,3 +175,19 @@ if(TARGET odl_render)
         )
     endforeach()
 endif()
+
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/test_properties.cmake
+    "foreach(test IN LISTS odl_render_tests_TESTS)\n"
+    # Vulkan's validation layer can hang.
+    "  set_tests_properties(\"\${test}\" PROPERTIES\n"
+    "    LABELS render TIMEOUT 600 SKIP_REGULAR_EXPRESSION \"odl: skipped\")\n"
+    "endforeach()\n"
+    "foreach(test IN LISTS odl_tests_TESTS odl_render_tests_TESTS)\n"
+    "  if(test MATCHES \"^game data: \")\n"
+    "    set_tests_properties(\"\${test}\" PROPERTIES\n"
+    "      FIXTURES_REQUIRED odl_imports ENVIRONMENT \"ODL_TEST_IMPORTS=${imports}\"\n"
+    "      SKIP_REGULAR_EXPRESSION \"odl: skipped\")\n"
+    "  endif()\n"
+    "endforeach()\n"
+)
+set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES ${CMAKE_CURRENT_BINARY_DIR}/test_properties.cmake)
