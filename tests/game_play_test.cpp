@@ -3744,6 +3744,155 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
     }
 }
 
+TEST_CASE("game data: in a game of Steam a press on a skill in the window of the classes spends a point on it, and the "
+          "cross closes the window") {
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        const std::unique_ptr<SDL_Window, void (*)(SDL_Window*)> window(
+            SDL_CreateWindow("", 640, 512, SDL_WINDOW_HIDDEN), SDL_DestroyWindow);
+        REQUIRE(window != nullptr);
+        const LoadedGame game(root);
+        // Half of Steam's layout across and down.
+        render::OffscreenTarget target(*graphics, {640, 512});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
+        Ui ui(game, *graphics, target.render_pass());
+
+        const auto& rules = game.tables.character_rules;
+        // The first skill of a group that the window lists, which is at the left end of its row.
+        const auto first_of = [&](data::SkillGroup group) {
+            const auto skill = std::ranges::find_if(rules.skill_order, [&](std::uint8_t number) {
+                return rules.skills[number].group == group && play->growth().may_have(play->character(), number);
+            });
+            REQUIRE(skill != rules.skill_order.end());
+            return *skill;
+        };
+        auto save = play->save();
+        auto& saved = *save.players.front().character;
+        saved.classes = {1, 0, 0, 0, 0};
+        saved.level = 2;
+        saved.experience = play->growth().experience_of_level(2).asked;
+        saved.bank = 0;
+        saved.points = 4;
+        saved.attributes[data::Intellect] = 0;
+        saved.skills.clear();
+        saved.skill_experience.clear();
+        play->load(save);
+        const auto& character = play->character();
+        const auto weapon = first_of(data::SkillGroup::Weapons);
+        const auto general = first_of(data::SkillGroup::General);
+        saved.skills[weapon] = 1;
+        play->load(save);
+
+        // What the UI draws alone, without any plain window.
+        const auto drawn = [&] {
+            overlay.begin_frame();
+            ui.show(*play);
+            ImGui::Render();
+            CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+            return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                                 {0.0F, 0.0F, 0.0F, 1.0F});
+        };
+        // Of a rectangle of the layout.
+        const auto light_in = [&](const formats::Image& image, float left, float top, float width, float height) {
+            const auto pixel_of = [](float place) { return static_cast<std::size_t>(place / 2.0F); };
+            int light = 0;
+            for (auto y = pixel_of(top); y < pixel_of(top + height); ++y) {
+                for (auto x = pixel_of(left); x < pixel_of(left + width); ++x) {
+                    light += std::to_integer<int>(image.rgba[(y * image.width + x) * 4]);
+                }
+            }
+            return light;
+        };
+        const auto light_of_the_window = [&] { return light_in(drawn(), 16.0F, 152.0F, 562.0F, 635.0F); };
+        // Of the text under the pointer.
+        const auto light_at_the_right = [&] { return light_in(drawn(), 900.0F, 700.0F, 360.0F, 199.0F); };
+        const auto send = [&](SDL_EventType type, float x, float y) {
+            SDL_Event event{};
+            event.type = type;
+            if (type == SDL_EVENT_MOUSE_MOTION) {
+                event.motion.windowID = SDL_GetWindowID(window.get());
+                event.motion.x = x / 2.0F;
+                event.motion.y = y / 2.0F;
+            } else {
+                event.button.windowID = SDL_GetWindowID(window.get());
+                event.button.button = SDL_BUTTON_LEFT;
+                event.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+                event.button.x = x / 2.0F;
+                event.button.y = y / 2.0F;
+            }
+            ui.handle(event, *play);
+        };
+        const auto press = [&](float x, float y) {
+            send(SDL_EVENT_MOUSE_BUTTON_DOWN, x, y);
+            send(SDL_EVENT_MOUSE_BUTTON_UP, x, y);
+        };
+
+        CHECK(light_of_the_window() == 0);
+        CHECK(ui.handle(key(SDL_SCANCODE_V, true), *play));
+        CHECK(ui.is_open());
+        CHECK(light_of_the_window() > 100000);
+        CHECK(light_at_the_right() == 0);
+
+        // The first weapon is a level below the player: a point is the 100 that its next level takes. Past the level of
+        // the player a press takes nothing and says so.
+        press(175.0F, 440.0F);
+        CHECK(character.skills.at(weapon) == 2);
+        CHECK(character.points == 3);
+        CHECK(light_at_the_right() > 1000);
+        CHECK(ImGui::GetIO().MetricsRenderVertices == 0);
+        press(175.0F, 440.0F);
+        CHECK(character.skills.at(weapon) == 2);
+        CHECK(character.points == 3);
+        drawn();
+        CHECK(ImGui::GetIO().MetricsRenderVertices > 0);
+        ui.advance(2.5F, *play);
+        drawn();
+        CHECK(ImGui::GetIO().MetricsRenderVertices == 0);
+
+        // A general skill, which no class has to give, has no level yet.
+        press(175.0F, 640.0F);
+        CHECK(character.skills.at(general) == 1);
+        CHECK(character.points == 2);
+
+        // The class has a text and takes no press.
+        send(SDL_EVENT_MOUSE_MOTION, 100.0F, 285.0F);
+        CHECK(light_at_the_right() > 1000);
+        press(100.0F, 285.0F);
+        CHECK(character.points == 2);
+        CHECK(character.classes[0] == 1);
+
+        // Without a point nothing rises.
+        saved.points = 0;
+        play->load(save);
+        drawn();
+        press(175.0F, 440.0F);
+        CHECK(character.skills.at(weapon) == 1);
+        CHECK(!character.skills.contains(general));
+
+        // The bags stay while the window closes by its cross.
+        CHECK(ui.handle(key(SDL_SCANCODE_I, true), *play));
+        press(530.0F, 192.0F);
+        CHECK(light_of_the_window() == 0);
+        CHECK(ui.is_open());
+        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(!ui.is_open());
+
+        // The plain window is there for who asks for it, and V is not.
+        data::UiChoice plain;
+        plain.parts[data::UiRole::Character] = data::UiSkin::Plain;
+        ui.set_skins(game, plain);
+        CHECK(!ui.handle(key(SDL_SCANCODE_V, true), *play));
+        CHECK(!ui.is_open());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a chest of a level that the player has opened stays open when it is "
                   "used again") {
     // A trapped chest of the sewer, by its number among the objects of the level.

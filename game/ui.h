@@ -19,6 +19,7 @@
 #include "engine/ui/quantity_box.h"
 #include "engine/ui/status_bar.h"
 #include "engine/ui/steam_bag.h"
+#include "engine/ui/steam_classes.h"
 #include "engine/ui/steam_lock_screen.h"
 
 #include <SDL3/SDL.h>
@@ -166,6 +167,17 @@ private:
     void press_the_character_page(float x, float y, Play& play);
     // What the character page shows of the player.
     odl::ui::CharacterPage::State shown_character(const Play& play) const;
+    // The same for Steam's window of the classes and the skills. `describe_steam_classes` adds what it says of what is
+    // under the pointer, which goes over the bags.
+    void load_steam_classes(const Game& game);
+    bool shows_steam_classes() const {
+        return steam_classes_ && windows_.window() == Role::Character &&
+               windows_.page() == OpenWindows::classes_and_skills;
+    }
+    void add_steam_classes(const Play& play, float width, float height);
+    void describe_steam_classes(const Play& play, float width, float height);
+    void press_the_steam_classes(float x, float y, Play& play);
+    odl::ui::SteamClasses::State shown_classes(const Play& play) const;
     void load_item_icons(const Game& game);
     // An icon by its number in the item table, or the one of an unknown item. Nothing without icons.
     std::optional<odl::ui::Region> icon(std::size_t number) const;
@@ -290,6 +302,8 @@ private:
     // There when Steam's part shows the pack.
     std::optional<odl::ui::SteamBags> steam_bags_;
     HeldItem held_item_;
+    // There when Steam's part shows the character.
+    std::optional<odl::ui::SteamClasses> steam_classes_;
     // The number of the text of the letter that is open, 0 for none.
     std::uint32_t letter_ = 0;
     // Texts for the player beside `Play::gains`, oldest first.

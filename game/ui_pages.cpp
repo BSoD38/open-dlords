@@ -113,6 +113,7 @@ void Ui::load_pages(const Game& game) {
     load_lock_screen(game);
     load_character_page(game);
     load_steam_bags(game);
+    load_steam_classes(game);
     load_pack(game);
     if (lock_screen_ || steam_lock_screen_ || steam_bags_ || pack_pages_) {
         load_item_icons(game);
@@ -133,8 +134,14 @@ void Ui::add_pages(const Play& play, float width, float height) {
     if (shows_character_page()) {
         character_page_->add(sprites_, shown_character(play), *item_frame_, pointer_.x, pointer_.y, width, height);
     }
+    if (shows_steam_classes()) {
+        add_steam_classes(play, width, height);
+    }
     if (!windows_.bags().empty()) {
         add_steam_bags(play, width, height);
+    }
+    if (shows_steam_classes()) {
+        describe_steam_classes(play, width, height);
     }
     add_held_item(play, width, height);
 }
@@ -155,6 +162,8 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
     }
     if (shows_character_page()) {
         press_the_character_page(pointer.x, pointer.y, play);
+    } else if (shows_steam_classes()) {
+        press_the_steam_classes(pointer.x, pointer.y, play);
     } else if (shows_lock_screen(play)) {
         press_the_lock_screen(pointer.x, pointer.y, play);
     }
@@ -465,6 +474,134 @@ void Ui::press_the_character_page(float x, float y, Play& play) {
         play.raise_skill(press->number);
     }
     character_page_->throw_sparks(*press, shown, width, height);
+}
+
+void Ui::load_steam_classes(const Game& game) {
+    using ui::SteamClasses;
+    steam_classes_.reset();
+    if (ui_skin_of(Role::Character, skins_, steam_version_) != data::UiSkin::Steam) {
+        return;
+    }
+    SteamClasses window;
+    auto image = ui::read_art(game.install.read(SteamClasses::texture_file), ui::Transparency::Alpha);
+    window.texture = texture(image);
+    for (std::size_t number = 1; number < character_rules_->classes.size(); ++number) {
+        ui::make_grey(image, ui::PlayerFrame::class_icon(number));
+    }
+    window.grey = texture(image);
+    window.heraldry_icons = art(game, SteamClasses::heraldry_file, ui::Transparency::Alpha);
+    window.name_font = atlas_font(game, SteamClasses::name_font_number, true);
+    window.label_font = atlas_font(game, SteamClasses::label_font_number, false);
+    window.title_font = atlas_font(game, SteamClasses::title_font_number, false);
+    window.points_font = atlas_font(game, SteamClasses::points_font_number, false);
+    window.level_font = atlas_font(game, SteamClasses::level_font_number, false);
+
+    for (std::size_t word = 0; word < window.words.size(); ++word) {
+        window.words[word] = name_of(strings_with_places_, SteamClasses::word_strings[word]);
+    }
+    const auto read_names = [this](std::span<std::string> names, std::uint32_t first) {
+        for (auto& name : names) {
+            name = name_of(strings_, first++);
+        }
+    };
+    window.classes.resize(character_rules_->classes.size());
+    window.skills.resize(character_rules_->skills.size());
+    window.heraldries.resize(data::Character::heraldry_count);
+    read_names(window.groups, SteamClasses::first_group_string);
+    read_names(window.classes, SteamClasses::first_class_string);
+    read_names(window.skills, SteamClasses::first_skill_string);
+    read_names(window.heraldries, SteamClasses::first_heraldry_string);
+    // Those of `count` strings from `first` on that are not empty.
+    const auto lines_from = [this](std::uint32_t first, std::uint32_t count) {
+        std::vector<std::string> lines;
+        for (std::uint32_t number = first; number < first + count; ++number) {
+            const auto line = strings_with_places_.find(number);
+            if (line != strings_with_places_.end() && !line->second.empty()) {
+                lines.push_back(line->second);
+            }
+        }
+        return lines;
+    };
+    for (std::uint32_t skill = 0; skill < window.skills.size(); ++skill) {
+        window.about_skills.push_back(lines_from(SteamClasses::first_skill_description + 5 * skill, 4));
+    }
+    for (std::uint32_t heraldry = 0; heraldry < window.heraldries.size(); ++heraldry) {
+        window.about_heraldries.push_back(lines_from(SteamClasses::first_heraldry_description + 3 * heraldry, 3));
+    }
+    steam_classes_ = std::move(window);
+}
+
+// Steam `004fdf70`.
+ui::SteamClasses::State Ui::shown_classes(const Play& play) const {
+    using data::SkillGroup;
+    using ui::SteamClasses;
+    // From the top of the window, and then those that stand under a class.
+    constexpr std::array groups{SkillGroup::Weapons, SkillGroup::Defence, SkillGroup::Magic,
+                                SkillGroup::Thief,   SkillGroup::General, SkillGroup::Special};
+    static_assert(groups.size() == SteamClasses::group_count + 1);
+    const auto& character = play.character();
+    const auto& growth = play.growth();
+    SteamClasses::State shown{.heading = steam_heading(character, strings_),
+                              .classes = character.classes,
+                              .points = character.points,
+                              .skills = {},
+                              .heraldries = character.heraldries};
+    for (const auto number : character_rules_->skill_order) {
+        const int level = rules::skill_of(character, number);
+        const auto group = std::ranges::find(groups, character_rules_->skills[number].group);
+        if (group == groups.end() || (level < 1 && !growth.may_have(character, number))) {
+            continue;
+        }
+        const auto giver = std::ranges::find_if(character.classes, [&](std::int8_t of_class) {
+            return of_class > 0 &&
+                   std::ranges::count(character_rules_->classes.at(static_cast<std::size_t>(of_class)).skills,
+                                      number) != 0;
+        });
+        const auto experience = character.skill_experience.find(number);
+        shown.skills.push_back(
+            {.number = number,
+             .group = static_cast<std::size_t>(group - groups.begin()),
+             .class_place = giver != character.classes.end()
+                                ? static_cast<std::size_t>(giver - character.classes.begin())
+                                : 0,
+             .level = level,
+             .experience = experience != character.skill_experience.end() ? experience->second : 0,
+             .experience_for_next_level = growth.skill_experience_for_next_level(character, number)});
+    }
+    return shown;
+}
+
+void Ui::add_steam_classes(const Play& play, float width, float height) {
+    const auto shown = shown_classes(play);
+    const auto lit = ui::SteamClasses::pressed(shown, pointer_.x, pointer_.y, width, height);
+    steam_classes_->add(sprites_, shown, lit, width, height);
+}
+
+void Ui::describe_steam_classes(const Play& play, float width, float height) {
+    const auto shown = shown_classes(play);
+    if (const auto under = ui::SteamClasses::pressed(shown, pointer_.x, pointer_.y, width, height)) {
+        steam_classes_->describe(sprites_, shown, *under, *steam_item_frame_, width, height);
+    }
+}
+
+// Steam `00453d80`.
+void Ui::press_the_steam_classes(float x, float y, Play& play) {
+    using Kind = ui::SteamClasses::Spot::Kind;
+    constexpr std::uint32_t at_its_highest_string = 5278;
+    constexpr float notice_seconds = 2.0F;
+    const auto press = ui::SteamClasses::pressed(shown_classes(play), x, y, static_cast<float>(drawn_on_.width),
+                                                 static_cast<float>(drawn_on_.height));
+    if (press && press->kind == Kind::Cross) {
+        windows_.close();
+    } else if (press && press->kind == Kind::Skill) {
+        const auto& character = play.character();
+        if (character.points > 0 &&
+            rules::skill_of(character, static_cast<int>(press->number)) >= character.level) {
+            notices_.push_back({name_of(strings_, at_its_highest_string), notice_seconds});
+        } else {
+            play.raise_skill(press->number);
+        }
+    }
 }
 
 void Ui::load_item_icons(const Game& game) {

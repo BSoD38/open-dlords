@@ -392,9 +392,10 @@ it tells the price of an attribute and of a skill and whether the player may buy
 gives the skill experience of a melee hit or a missile of the player that does damage. The game
 program works the level out as each original does: in every frame in the Steam release, and when
 the character page opens in the Collector's Edition. That page opens with **C**. It is [the page
-of the game](ui-pages.md#the-character-page) in the Collector's Edition. In the Steam release it
-is a plain window that shows the level, the experience and the points, and has a button beside
-each attribute, and beside each skill that the player has or may start. The gear that asks for
+of the game](ui-pages.md#the-character-page) in the Collector's Edition. In the Steam release **V**
+opens [the window of the skills](ui-pages.md#the-class-and-skill-window), and **C** a plain window
+that shows the level, the experience and the points, and has a button beside each attribute, and
+beside each skill that the player has or may start. The gear that asks for
 more than its wearer has costs the player of the Collector's Edition strike, parry and time [in
 the fight](combat.md#what-the-code-here-does).
 

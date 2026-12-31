@@ -95,6 +95,7 @@ add_executable(odl_tests
     ui_quantity_box_test.cpp
     ui_status_bar_test.cpp
     ui_steam_bag_test.cpp
+    ui_steam_classes_test.cpp
     ui_steam_lock_screen_test.cpp
     ui_text_test.cpp
     ui_windows_test.cpp

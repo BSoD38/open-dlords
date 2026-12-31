@@ -518,9 +518,9 @@ void Ui::show(Play& play) {
         show_talk(*talk, play);
     }
     const auto window = windows_.window();
-    // shortcut: neither window of Steam's part for the character is drawn, so the plain one stands in for both; take
-    // out each as its page is there.
-    const bool stands_in = window == Role::Character && !character_page_;
+    // shortcut: the equipment window of Steam's part for the character is not drawn, so the plain one stands in for it;
+    // take it out as its page is there.
+    const bool stands_in = window == Role::Character && !character_page_ && !shows_steam_classes();
     if (!window || (!plain(*window) && !stands_in)) {
         return;
     }

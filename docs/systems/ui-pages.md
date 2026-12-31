@@ -711,29 +711,45 @@ Record 39 of the texture 10, 562 × 635, at 16, 152. In places of the layout:
 | The skill n of the group g | | Record 41: 37 × 41 at 157 + 37 × n, 420 + 50 × g |
 | The skill n that the class in place i gives (group 5) | | The same piece at 65 + 96 × i + 40 × n, 321 |
 | The icon in it, 29 × 29 | | 4 across and 4 down in it |
-| The level | 20 | Ends 29 right of the left edge, on the line 29 below the top |
-| How far the next level is | | Record 42: 29 × 2 at 2, 36, its left part, 1 pixel at the least once anything is there |
+| The level, also 0 | 20 | Ends 29 right of the left edge, on the line 29 below the top |
+| How far the next level is | | The left part of record 42: 29 × 2, 4 across and 36 down. It is 1 pixel longer than its share, 29 at the most, and not there without any skill experience |
 | HERALDRY (5011) | 31 | 56, on the line at 723 |
 | The heraldries, 11 in a row, 22 at the most | | 157 + 34 × n, 680 and 43 more, 35 × 44 |
 
 - The icon of the class n is at 612 + 54 × ((n − 1) mod 7), 320 + 54 × ((n − 1) / 7) of the
   texture; that of the icon number k of a skill at 614 + 37 × (k mod 11), 4 + 37 × (k / 11); that of
-  the heraldry h at 2 + 36 × (h mod 14), 2 + 46 × (h / 14) of the texture 27. A class whose quest
-  is not done is drawn in grey.
+  the heraldry h at 2 + 36 × (h mod 14), 2 + 46 × (h / 14) of the texture 27
+  (`HERALDRY_DL2012_GUI_V01.bmp`). A class whose quest is not done is drawn [in
+  grey](#what-the-pointer-does). The icon of a skill always has its colours.
 - The skills stand in the order of a table of 57 rows of 12 bytes at `00787f38`: the skill, its icon,
-  room for flags, whether it needs a class, the group, −1 for none, and room for the class. The
-  groups are WEAPONRY, DEFENSE, MAGIC, THIEF and GENERAL.
-- A left press on a skill [spends a point](character-growth.md#attributes-and-skills) on it, at
-  once.
-- **The texts under the pointer**: a class has `n Class` (5286), or Quest for n Class (5283); a
-  skill has its name and Skill (5262), the strings 8501 + 5 × the skill and the three after it that
-  are not empty, LEVEL: n, Progress: a/b (c%) (5261), and what the next point does, strings 5276
-  or 5277.
+  room for flags, whether it needs a class, the group, −1 for none, and room for the class. The icon
+  of every skill has the number of the skill. The groups are WEAPONRY, DEFENSE, MAGIC, THIEF and
+  GENERAL.
+- A skill is there when it needs no class, when a class of the player gives it, or when it has a
+  level (`004fdf70`). One that two classes give stands under the first of them.
+- **A left press on a skill** [spends a point](character-growth.md#attributes-and-skills) on it, at
+  once, also on one without any level (`00453d80`). At the level of the player it takes nothing and
+  shows Skill Level may not exceed Hero Level (5278) for two seconds. Without a point it does
+  nothing.
+- **The texts under the pointer** are in [the frame of Steam](#the-frame-in-steam), which ends at
+  1260 across and 899 down whatever they are about:
+
+| Over | Lines | Font |
+|---|---|---|
+| A class (`004f8e40`) | `n Class` (5286), or Quest for n Class (5283) while its quest is open | 38 |
+| A heraldry h (`004f8d00`) | Its name, 2400 + h | 47 |
+| | 7800 + 3 × h and the two after it, the last two only when they are not empty | 34 |
+| A skill s (`00508b80`) | Its name, 1800 + s, and Skill (5262) | 38 |
+| | Those of 8501 + 5 × s and the three after it that are not empty, as they are written | 33 |
+| | An empty line, and LEVEL: n (5036) | 34 |
+| | Progress: a/b (c%) (5261): the skill experience, and what the next level takes | 33 |
+| | Next Skill Point improves to Level n (5276) when a + 100 is more than b, else Next Skill Point increases to a/b (c%) (5277), with that a | 36 |
 
 ## What the code here does
 
-The pack and the page of the character of the Collector's Edition and Steam's bags are drawn.
-[Plain windows](player-movement.md#the-windows) stand in for the others.
+The pack and the page of the character of the Collector's Edition, Steam's bags and Steam's window of
+the classes and the skills are drawn. [Plain windows](player-movement.md#the-windows) stand in for the
+others.
 
 `ui::CharacterPage` (`engine/ui/character_page.h`) draws the page as sprites, from a plain account
 of the player (`CharacterPage::State`). It is scaled by the height of the screen over 600: the left
@@ -765,6 +781,15 @@ Not as in the game:
 - The keys of the quick slots do nothing on a page, a discarded duplicate is not named, and nothing
   makes a sound.
 
+`ui::SteamClasses` (`engine/ui/steam_classes.h`) is the class and skill window of a game of Steam,
+unless the settings ask for the plain window. `add` draws it from a plain account of the player
+(`SteamClasses::State`), `describe` adds the text of what is under the pointer, and `pressed` says
+what is at a place of the screen: the cross, a class, a skill or a heraldry. `Ui::shown_classes` fills
+the account with what `rules::Growth` says of each skill, and `Ui::press_the_steam_classes` does what a
+press asks. The text goes over the bags. Not as in the game: a raise makes no sound, a player who is
+dead raises nothing, and Skill Level may not exceed Hero Level is among the lines of what the player
+picked up.
+
 What the pages are built on is in `game/`:
 
 - **The pointer** is a `Pointer` (`ui_pointer.h`): its place in pixels of the screen, whether the
@@ -780,11 +805,12 @@ What the pages are built on is in `game/`:
   the character are the two windows of Steam. The keys and Esc do what is described above. V and
   the bags are there only while Steam's own part shows the character and the pack.
 - **`ui_pages.cpp`** reads the art of the pages, adds their sprites and does what a press asks.
-  So far it has the page of the character, the bags and [the two lock
-  screens](ui.md#the-lock-screen), and `ui_pack.cpp` has the pack. The button INVENTORY opens the pack on the tab KEYS.
+  So far it has the page of the character, the window of the classes, the bags and [the two lock
+  screens](ui.md#the-lock-screen), and `ui_pack.cpp` has the pack. The button INVENTORY opens the pack on
+  the tab KEYS.
 - **The bags** are what a game of Steam has for the role `Inventory`, unless the settings ask for
   the plain window. `ui::SteamBags` (`engine/ui/steam_bag.h`) draws them and says what a press is
-  on, and `ui::SteamItemIcons::greyed` makes the grey icons when the art is read.
+  on, and `ui::make_grey` makes the grey icons when the art is read, as those of the classes.
 - **What the pointer holds** is a `HeldItem` (`ui_held_item.h`), an item or a kit by its slot. It
   says which move, drop, mending or use an event of the mouse asks for, and `Ui::perform` has the
   player do it. It lets go of an item that is no longer in its slot. `Ui::add_held_item` draws it
