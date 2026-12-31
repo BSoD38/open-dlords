@@ -47,6 +47,24 @@ FetchContent_Declare(nlohmann_json
     FIND_PACKAGE_ARGS 3.11.3 CONFIG
 )
 FetchContent_MakeAvailable(nlohmann_json)
+# The fallback font of the UI in two styles, and what draws its glyphs: each is one file, built into odl::ui.
+FetchContent_Declare(stb_truetype
+    URL https://raw.githubusercontent.com/nothings/stb/9f755b604db3492df2cbeb39bf84b81e3e3932e3/stb_truetype.h
+    URL_HASH SHA256=428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f
+    DOWNLOAD_NO_EXTRACT TRUE
+)
+set(alegreya https://raw.githubusercontent.com/huertatipografica/Alegreya/254c16b651af6926154b9af159c7af8eb908a6ea)
+FetchContent_Declare(alegreya_bold
+    URL ${alegreya}/fonts/ttf/Alegreya-Bold.ttf
+    URL_HASH SHA256=ba5f7c026c7677a879442ffda746aaf544e7b8e1cb394f476df80147986d1684
+    DOWNLOAD_NO_EXTRACT TRUE
+)
+FetchContent_Declare(alegreya_sc
+    URL ${alegreya}/fonts/ttf/AlegreyaSC-Regular.ttf
+    URL_HASH SHA256=6554d5eb8d5448b3aaf8e74147a5907dbe826414924b183e5a7e2211bacd649e
+    DOWNLOAD_NO_EXTRACT TRUE
+)
+FetchContent_MakeAvailable(stb_truetype alegreya_bold alegreya_sc)
 if(ODL_BUILD_VIEWER)
     FetchContent_Declare(VulkanMemoryAllocator
         GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git

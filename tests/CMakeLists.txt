@@ -76,6 +76,7 @@ add_executable(odl_tests
     terrain_test.cpp
     ui_parts_test.cpp
     ui_custom_breath_meter_test.cpp
+    ui_fallback_font_test.cpp
     ui_member_frame_test.cpp
     ui_status_bar_test.cpp
     ui_text_test.cpp

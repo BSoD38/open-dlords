@@ -63,10 +63,13 @@ constexpr std::uint32_t mask_y = 75;
 constexpr float breath_inset = 8.0F;
 constexpr Colour breath_colour{0.0F, 128.0F / 255.0F, 1.0F, 128.0F / 255.0F};
 
-bool is_capital(char32_t code) { return (code >= 'A' && code <= 'Z') || (code >= 0xC0 && code <= 0xDF); }
-bool is_small(char32_t code) { return (code >= 'a' && code <= 'z') || (code >= 0xE0 && code <= 0xFF); }
+// The game has 0xDF for a capital and 0xFF for its small letter, and its fonts have the sharp s for both. Here
+// both are small letters without a capital: the sharp s and the y with two dots.
+bool is_capital(char32_t code) { return (code >= 'A' && code <= 'Z') || (code >= 0xC0 && code <= 0xDE); }
+bool is_small(char32_t code) { return (code >= 'a' && code <= 'z') || (code >= 0xDF && code <= 0xFF); }
+bool has_a_capital(char32_t code) { return is_small(code) && code != 0xDF && code != 0xFF; }
 // shortcut: a character past the character codes of the game counts as a letter and keeps its case; map its case
-// when a font draws those letters.
+// when a name in those letters is given in the wrong one.
 bool is_letter(char32_t code) { return is_capital(code) || is_small(code) || code > 0xFF; }
 
 } // namespace
@@ -79,7 +82,7 @@ std::string MemberFrame::shown_name(std::string_view name) {
         char32_t code = formats::take_code_point(name);
         if (starts_a_word) {
             starts_a_word = !is_letter(code);
-            if (is_small(code)) {
+            if (has_a_capital(code)) {
                 code -= capital_to_small;
             }
         } else if (is_capital(code)) {

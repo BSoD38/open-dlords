@@ -6,6 +6,7 @@
 #include "engine/formats/text_pak.h"
 #include "engine/rules/item_quality.h"
 #include "engine/scene/portrait.h"
+#include "engine/ui/fallback_font.h"
 
 #include <imgui.h>
 
@@ -252,8 +253,8 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
                                     .portrait = {},
                                     .class_icons = art(game, MemberFrame::class_icons_file, ui::Transparency::Alpha),
                                     .white = texture({1, 1, false, std::vector(4, std::byte{255})}),
-                                    .name_font = atlas_font(game, MemberFrame::name_font_number),
-                                    .level_font = atlas_font(game, MemberFrame::level_font_number)};
+                                    .name_font = atlas_font(game, MemberFrame::name_font_number, true),
+                                    .level_font = atlas_font(game, MemberFrame::level_font_number, false)};
     }
     if (ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Custom) {
         using ui::custom::BreathMeter;
@@ -275,18 +276,28 @@ ui::Font Ui::bitmap_font(const Game& game, std::size_t slot) {
         palette.replace_drawn(data::FontTable::first_made_colour, imported->colours);
     }
     renderer_.set_texture(textures_, font.sheet(palette, false));
-    return ui::font_of(font, textures_++);
+    auto made = ui::font_of(font, textures_++);
+    if (const auto fallback = ui::add_fallback(made, font, palette, textures_); fallback.width != 0) {
+        renderer_.set_texture(textures_++, fallback);
+    }
+    return made;
 }
 
-ui::Font Ui::atlas_font(const Game& game, std::size_t number) {
+ui::Font Ui::atlas_font(const Game& game, std::size_t number, bool with_fallback) {
     const auto* imported = game.tables.fonts.atlas_font(number);
     if (imported == nullptr) {
         throw std::runtime_error("the game has no atlas font of number " + std::to_string(number));
     }
     auto font = formats::AtlasFont::parse(game.install.read(imported->file));
     ui::premultiply(font.atlas);
-    return ui::font_of(font, texture(font.atlas).number, imported->spacing, imported->space_width,
-                       imported->filtered);
+    auto made = ui::font_of(font, texture(font.atlas).number, imported->spacing, imported->space_width,
+                            imported->filtered);
+    if (with_fallback) {
+        if (const auto fallback = ui::add_fallback(made, font, textures_); fallback.width != 0) {
+            renderer_.set_texture(textures_++, fallback);
+        }
+    }
+    return made;
 }
 
 ui::Texture Ui::art(const Game& game, std::string_view file, ui::Transparency transparency) {

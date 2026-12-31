@@ -12,8 +12,26 @@ namespace {
 
 constexpr char32_t first_measured_code = 15;
 
-const Font::Glyph& glyph_of(const Font& font, char32_t character) {
-    return font.glyphs[character < font.glyphs.size() ? character : U'?'];
+bool is_in_fallback(const Font& font, std::string_view text) {
+    while (!font.fallback.empty() && !text.empty()) {
+        if (const char32_t character = formats::take_code_point(text);
+            character >= font.lacking.size() || font.lacking[character]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+const Font::Glyph& glyph_of(const Font& font, bool in_fallback, char32_t character) {
+    if (!in_fallback) {
+        return font.glyphs[character < font.glyphs.size() ? character : U'?'];
+    }
+    static const Font::Glyph none;
+    auto found = font.fallback.find(character);
+    if (found == font.fallback.end() && character >= U' ') {
+        found = font.fallback.find(U'?');
+    }
+    return found != font.fallback.end() ? found->second : none;
 }
 
 } // namespace
@@ -51,10 +69,11 @@ void add_text(std::vector<Sprite>& sprites, const Font& font, std::string_view t
               const Colour& colour, Scale scale) {
     const bool whole = scale.x == std::floor(scale.x) && scale.y == std::floor(scale.y);
     const auto filter = font.filtered || !whole ? Filter::Linear : Filter::Nearest;
+    const bool in_fallback = is_in_fallback(font, text);
     while (!text.empty()) {
-        const auto& glyph = glyph_of(font, formats::take_code_point(text));
+        const auto& glyph = glyph_of(font, in_fallback, formats::take_code_point(text));
         if (glyph.source.width > 0) {
-            sprites.push_back({font.texture,
+            sprites.push_back({in_fallback ? font.fallback_texture : font.texture,
                                glyph.source,
                                {x, y + glyph.drop * scale.y, glyph.source.width * scale.x,
                                 glyph.source.height * scale.y},
@@ -67,28 +86,33 @@ void add_text(std::vector<Sprite>& sprites, const Font& font, std::string_view t
 
 float width_of(const Font& font, std::string_view text) {
     float width = 0;
+    const bool in_fallback = is_in_fallback(font, text);
     while (!text.empty()) {
         if (const char32_t character = formats::take_code_point(text); character >= first_measured_code) {
-            width += glyph_of(font, character).advance;
+            width += glyph_of(font, in_fallback, character).advance;
         }
     }
     return width;
 }
 
 std::size_t count_fitting(const Font& font, std::string_view text, float width) {
+    const auto whole = text;
     const auto size = text.size();
+    const bool in_fallback = is_in_fallback(font, text);
     float line = 0;
     std::size_t fitting = 0;
     while (!text.empty()) {
         if (const char32_t character = formats::take_code_point(text); character >= first_measured_code) {
-            line += glyph_of(font, character).advance;
+            line += glyph_of(font, in_fallback, character).advance;
             if (line > width) {
                 break;
             }
         }
         fitting = size - text.size();
     }
-    return fitting;
+    // Without the characters that do not fit, the text may be one for the font of the game, of other widths.
+    const auto fitted = whole.substr(0, fitting);
+    return in_fallback && !is_in_fallback(font, fitted) ? count_fitting(font, fitted, width) : fitting;
 }
 
 } // namespace odl::ui

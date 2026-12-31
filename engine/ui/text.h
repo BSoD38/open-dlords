@@ -4,9 +4,11 @@
 #include "engine/ui/sprite.h"
 
 #include <array>
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace odl::ui {
@@ -28,6 +30,12 @@ struct Font {
     bool filtered = false;
     // By character code.
     std::array<Glyph, 256> glyphs{};
+    // The glyphs of the fallback font, by code point, in the texture `fallback_texture`: empty for a font without
+    // them. A text is drawn whole with them when it has a character past U+00FF or one of `lacking`, the
+    // character codes that the font of the game has no glyph for.
+    std::unordered_map<char32_t, Glyph> fallback;
+    std::uint32_t fallback_texture = 0;
+    std::bitset<256> lacking;
 };
 
 // The glyphs of a bitmap font, where `BitmapFont::sheet` draws them. The pen is at the top of the glyphs.
@@ -39,8 +47,10 @@ Font font_of(const formats::BitmapFont& font, std::uint32_t texture);
 Font font_of(const formats::AtlasFont& font, std::uint32_t texture, int spacing, int space_width, bool filtered);
 
 // Adds the sprites of a line of `text` to `sprites`. `text` is UTF-8: a character up to U+00FF has the glyph of
-// that character code of the game, and any other character that of '?'. The pen starts at `x`, `y`, in pixels of
-// the screen. `scale` multiplies the size of the glyphs and how far the pen moves.
+// that character code of the game, and any other character that of '?'. With the fallback font, a text that the
+// font of the game has not every glyph for is drawn whole in the fallback font, with '?' for a character that it
+// lacks as well. The pen starts at `x`, `y`, in pixels of the screen. `scale` multiplies the size of the glyphs
+// and how far the pen moves.
 void add_text(std::vector<Sprite>& sprites, const Font& font, std::string_view text, float x, float y,
               const Colour& colour = {1.0F, 1.0F, 1.0F, 1.0F}, Scale scale = {});
 

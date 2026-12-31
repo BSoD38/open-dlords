@@ -29,6 +29,7 @@
 #include "engine/rules/making.h"
 #include "engine/ui/art.h"
 #include "engine/ui/custom/breath_meter.h"
+#include "engine/ui/fallback_font.h"
 #include "engine/ui/member_frame.h"
 #include "engine/ui/status_bar.h"
 #include "engine/ui/text.h"
@@ -431,6 +432,84 @@ TEST_CASE("game data: a line of text has a sprite on the glyph of each of its le
         const auto letters_of_name = line(ui::font_of(name_font, 0, -2, 5, false), name);
         CHECK(letters_of_name.size() == 3);
         CHECK(with_ink(letters_of_name, name_font.atlas) == 3);
+    }
+}
+
+TEST_CASE("game data: a name with a letter that the font of its part lacks is drawn whole in the fallback font") {
+    namespace ui = odl::ui;
+    constexpr std::uint32_t own = 3;
+    constexpr std::uint32_t other = 4;
+    // The capital and the small L with a stroke, U+0141 and U+0142.
+    const std::string_view capital = "\xC5\x81";
+    const std::string_view small = "\xC5\x82";
+    const auto checked = [&](const ui::Font& font, const Image& fallback) {
+        REQUIRE(fallback.width > 0);
+        const auto line = [&](std::string_view text) {
+            std::vector<ui::Sprite> sprites;
+            ui::add_text(sprites, font, text, 0.0F, 0.0F);
+            return sprites;
+        };
+        // "Zoe" with an acute accent on the e, which the font has.
+        const auto with_its_own = line("Zo\xC3\xA9");
+        CHECK(with_its_own.size() == 3);
+        CHECK(std::ranges::all_of(with_its_own, [&](const auto& sprite) { return sprite.texture == own; }));
+        // "Anais" with two dots on the i, "Lukasz" with a stroke through the L, and a name in Cyrillic letters.
+        for (const std::string_view name : {"Ana\xC3\xAFs", "\xC5\x81ukasz", "\xD0\x92\xD0\xB5\xD1\x80\xD0\xB0"}) {
+            CAPTURE(name);
+            const auto sprites = line(name);
+            CHECK(sprites.size() == (name.size() == 8 ? 4 : name.size() - 1));
+            for (const auto& sprite : sprites) {
+                CHECK(sprite.texture == other);
+                bool ink = false;
+                for (auto y = static_cast<std::size_t>(sprite.source.y);
+                     y < static_cast<std::size_t>(sprite.source.y + sprite.source.height); ++y) {
+                    for (auto x = static_cast<std::size_t>(sprite.source.x);
+                         x < static_cast<std::size_t>(sprite.source.x + sprite.source.width); ++x) {
+                        ink = ink || fallback.rgba[(y * fallback.width + x) * 4 + 3] != std::byte{0};
+                    }
+                }
+                CHECK(ink);
+            }
+            // As long as a name in the font's own letters, within a third.
+            const float in_its_own = ui::width_of(font, std::string(sprites.size(), 'n'));
+            CHECK(ui::width_of(font, name) > in_its_own * 2.0F / 3.0F);
+            CHECK(ui::width_of(font, name) < in_its_own * 4.0F / 3.0F);
+        }
+        // The font has the sharp s where the y with two dots would be.
+        CHECK(!font.lacking[0xDF]);
+        CHECK(font.lacking[0xFF]);
+        const auto height_of = [&](std::string_view letter) { return line(letter).at(0).source.height; };
+        return height_of(small) < height_of(capital);
+    };
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto font = BitmapFont::parse(read_file(game_file(root, R"(dakfnt12\.fnt)")));
+        const auto palette = FontPalette::parse(read_file(game_file(root, R"(dakfnt12\.p16)")));
+        auto made = ui::font_of(font, own);
+        const auto fallback = ui::add_fallback(made, font, palette, other);
+        const bool has_small_capitals = checked(made, fallback);
+        CHECK(!has_small_capitals);
+        // The letters are of a light colour with a dark edge, as the font's own, and each pixel shows or does not.
+        std::size_t dark = 0;
+        std::size_t light = 0;
+        std::size_t shown_in_part = 0;
+        for (std::size_t at = 0; at < fallback.rgba.size(); at += 4) {
+            const int alpha = std::to_integer<int>(fallback.rgba[at + 3]);
+            const int green = std::to_integer<int>(fallback.rgba[at + 1]);
+            shown_in_part += alpha != 0 && alpha != 255 ? 1 : 0;
+            dark += alpha == 255 && green < 32 ? 1 : 0;
+            light += alpha == 255 && green > 150 ? 1 : 0;
+        }
+        CHECK(dark > 1000);
+        CHECK(light > 1000);
+        CHECK(shown_in_part == 0);
+    }
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        CAPTURE(root.string());
+        const auto font = AtlasFont::parse(read_file(game_file(root, R"(dlii_font31\.fnt)")));
+        auto made = ui::font_of(font, own, -2, 5, false);
+        const bool has_small_capitals = checked(made, ui::add_fallback(made, font, other));
+        CHECK(has_small_capitals);
     }
 }
 

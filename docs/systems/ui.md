@@ -376,7 +376,45 @@ A line of text is one sprite for each glyph, all of the texture of its font
 - A text is UTF-8, as the texts of a member are. A character up to U+00FF has the glyph of
   that character code of the game: the game's texts are in Windows-1252, and
   [no font has a glyph](../formats/fonts.md#bitmap-fonts) where that differs from Unicode.
-  Any other character, and a byte that starts none, has the glyph of `?`.
+  A text with a character that the font has no glyph for is drawn in
+  [the fallback font](#the-fallback-font), all of it. In a font without one, a character
+  past U+00FF has the glyph of `?`, and so has a byte that starts no character.
+
+### The fallback font
+
+A font of the game has no glyph for a character past U+00FF, nor for
+[many of those up to it](../formats/fonts.md#bitmap-fonts). `ui::add_fallback`
+(`engine/ui/fallback_font.h`) gives a `ui::Font` the glyphs of Alegreya for every character
+that Alegreya has, 1,250 of them: Latin for all of Europe, Vietnamese, Greek and Cyrillic.
+
+- **A text is in one font.** `ui::add_text` draws a text in the font of the game when that
+  font has a glyph for each of its characters, and all of it in the fallback font when not:
+  a name is never half in one and half in the other. `Font::lacking` has the character
+  codes up to U+00FF that the font of the game shows nothing for and Alegreya has, and ÿ
+  with them, in whose place the fonts of the game have a second ß. A character that
+  neither font has, such as a Chinese one, is the `?` of the fallback font.
+  `ui::count_fitting` measures the characters that fit a width in the font that draws them.
+- **The glyphs are made to the measure of the font of the game**, which is taken from its
+  glyphs: how tall its H is and which row it stands on, how far right of the pen its H
+  starts, how far apart its letters are over the whole alphabet, how far the pen moves for
+  a space, and the colour of its letters. They are the glyphs of Alegreya SC when the h of
+  the font is no taller than its x, as in a font of small capitals, and of Alegreya Bold
+  when it is. A font without H, h and x gets no fallback.
+- **They look as the glyphs of the font do.** In a bitmap font a pixel shows in full or not
+  at all, and so it does in the fallback glyphs of one. Where the letters of the font have
+  an edge of dark pixels, as those of the status bar have, the fallback glyphs have one of
+  the same colour. Those of an atlas font have soft edges, and colours multiplied by their
+  alpha as the atlas has.
+- **They are a texture, made once.** The glyphs are drawn at the size of the font into a
+  texture 512 wide when the font is loaded, at the start of the game program, and are
+  scaled with their part as the glyphs of the game are. For the font of the status bar it
+  is 362 rows high, and for that of the member frame 592.
+- The two font files are built into the program. They are not in the repository: CMake
+  fetches them, and with them stb_truetype, which makes pixels of their outlines
+  ([notices](../../THIRD_PARTY_NOTICES.md#alegreya)).
+
+The game program gives a fallback to the font of the name on the status bar and to the font
+of the name on the member frame. The font of the level draws digits and has none.
 
 ### The status bar
 
@@ -406,7 +444,8 @@ The two [texts](#text) are scaled as the pieces and not rounded. The game progra
 two textures and the two atlas fonts from the install at its start, the fonts with what
 [`fonts.odl`](../formats/fonts.md#what-the-programs-give-the-fonts) has for their numbers.
 `MemberFrame::shown_name` changes the case of the letters that the game knows. A character
-past U+00FF counts as a letter of its word and keeps its case.
+past U+00FF counts as a letter of its word and keeps its case. So do ß and ÿ, of which the
+game makes one the capital of the other: its fonts show ß for both.
 
 ### The portrait
 
@@ -507,7 +546,9 @@ its sprites.
 - In a game of Steam nothing but the empty bar of the hit points says that the member is
   dead.
 - A name can hold any character, and the game takes one in its own character codes. A
-  character past U+00FF shows as `?`.
+  name with a letter that the font of the game lacks is drawn in
+  [the fallback font](#the-fallback-font), where the game shows a gap for that letter, or ß
+  for ÿ.
 - The bars of the status bar go on to their next bitmaps every 76 ms by the clock, whatever
   the frames of the screen.
 - The brightness setting does not brighten the art of the Collector's Edition.
@@ -543,8 +584,10 @@ its sprites.
 - **The fallback font is Alegreya**, with Alegreya SC where the font of the game is one of
   small capitals. Both are under the SIL Open Font License and have Latin for all of Europe,
   Vietnamese, Greek and Cyrillic. Chinese, Japanese and Korean are left for later. Its
-  glyphs are to be an atlas at the size of the font of the game, scaled as that font is;
-  drawing them from their outlines, sharp at any size, is a later improvement.
+  glyphs are a texture at the size of the font of the game, scaled as that font is; drawing
+  them from their outlines, sharp at any size, is a later improvement.
+- **A text is in the fallback font as a whole or not at all**, and never one glyph of it
+  among those of the game.
 
 ## Not there yet
 
@@ -555,10 +598,12 @@ its sprites.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
   like. Until the engine has one, a custom part is code of the engine.
 - Settings for how the UI is scaled: stretched across as in Steam's game, or not.
-- [The fallback font](#decided) for the characters that a font of the game has no glyph
-  for: those past U+00FF, and of the others Å, Æ, Ï, Ð, Ø, Ý, Þ and their small letters in
-  the fonts that have accents, and every letter above 127 in the fonts that have none. Those
-  of the others show as a gap or as nothing, as in the game.
+- Of [the fallback font](#the-fallback-font): Chinese, Japanese and Korean, which Alegreya
+  does not have, and glyphs drawn from their outlines, sharp at any size. It has one weight
+  for each of its two styles, whatever the weight of the font of the game.
+- The plain windows are drawn by Dear ImGui in a font of its own, without the fallback
+  font: the box where a name is typed does not show the letters that this font lacks. The
+  name itself keeps them.
 - Roles that have no plain part: the quick actions (the hot menu, the action bar), the
   compass and the minimap, the map, the shop, the
   [screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap), the message

@@ -1,5 +1,24 @@
 odl_module(ui
     USES formats
     SOURCES
-        art.cpp custom/breath_meter.cpp member_frame.cpp status_bar.cpp text.cpp
+        art.cpp custom/breath_meter.cpp fallback_font.cpp member_frame.cpp status_bar.cpp text.cpp
 )
+
+# As a system header, so that its code is not held to this project's warnings.
+target_include_directories(odl_ui SYSTEM PRIVATE ${stb_truetype_SOURCE_DIR})
+
+set(font_dir ${CMAKE_CURRENT_BINARY_DIR}/fonts)
+file(MAKE_DIRECTORY ${font_dir})
+foreach(font alegreya_bold/Alegreya-Bold.ttf alegreya_sc/AlegreyaSC-Regular.ttf)
+    get_filename_component(name ${font} DIRECTORY)
+    get_filename_component(file ${font} NAME)
+    add_custom_command(
+        OUTPUT ${font_dir}/${name}.inc
+        COMMAND ${CMAKE_COMMAND} -DIN=${${name}_SOURCE_DIR}/${file} -DOUT=${font_dir}/${name}.inc
+                -P ${PROJECT_SOURCE_DIR}/cmake/embed.cmake
+        DEPENDS ${${name}_SOURCE_DIR}/${file} ${PROJECT_SOURCE_DIR}/cmake/embed.cmake
+        VERBATIM
+    )
+    target_sources(odl_ui PRIVATE ${font_dir}/${name}.inc)
+endforeach()
+target_include_directories(odl_ui PRIVATE ${font_dir})
