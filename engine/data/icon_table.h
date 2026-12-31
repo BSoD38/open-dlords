@@ -15,6 +15,8 @@ struct IconTable {
     static constexpr std::string_view file_name = "icons.odl";
     // Where the icons of the items are, from the folder of the game.
     static constexpr std::string_view item_icon_folder = "interface/icons";
+    // The icon that the Collector's Edition shows for an icon number that its table does not have.
+    static constexpr std::size_t unknown_item_icon = 34;
     static constexpr std::size_t max_item_icons = 4096;
     static constexpr std::size_t max_file_length = 64;
 

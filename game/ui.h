@@ -101,6 +101,10 @@ private:
     // Does what a press of the left mouse button at `x`, `y` asks of the lock screen, in pixels of the screen that
     // `draw` last drew on.
     void press_the_lock_screen(float x, float y, Play& play);
+    void load_item_icons(const Game& game);
+    // The icon that the lock screen shows of item `item`, the number of an item of the table. Nothing for item 0
+    // and without icons.
+    std::optional<odl::ui::Region> lock_screen_icon(std::int32_t item) const;
     void show_gains(const Play& play) const;
     void show_overhead_texts(const Play& play) const;
     // The plain line of the vitals and of the breath, with what is plain of the two.
@@ -142,6 +146,9 @@ private:
     VkExtent2D portrayed_on_{};
     // There when the Collector's Edition's part shows a lock or a trap.
     std::optional<odl::ui::LockScreen> lock_screen_;
+    // The icon of an item for each icon number, all in one texture. Empty when no part shows them, and in a game
+    // whose import names no file for them.
+    std::vector<odl::ui::Region> item_icons_;
     // The size of the screen that `draw` last drew on.
     VkExtent2D drawn_on_{};
     // There when the custom part shows the breath.

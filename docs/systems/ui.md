@@ -329,7 +329,9 @@ text is at its top left corner unless it is centred:
   worn if that is not 0, else its icon, and icon 34 for a number outside 0 to 670. The
   icons are bitmaps of `interface/icons/`, green where they show nothing. Their 671 file
   names are a table of the program, and the import has them in
-  [`icons.odl`](../formats/icon-table.md).
+  [`icons.odl`](../formats/icon-table.md). The three lockpicks have a second icon, 66 × 33,
+  which ends 4 pixels above the first button. The buttons are drawn after the icon, so until
+  the player starts they cover what a higher icon has below its upper 37 pixels.
 - **The title and the kind are put in capitals** (1.5C `0048a660`), the letters a to z
   alone. The other words are in capitals in their strings.
 - **The odds are not the chance.** For the player's own attempt they are the chance with 10
@@ -496,6 +498,10 @@ has of each role already differs between the versions in these:
   whole texture.
 - `SpriteRenderer::set_texture` with the number of a texture that is there puts the new
   image in its place, between two frames.
+- `ui::pack` (`engine/ui/atlas.h`) puts images side by side in one, each in a cell of a
+  grid, and says where each is. A `ui::Region` is such a rectangle of a texture. `Ui` keeps
+  the icons of the items so: one texture for all of them, and a region for each icon
+  number.
 
 ### Text
 
@@ -602,8 +608,8 @@ game makes one the capital of the other: its fonts show ß for both.
 [the screen of the Collector's Edition](#in-the-collectors-edition) as sprites, scaled by
 the height of the screen over 600, from a plain account of an attempt
 (`LockScreen::Attempt`) that has what `rules::LockAttempt` says of itself. It has every
-piece of the table but the lockpick that was chosen, in the order of the game: the black
-rectangle behind it, the frame, the words, the level and the odds, the buttons, the
+piece of the table, in the order of the game: the black rectangle behind it, the frame, the
+words, the level and the odds, the icon of the item that was chosen, the buttons, the
 countdown, the ring with its cover and its pointer, the symbols to find and the hint. The
 rectangles of one colour are a white texel that the colour of the sprite multiplies. A
 symbol that the game does not have is left out.
@@ -612,6 +618,12 @@ symbol that the game does not have is left out.
 Edition shows the role `Lock`, which it does unasked in a game of either version: both
 installs have the files. While the player is at a lock or a trap, `Ui::draw` adds its
 sprites from [the attempt of the game program](scene-logic.md#what-the-code-here-does).
+
+With the part, `Ui` reads every icon of an item that
+[`icons.odl`](../formats/icon-table.md) names, into one texture. The icon on the screen is
+the one that the game picks for the item (`Ui::lock_screen_icon`), scaled as the screen is.
+The import of a game of Steam names no file, so there the item that was chosen has no icon
+on the screen.
 
 `LockScreen::pressed` says what a place of the screen is for, as the game gives the screen
 its places to press while it draws it (1.5C `0049d5e0`): a button that is drawn, over the
@@ -777,8 +789,9 @@ its sprites.
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
   frame and the custom breath meter.
-- Of [the lock screen](#the-lock-screen): the icon of the lockpick that was chosen; the
-  choice of an item that is no lockpick; and the screen of Steam.
+- Of [the lock screen](#the-lock-screen): the icon of the lockpick that was chosen in a
+  game of Steam, whose icons are in atlases; the choice of an item that is no lockpick; and
+  the screen of Steam.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the

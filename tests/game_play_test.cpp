@@ -2575,18 +2575,21 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         constexpr float scale = 180.0F / 600.0F;
         constexpr float frame_left = 533.0F - 175.0F;
         constexpr float frame_top = 600.0F - 221.0F - 32.0F;
-        const auto light_of_the_frame = [&] {
+        // Of what `ui` draws inside a rectangle of the layout, from the top left corner of the frame.
+        const auto light_between = [&](float left, float top, float right, float bottom) {
             const auto sprites = target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
                 {0.0F, 0.0F, 0.0F, 1.0F});
+            const auto pixel = [&](float place) { return static_cast<std::size_t>(place * scale); };
             int light = 0;
-            for (auto y = static_cast<std::size_t>(frame_top * scale) + 1; y < 170; ++y) {
-                for (auto x = static_cast<std::size_t>(frame_left * scale) + 1; x < 212; ++x) {
+            for (auto y = pixel(frame_top + top) + 1; y < pixel(frame_top + bottom); ++y) {
+                for (auto x = pixel(frame_left + left) + 1; x < pixel(frame_left + right); ++x) {
                     light += std::to_integer<int>(sprites.rgba[(y * sprites.width + x) * 4]);
                 }
             }
             return light;
         };
+        const auto light_of_the_frame = [&] { return light_between(0.0F, 0.0F, 350.0F, 221.0F); };
         // A press and a release of the left mouse button at `x`, `y` from the top left corner of the frame.
         const auto pressed_at = [&](float x, float y) {
             bool by_a_window = true;
@@ -2656,12 +2659,18 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         REQUIRE(play->lock() != nullptr);
         const int chance = play->lock()->attempt.chance();
         CHECK(play->lock()->helper == 0);
+        // The lockpick has its icon over the buttons, 66 by 33 at 254, 69, in a game whose import names the files
+        // of the icons. That of Steam names none.
+        const auto light_of_the_icon = [&] { return light_between(254.0F, 69.0F, 320.0F, 102.0F); };
+        const int without_the_icon = light_of_the_icon();
         play->choose_for_lock(play->character().carried.size() - 1);
         CHECK(play->lock()->helper == 198);
         CHECK(play->lock()->attempt.chance() > chance);
+        CHECK((light_of_the_icon() != without_the_icon) == !game.install.is_steam_version());
         play->choose_for_lock({});
         CHECK(play->lock()->helper == 0);
         CHECK(play->lock()->attempt.chance() == chance);
+        CHECK(light_of_the_icon() == without_the_icon);
         shown_after(1);
         CHECK(pressed_at(287, 165));
         CHECK(shown_after(2) > 0);

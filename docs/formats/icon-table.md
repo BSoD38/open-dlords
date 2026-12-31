@@ -23,7 +23,11 @@ Nothing scales an icon when it is loaded.
   numbers, and another of two.
 - A name is made of letters, digits, `_`, `.` and, in six names, `&`.
 - 626 of the icons are 66 × 66 pixels, 28 are 33 × 33, and 17 are 66 wide and 33 high.
-- The icon numbers of the item records all lie in the table: 0 to 670.
+- The icon numbers of the item records all lie in the table: 0 to 670. For a number outside
+  it, [the lock screen](../systems/ui.md#in-the-collectors-edition) shows icon 34 (1.5C
+  `0043f424`), whose file is the one that four numbers share, `iconequipUNKNOWN.bmp`.
+- The three lockpicks have two icons: one of 66 × 66, and one of 66 × 33 in the field of
+  the icon of an item that is worn.
 
 The Steam Edition has neither the pattern nor the names. It draws the icons of its items
 from three atlases of 1,024 × 768, `interface_DL2012/ICONS_DL2012_MASTER_V0_Page_1.bmp` to

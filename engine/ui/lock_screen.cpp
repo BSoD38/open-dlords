@@ -18,6 +18,8 @@ constexpr Rect ring_area{37.0F, 127.0F, 195.0F, 27.0F};
 constexpr float place_step = 28.0F;
 // The width that the frame has for the word of the odds.
 constexpr float odds_word_room = 40.0F;
+constexpr float chosen_item_x = 254.0F;
+constexpr float chosen_item_y = 69.0F;
 constexpr float button_x = 247.0F;
 constexpr float button_y = 106.0F;
 constexpr float button_step = 24.0F;
@@ -133,6 +135,15 @@ void LockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, float
     centred(value_font, std::to_string(attempt.level), 103.0F, 100.0F);
     centred(value_font, std::to_string(odds_of(attempt)) + '%', 209.0F, 100.0F);
 
+    // Before the buttons, which cover what an icon has below its upper 37 pixels.
+    if (attempt.chosen_item) {
+        const auto& source = attempt.chosen_item->source;
+        sprites.push_back({attempt.chosen_item->texture,
+                           source,
+                           {(left + chosen_item_x) * scale, (top + chosen_item_y) * scale, source.width * scale,
+                            source.height * scale},
+                           filter});
+    }
     const std::array<Word, button_count> button_words{lock ? Picklock : Disarm, Bash, Inventory, Leave};
     for (std::size_t i = 0; i < button_count; ++i) {
         if (can_start(attempt) || button_words[i] == Leave) {

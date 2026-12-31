@@ -22,6 +22,14 @@ struct Texture {
     float height = 0;
 };
 
+// A rectangle of a texture, in texels from its top left corner: an icon of an atlas.
+struct Region {
+    std::uint32_t texture = 0;
+    Rect source;
+
+    bool operator==(const Region&) const = default;
+};
+
 // How many pixels of the screen a pixel of a layout takes, across and down.
 struct Scale {
     float x = 1;

@@ -80,6 +80,8 @@ struct LockScreen {
         bool automatic = false;
         // Where the pointer is, in places of the ring from its start.
         float position = 0;
+        // The icon of the item that the player chose to help, if any.
+        std::optional<Region> chosen_item{};
     };
 
     Texture frame;

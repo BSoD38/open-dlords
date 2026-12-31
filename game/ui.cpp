@@ -6,6 +6,7 @@
 #include "engine/formats/text_pak.h"
 #include "engine/rules/item_quality.h"
 #include "engine/scene/portrait.h"
+#include "engine/ui/atlas.h"
 #include "engine/ui/fallback_font.h"
 
 #include <imgui.h>
@@ -244,6 +245,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
     player_frame_.reset();
     breath_meter_.reset();
     lock_screen_.reset();
+    item_icons_.clear();
     portrayed_.reset();
     textures_ = 0;
     if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Collectors) {
@@ -307,6 +309,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
                 name_of(strings_, LockScreen::first_effect_string + static_cast<std::uint32_t>(effect));
         }
         lock_screen_ = std::move(screen);
+        load_item_icons(game);
     }
     if (ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Custom) {
         using ui::custom::BreathMeter;
@@ -314,6 +317,34 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
                                             game.install.read(BreathMeter::bubble_file),
                                             [&](const formats::Image& image) { return texture(image); });
     }
+}
+
+void Ui::load_item_icons(const Game& game) {
+    using data::IconTable;
+    std::vector<formats::Image> icons;
+    for (const auto& file : game.tables.icons.item_icons) {
+        icons.push_back(ui::read_art(game.install.read(std::string(IconTable::item_icon_folder) + '/' + file),
+                                     ui::Transparency::GreenKey));
+    }
+    if (icons.empty()) {
+        return;
+    }
+    const auto atlas = ui::pack(icons);
+    const auto number = texture(atlas.image).number;
+    for (const auto& place : atlas.places) {
+        item_icons_.push_back({number, place});
+    }
+}
+
+// 1.5C `0043f3f6`.
+std::optional<ui::Region> Ui::lock_screen_icon(std::int32_t item) const {
+    if (item == 0 || item_icons_.empty()) {
+        return std::nullopt;
+    }
+    const auto& record = item_table_->item(static_cast<std::size_t>(item));
+    const std::size_t icon = record.worn_icon != 0 ? record.worn_icon : record.icon;
+    const std::size_t shown = icon < item_icons_.size() ? icon : data::IconTable::unknown_item_icon;
+    return shown < item_icons_.size() ? std::optional(item_icons_[shown]) : std::nullopt;
 }
 
 ui::Font Ui::bitmap_font(const Game& game, std::size_t slot) {
@@ -438,8 +469,9 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     }
     if (const auto* lock = play.lock(); lock != nullptr && lock_screen_) {
         SymbolsToFind to_find;
-        lock_screen_->add(sprites_, shown(*lock, to_find), static_cast<float>(extent.width),
-                          static_cast<float>(extent.height));
+        auto attempt = shown(*lock, to_find);
+        attempt.chosen_item = lock_screen_icon(lock->helper);
+        lock_screen_->add(sprites_, attempt, static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
     drawn_on_ = extent;
     renderer_.draw(commands, extent, sprites_);

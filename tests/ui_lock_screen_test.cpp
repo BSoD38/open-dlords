@@ -192,6 +192,30 @@ TEST_CASE("the four buttons of the screen of a lock are there until the player s
     CHECK(buttons_of({.effect = 3, .jammed = true}).size() == 4);
 }
 
+TEST_CASE("the item that the player chose has its icon on the screen of a lock, drawn before the buttons") {
+    const ui::Region icon{40, {132, 66, 66, 33}};
+    const auto with_the_icon = [&](const Attempt& attempt) { return with_texture(sprites_of(attempt), 40); };
+    const auto sprites = sprites_of({.chosen_item = icon});
+    const Sprite drawn{40, {132, 66, 66, 33}, {left + 254, top + 69, 66, 33}, Filter::Nearest};
+    CHECK(with_the_icon({.chosen_item = icon}) == std::vector<Sprite>{drawn});
+    CHECK(with_the_icon({}).empty());
+    // An icon that is higher than the 37 pixels above the first button is covered from there on.
+    const auto first_button = std::ranges::find(sprites, std::uint32_t{2}, &Sprite::texture);
+    CHECK(std::ranges::find(sprites, drawn) < first_button);
+    CHECK(with_the_icon({.running = true, .chosen_item = icon}) == std::vector<Sprite>{drawn});
+
+    SUBCASE("it is scaled as the screen is") {
+        const auto wide = with_texture(sprites_of({.chosen_item = icon}, 1920.0F, 1080.0F), 40);
+        REQUIRE(wide.size() == 1);
+        CHECK(wide[0].source == ui::Rect{132, 66, 66, 33});
+        CHECK(wide[0].target.x == doctest::Approx((358.0F + 254.0F) * 1.8F));
+        CHECK(wide[0].target.y == doctest::Approx((347.0F + 69.0F) * 1.8F));
+        CHECK(wide[0].target.width == doctest::Approx(66.0F * 1.8F));
+        CHECK(wide[0].target.height == doctest::Approx(33.0F * 1.8F));
+        CHECK(wide[0].filter == Filter::Linear);
+    }
+}
+
 TEST_CASE("the screen of a lock counts the three seconds down, and says GO! while the pointer runs") {
     const auto shown = [](const Attempt& attempt) {
         const auto sprites = sprites_of(attempt);
