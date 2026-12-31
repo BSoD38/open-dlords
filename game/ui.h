@@ -6,8 +6,10 @@
 #include "ui_windows.h"
 
 #include "engine/render/sprite_renderer.h"
+#include "engine/rules/item_description.h"
 #include "engine/ui/art.h"
 #include "engine/ui/custom/breath_meter.h"
+#include "engine/ui/item_frame.h"
 #include "engine/ui/lock_screen.h"
 #include "engine/ui/player_frame.h"
 #include "engine/ui/status_bar.h"
@@ -34,6 +36,9 @@ std::string name_of(const std::map<std::uint32_t, std::string>& names, std::uint
 // mouse, and for a press or a turn of the wheel over a window of Dear ImGui.
 std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bool over_a_plain_window);
 
+// The lines of a description as the frames draw them. They show the texts of `lines`, which have to last.
+std::vector<odl::ui::FrameLine> frame_lines(std::span<const odl::rules::DescriptionLine> lines);
+
 // The player-facing UI: character creation, saved games, conversations, quests, the inventory, the spells, recently
 // received loot, a corpse's loot, a lock or a trap, hit points, the character page, and the text over NPCs' heads.
 // Each is a role of docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn
@@ -47,6 +52,8 @@ public:
     // `colour_format` is that of the target that `render_pass` draws into.
     Ui(const Game& game, const odl::render::Device& device, VkRenderPass render_pass, odl::data::UiChoice skins = {},
        VkFormat colour_format = VK_FORMAT_R8G8B8A8_UNORM);
+    Ui(const Ui&) = delete;
+    Ui& operator=(const Ui&) = delete;
 
     struct SavedGame {
         std::filesystem::path file;
@@ -128,9 +135,17 @@ private:
     // for it, and has room for `rules::LockAttempt::max_to_find`.
     odl::ui::LockScreen::Attempt shown_attempt(const Play& play, std::span<odl::ui::LockScreen::ToFind> to_find) const;
     void load_item_icons(const Game& game);
-    // The icon that a lock screen shows of item `item`, the number of an item of the table. Nothing for item 0
-    // and without icons.
-    std::optional<odl::ui::Region> lock_screen_icon(std::int32_t item) const;
+    // An icon by its number in the item table, or the one of an unknown item. Nothing without icons.
+    std::optional<odl::ui::Region> icon(std::size_t number) const;
+    // The icon of item `item`, the number of an item of the table, or the one that it has when it is worn. Nothing for
+    // item 0 and without icons.
+    std::optional<odl::ui::Region> item_icon(std::int32_t item, bool worn = false) const;
+    // Reads the frames of the texts under the pointer, for the pages that `skins_` shows.
+    void load_item_frames(const Game& game);
+    // Adds the description of an item that the player carries, in the frame of the version in play. `x` and `y` are
+    // those of `ui::ItemFrame::add` or `ui::SteamItemFrame::add`, and the screen is `width` by `height` pixels.
+    void add_description(const odl::data::Character& character, const odl::data::Character::Carried& carried, float x,
+                         float y, float width, float height);
     void show_gains(const Play& play) const;
     void show_overhead_texts(const Play& play) const;
     // The plain line of the vitals and of the breath, with what is plain of the two.
@@ -145,9 +160,12 @@ private:
     odl::data::UiChoice skins_;
     // UTF-8 names, keyed by their ids in the game's files.
     Names strings_;
+    // The same with the places for their numbers, as in "LEVEL: %d".
+    Names strings_with_places_;
     Names items_;
     Names monsters_;
     Names quests_;
+    odl::rules::ItemDescriptions descriptions_;
     OpenWindows windows_;
     std::vector<SavedGame> saves_;
     std::optional<std::filesystem::path> chosen_save_;
@@ -177,6 +195,9 @@ private:
     // The icon of an item for each icon number: in one texture in a game of the Collector's Edition, on the three
     // atlases of the game in one of Steam. Empty when no part shows them.
     std::vector<odl::ui::Region> item_icons_;
+    // There when the version's own part shows the pack or the character.
+    std::optional<odl::ui::ItemFrame> item_frame_;
+    std::optional<odl::ui::SteamItemFrame> steam_item_frame_;
     // The size of the screen that `draw` last drew on, in pixels, and the pointer on it, at rest.
     VkExtent2D drawn_on_{};
     Pointer pointer_;

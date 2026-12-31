@@ -64,11 +64,12 @@ std::string unmarked(std::string_view text) {
 }
 
 template <typename Table>
-std::map<std::uint32_t, std::string> names_in(const Game& game, std::string_view file) {
+std::map<std::uint32_t, std::string> names_in(const Game& game, std::string_view file, bool with_marks = false) {
     std::map<std::uint32_t, std::string> names;
     try {
         for (const auto& entry : Table::parse(game.install.read(file)).entries) {
-            names[entry.id] = unmarked(formats::utf8_of(entry.text));
+            auto text = formats::utf8_of(entry.text);
+            names[entry.id] = with_marks ? std::move(text) : unmarked(text);
         }
     } catch (const std::exception& error) {
         game.install.report("the windows have numbers for names: " + std::string(error.what()));
@@ -242,9 +243,11 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
       spells_(&game.tables.spells), steam_version_(game.install.is_steam_version()),
       has_both_versions_(game.other_version.has_value()),
       strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
+      strings_with_places_(names_in<formats::StringTable>(game, "D6STRING.DAT", true)),
       items_(names_in<formats::StringTable>(game, "iname.dat")),
       monsters_(names_in<formats::StringTable>(game, "mname.dat")),
       quests_(names_in<formats::TextPak>(game, game.install.is_steam_version() ? "QUESTTEXT.PAK" : "TEXTPAK.000")),
+      descriptions_(steam_version_, *item_table_, *spells_, strings_with_places_, items_),
       renderer_(device, render_pass),
       portrait_target_(device, VkExtent2D{scene::portrait_size, scene::portrait_size}, colour_format) {
     set_skins(game, std::move(skins));

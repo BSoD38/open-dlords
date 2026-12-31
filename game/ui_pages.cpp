@@ -60,6 +60,30 @@ std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bo
     }
 }
 
+std::vector<ui::FrameLine> frame_lines(std::span<const rules::DescriptionLine> lines) {
+    using Kind = rules::DescriptionLine::Kind;
+    using Style = ui::FrameLine::Style;
+    const auto style_of = [](Kind kind) {
+        switch (kind) {
+        case Kind::Name: return Style::Title;
+        case Kind::NameOfQuality1: return Style::GreyTitle;
+        case Kind::NameOfQuality3: return Style::GreenTitle;
+        case Kind::NameOfQuality4: return Style::BlueTitle;
+        case Kind::NameOfQuality5: return Style::PurpleTitle;
+        case Kind::Plain: return Style::Plain;
+        case Kind::Detail: return Style::Gold;
+        case Kind::Hint: return Style::Green;
+        case Kind::Warning: return Style::Red;
+        }
+        return Style::Plain;
+    };
+    std::vector<ui::FrameLine> shown;
+    for (const auto& line : lines) {
+        shown.push_back({line.text, style_of(line.kind)});
+    }
+    return shown;
+}
+
 void Ui::load_pages(const Game& game) {
     const auto by_steam = [this](Role role) {
         return ui_skin_of(role, skins_, steam_version_) == data::UiSkin::Steam;
@@ -70,6 +94,7 @@ void Ui::load_pages(const Game& game) {
     if (lock_screen_ || steam_lock_screen_) {
         load_item_icons(game);
     }
+    load_item_frames(game);
 }
 
 void Ui::add_pages(const Play& play, float width, float height) {
@@ -209,17 +234,61 @@ void Ui::load_item_icons(const Game& game) {
     }
 }
 
-// 1.5C `0043f3f6`, Steam `0044dc56`. Steam's atlases have no icon of an item that is worn, and Steam shows icon 0
-// for a number that it does not have.
-std::optional<ui::Region> Ui::lock_screen_icon(std::int32_t item) const {
-    if (item <= 0 || static_cast<std::size_t>(item) > item_table_->count() || item_icons_.empty()) {
+// Steam shows icon 0 for a number that it does not have.
+std::optional<ui::Region> Ui::icon(std::size_t number) const {
+    const std::size_t unknown = steam_version_ ? 0 : data::IconTable::unknown_item_icon;
+    const std::size_t shown = number < item_icons_.size() ? number : unknown;
+    return shown < item_icons_.size() ? std::optional(item_icons_[shown]) : std::nullopt;
+}
+
+// 1.5C `0043f3f6`, Steam `0044dc56`. Steam's atlases have no icon of an item that is worn.
+std::optional<ui::Region> Ui::item_icon(std::int32_t item, bool worn) const {
+    if (item <= 0 || static_cast<std::size_t>(item) > item_table_->count()) {
         return std::nullopt;
     }
     const auto& record = item_table_->item(static_cast<std::size_t>(item));
-    const std::size_t icon = !steam_version_ && record.worn_icon != 0 ? record.worn_icon : record.icon;
-    const std::size_t unknown = steam_version_ ? 0 : data::IconTable::unknown_item_icon;
-    const std::size_t shown = icon < item_icons_.size() ? icon : unknown;
-    return shown < item_icons_.size() ? std::optional(item_icons_[shown]) : std::nullopt;
+    return icon(worn && !steam_version_ && record.worn_icon != 0 ? record.worn_icon : record.icon);
+}
+
+void Ui::load_item_frames(const Game& game) {
+    item_frame_.reset();
+    steam_item_frame_.reset();
+    const auto shown_by = [this](data::UiSkin skin) {
+        return ui_skin_of(Role::Inventory, skins_, steam_version_) == skin ||
+               ui_skin_of(Role::Character, skins_, steam_version_) == skin;
+    };
+    if (shown_by(data::UiSkin::Collectors)) {
+        using ui::ItemFrame;
+        ItemFrame frame;
+        for (std::size_t piece = 0; piece < ItemFrame::piece_count; ++piece) {
+            frame.pieces[piece] = art(game, ItemFrame::files[piece], ui::Transparency::GreenKey);
+        }
+        frame.white = texture({1, 1, false, std::vector(4, std::byte{255})});
+        frame.text_font = bitmap_font(game, ItemFrame::text_font_slot);
+        frame.cost_font = bitmap_font(game, ItemFrame::cost_font_slot);
+        frame.cost_word = name_of(strings_, ItemFrame::cost_string);
+        item_frame_ = std::move(frame);
+    }
+    if (shown_by(data::UiSkin::Steam)) {
+        using ui::SteamItemFrame;
+        SteamItemFrame frame;
+        frame.texture = art(game, SteamItemFrame::texture_file, ui::Transparency::Alpha);
+        frame.white = texture({1, 1, false, std::vector(4, std::byte{255})});
+        for (std::size_t style = 0; style < frame.fonts.size(); ++style) {
+            frame.fonts[style] = atlas_font(game, SteamItemFrame::font_numbers[style], false);
+        }
+        steam_item_frame_ = std::move(frame);
+    }
+}
+
+void Ui::add_description(const data::Character& character, const data::Character::Carried& carried, float x, float y,
+                         float width, float height) {
+    const auto lines = descriptions_.lines(character, carried);
+    if (steam_item_frame_) {
+        steam_item_frame_->add(sprites_, frame_lines(lines), x, y, width, height);
+    } else if (item_frame_) {
+        item_frame_->add(sprites_, frame_lines(lines), x, y, width, height);
+    }
 }
 
 ui::LockScreen::Attempt Ui::shown_attempt(const Play& play, std::span<ui::LockScreen::ToFind> to_find) const {
@@ -240,13 +309,13 @@ ui::LockScreen::Attempt Ui::shown_attempt(const Play& play, std::span<ui::LockSc
                                   .running = attempt.running(),
                                   .automatic = attempt.automatic(),
                                   .position = attempt.position(),
-                                  .chosen_item = lock_screen_icon(lock.helper),
+                                  .chosen_item = item_icon(lock.helper, true),
                                   .bash_progress = attempt.bash_progress(),
                                   .bash_chance = attempt.bash_chance()};
     const auto& lockpicks = ui::SteamLockScreen::lockpick_items;
     for (std::size_t place = 0; place < lockpicks.size(); ++place) {
         if (play.character().carries(lockpicks[place])) {
-            shown.lockpicks[place] = lock_screen_icon(lockpicks[place]);
+            shown.lockpicks[place] = item_icon(lockpicks[place], true);
             if (lock.helper == lockpicks[place]) {
                 shown.chosen_lockpick = place;
             }

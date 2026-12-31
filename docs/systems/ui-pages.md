@@ -268,7 +268,8 @@ right of the left edge of its slot. The lower edge of both is at the top of the 
 `rules::ItemDescriptions` gives the lines of an item of either version, each with its kind: the
 name by its quality, a plain line, a detail, a hint or a warning. It takes the strings with
 their `%d` and `%s` in them. `ui::ItemFrame` and `ui::SteamItemFrame` draw the frames, from
-lines with a style, and know nothing of items.
+lines with a style, and know nothing of items. `Ui::add_description` puts the two together, with
+the frame of the version in play.
 
 Not as in the game:
 

@@ -375,6 +375,25 @@ TEST_CASE("each event of the mouse gives the pointer to a page once") {
     CHECK(!after(key(SDL_SCANCODE_W, true)));
 }
 
+TEST_CASE("each kind of line of a description has its style in the frame") {
+    using Kind = rules::DescriptionLine::Kind;
+    using Style = ui::FrameLine::Style;
+    constexpr std::array styles{Style::Title,       Style::GreyTitle, Style::GreenTitle, Style::BlueTitle,
+                                Style::PurpleTitle, Style::Plain,     Style::Gold,       Style::Green,
+                                Style::Red};
+    std::vector<rules::DescriptionLine> lines;
+    for (std::size_t kind = 0; kind < styles.size(); ++kind) {
+        lines.push_back({"line " + std::to_string(kind), static_cast<Kind>(kind)});
+    }
+    const auto shown = frame_lines(lines);
+    REQUIRE(shown.size() == lines.size());
+    for (std::size_t i = 0; i < shown.size(); ++i) {
+        CHECK(shown[i].text == lines[i].text);
+        CHECK(shown[i].style == styles[i]);
+        CHECK(!shown[i].as_written);
+    }
+}
+
 RELEASE_TEST_CASE("game data: the play scene has the player go about with the camera behind it") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
