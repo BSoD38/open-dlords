@@ -149,7 +149,7 @@ void LockAttempt::choose(const data::ItemRecord* item) {
     if (running_ || ended_) {
         return;
     }
-    const bool lockpick = item != nullptr && item->category == data::ItemRecord::Tool && item->kind == 0;
+    const bool lockpick = item != nullptr && is_lockpick(*item);
     if (steam_version_) {
         chance_ = lockpick ? std::max(std::min(base_ + 25 * item->level, 99), 5 * item->level)
                            : std::clamp(base_, 1, 99);

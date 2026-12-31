@@ -310,7 +310,9 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   those whose value is not 1 in grey with it. A script that shows a quest opens the list.
 - **What the player carries**, with what is left of each thing, how it is made, and its gold. Each
   has the buttons that [apply to it](inventory.md): *Put on*, *Second hand*, *Take off* and *Use*,
-  or the seconds until it can be used again.
+  or the seconds until it can be used again. While the player is at a lock or a trap and has not
+  started, a lockpick has *For the lock* or *For the trap*, which shuts the window, and the one
+  that was chosen has *Put back*.
 - **The spells** that the player can [cast](spells.md#what-a-cast-takes): from its book, its
   scrolls, crystals and runes, and the gear that holds one. Each has *Cast* with what it takes, or
   why it cannot be cast now. In the Collector's Edition the potions that its reagents make are under
@@ -323,7 +325,7 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   [attempt](scene-logic.md#the-screen-of-a-lock-or-a-trap): the kind, the level and the chance,
   the symbols of the ring by their numbers, the one under the pointer in brackets, and a button
   for each symbol to find. *Pick the lock* or *Disarm* starts the countdown, *Bash* is the button
-  BASH, and *Leave* or Esc gives up. The world goes on behind it. This window is for who asks for
+  BASH, *Inventory* opens what the player carries, and *Leave* or Esc gives up. The world goes on behind it. This window is for who asks for
   the plain part in the settings: unasked, a game of either version has
   [the lock screen](ui.md#the-lock-screen) of the Collector's Edition.
 - **The settings**, with F1: fullscreen and the resolution, a box for each of the fixes, and the

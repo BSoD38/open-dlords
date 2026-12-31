@@ -39,6 +39,10 @@ public:
         return steam_version ? Skills{29, 28, 30, 36} : Skills{23, 24, 25, 0};
     }
 
+    static bool is_lockpick(const data::ItemRecord& item) {
+        return item.category == data::ItemRecord::Tool && item.kind == 0;
+    }
+
     // `effect` is 0 for a lock, and the effect of a trap otherwise.
     LockAttempt(bool steam_version, const data::Character& character, int effect, int level, bool jammed,
                 const data::SceneRules& rules, std::minstd_rand& random);

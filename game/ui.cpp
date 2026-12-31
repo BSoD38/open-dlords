@@ -456,8 +456,7 @@ void Ui::press_the_lock_screen(float x, float y, Play& play) {
     switch (press->action) {
     case Action::Start: play.start_lock(); break;
     case Action::Bash: play.bash_lock(); break;
-    // shortcut: INVENTORY chooses no lockpick; open the page of what is carried here once the UI has it as a part.
-    case Action::Inventory: break;
+    case Action::Inventory: window_ = Role::Inventory; break;
     case Action::Leave: play.leave_lock(); break;
     case Action::Pick: play.pick_symbol(press->to_find); break;
     }
@@ -664,7 +663,8 @@ void Ui::list_saves() {
 }
 
 void Ui::show_lock(const Play::Lock& lock, Play& play) {
-    const auto& [at, attempt] = lock;
+    const auto& at = lock.at;
+    const auto& attempt = lock.attempt;
     const bool is_lock = at.effect == 0;
     const auto& display = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos({display.x / 2.0F, display.y - 32.0F}, ImGuiCond_Always, {0.5F, 1.0F});
@@ -673,6 +673,9 @@ void Ui::show_lock(const Play::Lock& lock, Play& play) {
     const auto effect_name = ui::LockScreen::first_effect_string + static_cast<std::uint32_t>(at.effect);
     const auto kind = is_lock ? std::string(attempt.jammed() ? "Jammed" : "Locked") : name_of(strings_, effect_name);
     ImGui::Text("%s, level %d, chance %d%%", kind.c_str(), at.level, attempt.chance());
+    if (lock.helper != 0) {
+        ImGui::Text("With %s", name_of(items_, static_cast<std::uint32_t>(lock.helper)).c_str());
+    }
 
     // The symbols by their numbers, with the one under the pointer in brackets.
     const auto under = static_cast<std::size_t>(attempt.position());
@@ -706,6 +709,10 @@ void Ui::show_lock(const Play::Lock& lock, Play& play) {
     ImGui::SameLine();
     const bool bashes = ImGui::Button(
         steam_version_ ? ("Bash (" + std::to_string(attempt.bash_progress()) + "%)###bash").c_str() : "Bash");
+    ImGui::SameLine();
+    if (ImGui::Button("Inventory")) {
+        window_ = Role::Inventory;
+    }
     ImGui::EndDisabled();
     ImGui::SameLine();
     const bool leaves = ImGui::Button("Leave");
@@ -817,6 +824,11 @@ void Ui::show_items(Play& play) {
     const auto& character = play.character();
     const auto& inventory = play.inventory();
     const auto* in_hand = rules::carried_in_hand(character, *item_table_);
+    // The lock or the trap that the player can still choose a lockpick for.
+    const auto* lock = play.lock();
+    if (lock != nullptr && !lock->attempt.can_start()) {
+        lock = nullptr;
+    }
     // Performed after the list is shown, because it can change the list.
     std::function<void()> asked_for;
     bool open = true;
@@ -855,6 +867,18 @@ void Ui::show_items(Play& play) {
         }
         if (play.spell_book().can_learn(character, carried.item)) {
             offer("Learn", [&play, i] { play.learn(i); });
+        }
+        const bool known = carried.item > 0 && static_cast<std::size_t>(carried.item) <= item_table_->count();
+        if (lock != nullptr && known &&
+            rules::LockAttempt::is_lockpick(item_table_->item(static_cast<std::size_t>(carried.item)))) {
+            if (lock->helper == carried.item) {
+                offer("Put back", [&play] { play.choose_for_lock({}); });
+            } else {
+                offer(lock->at.effect == 0 ? "For the lock" : "For the trap", [this, &play, i] {
+                    play.choose_for_lock(i);
+                    window_.reset();
+                });
+            }
         }
         ImGui::PopID();
         if (const auto more = condition_and_make(carried, *item_table_); !more.empty()) {

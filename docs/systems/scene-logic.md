@@ -407,7 +407,8 @@ which does to the record what [the table above](#what-an-attempt-comes-to) says 
 version. `Simulation::conclude` adds the experience of the skills, with that of Bash for
 Steam's outcome 4, and a trap that goes off sends its missile at the player from above its
 prop. The game program makes the attempt at the use of the prop (`Play::use`), steps it
-every frame and gives each outcome to `conclude`. The attempt is over with an outcome that
+every frame, gives it the item that the player chooses (`Play::choose_for_lock`) and gives
+each outcome to `conclude`. The attempt is over with an outcome that
 ends it, when the player leaves, when it dies and when it is put elsewhere.
 [The lock screen](ui.md#the-lock-screen) of the Collector's Edition plays it, or
 [a plain window](player-movement.md#the-windows). The viewer answers every attempt

@@ -749,6 +749,17 @@ void Play::conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome
     }
 }
 
+void Play::choose_for_lock(std::optional<std::size_t> place) {
+    if (!lock_ || lock_->attempt.running() || lock_->attempt.ended()) {
+        return;
+    }
+    const auto& items = game_.tables.items;
+    const auto number = place && *place < character_.carried.size() ? character_.carried[*place].item : 0;
+    const bool known = number > 0 && static_cast<std::size_t>(number) <= items.count();
+    lock_->helper = known ? number : 0;
+    lock_->attempt.choose(known ? &items.item(static_cast<std::size_t>(number)) : nullptr);
+}
+
 void Play::start_lock() {
     if (lock_) {
         lock_->attempt.start();

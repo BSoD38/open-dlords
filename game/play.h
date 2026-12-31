@@ -108,11 +108,15 @@ public:
     struct Lock {
         odl::simulation::SceneEvents::Attempt at;
         odl::rules::LockAttempt attempt;
+        // The number of the item that the player chose to help, 0 for none.
+        std::int32_t helper = 0;
     };
     // Null when the player is at none.
     const Lock* lock() const { return lock_ ? &*lock_ : nullptr; }
     // What the player does there. `start_lock` begins the countdown to the run of the pointer, `bash_lock` is the
     // button BASH, `pick_symbol` a click on one of `LockAttempt::to_find`, and `leave_lock` gives up.
+    // `choose_for_lock` takes the item at `place` of `Character::carried` to help, or none, until the pointer runs.
+    void choose_for_lock(std::optional<std::size_t> place);
     void start_lock();
     void bash_lock();
     void pick_symbol(std::size_t index);

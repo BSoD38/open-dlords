@@ -2642,6 +2642,43 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->lock() == nullptr);
         CHECK(shown_after(2) == 0);
         CHECK(!ui.is_open());
+
+        // A player with the skill has a better chance with a lockpick, item 198, which it chooses until the pointer
+        // runs. The third button, INVENTORY, opens the window of what it carries over the screen.
+        auto with_a_lockpick = before_the_chest;
+        auto& skilled = with_a_lockpick.players.front().character.value();
+        const auto disarm_trap = rules::LockAttempt::skills(game.install.is_steam_version()).disarm_trap;
+        skilled.skills[static_cast<std::uint8_t>(disarm_trap)] = 6;
+        skilled.carried.push_back({.item = 198});
+        play->load(with_a_lockpick);
+        shown_after(1);
+        play->use_what_is_ahead();
+        REQUIRE(play->lock() != nullptr);
+        const int chance = play->lock()->attempt.chance();
+        CHECK(play->lock()->helper == 0);
+        play->choose_for_lock(play->character().carried.size() - 1);
+        CHECK(play->lock()->helper == 198);
+        CHECK(play->lock()->attempt.chance() > chance);
+        play->choose_for_lock({});
+        CHECK(play->lock()->helper == 0);
+        CHECK(play->lock()->attempt.chance() == chance);
+        shown_after(1);
+        CHECK(pressed_at(287, 165));
+        CHECK(shown_after(2) > 0);
+        CHECK(taken(SDL_SCANCODE_ESCAPE));
+        CHECK(shown_after(2) == 0);
+        REQUIRE(play->lock() != nullptr);
+        // Once the player has started, the choice stays as it is.
+        play->start_lock();
+        for (int frames = 0; frames < 200 && !play->lock()->attempt.running(); ++frames) {
+            play->advance(frame, {});
+        }
+        REQUIRE(play->lock() != nullptr);
+        play->choose_for_lock(play->character().carried.size() - 1);
+        CHECK(play->lock()->helper == 0);
+        CHECK(play->lock()->attempt.chance() == chance);
+        CHECK(taken(SDL_SCANCODE_ESCAPE));
+        CHECK(play->lock() == nullptr);
         CHECK(graphics->validation_messages() == 0);
     }
 }

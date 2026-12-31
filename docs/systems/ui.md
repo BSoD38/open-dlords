@@ -321,6 +321,14 @@ text is at its top left corner unless it is centred:
   5079 to 5083). The first three are drawn only until the player starts, and not for a lock
   that is jammed. The 3, the 2, the 1 and the GO! come where they were, and the GO! stays
   while the pointer runs.
+- **INVENTORY opens the page of what is carried** (page 12 of 1.5C `004ecf40`, the loop of
+  `004dd550`). A click on an item there shuts the page with that item chosen, and the page
+  shut another way chooses none. [What the choice does to the
+  chance](scene-logic.md#the-screen-of-a-lock-or-a-trap) is there. The item that was chosen
+  has its icon on the screen, whatever its kind: the one that its record has for when it is
+  worn if that is not 0, else its icon, and icon 34 for a number outside 0 to 670. The
+  icons are bitmaps of `interface/icons/`, green where they show nothing. Their 671 file
+  names are a table of the program (1.5C `00606bb4`, read at `00446ec4`).
 - **The title and the kind are put in capitals** (1.5C `0048a660`), the letters a to z
   alone. The other words are in capitals in their strings.
 - **The odds are not the chance.** For the player's own attempt they are the chance with 10
@@ -609,7 +617,9 @@ its places to press while it draws it (1.5C `0049d5e0`): a button that is drawn,
 81 × 23 of its bitmap, or a symbol still to find while the pointer runs and the player
 plays, over the 37 × 37 of the gold frame. `Ui::handle` asks it at a press of the left mouse
 button, with the place of the mouse in pixels of the screen, and does to the attempt what
-the answer says. INVENTORY does nothing yet. Esc leaves, as LEAVE does.
+the answer says. INVENTORY opens [the plain window](player-movement.md#the-windows) of what
+the player carries, where a lockpick has a button to choose it for the lock or the trap, and
+one to put it back. Esc leaves, as LEAVE does.
 
 In a game of Steam the word for the odds is the one of that install, Difficulty, which is
 wider than the 40 pixels that the frame has for it. A word that is too wide for that place
@@ -766,8 +776,9 @@ its sprites.
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
   frame and the custom breath meter.
-- Of [the lock screen](#the-lock-screen): INVENTORY and the icon of the lockpick that was
-  chosen, so no lockpick can be chosen, and the screen of Steam.
+- Of [the lock screen](#the-lock-screen): the icon of the lockpick that was chosen, which
+  waits for the file names of the icons of the items to be imported; the choice of an item
+  that is no lockpick; and the screen of Steam.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
