@@ -76,8 +76,8 @@ bool are_somewhere(const SegmentState& segment) {
     }) && std::ranges::all_of(segment.levels, [](const LevelState& level) {
         return std::ranges::all_of(level.creatures, [](const CreatureState& creature) {
             return is_a_place(creature.position, creature.heading);
-        }) && std::ranges::all_of(level.made, [](const LevelState::Made& made) {
-            return is_a_place(made.state.position, made.state.heading);
+        }) && std::ranges::all_of(level.spawned, [](const LevelState::Spawned& creature) {
+            return is_a_place(creature.state.position, creature.state.heading);
         }) && std::ranges::all_of(level.dropped, [](const LevelState::Dropped& item) {
             return is_a_place(item.position, item.angles.y) && std::isfinite(item.angles.x) &&
                    std::isfinite(item.angles.z);
@@ -276,8 +276,8 @@ void from_json(const Json& json, LevelState::Summoned& summoned) {
     summoned.loyal_for = breaks_free ? std::optional(time_in(json, "loyal_for")) : std::nullopt;
 }
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState::Made, monster, flags, number, state, stronger, summoned)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState, number, doors, waypoints, creatures, made, broken, taken,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState::Spawned, monster, flags, number, state, stronger, summoned)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState, number, doors, waypoints, creatures, spawned, broken, taken,
                                                 dropped)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Trigger, number, active, last_seen, arguments)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Area, number, active, inside)
@@ -291,7 +291,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GivenEncounterTable, level, table)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::NewCreature, monster, level, position, heading, radius, spawn_flags,
                                    onto_the_ground)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Spawner, next, area, effect, prop, effect_height, delay, pause, flag,
-                                   limit, counts, seconds_left, effect_shown, made, left_in_group, living)
+                                   limit, counts, seconds_left, effect_shown, spawned, left_in_group, living)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState, number, triggers, areas, switches, specials, traps, props,
                                                 waiting, woken, vulnerabilities, attached, encounters_on,
                                                 encounter_tables, spawners, levels)
@@ -437,8 +437,8 @@ Json json_of(const std::vector<SegmentState>& segments) {
             for (auto& creature : level.at("creatures")) {
                 trim(creature, "object");
             }
-            for (auto& made : level.at("made")) {
-                trim(made.at("state"), "position");
+            for (auto& creature : level.at("spawned")) {
+                trim(creature.at("state"), "position");
             }
             leave_out_the_usual<LevelState>(level, "number");
         }
@@ -558,11 +558,29 @@ void count_the_crystals(Save& save, const ItemTable& items) {
     }
 }
 
+// Older saved games have the spawned creatures of a level as `made`.
+void read_made_as_spawned(Json& file) {
+    if (!file.contains("segments")) {
+        return;
+    }
+    for (auto& segment : file["segments"]) {
+        if (!segment.contains("levels")) {
+            continue;
+        }
+        for (auto& level : segment["levels"]) {
+            if (level.contains("made")) {
+                auto creatures = std::move(level["made"]);
+                level["spawned"] = std::move(creatures);
+            }
+        }
+    }
+}
+
 } // namespace
 
 Save Save::parse(std::span<const std::byte> json, const ItemTable* items) {
     try {
-        const auto file = Json::parse(std::string_view(reinterpret_cast<const char*>(json.data()), json.size()));
+        auto file = Json::parse(std::string_view(reinterpret_cast<const char*>(json.data()), json.size()));
         const auto of_the_file = file.at("version").get<std::int32_t>();
         if (of_the_file < version_without_characters || of_the_file > version) {
             throw formats::FormatError("saved game: version " + std::to_string(of_the_file) +
@@ -579,6 +597,7 @@ Save Save::parse(std::span<const std::byte> json, const ItemTable* items) {
         save.hour = file.at("hour").get<float>();
         save.members = file.at("members").get<std::vector<Member>>();
         save.flags = file.at("flags").get<std::vector<Flag>>();
+        read_made_as_spawned(file);
         save.segments = file.value("segments", std::vector<SegmentState>());
         if (save.members.empty() || !std::ranges::all_of(save.members, is_somewhere)) {
             throw formats::FormatError("saved game: its members are nowhere");

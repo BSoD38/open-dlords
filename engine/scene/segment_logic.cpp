@@ -66,7 +66,7 @@ std::set<std::uint8_t> Cast::missing_from(const model::AnimationSet& set, std::s
     return missing;
 }
 
-MadeCreatureModels Cast::bring(MadeCreatureModels wanted) const {
+SpawnedCreatureModels Cast::bring(SpawnedCreatureModels wanted) const {
     const auto body_type = wanted.body_type;
     const auto or_say_why_not = [&](const auto& load) {
         try {
@@ -75,7 +75,7 @@ MadeCreatureModels Cast::bring(MadeCreatureModels wanted) const {
             install_->report("a creature of body type " + std::to_string(body_type) + ": " + error.what());
         }
     };
-    const auto bring = [&](MadeCreatureModels::Animated& part, const auto& load) {
+    const auto bring = [&](SpawnedCreatureModels::Animated& part, const auto& load) {
         or_say_why_not([&] {
             if (part.wanted) {
                 part.drawable = load();

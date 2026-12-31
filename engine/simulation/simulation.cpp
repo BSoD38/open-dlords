@@ -89,13 +89,15 @@ void Simulation::resume(data::LevelState state) {
     }
     remembered_ = std::move(state.creatures);
     remembered_broken_ = std::move(state.broken);
-    remembered_made_ = std::move(state.made);
-    for (const auto& made : remembered_made_) {
+    remembered_spawned_ = std::move(state.spawned);
+    for (const auto& spawned : remembered_spawned_) {
         // A saved game can say anything. An encounter adds a few tenths.
-        made_[made.number] = {made.flags, std::clamp(made.stronger, 0, 100), false, false, made.summoned};
-        next_made_ = std::max(next_made_, made.number + 1);
+        spawned_[spawned.number] = {spawned.flags, std::clamp(spawned.stronger, 0, 100), false, false,
+                                    spawned.summoned};
+        next_spawned_ = std::max(next_spawned_, spawned.number + 1);
         spawns_.push_back(
-            {made.monster, made.state.position, {0.0F, made.state.heading, 0.0F}, made.flags, made.number});
+            {spawned.monster, spawned.state.position, {0.0F, spawned.state.heading, 0.0F}, spawned.flags,
+             spawned.number});
     }
 }
 
@@ -120,10 +122,10 @@ data::LevelState Simulation::state() const {
         if (actor.creature.object != 0) {
             state.creatures.push_back(actor.state());
         }
-        const auto made = made_.find(actor.creature.number);
-        if (made != made_.end() && !actor.life.dead() && !actor.life.gone()) {
-            state.made.push_back({actor.creature.kind, made->second.spawn_flags, actor.creature.number,
-                                  actor.state(), made->second.stronger, made->second.summoned});
+        const auto spawned = spawned_.find(actor.creature.number);
+        if (spawned != spawned_.end() && !actor.life.dead() && !actor.life.gone()) {
+            state.spawned.push_back({actor.creature.kind, spawned->second.spawn_flags, actor.creature.number,
+                                  actor.state(), spawned->second.stronger, spawned->second.summoned});
         }
     }
     for (const auto& prop : props_) {
@@ -147,9 +149,9 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
         return std::nullopt;
     }
     auto& actor = actors_.emplace_back(creature, kind, std::move(script), actions);
-    const auto made = made_.find(creature.number);
+    const auto spawned = spawned_.find(creature.number);
     if (fights_) {
-        actor.arm(*fights_, kind, weapon, *items_, made != made_.end() ? made->second.stronger : 0, spells_);
+        actor.arm(*fights_, kind, weapon, *items_, spawned != spawned_.end() ? spawned->second.stronger : 0, spells_);
     }
     const auto was = std::ranges::find(remembered_, creature.object, &data::CreatureState::object);
     if (was != remembered_.end() && creature.object != 0) {
@@ -158,18 +160,18 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
             return items_ == nullptr || item == 0 || item > items_->count();
         });
     }
-    if (made != made_.end()) {
-        made->second.stays = (kind.flags & formats::MonsterRecord::Stays) != 0;
-        made->second.bystander = (kind.flags & formats::MonsterRecord::Bystander) != 0;
-        if (made->second.summoned) {
+    if (spawned != spawned_.end()) {
+        spawned->second.stays = (kind.flags & formats::MonsterRecord::Stays) != 0;
+        spawned->second.bystander = (kind.flags & formats::MonsterRecord::Bystander) != 0;
+        if (spawned->second.summoned) {
             // 1.5C `00429dc0`, `0042ac30`.
             actor.life.steal(0, false);
         }
-        const auto saved = std::ranges::find(remembered_made_, creature.number, &data::LevelState::Made::number);
-        if (saved != remembered_made_.end()) {
+        const auto saved = std::ranges::find(remembered_spawned_, creature.number, &data::LevelState::Spawned::number);
+        if (saved != remembered_spawned_.end()) {
             actor.resume(saved->state);
-        } else if (made->second.summoned) {
-            welcome(actor, *made->second.summoned);
+        } else if (spawned->second.summoned) {
+            welcome(actor, *spawned->second.summoned);
         } else {
             actor.life.notice();
         }
@@ -1436,8 +1438,8 @@ void Simulation::see_to_the_outcome(double now) {
     for (const auto& sprung : outcome.sprung) {
         spring(sprung);
     }
-    for (const auto& made : outcome.ambushes) {
-        ambush(made);
+    for (const auto& wanted : outcome.ambushes) {
+        ambush(wanted);
     }
     for (const auto& [id, shown] : outcome.shown) {
         shown_props_.emplace_back(id.record(), shown);
@@ -1469,17 +1471,17 @@ void Simulation::see_to_the_outcome(double now) {
         found->moved = true;
     }
     for (const auto& wanted : outcome.new_creatures) {
-        make_one(wanted);
+        spawn_one(wanted);
     }
     for (const auto& wanted : outcome.attached) {
         attach(wanted);
     }
-    asked_for_.insert(asked_for_.end(), outcome.made.begin(), outcome.made.end());
+    asked_for_.insert(asked_for_.end(), outcome.spawn_requests.begin(), outcome.spawn_requests.end());
     if (leader_) {
-        for (const auto& made : std::exchange(asked_for_, {})) {
-            if (made.monster > 0 || made.monster == -1) {
-                make({made.monster > 0 ? std::optional(static_cast<std::uint16_t>(made.monster)) : std::nullopt,
-                      made.position, made.onto_the_ground, made.spawn_flags, made.cells, made.count});
+        for (const auto& request : std::exchange(asked_for_, {})) {
+            if (request.monster > 0 || request.monster == -1) {
+                spawn({request.monster > 0 ? std::optional(static_cast<std::uint16_t>(request.monster)) : std::nullopt,
+                      request.position, request.onto_the_ground, request.spawn_flags, request.cells, request.count});
             }
         }
     }

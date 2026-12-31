@@ -74,8 +74,9 @@ bool moves_two_doors(std::uint16_t opcode) {
 
 // Kept out of `SceneEvents::run`, which calls itself through the triggers up to `most_steps` deep and has to stay
 // small on the stack.
-[[gnu::noinline]] void ask_for_creatures(std::vector<SceneEvents::MadeCreatures>& asked_for, SceneTriggers::Trigger& trigger,
-                       const EventScripts::Instruction& instruction) {
+[[gnu::noinline]] void ask_for_creatures(std::vector<SceneEvents::SpawnRequest>& asked_for,
+                                        SceneTriggers::Trigger& trigger,
+                                        const EventScripts::Instruction& instruction) {
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
     const Vec3 position{static_cast<float>(operand(1)), static_cast<float>(operand(2)),
                         static_cast<float>(operand(3))};
@@ -119,11 +120,11 @@ std::vector<Entry> on_level(std::vector<Entry>& all, std::uint32_t level, Object
     return taken;
 }
 
-// The same for what an event makes, whose `level` is a number of the scene tables.
-template <typename Made>
-std::vector<Made> made_on(std::vector<Made>& all, std::uint32_t level) {
-    return on_level(all, level, [](const Made& made) {
-        return SceneObjectId{static_cast<std::uint32_t>(std::max(made.level, 0)) * SceneObjectId::ids_per_level};
+// The same for what an event spawns, whose `level` is a number of the scene tables.
+template <typename Request>
+std::vector<Request> spawned_on(std::vector<Request>& all, std::uint32_t level) {
+    return on_level(all, level, [](const Request& request) {
+        return SceneObjectId{static_cast<std::uint32_t>(std::max(request.level, 0)) * SceneObjectId::ids_per_level};
     });
 }
 
@@ -435,8 +436,8 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             on_level(outcome_.moved, level, [](const Moved& moved) { return *moved.creature; }),
             on_level(outcome_.shown, level, &ShownProp::prop),
             on_level(outcome_.walked, level, std::identity{}),
-            made_on(outcome_.made, level),
-            made_on(outcome_.new_creatures, level),
+            spawned_on(outcome_.spawn_requests, level),
+            spawned_on(outcome_.new_creatures, level),
             on_level(outcome_.attached, level, &AttachedItem::prop)};
 }
 
@@ -794,7 +795,7 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
 }
 
 // Opcode 76.
-[[gnu::noinline]] void SceneEvents::make_creature(Trigger& trigger, const EventScripts::Instruction& instruction) {
+[[gnu::noinline]] void SceneEvents::spawn_creature(Trigger& trigger, const EventScripts::Instruction& instruction) {
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
     const auto level = operand(4);
     outcome_.new_creatures.push_back(
@@ -921,9 +922,9 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
             }
             break;
         case EventScripts::SetCanBeHurt: set_can_be_hurt(trigger, instruction); break;
-        case EventScripts::MakeCreature: make_creature(trigger, instruction); break;
+        case EventScripts::SpawnCreature: spawn_creature(trigger, instruction); break;
         case EventScripts::StartSpawner: start_spawner(trigger, instruction); break;
-        case EventScripts::MakeCreatures: ask_for_creatures(outcome_.made, trigger, instruction); break;
+        case EventScripts::SpawnCreatures: ask_for_creatures(outcome_.spawn_requests, trigger, instruction); break;
         case EventScripts::SetEncounters:
             change_encounters(encounters_on_, encounter_tables_, trigger, instruction);
             break;

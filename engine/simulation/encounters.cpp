@@ -42,13 +42,13 @@ bool Simulation::in_a_talk() const {
     });
 }
 
-Simulation::About Simulation::made_about() const {
+Simulation::About Simulation::spawned_about() const {
     About about;
     for (const auto& actor : actors_) {
-        const auto made = made_.find(actor.creature.number);
-        if (made != made_.end() && !made->second.summoned && !actor.life.gone()) {
+        const auto spawned = spawned_.find(actor.creature.number);
+        if (spawned != spawned_.end() && !spawned->second.summoned && !actor.life.gone()) {
             ++about.all;
-            ++(made->second.bystander ? about.bystanders : about.fighting);
+            ++(spawned->second.bystander ? about.bystanders : about.fighting);
         }
     }
     return about;
@@ -123,8 +123,9 @@ std::optional<std::pair<Vec3, float>> Simulation::spot_by_the_waypoints() {
 bool Simulation::is_left_behind(const Actor& actor) const {
     constexpr float near = 49152.0F;
     constexpr float far_in_the_open = 98304.0F;
-    const auto made = made_.find(actor.creature.number);
-    if (!leader_ || made == made_.end() || made->second.stays || made->second.summoned || actor.life.dead() ||
+    const auto spawned = spawned_.find(actor.creature.number);
+    if (!leader_ || spawned == spawned_.end() || spawned->second.stays || spawned->second.summoned ||
+        actor.life.dead() ||
         actor.life.gone()) {
         return false;
     }
@@ -139,13 +140,13 @@ bool Simulation::is_left_behind(const Actor& actor) const {
 }
 
 void Simulation::pass_encounter_time(float seconds, float walked) {
-    if (!making_ || encounters_held_ || leader_->dead()) {
+    if (!spawning_ || encounters_held_ || leader_->dead()) {
         return;
     }
-    if (!(events_ != nullptr ? events_->encounters_on() : std::nullopt).value_or(making_->timing.on)) {
+    if (!(events_ != nullptr ? events_->encounters_on() : std::nullopt).value_or(spawning_->timing.on)) {
         return;
     }
-    const auto& by = *making_;
+    const auto& by = *spawning_;
     const auto timing = by.rules.timing(by.timing);
     auto& clock = *encounter_clock_;
     if (std::ranges::any_of(actors_, [](const Actor& actor) { return actor.life.in_a_fight(); })) {
@@ -174,34 +175,34 @@ void Simulation::pass_encounter_time(float seconds, float walked) {
         return;
     }
     clock.wait = seconds_of(timing.wait);
-    const auto about = made_about();
+    const auto about = spawned_about();
     if (data::any_box_holds(by.places->quiet_boxes, by.segment, level_of_the_place(), leader_->movement.feet()) ||
         !by.rules.starts(by.segment, by.with_terrain, party(), about.all, about.fighting, clock.since_rest, random_)) {
         return;
     }
     clock.since_rest = 0.0F;
-    make({});
+    spawn({});
     clock.rest = seconds_of(timing.rest);
     clock.wait = 0.0F;
 }
 
-Simulation::Made& Simulation::put(std::uint16_t monster, const Vec3& place, float heading, std::uint32_t flags,
+Simulation::Spawned& Simulation::put(std::uint16_t monster, const Vec3& place, float heading, std::uint32_t flags,
                                   int stronger) {
-    const auto number = next_made_++;
+    const auto number = next_spawned_++;
     spawns_.push_back({monster, place, {0.0F, heading, 0.0F}, flags, number});
-    return made_[number] = {flags, stronger};
+    return spawned_[number] = {flags, stronger};
 }
 
 // 1.5C `00465220` and `00465340`, Steam `0047b660` and `0047b770`.
-std::optional<std::uint32_t> Simulation::make_one(const SceneEvents::NewCreature& wanted) {
-    if (!making_ || wanted.monster < 1 || static_cast<std::size_t>(wanted.monster) > making_->monsters->count()) {
+std::optional<std::uint32_t> Simulation::spawn_one(const SceneEvents::NewCreature& wanted) {
+    if (!spawning_ || wanted.monster < 1 || static_cast<std::size_t>(wanted.monster) > spawning_->monsters->count()) {
         return std::nullopt;
     }
     const auto spot = wanted.onto_the_ground ? on_the_ground(wanted.position).value_or(wanted.position)
                                              : wanted.position;
     const bool exactly_there = (wanted.spawn_flags & SceneEvents::NewCreature::exactly_there) != 0;
     if (!exactly_there &&
-        (data::any_box_holds(making_->places->empty_boxes, making_->segment, level_of_the_place(), spot) ||
+        (data::any_box_holds(spawning_->places->empty_boxes, spawning_->segment, level_of_the_place(), spot) ||
          !is_free(spot, wanted.radius))) {
         return std::nullopt;
     }
@@ -216,7 +217,7 @@ std::optional<std::uint32_t> Simulation::make_one(const SceneEvents::NewCreature
 void Simulation::ambush(const SceneEvents::Ambush& ambush) {
     constexpr float raise = 160.0F;
     if (const auto* prop = standing_prop(ambush.prop)) {
-        make_one({.monster = ambush.monster,
+        spawn_one({.monster = ambush.monster,
                   .position = prop->position + Vec3{0.0F, ambush.raised ? raise : 0.0F, 0.0F},
                   .heading = prop->heading,
                   .spawn_flags = SceneEvents::NewCreature::exactly_there});
@@ -227,7 +228,7 @@ std::optional<Vec3> Simulation::place_in_a_cell(const Vec3& spot, int tried, flo
                                                 bool onto_the_ground) const {
     constexpr float lift = 512.0F;
     constexpr int cells_per_side = static_cast<int>(data::EncounterTable::cells_per_side);
-    const int cell = making_->places->cell_order[static_cast<std::size_t>(tried)];
+    const int cell = spawning_->places->cell_order[static_cast<std::size_t>(tried)];
     std::optional place = Vec3{spot.x + static_cast<float>(cell % cells_per_side) * width - 2.0F * width, spot.y,
                                spot.z + static_cast<float>(cell / cells_per_side) * width - 2.0F * width};
     if (onto_the_ground) {
@@ -236,15 +237,15 @@ std::optional<Vec3> Simulation::place_in_a_cell(const Vec3& spot, int tried, flo
     return place && is_free(*place, room_of_a_creature) ? place : std::nullopt;
 }
 
-void Simulation::make(const Wanted& wanted) {
+void Simulation::spawn(const Wanted& wanted) {
     constexpr float away = 36864.0F;
     constexpr float away_for_one_that_hides = 10240.0F;
     constexpr float beside_a_wide_monster = 256.0F;
     constexpr int cell_count = static_cast<int>(data::EncounterTable::cell_count);
-    if (!making_ || !leader_) {
+    if (!spawning_ || !leader_) {
         return;
     }
-    const auto& by = *making_;
+    const auto& by = *spawning_;
     const bool at_random = !wanted.at;
     const bool in_the_open = paths_.level() == nullptr;
     const auto level = level_of_the_place();
@@ -284,7 +285,7 @@ void Simulation::make(const Wanted& wanted) {
             spot = nearer->first;
         }
     }
-    const auto about = made_about();
+    const auto about = spawned_about();
     if ((kind.flags & MonsterRecord::Bystander) != 0 && about.bystanders > rules::Encounters::most_bystanders) {
         return;
     }
@@ -305,7 +306,7 @@ void Simulation::make(const Wanted& wanted) {
     };
     const float tall = body_of(MonsterRecord{}).height;
     int tried = 0;
-    int made = 0;
+    int spawned = 0;
     for (int groups = 1;; ++groups) {
         std::optional<Vec3> place;
         while (!(place = place_of(tried))) {
@@ -314,22 +315,22 @@ void Simulation::make(const Wanted& wanted) {
             }
         }
         put(monster, *place, heading, flags, rules::below(random_, plan.strength + 1));
-        ++made;
+        ++spawned;
         ++tried;
         const int size = by.rules.group(kind, plan.strength, members.members, random_);
         for (int in_the_group = 1; in_the_group < size; ++tried) {
-            if (tried >= cells || made >= plan.limit) {
+            if (tried >= cells || spawned >= plan.limit) {
                 return;
             }
             place = place_of(tried);
             if (!place || (!in_the_open && !paths_.sees(*place, tall, spot, tall))) {
                 continue;
             }
-            if (about.all + made >= rules::Encounters::most_about) {
+            if (about.all + spawned >= rules::Encounters::most_about) {
                 return;
             }
             put(monster, *place, heading, flags, rules::below(random_, plan.strength + 1));
-            ++made;
+            ++spawned;
             ++in_the_group;
         }
         if (tried >= cells) {
@@ -338,7 +339,7 @@ void Simulation::make(const Wanted& wanted) {
         if (plan.strength > 2) {
             plan.strength -= rules::below(random_, 2);
         }
-        if (plan.counted ? made >= plan.limit : groups > plan.strength) {
+        if (plan.counted ? spawned >= plan.limit : groups > plan.strength) {
             return;
         }
         if (const auto next = by.rules.companion(kind, plan.strength, groups, random_)) {

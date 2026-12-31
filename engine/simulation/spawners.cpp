@@ -16,15 +16,15 @@ std::int32_t largest_group(const formats::MonsterRecord& kind) {
 
 } // namespace
 
-bool Simulation::is_alive(std::uint32_t made_creature) const {
-    return std::ranges::find(spawns_, made_creature, &level::Spawn::number) != spawns_.end() ||
+bool Simulation::is_alive(std::uint32_t spawned_creature) const {
+    return std::ranges::find(spawns_, spawned_creature, &level::Spawn::number) != spawns_.end() ||
            std::ranges::any_of(actors_, [&](const Actor& actor) {
-               return actor.creature.number == made_creature && !actor.life.dead() && !actor.life.gone();
+               return actor.creature.number == spawned_creature && !actor.life.dead() && !actor.life.gone();
            });
 }
 
 void Simulation::run_spawners(float seconds, std::span<const SceneEvents::Occupant> occupants) {
-    if (making_) {
+    if (spawning_) {
         // shortcut: a spawner rests while the party is on another level; run it there once several levels run at a
         // time.
         std::erase_if(events_->spawners(), [&](Spawner& spawner) {
@@ -36,11 +36,11 @@ void Simulation::run_spawners(float seconds, std::span<const SceneEvents::Occupa
 // 1.5C `0045ca10` and `0045cec0`, Steam `0046bca0` and `0046c110`.
 bool Simulation::run(Spawner& spawner, float seconds, std::span<const SceneEvents::Occupant> occupants) {
     auto& next = spawner.next;
-    if (next.monster < 1 || static_cast<std::size_t>(next.monster) > making_->monsters->count()) {
+    if (next.monster < 1 || static_cast<std::size_t>(next.monster) > spawning_->monsters->count()) {
         return false;
     }
     const auto kind_of_the_next = [&] {
-        return formats::MonsterRecord::parse(making_->monsters->record(static_cast<std::size_t>(next.monster)));
+        return formats::MonsterRecord::parse(spawning_->monsters->record(static_cast<std::size_t>(next.monster)));
     };
     const auto segment = events_->segment();
     if (!spawner.counts && spawner.flag != 0 && flags_->get(segment, spawner.flag) == 0) {
@@ -70,7 +70,7 @@ bool Simulation::run(Spawner& spawner, float seconds, std::span<const SceneEvent
             if (std::ssize(spawner.living) >= spawner.limit) {
                 return true;
             }
-            if (spawner.counts && spawner.made >= spawner.limit) {
+            if (spawner.counts && spawner.spawned >= spawner.limit) {
                 if (spawner.living.empty() && spawner.flag != 0) {
                     flags_->set(segment, spawner.flag, 1);
                 }
@@ -91,10 +91,10 @@ bool Simulation::run(Spawner& spawner, float seconds, std::span<const SceneEvent
     if (!is_clear) {
         return true;
     }
-    const auto made = make_one(next);
-    if (made) {
-        ++spawner.made;
-        spawner.living.push_back(*made);
+    const auto spawned = spawn_one(next);
+    if (spawned) {
+        ++spawner.spawned;
+        spawner.living.push_back(*spawned);
     }
     spawner.effect_shown = false;
     spawner.seconds_left = spawner.pause;
@@ -103,7 +103,7 @@ bool Simulation::run(Spawner& spawner, float seconds, std::span<const SceneEvent
         return true;
     }
     // At the strength 0 and after no group, the chance is that of the record alone.
-    const auto companion = making_->rules.companion(kind_of_the_next(), 0, 0, random_).value_or(0);
+    const auto companion = spawning_->rules.companion(kind_of_the_next(), 0, 0, random_).value_or(0);
     if (companion != 0) {
         next.monster = companion;
         spawner.left_in_group.reset();

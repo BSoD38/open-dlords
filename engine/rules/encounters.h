@@ -19,11 +19,11 @@ struct Party {
     int summoned = 0;
 };
 
-// The rules of the creatures that the game makes around the party, at random or for an event (1.5C `004653f0` and
+// The rules of the creatures that the game spawns around the party, at random or for an event (1.5C `004653f0` and
 // `00464540`, Steam `0047b810` and `0047a870`): docs/systems/random-encounters.md.
 class Encounters {
 public:
-    // The most creatures made this way that are about at a time, and the most that a random encounter makes.
+    // The most creatures spawned this way that are about at a time, and the most that a random encounter spawns.
     static constexpr int most_about = 25;
     static constexpr int most_at_once = 12;
     // A bystander starts no encounter while more bystanders than this are about.
@@ -33,7 +33,7 @@ public:
         int strength = 0;
         // The number of creatures at which the encounter ends.
         int limit = most_at_once;
-        // Whether `limit` is the count that an event asks for. Such an encounter goes on until it has made that many.
+        // Whether `limit` is the count that an event asks for. Such an encounter goes on until that many are spawned.
         bool counted = false;
     };
 
@@ -44,7 +44,7 @@ public:
 
     // The settings of a segment with what the encounter option adds to each number.
     data::SegmentEncounters timing(data::SegmentEncounters of_segment) const;
-    // Whether a check starts an encounter. `about`: the creatures made this way that are there. `fighting`: those of
+    // Whether a check starts an encounter. `about`: the creatures spawned this way that are there. `fighting`: those of
     // them that are no bystanders. `since_rest`: the seconds since the rest after the last encounter ran out.
     bool starts(std::uint8_t segment, bool with_terrain, const Party& party, int about, int fighting, float since_rest,
                 std::minstd_rand& random) const;
@@ -60,7 +60,7 @@ public:
               int count, std::minstd_rand& random) const;
     // How many creatures of a monster come in a group, the first included.
     int group(const formats::MonsterRecord& kind, int strength, int members, std::minstd_rand& random) const;
-    // The monster of the group after the `groups` made so far, 0 where the record names none. Nothing when the
+    // The monster of the group after the `groups` spawned so far, 0 where the record names none. Nothing when the
     // monster's chance for another group fails.
     std::optional<std::uint16_t> companion(const formats::MonsterRecord& kind, int strength, int groups,
                                            std::minstd_rand& random) const;

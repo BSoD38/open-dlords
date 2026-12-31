@@ -221,8 +221,8 @@ struct LevelState {
         bool operator==(const Summoned&) const = default;
     };
 
-    // A living creature that was made around the party in mid-play: see `simulation::Simulation::make_by`.
-    struct Made {
+    // A living creature that was spawned around the party in mid-play: see `simulation::Simulation::spawn_by`.
+    struct Spawned {
         // Its record in D6MONS.DAT.
         std::uint16_t monster = 0;
         // See `level::SpawnFlag`.
@@ -235,7 +235,7 @@ struct LevelState {
         int stronger = 0;
         std::optional<Summoned> summoned{};
 
-        bool operator==(const Made&) const = default;
+        bool operator==(const Spawned&) const = default;
     };
 
     // Level number in its segment, from 1; 0 is the overworld.
@@ -244,7 +244,7 @@ struct LevelState {
     std::vector<Door> doors;
     std::vector<Waypoint> waypoints;
     std::vector<CreatureState> creatures;
-    std::vector<Made> made;
+    std::vector<Spawned> spawned;
     // Broken props, by their numbers among the objects of the level.
     std::vector<std::uint32_t> broken;
     // The placed items that have been picked up, numbered the same way.
@@ -323,10 +323,10 @@ struct SegmentState {
     };
     // One creature that an event asks for at a spot.
     struct NewCreature {
-        // Bit of `spawn_flags`: the creature is made there even where there is no room for it.
+        // Bit of `spawn_flags`: the creature is spawned there even where there is no room for it.
         static constexpr std::uint32_t exactly_there = 0x80;
 
-        // Of the table of monsters. Nothing is made for a number that the table does not have.
+        // Of the table of monsters. Nothing is spawned for a number that the table does not have.
         std::int32_t monster = 0;
         // A level of the segment, or `formats::SceneBounds::terrain`.
         std::int32_t level = formats::SceneBounds::terrain;
@@ -341,7 +341,7 @@ struct SegmentState {
 
         bool operator==(const NewCreature&) const = default;
     };
-    // Makes creatures at a spot, one after the other, each once nobody is in an area: see `simulation::Simulation`.
+    // Spawns creatures at a spot, one after the other, each once nobody is in an area: see `simulation::Simulation`.
     struct Spawner {
         NewCreature next;
         // The number of the area.
@@ -358,17 +358,17 @@ struct SegmentState {
         // is set. 0 for none.
         std::int32_t flag = 0;
         // The most of its creatures that live at a time, 0 for any number. With `counts`, also the number that it
-        // makes. Without `counts` and a flag, it makes as many as the largest group of the monster.
+        // spawns. Without `counts` and a flag, it spawns as many as the largest group of the monster.
         std::int32_t limit = 0;
         bool counts = false;
 
         float seconds_left = 0;
         // The effect has been shown, and its creature is due.
         bool effect_shown = false;
-        std::int32_t made = 0;
+        std::int32_t spawned = 0;
         // How many are left of the group. Empty until the group begins.
         std::optional<std::int32_t> left_in_group{};
-        // The numbers of its creatures that may still live: see `LevelState::Made`.
+        // The numbers of its creatures that may still live: see `LevelState::Spawned`.
         std::vector<std::uint32_t> living;
 
         bool operator==(const Spawner&) const = default;

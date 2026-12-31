@@ -33,8 +33,8 @@ constexpr double block_size = Terrain::block_size;
 // The scenery draws the leader as the monster of a block past the last one, with a body type of its own that no block
 // uses.
 constexpr std::uint32_t leaders_block = Terrain::block_count;
-// Likewise, the creatures made in mid-play are drawn as the monsters of the block after that one.
-constexpr std::uint32_t block_of_the_made = leaders_block + 1;
+// Likewise, the creatures spawned in mid-play are drawn as the monsters of the block after that one.
+constexpr std::uint32_t block_of_the_spawned = leaders_block + 1;
 constexpr std::size_t leaders_body_type = std::numeric_limits<std::size_t>::max();
 // Likewise, dropped items are drawn as items of that block. Their models, and those of what the leader holds and wears,
 // are numbered from here.
@@ -133,7 +133,7 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
         simulation_->drop_by({*tables_.treasures, *tables_.treasure_lists, tables_.items}, tables_.item_models);
     }
     if (tables_.monsters) {
-        simulation_->make_by({&tables_.encounters, &*tables_.monsters, rules::Encounters(steam_version_),
+        simulation_->spawn_by({&tables_.encounters, &*tables_.monsters, rules::Encounters(steam_version_),
                               static_cast<std::uint8_t>(segment), true, tables_.segments.segment(segment).encounters});
     }
     if (state != nullptr && !state->levels.empty()) {
@@ -231,7 +231,7 @@ void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
         prop_animations_[model.number] = std::move(model.animations);
         scenery_.set_model(model.number, std::move(model.drawable));
     }
-    // A creature made in mid-play may have brought any of these before the block that has them.
+    // A creature spawned in mid-play may have brought any of these before the block that has them.
     for (auto& body : block.bodies) {
         add_to(body_animations_[body.number], body.animations);
         if (!scenery_.has_body(body.number)) {
@@ -319,7 +319,7 @@ void OverworldScene::restart(const data::SegmentState* state) {
     if (brought_.valid()) {
         take(brought_.get());
     }
-    scenery_.drop_block(block_of_the_made);
+    scenery_.drop_block(block_of_the_spawned);
     simulation_.reset();
     populate(*models_, state);
     for (const auto& [number, block] : blocks_) {
@@ -533,7 +533,7 @@ void OverworldScene::settle_monsters(std::uint32_t block, terrain::Monsters mons
     }
 }
 
-void OverworldScene::add_made(const level::Spawn& spawn) {
+void OverworldScene::add_spawned(const level::Spawn& spawn) {
     const auto gear = tables_.gear();
     // The simulation has put it where it stands.
     const auto stays = [](const formats::Vec3&) { return std::optional<formats::Vec3>(); };
@@ -543,11 +543,11 @@ void OverworldScene::add_made(const level::Spawn& spawn) {
     }
 }
 
-MadeCreatureModels OverworldScene::lacking(const level::Creature& creature) {
+SpawnedCreatureModels OverworldScene::lacking(const level::Creature& creature) {
     const auto body_type = creature.body_type;
-    MadeCreatureModels wanted;
+    SpawnedCreatureModels wanted;
     wanted.body_type = body_type;
-    const auto ask_for = [&](MadeCreatureModels::Animated& part, const model::Drawable* loaded,
+    const auto ask_for = [&](SpawnedCreatureModels::Animated& part, const model::Drawable* loaded,
                              const model::AnimationSet& animations) {
         part.wanted = loaded == nullptr;
         part.numbers = cast_->missing_from(animations, body_type);
@@ -565,7 +565,7 @@ MadeCreatureModels OverworldScene::lacking(const level::Creature& creature) {
             }
             return;
         }
-        MadeCreatureModels::Animated part;
+        SpawnedCreatureModels::Animated part;
         ask_for(part,
                 scenery_.has_worn_model(item_model, body_type) ? &scenery_.worn_model(item_model, body_type) : nullptr,
                 worn_animations_[{item_model, body_type}]);
@@ -581,7 +581,7 @@ MadeCreatureModels OverworldScene::lacking(const level::Creature& creature) {
     return wanted;
 }
 
-void OverworldScene::take(MadeCreatureModels brought) {
+void OverworldScene::take(SpawnedCreatureModels brought) {
     const auto body_type = brought.body_type;
     const auto loaded = [](const std::optional<model::Drawable>& drawable) {
         return drawable && !drawable->models.empty();
@@ -622,20 +622,20 @@ void OverworldScene::show_arrived() {
             }
             take(brought_.get());
         }
-        show_made(oldest.creature, oldest.actor);
+        show_spawned(oldest.creature, oldest.actor);
         arriving_.pop_front();
     }
 }
 
-// shortcut: a creature that has gone keeps its place among the actors, and among those drawn until none of the made
+// shortcut: a creature that has gone keeps its place among the actors, and among those drawn until none of the spawned
 // is left; free both once a long play is seen to slow down.
-void OverworldScene::show_made(const level::Creature& creature, std::size_t actor) {
-    const auto is_made = [](const Inhabitant& inhabitant) { return inhabitant.block == block_of_the_made; };
+void OverworldScene::show_spawned(const level::Creature& creature, std::size_t actor) {
+    const auto is_made = [](const Inhabitant& inhabitant) { return inhabitant.block == block_of_the_spawned; };
     if (std::ranges::none_of(inhabitants_, [&](const Inhabitant& inhabitant) {
             return is_made(inhabitant) && !actor_of(inhabitant).life.gone();
         })) {
         std::erase_if(inhabitants_, is_made);
-        inhabited_.erase(block_of_the_made);
+        inhabited_.erase(block_of_the_spawned);
     }
     const auto gear = tables_.gear();
     const terrain::MonsterTables tables{
@@ -660,7 +660,7 @@ void OverworldScene::show_made(const level::Creature& creature, std::size_t acto
         [&](std::size_t body, const std::vector<data::TextureSwap>& swaps) {
             return scenery_.has_dressed_body(body, swaps);
         }};
-    auto monsters = inhabited_[block_of_the_made];
+    auto monsters = inhabited_[block_of_the_spawned];
     bool drawn = false;
     try {
         drawn = terrain::add_monster(monsters, creature, tables);
@@ -675,8 +675,8 @@ void OverworldScene::show_made(const level::Creature& creature, std::size_t acto
         ++left_out_.monsters;
         return;
     }
-    inhabitants_.push_back({actor, block_of_the_made});
-    settle_monsters(block_of_the_made, std::move(monsters));
+    inhabitants_.push_back({actor, block_of_the_spawned});
+    settle_monsters(block_of_the_spawned, std::move(monsters));
 }
 
 void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member) {
@@ -685,7 +685,7 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
         simulation_->fly_through(surroundings());
         simulation_->update(seconds, seconds_, member);
         for (const auto& spawn : simulation_->take_spawns()) {
-            add_made(spawn);
+            add_spawned(spawn);
         }
         show_arrived();
         launch_blow_effects(effects_, *simulation_, surroundings());

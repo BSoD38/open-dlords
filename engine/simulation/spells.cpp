@@ -235,8 +235,8 @@ void Simulation::choose_a_spell(Actor& actor, const std::optional<Member>& targe
         return;
     }
     const auto hurt = who_is_hurt(actor);
-    const auto own = std::ranges::count_if(made_, [&](const auto& made) {
-        return made.second.summoned && made.second.summoned->owner == actor.creature.number;
+    const auto own = std::ranges::count_if(spawned_, [&](const auto& spawned) {
+        return spawned.second.summoned && spawned.second.summoned->owner == actor.creature.number;
     });
     const rules::SpellSituation situation{.steam_version = fights_->is_steam_version(),
                                           .kind = actor.creature.kind,

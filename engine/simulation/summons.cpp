@@ -12,13 +12,13 @@ namespace odl::simulation {
 using formats::Vec3;
 
 const data::LevelState::Summoned* Simulation::summoned(const Actor& actor) const {
-    const auto made = made_.find(actor.creature.number);
-    return made != made_.end() && made->second.summoned ? &*made->second.summoned : nullptr;
+    const auto spawned = spawned_.find(actor.creature.number);
+    return spawned != spawned_.end() && spawned->second.summoned ? &*spawned->second.summoned : nullptr;
 }
 
 int Simulation::summoned_by_members() const {
-    return static_cast<int>(std::ranges::count_if(made_, [](const auto& made) {
-        return made.second.summoned && made.second.summoned->owner == level::first_party_member;
+    return static_cast<int>(std::ranges::count_if(spawned_, [](const auto& spawned) {
+        return spawned.second.summoned && spawned.second.summoned->owner == level::first_party_member;
     }));
 }
 
@@ -29,7 +29,7 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
     constexpr std::uint8_t comes_with = 65;
     const bool is_member = caster == level::first_party_member;
     const auto* creature = is_member ? nullptr : actor_with(caster);
-    if (!making_ || !fights_ || (is_member ? !leader_ : creature == nullptr)) {
+    if (!spawning_ || !fights_ || (is_member ? !leader_ : creature == nullptr)) {
         return 0;
     }
     rules::Summoner by{.member = is_member,
@@ -38,12 +38,12 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
                        .body_type = is_member ? leader_->body_type() : creature->creature.body_type,
                        .of_members = summoned_by_members()};
     int there = 0;
-    for (const auto& [number, made] : made_) {
-        there += made.summoned ? 1 : 0;
-        by.own += made.summoned && made.summoned->owner == caster ? 1 : 0;
+    for (const auto& [number, spawned] : spawned_) {
+        there += spawned.summoned ? 1 : 0;
+        by.own += spawned.summoned && spawned.summoned->owner == caster ? 1 : 0;
     }
     const auto what = rules::summoning(fights_->is_steam_version(), spell, by, random_);
-    if (!what || what->monster > making_->monsters->count()) {
+    if (!what || what->monster > spawning_->monsters->count()) {
         return 0;
     }
     const float half_the_height = (is_member ? leader_->movement.body().height : creature->life.tall()) / 2.0F;
@@ -60,10 +60,10 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
     }
     const auto in_water = [&](const Vec3& place) { return paths_.liquid_at(place) == Liquid::Water; };
     if (!spot || in_water(*spot) ||
-        data::any_box_holds(making_->places->empty_boxes, making_->segment, level_of_the_place(), *spot)) {
+        data::any_box_holds(spawning_->places->empty_boxes, spawning_->segment, level_of_the_place(), *spot)) {
         return 0;
     }
-    const auto kind = formats::MonsterRecord::parse(making_->monsters->record(what->monster));
+    const auto kind = formats::MonsterRecord::parse(spawning_->monsters->record(what->monster));
     const float tall = body_of(formats::MonsterRecord{}).height;
     const int count = std::clamp(rules::roll(kind.group, random_), 1, what->count);
     int come = 0;
@@ -97,12 +97,12 @@ void Simulation::welcome(Actor& actor, const data::LevelState::Summoned& summone
 // shortcut: it is gone at once, and keeps the quest items that it would drop; fade it over half a second once the
 // renderer can blend the meshes of creatures.
 void Simulation::pass_the_time_of_the_summoned(float seconds) {
-    std::erase_if(made_, [&](auto& entry) {
-        auto& [number, made] = entry;
-        if (!made.summoned) {
+    std::erase_if(spawned_, [&](auto& entry) {
+        auto& [number, spawned] = entry;
+        if (!spawned.summoned) {
             return false;
         }
-        auto& [owner, seconds_left, loyal_for] = *made.summoned;
+        auto& [owner, seconds_left, loyal_for] = *spawned.summoned;
         auto* actor = actor_with(number);
         seconds_left -= seconds;
         if (seconds_left <= 0.0F || (actor != nullptr && actor->life.dead())) {

@@ -475,7 +475,7 @@ RELEASE_TEST_CASE("game data: a bat flies about every level and a fish swims abo
     }
 }
 
-RELEASE_TEST_CASE("game data: every creature that an event makes at a spot, or a spawner, has room for it there") {
+RELEASE_TEST_CASE("game data: every creature that an event spawns at a spot, or a spawner, has room for it there") {
     using odl::data::EncounterTable;
     using odl::data::SegmentTable;
     using odl::simulation::SceneEvents;
@@ -518,7 +518,7 @@ RELEASE_TEST_CASE("game data: every creature that an event makes at a spot, or a
                 auto trigger = scene.triggers.triggers[i];
                 const auto* event = scripts.find(trigger.event);
                 const auto makes = [](const auto& instruction) {
-                    return instruction.opcode == EventScripts::MakeCreature ||
+                    return instruction.opcode == EventScripts::SpawnCreature ||
                            instruction.opcode == EventScripts::StartSpawner;
                 };
                 if (event == nullptr || std::ranges::none_of(event->instructions, makes)) {
@@ -563,7 +563,7 @@ RELEASE_TEST_CASE("game data: every creature that an event makes at a spot, or a
                                        static_cast<std::uint32_t>(level), flags, &events);
                     simulation->obstacles().set_props(0, props);
                 }
-                simulation->make_by({&places, &monsters, odl::rules::Encounters(false),
+                simulation->spawn_by({&places, &monsters, odl::rules::Encounters(false),
                                      static_cast<std::uint8_t>(segment), in_the_open, {}});
                 if (is_a_spawner && in_the_open && operand(12) > 0) {
                     const auto wall = std::ranges::find(placements, operand(12), &TerrainPlacement::id);
@@ -604,7 +604,7 @@ RELEASE_TEST_CASE("game data: every creature that an event makes at a spot, or a
     }
 }
 
-RELEASE_TEST_CASE("game data: a monster that an event makes for a quest settles that quest as it dies") {
+RELEASE_TEST_CASE("game data: a monster that an event spawns for a quest settles that quest as it dies") {
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);

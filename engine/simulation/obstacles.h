@@ -43,8 +43,8 @@ struct SolidProp {
     formats::Vec3 centre;
     float radius = 0;
 
-    // Where no creature is made: see `Obstacles::has_room`. `position` is that of the prop, and `whole` is its cylinder
-    // at the full radius of its kind.
+    // Where no creature is spawned: see `Obstacles::has_room`. `position` is that of the prop, and `whole` is its
+    // cylinder at the full radius of its kind.
     formats::Vec3 position;
     Body whole;
     bool has_path_map = false;
@@ -106,7 +106,7 @@ public:
     // The number of that creature, where all but `but` count.
     std::optional<std::uint32_t> first_creature_on(const formats::Vec3& from, const formats::Vec3& to, float radius,
                                                    std::uint32_t but) const;
-    // Whether the game would make a creature at `feet`: nothing is within `radius`. A creature or a prop counts as a
+    // Whether the game would spawn a creature at `feet`: nothing is within `radius`. A creature or a prop counts as a
     // cylinder, and a prop with a path map as the box around it, or as its triangles if it holds creatures.
     bool has_room(const formats::Vec3& feet, float radius) const;
     // The obstacles within `reach` of the body of a creature at `feet`. The creature steps onto anything no higher

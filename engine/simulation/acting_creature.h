@@ -171,7 +171,7 @@ public:
     void wake();
     // Called for an event.
     void set_can_be_hurt(bool can);
-    // Takes the party member as its target at once, as a creature made around the party does (1.5C `0048f0d0`).
+    // Takes the party member as its target at once, as a creature spawned around the party does (1.5C `0048f0d0`).
     void notice() { behaviour_.has_target = true; }
     // Holds it where it appears for `seconds`, as a creature that a spell has summoned.
     void arrive(float seconds);

@@ -52,7 +52,7 @@ effects::Obstacle nearest_of(effects::Obstacle obstacle, const simulation::Obsta
 
 // What a creature that appears in mid-play still lacks to be drawn. The scene says what it wants, and `Cast::bring`
 // loads it on another thread, so that play does not pause.
-struct MadeCreatureModels {
+struct SpawnedCreatureModels {
     // A model that the creature's animations pose: its body, or something that it wears.
     struct Animated {
         // Whether to load the drawable. Without that, `model` is the first model of the drawable that the scene has.
@@ -96,7 +96,7 @@ public:
     // Those of them that `set` lacks. Each is returned once for a set, which has to stay where it is.
     std::set<std::uint8_t> missing_from(const model::AnimationSet& set, std::size_t body_type);
     // Loads what is wanted. Safe to call on another thread, for a copy of the cast.
-    MadeCreatureModels bring(MadeCreatureModels wanted) const;
+    SpawnedCreatureModels bring(SpawnedCreatureModels wanted) const;
 
 private:
     model::AnimationSet bound(std::size_t body_type, const model::Model& model,

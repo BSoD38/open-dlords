@@ -152,18 +152,18 @@ public:
         return true;
     }
 
-    // Has a creature made in mid-play act. Nothing for one that is never active.
+    // Has a creature spawned in mid-play act. Nothing for one that is never active.
     std::optional<std::size_t> join(const level::Creature& creature) {
         return cast_.add(*scene_.simulation_, creature);
     }
     const Cast& cast() const { return cast_; }
 
     // The models and animations of a creature that are not loaded.
-    MadeCreatureModels lacking(const level::Creature& creature) {
+    SpawnedCreatureModels lacking(const level::Creature& creature) {
         const auto body_type = creature.body_type;
-        MadeCreatureModels wanted;
+        SpawnedCreatureModels wanted;
         wanted.body_type = body_type;
-        const auto ask_for_more = [&](MadeCreatureModels::Animated& part, Loaded& loaded) {
+        const auto ask_for_more = [&](SpawnedCreatureModels::Animated& part, Loaded& loaded) {
             part.numbers = cast_.missing_from(animations_of(loaded), body_type);
             if (!part.numbers.empty() && !loaded.shape.models.empty()) {
                 part.model = loaded.shape.models.front();
@@ -186,7 +186,7 @@ public:
                 }
                 return;
             }
-            MadeCreatureModels::Animated part;
+            SpawnedCreatureModels::Animated part;
             const auto worn = worn_models_.find({attachment.model, body_type});
             part.wanted = worn == worn_models_.end();
             if (part.wanted) {
@@ -203,7 +203,7 @@ public:
         return wanted;
     }
 
-    void take(MadeCreatureModels brought) {
+    void take(SpawnedCreatureModels brought) {
         const auto body_type = brought.body_type;
         const auto add_to = [](model::AnimationSet& set, const model::AnimationSet& more) {
             set.animations.insert(more.animations.begin(), more.animations.end());
@@ -543,7 +543,7 @@ void LevelScene::start(float doors, SegmentLogic* logic, const data::LevelState*
         }
         if (place && tables_->monsters) {
             const auto& segment = tables_->segments.segment(place->segment);
-            simulation_->make_by({&tables_->encounters, &*tables_->monsters, rules::Encounters(steam_version_),
+            simulation_->spawn_by({&tables_->encounters, &*tables_->monsters, rules::Encounters(steam_version_),
                                   static_cast<std::uint8_t>(place->segment),
                                   segment.settings && segment.settings->terrain, segment.encounters});
         }
@@ -690,7 +690,7 @@ void LevelScene::show_after_the_monsters() {
     give_own_poses();
 }
 
-void LevelScene::add_made(const level::Spawn& spawn) {
+void LevelScene::add_spawned(const level::Spawn& spawn) {
     if (!models_of_objects_ || !level_.place) {
         return;
     }
@@ -763,7 +763,7 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
     simulation_->fly_through(surroundings());
     simulation_->update(seconds, seconds_, member);
     for (const auto& spawn : simulation_->take_spawns()) {
-        add_made(spawn);
+        add_spawned(spawn);
     }
     show_arrived();
     if (effects_) {

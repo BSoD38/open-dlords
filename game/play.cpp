@@ -398,16 +398,16 @@ void Play::travel(const SceneEvents::Journey& journey) {
         }
     }
     segments_ = segments_now();
-    // The game takes the creatures made in mid-play away when the party leaves their segment, but for the kinds that
+    // The game takes the creatures spawned in mid-play away when the party leaves their segment, but for the kinds that
     // stay (1.5C `00531460`).
     const auto place = party_place();
     const auto left = std::ranges::find(segments_, place ? place->segment : 0, &data::SegmentState::number);
     if (place && left != segments_.end() && game_.tables.monsters) {
         const auto& monsters = *game_.tables.monsters;
         for (auto& on_level : left->levels) {
-            std::erase_if(on_level.made, [&](const data::LevelState::Made& made) {
-                return made.monster == 0 || made.monster > monsters.count() ||
-                       (formats::MonsterRecord::parse(monsters.record(made.monster)).flags &
+            std::erase_if(on_level.spawned, [&](const data::LevelState::Spawned& creature) {
+                return creature.monster == 0 || creature.monster > monsters.count() ||
+                       (formats::MonsterRecord::parse(monsters.record(creature.monster)).flags &
                         formats::MonsterRecord::Stays) == 0;
             });
         }

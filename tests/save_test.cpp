@@ -121,7 +121,7 @@ SegmentState some_segment() {
     spawner.counts = true;
     spawner.seconds_left = 1.25F;
     spawner.effect_shown = true;
-    spawner.made = 2;
+    spawner.spawned = 2;
     spawner.left_in_group = 3;
     spawner.living = {0x10002};
     segment.spawners.emplace_back();
@@ -131,7 +131,7 @@ SegmentState some_segment() {
     level.waypoints = {{17, true}};
     level.broken = {21, 30};
     level.taken = {40};
-    level.made = {{3, 0x10, 0x10002, {}, 2}, {4, 0x10, 0x10003, {}, 0, {{0, 12.5F, 3.0F}}}};
+    level.spawned = {{3, 0x10, 0x10002, {}, 2}, {4, 0x10, 0x10003, {}, 0, {{0, 12.5F, 3.0F}}}};
     level.dropped = {{81, {1, 2, 3}, {0, 128, 0}, 59.5F, false},
                      {546, {-4, 5, 6}, {}, {}, true, odl::data::ItemMake{2, 1, {{7, 3}}}},
                      {293, {7, 8, 9}, {-31.5F, 700, 12}, {}, false, {}, 9}};
@@ -300,7 +300,11 @@ TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {
     const auto stronger = before.find("\"stronger\"");
     REQUIRE(stronger != std::string::npos);
     before.replace(stronger, 10, "\"strongly\"");
-    CHECK(parsed(before).segments[0].levels[0].made[0].stronger == 0);
+    CHECK(parsed(before).segments[0].levels[0].spawned[0].stronger == 0);
+    // An older saved game with another name for its spawned creatures.
+    auto with_the_old_name = json;
+    with_the_old_name.replace(with_the_old_name.find("\"spawned\": ["), 9, "\"made\"");
+    CHECK(parsed(with_the_old_name).segments[0].levels[0].spawned == save.segments[0].levels[0].spawned);
     // An older saved game without whom its creature stays with, and without the gold of its character.
     auto older_creature = json;
     older_creature.replace(older_creature.find("\"follows\""), 9, "\"fellows\"");

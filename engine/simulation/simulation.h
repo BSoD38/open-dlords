@@ -38,7 +38,7 @@
 
 namespace odl::simulation {
 
-// The radius that the game tests the place of a made creature with, and the least width of a cell for one.
+// The radius that the game tests the place of a spawned creature with, and the least width of a cell for one.
 inline constexpr float room_of_a_creature = 544.0F;
 inline constexpr float least_cell = 1280.0F;
 
@@ -130,9 +130,9 @@ public:
         treasures_.emplace(treasures);
         item_models_ = &models;
     }
-    // What the creatures that appear around the leader in mid-play are made by: at random, as the segment's settings
+    // What spawns creatures around the leader in mid-play: at random, as the segment's settings
     // say (1.5C `004653f0`), or for an event. The tables have to outlive this object.
-    struct Making {
+    struct Spawning {
         const data::EncounterTable* places = nullptr;
         // D6MONS.DAT.
         const formats::RecordTable* monsters = nullptr;
@@ -142,16 +142,16 @@ public:
         // The settings of the segment, without what the encounter option adds.
         data::SegmentEncounters timing;
     };
-    // Without this call no creature is made in mid-play.
-    void make_by(const Making& making) { making_ = making; }
-    // Replaces the rules that `make_by` gave.
+    // Without this call no creature is spawned in mid-play.
+    void spawn_by(const Spawning& spawning) { spawning_ = spawning; }
+    // Replaces the rules that `spawn_by` gave.
     void set_encounter_rules(const rules::Encounters& rules) {
-        if (making_) {
-            making_->rules = rules;
+        if (spawning_) {
+            spawning_->rules = rules;
         }
     }
     // While held, no random encounter starts and the time to the next one does not pass, as while one of the game's
-    // screens is up (1.5C `006b0184`). Events go on making creatures. They are held until this is called.
+    // screens is up (1.5C `006b0184`). Events go on spawning creatures. They are held until this is called.
     void hold_encounters(bool held) { encounters_held_ = held; }
     // The time and the way to the next random encounter, in seconds and world units.
     struct EncounterClock {
@@ -165,11 +165,11 @@ public:
     void set_encounter_clock(EncounterClock& clock) { encounter_clock_ = &clock; }
     // A spell of the party member or creature with the number `caster` brings creatures to its side. `above` and
     // `factor`: see `rules::Summoner`. Returns how many come: they are among `take_spawns`. Needs `fight_by` and
-    // `make_by`.
+    // `spawn_by`.
     int summon(std::uint32_t caster, std::size_t spell, int above, float factor = 1.0F);
     // Null for a creature that no spell has summoned.
     const data::LevelState::Summoned* summoned(const Actor& actor) const;
-    // The creatures made since the last call, each where it stands. The caller builds them and adds them with
+    // The creatures spawned since the last call, each where it stands. The caller builds them and adds them with
     // `add_creature`.
     std::vector<level::Spawn> take_spawns() { return std::exchange(spawns_, {}); }
     // Returns the index in `actors()`, or nothing for a creature that is never active. `weapon` is the item that it
@@ -440,7 +440,7 @@ private:
     void drop_from_a_container(const SceneEvents::Treasure& treasure);
     // A trap sends the missile of its effect at the leader (1.5C `0053bd30`, Steam `0056ef70`).
     void spring(const SceneEvents::Sprung& sprung);
-    // A trap without an effect makes its monster exactly at its prop.
+    // A trap without an effect spawns its monster exactly at its prop.
     void ambush(const SceneEvents::Ambush& ambush);
     // A prop that is drawn, where it was placed.
     struct StandingProp {
@@ -484,26 +484,26 @@ private:
         int cells = 0;
         int count = 0;
     };
-    // The creatures made in mid-play that are there, dead or alive.
+    // The creatures spawned in mid-play that are there, dead or alive.
     struct About {
         int all = 0;
         int fighting = 0;
         int bystanders = 0;
     };
-    // Counts the time and the leader's way to the next random encounter, and makes it when it is due. `walked`: how
+    // Counts the time and the leader's way to the next random encounter, and spawns it when it is due. `walked`: how
     // far the leader went in these `seconds`, in world units.
     void pass_encounter_time(float seconds, float walked);
-    void make(const Wanted& wanted);
-    struct Made;
-    Made& put(std::uint16_t monster, const formats::Vec3& place, float heading, std::uint32_t flags, int stronger);
+    void spawn(const Wanted& wanted);
+    struct Spawned;
+    Spawned& put(std::uint16_t monster, const formats::Vec3& place, float heading, std::uint32_t flags, int stronger);
     // The number of the creature. Nothing when there is no room for it.
-    std::optional<std::uint32_t> make_one(const SceneEvents::NewCreature& wanted);
+    std::optional<std::uint32_t> spawn_one(const SceneEvents::NewCreature& wanted);
     using Spawner = SceneEvents::Spawner;
     void run_spawners(float seconds, std::span<const SceneEvents::Occupant> occupants);
     // False once the spawner is done.
     bool run(Spawner& spawner, float seconds, std::span<const SceneEvents::Occupant> occupants);
-    // Whether the creature with this number, made in mid-play, is there and alive.
-    bool is_alive(std::uint32_t made_creature) const;
+    // Whether the creature with this number, spawned in mid-play, is there and alive.
+    bool is_alive(std::uint32_t spawned_creature) const;
     // The place of a cell of the square around `spot`, by its place in the order of the cells. Nothing when no
     // creature can be put there.
     std::optional<formats::Vec3> place_in_a_cell(const formats::Vec3& spot, int tried, float width,
@@ -512,7 +512,7 @@ private:
     // What a summoned creature does first.
     static void welcome(Actor& actor, const data::LevelState::Summoned& summoned);
     void pass_the_time_of_the_summoned(float seconds);
-    About made_about() const;
+    About spawned_about() const;
     // Whether a character talks with the leader.
     bool in_a_talk() const;
     rules::Party party() const;
@@ -526,7 +526,7 @@ private:
     // The same in a level (1.5C `004d5b60`): at a waypoint that no creature stands at and the leader does not see
     // from within 28,672 units.
     std::optional<std::pair<formats::Vec3, float>> spot_by_the_waypoints();
-    // Whether a creature made in mid-play is so far from the leader that the game removes it (1.5C `00497340`).
+    // Whether a creature spawned in mid-play is so far from the leader that the game removes it (1.5C `00497340`).
     bool is_left_behind(const Actor& actor) const;
 
     WorldFlags* flags_;
@@ -584,14 +584,14 @@ private:
         float left = 0;
     };
     std::optional<Charge> charge_;
-    std::optional<Making> making_;
+    std::optional<Spawning> spawning_;
     bool encounters_held_ = true;
     EncounterClock own_encounter_clock_;
     EncounterClock* encounter_clock_ = &own_encounter_clock_;
     std::vector<level::Spawn> spawns_;
-    // What the events have asked for and no leader was there to make.
-    std::vector<SceneEvents::MadeCreatures> asked_for_;
-    struct Made {
+    // What the events have asked for and could not be spawned without a leader.
+    std::vector<SceneEvents::SpawnRequest> asked_for_;
+    struct Spawned {
         std::uint32_t spawn_flags = 0;
         // What the encounter added to the strength of the creature, in tenths: see `Actor::arm`.
         int stronger = 0;
@@ -599,10 +599,10 @@ private:
         bool bystander = false;
         std::optional<data::LevelState::Summoned> summoned{};
     };
-    // The creatures made in mid-play, keyed by their numbers.
-    std::map<std::uint32_t, Made> made_;
-    std::vector<data::LevelState::Made> remembered_made_;
-    std::uint32_t next_made_ = level::first_made_creature;
+    // The creatures spawned in mid-play, keyed by their numbers.
+    std::map<std::uint32_t, Spawned> spawned_;
+    std::vector<data::LevelState::Spawned> remembered_spawned_;
+    std::uint32_t next_spawned_ = level::first_spawned_creature;
 };
 
 } // namespace odl::simulation

@@ -1553,7 +1553,7 @@ RELEASE_TEST_CASE("game data: in the play scene creatures come at a member who w
         const auto made = [&] {
             std::vector<const simulation::Actor*> actors;
             for (const auto& actor : std::as_const(*play).simulation().actors()) {
-                if (actor.creature.number >= level::first_made_creature && !actor.life.gone()) {
+                if (actor.creature.number >= level::first_spawned_creature && !actor.life.gone()) {
                     actors.push_back(&actor);
                 }
             }
@@ -1630,7 +1630,7 @@ RELEASE_TEST_CASE("game data: in the play scene creatures come at a member who w
         const auto made = [&] {
             std::vector<const simulation::Actor*> actors;
             for (const auto& actor : std::as_const(*play).simulation().actors()) {
-                if (actor.creature.number >= level::first_made_creature && !actor.life.gone()) {
+                if (actor.creature.number >= level::first_spawned_creature && !actor.life.gone()) {
                     actors.push_back(&actor);
                 }
             }
@@ -1692,7 +1692,7 @@ RELEASE_TEST_CASE("game data: in the play scene an event of the overworld makes 
         const auto made = [&] {
             std::vector<const simulation::Actor*> actors;
             for (const auto& actor : std::as_const(*play).simulation().actors()) {
-                if (actor.creature.number >= level::first_made_creature && !actor.life.gone()) {
+                if (actor.creature.number >= level::first_spawned_creature && !actor.life.gone()) {
                     actors.push_back(&actor);
                 }
             }
@@ -1770,7 +1770,7 @@ RELEASE_TEST_CASE("game data: in the play scene the monster of a quest waits for
         save.members.front().character->hit_points = 30000;
         save.members.front().character->attributes.fill(200);
         for (auto& level : save.segments.front().levels) {
-            for (auto& creature : level.made) {
+            for (auto& creature : level.spawned) {
                 creature.state.hit_points = 1;
                 save.members.front().position = creature.state.position - formats::Vec3{0.0F, 0.0F, 2000.0F};
             }

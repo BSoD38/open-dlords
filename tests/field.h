@@ -92,7 +92,7 @@ struct Field {
         simulation->fight_by(odl::rules::Fights(steam), items);
         simulation->grow_by(odl::rules::Growth(steam, character_rules));
         simulation->drop_by({odl::formats::RecordTable{}, odl::formats::RecordTable{}, items}, item_models);
-        simulation->make_by({&places, &monsters, odl::rules::Encounters(steam), 0, true, {}});
+        simulation->spawn_by({&places, &monsters, odl::rules::Encounters(steam), 0, true, {}});
         simulation->lead({30, start, 0.0F, actions});
         simulation->leader()->character = &character;
     }

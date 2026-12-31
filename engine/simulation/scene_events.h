@@ -85,9 +85,9 @@ public:
 
         bool operator==(const Moved&) const = default;
     };
-    // Creatures that an event makes around a spot, as a random encounter makes them.
-    struct MadeCreatures {
-        // Of the table of monsters, or -1 for one drawn from the tables of the place. Nothing is made for another.
+    // Creatures that an event has spawned around a spot, as a random encounter spawns them.
+    struct SpawnRequest {
+        // Of the table of monsters, or -1 for one drawn from the tables of the place. Nothing is spawned for another.
         std::int32_t monster = 0;
         // A level of the segment, or `SceneBounds::terrain`.
         std::int32_t level = formats::SceneBounds::terrain;
@@ -96,12 +96,12 @@ public:
         // See `level::SpawnFlag`.
         std::uint32_t spawn_flags = 0;
         // The most cells around the spot that are tried, and the creatures asked for. 0 stands for 25 cells, and for
-        // as many creatures as a random encounter would make.
+        // as many creatures as a random encounter would spawn.
         std::int32_t cells = 0;
         std::int32_t count = 0;
         bool onto_the_ground = true;
 
-        bool operator==(const MadeCreatures&) const = default;
+        bool operator==(const SpawnRequest&) const = default;
     };
     // The party goes to another segment.
     struct Journey {
@@ -141,11 +141,11 @@ public:
 
         bool operator==(const Sprung&) const = default;
     };
-    // The monster that a trap without an effect makes at its prop.
+    // The monster that a trap without an effect spawns at its prop.
     struct Ambush {
         formats::SceneObjectId prop;
         std::uint16_t monster = 0;
-        // The monster is made 160 units above the prop.
+        // The monster is spawned 160 units above the prop.
         bool raised = false;
 
         bool operator==(const Ambush&) const = default;
@@ -169,9 +169,9 @@ public:
         std::vector<ShownProp> shown;
         // The props that have moved along their walk paths: `prop_offset` says how far.
         std::vector<formats::SceneObjectId> walked;
-        // shortcut: what an event makes on a level that the party is not on waits until the party is there, and is
-        // not saved; make it at once when several levels run at a time.
-        std::vector<MadeCreatures> made;
+        // shortcut: what an event spawns on a level that the party is not on waits until the party is there, and is
+        // not saved; spawn it at once when several levels run at a time.
+        std::vector<SpawnRequest> spawn_requests;
         std::vector<NewCreature> new_creatures;
         std::vector<AttachedItem> attached;
     };
@@ -276,7 +276,7 @@ private:
     // any other starts again from the first.
     void advance_place(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     void set_can_be_hurt(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
-    void make_creature(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    void spawn_creature(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     void start_spawner(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     bool has_item(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor) const;
     void take_item(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor);

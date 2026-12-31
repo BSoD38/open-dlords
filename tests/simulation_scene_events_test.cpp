@@ -83,8 +83,8 @@ EventScripts events() {
     add("change", {instruction(EventScripts::ChangeProp, {0, 1, 2, 3})});
     add("walk", {instruction(EventScripts::WalkProp, {0, 1, 2, 3, 4, 5})});
     add("area to prop", {instruction(EventScripts::MoveAreaToProp, {0, 1, 2})});
-    add("make", {instruction(EventScripts::MakeCreatures, {0, 1, 2, 3, 4, 5, 6, 7, 8})});
-    add("make one", {instruction(EventScripts::MakeCreature, {0, 1, 2, 3, 4, 5, 6, 7})});
+    add("spawn", {instruction(EventScripts::SpawnCreatures, {0, 1, 2, 3, 4, 5, 6, 7, 8})});
+    add("spawn one", {instruction(EventScripts::SpawnCreature, {0, 1, 2, 3, 4, 5, 6, 7})});
     add("spawner", {instruction(EventScripts::StartSpawner,
                                 {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18})});
     add("encounters", {instruction(EventScripts::SetEncounters, {0, 1, 2})});
@@ -595,7 +595,7 @@ TEST_CASE("the first use of a prop rolls its lock or its trap, which then waits 
     CHECK_FALSE(scene.running->can_operate({200023}));
 }
 
-TEST_CASE("a trap that is left without an effect makes its ambush monster, with the ambush chance") {
+TEST_CASE("a trap that is left without an effect spawns its ambush monster, with the ambush chance") {
     using Ambush = SceneEvents::Ambush;
     struct Given {
         std::uint32_t object;
@@ -1263,22 +1263,22 @@ TEST_CASE("the state of a segment that its tables do not have is passed over") {
 
 TEST_CASE("an event asks for creatures on a level of the segment or on the terrain") {
     Scene scene;
-    scene.trigger("make", {7, 100, 200, 300, this_level, 0x28, 9, 3, 1}, 3, SceneRepeat::Always, Condition::Rising);
-    scene.trigger("make", {-1, 4, 5, 6, SceneBounds::terrain}, 3, SceneRepeat::Always, Condition::Rising);
+    scene.trigger("spawn", {7, 100, 200, 300, this_level, 0x28, 9, 3, 1}, 3, SceneRepeat::Always, Condition::Rising);
+    scene.trigger("spawn", {-1, 4, 5, 6, SceneBounds::terrain}, 3, SceneRepeat::Always, Condition::Rising);
     scene.change(3);
-    using Made = SceneEvents::MadeCreatures;
-    CHECK(scene.running->take_outcome(this_level + 1).made.empty());
-    CHECK(scene.running->take_outcome(this_level).made ==
-          std::vector<Made>{{7, this_level, {100.0F, 200.0F, 300.0F}, 0x28, 9, 3, false}});
-    CHECK(scene.running->take_outcome(this_level).made.empty());
-    CHECK(scene.running->take_outcome(0).made ==
-          std::vector<Made>{{-1, SceneBounds::terrain, {4.0F, 5.0F, 6.0F}, 0, 0, 0, true}});
+    using Request = SceneEvents::SpawnRequest;
+    CHECK(scene.running->take_outcome(this_level + 1).spawn_requests.empty());
+    CHECK(scene.running->take_outcome(this_level).spawn_requests ==
+          std::vector<Request>{{7, this_level, {100.0F, 200.0F, 300.0F}, 0x28, 9, 3, false}});
+    CHECK(scene.running->take_outcome(this_level).spawn_requests.empty());
+    CHECK(scene.running->take_outcome(0).spawn_requests ==
+          std::vector<Request>{{-1, SceneBounds::terrain, {4.0F, 5.0F, 6.0F}, 0, 0, 0, true}});
 }
 
 TEST_CASE("an event asks for one creature on a level of the segment or on the terrain") {
     Scene scene;
-    scene.trigger("make one", {7, 100, 200, 300, this_level, 512, 90, 0xA8}, 3);
-    scene.trigger("make one", {8, 4, 5, 6, SceneBounds::terrain}, 3);
+    scene.trigger("spawn one", {7, 100, 200, 300, this_level, 512, 90, 0xA8}, 3);
+    scene.trigger("spawn one", {8, 4, 5, 6, SceneBounds::terrain}, 3);
     scene.change(3);
     using New = SceneEvents::NewCreature;
     CHECK(scene.running->take_outcome(this_level + 1).new_creatures.empty());

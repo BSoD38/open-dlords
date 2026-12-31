@@ -239,8 +239,8 @@ monster of the next group (`companion`). `odl::data::EncounterTable` answers wha
 of the tables.
 
 `odl::simulation::Simulation` counts the time and the way of the member, finds the spot and
-the cells, and makes the creatures (`engine/simulation/encounters.cpp`). A scene says what
-to make them from with `make_by`, and takes those that were made with `take_spawns`. Each
+the cells, and spawns the creatures (`engine/simulation/encounters.cpp`). A scene says what
+to spawn them by with `spawn_by`, and takes those that were spawned with `take_spawns`. Each
 has a number among the objects from 65,536 on, which nothing placed has, and the member as
 its target. It is [taken away](#when-they-go) as in the game.
 

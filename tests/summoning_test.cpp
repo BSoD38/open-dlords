@@ -292,16 +292,16 @@ TEST_CASE("a summoned creature leaves when its time is over, and a saved game ke
     CHECK(!field.actor(ally).life.gone());
 
     auto state = field.simulation->state();
-    REQUIRE(state.made.size() == 1);
-    REQUIRE(state.made[0].summoned);
-    CHECK(state.made[0].summoned->owner == me);
-    CHECK(state.made[0].summoned->seconds_left == doctest::Approx(29.0F).epsilon(0.01));
+    REQUIRE(state.spawned.size() == 1);
+    REQUIRE(state.spawned[0].summoned);
+    CHECK(state.spawned[0].summoned->owner == me);
+    CHECK(state.spawned[0].summoned->seconds_left == doctest::Approx(29.0F).epsilon(0.01));
     data::Save save;
     save.segments = {{}};
     save.segments[0].levels = {state};
     const auto json = save.serialize();
     const auto read = data::Save::parse(std::as_bytes(std::span(json)));
-    REQUIRE(read.segments[0].levels[0].made == state.made);
+    REQUIRE(read.segments[0].levels[0].spawned == state.spawned);
 
     Field again(true);
     again.simulation->resume(read.segments[0].levels[0]);
@@ -313,7 +313,7 @@ TEST_CASE("a summoned creature leaves when its time is over, and a saved game ke
     again.live(2.0F);
     CHECK(again.actor(ally).life.gone());
     CHECK(!again.actor(ally).is_seen());
-    CHECK(again.simulation->state().made.empty());
+    CHECK(again.simulation->state().spawned.empty());
     CHECK(again.simulation->summoned(again.actor(ally)) == nullptr);
 }
 
@@ -329,7 +329,7 @@ TEST_CASE("a summoned creature that is killed is gone at once, and the leader is
     CHECK(field.character.experience == 0);
 }
 
-TEST_CASE("the death of a quest's monster settles the quest and has its event make another, unless it was summoned") {
+TEST_CASE("the death of a quest's monster settles the quest and has its event spawn another, unless it was summoned") {
     constexpr std::uint16_t boar_bone = 648;
     constexpr std::int32_t made = 71;
     const auto kill = [](Field& field, std::uint32_t number) {
@@ -390,9 +390,9 @@ TEST_CASE("a creature that is no longer loyal breaks free some time after, and g
     const auto ally = field.summon_one(haunt);
     field.live(2.0F);
     auto state = field.simulation->state();
-    REQUIRE(state.made[0].summoned->loyal_for);
-    state.made[0].summoned->loyal_for = 1.0F;
-    state.made[0].summoned->seconds_left = 3000.0F;
+    REQUIRE(state.spawned[0].summoned->loyal_for);
+    state.spawned[0].summoned->loyal_for = 1.0F;
+    state.spawned[0].summoned->seconds_left = 3000.0F;
 
     Field again;
     again.simulation->resume(state);
@@ -414,23 +414,23 @@ TEST_CASE("a creature that is no longer loyal breaks free some time after, and g
     CHECK(!again.actor(ally).life.behaviour().follows);
     again.live(1.0F);
     CHECK(again.target_of(ally) == me);
-    CHECK(again.simulation->state().made[0].summoned->owner == std::nullopt);
+    CHECK(again.simulation->state().spawned[0].summoned->owner == std::nullopt);
 }
 
 TEST_CASE("what a monster summons has no side, goes for the leader, and is for a time only") {
     Field field;
     const auto caster = field.add(start + Vec3{0.0F, 0.0F, 9000.0F}, first, monster, {.speed = 0});
     REQUIRE(field.simulation->summon(caster, beast, 5) == 1);
-    const auto made = field.bring().front();
+    const auto spawned = field.bring().front();
     // It faces as its caster does.
-    CHECK(field.actor(made).creature.heading == 512.0F);
-    CHECK(field.actor(made).creature.kind == beast_monster);
+    CHECK(field.actor(spawned).creature.heading == 512.0F);
+    CHECK(field.actor(spawned).creature.kind == beast_monster);
     field.live(3.0F);
-    CHECK(!field.actor(made).life.behaviour().ally);
-    CHECK(!field.actor(made).life.behaviour().follows);
-    CHECK(field.target_of(made) == me);
+    CHECK(!field.actor(spawned).life.behaviour().ally);
+    CHECK(!field.actor(spawned).life.behaviour().follows);
+    CHECK(field.target_of(spawned) == me);
     CHECK(field.target_of(caster) == me);
-    CHECK(field.simulation->summoned(field.actor(made))->owner == caster);
+    CHECK(field.simulation->summoned(field.actor(spawned))->owner == caster);
     CHECK(field.simulation->summon(second, beast, 5) == 0);
 }
 
