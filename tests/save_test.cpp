@@ -100,6 +100,7 @@ SegmentState some_segment() {
     segment.switches = {{1, true, false}, {2, false, true, true}};
     segment.specials = {5};
     segment.traps = {0, 8};
+    segment.rolled_traps = {{3, 5, false, 2}, {4, 0, true, 0}};
     segment.props = {{{331}, std::nullopt, {0, 2048, 0}, {0, 4096, 0}, 1024}, {{200020}, false, {}, {}, 0}};
     segment.waiting = {{2, 1, SegmentState::Occupant{{1, 2, 3}, odl::formats::SceneObjectId{200007}}, 0.5F, {}, {}},
                        {3, 0, {}, 0, odl::formats::SceneObjectId{200004}, 9}};

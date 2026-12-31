@@ -422,8 +422,9 @@ goes off sends its missile at the leader from above its prop. Until a screen is 
 game program answers every attempt with outcome 0, so every lock opens and every trap is
 disarmed at the first use. A member with the key of the switch on the prop passes the lock or
 the trap. Not there: the screen for an item that lies, whose lock or trap is dealt with as
-the item is picked up. What a record has rolled is not saved, so one that waits is rolled
-again after a load.
+the item is picked up. What a record has rolled is saved with the segment, as the game
+saves it: a lock or a trap that waits keeps its effect, stays jammed and has gone off as
+often as before when the party comes back or a game is loaded.
 
 The keys of [the switches](#switches) follow the rules above, for the member that the party
 is played with. A switch that lacks its key stays as it is, and so far nothing tells the

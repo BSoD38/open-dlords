@@ -115,7 +115,7 @@ The header is 27 × i32: an offset and a count for each part.
 | 18, 19 | Areas | i32 number, i16, 3 × u8 |
 | 20, 21 | Specials | i32 number, i16, 3 × u8 |
 | 22, 23 | Switches | i32 number, i16, 3 × u8, i16 |
-| 24, 25 | Traps | i32 number, 2 × i32, 3 × i16, 6 bytes |
+| 24, 25 | Traps | i32 number, then of [the record](scene-tables.md) the effects, the effect picked, the status, the state, how often the trap has gone off, and the 6 bytes at 22 |
 | 14, 15 | Settings and the queue of events | See below |
 
 The parts stand in the file in the order of this table. The five

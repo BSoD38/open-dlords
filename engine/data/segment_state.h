@@ -295,6 +295,17 @@ struct SegmentState {
 
         bool operator==(const Prop&) const = default;
     };
+    // A lock or a trap that waits for an attempt: what the first use of its record has left the record as.
+    struct RolledTrap {
+        // Of the trap table, counted from 0.
+        std::size_t trap = 0;
+        // 0 for a lock, otherwise the one effect that the trap has kept of those of its record.
+        std::int32_t effect = 0;
+        bool jammed = false;
+        std::int32_t times_sprung = 0;
+
+        bool operator==(const RolledTrap&) const = default;
+    };
     // Who sets off an event.
     struct Occupant {
         // At half the actor's height, in world units from the origin of the level.
@@ -396,6 +407,7 @@ struct SegmentState {
     // The numbers of finished specials, and of traps that have been dealt with.
     std::vector<std::int32_t> specials;
     std::vector<std::size_t> traps;
+    std::vector<RolledTrap> rolled_traps;
     std::vector<Prop> props;
     std::vector<Waiting> waiting;
     // Creatures that events have woken on levels that nobody has visited since.

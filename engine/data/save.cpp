@@ -282,6 +282,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState, number, doors, waypo
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Trigger, number, active, last_seen, arguments)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Area, number, active, inside)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState::Switch, number, on, enabled, unlocked)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::RolledTrap, trap, effect, jammed, times_sprung)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Prop, prop, shown, offset, walks_to, speed)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Occupant, position, creature)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Vulnerability, creature, can_be_hurt)
@@ -292,9 +293,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::NewCreature, monster, level, po
                                    onto_the_ground)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Spawner, next, area, effect, prop, effect_height, delay, pause, flag,
                                    limit, counts, seconds_left, effect_shown, spawned, left_in_group, living)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState, number, triggers, areas, switches, specials, traps, props,
-                                                waiting, woken, vulnerabilities, attached, encounters_on,
-                                                encounter_tables, spawners, levels)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState, number, triggers, areas, switches, specials, traps,
+                                                rolled_traps, props, waiting, woken, vulnerabilities, attached,
+                                                encounters_on, encounter_tables, spawners, levels)
 
 void to_json(Json& json, const Character& character) {
     if (!character.id.empty()) {

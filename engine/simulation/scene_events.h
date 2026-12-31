@@ -324,7 +324,6 @@ private:
     // Of every area, whether the member of the party was in it.
     std::vector<bool> was_inside_;
     // Of every record of the trap table: nothing until its first use, and for one that it left without an effect.
-    // shortcut: not saved, so a lock or a trap that waits is rolled again after a load; save it with the segment.
     std::vector<std::optional<Roll>> rolls_;
     std::optional<Attempt> attempt_;
     std::minstd_rand random_{std::random_device{}()};

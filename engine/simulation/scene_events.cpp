@@ -183,6 +183,9 @@ data::SegmentState SceneEvents::state() const {
         if (tables_.traps.traps[i].armed != as_made_.traps.traps[i].armed) {
             state.traps.push_back(i);
         }
+        if (const auto& rolled = rolls_[i]; rolled && tables_.traps.traps[i].armed) {
+            state.rolled_traps.push_back({i, rolled->effect, rolled->jammed, rolled->times_sprung});
+        }
     }
     for (const auto& [id, prop] : props_) {
         if (prop.shown || prop.speed > 0.0F || prop.offset != Vec3{}) {
@@ -235,6 +238,15 @@ void SceneEvents::resume(const data::SegmentState& state) {
         if (index < tables_.traps.traps.size()) {
             tables_.traps.traps[index].armed = false;
             outcome_.opened.push_back(tables_.traps.traps[index].object);
+        }
+    }
+    for (const auto& was : state.rolled_traps) {
+        if (was.trap >= rolls_.size() || was.effect < 0 || was.effect >= formats::SceneTraps::effect_count) {
+            continue;
+        }
+        const auto& trap = tables_.traps.traps[was.trap];
+        if (trap.armed && (trap.effects >> was.effect & 1U) != 0) {
+            rolls_[was.trap] = Roll{was.effect, was.jammed, std::max(was.times_sprung, 0)};
         }
     }
     for (const auto& was : state.props) {

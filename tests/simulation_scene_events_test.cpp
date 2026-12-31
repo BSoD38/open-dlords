@@ -734,6 +734,57 @@ TEST_CASE("a trap that wears out is dealt with once it has gone off more than tw
     }
 }
 
+TEST_CASE("a lock or a trap that waits is as it was rolled when the party comes back to the segment") {
+    using Attempt = SceneEvents::Attempt;
+    using Rolled = data::SegmentState::RolledTrap;
+    constexpr std::uint32_t of_several = 1U << 2 | 1U << 5 | 1U << 9 | 1U << 13;
+    Scene scene;
+    scene.tables.traps.traps.push_back(trap_with(of_several, 2));
+    auto wearing = trap_with(1U << 2, 1, {200021});
+    wearing.wears_out = true;
+    scene.tables.traps.traps.push_back(wearing);
+    scene.tables.traps.traps.push_back(trap_with(1U, 3, {200022}));
+    scene.tables.traps.traps.push_back(trap_with(1U << 4, 3, {200023}));
+    scene.tables.traps.traps.push_back(trap_with(1U << 4, 3, {200024}));
+    scene.start();
+    scene.running->operate(prop);
+    const auto kept = scene.running->take_attempt();
+    REQUIRE(kept);
+    for (const std::uint32_t object : {200021U, 200021U, 200022U}) {
+        scene.running->operate({object});
+        scene.running->conclude({object}, Result::Failed, false);
+    }
+    // Trap 3 is not used, and trap 4 is dealt with.
+    scene.running->operate({200024});
+    scene.running->conclude({200024}, Result::Solved, false);
+    scene.running->take_outcome(this_level);
+    CHECK(scene.running->state().rolled_traps ==
+          std::vector<Rolled>{{0, kept->effect, false, 0}, {1, 2, false, 2}, {2, 0, true, 0}});
+
+    for (int time = 0; time < 20; ++time) {
+        scene.start_again();
+        scene.running->operate(prop);
+        CHECK(scene.running->take_attempt() == kept);
+    }
+    scene.running->operate({200022});
+    CHECK(scene.running->take_attempt() == Attempt{{200022}, 0, 3, true});
+    // The trap of level 1 has gone off twice, and gives way when it goes off after the third time.
+    scene.running->take_outcome(this_level);
+    scene.running->conclude({200021}, Result::Failed, false);
+    CHECK(scene.running->take_outcome(this_level).opened.empty());
+    scene.running->conclude({200021}, Result::Failed, false);
+    CHECK(scene.running->take_outcome(this_level).opened == std::vector<SceneObjectId>{{200021}});
+
+    // What the tables do not have is passed over: an effect that is not of the record, a trap that is not there,
+    // one that is dealt with, and an effect that the game does not know.
+    data::SegmentState odd;
+    odd.traps = {3};
+    odd.rolled_traps = {{0, 3, false, 0}, {9, 2, false, 0}, {3, 4, false, 0}, {4, 14, false, 0}, {4, -1, false, 0},
+                        {1, 2, false, -5}};
+    scene.start(&odd);
+    CHECK(scene.running->state().rolled_traps == std::vector<Rolled>{{1, 2, false, 0}});
+}
+
 TEST_CASE("a switch behind a lock is operated once the lock is dealt with") {
     Scene scene;
     scene.add_switch(prop, 7);
