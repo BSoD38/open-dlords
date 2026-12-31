@@ -768,6 +768,7 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
     show_arrived();
     if (effects_) {
         launch_blow_effects(*effects_, *simulation_, surroundings());
+        show_beams(*effects_, *simulation_, tables_->scene_rules.beams);
         emitters_of_items_.follow(*effects_, *simulation_);
     }
     if (item_changes_ != simulation_->items().changes() || missiles_shown_ || !simulation_->missiles().empty()) {
@@ -814,6 +815,9 @@ void LevelScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Camera&
         renderer_.lights.push_back(
             party_light_.on_walls(level_.bsp, bearer->feet, bearer->heading, flicker_, placements()));
     }
+    for (const auto& added : added_lights()) {
+        renderer_.lights.push_back(added.light.on_walls(added.position));
+    }
     if (effects_) {
         for (const auto& effect : effects_->lights()) {
             renderer_.lights.push_back(effect.light.on_walls(effect.position));
@@ -833,6 +837,17 @@ void LevelScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Camera&
     if (effects_) {
         draw_effects(commands, extent, camera, shown_fog);
     }
+}
+
+// The game paints these into the lightmaps, which comes to the same as a moving light without `extra`.
+std::vector<Effects::Lit> LevelScene::added_lights() const {
+    std::vector<Effects::Lit> added;
+    for (const auto& prop : showable_props_) {
+        if (const auto* light = prop.emitter ? simulation_->added_light(prop.object) : nullptr) {
+            added.push_back({emitter_of(prop).position, light_of(*light)});
+        }
+    }
+    return added;
 }
 
 // 1.5C `00453e30`, Steam `00468a70`.
@@ -1102,6 +1117,10 @@ void LevelScene::gather_lights(const Camera& camera, const std::optional<LightBe
     lights_.resize(lasting_lights_);
     if (bearer) {
         lights_.push_back(party_light_.on_objects(level_.bsp, bearer->feet, vec3(camera.position), placements()));
+    }
+    for (const auto& added : added_lights()) {
+        lights_.push_back(added.light.on_level_objects(added.position));
+        lights_.back().special = false;
     }
     if (effects_) {
         for (const auto& effect : effects_->lights()) {

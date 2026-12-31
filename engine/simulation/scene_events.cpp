@@ -8,6 +8,7 @@
 #include <cmath>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <numbers>
 #include <string>
 #include <utility>
@@ -123,9 +124,9 @@ std::vector<Entry> on_level(std::vector<Entry>& all, std::uint32_t level, Object
     return taken;
 }
 
-// The same for what an event spawns, whose `level` is a number of the scene tables.
+// The same for what an event spawns or launches, whose `level` is a number of the scene tables.
 template <typename Request>
-std::vector<Request> spawned_on(std::vector<Request>& all, std::uint32_t level) {
+std::vector<Request> asked_for_on(std::vector<Request>& all, std::uint32_t level) {
     return on_level(all, level, [](const Request& request) {
         return SceneObjectId{static_cast<std::uint32_t>(std::max(request.level, 0)) * SceneObjectId::ids_per_level};
     });
@@ -202,6 +203,7 @@ data::SegmentState SceneEvents::state() const {
     state.encounters_on = encounters_on_;
     state.encounter_tables = encounter_tables_;
     state.spawners = spawners_;
+    state.beams = beams_;
     return state;
 }
 
@@ -275,6 +277,7 @@ void SceneEvents::resume(const data::SegmentState& state) {
     encounters_on_ = state.encounters_on;
     encounter_tables_ = state.encounter_tables;
     spawners_ = state.spawners;
+    beams_ = state.beams;
 }
 
 void SceneEvents::begin(data::Character* member) {
@@ -459,6 +462,11 @@ const data::SegmentState::Circle* SceneEvents::circle_of(SceneObjectId prop) con
     return found != props_.end() && found->second.now.circle ? &*found->second.now.circle : nullptr;
 }
 
+const data::SegmentState::AddedLight* SceneEvents::light_of(SceneObjectId prop) const {
+    const auto found = props_.find(prop.value);
+    return found != props_.end() && found->second.now.light ? &*found->second.now.light : nullptr;
+}
+
 std::set<std::uint32_t> SceneEvents::objects_that_move() const {
     std::set<std::uint32_t> objects;
     for (auto trigger : tables_.triggers.triggers) {
@@ -499,6 +507,7 @@ void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end, d
 }
 
 SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
+    auto launched = std::exchange(outcome_.launched, {});
     return {on_level(outcome_.woken, level, std::identity{}),
             on_level(outcome_.vulnerabilities, level, &Vulnerability::creature),
             on_level(outcome_.switched, level, &SwitchedProp::prop),
@@ -512,9 +521,10 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             on_level(outcome_.moved, level, [](const Moved& moved) { return *moved.creature; }),
             on_level(outcome_.shown, level, &ShownProp::prop),
             on_level(outcome_.walked, level, std::identity{}),
-            spawned_on(outcome_.spawn_requests, level),
-            spawned_on(outcome_.new_creatures, level),
-            on_level(outcome_.attached, level, &AttachedItem::prop)};
+            asked_for_on(outcome_.spawn_requests, level),
+            asked_for_on(outcome_.new_creatures, level),
+            on_level(outcome_.attached, level, &AttachedItem::prop),
+            asked_for_on(launched, level)};
 }
 
 void SceneEvents::roll(std::size_t trap) {
@@ -878,6 +888,66 @@ void SceneEvents::push_out(Trigger& trigger, const EventScripts::Instruction& in
     pushes_.push_back(push);
 }
 
+// Opcodes 38, 78 and 97 (1.5C `00457e7b`, `00459512` and `0045a06c`; Steam `0046fc8e`, `00471511` and `004720f1`).
+// shortcut: the sound that each names is left out; play it with the audio.
+void SceneEvents::launch(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    constexpr float reach = 2048.0F;
+    const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
+    const auto place = [&](std::size_t first) {
+        return Vec3{static_cast<float>(operand(first)), static_cast<float>(operand(first + 1)),
+                    static_cast<float>(operand(first + 2))};
+    };
+    if (operand(0) < 1 || operand(0) > std::numeric_limits<std::uint8_t>::max()) {
+        return;
+    }
+    Launched launched;
+    launched.kind = static_cast<std::uint8_t>(operand(0));
+    launched.spell = static_cast<std::uint16_t>(std::clamp(operand(2), 0, 0xFFFF));
+    if (instruction.opcode == EventScripts::LaunchFromPlace) {
+        launched.level = operand(9);
+        launched.from = place(3);
+        launched.onto_the_ground = launched.level == SceneBounds::terrain;
+        launched.way = launched.onto_the_ground ? place(6) : place(6) - launched.from;
+    } else if (operand(3) > 0) {
+        launched.prop = object_of(operand(3));
+        launched.level = static_cast<std::int32_t>(launched.prop->level());
+        launched.from_its_bone = instruction.opcode == EventScripts::LaunchFromProp;
+        const auto last = static_cast<float>(operand(4));
+        const float angle = last * (2.0F * std::numbers::pi_v<float> / full_turn);
+        launched.way = launched.from_its_bone ? Vec3{std::sin(angle), 0.0F, std::cos(angle)} * reach
+                                              : Vec3{0.0F, last, 0.0F};
+    } else {
+        return;
+    }
+    outcome_.launched.push_back(launched);
+}
+
+// Opcode 90 (1.5C `00459c28`, Steam `00471c52`).
+void SceneEvents::add_light(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
+    const auto channel = [&](std::size_t i) { return static_cast<std::uint8_t>(std::clamp(operand(i), 0, 255)); };
+    if (operand(0) > 0 && operand(1) > 0) {
+        prop_with(object_of(operand(0))).now.light = {static_cast<float>(operand(1)),
+                                                      {channel(2), channel(3), channel(4)}};
+    }
+}
+
+// Opcode 103 (1.5C `0045a438`, Steam `00472526`).
+void SceneEvents::join_with_beam(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    constexpr std::size_t most_beams = 32;
+    constexpr std::int32_t ends_one = -1;
+    const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
+    if (operand(0) == ends_one) {
+        const auto found = std::ranges::find(beams_, operand(1), &data::SegmentState::Beam::number);
+        if (found != beams_.end()) {
+            beams_.erase(found);
+        }
+    } else if (operand(2) > 0 && operand(4) > 0 && beams_.size() < most_beams) {
+        beams_.push_back({operand(0), operand(1), object_of(operand(2)), operand(3), object_of(operand(4)), operand(5),
+                          static_cast<float>(operand(6))});
+    }
+}
+
 // Opcodes 106 and 83 (1.5C `004575d0`, Steam `0046f3f0`).
 bool SceneEvents::quest_holds(Trigger& trigger, const EventScripts::Instruction& instruction,
                               const Actor& actor) const {
@@ -1123,6 +1193,11 @@ SceneEvents::Trigger* SceneEvents::run_to_a_call(Trigger& trigger, const Actor& 
                 prop_with(object_of(operand(0))).now.usable = operand(1) != 0;
             }
             break;
+        case EventScripts::LaunchAtProp:
+        case EventScripts::LaunchFromPlace:
+        case EventScripts::LaunchFromProp: launch(trigger, instruction); break;
+        case EventScripts::AddLight: add_light(trigger, instruction); break;
+        case EventScripts::JoinWithBeam: join_with_beam(trigger, instruction); break;
         case EventScripts::SwapProps:
             if (operand(0) > 0 && operand(1) > 0) {
                 swap_props(object_of(operand(0)), object_of(operand(1)));

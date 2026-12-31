@@ -72,6 +72,16 @@ public:
         std::optional<std::uint32_t> flight{};
     };
 
+    // A beam of light between two props, in world units.
+    struct Beam {
+        // The row of `data::SceneRules::beams`.
+        std::size_t kind = 0;
+        formats::Vec3 from;
+        formats::Vec3 to;
+
+        bool operator==(const Beam&) const = default;
+    };
+
     // An item in flight: an arrow, or a thrown weapon (1.5C `0048c7c0`, Steam `004a3ae0`). It is not saved.
     struct Missile {
         // The index in `actors()` of the creature that shot it. Nothing for the leader.
@@ -258,6 +268,12 @@ public:
     // The effects of the blows that hit in the last update, and of other damage, and those of the spells launched
     // in it.
     std::span<const BlowEffect> blow_effects() const { return blow_effects_; }
+    // The beams that events have put between props of this level.
+    std::vector<Beam> beams() const;
+    // The light that an event has given a prop with an emitter. Null for a prop without one.
+    const data::SegmentState::AddedLight* added_light(std::uint32_t object) const {
+        return events_ != nullptr ? events_->light_of(id_of(object)) : nullptr;
+    }
 
     // The effects that carry a spell. They fly with each update.
     SpellFlights& spell_flights() { return spell_flights_; }
@@ -455,6 +471,8 @@ private:
         // The world transform of its bone for items, if it has that bone.
         std::optional<model::Matrix> gem_base{};
         bool usable = true;
+        // The place of its bone for effects, if it has that bone.
+        std::optional<formats::Vec3> emit_base{};
     };
     static StandingProp standing(const ModelledProp& made);
     // Null for a prop that is not there.
@@ -471,6 +489,7 @@ private:
     void run_events(float seconds, const std::optional<Member>& member);
     void see_to_the_outcome(double now);
     void send(const SceneEvents::SentDoor& sent);
+    void launch_for_an_event(const SceneEvents::Launched& launched);
     // Moves a prop or an item to where the events have it.
     void follow_events(formats::SceneObjectId object, double now);
     bool leader_stands_on(const SolidProp& prop) const;

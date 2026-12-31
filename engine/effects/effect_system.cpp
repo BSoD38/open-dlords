@@ -44,9 +44,9 @@ struct Row {
     float spacing = 0;
 };
 
-// A strip from the effect to where its beam ends, turned about the beam to face the camera.
-struct Beam {
-    // 0 for an untextured strip of one colour.
+// A strip from the effect to where its beam ends.
+struct BeamLook {
+    // As `Beam` has them.
     std::uint16_t texture = 0;
     float half_width = 0;
     std::array<float, 3> colour{};
@@ -117,7 +117,7 @@ struct Look {
     // The texture of flat rings that rise over a creature, a new one every second.
     std::uint16_t rising_rings = 0;
     bool bubbles = false;
-    std::optional<Beam> beam;
+    std::optional<BeamLook> beam;
     std::optional<LightningColours> lightning;
     std::optional<Trail> trail;
     std::optional<Stream> stream;
@@ -185,7 +185,6 @@ constexpr std::uint32_t party_members = 8;
 constexpr float beam_opacity = 145.0F / whole;
 // A beam is split into quads about this many half widths long.
 constexpr float beam_quad_lengths = 128.0F;
-constexpr std::uint16_t beam_texture = 101;
 
 constexpr Vec3 over_its_start{0.0F, over_the_start_of_lightning, 0.0F};
 constexpr float lightning_growing_seconds = 0.3F;
@@ -236,7 +235,7 @@ std::array<float, 3> out_of_whole(const std::array<float, 3>& colour) {
 // A coloured beam for 2.4 seconds, with two emitters at its end.
 Look beam_of(float half_width, std::array<float, 3> colour, std::uint16_t particles, std::uint16_t other) {
     Look look;
-    look.beam = {beam_texture, half_width, out_of_whole(colour)};
+    look.beam = {Beam{}.texture, half_width, out_of_whole(colour)};
     look.in_flight = {Follower{80, {particles, particles, other}, 0.5F},
                       Follower{81, {particles, particles, particles}, 1.25F}};
     return look;
@@ -483,6 +482,28 @@ Vec3 along_the_ground(float turned) {
 }
 
 } // namespace
+
+void add_beam(std::vector<Billboard>& to, const Beam& beam, const Vec3& camera) {
+    const float reach = length(beam.to - beam.from);
+    if (!(reach > 0.0F)) {
+        return;
+    }
+    const Vec3 way = (beam.to - beam.from) * (1.0F / reach);
+    const Vec3 to_camera = camera - beam.from;
+    const Vec3 beside = to_camera - way * dot(to_camera, way);
+    // The game does not draw a beam that the camera looks straight along.
+    if (!(length(beside) > 0.0F)) {
+        return;
+    }
+    const Vec3 across = cross(beside * (1.0F / length(beside)), way);
+    const int quads = std::max(static_cast<int>(reach / (beam.half_width * beam_quad_lengths)), 1);
+    const float half_length = reach / static_cast<float>(quads) * 0.5F;
+    for (int quad = 0; quad < quads; ++quad) {
+        const Vec3 centre = beam.from + way * (half_length * static_cast<float>(2 * quad + 1));
+        to.push_back({centre, beam.half_width, half_length, beam.texture, 0, beam.opacity, beam.blend, false,
+                      beam.colour, across, way * -1.0F});
+    }
+}
 
 EffectSystem::EffectSystem(const data::EffectTable& table, std::vector<std::uint16_t> frames_of_texture,
                            std::uint32_t seed)
@@ -913,22 +934,8 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             }
         }
         if (look.beam && (look.beam->texture == 0 || frames_of(look.beam->texture) != 0)) {
-            const Beam& beam = *look.beam;
-            const float reach = length(shown.end - shown.position);
-            const Vec3 to_camera = camera - shown.position;
-            const Vec3 beside = to_camera - shown.direction * dot(to_camera, shown.direction);
-            // The game does not draw a beam that the camera looks straight along.
-            if (reach > 0.0F && length(beside) > 0.0F) {
-                const Vec3 across = cross(beside * (1.0F / length(beside)), shown.direction);
-                const int quads = std::max(static_cast<int>(reach / (beam.half_width * beam_quad_lengths)), 1);
-                const float half_length = reach / static_cast<float>(quads) * 0.5F;
-                for (int quad = 0; quad < quads; ++quad) {
-                    const float along = half_length * static_cast<float>(2 * quad + 1);
-                    const Vec3 centre = shown.position + shown.direction * along;
-                    to.push_back({centre, beam.half_width, half_length, beam.texture, 0, beam_opacity, beam.blend,
-                                  false, beam.colour, across, shown.direction * -1.0F});
-                }
-            }
+            const auto& [texture, half_width, colour, blend] = *look.beam;
+            add_beam(to, {shown.position, shown.end, half_width, colour, beam_opacity, texture, blend}, camera);
         }
         if (look.trail && frames_of(look.trail->texture) != 0) {
             const Trail& trail = *look.trail;

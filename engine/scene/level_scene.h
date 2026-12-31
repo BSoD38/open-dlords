@@ -226,6 +226,8 @@ private:
     // The per-frame lights added to those of the level: the party's and those of the effects.
     void gather_lights(const Camera& camera, const std::optional<LightBearer>& bearer);
     void light_what_circles();
+    // The lights that events have given props with emitters, each at its emitter.
+    std::vector<Effects::Lit> added_lights() const;
     void light_objects(const std::vector<bool>& visible);
     void draw_objects(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera, const glm::mat4& to_clip,
                       const std::optional<level::Fog>& fog);

@@ -13,6 +13,7 @@
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
+#include "engine/data/scene_rules.h"
 #include "engine/data/segment_table.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/spell_table.h"
@@ -41,6 +42,7 @@ struct Tables {
     data::ItemTable items;
     data::ModelTable models;
     data::PropLightTable prop_lights;
+    data::SceneRules scene_rules;
     data::SegmentTable segments;
     data::SkyModelTable sky_models;
     data::SpellTable spells;

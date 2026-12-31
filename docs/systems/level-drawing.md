@@ -628,7 +628,8 @@ the props. It differs from the game in this:
 release; `odl::level::trace` traces a line segment to the first solid in its way.
 `odl::effects::Light::on_walls` is the moving light of an effect
 ([effect-lights.md](effect-lights.md#what-the-code-here-does)).
-`LevelRenderer::lights` takes the moving lights of a frame. The shaders of the walls and of
+`LevelRenderer::lights` takes the moving lights of a frame, those that [an event has given a
+prop](event-instructions.md#effects-sounds-and-lights) among them. The shaders of the walls and of
 the water evaluate the rule per pixel and output, channel by channel, whichever is greater:
 the lightmap or the lights. For that every vertex of the mesh has the normal of its face's
 plane and the face's two lightmap axes, which the renderer rotates with a door. It differs

@@ -50,6 +50,7 @@ Tables Tables::read(const Install& install, const std::filesystem::path& import_
     take(tables.items);
     take(tables.models);
     take(tables.prop_lights);
+    take(tables.scene_rules);
     take(tables.segments);
     take(tables.sky_models);
     take(tables.spells);

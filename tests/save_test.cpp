@@ -102,7 +102,9 @@ SegmentState some_segment() {
     segment.traps = {0, 8};
     segment.rolled_traps = {{3, 5, false, 2}, {4, 0, true, 0}};
     segment.props = {{{331}, std::nullopt, {0, 2048, 0}, {0, 4096, 0}, 1024}, {{200020}, false, {}, {}, 0},
-                     {{200021}, {}, {}, {}, 0, {200022}, SegmentState::Circle{{1, 2, 3}, 4, 5, -6, 7}, false, true}};
+                     {{200021}, {}, {}, {}, 0, {200022}, SegmentState::Circle{{1, 2, 3}, 4, 5, -6, 7}, false, true,
+                      SegmentState::AddedLight{160, {255, 180, 80}}}};
+    segment.beams = {{1, 4, {200020}, 20, {200021}, 7, 256}};
     segment.waiting = {{2, 1, SegmentState::Occupant{{1, 2, 3}, odl::formats::SceneObjectId{200007}}, 0.5F, {}, {}},
                        {3, 0, {}, 0, odl::formats::SceneObjectId{200004}, 9}};
     segment.woken = {{100003}};
@@ -153,7 +155,7 @@ SegmentState some_segment() {
     creature.cannot_be_hurt = true;
     creature.behaviour = {12, true, true, true, true, 31, true, 8};
     auto& script = creature.script.emplace();
-    script.waits = {{7, 1.5F, true}};
+    script.waits.assign(1, {7, 1.5F, true});
     script.handlers[16] = 40;
     script.greets_within = 1000;
     script.linked = true;

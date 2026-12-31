@@ -700,6 +700,7 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
         }
         show_arrived();
         launch_blow_effects(effects_, *simulation_, surroundings());
+        show_beams(effects_, *simulation_, tables_.scene_rules.beams);
         emitters_of_items_.follow(effects_, *simulation_);
         if (const auto changes = simulation_->items().changes(); std::exchange(item_changes_, changes) != changes) {
             for (const auto& [number, block] : blocks_) {
@@ -906,6 +907,16 @@ void OverworldScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Cam
     for (const auto& effect : effects_.lights()) {
         renderer_.lights.sources.push_back(effect.light.on_ground(effect.position));
         scenery_.object_lights.push_back(effect.light.on_overworld_objects(effect.position));
+    }
+    for (const auto& [block, emitters] : block_emitters_) {
+        for (const auto& [id, made] : emitters) {
+            const auto* light = made.object != 0 && simulation_ ? simulation_->added_light(made.object) : nullptr;
+            if (light != nullptr) {
+                const auto at = made.position + simulation_->prop_offset(made.object);
+                scenery_.object_lights.push_back(light_of(*light).on_overworld_objects(at));
+                scenery_.object_lights.back().special = false;
+            }
+        }
     }
     renderer_.draw(commands, extent, view_projection, position);
     if (has_scenery_) {

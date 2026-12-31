@@ -474,7 +474,7 @@ release calls. What they do, for those not named above:
 which it passes over:
 
 - the items that events place (50, 51, 53, 72 and 110),
-- the effects, the sounds and the lights (38, 68, 78, 90, 97, 103 and 113),
+- the sounds (68 and 113, and those that go with the effects),
 - the pools and the fires (39 and 40), the blast (108) and the chessmen (98 and 100),
 - the gift (23), and the end (84 and 109),
 - of the [changes of a prop](carried-emitters.md#an-event-changes-a-prop) (41), all but the
@@ -491,6 +491,17 @@ who stands on an isle of shadow. Not as in the game: opcode 64 has no sound, and
 19 and 21 alone, which are all that the triggers ask for; an item of the overworld that an
 event moves would stay where it was placed, which no trigger does.
 
+`Simulation::launch_for_an_event` launches the effects of opcodes 38, 78 and 97, and those with
+a spell as [flights](spells.md) that nobody casts. An effect on a level where the party is not
+is dropped. Opcode 90 keeps a light in `SegmentState::Prop`, and both scenes light the models
+by it. In a level it lights the walls as a [moving light](level-drawing.md#moving-lights)
+without a widening does, which comes to the same as painting it. `Simulation::beams` places the
+beams of opcode 103 between their props for every frame, and `scene::show_beams` has them drawn.
+Not as in the game: such a light and a beam are saved, and are still there when the party comes
+back to the segment, as the torch and the crystal are; both would go with their props, which no
+trigger has them do; and a beam joins the sockets 7 and 20 alone, the two that the triggers
+name.
+
 `SceneEvents` keeps the spawners, and `odl::simulation::Simulation::run_spawners` runs those
 of the level that the party is on. The others stand still until the party is there. Not as in
 the game: opcodes 48, 49 and 80 take one item of a stack and not all of it. No trigger names
@@ -498,7 +509,7 @@ an item that stacks.
 
 What the death of a monster settles is in `odl::rules::kill_quests_of`, and
 `odl::simulation::Simulation` does it as the creature dies. The tables of the pools, the
-fires, the beams and the chessmen are
+fires and the chessmen are
 [imported](../formats/scene-tables.md#tables-of-the-executable) and nothing reads them yet.
 
 ## Open points

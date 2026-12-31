@@ -185,6 +185,8 @@ Simulation::StandingProp Simulation::standing(const ModelledProp& made) {
     if (const auto bone = made.model.drawable->bone_of("GemBase")) {
         prop.gem_base = model::multiply(made.model.drawable->initial_pose().bones[*bone], made.prop.transform);
     }
+    prop.emit_base = level::bone_world_position(*made.model.drawable, made.model.drawable->initial_pose(),
+                                                made.prop.transform, "EmitBase");
     return prop;
 }
 
@@ -1269,7 +1271,7 @@ void Simulation::drop_from_a_container(const SceneEvents::Treasure& treasure) {
     if (!treasures_ || container == nullptr) {
         return;
     }
-    const auto& [kind, position, heading, gem_base, usable] = *container;
+    const auto kind = container->kind;
     const float raised_by = kind == 454 ? 160.0F : kind == 145 ? 1024.0F : 512.0F;
     auto* character = leader_ ? leader_->character : nullptr;
     const auto found = rules::rolled_treasure(
@@ -1277,8 +1279,9 @@ void Simulation::drop_from_a_container(const SceneEvents::Treasure& treasure) {
     auto next = random_below(random_, slots.size());
     for (const auto item : found.items) {
         const float aside = 64.0F * static_cast<float>(slots[next++ % slots.size()]) - 128.0F;
-        drop(item, position, raised_by, way_of(heading + aside) * thrown + somewhere(0.0F, 96.0F), std::nullopt,
-             true, make_of_a_find(item, treasure.level));
+        drop(item, container->position, raised_by,
+             way_of(container->heading + aside) * thrown + somewhere(0.0F, 96.0F), std::nullopt, true,
+             make_of_a_find(item, treasure.level));
     }
     if (growth_ && character != nullptr && found.experience > 0) {
         growth_->earn(*character, found.experience);
@@ -1500,6 +1503,9 @@ void Simulation::see_to_the_outcome(double now) {
     for (const auto& wanted : outcome.attached) {
         attach(wanted);
     }
+    for (const auto& launched : outcome.launched) {
+        launch_for_an_event(launched);
+    }
     asked_for_.insert(asked_for_.end(), outcome.spawn_requests.begin(), outcome.spawn_requests.end());
     if (leader_) {
         for (const auto& request : std::exchange(asked_for_, {})) {
@@ -1509,6 +1515,54 @@ void Simulation::see_to_the_outcome(double now) {
             }
         }
     }
+}
+
+void Simulation::launch_for_an_event(const SceneEvents::Launched& launched) {
+    auto from = launched.from;
+    if (launched.prop) {
+        const auto* prop = standing_prop(*launched.prop);
+        if (prop == nullptr || (launched.from_its_bone && !prop->emit_base)) {
+            return;
+        }
+        from = launched.from_its_bone ? *prop->emit_base : prop->position;
+    } else if (launched.onto_the_ground) {
+        const auto ground = floor_near(paths_, from, 0.0F, farthest_ground);
+        from.y = ground ? ground->height : from.y;
+    }
+    const auto to = from + launched.way;
+    if (launched.spell == 0) {
+        effects_to_come_.push_back({launched.kind, from, to});
+    } else if (spell_rules_ && !spell_flights_.launch({.kind = launched.kind, .spell = launched.spell, .from = from,
+                                                       .to = to})) {
+        work(launched.spell, std::nullopt, to, std::nullopt);
+    }
+}
+
+std::vector<Simulation::Beam> Simulation::beams() const {
+    // shortcut: only the two sockets that the events of the game name; take the others from the table of attachments
+    // when a mod joins those.
+    constexpr std::int32_t emit_base_socket = 7;
+    constexpr std::int32_t gem_base_socket = 20;
+    const auto socket_of = [&](formats::SceneObjectId id, std::int32_t socket) -> std::optional<Vec3> {
+        const auto* prop = id == id_of(id.record()) ? standing_prop(id) : nullptr;
+        if (prop == nullptr) {
+            return std::nullopt;
+        }
+        if (socket == gem_base_socket && prop->gem_base) {
+            return level::world_position(*prop->gem_base, {});
+        }
+        return socket == emit_base_socket ? prop->emit_base : std::nullopt;
+    };
+    std::vector<Beam> placed;
+    for (const auto& beam : events_ != nullptr ? events_->beams() : std::span<const data::SegmentState::Beam>{}) {
+        const auto from = socket_of(beam.from, beam.from_socket);
+        const auto to = socket_of(beam.to, beam.to_socket);
+        if (from && to && beam.kind >= 0) {
+            const Vec3 up{0.0F, beam.raised_by, 0.0F};
+            placed.push_back({static_cast<std::size_t>(beam.kind), *from + up, *to + up});
+        }
+    }
+    return placed;
 }
 
 void Simulation::send(const SceneEvents::SentDoor& sent) {
@@ -1533,26 +1587,29 @@ void Simulation::follow_events(formats::SceneObjectId id, double now) {
     if (standing == standing_props_.end() || (standing->second.position == *to && circle == nullptr)) {
         return;
     }
-    auto& [kind, position, heading, gem_base, usable] = standing->second;
-    const auto by = *to - position;
-    position = *to;
-    heading = circle != nullptr ? circle->angle : heading;
-    if (gem_base) {
-        gem_base = model::put_at(*gem_base, level::world_position(*gem_base, {}) + by);
+    auto& prop = standing->second;
+    const auto by = *to - prop.position;
+    prop.position = *to;
+    prop.heading = circle != nullptr ? circle->angle : prop.heading;
+    if (prop.gem_base) {
+        prop.gem_base = model::put_at(*prop.gem_base, level::world_position(*prop.gem_base, {}) + by);
+    }
+    if (prop.emit_base) {
+        prop.emit_base = *prop.emit_base + by;
     }
     const auto found = std::ranges::find_if(
-        props_, [&](const ActiveProp& prop) { return prop.prop().object == id.record(); });
+        props_, [&](const ActiveProp& active) { return active.prop().object == id.record(); });
     if (found == props_.end()) {
         return;
     }
     const auto block = block_of(static_cast<std::size_t>(found - props_.begin()));
-    const auto was = kind == shadow_isle ? found->solid(now) : std::nullopt;
+    const auto was = prop.kind == shadow_isle ? found->solid(now) : std::nullopt;
     if (was && leader_stands_on(*was)) {
         leader_->movement.put(leader_->movement.feet() + by);
     }
     const auto& angles = found->prop().angles;
     found->put(*to, circle != nullptr
-                        ? std::optional(Vec3{kind == shadow_isle ? angles.x : circle->tilt(), circle->angle, angles.z})
+                        ? std::optional(Vec3{prop.kind == shadow_isle ? angles.x : circle->tilt(), circle->angle, angles.z})
                         : std::nullopt);
     if (auto solid = found->solid(now)) {
         obstacles_.set_props(block, {std::move(*solid)});

@@ -89,6 +89,11 @@ EventScripts events() {
     add("swap props", {instruction(EventScripts::SwapProps, {0, 1})});
     add("circle", {instruction(EventScripts::CircleProp, {0, 1, 2, 3, 4, 5, 6, 7})});
     add("push out", {instruction(EventScripts::PushOut, {0, 1, 2, 3})});
+    add("at prop", {instruction(EventScripts::LaunchAtProp, {0, 1, 2, 3, 4})});
+    add("from place", {instruction(EventScripts::LaunchFromPlace, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9})});
+    add("from prop", {instruction(EventScripts::LaunchFromProp, {0, 1, 2, 3, 4})});
+    add("light", {instruction(EventScripts::AddLight, {0, 1, 2, 3, 4})});
+    add("beam", {instruction(EventScripts::JoinWithBeam, {0, 1, 2, 3, 4, 5, 6})});
     add("area to prop", {instruction(EventScripts::MoveAreaToProp, {0, 1, 2})});
     add("spawn", {instruction(EventScripts::SpawnCreatures, {0, 1, 2, 3, 4, 5, 6, 7, 8})});
     add("spawn one", {instruction(EventScripts::SpawnCreature, {0, 1, 2, 3, 4, 5, 6, 7})});
@@ -1268,6 +1273,67 @@ TEST_CASE("a prop that an event sets circling goes round a point for good, the m
     scene.start_again();
     CHECK(scene.running->take_outcome(this_level).walked == std::vector<SceneObjectId>{prop, {200021}});
     is_at(prop, {1100, 50, 2000}, 256);
+}
+
+TEST_CASE("an event launches an effect at a prop, from its bone along an angle, or from a place to another") {
+    using Launched = SceneEvents::Launched;
+    constexpr std::int32_t terrain = formats::SceneBounds::terrain;
+    Scene scene;
+    scene.trigger("at prop", {121, 63, -1, 200020, 2078}, 7);
+    scene.trigger("from prop", {25, 19, 18, 200020, 256}, 8);
+    scene.trigger("from place", {123, 54, 0, 10, 20, 30, 11, 40, 30, 2}, 9);
+    scene.trigger("from place", {33, 36, 38, 10, 0, 30, 0, 128, 0, terrain}, 10);
+    // No effect, no such kind, no prop.
+    scene.trigger("from place", {-1, -1, -1, 10, 20, 30, 11, 40, 30, 2}, 11);
+    scene.trigger("at prop", {256, 0, 0, 200020, 1}, 11);
+    scene.trigger("at prop", {121, 0, 0, 0, 1}, 11);
+    scene.start();
+    const auto launched_by = [&](std::int32_t flag, std::uint32_t level) {
+        scene.change(flag);
+        return scene.running->take_outcome(level).launched;
+    };
+    CHECK(launched_by(7, this_level) ==
+          std::vector{Launched{.kind = 121, .level = 2, .prop = prop, .way = {0, 2078, 0}}});
+    const auto fire = launched_by(8, this_level);
+    REQUIRE(fire.size() == 1);
+    CHECK(fire[0].spell == 18);
+    CHECK(fire[0].from_its_bone);
+    CHECK(length(fire[0].way - formats::Vec3{2048, 0, 0}) < 0.01F);
+    CHECK(launched_by(9, this_level) ==
+          std::vector{Launched{.kind = 123, .level = 2, .from = {10, 20, 30}, .way = {1, 20, 0}}});
+    CHECK(launched_by(10, 0) == std::vector{Launched{.kind = 33, .spell = 38, .from = {10, 0, 30},
+                                                     .onto_the_ground = true, .way = {0, 128, 0}}});
+    CHECK(launched_by(11, this_level).empty());
+    // Nobody sees what is launched on another level, and it does not wait for the party.
+    CHECK(launched_by(7, 3).empty());
+    CHECK(scene.running->take_outcome(this_level).launched.empty());
+}
+
+TEST_CASE("an event gives a prop a light and joins props with beams, which it ends by their number") {
+    using Beam = data::SegmentState::Beam;
+    Scene scene;
+    scene.trigger("light", {200020, 160, 255, 180, 300}, 7);
+    scene.trigger("beam", {0, 5, 200020, 20, 200021, 7, 256}, 8);
+    scene.trigger("beam", {1, 6, 200020, 7, 200021, 7, 0}, 8);
+    scene.trigger("beam", {1, 5, 200020, 20, 0, 7, 0}, 8);
+    scene.trigger("beam", {-1, 5, 0, 0, 0, 0, 0}, 9);
+    scene.start();
+    CHECK(scene.running->light_of(prop) == nullptr);
+    scene.change(7);
+    scene.change(8);
+    scene.start_again();
+    REQUIRE(scene.running->light_of(prop) != nullptr);
+    CHECK(*scene.running->light_of(prop) == data::SegmentState::AddedLight{160, {255, 180, 255}});
+    CHECK(scene.running->light_of({200021}) == nullptr);
+    const Beam blue{0, 5, prop, 20, {200021}, 7, 256}, yellow{1, 6, prop, 7, {200021}, 7, 0};
+    const auto beams = [&] { return std::vector(scene.running->beams().begin(), scene.running->beams().end()); };
+    CHECK(beams() == std::vector{blue, yellow});
+    scene.change(9);
+    CHECK(beams() == std::vector{yellow});
+    for (int i = 0; i < 40; ++i) {
+        scene.change(8);
+    }
+    CHECK(beams().size() == 32);
 }
 
 TEST_CASE("whoever is in the box of a doorway is pushed out of it for as long as an event has the door on its way") {

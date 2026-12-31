@@ -36,6 +36,20 @@ struct Bubble {
     float under = 0;
 };
 
+// A strip of light from one place to another, in world units, that turns about itself to face the camera.
+struct Beam {
+    formats::Vec3 from;
+    formats::Vec3 to;
+    float half_width = 0;
+    std::array<float, 3> colour{};
+    float opacity = 0;
+    // An effect texture, or 0 for a strip of one colour.
+    std::uint16_t texture = 101;
+    Blend blend = Blend::Additive;
+};
+// Appends the quads that a beam is drawn in (docs/systems/effect-drawing.md#beams).
+void add_beam(std::vector<Billboard>& to, const Beam& beam, const formats::Vec3& camera);
+
 // Simulates the effects and builds what is drawn for each: its model, sprite and glow, the trail of a
 // missile, the sprites of a stream, the emitters that follow it and those it leaves where it ends
 // (docs/systems/effect-drawing.md).

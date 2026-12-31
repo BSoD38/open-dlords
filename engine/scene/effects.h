@@ -4,6 +4,8 @@
 #include "engine/assets/install.h"
 #include "engine/assets/model_library.h"
 #include "engine/data/effect_table.h"
+#include "engine/data/scene_rules.h"
+#include "engine/data/segment_state.h"
 #include "engine/effects/billboard.h"
 #include "engine/effects/effect_model.h"
 #include "engine/effects/effect_system.h"
@@ -102,6 +104,8 @@ public:
     std::size_t particles() const { return effects_.emitters().particle_count(); }
     // The emitters that have not been stopped and have time left.
     std::size_t emitting() const;
+    // Beams that no effect of a creature or a spell makes, for the next `draw`.
+    std::vector<effects::Beam> beams;
     // To be called inside the render pass, after drawing what the effects go on top of.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const render::BillboardRenderer::View& view,
               const std::optional<level::Fog>& fog, const ModelLightingAt& lighting_at,
@@ -151,6 +155,12 @@ private:
 // Launches the effects for the hits of a simulation's last update.
 void launch_blow_effects(Effects& effects, const simulation::Simulation& simulation,
                          const effects::Surroundings& around);
+
+// Has `effects` draw the beams that events have put between props.
+void show_beams(Effects& effects, const simulation::Simulation& simulation, std::span<const data::BeamKind> kinds);
+
+// The light that an event has given a prop, at the prop's emitter.
+effects::Light light_of(const data::SegmentState::AddedLight& added);
 
 // The emitters of the items that lie in a simulation, and of its corpses that hold items.
 class EmittersOfItems {

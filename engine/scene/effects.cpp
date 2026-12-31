@@ -127,6 +127,7 @@ void Effects::clear() {
     lightning_.clear();
     shown_models_.clear();
     acting_.clear();
+    beams.clear();
 }
 
 std::optional<std::size_t> Effects::load_model(std::uint16_t number) {
@@ -167,6 +168,9 @@ void Effects::gather_billboards(const render::BillboardRenderer::View& view, con
     const glm::vec3 camera(view.camera_position / double{view.world_unit});
     billboards_.clear();
     effects_.billboards(billboards_, {camera.x, camera.y, camera.z}, lighting_at, in_view);
+    for (const auto& beam : beams) {
+        effects::add_beam(billboards_, beam, {camera.x, camera.y, camera.z});
+    }
     for (const auto& billboard : billboards_) {
         load_texture(billboard.texture);
     }
@@ -327,6 +331,24 @@ void launch_blow_effects(Effects& effects, const simulation::Simulation& simulat
                         .source_socket = effect.source_socket,
                         .flight = effect.flight});
     }
+}
+
+void show_beams(Effects& effects, const simulation::Simulation& simulation, std::span<const data::BeamKind> kinds) {
+    effects.beams.clear();
+    for (const auto& [kind, from, to] : simulation.beams()) {
+        if (kind < kinds.size()) {
+            const auto& [half_width, colour, opacity] = kinds[kind];
+            const auto of_one = [](std::uint8_t channel) { return static_cast<float>(channel) / 255.0F; };
+            effects.beams.push_back({from, to, half_width, {of_one(colour[0]), of_one(colour[1]), of_one(colour[2])},
+                                     of_one(opacity)});
+        }
+    }
+}
+
+effects::Light light_of(const data::SegmentState::AddedLight& added) {
+    const auto& colour = added.colour;
+    return {{static_cast<float>(colour[0]), static_cast<float>(colour[1]), static_cast<float>(colour[2])},
+            added.radius};
 }
 
 void EmittersOfItems::follow(Effects& effects, const simulation::Simulation& simulation) {

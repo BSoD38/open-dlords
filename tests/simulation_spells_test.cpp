@@ -2,6 +2,7 @@
 #include "script_builder.h"
 
 #include "engine/data/spell_table.h"
+#include "engine/model/world_transform.h"
 #include "engine/simulation/character_script.h"
 
 #include <doctest/doctest.h>
@@ -11,6 +12,8 @@
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
+#include <string>
+#include <vector>
 
 using namespace odl;
 using data::Condition;
@@ -262,6 +265,66 @@ TEST_CASE("a trap that goes off sends the missile of its effect from above its p
         CHECK(battle.simulation->spell_flights().flight(*effects[0].flight) != nullptr);
         CHECK(battle.comes_true(5.0F, [&] { return battle.character.hit_points < 100000; }));
     }
+}
+
+TEST_CASE("an event launches an effect at a prop, and one with a spell from the prop's bone harms who is before it") {
+    constexpr std::uint32_t statue = 7;
+    using formats::EventScripts;
+    formats::EventScripts scripts;
+    simulation::SceneTables tables;
+    const auto on_change = [&](std::int16_t flag, EventScripts::Opcode opcode,
+                               const std::vector<std::int32_t>& arguments) {
+        EventScripts::Instruction instruction{opcode, false, {}, std::nullopt};
+        formats::SceneTriggers::Trigger trigger;
+        for (std::size_t i = 0; i < arguments.size(); ++i) {
+            instruction.arguments.push_back(static_cast<std::uint16_t>(i));
+            trigger.arguments[i] = arguments[i];
+        }
+        trigger.event = std::to_string(flag);
+        trigger.active = true;
+        trigger.state = flag;
+        scripts.events.push_back({trigger.event, {}, {}, {instruction}});
+        tables.triggers.triggers.push_back(trigger);
+    };
+    on_change(1, EventScripts::LaunchAtProp, {121, 0, 0, statue, 500});
+    on_change(2, EventScripts::LaunchFromProp, {25, 19, spell::fire_breath, statue, 512});
+    on_change(3, EventScripts::LaunchFromProp, {25, 19, spell::fire_breath, statue, 0});
+    simulation::WorldFlags flags;
+    simulation::SceneEvents events(0, tables, scripts, flags);
+    Battle battle(false, &events);
+    const auto place = start + Vec3{0.0F, 0.0F, 1500.0F};
+    model::Drawable drawable;
+    // The z axis of a model is up.
+    drawable.models.push_back(
+        {"statue", {{"EmitBase", std::nullopt, {.flags = 1, .position = {0, 0, 900}}, model::identity}}});
+    const model::AnimationSet animations;
+    simulation::ModelledProp prop;
+    prop.prop.object = statue;
+    prop.prop.position = place;
+    prop.prop.transform = model::world_transform(place, {}, 1.0F);
+    prop.model = {&drawable, &animations, std::nullopt};
+    battle.simulation->add_prop(prop, battle.now);
+    const auto shown_after = [&](std::int32_t flag) {
+        flags.set(0, flag, 1);
+        battle.live(frame);
+        battle.live(frame);
+        const auto effects = battle.simulation->blow_effects();
+        return std::vector(effects.begin(), effects.end());
+    };
+    const auto swirl = shown_after(1);
+    REQUIRE(swirl.size() == 1);
+    CHECK(swirl[0].kind == 121);
+    CHECK(swirl[0].from == place);
+    CHECK(swirl[0].to == place + Vec3{0.0F, 500.0F, 0.0F});
+    CHECK(battle.simulation->spell_flights().empty());
+
+    shown_after(3);
+    CHECK(!battle.simulation->spell_flights().empty());
+    battle.live(4.0F);
+    CHECK(battle.character.hit_points == 100000);
+    shown_after(2);
+    battle.live(4.0F);
+    CHECK(battle.character.hit_points < 100000);
 }
 
 TEST_CASE("a trap that is disarmed is practice for Disarm Trap and Inspect, and Steam's Bash for Bash") {

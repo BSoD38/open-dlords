@@ -288,6 +288,121 @@ RELEASE_TEST_CASE("game data: two isles and a crystal of the shadow ruins go rou
     }
 }
 
+RELEASE_TEST_CASE("game data: the fire of three devices reaches a member who stands before them in the areas that set "
+                  "them off") {
+    struct Device {
+        std::size_t segment;
+        std::uint32_t prop;
+        // Which way it breathes.
+        formats::Vec3 way;
+    };
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root);
+        render::OffscreenTarget target(*graphics, picture_size);
+        for (const auto& [segment, prop, way] :
+             {Device{45, 84, {1.0F, 0.0F, 0.0F}}, Device{46, 52, {-1.0F, 0.0F, 0.0F}},
+              Device{47, 115, {-1.0F, 0.0F, 0.0F}}}) {
+            CAPTURE(segment);
+            scene::LevelScene scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+            scene::SegmentLogic logic(game.install, segment);
+            const auto level = game.levels.load(assets::LevelPlace{segment, 1});
+            const auto placed = std::ranges::find(level.props.props, prop, &level::PlacedProp::object);
+            REQUIRE(placed != level.props.props.end());
+            const auto before_it = placed->position + way * 1200.0F;
+            scene.load(level, 0.0F, &logic);
+            data::Character character;
+            character.hit_points = 100000;
+            simulation::PartyMember member(30, before_it, 0.0F, game.tables.actions);
+            member.character = &character;
+            scene.simulation().lead(std::move(member));
+            for (int i = 0; i < 180 && character.hit_points == 100000; ++i) {
+                scene.advance(1.0F / 30.0F, {}, simulation::member_at(before_it));
+            }
+            CHECK(character.hit_points < 100000);
+        }
+    }
+}
+
+RELEASE_TEST_CASE("game data: events join two props of the shadow ruins with a beam and give a torch its light, which "
+                  "a level scene draws") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root);
+        render::OffscreenTarget target(*graphics, picture_size);
+        const auto brightness = [&](scene::LevelScene& scene, const scene::Camera& camera) {
+            const auto image = target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) {
+                    scene.draw(commands, extent, camera, std::nullopt);
+                },
+                blue);
+            std::int64_t sum = 0;
+            for (const auto channel : image.rgba) {
+                sum += std::to_integer<int>(channel);
+            }
+            return sum;
+        };
+        const auto over = [](const formats::Vec3& place, float side) {
+            const auto at = place * (1.0F / level::world_units_per_level_unit);
+            return from_above({at.x, at.y + 20.0F, at.z}, side);
+        };
+        {
+            constexpr std::size_t segment = 45;
+            constexpr std::int32_t beams_are_lit = 109;
+            scene::LevelScene scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+            scene::SegmentLogic logic(game.install, segment);
+            scene.load(game.levels.load(assets::LevelPlace{segment, 1}), 0.0F, &logic);
+            scene.advance(0.01F, {}, std::nullopt);
+            CHECK(scene.simulation().beams().empty());
+            logic.flags().set(segment, beams_are_lit, 1);
+            scene.advance(0.01F, {}, std::nullopt);
+            const auto beams = scene.simulation().beams();
+            REQUIRE(beams.size() == 2);
+            for (const auto& [kind, from, to] : beams) {
+                CHECK(kind == 0);
+                CHECK(length(to - from) > 5000.0F);
+                CHECK(length(to - from) < 12000.0F);
+            }
+            const auto camera = over((beams[0].from + beams[0].to) * 0.5F, 300.0F);
+            const auto with = brightness(scene, camera);
+            scene.effects()->beams.clear();
+            CHECK(with > brightness(scene, camera));
+        }
+        {
+            constexpr std::size_t segment = 40;
+            constexpr std::uint32_t level = 7;
+            constexpr std::uint32_t lever = 24;
+            constexpr std::uint32_t torch = 28;
+            constexpr std::int32_t key = 128;
+            scene::LevelScene scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+            scene::SegmentLogic logic(game.install, segment);
+            scene.load(game.levels.load(assets::LevelPlace{segment, level}), 0.0F, &logic);
+            scene.advance(0.01F, {}, std::nullopt);
+            const auto& lit = scene.simulation();
+            CHECK(lit.added_light(torch) == nullptr);
+            data::Character character;
+            character.give(key);
+            constexpr auto first = level * formats::SceneObjectId::ids_per_level;
+            const auto place = logic.events()->prop_position({first + lever});
+            REQUIRE(place);
+            const auto camera = over(*place, 400.0F);
+            const auto before = brightness(scene, camera);
+            REQUIRE(logic.events()->operate({first + lever}, &character));
+            scene.advance(0.01F, {}, std::nullopt);
+            REQUIRE(lit.added_light(torch) != nullptr);
+            CHECK(lit.added_light(torch)->radius == 160.0F);
+            CHECK(brightness(scene, camera) > before);
+        }
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in a level and in the overworld scene the effects on a creature go with it, and fade "
                   "out once it is dead") {
     for (const auto& root : install_dirs<Release>()) {

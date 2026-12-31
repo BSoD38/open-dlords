@@ -300,6 +300,14 @@ struct SegmentState {
 
         bool operator==(const Circle&) const = default;
     };
+    // The light that an event gives a prop with an emitter, at that emitter.
+    struct AddedLight {
+        // In level units: see `level::PointLight::range`.
+        float radius = 0;
+        std::array<std::uint8_t, 3> colour{};
+
+        bool operator==(const AddedLight&) const = default;
+    };
     // What the events have done to a prop, or to an item that lies in the world.
     struct Prop {
         formats::SceneObjectId prop;
@@ -315,8 +323,24 @@ struct SegmentState {
         std::optional<Circle> circle{};
         std::optional<bool> usable{};
         std::optional<bool> on{};
+        std::optional<AddedLight> light{};
 
         bool operator==(const Prop&) const = default;
+    };
+    // A beam of light that joins a socket of one prop to a socket of another.
+    struct Beam {
+        // The row of `SceneRules::beams`.
+        std::int32_t kind = 0;
+        // An event ends a beam by its number, which several may share.
+        std::int32_t number = 0;
+        formats::SceneObjectId from;
+        std::int32_t from_socket = 0;
+        formats::SceneObjectId to;
+        std::int32_t to_socket = 0;
+        // Both ends are this many world units above their sockets.
+        float raised_by = 0;
+
+        bool operator==(const Beam&) const = default;
     };
     // A lock or a trap that waits for an attempt: what the first use of its record has left the record as.
     struct RolledTrap {
@@ -432,6 +456,7 @@ struct SegmentState {
     std::vector<std::size_t> traps;
     std::vector<RolledTrap> rolled_traps;
     std::vector<Prop> props;
+    std::vector<Beam> beams;
     std::vector<Waiting> waiting;
     // Creatures that events have woken on levels that nobody has visited since.
     std::vector<formats::SceneObjectId> woken;
