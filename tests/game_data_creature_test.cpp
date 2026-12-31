@@ -1251,3 +1251,53 @@ RELEASE_TEST_CASE(
         CHECK(without_the_animation.empty());
     }
 }
+
+RELEASE_TEST_CASE("game data: a player that steps to a side stands on a foot that goes to the other side") {
+    namespace action = odl::level::creature_action;
+    using odl::data::ActionTable;
+    using odl::data::BodyTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto bodies = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        const auto actions = ActionTable::parse(read_file(imported / ActionTable::file_name));
+        const auto folder = game_file(root, "PCHM_move_climbing.gr2").parent_path();
+        for (const bool is_female : {false, true}) {
+            odl::level::Creature player;
+            player.body_type = odl::data::player_body_type(0, is_female);
+            const auto& body = bodies.body_type(player.body_type);
+            const auto file = find_file_ignoring_case(folder, odl::data::ModelTable::opened_file(body.model.file));
+            REQUIRE(file);
+            const auto drawable = untextured_drawable(*file);
+            const auto animations =
+                odl::model::AnimationSet::of(body.model, drawable.models.front(), scenes_of(folder));
+            const auto transform = odl::level::transform_of(player, bodies);
+            const auto foot = [&](const odl::model::Pose& pose, const char* bone) {
+                const auto at = drawable.bone_position(pose, bone);
+                REQUIRE(at);
+                return odl::model::transform_point(transform, *at);
+            };
+            // How far the lower foot goes to the right in the course of the animation.
+            const auto planted_foot_goes = [&](std::size_t number) {
+                const auto* animation = animations.find(actions.plays(number, player.body_type).at(0).animation.value());
+                REQUIRE(animation != nullptr);
+                constexpr int samples = 60;
+                float gone = 0;
+                auto before = drawable.pose(animation, 0.0F);
+                for (int sample = 1; sample <= samples; ++sample) {
+                    auto pose = drawable.pose(animation, animation->duration * static_cast<float>(sample) /
+                                                             static_cast<float>(samples + 1));
+                    const bool left_is_lower = foot(pose, "Bip01 L Foot").z < foot(pose, "Bip01 R Foot").z;
+                    const auto* bone = left_is_lower ? "Bip01 L Foot" : "Bip01 R Foot";
+                    gone += foot(pose, bone).x - foot(before, bone).x;
+                    before = std::move(pose);
+                }
+                return gone;
+            };
+            CHECK(planted_foot_goes(action::step_left) > 100.0F);
+            CHECK(planted_foot_goes(action::step_right) < -100.0F);
+            CHECK(planted_foot_goes(action::guard_to_the_left) > 100.0F);
+            CHECK(planted_foot_goes(action::guard_to_the_right) < -100.0F);
+        }
+    }
+}

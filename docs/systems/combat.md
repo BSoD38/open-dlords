@@ -157,7 +157,7 @@ After each of the three the player has to press again. Behind it the player
 - starts no swing and does not jump;
 - only walks: forward at 0.45 of its speed, sideways at 0.6, and back as fast as ever;
 - stands in action 13, and moves in the steps of a fight: action 62 forward, 44 back, 42 to
-  the right and 43 to the left. Forward comes before sideways, and sideways before back, so
+  the left and 43 to the right. Forward comes before sideways, and sideways before back, so
   one that goes back and to one side steps aside. When the guard comes down it stands or walks
   as before.
 
@@ -1216,9 +1216,6 @@ player when the creature that shot fights for one.
   calls `004acd10` in place of a swing.
 - What sets the object flag `0x8000`: it gives an attacker S −5, and who has it, or `0x1000` as a
   player that hangs on a ledge does, is not pushed and does not stagger.
-- Which side a step aside shows on. A creature plays action 3 for a step to its heading − 256
-  and action 4 for + 256 (`00497f80`). The player here plays action 3 for + 256, which was not
-  compared with the game's routine for a player or with the running game.
 - The attacks of the body types, the steps aside and back and the rule by which a hit makes
   a creature step back are read from the code and were not compared with the running game.
 - Whether the Collector's Edition hands back a weapon that was thrown. The Steam release

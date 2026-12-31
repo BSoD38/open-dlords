@@ -879,8 +879,8 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
     loops(action::run, 2);
     loops(action::jump, 7);
     loops(action::guard, 21);
-    loops(action::guard_to_the_right, 27);
-    loops(action::guard_to_the_left, 28);
+    loops(action::guard_to_the_left, 27);
+    loops(action::guard_to_the_right, 28);
     loops(action::guard_back, 29);
     loops(action::guard_forward, 45);
     table.actions[101].plays = {{PlaybackMode::Overlay, 175, 175, std::nullopt, 0.0F, 0.0F}};
@@ -971,12 +971,12 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
         fighting.live(0.5F, rules, going(&Steering::forward, &Steering::right));
         CHECK(fighting.plays() == 45);
         CHECK(fighting.speed(rules, going(&Steering::right)) == doctest::Approx(1650.0F * 0.6F).epsilon(0.02));
-        CHECK(fighting.plays() == 27);
+        CHECK(fighting.plays() == 28);
         // Moving diagonally backwards uses the sidestep.
         fighting.live(0.5F, rules, going(&Steering::back, &Steering::right));
-        CHECK(fighting.plays() == 27);
-        CHECK(fighting.speed(rules, going(&Steering::left)) == doctest::Approx(1650.0F * 0.6F).epsilon(0.02));
         CHECK(fighting.plays() == 28);
+        CHECK(fighting.speed(rules, going(&Steering::left)) == doctest::Approx(1650.0F * 0.6F).epsilon(0.02));
+        CHECK(fighting.plays() == 27);
         CHECK(fighting.speed(rules, going(&Steering::back)) == doctest::Approx(1056.0F).epsilon(0.02));
         CHECK(fighting.plays() == 29);
         fighting.live(1.0F, rules, blocks);

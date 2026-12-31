@@ -857,7 +857,7 @@ RELEASE_TEST_CASE(
         CHECK(behind_a_new_guard(going) == 45);
         going = {};
         going.steering.right = true;
-        CHECK(behind_a_new_guard(going) == 27);
+        CHECK(behind_a_new_guard(going) == 28);
         going = {};
         going.steering.back = true;
         CHECK(behind_a_new_guard(going) == 29);

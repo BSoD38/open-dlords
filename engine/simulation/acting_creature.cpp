@@ -771,11 +771,9 @@ void ActingCreature::start_step(Side side, const Surroundings& around) {
         return;
     }
     constexpr float quarter_turn = heading_units_per_turn / 4.0F;
-    // The game plays action 3 for a step towards the side at -256 units of angle, and action 4 for the other side
-    // (1.5C `00497f80`).
     const auto [turn, shown, pace] = side == Side::Back   ? std::tuple{2.0F * quarter_turn, action::step_back, 1.0F}
-                                     : side == Side::Left ? std::tuple{-quarter_turn, action::step_right, pace_aside}
-                                                          : std::tuple{quarter_turn, action::step_left, pace_aside};
+                                     : side == Side::Left ? std::tuple{-quarter_turn, action::step_left, pace_aside}
+                                                          : std::tuple{quarter_turn, action::step_right, pace_aside};
     const auto& from = walk_.position;
     const float direction =
         (heading_towards(from, around.target->feet) + turn) * 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;

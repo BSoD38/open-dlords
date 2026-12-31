@@ -37,18 +37,18 @@ namespace creature_action {
 inline constexpr std::size_t stand = 0;
 inline constexpr std::size_t walk = 1;
 inline constexpr std::size_t run = 2;
-inline constexpr std::size_t step_right = 3;
-inline constexpr std::size_t step_left = 4;
+inline constexpr std::size_t step_left = 3;
+inline constexpr std::size_t step_right = 4;
 inline constexpr std::size_t step_back = 5;
 inline constexpr std::size_t jump = 6;
 inline constexpr std::size_t land = 8;
 inline constexpr std::size_t strike = 10;
 inline constexpr std::size_t die = 12;
 inline constexpr std::size_t stagger_medium = 11;
-// Guarding: standing, then stepping right, left, back and forward with the guard up.
+// Guarding: standing, then stepping left, right, back and forward with the guard up.
 inline constexpr std::size_t guard = 13;
-inline constexpr std::size_t guard_to_the_right = 42;
-inline constexpr std::size_t guard_to_the_left = 43;
+inline constexpr std::size_t guard_to_the_left = 42;
+inline constexpr std::size_t guard_to_the_right = 43;
 inline constexpr std::size_t guard_back = 44;
 inline constexpr std::size_t guard_forward = 62;
 // The walk near a target in combat, if the body type has an animation for that.
