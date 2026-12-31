@@ -11,6 +11,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <optional>
+#include <span>
+#include <vector>
 
 namespace odl::scene {
 
@@ -31,8 +35,83 @@ constexpr float range_per_radius = 32.0F;
 constexpr float nearest = 64.0F;
 constexpr float farthest = 65536.0F;
 
+// The larger of the head's width and height takes this much of the picture's width: about what the game has for
+// the head of a human on a screen 1,280 pixels wide.
+constexpr float head_fills = 0.5F;
+// The member frame shows 67 of the picture's 128 pixels from 46 down, so the middle of what it shows is this much
+// of the picture's height under the middle of the picture.
+constexpr float shown_under_the_middle = (46.0F + 67.0F / 2.0F - 64.0F) / 128.0F;
+
 glm::vec3 as_glm(const Vec3& place) {
     return {place.x, place.y, place.z};
+}
+
+// In world units.
+struct Head {
+    Vec3 middle;
+    // The larger of its width and its height.
+    float size = 0;
+};
+// The head as it is seen from `camera`: the vertices that the bone `Bip01 Head`, or a bone under it, moves more than
+// any other bone does. What the body wears is not counted. Nothing for a body without that bone or such vertices.
+std::optional<Head> head_seen_from(const Vec3& camera, const model::Drawable& body, const model::Pose& pose,
+                                   const model::Matrix& transform) {
+    const auto head = body.bone_of("Bip01 Head");
+    if (!head) {
+        return std::nullopt;
+    }
+    const auto& bones = body.models.front().bones;
+    std::vector<bool> of_the_head(bones.size(), false);
+    for (std::size_t bone = *head; bone < bones.size(); ++bone) {
+        of_the_head[bone] = bone == *head || (bones[bone].parent && of_the_head[*bones[bone].parent]);
+    }
+    std::vector<Vec3> vertices;
+    for (std::size_t number = 0; number < body.meshes.size(); ++number) {
+        const auto& mesh = body.meshes[number];
+        if (mesh.model != 0 || mesh.bones.empty() || !(mesh.rigid || mesh.has_weights())) {
+            continue;
+        }
+        std::vector<std::uint32_t> moved;
+        for (std::uint32_t vertex = 0; vertex < mesh.vertices.size(); ++vertex) {
+            std::size_t strongest = 0;
+            if (!mesh.rigid) {
+                const auto weights = std::span(mesh.bone_weights).subspan(vertex * mesh.weights_per_vertex,
+                                                                           mesh.weights_per_vertex);
+                const auto heaviest = std::ranges::max_element(weights) - weights.begin();
+                strongest = mesh.bone_indices[vertex * mesh.weights_per_vertex + static_cast<std::size_t>(heaviest)];
+            }
+            const auto bone = strongest < mesh.bones.size() ? mesh.bones[strongest] : std::nullopt;
+            if (bone && of_the_head[*bone]) {
+                moved.push_back(vertex);
+            }
+        }
+        for (const auto& position : body.skinned_positions(pose, number, moved)) {
+            vertices.push_back(level::world_position(transform, position));
+        }
+    }
+    if (vertices.empty()) {
+        return std::nullopt;
+    }
+    Vec3 sum;
+    for (const auto& vertex : vertices) {
+        sum = sum + vertex;
+    }
+    const auto to_the_head = sum * (1.0F / static_cast<float>(vertices.size())) - camera;
+    const auto ahead = to_the_head * (1.0F / length(to_the_head));
+    auto right = cross({0.0F, 1.0F, 0.0F}, ahead);
+    right = right * (1.0F / length(right));
+    const auto up = cross(ahead, right);
+    constexpr float most = std::numeric_limits<float>::max();
+    Vec3 least{most, most, most};
+    Vec3 greatest{-most, -most, -most};
+    for (const auto& vertex : vertices) {
+        const Vec3 seen{dot(vertex - camera, right), dot(vertex - camera, up), dot(vertex - camera, ahead)};
+        least = {std::min(least.x, seen.x), std::min(least.y, seen.y), std::min(least.z, seen.z)};
+        greatest = {std::max(greatest.x, seen.x), std::max(greatest.y, seen.y), std::max(greatest.z, seen.z)};
+    }
+    const auto middle = (least + greatest) * 0.5F;
+    return Head{camera + right * middle.x + up * middle.y + ahead * middle.z,
+                std::max(greatest.x - least.x, greatest.y - least.y)};
 }
 
 } // namespace
@@ -68,15 +147,25 @@ Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodi
     portrait.turned.transform = level::transform_of(portrait.turned, bodies);
     const auto& transform = portrait.turned.transform;
 
-    auto head = level::bone_world_position(*subject.body, *subject.pose, transform, "ArrowHead");
-    if (!head) {
-        head = level::bone_world_position(*subject.body, *subject.pose, transform, "HelmBase");
+    auto camera = shot.camera;
+    Vec3 looks_at;
+    if (const auto head = head_seen_from(shot.camera, *subject.body, *subject.pose, transform)) {
+        // From the side that the game sees it from, and from as far as fits it to what the frame shows.
+        const float across_per_distance = 2.0F * std::tan(field_of_view / 2.0F);
+        const float distance = head->size / (head_fills * across_per_distance);
+        const auto to_the_camera = shot.camera - head->middle;
+        camera = head->middle + to_the_camera * (distance / length(to_the_camera));
+        looks_at = head->middle + Vec3{0.0F, shown_under_the_middle * across_per_distance * distance, 0.0F};
+    } else {
+        auto bone = level::bone_world_position(*subject.body, *subject.pose, transform, "ArrowHead");
+        if (!bone) {
+            bone = level::bone_world_position(*subject.body, *subject.pose, transform, "HelmBase");
+        }
+        looks_at = bone.value_or(feet + Vec3{0.0F, subject.height * height_looked_at, 0.0F});
     }
-    const auto looks_at = head.value_or(feet + Vec3{0.0F, subject.height * height_looked_at, 0.0F});
     portrait.camera = {render::ModelRenderer::perspective(field_of_view, 1.0F, nearest * units, farthest * units) *
-                           glm::lookAtLH(glm::vec3(0.0F), as_glm(looks_at - shot.camera), glm::vec3(0.0F, 1.0F, 0.0F)),
-                       glm::dvec3(as_glm(shot.camera * units))};
-
+                           glm::lookAtLH(glm::vec3(0.0F), as_glm(looks_at - camera), glm::vec3(0.0F, 1.0F, 0.0F)),
+                       glm::dvec3(as_glm(camera * units))};
     const glm::vec3 centre(render::ModelRenderer::axis_conversion() * glm::make_mat4(transform.data()) *
                            subject.centre);
     const level::PointLight light{shot.light, range_per_radius * subject.radius, light_colour, false, true};

@@ -528,13 +528,11 @@ is built in this phase at the latest.
       ([systems/event-instructions.md](systems/event-instructions.md#items)). What the Steam
       release alone has wrong goes with these: Divine Aura used up by a single slowness or
       fire, mana and healing that come back faster at a low rate than at a higher one, two
-      bonuses of gear that it shows and never reads, a bonus to the attack delay that
-      slows its wielder down, and a portrait on the member frame that shows less of the
-      member the wider the screen is
+      bonuses of gear that it shows and never reads, and a bonus to the attack delay that
+      slows its wielder down
       ([systems/statuses.md](systems/statuses.md#oddities-of-the-original),
       [systems/combat.md](systems/combat.md#oddities-of-the-original),
-      [systems/inventory.md](systems/inventory.md#oddities-of-the-original),
-      [systems/ui.md](systems/ui.md#the-portrait-on-the-member-frame))
+      [systems/inventory.md](systems/inventory.md#oddities-of-the-original))
 - [ ] A view distance on the overworld longer than the game's, off unless the player asks
       for it: the viewer can already draw the ground and the water to any distance, with the
       fog stretched as far

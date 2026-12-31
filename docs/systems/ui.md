@@ -220,6 +220,12 @@ takes of the creature itself, as it stands in the scene with what it wears (stea
   model without it the bone `HelmBase`, where [a helm](../formats/attachment-table.md)
   goes. For a model with neither it is the point over the feet at 0.925 of the height of
   the creature. The camera does not roll, and it looks no more than 248 units up or down.
+- **The camera is as far from every body.** The lengths are constants that no routine
+  writes. As that camera sees it, the head of a human is about 223 units across, which
+  the frame shows whole on a screen 1,280 wide. The head of an urgoth is about 433 units
+  across with its beard, so the frame shows about half of it. The heads of the dwarf, the
+  wylvan, the zaur and the thrall are 270 to 300 units across, and each is cut at its
+  edges.
 - **One light is all that lights the creature**, in place of those that the game chooses
   for [an object](model-drawing.md#the-light) (steam `004a4800`). It is 3,360 ahead of the
   feet by the heading that the creature had, and 2,384 up. Its colour is 255, 240, 224 and
@@ -404,6 +410,15 @@ it. `scene::portrait_pose` gives the pose for the picture, which is not the pose
 creature has in the scene: the start of the animation in which it stands at ease, or the
 rest pose of a model without that animation.
 
+The camera goes by the head itself. The head is the vertices of the body that the bone
+`Bip01 Head`, or a bone under it, moves more than any other bone does, in that pose. What
+the body wears is not counted, so a helm does not change the shot. The camera looks from
+the side that the game's camera is on, from as far as makes the larger of the head's width
+and height half as wide as the picture, which is about what the game shows of a human on a
+screen 1,280 wide. It aims over the middle of the head by as much as puts that middle in
+the middle of the 67 × 67 pixels that the frame shows. All nine body types of a member
+have that bone. A body without it, or with no vertex on it, gets the game's shot.
+
 `draw_portrait` of `scene::LevelScene` and of `scene::OverworldScene` draws the leader alone
 by it, with what it wears and holds. It is drawn into a target of its own, a
 `render::OffscreenTarget` with the colour format of the frames, which gives the picture
@@ -471,6 +486,11 @@ its sprites.
   shows, as in the game.
 - The portrait is of the member standing at ease and upright, whatever it does. The game
   takes the pose of the moment.
+- The head takes as much of the ring for every body type and on a screen of any size,
+  because the camera stands as far off as the head is large. The game has
+  [one distance for all](#the-portrait-on-the-member-frame), which cuts the larger heads,
+  and it shows less of any head the wider the screen is. Only the perspective still goes
+  by the screen.
 - The portrait is taken in the frame after the one in which a window changes what the
   leader wears, once the scene has dressed the leader, and the game takes it two frames
   after. It is taken again when the size of the screen changes, which was not read for the

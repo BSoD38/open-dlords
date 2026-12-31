@@ -1,12 +1,17 @@
 #include "engine/scene/portrait.h"
 
+#include "engine/level/props.h"
 #include "engine/model/world_transform.h"
 #include "engine/simulation/creature_animation.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <numbers>
+#include <optional>
+#include <utility>
 
 using namespace odl;
 
@@ -31,7 +36,7 @@ TEST_CASE("the shot of a portrait has the camera and the light in front of the c
     }
 }
 
-TEST_CASE("a portrait shows less of a creature the wider the screen is") {
+TEST_CASE("the view of a portrait is narrower the wider the screen is") {
     // A square of 128 pixels in the middle of a view whose focal length is the larger side over 1.3.
     CHECK(std::tan(scene::portrait_field_of_view(1280.0F, 1024.0F) / 2.0F) == doctest::Approx(64.0F * 1.3F / 1280.0F));
     CHECK(std::tan(scene::portrait_field_of_view(600.0F, 800.0F) / 2.0F) == doctest::Approx(64.0F * 1.3F / 800.0F));
@@ -69,6 +74,51 @@ glm::vec3 on_the_picture(const scene::Portrait& portrait, const formats::Vec3& p
     return glm::vec3(clip) / clip.w;
 }
 
+// In the axes of a model.
+struct Box {
+    formats::Vec3 least;
+    formats::Vec3 greatest;
+};
+
+model::Mesh box_on(std::size_t bone, const Box& box) {
+    model::Mesh mesh;
+    for (const float x : {box.least.x, box.greatest.x}) {
+        for (const float y : {box.least.y, box.greatest.y}) {
+            for (const float z : {box.least.z, box.greatest.z}) {
+                mesh.vertices.push_back({{x, y, z}, {}, {}});
+            }
+        }
+    }
+    mesh.bones = {bone};
+    return mesh;
+}
+
+// A body with the bone `Bip01 Head`, the bone `jaw` under it and the bone `Bip01 Spine` beside it. The head is a
+// box 300 high over the feet, rigidly bound to its bone.
+struct Headed : Standing {
+    Box head{{-50.0F, -150.0F, 1700.0F}, {50.0F, -50.0F, 2000.0F}};
+
+    Headed() : Standing("Bip01 Head") {
+        body.models.front().bones.push_back({"jaw", std::size_t{0}, {}, model::identity});
+        body.models.front().bones.push_back({"Bip01 Spine", std::nullopt, {}, model::identity});
+        body.meshes.push_back(box_on(0, head));
+        pose = body.initial_pose();
+    }
+};
+
+// Where the picture has a box of the turned creature: its middle, and the larger of its width and its height. The
+// picture is 2 wide and 2 high, with y down.
+std::pair<glm::vec2, float> seen(const scene::Portrait& portrait, const Box& box) {
+    glm::vec2 least(2.0F);
+    glm::vec2 greatest(-2.0F);
+    for (const auto& vertex : box_on(0, box).vertices) {
+        const auto at = on_the_picture(portrait, level::world_position(portrait.turned.transform, vertex.position), 1.0F);
+        least = glm::min(least, glm::vec2(at));
+        greatest = glm::max(greatest, glm::vec2(at));
+    }
+    return {(least + greatest) / 2.0F, std::max(greatest.x - least.x, greatest.y - least.y)};
+}
+
 } // namespace
 
 TEST_CASE("a portrait is taken of a creature that stands at ease and upright, whatever it does") {
@@ -86,6 +136,69 @@ TEST_CASE("a portrait is taken of a creature that stands at ease and upright, wh
     CHECK(portrait.turned.pitch == 0.0F);
     CHECK(portrait.turned.transform == model::world_transform({1000.0F, 50.0F, 2000.0F},
                                                               {0.0F, portrait.turned.heading, 0.0F}, 1.0F));
+}
+
+TEST_CASE("the head of a body with the bone Bip01 Head takes half of the portrait, in the middle of what the member "
+          "frame shows of it") {
+    Headed headed;
+    const float under_the_middle = 2.0F * (46.0F + 67.0F / 2.0F - 64.0F) / 128.0F;
+    const auto portrait = scene::portrait_of(headed.subject, headed.bodies, 0.2F, 1.0F);
+    const auto [middle, size] = seen(portrait, headed.head);
+    // But for the perspective, which makes the near side of the head larger.
+    CHECK(size == doctest::Approx(1.0F).epsilon(0.04));
+    CHECK(middle.x == doctest::Approx(0.0F).epsilon(0.01));
+    CHECK(middle.y == doctest::Approx(under_the_middle).epsilon(0.04));
+
+    SUBCASE("from the side that the game sees the creature from, and under the game's light") {
+        const auto shot = scene::portrait_shot({1000.0F, 50.0F, 2000.0F}, 0.0F);
+        const auto of_the_head = level::world_position(portrait.turned.transform, {0.0F, -100.0F, 1850.0F});
+        const auto to_the_game = glm::normalize(glm::vec3(shot.camera.x, shot.camera.y, shot.camera.z) -
+                                                glm::vec3(of_the_head.x, of_the_head.y, of_the_head.z));
+        const auto to_the_camera = glm::normalize(glm::vec3(portrait.camera.position) -
+                                                  glm::vec3(of_the_head.x, of_the_head.y, of_the_head.z));
+        CHECK(glm::dot(to_the_game, to_the_camera) == doctest::Approx(1.0F).epsilon(0.0001));
+        CHECK(portrait.turned.heading == doctest::Approx(shot.heading));
+        CHECK(portrait.light.position.y == doctest::Approx(shot.light.y));
+    }
+    SUBCASE("as large on a screen of any size") {
+        const auto narrow = seen(scene::portrait_of(headed.subject, headed.bodies, 0.05F, 1.0F), headed.head);
+        CHECK(narrow.second == doctest::Approx(1.0F).epsilon(0.04));
+        CHECK(narrow.first.y == doctest::Approx(under_the_middle).epsilon(0.04));
+    }
+    SUBCASE("a larger head is seen from further away") {
+        const Box large{{-100.0F, -200.0F, 1500.0F}, {100.0F, 0.0F, 2100.0F}};
+        headed.body.meshes.front() = box_on(0, large);
+        const auto further = scene::portrait_of(headed.subject, headed.bodies, 0.2F, 1.0F);
+        CHECK(seen(further, large).second == doctest::Approx(1.0F).epsilon(0.04));
+        CHECK(further.camera.position.z > portrait.camera.position.z + 2000.0);
+    }
+    SUBCASE("what a bone under that of the head moves is of the head, and the rest of the body is not") {
+        headed.body.meshes.push_back(box_on(2, {{-400.0F, -300.0F, 0.0F}, {400.0F, 100.0F, 1600.0F}}));
+        CHECK(scene::portrait_of(headed.subject, headed.bodies, 0.2F, 1.0F).camera.position ==
+              portrait.camera.position);
+
+        headed.body.meshes.push_back(box_on(1, {{-50.0F, -150.0F, 1400.0F}, {50.0F, -50.0F, 1700.0F}}));
+        const Box with_the_jaw{{-50.0F, -150.0F, 1400.0F}, {50.0F, -50.0F, 2000.0F}};
+        const auto whole = seen(scene::portrait_of(headed.subject, headed.bodies, 0.2F, 1.0F), with_the_jaw);
+        CHECK(whole.second == doctest::Approx(1.0F).epsilon(0.04));
+    }
+    SUBCASE("a vertex with weights is of the bone that moves it most") {
+        // Two vertices far to the sides, each bound to the head and to the spine.
+        model::Mesh skinned;
+        skinned.vertices = {{{-900.0F, -100.0F, 1850.0F}, {}, {}}, {{900.0F, -100.0F, 1850.0F}, {}, {}}};
+        skinned.rigid = false;
+        skinned.bones = {std::size_t{0}, std::size_t{2}};
+        skinned.weights_per_vertex = 2;
+        skinned.bone_indices = {0, 1, 0, 1};
+        skinned.bone_weights = {55, 200, 55, 200};
+        headed.body.meshes.push_back(skinned);
+        CHECK(scene::portrait_of(headed.subject, headed.bodies, 0.2F, 1.0F).camera.position ==
+              portrait.camera.position);
+
+        headed.body.meshes.back().bone_weights = {200, 55, 200, 55};
+        CHECK(scene::portrait_of(headed.subject, headed.bodies, 0.2F, 1.0F).camera.position.z >
+              portrait.camera.position.z + 2000.0);
+    }
 }
 
 TEST_CASE("a portrait looks at the bone of the helm of the turned creature") {

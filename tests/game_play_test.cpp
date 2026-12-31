@@ -2019,6 +2019,62 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait of the leader is of
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene the portrait has the head of a leader of any race and sex within what "
+                  "the member frame shows") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget frames(*graphics, {320, 180});
+        render::OffscreenTarget picture(*graphics, {scene::portrait_size, scene::portrait_size});
+        Play play(*graphics, frames.render_pass(), game, quiet());
+        for (std::uint8_t race = 0; race < data::CharacterRules::race_count; ++race) {
+            for (const bool woman : {false, true}) {
+                if (woman && data::party_body_type(race, true) == data::party_body_type(race, false)) {
+                    continue;
+                }
+                CAPTURE(race);
+                CAPTURE(woman);
+                rules::Choice choice;
+                choice.race = race;
+                choice.woman = woman;
+                play.play_as(choice);
+                // Without the helm, which reaches past the head.
+                auto bare = play.save();
+                for (auto& carried : bare.members.front().character->carried) {
+                    carried.worn = false;
+                }
+                play.load(bare);
+                play.advance(frame, {});
+                for (const float screen_width : {1280.0F, 3840.0F}) {
+                    const auto taken = picture.render(
+                        [&](VkCommandBuffer commands, VkExtent2D extent) {
+                            play.draw_portrait(commands, extent, scene::portrait_field_of_view(screen_width, 1024.0F));
+                        },
+                        {0.0F, 0.0F, 0.0F, 1.0F});
+                    int of_the_head = 0;
+                    int beside = 0;
+                    for (std::uint32_t y = 0; y < taken.height; ++y) {
+                        for (std::uint32_t x = 0; x < taken.width; ++x) {
+                            const auto* pixel = &taken.rgba[(std::size_t{y} * taken.width + x) * 4];
+                            const bool drawn = std::to_integer<int>(pixel[0]) + std::to_integer<int>(pixel[1]) +
+                                                   std::to_integer<int>(pixel[2]) > 0;
+                            const bool shown = x >= 31 && x < 98 && y >= 46 && y < 113;
+                            of_the_head += drawn && shown ? 1 : 0;
+                            // The shoulders are under the middle of what the frame shows.
+                            beside += drawn && !shown && y < 80 ? 1 : 0;
+                        }
+                    }
+                    CHECK(of_the_head > 67 * 67 * 2 / 5);
+                    CHECK(beside < 67);
+                }
+            }
+        }
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a member with a bow in hand stands before the goblins as one who draws "
                   "it") {
     for (const auto& root : install_dirs<Release>()) {
@@ -2120,9 +2176,9 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             };
             const auto has_the_status_bar = [&](Ui& drawn) {
                 const auto sprites = sprites_of(drawn);
-                // In the bar of the hit points, where no frame of the bar has less red than 147, and in the face
-                // of the portrait, where the background is black.
-                return shade(sprites, 30, 9, 0) > 100 && shade(sprites, 7, 9, 0) > 60;
+                // In the bar of the hit points, where no frame of the bar has less red than 147 and the member frame
+                // of Steam is dark.
+                return shade(sprites, 40, 8, 0) > 100;
             };
             if (game.install.is_steam_version()) {
                 // The member frame of Steam: the bar of the hit points, the bar of the mana under it, and the
@@ -2160,9 +2216,9 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 ui.prepare(*play, target.extent());
                 const int light_when_bare = light_of_the_ring(sprites_of(ui));
                 CHECK(light_when_bare != light_of_the_ring(sprites));
-                // And for another screen.
+                // The head is as large in the ring on another screen.
                 ui.prepare(*play, {1280, 1024});
-                CHECK(light_of_the_ring(sprites_of(ui)) != light_when_bare);
+                CHECK(std::abs(light_of_the_ring(sprites_of(ui)) - light_when_bare) < 81 * 3 * 4);
                 play->load(at_the_start);
                 ui.prepare(*play, target.extent());
                 // The level is white over the small plate.
