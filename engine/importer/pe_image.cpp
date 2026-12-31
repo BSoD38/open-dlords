@@ -3,6 +3,7 @@
 #include "engine/formats/byte_reader.h"
 
 #include <algorithm>
+#include <cstring>
 #include <utility>
 
 namespace odl::importer {
@@ -93,10 +94,31 @@ std::uint8_t PeImage::byte_at(std::uint32_t address) const {
 
 std::uint32_t PeImage::number_at(std::uint32_t address, std::uint32_t bytes) const {
     std::uint32_t value = 0;
+    const auto* section = section_at(address);
+    if (section != nullptr && std::size_t{address - section->address} + bytes <= section->file_size) {
+        const auto* from = file_.data() + section->file_offset + (address - section->address);
+        for (std::uint32_t i = 0; i < bytes; ++i) {
+            value |= std::to_integer<std::uint32_t>(from[i]) << (8 * i);
+        }
+        return value;
+    }
     for (std::uint32_t i = 0; i < bytes; ++i) {
         value |= std::uint32_t{byte_at(address + i)} << (8 * i);
     }
     return value;
+}
+
+void PeImage::copy_to(std::span<std::uint8_t> bytes, std::uint32_t address) const {
+    std::ranges::fill(bytes, std::uint8_t{0});
+    const std::uint64_t end = std::uint64_t{address} + bytes.size();
+    for (const auto& section : sections_) {
+        const std::uint64_t first = std::max(address, section.address);
+        const std::uint64_t last = std::min(end, std::uint64_t{section.address} + section.file_size);
+        if (first < last) {
+            std::memcpy(bytes.data() + (first - address), file_.data() + section.file_offset + (first - section.address),
+                        last - first);
+        }
+    }
 }
 
 } // namespace odl::importer

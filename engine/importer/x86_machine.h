@@ -90,7 +90,9 @@ private:
     using Page = std::array<std::uint8_t, 4096>;
 
     std::uint8_t read8(std::uint32_t address) const;
-    void write8(std::uint32_t address, std::uint8_t value);
+    // The page to write `address` in, filled from the image when it is new.
+    Page& written_page(std::uint32_t address);
+    void write_bytes(std::uint32_t address, std::uint32_t value, std::uint32_t bytes);
     std::uint32_t read_value(std::uint32_t address, int bytes) const;
     void write_value(std::uint32_t address, std::uint32_t value, int bytes);
 

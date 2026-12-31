@@ -163,6 +163,29 @@ TEST_CASE("PeImage") {
 }
 
 TEST_CASE("X86Machine") {
+    SUBCASE("a value may cross pages, and none may run past the end of a section") {
+        constexpr std::uint32_t second_page = data_address + 0x1000;
+        constexpr std::uint32_t end = second_page + 0xFFE;
+        const auto image = PeImage::parse(build_pe(image_base, {{".text", 0x1000, 0x1000, from_hex("C3"), true},
+                                                                {".data", 0x2000, 0x1FFE, from_hex("AA BB CC"), false}}));
+        X86Machine machine(image);
+        CHECK(machine.read_u32(data_address) == 0x00CCBBAA);
+        CHECK(machine.read_u32(second_page - 2) == 0);
+        machine.write_u32(second_page - 2, 0x12345678);
+        CHECK(machine.read_u32(second_page - 2) == 0x12345678);
+        CHECK(machine.read_u32(second_page) == 0x1234);
+        CHECK(machine.read_u32(data_address) == 0x00CCBBAA);
+
+        const X86Machine untouched(image);
+        try {
+            untouched.read_u32(end - 2);
+            FAIL("read past the end of the section");
+        } catch (const odl::importer::X86MissingMemory& missing) {
+            CHECK(missing.address == end);
+        }
+        CHECK_THROWS_AS(machine.write_u32(end - 2, 1), FormatError);
+        CHECK_THROWS_AS(machine.write_u32(end, 1), FormatError);
+    }
     SUBCASE("moves, arithmetic and a counted loop") {
         // mov ecx,5; xor eax,eax; again: add eax,ecx; sub ecx,1; jnz again; mov [0x402000],eax
         // mov word [0x402004],0x1234; mov bl,[0x402004]; movzx edx,bl; or dh,0x80; mov [0x402008],edx; ret

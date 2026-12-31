@@ -142,20 +142,34 @@ std::uint8_t X86Machine::read8(std::uint32_t address) const {
     return image_.byte_at(address);
 }
 
-void X86Machine::write8(std::uint32_t address, std::uint8_t value) {
-    const bool mapped = mapped_pages_.contains(address / page_size);
-    if (!mapped && !in_stack(address) && image_.section_at(address) == nullptr) {
+X86Machine::Page& X86Machine::written_page(std::uint32_t address) {
+    if (!in_stack(address) && image_.section_at(address) == nullptr && !mapped_pages_.contains(address / page_size)) {
         throw FormatError("x86: write outside the image and the stack");
     }
     auto& page = pages_[address / page_size];
     if (!page) {
         page = std::make_unique<Page>();
-        const std::uint32_t start = address - address % page_size;
-        for (std::uint32_t i = 0; i < page_size && !in_stack(address); ++i) {
-            (*page)[i] = image_.section_at(start + i) != nullptr ? image_.byte_at(start + i) : 0;
+        if (!in_stack(address)) {
+            image_.copy_to(*page, address - address % page_size);
         }
     }
-    (*page)[address % page_size] = value;
+    return *page;
+}
+
+void X86Machine::write_bytes(std::uint32_t address, std::uint32_t value, std::uint32_t bytes) {
+    const auto offset = address % page_size;
+    if (offset + bytes <= page_size) {
+        auto& page = written_page(address);
+        // Throws when the value runs past the end of its section.
+        written_page(address + bytes - 1);
+        for (std::uint32_t i = 0; i < bytes; ++i) {
+            page[offset + i] = static_cast<std::uint8_t>(value >> (8 * i));
+        }
+        return;
+    }
+    for (std::uint32_t i = 0; i < bytes; ++i) {
+        written_page(address + i)[(address + i) % page_size] = static_cast<std::uint8_t>(value >> (8 * i));
+    }
 }
 
 void X86Machine::map(std::uint32_t address, std::uint32_t size) {
@@ -169,26 +183,40 @@ void X86Machine::map(std::uint32_t address, std::uint32_t size) {
 }
 
 std::uint32_t X86Machine::read_value(std::uint32_t address, int bytes) const {
+    const auto size = static_cast<std::uint32_t>(bytes);
+    const auto offset = address % page_size;
     std::uint32_t value = 0;
-    for (int i = 0; i < bytes; ++i) {
-        value |= std::uint32_t{read8(address + static_cast<std::uint32_t>(i))} << (8 * i);
+    if (offset + size <= page_size) {
+        if (const auto found = pages_.find(address / page_size); found != pages_.end()) {
+            const auto& page = *found->second;
+            for (std::uint32_t i = 0; i < size; ++i) {
+                value |= std::uint32_t{page[offset + i]} << (8 * i);
+            }
+            return value;
+        }
+        if (in_stack(address)) {
+            return 0;
+        }
+        const auto* section = image_.section_at(address);
+        if (section != nullptr && address - section->address + size <= section->size) {
+            return image_.number_at(address, size);
+        }
+    }
+    for (std::uint32_t i = 0; i < size; ++i) {
+        value |= std::uint32_t{read8(address + i)} << (8 * i);
     }
     return value;
 }
 
 void X86Machine::write_value(std::uint32_t address, std::uint32_t value, int bytes) {
-    for (int i = 0; i < bytes; ++i) {
-        write8(address + static_cast<std::uint32_t>(i), static_cast<std::uint8_t>(value >> (8 * i)));
-    }
+    write_bytes(address, value, static_cast<std::uint32_t>(bytes));
     if (store_hook_ && bytes == 4 && !in_stack(address)) {
         store_hook_(address, value);
     }
 }
 
 void X86Machine::write_u32(std::uint32_t address, std::uint32_t value) {
-    for (std::uint32_t i = 0; i < 4; ++i) {
-        write8(address + i, static_cast<std::uint8_t>(value >> (8 * i)));
-    }
+    write_bytes(address, value, 4);
 }
 
 std::uint32_t X86Machine::fetch(int bytes) {

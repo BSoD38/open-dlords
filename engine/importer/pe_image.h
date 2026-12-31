@@ -29,6 +29,8 @@ public:
     std::uint8_t byte_at(std::uint32_t address) const;
     // A little-endian number of up to four bytes.
     std::uint32_t number_at(std::uint32_t address, std::uint32_t bytes = 4) const;
+    // The bytes from `address` on, zero wherever no section is.
+    void copy_to(std::span<std::uint8_t> bytes, std::uint32_t address) const;
 
 private:
     std::vector<std::byte> file_;
