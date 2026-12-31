@@ -42,16 +42,16 @@ bool Simulation::in_a_talk() const {
     });
 }
 
-Simulation::About Simulation::spawned_about() const {
-    About about;
+Simulation::SpawnCounts Simulation::count_spawned() const {
+    SpawnCounts counts;
     for (const auto& actor : actors_) {
         const auto spawned = spawned_.find(actor.creature.number);
         if (spawned != spawned_.end() && !spawned->second.summoned && !actor.life.gone()) {
-            ++about.all;
-            ++(spawned->second.bystander ? about.bystanders : about.fighting);
+            ++counts.all;
+            ++(spawned->second.bystander ? counts.bystanders : counts.fighting);
         }
     }
-    return about;
+    return counts;
 }
 
 std::optional<Vec3> Simulation::on_the_ground(const Vec3& place) const {
@@ -139,7 +139,7 @@ bool Simulation::is_left_behind(const Actor& actor) const {
                : !paths_.sees(actor.creature.position, actor.life.tall(), movement.feet(), movement.body().height);
 }
 
-void Simulation::pass_encounter_time(float seconds, float walked) {
+void Simulation::update_encounter_clock(float seconds, float walked) {
     if (!spawning_ || encounters_paused_ || leader_->dead()) {
         return;
     }
@@ -175,9 +175,10 @@ void Simulation::pass_encounter_time(float seconds, float walked) {
         return;
     }
     clock.wait = seconds_of(timing.wait);
-    const auto about = spawned_about();
+    const auto counts = count_spawned();
     if (data::any_box_holds(by.places->quiet_boxes, by.segment, level_of_the_place(), leader_->movement.feet()) ||
-        !by.rules.starts(by.segment, by.with_terrain, party(), about.all, about.fighting, clock.since_rest, random_)) {
+        !by.rules.starts(by.segment, by.with_terrain, party(), counts.all, counts.fighting, clock.since_rest,
+                         random_)) {
         return;
     }
     clock.since_rest = 0.0F;
@@ -186,8 +187,8 @@ void Simulation::pass_encounter_time(float seconds, float walked) {
     clock.wait = 0.0F;
 }
 
-Simulation::Spawned& Simulation::put(std::uint16_t monster, const Vec3& place, float heading, std::uint32_t flags,
-                                  int stronger) {
+Simulation::Spawned& Simulation::spawn_at(std::uint16_t monster, const Vec3& place, float heading, std::uint32_t flags,
+                                          int stronger) {
     const auto number = next_spawned_++;
     spawns_.push_back({monster, place, {0.0F, heading, 0.0F}, flags, number});
     return spawned_[number] = {flags, stronger};
@@ -209,8 +210,8 @@ std::optional<std::uint32_t> Simulation::spawn_one(const SceneEvents::NewCreatur
     const std::uint32_t flags = exactly_there ? level::Hides | level::KeepsPosition
                                               : (wanted.spawn_flags & ~level::HidesUntilWoken) | level::Hides;
     const bool stays = (flags & level::KeepsPosition) != 0;
-    put(static_cast<std::uint16_t>(wanted.monster), stays ? spot : on_the_ground(spot).value_or(spot), wanted.heading,
-        flags, 0);
+    spawn_at(static_cast<std::uint16_t>(wanted.monster), stays ? spot : on_the_ground(spot).value_or(spot),
+             wanted.heading, flags, 0);
     return spawns_.back().number;
 }
 
@@ -237,7 +238,7 @@ std::optional<Vec3> Simulation::place_in_a_cell(const Vec3& spot, int tried, flo
     return place && is_free(*place, room_of_a_creature) ? place : std::nullopt;
 }
 
-void Simulation::spawn(const Wanted& wanted) {
+void Simulation::spawn(const EncounterRequest& request) {
     constexpr float away = 36864.0F;
     constexpr float away_for_one_that_hides = 10240.0F;
     constexpr float beside_a_wide_monster = 256.0F;
@@ -246,7 +247,7 @@ void Simulation::spawn(const Wanted& wanted) {
         return;
     }
     const auto& by = *spawning_;
-    const bool at_random = !wanted.at;
+    const bool at_random = !request.at;
     const bool in_the_open = paths_.level() == nullptr;
     const auto level = level_of_the_place();
     const auto kept_out = [&](const Vec3& place) {
@@ -255,8 +256,8 @@ void Simulation::spawn(const Wanted& wanted) {
     Vec3 spot;
     // The heading from the leader to the spot.
     float towards = leader_->movement.heading();
-    if (wanted.at) {
-        spot = *wanted.at;
+    if (request.at) {
+        spot = *request.at;
     } else if (const auto found = in_the_open ? spot_in_the_open(away) : spot_by_the_waypoints()) {
         std::tie(spot, towards) = *found;
     } else {
@@ -265,13 +266,13 @@ void Simulation::spawn(const Wanted& wanted) {
     if (kept_out(spot)) {
         return;
     }
-    if (wanted.onto_the_ground) {
+    if (request.onto_the_ground) {
         spot = on_the_ground(spot).value_or(spot);
     }
     const auto in_water = [&](const Vec3& place) { return paths_.liquid_at(place) == Liquid::Water; };
     const bool wet = by.rules.minds_water(by.segment) && in_water(spot);
-    auto monster = wanted.monster.value_or(0);
-    if (!wanted.monster) {
+    auto monster = request.monster.value_or(0);
+    if (!request.monster) {
         const auto given = events_ != nullptr ? events_->encounter_tables() : std::span<const data::GivenEncounterTable>();
         const auto table = by.places->table_at(by.segment, level, spot.x, spot.z, given);
         monster = by.rules.monster(*by.places, table, by.segment, wet, random_);
@@ -285,23 +286,23 @@ void Simulation::spawn(const Wanted& wanted) {
             spot = nearer->first;
         }
     }
-    const auto about = spawned_about();
-    if ((kind.flags & MonsterRecord::Bystander) != 0 && about.bystanders > rules::Encounters::most_bystanders) {
+    const auto counts = count_spawned();
+    if ((kind.flags & MonsterRecord::Bystander) != 0 && counts.bystanders > rules::Encounters::most_bystanders) {
         return;
     }
     const float width = static_cast<float>(kind.radius) > least_cell
                             ? static_cast<float>(kind.radius) + beside_a_wide_monster
                             : least_cell;
     const auto members = party();
-    auto plan = by.rules.plan(by.segment, members, kind, !at_random, std::clamp(wanted.count, 0, cell_count), random_);
-    const int cells = wanted.cells < 1 || wanted.cells > cell_count ? cell_count : wanted.cells;
+    auto plan = by.rules.plan(by.segment, members, kind, !at_random, std::clamp(request.count, 0, cell_count), random_);
+    const int cells = request.cells < 1 || request.cells > cell_count ? cell_count : request.cells;
     const float back = towards - half_a_turn;
     const float heading = back - heading_units_per_turn * std::floor(back / heading_units_per_turn);
     const std::uint32_t kept_flags =
-        wanted.flags & ~(at_random ? level::HidesUntilWoken | level::HidesIndoors : level::HidesUntilWoken);
+        request.flags & ~(at_random ? level::HidesUntilWoken | level::HidesIndoors : level::HidesUntilWoken);
     const std::uint32_t flags = kept_flags | level::Hides;
     const auto place_of = [&](int tried) {
-        const auto place = place_in_a_cell(spot, tried, width, wanted.onto_the_ground);
+        const auto place = place_in_a_cell(spot, tried, width, request.onto_the_ground);
         return place && in_water(*place) == wet ? place : std::nullopt;
     };
     const float tall = body_of(MonsterRecord{}).height;
@@ -314,7 +315,7 @@ void Simulation::spawn(const Wanted& wanted) {
                 return;
             }
         }
-        put(monster, *place, heading, flags, rules::below(random_, plan.strength + 1));
+        spawn_at(monster, *place, heading, flags, rules::below(random_, plan.strength + 1));
         ++spawned;
         ++tried;
         const int size = by.rules.group(kind, plan.strength, members.members, random_);
@@ -326,10 +327,10 @@ void Simulation::spawn(const Wanted& wanted) {
             if (!place || (!in_the_open && !paths_.sees(*place, tall, spot, tall))) {
                 continue;
             }
-            if (about.all + spawned >= rules::Encounters::most_about) {
+            if (counts.all + spawned >= rules::Encounters::most_about) {
                 return;
             }
-            put(monster, *place, heading, flags, rules::below(random_, plan.strength + 1));
+            spawn_at(monster, *place, heading, flags, rules::below(random_, plan.strength + 1));
             ++spawned;
             ++in_the_group;
         }

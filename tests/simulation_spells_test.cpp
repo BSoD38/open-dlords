@@ -80,9 +80,9 @@ struct Battle : Field {
     data::Afflictions& on(std::uint32_t number) {
         return number == me ? character.afflictions : actor(number).life.afflictions;
     }
-    void work(std::uint16_t number, std::uint32_t caster, std::uint32_t target) {
+    void apply_spell(std::uint16_t number, std::uint32_t caster, std::uint32_t target) {
         const auto at = target == me ? simulation->leader()->movement.feet() : actor(target).creature.position;
-        simulation->work(number, caster, at + Vec3{0.0F, 800.0F, 0.0F}, target);
+        simulation->apply_spell(number, caster, at + Vec3{0.0F, 800.0F, 0.0F}, target);
     }
     // Whether `happens` within so many seconds.
     template <typename Happens>
@@ -118,7 +118,7 @@ TEST_CASE("a blast damages those near the point where it arrives, but neither it
     battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
     battle.add(start + ahead + Vec3{900.0F, 0.0F, 0.0F}, second, monster, {.speed = 0, .strike = 0});
     battle.add(start + ahead + Vec3{9000.0F, 0.0F, 0.0F}, third, monster, {.speed = 0, .strike = 0});
-    battle.work(spell::magic_missile, me, first);
+    battle.apply_spell(spell::magic_missile, me, first);
     CHECK(battle.hit_points_of(first) < 1000);
     CHECK(battle.hit_points_of(second) < 1000);
     CHECK(battle.hit_points_of(third) == 1000);
@@ -163,7 +163,7 @@ TEST_CASE("a hold and death end a cast in both versions") {
         const auto casts = [&] { return caster.life.casting().under_way(); };
         REQUIRE(battle.comes_true(5.0F, casts));
         while (!battle.on(first).has(Condition::Frozen)) {
-            battle.work(spell::freeze, me, first);
+            battle.apply_spell(spell::freeze, me, first);
         }
         battle.live(2.0F * frame);
         CHECK(!casts());
@@ -180,15 +180,15 @@ TEST_CASE("fire burns on for some time, and frost puts it out") {
     Battle battle;
     battle.add(start + ahead, first, monster, {.hit_points = 100000, .speed = 0, .strike = 0});
     for (int i = 0; i < 100 && battle.on(first).burn.left <= 0.0F; ++i) {
-        battle.work(spell::fireball, me, first);
+        battle.apply_spell(spell::fireball, me, first);
     }
     REQUIRE(battle.on(first).burn.left > 0.0F);
     const auto before = battle.hit_points_of(first);
     CHECK(battle.comes_true(battle.on(first).burn.left, [&] { return battle.hit_points_of(first) < before; }));
     while (battle.on(first).burn.left <= 0.0F) {
-        battle.work(spell::fireball, me, first);
+        battle.apply_spell(spell::fireball, me, first);
     }
-    battle.work(spell::freeze, me, first);
+    battle.apply_spell(spell::freeze, me, first);
     CHECK(battle.on(first).has(Condition::Frozen));
     CHECK(battle.on(first).burn.left == 0.0F);
 }
@@ -197,7 +197,7 @@ TEST_CASE("vines hold a creature, a charmed one lets the leader be, and a silenc
     Battle battle;
     battle.add(start + ahead, first, monster, {.strike = 0});
     battle.live(1.0F);
-    battle.work(spell::vines, me, first);
+    battle.apply_spell(spell::vines, me, first);
     REQUIRE(battle.on(first).has(Condition::InVines));
     battle.live(0.5F);
     const auto at = battle.actor(first).creature.position;
@@ -206,7 +206,7 @@ TEST_CASE("vines hold a creature, a charmed one lets the leader be, and a silenc
 
     battle.add(start - ahead, second, monster, {}, 0.0F);
     REQUIRE(battle.comes_true(3.0F, [&] { return battle.target_of(second) == me; }));
-    battle.work(spell::charm, me, second);
+    battle.apply_spell(spell::charm, me, second);
     REQUIRE(battle.on(second).has(Condition::Charmed));
     battle.live(1.0F);
     CHECK(!battle.target_of(second));
@@ -399,7 +399,7 @@ TEST_CASE("the leader casts from a scroll, which is used up, and heals itself") 
         CHECK(battle.character.experience > 0);
 
         battle.character.hit_points = 1;
-        battle.work(spell::heal, me, me);
+        battle.apply_spell(spell::heal, me, me);
         CHECK(battle.character.hit_points > 1);
         CHECK(battle.character.hit_points <= rules::CombatRules(steam).most_hit_points(battle.character));
         battle.character.afflictions.conditions[static_cast<std::size_t>(Condition::Paralysed)] = 2.0F;
@@ -482,7 +482,7 @@ TEST_CASE("the leader drinks nothing while damage delays its cast in the Steam v
     REQUIRE(battle.character.carried.size() == 1);
     const auto& leader = *battle.simulation->leader();
     for (int n = 0; n < 60 && !leader.can_use_items(); ++n) {
-        battle.work(spell::magic_missile, first, me);
+        battle.apply_spell(spell::magic_missile, first, me);
         battle.live(frame);
     }
     REQUIRE(leader.can_use_items());
@@ -498,14 +498,14 @@ TEST_CASE("a leader that goes to another level leaves its casts, its charge and 
     battle.character.carried = {{.item = Battle::scroll, .amount = 2}};
     battle.live(0.5F);
     REQUIRE(battle.simulation->cast(0) == Refusal::None);
-    battle.simulation->leave_casts_behind();
+    battle.simulation->end_casts();
     battle.live(3.0F);
     CHECK(battle.hit_points_of(foe) >= 1000);
 
     REQUIRE(battle.simulation->cast(0) == Refusal::None);
     REQUIRE(battle.comes_true(2.0F, [&] { return !battle.simulation->spell_flights().empty(); }));
-    battle.simulation->work(spell::charge, me, battle.actor(foe).creature.position, foe);
-    battle.simulation->leave_casts_behind();
+    battle.simulation->apply_spell(spell::charge, me, battle.actor(foe).creature.position, foe);
+    battle.simulation->end_casts();
     CHECK(battle.simulation->spell_flights().empty());
     battle.live(3.0F);
     CHECK(battle.hit_points_of(foe) >= 1000);
@@ -514,7 +514,7 @@ TEST_CASE("a leader that goes to another level leaves its casts, its charge and 
 
 TEST_CASE("a creature with the Anti-Magic Shield sends a missile back while its guard is up") {
     Battle battle;
-    battle.work(spell::anti_magic, me, me);
+    battle.apply_spell(spell::anti_magic, me, me);
     REQUIRE(battle.character.afflictions.has(Status::AntiMagicShield));
     battle.add(start + ahead, first, monster,
                {.hit_points = 100000, .speed = 0, .spell = spell::magic_missile, .strike = 0});
@@ -527,9 +527,9 @@ TEST_CASE("a creature with the Anti-Magic Shield sends a missile back while its 
 TEST_CASE("vengeance reflects a part of the damage of a spell and of an attack") {
     Battle battle(true);
     battle.add(start + ahead, first, monster, {.hit_points = 100000, .speed = 0, .strike = 0});
-    battle.work(spell::vengeance, me, me);
+    battle.apply_spell(spell::vengeance, me, me);
     REQUIRE(battle.character.afflictions.has(Status::Vengeance));
-    battle.work(spell::magic_missile, first, me);
+    battle.apply_spell(spell::magic_missile, first, me);
     CHECK(battle.character.hit_points < 100000);
     const auto after_a_spell = battle.hit_points_of(first);
     CHECK(after_a_spell < 100000);
@@ -544,7 +544,7 @@ TEST_CASE("a creature that the leader possesses fights for it for half a minute"
     battle.add(start + ahead, first, monster, {.speed = 0});
     battle.add(start + ahead + Vec3{0.0F, 0.0F, 1200.0F}, second, monster, {.body_type = 2, .speed = 0});
     for (int i = 0; i < 200 && !battle.on(first).owner; ++i) {
-        battle.work(spell::possession, me, first);
+        battle.apply_spell(spell::possession, me, first);
     }
     REQUIRE(battle.on(first).owner);
     CHECK(battle.actor(first).life.behaviour().ally);
@@ -560,7 +560,7 @@ TEST_CASE("a leader that charges runs at its target until the two touch, and no 
     Battle battle(true);
     const auto foe = battle.add(start + Vec3{7000.0F, 0.0F, 7000.0F}, first, monster, {.speed = 0, .strike = 0});
     const auto& leader = battle.simulation->leader()->movement;
-    battle.simulation->work(spell::charge, me, battle.actor(foe).creature.position, foe);
+    battle.simulation->apply_spell(spell::charge, me, battle.actor(foe).creature.position, foe);
     battle.live(0.2F);
     CHECK(battle.from_the_leader(foe) == doctest::Approx(9899.0F - 0.2F * 24576.0F).epsilon(0.05));
     CHECK(leader.heading() == doctest::Approx(128.0F));
@@ -573,7 +573,7 @@ TEST_CASE("a leader that charges runs at its target until the two touch, and no 
     CHECK(leader.feet() == at);
 
     battle.add(start + Vec3{7000.0F, 0.0F, -7000.0F}, second, monster, {.speed = 0, .strike = 0});
-    battle.simulation->work(spell::charge, me, {}, second);
+    battle.simulation->apply_spell(spell::charge, me, {}, second);
     battle.actor(second).be_hurt(100000, false);
     battle.live(1.0F);
     CHECK(leader.feet() == at);
@@ -658,7 +658,7 @@ TEST_CASE("the statuses and the casts of the leader show") {
     Battle battle;
     CHECK(battle.simulation->status_effects().empty());
     CHECK(battle.simulation->hand_emitters().empty());
-    battle.work(spell::rune_shield, me, me);
+    battle.apply_spell(spell::rune_shield, me, me);
     REQUIRE(battle.character.afflictions.has(Status::RuneShield));
     const auto effects = battle.simulation->status_effects();
     REQUIRE(!effects.empty());
@@ -696,13 +696,13 @@ TEST_CASE("a spell does nothing to the dead, and nothing where nobody casts") {
     Battle battle;
     battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
     battle.actor(first).be_hurt(100000, false);
-    battle.work(spell::vines, me, first);
-    battle.work(spell::magic_missile, me, first);
+    battle.apply_spell(spell::vines, me, first);
+    battle.apply_spell(spell::magic_missile, me, first);
     CHECK(!battle.on(first).has(Condition::InVines));
 
     Field field;
     field.add(start + ahead, first, monster, {.speed = 0, .spell = spell::magic_missile, .strike = 0});
-    field.simulation->work(spell::magic_missile, me, start + ahead, first);
+    field.simulation->apply_spell(spell::magic_missile, me, start + ahead, first);
     CHECK(field.hit_points_of(first) == 1000);
     CHECK(field.simulation->cast(0) == Refusal::Busy);
     field.live(3.0F);

@@ -23,18 +23,18 @@ bool Simulation::is_alive(std::uint32_t spawned_creature) const {
            });
 }
 
-void Simulation::run_spawners(float seconds, std::span<const SceneEvents::Occupant> occupants) {
+void Simulation::update_spawners(float seconds, std::span<const SceneEvents::Occupant> occupants) {
     if (spawning_) {
         // shortcut: a spawner rests while the party is on another level; run it there once several levels run at a
         // time.
         std::erase_if(events_->spawners(), [&](Spawner& spawner) {
-            return spawner.next.level == level_ && !run(spawner, seconds, occupants);
+            return spawner.next.level == level_ && !update_spawner(spawner, seconds, occupants);
         });
     }
 }
 
 // 1.5C `0045ca10` and `0045cec0`, Steam `0046bca0` and `0046c110`.
-bool Simulation::run(Spawner& spawner, float seconds, std::span<const SceneEvents::Occupant> occupants) {
+bool Simulation::update_spawner(Spawner& spawner, float seconds, std::span<const SceneEvents::Occupant> occupants) {
     auto& next = spawner.next;
     if (next.monster < 1 || static_cast<std::size_t>(next.monster) > spawning_->monsters->count()) {
         return false;

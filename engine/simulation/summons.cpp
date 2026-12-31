@@ -75,15 +75,15 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
             (come > 0 && paths_.level() != nullptr && !paths_.sees(*place, tall, *spot, tall))) {
             continue;
         }
-        put(what->monster, *place, heading, level::Hides, what->stronger).summoned = {caster, what->seconds,
-                                                                                       what->loyal_for};
+        spawn_at(what->monster, *place, heading, level::Hides, what->stronger).summoned = {caster, what->seconds,
+                                                                                           what->loyal_for};
         effects_to_come_.push_back({comes_with, *place, *place});
         ++come;
     }
     return come;
 }
 
-void Simulation::welcome(Actor& actor, const data::LevelState::Summoned& summoned) {
+void Simulation::start_summoned(Actor& actor, const data::LevelState::Summoned& summoned) {
     constexpr float time_to_arrive = 1.0F;
     actor.life.arrive(time_to_arrive);
 
@@ -96,7 +96,7 @@ void Simulation::welcome(Actor& actor, const data::LevelState::Summoned& summone
 // 1.5C `00497340`, Steam `004b1110`.
 // shortcut: it is gone at once, and keeps the quest items that it would drop; fade it over half a second once the
 // renderer can blend the meshes of creatures.
-void Simulation::pass_the_time_of_the_summoned(float seconds) {
+void Simulation::update_summoned(float seconds) {
     std::erase_if(spawned_, [&](auto& entry) {
         auto& [number, spawned] = entry;
         if (!spawned.summoned) {

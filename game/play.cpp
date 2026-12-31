@@ -337,12 +337,12 @@ void Play::move(const SceneEvents::Moved& moved) {
     if (place && moved.level > 0 && static_cast<std::size_t>(moved.level) != place->number) {
         const auto number = static_cast<std::size_t>(moved.level);
         if (const auto been_on = levels_.find(number); been_on != levels_.end()) {
-            simulation().leave_casts_behind();
+            simulation().end_casts();
             level_ = been_on->second.get();
         } else {
             try {
                 auto next = game_.levels.load(assets::LevelPlace{place->segment, number});
-                simulation().leave_casts_behind();
+                simulation().end_casts();
                 enter(std::move(next));
             } catch (const std::exception& error) {
                 game_.install.report("an event leads to level " + std::to_string(number) + ": " + error.what());

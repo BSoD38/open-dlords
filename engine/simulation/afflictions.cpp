@@ -78,7 +78,7 @@ rules::Fighter Simulation::fighter_of(Somebody who, const Vec3& struck_from, flo
     return fighter;
 }
 
-Simulation::Attack Simulation::weighed(Attack attack) {
+Simulation::Attack Simulation::adjusted_by_statuses(Attack attack) {
     if (!affliction_rules_) {
         return attack;
     }
@@ -105,7 +105,7 @@ rules::Touch Simulation::touch_of(Somebody who) {
     return {.chill = grown(5, 2, 1), .burn = grown(10, 10, 2), .strength = grown(2, 10, 2)};
 }
 
-void Simulation::see_to(const Attack& attack, const rules::AttackResult& result) {
+void Simulation::apply_side_effects(const Attack& attack, const rules::AttackResult& result) {
     const auto by = side(attack.by);
     const auto on = side(attack.on);
     if (result.throws_sparks()) {
@@ -213,7 +213,7 @@ void Simulation::provoke(Somebody who, std::optional<Somebody> by) {
     }
     if (by->actor != nullptr) {
         who.actor->life.be_struck(by->actor->creature.number);
-        turn_on(*who.actor, *by->actor);
+        retaliate(*who.actor, *by->actor);
     } else {
         who.actor->life.be_struck();
     }

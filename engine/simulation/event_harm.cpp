@@ -118,7 +118,7 @@ int Simulation::harm_the_leader(int amount, DamageType type) {
     const int left =
         affliction_rules_->resisted(amount, type, leader_->character->afflictions, being_of({}), nullptr, false, random_);
     if (left > 0) {
-        wear_out_the_leader({rules::AttackResult::Outcome::Hit, left, left});
+        wear_leader_equipment({rules::AttackResult::Outcome::Hit, left, left});
         hurt({}, left, std::nullopt, false, type == DamageType::Fire);
     }
     return left;

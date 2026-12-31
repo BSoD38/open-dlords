@@ -526,7 +526,7 @@ is put on the first of the eight places. The men also lack the shadow stones tha
 them carry, as [`equipitem`](npc-scripts.md) is passed over. Each stone is the key to one pair of
 doors of the segment.
 
-`SceneEvents` keeps the spawners, and `odl::simulation::Simulation::run_spawners` runs those
+`SceneEvents` keeps the spawners, and `odl::simulation::Simulation::update_spawners` runs those
 of the level that the party is on. The others stand still until the party is there. Not as in
 the game: opcodes 48, 49 and 80 take one item of a stack and not all of it. No trigger names
 an item that stacks.

@@ -238,11 +238,11 @@ public:
     // `rules::SpellBook::cast`.
     rules::Refusal cast(std::size_t place);
     // Ends the casts and the flying spells, when the party leaves the level.
-    void leave_casts_behind();
+    void end_casts();
     // The spell with this number works as the leader or the creature with the number `caster` cast it, or nobody. It
     // arrives at `at`, and at the creature `on` if there is one.
-    void work(std::uint16_t spell, std::optional<std::uint32_t> caster, const formats::Vec3& at,
-              std::optional<std::uint32_t> on);
+    void apply_spell(std::uint16_t spell, std::optional<std::uint32_t> caster, const formats::Vec3& at,
+                     std::optional<std::uint32_t> on);
     // The emitters on the hands of the leader and the creatures, and the effects of their statuses and conditions.
     std::vector<HandEmitter> hand_emitters() const;
     std::vector<StatusEffect> status_effects() const;
@@ -332,9 +332,9 @@ private:
     // As a target, with its guard if that faces `struck_from`.
     rules::Fighter fighter_of(Somebody who, const formats::Vec3& struck_from, float half_the_arc = 128.0F) const;
     // The attack as the afflictions of both change it.
-    Attack weighed(Attack attack);
-    // What an attack does besides its damage and its push, and its effects.
-    void see_to(const Attack& attack, const rules::AttackResult& result);
+    Attack adjusted_by_statuses(Attack attack);
+    // What an attack does besides its damage and its push, and its visual effects.
+    void apply_side_effects(const Attack& attack, const rules::AttackResult& result);
     void spit_at(const Attack& attack);
     rules::Touch touch_of(Somebody who);
     // Takes hit points and returns how many. `by`: who is hurt in turn by one that takes vengeance. `felt`: see
@@ -355,19 +355,19 @@ private:
     // Has a creature that is ready for it cast a spell.
     void choose_a_spell(Actor& actor, const std::optional<Member>& target);
     // It casts the spell with this number on its target, or on the creature or member that it heals.
-    void have_cast(Actor& actor, std::uint16_t number, std::optional<std::uint32_t> on_who_is_hurt = std::nullopt);
+    void start_cast(Actor& actor, std::uint16_t number, std::optional<std::uint32_t> on_who_is_hurt = std::nullopt);
     bool has_a_clear_way(const Actor& actor, const Member& target) const;
     // The number of the one on its side that most needs healing.
     std::optional<std::uint32_t> who_is_hurt(const Actor& healer) const;
     // The spells of a cast that leave in this update.
-    void let_fly(Somebody by);
-    void let_fly(Somebody by, const rules::Launch& launch);
+    void launch_spells(Somebody by);
+    void launch_spell(Somebody by, const rules::Launch& launch);
     // Where a missile is aimed from and to, turned by `turn` units of angle.
     std::pair<formats::Vec3, formats::Vec3> aim(Somebody by, std::optional<Somebody> at, float turn);
-    void work(const rules::SpellEffect& effect, std::optional<Somebody> by, const formats::Vec3& at,
-              std::optional<Somebody> on);
+    void apply_effect(const rules::SpellEffect& effect, std::optional<Somebody> by, const formats::Vec3& at,
+                      std::optional<Somebody> on);
     // A spell that has arrived.
-    struct Arrived {
+    struct ArrivedSpell {
         const rules::SpellEffect& effect;
         rules::SpellCaster caster;
         std::optional<Somebody> by;
@@ -375,21 +375,21 @@ private:
         // Rolled once for all that the spell heals.
         std::optional<rules::SpellCure> cure;
     };
-    void work(const Arrived& spell, Somebody on, float apart);
+    void apply_spell_to(const ArrivedSpell& spell, Somebody on, float apart);
     // Returns what `on` lost.
-    int deal_damage(const Arrived& spell, Somebody on, const rules::SpellTarget& target,
+    int deal_damage(const ArrivedSpell& spell, Somebody on, const rules::SpellTarget& target,
                     const rules::SpellDamage& done);
-    void afflict(const Arrived& spell, Somebody on, data::Condition condition, float seconds);
-    void give(const Arrived& spell, Somebody on, const rules::SpellTarget& target);
+    void apply_condition(const ArrivedSpell& spell, Somebody on, data::Condition condition, float seconds);
+    void apply_statuses(const ArrivedSpell& spell, Somebody on, const rules::SpellTarget& target);
     void cure(Somebody who, const rules::SpellCure& what);
     // Has the leader run at whom it charges, until it is there.
     void charge(Steering& steering);
     // The spells that arrive or touch somebody in this update.
-    void see_to_the_flights();
-    void see_to_the_streams(float seconds);
+    void update_spell_flights();
+    void update_spell_streams(float seconds);
     // Whom a creature has as its target or may take for it, having looked round for another target when it is time
     // for that. `member` is the party member.
-    std::optional<Member> minded_by(Actor& actor, float seconds, const std::optional<Member>& member);
+    std::optional<Member> target_or_candidate(Actor& actor, float seconds, const std::optional<Member>& member);
     // Returns whether it chose as one on the side of the party, which goes for no member.
     bool look_for_a_target(Actor& actor, const std::optional<Member>& member);
     bool may_go_for(const Actor& actor, const Actor& other, bool for_the_party);
@@ -401,7 +401,7 @@ private:
     bool can_hurt_the_leader(const Actor& actor) const;
     std::optional<std::uint32_t> target_hit_by(const Actor& attacker, float more_reach, bool second) const;
     // A creature without a target takes for it the one that has struck it, if that is of another side.
-    static void turn_on(Actor& struck, const Actor& attacker);
+    static void retaliate(Actor& struck, const Actor& attacker);
     // Null when no active creature has this number.
     Actor* actor_with(std::uint32_t number);
     // Resolves an attack that lands: of a creature, and of the leader.
@@ -409,7 +409,7 @@ private:
     void strike_the_leader(Actor& actor, const Landing& landing);
     void strike_another(Actor& actor, Actor& struck, const Landing& landing);
     // Returns the rating of the armour that was hit: see `rules::CombatRules::wear_armour`.
-    int wear_out_the_leader(const rules::AttackResult& result);
+    int wear_leader_equipment(const rules::AttackResult& result);
     // A creature's hand gets to the gold of the leader (1.5C `0042ad90`, Steam `00436b90`).
     // shortcut: the leader is not told who stole; show the line with the other notices of the game.
     void rob(Actor& actor);
@@ -418,36 +418,36 @@ private:
     bool shoots_magic(const data::Character& character) const;
     bool attacks_in_melee(const data::Character& character) const;
     void shoot_magic_with_the_leader();
-    float wait_of_the_leader(float seconds, bool melee) const;
+    float leader_attack_delay(float seconds, bool melee) const;
     // The unit vector of the leader's look, raised by `above_it` units of angle.
     formats::Vec3 way_of_the_look(float above_it = 0) const;
     void land(const MemberLanding& landing);
-    void reward(rules::AttackResult::Outcome outcome, std::size_t skill, Actor& target);
+    void reward_attack(rules::AttackResult::Outcome outcome, std::size_t skill, Actor& target);
     // Pays the leader for the death of a creature that it has hurt, once. Nobody is paid for a summoned one.
-    void pay_for(Actor& dead);
+    void reward_kill(Actor& dead);
     // Whoever killed it.
-    void settle_kill_quests(const Actor& dead);
+    void update_kill_quests(const Actor& dead);
     data::Character* character_of_the_leader() const { return leader_ ? leader_->character : nullptr; }
     // The number of the creature that the leader faces as its foe, among those within `reach` world units.
     std::optional<std::uint32_t> foe_ahead(float reach) const;
     // The missile of a creature leaves its hand, towards `target` (1.5C `0044ae80`, Steam `0045d0a0`).
-    void loose(std::size_t shooter, const std::optional<Member>& target);
+    void fire_missile(std::size_t shooter, const std::optional<Member>& target);
     // The same for the leader: at the foe ahead, or without one where the leader looks.
-    void loose_from_the_leader();
+    void fire_leader_missile();
     // A missile starts at `from`, aimed at `to`. Beyond 2,048 world units the aim strays, less for a higher
     // `steadiness`: twice a member's skill, or a creature's level + 2.
     // shortcut: it starts from three quarters up the shooter, where the game has it start from the hand; take the
     // hand's place from the pose once a missile is seen to start beside it.
     void launch(Missile missile, bool thrown, const formats::Vec3& from, formats::Vec3 to, int steadiness);
     // shortcut: no missile stays stuck in its target; add it once a scene can attach an item to a bone for a time.
-    void fly(float seconds);
+    void update_missiles(float seconds);
     // The missile meets the creature with this number, or the leader. False when it flies on (1.5C `00428ba0`,
     // Steam `0042d9b0`).
     bool land(const Missile& missile, std::uint32_t on);
     bool land_on_the_leader(const Missile& missile);
     bool land_on(Actor& target, const Missile& missile);
     // The leader holds its breath while its head is under water, and drowns when the breath runs out.
-    void breathe(float seconds);
+    void update_breath(float seconds);
     // 1.5C `004187f0`, Steam `004269e0`.
     effects::Guard guard_of(std::uint32_t creature, const formats::Vec3& from, float arc) const;
     void break_prop(std::uint32_t object, double now);
@@ -493,16 +493,16 @@ private:
     // Null for a prop that is not there.
     const StandingProp* standing_prop(formats::SceneObjectId id) const;
     // A dead creature drops what it carried, and once its corpse is gone, what was still on it.
-    void leave_remains(Actor& actor);
-    void leave_the_rest(const Actor& actor);
+    void drop_carried_items(Actor& actor);
+    void drop_corpse_items(const Actor& actor);
     void drop_beside(const Actor& actor, std::span<const std::uint16_t> items);
     Got give_to_the_leader(std::uint16_t item, std::optional<data::ItemMake> make);
-    formats::Vec3 somewhere(float least, float most);
+    formats::Vec3 random_offset(float least, float most);
     void move_doors(float seconds);
     level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                    const formats::Vec3& by);
     void run_events(float seconds, const std::optional<Member>& member);
-    void see_to_the_outcome(double now);
+    void apply_event_outcome(double now);
     void send(const SceneEvents::SentDoor& sent);
     void launch_for_an_event(const SceneEvents::Launched& launched);
     // What the events did to the leader in this update.
@@ -523,7 +523,7 @@ private:
     ActiveProp* prop_that_turns(formats::SceneObjectId id);
 
     // A request for creatures around the leader (1.5C `00464540`).
-    struct Wanted {
+    struct EncounterRequest {
         // Nothing for a monster drawn from the tables of the place.
         std::optional<std::uint16_t> monster;
         // The spot that an event gives. A random encounter finds its own.
@@ -537,23 +537,24 @@ private:
         int count = 0;
     };
     // The creatures spawned in mid-play that are there, dead or alive.
-    struct About {
+    struct SpawnCounts {
         int all = 0;
         int fighting = 0;
         int bystanders = 0;
     };
     // Counts the time and the leader's way to the next random encounter, and spawns it when it is due. `walked`: how
     // far the leader went in these `seconds`, in world units.
-    void pass_encounter_time(float seconds, float walked);
-    void spawn(const Wanted& wanted);
+    void update_encounter_clock(float seconds, float walked);
+    void spawn(const EncounterRequest& request);
     struct Spawned;
-    Spawned& put(std::uint16_t monster, const formats::Vec3& place, float heading, std::uint32_t flags, int stronger);
+    Spawned& spawn_at(std::uint16_t monster, const formats::Vec3& place, float heading, std::uint32_t flags,
+                      int stronger);
     // The number of the creature. Nothing when there is no room for it.
     std::optional<std::uint32_t> spawn_one(const SceneEvents::NewCreature& wanted);
     using Spawner = SceneEvents::Spawner;
-    void run_spawners(float seconds, std::span<const SceneEvents::Occupant> occupants);
+    void update_spawners(float seconds, std::span<const SceneEvents::Occupant> occupants);
     // False once the spawner is done.
-    bool run(Spawner& spawner, float seconds, std::span<const SceneEvents::Occupant> occupants);
+    bool update_spawner(Spawner& spawner, float seconds, std::span<const SceneEvents::Occupant> occupants);
     // Whether the creature with this number, spawned in mid-play, is there and alive.
     bool is_alive(std::uint32_t spawned_creature) const;
     // The place of a cell of the square around `spot`, by its place in the order of the cells. Nothing when no
@@ -562,9 +563,9 @@ private:
                                                  bool onto_the_ground) const;
     int summoned_by_members() const;
     // What a summoned creature does first.
-    static void welcome(Actor& actor, const data::LevelState::Summoned& summoned);
-    void pass_the_time_of_the_summoned(float seconds);
-    About spawned_about() const;
+    static void start_summoned(Actor& actor, const data::LevelState::Summoned& summoned);
+    void update_summoned(float seconds);
+    SpawnCounts count_spawned() const;
     // Whether a character talks with the leader.
     bool in_a_talk() const;
     rules::Party party() const;

@@ -103,7 +103,8 @@ bool Simulation::look_for_a_target(Actor& actor, const std::optional<Member>& me
     return for_the_party;
 }
 
-std::optional<Member> Simulation::minded_by(Actor& actor, float seconds, const std::optional<Member>& member) {
+std::optional<Member> Simulation::target_or_candidate(Actor& actor, float seconds,
+                                                      const std::optional<Member>& member) {
     auto& life = actor.life;
     const auto& behaviour = life.behaviour();
     if (behaviour.target) {
@@ -176,7 +177,7 @@ std::optional<std::uint32_t> Simulation::target_hit_by(const Actor& attacker, fl
 
 // 1.5C `0041ba50`, Steam `00427eb0`.
 // shortcut: a monster that another one has shot by mistake does not turn on it; have it do so with `lands_on`.
-void Simulation::turn_on(Actor& struck, const Actor& attacker) {
+void Simulation::retaliate(Actor& struck, const Actor& attacker) {
     auto& life = struck.life;
     const bool are_foes =
         life.behaviour().ally != attacker.life.behaviour().ally || attacker.life.target() == struck.creature.number;
