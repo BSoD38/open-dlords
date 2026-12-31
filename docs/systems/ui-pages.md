@@ -17,7 +17,10 @@ and nothing was compared with the running games.
 | Dropping an item | [The quantity box](#the-quantity-box), which opens on a right click | A right click while the item is held by the pointer |
 | At a time | One page, with the pack beside it | One window and any number of bags |
 
-The world goes on behind the pages of both.
+Behind a page of the Collector's Edition the creatures stand still in a game alone, while the
+player, projectiles, spells and events go on. The loop of a page sets a number to 2 (1.5C
+`004dbb40`, `00777e50`), and the routine that lets a creature act does nothing while it is, but in a
+conversation (`00498852`). Nothing stops behind the windows and the bags of Steam.
 
 A text of the Collector's Edition is at its top left corner, and "centred on 104" gives the
 middle of its width. A text of Steam stands on the line that is given, as in [the lock
@@ -757,6 +760,7 @@ What the pages are built on is in `game/`:
 Not as in the game:
 
 - A page takes the wheel, which moves the camera there.
+- The creatures go on behind a page of the Collector's Edition.
 - The plain window of the pack lists every item for a lock and keeps the choice when it closes.
 - The bags do not choose a lockpick. So in a game of Steam the button INVENTORY of the plain lock
   screen and of that of the Collector's Edition helps only beside the plain window of the pack.

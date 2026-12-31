@@ -252,9 +252,9 @@ takes of the creature itself, as it stands in the scene with what it wears (stea
 
 Both versions open a screen over the scene when a player character uses a prop with [a
 lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap). What the player does on
-it, and what comes of it, is written there. The world goes on behind it: its loop runs the
-frame of the game as the loop of a page does (1.5C `004dbb40`). The two screens are not
-alike:
+it, and what comes of it, is written there. Its loop runs the frame of the game as the loop of
+a page does (1.5C `004dbb40`, steam `005092a0`), so in both versions [the creatures stand
+still](ui-pages.md) behind it, in a game alone; here they go on. The two screens are not alike:
 
 | | Collector's Edition | Steam version |
 |---|---|---|
