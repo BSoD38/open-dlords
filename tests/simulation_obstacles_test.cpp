@@ -44,7 +44,13 @@ SolidProp solid(std::vector<Vec3> triangles) {
     return prop;
 }
 
-SolidProp round_prop(const Vec3& position, const Body& body) { return {body, {}, position, body.radius}; }
+SolidProp round_prop(const Vec3& position, const Body& body) {
+    SolidProp prop;
+    prop.body = body;
+    prop.centre = position;
+    prop.radius = body.radius;
+    return prop;
+}
 
 // Four walls and a top.
 SolidProp box(const Vec3& low, const Vec3& high) {
@@ -188,6 +194,15 @@ TEST_CASE("a round prop is a cylinder no higher than its model or a creature, an
     for (const auto& corner : prop->triangles) {
         CHECK(flat_distance(corner, prop->centre) <= prop->radius * 1.001F);
     }
+    CHECK(prop->position == position);
+    CHECK(prop->whole.radius == doctest::Approx(1000.0F));
+    CHECK(prop->whole.height == doctest::Approx(18000.0F));
+    CHECK(!prop->has_path_map);
+    kind.flags = PropRecord::Sized | PropRecord::HasPathMap | PropRecord::HoldsCreatures;
+    const auto building = simulation::solid_prop(kind, position, drawable, drawable.initial_pose(), transform);
+    REQUIRE(building);
+    CHECK(building->has_path_map);
+    CHECK(building->holds_creatures);
     kind.flags = PropRecord::Sized | PropRecord::Passable;
     CHECK(!simulation::solid_prop(kind, position, drawable, drawable.initial_pose(), transform));
     kind.flags = PropRecord::Sized;
@@ -260,6 +275,43 @@ TEST_CASE("a creature has in its way what of a prop's triangles is between what 
     };
     CHECK(width_of(solid({{-1000, 0, 200}, {1000, 0, 200}, {0, 1000, 200}})) == doctest::Approx(464.0F));
     CHECK(width_of(solid({{-1000, 4000, 200}, {1000, 4000, 200}, {0, 0, 200}})) == doctest::Approx(800.0F));
+}
+
+TEST_CASE("there is room for a new creature where no creature, no prop and no box of a prop with a path map is near") {
+    constexpr float radius = 500.0F;
+    // A creature of this radius collides with 700 units around it.
+    MonsterRecord kind;
+    kind.radius = 1000;
+    kind.height = 900;
+    Obstacles by_a_creature;
+    by_a_creature.set_creature(7, simulation::body_of(kind), {0, 0, 0});
+    CHECK_FALSE(by_a_creature.has_room({1499, 0, 0}, radius));
+    CHECK(by_a_creature.has_room({1501, 0, 0}, radius));
+    CHECK_FALSE(by_a_creature.has_room({0, 931, 0}, radius));
+    CHECK(by_a_creature.has_room({0, 933, 0}, radius));
+    CHECK_FALSE(by_a_creature.has_room({0, -2047, 0}, radius));
+    CHECK(by_a_creature.has_room({0, -2049, 0}, radius));
+
+    // A long wall with a cylinder of 400 units around its place.
+    auto wall = box({-3000, 0, -100}, {3000, 5000, 100});
+    wall.whole = {400.0F, 1000.0F};
+    CHECK_FALSE(with({wall}).has_room({0, 0, 899}, radius));
+    CHECK(with({wall}).has_room({0, 0, 901}, radius));
+    CHECK(with({wall}).has_room({2000, 0, 0}, radius));
+    CHECK(with({wall}).has_room({0, 1033, 0}, radius));
+
+    wall.has_path_map = true;
+    CHECK_FALSE(with({wall}).has_room({2000, 0, 599}, radius));
+    CHECK(with({wall}).has_room({2000, 0, 601}, radius));
+    CHECK_FALSE(with({wall}).has_room({3499, 0, 0}, radius));
+
+    // The hall of a building.
+    auto building = box({-3000, 0, -3000}, {3000, 5000, 3000});
+    building.has_path_map = true;
+    CHECK_FALSE(with({building}).has_room({0, 0, 0}, radius));
+    building.holds_creatures = true;
+    CHECK(with({building}).has_room({0, 0, 0}, radius));
+    CHECK_FALSE(with({building}).has_room({2600, 0, 0}, radius));
 }
 
 TEST_CASE("a creature steps over what is no higher than half its radius") {

@@ -88,11 +88,14 @@ A spot is free for a creature (`00463bb0`, with a radius of 544) when:
 - it is on the map, on the overworld;
 - the level there is the one the encounter is in, or there is none on the overworld, and
   the spot is inside the level's solid;
-- on the overworld, it is not within the bounds of a prop, unless the prop has
-  [flag `0x8000000`](../formats/data-tables.md#the-flags-of-a-prop) and its path map leaves
-  room there (`00463a80`, `00463960`);
-- no object of the cells around it is in the way: a prop that collides, or a creature that
-  is not dead, within the sum of the radii and at a height near it.
+- it is not within the bounds of a prop with [a path map of its
+  own](../formats/data-tables.md#the-flags-of-a-prop) (flag `0x80`), unless the prop has flag
+  `0x8000000` too and its path map leaves room there (`00463a80`, `00463960`);
+- no other object of the cells around it is in the way: a prop that collides, or a creature
+  that is not dead. Each counts as an upright cylinder with the radius and the height of its
+  record, whatever the shape of its model, and is in the way within the sum of the two radii.
+  Its lower end has to be less than 2,048 units above the spot, and its upper end more than 32
+  units below it.
 
 ## Which monster
 
@@ -281,8 +284,9 @@ and makes none with [`--no-encounters`](party-movement.md#what-the-code-here-doe
 
 Not as in the game:
 
-- The bounds of a prop are the box around its triangles, and no prop lets creatures be made
-  within them: those with flag `0x8000000` keep them out too.
+- The path map of a prop is not read. Its triangles stand in for it: a prop with flag
+  `0x8000000` leaves room where none of them is over the spot, from the height of a step up to
+  2,048 units.
 - The width of the cells, the rat's extra creature and the limit on bystanders are always
   taken from the first monster's record, as in the Steam release, which has it loaded.
 - A creature made at random that is far from every member is not held outside a talk: the

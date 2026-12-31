@@ -130,16 +130,16 @@ TEST_CASE("a spell puts what it summons ahead of its caster, at the most a group
     const auto spawns = field.simulation->take_spawns();
     REQUIRE(spawns.size() == 4);
     // The first free turn is 64 units of angle to the side, half the height of the caster and 1,536 units away. The
-    // caster stands in the way of the second place.
-    constexpr std::array places{-2.0F, 0.0F, 1.0F, 2.0F};
+    // caster stands in the way of the second and the third place, so the last comes in the next row.
+    constexpr std::array<std::pair<float, float>, 4> places{{{-2, -2}, {1, -2}, {2, -2}, {-2, -1}}};
     const float away = 1536.0F + field.simulation->leader()->movement.body().height / 2.0F;
     const Vec3 spot = start + simulation::way_of(64.0F) * away;
     constexpr float cell = 1280.0F;
     for (std::size_t i = 0; i < spawns.size(); ++i) {
         CHECK(spawns[i].monster == 540);
         CHECK(spawns[i].angles.y == 0.0F);
-        CHECK(spawns[i].position.z == doctest::Approx(spot.z - 2.0F * cell));
-        CHECK(spawns[i].position.x == doctest::Approx(spot.x + places[i] * cell));
+        CHECK(spawns[i].position.x == doctest::Approx(spot.x + places[i].first * cell));
+        CHECK(spawns[i].position.z == doctest::Approx(spot.z + places[i].second * cell));
     }
     field.live(frame);
     const auto effects = field.simulation->blow_effects();

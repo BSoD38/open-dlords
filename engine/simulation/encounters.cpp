@@ -65,16 +65,15 @@ std::optional<Vec3> Simulation::on_the_ground(const Vec3& place) const {
 }
 
 bool Simulation::is_free(const Vec3& feet, float radius) const {
-    const float height = body_of(MonsterRecord{}).height;
     if (paths_.level() == nullptr) {
         const auto on_the_map = [](float at) { return at >= 0.0F && at < side_of_the_overworld; };
         if (!on_the_map(feet.x) || !on_the_map(feet.z)) {
             return false;
         }
-    } else if (!paths_.in_the_open(feet, height, Medium::Both, obstacles_)) {
+    } else if (!paths_.in_the_open(feet, body_of(MonsterRecord{}).height, Medium::Both, obstacles_)) {
         return false;
     }
-    return obstacles_.has_room({radius, height}, feet);
+    return obstacles_.has_room(feet, radius);
 }
 
 // shortcut: no member other than the leader can be near the spot; keep the spot 28,672 units from each once there is
