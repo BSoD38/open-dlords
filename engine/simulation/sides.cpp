@@ -98,7 +98,7 @@ bool Simulation::look_for_a_target(Actor& actor, const std::optional<Member>& me
         }
     }
     if (found) {
-        life.take_for_target(*found);
+        life.set_target(*found);
     }
     return for_the_party;
 }
@@ -181,7 +181,7 @@ void Simulation::turn_on(Actor& struck, const Actor& attacker) {
     const bool are_foes =
         life.behaviour().ally != attacker.life.behaviour().ally || attacker.life.target() == struck.creature.number;
     if (are_foes && !life.target() && life.looks_for_a_target() && !life.disposition().charmed) {
-        life.take_for_target(attacker.creature.number);
+        life.set_target(attacker.creature.number);
     }
 }
 

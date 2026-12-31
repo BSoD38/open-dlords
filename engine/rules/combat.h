@@ -319,7 +319,7 @@ public:
     float arc_of_a_fight() const { return steam_version_ ? 192.0F : 128.0F; }
     // A creature attacks once its weapon would get this far into its target and itself, in world units (1.5C
     // `0053ae90`, Steam `0056dd80`).
-    float depth_of_a_hit() const { return steam_version_ ? 960.0F : 1024.0F; }
+    float hit_depth() const { return steam_version_ ? 960.0F : 1024.0F; }
 
 private:
     void set_condition(data::Character& member, std::size_t place, std::int32_t left) const;

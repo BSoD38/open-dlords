@@ -1372,7 +1372,7 @@ TEST_CASE("what a member plays follows from how it moves") {
     CHECK(member.drawn().heading == 1024.0F - 48.0F);
     CHECK(plays_after({}, 1.5F) == 0);
 
-    member.movement.put({0, 3000, 0});
+    member.movement.set_position({0, 3000, 0});
     CHECK(plays_after({}, 0.9F) == 19);
 
     const World lake({box({-4000, -1000, -4000}, {4000, -900, 4000})}, box({-4000, -900, -4000}, {4000, -10, 4000}));

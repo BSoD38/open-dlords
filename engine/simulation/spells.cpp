@@ -315,8 +315,8 @@ void Simulation::let_fly(Somebody by, const rules::Launch& launch) {
     auto [from, to] = launch.at == At::Caster ? std::pair(caster.chest(), caster.chest()) : aim(by, on, launch.turn);
     const auto socket =
         launch.socket ? std::optional(static_cast<std::uint8_t>(*launch.socket)) : std::optional<std::uint8_t>{};
-    if (socket && flown_through_ && flown_through_->socket_of) {
-        const auto place = flown_through_->socket_of(caster.number, *socket);
+    if (socket && effect_surroundings_ && effect_surroundings_->socket_of) {
+        const auto place = effect_surroundings_->socket_of(caster.number, *socket);
         from = place ? effects::position_of(*place) : from;
     }
     if (launch.effect == 0 ||
@@ -671,7 +671,7 @@ void Simulation::give(const Arrived& spell, Somebody on, const rules::SpellTarge
         return;
     }
     if (on.actor != nullptr) {
-        on.actor->life.answer();
+        on.actor->life.counter();
     } else if (attacks_in_melee(*leader_->character)) {
         leader_->get_ready();
         strike_with_the_leader(0);

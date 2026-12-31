@@ -83,7 +83,7 @@ struct Disposition {
 };
 
 // How a creature attacks.
-struct Striking {
+struct MeleeAttack {
     // What decides its moves. The creature itself fills in `combo_state` and `distance`.
     rules::Attacker who;
     // The delay between an attack and the next one, in seconds. A move can make it longer.
@@ -100,7 +100,7 @@ struct Striking {
     std::optional<Second> second{};
 };
 // How a creature shoots a bow or throws a weapon.
-struct Shooting {
+struct RangedAttack {
     rules::Shot shot;
     // It shoots at a target that is no nearer than `least` and no farther than `range`, in world units.
     float least = 0;
@@ -128,33 +128,32 @@ public:
     ActingCreature(const level::Creature& creature, const formats::MonsterRecord& kind, float radius,
                    std::optional<CharacterScript> script = std::nullopt);
     void set_radius(float radius) { walk_.radius = radius; }
-    // Sets how it attacks its target from now on.
-    void strike(const Striking& how) { strikes_ = how; }
+    void set_melee_attack(const MeleeAttack& attack) { melee_attack_ = attack; }
     // Gives it a ranged weapon, which it takes in its hand for a target that it can shoot and cannot strike (1.5C
     // `00419360`, Steam `0041f6c0`).
-    void shoot(const Shooting& how) { shoots_ = how; }
+    void set_ranged_attack(const RangedAttack& attack) { ranged_attack_ = attack; }
     // Sets the version whose rules say how its afflictions bear on it.
-    void suffer_by(const rules::AfflictionRules& rules) { affliction_rules_ = rules; }
-    // Sets `rules::CombatRules::depth_of_a_hit` of the game version.
-    void hit_to(float depth) { depth_of_a_hit_ = depth; }
+    void set_affliction_rules(const rules::AfflictionRules& rules) { affliction_rules_ = rules; }
+    // Sets `rules::CombatRules::hit_depth` of the game version.
+    void set_hit_depth(float depth) { hit_depth_ = depth; }
     // Sets its speed, in the unit of its record: see `rules::CombatRules::speed`.
-    void go_at(float speed) { speed_ = speed; }
-    // Lets it raise its shield now and then. `chance` is the value of its record, in percent.
-    void hold_shield(int chance) { shield_chance_ = chance; }
-    // Lets it reach for the gold of its target now and then. `chance` is the value of its record, in percent.
-    // `turns_back`: it goes for the party again once its flight is over, as in the Steam version.
-    void steal(int chance, bool turns_back) {
+    void set_speed(float speed) { speed_ = speed; }
+    // The chance that it raises its shield, from its record, in percent.
+    void set_shield_chance(int chance) { shield_chance_ = chance; }
+    // The chance that it tries to steal gold from its target, from its record, in percent. `turns_back`: it goes for
+    // the party again once its flight is over, as in the Steam version.
+    void set_steal_chance(int chance, bool turns_back) {
         steal_chance_ = chance;
         turns_back_ = turns_back;
     }
-    // Lets it leap at its target. `chance` is the value of its record, in percent.
-    void leap(int chance, const rules::Leap& how) {
+    // The chance that it leaps at its target, from its record, in percent.
+    void set_leap(int chance, const rules::Leap& leap) {
         leap_chance_ = chance;
-        leap_ = how;
-        walk_.leap_pace = how.pace;
+        leap_ = leap;
+        walk_.leap_pace = leap.pace;
     }
-    // Lets it step aside and back while it waits to attack. The chances are those of its record, in percent.
-    void step(int aside, int back) {
+    // The chances that it steps aside or back while it waits to attack, from its record, in percent.
+    void set_step_chances(int aside, int back) {
         step_aside_chance_ = aside;
         step_back_chance_ = back;
     }
@@ -181,22 +180,22 @@ public:
     // with nobody.
     void follow(std::optional<std::uint32_t> whom) { behaviour_.follows = whom; }
     // Has it go for another creature, or for the party member.
-    void take_for_target(std::uint32_t whom);
+    void set_target(std::uint32_t whom);
     void drop_target();
     // Set by whoever counts the time of the afflictions. It is not saved.
-    void be_disposed(const Disposition& disposition) { disposition_ = disposition; }
+    void set_disposition(const Disposition& disposition) { disposition_ = disposition; }
     const Disposition& disposition() const { return disposition_; }
     // Takes it out of the world, with no corpse.
     void leave() { left_ = true; }
     // Kills it. The corpse stays for a while, then disappears.
     void die();
-    void lie_for(float seconds) { until_gone_ = seconds; }
+    void set_corpse_time(float seconds) { until_gone_ = seconds; }
     // Staggers it from damage: it does nothing else for `seconds`, and an attack in progress never lands.
     void stagger(float seconds, rules::Stagger::Severity severity = rules::Stagger::Severity::Medium);
     // Damage that does not stagger it makes it step back from its target, if it has room behind it.
     void step_back() { steps_back_ = true; }
     // It has avoided an attack and counters: it lowers its guard and need not wait to attack.
-    void answer();
+    void counter();
     // Whether it does nothing now because a character talks with the member.
     bool stands_for_a_talk(const std::optional<Member>& party_member) const;
     // Whether it chooses in this update what to do to its target.
@@ -212,7 +211,7 @@ public:
     // Knocks it back, dead or alive. `velocity` is the initial velocity.
     void push(const formats::Vec3& velocity) { push_.add(velocity); }
     // Sets its position, when a door pushes or carries it.
-    void put(const formats::Vec3& feet);
+    void set_position(const formats::Vec3& feet);
     void face(float heading) { walk_.heading = heading; }
     // Has it walk to a place, or stay where it is and mind nobody, or go about as a monster does. Called for events
     // about a creature with a script.
@@ -294,7 +293,7 @@ public:
     bool holds_ranged() const { return ranged_in_hand_; }
     bool holds_missile() const { return loaded_; }
     // Whether the missile left its hand in this update. Returned once.
-    bool take_shot() { return std::exchange(loosed_, false); }
+    bool take_shot() { return std::exchange(fired_, false); }
     // Whether its attack would hit its target, with a reach longer by `more_reach` (1.5C `00417e90`).
     bool reaches(const Member& target, float more_reach = 0) const;
     // A score for its attack, which hits whoever has the lowest score. Nothing when it does not reach them. `second`:
@@ -331,7 +330,7 @@ private:
     static bool notices(const Seen& seen);
     bool notices() const { return notices({distance_, in_sight_, in_front_}); }
     void follow_script(float seconds, const Surroundings& around, const std::optional<formats::Vec3>& sent_to);
-    void come_to(float seconds, const Surroundings& around);
+    void recover(float seconds, const Surroundings& around);
     // May raise its shield instead of doing what it would do next (1.5C `00429dc0`, Steam `00435ac0`).
     bool raises_shield(const Surroundings& around);
     // May reach for the gold of its target, before anything else that it would do (1.5C `00429dc0`, `0042ac30`).
@@ -395,7 +394,7 @@ private:
     float record_radius_ = 0;
     float reach_ = 0;
     float melee_reach_ = 0;
-    float depth_of_a_hit_ = 1024.0F;
+    float hit_depth_ = 1024.0F;
     bool can_run_ = false;
     bool stalks_from_afar_ = false;
     bool never_holds_back_ = false;
@@ -413,11 +412,11 @@ private:
     // The seconds until a corpse disappears, and until it recovers from a stagger.
     std::optional<float> until_gone_;
     float until_recovered_ = 0;
-    std::optional<Striking> strikes_;
-    std::optional<Shooting> shoots_;
+    std::optional<MeleeAttack> melee_attack_;
+    std::optional<RangedAttack> ranged_attack_;
     bool ranged_in_hand_ = false;
     bool loaded_ = false;
-    bool loosed_ = false;
+    bool fired_ = false;
     // The seconds until the missile appears in its hand, and until the missile leaves.
     std::optional<float> until_loaded_;
     std::optional<float> until_loosed_;

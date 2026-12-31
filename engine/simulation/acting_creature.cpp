@@ -216,7 +216,7 @@ data::CreatureState ActingCreature::state() const {
 }
 
 void ActingCreature::resume(const data::CreatureState& was) {
-    put(was.position);
+    set_position(was.position);
     walk_.heading = was.heading;
     until_gone_ = was.lies_for;
     hides_ = was.hides;
@@ -264,7 +264,7 @@ void ActingCreature::side_with_party(bool ally) {
     drop_target();
 }
 
-void ActingCreature::take_for_target(std::uint32_t whom) {
+void ActingCreature::set_target(std::uint32_t whom) {
     behaviour_.has_target = whom == level::first_party_member;
     behaviour_.target = behaviour_.has_target ? std::nullopt : std::optional(whom);
 }
@@ -333,7 +333,7 @@ void ActingCreature::stand_held() {
     start(afflictions.hold_action != 0 ? afflictions.hold_action : level::creature_action::stand);
 }
 
-void ActingCreature::answer() {
+void ActingCreature::counter() {
     if (dead()) {
         return;
     }
@@ -378,7 +378,7 @@ std::optional<Landing> ActingCreature::take_hit() {
     return landing;
 }
 
-void ActingCreature::put(const Vec3& feet) {
+void ActingCreature::set_position(const Vec3& feet) {
     walk_.position = feet;
     height_ = feet.y;
     unsettled_ = true;
@@ -518,7 +518,7 @@ void ActingCreature::follow_script(float seconds, const Surroundings& around, co
     }
 }
 
-void ActingCreature::come_to(float seconds, const Surroundings& around) {
+void ActingCreature::recover(float seconds, const Surroundings& around) {
     const float hears_within =
         around.level == the_open ? hears_steps_in_the_open_within : hears_steps_within;
     const auto& party_member = around.party_member();
@@ -545,7 +545,7 @@ bool ActingCreature::is_near_enough(const Member& member) const {
     if (!in_sight_) {
         return false;
     }
-    return gets_to(member, reach_, depth_of_a_hit_);
+    return gets_to(member, reach_, hit_depth_);
 }
 
 Vec3 ActingCreature::point_of(const Member& target) const {
@@ -575,7 +575,7 @@ bool ActingCreature::reaches(const Member& target, float more_reach) const {
 }
 
 float ActingCreature::reach_with(bool second) const {
-    return second && strikes_ && strikes_->second ? strikes_->second->reach : reach_;
+    return second && melee_attack_ && melee_attack_->second ? melee_attack_->second->reach : reach_;
 }
 
 std::optional<float> ActingCreature::hit_score_on(const Member& struck, float more_reach, bool second,
@@ -591,12 +591,12 @@ std::optional<float> ActingCreature::hit_score_on(const Member& struck, float mo
 
 void ActingCreature::attack(const Member& target, const Surroundings& around) {
     auto& random = around.random;
-    auto who = strikes_->who;
+    auto who = melee_attack_->who;
     who.combo_state = until_next_ <= 0.0F ? combo_state_ : std::uint8_t{0};
     who.distance = distance_;
     who.leaps = leaps();
     who.flies = hovers();
-    const auto& second = strikes_->second;
+    const auto& second = melee_attack_->second;
     const bool with_second = second && who.combo_state == 0 && random_below(random, 3) == 0 &&
                              gets_to(target, second->reach, hit_through_for_a_choice) &&
                              !(who.leaps && who.body_type == body_type_with_one_weapon_in_a_leap);
@@ -616,7 +616,7 @@ void ActingCreature::attack(const Member& target, const Surroundings& around) {
             }
         }
         if (lit_one && light->takes_the_try) {
-            until_ready_ = light->wait + light->of_its_wait * strikes_->wait;
+            until_ready_ = light->wait + light->of_its_wait * melee_attack_->wait;
             return;
         }
         until_claws_out_ = light->out_after;
@@ -624,7 +624,7 @@ void ActingCreature::attack(const Member& target, const Surroundings& around) {
     combo_state_ = move.combo_state;
     until_next_ = move.takes + move.takes_more * static_cast<float>(random_below(random, 100)) / 100.0F;
     until_free_ = move.busy;
-    until_ready_ = std::max({affliction_rules_.wait_after_an_attack(afflictions, strikes_->wait, true),
+    until_ready_ = std::max({affliction_rules_.wait_after_an_attack(afflictions, melee_attack_->wait, true),
                              move.least_wait, move.busy, until_next_});
     holds_back_ = !never_holds_back_;
     step_.reset();
@@ -662,18 +662,18 @@ void ActingCreature::attack(const Member& target, const Surroundings& around) {
 }
 
 void ActingCreature::choose_weapon(const Member& target) {
-    const bool can_strike = strikes_ && gets_to(target, melee_reach_, hit_through_for_a_choice);
-    const bool can_shoot = distance_ >= shoots_->least && distance_ <= shoots_->range;
+    const bool can_strike = melee_attack_ && gets_to(target, melee_reach_, hit_through_for_a_choice);
+    const bool can_shoot = distance_ >= ranged_attack_->least && distance_ <= ranged_attack_->range;
     // A creature without a melee weapon keeps its ranged weapon once it has taken it.
-    const bool ranged = can_shoot ? !can_strike : ranged_in_hand_ && !strikes_;
+    const bool ranged = can_shoot ? !can_strike : ranged_in_hand_ && !melee_attack_;
     if (ranged == ranged_in_hand_) {
         return;
     }
     ranged_in_hand_ = ranged;
-    reach_ = ranged ? shoots_->range : melee_reach_;
+    reach_ = ranged ? ranged_attack_->range : melee_reach_;
     until_loaded_.reset();
     if (ranged) {
-        loaded_ = shoots_->shot.ready;
+        loaded_ = ranged_attack_->shot.ready;
     }
 }
 
@@ -693,8 +693,9 @@ void ActingCreature::shoot_at(const Member& target, const Paths& paths) {
         !is_near_enough(target) || !has_a_clear_shot(target, paths)) {
         return;
     }
-    const auto& shot = shoots_->shot;
-    until_ready_ = std::max(affliction_rules_.wait_after_an_attack(afflictions, shoots_->wait, false), shot.leaves);
+    const auto& shot = ranged_attack_->shot;
+    until_ready_ =
+        std::max(affliction_rules_.wait_after_an_attack(afflictions, ranged_attack_->wait, false), shot.leaves);
     until_free_ = std::max(shot.busy, shot.leaves);
     holds_back_ = !never_holds_back_;
     step_.reset();
@@ -716,8 +717,8 @@ void ActingCreature::handle_the_missile(float seconds) {
     }
     if (until_loosed_ && (*until_loosed_ -= seconds) <= 0.0F) {
         until_loosed_.reset();
-        loosed_ = std::exchange(loaded_, false);
-        const auto& shot = shoots_->shot;
+        fired_ = std::exchange(loaded_, false);
+        const auto& shot = ranged_attack_->shot;
         if (shot.appears_again && ranged_in_hand_) {
             until_loaded_ = *shot.appears_again - shot.leaves;
         }
@@ -877,7 +878,7 @@ bool ActingCreature::reaches_to_rob(const Member& member) const {
 }
 
 bool ActingCreature::tries_to_steal(const Surroundings& around) {
-    if (steal_chance_ <= 0 || !strikes_ || target() != level::first_party_member || !around.member ||
+    if (steal_chance_ <= 0 || !melee_attack_ || target() != level::first_party_member || !around.member ||
         runs_off_for_ || until_theft_ || !is_ready_for(*around.member)) {
         return false;
     }
@@ -886,10 +887,10 @@ bool ActingCreature::tries_to_steal(const Surroundings& around) {
         length(target.feet - position()) >= reach_of_a_theft || !reaches_to_rob(target)) {
         return false;
     }
-    const bool quick = strikes_->who.body_type == body_type_of_a_quick_thief;
+    const bool quick = melee_attack_->who.body_type == body_type_of_a_quick_thief;
     until_theft_ = quick ? time_of_a_quick_theft : time_of_a_theft;
     until_free_ = *until_theft_;
-    until_ready_ = strikes_->wait + more_wait_after_a_theft;
+    until_ready_ = melee_attack_->wait + more_wait_after_a_theft;
     step_.reset();
     until_choice_ = 0.0F;
     walk_.stay();
@@ -1280,7 +1281,7 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
     if (script_) {
         follow_script(seconds, around, destination(around));
     }
-    come_to(seconds, around);
+    recover(seconds, around);
     if (stands_for_a_talk(around.party_member())) {
         return;
     }
@@ -1337,7 +1338,7 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         start(level::creature_action::guard);
         return;
     }
-    if (shoots_ && fights() && around.member && until_ready_ <= 0.0F && until_free_ <= 0.0F) {
+    if (ranged_attack_ && fights() && around.member && until_ready_ <= 0.0F && until_free_ <= 0.0F) {
         choose_weapon(*around.member);
     }
     if (!leaps()) {
@@ -1356,7 +1357,7 @@ bool ActingCreature::raises_shield(const Surroundings& around) {
     }
     const auto& target = *around.member;
     const bool thinks_of_it = random_below(around.random, 100) < static_cast<std::size_t>(shield_chance_);
-    if (thinks_of_it || !strikes_ || !reaches(target)) {
+    if (thinks_of_it || !melee_attack_ || !reaches(target)) {
         until_shield_ = time_between_thoughts_of_a_shield;
     }
     // It never raises its shield against a member that has another foe and is not attacking.
@@ -1399,8 +1400,8 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
     }
     if (leaps()) {
         // In the air it strikes as soon as it is free to and reaches its target.
-        const bool can_attack = fights() && around.member && strikes_ && !ranged_in_hand_ && until_ready_ <= 0.0F &&
-                                dares_ && rules::can_act(afflictions);
+        const bool can_attack = fights() && around.member && melee_attack_ && !ranged_in_hand_ &&
+                                until_ready_ <= 0.0F && dares_ && rules::can_act(afflictions);
         if (can_attack && reaches(*around.member)) {
             attack(*around.member, around);
         }
@@ -1430,7 +1431,7 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
             fights() && !gait_ && until_ready_ <= 0.0F && dares_ && rules::can_act(afflictions);
         if (can_attack && ranged_in_hand_) {
             shoot_at(*around.member, around.paths);
-        } else if (can_attack && strikes_ && reaches(*around.member)) {
+        } else if (can_attack && melee_attack_ && reaches(*around.member)) {
             attack(*around.member, around);
         }
     } else if (script_ && script_->orders().facing) {

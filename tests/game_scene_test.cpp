@@ -97,7 +97,7 @@ struct Visit {
         character.hit_points = whole;
         simulation::PartyMember member(30, {}, 0.0F, game.tables.actions);
         member.character = &character;
-        scene.simulation().lead(std::move(member));
+        scene.simulation().set_leader(std::move(member));
     }
     void pass_time(float seconds) {
         for (float left = seconds; left > 0.0F; left -= 1.0F / 30.0F) {
@@ -299,7 +299,7 @@ RELEASE_TEST_CASE("game data: two isles and a crystal of the shadow ruins go rou
         const auto top = simulation.obstacles().surface_at(place_of(isle).x, place_of(isle).z, 4096.0F);
         REQUIRE(top);
         const formats::Vec3 on_it{place_of(isle).x, *top, place_of(isle).z};
-        simulation.lead({30, on_it, 0.0F, game.tables.actions});
+        simulation.set_leader({30, on_it, 0.0F, game.tables.actions});
         const auto isle_was = place_of(isle);
         pass(60);
         CHECK(length(place_of(isle) - isle_was) > 4000.0F);
@@ -346,7 +346,7 @@ RELEASE_TEST_CASE("game data: the fire of three devices reaches a member who sta
             character.hit_points = 100000;
             simulation::PartyMember member(30, before_it, 0.0F, game.tables.actions);
             member.character = &character;
-            scene.simulation().lead(std::move(member));
+            scene.simulation().set_leader(std::move(member));
             for (int i = 0; i < 180 && character.hit_points == 100000; ++i) {
                 scene.advance(1.0F / 30.0F, {}, simulation::member_at(before_it));
             }
@@ -387,7 +387,7 @@ RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a memb
             const auto area = area_of(number, 1, trigger);
             const auto middle = (area.min + area.max) * 0.5F;
             const auto ground = simulation::floor_near(visit.scene.simulation().paths(), middle, 0.0F, 8192.0F);
-            visit.movement().put({middle.x, ground ? ground->height : middle.y, middle.z});
+            visit.movement().set_position({middle.x, ground ? ground->height : middle.y, middle.z});
             if (flag != 0) {
                 visit.pass_time(0.5F);
                 CHECK(visit.character.hit_points == Visit::whole);
@@ -399,7 +399,7 @@ RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a memb
         {
             Visit visit(*graphics, target.render_pass(), game, 45, 2);
             visit.character.hit_points = 40;
-            visit.movement().put({0.0F, area_of(45, 2, 497).max.y - 4096.0F, 0.0F});
+            visit.movement().set_position({0.0F, area_of(45, 2, 497).max.y - 4096.0F, 0.0F});
             visit.pass_time(0.1F);
             CHECK(visit.character.hit_points == 8);
             CHECK(visit.character.afflictions.burn.left > 7.0F);
@@ -422,7 +422,7 @@ RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a memb
                 const auto place = centre + side;
                 const auto ground = simulation::floor_near(visit.scene.simulation().paths(), place, 0.0F, 4096.0F);
                 if (ground && std::abs(ground->height - centre.y) < 2000.0F) {
-                    visit.movement().put({place.x, ground->height, place.z});
+                    visit.movement().set_position({place.x, ground->height, place.z});
                     break;
                 }
             }
@@ -481,11 +481,11 @@ RELEASE_TEST_CASE("game data: the chessmen of the shadow ruins come to the board
             const auto place = chess.squares[row][square];
             const auto ground = simulation::floor_near(visit.scene.simulation().paths(), place, 0.0F, 4096.0F);
             REQUIRE(ground);
-            visit.movement().put({place.x, ground->height, place.z});
+            visit.movement().set_position({place.x, ground->height, place.z});
         };
         const auto step_aside = [&] {
             const auto moved = visit.logic.events()->take_party_move();
-            visit.movement().put(moved ? moved->position : chess.party_start.front());
+            visit.movement().set_position(moved ? moved->position : chess.party_start.front());
             visit.pass_time(0.2F);
         };
         const auto are_on_the_board = [&] {
@@ -559,7 +559,7 @@ RELEASE_TEST_CASE("game data: an event puts the totem over its pylon on the over
         };
         outside.advance(1.0F / 30.0F, over, std::nullopt);
         CHECK(placed() == nullptr);
-        outside.lead(30, {middle.x, static_cast<float>(over.y) - 4096.0F, middle.z}, 0.0F, 0);
+        outside.set_leader(30, {middle.x, static_cast<float>(over.y) - 4096.0F, middle.z}, 0.0F, 0);
         outside.advance(1.0F / 30.0F, over, std::nullopt);
         const auto prop = outside.events()->prop_position({pylon});
         REQUIRE(prop);
@@ -801,7 +801,7 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
         const auto walker = std::ranges::find_if(actors, can_leave_gear);
         REQUIRE(walker != actors.end());
         const auto there = walker->creature.position;
-        in_a_level.lead(30, there, 0.0F, 0, {});
+        in_a_level.set_leader(30, there, 0.0F, 0, {});
         const auto items = in_a_level.item_count();
         std::size_t most_items = 0;
         CHECK(takes_all(
@@ -829,7 +829,7 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
         const auto at = inhabitant->creature.position;
         const glm::dvec3 over{at.x, at.y + 4096.0, at.z};
         outside.load_whole_view(over);
-        outside.lead(30, at, 0.0F, 0, {});
+        outside.set_leader(30, at, 0.0F, 0, {});
         CHECK(takes_all(
                   *outside.simulation(), static_cast<std::size_t>(inhabitant - inhabitants.begin()),
                   [&](float seconds) { outside.advance(seconds, over, std::nullopt); },
@@ -902,7 +902,7 @@ RELEASE_TEST_CASE("game data: the leader is dressed again in a level and on the 
         constexpr double unit = level::world_units_per_level_unit;
         auto there = actors.front().creature.position;
         there.x += static_cast<float>(40.0 * unit);
-        in_a_level.lead(30, there, 0.0F, 0);
+        in_a_level.set_leader(30, there, 0.0F, 0);
         const auto items = in_a_level.item_count();
         check(
             in_a_level, [&] { in_a_level.advance(0.0F, {}, std::nullopt); },
@@ -920,7 +920,7 @@ RELEASE_TEST_CASE("game data: the leader is dressed again in a level and on the 
         const auto height = static_cast<float>(outside.land().height_at(x, z));
         const glm::dvec3 over{x, height + 2400.0, z};
         outside.load_whole_view(over);
-        outside.lead(30, {x, height, z}, 0.0F, 0);
+        outside.set_leader(30, {x, height, z}, 0.0F, 0);
         check(
             outside, [&] { outside.advance(0.0F, over, std::nullopt); },
             [&](VkCommandBuffer commands, VkExtent2D extent) {

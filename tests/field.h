@@ -89,11 +89,11 @@ struct Field {
         character.hit_points = 100000;
         simulation.emplace([](const odl::formats::Vec3&, const odl::simulation::Obstacles&) { return 0.0F; },
                            std::move(wet), flags, events);
-        simulation->fight_by(odl::rules::CombatRules(steam), items);
-        simulation->grow_by(odl::rules::Growth(steam, character_rules));
-        simulation->drop_by({odl::formats::RecordTable{}, odl::formats::RecordTable{}, items}, item_models);
-        simulation->spawn_by({&places, &monsters, odl::rules::Encounters(steam), 0, true, {}});
-        simulation->lead({30, start, 0.0F, actions});
+        simulation->set_combat_rules(odl::rules::CombatRules(steam), items);
+        simulation->set_growth_rules(odl::rules::Growth(steam, character_rules));
+        simulation->set_loot_rules({odl::formats::RecordTable{}, odl::formats::RecordTable{}, items}, item_models);
+        simulation->set_spawning({&places, &monsters, odl::rules::Encounters(steam), 0, true, {}});
+        simulation->set_leader({30, start, 0.0F, actions});
         simulation->leader()->character = &character;
     }
     Field(const Field&) = delete;
@@ -155,7 +155,7 @@ struct Field {
     }
     // No creature sees as far as this.
     void send_the_leader_away() {
-        simulation->leader()->movement.put(start - odl::formats::Vec3{0.0F, 0.0F, 60000.0F});
+        simulation->leader()->movement.set_position(start - odl::formats::Vec3{0.0F, 0.0F, 60000.0F});
     }
     float from_the_leader(std::uint32_t number) {
         return length(actor(number).creature.position - simulation->leader()->movement.feet());

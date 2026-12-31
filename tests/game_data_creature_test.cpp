@@ -236,7 +236,7 @@ RELEASE_TEST_CASE("game data: no door of a level shuts on a member of the party 
                 odl::simulation::WorldFlags flags;
                 odl::simulation::Simulation simulation(bsp, navigation, std::move(doors), 1, flags, nullptr);
                 const auto start = floor.end * world_units_per_level_unit;
-                simulation.lead({30, start, 0.0F, actions});
+                simulation.set_leader({30, start, 0.0F, actions});
                 simulation.open_doors(false);
                 double now = 0.0;
                 bool shut_on_it = false;
@@ -563,8 +563,12 @@ RELEASE_TEST_CASE("game data: every creature that an event spawns at a spot, or 
                                        static_cast<std::uint32_t>(level), flags, &events);
                     simulation->obstacles().set_props(0, props);
                 }
-                simulation->spawn_by({&places, &monsters, odl::rules::Encounters(false),
-                                     static_cast<std::uint8_t>(segment), in_the_open, {}});
+                simulation->set_spawning({&places,
+                                          &monsters,
+                                          odl::rules::Encounters(false),
+                                          static_cast<std::uint8_t>(segment),
+                                          in_the_open,
+                                          {}});
                 if (is_a_spawner && in_the_open && operand(12) > 0) {
                     const auto wall = std::ranges::find(placements, operand(12), &TerrainPlacement::id);
                     REQUIRE(wall != placements.end());

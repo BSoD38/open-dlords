@@ -247,8 +247,7 @@ void Simulation::suffer(Somebody who, float seconds) {
     if (was_owned && !on.owner) {
         actor.life.side_with_party(false);
     }
-    actor.life.be_disposed(
-        {!rules::fights(on), on.has(Condition::Insane), on.has(Status::Hated)});
+    actor.life.set_disposition({!rules::fights(on), on.has(Condition::Insane), on.has(Status::Hated)});
 }
 
 void Simulation::pass_the_time_of_afflictions(float seconds) {

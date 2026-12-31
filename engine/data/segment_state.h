@@ -221,7 +221,7 @@ struct LevelState {
         bool operator==(const Summoned&) const = default;
     };
 
-    // A living creature that was spawned around the party in mid-play: see `simulation::Simulation::spawn_by`.
+    // A living creature that was spawned around the party in mid-play: see `simulation::Simulation::set_spawning`.
     struct Spawned {
         // Its record in D6MONS.DAT.
         std::uint16_t monster = 0;

@@ -534,19 +534,19 @@ void LevelScene::start(float doors, SegmentLogic* logic, const data::LevelState*
     simulation_.emplace(level_.bsp, level_.navigation, level::MovingDoors(level_.bsp, level_.doors, doors),
                         static_cast<std::uint32_t>(place ? place->number : 0), logic->flags(), logic->events());
     if (tables_ != nullptr) {
-        simulation_->fight_by(rules::CombatRules(steam_version_, difficulty_), tables_->items);
-        simulation_->cast_by(tables_->spells, tables_->character_rules);
+        simulation_->set_combat_rules(rules::CombatRules(steam_version_, difficulty_), tables_->items);
+        simulation_->set_spell_rules(tables_->spells, tables_->character_rules);
         simulation_->play_by(tables_->scene_rules);
-        simulation_->grow_by(rules::Growth(install_.is_steam_version(), tables_->character_rules));
+        simulation_->set_growth_rules(rules::Growth(install_.is_steam_version(), tables_->character_rules));
         if (tables_->treasures && tables_->treasure_lists) {
-            simulation_->drop_by({*tables_->treasures, *tables_->treasure_lists, tables_->items},
-                                 tables_->item_models);
+            simulation_->set_loot_rules({*tables_->treasures, *tables_->treasure_lists, tables_->items},
+                                        tables_->item_models);
         }
         if (place && tables_->monsters) {
             const auto& segment = tables_->segments.segment(place->segment);
-            simulation_->spawn_by({&tables_->encounters, &*tables_->monsters, rules::Encounters(steam_version_),
-                                  static_cast<std::uint8_t>(place->segment),
-                                  segment.settings && segment.settings->terrain, segment.encounters});
+            simulation_->set_spawning({&tables_->encounters, &*tables_->monsters, rules::Encounters(steam_version_),
+                                       static_cast<std::uint8_t>(place->segment),
+                                       segment.settings && segment.settings->terrain, segment.encounters});
         }
     }
     simulation_->resume(state != nullptr ? *state : data::LevelState{});
@@ -650,9 +650,9 @@ void LevelScene::show_items() {
     missiles_shown_ = !simulation_->missiles().empty();
 }
 
-void LevelScene::lead(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
-                      const level::MembersDress& dress) {
-    simulation_->lead({body_type, feet, heading, tables_->actions, style});
+void LevelScene::set_leader(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
+                            const level::MembersDress& dress) {
+    simulation_->set_leader({body_type, feet, heading, tables_->actions, style});
     dress_leader(style, dress);
 }
 
@@ -761,7 +761,7 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
     if (monsters_shown) {
         play(moving_monsters_);
     }
-    simulation_->fly_through(surroundings());
+    simulation_->set_effect_surroundings(surroundings());
     simulation_->update(seconds, seconds_, member);
     for (const auto& spawn : simulation_->take_spawns()) {
         add_spawned(spawn);

@@ -240,7 +240,7 @@ of the tables.
 
 `odl::simulation::Simulation` counts the time and the way of the member, finds the spot and
 the cells, and spawns the creatures (`engine/simulation/encounters.cpp`). A scene hands
-it the tables for that with `spawn_by`, and takes the spawned ones with `take_spawns`. Each
+it the tables for that with `set_spawning`, and takes the spawned ones with `take_spawns`. Each
 has a number among the objects from 65,536 on, which nothing placed has, and the member as
 its target. It is [taken away](#when-they-go) as in the game.
 
@@ -277,7 +277,7 @@ The wait, the rest and the way go on from one scene to the next and when a game 
 in the game, which has one set of them for as long as it runs and saves none. `open-dlords`
 keeps them, and gives them to each simulation with `set_encounter_clock`.
 
-A scene spawns none at random until its caller lets it, with `hold_encounters` of the
+A scene spawns none at random until its caller lets it, with `pause_encounters` of the
 simulation. `open-dlords` does, reads the options `random_encounters` and
 `monster_difficulty` of [`settings.json`](../formats/configuration.md#what-the-code-here-does),
 and spawns none with [`--no-encounters`](party-movement.md#what-the-code-here-does).

@@ -166,7 +166,7 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
         spawned->second.bystander = (kind.flags & formats::MonsterRecord::Bystander) != 0;
         if (spawned->second.summoned) {
             // 1.5C `00429dc0`, `0042ac30`.
-            actor.life.steal(0, false);
+            actor.life.set_steal_chance(0, false);
         }
         const auto saved = std::ranges::find(remembered_spawned_, creature.number, &data::LevelState::Spawned::number);
         if (saved != remembered_spawned_.end()) {
@@ -268,7 +268,7 @@ bool Simulation::circles(std::uint32_t object) const {
     return object != 0 && events_ != nullptr && events_->circle_of(id_of(object)) != nullptr;
 }
 
-void Simulation::lead(PartyMember leader) {
+void Simulation::set_leader(PartyMember leader) {
     leader_ = std::move(leader);
     obstacles_.set_creature(level::first_party_member, leader_->movement.body(), leader_->movement.feet());
 }
@@ -368,9 +368,9 @@ level::Clearance Simulation::clear_the_way(const level::Door& door, const std::v
     }
     for (const auto& who : met) {
         if (who.actor != nullptr) {
-            who.actor->life.put(who.feet);
+            who.actor->life.set_position(who.feet);
         } else {
-            leader_->movement.put(who.feet);
+            leader_->movement.set_position(who.feet);
         }
     }
     return level::Clearance::Free;
@@ -516,7 +516,7 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
     if (!spell_flights_.empty()) {
         spell_flights_.advance(
             seconds, [this](const Vec3& from, const Vec3& to) { return paths_.meets(from, to); },
-            flown_through_ ? *flown_through_ : surroundings());
+            effect_surroundings_ ? *effect_surroundings_ : surroundings());
         see_to_the_flights();
     }
     see_to_the_streams(seconds);
@@ -1468,7 +1468,7 @@ void Simulation::put_elsewhere(Actor& actor, std::int32_t level, const Vec3& pla
         return;
     }
     const auto ground = onto_the_ground ? floor_near(paths_, place, 0.0F, farthest_ground) : std::nullopt;
-    actor.life.put({place.x, ground ? ground->height : place.y, place.z});
+    actor.life.set_position({place.x, ground ? ground->height : place.y, place.z});
     actor.moved = true;
 }
 
@@ -1650,7 +1650,7 @@ void Simulation::follow_events(formats::SceneObjectId id, double now) {
     const auto block = block_of(static_cast<std::size_t>(found - props_.begin()));
     const auto was = prop.kind == shadow_isle ? found->solid(now) : std::nullopt;
     if (was && leader_stands_on(*was)) {
-        leader_->movement.put(leader_->movement.feet() + by);
+        leader_->movement.set_position(leader_->movement.feet() + by);
     }
     const auto& angles = found->prop().angles;
     found->put(*to, circle != nullptr
@@ -1678,14 +1678,14 @@ void Simulation::push(const SceneEvents::Push& push) {
     };
     if (!push.creature) {
         if (leader_) {
-            leader_->movement.put(goes_to(leader_->movement.body(), leader_->movement.feet()));
+            leader_->movement.set_position(goes_to(leader_->movement.body(), leader_->movement.feet()));
         }
         return;
     }
     const auto found = std::ranges::find_if(
         actors_, [&](const Actor& actor) { return id_of(actor.creature.object) == *push.creature; });
     if (found != actors_.end()) {
-        found->life.put(goes_to(found->life.body(), found->life.position()));
+        found->life.set_position(goes_to(found->life.body(), found->life.position()));
         found->moved = true;
     }
 }

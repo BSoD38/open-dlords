@@ -438,7 +438,7 @@ TEST_CASE("a monster strikes at whom it fights once it stands in reach, and agai
     CHECK(std::ranges::count(living.started(), result) == 0);
     CHECK(living.hits.empty());
 
-    living.creature.strike({{}, 1.5F});
+    living.creature.set_melee_attack({{}, 1.5F});
     living.actions.clear();
     living.live(4.0F);
     std::vector<float> starts;
@@ -477,7 +477,7 @@ TEST_CASE("a creature lights its claws up at a first try, and strikes at the nex
     Living living(made, kind_of(64));
     living.member = member_at(-200, 300);
     living.live(20.0F);
-    living.creature.strike({{.body_type = with_small_claws, .claws = true}, 1.5F});
+    living.creature.set_melee_attack({{.body_type = with_small_claws, .claws = true}, 1.5F});
     living.actions.clear();
     const float armed = living.now;
     living.live(9.0F);
@@ -499,8 +499,8 @@ TEST_CASE("a creature strikes with its second weapon one time in three, when it 
         Living living(made, kind_of(64));
         living.member = member_at(-200, 300);
         living.live(20.0F);
-        living.creature.strike(
-            {{.has_second_weapon = true}, 0.5F, simulation::Striking::Second{.weapon = 7, .reach = reach}});
+        living.creature.set_melee_attack(
+            {{.has_second_weapon = true}, 0.5F, simulation::MeleeAttack::Second{.weapon = 7, .reach = reach}});
         living.live(60.0F);
         REQUIRE(living.hits.size() > 100);
         return static_cast<float>(living.with_the_second_weapon) / static_cast<float>(living.hits.size());
@@ -515,8 +515,8 @@ TEST_CASE("a creature leaps at a target that it runs up to, and strikes in the a
     auto made = creature_at(-1000, 300);
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
-    living.creature.strike({{.body_type = with_a_leap_attack, .claws = true}, 1.5F});
-    living.creature.leap(100, rules::leap_of(with_a_leap_attack, false));
+    living.creature.set_melee_attack({{.body_type = with_a_leap_attack, .claws = true}, 1.5F});
+    living.creature.set_leap(100, rules::leap_of(with_a_leap_attack, false));
     living.member = member_at(-200, 300);
     const float floor = living.creature.position().y;
     int leaps = 0;
@@ -568,8 +568,8 @@ TEST_CASE("a thief reaches for gold before it strikes, and a stagger stops its h
     Living living(made, kind_of(64));
     living.member = member_at(-200, 300);
     living.live(20.0F);
-    living.creature.strike({{}, 1.5F});
-    living.creature.steal(100, false);
+    living.creature.set_melee_attack({{}, 1.5F});
+    living.creature.set_steal_chance(100, false);
     living.actions.clear();
     std::vector<float> thefts;
     const auto live_for = [&](float seconds) {
@@ -630,7 +630,7 @@ TEST_CASE("a thief that runs off has no target for a minute, and is gone once th
         for (const bool steam : {false, true}) {
             Living living(made, kind_of(64), ScriptBuilder().then(set_mode, {0}));
             living.member = member_at(-200, 300);
-            living.creature.steal(0, steam);
+            living.creature.set_steal_chance(0, steam);
             living.creature.run_off(living.paths);
             living.live(59.0F);
             CHECK(!living.creature.gone());
@@ -646,7 +646,7 @@ TEST_CASE("a dead monster's attack does not land") {
     made.heading = 256.0F;
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
-    living.creature.strike({{}, 1.5F});
+    living.creature.set_melee_attack({{}, 1.5F});
     living.member = member_at(-200, 300);
     while (living.started().empty() || living.started().back() != 10) {
         living.live(frame);
@@ -663,7 +663,7 @@ TEST_CASE("the attack of a staggered monster does not land, and it attacks again
     made.heading = 256.0F;
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
-    living.creature.strike({{}, 1.5F});
+    living.creature.set_melee_attack({{}, 1.5F});
     living.member = member_at(-200, 300);
     while (living.started().empty() || living.started().back() != 10) {
         living.live(frame);
@@ -697,8 +697,8 @@ TEST_CASE("a monster holds its shield up by its chance and by what its target do
         made.heading = 256.0F;
         made.reach = 1536.0F;
         Living living(made, kind_of(64));
-        living.creature.strike({{}, 1.5F});
-        living.creature.hold_shield(chance);
+        living.creature.set_melee_attack({{}, 1.5F});
+        living.creature.set_shield_chance(chance);
         living.member = member_at(-912, 300);
         living.member->strikes = strikes;
         living.member->foe = foe;
@@ -758,8 +758,8 @@ TEST_CASE("a monster loses its guard when it staggers, dies or counters an attac
         made.heading = 256.0F;
         made.reach = 1536.0F;
         Living living(made, kind_of(64));
-        living.creature.strike({{}, 5.0F});
-        living.creature.hold_shield(100);
+        living.creature.set_melee_attack({{}, 5.0F});
+        living.creature.set_shield_chance(100);
         living.member = member_at(-912, 300);
         living.member->strikes = true;
         living.member->foe = level::first_placed_creature;
@@ -782,7 +782,7 @@ TEST_CASE("a monster loses its guard when it staggers, dies or counters an attac
         CHECK(living.started() == Started{action::die});
     });
     with_its_shield_up([&](Living& living) {
-        living.creature.answer();
+        living.creature.counter();
         living.live(2.0F * frame);
         CHECK(living.started() == Started{result});
     });
@@ -792,14 +792,14 @@ TEST_CASE("a monster loses its guard when it staggers, dies or counters an attac
     made.heading = 256.0F;
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
-    living.creature.strike({{}, 5.0F});
+    living.creature.set_melee_attack({{}, 5.0F});
     living.member = member_at(-912, 300);
     while (living.started().empty() || living.started().back() != result) {
         living.live(frame);
         REQUIRE(living.now < 30.0F);
     }
     living.actions.clear();
-    living.creature.answer();
+    living.creature.counter();
     living.live(0.5F);
     CHECK(living.started() == Started{result});
     CHECK(living.hits.size() == 1);
@@ -815,7 +815,7 @@ TEST_CASE("the second attack of a combo follows the first two times in three, on
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
     living.member = member_at(-200, 300);
-    living.creature.strike({{.body_type = goblin}, 2.0F});
+    living.creature.set_melee_attack({{.body_type = goblin}, 2.0F});
     living.live(600.0F);
     std::erase_if(living.actions,
                   [&](const auto& started) { return started.second != first && started.second != second; });
@@ -849,8 +849,8 @@ TEST_CASE("a monster that waits to strike again holds back, and steps aside or b
 
         Waiting(int aside, int back) : living(facing_east(), kind_of(64)) {
             living.member = member_at(-200, 300);
-            living.creature.strike({{}, wait});
-            living.creature.step(aside, back);
+            living.creature.set_melee_attack({{}, wait});
+            living.creature.set_step_chances(aside, back);
             while (living.started().empty() || living.started().back() != result) {
                 living.live(frame);
                 REQUIRE(living.now < 30.0F);
@@ -928,7 +928,7 @@ TEST_CASE("a sweep of a monster meets somebody beside it, where its plain attack
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
     living.member = member_at(-200, 300);
-    living.creature.strike({{.body_type = lashing}, 4.0F});
+    living.creature.set_melee_attack({{.body_type = lashing}, 4.0F});
     living.live(120.0F);
     CHECK(living.sweeps > 5);
     CHECK(static_cast<int>(living.hits.size()) > living.sweeps);
@@ -1240,7 +1240,7 @@ TEST_CASE("a leap goes on down to a lower floor") {
     // The bottom of the pit is a step down.
     living.bsp.planes[4].distance = -600.0F;
     living.bsp.planes[6].distance = -40.0F;
-    living.creature.leap(100, rules::leap_of(0, false));
+    living.creature.set_leap(100, rules::leap_of(0, false));
     living.member = member_at(-420, 300);
     living.member->feet.y -= 40.0F * units;
     const float floor = living.creature.position().y;
@@ -1644,8 +1644,8 @@ TEST_CASE("a monster takes its bow for whom it cannot strike, shoots from where 
     made.heading = 256.0F;
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
-    living.creature.strike({{}, 1.5F});
-    living.creature.shoot({rules::shot_of(0, false), 2560.0F, 16384.0F, 2.0F});
+    living.creature.set_melee_attack({{}, 1.5F});
+    living.creature.set_ranged_attack({rules::shot_of(0, false), 2560.0F, 16384.0F, 2.0F});
     living.member = member_at(-200, 300);
     CHECK(!living.creature.holds_ranged());
 
@@ -1720,7 +1720,7 @@ TEST_CASE("a monster with nothing but a weapon to throw has it in its hand from 
     auto made = creature_at(-1000, 300);
     made.heading = 256.0F;
     Living living(made, kind_of(0));
-    living.creature.shoot({rules::shot_of(61, true), 0.0F, 8000.0F, 7.0F});
+    living.creature.set_ranged_attack({rules::shot_of(61, true), 0.0F, 8000.0F, 7.0F});
     living.member = member_at(-200, 300);
     living.live(3.0F);
     CHECK(!living.creature.holds_ranged());

@@ -52,7 +52,7 @@ public:
 
     void update(float seconds, const Steering& steering, const Paths& paths);
     // Sets the position, when a door or an event moves it.
-    void put(const formats::Vec3& feet) { feet_ = feet; }
+    void set_position(const formats::Vec3& feet) { feet_ = feet; }
     void face(float heading) { heading_ = heading; }
     // Nobody turns during a jump.
     bool can_turn() const { return !jump_; }

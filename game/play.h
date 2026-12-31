@@ -55,7 +55,7 @@ struct Start {
     // `odl::rules::Encounters`.
     int random_encounters = 1;
     int monster_difficulty = 1;
-    // No random encounter starts: see `odl::simulation::Simulation::hold_encounters`.
+    // No random encounter starts: see `odl::simulation::Simulation::pause_encounters`.
     bool no_random_encounters = false;
 };
 

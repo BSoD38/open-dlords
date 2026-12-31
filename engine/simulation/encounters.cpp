@@ -140,7 +140,7 @@ bool Simulation::is_left_behind(const Actor& actor) const {
 }
 
 void Simulation::pass_encounter_time(float seconds, float walked) {
-    if (!spawning_ || encounters_held_ || leader_->dead()) {
+    if (!spawning_ || encounters_paused_ || leader_->dead()) {
         return;
     }
     if (!(events_ != nullptr ? events_->encounters_on() : std::nullopt).value_or(spawning_->timing.on)) {

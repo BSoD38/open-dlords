@@ -84,8 +84,8 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
     fighter_.body_type = creature.body_type;
     worth_ = combat_rules.experience(kind, strength);
     rules_ = combat_rules;
-    life.hit_to(combat_rules.depth_of_a_hit());
-    life.go_at(combat_rules.speed(kind, strength));
+    life.set_hit_depth(combat_rules.hit_depth());
+    life.set_speed(combat_rules.speed(kind, strength));
     hit_points_ = most_hit_points_ = combat_rules.hit_points(kind, hit_points_, strength);
     fighter_.shield = creature.shield;
     if (const auto shield = level::shield_of(creature.worn, items);
@@ -94,7 +94,7 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
         shield_item_ = shield;
     }
     if (creature.shield > 0) {
-        life.hold_shield(kind.chances.raise_shield);
+        life.set_shield_chance(kind.chances.raise_shield);
         numbers_.merge(simulation::animations_of({level::creature_action::guard}, creature.body_type, *actions_));
     }
     if (spells != nullptr) {
@@ -112,7 +112,7 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
     }
     weapon_item_ = weapon;
     weapon_ = combat_rules.weapon(*weapon);
-    std::optional<Striking::Second> second;
+    std::optional<MeleeAttack::Second> second;
     if (const auto number = creature.second_weapon; number != 0 && number <= items.count()) {
         const auto& item = items.item(number);
         second_weapon_item_ = &item;
@@ -128,8 +128,8 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
                               .claws = weapon->has(data::ItemRecord::Claw),
                               .bites = weapon->has(data::ItemRecord::Bite),
                               .has_second_weapon = second.has_value()};
-    life.strike({who, combat_rules.attack_delay(kind, strength), second});
-    life.step(kind.chances.step_aside, kind.chances.step_back);
+    life.set_melee_attack({who, combat_rules.attack_delay(kind, strength), second});
+    life.set_step_chances(kind.chances.step_aside, kind.chances.step_back);
     std::vector<rules::Attacker> ways{who};
     if (second) {
         auto with_it = who;
@@ -141,11 +141,11 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
     }
     std::set<std::size_t> shown{level::creature_action::step_right, level::creature_action::step_left};
     if (kind.chances.steal > 0) {
-        life.steal(kind.chances.steal, combat_rules.is_steam_version());
+        life.set_steal_chance(kind.chances.steal, combat_rules.is_steam_version());
         shown.insert(level::creature_action::steal);
     }
     if (kind.chances.leap > 0) {
-        life.leap(kind.chances.leap, rules::leap_of(creature.body_type, combat_rules.is_steam_version()));
+        life.set_leap(kind.chances.leap, rules::leap_of(creature.body_type, combat_rules.is_steam_version()));
         for (auto in_the_air : std::vector(ways)) {
             in_the_air.leaps = true;
             ways.push_back(in_the_air);
@@ -168,7 +168,7 @@ void Actor::learn_to_cast(const rules::CombatRules& combat_rules, const data::Sp
     constexpr float attack_base_delay = 0.5F;
     casts_ = true;
     affliction_rules_ = rules::AfflictionRules(combat_rules.is_steam_version());
-    life.suffer_by(affliction_rules_);
+    life.set_affliction_rules(affliction_rules_);
     pool = kind_.magic;
     delay_of_a_cast_ = combat_rules.attack_delay(kind_, strength) - attack_base_delay;
     auto shown = rules::cast_actions_of(
@@ -193,7 +193,7 @@ void Actor::take_magic_weapon(const data::ItemRecord& weapon) {
     const rules::Shot shot{.action = cast->action.value_or(level::creature_action::stand),
                            .ready = true,
                            .appears_again = 0.0F};
-    life.shoot({shot, least, static_cast<float>(weapon.range), takes + delay_of_a_cast_});
+    life.set_ranged_attack({shot, least, static_cast<float>(weapon.range), takes + delay_of_a_cast_});
     numbers_.merge(simulation::animations_of({shot.action}, creature.body_type, *actions_));
 }
 
@@ -218,8 +218,8 @@ void Actor::take_ranged_weapon(const rules::CombatRules& combat_rules, const for
     missile_ = missile;
     missile_weapon_ = combat_rules.weapon(items.item(missile));
     const auto shot = rules::shot_of(creature.body_type, weapon.kind == thrown);
-    life.shoot({shot, static_cast<float>(weapon.reach), static_cast<float>(weapon.range),
-                combat_rules.shot_delay(kind, strength)});
+    life.set_ranged_attack({shot, static_cast<float>(weapon.reach), static_cast<float>(weapon.range),
+                            combat_rules.shot_delay(kind, strength)});
     numbers_.merge(simulation::animations_of({shot.action}, creature.body_type, *actions_));
 }
 
@@ -275,7 +275,7 @@ void Actor::wear_shield(std::int32_t condition) {
     std::erase(creature.worn, shield_item_);
     std::erase_if(creature.gear, [&](const level::Attachment& gear) { return gear.item == shield_item_; });
     creature.shield = fighter_.shield = 0;
-    life.hold_shield(0);
+    life.set_shield_chance(0);
     shield_ = nullptr;
     moved = true;
 }
@@ -328,7 +328,7 @@ std::optional<rules::AttackResult> Actor::be_struck(const rules::CombatRules& co
         }
     }
     if (combat_rules.counters_at_once(result, random_)) {
-        life.answer();
+        life.counter();
     }
     return result;
 }
@@ -342,7 +342,7 @@ void Actor::crush(bool heavy) {
 void Actor::perish() {
     life.die();
     affliction_rules_.die(life.afflictions);
-    life.lie_for(rules_.corpse_duration());
+    life.set_corpse_time(rules_.corpse_duration());
     until_searched_ = time_until_searched;
     died_ = true;
     moved = true;
@@ -463,7 +463,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
     until_steady_ -= seconds;
     until_searched_ -= seconds;
     if (life.dead() && !holds.empty()) {
-        life.lie_for(rules_.corpse_duration());
+        life.set_corpse_time(rules_.corpse_duration());
     }
     life.update(seconds, {paths, level, flags, random_, member, others, leader});
     if ((missile_ != 0 || magic_weapon_ != 0) && !life.dead()) {

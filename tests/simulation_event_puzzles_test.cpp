@@ -98,9 +98,9 @@ struct Match {
         actions.actions.resize(200);
         character.hit_points = 100000;
         simulation.emplace(bsp, waypoints, level::MovingDoors(), 1, board.flags, &*board.events);
-        simulation->fight_by(rules::CombatRules(false), items);
+        simulation->set_combat_rules(rules::CombatRules(false), items);
         simulation->play_by(rules);
-        simulation->lead({30, beside_the_board, 0.0F, actions});
+        simulation->set_leader({30, beside_the_board, 0.0F, actions});
         simulation->leader()->character = &character;
         for (std::uint32_t man = 0; man < 4; ++man) {
             add({.monster = monster, .position = rules.chess.men_start[man], .angles = {0.0F, 512.0F, 0.0F},
@@ -230,7 +230,7 @@ TEST_CASE("a chessman walks to his square and minds nobody until he is set free"
     Match match;
     CHECK(match.man(0).life.behaviour().mode == Behaviour::stays);
     // As the script of the game would.
-    match.man(0).life.put(match.rules.chess.squares[0][0] - Vec3{0.0F, 0.0F, 2500.0F});
+    match.man(0).life.set_position(match.rules.chess.squares[0][0] - Vec3{0.0F, 0.0F, 2500.0F});
     match.change(moves);
     match.live(4.0F);
     CHECK(length(match.man(0).creature.position - match.rules.chess.squares[0][0]) < 200.0F);
@@ -250,7 +250,7 @@ TEST_CASE("a reset takes the men and the party back, and spawns a man anew who c
     auto& simulation = *match.simulation;
     const auto& beginning = match.rules.chess.men_start;
     for (std::uint32_t man = 0; man < 4; ++man) {
-        match.man(man).life.put(match.rules.chess.squares[man][0]);
+        match.man(man).life.set_position(match.rules.chess.squares[man][0]);
         match.man(man).life.face(100.0F);
     }
     match.man(1).life.set_can_be_hurt(true);

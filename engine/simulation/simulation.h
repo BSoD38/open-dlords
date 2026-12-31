@@ -118,7 +118,7 @@ public:
 
     // Sets the combat rules for the creatures added from now on, and the item table for the leader's weapons, which
     // has to outlive this object. Without these, nobody attacks.
-    void fight_by(const rules::CombatRules& rules, const data::ItemTable& items) {
+    void set_combat_rules(const rules::CombatRules& rules, const data::ItemTable& items) {
         combat_rules_ = rules;
         items_ = &items;
         spell_flights_ = SpellFlights(rules.is_steam_version());
@@ -126,7 +126,7 @@ public:
     // Sets the spells of the game and what the races of the members resist, which have to outlive this object. This
     // needs combat rules, and comes before the creatures are added. Without this call nobody casts or suffers from an
     // affliction, and no charge, mana or cooldown of the leader comes back.
-    void cast_by(const data::SpellTable& spells, const data::CharacterRules& characters) {
+    void set_spell_rules(const data::SpellTable& spells, const data::CharacterRules& characters) {
         spells_ = &spells;
         characters_ = &characters;
         spell_book_.emplace(combat_rules_->is_steam_version(), *items_, spells);
@@ -134,10 +134,10 @@ public:
         affliction_rules_.emplace(combat_rules_->is_steam_version());
     }
     // Sets how the leader is paid for a kill and practises its skills. Without this call it gains nothing.
-    void grow_by(const rules::Growth& growth) { growth_ = growth; }
+    void set_growth_rules(const rules::Growth& growth) { growth_ = growth; }
     // Sets how the dead, containers and broken props drop loot. This needs combat rules. Without this call they drop
     // nothing.
-    void drop_by(const rules::TreasureTables& treasures, const data::ItemModelTable& models) {
+    void set_loot_rules(const rules::TreasureTables& treasures, const data::ItemModelTable& models) {
         treasures_.emplace(treasures);
         item_models_ = &models;
     }
@@ -157,16 +157,16 @@ public:
         data::SegmentEncounters timing;
     };
     // Without this call no creature is spawned in mid-play.
-    void spawn_by(const Spawning& spawning) { spawning_ = spawning; }
-    // Replaces the rules that `spawn_by` gave.
+    void set_spawning(const Spawning& spawning) { spawning_ = spawning; }
+    // Replaces the rules that `set_spawning` gave.
     void set_encounter_rules(const rules::Encounters& rules) {
         if (spawning_) {
             spawning_->rules = rules;
         }
     }
-    // While held, no random encounter starts and the time to the next one does not pass, as while one of the game's
-    // screens is up (1.5C `006b0184`). Events go on spawning creatures. They are held until this is called.
-    void hold_encounters(bool held) { encounters_held_ = held; }
+    // While paused, no random encounter starts and the time to the next one does not pass, as while one of the game's
+    // screens is up (1.5C `006b0184`). Events go on spawning creatures. They are paused until this is called.
+    void pause_encounters(bool paused) { encounters_paused_ = paused; }
     // The time and the way to the next random encounter, in seconds and world units.
     struct EncounterClock {
         float wait = 0;
@@ -178,8 +178,8 @@ public:
     // starts one of its own.
     void set_encounter_clock(EncounterClock& clock) { encounter_clock_ = &clock; }
     // A spell of the party member or creature with the number `caster` brings creatures to its side. `above` and
-    // `factor`: see `rules::Summoner`. Returns how many come: they are among `take_spawns`. Needs `fight_by` and
-    // `spawn_by`.
+    // `factor`: see `rules::Summoner`. Returns how many come: they are among `take_spawns`. Needs `set_combat_rules`
+    // and `set_spawning`.
     int summon(std::uint32_t caster, std::size_t spell, int above, float factor = 1.0F);
     // Null for a creature that no spell has summoned.
     const data::LevelState::Summoned* summoned(const Actor& actor) const;
@@ -201,9 +201,9 @@ public:
     void add_items(std::span<const level::LyingItem> items);
 
     // Adds the leader, the party member that the player controls.
-    void lead(PartyMember leader);
+    void set_leader(PartyMember leader);
     // The leader's input from the next update on. Turning and jumping apply only once.
-    void steer(const Steering& steering) { steering_ = steering; }
+    void set_steering(const Steering& steering) { steering_ = steering; }
     PartyMember* leader() { return leader_ ? &*leader_ : nullptr; }
     const PartyMember* leader() const { return leader_ ? &*leader_ : nullptr; }
 
@@ -286,7 +286,7 @@ public:
     effects::Surroundings surroundings() const;
     // The surroundings with all of these, from the scene that poses the bodies, for the flights of the next updates.
     // Without them a beam or a stream starts in front of its caster's chest.
-    void fly_through(effects::Surroundings surroundings) { flown_through_ = std::move(surroundings); }
+    void set_effect_surroundings(effects::Surroundings surroundings) { effect_surroundings_ = std::move(surroundings); }
 
     std::span<Actor> actors() { return actors_; }
     std::span<const Actor> actors() const { return actors_; }
@@ -606,7 +606,7 @@ private:
     LyingItems lying_;
     std::vector<Missile> missiles_;
     SpellFlights spell_flights_;
-    std::optional<effects::Surroundings> flown_through_;
+    std::optional<effects::Surroundings> effect_surroundings_;
     // Keyed by object number.
     std::map<std::uint32_t, StandingProp> standing_props_;
     // `the_open` for the overworld.
@@ -644,7 +644,7 @@ private:
     };
     std::optional<Charge> charge_;
     std::optional<Spawning> spawning_;
-    bool encounters_held_ = true;
+    bool encounters_paused_ = true;
     EncounterClock own_encounter_clock_;
     EncounterClock* encounter_clock_ = &own_encounter_clock_;
     std::vector<level::Spawn> spawns_;

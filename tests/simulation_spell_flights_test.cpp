@@ -386,7 +386,7 @@ TEST_CASE("a simulation moves the flights that are launched in it, and shows an 
     simulation::WorldFlags flags;
     simulation::Simulation simulation([](const Vec3&, const simulation::Obstacles&) { return 0.0F; }, {}, flags,
                                       nullptr);
-    simulation.lead({30, {}, 0.0F, actions});
+    simulation.set_leader({30, {}, 0.0F, actions});
     level::Creature in_between;
     in_between.number = level::first_placed_creature + 1;
     in_between.position = {0.0F, 0.0F, 2500.0F};

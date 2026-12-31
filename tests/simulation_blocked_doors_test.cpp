@@ -172,8 +172,8 @@ TEST_CASE("a door that is blocked by the leader takes hit points from it, twice 
         Doorway doorway(door, with_a_wall);
         data::Character character;
         character.hit_points = 40;
-        doorway.simulation.fight_by(rules::CombatRules(false), items);
-        doorway.simulation.lead({30, {0, rest, 60 * units}, 0.0F, doorway.actions});
+        doorway.simulation.set_combat_rules(rules::CombatRules(false), items);
+        doorway.simulation.set_leader({30, {0, rest, 60 * units}, 0.0F, doorway.actions});
         doorway.simulation.leader()->character = &character;
         doorway.simulation.open_doors(false);
         double hurt_at = -1.0;
@@ -228,12 +228,12 @@ TEST_CASE("a heavy door kills at once, and nobody collides with who is dead") {
 
 TEST_CASE("a door pushes the leader too, who does what the player asked for once") {
     Doorway doorway(slides, {ground});
-    doorway.simulation.lead({30, {0, rest, 0}, 960.0F, doorway.actions});
+    doorway.simulation.set_leader({30, {0, rest, 0}, 960.0F, doorway.actions});
     const auto& leader = doorway.simulation.leader()->movement;
     simulation::Steering steering;
     steering.turn = 64.0F;
     steering.jumps = true;
-    doorway.simulation.steer(steering);
+    doorway.simulation.set_steering(steering);
     doorway.run(frame);
     CHECK(leader.in_the_air());
     doorway.run(1.0F);
@@ -253,7 +253,7 @@ TEST_CASE("a creature goes after the leader") {
     formats::MonsterRecord kind;
     kind.speed = 64;
     REQUIRE(doorway.simulation.add_creature(creature, kind, std::nullopt, doorway.actions));
-    doorway.simulation.lead({30, {3000, rest, 9000}, 0.0F, doorway.actions});
+    doorway.simulation.set_leader({30, {3000, rest, 9000}, 0.0F, doorway.actions});
     doorway.run(3.0F);
     CHECK(doorway.creature().creature.position.z > 6000.0F);
 }
@@ -328,7 +328,7 @@ TEST_CASE("a door that rotates waits until nobody is in its way") {
     Door rotates{1, 0, Door::Kind::Rotating, 1, 256.0F, {0, 0, -40}};
     Doorway doorway(rotates, {ground});
     simulation::PartyMember leader(30, {0, rest, 0}, 0.0F, doorway.actions);
-    doorway.simulation.lead(leader);
+    doorway.simulation.set_leader(leader);
     const auto open = doorway.simulation.doors().placements()[1];
     doorway.simulation.open_doors(false);
     doorway.run(5.0F);
@@ -344,7 +344,7 @@ TEST_CASE("a door that rotates waits until nobody is in its way") {
                      doorway.simulation.leader()->movement.feet().z) < 1.0F);
     simulation::Steering away;
     away.forward = true;
-    doorway.simulation.steer(away);
+    doorway.simulation.set_steering(away);
     doorway.run(5.0F);
     CHECK(doorway.simulation.doors().placements()[1] == level::ModelPlacement{});
 }
@@ -357,7 +357,7 @@ TEST_CASE("a lift carries whoever stands on it, up to the ceiling") {
             solids.push_back(box({-400, 200, -400}, {400, 300, 400}));
         }
         Doorway doorway(lift, solids);
-        doorway.simulation.lead({30, {0, rest, 0}, 0.0F, doorway.actions});
+        doorway.simulation.set_leader({30, {0, rest, 0}, 0.0F, doorway.actions});
         const auto feet = [&] { return doorway.simulation.leader()->movement.feet(); };
         doorway.run(0.5F);
         CHECK(feet().y == doctest::Approx(rest));

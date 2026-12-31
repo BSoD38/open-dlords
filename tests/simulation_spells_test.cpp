@@ -74,7 +74,7 @@ struct Battle : Field {
         auto& guards = items.items[shield - 1U];
         guards.category = ItemRecord::Shield;
         guards.armour = 10;
-        simulation->cast_by(spells, character_rules);
+        simulation->set_spell_rules(spells, character_rules);
     }
 
     data::Afflictions& on(std::uint32_t number) {
@@ -129,7 +129,7 @@ TEST_CASE("a missile of a summoned creature flies at its foe, and not at the lea
     Battle battle;
     const auto foe = battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
     const auto ally = battle.summon_one(beast, {.body_type = 2, .speed = 0, .spell = spell::magic_missile, .strike = 0});
-    battle.actor(ally).life.put(start + Vec3{2500.0F, 0.0F, 0.0F});
+    battle.actor(ally).life.set_position(start + Vec3{2500.0F, 0.0F, 0.0F});
     CHECK(battle.comes_true(10.0F, [&] { return battle.hit_points_of(foe) < 1000; }));
     CHECK(battle.target_of(ally) == foe);
     CHECK(battle.character.hit_points == 100000);
@@ -416,7 +416,7 @@ TEST_CASE("a magic weapon shoots its spell in the hand of the leader and of a cr
     battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
     battle.character.carried = {{.item = Battle::wand, .worn = true}};
     battle.character.ranged_in_hand = true;
-    battle.simulation->steer({.strikes = true});
+    battle.simulation->set_steering({.strikes = true});
     CHECK(battle.comes_true(3.0F, [&] { return battle.hit_points_of(first) < 1000; }));
 
     Battle other;
@@ -519,7 +519,7 @@ TEST_CASE("a creature with the Anti-Magic Shield sends a missile back while its 
     battle.add(start + ahead, first, monster,
                {.hit_points = 100000, .speed = 0, .spell = spell::magic_missile, .strike = 0});
     battle.character.carried = {{.item = Battle::shield, .worn = true}};
-    battle.simulation->steer({.blocks = true});
+    battle.simulation->set_steering({.blocks = true});
     CHECK(battle.comes_true(8.0F, [&] { return battle.hit_points_of(first) < 100000; }));
     CHECK(battle.character.hit_points == 100000);
 }

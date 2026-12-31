@@ -211,7 +211,7 @@ TEST_CASE("a summoned creature and a monster go for each other, and the leader i
 TEST_CASE("a monster goes for the leader when that is nearer than a summoned creature") {
     Field field;
     const auto ally = field.summon_one(beast, {.body_type = 2, .speed = 0});
-    field.actor(ally).life.put(start + Vec3{0.0F, 0.0F, 2000.0F});
+    field.actor(ally).life.set_position(start + Vec3{0.0F, 0.0F, 2000.0F});
     const auto foe = field.add(start - Vec3{0.0F, 0.0F, 5000.0F}, first, monster, {.speed = 0}, 0.0F);
     field.live(2.0F);
     CHECK(field.target_of(foe) == me);
@@ -220,8 +220,8 @@ TEST_CASE("a monster goes for the leader when that is nearer than a summoned cre
     // Another has to be 256 units nearer than its target.
     const auto leaders = field.from_the_leader(foe);
     const auto beside = [&](float nearer) {
-        field.actor(ally).life.put(field.actor(foe).creature.position +
-                                   simulation::way_of(100.0F) * (leaders - nearer));
+        field.actor(ally).life.set_position(field.actor(foe).creature.position +
+                                            simulation::way_of(100.0F) * (leaders - nearer));
         field.live(0.5F);
         return field.target_of(foe);
     };
@@ -234,7 +234,7 @@ TEST_CASE("a monster goes for the leader when that is nearer than a summoned cre
 TEST_CASE("a summoned creature has a wider view than a monster") {
     Field field;
     const auto ally = field.summon_one(beast, {.body_type = 2, .speed = 0});
-    field.actor(ally).life.put(start);
+    field.actor(ally).life.set_position(start);
     field.send_the_leader_away();
     field.add(start + simulation::way_of(350.0F) * 8000.0F, first, monster, {.speed = 0}, 350.0F);
     field.add(start + simulation::way_of(440.0F) * 7000.0F, second, monster, {.speed = 0}, 440.0F);
@@ -265,7 +265,7 @@ TEST_CASE("a summoned creature without a target goes after its owner, and the Bl
     const auto healer = field.summon_one(spirit, {.body_type = 3});
     field.live(1.5F);
     auto& leader = field.simulation->leader()->movement;
-    leader.put(start + Vec3{0.0F, 0.0F, 20000.0F});
+    leader.set_position(start + Vec3{0.0F, 0.0F, 20000.0F});
     field.live(3.0F);
     CHECK(field.from_the_leader(ally) > 6000.0F);
     field.live(20.0F);
@@ -287,7 +287,7 @@ TEST_CASE("a summoned creature leaves when its time is over, and a saved game ke
     const auto ally = field.summon_one(spirit);
     // Far from the leader it stays, unlike the monster of an encounter.
     field.live(30.0F);
-    field.simulation->leader()->movement.put(start + Vec3{0.0F, 0.0F, 200000.0F});
+    field.simulation->leader()->movement.set_position(start + Vec3{0.0F, 0.0F, 200000.0F});
     field.live(1.0F);
     CHECK(!field.actor(ally).life.gone());
 
@@ -443,8 +443,8 @@ TEST_CASE("a charmed creature goes for nobody, one that is hated is gone for, an
         Field field;
         field.add(beside_the_leader, first, monster, {.speed = 0}, 256.0F);
         field.add(beside_the_first, second, monster, {.body_type = 2, .speed = 0}, 768.0F);
-        field.actor(first).life.be_disposed(of_the_first);
-        field.actor(second).life.be_disposed(of_the_second);
+        field.actor(first).life.set_disposition(of_the_first);
+        field.actor(second).life.set_disposition(of_the_second);
         for (int i = 0; i < 150; ++i) {
             field.live(frame);
             if (field.target_of(first) == whom) {
@@ -463,11 +463,11 @@ TEST_CASE("a charmed creature goes for nobody, one that is hated is gone for, an
     field.add(beside_the_leader, first);
     field.live(1.0F);
     CHECK(field.target_of(first) == me);
-    field.actor(first).life.be_disposed({.charmed = true});
+    field.actor(first).life.set_disposition({.charmed = true});
     field.live(5.0F);
     CHECK(!field.target_of(first));
     CHECK(field.character.hit_points == 100000);
-    field.actor(first).life.be_disposed({});
+    field.actor(first).life.set_disposition({});
     field.live(1.0F);
     CHECK(field.target_of(first) == me);
 }
@@ -477,7 +477,7 @@ TEST_CASE("two monsters without a side let each other alone, and one that a scri
     field.add(start + Vec3{0.0F, 0.0F, 6000.0F}, first, monster, {}, 256.0F);
     field.add(start + Vec3{1500.0F, 0.0F, 6000.0F}, second, monster, {.body_type = 2}, 768.0F);
     field.send_the_leader_away();
-    field.actor(first).life.take_for_target(second);
+    field.actor(first).life.set_target(second);
     const auto before = field.hit_points_of(second);
     field.live(10.0F);
     CHECK(field.hit_points_of(second) < before);
@@ -501,7 +501,7 @@ TEST_CASE("the arrow of a summoned creature hurts a leader in its way in the Col
         const auto from = field.actor(archer).creature.position;
         const Vec3 aside = from + Vec3{-6000.0F, 0.0F, 0.0F};
         auto& leader = field.simulation->leader()->movement;
-        leader.put(aside);
+        leader.set_position(aside);
         const auto foe = field.add(from + Vec3{0.0F, 0.0F, 9000.0F}, first, monster, {.hit_points = 30000, .speed = 0});
         const auto before = field.hit_points_of(foe);
         field.live(20.0F);
@@ -509,7 +509,7 @@ TEST_CASE("the arrow of a summoned creature hurts a leader in its way in the Col
         CHECK(field.hit_points_of(foe) < before);
         CHECK(field.target_of(foe) == archer);
         for (int i = 0; i < 60 * 30; ++i) {
-            leader.put(field.simulation->missiles().empty() ? aside : from + Vec3{0.0F, 0.0F, 4000.0F});
+            leader.set_position(field.simulation->missiles().empty() ? aside : from + Vec3{0.0F, 0.0F, 4000.0F});
             field.live(frame);
         }
         CHECK((field.character.hit_points < 100000) == !steam);
@@ -528,8 +528,8 @@ TEST_CASE("the sweep of a creature meets each of those beside it") {
     made.number = first;
     MonsterRecord kind;
     simulation::ActingCreature creature(made, kind, 300.0F);
-    creature.strike({{.body_type = lashing}, 4.0F});
-    creature.take_for_target(second);
+    creature.set_melee_attack({{.body_type = lashing}, 4.0F});
+    creature.set_target(second);
     const auto beside = [&](float x, float z) { return made.position + Vec3{x, 0.0F, z}; };
     constexpr float tall = 1648.0F;
     const std::vector<simulation::Fellow> others{
@@ -568,7 +568,7 @@ TEST_CASE("a creature that a spell has summoned never steals") {
             const auto thief = field.summon_one(beast, how);
             field.live(1.5F);
             field.actor(thief).life.side_with_party(false);
-            field.actor(thief).life.put(before_the_leader);
+            field.actor(thief).life.set_position(before_the_leader);
         } else {
             field.add(before_the_leader, first, monster, how);
         }

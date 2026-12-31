@@ -295,10 +295,10 @@ struct Open {
         actions.actions.resize(200);
         character.level = 5;
         character.hit_points = 10;
-        simulation.fight_by(rules::CombatRules(false), items);
-        simulation.spawn_by({&places, &monsters, Encounters(false), segment, true, timing});
-        simulation.hold_encounters(false);
-        simulation.lead({30, start, 0.0F, actions});
+        simulation.set_combat_rules(rules::CombatRules(false), items);
+        simulation.set_spawning({&places, &monsters, Encounters(false), segment, true, timing});
+        simulation.pause_encounters(false);
+        simulation.set_leader({30, start, 0.0F, actions});
         simulation.leader()->character = &character;
     }
 
@@ -439,10 +439,10 @@ struct Indoors {
         character.level = 5;
         character.hit_points = 10;
         simulation.emplace(bsp, waypoints, level::MovingDoors(), 1, flags, nullptr);
-        simulation->fight_by(rules::CombatRules(false), items);
-        simulation->spawn_by({&places, &monsters, Encounters(false), a_dungeon, false, usual});
-        simulation->hold_encounters(false);
-        simulation->lead({30, {-3200.0F, 0.0F, 0.0F}, 0.0F, actions});
+        simulation->set_combat_rules(rules::CombatRules(false), items);
+        simulation->set_spawning({&places, &monsters, Encounters(false), a_dungeon, false, usual});
+        simulation->pause_encounters(false);
+        simulation->set_leader({30, {-3200.0F, 0.0F, 0.0F}, 0.0F, actions});
         simulation->leader()->character = &character;
     }
 };
@@ -483,7 +483,7 @@ TEST_CASE("an event spawns the creatures that it asks for around its spot, while
     tables.triggers.triggers = {asks(1, 2, level::HidesUntilWoken | level::HidesIndoors, 3), asks(2, -1, 0, 0),
                                 asks(3, 0, 0, 3)};
     Open world({Kind{}, Kind{}}, {}, usual, tables);
-    world.simulation.hold_encounters(true);
+    world.simulation.pause_encounters(true);
     CHECK(world.met_within(60.0F).empty());
 
     world.flags.set(overworld, 1, 1);
@@ -524,7 +524,7 @@ TEST_CASE("the monster of an ambush is spawned at the prop of its trap, as high 
                                       .flags = flags});
     }
     Open world({Kind{}, Kind{}}, {}, usual, tables);
-    world.simulation.hold_encounters(true);
+    world.simulation.pause_encounters(true);
     const auto place = start + Vec3{0.0F, 40.0F, 2000.0F};
     const model::Drawable drawable;
     const model::AnimationSet animations;
@@ -601,7 +601,7 @@ TEST_CASE("an event spawns one creature exactly at its spot, or only where there
                                 asks(6, 3, 540000, 500, 0)};
     Open world({Kind{}, Kind{}}, {}, usual, tables);
     world.places.empty_boxes = {{overworld, std::nullopt, {516.0F, -9.0F, 487.0F}, {519.0F, 9.0F, 490.0F}}};
-    world.simulation.hold_encounters(true);
+    world.simulation.pause_encounters(true);
     const auto spawned_by = [&](std::int32_t flag) {
         world.flags.set(overworld, flag, 1);
         return world.met_within(0.1F);
@@ -657,7 +657,7 @@ simulation::SceneTables with_a_spawner(const SpawnerSettings& of) {
 struct WithASpawner : Open {
     explicit WithASpawner(const SpawnerSettings& of, const std::vector<Kind>& kinds = {Kind{}})
         : Open(kinds, {}, usual, with_a_spawner(of)) {
-        simulation.hold_encounters(true);
+        simulation.pause_encounters(true);
     }
     void start_it() { flags.set(overworld, 1, 1); }
     // How many creatures it spawns within `seconds`, each of which dies at once unless they stay.

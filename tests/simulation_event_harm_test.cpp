@@ -48,7 +48,7 @@ struct Haunted {
     void begin(std::int32_t in_segment = segment, bool steam = false) {
         events.emplace(in_segment, logic.tables, logic.scripts, flags);
         field.emplace(steam, std::function<bool(const Vec3&)>{}, &*events);
-        field->simulation->cast_by(spells, field->character_rules);
+        field->simulation->set_spell_rules(spells, field->character_rules);
         field->simulation->play_by(rules);
         resist(0);
     }
@@ -81,9 +81,9 @@ TEST_CASE("a pool hurts the member who stands in it after two seconds and then a
     CHECK(world.lost() == 16);
     // Whoever has been out for a frame has two seconds again.
     auto& movement = world.field->simulation->leader()->movement;
-    movement.put(start + Vec3{5000.0F, 0.0F, 0.0F});
+    movement.set_position(start + Vec3{5000.0F, 0.0F, 0.0F});
     world.field->live(frame);
-    movement.put(start);
+    movement.set_position(start);
     world.field->live(1.9F);
     CHECK(world.lost() == 16);
     world.field->live(0.2F);
@@ -103,7 +103,7 @@ TEST_CASE("a pool poisons, and another heals and undoes stone") {
     world.on() = {};
     world.on().stone = true;
     world.field->character.hit_points = 5;
-    world.field->simulation->leader()->movement.put(start + Vec3{9000.0F, 0.0F, 0.0F});
+    world.field->simulation->leader()->movement.set_position(start + Vec3{9000.0F, 0.0F, 0.0F});
     world.field->live(2.2F);
     CHECK(!world.on().stone);
     CHECK(world.field->character.hit_points > 5);
@@ -120,11 +120,11 @@ TEST_CASE("a fire burns at once and sets the member on fire, less far from its c
     CHECK(world.on().burn.left > 4.0F);
 
     const auto harm_at = [&](float away) {
-        world.field->simulation->leader()->movement.put(start + Vec3{9000.0F, 0.0F, 0.0F});
+        world.field->simulation->leader()->movement.set_position(start + Vec3{9000.0F, 0.0F, 0.0F});
         world.field->live(frame);
         world.field->character.hit_points = 100000;
         world.on() = {};
-        world.field->simulation->leader()->movement.put(start + Vec3{away, 0.0F, 0.0F});
+        world.field->simulation->leader()->movement.set_position(start + Vec3{away, 0.0F, 0.0F});
         world.field->live(frame);
         return world.lost();
     };
@@ -136,7 +136,7 @@ TEST_CASE("a fire burns at once and sets the member on fire, less far from its c
     world.resist(0);
     world.on().statuses = {{Status::FireProof, 60.0F}};
     world.field->character.hit_points = 100000;
-    world.field->simulation->leader()->movement.put(start);
+    world.field->simulation->leader()->movement.set_position(start);
     world.field->live(1.0F);
     CHECK(world.lost() == 0);
     CHECK(world.on().burn.left == 0.0F);
@@ -238,9 +238,9 @@ TEST_CASE("an event makes a member whole and cures it, unless healing has been s
             world.on().next_poison = 100.0F;
             world.on().poison_wanes = 100.0F;
             world.on().conditions[static_cast<std::size_t>(Condition::Blind)] = 60.0F;
-            world.field->simulation->leader()->movement.put(start + Vec3{9000.0F, 0.0F, 0.0F});
+            world.field->simulation->leader()->movement.set_position(start + Vec3{9000.0F, 0.0F, 0.0F});
             world.field->live(frame);
-            world.field->simulation->leader()->movement.put(start);
+            world.field->simulation->leader()->movement.set_position(start);
         };
         hurt_and_step_in();
         CHECK(member.hit_points == most);
