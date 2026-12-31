@@ -1200,6 +1200,22 @@ TEST_CASE("a push throws a creature back, dead or alive, but through no wall, an
     CHECK(to_the_abyss.y == 0.0F);
 }
 
+TEST_CASE("a creature that is made in the air falls to the floor, dormant or not") {
+    for (const bool dormant : {false, true}) {
+        CAPTURE(dormant);
+        auto made = creature_at(-200, 0);
+        const float floor = made.position.y;
+        made.position.y += 160.0F;
+        made.dormant = dormant;
+        Living living(made, kind_of(0));
+        living.live(0.1F);
+        CHECK(living.creature.falls());
+        living.live(0.4F);
+        CHECK(!living.creature.falls());
+        CHECK(living.creature.position().y == doctest::Approx(floor));
+    }
+}
+
 TEST_CASE("a creature that is saved in the air falls to the floor") {
     Living living(creature_at(-200, 0), kind_of(0));
     auto state = living.creature.state();

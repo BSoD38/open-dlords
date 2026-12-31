@@ -347,11 +347,12 @@ Where a segment has terrain and the object is not inside one of its levels, the 
 the height of the ground under it.
 
 Of the 254 monsters that the levels of the Collector's Edition place, 14 stay where they are
-stored. 207 of the others are stored over where they come to rest, most by a hand's width
-and two by hundreds of level units. 21 are stored in the solid and come out of it upwards,
-six of them from 99 level units under the grass of a churchyard, and 3 come out of a wall
-sideways. The Steam release's two more levels add two monsters and change none of these
-numbers.
+stored, and three of them [fall](creature-behaviour.md#falling) from there: two in
+`shadowrealmv0`, by some 1,600 and 2,000 units, and one in `DLTownMAIN72`, by 80. 207 of the
+others are stored over where they come to rest, most by a hand's width and two by hundreds of
+level units. 21 are stored in the solid and come out of it upwards, six of them from 99 level
+units under the grass of a churchyard, and 3 come out of a wall sideways. The Steam release's
+two more levels add two monsters and change none of these numbers.
 
 ## An item
 

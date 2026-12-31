@@ -442,8 +442,8 @@ private:
     // The seconds since its leap or its fall began, and where that was.
     std::optional<float> in_the_air_for_;
     formats::Vec3 left_the_ground_at_;
-    // Whether something else has put it where it is, so that it may have no floor under it.
-    bool unsettled_ = false;
+    // Whether it was made or put where it is, so that it may have no floor under it.
+    bool unsettled_ = true;
     Medium medium_ = Medium::Land;
     // Whether it is of a kind that both walks and flies, whether it is flying unless something holds it, its chance to
     // take off, in percent, and how high over the ground it flies.

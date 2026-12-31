@@ -294,8 +294,10 @@ taking a step in the air.
 ## Falling
 
 A creature with no floor under it falls (`005419f0`, Steam `00575b10`): one that a
-[blow](combat.md#the-push) pushed over a ledge, that bumped into something in a leap, or that can no
-longer fly. After t seconds it has come down C × 4/3 × t³ units, and at least 4 units in each frame:
+[blow](combat.md#the-push) pushed over a ledge, that bumped into something in a leap, that can
+no longer fly, or that was [stored](monsters-and-items.md#setting-an-object-down) or made over
+the floor. One that stands still or is dormant falls as well (`00497f80`, `00542dd0`). After t
+seconds it has come down C × 4/3 × t³ units, and at least 4 units in each frame:
 
 | While it falls | Collector's Edition | Steam |
 |---|---|---|
