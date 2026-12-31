@@ -417,7 +417,8 @@ Steam's outcome 4, and a trap that goes off sends its missile at the player from
 prop. The game program makes the attempt at the use of the prop (`Play::use`), steps it
 every frame, gives it the item that the player chooses (`Play::choose_for_lock`) and gives
 each outcome to `conclude`. The attempt is over with an outcome that
-ends it, when the player leaves, when it dies and when it is put elsewhere. For as long
+ends it, when the player leaves, when it dies, when it is turned to stone under Steam's rules,
+and when it is put elsewhere. For as long
 as it lasts the player bends over the prop (`PlayerCharacter::work_at_a_prop`): it plays
 action 57 and neither walks, turns nor acts. A medium or heavy stagger and a hold end
 that, and the attempt goes on.
@@ -474,12 +475,14 @@ same but for the first two of these points. What differs:
   outcome 4 deals with a trap and **does not set it off**, and outcome 3 counts for
   wearing out as outcome 2 does (`0056f9f0`).
 - **The screen** (`004530d0`) holds the chance between 1 and 99, takes the lockpick from
-  three places on the screen itself, has a ring 272 units long, and ends when the player's
-  state says so. A lockpick can be chosen or put back until the pointer runs, and makes
-  the chance five times its level at the least. The skills are the same, by other numbers:
-  29 for a lock, 30 for a trap and 28 for the second chance. A lock is shown as jammed
-  once the state of the player at `03412760` is 2, which is the outcome that the host
-  answered (`004c68c0`).
+  three places on the screen itself, has a ring 272 units long, and ends once [the
+  condition](creature-behaviour.md#the-modes-of-a-creature) of the player is not 0: when it
+  is dead or turned to stone, as a trap that a Bash has set off can leave it. The screen of
+  the Collector's Edition does not look at the condition. A lockpick can be chosen or put
+  back until the pointer runs, and makes the chance five times its level at the least. The
+  skills are the same, by other numbers: 29 for a lock, 30 for a trap and 28 for the second
+  chance. A lock is shown as jammed once the state of the player at `03412760` is 2, which
+  is the outcome that the host answered (`004c68c0`).
 - **The levels of the records.** 105 of the 398 trap records have another level in the
   Steam release, 99 of them a lower one.
 - **The treasure** dropped beside the prop is given the level of the record as well

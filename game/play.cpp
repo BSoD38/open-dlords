@@ -563,7 +563,9 @@ void Play::advance(float seconds, const Controls::Input& input) {
     dress_player();
     listen(seconds);
     std::erase_if(gains_, [&](Gain& gain) { return (gain.seconds_left -= seconds) <= 0.0F; });
-    if (lock_ && player().dead()) {
+    // Steam `004530d0` shuts its screen once the player is no longer well.
+    const bool turned_to_stone = steam_version_ && character_.status_effects.stone;
+    if (lock_ && (player().dead() || turned_to_stone)) {
         leave_lock();
     } else if (lock_) {
         conclude_lock(lock_->attempt.advance(seconds, random_));

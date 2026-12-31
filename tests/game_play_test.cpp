@@ -1394,6 +1394,18 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         CHECK(!lid_is_up());
         CHECK(dropped().empty());
 
+        // A player that is turned to stone is at the trap no longer in a game of Steam, whose screen shuts then.
+        // The screen of the Collector's Edition stays.
+        play->use_what_is_ahead();
+        REQUIRE(play->lock() != nullptr);
+        play->player().character->status_effects.stone = true;
+        wait(1);
+        CHECK((play->lock() == nullptr) == game.install.is_steam_version());
+        play->player().character->status_effects.stone = false;
+        play->leave_lock();
+        wait(30);
+        CHECK(!lid_is_up());
+
         // The trap is the same at the next use, and the player disarms it by picking each symbol to find as the
         // pointer comes to it.
         play->use_what_is_ahead();
