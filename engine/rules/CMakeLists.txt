@@ -11,6 +11,7 @@ odl_module(rules
         inventory.cpp
         item_quality.cpp
         kill_quests.cpp
+        lock_attempt.cpp
         making.cpp
         spell_book.cpp
         spells.cpp

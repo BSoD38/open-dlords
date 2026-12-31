@@ -104,6 +104,10 @@ int skill_of(const Character& member, int skill) {
     return has != member.skills.end() ? has->second : 0;
 }
 
+bool has_heraldry(const Character& member, int number) {
+    return member.hit_points > 0 && (member.heraldries >> number & 1U) != 0;
+}
+
 const Carried* carried_in_hand(const Character& member, const data::ItemTable& items) {
     const auto hands = hands_of(member, items);
     return member.ranged_in_hand && hands.ranged != nullptr ? hands.ranged : hands.main;

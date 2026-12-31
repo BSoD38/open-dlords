@@ -53,6 +53,7 @@ add_executable(odl_tests
     simulation_spells_test.cpp
     simulation_walking_test.cpp
     level_test.cpp
+    lock_attempt_test.cpp
     model_playback_test.cpp
     model_test.cpp
     npc_script_test.cpp

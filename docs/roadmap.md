@@ -495,6 +495,10 @@ is built in this phase at the latest.
       that the Steam release put right: a trap that the member opens by the automatic
       attempt still goes off in the Collector's Edition, where the Steam release's forced
       trap does not ([systems/scene-logic.md](systems/scene-logic.md#the-steam-release)).
+      On the same screen, read from the code and still to be seen in the running game: an
+      item that is no lockpick, chosen after a lockpick, leaves the chance with what the
+      lockpick added, where the Steam release takes it off
+      ([systems/scene-logic.md](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap)).
       And another: a creature of the Collector's Edition that changes weapons while it throws
       sends its blade flying, where the Steam release lets only ammunition and weapons to
       throw leave a hand ([systems/combat.md](systems/combat.md#oddities-of-the-original)).

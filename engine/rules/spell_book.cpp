@@ -54,11 +54,6 @@ bool is_one_of(std::uint16_t spell, std::initializer_list<std::uint16_t> spells)
 
 bool is_dead(const Character& member) { return member.hit_points <= 0; }
 
-// A heraldry counts only while its owner is alive (1.5C `004eb3e0`, Steam `004fddc0`).
-bool has_heraldry(const Character& member, int number) {
-    return !is_dead(member) && (member.heraldries >> number & 1U) != 0;
-}
-
 std::optional<SpellSchool> school_of(const ItemRecord& item) {
     switch (item.category) {
     case ItemRecord::ArcaneSpell: return SpellSchool::Arcane;

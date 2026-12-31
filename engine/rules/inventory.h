@@ -30,6 +30,8 @@ std::uint16_t missile_in_hand(const data::Character& member, const data::ItemTab
 std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable& items, int kung_fu);
 // The member's level in a skill, 0 without it.
 int skill_of(const data::Character& member, int skill);
+// A heraldry counts only while its owner is alive (1.5C `004eb3e0`, Steam `004fddc0`).
+bool has_heraldry(const data::Character& member, int number);
 // An attribute with the bonuses of the worn items (Steam `004fae80`).
 int attribute_in_use(const data::Character& member, data::Attribute attribute);
 

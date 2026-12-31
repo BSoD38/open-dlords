@@ -210,7 +210,8 @@ different, and the symbols to find among them. How each version draws it is in
   heraldries add to it (`004eb3e0`): 10 for the Thief (17), 10 for the Jester (27) and 5
   for the Knave of Cups (39). A
   [lockpick](../formats/item-table.md#kinds) chosen on the screen adds 25 for each of its
-  levels. The chance is held between 0 and 100.
+  levels. The chance is held between 0 and 100. An item of another kind can be chosen as
+  well, and leaves the chance as it is: after a lockpick, with what the lockpick added.
 - **The pointer.** Three seconds after the player starts, a pointer runs along the ring, by
   120 units a second less 1.12 for each point of the chance, and by 16 at the least. The
   ring is 195 units long: 1.6 seconds at a chance of 0 and 12 at a chance of 100.
@@ -389,6 +390,17 @@ each level as an outcome once more, and `Simulation::settle` has a level show it
 A prop of the overworld is made after that outcome, when its block is loaded, and
 `SceneEvents::has_turned_on` tells `Simulation::add_prop` how the tables have left it.
 
+`odl::rules::LockAttempt` is [the attempt at a lock or a trap](#the-screen-of-a-lock-or-a-trap)
+by the rules of either version, apart from any screen: the chances of the member, the ring
+and the symbols to find, the countdown and the pointer, a click on a symbol, the lockpick,
+and the button BASH, which has the member try by itself under the rules of the Collector's
+Edition and adds to the progress under Steam's. It gives each outcome by its number and
+says where the pointer is in places of the ring, so that either screen can show it. A step
+can be longer than a frame of the game: the pointer takes only what is left of the step
+once the countdown is over, and a member that tries by itself tries every place that the
+pointer has passed. Nothing in play uses it yet. What an outcome comes to is for the scene
+to do, and so is the practice of Bash that Steam gives for outcome 4.
+
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 
 Not there: keys, specials about the clock and about items, the disarming of traps, the sounds
@@ -422,15 +434,19 @@ same but for the first two of these points. What differs:
   Bash (36) is above the record's, between 5 and 95. A press adds to a progress half the
   chance and a number below that half, divided by the number of symbols. Past 75 the
   attempt succeeds when a number below 25 is under what the progress is above 75: that is
-  outcome 4, and Bash gains from the level and 2 up to twice that less one. Otherwise
-  the attempt ends as the automatic one does when it misses, with 10 chances in the chance
-  and 40 more. At the host outcome 4 deals with a trap and **does not set it off**, and
-  outcome 3 counts for wearing out as outcome 2 does (`0056f9f0`).
+  outcome 4, and Bash gains from the level and 2 up to twice that less one. Otherwise,
+  with 10 chances in the chance and 40 more, the press fails with the outcome that a miss
+  of the automatic attempt has, drawn with the chance of Bash. The screen stays open
+  after it, and the player can press again unless the lock has jammed. At the host
+  outcome 4 deals with a trap and **does not set it off**, and outcome 3 counts for
+  wearing out as outcome 2 does (`0056f9f0`).
 - **The screen** (`004530d0`) holds the chance between 1 and 99, takes the lockpick from
   three places on the screen itself, has a ring 272 units long, and ends when the member's
-  state says so. The skills are the same, by other
+  state says so. A lockpick can be chosen or put back until the pointer runs, and makes
+  the chance five times its level at the least. The skills are the same, by other
   numbers: 29 for a lock, 30 for a trap and 28 for the second chance. A lock is shown as
-  jammed once the state of the member at `03412760` is 2.
+  jammed once the state of the member at `03412760` is 2, which is the outcome that the
+  host answered (`004c68c0`).
 - **The levels of the records.** 105 of the 398 trap records have another level in the
   Steam release, 99 of them a lower one.
 - **The treasure** dropped beside the prop is given the level of the record as well
