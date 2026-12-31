@@ -25,6 +25,9 @@
 #include <utility>
 #include <vector>
 
+// The entry of `names` for `number`, or the number after a # when there is none.
+std::string name_of(const std::map<std::uint32_t, std::string>& names, std::uint32_t number);
+
 // The player-facing UI: character creation, saved games, conversations, quests, the inventory, the spells, recently
 // received loot, a corpse's loot, a lock or a trap, hit points, the character page, and the text over NPCs' heads.
 // Each is a role of docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn
@@ -101,6 +104,15 @@ private:
     void show_character(Play& play);
     void show_body(const odl::simulation::Actor& body, Play& play);
     void show_lock(const Play::Lock& lock, Play& play);
+    // In ui_pages.cpp, for the pages with the game's own art: reads the art that `skins_` asks for, and adds the sprites
+    // of the pages that are open, for a screen of `width` by `height` pixels.
+    void load_pages(const Game& game);
+    void add_pages(const Play& play, float width, float height);
+    void load_lock_screen(const Game& game);
+    bool shows_lock_screen(const Play& play) const {
+        return play.lock() != nullptr && (lock_screen_ || steam_lock_screen_);
+    }
+    void add_lock_screen(const Play& play, float width, float height);
     // Does what a press of the left mouse button at `x`, `y` asks of the lock screen, in pixels of the screen that
     // `draw` last drew on.
     void press_the_lock_screen(float x, float y, Play& play);
