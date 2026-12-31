@@ -439,6 +439,7 @@ own, which neither game has, made of the art of the install.
 - [the lock screen of Steam](#the-lock-screen-of-steam), in a game of Steam;
 - [the character page](ui-pages.md#what-the-code-here-does) of the Collector's Edition, in a game
   of the Collector's Edition alone;
+- [the bags of Steam](ui-pages.md#what-the-code-here-does) for the pack, in a game of Steam;
 - [the custom breath meter](#the-custom-breath-meter), in a game of either version.
 
 ### Which part shows a role
@@ -643,7 +644,9 @@ plays, over the 37 × 37 of the gold frame. `Ui::handle` asks it at a press of t
 button, with the place of the mouse in pixels of the screen, and does to the attempt what
 the answer says. INVENTORY opens [the plain window](player-movement.md#the-windows) of what
 the player carries, where each item has a button to choose it for the lock or the trap, and
-the one that was chosen a button to put it back. Esc leaves, as LEAVE does.
+the one that was chosen a button to put it back. In a game of Steam it opens [the
+bags](ui-pages.md#what-the-code-here-does), which choose nothing, unless the settings ask for the
+plain window. Esc leaves, as LEAVE does.
 
 In a game of Steam the word for the odds is the one of that install, Difficulty, which is
 wider than the 40 pixels that the frame has for it. A word that is too wide for that place
@@ -824,8 +827,8 @@ its sprites.
 ## Not there yet
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
-  frame, the two lock screens, the character page of the Collector's Edition and the custom
-  breath meter.
+  frame, the two lock screens, the character page of the Collector's Edition, the bags of Steam
+  and the custom breath meter.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the

@@ -591,19 +591,28 @@ in [the lock screen](ui.md#in-steam).
 |---|---|
 | Left press on an item | Picks it up: its icon goes with the pointer, and the slot shows it in grey |
 | Release on another slot, or a second left press there | [Moves it there](inventory.md#the-slots-of-steams-pack) |
-| Release on the same slot | Keeps it on the pointer until the next press |
-| Right press while an item is on the pointer | Drops it on the ground, the whole stack |
+| Release on the same slot or beside the slots | Keeps it on the pointer until the next left press on a slot |
+| Left press on the same slot, with the item on the pointer | Puts it back |
+| Right press anywhere while an item is on the pointer | Drops it on the ground, the whole stack, and does nothing else |
 | Right press on a spell that can be learned | Learns it: it goes to the spellbook, and New Spell %s Added To Spellbook (5245) is shown. One that cannot be learned gives a sound |
 | Right press on a repair kit | The pointer mends: the next left press on a weapon, a piece of armour or a shield [mends it](inventory.md#mending). A right press ends it |
 | Right press on a potion, a scroll, food, a light, or an item with an `invoke` above 0 | Uses it |
 | Right press on any other item with a text | Shows the text in a window, or closes it |
 | Right press on any other item | Nothing. Gear is put on by moving it |
 
+A right press goes by the first of these rows that holds. The spells are those of the categories 7,
+12, 21 and 22, and the kit is kind 1 of category 20. The line of a learned spell is there for 3.5
+seconds (`0056a7b0`), and the text of an item is one of those of the quests (`005030e0`).
+
 - **On the pointer** the icon is 52 × 52 with its upper left corner there (`004fe300`), over all
   else. A pointer that mends has record 162 of the texture 15
   (`interface_DL2012/ShopPage_DL2012_GUI_V03_RM.bmp`), 44 × 41 from 124, 707, in the same place.
 - **In grey** an icon has the mean of its three colours at 0.75 of it, but for 4 pixels along its
   edges, which keep their colours (`004195d0`).
+- The description of the item under the pointer is there while the pointer holds another.
+- The pointer mends until the last use of the kit is gone or until a right press. A left press on
+  what cannot be mended gives a sound.
+- A bag that closes takes nothing off the pointer, and neither does the last one (`0044c3e0`).
 
 ### The equipment window
 
@@ -702,7 +711,7 @@ Record 39 of the texture 10, 562 × 635, at 16, 152. In places of the layout:
 
 ## What the code here does
 
-The page of the character of the Collector's Edition is drawn. [Plain
+The page of the character of the Collector's Edition and Steam's bags are drawn. [Plain
 windows](player-movement.md#the-windows) stand in for the others.
 
 `ui::CharacterPage` (`engine/ui/character_page.h`) draws the page as sprites, from a plain account
@@ -733,11 +742,29 @@ What the pages are built on is in `game/`:
   the character are the two windows of Steam. The keys and Esc do what is described above. V and
   the bags are there only while Steam's own part shows the character and the pack.
 - **`ui_pages.cpp`** reads the art of the pages, adds their sprites and does what a press asks.
-  So far it has the page of the character and [the two lock screens](ui.md#the-lock-screen). The
-  button INVENTORY opens the pack on the tab KEYS.
+  So far it has the page of the character, the bags and [the two lock
+  screens](ui.md#the-lock-screen). The button INVENTORY opens the pack on the tab KEYS.
+- **The bags** are what a game of Steam has for the role `Inventory`, unless the settings ask for
+  the plain window. `ui::SteamBags` (`engine/ui/steam_bag.h`) draws them and says what a press is
+  on, and `ui::SteamItemIcons::greyed` makes the grey icons when the art is read.
+- **What the pointer holds** is a `HeldItem` (`ui_held_item.h`), an item or a kit by its slot. It
+  says which move, drop, mending or use an event of the mouse asks for, and `Ui::perform` has the
+  player do it. It lets go of an item that is no longer in its slot. `Ui::add_held_item` draws it
+  after all pages.
+- **What is worn** shows in no bag. Until the equipment window is drawn, the plain window of the
+  character has the plain list of the pack beside it, to put gear on and take it off.
 
-Not as in the game: a page takes the wheel, which moves the camera there, and the plain window of
-the pack lists every item for a lock and keeps the choice when it closes.
+Not as in the game:
+
+- A page takes the wheel, which moves the camera there.
+- The plain window of the pack lists every item for a lock and keeps the choice when it closes.
+- The bags do not choose a lockpick. So in a game of Steam the button INVENTORY of the plain lock
+  screen and of that of the Collector's Edition helps only beside the plain window of the pack.
+- The pointer lets go of what it holds when the last bag closes and when the window of the program
+  loses the focus. The item stays in its slot.
+- The text of an item is in a plain window, which closes with the bags. The line of a learned spell
+  is among those of what the player picked up.
+- A press that the game answers with a sound alone gives none.
 
 ## Open points
 

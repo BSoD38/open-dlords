@@ -1,6 +1,7 @@
 #pragma once
 
 #include "play.h"
+#include "ui_held_item.h"
 #include "ui_parts.h"
 #include "ui_pointer.h"
 #include "ui_windows.h"
@@ -14,6 +15,7 @@
 #include "engine/ui/lock_screen.h"
 #include "engine/ui/player_frame.h"
 #include "engine/ui/status_bar.h"
+#include "engine/ui/steam_bag.h"
 #include "engine/ui/steam_lock_screen.h"
 
 #include <SDL3/SDL.h>
@@ -119,6 +121,7 @@ private:
     void show_spells(Play& play);
     void show_character(Play& play);
     void show_body(const odl::simulation::Actor& body, Play& play);
+    void show_letter();
     void show_lock(const Play::Lock& lock, Play& play);
     // In ui_pages.cpp, for the pages with the game's own art: reads the art that `skins_` asks for, and adds the sprites
     // of the pages that are open, for a screen of `width` by `height` pixels.
@@ -134,6 +137,18 @@ private:
     // Does what a press of the left mouse button at `x`, `y` asks of the lock screen, in pixels of the screen that
     // `draw` last drew on.
     void press_the_lock_screen(float x, float y, Play& play);
+    // Steam's icon of an item as its slot shows it while the item is on the pointer.
+    std::optional<odl::ui::Region> grey_item_icon(std::int32_t item) const;
+    void load_steam_bags(const Game& game);
+    void add_steam_bags(const Play& play, float width, float height);
+    // Adds what the pointer holds, over all pages.
+    void add_held_item(const Play& play, float width, float height);
+    // Returns true for an event that the bags take from what is under them.
+    bool use_steam_bags(const Pointer& pointer, Play& play);
+    // Does what the player asks for with a press over the slots of its pack.
+    void perform(const HeldItem::Asked& asked, Play& play);
+    // What a right press on the item at `place` of `Character::carried` does.
+    void use_from_the_pack(std::size_t place, Play& play);
     // What a lock screen shows of the lock or the trap that the player is at. `to_find` keeps the symbols to find
     // for it, and has room for `rules::LockAttempt::max_to_find`.
     odl::ui::LockScreen::Attempt shown_attempt(const Play& play, std::span<odl::ui::LockScreen::ToFind> to_find) const;
@@ -211,6 +226,17 @@ private:
     // There when the version's own part shows the pack or the character.
     std::optional<odl::ui::ItemFrame> item_frame_;
     std::optional<odl::ui::SteamItemFrame> steam_item_frame_;
+    // There when Steam's part shows the pack.
+    std::optional<odl::ui::SteamBags> steam_bags_;
+    HeldItem held_item_;
+    // The number of the text of the letter that is open, 0 for none.
+    std::uint32_t letter_ = 0;
+    // Texts for the player beside `Play::gains`, oldest first.
+    struct Notice {
+        std::string text;
+        float seconds_left = 0;
+    };
+    std::vector<Notice> notices_;
     // The size of the screen that `draw` last drew on, in pixels, and the pointer on it, at rest.
     VkExtent2D drawn_on_{};
     Pointer pointer_;

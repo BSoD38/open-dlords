@@ -86,6 +86,7 @@ add_executable(odl_tests
     ui_character_page_test.cpp
     ui_custom_breath_meter_test.cpp
     ui_fallback_font_test.cpp
+    ui_held_item_test.cpp
     ui_item_frame_test.cpp
     ui_lock_screen_test.cpp
     ui_player_frame_test.cpp

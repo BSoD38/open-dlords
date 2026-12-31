@@ -23,6 +23,11 @@ namespace {
 
 using SymbolsToFind = std::array<ui::LockScreen::ToFind, rules::LockAttempt::max_to_find>;
 
+// The `data::PackSlot` of a slot of a bag of the Steam version.
+HeldItem::Slot slot_of(std::size_t bag, std::size_t slot) {
+    return static_cast<HeldItem::Slot>(bag * ui::SteamBags::slot_count + slot);
+}
+
 } // namespace
 
 std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bool over_a_plain_window) {
@@ -96,7 +101,8 @@ void Ui::load_pages(const Game& game) {
     item_icons_.clear();
     load_lock_screen(game);
     load_character_page(game);
-    if (lock_screen_ || steam_lock_screen_) {
+    load_steam_bags(game);
+    if (lock_screen_ || steam_lock_screen_ || steam_bags_) {
         load_item_icons(game);
     }
     load_item_frames(game);
@@ -109,10 +115,20 @@ void Ui::add_pages(const Play& play, float width, float height) {
     if (shows_character_page()) {
         character_page_->add(sprites_, shown_character(play), *item_frame_, pointer_.x, pointer_.y, width, height);
     }
+    if (!windows_.bags().empty()) {
+        add_steam_bags(play, width, height);
+    }
+    add_held_item(play, width, height);
 }
 
 void Ui::use_pointer(const Pointer& pointer, Play& play) {
-    if (drawn_on_.height == 0 || pointer.pressed != Pointer::Button::Left) {
+    if (drawn_on_.height == 0) {
+        return;
+    }
+    if (!windows_.bags().empty() && use_steam_bags(pointer, play)) {
+        return;
+    }
+    if (pointer.pressed != Pointer::Button::Left) {
         return;
     }
     if (shows_character_page()) {
@@ -433,9 +449,15 @@ void Ui::load_item_icons(const Game& game) {
     using data::IconTable;
     if (steam_version_) {
         using ui::SteamItemIcons;
+        std::array<formats::Image, SteamItemIcons::page_count> images;
         std::array<std::uint32_t, SteamItemIcons::page_count> pages{};
         for (std::size_t page = 0; page < pages.size(); ++page) {
-            pages[page] = art(game, SteamItemIcons::page_file(page), ui::Transparency::GreenKey).number;
+            images[page] = ui::read_art(game.install.read(SteamItemIcons::page_file(page)), ui::Transparency::GreenKey);
+            pages[page] = texture(images[page]).number;
+        }
+        // The grey pages have the numbers after those of the pages, which `grey_item_icon` relies on.
+        for (std::size_t page = 0; steam_bags_ && page < pages.size(); ++page) {
+            texture(SteamItemIcons::greyed(std::move(images[page])));
         }
         for (std::size_t icon = 0; icon < SteamItemIcons::icon_count; ++icon) {
             const auto place = SteamItemIcons::place(icon);
@@ -472,6 +494,14 @@ std::optional<ui::Region> Ui::item_icon(std::int32_t item, bool worn) const {
     }
     const auto& record = item_table_->item(static_cast<std::size_t>(item));
     return icon(worn && !steam_version_ && record.worn_icon != 0 ? record.worn_icon : record.icon);
+}
+
+std::optional<ui::Region> Ui::grey_item_icon(std::int32_t item) const {
+    auto grey = item_icon(item);
+    if (grey) {
+        grey->texture += ui::SteamItemIcons::page_count;
+    }
+    return grey;
 }
 
 void Ui::load_item_frames(const Game& game) {
@@ -512,6 +542,140 @@ void Ui::add_description(const data::Character& character, const data::Character
         steam_item_frame_->add(sprites_, frame_lines(lines), x, y, width, height);
     } else if (item_frame_) {
         item_frame_->add(sprites_, frame_lines(lines), x, y, width, height);
+    }
+}
+
+void Ui::load_steam_bags(const Game& game) {
+    steam_bags_.reset();
+    if (ui_skin_of(Role::Inventory, skins_, steam_version_) != data::UiSkin::Steam) {
+        return;
+    }
+    using ui::SteamBags;
+    SteamBags bags;
+    bags.texture = art(game, SteamBags::texture_file, ui::Transparency::Alpha);
+    bags.highlight = art(game, SteamBags::highlight_file, ui::Transparency::Alpha);
+    bags.mending = art(game, SteamBags::mending_file, ui::Transparency::Alpha);
+    bags.title_font = atlas_font(game, SteamBags::title_font_number, false);
+    bags.gold_font = atlas_font(game, SteamBags::gold_font_number, false);
+    bags.count_font = atlas_font(game, SteamBags::count_font_number, false);
+    for (std::size_t bag = 0; bag < bags.titles.size(); ++bag) {
+        bags.titles[bag] = name_of(strings_, SteamBags::first_title_string + static_cast<std::uint32_t>(bag));
+    }
+    bags.gold_word = name_of(strings_, SteamBags::gold_string);
+    steam_bags_ = std::move(bags);
+}
+
+void Ui::add_steam_bags(const Play& play, float width, float height) {
+    using ui::SteamBags;
+    const auto& character = play.character();
+    const auto opened = windows_.bags();
+    std::vector<SteamBags::Bag> bags;
+    for (const std::size_t number : opened) {
+        auto& bag = bags.emplace_back(SteamBags::Bag{.number = number});
+        for (std::size_t i = 0; i < bag.slots.size(); ++i) {
+            const auto slot = slot_of(number, i);
+            const auto place = character.place_in(slot);
+            const auto icon = place ? item_icon(character.carried[*place].item) : std::nullopt;
+            if (!icon) {
+                continue;
+            }
+            const auto& carried = character.carried[*place];
+            const auto category = item_table_->item(static_cast<std::size_t>(carried.item)).category;
+            const bool is_counted = category == data::ItemRecord::Potion || category == data::ItemRecord::Scroll;
+            bag.slots[i] = {.icon = held_item_.item() == slot ? grey_item_icon(carried.item) : icon,
+                            .count = is_counted ? std::optional(carried.amount) : std::nullopt};
+        }
+    }
+    const auto lit = SteamBags::pressed(opened, pointer_.x, pointer_.y, width, height);
+    steam_bags_->add(sprites_, bags, character.gold, lit, width, height);
+    if (!lit || lit->on != SteamBags::Press::On::Slot) {
+        return;
+    }
+    if (const auto place = character.place_in(slot_of(lit->bag, lit->slot))) {
+        const auto opened_before = static_cast<std::size_t>(std::ranges::find(opened, lit->bag) - opened.begin());
+        const auto slot = SteamBags::slot_place(opened_before, lit->slot);
+        add_description(character, character.carried[*place], 10.0F - slot.x, -slot.y, width, height);
+    }
+}
+
+void Ui::add_held_item(const Play& play, float width, float height) {
+    const auto held = held_item_.item();
+    const auto place = held ? play.character().place_in(*held) : std::nullopt;
+    auto shown = place ? item_icon(play.character().carried[*place].item) : std::nullopt;
+    if (held_item_.kit() && steam_bags_) {
+        shown = {steam_bags_->mending.number, ui::SteamBags::mending_source};
+    }
+    if (shown) {
+        ui::add_on_the_pointer(sprites_, *shown, pointer_.x, pointer_.y, width, height);
+    }
+}
+
+bool Ui::use_steam_bags(const Pointer& pointer, Play& play) {
+    using On = ui::SteamBags::Press::On;
+    const auto on = ui::SteamBags::pressed(windows_.bags(), pointer.x, pointer.y, static_cast<float>(drawn_on_.width),
+                                           static_cast<float>(drawn_on_.height));
+    if (on && on->on == On::Cross && pointer.pressed == Pointer::Button::Left) {
+        windows_.toggle_bag(on->bag);
+        return true;
+    }
+    const auto over = on && on->on == On::Slot ? std::optional(slot_of(on->bag, on->slot)) : std::nullopt;
+    const auto asked = held_item_.use(pointer, over, play.character());
+    if (asked) {
+        perform(*asked, play);
+    }
+    return on || asked;
+}
+
+void Ui::perform(const HeldItem::Asked& asked, Play& play) {
+    using Action = HeldItem::Asked::Action;
+    const auto& character = play.character();
+    const auto place = character.place_in(asked.from);
+    if (!place) {
+        return;
+    }
+    switch (asked.action) {
+    case Action::Move: play.move_item(asked.from, asked.to); break;
+    case Action::Drop: play.drop(*place, play.inventory().max_drop(character, *place)); break;
+    case Action::Mend:
+        if (const auto mended = character.place_in(asked.to)) {
+            play.mend_with_kit(*place, *mended);
+        }
+        break;
+    case Action::Use: use_from_the_pack(*place, play); break;
+    }
+}
+
+// Steam `00453d80`, and `004f97e0` for what is used.
+void Ui::use_from_the_pack(std::size_t place, Play& play) {
+    using data::ItemRecord;
+    constexpr std::uint16_t repair_kit = 1;
+    constexpr std::uint32_t learned_string = 5245;
+    constexpr float notice_seconds = 3.5F;
+    const auto& character = play.character();
+    const auto& carried = character.carried[place];
+    if (play.player().dead() || carried.item <= 0 || static_cast<std::size_t>(carried.item) > item_table_->count()) {
+        return;
+    }
+    const auto& item = item_table_->item(static_cast<std::size_t>(carried.item));
+    const bool is_used = item.category == ItemRecord::Potion || item.category == ItemRecord::Scroll ||
+                         item.category == ItemRecord::Food || item.category == ItemRecord::Light || item.invoke > 0;
+    if (rules::school_of(item)) {
+        if (play.spell_book().can_learn(character, carried.item)) {
+            auto text = name_of(strings_with_places_, learned_string);
+            if (const auto at = text.find("%s"); at != std::string::npos) {
+                text.replace(at, 2, descriptions_.name(carried));
+            }
+            notices_.push_back({std::move(text), notice_seconds});
+            play.learn(place);
+        }
+    } else if (item.category == ItemRecord::Tool && item.kind == repair_kit) {
+        held_item_.mend_with(*carried.slot, character);
+    } else if (is_used && play.inventory().can_use(character, place)) {
+        play.use_item(place);
+    } else if (is_used) {
+        play.cast(place);
+    } else if (item.pickup_text != 0) {
+        letter_ = letter_ != item.pickup_text ? item.pickup_text : 0;
     }
 }
 

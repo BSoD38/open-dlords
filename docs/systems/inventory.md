@@ -240,8 +240,9 @@ of a find among them.
 `Simulation::drop_carried` drops an item, and what lies there keeps the whole `Carried` for who picks
 it up. `Carried::identified` is false only for a find that has to be identified.
 `Character::identify_fatigue` and `repair_fatigue` say how tired the player is, and
-`recover_from_fatigue` takes that off as the simulation passes time. `Play` has `drop`, `identify`,
-`mend` and `mend_with_kit`, which nothing calls yet.
+`recover_from_fatigue` takes that off as the simulation passes time. `Play` has `drop` and
+`mend_with_kit`, which [Steam's bags](ui-pages.md#what-the-code-here-does) call, and `identify` and
+`mend`, which nothing calls yet.
 
 In the Steam release every item has its slot in `Carried::slot`, what is worn and what is learned as
 well, and `Character::place_in` finds what is in one; `odl::data::PackSlot` names them. In the
@@ -252,13 +253,13 @@ Whatever gives an item adds it without a slot (`Character::give`). `Simulation` 
 book or into its slot, with `Inventory::put_in_slots`, at the end of every update and as the
 player picks something up, and lays what does not fit on the ground beside the player. The kit of a new
 character and an older saved game get their slots in the same way. `Inventory::move` moves an item
-from slot to slot, and `Play::move_item` has the player do it.
+from slot to slot, and `Play::move_item` has the player do it, for the bags.
 
 `Simulation::use_item` has the player use an item, and `LevelScene::dress_player` and
 `OverworldScene::dress_player` show what it wears and holds now, and have the player [stand
 anew](creature-animation.md#a-player-that-is-dressed). They keep the models they have loaded. The
-game program asks for that every frame, so that a piece that breaks goes off the body too. The list
-of what the character carries ([the windows](player-movement.md#the-windows)) has the buttons.
+game program asks for that every frame, so that a piece that breaks goes off the body too. The plain
+list of what the character carries ([the windows](player-movement.md#the-windows)) has the buttons.
 
 Not as in the game:
 

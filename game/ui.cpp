@@ -348,6 +348,7 @@ ui::Texture Ui::texture(const formats::Image& image) {
 }
 
 void Ui::advance(float seconds, const Play& play) {
+    std::erase_if(notices_, [seconds](Notice& notice) { return (notice.seconds_left -= seconds) <= 0.0F; });
     if (breath_meter_) {
         const auto& character = play.character();
         const auto max_breath = static_cast<float>(play.max_breath());
@@ -457,6 +458,9 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             return true;
         }
     }
+    if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+        held_item_.let_go();
+    }
     if (const auto pointer = pointer_after(pointer_, event, ImGui::GetIO().WantCaptureMouse)) {
         pointer_ = pointer->at_rest();
         use_pointer(*pointer, play);
@@ -476,6 +480,14 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
 void Ui::show(Play& play) {
     if (play.take_shown_quest() && !windows_.window()) {
         windows_.open(Role::Quests);
+    }
+    held_item_.check(play.character());
+    if (windows_.bags().empty()) {
+        held_item_.let_go();
+        letter_ = 0;
+    }
+    if (letter_ != 0) {
+        show_letter();
     }
     const auto* talk = play.talk();
     talks_ = talk != nullptr;
@@ -513,7 +525,15 @@ void Ui::show(Play& play) {
     case Role::Quests: show_quests(play.character()); break;
     case Role::Inventory: show_items(play); break;
     case Role::Spells: show_spells(play); break;
-    case Role::Character: show_character(play); break;
+    case Role::Character:
+        show_character(play);
+        // shortcut: Steam's bags do not show what is worn, so the plain list of the pack puts it on and takes it off;
+        // remove this with the equipment window.
+        if (steam_bags_) {
+            ImGui::SetNextWindowPos({560.0F, 60.0F}, ImGuiCond_Appearing);
+            show_items(play);
+        }
+        break;
     default: break;
     }
 }
@@ -809,6 +829,19 @@ void Ui::show_quests(const data::Character& character) {
     }
 }
 
+// shortcut: a plain window for the text that Steam shows in one of its own (`005030e0`); draw that one with the other
+// windows of texts.
+void Ui::show_letter() {
+    bool open = true;
+    ImGui::SetNextWindowSize({520.0F, 360.0F}, ImGuiCond_Appearing);
+    ImGui::Begin("A letter", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+    ImGui::TextWrapped("%s", name_of(quests_, letter_).c_str());
+    ImGui::End();
+    if (!open) {
+        letter_ = 0;
+    }
+}
+
 void Ui::show_items(Play& play) {
     using Hand = rules::Inventory::Hand;
     const auto& character = play.character();
@@ -1056,15 +1089,20 @@ void Ui::show_body(const simulation::Actor& body, Play& play) {
 void Ui::show_gains(const Play& play) const {
     auto* behind = ImGui::GetBackgroundDrawList();
     float y = 2.0F * text_padding;
-    for (const auto& [got, seconds_left] : play.gains()) {
-        const auto text = got.gold ? std::to_string(got.amount) + " gold"
-                                   : (got.amount > 1 ? std::to_string(got.amount) + " x " : "") +
-                                         name_of(items_, got.item) + " picked up";
+    const auto show_line = [&](const std::string& text) {
         const auto size = ImGui::CalcTextSize(text.c_str());
         behind->AddRectFilled({text_padding, y - text_padding},
                               {size.x + 3.0F * text_padding, y + size.y + text_padding}, IM_COL32(0, 0, 0, 170), 4.0F);
         behind->AddText({2.0F * text_padding, y}, IM_COL32_WHITE, text.c_str());
         y += size.y + 2.0F * text_padding;
+    };
+    for (const auto& [got, seconds_left] : play.gains()) {
+        show_line(got.gold ? std::to_string(got.amount) + " gold"
+                           : (got.amount > 1 ? std::to_string(got.amount) + " x " : "") + name_of(items_, got.item) +
+                                 " picked up");
+    }
+    for (const auto& notice : notices_) {
+        show_line(notice.text);
     }
 }
 

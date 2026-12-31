@@ -412,12 +412,15 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   has the buttons that [apply to it](inventory.md): *Put on*, *Second hand*, *Take off* and *Use*,
   or the seconds until it can be used again. While the player is at a lock or a trap and has not
   started, each thing has *For the lock* or *For the trap*, which shuts the window, and the one
-  that was chosen has *Put back*.
+  that was chosen has *Put back*. A game of Steam has
+  [the bags](ui-pages.md#what-the-code-here-does) in its place, unasked, and this window beside that
+  of the character.
 - **The spells** that the player can [cast](spells.md#what-a-cast-takes): from its book, its
   scrolls, crystals and runes, and the gear that holds one. Each has *Cast* with what it takes, or
   why it cannot be cast now. In the Collector's Edition the potions that its reagents make are under
-  them, with *Mix*. A page that teaches the Steam release's player a spell has *Learn* in the list
-  of what it carries.
+  them, with *Mix*. A page that teaches the Steam release's player a spell has *Learn* in the plain
+  list of what it carries.
+- **The text of a letter** in Steam's bags.
 - **A body** that the player searches, with [what is on it](treasure.md#what-the-dead-leave): a
   click takes one thing, and using the body again takes all. The keys stay with the player, and
   walking away shuts the window.
