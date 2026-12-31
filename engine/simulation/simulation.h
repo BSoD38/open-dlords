@@ -142,8 +142,11 @@ public:
         item_models_ = &models;
     }
     // Sets what the pools and the fires of the events do. The rules have to outlive this object. Without this call
-    // these do nothing.
-    void set_scene_rules(const data::SceneRules& rules) { scene_rules_ = &rules; }
+    // these do nothing, and nobody climbs the ladders of the segment.
+    void set_scene_rules(const data::SceneRules& rules, std::size_t segment = 0) {
+        scene_rules_ = &rules;
+        segment_ = segment;
+    }
     // What spawns creatures around the player in mid-play: at random, as the segment's settings say (1.5C `004653f0`),
     // or for an event. The tables have to outlive this object.
     struct Spawning {
@@ -488,6 +491,7 @@ private:
         std::size_t kind = 0;
         formats::Vec3 position;
         float heading = 0;
+        float radius = 0;
         // The world transform of its bone for items, if it has that bone.
         std::optional<model::Matrix> gem_base{};
         bool usable = true;
@@ -497,6 +501,8 @@ private:
     static StandingProp standing(const ModelledProp& made);
     // Null for a prop that is not there.
     const StandingProp* standing_prop(formats::SceneObjectId id) const;
+    // The ladder that a prop belongs to, if the player can get onto it now.
+    std::optional<Ladder> ladder_in_reach(std::uint32_t object) const;
     // A dead creature drops what it carried, and once its corpse is gone, what was still on it.
     void drop_carried_items(Actor& actor);
     void drop_corpse_items(const Actor& actor);
@@ -595,6 +601,7 @@ private:
     const data::SpellTable* spells_ = nullptr;
     const data::CharacterRules* characters_ = nullptr;
     const data::SceneRules* scene_rules_ = nullptr;
+    std::size_t segment_ = 0;
     static constexpr float first_pool_tick_delay = 2.0F;
     // In seconds, for a player who stands in one.
     float until_pool_tick_ = first_pool_tick_delay;

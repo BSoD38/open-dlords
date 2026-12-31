@@ -1728,6 +1728,50 @@ TEST_CASE("a switch that is used turns its prop where its record says so, and wa
     CHECK(!props[0].on());
 }
 
+TEST_CASE("a player uses a ladder of its segment, whose heights on the overworld count from its first prop") {
+    constexpr std::uint32_t lower = 1, upper = 2, elsewhere = 3;
+    constexpr float raised_by = 700.0F;
+    World world;
+    data::SceneRules rules;
+    const auto ladder_of = [](std::size_t of_segment, std::vector<formats::SceneObjectId> props) {
+        return data::Ladder{static_cast<std::uint8_t>(of_segment), std::move(props), {0, 0, 0}, {0, 5000, 0},
+                            {0, 5000, 1000}};
+    };
+    rules.ladders = {ladder_of(0, {{lower}, {upper}}), ladder_of(segment, {{elsewhere}})};
+    world.events.emplace(0, world.tables, world.scripts, world.flags);
+    simulation::Simulation simulation([](const Vec3&, const simulation::Obstacles&) { return raised_by; },
+                                      simulation::UnderWater(), world.flags, &*world.events);
+    const model::AnimationSet none;
+    for (const auto object : {upper, lower, elsewhere}) {
+        auto made = world.prop(object);
+        made.model.animations = &none;
+        made.kind.radius = 512.0F;
+        made.prop.position = {20000, object == upper ? raised_by + 2500.0F : raised_by, 0};
+        simulation.add_prop(made, 0.0);
+    }
+    simulation.set_scene_rules(rules);
+    CHECK(!simulation.can_use(lower));
+    const auto stands_at = [&](const Vec3& place) { simulation.set_player({30, place, 0.0F, world.actions}); };
+    stands_at({0, raised_by, 900});
+    CHECK(simulation.can_use(lower));
+    CHECK(simulation.can_use(upper));
+    CHECK(!simulation.can_use(elsewhere));
+    stands_at({0, raised_by, 1100});
+    CHECK(!simulation.can_use(lower));
+    CHECK(!simulation.use(lower, 0.0));
+
+    stands_at({0, raised_by, 900});
+    REQUIRE(simulation.use(upper, 0.0));
+    const auto& movement = simulation.player()->movement;
+    CHECK(movement.is_on_a_ladder());
+    float highest = 0.0F;
+    for (int i = 0; i < 240; ++i) {
+        simulation.update(frame, static_cast<double>(i) * frame, std::nullopt);
+        highest = std::max(highest, movement.feet().y);
+    }
+    CHECK(highest == doctest::Approx(raised_by + 5000.0F).epsilon(0.001));
+}
+
 TEST_CASE("nobody uses what an event or the level has made unusable") {
     constexpr std::int32_t first = this_level * 100000;
     World world;

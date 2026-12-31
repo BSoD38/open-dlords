@@ -1,5 +1,6 @@
 #include "engine/importer/scene_rules_extraction.h"
 
+#include "engine/data/segment_table.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/importer/table_search.h"
 
@@ -16,6 +17,7 @@ using data::BeamKind;
 using data::ChessPuzzle;
 using data::DoorSounds;
 using data::Hazard;
+using data::Ladder;
 using data::SceneRules;
 using formats::ByteReader;
 using formats::FormatError;
@@ -28,7 +30,9 @@ constexpr std::size_t hazard_rows = 32;
 constexpr std::uint32_t min_interval = 100;
 constexpr std::uint32_t max_interval = 60'000;
 constexpr std::uint32_t max_damage = 1000;
-constexpr std::uint32_t end_of_beams = 0xFFFFFFFF;
+constexpr std::uint32_t end_of_rows = 0xFFFFFFFF;
+constexpr std::uint32_t outside_every_level = 0xFFFFFFFF;
+constexpr std::size_t props_of_a_ladder = 4;
 // The number of door rows, after the silent first row, that have both sounds.
 constexpr std::size_t rows_with_both_sounds = 5;
 
@@ -98,7 +102,7 @@ std::optional<std::vector<BeamKind>> read_beams(ByteReader& reader) {
     };
     while (beams.size() < SceneRules::max_rows) {
         const auto first = reader.read<std::uint32_t>();
-        if (first == end_of_beams) {
+        if (first == end_of_rows) {
             return beams.empty() ? std::nullopt : std::optional(beams);
         }
         BeamKind beam;
@@ -147,19 +151,21 @@ std::optional<std::vector<DoorSounds>> read_door_sounds(ByteReader& reader) {
     return rows.size() <= rows_with_both_sounds ? std::nullopt : std::optional(rows);
 }
 
+Vec3 read_place(ByteReader& reader) {
+    Vec3 place;
+    place.x = reader.read<float>();
+    place.y = reader.read<float>();
+    place.z = reader.read<float>();
+    return place;
+}
+
 std::optional<ChessPuzzle> read_chess(ByteReader& reader) {
-    const auto read_place = [&] {
-        Vec3 place;
-        place.x = reader.read<float>();
-        place.y = reader.read<float>();
-        place.z = reader.read<float>();
-        return place;
-    };
+    const auto next_place = [&] { return read_place(reader); };
     ChessPuzzle chess;
-    std::generate(chess.men_start.begin(), chess.men_start.end(), read_place);
-    std::generate(chess.party_start.begin(), chess.party_start.end(), read_place);
+    std::generate(chess.men_start.begin(), chess.men_start.end(), next_place);
+    std::generate(chess.party_start.begin(), chess.party_start.end(), next_place);
     for (auto& row : chess.squares) {
-        std::generate(row.begin(), row.end(), read_place);
+        std::generate(row.begin(), row.end(), next_place);
     }
     // The chess pieces stand in rows along z that lie side by side along x.
     const auto& corner = chess.squares[0][0];
@@ -180,6 +186,41 @@ std::optional<ChessPuzzle> read_chess(ByteReader& reader) {
     return chess;
 }
 
+std::optional<std::vector<Ladder>> read_ladders(ByteReader& reader) {
+    std::vector<Ladder> ladders;
+    while (ladders.size() < SceneRules::max_rows) {
+        const auto segment = reader.read<std::uint32_t>();
+        if (segment == end_of_rows) {
+            return ladders.empty() ? std::nullopt : std::optional(ladders);
+        }
+        const auto level = reader.read<std::uint32_t>();
+        const bool outdoors = level == outside_every_level;
+        if (segment >= data::SegmentTable::segment_count || outdoors != (segment == 0)) {
+            return std::nullopt;
+        }
+        Ladder ladder;
+        ladder.segment = static_cast<std::uint8_t>(segment);
+        for (std::size_t i = 0; i < props_of_a_ladder; ++i) {
+            const formats::SceneObjectId prop{reader.read<std::uint32_t>()};
+            if (prop.value == 0) {
+                continue;
+            }
+            if (prop.level() != (outdoors ? 0 : level)) {
+                return std::nullopt;
+            }
+            ladder.props.push_back(prop);
+        }
+        ladder.bottom = read_place(reader);
+        ladder.top = read_place(reader);
+        ladder.beside_the_top = read_place(reader);
+        if (!ladder.makes_sense()) {
+            return std::nullopt;
+        }
+        ladders.push_back(std::move(ladder));
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 SceneRules extract_scene_rules(const PeImage& image) {
@@ -191,6 +232,7 @@ SceneRules extract_scene_rules(const PeImage& image) {
     rules.beams = find_table(image, "scene rules", "the kinds of beam", read_beams);
     rules.door_sounds = find_table(image, "scene rules", "the sounds of the doors", read_door_sounds);
     rules.chess = find_table(image, "scene rules", "the places of the chessmen", read_chess);
+    rules.ladders = find_table(image, "scene rules", "the ladders", read_ladders);
     rules.require_sense();
     return rules;
 }

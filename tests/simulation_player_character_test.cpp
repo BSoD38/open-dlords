@@ -588,6 +588,190 @@ TEST_CASE("nothing moves a player that climbs until it lets go, and then it fall
     CHECK(carried.feet() == Vec3{0, rest, -2000});
 }
 
+namespace {
+
+constexpr float high_up = 600.0F * units + rest;
+constexpr float in_reach = 500.0F;
+const simulation::Ladder ladder_on_the_wall{{0, rest, 200}, {0, high_up, 200}, {0, high_up, 1344}, 0.0F};
+
+// Updates the player until it is off the ladder. Returns the seconds that takes.
+float climb(PlayerMovement& player, const World& world, const Steering& steering = {}) {
+    float seconds = 0.0F;
+    for (; player.is_on_a_ladder() && seconds < 10.0F; seconds += frame) {
+        player.update(frame, steering, world.paths);
+    }
+    return seconds;
+}
+
+} // namespace
+
+TEST_CASE("a player climbs a ladder to the place beside its top, and from there down to its bottom") {
+    const auto world = ledge(600.0F);
+    const auto& ladder = ladder_on_the_wall;
+    auto player = world.player_at({0, rest, 0}, 300.0F);
+    REQUIRE(player.can_climb(ladder, in_reach));
+    player.climb(ladder);
+    CHECK(!player.can_turn());
+    // Nothing but letting go changes the climb.
+    Steering steering;
+    steering.turn = 10.0F;
+    steering.jumps = true;
+    steering.rolls = simulation::Roll::Forward;
+    player.push({4000, 0, -4000});
+    run(player, steering, world.paths, 0.1F);
+    CHECK(player.motion() == Motion::ClimbsALadder);
+    const float up = 0.1F + climb(player, world, steering);
+    CHECK(up == doctest::Approx((200.0F + 1144.0F) / 2688.0F + 600.0F * units / 2560.0F).epsilon(0.03));
+    CHECK(player.feet() == ladder.beside_the_top);
+    CHECK(std::abs(std::remainder(player.heading(), 1024.0F)) < 1.0F);
+    run(player, {}, world.paths, frame);
+    CHECK(player.motion() == Motion::Stands);
+
+    REQUIRE(player.can_climb(ladder, in_reach));
+    player.climb(ladder);
+    climb(player, world);
+    CHECK(player.feet().x == 0.0F);
+    CHECK(player.feet().y == doctest::Approx(rest).epsilon(0.01));
+    CHECK(player.feet().z == ladder.bottom.z);
+    CHECK(!player.in_the_air());
+    CHECK(!player.landed_after());
+}
+
+TEST_CASE("a player gets onto a ladder at either end, unless it is too far away, over it or under it") {
+    const auto world = ledge(600.0F);
+    const auto can_climb = [&](const Vec3& from) {
+        return world.player_at(from).can_climb(ladder_on_the_wall, in_reach);
+    };
+    CHECK(can_climb({400, rest, 200}));
+    CHECK(!can_climb({600, rest, 200}));
+    CHECK(can_climb({400, high_up, 1344}));
+    CHECK(!can_climb({600, high_up, 1344}));
+    CHECK(!can_climb({0, rest, 1344}));
+    CHECK(can_climb({0, high_up + 500.0F, 200}));
+    CHECK(!can_climb({0, high_up + 600.0F, 200}));
+    CHECK(can_climb({0, rest - height - 500.0F, 200}));
+    CHECK(!can_climb({0, rest - height - 600.0F, 200}));
+}
+
+TEST_CASE("a player on a ladder turns back when it climbs again, and falls when it lets go") {
+    const auto world = ledge(600.0F);
+    const auto halfway = [&] {
+        auto player = world.player_at({0, rest, 200});
+        player.climb(ladder_on_the_wall);
+        run(player, {}, world.paths, 2.0F);
+        REQUIRE(player.feet().y == doctest::Approx(2.0F * 2560.0F).epsilon(0.03));
+        return player;
+    };
+    auto back = halfway();
+    back.climb(ladder_on_the_wall);
+    climb(back, world);
+    CHECK(back.feet().y == doctest::Approx(rest).epsilon(0.01));
+    CHECK(!back.landed_after());
+
+    auto keeps_on = halfway();
+    climb(keeps_on, world, forward());
+    CHECK(keeps_on.feet().y == doctest::Approx(high_up));
+
+    for (const auto to : {&Steering::back, &Steering::left, &Steering::right}) {
+        auto lets_go = halfway();
+        const float from = lets_go.feet().y;
+        Steering steering;
+        steering.*to = true;
+        lets_go.update(frame, steering, world.paths);
+        CHECK(!lets_go.is_on_a_ladder());
+        CHECK(lets_go.in_the_air());
+        std::optional<float> fell;
+        for (int i = 0; i < 180 && !fell; ++i) {
+            lets_go.update(frame, {}, world.paths);
+            fell = lets_go.landed_after();
+        }
+        REQUIRE(fell);
+        CHECK(*fell == doctest::Approx(from - rest).epsilon(0.02));
+    }
+    auto carried = halfway();
+    carried.set_position({0, rest, -2000});
+    CHECK(!carried.is_on_a_ladder());
+}
+
+TEST_CASE("a closed hatch stops a player on a ladder, who can still go back down") {
+    auto world = World({ground, box({-4000, 0, 40}, {4000, 600, 400}), box({-4000, 200, -400}, {4000, 210, 40})});
+    auto player = world.player_at({0, rest, 200});
+    player.climb(ladder_on_the_wall);
+    run(player, {}, world.paths, 5.0F);
+    CHECK(player.is_on_a_ladder());
+    CHECK(player.feet().y == doctest::Approx(200.0F * units - height).epsilon(0.02));
+    player.climb(ladder_on_the_wall);
+    climb(player, world);
+    CHECK(player.feet().y == doctest::Approx(rest).epsilon(0.01));
+}
+
+TEST_CASE("a player climbs on down from the lower end of a ladder to a floor close under it, and else falls") {
+    const auto world = ledge(600.0F);
+    for (const float over_the_floor : {1000.0F, 3000.0F}) {
+        CAPTURE(over_the_floor);
+        auto ladder = ladder_on_the_wall;
+        ladder.bottom.y += over_the_floor;
+        auto player = world.player_at({0, high_up, 1344});
+        player.climb(ladder);
+        climb(player, world);
+        const bool falls = over_the_floor > height;
+        CHECK(player.in_the_air() == falls);
+        CHECK(player.feet().y == doctest::Approx(falls ? ladder.bottom.y : rest).epsilon(0.03));
+    }
+}
+
+TEST_CASE("a player on a ladder plays its animation without a guard, and a hold stops it there") {
+    using PlaybackMode = data::ActionTable::PlaybackMode;
+    data::ActionTable table;
+    table.actions.resize(200);
+    table.actions[level::creature_action::climb_a_ladder].plays = {
+        {PlaybackMode::Loop, 81, 81, std::nullopt, 0.0F, 0.0F}};
+    const auto world = ledge(600.0F);
+    const rules::CombatRules combat_rules(false);
+    data::Character character;
+    character.hit_points = 1000;
+    simulation::PlayerCharacter player(30, {0, rest, 200}, 0.0F, table);
+    player.character = &character;
+    CHECK(player.animations().contains(81));
+    model::AnimationSet set;
+    for (const auto number : player.animations()) {
+        set.animations[number].duration = 1.0F;
+    }
+    double now = 0.0;
+    player.start(set, now);
+    const auto rises_in_a_tenth = [&](const Steering& steering = {}) {
+        const float from = player.movement.feet().y;
+        for (int i = 0; i < 6; ++i) {
+            now += frame;
+            player.update(frame, now, steering, world.paths);
+        }
+        return player.movement.feet().y - from;
+    };
+    REQUIRE(player.can_climb(ladder_on_the_wall, in_reach));
+    player.movement.climb(ladder_on_the_wall);
+    rises_in_a_tenth();
+    Steering blocks;
+    blocks.blocks = true;
+    CHECK(rises_in_a_tenth(blocks) == doctest::Approx(256.0F).epsilon(0.01));
+    CHECK(!player.guards());
+    CHECK(player.playing().find(model::Playback::Role::Base)->number == 81);
+    player.lose(500, combat_rules);
+    CHECK(rises_in_a_tenth() == doctest::Approx(256.0F).epsilon(0.01));
+
+    character.status_effects.held = character.status_effects.rooted = 1.0F;
+    rises_in_a_tenth();
+    CHECK(rises_in_a_tenth() == 0.0F);
+    CHECK(player.movement.is_on_a_ladder());
+    CHECK(!player.can_climb(ladder_on_the_wall, in_reach));
+    character.status_effects = {};
+    rises_in_a_tenth();
+    CHECK(rises_in_a_tenth() == doctest::Approx(256.0F).epsilon(0.01));
+
+    character.hit_points = 0;
+    rises_in_a_tenth();
+    CHECK(!player.movement.is_on_a_ladder());
+}
+
 TEST_CASE("a player climbs out of the water onto a bank with a jump") {
     const World world({box({-4000, -464, -4000}, {4000, -400, 4000}), box({-4000, -400, 40}, {4000, 10, 400})},
                       box({-4000, -400, -4000}, {4000, 0, 40}));

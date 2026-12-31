@@ -1956,6 +1956,74 @@ RELEASE_TEST_CASE("game data: in the play scene a player that jumps at the shut 
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene a player climbs every ladder of the game up and down with the key that uses "
+                  "things") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        const auto& simulation = [&]() -> const auto& { return std::as_const(*play).simulation(); };
+        const auto feet = [&] { return play->player().movement.feet(); };
+        const auto away_from = [&](const formats::Vec3& place) {
+            return std::hypot(place.x - feet().x, place.z - feet().z);
+        };
+        const auto climb_to = [&](const formats::Vec3& to) {
+            Controls::Input input;
+            const auto towards = simulation::heading_towards(feet(), to);
+            input.steering.turn = std::remainder(towards - play->player().movement.heading(), 1024.0F);
+            play->advance(frame, input);
+            play->use_what_is_ahead();
+            REQUIRE(play->player().movement.is_on_a_ladder());
+            for (float seconds = 0.0F; play->player().movement.is_on_a_ladder() && seconds < 6.0F; seconds += frame) {
+                play->advance(frame, {});
+            }
+            CHECK(!play->player().movement.is_on_a_ladder());
+            CHECK(!play->player().movement.in_the_air());
+            CHECK(away_from(to) < 32.0F);
+        };
+        constexpr float under_the_ground = -50000.0F;
+        const auto at_the_start = play->save();
+        for (const auto& ladder : game.tables.scene_rules.ladders) {
+            const auto prop = ladder.props.front();
+            CAPTURE(int{ladder.segment});
+            CAPTURE(prop.value);
+            auto save = at_the_start;
+            save.segment = ladder.segment;
+            save.level = prop.level();
+            save.players.front().position = ladder.bottom;
+            play->load(save);
+            save = play->save();
+            for (auto& segment : save.segments) {
+                for (auto& level : segment.levels) {
+                    for (auto& creature : level.creatures) {
+                        creature.lies_for = 0.0F;
+                    }
+                }
+            }
+            play->load(save);
+            // On the overworld the heights of a ladder count from its prop, which can be on any floor of a building.
+            for (float below = 100000.0F; save.level == 0;) {
+                const auto floor = simulation().obstacles().surface_at(ladder.bottom.x, ladder.bottom.z, below);
+                save.players.front().position.y = floor.value_or(under_the_ground);
+                play->load(save);
+                if (!floor || simulation().can_use(prop.record())) {
+                    break;
+                }
+                below = *floor - 1.0F;
+            }
+            const float low = feet().y;
+            climb_to(ladder.beside_the_top);
+            CHECK(feet().y > low + (ladder.top.y - ladder.bottom.y) * 0.9F);
+            climb_to(ladder.bottom);
+            CHECK(std::abs(feet().y - low) < 128.0F);
+        }
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and drinks a potion, on the overworld and "
                   "in a level") {
     for (const auto& root : install_dirs<Release>()) {

@@ -597,6 +597,8 @@ RELEASE_TEST_CASE("game data: the imported scene rules have the rows that the tr
         CHECK(rules.beams.size() == 2);
         CHECK(rules.door_sounds.size() == (steam ? 6 : 90));
         CHECK(rules.chess.squares[0][1].z - rules.chess.squares[0][0].z == doctest::Approx(-2560.0F));
+        CHECK(rules.ladders.size() == 22);
+        CHECK(std::ranges::count(rules.ladders, 0, &odl::data::Ladder::segment) == 10);
 
         const auto declarations = game_file(root, R"(events\.dcl)");
         const auto code = find_file_ignoring_case(declarations.parent_path(), "EVENTS.COD");

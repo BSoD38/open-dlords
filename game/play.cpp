@@ -671,7 +671,11 @@ std::optional<float> Play::in_reach(const Vec3& centre, float radius) const {
     const float heading = radians(movement.heading());
     const bool beside = away <= movement.body().radius;
     const bool ahead = offset.x * std::sin(heading) + offset.z * std::cos(heading) >= flat * in_front;
-    return away <= reach && (beside || ahead) ? std::optional(std::max(away, 0.0F)) : std::nullopt;
+    if (away > reach || !(beside || ahead)) {
+        return std::nullopt;
+    }
+    // Whatever is only beside the player comes after all that is ahead of it.
+    return std::max(away, 0.0F) + (ahead ? 0.0F : reach);
 }
 
 Play::Ahead Play::what_is_ahead(bool items_too) {

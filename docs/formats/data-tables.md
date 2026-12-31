@@ -409,7 +409,7 @@ and they are 0 in every record of both releases.
 | `0x100` | The box that it collides by reaches 4096 units further down | the maker, `004d3be0` | the maker, `004f01a0` | 60 |
 | `0x200` | Where its path map is computed, the cells that are blocked are widened | `00511790` | `00533420` | 15 |
 | `0x800` | Creatures [collide](../systems/creature-behaviour.md#collisions) with a cylinder around the prop instead of with its triangles | `004d1a50` | `004edc20` | 78 |
-| `0x1000` | A ladder | `00461500` | `00477e00` | 3 |
+| `0x1000` | A [ladder](../systems/player-movement.md#ladders) | `00443640`, `00461500` | `00453920`, `00477e00` | 3 |
 | `0x4000` | The prop [breaks](../systems/prop-animation.md#a-prop-that-breaks) when the player strikes it or uses it. Two crates and two barrels | `00417b50`, `0042a640`, `0042a6f0`, `00443aa0`, `00461500` | `0041d900`, `004363b0`, `00436490`, `0044bde0`, `00477e00`, `005306e0` | 4 |
 | `0x8000` | A fountain: using it gives one of up to twelve changes. The Fountain of the Naga | `00460840` | `00476b30` | 1 |
 | `0x10000` | Tested by one routine; on no record | `005419f0` | `00575b10` | 0 |

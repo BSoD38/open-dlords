@@ -386,6 +386,7 @@ tables of the executable:
 | [The beams of light](../systems/event-instructions.md#effects-sounds-and-lights) | `00611fe8` | `00756498` | 2 rows of 20 bytes: half the width and three parts of the colour as floats, the opacity as a byte and 3 bytes of 0; −1 ends them |
 | [The sounds of doors](#the-sounds-of-doors) | `00611718` | `007558bc` | Rows of three i16 |
 | [The places of the chessmen](../systems/event-instructions.md#the-chessmen) | `00611e98` | `00756348` | 28 positions of three floats: 4 where the men start, 8 for the party, 4 squares for each of the men |
+| [The ladders](../systems/player-movement.md#ladders) | `00604d60` | `00754ca8` | 22 rows of 60 bytes; −1 ends them |
 
 But for the sounds of doors the two releases have the same rows. The importer finds each
 table by the shape of its rows and takes it only where the code holds its address, and
@@ -393,8 +394,25 @@ writes them all to `scene_rules.odl`. It stops at an executable in which one of 
 missing or could be in two places.
 
 The file starts as every [imported file](README.md) does, with the magic `ODLR`. Then come
-the pools and the fires, the symbols, the beams, the sounds of doors and the places. Each
-table but the symbols and the places starts with the number of its rows as a u16.
+the pools and the fires, the symbols, the beams, the sounds of doors, the places and the
+ladders. Each table but the symbols and the places starts with the number of its rows as a u16. A
+ladder is its segment and the number of its props as a byte each, the props as a u32 each, and its
+three places as three floats each.
+
+A row of the ladders holds, in 4 bytes each:
+
+| Offset | Holds |
+|---|---|
+| 0 | The segment, 0 for the overworld |
+| 4 | The number of the level in the segment, −1 on the overworld |
+| 8 | Up to four props that are the ladder, one over the other, 0 for none. In a level these are object ids, on the overworld numbers of placements |
+| 24 | The bottom: three floats |
+| 36 | The top, straight over the bottom |
+| 48 | The place beside the top where a player leaves the ladder |
+
+The places are those of the feet of a player, from the origin of the level. On the
+overworld the heights count from the first prop. Twelve ladders are in levels of the segments 15,
+36, 38, 44, 49 and 50, of which 15 and 36 have the same level, and ten are on the overworld.
 
 ## Differences between the releases
 

@@ -315,7 +315,7 @@ is built in this phase at the latest.
       ([systems/player-movement.md](systems/player-movement.md))
 - [x] Climbing ledges, and the moves of the player that take a skill
       ([systems/player-movement.md](systems/player-movement.md#the-moves-of-athletics))
-- [ ] Ladders
+- [x] Ladders ([systems/player-movement.md](systems/player-movement.md#ladders))
 - [x] The Steam release's own numbers for the player's movement
       ([systems/player-movement.md](systems/player-movement.md#the-steam-release))
 - [ ] The Steam release's own numbers for the models of the statuses on a creature

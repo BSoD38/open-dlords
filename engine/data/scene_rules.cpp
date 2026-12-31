@@ -17,7 +17,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'R'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 1;
+constexpr std::uint32_t format_version = 2;
 
 template <typename Puzzle, typename Use>
 void for_each_place(Puzzle& chess, Use use) {
@@ -26,6 +26,22 @@ void for_each_place(Puzzle& chess, Use use) {
     for (auto& row : chess.squares) {
         std::for_each(row.begin(), row.end(), use);
     }
+}
+
+bool is_finite(const Vec3& place) {
+    return std::isfinite(place.x) && std::isfinite(place.y) && std::isfinite(place.z);
+}
+
+void read_place(ByteReader& reader, Vec3& place) {
+    place.x = reader.read<float>();
+    place.y = reader.read<float>();
+    place.z = reader.read<float>();
+}
+
+void append_place(std::vector<std::byte>& file, const Vec3& place) {
+    append_float(file, place.x);
+    append_float(file, place.y);
+    append_float(file, place.z);
 }
 
 bool makes_sense(const std::vector<Hazard>& hazards, std::uint8_t kinds) {
@@ -71,8 +87,13 @@ void append_hazards(std::vector<std::byte>& file, const std::vector<Hazard>& haz
 
 } // namespace
 
+bool Ladder::makes_sense() const {
+    return !props.empty() && is_finite(bottom) && is_finite(top) && is_finite(beside_the_top) && bottom.x == top.x &&
+           bottom.z == top.z && bottom.y < top.y;
+}
+
 void SceneRules::require_sense() const {
-    if (std::max({pools.size(), fires.size(), beams.size(), door_sounds.size()}) > max_rows) {
+    if (std::max({pools.size(), fires.size(), beams.size(), door_sounds.size(), ladders.size()}) > max_rows) {
         throw FormatError("scene rules: a table with too many rows");
     }
     if (!makes_sense(pools, pool_kinds) || !makes_sense(fires, fire_kinds)) {
@@ -94,10 +115,13 @@ void SceneRules::require_sense() const {
         throw FormatError("scene rules: sounds of doors that make no sense");
     }
     for_each_place(chess, [](const Vec3& place) {
-        if (!std::isfinite(place.x) || !std::isfinite(place.y) || !std::isfinite(place.z)) {
+        if (!is_finite(place)) {
             throw FormatError("scene rules: a place of the chessmen that makes no sense");
         }
     });
+    if (!std::all_of(ladders.begin(), ladders.end(), [](const Ladder& ladder) { return ladder.makes_sense(); })) {
+        throw FormatError("scene rules: a ladder that makes no sense");
+    }
 }
 
 SceneRules SceneRules::parse(std::span<const std::byte> file) {
@@ -122,11 +146,18 @@ SceneRules SceneRules::parse(std::span<const std::byte> file) {
         sounds.moving = reader.read<std::uint16_t>();
         sounds.arrival = reader.read<std::uint16_t>();
     }
-    for_each_place(rules.chess, [&](Vec3& place) {
-        place.x = reader.read<float>();
-        place.y = reader.read<float>();
-        place.z = reader.read<float>();
-    });
+    for_each_place(rules.chess, [&](Vec3& place) { read_place(reader, place); });
+    rules.ladders = read_count<Ladder>(reader);
+    for (auto& ladder : rules.ladders) {
+        ladder.segment = reader.read<std::uint8_t>();
+        ladder.props.resize(reader.read<std::uint8_t>());
+        for (auto& prop : ladder.props) {
+            prop.value = reader.read<std::uint32_t>();
+        }
+        for (auto* place : {&ladder.bottom, &ladder.top, &ladder.beside_the_top}) {
+            read_place(reader, *place);
+        }
+    }
     if (!reader.at_end()) {
         throw FormatError("scene rules: more data than the tables take");
     }
@@ -155,11 +186,18 @@ std::vector<std::byte> SceneRules::serialize() const {
         append(file, sounds.moving, 2);
         append(file, sounds.arrival, 2);
     }
-    for_each_place(chess, [&](const Vec3& place) {
-        append_float(file, place.x);
-        append_float(file, place.y);
-        append_float(file, place.z);
-    });
+    for_each_place(chess, [&](const Vec3& place) { append_place(file, place); });
+    append(file, ladders.size(), 2);
+    for (const auto& ladder : ladders) {
+        append(file, ladder.segment, 1);
+        append(file, ladder.props.size(), 1);
+        for (const auto prop : ladder.props) {
+            append(file, prop.value, 4);
+        }
+        for (const auto& place : {ladder.bottom, ladder.top, ladder.beside_the_top}) {
+            append_place(file, place);
+        }
+    }
     return file;
 }
 

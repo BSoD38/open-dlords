@@ -161,6 +161,29 @@ It neither turns nor steers meanwhile. One that dies falls.
 
 A swimmer at the surface climbs onto a bank the same way, when it swims at it and jumps.
 
+## Ladders
+
+A ladder is one prop or two, one over the other, with flag `0x1000` in the [table of
+props](../formats/data-tables.md). [A table](../formats/scene-tables.md) in the executable says for
+each of the 22 where a player's feet are at its bottom, at its top, and beside the top, where the
+player leaves it. A prop with the flag and without a row there cannot be climbed.
+
+The key that uses what is ahead gets the player onto it (`00439500`, Steam `00445e70`). The player has
+to be within the radius of its body, that of the prop and 128 of the line of the ladder, or of the
+place beside the top when it is that high. It may be up to 512 over the top, and 512 more than its
+height under the bottom. It goes down when its head is over the top, and up otherwise.
+
+Then the climb (`0048fb00`, Steam `004aeeb0`), which plays action 80 both ways:
+
+1. The player goes to the line of the ladder at the speed of a walk, 2688, or 3072 in the Steam
+   release, and turns to the ladder.
+2. It climbs at 2560 a second.
+3. At the top it goes on to the place beside it at the speed of a walk.
+
+The key turns it round on the way. Back, left or right lets go wherever the body has room, and the
+player falls. No guard goes up on a ladder, but attacks start there as on the ground, and a stagger
+does not stop the climb. A fall does not count from it while the player climbs.
+
 ## In water
 
 Nobody runs in water. With its feet in it a player goes forward at 2688, the speed of a walk,
@@ -269,17 +292,24 @@ Not as in the game:
 - The end of a flip backwards does not look like a fall. In the game it does for the last 370 units,
   as the way down is that deep.
 - It loses hit points to [the attacks of creatures](combat.md#what-the-code-here-does), to
-  [water](statuses.md#under-water) without breath, to a [fall](statuses.md#falls) and to a door that
-  crushes it. One that is struck staggers for as long as a creature would, and stands meanwhile. Without hit points
-  it dies and stays where it fell, and no creature minds it any more. An attack
-  [pushes](combat.md#the-push) it, on top of where it goes.
+  [water](statuses.md#under-water) without breath, to a [fall](statuses.md#falls) and to a door
+  that crushes it. One that is struck staggers for as long as a creature would, and stands
+  meanwhile. Without hit points it dies and stays where it fell, and no creature minds it any more.
+  An attack [pushes](combat.md#the-push) it, on top of where it goes.
 - It [swings](combat.md#what-the-code-here-does) the weapon of its kit, or its fists, at what
   is ahead, and plays that over what its legs do. It holds its [guard](combat.md#an-attack)
   up and stands as in a fight by the rule of each release.
 - It stands and swings in the weapon stance of the weapon that it has when the scene is
   made, and is [dressed](monsters-and-items.md#what-a-player-wears-and-holds) in what it
   wears then. One with empty hands never passes the time with actions 37 and 38.
-- It does not climb ladders.
+- On a [ladder](#ladders) going down, the player stops at the first floor, and climbs on down to
+  one that is within its height under the lower end. From some ladders of the overworld it would fall
+  800 units otherwise. At the top it steps off onto the floor that is there.
+- Forward lets go of a ladder only beside its top. In the game it does so on the way to the ladder too,
+  so that a player who still holds the key does not get on.
+- A status that holds the player stops it on a ladder until the status ends. A ceiling or a closed
+  hatch stops it as well.
+- A game saved on a ladder starts with the player in the air there, and it falls.
 - The way to a ledge is looked for with the collision hull alone, where the game has lines without a
   width for a part of it. The player does not climb where the ceiling over the ledge is too low to
   stand, where the ledge is steeper than 45 degrees, or where a creature or a prop is in its place.
@@ -507,5 +537,9 @@ The pitch does not ease back there when a player sets off.
 
 - Whether the Steam release has the same slope of the overworld, and the same depth of water where a
   player starts to swim.
-- Ladders.
 - Which creatures lose 1000 to a door.
+- Levitation, which makes a fall less than half as fast (a `C` of 5325). The engine only takes the cost
+  of the fall away.
+- The areas that move whoever is in them (`0045d520`, Steam `0046c640`). A table of 19 rows of 68
+  bytes (`00611948`, Steam `00755df8`) has them for the segments 44, 45 and 47 and the overworld:
+  some lift, some throw, some pull towards their middle or carry along. The engine has none of them.

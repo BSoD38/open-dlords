@@ -70,6 +70,7 @@ std::set<std::uint8_t> PlayerCharacter::animations(std::uint8_t style) const {
                                action::roll_left,
                                action::roll_right,
                                action::climb,
+                               action::climb_a_ladder,
                                action::land,
                                action::strike,
                                action::swim,
@@ -224,6 +225,7 @@ std::size_t PlayerCharacter::action_now() const {
     case Motion::RollsLeft: return action::roll_left;
     case Motion::RollsRight: return action::roll_right;
     case Motion::Climbs: return action::climb;
+    case Motion::ClimbsALadder: return action::climb_a_ladder;
     case Motion::Falls: return action::fall;
     case Motion::Swims: return action::swim;
     case Motion::Stands: break;
@@ -530,7 +532,7 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
     // press on the ground (`00443a40`). `00497f80` lowers the guard when its time is over.
     const bool was_up = guards_;
     const bool can_raise = raises_guard_ && can_act() && on_its_feet() && until_ready_ <= 0.0F;
-    guards_ = !dead() && !is_staggered && !movement.swims() && (guards_ || can_raise);
+    guards_ = !dead() && !is_staggered && !movement.swims() && !movement.is_on_a_ladder() && (guards_ || can_raise);
     raises_guard_ = raises_guard_ && !guards_;
     if (guards_ && !was_up) {
         until_guard_falls_ =
@@ -555,11 +557,13 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
         }
         steered.pace *= step != nullptr ? step->pace : 1.0F;
     }
-    if (dead() || is_staggered || works_at_a_prop_) {
+    // A stagger does not stop it on a ladder, and a hold keeps it where it is.
+    const bool is_on_a_ladder = movement.is_on_a_ladder();
+    if (dead() || (is_staggered && !is_on_a_ladder) || works_at_a_prop_) {
         movement.break_off();
     }
     const auto was = movement.motion();
-    movement.update(seconds, steered, paths);
+    movement.update(held_ && is_on_a_ladder ? 0.0F : seconds, steered, paths);
     const Performer performer{body_type_, false,
                               movement.swims() ? creature_stance::swimming
                               : foe_           ? holds_bow_ ? creature_stance::fighting_with_bow

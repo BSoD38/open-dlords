@@ -28,6 +28,8 @@ inline odl::data::SceneRules test_scene_rules() {
     for (std::size_t player = 0; player < rules.chess.party_start.size(); ++player) {
         rules.chess.party_start[player] = {500.0F + static_cast<float>(player), 8.0F, 33.0F};
     }
+    rules.ladders = {{36, {{100007}, {100008}}, {640.0F, -900.0F, 32.0F}, {640.0F, 1200.0F, 32.0F}, {900.0F, 1200.0F, 32.0F}},
+                     {0, {{55}}, {70000.0F, 0.0F, 80000.0F}, {70000.0F, 5000.0F, 80000.0F}, {70000.0F, 5000.0F, 81000.0F}}};
     return rules;
 }
 
@@ -99,6 +101,20 @@ inline TestSceneRulesImage build_scene_rules(std::uint32_t data_address, const o
             place(position);
         }
     }
+    end_table();
+
+    start_table();
+    for (const auto& ladder : rules.ladders) {
+        data.u32(ladder.segment).u32(ladder.segment != 0 ? ladder.props.front().level() : 0xFFFFFFFF);
+        for (const auto prop : ladder.props) {
+            data.u32(prop.value);
+        }
+        data.fill((4 - ladder.props.size()) * 4, 0);
+        place(ladder.bottom);
+        place(ladder.top);
+        place(ladder.beside_the_top);
+    }
+    data.u32(0xFFFFFFFF);
     end_table();
     code.u8(0xC3);
     return {code.bytes, data.bytes};

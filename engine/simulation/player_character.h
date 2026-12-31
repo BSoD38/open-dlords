@@ -112,10 +112,9 @@ public:
         return can_act() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_ && !movement.climb();
     }
     // Alive, on its own feet and not in a jump. `update` ignores the steering of any other player.
-    bool can_turn() const {
-        return !dead() && !works_at_a_prop_ && until_recovered_ <= 0.0F && rules::can_walk(status_effects()) &&
-               movement.can_turn();
-    }
+    bool can_turn() const { return can_go() && movement.can_turn(); }
+    // See `PlayerMovement::can_climb`.
+    bool can_climb(const Ladder& ladder, float reach) const { return can_go() && movement.can_climb(ladder, reach); }
     // The attack that a spell makes at once need not wait for the end of the cast.
     void get_ready() { until_ready_ = 0.0F; }
     // Plays the animation of using an item, which keeps it busy for `seconds`.
@@ -162,6 +161,11 @@ private:
     const data::StatusEffects& status_effects() const;
     // Alive, not at work at a prop, and neither held nor ill.
     bool can_act() const { return !dead() && !works_at_a_prop_ && rules::can_act(status_effects()); }
+
+    // Alive, not at work at a prop, and neither held nor staggered.
+    bool can_go() const {
+        return !dead() && !works_at_a_prop_ && until_recovered_ <= 0.0F && rules::can_walk(status_effects());
+    }
 
     std::size_t action_now() const;
     bool on_its_feet() const;

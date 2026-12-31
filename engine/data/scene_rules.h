@@ -2,6 +2,7 @@
 
 #include "engine/data/source_id.h"
 #include "engine/formats/data_tables.h"
+#include "engine/formats/scene_tables.h"
 #include "engine/formats/vec3.h"
 
 #include <array>
@@ -57,7 +58,24 @@ struct ChessPuzzle {
     bool operator==(const ChessPuzzle&) const = default;
 };
 
-// Tables used by event instructions and by the trap screen. The importer takes them from the game executable.
+// A ladder that a player climbs. Each place is that of the player's feet, from the origin of the level. On the
+// overworld the heights count from the first prop.
+struct Ladder {
+    std::uint8_t segment = 0;
+    // The props that are the ladder.
+    std::vector<formats::SceneObjectId> props;
+    // Straight below `top`.
+    formats::Vec3 bottom;
+    formats::Vec3 top;
+    // Where the player stands once it has left the ladder at its top.
+    formats::Vec3 beside_the_top;
+
+    bool makes_sense() const;
+    bool operator==(const Ladder&) const = default;
+};
+
+// Tables used by event instructions, by the trap screen and by ladders. The importer takes them from the game
+// executable.
 struct SceneRules {
     static constexpr std::string_view file_name = "scene_rules.odl";
     static constexpr std::size_t trap_effects = 14;
@@ -75,6 +93,7 @@ struct SceneRules {
     // Indexed by the row that an instruction names. Row 0 is silent.
     std::vector<DoorSounds> door_sounds;
     ChessPuzzle chess;
+    std::vector<Ladder> ladders;
 
     static SceneRules parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;

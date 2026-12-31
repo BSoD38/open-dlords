@@ -1592,6 +1592,12 @@ TEST_CASE("extract_scene_rules") {
         auto crooked = rules;
         crooked.chess.squares[2][3].x += 1.0F;
         refused(crooked, "the places of the chessmen");
+        auto leaning = rules;
+        leaning.ladders[1].top.x += 1.0F;
+        refused(leaning, "the ladders");
+        auto of_two_levels = rules;
+        of_two_levels.ladders[0].props[1].value = 200008;
+        refused(of_two_levels, "the ladders");
     }
 }
 

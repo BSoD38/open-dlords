@@ -51,8 +51,17 @@ struct Steering {
     float pitch = 0;
 };
 
+// A ladder, by the places of the feet of a player on it: at its bottom, at its top straight over that, and where the
+// player stands once it has left the ladder there. The player faces along `heading`.
+struct Ladder {
+    formats::Vec3 bottom;
+    formats::Vec3 top;
+    formats::Vec3 beside_the_top;
+    float heading = 0;
+};
+
 // How a player character moves, in world units: walking, running, jumping, rolling, falling, swimming and climbing
-// ledges. See docs/systems/player-movement.md.
+// ledges and ladders. See docs/systems/player-movement.md.
 class PlayerMovement {
 public:
     enum class Motion : std::uint8_t {
@@ -70,6 +79,7 @@ public:
         RollsLeft,
         RollsRight,
         Climbs,
+        ClimbsALadder,
         Falls,
         Swims,
     };
@@ -84,18 +94,24 @@ public:
     // Sets the position, when a door or an event moves it. A fall counts from there.
     void set_position(const formats::Vec3& feet);
     void face(float heading) { heading_ = heading; }
-    // Nobody turns during a jump or on a ledge.
-    bool can_turn() const { return !jump_ && !climb_; }
+    // Nobody turns during a jump, on a ledge or on a ladder.
+    bool can_turn() const { return !jump_ && !climb_ && !ladder_; }
     // Nothing pushes or staggers a player that rolls or climbs.
     bool stands_firm() const { return rolls() || climb_; }
-    // Knocks it back. `velocity` is the initial velocity.
+    // Knocks it back, but not off a ladder. `velocity` is the initial velocity.
     void push(const formats::Vec3& velocity) {
-        if (!stands_firm()) {
+        if (!stands_firm() && !ladder_) {
             push_.add(velocity);
         }
     }
-    // Ends a roll at once, and lets go of a ledge.
+    // Ends a roll at once, and lets go of a ledge or a ladder.
     void break_off();
+    // Whether it can get onto the ladder, whose ends are at most `reach` away from it.
+    bool can_climb(const Ladder& ladder, float reach) const;
+    // Gets onto the ladder and climbs to its other end. A player that is on it already turns back. Requires
+    // `can_climb`.
+    void climb(const Ladder& ladder);
+    bool is_on_a_ladder() const { return ladder_.has_value(); }
 
     const formats::Vec3& feet() const { return feet_; }
     const Body& body() const { return body_; }
@@ -148,9 +164,16 @@ private:
     // The speed that a jump or a roll takes over from the movement before it: none against its own direction.
     void keep_speed_towards(float forward, float sideways);
     bool rolls() const { return rolling_ && rolling_->left > 0.0F; }
+    // Whether it is nearer to the top of the ladder than to its bottom.
+    bool is_high_on(const Ladder& ladder) const {
+        return feet_.y + body_.height / 2.0F >= (ladder.bottom.y + ladder.top.y) / 2.0F;
+    }
     // Starts to climb the ledge ahead, if there is one that its hands reach. `step` is how far it goes in this step.
     void reach_for_a_ledge(float step, const Paths& paths);
     void climb_on(float seconds, const Paths& paths);
+    void climb_the_ladder(float seconds, const Steering& steering, const Paths& paths);
+    // Stands on the floor there, or falls.
+    void leave_the_ladder(const Paths& paths);
     void leave_the_ground();
     void land(const Floor& floor);
     // Moves along the ground and stays out of obstacles.
@@ -208,6 +231,13 @@ private:
         std::optional<float> seconds{};
     };
     std::optional<Climbing> climb_;
+    struct LadderClimb {
+        enum class Stage : std::uint8_t { GoesToIt, OnIt, LeavesItsTop };
+        Ladder ladder;
+        bool up = true;
+        Stage stage = Stage::GoesToIt;
+    };
+    std::optional<LadderClimb> ladder_;
     float in_the_air_for_ = 0;
     float highest_ = 0;
     // How far below its feet it is drawn.

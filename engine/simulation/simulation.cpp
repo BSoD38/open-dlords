@@ -181,7 +181,11 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
 }
 
 Simulation::StandingProp Simulation::standing(const ModelledProp& made) {
-    StandingProp prop{made.prop.kind, made.prop.position, made.prop.angles.y, std::nullopt, !made.prop.unusable};
+    StandingProp prop{.kind = made.prop.kind,
+                      .position = made.prop.position,
+                      .heading = made.prop.angles.y,
+                      .radius = made.kind.radius,
+                      .usable = !made.prop.unusable};
     if (const auto bone = made.model.drawable->bone_of("GemBase")) {
         prop.gem_base = model::multiply(made.model.drawable->initial_pose().bones[*bone], made.prop.transform);
     }
@@ -1733,6 +1737,10 @@ bool Simulation::use(std::uint32_t object, double now) {
     if (!is_usable(object)) {
         return false;
     }
+    if (const auto ladder = ladder_in_reach(object)) {
+        player_->movement.climb(*ladder);
+        return true;
+    }
     if (events_ != nullptr && events_->operate(id_of(object), character_of_the_player())) {
         apply_event_outcome(now);
         return true;
@@ -1742,6 +1750,31 @@ bool Simulation::use(std::uint32_t object, double now) {
         return true;
     }
     return false;
+}
+
+// 1.5C `00439500`, Steam `00445e70`.
+std::optional<Ladder> Simulation::ladder_in_reach(std::uint32_t object) const {
+    constexpr float further = 128.0F;
+    if (scene_rules_ == nullptr || !player_) {
+        return std::nullopt;
+    }
+    const auto& ladders = scene_rules_->ladders;
+    const auto found = std::ranges::find_if(ladders, [&](const data::Ladder& ladder) {
+        return ladder.segment == segment_ && std::ranges::find(ladder.props, id_of(object)) != ladder.props.end();
+    });
+    if (found == ladders.end()) {
+        return std::nullopt;
+    }
+    // On the overworld the heights of a ladder count from its first prop.
+    const auto* prop = standing_prop(found->props.front());
+    if (prop == nullptr) {
+        return std::nullopt;
+    }
+    const float base = level_ == overworld_level ? prop->position.y : 0.0F;
+    const Ladder ladder{raised(found->bottom, base), raised(found->top, base), raised(found->beside_the_top, base),
+                        prop->heading + heading_units_per_turn / 2.0F};
+    const float reach = player_->movement.body().radius + prop->radius + further;
+    return player_->can_climb(ladder, reach) ? std::optional(ladder) : std::nullopt;
 }
 
 std::optional<SceneEvents::Attempt> Simulation::take_attempt() {
@@ -1789,7 +1822,8 @@ bool Simulation::can_break(std::uint32_t object) const {
 }
 
 bool Simulation::can_use(std::uint32_t object) const {
-    return events_ != nullptr && is_usable(object) && events_->can_operate(id_of(object));
+    return is_usable(object) &&
+           (ladder_in_reach(object) || (events_ != nullptr && events_->can_operate(id_of(object))));
 }
 
 bool Simulation::is_usable(std::uint32_t object) const {

@@ -584,6 +584,13 @@ int cmd_scene_rules(std::span<const std::string> args) {
     for (const auto& row : rules.chess.squares) {
         print_places("squares of a man:", row);
     }
+    for (const auto& ladder : rules.ladders) {
+        std::cout << "ladder of segment " << int{ladder.segment} << ", props";
+        for (const auto prop : ladder.props) {
+            std::cout << ' ' << prop.value;
+        }
+        print_places(": bottom, top and beside the top", std::array{ladder.bottom, ladder.top, ladder.beside_the_top});
+    }
     return 0;
 }
 

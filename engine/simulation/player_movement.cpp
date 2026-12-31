@@ -68,6 +68,11 @@ constexpr float climbs_up_from = 0.5333F;
 constexpr float climbs_onto_from = 1.2F;
 constexpr float seconds_of_a_climb = 1.8667F;
 
+// Ladders (1.5C `00439500`, `0048fb00`, Steam `00445e70`, `004aeeb0`).
+constexpr float speed_on_a_ladder = 2560.0F;
+constexpr float over_or_under_a_ladder = 512.0F;
+constexpr float ease_of_turning_to_a_ladder = 8.0F;
+
 // It slides on ground that is steeper than 45 degrees.
 constexpr float steepest = 0.7071F;
 constexpr float slide_speed = 8192.0F;
@@ -404,8 +409,9 @@ void PlayerMovement::land(const Floor& floor) {
 
 void PlayerMovement::break_off() {
     rolling_.reset();
-    if (climb_) {
+    if (climb_ || ladder_) {
         climb_.reset();
+        ladder_.reset();
         jump_.reset();
         motion_ = Motion::Stands;
         leave_the_ground();
@@ -415,8 +421,99 @@ void PlayerMovement::break_off() {
 void PlayerMovement::set_position(const Vec3& feet) {
     feet_ = feet;
     highest_ = feet.y;
-    if (climb_) {
+    if (climb_ || ladder_) {
         break_off();
+    }
+}
+
+bool PlayerMovement::can_climb(const Ladder& ladder, float reach) const {
+    const auto is_near = [&](const Vec3& place) {
+        return std::hypot(place.x - feet_.x, place.z - feet_.z) <= reach;
+    };
+    return !stands_firm() && feet_.y <= ladder.top.y + over_or_under_a_ladder &&
+           feet_.y >= ladder.bottom.y - body_.height - over_or_under_a_ladder &&
+           (is_near(ladder.bottom) || (is_high_on(ladder) && is_near(ladder.beside_the_top)));
+}
+
+void PlayerMovement::climb(const Ladder& ladder) {
+    using Stage = LadderClimb::Stage;
+    if (ladder_) {
+        ladder_->up = !ladder_->up;
+        ladder_->stage = ladder_->stage == Stage::OnIt ? Stage::OnIt : Stage::GoesToIt;
+        return;
+    }
+    ladder_ = LadderClimb{.ladder = ladder, .up = !is_high_on(ladder)};
+    forward_speed_ = 0.0F;
+    sideways_speed_ = 0.0F;
+    push_ = {};
+    buoyed_up_ = 0.0F;
+    in_water_ = swims_ = submerged_ = false;
+    grounded_ = false;
+    jump_.reset();
+    rolling_.reset();
+}
+
+void PlayerMovement::leave_the_ladder(const Paths& paths) {
+    ladder_.reset();
+    leave_the_ground();
+    if (const auto floor = floor_near(paths, feet_, Walk::max_step_height, keeps_to_the_floor)) {
+        land(*floor);
+        landed_after_.reset();
+        last_footing_ = feet_;
+    }
+}
+
+void PlayerMovement::climb_the_ladder(float seconds, const Steering& steering, const Paths& paths) {
+    using Stage = LadderClimb::Stage;
+    auto& [ladder, up, stage] = *ladder_;
+    const bool walks_on =
+        steering.forward && stage == Stage::LeavesItsTop && floor_near(paths, feet_, 0.0F, keeps_to_the_floor);
+    if ((walks_on || steering.back || steering.left || steering.right) &&
+        headroom(paths, {body_.radius, 0.0F}, feet_, body_.height) >= body_.height - next_to_nothing) {
+        leave_the_ladder(paths);
+        return;
+    }
+    if (stage != Stage::LeavesItsTop) {
+        const float turn = std::remainder(ladder.heading - heading_, heading_units_per_turn);
+        heading_ = std::fmod(heading_ + turn - eased(turn, 0.0F, ease_of_turning_to_a_ladder, seconds) +
+                                 heading_units_per_turn,
+                             heading_units_per_turn);
+    }
+    if (stage == Stage::OnIt && up) {
+        const float left = ladder.top.y - feet_.y;
+        feet_.y += headroom(paths, body_, feet_, std::min(speed_on_a_ladder * seconds, left));
+        stage = feet_.y >= ladder.top.y - next_to_nothing ? Stage::LeavesItsTop : stage;
+        return;
+    }
+    if (stage == Stage::OnIt) {
+        const float step = speed_on_a_ladder * seconds;
+        const auto floor = floor_near(paths, feet_, 0.0F, step);
+        feet_.y = floor ? floor->height : feet_.y - step;
+        // The lower end of a ladder can hang over the ground.
+        const bool is_past_its_end = feet_.y < ladder.bottom.y && !floor_near(paths, feet_, 0.0F, body_.height);
+        if (floor || is_past_its_end) {
+            leave_the_ladder(paths);
+        }
+        return;
+    }
+    Vec3 to{ladder.bottom.x, feet_.y, ladder.bottom.z};
+    if (stage == Stage::LeavesItsTop) {
+        to = ladder.beside_the_top;
+        const Vec3 over{to.x, to.y + keeps_to_the_floor, to.z};
+        const auto floor = floor_near(paths, over, 0.0F, body_.height);
+        to.y = floor ? floor->height : to.y;
+    }
+    const auto way = to - feet_;
+    const float step = numbers_->forward * seconds;
+    if (length(way) > step) {
+        feet_ = feet_ + way * (step / length(way));
+        return;
+    }
+    feet_ = to;
+    if (stage == Stage::GoesToIt) {
+        stage = Stage::OnIt;
+    } else {
+        leave_the_ladder(paths);
     }
 }
 
@@ -489,7 +586,7 @@ void PlayerMovement::keep_speed_towards(float forward, float sideways) {
 }
 
 void PlayerMovement::take_off(const Steering& steering, const Paths& paths) {
-    if (jump_ || rolls() || (!grounded_ && !floor_near(paths, feet_, 0.0F, numbers_->jumps_from))) {
+    if (jump_ || ladder_ || rolls() || (!grounded_ && !floor_near(paths, feet_, 0.0F, numbers_->jumps_from))) {
         return;
     }
     Jump jump{.rise = rise_of_a_jump,
@@ -671,6 +768,9 @@ PlayerMovement::Motion PlayerMovement::motion_now(const Steering& steering) cons
     if (climb_ && climb_->seconds) {
         return Motion::Climbs;
     }
+    if (ladder_) {
+        return ladder_->stage == LadderClimb::Stage::OnIt ? Motion::ClimbsALadder : Motion::Walks;
+    }
     if (swims_) {
         const bool goes = steering.forward != steering.back || steering.left != steering.right;
         return goes ? Motion::Swims : Motion::Stands;
@@ -698,6 +798,10 @@ PlayerMovement::Motion PlayerMovement::motion_now(const Steering& steering) cons
 void PlayerMovement::step(float seconds, const Steering& steering, const Paths& paths) {
     if (climb_) {
         climb_on(seconds, paths);
+        return;
+    }
+    if (ladder_) {
+        climb_the_ladder(seconds, steering, paths);
         return;
     }
     ease_speeds(seconds, steering);

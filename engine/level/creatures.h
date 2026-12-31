@@ -76,6 +76,7 @@ inline constexpr std::size_t land_hard = 153;
 inline constexpr std::size_t steal = 166;
 // A player character pulls itself up a ledge.
 inline constexpr std::size_t climb = 29;
+inline constexpr std::size_t climb_a_ladder = 80;
 // A player character's moves of Athletics.
 inline constexpr std::size_t hop_left = 128;
 inline constexpr std::size_t hop_right = 129;
