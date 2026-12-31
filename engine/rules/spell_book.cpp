@@ -238,8 +238,8 @@ Refusal SpellBook::refusal_of(const Character& member, const Carried& carried, c
     if (casts_left(member, carried, spell).value_or(1) < 1) {
         return item.category == ItemRecord::NetherSpell ? Refusal::NoReagent : Refusal::NoCharge;
     }
-    if (spell.number == sneak && now.in_a_fight) {
-        return Refusal::InAFight;
+    if (spell.number == sneak && now.in_combat) {
+        return Refusal::InCombat;
     }
     if (carried.cooldown > 0.0F) {
         return Refusal::OnCooldown;
@@ -388,7 +388,7 @@ void SpellBook::pass_time(Character& member, float seconds, const Rest& rest) co
     member.mana_clock += seconds;
     float rate = static_cast<float>(member.level + attribute_in_use(member, data::Intellect)) / 5.0F;
     rate *= rest.in_camp ? 5.0F : 1.0F;
-    rate /= rest.in_a_fight ? 5.0F : 1.0F;
+    rate /= rest.in_combat ? 5.0F : 1.0F;
     rate *= has_heraldry(member, 34) || has_heraldry(member, 8) ? 1.1F : 1.0F;
     rate *= has_heraldry(member, 37) || has_heraldry(member, 36) ? 1.05F : 1.0F;
     rate *= 1.0F + level(skills.channel) / 20.0F;

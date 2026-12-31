@@ -2,7 +2,7 @@
 
 namespace odl::rules {
 
-// What a caster brings to a spell of one school (docs/systems/spells.md, "How a spell grows").
+// What a caster brings to a spell of one school (docs/systems/spells.md, "How a spell scales").
 struct SpellPower {
     bool member = false;
     // The caster's own level.

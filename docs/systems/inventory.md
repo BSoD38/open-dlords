@@ -111,7 +111,7 @@ the Steam release and 2.75 in the Collector's Edition.
 `odl::rules::Inventory` (`engine/rules/inventory.h`) has the rules of either release: `can_put_on`,
 `put_on`, `take_off`, `swap_weapons`, `can_use` and `use`. A member has no slots: the melee weapon that comes
 first in what it carries is in the main hand, the next one in the second, and
-`Character::ranged_in_hand` says whether it holds the ranged one instead. `Fights` counts [what the worn
+`Character::ranged_in_hand` says whether it holds the ranged one instead. `CombatRules` counts [what the worn
 items add](combat.md#what-the-code-here-does), the bonuses of a find among them.
 
 `Simulation::use_item` has the leader use an item, and `LevelScene::dress_leader` and

@@ -41,7 +41,7 @@ spell but the [resistance](combat.md#area-damage).
 
 There is no mana and nothing to learn. A spell is an item in the pack, and whoever carries
 it can cast it: no skill, attribute or level is asked for. Who is below the level of the
-spell casts [a weak one](#how-a-spell-grows).
+spell casts [a weak one](#how-a-spell-scales).
 
 | School | Item | What a cast takes |
 |---|---|---|
@@ -96,7 +96,7 @@ it, 0.2 to 2.7 seconds after the start by the action and the body type. A spell
 [without a missile](effect-launching.md#spells) works as the cast starts.
 
 - **An attack spell** takes the use time of the item, 1 to 8 seconds, less 100 ms × m for each
-  level that the skill is above the spell's, with [the m of the school](#how-a-spell-grows). Rune
+  level that the skill is above the spell's, with [the m of the school](#how-a-spell-scales). Rune
   Speed halves it. It is a quarter at the least.
 - **Any other spell** takes the use time of the item, whatever the skill, but Heal, Restoration,
   Radiant Heal, Divine Cure, Unpetrify and Purify 2.75 seconds at the least and a stream from both
@@ -112,7 +112,7 @@ it, 0.2 to 2.7 seconds after the start by the action and the body type. A spell
 **It is lost, with its charge,** when the caster [staggers](combat.md#stagger), is held or
 dies before the missile has left. A spell without a missile has worked by then.
 
-### How a spell grows
+### How a spell scales
 
 d is the skill of the school less the level of the spell. Gear that asks for more than its
 wearer has halves a d above 0 and then takes off half of what is missing. A creature has a
@@ -222,7 +222,7 @@ The Healer adds a fifth and random below 2 to an amount.
 | Spell | What it does |
 |---|---|
 | 4 Heal | 5d5 + 15 |
-| 90 Radiant Heal | One roll of 5d5 + 15 for every member in the radius of a boon |
+| 90 Radiant Heal | One roll of 5d5 + 15 for every member in the radius of a party-wide spell |
 | 86 Restoration | 1d1 + all hit points, a roll that grows: less for a member below its level |
 | 97 Divine Cure | All hit points, ends every status and the holds, poison, fear, charm, silence and illness. Nothing at all when 1d1 + 9, grown and with what the Healer adds, is below 10 |
 | 85 Unpetrify | 3d10 + 30 seconds off sleep, paralysis, frost and vines. Not stone. When that ends one, all four end |
@@ -427,7 +427,7 @@ no item (`00435460`). A weapon that shoots magic still shoots (`00437a40`).
   that shoots magic](effect-launching.md#weapons-and-items) keeps the caster from staggering and
   from casting again for one second. Only 111, 113, 114, 117 and 140 do not.
 
-### How a spell grows in Steam
+### How a spell scales in Steam
 
 d is never below 0, and a member's gear does not count. The multiplier m counts at the spell's
 own level too: a roll gains m − 1 of its highest result, and d tenths of that. Only the damage,
@@ -570,7 +570,7 @@ Not as in the game:
 - A Charge (142) that something stops is over at once.
 - A creature whose pool does not pay for its spell for close quarters goes on to strike in the same tick,
   where the game's waits for the next.
-- The party has one member, so a boon for the party goes to that one and to the creatures on its side.
+- The party has one member, so a party-wide spell goes to that one and to the creatures on its side.
 - The trap of a chest does not go off in play. Its missile is there, but no
   [screen of a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap) yet at which a player could fail.
 - A spell that is under way or in the air is not saved with the game, and ends when the party goes to

@@ -685,16 +685,14 @@ void pay(SpellPool& pool, const Spell& spell) {
     left = static_cast<std::uint16_t>(std::max(left - spell.level, 0));
 }
 
-bool is_rationed(std::uint16_t spell) {
-    return is_one_of(spell, {31, 33, 34, 35, 39, 51, 77, 122});
-}
+bool has_shared_cooldown(std::uint16_t spell) { return is_one_of(spell, {31, 33, 34, 35, 39, 51, 77, 122}); }
 
 namespace {
 
 
 bool can_cast(const Spell* spell, const SpellPool& pool, const SpellSituation& situation) {
-    const bool must_wait = situation.steam_version && situation.rationed;
-    return spell != nullptr && can_pay(pool, *spell) && !(must_wait && is_rationed(spell->number));
+    const bool must_wait = situation.steam_version && situation.on_shared_cooldown;
+    return spell != nullptr && can_pay(pool, *spell) && !(must_wait && has_shared_cooldown(spell->number));
 }
 
 // 1.5C `004194a0`, Steam `00426b00`.

@@ -89,9 +89,9 @@ has counts:
 Under 4 a member gets back 1 + 2 × q + random below q + 1 hit points, q being a fifth of the
 damage (`004214e0`).
 
-How 21 and 22 grow, with the notation of [the spells](spells.md#how-a-spell-grows): frost for grown(5,
-step 2, level 1) seconds, and in either release a burn that is grown(10, step 10, level 2) tenths of a
-second longer, 5 seconds at the most, and stronger by grown(2, step 10, level 2). No missile has any of
+How 21 and 22 scale, with the notation of [the spells](spells.md#how-a-spell-scales): frost for scaled(5,
+step 2, level 1) seconds, and in either release a burn that is scaled(10, step 10, level 2) tenths of a
+second longer, 5 seconds at the most, and stronger by scaled(2, step 10, level 2). No missile has any of
 this.
 
 Two of the Steam release's own:

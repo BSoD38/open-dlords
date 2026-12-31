@@ -543,13 +543,13 @@ RELEASE_TEST_CASE("game data: every creature that an event spawns at a spot, or 
                 if (is_a_spawner) {
                     flags.set(segment, operand(16), 1);
                 }
-                const bool in_the_open = level == SceneBounds::terrain;
-                if (!in_the_open && static_cast<std::size_t>(level) > levels.size()) {
+                const bool on_the_overworld = level == SceneBounds::terrain;
+                if (!on_the_overworld && static_cast<std::size_t>(level) > levels.size()) {
                     ++without_a_level;
                     continue;
                 }
                 std::optional<Simulation> simulation;
-                if (in_the_open) {
+                if (on_the_overworld) {
                     simulation.emplace([](const Vec3&, const auto&) { return 0.0F; }, nullptr, flags, &events);
                 } else {
                     auto& [bsp, navigation, props] = loaded[level];
@@ -568,9 +568,9 @@ RELEASE_TEST_CASE("game data: every creature that an event spawns at a spot, or 
                                           &monsters,
                                           odl::rules::Encounters(false),
                                           static_cast<std::uint8_t>(segment),
-                                          in_the_open,
+                                          on_the_overworld,
                                           {}});
-                if (is_a_spawner && in_the_open && operand(12) > 0) {
+                if (is_a_spawner && on_the_overworld && operand(12) > 0) {
                     const auto wall = std::ranges::find(placements, operand(12), &TerrainPlacement::id);
                     REQUIRE(wall != placements.end());
                     CHECK(wall->kind == TerrainPlacement::Kind::Prop);
@@ -976,7 +976,7 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
         for (int step = 0; step < 30 * 120; ++step) {
             for (auto& one : alive) {
                 one.acting.update(1.0F / 30.0F,
-                                  {paths, odl::simulation::the_open, flags, one.random, std::nullopt});
+                                  {paths, odl::simulation::overworld_level, flags, one.random, std::nullopt});
                 const auto at = one.acting.position();
                 if (at.x != one.last.x || at.z != one.last.z) {
                     one.steps_in_water += in_water(at.x, at.z);

@@ -87,10 +87,10 @@ public:
     std::int32_t breath_spent() const;
     bool dead() const { return character != nullptr && character->hit_points <= 0; }
     // Starts the next move of its combo, if it is on its feet and the attack delay is over. `wait` is the minimum
-    // delay after an attack, in seconds. The times of the move are divided by `quickness` (rules::Fights), but for
+    // delay after an attack, in seconds. The times of the move are divided by `attack_speed` (rules::Fights), but for
     // the time for which it cannot walk. Of `who` it reads the release and the skill, and a `combo_state` that is not
     // 0, which is that of `take_held_combo_state`. A sweep of the move reaches what `in_arc` returns.
-    void strike(float wait, float quickness, rules::MemberAttacker who = {}, const InArc& in_arc = {});
+    void strike(float wait, float attack_speed, rules::MemberAttacker who = {}, const InArc& in_arc = {});
     // Steam release: the combo of the move that it starts now because the attack button was held. Returned once.
     std::optional<std::uint8_t> take_held_combo_state() { return std::exchange(held_combo_state_, std::nullopt); }
     // Swings once to break the prop with this number, if it can attack.
@@ -100,7 +100,7 @@ public:
     // Whether its missile leaves its hand in this update. Returned once.
     bool take_shot() { return std::exchange(shot_leaves_, false); }
     // Whether it can use an item (1.5C `0048ed70`): it is well, its guard is down and no delay is left.
-    bool can_use_items() const { return is_well() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_; }
+    bool can_use_items() const { return can_act() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_; }
     // Alive, on its own feet and not in a jump. `update` ignores the steering of any other member.
     bool can_turn() const {
         return !dead() && until_recovered_ <= 0.0F && rules::can_walk(status_effects()) && movement.can_turn();
@@ -116,8 +116,8 @@ public:
     Casting& casting() { return casting_; }
     const Casting& casting() const { return casting_; }
     // Whether it has dealt or taken a hit a moment ago.
-    bool in_a_fight() const { return until_calm_ > 0.0F; }
-    void enter_combat() { until_calm_ = seconds_of_a_fight; }
+    bool in_combat() const { return until_out_of_combat_ > 0.0F; }
+    void enter_combat() { until_out_of_combat_ = combat_timeout; }
     // Raises the guard by the rules of a release while the block button is `held`. The guard goes up once the member
     // is on its feet and the attack delay is over. Staggering lowers it. A guard raised by a press lowers by itself
     // after a time.
@@ -141,12 +141,12 @@ public:
     data::Character* character = nullptr;
 
 private:
-    static constexpr float seconds_of_a_fight = 5.0F;
+    static constexpr float combat_timeout = 5.0F;
 
     // None for a member without a character.
     const data::StatusEffects& status_effects() const;
     // Alive, and neither held nor ill.
-    bool is_well() const { return !dead() && rules::can_act(status_effects()); }
+    bool can_act() const { return !dead() && rules::can_act(status_effects()); }
 
     std::size_t action_now() const;
     bool on_its_feet() const;
@@ -191,13 +191,13 @@ private:
     float until_swung_ = 0;
     float until_combo_ends_ = 0;
     float until_free_ = 0;
-    float until_calm_ = 0;
+    float until_out_of_combat_ = 0;
     Casting casting_;
-    // Whether it could not walk at the last update, and for how many seconds more. `lies_by_` is the action of the
+    // Whether it could not walk at the last update, and for how many seconds more. `hold_action_` is the action of the
     // hold while its pose shows.
     bool held_ = false;
     float held_for_ = 0;
-    std::uint16_t lies_by_ = 0;
+    std::uint16_t hold_action_ = 0;
     // Steam release: `rules::Move::combo_state_if_held` of its last move and the seconds until the held button counts.
     // `held_combo_state_` is that state once the button was held then.
     std::uint8_t combo_state_if_held_ = 0;

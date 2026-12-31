@@ -334,7 +334,7 @@ TEST_CASE("a creature chooses its spell by its distance, its pool and who needs 
     }
     SUBCASE("a few spells only now and then in the Steam version") {
         kind.spells = {31};
-        situation.rationed = true;
+        situation.on_shared_cooldown = true;
         CHECK(chosen() == Chosen{{31, false}});
         situation.steam_version = true;
         CHECK(chosen() == Chosen{{0, false}});

@@ -90,7 +90,7 @@ int chance_to_hit(int attack, int defence) {
     return static_cast<int>(std::clamp(chance + 0.5, 5.0, 95.0));
 }
 
-float grown(float base, float step, int surplus, float multiplier) {
+float scaled(float base, float step, int surplus, float multiplier) {
     const auto over = static_cast<float>(surplus) * 0.1F;
     return multiplier * (surplus < 0 ? std::max(0.1F * base, base + over * base) : base + over * step);
 }

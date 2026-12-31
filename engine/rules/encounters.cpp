@@ -47,7 +47,7 @@ bool Encounters::starts(std::uint8_t segment, bool with_terrain, const Party& pa
     return static_cast<int>(since_rest) >= below(random, with_terrain ? (15 - party.members) * 4 : 35);
 }
 
-bool Encounters::minds_water(std::uint8_t segment) const {
+bool Encounters::distinguishes_water(std::uint8_t segment) const {
     constexpr std::array<std::uint8_t, 6> segments{0, 44, 45, 47, 48, 49};
     return std::ranges::find(segments, segment) != segments.end() || (steam_version_ && segment == 1);
 }

@@ -207,7 +207,7 @@ int PartyMember::lose(std::int32_t hit_points, const rules::CombatRules& combat_
         return 0;
     }
     character->hit_points = std::max(character->hit_points - hit_points, 0);
-    until_calm_ = seconds_of_a_fight;
+    until_out_of_combat_ = combat_timeout;
     if (dead()) {
         coming_.clear();
         casting_.stop();
@@ -300,12 +300,12 @@ void PartyMember::stagger(const rules::Stagger& stagger) {
     stagger_action_ = stagger.severity == Severity::Heavy ? action::stagger : action::flinch;
     until_recovered_ = std::max(until_recovered_, stagger.seconds);
     combo_state_ = 0;
-    lies_by_ = 0;
+    hold_action_ = 0;
 }
 
 // 1.5C `00443af0` handles the click, and `0048ed70` decides who is able to attack.
 bool PartyMember::gets_ready_to_strike() {
-    if (!is_well() || until_recovered_ > 0.0F || !on_its_feet() || (guards_ && !guard_.while_held)) {
+    if (!can_act() || until_recovered_ > 0.0F || !on_its_feet() || (guards_ && !guard_.while_held)) {
         return false;
     }
     guards_ = false;
@@ -327,7 +327,7 @@ rules::Footing PartyMember::footing() const {
 
 // Combo timings: 1.5C `0049a4a0`. The Steam release takes no click while the time of a held button runs
 // (`0044bd70`), and starts the move of a held button whatever is left of the attack delay (`0044be60`).
-void PartyMember::strike(float wait, float quickness, rules::MemberAttacker who, const InArc& in_arc) {
+void PartyMember::strike(float wait, float attack_speed, rules::MemberAttacker who, const InArc& in_arc) {
     const bool held = who.combo_state != 0;
     if (combo_state_if_held_ != 0) {
         return;
@@ -350,18 +350,18 @@ void PartyMember::strike(float wait, float quickness, rules::MemberAttacker who,
     combo_state_ = move.combo_state;
     combo_state_if_held_ = move.combo_state_if_held;
     until_held_ = move.held_for;
-    until_swung_ = move.takes / quickness;
+    until_swung_ = move.takes / attack_speed;
     until_combo_ends_ = move.window;
     until_free_ = move.busy;
     until_ready_ = std::max({wait, until_swung_, until_free_});
     for (const auto& hit : move.hits) {
         MemberLanding landing{move.bonus, move.style, hit.second, move.pushes_less(hit)};
         if (!hit.sweep) {
-            coming_.push_back({hit.after / quickness, landing});
+            coming_.push_back({hit.after / attack_speed, landing});
         } else if (in_arc) {
             for (const auto& reached : in_arc(*hit.sweep)) {
                 landing.swept = reached.number;
-                coming_.push_back({(hit.after + reached.along * hit.sweep->seconds) / quickness, landing});
+                coming_.push_back({(hit.after + reached.along * hit.sweep->seconds) / attack_speed, landing});
             }
         }
     }
@@ -437,7 +437,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     until_recovered_ -= seconds;
     until_ready_ -= seconds;
     until_free_ -= seconds;
-    until_calm_ -= seconds;
+    until_out_of_combat_ -= seconds;
     casting_.update(seconds);
     if (until_swung_ > 0.0F) {
         until_swung_ -= seconds;
@@ -465,10 +465,10 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     std::optional<std::uint16_t> gets_up;
     if (held_ && (!was_held || held_anew)) {
         break_off();
-        lies_by_ = statuses.hold_action;
-        stagger_action_ = lies_by_ != 0 ? lies_by_ : action::stand;
-    } else if (held_ && (gets_up = rules::getting_up(lies_by_, statuses.rooted))) {
-        lies_by_ = 0;
+        hold_action_ = statuses.hold_action;
+        stagger_action_ = hold_action_ != 0 ? hold_action_ : action::stand;
+    } else if (held_ && (gets_up = rules::getting_up(hold_action_, statuses.rooted))) {
+        hold_action_ = 0;
         stagger_action_ = *gets_up;
     }
     if (!dead() && (statuses.has(data::Condition::Frozen) || statuses.has(data::Condition::InVines))) {
@@ -478,7 +478,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     // 1.5C `00424d70` raises the guard. The game calls it only once the member can act (`0048ed70`), and only for a
     // press on the ground (`00443a40`). `00497f80` lowers the guard when its time is over.
     const bool was_up = guards_;
-    const bool can_raise = raises_guard_ && is_well() && on_its_feet() && until_ready_ <= 0.0F;
+    const bool can_raise = raises_guard_ && can_act() && on_its_feet() && until_ready_ <= 0.0F;
     guards_ = !dead() && !is_staggered && !movement.swims() && (guards_ || can_raise);
     raises_guard_ = raises_guard_ && !guards_;
     if (guards_ && !was_up) {

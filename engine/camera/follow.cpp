@@ -34,7 +34,7 @@ constexpr float ease_of_distance = 4.0F;
 constexpr float ease_of_raise = 2.5F;
 constexpr float ease_of_place = 14.0F;
 constexpr float ease_of_tilt = 24.0F;
-constexpr float ease_of_tilt_in_the_open = 4.0F;
+constexpr float ease_of_tilt_on_the_overworld = 4.0F;
 // The remaining swing is multiplied by 0.9 per frame at 60 frames a second.
 constexpr float ease_of_swing = 6.3F;
 
@@ -163,7 +163,7 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
         facing_ = std::atan2(offset.x, offset.z);
     }
     follow(tilt_, std::atan2(offset.y, flat),
-           barriers.ground && !whom.in_the_air ? ease_of_tilt_in_the_open : ease_of_tilt, stiff);
+           barriers.ground && !whom.in_the_air ? ease_of_tilt_on_the_overworld : ease_of_tilt, stiff);
 }
 
 } // namespace odl::camera

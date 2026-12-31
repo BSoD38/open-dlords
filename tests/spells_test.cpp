@@ -422,12 +422,12 @@ TEST_CASE("spells: how long a condition lasts") {
     }
 
     auto stung = target();
-    CHECK(collectors.seconds_of_pain(collectors.effect(13), creature(), stung, 0, random) == 0.0F);
+    CHECK(collectors.pain_sting_seconds(collectors.effect(13), creature(), stung, 0, random) == 0.0F);
     CHECK(range_of([&] {
               return static_cast<int>(
-                  10 * collectors.seconds_of_pain(collectors.effect(13), creature(), stung, 5, random) + 0.5F);
+                  10 * collectors.pain_sting_seconds(collectors.effect(13), creature(), stung, 5, random) + 0.5F);
           }) == Range{16, 20});
-    CHECK(steam.seconds_of_pain(steam.effect(13), creature(), stung, 5, random) == 2.0F);
+    CHECK(steam.pain_sting_seconds(steam.effect(13), creature(), stung, 5, random) == 2.0F);
 }
 
 TEST_CASE("spells: how long a status lasts") {

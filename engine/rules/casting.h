@@ -87,7 +87,7 @@ struct Caster {
     // plus the delay of its record by its strength (`CombatRules::attack_delay` less the 500 ms of an attack).
     int time_ms = 0;
     // Collector's Edition: the levels that the skill of a member, or a third of the level of a creature, is above
-    // the level of the spell, times the multiplier of the school (docs/systems/spells.md, "How a spell grows").
+    // the level of the spell, times the multiplier of the school (docs/systems/spells.md, "How a spell scales").
     float levels_above = 0;
     // The member has status Quickened (Collector's Edition) or status Flash (Steam).
     bool quick = false;
@@ -141,9 +141,9 @@ void give_back(SpellPool& pool, const formats::MonsterRecord& kind);
 bool can_pay(const SpellPool& pool, const data::Spell& spell);
 void pay(SpellPool& pool, const data::Spell& spell);
 
-// Steam: a creature that casts one of these spells casts none of them for `seconds_between_rationed_spells`.
-bool is_rationed(std::uint16_t spell);
-inline constexpr float seconds_between_rationed_spells = 20.0F;
+// Steam: a creature that casts one of these spells casts none of them for `shared_cooldown`.
+bool has_shared_cooldown(std::uint16_t spell);
+inline constexpr float shared_cooldown = 20.0F;
 
 // What a creature with a target knows when it chooses what to do.
 struct SpellSituation {
@@ -160,8 +160,8 @@ struct SpellSituation {
     // How many of the creatures that it has summoned are alive.
     int summoned = 0;
     bool silenced = false;
-    // Steam: it cast a spell that `is_rationed` in the last `seconds_between_rationed_spells`.
-    bool rationed = false;
+    // Steam: it cast a spell that `has_shared_cooldown` in the last `shared_cooldown`.
+    bool on_shared_cooldown = false;
 };
 
 // The record of a creature that heals the party member that summoned it, and fights nobody.

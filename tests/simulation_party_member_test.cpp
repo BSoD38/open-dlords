@@ -584,7 +584,7 @@ TEST_CASE("a member swings in the combo of its weapon stance, and each hit lands
     };
     // Each of `clicks` is the seconds before a click. Returns the swing that each click starts, or nothing while the
     // member is not ready.
-    const auto fight = [&](float quickness, std::vector<float> clicks, bool jumps = false, std::uint8_t style = 0) {
+    const auto fight = [&](float attack_speed, std::vector<float> clicks, bool jumps = false, std::uint8_t style = 0) {
         simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table, style);
         CHECK(member.style() == style);
         CHECK(member.animations().contains(175));
@@ -601,7 +601,7 @@ TEST_CASE("a member swings in the combo of its weapon stance, and each hit lands
                 member.update(frame, now, std::exchange(steering, {}), world.paths);
                 member.take_hit();
             }
-            member.strike(wait, quickness);
+            member.strike(wait, attack_speed);
             now += frame;
             member.update(frame, now, {}, world.paths);
             const auto* over = member.playing().find(model::Playback::Role::Overlay);
@@ -752,7 +752,7 @@ TEST_CASE("the move that ends a combo roots a member and lands more than once, a
         live(member, 1.0F, holds);
         CHECK(!member.take_held_combo_state());
     }
-    SUBCASE("each sweep lands on what is in its arc, the later the further along, and quickness shortens that") {
+    SUBCASE("each sweep lands on what is in its arc, the later the further along, and attack speed shortens that") {
         auto member = made(pair);
         constexpr std::size_t reached = 7;
         std::vector<rules::Hit::Sweep> asked;

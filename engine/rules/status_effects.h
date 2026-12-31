@@ -105,7 +105,7 @@ struct WeaponSpell {
     float seconds = 0;
 };
 
-// What Freezing Touch, Burning Hands and of Crystal add to a hit, as the spell has grown (docs/systems/spells.md).
+// What Freezing Touch, Burning Hands and of Crystal add to a hit, scaled as the spell (docs/systems/spells.md).
 // The base values, their steps and the spell levels: `chill` 5, 2, 1; `burn` 10, 10, 2; `strength` 2, 10, 2.
 struct Touch {
     // Seconds.

@@ -25,7 +25,7 @@
 namespace odl::simulation {
 
 // The level number that scripts use for the overworld.
-inline constexpr std::int32_t the_open = -1;
+inline constexpr std::int32_t overworld_level = -1;
 
 // A party member as the creatures see it, or a creature that another one has as its target. In world units.
 struct Target {
@@ -55,8 +55,8 @@ inline Target target_at(const formats::Vec3& feet) { return {feet, body_of(forma
 // The world around a creature during an update.
 struct Surroundings {
     const Paths& paths;
-    // The script number of the level that the creature is in, or `the_open`.
-    std::int32_t level = the_open;
+    // The script number of the level that the creature is in, or `overworld_level`.
+    std::int32_t level = overworld_level;
     WorldFlags& flags;
     std::minstd_rand& random;
     // Whom it has as its target or may take for it: the party member or another creature.
@@ -272,7 +272,7 @@ public:
     bool fights() const { return target() && behaviour_.provoked; }
     // Whether it is in combat: its shield is up, it is staggered, or it waits out its own attack delay (1.5C
     // `00442380`).
-    bool in_a_fight() const {
+    bool in_combat() const {
         return !dead() && !gone() &&
                (guards() || until_recovered_ > 0.0F || until_ready_ > 0.0F || until_free_ > 0.0F);
     }
@@ -419,7 +419,7 @@ private:
     bool fired_ = false;
     // The seconds until the missile appears in its hand, and until the missile leaves.
     std::optional<float> until_loaded_;
-    std::optional<float> until_loosed_;
+    std::optional<float> until_fired_;
     // The seconds until its shield is lowered, and until it considers raising it again.
     int shield_chance_ = 0;
     float until_guard_falls_ = 0;

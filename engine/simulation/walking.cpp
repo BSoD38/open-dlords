@@ -219,7 +219,7 @@ std::vector<int> shortest_path(std::vector<Cell>& cells, const Search& search) {
             auto& cell = cells[static_cast<std::size_t>(here + step)];
             if (cell == Cell::Unknown) {
                 const bool open_there =
-                    search.paths.in_the_open(there, search.depth, search.medium, search.obstacles);
+                    search.paths.is_open_space(there, search.depth, search.medium, search.obstacles);
                 cell = open_there ? Cell::Open : Cell::Taken;
             }
             const bool on_the_dearer_side =
@@ -656,7 +656,7 @@ bool Paths::allows(const Vec3& feet, float depth, Medium medium) const {
            (liquid_at({feet.x, feet.y + depth, feet.z}) == Liquid::Water) == (medium == Medium::Water);
 }
 
-bool Paths::in_the_open(const Vec3& feet, float depth, Medium medium, const Obstacles& obstacles) const {
+bool Paths::is_open_space(const Vec3& feet, float depth, Medium medium, const Obstacles& obstacles) const {
     constexpr float units = 1.0F / level::world_units_per_level_unit;
     if (bsp_ != nullptr) {
         return level::in_open_space(*bsp_, Vec3{feet.x, feet.y + Walk::max_step_height, feet.z} * units);

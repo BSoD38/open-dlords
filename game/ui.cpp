@@ -183,7 +183,7 @@ const char* reason_of(rules::Refusal refusal) {
     case Refusal::NoTarget: return "no target";
     case Refusal::OutOfReach: return "out of reach";
     case Refusal::OnCooldown: return "not ready";
-    case Refusal::InAFight: return "in a fight";
+    case Refusal::InCombat: return "in a fight";
     }
     return "";
 }

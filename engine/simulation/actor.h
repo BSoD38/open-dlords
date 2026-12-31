@@ -132,15 +132,15 @@ public:
     rules::SpellPool pool{};
     // Whom its last cast is on, if that is somebody on its side.
     std::optional<std::uint32_t> casts_on;
-    // The seconds until it may cast one of `rules::is_rationed` again.
-    float until_unrationed = 0;
+    // The seconds until it may cast one of `rules::has_shared_cooldown` again.
+    float until_shared_cooldown_ends = 0;
     // Set when it moves, appears or vanishes, until the caller clears it.
     bool moved = false;
 
 private:
     // `from_a_big_body_type`: see `PartyMember::lose`. Returns what it lost.
     int lose(std::int32_t hit_points, bool from_a_big_body_type = false);
-    void perish();
+    void die();
     void learn_to_cast(const rules::CombatRules& combat_rules, const data::SpellTable& spells, float strength);
     void wear_shield(std::int32_t condition);
     void set_weapon_condition(std::int32_t condition, bool second);

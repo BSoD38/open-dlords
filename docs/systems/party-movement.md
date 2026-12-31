@@ -152,7 +152,7 @@ there, with the same numbers but one: `00575b10` holds the body up, `004a6940` a
 what liquid a creature is in, `004af370` picks the leader's sound, `004b1470` and
 `004b3ab0` ease the creature lower, and `004ac530` is the breath under water. The last
 differs in one number: where the head is goes by the lean of the leader's body over 248, not over 256,
-as [its look](#the-steam-release) reaches 248.
+as [its pitch](#the-steam-release) reaches 248.
 
 ## Collisions
 

@@ -17,7 +17,7 @@ bool among(std::uint8_t number, std::initializer_list<std::uint8_t> numbers) {
     return std::find(numbers.begin(), numbers.end(), number) != numbers.end();
 }
 
-bool in_a_fight(std::uint8_t stance) {
+bool is_fighting_stance(std::uint8_t stance) {
     return among(stance, {creature_stance::fighting, creature_stance::fighting_with_bow});
 }
 
@@ -38,9 +38,10 @@ void leave_fighting_stance(Playback& playback, const model::AnimationSet& set, c
         return;
     }
     const auto* next = playback.find(Role::Next);
-    if (in_a_fight(base->number) || passes_the_time(base->number) || (next != nullptr && in_a_fight(next->number))) {
+    if (is_fighting_stance(base->number) || passes_the_time(base->number) ||
+        (next != nullptr && is_fighting_stance(next->number))) {
         auto at_ease = creature;
-        if (in_a_fight(creature.stance)) {
+        if (is_fighting_stance(creature.stance)) {
             at_ease.stance = creature_stance::at_ease;
         }
         act(playback, set, table, level::creature_action::stand, at_ease, now);

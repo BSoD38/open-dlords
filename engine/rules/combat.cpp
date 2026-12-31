@@ -677,7 +677,7 @@ float CombatRules::shot_delay(const data::Character& member, const data::ItemTab
 }
 
 // Steam `004389d0`.
-float CombatRules::quickness_of_swings(const data::Character& member, std::uint8_t stance) const {
+float CombatRules::attack_speed(const data::Character& member, std::uint8_t stance) const {
     constexpr std::uint8_t two_daggers = 3;
     const float of_the_level = 1.0F + 0.02F * static_cast<float>(member.level);
     return !steam_version_ ? 1.0F : stance == two_daggers ? 0.8F * of_the_level : of_the_level;

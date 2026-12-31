@@ -116,7 +116,7 @@ public:
     }
     // Whether no level wall is there, or on the overworld, no water that keeps the creature out. Much cheaper than
     // `footing`.
-    bool in_the_open(const formats::Vec3& feet, float depth, Medium medium, const Obstacles& obstacles) const;
+    bool is_open_space(const formats::Vec3& feet, float depth, Medium medium, const Obstacles& obstacles) const;
 
 private:
     static const Obstacles no_obstacles;

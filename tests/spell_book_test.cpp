@@ -433,7 +433,7 @@ TEST_CASE("in the Steam release a cast without a target or a fit weapon takes no
     CHECK(member.carried[1].cooldown == 0.0F);
     CHECK(book.cast(member, 2, alone, random) == Refusal::NoTarget);
     CHECK(member.carried[2].amount == 1);
-    CHECK(book.cast(member, 3, {.in_a_fight = true}, random) == Refusal::InAFight);
+    CHECK(book.cast(member, 3, {.in_combat = true}, random) == Refusal::InCombat);
     CHECK(book.cast(member, 3, {.silenced = true}, random) == Refusal::None);
     // The cooldown of Sneak begins once the member is seen again.
     book.pass_time(member, 10, {.sneaking = true});
@@ -486,7 +486,7 @@ TEST_CASE("mana comes back by the Intellect and the level, faster in camp and sl
     // (10 + 40) / 5 a second.
     CHECK(after(1, {}) == 10);
     CHECK(after(1, {.in_camp = true}) == 50);
-    CHECK(after(5, {.in_a_fight = true}) == 10);
+    CHECK(after(5, {.in_combat = true}) == 10);
     CHECK(after(5, {.casting = true}) == 0);
     member.skills[channel] = 20;
     CHECK(after(1, {}) == 20);

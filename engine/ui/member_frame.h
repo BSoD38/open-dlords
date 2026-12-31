@@ -50,8 +50,7 @@ struct MemberFrame {
         int experience_of_next_level = 0;
         bool poisoned = false;
         bool afraid = false;
-        // What it has left of its breath. The frame shows nothing of a breath that is whole, or of one whose most
-        // is 0.
+        // What it has left of its breath. The frame shows nothing of a full breath, or of one whose most is 0.
         int breath = 0;
         int max_breath = 0;
     };

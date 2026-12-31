@@ -131,7 +131,7 @@ constexpr float deep_enough = 512.0F;
 constexpr float rising_speed = 768.0F;
 constexpr float time_to_come_out = 1.0F;
 constexpr float hears_steps_within = 4096.0F;
-constexpr float hears_steps_in_the_open_within = 8192.0F;
+constexpr float hears_steps_on_the_overworld_within = 8192.0F;
 constexpr float time_to_come_to = 0.1F;
 // How long a corpse stays (1.5C `0041ba50`).
 constexpr float time_to_lie = 5.0F;
@@ -280,7 +280,7 @@ void ActingCreature::die() {
     landed_.clear();
     until_theft_.reset();
     until_loaded_.reset();
-    until_loosed_.reset();
+    until_fired_.reset();
     casting_.stop();
     step_.reset();
     combo_state_ = 0;
@@ -323,7 +323,7 @@ void ActingCreature::stand_held() {
     casting_.stop();
     coming_.clear();
     until_theft_.reset();
-    until_loosed_.reset();
+    until_fired_.reset();
     until_guard_falls_ = 0.0F;
     combo_state_ = 0;
     step_.reset();
@@ -520,7 +520,7 @@ void ActingCreature::follow_script(float seconds, const Surroundings& around, co
 
 void ActingCreature::recover(float seconds, const Surroundings& around) {
     const float hears_within =
-        around.level == the_open ? hears_steps_in_the_open_within : hears_steps_within;
+        around.level == overworld_level ? hears_steps_on_the_overworld_within : hears_steps_within;
     const auto& party_member = around.party_member();
     if (behaviour_.mode == Behaviour::dormant && comes_out_by_itself_ && party_member &&
         walk_.distance_to(party_member->feet) <= hears_within) {
@@ -703,7 +703,7 @@ void ActingCreature::shoot_at(const Target& target, const Paths& paths) {
     if (!loaded_) {
         until_loaded_ = shot.appears;
     }
-    until_loosed_ = shot.leaves;
+    until_fired_ = shot.leaves;
     start(shot.action);
 }
 
@@ -715,8 +715,8 @@ void ActingCreature::handle_the_missile(float seconds) {
         until_loaded_.reset();
         loaded_ = true;
     }
-    if (until_loosed_ && (*until_loosed_ -= seconds) <= 0.0F) {
-        until_loosed_.reset();
+    if (until_fired_ && (*until_fired_ -= seconds) <= 0.0F) {
+        until_fired_.reset();
         fired_ = std::exchange(loaded_, false);
         const auto& shot = ranged_attack_->shot;
         if (shot.appears_again && ranged_in_hand_) {

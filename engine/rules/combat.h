@@ -262,7 +262,7 @@ public:
     // `004383c0`).
     float shot_delay(const data::Character& member, const data::ItemTable& items, bool thrown) const;
     // Divides the duration of a member's swings. `stance` is a result of `weapon_stance`.
-    float quickness_of_swings(const data::Character& member, std::uint8_t stance) const;
+    float attack_speed(const data::Character& member, std::uint8_t stance) const;
     AttackResult resolve_attack(const Fighter& attacker, const Weapon& weapon, const Fighter& target,
                                 std::minstd_rand& random) const;
     // A shot or thrown item meets `target` (1.5C `00428ba0`, Steam `0042d9b0`). `missile` is the item that flies: the
@@ -315,8 +315,8 @@ public:
     // A member takes its fighting stance when an enemy is within this distance, and within this angle to
     // either side of where it faces (1.5C `00494910` as called by `00442700`, Steam `004a9e60` and `0044b450`).
     // In world units, and in units of 1024 to a full turn.
-    float reach_of_a_fight() const { return steam_version_ ? 32768.0F : 24576.0F; }
-    float arc_of_a_fight() const { return steam_version_ ? 192.0F : 128.0F; }
+    float combat_range() const { return steam_version_ ? 32768.0F : 24576.0F; }
+    float combat_arc() const { return steam_version_ ? 192.0F : 128.0F; }
     // A creature attacks once its weapon would get this far into its target and itself, in world units (1.5C
     // `0053ae90`, Steam `0056dd80`).
     float hit_depth() const { return steam_version_ ? 960.0F : 1024.0F; }

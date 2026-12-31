@@ -31,7 +31,7 @@ enum class Refusal : std::uint8_t {
     OutOfReach,
     OnCooldown,
     // The member has dealt or taken a hit in the last 5 seconds, and cannot sneak.
-    InAFight,
+    InCombat,
 };
 
 // What bears on a cast besides the member's sheet.
@@ -43,7 +43,7 @@ struct CasterState {
     // The member is in another action or cast.
     bool busy = false;
     // Within 5 seconds of a hit dealt or taken.
-    bool in_a_fight = false;
+    bool in_combat = false;
     // The creature that the member aims at, or else the enemy ahead of it.
     bool has_a_target = true;
     // The target is near enough to touch.
@@ -84,7 +84,7 @@ public:
 
     struct Rest {
         bool in_camp = false;
-        bool in_a_fight = false;
+        bool in_combat = false;
         bool casting = false;
         // The cooldown of Sneak waits for the end of it.
         bool sneaking = false;
@@ -108,7 +108,7 @@ public:
     // What a member's first class teaches it when it gains a level (Steam `004fd460`).
     void learn_of_the_level(data::Character& member) const;
 
-    // The number of the skill that the spell grows with.
+    // The number of the skill that the spell scales with.
     int skill_for(const data::Spell& spell) const;
     SpellPower power(const data::Character& member, const data::Spell& spell) const;
 

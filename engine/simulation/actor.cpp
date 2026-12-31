@@ -339,7 +339,7 @@ void Actor::crush(bool heavy) {
     }
 }
 
-void Actor::perish() {
+void Actor::die() {
     life.die();
     status_rules_.die(life.status_effects);
     life.set_corpse_time(rules_.corpse_duration());
@@ -356,7 +356,7 @@ int Actor::lose(std::int32_t hit_points, bool from_a_big_body_type) {
     hit_points_ -= hit_points;
     hurt_ = true;
     if (hit_points_ <= 0) {
-        perish();
+        die();
         return hit_points;
     }
     status_rules_.wake(life.status_effects);
@@ -412,7 +412,7 @@ void Actor::wear_weapon(const rules::AttackResult& result, const rules::Fighter&
 
 void Actor::take_poison_damage() {
     if (life.can_be_hurt() && --hit_points_ <= 0) {
-        perish();
+        die();
     }
 }
 

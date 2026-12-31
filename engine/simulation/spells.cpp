@@ -62,7 +62,7 @@ rules::CasterState Simulation::state_of_the_caster() const {
             .silenced = on.has(Condition::Silenced),
             .ill = on.has(Condition::Ill),
             .busy = !leader_->can_use_items() || leader_->casting().is_steady() || leader_->casting().is_held(),
-            .in_a_fight = leader_->in_a_fight(),
+            .in_combat = leader_->in_combat(),
             .has_a_target = has_a_target,
             .target_in_reach = has_a_target && target->life.hit_score_from(
                                                    member, heading_towards(member.feet, target->creature.position),
@@ -87,7 +87,7 @@ rules::Refusal Simulation::cast(std::size_t place) {
     const auto& on = character.status_effects;
     const bool steam = combat_rules_->is_steam_version();
     const auto& effect = spell_rules_->effect(spell->number);
-    const auto power = spell_caster(Somebody{}, effect);
+    const auto power = spell_caster(Combatant{}, effect);
     const rules::Caster caster{
         .steam_version = steam,
         .member = true,
@@ -125,7 +125,7 @@ void Simulation::practise(const data::Spell& spell, const rules::Cast& cast) {
     }
 }
 
-rules::SpellCaster Simulation::spell_caster(std::optional<Somebody> who, const rules::SpellEffect& effect) {
+rules::SpellCaster Simulation::spell_caster(std::optional<Combatant> who, const rules::SpellEffect& effect) {
     if (!who) {
         return {.nobody = true};
     }
@@ -152,7 +152,7 @@ rules::SpellCaster Simulation::spell_caster(std::optional<Somebody> who, const r
             .body_type = actor.creature.body_type};
 }
 
-rules::SpellTarget Simulation::spell_target(Somebody who, const Vec3& from) {
+rules::SpellTarget Simulation::spell_target(Combatant who, const Vec3& from) {
     const auto being = being_of(who);
     const auto& on = statuses_of(who);
     rules::SpellTarget target{.fighter = fighter_of(who, from, rules::Spells::arc_of_a_shield),
@@ -243,7 +243,7 @@ void Simulation::choose_a_spell(Actor& actor, const std::optional<Target>& targe
                                           .someone_is_hurt = hurt.has_value(),
                                           .summoned = static_cast<int>(own),
                                           .silenced = actor.life.status_effects.has(Condition::Silenced),
-                                          .rationed = actor.until_unrationed > 0.0F};
+                                          .on_shared_cooldown = actor.until_shared_cooldown_ends > 0.0F};
     if (const auto chosen = rules::next_spell(kind, *spells_, actor.pool, situation, random_)) {
         start_cast(actor, chosen->spell, chosen->on_who_is_hurt ? hurt : std::nullopt);
     }
@@ -256,12 +256,12 @@ void Simulation::start_cast(Actor& actor, std::uint16_t number, std::optional<st
         return;
     }
     rules::pay(actor.pool, *spell);
-    if (rules::is_rationed(number)) {
-        actor.until_unrationed = rules::seconds_between_rationed_spells;
+    if (rules::has_shared_cooldown(number)) {
+        actor.until_shared_cooldown_ends = rules::shared_cooldown;
     }
     actor.casts_on = on_who_is_hurt;
     const auto& effect = spell_rules_->effect(number);
-    const auto power = spell_caster(Somebody{&actor}, effect);
+    const auto power = spell_caster(Combatant{&actor}, effect);
     stop_hiding({&actor});
     actor.life.cast(rules::cast_of(
         *spell,
@@ -275,7 +275,7 @@ void Simulation::start_cast(Actor& actor, std::uint16_t number, std::optional<st
 }
 
 // 1.5C `0044ae80`, Steam `0045d0a0`.
-std::pair<Vec3, Vec3> Simulation::aim(Somebody by, std::optional<Somebody> at, float turn) {
+std::pair<Vec3, Vec3> Simulation::aim(Combatant by, std::optional<Combatant> at, float turn) {
     const bool member = by.actor == nullptr;
     const auto how = rules::aim_of_a_spell(member, combat_rules_->is_steam_version());
     const auto caster = side(by);
@@ -291,7 +291,7 @@ std::pair<Vec3, Vec3> Simulation::aim(Somebody by, std::optional<Somebody> at, f
     return {from, to - direction_towards(from, to) * nearer};
 }
 
-void Simulation::launch_spells(Somebody by) {
+void Simulation::launch_spells(Combatant by) {
     if (!spell_rules_) {
         return;
     }
@@ -301,15 +301,16 @@ void Simulation::launch_spells(Somebody by) {
     }
 }
 
-void Simulation::launch_spell(Somebody by, const rules::Launch& launch) {
+void Simulation::launch_spell(Combatant by, const rules::Launch& launch) {
     using At = rules::Launch::At;
     const auto caster = side(by);
-    const auto friendly = by.actor != nullptr ? somebody(by.actor->casts_on) : std::nullopt;
-    std::optional<Somebody> on = by;
+    const auto friendly = by.actor != nullptr ? find_combatant(by.actor->casts_on) : std::nullopt;
+    std::optional<Combatant> on = by;
     if (launch.at == At::Friend) {
         on = friendly ? friendly : on;
     } else if (launch.at != At::Caster) {
-        on = friendly ? friendly : somebody(by.actor != nullptr ? by.actor->life.target() : leader_->as_a_target().foe);
+        on = friendly ? friendly
+                      : find_combatant(by.actor != nullptr ? by.actor->life.target() : leader_->as_a_target().foe);
     }
     const auto number = on ? std::optional(side(*on).number) : std::nullopt;
     auto [from, to] = launch.at == At::Caster ? std::pair(caster.chest(), caster.chest()) : aim(by, on, launch.turn);
@@ -341,7 +342,7 @@ void Simulation::spring(const SceneEvents::Sprung& sprung) {
         return;
     }
     const auto [kind, spell] = missiles[static_cast<std::size_t>(sprung.effect)];
-    const auto at = side(Somebody{});
+    const auto at = side(Combatant{});
     if (!spell_flights_.launch(
             {kind, spell, std::nullopt, at.number, std::nullopt, prop->position + above, at.chest()})) {
         apply_spell(spell, std::nullopt, middle_of(at), at.number);
@@ -358,11 +359,11 @@ void Simulation::update_spell_flights() {
     for (const auto& touch : spell_flights_.take_touches()) {
         using Dosing = rules::SpellEffect::Dosing;
         const auto& effect = spell_rules_->effect(touch.spell);
-        const auto on = somebody(touch.creature);
+        const auto on = find_combatant(touch.creature);
         if (effect.work != rules::SpellEffect::Work::Stream || !on || !lives(*on)) {
             continue;
         }
-        const auto by = somebody(touch.caster);
+        const auto by = find_combatant(touch.caster);
         const auto caster = spell_caster(by, effect);
         if (!spell_rules_->meets(effect, caster, spell_target(*on, touch.at), by == on)) {
             continue;
@@ -384,11 +385,11 @@ void Simulation::update_spell_streams(float seconds) {
         auto& [who, doses] = entry;
         const auto& [caster, creature, number] = who;
         const auto due = doses.pass(static_cast<int>(std::lround(seconds * 1000.0F)));
-        const auto on = somebody(creature);
+        const auto on = find_combatant(creature);
         if (!on || !lives(*on)) {
             return true;
         }
-        const auto by = somebody(caster);
+        const auto by = find_combatant(caster);
         const auto& effect = spell_rules_->effect(number);
         const auto from = side(by ? *by : *on).feet;
         const ArrivedSpell spell{effect, spell_caster(by, effect), by, from, {}};
@@ -429,8 +430,8 @@ void Simulation::apply_spell(std::uint16_t spell, std::optional<std::uint32_t> c
     if (!spell_rules_) {
         return;
     }
-    const auto by = somebody(caster);
-    const auto target = somebody(on);
+    const auto by = find_combatant(caster);
+    const auto target = find_combatant(on);
     const auto& effect = spell_rules_->effect(spell);
     apply_effect(effect, by, at, target);
     if (const auto also = spell_rules_->also(effect)) {
@@ -438,8 +439,8 @@ void Simulation::apply_spell(std::uint16_t spell, std::optional<std::uint32_t> c
     }
 }
 
-void Simulation::apply_effect(const rules::SpellEffect& effect, std::optional<Somebody> by, const Vec3& at,
-                              std::optional<Somebody> on) {
+void Simulation::apply_effect(const rules::SpellEffect& effect, std::optional<Combatant> by, const Vec3& at,
+                              std::optional<Combatant> on) {
     using Centre = rules::SpellEffect::Centre;
     using Work = rules::SpellEffect::Work;
     const auto caster = spell_caster(by, effect);
@@ -469,7 +470,7 @@ void Simulation::apply_effect(const rules::SpellEffect& effect, std::optional<So
     } else if (by && (effect.centre == Centre::Caster || effect.centre == Centre::TargetOrCaster)) {
         spell.centre = middle_of(side(*by));
     }
-    const auto reach = [&](Somebody who) {
+    const auto reach = [&](Combatant who) {
         if (lives(who)) {
             apply_spell_to(spell, who, length(middle_of(side(who)) - spell.centre));
         }
@@ -497,7 +498,7 @@ void Simulation::charge(Steering& steering) {
     if (!charge_) {
         return;
     }
-    const auto foe = somebody(charge_->at);
+    const auto foe = find_combatant(charge_->at);
     const auto& movement = leader_->movement;
     if (foe && lives(*foe) && !leader_->dead() && rules::can_walk(leader_->character->status_effects) &&
         !movement.in_the_air()) {
@@ -515,7 +516,7 @@ void Simulation::charge(Steering& steering) {
     charge_.reset();
 }
 
-void Simulation::apply_spell_to(const ArrivedSpell& spell, Somebody on, float apart) {
+void Simulation::apply_spell_to(const ArrivedSpell& spell, Combatant on, float apart) {
     using Work = rules::SpellEffect::Work;
     const auto& effect = spell.effect;
     const auto& caster = spell.caster;
@@ -537,7 +538,7 @@ void Simulation::apply_spell_to(const ArrivedSpell& spell, Somebody on, float ap
         const auto done = spell_rules_->damage(effect, caster, target, apart, random_);
         keep();
         const int lost = deal_damage(spell, on, target, done);
-        if (const float pain = spell_rules_->seconds_of_pain(effect, caster, target, lost, random_); pain > 0.0F) {
+        if (const float pain = spell_rules_->pain_sting_seconds(effect, caster, target, lost, random_); pain > 0.0F) {
             apply_condition(spell, on, Condition::Paralysed, pain);
         }
         provoke(on, spell.by);
@@ -599,7 +600,7 @@ void Simulation::apply_spell_to(const ArrivedSpell& spell, Somebody on, float ap
     }
 }
 
-int Simulation::deal_damage(const ArrivedSpell& spell, Somebody on, const rules::SpellTarget& target,
+int Simulation::deal_damage(const ArrivedSpell& spell, Combatant on, const rules::SpellTarget& target,
                             const rules::SpellDamage& done) {
     const auto& result = done.attack;
     if (on.actor != nullptr) {
@@ -647,12 +648,12 @@ int Simulation::deal_damage(const ArrivedSpell& spell, Somebody on, const rules:
     return lost;
 }
 
-void Simulation::apply_condition(const ArrivedSpell& spell, Somebody on, Condition condition, float seconds) {
+void Simulation::apply_condition(const ArrivedSpell& spell, Combatant on, Condition condition, float seconds) {
     const auto by = spell.by ? std::optional(being_of(*spell.by)) : std::nullopt;
     status_rules_->apply_condition(statuses_of(on), being_of(on), condition, seconds, by ? &*by : nullptr, random_);
 }
 
-void Simulation::apply_statuses(const ArrivedSpell& spell, Somebody on, const rules::SpellTarget& target) {
+void Simulation::apply_statuses(const ArrivedSpell& spell, Combatant on, const rules::SpellTarget& target) {
     const auto& effect = spell.effect;
     const auto seconds = spell_rules_->seconds_of_status(effect, spell.caster, target);
     if (!seconds) {
@@ -678,7 +679,7 @@ void Simulation::apply_statuses(const ArrivedSpell& spell, Somebody on, const ru
     }
 }
 
-void Simulation::cure(Somebody who, const rules::SpellCure& what) {
+void Simulation::cure(Combatant who, const rules::SpellCure& what) {
     using rules::Cure;
     auto& on = statuses_of(who);
     const auto being = being_of(who);

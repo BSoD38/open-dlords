@@ -301,16 +301,16 @@ public:
 
 private:
     // The leader or a creature.
-    struct Somebody {
+    struct Combatant {
         // Null for the leader.
         Actor* actor = nullptr;
 
-        bool operator==(const Somebody&) const = default;
+        bool operator==(const Combatant&) const = default;
     };
     // A melee attack or a missile that reaches somebody.
     struct Attack {
-        Somebody by;
-        Somebody on;
+        Combatant by;
+        Combatant on;
         // The weapon that strikes, or the missile.
         const data::ItemRecord& item;
         rules::Fighter attacker;
@@ -323,35 +323,35 @@ private:
 
     void step(float seconds, double now, const std::optional<Target>& member);
     // Nothing for a number that nobody has, and for a leader without a character.
-    std::optional<Somebody> somebody(std::optional<std::uint32_t> number);
-    data::StatusEffects& statuses_of(Somebody who);
-    bool lives(Somebody who) const;
-    std::int32_t max_hit_points_of(Somebody who) const;
-    Side side(Somebody who) const;
-    rules::Being being_of(Somebody who) const;
+    std::optional<Combatant> find_combatant(std::optional<std::uint32_t> number);
+    data::StatusEffects& statuses_of(Combatant who);
+    bool lives(Combatant who) const;
+    std::int32_t max_hit_points_of(Combatant who) const;
+    Side side(Combatant who) const;
+    rules::Being being_of(Combatant who) const;
     // As a target, with its guard if that faces `struck_from`.
-    rules::Fighter fighter_of(Somebody who, const formats::Vec3& struck_from, float half_the_arc = 128.0F) const;
+    rules::Fighter fighter_of(Combatant who, const formats::Vec3& struck_from, float half_the_arc = 128.0F) const;
     // The attack as the status effects of both change it.
     Attack adjusted_by_statuses(Attack attack);
     // What an attack does besides its damage and its push, and its visual effects.
     void apply_side_effects(const Attack& attack, const rules::AttackResult& result);
     void spit_at(const Attack& attack);
-    rules::Touch touch_of(Somebody who);
+    rules::Touch touch_of(Combatant who);
     // Takes hit points and returns how many. `by`: who is hurt in turn by one that takes vengeance. `felt`: see
     // `Actor::be_hurt`.
-    int hurt(Somebody on, std::int32_t damage, std::optional<Somebody> by, bool felt = false, bool bleeds = true);
-    void heal(Somebody who, std::int32_t hit_points);
-    void push(Somebody who, const formats::Vec3& velocity);
-    void provoke(Somebody who, std::optional<Somebody> by);
+    int hurt(Combatant on, std::int32_t damage, std::optional<Combatant> by, bool felt = false, bool bleeds = true);
+    void heal(Combatant who, std::int32_t hit_points);
+    void push(Combatant who, const formats::Vec3& velocity);
+    void provoke(Combatant who, std::optional<Combatant> by);
     // In the Steam version an attack and a cast end that.
-    void stop_hiding(Somebody who);
-    void update_statuses(Somebody who, float seconds);
+    void stop_hiding(Combatant who);
+    void update_statuses(Combatant who, float seconds);
     void update_all_statuses(float seconds);
 
     // The leader practises the skill of a spell that it casts.
     void practise(const data::Spell& spell, const rules::Cast& cast);
-    rules::SpellCaster spell_caster(std::optional<Somebody> who, const rules::SpellEffect& effect);
-    rules::SpellTarget spell_target(Somebody who, const formats::Vec3& from);
+    rules::SpellCaster spell_caster(std::optional<Combatant> who, const rules::SpellEffect& effect);
+    rules::SpellTarget spell_target(Combatant who, const formats::Vec3& from);
     // Has a creature that is ready for it cast a spell.
     void choose_a_spell(Actor& actor, const std::optional<Target>& target);
     // It casts the spell with this number on its target, or on the creature or member that it heals.
@@ -360,28 +360,28 @@ private:
     // The number of the one on its side that most needs healing.
     std::optional<std::uint32_t> who_is_hurt(const Actor& healer) const;
     // The spells of a cast that leave in this update.
-    void launch_spells(Somebody by);
-    void launch_spell(Somebody by, const rules::Launch& launch);
+    void launch_spells(Combatant by);
+    void launch_spell(Combatant by, const rules::Launch& launch);
     // Where a missile is aimed from and to, turned by `turn` units of angle.
-    std::pair<formats::Vec3, formats::Vec3> aim(Somebody by, std::optional<Somebody> at, float turn);
-    void apply_effect(const rules::SpellEffect& effect, std::optional<Somebody> by, const formats::Vec3& at,
-                      std::optional<Somebody> on);
+    std::pair<formats::Vec3, formats::Vec3> aim(Combatant by, std::optional<Combatant> at, float turn);
+    void apply_effect(const rules::SpellEffect& effect, std::optional<Combatant> by, const formats::Vec3& at,
+                      std::optional<Combatant> on);
     // A spell that has arrived.
     struct ArrivedSpell {
         const rules::SpellEffect& effect;
         rules::SpellCaster caster;
-        std::optional<Somebody> by;
+        std::optional<Combatant> by;
         formats::Vec3 centre;
         // Rolled once for all that the spell heals.
         std::optional<rules::SpellCure> cure;
     };
-    void apply_spell_to(const ArrivedSpell& spell, Somebody on, float apart);
+    void apply_spell_to(const ArrivedSpell& spell, Combatant on, float apart);
     // Returns what `on` lost.
-    int deal_damage(const ArrivedSpell& spell, Somebody on, const rules::SpellTarget& target,
+    int deal_damage(const ArrivedSpell& spell, Combatant on, const rules::SpellTarget& target,
                     const rules::SpellDamage& done);
-    void apply_condition(const ArrivedSpell& spell, Somebody on, data::Condition condition, float seconds);
-    void apply_statuses(const ArrivedSpell& spell, Somebody on, const rules::SpellTarget& target);
-    void cure(Somebody who, const rules::SpellCure& what);
+    void apply_condition(const ArrivedSpell& spell, Combatant on, data::Condition condition, float seconds);
+    void apply_statuses(const ArrivedSpell& spell, Combatant on, const rules::SpellTarget& target);
+    void cure(Combatant who, const rules::SpellCure& what);
     // Has the leader run at whom it charges, until it is there.
     void charge(Steering& steering);
     // The spells that arrive or touch somebody in this update.
@@ -569,13 +569,13 @@ private:
     // Whether a character talks with the leader.
     bool in_a_talk() const;
     rules::Party party() const;
-    // Empty in the open.
+    // Empty on the overworld.
     std::optional<std::uint8_t> level_of_the_place() const;
     std::optional<formats::Vec3> on_the_ground(const formats::Vec3& place) const;
     // Whether a creature of this radius can be put at `feet` (1.5C `00463bb0`).
     bool is_free(const formats::Vec3& feet, float radius) const;
     // A free spot of the overworld `away` from the leader, with the heading from the leader to it (1.5C `004641f0`).
-    std::optional<std::pair<formats::Vec3, float>> spot_in_the_open(float away) const;
+    std::optional<std::pair<formats::Vec3, float>> spot_on_the_overworld(float away) const;
     // The same in a level (1.5C `004d5b60`): at a waypoint that no creature stands at and the leader does not see
     // from within 28,672 units.
     std::optional<std::pair<formats::Vec3, float>> spot_by_the_waypoints();
@@ -610,8 +610,8 @@ private:
     std::optional<effects::Surroundings> effect_surroundings_;
     // Keyed by object number.
     std::map<std::uint32_t, StandingProp> standing_props_;
-    // `the_open` for the overworld.
-    std::int32_t level_ = the_open;
+    // `overworld_level` for the overworld.
+    std::int32_t level_ = overworld_level;
     level::MovingDoors doors_;
     bool doors_moved_ = false;
     // All doors have been told to move at once, and their waypoints are not yet updated.

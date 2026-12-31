@@ -49,7 +49,7 @@ public:
     bool starts(std::uint8_t segment, bool with_terrain, const Party& party, int about, int fighting, float since_rest,
                 std::minstd_rand& random) const;
     // Whether an encounter of this segment tells water from land.
-    bool minds_water(std::uint8_t segment) const;
+    bool distinguishes_water(std::uint8_t segment) const;
     // Whether a monster that hides in the ground is put near the party in this segment.
     bool brings_nearer(std::uint8_t segment, const formats::MonsterRecord& kind) const;
     // Draws the monster of a random encounter, 0 for none. `table` is the table of the place.

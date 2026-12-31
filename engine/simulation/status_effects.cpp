@@ -15,34 +15,34 @@ using data::Condition;
 using data::Status;
 using formats::Vec3;
 
-std::optional<Simulation::Somebody> Simulation::somebody(std::optional<std::uint32_t> number) {
+std::optional<Simulation::Combatant> Simulation::find_combatant(std::optional<std::uint32_t> number) {
     if (!number) {
         return std::nullopt;
     }
     if (*number == level::first_party_member) {
-        return leader_ && leader_->character != nullptr ? std::optional(Somebody{}) : std::nullopt;
+        return leader_ && leader_->character != nullptr ? std::optional(Combatant{}) : std::nullopt;
     }
     auto* actor = actor_with(*number);
-    return actor != nullptr ? std::optional(Somebody{actor}) : std::nullopt;
+    return actor != nullptr ? std::optional(Combatant{actor}) : std::nullopt;
 }
 
-data::StatusEffects& Simulation::statuses_of(Somebody who) {
+data::StatusEffects& Simulation::statuses_of(Combatant who) {
     return who.actor != nullptr ? who.actor->life.status_effects : leader_->character->status_effects;
 }
 
-bool Simulation::lives(Somebody who) const {
+bool Simulation::lives(Combatant who) const {
     return who.actor != nullptr ? who.actor->is_seen() && !who.actor->life.dead() : !leader_->dead();
 }
 
-std::int32_t Simulation::max_hit_points_of(Somebody who) const {
+std::int32_t Simulation::max_hit_points_of(Combatant who) const {
     return who.actor != nullptr ? who.actor->max_hit_points() : combat_rules_->max_hit_points(*leader_->character);
 }
 
-Side Simulation::side(Somebody who) const {
+Side Simulation::side(Combatant who) const {
     return who.actor != nullptr ? simulation::side_of(*who.actor) : simulation::side_of(*leader_);
 }
 
-rules::Being Simulation::being_of(Somebody who) const {
+rules::Being Simulation::being_of(Combatant who) const {
     // Monsters of these types are not made of flesh.
     constexpr std::array bloodless{2, 3, 4, 15};
     if (who.actor == nullptr) {
@@ -71,7 +71,7 @@ rules::Being Simulation::being_of(Somebody who) const {
     return being;
 }
 
-rules::Fighter Simulation::fighter_of(Somebody who, const Vec3& struck_from, float half_the_arc) const {
+rules::Fighter Simulation::fighter_of(Combatant who, const Vec3& struck_from, float half_the_arc) const {
     auto fighter = who.actor != nullptr ? who.actor->fighter() : combat_rules_->member(*leader_->character, *items_);
     fighter.guards = (who.actor != nullptr ? who.actor->life.guards() : leader_->guards()) &&
                      is_at_the_guard_of(side(who), struck_from, half_the_arc);
@@ -88,21 +88,21 @@ Simulation::Attack Simulation::adjusted_by_statuses(Attack attack) {
     attack.avenged = of_target.has(Status::Vengeance);
     if (const auto touch = attack.missile ? std::nullopt : status_rules_->touch_weapon(of_attacker)) {
         auto effect = spell_rules_->effect(touch->spell);
-        effect.grows = true;
-        attack.weapon.damage = spell_rules_->grown(touch->damage, effect, spell_caster(attack.by, effect));
+        effect.scales = true;
+        attack.weapon.damage = spell_rules_->scaled(touch->damage, effect, spell_caster(attack.by, effect));
     }
     return attack;
 }
 
-rules::Touch Simulation::touch_of(Somebody who) {
-    const auto grown = [&](float base, float step, int level) {
+rules::Touch Simulation::touch_of(Combatant who) {
+    const auto scaled = [&](float base, float step, int level) {
         rules::SpellEffect effect;
         effect.level = level;
-        effect.grows = true;
+        effect.scales = true;
         effect.skill = combat_rules_->is_steam_version() ? 18 : 30;
-        return spell_rules_->grown(rules::Growing{base, step}, effect, spell_caster(who, effect));
+        return spell_rules_->scaled(rules::ScalingValue{base, step}, effect, spell_caster(who, effect));
     };
-    return {.chill = grown(5, 2, 1), .burn = grown(10, 10, 2), .strength = grown(2, 10, 2)};
+    return {.chill = scaled(5, 2, 1), .burn = scaled(10, 10, 2), .strength = scaled(2, 10, 2)};
 }
 
 void Simulation::apply_side_effects(const Attack& attack, const rules::AttackResult& result) {
@@ -156,9 +156,10 @@ void Simulation::spit_at(const Attack& attack) {
     constexpr std::uint8_t shown = 95;
     auto effect = spell_rules_->effect(of_the_shield);
     effect.level = 5;
-    effect.grows = combat_rules_->is_steam_version();
+    effect.scales = combat_rules_->is_steam_version();
     const int damage = rules::roll(
-        spell_rules_->grown(status_rules_->spitting_shield_damage(), effect, spell_caster(attack.on, effect)), random_);
+        spell_rules_->scaled(status_rules_->spitting_shield_damage(), effect, spell_caster(attack.on, effect)),
+        random_);
     const auto from = side(attack.on);
     const auto to = side(attack.by);
     hurt(attack.by, damage, attack.on);
@@ -168,7 +169,7 @@ void Simulation::spit_at(const Attack& attack) {
              rules::push_of({rules::AttackResult::Outcome::Hit, damage, damage}, attack.target, attack.attacker));
 }
 
-int Simulation::hurt(Somebody on, std::int32_t damage, std::optional<Somebody> by, bool felt, bool bleeds) {
+int Simulation::hurt(Combatant on, std::int32_t damage, std::optional<Combatant> by, bool felt, bool bleeds) {
     const bool avenged = by && status_rules_ && statuses_of(on).has(Status::Vengeance);
     int lost = 0;
     if (on.actor != nullptr) {
@@ -185,7 +186,7 @@ int Simulation::hurt(Somebody on, std::int32_t damage, std::optional<Somebody> b
     return lost;
 }
 
-void Simulation::heal(Somebody who, std::int32_t hit_points) {
+void Simulation::heal(Combatant who, std::int32_t hit_points) {
     if (events_ != nullptr && events_->stops_healing()) {
         return;
     }
@@ -197,7 +198,7 @@ void Simulation::heal(Somebody who, std::int32_t hit_points) {
     }
 }
 
-void Simulation::push(Somebody who, const Vec3& velocity) {
+void Simulation::push(Combatant who, const Vec3& velocity) {
     if (who.actor != nullptr) {
         who.actor->life.push(velocity);
     } else {
@@ -206,7 +207,7 @@ void Simulation::push(Somebody who, const Vec3& velocity) {
 }
 
 // 1.5C `0041cdc0`, Steam `00427730`.
-void Simulation::provoke(Somebody who, std::optional<Somebody> by) {
+void Simulation::provoke(Combatant who, std::optional<Combatant> by) {
     if (who.actor == nullptr || !by || who == *by) {
         return;
     }
@@ -218,7 +219,7 @@ void Simulation::provoke(Somebody who, std::optional<Somebody> by) {
     }
 }
 
-void Simulation::stop_hiding(Somebody who) {
+void Simulation::stop_hiding(Combatant who) {
     if (status_rules_ && combat_rules_->is_steam_version()) {
         std::erase_if(statuses_of(who).statuses, [](const data::StatusEffects::Given& given) {
             return given.status == Status::Sneaking || given.status == Status::Unseen;
@@ -226,7 +227,7 @@ void Simulation::stop_hiding(Somebody who) {
     }
 }
 
-void Simulation::update_statuses(Somebody who, float seconds) {
+void Simulation::update_statuses(Combatant who, float seconds) {
     auto& on = statuses_of(who);
     const bool was_owned = on.owner.has_value();
     const auto result = status_rules_->update(on, being_of(who), seconds, random_);
@@ -262,7 +263,7 @@ void Simulation::update_all_statuses(float seconds) {
         if (actor.life.dead() || actor.life.gone()) {
             continue;
         }
-        actor.until_unrationed -= seconds;
+        actor.until_shared_cooldown_ends -= seconds;
         if (pools_fill) {
             rules::give_back(actor.pool, actor.kind());
         }

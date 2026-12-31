@@ -25,7 +25,7 @@ struct DamageTraits {
 };
 
 // `base` at the level of the spell, and `step` more for ten levels of skill above it. 0 for `max` is no limit.
-struct Growing {
+struct ScalingValue {
     float base = 0;
     float step = 0;
     float max = 0;
@@ -88,8 +88,8 @@ struct SpellEffect {
     // Reaches a single target only, whoever else is near.
     bool one_target = true;
     // By the power of the caster. A stream can grow by the caster's level instead.
-    bool grows = false;
-    bool grows_by_level = false;
+    bool scales = false;
+    bool scales_by_level = false;
     // The number of the skill that gives the power, 0 for that of the spell's school.
     int skill = 0;
     formats::Dice dice{};
@@ -97,7 +97,7 @@ struct SpellEffect {
     formats::Dice dice_on_a_member{};
     // Full within `full_within` of the radius, then down to 0 at its edge. A radius of 0 means that distance does not
     // count.
-    Growing radius{};
+    ScalingValue radius{};
     float full_within = 1;
     // Bit n for creatures of `MonsterRecord::type` n, 0 for everybody. Members count only `with_members`. The others
     // are spared, or with `weaker_on_others` take a quarter of the damage and a random part of a half.
@@ -120,11 +120,11 @@ struct SpellEffect {
     // Steam: lasts shorter on a member that was held before (`SpellTarget::recent_holds`).
     bool holds = false;
     std::array<std::optional<data::Status>, 2> statuses{};
-    Growing seconds{};
+    ScalingValue seconds{};
     // In place of `seconds`. 0 for the same as on a member.
     float seconds_on_a_creature = 0;
     // Steam: the points of `Status::DivineAura`. A target keeps the higher number.
-    Growing aura{};
+    ScalingValue aura{};
     // Steam: the caster attacks once at once.
     bool strikes = false;
 
@@ -289,8 +289,8 @@ public:
     // How far the skill is above the level of the spell, and the multiplier of the caster's school.
     int surplus(const SpellEffect& effect, const SpellCaster& caster) const;
     static float multiplier(const SpellCaster& caster);
-    float grown(const Growing& value, const SpellEffect& effect, const SpellCaster& caster) const;
-    formats::Dice grown(const formats::Dice& dice, const SpellEffect& effect, const SpellCaster& caster) const;
+    float scaled(const ScalingValue& value, const SpellEffect& effect, const SpellCaster& caster) const;
+    formats::Dice scaled(const formats::Dice& dice, const SpellEffect& effect, const SpellCaster& caster) const;
     float radius(const SpellEffect& effect, const SpellCaster& caster) const;
     // `apart` is the distance between the centre of the spell and the target's.
     bool reaches(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target, float apart) const;
@@ -301,8 +301,8 @@ public:
     SpellDamage damage(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, float apart,
                        std::minstd_rand& random) const;
     // Pain Sting: how long it paralyses a target that `lost` hit points to it.
-    float seconds_of_pain(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, int lost,
-                          std::minstd_rand& random) const;
+    float pain_sting_seconds(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, int lost,
+                             std::minstd_rand& random) const;
     // 0 when nothing comes of it (1.5C `0041ddc0`, `0041ded0` and `0041e1f0`, Steam `00429f40`, `0042a050` and
     // `00421910`).
     float seconds_of_condition(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, float apart,

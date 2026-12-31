@@ -49,7 +49,7 @@ constexpr std::size_t spell_that_minds_the_body = 132;
 constexpr std::size_t body_type_that_summons_one = 116;
 
 // 1.5C `0041c680`.
-double grown(double value, double for_a_level, const Summoner& by) {
+double scaled(double value, double for_a_level, const Summoner& by) {
     const double more = by.above < 0 ? value / 10.0 : for_a_level;
     return by.factor * std::max(value + by.above * more, value / 10.0);
 }
@@ -76,7 +76,7 @@ std::optional<Summoning> summoning(bool steam_version, std::size_t spell, const 
     Summoning made{.monster = kind->monster};
     const int more = spell == spell_that_minds_the_body && by.body_type == body_type_that_summons_one ? 1 : kind->more;
     const int drawn = kind->count + below(random, more);
-    made.count = steam_version ? drawn : static_cast<int>(grown(drawn, kind->step / 10.0, who));
+    made.count = steam_version ? drawn : static_cast<int>(scaled(drawn, kind->step / 10.0, who));
     if (by.own > own_before_one_comes || by.of_members > all_before_one_comes) {
         made.count = 1;
     }
@@ -85,9 +85,9 @@ std::optional<Summoning> summoning(bool steam_version, std::size_t spell, const 
     }
     const double seconds = steam_version ? kind->steam_seconds : kind->seconds;
     made.seconds = static_cast<float>(
-        by.member ? grown(seconds, steam_version ? steam_stay_for_a_level : stay_for_a_level, who) : seconds);
+        by.member ? scaled(seconds, steam_version ? steam_stay_for_a_level : stay_for_a_level, who) : seconds);
     if (!steam_version && by.member && kind->loyal_for > 0) {
-        made.loyal_for = static_cast<float>(grown(kind->loyal_for, loyalty_for_a_level, who));
+        made.loyal_for = static_cast<float>(scaled(kind->loyal_for, loyalty_for_a_level, who));
     }
     if (steam_version) {
         // shortcut: rounded to a whole tenth, which is how the strength of a creature is saved; save the exact value

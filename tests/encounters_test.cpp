@@ -132,11 +132,11 @@ TEST_CASE("an encounter draws its monster from the table of the place, or from o
         CHECK(rules.monster(tables, 1, 44, true, random) % 10 == 0);
         CHECK(rules.monster(tables, 0, 49, true, random) % 10 <= 1);
     }
-    CHECK(rules.minds_water(overworld));
-    CHECK(rules.minds_water(49));
-    CHECK_FALSE(rules.minds_water(a_dungeon));
-    CHECK_FALSE(rules.minds_water(1));
-    CHECK(Encounters(true).minds_water(1));
+    CHECK(rules.distinguishes_water(overworld));
+    CHECK(rules.distinguishes_water(49));
+    CHECK_FALSE(rules.distinguishes_water(a_dungeon));
+    CHECK_FALSE(rules.distinguishes_water(1));
+    CHECK(Encounters(true).distinguishes_water(1));
     const auto hides = monster_of({.flags = MonsterRecord::HidesInTheGround});
     CHECK(rules.brings_nearer(overworld, hides));
     CHECK_FALSE(rules.brings_nearer(2, hides));

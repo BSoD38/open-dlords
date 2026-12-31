@@ -797,9 +797,9 @@ TEST_CASE("the attack delay of a member goes by its Agility, and it swings quick
         CHECK(combat_rules.attack_delay(character, {}) == doctest::Approx(0.61F));
         CHECK(combat_rules.max_hit_points(character) ==
               (steam ? odl::rules::steam::max_hit_points({0, 0}, 5, 0) : odl::rules::collectors::max_hit_points(0)));
-        CHECK(combat_rules.quickness_of_swings(character, 0) == doctest::Approx(steam ? 1.1F : 1.0F));
+        CHECK(combat_rules.attack_speed(character, 0) == doctest::Approx(steam ? 1.1F : 1.0F));
         // Two daggers are slower.
-        CHECK(combat_rules.quickness_of_swings(character, 3) == doctest::Approx(steam ? 0.88F : 1.0F));
+        CHECK(combat_rules.attack_speed(character, 3) == doctest::Approx(steam ? 0.88F : 1.0F));
     }
 }
 
@@ -1543,13 +1543,13 @@ TEST_CASE("Iron Will takes off the damage that staggers, and in the Steam releas
     CHECK(staggers(true, {25, 50, 100}, 20) == std::set<std::optional<Severity>>{std::nullopt});
 }
 
-TEST_CASE("collectors rules: a spell grows with the skill over its level and shrinks below it") {
+TEST_CASE("collectors rules: a spell scales with the skill over its level and shrinks below it") {
     using namespace odl::rules::collectors;
-    CHECK(grown(60, 30, 0, 1.0F) == doctest::Approx(60));
-    CHECK(grown(60, 30, 5, 1.0F) == doctest::Approx(75));
-    CHECK(grown(60, 30, 5, 1.2F) == doctest::Approx(90));
-    CHECK(grown(60, 30, -5, 1.0F) == doctest::Approx(30));
-    CHECK(grown(60, 30, -20, 2.0F) == doctest::Approx(12));
+    CHECK(scaled(60, 30, 0, 1.0F) == doctest::Approx(60));
+    CHECK(scaled(60, 30, 5, 1.0F) == doctest::Approx(75));
+    CHECK(scaled(60, 30, 5, 1.2F) == doctest::Approx(90));
+    CHECK(scaled(60, 30, -5, 1.0F) == doctest::Approx(30));
+    CHECK(scaled(60, 30, -20, 2.0F) == doctest::Approx(12));
 }
 
 TEST_CASE("steam rules: experience and levels") {

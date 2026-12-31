@@ -32,7 +32,7 @@ rules::Party Simulation::party() const {
 }
 
 std::optional<std::uint8_t> Simulation::level_of_the_place() const {
-    return level_ == the_open ? std::nullopt : std::optional(static_cast<std::uint8_t>(level_));
+    return level_ == overworld_level ? std::nullopt : std::optional(static_cast<std::uint8_t>(level_));
 }
 
 bool Simulation::in_a_talk() const {
@@ -70,7 +70,7 @@ bool Simulation::is_free(const Vec3& feet, float radius) const {
         if (!on_the_map(feet.x) || !on_the_map(feet.z)) {
             return false;
         }
-    } else if (!paths_.in_the_open(feet, body_of(MonsterRecord{}).height, Medium::Both, obstacles_)) {
+    } else if (!paths_.is_open_space(feet, body_of(MonsterRecord{}).height, Medium::Both, obstacles_)) {
         return false;
     }
     return obstacles_.has_room(feet, radius);
@@ -78,7 +78,7 @@ bool Simulation::is_free(const Vec3& feet, float radius) const {
 
 // shortcut: no member other than the leader can be near the spot; keep the spot 28,672 units from each once there is
 // a party.
-std::optional<std::pair<Vec3, float>> Simulation::spot_in_the_open(float away) const {
+std::optional<std::pair<Vec3, float>> Simulation::spot_on_the_overworld(float away) const {
     constexpr std::array<float, 8> turns{0.0F, 128.0F, -128.0F, -256.0F, 256.0F, 384.0F, -384.0F, 512.0F};
     constexpr float from_the_edge = 4096.0F;
     constexpr float room = 1024.0F;
@@ -122,7 +122,7 @@ std::optional<std::pair<Vec3, float>> Simulation::spot_by_the_waypoints() {
 
 bool Simulation::is_left_behind(const Actor& actor) const {
     constexpr float near = 49152.0F;
-    constexpr float far_in_the_open = 98304.0F;
+    constexpr float far_on_the_overworld = 98304.0F;
     const auto spawned = spawned_.find(actor.creature.number);
     if (!leader_ || spawned == spawned_.end() || spawned->second.stays || spawned->second.summoned ||
         actor.life.dead() ||
@@ -134,7 +134,7 @@ bool Simulation::is_left_behind(const Actor& actor) const {
     if (away <= near) {
         return false;
     }
-    return paths_.level() == nullptr ? away > far_in_the_open
+    return paths_.level() == nullptr ? away > far_on_the_overworld
                                      : !paths_.sees(actor.creature.position, actor.life.body_height(), movement.feet(),
                                                     movement.body().height);
 }
@@ -149,7 +149,7 @@ void Simulation::update_encounter_clock(float seconds, float walked) {
     const auto& by = *spawning_;
     const auto timing = by.rules.timing(by.timing);
     auto& clock = *encounter_clock_;
-    if (std::ranges::any_of(actors_, [](const Actor& actor) { return actor.life.in_a_fight(); })) {
+    if (std::ranges::any_of(actors_, [](const Actor& actor) { return actor.life.in_combat(); })) {
         clock.wait = seconds_of(timing.wait_after_fight);
         return;
     }
@@ -248,7 +248,7 @@ void Simulation::spawn(const EncounterRequest& request) {
     }
     const auto& by = *spawning_;
     const bool at_random = !request.at;
-    const bool in_the_open = paths_.level() == nullptr;
+    const bool on_the_overworld = paths_.level() == nullptr;
     const auto level = level_of_the_place();
     const auto kept_out = [&](const Vec3& place) {
         return data::any_box_holds(by.places->empty_boxes, by.segment, level, place);
@@ -258,7 +258,7 @@ void Simulation::spawn(const EncounterRequest& request) {
     float towards = leader_->movement.heading();
     if (request.at) {
         spot = *request.at;
-    } else if (const auto found = in_the_open ? spot_in_the_open(away) : spot_by_the_waypoints()) {
+    } else if (const auto found = on_the_overworld ? spot_on_the_overworld(away) : spot_by_the_waypoints()) {
         std::tie(spot, towards) = *found;
     } else {
         return;
@@ -270,7 +270,7 @@ void Simulation::spawn(const EncounterRequest& request) {
         spot = on_the_ground(spot).value_or(spot);
     }
     const auto in_water = [&](const Vec3& place) { return paths_.liquid_at(place) == Liquid::Water; };
-    const bool wet = by.rules.minds_water(by.segment) && in_water(spot);
+    const bool wet = by.rules.distinguishes_water(by.segment) && in_water(spot);
     auto monster = request.monster.value_or(0);
     if (!request.monster) {
         const auto given = events_ != nullptr ? events_->encounter_tables() : std::span<const data::GivenEncounterTable>();
@@ -281,8 +281,8 @@ void Simulation::spawn(const EncounterRequest& request) {
         return;
     }
     auto kind = MonsterRecord::parse(by.monsters->record(monster));
-    if (in_the_open && by.rules.brings_nearer(by.segment, kind)) {
-        if (const auto nearer = spot_in_the_open(away_for_one_that_hides); nearer && !kept_out(nearer->first)) {
+    if (on_the_overworld && by.rules.brings_nearer(by.segment, kind)) {
+        if (const auto nearer = spot_on_the_overworld(away_for_one_that_hides); nearer && !kept_out(nearer->first)) {
             spot = nearer->first;
         }
     }
@@ -324,7 +324,7 @@ void Simulation::spawn(const EncounterRequest& request) {
                 return;
             }
             place = place_of(tried);
-            if (!place || (!in_the_open && !paths_.sees(*place, height, spot, height))) {
+            if (!place || (!on_the_overworld && !paths_.sees(*place, height, spot, height))) {
                 continue;
             }
             if (counts.all + spawned >= rules::Encounters::max_active) {

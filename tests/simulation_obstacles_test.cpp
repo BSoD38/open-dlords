@@ -76,7 +76,7 @@ Obstacles with(std::vector<SolidProp> props) {
 }
 
 // The overworld with its ground at a height of 0.
-simulation::Paths in_the_open(const Obstacles& obstacles, simulation::UnderWater under_water = {}) {
+simulation::Paths overworld_paths(const Obstacles& obstacles, simulation::UnderWater under_water = {}) {
     return simulation::Paths([](const Vec3&, const Obstacles&) { return 0.0F; }, std::move(under_water), obstacles);
 }
 
@@ -395,7 +395,7 @@ TEST_CASE("a creature goes round what is in its way, not much further than it mu
             } else {
                 obstacles.set_props(0, {round_prop(middle, body)});
             }
-            const auto paths = in_the_open(obstacles);
+            const auto paths = overworld_paths(obstacles);
             auto walk = walker_at({0, 0, 0});
             REQUIRE(walk.go_to(goal, paths));
             const auto path = walked_path(walk, paths);
@@ -408,7 +408,7 @@ TEST_CASE("a creature goes round what is in its way, not much further than it mu
     }
     SUBCASE("a wall, from far away and from where the first look reaches beyond it") {
         const auto obstacles = with({box({6000, 0, -2000}, {6200, 2000, 2000})});
-        const auto paths = in_the_open(obstacles);
+        const auto paths = overworld_paths(obstacles);
         for (const float start : {0.0F, 3800.0F}) {
             CAPTURE(start);
             auto walk = walker_at({start, 0, 0});
@@ -443,7 +443,7 @@ TEST_CASE("a creature goes round what is in its way, not much further than it mu
 
 TEST_CASE("a creature steps onto a low prop and walks over it") {
     const auto obstacles = with({box({4000, 0, -3000}, {8000, 600, 3000})});
-    const auto paths = in_the_open(obstacles);
+    const auto paths = overworld_paths(obstacles);
     auto walk = walker_at({0, 0, 0});
     REQUIRE(walk.go_to({12000, 0, 0}, paths));
     const auto path = walked_path(walk, paths);
@@ -472,7 +472,7 @@ TEST_CASE("a creature crosses a gap in a level's floor on a prop") {
 
 TEST_CASE("a creature gives up only when it is stopped for half a second on end") {
     Obstacles obstacles;
-    const auto paths = in_the_open(obstacles);
+    const auto paths = overworld_paths(obstacles);
     auto walk = walker_at({0, 0, 0});
     REQUIRE(walk.go_to({30000, 0, 0}, paths));
     // Somebody steps in front of it for a third of every second.
@@ -487,7 +487,7 @@ TEST_CASE("a creature gives up only when it is stopped for half a second on end"
 
 TEST_CASE("two creatures that meet pass each other") {
     Obstacles obstacles;
-    const auto paths = in_the_open(obstacles);
+    const auto paths = overworld_paths(obstacles);
     auto one = walker_at({0, 0, 0}, 1);
     auto other = walker_at({12000, 0, 0}, 2);
     other.heading = 768.0F;
@@ -513,7 +513,7 @@ TEST_CASE("two creatures that meet pass each other") {
 
 TEST_CASE("a creature that cannot get on gives up, and one that can still get nearer goes there first") {
     const auto obstacles = with({box({-1500, 0, -1500}, {1500, 3000, 1500})});
-    const auto paths = in_the_open(obstacles);
+    const auto paths = overworld_paths(obstacles);
     auto walk = walker_at({-900, 0, 0});
     REQUIRE(walk.go_to({9000, 0, 0}, paths));
     const auto path = walked_path(walk, paths);
@@ -533,7 +533,7 @@ TEST_CASE("a creature that cannot get on gives up, and one that can still get ne
 
 TEST_CASE("a creature walks out of the prop that it stands in, across its middle too") {
     const auto obstacles = with({round_prop({0, 0, 0}, {1000, 2000})});
-    const auto paths = in_the_open(obstacles);
+    const auto paths = overworld_paths(obstacles);
     for (const float goal : {6000.0F, -6000.0F}) {
         CAPTURE(goal);
         auto walk = walker_at({300, 0, 0});
@@ -554,7 +554,7 @@ TEST_CASE("a creature walks out of the prop that it stands in, across its middle
 TEST_CASE("a creature that stands in another does not walk through it") {
     Obstacles obstacles;
     obstacles.set_creature(2, {1000, 2000}, {0, 0, 0});
-    const auto paths = in_the_open(obstacles);
+    const auto paths = overworld_paths(obstacles);
     auto walk = walker_at({300, 0, 0});
     REQUIRE(walk.go_to({-6000, 0, 0}, paths));
     CHECK(walked_path(walk, paths).nearest_to({0, 0, 0}) > 298.0F);
@@ -566,7 +566,7 @@ TEST_CASE("a creature that stands in another does not walk through it") {
 TEST_CASE("on the overworld a creature stays on its side of the water's edge") {
     Obstacles obstacles;
     // A lake 4000 long and 3000 wide, with its surface 1000 above the ground.
-    const auto paths = in_the_open(obstacles, [](const Vec3& place) {
+    const auto paths = overworld_paths(obstacles, [](const Vec3& place) {
         return place.x > 4000.0F && place.x < 8000.0F && std::abs(place.z) < 1500.0F && place.y < 1000.0F;
     });
     auto walk = walker_at({0, 0, 100});
@@ -608,7 +608,7 @@ TEST_CASE("a creature takes the same path every time, however long the search fo
     };
     const auto path = [&](bool waits) {
         const auto obstacles = props();
-        const auto paths = in_the_open(obstacles);
+        const auto paths = overworld_paths(obstacles);
         auto walk = walker_at({0, 0, 0});
         walk.go_to({12000, 0, 0}, paths);
         std::vector<Vec3> places;

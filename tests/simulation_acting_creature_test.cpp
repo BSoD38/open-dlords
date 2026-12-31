@@ -331,7 +331,7 @@ TEST_CASE("a creature goes up a step within a moment, not at once") {
     CHECK(living.from(living.paths.position(1)) <= simulation::Walk::arrival);
 }
 
-TEST_CASE("on the overworld a character goes where its script sends it in the open, and nobody strolls") {
+TEST_CASE("on the overworld a character goes where its script sends it, and nobody strolls") {
     const simulation::Paths paths([](const Vec3&, const auto&) { return 2000.0F; });
     const auto after = [&](std::optional<ScriptBuilder> script) {
         auto made = creature_at(0, 0);
@@ -342,17 +342,17 @@ TEST_CASE("on the overworld a character goes where its script sends it in the op
         std::minstd_rand random;
         simulation::WorldFlags flags;
         for (int i = 0; i < 300; ++i) {
-            creature.update(frame, {paths, simulation::the_open, flags, random, std::nullopt});
+            creature.update(frame, {paths, simulation::overworld_level, flags, random, std::nullopt});
         }
         return creature.position();
     };
     // In tenths of 1024 world units.
-    const auto there = after(ScriptBuilder().then(go_to_position, {simulation::the_open, 50, 0, -30}));
+    const auto there = after(ScriptBuilder().then(go_to_position, {simulation::overworld_level, 50, 0, -30}));
     CHECK(std::hypot(there.x - 5120.0F, there.z + 3072.0F) <= simulation::Walk::arrival);
     CHECK(there.y == 2000.0F);
     const Vec3 start{0, 2000, 0};
     CHECK(after(ScriptBuilder().then(go_to_position, {this_level, 50, 0, -30})) == start);
-    CHECK(after(ScriptBuilder().then(go_to_waypoint, {simulation::the_open, 103})) == start);
+    CHECK(after(ScriptBuilder().then(go_to_waypoint, {simulation::overworld_level, 103})) == start);
     CHECK(after(std::nullopt) == start);
 }
 
@@ -1500,14 +1500,14 @@ TEST_CASE("a creature that hides comes out of the ground when somebody is near")
         CHECK(waiting.creature.position().y == floor);
         CHECK(waiting.creature.behaviour().mode == simulation::Behaviour::goes_about);
     }
-    SUBCASE("and from further away in the open") {
+    SUBCASE("and from further away on the overworld") {
         const simulation::Paths paths([](const Vec3&, const auto&) { return 0.0F; });
         std::minstd_rand random;
         simulation::WorldFlags flags;
         for (const auto& [away, comes_out] : {std::pair{8200.0F, false}, {8190.0F, true}}) {
             simulation::ActingCreature creature(made, kind, 300.0F);
             const simulation::Target target{{made.position.x + away, floor, made.position.z}, {358.4F, 1648.0F}};
-            creature.update(frame, {paths, simulation::the_open, flags, random, target});
+            creature.update(frame, {paths, simulation::overworld_level, flags, random, target});
             CHECK(creature.hidden() != comes_out);
         }
     }

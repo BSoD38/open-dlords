@@ -33,6 +33,6 @@ int attack_interval_ms(int agility);
 int chance_to_hit(int attack, int defence);
 
 // The radius, count or duration of a spell. `surplus` is the skill level minus the spell level.
-float grown(float base, float step, int surplus, float multiplier);
+float scaled(float base, float step, int surplus, float multiplier);
 
 } // namespace odl::rules::collectors

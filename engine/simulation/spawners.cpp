@@ -47,7 +47,7 @@ bool Simulation::update_spawner(Spawner& spawner, float seconds, std::span<const
         return false;
     }
     const auto* prop = standing_prop(spawner.prop);
-    if (spawner.prop.value != 0 && prop == nullptr && level_ == the_open) {
+    if (spawner.prop.value != 0 && prop == nullptr && level_ == overworld_level) {
         // Its block is not loaded yet.
         return true;
     }

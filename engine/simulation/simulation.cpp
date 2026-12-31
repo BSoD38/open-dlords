@@ -250,7 +250,7 @@ void Simulation::add_items(std::span<const level::GroundItem> items) {
 }
 
 formats::SceneObjectId Simulation::id_of(std::uint32_t object) const {
-    const auto level = level_ == the_open ? 0U : static_cast<std::uint32_t>(level_);
+    const auto level = level_ == overworld_level ? 0U : static_cast<std::uint32_t>(level_);
     return {level * formats::SceneObjectId::ids_per_level + object};
 }
 
@@ -407,7 +407,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& me
         if (combat_rules_ && leader_->character != nullptr) {
             const auto& character = *leader_->character;
             const auto* weapon = rules::weapon_in_hand(character, *items_);
-            leader_->face(foe_ahead(combat_rules_->reach_of_a_fight()), weapon != nullptr && weapon->kind == bow);
+            leader_->face(foe_ahead(combat_rules_->combat_range()), weapon != nullptr && weapon->kind == bow);
             leader_->hold_guard(steering_.blocks, combat_rules_->guard());
             const auto held_combo_state = leader_->take_held_combo_state();
             if (steering_.strikes && shoots_magic(character)) {
@@ -425,7 +425,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& me
         }
         if (spell_book_ && leader_->character != nullptr) {
             spell_book_->pass_time(*leader_->character, seconds,
-                                   {.in_a_fight = leader_->in_a_fight(),
+                                   {.in_combat = leader_->in_combat(),
                                     .casting = leader_->casting().under_way(),
                                     .sneaking = leader_->character->status_effects.has(data::Status::Sneaking)});
         }
@@ -451,7 +451,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& me
             stop_hiding({});
             fire_leader_missile();
         }
-        launch_spells(Somebody{});
+        launch_spells(Combatant{});
         update_breath(seconds);
     }
     if (events_ != nullptr) {
@@ -549,7 +549,7 @@ std::optional<std::uint32_t> Simulation::foe_ahead(float reach) const {
     float nearest = std::numeric_limits<float>::infinity();
     for (const auto& actor : actors_) {
         const auto away = actor.life.away_as_a_foe(leader_->as_a_target(), leader_->movement.heading(), reach,
-                                                   combat_rules_->arc_of_a_fight(), paths_);
+                                                   combat_rules_->combat_arc(), paths_);
         if (away && *away < nearest) {
             nearest = *away;
             foe = actor.creature.number;
@@ -644,8 +644,8 @@ void Simulation::fire_leader_missile() {
     const auto from = side_of(*leader_).chest();
     // The Steam release looks for a foe within the range of the weapon (`00437f40`), the Collector's Edition within
     // melee reach (`0042c1e0`).
-    const auto foe = foe_ahead(combat_rules_->is_steam_version() ? static_cast<float>(weapon.range)
-                                                                 : combat_rules_->reach_of_a_fight());
+    const auto foe =
+        foe_ahead(combat_rules_->is_steam_version() ? static_cast<float>(weapon.range) : combat_rules_->combat_range());
     const auto target = std::ranges::find(actors_, foe, [](const Actor& actor) {
         return std::optional(actor.creature.number);
     });
@@ -860,7 +860,7 @@ bool Simulation::land_on(Actor& target, const Missile& missile) {
     if (creature == nullptr && leader_->character == nullptr) {
         return false;
     }
-    const Somebody by{creature};
+    const Combatant by{creature};
     const auto shooter = side(by);
     const int skill = creature != nullptr ? 0 : rules::skill_of(*leader_->character, flying.skill);
     const float beyond = length(target.creature.position - shooter.feet) - static_cast<float>(flying.range) -
@@ -1047,7 +1047,7 @@ void Simulation::strike_with_the_leader(std::uint8_t held_combo_state) {
         return reached;
     };
     leader_->strike(leader_attack_delay(combat_rules_->attack_delay(character, *items_), true),
-                    combat_rules_->quickness_of_swings(character, leader_->style()),
+                    combat_rules_->attack_speed(character, leader_->style()),
                     {.steam_version = combat_rules_->is_steam_version(),
                      .combo_state = held_combo_state,
                      .skilled = rules::skill_of(character, held.skill) >= skilled_from},
@@ -1232,7 +1232,7 @@ void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, co
         floor = floor_near(paths_, from, 0.0F, max_ground_distance);
     }
     if (floor) {
-        at.y = floor->height + (level_ == the_open ? level::item_over_the_ground : over_a_floor);
+        at.y = floor->height + (level_ == overworld_level ? level::item_over_the_ground : over_a_floor);
     }
     const auto heading = static_cast<float>(random_below(random_, static_cast<std::size_t>(heading_units_per_turn)));
     if (auto made = level::ground_item(item, at, {0.0F, heading, 0.0F}, *items_, *item_models_).item) {
