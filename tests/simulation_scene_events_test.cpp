@@ -90,6 +90,12 @@ EventScripts events() {
     add("jump if quest", {instruction(EventScripts::JumpIfQuest, {0, 1}, 3),
                           instruction(EventScripts::ToggleState, {2}), instruction(EventScripts::End),
                           instruction(EventScripts::ToggleState, {3})});
+    // Sets one flag unless the switch is on, and another if it is.
+    add("jump if switch", {instruction(EventScripts::JumpIfSwitch, {0}, 3), instruction(EventScripts::SetState, {1, 3}),
+                           instruction(EventScripts::End), instruction(EventScripts::SetState, {2, 3})});
+    add("match", {instruction(EventScripts::MatchFlags, {0, 1, 2, 3, 4, 5, 6})});
+    add("runes", {instruction(EventScripts::CheckRunes, {0, 1, 2, 3, 4, 5, 6, 7})});
+    add("place", {instruction(EventScripts::AdvancePlace, {0, 1, 2, 3, 4, 5})});
     add("quest later", {waits(EventScripts::Wait, {3}), instruction(EventScripts::SetQuest, {0, 1, 2})});
     return scripts;
 }
@@ -526,7 +532,7 @@ TEST_CASE("scene logic that is broken or runs in circles comes to an end") {
     scene.area(300, 0);
     scene.trigger("no such event", {}, 0);
     for (const auto* event : {"switch", "turn", "trigger on", "area off", "switch off", "run", "jump if inside", "walk",
-                              "area to prop"}) {
+                              "area to prop", "jump if switch", "match", "runes", "place"}) {
         scene.area(0, scene.trigger(event, {-5, 1, 1, 1}));
         scene.area(0, scene.trigger(event, {5000, 1, 1, 1}));
     }
@@ -1012,4 +1018,85 @@ TEST_CASE("an event asks for a quest of the member who set it off, and sets it")
         CHECK(member == before);
         CHECK(scene.flag(31) == 0);
     }
+}
+
+TEST_CASE("an event jumps if a switch is on") {
+    for (const bool on : {false, true}) {
+        CAPTURE(on);
+        Scene scene;
+        scene.add_switch(prop, 30, 0, on);
+        scene.trigger("jump if switch", {1, 20, 21, 1}, 9);
+        scene.change(9);
+        CHECK(scene.flag(20) == (on ? 0 : 1));
+        CHECK(scene.flag(21) == (on ? 1 : 0));
+    }
+}
+
+TEST_CASE("an event sets a flag once four others are the digits of its number, and does not clear it again") {
+    Scene scene;
+    for (const auto digit : std::initializer_list<std::int16_t>{10, 11, 12, 13}) {
+        scene.trigger("match", {10, 11, 12, 13, 101, 20, 1}, digit);
+    }
+    scene.change(11);
+    CHECK(scene.flag(20) == 0);
+    scene.change(10);
+    scene.change(13);
+    CHECK(scene.flag(20) == 0);
+    scene.change(10);
+    CHECK(scene.flag(20) == 1);
+    scene.change(12);
+    CHECK(scene.flag(20) == 1);
+}
+
+TEST_CASE("an event sets a flag when one of the first runes is not lit") {
+    const auto wrong = [](std::int32_t count, std::initializer_list<std::int32_t> lit) {
+        Scene scene;
+        scene.trigger("runes", {count, 10, 11, 12, 13, 14, 20, 1}, 9);
+        for (const auto rune : lit) {
+            scene.flags.set(segment, rune, 1);
+        }
+        scene.change(9);
+        return scene.flag(20) == 1;
+    };
+    CHECK(!wrong(2, {10, 11}));
+    CHECK(wrong(3, {10, 11}));
+    CHECK(wrong(2, {11, 12, 13, 14}));
+    CHECK(!wrong(5, {10, 11, 12, 13, 14}));
+    // The count is held between 1 and 5.
+    CHECK(!wrong(0, {10}));
+    CHECK(wrong(0, {11}));
+    CHECK(!wrong(9, {10, 11, 12, 13, 14}));
+}
+
+TEST_CASE("five places are stepped on in turn, and a wrong one starts them again") {
+    constexpr std::int32_t puzzle_is_on = 98;
+    Scene scene;
+    // Flag 30 + n runs the trigger of place n, and flag 29 that of a wrong place.
+    for (std::int16_t place = -1; place < 5; ++place) {
+        scene.trigger("place", {place, 10, 11, 12, 13, 14}, static_cast<std::int16_t>(30 + place));
+    }
+    const auto step = [&](std::int32_t place) {
+        scene.change(30 + place);
+        std::vector<std::int32_t> set;
+        for (std::int32_t each = 0; each < 5; ++each) {
+            if (scene.flag(10 + each) != 0) {
+                set.push_back(each);
+            }
+        }
+        return set;
+    };
+    using Places = std::vector<std::int32_t>;
+    CHECK(step(-1).empty());
+    scene.flags.set(segment, puzzle_is_on, 1);
+    CHECK(step(-1) == Places{0});
+    CHECK(step(0) == Places{1});
+    CHECK(step(1) == Places{2});
+    CHECK(step(3) == Places{0});
+    CHECK(step(0) == Places{1});
+    CHECK(step(-1) == Places{0});
+    for (std::int32_t place = 0; place < 4; ++place) {
+        CHECK(step(place) == Places{place + 1});
+    }
+    CHECK(step(4) == Places{4});
+    CHECK(step(-1) == Places{4});
 }

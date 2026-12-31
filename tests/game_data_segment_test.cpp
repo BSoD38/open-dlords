@@ -9,6 +9,8 @@
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_objects.h"
 #include "engine/formats/scene_tables.h"
+#include "engine/simulation/scene_events.h"
+#include "engine/simulation/world_flags.h"
 
 #include <doctest/doctest.h>
 
@@ -136,6 +138,47 @@ RELEASE_TEST_CASE("game data: the scene tables of every segment parse and their 
             trigger_total += scene.triggers.triggers.size();
         }
         CHECK(trigger_total >= 2537);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the switches of a puzzle open its door once all of them are as they should be") {
+    using odl::simulation::SceneEvents;
+    struct Puzzle {
+        std::int32_t segment;
+        std::vector<std::uint32_t> props;
+        std::uint32_t door;
+    };
+    const std::vector<Puzzle> puzzles{
+        {9, {100009, 100010, 100011, 100012}, 100027},
+        {47, {100051, 100052}, 100008},
+        // The second and the fourth of four switches, whose flags have to read 0101.
+        {49, {100025, 100027}, 100048},
+        {50, {200005, 200006, 200007, 200008}, 200007},
+    };
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto declarations = game_file(root, R"(events\.dcl)");
+        const auto code = find_file_ignoring_case(declarations.parent_path(), "EVENTS.COD");
+        REQUIRE(code.has_value());
+        const auto scripts = EventScripts::parse(read_file(declarations), read_file(*code));
+        for (const auto& puzzle : puzzles) {
+            CAPTURE(puzzle.segment);
+            const SceneObjectId door{puzzle.door};
+            odl::simulation::WorldFlags flags;
+            SceneEvents events(puzzle.segment, load_scene_slot(declarations.parent_path(), puzzle.segment), scripts,
+                               flags);
+            const auto opens = [&] {
+                events.update(0.0F, static_cast<std::int32_t>(door.level()), {}, [](SceneObjectId) { return false; });
+                return std::ranges::any_of(events.take_outcome(door.level()).doors,
+                                           [&](const auto& sent) { return sent.door == door && sent.open; });
+            };
+            CHECK(!opens());
+            for (const auto prop : puzzle.props) {
+                CAPTURE(prop);
+                CHECK(events.operate({prop}));
+                CHECK(opens() == (prop == puzzle.props.back()));
+            }
+        }
     }
 }
 

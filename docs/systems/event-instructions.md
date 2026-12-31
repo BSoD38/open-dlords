@@ -465,10 +465,12 @@ release calls. What they do, for those not named above:
 
 ## What the code here does
 
-`odl::simulation::SceneEvents` passes over all of these but opcodes 41, 83 and 106 and those
-that [scene-logic.md](scene-logic.md#what-the-code-here-does) names. What the death of a
-monster settles is in `odl::rules::kill_quests_of`, and `odl::simulation::Simulation` does it
-as the creature dies. The tables of the pools, the fires, the beams and the chessmen are
+`odl::simulation::SceneEvents` passes over all of these but the [tests of
+flags](#tests-of-flags) (58, 67, 96 and 101), opcodes 41, 83 and 106 and those that
+[scene-logic.md](scene-logic.md#what-the-code-here-does) names.
+What the death of a monster settles is in `odl::rules::kill_quests_of`, and
+`odl::simulation::Simulation` does it as the creature dies. The tables of the pools, the
+fires, the beams and the chessmen are
 [imported](../formats/scene-tables.md#tables-of-the-executable) and nothing reads them yet.
 
 ## Open points

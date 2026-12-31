@@ -583,6 +583,48 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
     }
 }
 
+// Opcodes 58, 96 and 101 (1.5C `004575d0`, Steam `0046f3f0`). Kept out of `run` as `ask_for_creatures` is.
+[[gnu::noinline]] void SceneEvents::match_flags(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    std::int32_t number = 0;
+    for (std::size_t digit = 0; digit < 4; ++digit) {
+        number = number * 10 + flag(operand_of(trigger, instruction, digit));
+    }
+    if (number == operand_of(trigger, instruction, 4)) {
+        set_flag(operand_of(trigger, instruction, 5), operand_of(trigger, instruction, 6));
+    }
+}
+
+[[gnu::noinline]] void SceneEvents::check_runes(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    const auto count = static_cast<std::size_t>(std::clamp(operand_of(trigger, instruction, 0), 1, 5));
+    for (std::size_t rune = 1; rune <= count; ++rune) {
+        if (flag(operand_of(trigger, instruction, rune)) != 1) {
+            set_flag(operand_of(trigger, instruction, 6), operand_of(trigger, instruction, 7));
+            return;
+        }
+    }
+}
+
+[[gnu::noinline]] void SceneEvents::advance_place(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    // The number is in the game's code.
+    constexpr std::int32_t puzzle_is_on = 98;
+    constexpr std::size_t last = 4;
+    const auto flag_of = [&](std::size_t place) { return operand_of(trigger, instruction, place + 1); };
+    if (flag(puzzle_is_on) == 0 || flag(flag_of(last)) != 0) {
+        return;
+    }
+    // The triggers of the wrong places give -1.
+    const auto place = static_cast<std::size_t>(operand_of(trigger, instruction, 0));
+    const bool is_next = place < last && flag(flag_of(place)) == 1;
+    if (is_next) {
+        set_flag(flag_of(place), 0);
+        set_flag(flag_of(place + 1), 1);
+        return;
+    }
+    for (std::size_t each = 0; each <= last; ++each) {
+        set_flag(flag_of(each), each == 0 ? 1 : 0);
+    }
+}
+
 void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
     const auto* event = scripts_->find(trigger.event);
     if (event == nullptr) {
@@ -616,6 +658,14 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
             jump_if(area != nullptr && member_ && area->level == level_ && contains(*area, member_->position));
             break;
         }
+        case EventScripts::JumpIfSwitch: {
+            const auto* one = record_of(tables_.switches.switches, operand(0));
+            jump_if(one != nullptr && one->on);
+            break;
+        }
+        case EventScripts::MatchFlags: match_flags(trigger, instruction); break;
+        case EventScripts::CheckRunes: check_runes(trigger, instruction); break;
+        case EventScripts::AdvancePlace: advance_place(trigger, instruction); break;
         case EventScripts::JumpIfQuest: jump_if(quest_holds(trigger, instruction, actor)); break;
         case EventScripts::SetQuest: set_quest(trigger, instruction, actor); break;
         case EventScripts::Wait:

@@ -217,6 +217,13 @@ private:
     std::int8_t* quest_of(const Actor& actor, std::int32_t number) const;
     bool quest_holds(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor) const;
     void set_quest(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor);
+    // Sets a flag if four others are the digits of a number.
+    void match_flags(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    // Sets a flag unless the first few of five others are all 1.
+    void check_runes(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    // Of five places, one has its flag set. Stepping on that one sets the flag of the next instead, and stepping on
+    // any other starts again from the first.
+    void advance_place(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     // Runs a trigger, then disables it unless its record says that it repeats.
     void fire(Trigger& trigger, const Actor& actor);
     // False when the event has nothing to wait for.
