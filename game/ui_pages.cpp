@@ -93,6 +93,17 @@ std::vector<ui::FrameLine> frame_lines(std::span<const rules::DescriptionLine> l
     return shown;
 }
 
+std::array<std::string, 2> steam_heading(const data::Character& character,
+                                         const std::map<std::uint32_t, std::string>& strings) {
+    constexpr std::uint32_t level_string = 5194;
+    constexpr std::uint32_t first_class_string = 1400;
+    const auto& worded = ui::PlayerFrame::shown_name;
+    const auto level = name_of(strings, level_string) + ' ' + std::to_string(character.level) + " - " +
+                       name_of(strings, ui::CharacterPage::first_race_string + character.race) + ' ' +
+                       name_of(strings, first_class_string + static_cast<std::uint32_t>(character.classes.front()));
+    return {worded(character.name), worded(level)};
+}
+
 void Ui::load_pages(const Game& game) {
     const auto by_steam = [this](Role role) {
         return ui_skin_of(role, skins_, steam_version_) == data::UiSkin::Steam;

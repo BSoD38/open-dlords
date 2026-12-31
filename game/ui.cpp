@@ -516,7 +516,10 @@ void Ui::show(Play& play) {
         show_talk(*talk, play);
     }
     const auto window = windows_.window();
-    if (!window || !plain(*window)) {
+    // shortcut: neither window of Steam's part for the character is drawn, so the plain one stands in for both; take
+    // out each as its page is there.
+    const bool stands_in = window == Role::Character && !character_page_;
+    if (!window || (!plain(*window) && !stands_in)) {
         return;
     }
     switch (*window) {

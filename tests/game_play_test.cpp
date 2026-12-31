@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -392,6 +393,18 @@ TEST_CASE("each kind of line of a description has its style in the frame") {
         CHECK(shown[i].style == styles[i]);
         CHECK(!shown[i].as_written);
     }
+}
+
+TEST_CASE("the head of Steam's windows of the character has the name, and the level, the race and the first class") {
+    const std::map<std::uint32_t, std::string> strings{{1302, "GNOME"}, {1404, "THIEF"}, {5194, "lvl"}};
+    data::Character character;
+    character.name = "alma d'orn";
+    character.race = 2;
+    character.classes = {4, 7};
+    character.level = 12;
+    const auto lines = steam_heading(character, strings);
+    CHECK(lines[0] == "Alma D'orn");
+    CHECK(lines[1] == "Lvl 12 - Gnome Thief");
 }
 
 RELEASE_TEST_CASE("game data: the play scene has the player go about with the camera behind it") {

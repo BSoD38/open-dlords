@@ -440,6 +440,8 @@ own, which neither game has, made of the art of the install.
 - [the character page](ui-pages.md#what-the-code-here-does) of the Collector's Edition, in a game
   of the Collector's Edition alone;
 - [the bags of Steam](ui-pages.md#what-the-code-here-does) for the pack, in a game of Steam;
+- the two windows of Steam for the character, in a game of Steam. Neither is drawn yet, and the plain
+  window stands in for both;
 - [the custom breath meter](#the-custom-breath-meter), in a game of either version.
 
 ### Which part shows a role

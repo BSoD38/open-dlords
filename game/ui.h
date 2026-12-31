@@ -42,6 +42,11 @@ std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bo
 // The lines of a description as the frames draw them. They show the texts of `lines`, which have to last.
 std::vector<odl::ui::FrameLine> frame_lines(std::span<const odl::rules::DescriptionLine> lines);
 
+// The two lines at the head of Steam's equipment window and of that of the classes and skills: the name, and the level,
+// the race and the first class (steam `004ff950`, `00501a00`). `strings` are those of D6STRING.DAT.
+std::array<std::string, 2> steam_heading(const odl::data::Character& character,
+                                         const std::map<std::uint32_t, std::string>& strings);
+
 // The player-facing UI: character creation, saved games, conversations, quests, the inventory, the spells, recently
 // received loot, a corpse's loot, a lock or a trap, hit points, the character page, and the text over NPCs' heads.
 // Each is a role of docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn
