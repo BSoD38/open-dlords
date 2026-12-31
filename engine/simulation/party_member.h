@@ -99,6 +99,10 @@ public:
     bool take_shot() { return std::exchange(shot_leaves_, false); }
     // Whether it can use an item (1.5C `0048ed70`): it is well, its guard is down and no delay is left.
     bool can_use_items() const { return is_well() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_; }
+    // Alive, on its own feet and not in a jump. `update` ignores the steering of any other member.
+    bool can_turn() const {
+        return !dead() && until_recovered_ <= 0.0F && rules::can_walk(afflictions()) && movement.can_turn();
+    }
     // The blow that a spell strikes at once need not wait for the end of the cast.
     void get_ready() { until_ready_ = 0.0F; }
     // Plays the animation of using an item, which keeps it busy for `seconds`.

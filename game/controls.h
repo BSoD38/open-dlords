@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/camera/follow.h"
 #include "engine/data/settings.h"
 #include "engine/simulation/party_movement.h"
 
@@ -28,6 +29,7 @@ public:
         bool holds_the_swing = false;
         // In mouse wheel steps. Positive moves the camera closer.
         float zoom = 0;
+        odl::camera::Handling handling;
     };
     // The input for the last `seconds`.
     Input take(float seconds);

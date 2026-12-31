@@ -173,5 +173,6 @@ Controls::Input Controls::take(float seconds) {
     next_.steering.blocks = holds_the_block_button_ || held(Action::Block);
     next_.steering.holds_strike = holds_after_a_double_click_;
     next_.holds_the_swing = held(Action::Camera);
+    next_.handling = {.orbits = fixes_.orbit_camera, .stiff = fixes_.stiff_camera};
     return std::exchange(next_, {});
 }

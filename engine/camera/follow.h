@@ -27,6 +27,14 @@ struct Barriers {
     std::function<bool(const formats::Vec3& place)> under_water;
 };
 
+// Where the camera departs from the game's, as the player's settings ask.
+struct Handling {
+    // It stays where it is swung to, at the distance that the player set.
+    bool orbits = false;
+    // Its angles and its place are not eased. The zoom and the way back from an obstacle are.
+    bool stiff = false;
+};
+
 // The game's camera behind a party member (1.5C `0051c1c0`), in world units. Where the game updates per frame, this
 // camera updates by elapsed time. How it moves is described in docs/systems/camera.md.
 class FollowCamera {
@@ -38,17 +46,24 @@ public:
     void zoom(float steps);
     // Rotates the camera around the member, relative to the member's heading. `by` is in units of angle.
     void swing(float by) { swing_ += by; }
+    float swung() const { return swing_; }
+    void set_handling(const Handling& handling) { handling_ = handling; }
+    const Handling& handling() const { return handling_; }
 
-    // The swing eases back to 0 unless `holds` is true.
+    // The swing eases back to 0 unless `holds` is true or the camera orbits.
     void update(float seconds, const Followed& whom, const Barriers& barriers, bool holds = false);
-    // Makes the next update move the camera straight to its target position, however far that is.
-    void jump() { placed_ = false; }
+    // Makes the next update move the camera straight to its place behind the member, however far that is.
+    void jump() {
+        placed_ = false;
+        swing_ = 0.0F;
+    }
 
     const formats::Vec3& position() const { return position_; }
     // Of length 1.
     formats::Vec3 ahead() const;
 
 private:
+    Handling handling_;
     bool placed_ = false;
     formats::Vec3 position_;
     formats::Vec3 feet_;

@@ -476,7 +476,9 @@ is built in this phase at the latest.
       ([systems/party-movement.md](systems/party-movement.md#what-the-code-here-does)). Of
       the second kind, and built: a body that leans to where the member looks also while it
       hovers and fights under water; the setting is `tilt_under_water`
-      ([systems/party-movement.md](systems/party-movement.md#what-the-code-here-does)). Two
+      ([systems/party-movement.md](systems/party-movement.md#what-the-code-here-does)). And a
+      camera that orbits a leader who stands still, and one that is not eased; the settings are
+      `orbit_camera` and `stiff_camera` ([systems/camera.md](systems/camera.md#the-two-settings)). Two
       more of the Steam release's ways with the sideways keys are kept apart from it, each
       to be a setting of its own if it is wanted: running to the side with the body turned
       a quarter of a turn where the Collector's Edition steps aside, and going back at an

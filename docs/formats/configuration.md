@@ -310,7 +310,9 @@ and `saves`. `odl::data::Settings` reads and writes it:
   },
   "fixes": {
     "run_diagonally": false,
-    "tilt_under_water": false
+    "tilt_under_water": false,
+    "orbit_camera": false,
+    "stiff_camera": false
   },
   "ui": {
     "skin": "steam",
@@ -337,7 +339,10 @@ and `saves`. `odl::data::Settings` reads and writes it:
   does](../systems/party-movement.md#what-the-code-here-does); stepping aside and going back
   stay as the Collector's Edition has them. `tilt_under_water` has the body lean to where the
   member looks also while it hovers and fights under water, where both releases do so only while
-  it swims forward. A file that was written before a fix was there
+  it swims forward. `orbit_camera` and `stiff_camera` change
+  [how the camera is handled](../systems/camera.md#the-two-settings): the first has the mouse turn
+  it round a leader who stands still, the second has it follow without easing. A file that was
+  written before a fix was there
   has no line for it until the window of the settings writes one.
 - `ui` has the skins that the player asks for the [parts of the UI](../systems/ui.md): `skin`
   for all of them, and under `parts` one for a role by itself. A skin is `plain`,

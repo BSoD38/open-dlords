@@ -471,6 +471,8 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     ImGui::Checkbox("run_diagonally: run at 45 degrees with the body turned", &edited.fixes.run_diagonally);
     ImGui::Checkbox("tilt_under_water: lean to the look also while hovering and fighting",
                     &edited.fixes.tilt_under_water);
+    ImGui::Checkbox("orbit_camera: turn round a leader who stands still", &edited.fixes.orbit_camera);
+    ImGui::Checkbox("stiff_camera: follow the mouse without easing", &edited.fixes.stiff_camera);
     ImGui::SeparatorText("ui");
     auto& [skin, parts] = edited.ui;
     choose_skin("skin, for every part that is not set", skin, all_skins);

@@ -204,6 +204,11 @@ TEST_CASE("a jump is asked for once, a leader always runs, and a key does what t
     others.set_fixes(settings.fixes);
     CHECK(others.take(frame).steering.runs_diagonally);
     CHECK(others.take(frame).steering.tilts_under_water);
+    CHECK(!others.take(frame).handling.orbits);
+    CHECK(!others.take(frame).handling.stiff);
+    others.set_fixes({.orbit_camera = true, .stiff_camera = true});
+    CHECK(others.take(frame).handling.orbits);
+    CHECK(others.take(frame).handling.stiff);
 
     settings.keys["jump"] = {"Spacebar"};
     CHECK_THROWS_WITH_AS(Controls{settings}, doctest::Contains("Spacebar"), std::runtime_error);
@@ -2109,6 +2114,95 @@ RELEASE_TEST_CASE("game data: in the play scene a member with a bow in hand stan
             stood = base != nullptr && base->number == simulation::creature_stance::fighting_with_bow;
         }
         CHECK(play->leader().as_member().foe.has_value());
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene an orbiting camera leaves the leader alone until it moves or acts") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        const auto off_the_start = [&, start = play->leader().movement.heading()] {
+            return std::remainder(play->leader().movement.heading() - start, 1024.0F);
+        };
+        const auto turned_by = [](float turn) {
+            Controls::Input input;
+            input.handling = {.orbits = true, .stiff = true};
+            input.steering.turn = turn;
+            return input;
+        };
+        const auto view = [&] { return play->camera().ahead(); };
+        // The way that the leader faces, against the way that the camera looks over the ground.
+        const auto faces_away = [&] {
+            const float heading = play->leader().movement.heading() * 6.2831853F / 1024.0F;
+            const auto ahead = view();
+            return (ahead.x * std::sin(heading) + ahead.z * std::cos(heading)) / std::hypot(ahead.x, ahead.z) > 0.999F;
+        };
+        play->advance(frame, turned_by(0.0F));
+        const auto view_at_the_start = view();
+
+        play->advance(frame, turned_by(256.0F));
+        CHECK(off_the_start() == 0.0F);
+        CHECK(!faces_away());
+        CHECK(std::abs(dot(view(), view_at_the_start)) < 0.3F);
+        const auto orbited = view();
+
+        // A key that moves turns the leader at once. The view stays.
+        auto moves = turned_by(0.0F);
+        moves.steering.forward = true;
+        play->advance(frame, moves);
+        CHECK(off_the_start() == doctest::Approx(256.0F));
+        CHECK(faces_away());
+        CHECK(dot(view(), orbited) > 0.99F);
+        // Moving on, the mouse turns both.
+        moves.steering.turn = 64.0F;
+        play->advance(frame, moves);
+        CHECK(off_the_start() == doctest::Approx(320.0F));
+        CHECK(faces_away());
+
+        // With the key of the camera held the leader runs on as it goes.
+        auto looks_round = turned_by(0.0F);
+        looks_round.steering.forward = true;
+        looks_round.swing = 128.0F;
+        looks_round.holds_the_swing = true;
+        play->advance(frame, looks_round);
+        CHECK(off_the_start() == doctest::Approx(320.0F));
+        CHECK(!faces_away());
+
+        // An attack and the key that uses things aim where the camera looks.
+        auto strikes = turned_by(0.0F);
+        strikes.steering.strikes = true;
+        play->advance(frame, strikes);
+        CHECK(off_the_start() == doctest::Approx(448.0F));
+        CHECK(faces_away());
+        play->advance(frame, turned_by(-1448.0F));
+        play->use_what_is_ahead();
+        CHECK(off_the_start() == doctest::Approx(24.0F));
+
+        // Nobody turns during a jump. The leader does once it lands.
+        auto jumps = turned_by(0.0F);
+        jumps.steering.jumps = true;
+        play->advance(frame, jumps);
+        moves.steering.turn = 100.0F;
+        play->advance(frame, moves);
+        CHECK(off_the_start() == doctest::Approx(24.0F));
+        moves.steering.turn = 0.0F;
+        for (int i = 0; i < 180; ++i) {
+            play->advance(frame, moves);
+        }
+        CHECK(off_the_start() == doctest::Approx(124.0F));
+        CHECK(faces_away());
+
+        // Without the setting the mouse turns the leader, whatever it does.
+        auto plain = turned_by(10.0F);
+        plain.handling = {};
+        play->advance(frame, plain);
+        CHECK(off_the_start() == doctest::Approx(134.0F));
+        CHECK(graphics->validation_messages() == 0);
     }
 }
 

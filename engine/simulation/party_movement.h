@@ -54,6 +54,8 @@ public:
     // Sets the position, when a door or an event moves it.
     void put(const formats::Vec3& feet) { feet_ = feet; }
     void face(float heading) { heading_ = heading; }
+    // Nobody turns during a jump.
+    bool can_turn() const { return !jump_; }
     // Knocks it back. `velocity` is the initial velocity.
     void push(const formats::Vec3& velocity) { push_.add(velocity); }
 

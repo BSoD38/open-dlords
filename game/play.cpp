@@ -302,6 +302,7 @@ void Play::use_item(std::size_t place) { simulation().use_item(place); }
 void Play::cast(std::size_t place) {
     if (place < character_.carried.size()) {
         last_cast_ = character_.carried[place].item;
+        face_the_view();
         simulation().cast(place);
     }
 }
@@ -512,8 +513,28 @@ void Play::follow(float seconds, bool holds_the_swing) {
     (level_ != nullptr ? level_->under_water : overworld_->under_water) = under_water;
 }
 
+void Play::face_the_view() {
+    auto& leader = *simulation().leader();
+    if (!camera_.handling().orbits || !leader.can_turn()) {
+        return;
+    }
+    constexpr float turn_of_a_heading = simulation::heading_units_per_turn;
+    const float swing = std::remainder(camera_.swung(), turn_of_a_heading);
+    leader.movement.face(std::fmod(leader.movement.heading() + swing + turn_of_a_heading, turn_of_a_heading));
+    camera_.swing(-camera_.swung());
+}
+
 void Play::advance(float seconds, const Controls::Input& input) {
     auto steering = input.steering;
+    camera_.set_handling(input.handling);
+    if (input.handling.orbits) {
+        camera_.swing(std::exchange(steering.turn, 0.0F));
+        const bool moves = steering.forward || steering.back || steering.left || steering.right || steering.jumps;
+        const bool fights = steering.strikes || steering.holds_strike || steering.blocks;
+        if ((moves || fights) && !input.holds_the_swing) {
+            face_the_view();
+        }
+    }
     // 1.5C `00443af0`: with no enemy ahead, the attack goes to a breakable prop there.
     if (steering.strikes && !leader().as_member().foe) {
         if (const auto prop = what_is_ahead(false).prop; prop && simulation().can_break(*prop)) {
@@ -709,6 +730,7 @@ void Play::use(std::uint32_t prop) {
 }
 
 void Play::use_what_is_ahead() {
+    face_the_view();
     const auto [prop, item, creature] = what_is_ahead();
     if (prop) {
         use(*prop);

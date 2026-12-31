@@ -107,21 +107,24 @@ Vec3 FollowCamera::ahead() const {
 
 void FollowCamera::update(float seconds, const Followed& whom, const Barriers& barriers, bool holds) {
     const bool at_once = !placed_ || length(whom.feet - feet_) > too_far_to_move;
-    const auto follow = [&](float& value, float target, float ease) {
-        value = at_once ? target : eased(value, target, ease, seconds);
+    const bool stiff = at_once || handling_.stiff;
+    const auto follow = [&](float& value, float target, float ease, bool now) {
+        value = now ? target : eased(value, target, ease, seconds);
     };
     placed_ = true;
     feet_ = whom.feet;
-    if (!holds) {
+    if (!holds && !handling_.orbits) {
         swing_ = at_once ? 0.0F : eased(swing_, 0.0F, ease_of_swing, seconds);
     }
     const float turn = std::remainder(whom.heading + swing_ - yaw_, units_per_turn);
-    yaw_ = std::remainder(yaw_ + (at_once ? turn : turn - eased(turn, 0.0F, ease_of_yaw, seconds)), units_per_turn);
-    follow(pitch_, whom.look, ease_of_pitch);
-    follow(zoomed_, wanted_distance_, ease_of_zoom);
+    yaw_ = std::remainder(yaw_ + (stiff ? turn : turn - eased(turn, 0.0F, ease_of_yaw, seconds)), units_per_turn);
+    follow(pitch_, whom.look, ease_of_pitch, stiff);
+    follow(zoomed_, wanted_distance_, ease_of_zoom, at_once);
     const float farther =
-        std::min(std::abs(swing_) * (whom.walks_forward ? swing_of_a_walk : 1.0F), farther_in_a_swing);
-    follow(distance_, zoomed_ + farther, ease_of_distance);
+        handling_.orbits
+            ? 0.0F
+            : std::min(std::abs(swing_) * (whom.walks_forward ? swing_of_a_walk : 1.0F), farther_in_a_swing);
+    follow(distance_, zoomed_ + farther, ease_of_distance, at_once);
 
     const Vec3 chest{whom.feet.x, whom.feet.y + height_under_a_ceiling, whom.feet.z};
     const Vec3 head{whom.feet.x, whom.feet.y + whom.height, whom.feet.z};
@@ -138,11 +141,11 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
     // would oscillate without end: rise over a low wall, move back out, come down and be blocked again.
     const auto unraised = focus_raised_by(0.0F);
     const float room = room_on_the_way(unraised, unraised + behind(yaw_, pitch_, zoomed_), barriers);
-    follow(raise_, (1.0F - room) * most_raise, ease_of_raise);
+    follow(raise_, (1.0F - room) * most_raise, ease_of_raise, at_once);
     const auto focus = focus_raised_by(raise_);
     distance_ *= room_on_the_way(focus, focus + behind(yaw_, pitch_, distance_), barriers);
     const auto place = focus + behind(yaw_, pitch_, distance_);
-    if (at_once) {
+    if (stiff) {
         position_ = place;
     } else {
         position_ = place + (position_ - place) * std::exp(-ease_of_place * seconds);
@@ -160,7 +163,7 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
         facing_ = std::atan2(way.x, way.z);
     }
     follow(tilt_, std::atan2(way.y, flat),
-           barriers.ground && !whom.in_the_air ? ease_of_tilt_in_the_open : ease_of_tilt);
+           barriers.ground && !whom.in_the_air ? ease_of_tilt_in_the_open : ease_of_tilt, stiff);
 }
 
 } // namespace odl::camera

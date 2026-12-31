@@ -162,6 +162,50 @@ TEST_CASE("the wheel sets how far off the camera is, within limits, and a swing 
     CHECK(std::abs(follower.position().x) < 1.0F);
 }
 
+TEST_CASE("an orbiting camera stays where it is swung to at the same distance, until it jumps") {
+    camera::FollowCamera follower;
+    follower.set_handling({.orbits = true});
+    const camera::Followed member{{0, 0, 0}, 1648.0F};
+    run(follower, member, {}, 1.0F);
+    follower.swing(256.0F);
+    run(follower, member, {}, 5.0F);
+    CHECK(follower.position().x == doctest::Approx(-2432.0F).epsilon(0.001));
+    CHECK(std::abs(follower.position().z) < 1.0F);
+    CHECK(follower.swung() == 256.0F);
+    follower.jump();
+    follower.update(frame, member, {});
+    CHECK(follower.position().z == doctest::Approx(-2432.0F));
+    // Back to the game's camera, which goes behind the member.
+    follower.swing(256.0F);
+    run(follower, member, {}, 1.0F);
+    follower.set_handling({});
+    run(follower, member, {}, 5.0F);
+    CHECK(follower.position().z == doctest::Approx(-2432.0F).epsilon(0.001));
+}
+
+TEST_CASE("a stiff camera turns, tilts and goes with the member in the same frame") {
+    camera::Barriers barriers;
+    barriers.ground = [](const Vec3&) { return -10000.0F; };
+    camera::Followed member{{0, 0, 0}, 1648.0F};
+    camera::FollowCamera stiff;
+    stiff.set_handling({.stiff = true});
+    stiff.update(frame, member, barriers);
+    member = {{500, 0, 0}, 1648.0F, 256.0F, 60.0F};
+    stiff.update(frame, member, barriers);
+    // A camera that starts there is where it is to be at once.
+    camera::FollowCamera at_rest;
+    at_rest.update(frame, member, barriers);
+    CHECK(length(stiff.position() - at_rest.position()) < 0.01F);
+    CHECK(length(stiff.ahead() - at_rest.ahead()) < 0.0001F);
+
+    // It is never in a wall, and goes back from one little by little.
+    member = {{0, 0, 0}, 1648.0F};
+    stiff.update(frame, member, wall_at(-1000.0F));
+    CHECK(stiff.position().z > -1000.0F);
+    stiff.update(frame, member, {});
+    CHECK(stiff.position().z > -1200.0F);
+}
+
 TEST_CASE("the camera stays over the ground, and on the member's side of the water") {
     camera::FollowCamera follower;
     camera::Followed member{{0, 0, 0}, 1648.0F, 0.0F, -192.0F};

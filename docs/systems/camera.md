@@ -130,6 +130,24 @@ How far it is raised goes by the room that it would have without being raised, w
 by the distance that it has. By that distance the camera jumps to and fro at a wall that it sees
 over only once it is raised: it goes back over the wall, comes down as it does, and is cut off again.
 
+### The two settings
+
+Two of the fixes in [`settings.json`](../formats/configuration.md#what-the-code-here-does) make the
+camera that of a present-day game. Each is off unless the player turns it on, goes for either
+release, and works without the other.
+
+- **`orbit_camera`.** The mouse turns the camera round a leader who stands still, and the leader
+  keeps its heading. The camera stays where it was turned to, at the same distance. Once the
+  leader moves or jumps, it faces away from the camera at once, and from then on the mouse turns
+  both. The keys to the side and back do what they always do from that heading. An attack, a
+  raised guard, a cast and the key that uses things turn the leader the same way, as each of
+  them goes by its heading. One that cannot turn, as in a jump or while it reels, turns when it
+  can. With Control held the camera goes round a leader who moves without turning it.
+- **`stiff_camera`.** The direction the camera stands in, how high it stands, its place and how far
+  up or down it looks are where they are to be at once. The distance that the player sets, the way
+  back from an obstacle and the raise over it are eased as before. The game's own option of the
+  smoothing does not go that far: at 0 the place is still eased.
+
 ## Open points
 
 - The follow camera here has the times of a smoothing of 50, whatever the settings say.

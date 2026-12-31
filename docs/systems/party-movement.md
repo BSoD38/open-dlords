@@ -276,7 +276,8 @@ The keys are those of `settings.json`, which the game program makes of
 [the game's own](../formats/configuration.md#what-the-code-here-does): those of
 [the table](#the-commands) unless the player has others, by where they are on a QWERTY
 keyboard. The same file has the fixes that the player turns on, so far
-[`run_diagonally` and `tilt_under_water`](#what-the-code-here-does). The action button is `attack` there, the
+[`run_diagonally` and `tilt_under_water`](#what-the-code-here-does), and
+[`orbit_camera` and `stiff_camera`](camera.md#the-two-settings). The action button is `attack` there, the
 block button `block`, and the change of weapons `swap_weapon`. It has these besides:
 
 | Key | Does |

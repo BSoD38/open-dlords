@@ -23,6 +23,10 @@ struct Fixes {
     // Under water the body leans to where the member looks also while it hovers and fights. Both versions tilt only a
     // member that swims forward.
     bool tilt_under_water = false;
+    // The camera orbits a leader who stands still. One who moves or acts turns to face away from the camera.
+    bool orbit_camera = false;
+    // The camera follows the mouse and the leader without easing.
+    bool stiff_camera = false;
 
     bool operator==(const Fixes&) const = default;
 };

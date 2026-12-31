@@ -219,6 +219,8 @@ private:
     // Starts the level or the overworld that the party is in again, from `segments_`.
     void restart();
     void follow(float seconds, bool holds_the_swing);
+    // Turns the leader to face away from a camera that orbits it. Does nothing with the game's own camera.
+    void face_the_view();
     // Takes what the characters have said since the last update.
     void listen(float seconds);
     // Null when the leader is not in a conversation.

@@ -76,8 +76,11 @@ int usage() {
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
                  "forward and a sideways key together run at 45 degrees, as in the Steam release, and\n"
                  "tilt_under_water has the body lean to where the member looks also while it hovers and\n"
-                 "fights under water. F1 opens a window that changes the fixes, the resolution,\n"
-                 "fullscreen and the skins of the UI while you play, and writes them to the file.\n";
+                 "fights under water. orbit_camera has the mouse turn the camera round a leader who\n"
+                 "stands still, and a leader who moves or acts turn to face away from the camera.\n"
+                 "stiff_camera has the camera follow the mouse without easing. F1 opens a window that\n"
+                 "changes the fixes, the resolution, fullscreen and the skins of the UI while you play,\n"
+                 "and writes them to the file.\n";
     return 2;
 }
 

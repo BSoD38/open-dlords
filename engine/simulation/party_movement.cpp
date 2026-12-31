@@ -383,7 +383,7 @@ void PartyMovement::step(float seconds, const Steering& steering, const Paths& p
 void PartyMovement::update(float seconds, const Steering& steering, const Paths& paths) {
     landed_after_.reset();
     look_ = std::clamp(look_ + steering.look, highest_look, lowest_look);
-    if (!jump_) {
+    if (can_turn()) {
         heading_ = std::fmod(heading_ + steering.turn + 2.0F * heading_units_per_turn, heading_units_per_turn);
     }
     if (steering.jumps) {
