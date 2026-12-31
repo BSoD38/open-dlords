@@ -230,6 +230,7 @@ void Play::set_up(simulation::Simulation& simulation) {
 
 void Play::stand(Spot spot, bool onto_the_ground) {
     end_search();
+    leave_lock();
     if (level_ == nullptr) {
         // The props that can be stood on are loaded with their terrain blocks.
         overworld_->load_whole_view({spot.feet.x, spot.feet.y, spot.feet.z});
@@ -562,6 +563,11 @@ void Play::advance(float seconds, const Controls::Input& input) {
     dress_player();
     listen(seconds);
     std::erase_if(gains_, [&](Gain& gain) { return (gain.seconds_left -= seconds) <= 0.0F; });
+    if (lock_ && player().dead()) {
+        leave_lock();
+    } else if (lock_) {
+        conclude_lock(lock_->attempt.advance(seconds, random_));
+    }
     if (const auto* body = searched();
         body == nullptr || length(body->creature.position - player().movement.feet()) > reach) {
         end_search();
@@ -728,9 +734,36 @@ void Play::use(std::uint32_t prop) {
     } else {
         overworld_->use(prop);
     }
-    // shortcut: every attempt at a lock or a trap succeeds at once; open its screen here once the UI has one.
-    if (const auto attempt = simulation().take_attempt()) {
-        simulation().conclude(*attempt, odl::rules::LockAttempt::Outcome::Solved);
+    if (const auto at = simulation().take_attempt()) {
+        lock_.emplace(*at, odl::rules::LockAttempt(steam_version_, character_, at->effect, at->level, at->jammed,
+                                                   game_.tables.scene_rules, random_));
+    }
+}
+
+void Play::conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome) {
+    if (outcome) {
+        simulation().conclude(lock_->at, *outcome);
+    }
+    if (lock_->attempt.ended()) {
+        leave_lock();
+    }
+}
+
+void Play::start_lock() {
+    if (lock_) {
+        lock_->attempt.start();
+    }
+}
+
+void Play::bash_lock() {
+    if (lock_) {
+        conclude_lock(lock_->attempt.bash(random_));
+    }
+}
+
+void Play::pick_symbol(std::size_t index) {
+    if (lock_) {
+        conclude_lock(lock_->attempt.pick(index, random_));
     }
 }
 

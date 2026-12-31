@@ -397,8 +397,7 @@ button BASH, which has the player try by itself under the rules of the Collector
 adds to the progress under Steam's. It gives each outcome by its number and says where the
 pointer is in places of the ring, so that either screen can show it. A step can be longer than
 a frame of the game: the pointer takes only what is left of the step once the countdown is
-over, and a player that tries by itself tries every place that the pointer has passed. No
-screen plays it yet.
+over, and a player that tries by itself tries every place that the pointer has passed.
 
 `SceneEvents::operate` rolls the record of a prop at its first use. One that is left without
 an effect is dealt with at once, and with the ambush chance it names its monster, which the
@@ -407,12 +406,15 @@ waits: each use gives it out (`take_attempt`) until an outcome deals with it (`c
 which does to the record what [the table above](#what-an-attempt-comes-to) says for the
 version. `Simulation::conclude` adds the experience of the skills, with that of Bash for
 Steam's outcome 4, and a trap that goes off sends its missile at the player from above its
-prop. Until a screen is there the game program answers every attempt with outcome 0, so every
-lock opens and every trap is disarmed at the first use. A player with the key of the switch
-on the prop passes the lock or the trap. Not there: the screen for an item that lies, whose
-lock or trap is dealt with as the item is picked up. What a record has rolled is saved with
-the segment, as the game saves it: a lock or a trap that waits keeps its effect, stays jammed
-and has gone off as often as before when the player comes back or a game is loaded.
+prop. The game program makes the attempt at the use of the prop (`Play::use`), steps it
+every frame and gives each outcome to `conclude`. The attempt is over with an outcome that
+ends it, when the player leaves, when it dies and when it is put elsewhere, and
+[a plain window](player-movement.md#the-windows) plays it. The viewer answers every attempt
+with outcome 0. A player with the key of the switch on the prop passes the lock or the trap.
+Not there: the screen for an item that lies, whose lock or trap is dealt with as the item is
+picked up. What a record has rolled is saved with the segment, as the game saves it: a lock
+or a trap that waits keeps its effect, stays jammed and has gone off as often as before when
+the player comes back or a game is loaded.
 
 The keys of [the switches](#switches) follow the rules above, for the player character. A switch that lacks its key stays as it is, and so far nothing tells
 the player why: the game shows a line of text. A key that a switch holds is one of
@@ -420,7 +422,8 @@ the player why: the game shows a line of text. A key that a switch holds is one 
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 
-Not there: specials about the clock and about items, the screen of a lock or a trap, the sounds
+Not there: specials about the clock and about items, the action of a player that is at a lock
+or a trap (1.5C `0053c350`), the sounds
 of doors and of props, messages and everything else that events do. A door of opcode 47
 goes as far as it does in the game at 35 ms a frame, at any frame rate. A creature that an
 event sends to another level stays where it is.

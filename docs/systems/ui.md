@@ -403,6 +403,7 @@ The UI is made of **parts**. A part shows one **role**, which is what it is for,
 | `Spells` | `spells` | What the player can cast, mix and learn |
 | `Character` | `character` | The attributes and the skills, and raising them |
 | `Breath` | `breath` | How much breath the player has left under water |
+| `Lock` | `lock` | The lock or the trap that the player is at |
 
 The skins are `plain`, `collectors`, `steam` and `custom`. A plain part is a window of Dear
 ImGui, in English, that takes nothing from the game:
@@ -595,9 +596,9 @@ countdown, the ring with its cover and its pointer, the symbols to find and the 
 rectangles of one colour are a white texel that the colour of the sprite multiplies. A
 symbol that the game does not have is left out.
 
-So far it is a part that nothing shows: the game program does not read its art, has no
-role for it and [opens no screen](scene-logic.md#what-the-code-here-does). It answers no
-click either.
+So far nothing shows it. The role `Lock` has its plain window alone, which plays
+[the attempt of the game program](scene-logic.md#what-the-code-here-does). The game program
+does not read the art of the screen, and the part answers no click.
 
 ### The portrait
 
@@ -750,8 +751,9 @@ its sprites.
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
   frame and the custom breath meter.
-- Of [the lock screen](#the-lock-screen): the game program does not show it yet, a click
-  on a part, the icon of the lockpick that was chosen, and the screen of Steam.
+- Of [the lock screen](#the-lock-screen): the game program shows the plain window and not
+  the part, which has no click on it and no icon of the lockpick that was chosen. No
+  lockpick can be chosen, and the screen of Steam is not drawn.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
@@ -764,9 +766,8 @@ its sprites.
   font: the box where a name is typed does not show the letters that this font lacks. The
   name itself keeps them.
 - Roles that have no plain part: the quick actions (the hot menu, the action bar), the
-  compass and the minimap, the map, the shop, the
-  [screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap), the message
-  box, the text of an item, the main menu, the options and the keys.
+  compass and the minimap, the map, the shop, the message box, the text of an item, the
+  main menu, the options and the keys.
 - `Inventory` is one role for what is carried and what is worn, and `Character` one role for
   the attributes and the skills. Both versions have a page for each.
 - The art of the Steam skin for a game of the Collector's Edition, from a second install.

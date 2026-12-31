@@ -347,7 +347,7 @@ and `saves`. `odl::data::Settings` reads and writes it:
   for all of them, and under `parts` one for a role by itself. A skin is `plain`,
   `collectors`, `steam` or `custom`, the last for a part of this engine's own. The roles are
   `vitals`, `notices`, `overhead_texts`, `conversation`, `loot`, `new_character`, `saved_games`,
-  `quests`, `inventory`, `spells`, `character` and `breath`.
+  `quests`, `inventory`, `spells`, `character`, `breath` and `lock`.
   Without `skin` the parts have the skin of the version in play. A skin that has no part
   for a role, or none that can show the game in play, gives way to
   [the next one](../systems/ui.md#which-part-shows-a-role). A skin or a role that the engine

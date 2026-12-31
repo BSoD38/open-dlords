@@ -319,6 +319,11 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
 - **A body** that the player searches, with [what is on it](treasure.md#what-the-dead-leave): a
   click takes one thing, and using the body again takes all. The keys stay with the player, and
   walking away shuts the window.
+- **A lock or a trap** that the player is at since it used the prop, with its
+  [attempt](scene-logic.md#the-screen-of-a-lock-or-a-trap): the kind, the level and the chance,
+  the symbols of the ring by their numbers, the one under the pointer in brackets, and a button
+  for each symbol to find. *Pick the lock* or *Disarm* starts the countdown, *Bash* is the button
+  BASH, and *Leave* or Esc gives up. The world goes on behind it.
 - **The settings**, with F1: fullscreen and the resolution, a box for each of the fixes, and the
   skin of each [part of the UI](ui.md#which-part-shows-a-role) that has more than one. A change
   shows at once and goes to [`settings.json`](../formats/configuration.md#what-the-code-here-does).

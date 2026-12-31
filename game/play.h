@@ -13,6 +13,7 @@
 #include "engine/rules/encounters.h"
 #include "engine/rules/growth.h"
 #include "engine/rules/inventory.h"
+#include "engine/rules/lock_attempt.h"
 #include "engine/rules/making.h"
 #include "engine/scene/level_scene.h"
 #include "engine/scene/overworld_scene.h"
@@ -103,6 +104,19 @@ public:
     // `which` is an index into `Actor::holds`.
     void take_from_the_body(std::size_t which);
     void end_search() { searched_.reset(); }
+    // The lock or the trap that the player is at since it used its prop, and the attempt that it makes there.
+    struct Lock {
+        odl::simulation::SceneEvents::Attempt at;
+        odl::rules::LockAttempt attempt;
+    };
+    // Null when the player is at none.
+    const Lock* lock() const { return lock_ ? &*lock_ : nullptr; }
+    // What the player does there. `start_lock` begins the countdown to the run of the pointer, `bash_lock` is the
+    // button BASH, `pick_symbol` a click on one of `LockAttempt::to_find`, and `leave_lock` gives up.
+    void start_lock();
+    void bash_lock();
+    void pick_symbol(std::size_t index);
+    void leave_lock() { lock_.reset(); }
     // What the player received recently, oldest first.
     struct Gain {
         odl::simulation::Simulation::Got got;
@@ -238,6 +252,8 @@ private:
     };
     Ahead what_is_ahead(bool items_too = true);
     void use(std::uint32_t prop);
+    // Does to the lock or the trap what an outcome of the attempt says, and closes an attempt that is over.
+    void conclude_lock(std::optional<odl::rules::LockAttempt::Outcome> outcome);
     void gain(const std::optional<odl::simulation::Simulation::Got>& got);
     // The factor from world units to the units of the current scene.
     float scene_units() const;
@@ -288,6 +304,7 @@ private:
     std::vector<Said> overhead_texts_;
     // The simulation actor index of the corpse that the player is searching.
     std::optional<std::size_t> searched_;
+    std::optional<Lock> lock_;
     std::vector<Gain> gains_;
     std::optional<std::int32_t> shown_quest_;
 };

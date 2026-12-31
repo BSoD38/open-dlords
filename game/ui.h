@@ -23,9 +23,9 @@
 #include <vector>
 
 // The player-facing UI: character creation, saved games, conversations, quests, the inventory, the spells, recently
-// received loot, a corpse's loot, hit points, the character page, and the text over NPCs' heads. Each is a role of
-// docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn with Dear ImGui
-// between `begin_frame` and `draw` of an `odl::platform::Overlay`, the others as sprites by `draw`.
+// received loot, a corpse's loot, a lock or a trap, hit points, the character page, and the text over NPCs' heads.
+// Each is a role of docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn
+// with Dear ImGui between `begin_frame` and `draw` of an `odl::platform::Overlay`, the others as sprites by `draw`.
 // shortcut: nearly every part is a plain one, an English stand-in with nothing of the game's own interface; the UI
 // layer of docs/roadmap.md takes their place.
 class Ui {
@@ -72,7 +72,7 @@ private:
     using Role = odl::data::UiRole;
     using Names = std::map<std::uint32_t, std::string>;
 
-    bool takes_keys() const { return window_ || talks_; }
+    bool takes_keys() const { return window_ || talks_ || at_a_lock_; }
     bool plain(Role role) const { return ui_skin_of(role, skins_, steam_version_) == odl::data::UiSkin::Plain; }
     // Reads the bitmap font that the game has in `slot`, in the colours that the game draws it in, and gives its
     // sheet to the renderer, with the glyphs of the fallback font.
@@ -96,6 +96,7 @@ private:
     void show_spells(Play& play);
     void show_character(Play& play);
     void show_body(const odl::simulation::Actor& body, Play& play);
+    void show_lock(const Play::Lock& lock, Play& play);
     void show_gains(const Play& play) const;
     void show_overhead_texts(const Play& play) const;
     // The plain line of the vitals and of the breath, with what is plain of the two.
@@ -117,6 +118,7 @@ private:
     std::optional<std::filesystem::path> chosen_save_;
     bool talks_ = false;
     bool searches_ = false;
+    bool at_a_lock_ = false;
     bool settings_open_ = false;
     std::size_t lines_shown_ = 0;
     std::array<char, 32> name_{"Adventurer"};

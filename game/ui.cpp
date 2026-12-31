@@ -7,6 +7,7 @@
 #include "engine/rules/item_quality.h"
 #include "engine/scene/portrait.h"
 #include "engine/ui/fallback_font.h"
+#include "engine/ui/lock_screen.h"
 
 #include <imgui.h>
 
@@ -399,6 +400,9 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
         }
         if (key == SDL_SCANCODE_ESCAPE && window_) {
             window_.reset();
+        } else if (key == SDL_SCANCODE_ESCAPE && at_a_lock_) {
+            play.leave_lock();
+            return true;
         } else if (key == SDL_SCANCODE_ESCAPE && searches_ && !talks_) {
             play.end_search();
             return true;
@@ -443,6 +447,11 @@ void Ui::show(Play& play) {
     searches_ = body != nullptr;
     if (body != nullptr && plain(Role::Loot)) {
         show_body(*body, play);
+    }
+    const auto* lock = play.lock();
+    at_a_lock_ = lock != nullptr;
+    if (lock != nullptr && plain(Role::Lock)) {
+        show_lock(*lock, play);
     }
     if (talk == nullptr) {
         lines_shown_ = 0;
@@ -569,6 +578,65 @@ void Ui::list_saves() {
             window_.reset();
         }
         ImGui::PopID();
+    }
+}
+
+void Ui::show_lock(const Play::Lock& lock, Play& play) {
+    const auto& [at, attempt] = lock;
+    const bool is_lock = at.effect == 0;
+    const auto& display = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({display.x / 2.0F, display.y - 32.0F}, ImGuiCond_Always, {0.5F, 1.0F});
+    ImGui::Begin(is_lock ? "A lock###lock" : "A trap###lock", nullptr,
+                 in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
+    const auto effect_name = ui::LockScreen::first_effect_string + static_cast<std::uint32_t>(at.effect);
+    const auto kind = is_lock ? std::string(attempt.jammed() ? "Jammed" : "Locked") : name_of(strings_, effect_name);
+    ImGui::Text("%s, level %d, chance %d%%", kind.c_str(), at.level, attempt.chance());
+
+    // The symbols by their numbers, with the one under the pointer in brackets.
+    const auto under = static_cast<std::size_t>(attempt.position());
+    std::string ring;
+    for (std::size_t place = 0; place < attempt.ring().size(); ++place) {
+        const auto symbol = std::to_string(attempt.ring()[place] + 1);
+        ring += attempt.running() && place == under ? '[' + symbol + ']' : ' ' + symbol + ' ';
+    }
+    ImGui::TextUnformatted(ring.c_str());
+    if (attempt.countdown() > 0.0F) {
+        ImGui::Text("Starts in %d", static_cast<int>(std::ceil(attempt.countdown())));
+    }
+
+    // An answer can end the attempt, so it is given once nothing reads the attempt any more.
+    std::optional<std::size_t> picked;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("To find:");
+    for (std::size_t i = 0; i < attempt.to_find().size(); ++i) {
+        const auto& [symbol, found] = attempt.to_find()[i];
+        ImGui::SameLine();
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::BeginDisabled(found || !attempt.running() || attempt.automatic());
+        if (ImGui::Button(std::to_string(symbol + 1).c_str())) {
+            picked = i;
+        }
+        ImGui::EndDisabled();
+        ImGui::PopID();
+    }
+    ImGui::BeginDisabled(!attempt.can_start());
+    const bool starts = ImGui::Button(is_lock ? "Pick the lock" : "Disarm");
+    ImGui::SameLine();
+    const bool bashes = ImGui::Button(
+        steam_version_ ? ("Bash (" + std::to_string(attempt.bash_progress()) + "%)###bash").c_str() : "Bash");
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    const bool leaves = ImGui::Button("Leave");
+    ImGui::End();
+
+    if (picked) {
+        play.pick_symbol(*picked);
+    } else if (starts) {
+        play.start_lock();
+    } else if (bashes) {
+        play.bash_lock();
+    } else if (leaves) {
+        play.leave_lock();
     }
 }
 

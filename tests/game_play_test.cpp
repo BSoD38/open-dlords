@@ -1365,7 +1365,37 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         stand_before(placed->position, towards_it, 1500.0F);
         CHECK(dropped().empty());
         CHECK(!lid_is_up());
+
+        // The chest is trapped. While the player is at the trap, and after it left, the lid stays down.
         play->use_what_is_ahead();
+        REQUIRE(play->lock() != nullptr);
+        const auto effect = play->lock()->at.effect;
+        CHECK(effect != 0);
+        wait(30);
+        CHECK(play->lock() != nullptr);
+        play->leave_lock();
+        wait(30);
+        CHECK(!lid_is_up());
+        CHECK(dropped().empty());
+
+        // The trap is the same at the next use, and the player disarms it by picking each symbol to find as the
+        // pointer comes to it.
+        play->use_what_is_ahead();
+        REQUIRE(play->lock() != nullptr);
+        CHECK(play->lock()->at.effect == effect);
+        play->start_lock();
+        for (int frames = 0; play->lock() != nullptr && frames < 3000; ++frames) {
+            const auto& attempt = play->lock()->attempt;
+            const auto under = attempt.ring()[std::min(static_cast<std::size_t>(attempt.position()), std::size_t{6})];
+            const auto to_find = attempt.to_find();
+            const auto wanted = std::ranges::find(to_find, under, &rules::LockAttempt::ToFind::symbol);
+            if (attempt.running() && wanted != to_find.end() && !wanted->found) {
+                play->pick_symbol(static_cast<std::size_t>(wanted - to_find.begin()));
+            } else {
+                wait(1);
+            }
+        }
+        CHECK(play->lock() == nullptr);
         wait(120);
         CHECK(lid_is_up());
         const auto held = dropped();
@@ -2505,6 +2535,30 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->gains().size() == 2);
         shown_after(2);
         CHECK(play->searched() == nullptr);
+        CHECK(!ui.is_open());
+
+        // The window of a trap opens when the player uses a trapped chest of the overworld, and takes the keys.
+        // Escape leaves the trap.
+        const auto placements = assets::overworld_files(game.install).placements();
+        const auto chest = std::ranges::find(placements, 562, &formats::TerrainPlacement::id);
+        REQUIRE(chest != placements.end());
+        auto before_the_chest = at_the_start;
+        auto& stands = before_the_chest.players.front();
+        stands.heading = std::fmod(chest->angles.y + 512.0F, 1024.0F);
+        const float faces_it = stands.heading * 6.2831853F / 1024.0F;
+        stands.position = chest->position - formats::Vec3{std::sin(faces_it), 0.0F, std::cos(faces_it)} * 1500.0F;
+        play->load(before_the_chest);
+        shown_after(2);
+        CHECK(!ui.is_open());
+        play->use_what_is_ahead();
+        REQUIRE(play->lock() != nullptr);
+        CHECK(shown_after(2) > 0);
+        CHECK(ui.is_open());
+        CHECK(taken(SDL_SCANCODE_W));
+        CHECK(taken(SDL_SCANCODE_W, false));
+        CHECK(taken(SDL_SCANCODE_ESCAPE));
+        CHECK(play->lock() == nullptr);
+        CHECK(shown_after(2) == 0);
         CHECK(!ui.is_open());
         CHECK(graphics->validation_messages() == 0);
     }
