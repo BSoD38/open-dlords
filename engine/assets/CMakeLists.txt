@@ -1,5 +1,5 @@
 odl_module(assets
-    USES importer sky terrain simulation level model data formats
+    USES audio importer sky terrain simulation level model data formats
     SOURCES
         effect_textures.cpp
         frequent_models.cpp
@@ -8,6 +8,7 @@ odl_module(assets
         model_library.cpp
         overworld.cpp
         scene_logic.cpp
+        sound_library.cpp
         tables.cpp
         textures.cpp
 )

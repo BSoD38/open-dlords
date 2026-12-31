@@ -2,6 +2,8 @@
 #include "play.h"
 #include "ui.h"
 
+#include "engine/assets/sound_library.h"
+#include "engine/audio/mixer.h"
 #include "engine/data/save.h"
 #include "engine/formats/image.h"
 #include "engine/formats/io.h"
@@ -16,7 +18,9 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <future>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -88,8 +92,8 @@ int usage() {
                  "Its rules can each be those of either version, collectors or steam: movement,\n"
                  "encounters, locks and loot. The encounters of the Collector's Edition in a game of Steam\n"
                  "need the folders of both.\n\n"
-                 "F1 opens a window that changes the fixes, the rules, the resolution, fullscreen and the\n"
-                 "skins of the UI while you play, and writes them to the file.\n";
+                 "F1 opens a window that changes the volumes, the fixes, the rules, the resolution,\n"
+                 "fullscreen and the skins of the UI while you play, and writes them to the file.\n";
     return 2;
 }
 
@@ -189,6 +193,19 @@ void or_say_why_not(const Work& work) {
     }
 }
 
+// Without an audio device, the game continues in silence.
+std::unique_ptr<audio::Mixer> open_mixer() {
+    std::unique_ptr<audio::Mixer> mixer;
+    or_say_why_not([&] { mixer = std::make_unique<audio::Mixer>(audio::Output::Device); });
+    return mixer ? std::move(mixer) : std::make_unique<audio::Mixer>(audio::Output::Null);
+}
+
+audio::Volumes volumes_of(const formats::GameOptions& options) {
+    const auto share = [](std::uint32_t percent) { return static_cast<float>(percent) / 100.0F; };
+    return {share(options.master_volume), share(options.music_volume), share(options.speech_volume),
+            share(options.sound_volume), share(options.ambient_volume)};
+}
+
 std::vector<Ui::SavedGame> quick_saves(const std::filesystem::path& folder, const Game& game) {
     std::vector<Ui::SavedGame> saves;
     for (const auto& file : data::quick_saves_in(folder)) {
@@ -211,6 +228,7 @@ int play(const Options& options) {
         }
         game.other_version = assets::Tables::read(other, platform::default_import_dir(other.is_steam_version()));
     }
+    auto sounds_read = std::async(std::launch::async, [&] { return assets::SoundLibrary(game.install); });
     game.models.load_resident();
     const platform::Sdl sdl;
     const auto settings_file = platform::settings_file();
@@ -218,6 +236,9 @@ int play(const Options& options) {
         return importer::settings_in(settings_file, options.game_dir, game.install.is_steam_version());
     };
     auto settings = read_settings();
+    const auto sounds = sounds_read.get();
+    const auto mixer = open_mixer();
+    mixer->set_volumes(volumes_of(settings.options));
     const auto size_of = [](const data::Display& display) { return VkExtent2D{display.width, display.height}; };
     const platform::Window window("open-dlords", options.size.value_or(size_of(settings.display)));
     if (settings.display.fullscreen && !options.size) {
@@ -300,6 +321,7 @@ int play(const Options& options) {
         // shortcut: the film and the credits are left out; play them once the engine plays films, and go back to a
         // main menu once there is one.
         running = running && !play.is_over();
+        mixer->set_listener({play.camera().position(), play.camera().ahead()});
         ui.advance(passed, play);
         overlay.begin_frame();
         ui.show(play);
@@ -312,6 +334,7 @@ int play(const Options& options) {
                     ui.set_skins(game, changed->ui);
                 }
                 controls.set_fixes(changed->fixes);
+                mixer->set_volumes(volumes_of(changed->options));
                 if (changed->rules != settings.rules) {
                     play.set_rules(changed->rules);
                     controls.turn_as_in(play.goes_by_steam(data::RuleGroup::Movement));
@@ -319,6 +342,11 @@ int play(const Options& options) {
                 settings = *changed;
                 // The player may have edited the rest of the file since the start.
                 auto kept = read_settings();
+                kept.options.master_volume = settings.options.master_volume;
+                kept.options.music_volume = settings.options.music_volume;
+                kept.options.speech_volume = settings.options.speech_volume;
+                kept.options.sound_volume = settings.options.sound_volume;
+                kept.options.ambient_volume = settings.options.ambient_volume;
                 kept.display = settings.display;
                 kept.fixes = settings.fixes;
                 kept.rules = settings.rules;
@@ -326,6 +354,11 @@ int play(const Options& options) {
                 const auto json = kept.serialize();
                 formats::replace_file(settings_file, std::as_bytes(std::span(json)));
             });
+        }
+        if (const auto number = ui.take_chosen_sound()) {
+            if (const auto* sound = sounds.find(*number)) {
+                mixer->play(*sound, audio::Bus::Effects);
+            }
         }
         if (const auto file = ui.take_chosen_save()) {
             or_say_why_not([&] { play.load(saved_in(*file, game)); });

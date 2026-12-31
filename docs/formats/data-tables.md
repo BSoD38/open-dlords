@@ -368,7 +368,8 @@ number, "file name", sample rate, [R,]
 and a line with the number −1 ends the list. Numbers run from 0 to 741 with no gaps. The
 sample rate is 11025 or 22050. A sound with `R` is loaded with the list and kept when the
 others are freed (`0051d150`, `0051db70`, `0051dcd0`); one without it is loaded when
-something that names it is made (`0051dc40`).
+something that names it is made (`0051dc40`). `SoundTable` reads the file, and leaves `R` out:
+this engine keeps every sound in memory.
 
 ## D6PROP.DAT
 

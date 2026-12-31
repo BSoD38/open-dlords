@@ -1,6 +1,7 @@
 #include "byte_builder.h"
 #include "level_files.h"
 #include "temporary_directory.h"
+#include "wav_file.h"
 
 #include "engine/assets/effect_textures.h"
 #include "engine/assets/install.h"
@@ -8,6 +9,7 @@
 #include "engine/assets/model_library.h"
 #include "engine/assets/overworld.h"
 #include "engine/assets/scene_logic.h"
+#include "engine/assets/sound_library.h"
 #include "engine/assets/tables.h"
 #include "engine/assets/textures.h"
 #include "engine/formats/al_texture.h"
@@ -128,6 +130,30 @@ TEST_CASE("an install answers several threads at once") {
     for (auto& search : searches) {
         CHECK(search.get() == 40);
     }
+}
+
+TEST_CASE("the sound library plays each file at the rate of the table") {
+    GameFolder game;
+    CHECK(SoundLibrary(game.install()).find(0) == nullptr);
+    CHECK(game.reports.size() == 1);
+    game.reports.clear();
+
+    game.add("monsound.dat", bytes_of("6 * at most\r\n0,\"\",11025,\r\n1,\"Horn.WAV\",11025,R,\r\n2,\"horn.wav\",22050,\r\n"
+                                      "3,\"gone.wav\",11025,\r\n4,\"broken.wav\",11025,\r\n-1,\"\"\r\n"));
+    game.add("Sounds/horn.wav", wav_file({1, 2, 3}, 44100));
+    game.add("Sounds/broken.wav", bytes_of("nothing like it"));
+    const SoundLibrary sounds(game.install());
+    REQUIRE(sounds.find(1) != nullptr);
+    CHECK(sounds.find(1)->samples == std::vector<std::int16_t>{1, 2, 3});
+    CHECK(sounds.find(1)->rate == 11025);
+    REQUIRE(sounds.find(2) != nullptr);
+    CHECK(sounds.find(2)->rate == 22050);
+    for (const int silent : {-1, 0, 3, 4, 5, 6}) {
+        CAPTURE(silent);
+        CHECK(sounds.find(silent) == nullptr);
+    }
+    CHECK(game.reports == std::vector<std::string>{"sound 3 cannot be read: sounds/gone.wav",
+                                                   "sound 4 cannot be read: sounds/broken.wav"});
 }
 
 TEST_CASE("the textures of effects") {

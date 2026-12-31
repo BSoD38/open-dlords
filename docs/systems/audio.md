@@ -2,8 +2,8 @@
 
 How the two versions play sounds, speech and music, and how this engine is to do it. The
 first part was read from the code of both executables, their `mss32.dll` and their files;
-nothing was compared by ear with the running games. The second part is a plan: none of it is
-built yet.
+nothing was compared by ear with the running games. The second part is a plan, of which
+[step 1](#the-steps) is built.
 
 Both versions work alike, on the Miles Sound System 6.6 with the same `mss32.dll`. Where only
 one address is given, the routine was read in 1.5C and not looked up in Steam.
@@ -66,12 +66,15 @@ which volume applies. Distances are in units of the world.
 
 ## Volume, direction and rate
 
-- The volume is `master × bus`, both from 0 to 1. Miles turns it into a gain of
-  `volume^(5/3)`, for sounds and for music alike.
-- The gain falls off as `min / distance` past the minimum distance and is cut to silence at
-  the maximum. A sound behind the listener has 0.75 of its gain.
-- Without a position, a pan `p` from 0 to 1 gives the left channel `(1 − p)^0.3` and the
-  right `p^0.3`, which is 0.812 on each side in the middle.
+- The volume is `master × bus`, both from 0 to 1. The 3D provider turns it into a gain of
+  `volume^(5/3)`, for every sound. Music is not played through the provider, and its volume is
+  its gain.
+- The gain falls off as `min / distance` past the minimum distance, and there is silence
+  beyond the maximum. A sound behind the listener has 0.75 of its gain.
+- With `p` the angle between the direction of the sound and the right of the listener, from 0
+  to 1 for a half turn, the left channel gets `gain × p` and the right `gain × (1 − p)`. A
+  sound straight ahead, at the listener or without a place has half its gain on each side, and
+  music all of it (`22401060` in `msssoft.m3d`, `2112aac0` in `mss32.dll`).
 - The listener is the view (`0311d360`): its position and the direction it looks in.
 - The rate is that of the table, times the scale of time, which is down to 0.35 under the
   time spell. Category 6 keeps its rate.
@@ -229,14 +232,14 @@ and its licence is the LGPL.
 
 ### The parts
 
-- **`odl::formats`**: a reader for `MONSOUND.DAT`.
+- **`odl::formats`**: a reader for `MONSOUND.DAT` (`SoundTable`).
+- **`odl::assets`**: the *sound library* (`SoundLibrary`) decodes every cue at start, on worker
+  threads, and keeps it until the program ends.
 - **`odl::audio`**, a module that knows nothing of the game's rules:
-  - the *sound bank* decodes every cue at start, on worker threads, and keeps it until the
-    program ends;
-  - the *mixer* has the buses music, speech, effects, ambient and interface under the master;
+  - the *mixer* (`Mixer`) has the buses music, speech, effects, ambient and interface;
     a voice is a handle with a generation, so a handle of a sound that has ended is harmless;
-  - miniaudio pans, and the engine itself works out the gain, by the rules above, as a plain
-    function that a test can call;
+  - the engine itself works out the levels of the two channels, by the rules above, as a plain
+    function that a test can call (`levels_at`);
   - without a device, or in a test, it runs with none and mixes when asked to.
 - **The simulation** never calls the audio. It leaves *sound requests* (a cue, and what makes
   it: the interface, a place, a creature, a prop or a door), which the game takes each frame as
@@ -253,14 +256,16 @@ and its licence is the LGPL.
   here. That is a limit of the original's memory.
 - There are 128 voices, and the quietest gives way to a new one. The 8 of one cue stay, as
   they change how a crowd sounds.
-- Speech is streamed, and a sound starts and stops with a fade of a few milliseconds, against
-  clicks.
+- Speech is streamed, and a sound that is stopped, or whose level changes, fades over 10
+  milliseconds, against clicks.
 
 ### The steps
 
+Step 1 is done. F1 has the five volumes, and a button that plays a cue by its number.
+
 | Step | What | After |
 |---|---|---|
-| 1 | Library, `MONSOUND.DAT`, sound bank, mixer, the five volumes and their sliders under F1 | |
+| 1 | Library, `MONSOUND.DAT`, sound library, mixer, the five volumes and their sliders under F1 | |
 | 2 | Sound requests; opcodes 68, 113, 38, 78, 97, 94, 76 and 64; doors; `playsfx`, `playefx` | 1 |
 | 3 | Loops: props, carried emitters, the player in a liquid, the time spell. Ambience | 1 |
 | 4 | Animation sounds: the import of the table, the footsteps, the shake of the camera | 2 |
@@ -274,6 +279,4 @@ and its licence is the LGPL.
 
 - Groups 8 and up of `D6MONSND.DAT`.
 - The cues of attacks, of the player's voice and of the code of effects are not all listed.
-- The level of a sound right at the listener against that of the music: the 3D provider's
-  gain in the middle was not read.
 - What plays track 12.

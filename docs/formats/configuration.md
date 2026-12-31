@@ -377,8 +377,8 @@ The game program writes the file when there is none (`odl::importer::settings_in
 options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`
 binds to the command of that release. After that the file is the player's. F1 opens a plain
 [window of the settings](../systems/player-movement.md#the-windows) in the game, which changes
-`display`, `fixes`, `rules` and `ui` at once and writes those four to the file. The rest of what the
-engine reads from the file is kept as it is there.
+`display`, `fixes`, `rules`, `ui` and the five volumes among the `options` at once, and writes those
+to the file. The rest of what the engine reads from the file is kept as it is there.
 A `settings.json` in the folder `imported` is moved to its place when there is none there yet.
 `--import-dir` does not change where the file is. Not taken over:
 

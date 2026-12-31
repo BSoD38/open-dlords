@@ -25,6 +25,7 @@ odl_module(formats
         mip_levels.cpp
         image.cpp
         scene_tables.cpp
+        sound_table.cpp
         string_table.cpp
         terrain.cpp
         terrain_files.cpp

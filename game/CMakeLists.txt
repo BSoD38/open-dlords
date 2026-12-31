@@ -5,7 +5,7 @@ add_library(odl_game
     ui_pages.cpp
 )
 target_link_libraries(odl_game
-    PUBLIC odl::scene odl::platform odl::assets odl::camera odl::simulation odl::rules
+    PUBLIC odl::scene odl::platform odl::assets odl::audio odl::camera odl::simulation odl::rules
     PRIVATE odl_warnings
 )
 

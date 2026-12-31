@@ -6,6 +6,7 @@
 #include "engine/formats/configuration.h"
 #include "engine/formats/font.h"
 #include "engine/formats/npc_pak.h"
+#include "engine/formats/sound_table.h"
 #include "engine/formats/string_table.h"
 #include "engine/formats/text.h"
 #include "engine/formats/text_pak.h"
@@ -16,6 +17,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace odl::formats;
@@ -315,6 +317,26 @@ ByteBuilder options_file(std::initializer_list<std::uint32_t> values) {
 }
 
 } // namespace
+
+TEST_CASE("SoundTable") {
+    const auto parse = [](std::string_view text) { return SoundTable::parse(ByteBuilder().text(text).bytes); };
+    const auto table = parse("****\r\n4  * THE MOST\r\n\t\r\n* 1,\"old.wav\",11025,\r\n"
+                             "0,\"\",11025,\t* NOTHING\r\n2,\"Big Horn.wav\",22050,R,\t* R\r\n"
+                             "-1,\"\"\t* END\r\n3,\"after.wav\",11025,\r\n");
+    REQUIRE(table.entries.size() == 4);
+    CHECK(table.entries[2].file == "Big Horn.wav");
+    CHECK(table.entries[2].rate == 22050);
+    for (const std::size_t silent : {0U, 1U, 3U}) {
+        CHECK(table.entries[silent].file.empty());
+    }
+    CHECK(parse("").entries.empty());
+
+    for (const char* broken : {"horn", "-4", "70000", "4\n4,\"a.wav\",11025,", "4\n-2,\"a.wav\",11025,", "4\n1,a.wav,11025,",
+                               "4\n1,\"a.wav\",", "4\n1,\"a.wav\",0,", "4\n1,\"a.wav\",fast,"}) {
+        CAPTURE(broken);
+        CHECK_THROWS_AS(parse(broken), FormatError);
+    }
+}
 
 TEST_CASE("GameOptions") {
     SUBCASE("the 84 bytes of the Collector's Edition") {

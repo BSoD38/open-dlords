@@ -529,6 +529,22 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     ImGui::SeparatorText("display");
     ImGui::Checkbox("fullscreen", &edited.display.fullscreen);
     choose_resolution(edited.display, window);
+    ImGui::SeparatorText("sound");
+    const auto slide = [](const char* label, std::uint32_t& percent) {
+        constexpr std::uint32_t min = 0;
+        constexpr std::uint32_t max = 100;
+        ImGui::SliderScalar(label, ImGuiDataType_U32, &percent, &min, &max, "%u%%", ImGuiSliderFlags_AlwaysClamp);
+    };
+    slide("master_volume", edited.options.master_volume);
+    slide("music_volume", edited.options.music_volume);
+    slide("speech_volume", edited.options.speech_volume);
+    slide("sound_volume", edited.options.sound_volume);
+    slide("ambient_volume", edited.options.ambient_volume);
+    ImGui::InputInt("##sound", &offered_sound_);
+    ImGui::SameLine();
+    if (ImGui::Button("play the sound with this number")) {
+        chosen_sound_ = offered_sound_;
+    }
     ImGui::SeparatorText("fixes");
     ImGui::Checkbox("run_diagonally: run at 45 degrees with the body turned", &edited.fixes.run_diagonally);
     ImGui::Checkbox("tilt_under_water: lean to the pitch also while hovering and fighting",

@@ -66,6 +66,8 @@ public:
     void choose_a_save(std::vector<SavedGame> saves) { open(Role::SavedGames, std::move(saves)); }
     // The file of the saved game that the player has chosen since the last call.
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
+    // The number in MONSOUND.DAT of the sound that the player asked to hear in the settings since the last call.
+    std::optional<std::int32_t> take_chosen_sound() { return std::exchange(chosen_sound_, std::nullopt); }
     // Returns true when a window consumes the event, so that the game must ignore it.
     bool handle(const SDL_Event& event, Play& play);
     // Moves the parts that are animated on by `seconds`. To be called once a frame.
@@ -80,8 +82,8 @@ public:
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play);
     // Reads the art of the parts that `skins` asks for, in place of those shown now.
     void set_skins(const Game& game, odl::data::UiChoice skins);
-    // Lays out the debug window that F1 opens, which offers the display, the fixes, the rules and the skins of
-    // `settings`.
+    // Lays out the debug window that F1 opens, which offers the display, the volumes, the fixes, the rules and the
+    // skins of `settings`.
     // Returns the settings that the player has changed, if any. `window` is on the display whose modes it lists.
     // shortcut: a stand-in until the game has a screen for its settings.
     std::optional<odl::data::Settings> show_settings(const odl::data::Settings& settings, SDL_Window* window);
@@ -176,6 +178,8 @@ private:
     OpenWindows windows_;
     std::vector<SavedGame> saves_;
     std::optional<std::filesystem::path> chosen_save_;
+    std::optional<std::int32_t> chosen_sound_;
+    std::int32_t offered_sound_ = 25;
     bool talks_ = false;
     bool searches_ = false;
     bool at_a_lock_ = false;

@@ -429,7 +429,8 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   behind it, and the player [bends over the prop](scene-logic.md#the-screen-of-a-lock-or-a-trap)
   meanwhile. This window is for who asks for the plain part in the settings: unasked, a game has
   [the lock screen](ui.md#the-lock-screen) of its version.
-- **The settings**, with F1: fullscreen and the resolution, a box for each of the fixes, the version
+- **The settings**, with F1: fullscreen and the resolution, the volumes, a button that plays a
+  [sound](audio.md) by its number, a box for each of the fixes, the version
   that each [group of rules](rulesets.md) is of, and the
   skin of each [part of the UI](ui.md#which-part-shows-a-role) that has more than one. A change
   shows at once and goes to [`settings.json`](../formats/configuration.md#what-the-code-here-does).

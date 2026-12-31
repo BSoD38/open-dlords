@@ -1,18 +1,17 @@
 #include "engine/assets/model_library.h"
 
 #include "engine/assets/frequent_models.h"
+#include "engine/assets/read_all.h"
 #include "engine/formats/al_texture.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/io.h"
 
 #include <algorithm>
-#include <atomic>
 #include <concepts>
 #include <exception>
 #include <set>
 #include <stdexcept>
 #include <string>
-#include <thread>
 #include <utility>
 
 namespace fs = std::filesystem;
@@ -39,37 +38,6 @@ std::optional<formats::Image> image_in(const Install& install, const std::string
     } catch (const formats::FormatError&) {
         return std::nullopt;
     }
-}
-
-// Reads each of `files` on all cores. A file that cannot be read is left out.
-template <typename Contents, std::invocable<const fs::path&> Read>
-std::map<fs::path, Contents> read_all(const std::set<fs::path>& files, Read read) {
-    std::vector<std::pair<const fs::path*, std::optional<Contents>>> contents;
-    for (const auto& file : files) {
-        contents.emplace_back(&file, std::nullopt);
-    }
-    std::atomic<std::size_t> next = 0;
-    {
-        std::vector<std::jthread> workers(std::max(std::thread::hardware_concurrency(), 1U));
-        for (auto& worker : workers) {
-            worker = std::jthread([&] {
-                for (auto i = next++; i < contents.size(); i = next++) {
-                    try {
-                        contents[i].second = read(*contents[i].first);
-                    } catch (const std::exception&) {
-                        // Reported when something asks for the file.
-                    }
-                }
-            });
-        }
-    }
-    std::map<fs::path, Contents> all;
-    for (auto& [file, read_contents] : contents) {
-        if (read_contents) {
-            all.emplace(*file, std::move(*read_contents));
-        }
-    }
-    return all;
 }
 
 // Returns the contents of `file` in `kept`, and reads them into it the first time.

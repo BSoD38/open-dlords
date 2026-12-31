@@ -78,7 +78,8 @@ The keys and the options are in
 | `engine/simulation` | What goes on in a level or on the overworld: the player and the creatures, how they move and collide, the props that turn, the scripts of characters and the scene logic (`odl::simulation`) |
 | `engine/terrain` | What the game draws of the overworld's files, and its ground for those that walk on it (`odl::terrain`) |
 | `engine/sky` | The stars, the moon and the clouds as the game makes them, and the rules of the Steam release's sky of models (`odl::sky`) |
-| `engine/assets` | Loading an installed game: its files, tables, models with their animations, levels as its segments place them, textures and scene logic (`odl::assets`) |
+| `engine/audio` | Decoding sounds, and mixing them on the audio device (`odl::audio`) |
+| `engine/assets` | Loading an installed game: its files, tables, models with their animations, levels as its segments place them, textures, sounds and scene logic (`odl::assets`) |
 | `engine/camera` | The game's camera: its field of view, and how it follows the player (`odl::camera`) |
 | `engine/ui` | What the UI draws, before a graphics device: the art of the interface and its sprites (`odl::ui`) |
 | `engine/render` | Drawing with Vulkan (`odl::render`) |

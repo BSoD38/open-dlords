@@ -64,7 +64,12 @@ FetchContent_Declare(alegreya_sc
     URL_HASH SHA256=6554d5eb8d5448b3aaf8e74147a5907dbe826414924b183e5a7e2211bacd649e
     DOWNLOAD_NO_EXTRACT TRUE
 )
-FetchContent_MakeAvailable(stb_truetype alegreya_bold alegreya_sc)
+FetchContent_Declare(miniaudio
+    URL https://raw.githubusercontent.com/mackron/miniaudio/0.11.26/miniaudio.h
+    URL_HASH SHA256=6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e
+    DOWNLOAD_NO_EXTRACT TRUE
+)
+FetchContent_MakeAvailable(stb_truetype alegreya_bold alegreya_sc miniaudio)
 if(ODL_BUILD_VIEWER)
     FetchContent_Declare(VulkanMemoryAllocator
         GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git

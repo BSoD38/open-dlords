@@ -6,6 +6,7 @@
 #include "engine/assets/frequent_models.h"
 #include "engine/assets/install.h"
 #include "engine/assets/level_library.h"
+#include "engine/assets/sound_library.h"
 #include "engine/assets/model_library.h"
 #include "engine/assets/overworld.h"
 #include "engine/assets/scene_logic.h"
@@ -219,6 +220,20 @@ RELEASE_TEST_CASE("game data: the scene tables load, and the textures of the sky
                   (game.install.find(name) || game.install.find("scenedata/" + name)));
         }
         CHECK(odl::assets::scene_logic(game.install, 0).has_value());
+    }
+}
+
+RELEASE_TEST_CASE("game data: every sound effect is decoded") {
+    for (const auto& root : install_dirs<Release>()) {
+        std::vector<std::string> reports;
+        const odl::assets::Install install(root, [&](const std::string& message) { reports.push_back(message); });
+        const odl::assets::SoundLibrary sounds(install);
+        CHECK(reports == std::vector<std::string>{});
+        int found = 0;
+        for (int number = 0; number < 742; ++number) {
+            found += sounds.find(number) != nullptr ? 1 : 0;
+        }
+        CHECK(found == 691);
     }
 }
 

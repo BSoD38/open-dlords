@@ -23,6 +23,7 @@ installs under test.
 | `interface/icons/*.bmp`, `interface/ClassIcons/*.bmp`, `interface/skills/*.bmp`, `interface/heraldry/*.bmp` | The icons of the items, the classes, the skills and the heraldries of the Collector's Edition, and which file each number is, which its executable says | [icon-table.md](icon-table.md) | `read_art`; the file names imported with `odl::importer::import_game`, read with `odl::data::IconTable` |
 | `gameopt.dat`, `config.dat`, `*.kbd`, `SSPATH.DAT`, `language.txt` | The player's options and keys, and the console scripts that bind them | [configuration.md](configuration.md) | `GameOptions`, `KeyScript` |
 | `D6NPC.DAT`, `D6MONS.DAT`, `D6TREAS.DAT`, `D6TRLIST.DAT`, `D6MONSND.DAT` | NPCs, monsters, treasure and monster sounds | [data-tables.md](data-tables.md) | `RecordTable` and one type per table |
+| `MONSOUND.DAT` | The file and the rate of each sound effect | [data-tables.md](data-tables.md#monsounddat) | `SoundTable` |
 | `*.bsp` | Level geometry, collision, visibility, entities | [level.md](level.md#geometry-bsp) | `LevelBsp` |
 | `*.twd` | Level textures | [level.md](level.md#textures-twd) | `LevelTextures` |
 | `*.lf`, `*.ls` | Level lightmaps | [level.md](level.md#lightmaps-lf-and-ls) | `LevelLightmaps` |
@@ -61,7 +62,7 @@ Decoded in part:
 | Spells, tables inside the executables: the school, the level and the time of each spell, what a creature casts it for, and the reagents and the stones that it takes | [character-tables.md](character-tables.md#spells); imported with `odl::importer::import_game`, read with `odl::data::SpellTable` |
 | Effect table, held as code inside the executables: the file of each effect texture by its number, the 90 kinds of particle emitter and the 30 models of the effects | [effect-table.md](effect-table.md); imported with `odl::importer::import_game`, read with `odl::data::EffectTable` |
 | `grn_texture/*/*.bmp` | The substitute textures of a body, 24-bit BMP: [body-texture-table.md](body-texture-table.md#a-swap); read with `read_bmp` |
-| `D6PROP.DAT`, `MONSOUND.DAT` | [data-tables.md](data-tables.md) |
+| `D6PROP.DAT` | [data-tables.md](data-tables.md) |
 
 Language variants carry a one-letter prefix, for example `fnpcdata.pak` or `gd6string.dat`.
 The encodings were confirmed by decoding every message of each script pak.
