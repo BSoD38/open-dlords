@@ -1197,8 +1197,8 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
             CHECK(fighter.points == 3);
             CHECK(fighter.attribute_points == rolled + 3);
             CHECK(fighter.hit_points == combat_rules.max_hit_points(fighter));
-            // Sword is a skill of the Fighter, which starts at 1. Polearm is a Knight's, and Athletics is open to all,
-            // so no points open it.
+            // Sword is a skill of the Fighter, which starts at 1. Polearm is a Knight's. Athletics is open to all, and a
+            // point starts it.
             constexpr std::size_t sword = 2;
             constexpr std::size_t polearm = 6;
             constexpr std::size_t athletics = 32;
@@ -1208,7 +1208,10 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
             CHECK(fighter.points == 2);
             CHECK(!growth.price_of_skill(fighter, sword));
             CHECK(!growth.price_of_skill(fighter, polearm));
-            CHECK(!growth.price_of_skill(fighter, athletics));
+            CHECK(!fighter.skills.contains(athletics));
+            CHECK(growth.raise_skill(fighter, athletics));
+            CHECK(fighter.skills.at(athletics) == 1);
+            CHECK(fighter.points == 1);
             CHECK(growth.raise(fighter, Attribute::Vitality));
             CHECK(combat_rules.max_hit_points(fighter) == fighter.hit_points + 2);
             continue;

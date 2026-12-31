@@ -245,7 +245,9 @@ in the Collector's Edition:
 | A repair | 5 + random below 5 × the `level` of the kit, in Repair | The player's level + 1 |
 
 A class has a list of the skills that its players may have, and any class of the player will
-do. No class has Identify, though its fatigue is still counted down.
+do. The five general skills, Parry, Inspect and Disarm Trap are for every player: a point opens
+them at any time, whatever the classes (`00453d80`). No class has Identify, though its fatigue
+is still counted down.
 
 ### Making a character in Steam
 
@@ -253,7 +255,8 @@ The figures, the races and their attributes are those of the Collector's Edition
 
 - **Points for attributes** are drawn: twice 3 + random below 4, and one time in twenty a
   third such roll. So 6 to 12, seldom up to 18, and a button on the screen draws them again.
-- The skills of the first class start at 1. There are no points for skills.
+- The skills that the player may have start at 1 (`004fe0b0`), but not the general ones, and
+  those of the thief only for a Rogue. There are no points for skills.
 - One heraldry of the first five, and a kit as above (`0052d040`), with more in that of a
   class. The kit names a place for each item (`0052cf40`): armour, a weapon, a shield and a
   belt are put on there, in place of what was there; a potion or a spell goes to a quick

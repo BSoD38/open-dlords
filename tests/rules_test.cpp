@@ -1110,10 +1110,17 @@ TEST_CASE("a player of the Steam release gains levels, which bring points, and b
     CHECK(character.attributes[Attribute::Strength] == 1);
     CHECK(character.attribute_points == 2);
 
-    // A skill point opens a skill of one of the player's classes. Skill 8 is of class 1 but open to all, so no player
-    // can start it.
+    // A skill point opens a skill of one of the player's classes, as skill 1, or one that is open to all, as skill 8.
+    // Skill 5 is for other classes alone.
     CHECK(growth.price_of_skill(character, 1) == 1);
-    CHECK(!growth.price_of_skill(character, 8));
+    CHECK(growth.price_of_skill(character, 8) == 1);
+    CHECK(!growth.price_of_skill(character, 5));
+    auto of_no_class = character;
+    of_no_class.classes = {};
+    CHECK(!growth.may_have(of_no_class, 1));
+    CHECK(growth.raise_skill(of_no_class, 8));
+    CHECK(of_no_class.skills.at(8) == 1);
+    CHECK(of_no_class.points == character.points - 1);
     CHECK(growth.raise_skill(character, 1));
     CHECK(character.skills.at(1) == 1);
     CHECK(character.points == 3);

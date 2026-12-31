@@ -102,10 +102,7 @@ bool Growth::may_have(const data::Character& character, std::size_t skill) const
     const auto lists_it = [&](std::uint8_t of_class) {
         return of_class < rules_->classes.size() && std::ranges::count(rules_->classes[of_class].skills, skill) != 0;
     };
-    const bool of_a_class = std::ranges::any_of(classes_of(character), lists_it);
-    const bool for_classes = rules_->skills[skill].of_classes;
-    // The Steam release offers no skill that is open to every class: a player has those from the start or never.
-    return steam_version_ ? for_classes && of_a_class : !for_classes || of_a_class;
+    return !rules_->skills[skill].of_classes || std::ranges::any_of(classes_of(character), lists_it);
 }
 
 std::optional<int> Growth::price_of_skill(const data::Character& character, std::size_t skill) const {
