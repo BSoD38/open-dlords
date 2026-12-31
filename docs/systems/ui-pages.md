@@ -181,14 +181,18 @@ A line can ask for a font. A name takes one by the rolled quality:
 | Quality | 0, 2, 6 and 7 | 1 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
 | Font of the name | 38 | 48 | 44 | 45 | 46 |
+| Its colour | White | Grey | Green | Blue | Purple |
+
+The font 47, golden, is for the first line of a heraldry. An item without a rolled quality has
+the font of its `quality`.
 
 Every other line is in the font 34, but for these:
 
-| Font | Lines |
-|---|---|
-| 33 | The text under a title when the pointer is over an attribute or a number; the invoke lines |
-| 36 | (Right-Click …), REPAIR and IDENTIFY |
-| 49 | What the character lacks: the skill, the level, the reagent, a SKILL of level 0; DAMAGED from 10 % to 24 %. From 25 % on DAMAGED is in the font 33 |
+| Font | Colour | Lines |
+|---|---|---|
+| 33 | Gold | The text under a title when the pointer is over an attribute or a number; the invoke lines; DAMAGED from 10 % to 24 % |
+| 36 | Green | (Right-Click …), REPAIR and IDENTIFY |
+| 49 | Red | What the character lacks: the skill, the level, the reagent, a SKILL of level 0; DAMAGED from 25 % on |
 
 ### The frame in the Collector's Edition
 
@@ -209,14 +213,15 @@ alpha of 128:
 
 The black rectangle is from 4, 4 and 24 wider and higher than the text.
 
-- **The width** is that of the longest line, 148 at the least, and 8 more. **The height** is
-  16 for each line but the first, one line at the least, and 2 more.
+- **The width** is that of the longest line, 148 at the least, and 8 more. The longest part
+  before a colon and the longest part from a colon on count as one line. **The height** is 16
+  for each line but the first, one line at the least, and 2 more.
 - **The place**: a negative x says where the right edge goes, and the frame then ends 32
   before it. x is 8 at the least, and the frame ends 36 before the right edge of the screen
   at the most. y goes up until 16 × (the number of lines + 2) fits above the lower edge.
-- **All text is in the font slot 13.** The first line is centred on 16 + half of the width,
-  3 above y. Over 118 wide, its plate is as much wider: its left half and its right half are
-  drawn, the second from there on.
+- **All text is in the font slot 13**, but for ADV COST in 5. The first line is centred on 16
+  and half of the width, 3 above y. Over 118 wide, its plate is as much wider: its left half
+  and its right half are drawn, the second from there on.
 - **The other lines** start 22 below y, 16 apart. A line with a colon has the end of what is
   before it at the same place as every other such line; one without is centred.
 - **When there is a price to raise**, `advcostbar` is centred under the frame, 22 + 16 for
@@ -228,16 +233,18 @@ The y is that of the top of the icon.
 
 ### The frame in Steam
 
-Pieces of the texture 11, `interface_DL2012/`, on the record numbers of [Steam's
-table](ui.md#what-the-two-versions-have) (steam `004f83e0`):
+Pieces of the texture 11, `interface_DL2012/DL2012_InfoFrame_GUI_V03_RM.bmp`, on the record
+numbers of [Steam's table](ui.md#what-the-two-versions-have) (steam `004f83e0`):
 
-- Black, at an alpha of 204, behind.
-- The corners are the records 47 to 50, 13 × 14: from −3, −4 at the upper left, and 13 less
+- Black, at an alpha of 204, behind, but for squares of 10 at the four corners.
+- The corners are the records 47 to 50, 13 × 14: from −3, −4 at the upper left, and 10 less
   than the width across at the right; the lower ones from the height less 20 down.
-- The upper and the lower edge are record 51, 208 × 5, repeated and cut; the left and the
-  right one the records 52 and 54, 5 × 208.
-- Over the upper right part lies record 53, repeated downwards 114 at a time, and in the
-  lower corners the records 164 and 165, 67 × 66 and 68 × 66.
+- The upper and the lower edge are record 51, 208 × 5, repeated and cut, 4 above the frame and
+  11 above its lower edge; the left and the right one the records 52 and 54, 5 × 208, from −3
+  and from 2 less than the width.
+- Along the lower edge lies record 53 without the 3 pixels at its ends, repeated across 114 at
+  a time, 13 above it, and in the lower corners the records 164 and 165, 67 × 66 and 68 × 66,
+  from −9 and from 58 less than the width, 68 above it.
 - **The width** is that of the longest line and 42. **The height** is 24 for the first line, 16
   for each other and 36 more.
 - The first line stands 25 below the top, 13 across. The next is 24 below it, and the others
@@ -249,6 +256,14 @@ table](ui.md#what-the-two-versions-have) (steam `004f83e0`):
 
 The description of an item in a bag ends 10 left of its slot, and that of worn gear starts 62
 right of the left edge of its slot. The lower edge of both is at the top of the slot.
+
+### What the code here does
+
+`ui::ItemFrame` and `ui::SteamItemFrame` draw the frames, from lines with a style, and know
+nothing of items.
+
+Not as in the game: the frame of the Collector's Edition stays whole 9 below the upper edge of
+the screen. In the game only its bitmaps do.
 
 ## The pages of the Collector's Edition
 

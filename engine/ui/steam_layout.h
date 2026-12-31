@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/ui/sprite.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -23,6 +25,12 @@ struct SteamLayout {
         across = area_width / width;
         down = screen_height / height;
         margin = std::trunc((screen_width - area_width) / 2.0F);
+    }
+
+    // Where a rectangle of the layout is on the screen. Each of its sides is rounded by itself.
+    Rect on_screen(const Rect& place) const {
+        return {std::round(place.x * across) + margin, std::round(place.y * down), std::round(place.width * across),
+                std::round(place.height * down)};
     }
 };
 

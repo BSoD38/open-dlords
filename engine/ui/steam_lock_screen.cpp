@@ -85,13 +85,9 @@ constexpr std::array<LockScreen::Action, button_count> buttons{LockScreen::Actio
 
 void SteamLockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, const std::optional<Press>& lit,
                           float screen_width, float screen_height) const {
-    // The panel is in the area of 4:3 in the middle of the screen. Each side of a rectangle on the screen is
-    // rounded by itself.
     const SteamLayout layout(screen_width, screen_height);
     const auto placed = [&](float x, float y, float width, float height) {
-        return Rect{std::round((panel_left + x) * layout.across) + layout.margin,
-                    std::round((panel_top + y) * layout.down), std::round(width * layout.across),
-                    std::round(height * layout.down)};
+        return layout.on_screen({panel_left + x, panel_top + y, width, height});
     };
     const auto put = [&](const Texture& from, const Rect& source, float x, float y) {
         sprites.push_back({from.number, source, placed(x, y, source.width, source.height), Filter::Linear});

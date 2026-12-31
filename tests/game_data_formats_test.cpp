@@ -31,6 +31,7 @@
 #include "engine/ui/art.h"
 #include "engine/ui/custom/breath_meter.h"
 #include "engine/ui/fallback_font.h"
+#include "engine/ui/item_frame.h"
 #include "engine/ui/player_frame.h"
 #include "engine/ui/status_bar.h"
 #include "engine/ui/text.h"
@@ -293,6 +294,33 @@ TEST_CASE("game data: the Steam install has the textures of its player frame") {
             const std::size_t x = 612 + 54 * (number % 7) + 26;
             const std::size_t y = 320 + 54 * (number / 7) + 26;
             CHECK(std::to_integer<int>(icons.rgba[(y * icons.width + x) * 4 + 3]) == 255);
+        }
+    }
+}
+
+TEST_CASE("game data: both installs have the art and the fonts of the frame of a description") {
+    using odl::data::FontTable;
+    using odl::ui::ItemFrame;
+    using odl::ui::SteamItemFrame;
+    using odl::ui::Transparency;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const odl::assets::Install install(root, [](const std::string&) {});
+        const auto fonts = FontTable::parse(read_file(imported_from(root) / FontTable::file_name));
+        for (const char* file : ItemFrame::files) {
+            CAPTURE(file);
+            CHECK(odl::ui::read_art(install.read(file), Transparency::GreenKey).width >= 16);
+        }
+        CHECK(fonts.bitmap_font(ItemFrame::text_font_slot) != nullptr);
+        CHECK(fonts.bitmap_font(ItemFrame::cost_font_slot) != nullptr);
+        if (is_steam_edition(root)) {
+            const auto texture = odl::ui::read_art(install.read(SteamItemFrame::texture_file), Transparency::Alpha);
+            CHECK(texture.width == 256);
+            CHECK(texture.height == 256);
+            for (const auto number : SteamItemFrame::font_numbers) {
+                CAPTURE(number);
+                CHECK(fonts.atlas_font(number) != nullptr);
+            }
         }
     }
 }
