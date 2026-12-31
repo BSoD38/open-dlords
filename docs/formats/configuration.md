@@ -312,7 +312,8 @@ and `saves`. `odl::data::Settings` reads and writes it:
     "run_diagonally": false,
     "tilt_under_water": false,
     "orbit_camera": false,
-    "stiff_camera": false
+    "stiff_camera": false,
+    "damage_stops_healing": false
   },
   "rules": {
     "movement": "steam"
@@ -344,7 +345,9 @@ and `saves`. `odl::data::Settings` reads and writes it:
   looks also while it hovers and fights under water, where both releases do so only while it swims
   forward. `orbit_camera` and `stiff_camera` change [how the camera is
   handled](../systems/camera.md#the-two-settings): the first has the mouse turn it round a player
-  who stands still, the second has it follow without easing. A file that was written before a fix
+  who stands still, the second has it follow without easing. `damage_stops_healing` has drowning,
+  burning, bleeding and any other damage but poison stop [the natural healing of the Steam
+  release](../systems/statuses.md#healing-by-itself) for 5 seconds, as an attack does. A file that was written before a fix
   was there has no line for it until the window of the settings writes one.
 - `rules` has the version whose rules the player asks for, `collectors` or `steam`, for each of the
   groups `movement`, `encounters`, `locks` and `loot`: [the rules of either

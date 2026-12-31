@@ -275,6 +275,8 @@ public:
     void open_doors(bool open);
     // See `MovingDoors::blocked_try_again`.
     void set_blocked_doors_try_again(bool wanted) { doors_.blocked_try_again = wanted; }
+    // See `data::Fixes::damage_stops_healing`.
+    void set_damage_stops_healing(bool wanted) { damage_stops_healing_ = wanted; }
 
     // The props that events have shown or hidden since the last call, by their numbers in the level, in the order of
     // the changes.
@@ -366,6 +368,7 @@ private:
     void stop_hiding(Combatant who);
     void update_statuses(Combatant who, float seconds);
     void update_all_statuses(float seconds);
+    void heal_the_player_naturally(float seconds);
 
     // The player gains experience in the skill of a spell that it casts.
     void add_skill_experience(const data::Spell& spell, const rules::Cast& cast);
@@ -673,6 +676,7 @@ private:
     std::optional<Charge> charge_;
     std::optional<Spawning> spawning_;
     bool encounters_paused_ = true;
+    bool damage_stops_healing_ = false;
     EncounterClock own_encounter_clock_;
     EncounterClock* encounter_clock_ = &own_encounter_clock_;
     std::vector<level::Spawn> spawns_;

@@ -254,7 +254,9 @@ TEST_CASE("a jump is asked for once, a player always runs, and a key does what t
     CHECK(others.take(frame).steering.tilts_under_water);
     CHECK(!others.take(frame).handling.orbits);
     CHECK(!others.take(frame).handling.stiff);
-    others.set_fixes({.orbit_camera = true, .stiff_camera = true});
+    CHECK(!others.take(frame).damage_stops_healing);
+    others.set_fixes({.orbit_camera = true, .stiff_camera = true, .damage_stops_healing = true});
+    CHECK(others.take(frame).damage_stops_healing);
     CHECK(others.take(frame).handling.orbits);
     CHECK(others.take(frame).handling.stiff);
 
@@ -826,18 +828,15 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         before_the_gate.players.front().position = {1074438.0F, 0.0F, 1355257.0F};
         before_the_gate.flags.push_back({0, 7, 1});
         play->load(before_the_gate);
-        std::vector<int> losses;
+        int losses = 0;
         for (float waited = 0.0F; !play->player().dead(); waited += 0.5F) {
             REQUIRE(waited < 120.0F);
             const int before = play->character().hit_points;
             wait(0.5F);
-            if (play->character().hit_points != before) {
-                losses.push_back(before - play->character().hit_points);
-            }
+            losses += play->character().hit_points < before ? 1 : 0;
         }
         CHECK(play->character().hit_points == 0);
-        CHECK(losses.size() > 3);
-        CHECK(std::ranges::all_of(losses, [](int lost) { return lost > 0; }));
+        CHECK(losses > 3);
 
         // After the knockback of the last hit, a dead player does not move and saves no game, and loading a saved game
         // brings it back.

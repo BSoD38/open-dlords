@@ -908,6 +908,7 @@ bool Simulation::land_on(Actor& target, const Missile& missile) {
     if (creature != nullptr) {
         retaliate(target, *creature);
     } else {
+        player_->enter_combat();
         reward_attack(result->outcome, flying.skill, target);
     }
     return result->outcome == Outcome::Hit || result->outcome == Outcome::Blocked;
@@ -933,6 +934,7 @@ bool Simulation::land_on_the_player(const Missile& missile) {
     const auto result = combat_rules_->resolve_missile(
         attack.attacker, attack.weapon, attack.target,
         length(feet - actor.creature.position) - static_cast<float>(flying.range), actor.random());
+    player_->enter_combat();
     // A missile wears a shield and armour in the Steam release alone (`0042d9b0`; 1.5C `00428ba0` wears neither).
     if (combat_rules_->is_steam_version()) {
         wear_player_equipment(result);
@@ -1026,6 +1028,7 @@ void Simulation::strike_the_player(Actor& actor, const Landing& landing) {
                                               .weapon = actor.weapon(landing.second_weapon),
                                               .target = fighter_of({}, from)});
     const auto result = combat_rules_->resolve_attack(attack.attacker, attack.weapon, attack.target, actor.random());
+    player_->enter_combat();
     const bool is_felt = rules::is_felt_though_stopped(actor.creature.body_type);
     actor.wear_weapon(result, attack.target, wear_player_equipment(result), landing.second_weapon);
     hurt({}, result.damage, std::nullopt, is_felt);

@@ -14,6 +14,9 @@
 // What a player character can cast, what a cast takes and how that comes back (docs/systems/spells.md).
 namespace odl::rules {
 
+// The number of the spell Sneak.
+inline constexpr std::uint16_t sneak = 145;
+
 // Why a player cannot cast.
 enum class Refusal : std::uint8_t {
     None,

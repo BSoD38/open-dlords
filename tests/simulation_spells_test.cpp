@@ -451,6 +451,85 @@ TEST_CASE("the player casts from a scroll, which is used up, and heals itself") 
     }
 }
 
+TEST_CASE("an attack and a cast stop the natural healing of the Steam version for five seconds") {
+    Battle battle(true);
+    battle.character.attributes[data::Vitality] = 40;
+    battle.character.hit_points = 10;
+    battle.live(1.0F);
+    CHECK(battle.character.hit_points > 10);
+
+    SUBCASE("a cast at a foe") {
+        battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
+        battle.character.carried = {{.item = Battle::scroll}};
+        battle.live(0.5F);
+        REQUIRE(battle.simulation->cast(0) == Refusal::None);
+        const auto left = battle.character.hit_points;
+        battle.live(4.5F);
+        CHECK(battle.character.hit_points == left);
+        battle.live(1.5F);
+        CHECK(battle.character.hit_points > left);
+    }
+    SUBCASE("a cast at nobody, for as long as it takes") {
+        battle.character.carried = {{.item = Battle::scroll}};
+        REQUIRE(battle.simulation->cast(0) == Refusal::None);
+        CHECK(!battle.simulation->player()->in_combat());
+        const auto left = battle.character.hit_points;
+        battle.live(0.4F);
+        CHECK(battle.character.hit_points == left);
+        battle.live(2.0F);
+        CHECK(battle.character.hit_points > left);
+    }
+    SUBCASE("an attack on the player") {
+        battle.add(start + Vec3{0.0F, 0.0F, 1000.0F}, first);
+        CHECK(battle.comes_true(5.0F, [&] { return battle.simulation->player()->in_combat(); }));
+    }
+    SUBCASE("a spell at the player") {
+        battle.add(start + ahead, first, monster, {.speed = 0, .spell = spell::magic_missile, .strike = 0});
+        CHECK(battle.comes_true(5.0F, [&] { return battle.simulation->player()->in_combat(); }));
+    }
+}
+
+TEST_CASE("the natural healing of the Steam version goes on through drowning and burning, unless damage stops it") {
+    for (const bool damage_stops_healing : {false, true}) {
+        CAPTURE(damage_stops_healing);
+        bool under_water = false;
+        data::SpellTable spells;
+        Field field(true, [&](const Vec3&) { return under_water; });
+        field.simulation->set_spell_rules(spells, field.character_rules);
+        field.simulation->set_damage_stops_healing(damage_stops_healing);
+        field.character.attributes[data::Vitality] = 40;
+        const auto most = rules::CombatRules(true).max_hit_points(field.character);
+        // Whether the player regains any hit points in the seconds after its first loss.
+        const auto heals_when_hurt = [&](float seconds) {
+            field.character.hit_points = most;
+            bool hurt = false;
+            bool healed = false;
+            for (float left = seconds; left > 0.0F; left -= frame) {
+                const auto before = field.character.hit_points;
+                field.live(frame);
+                hurt = hurt || field.character.hit_points < before;
+                healed = healed || field.character.hit_points > before;
+            }
+            CHECK(hurt);
+            return healed;
+        };
+
+        field.character.status_effects.burn = {.left = 4.0F, .strength = 3, .place = {}, .size = 512.0F};
+        CHECK(heals_when_hurt(4.0F) == !damage_stops_healing);
+        CHECK(!field.simulation->player()->in_combat());
+
+        field.live(6.0F);
+        under_water = true;
+        field.character.under_water_for = 1000.0F;
+        CHECK(heals_when_hurt(8.5F) == !damage_stops_healing);
+
+        under_water = false;
+        field.live(6.0F);
+        field.character.status_effects.poison = 5;
+        CHECK(!heals_when_hurt(10.0F));
+    }
+}
+
 TEST_CASE("a magic weapon shoots its spell in the hand of the player and of a creature") {
     Battle battle;
     battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});

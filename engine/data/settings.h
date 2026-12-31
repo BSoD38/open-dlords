@@ -27,6 +27,9 @@ struct Fixes {
     bool orbit_camera = false;
     // The camera follows the mouse and the player without easing.
     bool stiff_camera = false;
+    // Steam version only: any damage but poison stops the natural healing of the player for 5 seconds, as an attack
+    // does. The original heals on through drowning, burning and bleeding.
+    bool damage_stops_healing = false;
 
     bool operator==(const Fixes&) const = default;
 };

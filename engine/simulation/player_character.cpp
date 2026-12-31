@@ -248,7 +248,7 @@ int PlayerCharacter::lose(std::int32_t hit_points, const rules::CombatRules& com
         return 0;
     }
     character->hit_points = std::max(character->hit_points - hit_points, 0);
-    until_out_of_combat_ = combat_timeout;
+    recently_damaged_for_ = combat_timeout;
     if (dead()) {
         coming_.clear();
         casting_.stop();
@@ -487,6 +487,7 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
     until_ready_ -= seconds;
     until_free_ -= seconds;
     until_out_of_combat_ -= seconds;
+    recently_damaged_for_ -= seconds;
     casting_.update(seconds);
     if (until_swung_ > 0.0F) {
         until_swung_ -= seconds;

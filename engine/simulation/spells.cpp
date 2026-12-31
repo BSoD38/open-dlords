@@ -97,6 +97,9 @@ rules::Refusal Simulation::cast(std::size_t place) {
                                                rules::Spells::multiplier(power),
                                .quick = on.has(steam ? Status::Flash : Status::Quickened)};
     stop_hiding({});
+    if (now.has_a_target && spell->number != rules::sneak) {
+        player_->enter_combat();
+    }
     if (steam || item.use_effect == data::ItemRecord::AttackSpell) {
         const auto cast = rules::cast_of(*spell, caster, random_);
         add_skill_experience(*spell, cast);
@@ -263,6 +266,9 @@ void Simulation::start_cast(Actor& actor, std::uint16_t number, std::optional<st
     const auto& effect = spell_rules_->effect(number);
     const auto power = spell_caster(Combatant{&actor}, effect);
     stop_hiding({&actor});
+    if (player_ && (on_who_is_hurt ? on_who_is_hurt : actor.life.target()) == level::player_number) {
+        player_->enter_combat();
+    }
     actor.life.cast(rules::cast_of(
         *spell,
         {.steam_version = combat_rules_->is_steam_version(),

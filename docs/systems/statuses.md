@@ -226,12 +226,23 @@ random below 100 × (L + 1) is below R. Whoever has no resistance keeps it until
 0.05 at the least, in a fight as out of one. An item that heals every g seconds makes that t ×
 g / (t + g). Nobody who is poisoned or diseased heals.
 
-The clock behind it **runs on while nothing is missing**, and is never emptied. After a
-minute of good health the first wound closes at once by up to a minute's worth.
+The clock behind it **runs on while nothing is missing**, and only the loading of a segment empties
+it. After a minute of good health the first wound closes at once by up to a minute's worth.
 
 **In the Steam release** it is (Vitality + level) / 10 a second, five times as fast in camp,
-times what the gear adds. It stops for 5 seconds after a hit dealt or taken and during a
-cast, and starts anew then.
+times what the gear adds: the sum of [its numbers](../formats/item-table.md#regeneration). It stops
+during a cast and for 5 seconds after an attack or a missile that meets somebody, even one that
+misses, and after a cast begun at a foe, whether the player or its foe did it (`03412360`). It starts
+anew then.
+
+**No other damage stops it.** Drowning, burning, bleeding, falls, and the pools and fires of the events
+take hit points through `00427eb0`, which leaves that time alone. A player of level 1 with a Vitality
+of 20 has 60 hit points and heals about 8 of them in the 4 seconds between two losses of 7 to 12 to the
+water, so it hardly drowns. Poison and disease do stop it, as in the Collector's
+Edition.
+
+In both releases it goes on where [an event has stopped
+healing](event-instructions.md#the-text-and-the-end), and not for a player of stone.
 
 There is no hunger in either release, and no mana in the Collector's Edition: its code
 empties the number in every frame.
@@ -359,7 +370,9 @@ The last two rows of the Steam release go for it as for any other.
 - Collector's Edition: easy leaves a monster its hit points, and hard adds 37.5 % and not 75.
 - Steam: Divine Aura takes the milliseconds of a slowness, a fire or a frost for damage, so
   one of them uses it up.
-- Steam: below one point a second the clock of the healing gives more than it should.
+- Steam: below one point a second the clock of the healing gives more than it should, and above
+  that less, since what is over at each point is lost.
+- Steam: a player heals on while it drowns, burns or bleeds.
 
 ## Open points
 
@@ -391,6 +404,13 @@ for it. Breath of Air keeps it full. Not as in the game: items 9998 and 9999, wh
 add nothing, and creatures do not drown. What a player has spent goes with it to another level and
 is [saved](../formats/engine-saves.md#the-character-of-a-player).
 
+[Healing by itself](#healing-by-itself), by the rules of each release
+(`rules::CombatRules::natural_healing`, `Simulation::heal_the_player_naturally`). The fix
+`damage_stops_healing` of [`settings.json`](../formats/configuration.md#what-the-code-here-does) has any
+damage but poison stop it for 5 seconds in the Steam release, as an attack does. It is off unless the
+player turns it on, and changes nothing in the Collector's Edition. Not as in the game: another level of
+the same segment empties the clock too.
+
 [What a fall costs a player](#falls), by the rules of each release (`rules::CombatRules::fall_damage`,
 `PlayerCharacter::land_after`).
 
@@ -420,5 +440,4 @@ both back (`0056c4e0`). Not as in the game:
 - The Collector's Edition empties the statuses when it loads a saved game too. Here they are still there.
 - The flames, the frost and the stone of a body do not show on it, and one that fades with a status is
   drawn as solid as ever. The effects and the emitters of a status show.
-- A player does not rest, does not heal by itself and cannot be brought
-  back.
+- A player does not rest and cannot be brought back.

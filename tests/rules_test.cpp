@@ -825,6 +825,75 @@ TEST_CASE(
     CHECK(*amounts.rbegin() == 20);
 }
 
+TEST_CASE("a player heals by itself by its Vitality, and in the Steam release by its level as well") {
+    constexpr std::int32_t ring = 1;
+    odl::data::ItemTable items;
+    items.items.resize(ring);
+    items.items[ring - 1].category = odl::data::ItemRecord::Jewellery;
+    odl::data::Character character;
+    character.level = 10;
+    character.attributes[Attribute::Vitality] = 40;
+    character.hit_points = 1;
+    float clock = 0.0F;
+    const auto healed = [&](const odl::rules::CombatRules& rules, int steps, float step, bool interrupted = false) {
+        const auto before = character.hit_points;
+        for (int i = 0; i < steps; ++i) {
+            character.hit_points += rules.natural_healing(character, items, step, interrupted, clock);
+        }
+        return character.hit_points - before;
+    };
+    const auto wear_a_ring = [&](float regeneration) {
+        items.items[ring - 1].regeneration_seconds = regeneration;
+        character.carried = {{.item = ring, .worn = true}};
+    };
+
+    SUBCASE("one point every 8 seconds in the Collector's Edition, in a fight as well") {
+        const odl::rules::CombatRules rules(false);
+        CHECK(healed(rules, 7, 1.0F) == 0);
+        CHECK(healed(rules, 1, 1.0F) == 1);
+        CHECK(healed(rules, 80, 1.0F, true) == 10);
+        // 8 seconds and 30 make 8 × 30 / 38.
+        wear_a_ring(30.0F);
+        clock = 0.0F;
+        CHECK(healed(rules, 64, 1.0F) == 10);
+        character.status_effects.diseased = true;
+        CHECK(healed(rules, 80, 1.0F) == 0);
+    }
+    SUBCASE("the Collector's Edition saves healing up while nothing is missing") {
+        const odl::rules::CombatRules rules(false);
+        const auto most = rules.max_hit_points(character);
+        character.hit_points = most;
+        CHECK(healed(rules, 60, 1.0F) == 0);
+        character.hit_points = most - 5;
+        CHECK(healed(rules, 1, 0.1F) == 5);
+        character.hit_points = most - 5;
+        CHECK(healed(rules, 1, 0.1F) == 0);
+    }
+    SUBCASE("5 points a second in the Steam release, but none in a fight") {
+        const odl::rules::CombatRules rules(true);
+        // A point comes every seventh step, since what is over at each is lost.
+        CHECK(healed(rules, 100, 0.03125F) == 14);
+        CHECK(healed(rules, 100, 0.03125F, true) == 0);
+        CHECK(clock == 0.0F);
+        wear_a_ring(2.0F);
+        CHECK(healed(rules, 32, 0.03125F) == 8);
+        character.status_effects.poison = 1;
+        CHECK(healed(rules, 100, 0.03125F) == 0);
+        character.status_effects.poison = 0;
+        character.hit_points = rules.max_hit_points(character) - 1;
+        CHECK(healed(rules, 100, 0.03125F) == 1);
+    }
+    SUBCASE("below one point a second the Steam release gives more than that, after the first") {
+        const odl::rules::CombatRules rules(true);
+        character.level = 1;
+        character.attributes[Attribute::Vitality] = 4;
+        REQUIRE(rules.max_hit_points(character) > 10);
+        CHECK(healed(rules, 7, 0.25F) == 0);
+        CHECK(healed(rules, 1, 0.25F) == 1);
+        CHECK(healed(rules, 8, 0.25F) == 4);
+    }
+}
+
 TEST_CASE("a deep fall hurts a player, less with its Athletics, and in the Steam release by what it has left") {
     constexpr std::uint16_t athletics = 18;
     constexpr std::uint16_t athletics_of_steam = 32;

@@ -56,6 +56,7 @@ TEST_CASE("Settings") {
         settings.display = {.fullscreen = true, .width = 1920, .height = 1080};
         settings.fixes.run_diagonally = true;
         settings.fixes.tilt_under_water = true;
+        settings.fixes.damage_stops_healing = true;
         settings.rules = {{RuleGroup::Movement, GameVersion::Steam}, {RuleGroup::Loot, GameVersion::Collectors}};
         settings.ui.skin = UiSkin::Steam;
         settings.ui.parts = {{UiRole::Vitals, UiSkin::Collectors},
@@ -78,6 +79,7 @@ TEST_CASE("Settings") {
         CHECK(settings.keys.find("forward")->second == Keys{"W", "Up"});
         CHECK(!settings.fixes.run_diagonally);
         CHECK(!settings.fixes.tilt_under_water);
+        CHECK(!settings.fixes.damage_stops_healing);
         CHECK(parsed(R"({"fixes": {"run_diagonally": true}})").fixes.run_diagonally);
         CHECK(parsed(R"({"fixes": {}})") == Settings());
         CHECK(parsed(R"({"ui": {}})") == Settings());

@@ -575,6 +575,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
         swaps_weapons_ = false;
     }
     simulation().set_steering(steering);
+    simulation().set_damage_stops_healing(input.damage_stops_healing);
     if (level_ != nullptr) {
         level_->advance(seconds, camera_position(), std::nullopt);
     } else {

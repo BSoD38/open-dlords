@@ -398,7 +398,8 @@ is built in this phase at the latest.
       ([systems/character-growth.md](systems/character-growth.md#what-the-code-here-does))
 - [x] Statuses and conditions, those that shield, poison, and what a burn or a frost does among them,
       and drowning ([systems/statuses.md](systems/statuses.md#what-the-code-here-does))
-- [ ] What goes with them: healing by itself, resting, coming back from death, and the flames, the
+- [x] Healing by itself ([systems/statuses.md](systems/statuses.md#healing-by-itself))
+- [ ] What goes with them: resting, coming back from death, and the flames, the
       frost and the stone that show on a body
 - [x] Spells, cast by players and by creatures, with what they summon
       ([systems/spells.md](systems/spells.md#what-the-code-here-does))
@@ -483,6 +484,9 @@ is built in this phase at the latest.
       ([systems/player-movement.md](systems/player-movement.md#what-the-code-here-does)). And a
       camera that orbits a player who stands still, and one that is not eased; the settings are
       `orbit_camera` and `stiff_camera` ([systems/camera.md](systems/camera.md#the-two-settings)).
+      And one for what the Steam release alone has wrong: its players heal on while they drown, burn
+      or bleed, and so hardly drown; the setting is `damage_stops_healing`
+      ([systems/statuses.md](systems/statuses.md#healing-by-itself)).
       Two more of the Steam release's ways with the sideways keys are kept apart from it, each to be
       a setting of its own if it is wanted: running to the side with the body turned a quarter of a
       turn where the Collector's Edition steps aside, and going back at an angle

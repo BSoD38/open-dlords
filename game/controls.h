@@ -31,6 +31,7 @@ public:
         // In mouse wheel steps. Positive moves the camera closer.
         float zoom = 0;
         odl::camera::Handling handling;
+        bool damage_stops_healing = false;
     };
     // The input for the last `seconds`.
     Input take(float seconds);

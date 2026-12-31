@@ -22,7 +22,6 @@ namespace {
 
 constexpr std::uint16_t shadowlord = 140;
 constexpr std::uint16_t divine_aura = 144;
-constexpr std::uint16_t sneak = 145;
 // Steam: costs nothing and asks for nothing.
 constexpr std::uint16_t rune_charge = 109;
 

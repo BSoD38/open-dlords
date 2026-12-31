@@ -398,7 +398,7 @@ Mana, reagent and cooldown come back then. A scroll does not.
   the player sneaks.
 
 **Mana comes back** at (Intellect + L) / 5 a second: five times as fast in camp, a fifth for
-5 seconds after a hit dealt or taken, a twentieth faster a level of Channel, and faster with
+5 seconds after [an attack or a cast at a foe](statuses.md#healing-by-itself), dealt or taken, a twentieth faster a level of Channel, and faster with
 [some heraldries](character-growth.md#the-heraldries). None comes during a cast.
 
 ### How long it takes in Steam

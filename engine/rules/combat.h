@@ -242,6 +242,11 @@ public:
     std::int32_t max_hit_points(const data::Character& character) const;
     // 0 in the Collector's Edition.
     std::int32_t max_mana(const data::Character& character) const;
+    // The hit points that a player gets back by itself in the next `seconds` (1.5C `0043d920`, Steam `00447db0`).
+    // `clock` has the seconds that count towards the next point. `interrupted` is whether the player fights or casts,
+    // which stops it in the Steam release alone.
+    std::int32_t natural_healing(const data::Character& character, const data::ItemTable& items, float seconds,
+                                 bool interrupted, float& clock) const;
     // How long a player can hold its breath, in seconds (1.5C `004d7380`, Steam `004f31a0`).
     std::int32_t max_breath(const data::Character& character) const;
     // The damage a player takes each time it is hurt by drowning (1.5C `00496ac0`, Steam `004ac530`).

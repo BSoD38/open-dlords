@@ -129,9 +129,11 @@ public:
     void break_off();
     Casting& casting() { return casting_; }
     const Casting& casting() const { return casting_; }
-    // Whether it has dealt or taken a hit a moment ago.
+    // Whether it has attacked or cast at somebody, or somebody at it, a moment ago. Other damage does not count.
     bool in_combat() const { return until_out_of_combat_ > 0.0F; }
     void enter_combat() { until_out_of_combat_ = combat_timeout; }
+    // Whether it has lost hit points a moment ago, by anything but poison.
+    bool recently_damaged() const { return recently_damaged_for_ > 0.0F; }
     // Raises the guard by the rules of a release while the block button is `held`. The guard goes up once the player is
     // on its feet and the attack delay is over. Staggering lowers it. A guard raised by a press lowers by itself after
     // a time.
@@ -153,6 +155,8 @@ public:
     Crushing crushing;
     // Its character sheet, which has to outlive it. Null for a player that the scripts store nothing about.
     data::Character* character = nullptr;
+    // See `rules::CombatRules::natural_healing`. Both versions empty it when a segment is loaded.
+    float healing_clock = 0;
 
 private:
     static constexpr float combat_timeout = 5.0F;
@@ -214,6 +218,7 @@ private:
     float until_combo_ends_ = 0;
     float until_free_ = 0;
     float until_out_of_combat_ = 0;
+    float recently_damaged_for_ = 0;
     Casting casting_;
     // Whether it could not walk at the last update, and for how many seconds more. `hold_action_` is the action of the
     // hold while its pose shows.

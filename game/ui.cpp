@@ -712,6 +712,8 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
                     &edited.fixes.tilt_under_water);
     ImGui::Checkbox("orbit_camera: turn round a player who stands still", &edited.fixes.orbit_camera);
     ImGui::Checkbox("stiff_camera: follow the mouse without easing", &edited.fixes.stiff_camera);
+    ImGui::Checkbox("damage_stops_healing: no natural healing while drowning, burning or bleeding (Steam)",
+                    &edited.fixes.damage_stops_healing);
     ImGui::SeparatorText("rules");
     const auto in_play = steam_version_ ? data::GameVersion::Steam : data::GameVersion::Collectors;
     constexpr std::array<const char*, data::rule_group_count> covered{

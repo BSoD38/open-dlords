@@ -251,12 +251,24 @@ void Simulation::update_statuses(Combatant who, float seconds) {
     actor.life.set_disposition({!rules::fights(on), on.has(Condition::Insane), on.has(Status::Hated)});
 }
 
+// The events that stop healing do not stop this in either version.
+void Simulation::heal_the_player_naturally(float seconds) {
+    auto& character = *player_->character;
+    const bool interrupted = player_->in_combat() || player_->casting().under_way() ||
+                             (damage_stops_healing_ && player_->recently_damaged());
+    character.hit_points +=
+        combat_rules_->natural_healing(character, *items_, seconds, interrupted, player_->healing_clock);
+}
+
 void Simulation::update_all_statuses(float seconds) {
     if (!status_rules_) {
         return;
     }
     if (player_ && player_->character != nullptr && !player_->dead()) {
         update_statuses({}, seconds);
+        if (!player_->dead()) {
+            heal_the_player_naturally(seconds);
+        }
     }
     const bool pools_fill = (until_pools_fill_ -= seconds) <= 0.0F;
     until_pools_fill_ += pools_fill ? rules::seconds_to_give_back : 0.0F;

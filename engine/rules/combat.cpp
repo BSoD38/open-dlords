@@ -590,6 +590,56 @@ std::int32_t CombatRules::max_mana(const data::Character& character) const {
     return steam_version_ ? steam::max_mana(classes_of(character), character.level, intellect) : 0;
 }
 
+std::int32_t CombatRules::natural_healing(const data::Character& character, const data::ItemTable& items, float seconds,
+                                          bool interrupted, float& clock) const {
+    const auto& on = character.status_effects;
+    const int missing = max_hit_points(character) - character.hit_points;
+    const int vitality = attribute_in_use(character, data::Vitality);
+    const bool heals =
+        missing > 0 && vitality > 0 && !on.has(data::Condition::Poisoned) && !on.has(data::Condition::Diseased);
+    if (steam_version_) {
+        if (on.stone) {
+            return 0;
+        }
+        if (!heals || interrupted) {
+            clock = 0.0F;
+            return 0;
+        }
+        int percent = 0;
+        each_item_that_adds(character, items, steam_version_, [&](const data::ItemRecord& item, const auto&) {
+            percent += truncated(item.regeneration_seconds * 100.0F);
+        });
+        const float rate = static_cast<float>(character.level + vitality) / 10.0F *
+                           (percent != 0 ? static_cast<float>(percent) / 100.0F : 1.0F);
+        clock += seconds;
+        const int points = truncated(clock * rate);
+        // The original takes points × rate off the clock, not points / rate.
+        clock = std::max(clock - static_cast<float>(points) * rate, 0.0F);
+        return std::min(points, missing);
+    }
+    // The clock also runs while nothing is missing, so the first wound closes at once.
+    clock += seconds;
+    if (!heals || on.stone) {
+        return 0;
+    }
+    constexpr float min_interval = 0.05F;
+    constexpr int min_gear_ms = 50;
+    int gear_ms = 0;
+    each_item_that_adds(character, items, steam_version_, [&](const data::ItemRecord& item, const auto&) {
+        if (const int ms = truncated(item.regeneration_seconds * 1000.0F); ms > 0) {
+            gear_ms = std::max(gear_ms == 0 ? ms : gear_ms * ms / (gear_ms + ms), min_gear_ms);
+        }
+    });
+    float interval = std::max(10.0F - static_cast<float>(vitality) * 0.05F, min_interval);
+    if (gear_ms > 0) {
+        const float gear = static_cast<float>(gear_ms) * 0.001F;
+        interval = std::max(gear * interval / (gear + interval), min_interval);
+    }
+    const int points = truncated(std::floor(clock) / interval);
+    clock -= static_cast<float>(points) * interval;
+    return std::min(points, missing);
+}
+
 std::int32_t CombatRules::max_breath(const data::Character& character) const {
     constexpr int max_by_skill = 60;
     const int unskilled = attribute_in_use(character, data::Vitality) + 10;

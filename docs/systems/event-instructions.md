@@ -418,7 +418,8 @@ Opcodes 58 and 96 only ever write the value for "yes". Something else has to cle
   (`00755728`), so it plays `Eendgame.bik`; it ships the same film for `F` and `G`.
 - **The status of the game** (109): type 2 ends the game like 84 and type 3 without the film.
   Type 1 sets or clears a number (`006a33a4`, Steam `007dab08`) that stops healing: while it
-  is set no creature gets hit points back by an amount, no cure works on a player, and a
+  is set no creature gets hit points back by an amount (a player still [heals by
+  itself](statuses.md#healing-by-itself)), no cure works on a player, and a
   player who dies comes back whole by one item alone, number 600, when it is worn. Loading a
   segment clears it, and a saved game has it. Segment 48 sets it until four creatures of its
   last fight are dead.
