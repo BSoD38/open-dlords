@@ -108,8 +108,8 @@ public:
     std::span<const PlacedProp> placed_props() const { return placed_props_; }
     // The props that a player character can use, with their current bounding spheres, in world units.
     std::vector<PlacedProp> usable_props() const;
-    // Makes the player character use a prop. A prop that triggers nothing in the game still turns on or off.
-    void use(std::uint32_t object);
+    // Makes the player character use a prop. False when nothing comes of it.
+    bool use(std::uint32_t object);
     // The number of props that are drawn now.
     std::size_t prop_count() const;
     std::size_t monster_count() const { return end_of_monsters_ - first_monster_; }

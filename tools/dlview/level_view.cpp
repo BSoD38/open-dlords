@@ -195,7 +195,14 @@ public:
         if (aimed) {
             aimed->actor->life.speak();
         } else if (found) {
-            scene.use(*found);
+            // A prop that the scene logic makes nothing of turns on or off here, which the game never does.
+            if (!scene.use(*found)) {
+                const auto props = simulation.props();
+                const auto prop = std::ranges::find(props, *found, [](const auto& each) { return each.prop().object; });
+                if (prop != props.end() && prop->can_turn()) {
+                    prop->turn(!prop->on(), scene.seconds());
+                }
+            }
             // The viewer has no screen of a lock or a trap: every attempt succeeds.
             if (const auto attempt = simulation.take_attempt()) {
                 simulation.conclude(*attempt, rules::LockAttempt::Outcome::Solved);

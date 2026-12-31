@@ -2701,6 +2701,91 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene a chest of a level that the player has opened stays open when it is "
+                  "used again") {
+    // A trapped chest of the sewer, by its number among the objects of the level.
+    constexpr std::uint32_t chest = 103;
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        auto in_the_sewer = play->save();
+        in_the_sewer.segment = 44;
+        in_the_sewer.level = 1;
+        in_the_sewer.players.front().character->hit_points = 30000;
+        play->load(in_the_sewer);
+        REQUIRE(play->level() != nullptr);
+        const auto& simulation = std::as_const(*play).simulation();
+        const auto the_chest = [&]() -> const simulation::ActiveProp& {
+            const auto props = simulation.props();
+            const auto found = std::ranges::find(props, chest, [](const auto& prop) { return prop.prop().object; });
+            REQUIRE(found != props.end());
+            return *found;
+        };
+        const auto wait = [&](int frames) {
+            for (int i = 0; i < frames; ++i) {
+                play->advance(frame, {});
+            }
+        };
+        // Before it, where it faces.
+        auto& stands = in_the_sewer.players.front();
+        stands.heading = std::fmod(the_chest().prop().angles.y + 512.0F, 1024.0F);
+        const float faces = stands.heading * 6.2831853F / 1024.0F;
+        stands.position = the_chest().prop().position - formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 1500.0F;
+        play->load(in_the_sewer);
+        wait(1);
+        CHECK(!the_chest().on());
+
+        // The player disarms its trap by picking each symbol to find as the pointer comes to it.
+        play->use_what_is_ahead();
+        REQUIRE(play->lock() != nullptr);
+        play->start_lock();
+        for (int frames = 0; play->lock() != nullptr && frames < 3000; ++frames) {
+            const auto& attempt = play->lock()->attempt;
+            const auto under = attempt.ring()[std::min(static_cast<std::size_t>(attempt.position()), std::size_t{6})];
+            const auto to_find = attempt.to_find();
+            const auto wanted = std::ranges::find(to_find, under, &rules::LockAttempt::ToFind::symbol);
+            if (attempt.running() && wanted != to_find.end() && !wanted->found) {
+                play->pick_symbol(static_cast<std::size_t>(wanted - to_find.begin()));
+            } else {
+                wait(1);
+            }
+        }
+        CHECK(play->lock() == nullptr);
+        wait(120);
+        REQUIRE(the_chest().on());
+        // When the animation that the chest plays began, below 0 for none.
+        const auto opening_started = [&] {
+            const auto* playing = the_chest().playing();
+            const auto* base = playing != nullptr ? playing->find(model::Playback::Role::Base) : nullptr;
+            return base != nullptr ? base->started : -1.0;
+        };
+        const double opened_at = opening_started();
+        CHECK(opened_at >= 0.0);
+
+        // Nothing comes of the uses that follow: the chest neither shuts nor opens again, and what it dropped lies
+        // where it fell.
+        const auto dropped = [&] {
+            return std::ranges::count_if(simulation.items().all(),
+                                         [](const auto& item) { return item.ground_item.object == 0; });
+        };
+        const auto lying = dropped();
+        CHECK(lying > 0);
+        for (int use = 0; use < 3; ++use) {
+            play->use_what_is_ahead();
+            wait(30);
+            CHECK(play->lock() == nullptr);
+            CHECK(the_chest().on());
+            CHECK(opening_started() == opened_at);
+            CHECK(dropped() == lying);
+        }
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene the ballista of the sewer throws its spear at a player before it") {
     constexpr std::size_t ballista = 61;
     constexpr std::uint16_t spear = 356;

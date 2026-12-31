@@ -1079,17 +1079,7 @@ std::vector<LevelScene::PlacedProp> LevelScene::usable_props() const {
     return usable;
 }
 
-void LevelScene::use(std::uint32_t object) {
-    if (!simulation_->is_usable(object) || simulation_->use(object, seconds_)) {
-        return;
-    }
-    const auto props = simulation_->props();
-    const auto found =
-        std::ranges::find_if(props, [&](const simulation::ActiveProp& prop) { return prop.prop().object == object; });
-    if (found != props.end() && found->can_turn()) {
-        found->turn(!found->on(), seconds_);
-    }
-}
+bool LevelScene::use(std::uint32_t object) { return simulation_->use(object, seconds_); }
 
 camera::Barriers LevelScene::barriers() const {
     camera::Barriers barriers;
