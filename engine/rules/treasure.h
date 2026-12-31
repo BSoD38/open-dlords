@@ -49,6 +49,8 @@ struct LootDrop {
     std::vector<std::uint16_t> dropped;
     // The Steam release leaves most items on the corpse, for a player to loot.
     std::vector<std::uint16_t> on_corpse;
+    // Steam release only: what is dropped of the treasure, the only finds there that are not identified.
+    std::vector<std::uint16_t> unidentified;
 };
 // 1.5C `0053dd80`, Steam `00571230`.
 LootDrop roll_loot(const LootSource& had, const TreasureTables& tables, bool steam_version, std::minstd_rand& random);

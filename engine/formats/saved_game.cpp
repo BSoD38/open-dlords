@@ -382,6 +382,12 @@ SavedGame::Member read_sheet(std::span<const std::byte> bytes, const Layout& lay
         member.max_mana = sheet.read<std::int16_t>();
         member.banked_experience = read_at<std::int32_t>(sheet, 0xC3);
         member.attribute_points = read_at<std::int32_t>(sheet, 0xCB);
+    } else {
+        sheet.seek(0x7C8);
+        for (auto* fatigue : {&member.repair_fatigue, &member.identify_fatigue}) {
+            fatigue->points = sheet.read<std::int32_t>();
+            fatigue->clock_ms = sheet.read<std::int32_t>();
+        }
     }
     member.gold = read_at<std::int32_t>(sheet, layout.sheet.gold);
     member.experience = read_at<std::int32_t>(sheet, layout.sheet.experience);

@@ -32,7 +32,8 @@ public:
         std::uint32_t held_by = 0;
         // See `data::SegmentState::PlacedItem`, which it is saved as.
         std::optional<std::int32_t> slot{};
-        // The item as the player carried it. Empty for any other, whose amount is drawn once the player picks it up.
+        // The item as its owner carried it: one that comes from the pack, or an unidentified find of the Steam version.
+        // Empty for any other, whose amount is drawn once the player picks it up.
         std::optional<data::Character::Carried> carried{};
     };
 

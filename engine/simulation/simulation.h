@@ -528,7 +528,7 @@ private:
     // A dead creature drops what it carried, and once its corpse is gone, what was still on it.
     void drop_carried_items(Actor& actor);
     void drop_corpse_items(const Actor& actor);
-    void drop_beside(const Actor& actor, std::span<const std::uint16_t> items);
+    void drop_beside(const Actor& actor, std::span<const std::uint16_t> items, bool identified = true);
     void drop_beside(const formats::Vec3& feet, std::uint16_t item, std::optional<data::ItemMake> make,
                      std::optional<data::Character::Carried> carried = std::nullopt);
     // An item as the player gets it that nobody has carried yet.

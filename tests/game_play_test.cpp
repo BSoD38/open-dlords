@@ -2296,7 +2296,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
     }
 }
 
-RELEASE_TEST_CASE("game data: in the play scene a player drops items, and a saved game has them") {
+RELEASE_TEST_CASE("game data: in the play scene a player drops an item and identifies one, and a saved game has it") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -2305,6 +2305,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player drops items, and a save
         const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto& items = game.tables.items;
+        const bool steam = game.install.is_steam_version();
         const auto first = [&](const auto& is_wanted) {
             std::size_t number = 1;
             while (!is_wanted(items.item(number))) {
@@ -2313,7 +2314,8 @@ RELEASE_TEST_CASE("game data: in the play scene a player drops items, and a save
             return static_cast<std::int32_t>(number);
         };
         const auto armour = first([](const data::ItemRecord& item) {
-            return item.category == data::ItemRecord::Armour && item.durability > 60 && item.world_model != 0;
+            return item.category == data::ItemRecord::Armour && item.needs_identifying() && item.durability > 60 &&
+                   item.world_model != 0;
         });
         const auto potion = first([](const data::ItemRecord& item) {
             return item.category == data::ItemRecord::Potion && item.has(data::ItemRecord::Stackable);
@@ -2321,12 +2323,15 @@ RELEASE_TEST_CASE("game data: in the play scene a player drops items, and a save
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         auto save = play->save();
         auto& character = *save.players.front().character;
+        character.skills[28] = items.item(static_cast<std::size_t>(armour)).identify_level;
         const auto place = character.carried.size();
-        character.carried.push_back({.item = armour, .condition = 10});
+        character.carried.push_back({.item = armour, .condition = 10, .identified = false});
         character.carried.push_back({.item = potion, .amount = 3});
         play->load(save);
         const auto& carried = play->character().carried;
 
+        CHECK(play->identify(place) == !steam);
+        CHECK(carried[place].identified == !steam);
         CHECK(!play->drop(place + 1, 4));
         CHECK(play->drop(place + 1, 1));
         const auto worn_down = carried[place];

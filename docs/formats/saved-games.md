@@ -247,6 +247,8 @@ Everything that belongs to the character itself. The offsets that have been read
 | 0xEF | 0x109 | 64 × 2 × i32 | Each skill: level, and experience towards the next |
 | 0x2EF | 0x309 | bits | Heraldries |
 | 0x3A0 | 0x3BA | 256 bytes | Quests |
+| 0x7C8 | not read | i32, i32 | How tired [mending](../systems/inventory.md#mending) has made the player, and the milliseconds towards the next point that goes off |
+| 0x7D0 | not read | i32, i32 | The same for [identifying](../systems/inventory.md#identifying) |
 | 0x844 | 0x85E | records | The pack: 256 places of 20 bytes, or 405 of 48. See [an item](item-table.md#item-instances) |
 
 [Character growth](../systems/character-growth.md) says what these numbers do.

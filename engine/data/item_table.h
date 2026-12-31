@@ -168,6 +168,10 @@ struct ItemRecord {
     bool exists() const { return *this != ItemRecord{}; }
     bool has(Flag flag) const { return (flags & flag) != 0; }
     bool has(AttackFlag flag) const { return (attack_flags & flag) != 0; }
+    // Whether the player finds it without seeing what it does, until it is identified.
+    bool needs_identifying() const {
+        return (identify_level > 0 || quality == rolled_quality) && !has(AlwaysIdentified);
+    }
 
     bool operator==(const ItemRecord&) const = default;
 };

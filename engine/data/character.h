@@ -87,6 +87,8 @@ struct Character {
         bool learned = false;
         // Steam version only: its `PackSlot`, which no other item has. Empty until `rules::Inventory` gives it one.
         std::optional<std::uint16_t> slot{};
+        // False for a find while the player does not see what it does: see `ItemRecord::needs_identifying`.
+        bool identified = true;
 
         bool operator==(const Carried&) const = default;
     };
@@ -106,6 +108,15 @@ struct Character {
         std::vector<Topic> topics;
 
         bool operator==(const DialogueState&) const = default;
+    };
+
+    // Collector's Edition only: what trying a skill has tired the player by.
+    struct Fatigue {
+        std::int32_t points = 0;
+        // How long the next point has been going off, in seconds.
+        float clock = 0;
+
+        bool operator==(const Fatigue&) const = default;
     };
 
     // A UUID, which the first save gives. Empty before.
@@ -144,6 +155,7 @@ struct Character {
     std::array<std::int8_t, quest_count> quests{};
     // By script number.
     std::map<std::int32_t, DialogueState> dialogue_states;
+    Fatigue identify_fatigue;
 
     bool carries(std::int32_t item) const {
         return std::ranges::find(carried, item, &Carried::item) != carried.end();
@@ -156,7 +168,7 @@ struct Character {
         const auto found = std::ranges::find(carried, slot, &Carried::slot);
         return found != carried.end() ? std::optional(static_cast<std::size_t>(found - carried.begin())) : std::nullopt;
     }
-    // Adds `amount` of an item in full condition.
+    // Adds `amount` of an identified item in full condition.
     void give(std::int32_t item, std::int32_t amount = 1, std::optional<ItemMake> make = std::nullopt) {
         give(Carried{item, amount, false, std::nullopt, std::move(make)});
     }
@@ -166,7 +178,7 @@ struct Character {
         given.slot.reset();
         const auto same = std::ranges::find_if(carried, [&](const Carried& each) {
             return each.item == given.item && !each.worn && !each.learned && !each.condition && !given.condition &&
-                   !each.slot && each.make == given.make;
+                   !each.slot && each.make == given.make && each.identified == given.identified;
         });
         if (same != carried.end()) {
             same->amount += given.amount;

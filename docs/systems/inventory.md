@@ -22,6 +22,7 @@ drinks a potion. Read from the executables of both releases. What the worn items
 | Where a dropped item lands | `0053d540` | `005709b0` |
 | Mends an item | `004dd460` | `00509890` |
 | Identifies an item | `004dd300` | |
+| Whether a new item is identified | `0044c320` | `0045e900`, `0045eb50` |
 | The slot that a new item gets | | `0052cb50`, `0045ed20`, `0045f010` |
 | Moves an item to another slot | | `0044c1a0` |
 
@@ -167,12 +168,21 @@ skill less the `identify_level` and less how tired the character is:
 | −2, rested | 25 % |
 | Less, or tired | None |
 
-A try with a chance that fails makes the character as tired as the `identify_level`, unless it
-is more tired already, and [the time that takes that
-off](character-growth.md#the-skills) starts again. A try without a chance costs nothing, and
-neither does one that works.
+A try with a chance that fails makes the character as tired as the `identify_level`, and [the
+time that takes that off](character-growth.md#the-skills) starts again. A try without a chance
+costs nothing, and neither does one that works. That one identifies every item of the same
+number in the pack (`0044c380`).
 
-**In the Steam release** no class has the skill, and only a shop identifies.
+**In the Steam release** no class has the skill, and only a shop identifies. Items of `quality`
+6 have to be identified there as well, each by itself.
+
+**A new item** is identified already in most cases:
+
+| | Collector's Edition | Steam release |
+|---|---|---|
+| Not identified | What the player picks up from the ground | What falls beside a dead creature out of [its treasure](treasure.md#what-the-dead-leave) |
+| But for | An item like one that the player carries and that is identified | The same, unless it is of quality 6 |
+| Identified | What a script, an event, a shop, a theft or the kit of a new character gives | Any other, such as what lies on a body or in a chest |
 
 ## The slots of Steam's pack
 
@@ -221,13 +231,15 @@ weapons to the main hand, so that the second ring and the second weapon exchange
 ## What the code here does
 
 `odl::rules::Inventory` (`engine/rules/inventory.h`) has the rules of either release: `can_put_on`,
-`put_on`, `take_off`, `swap_weapons`, `can_use`, `use`, `max_drop` and `drop`.
-`Character::ranged_in_hand` says whether the player holds the ranged weapon instead of the melee
-one. `CombatRules` counts [what the worn items add](combat.md#what-the-code-here-does), the bonuses
-of a find among them.
+`put_on`, `take_off`, `swap_weapons`, `can_use` and `use`; `max_drop` and `drop`; and
+`identify_chance` and `identify`. `Character::ranged_in_hand` says whether the player holds the
+ranged weapon instead of the melee one. `CombatRules` counts [what the worn items
+add](combat.md#what-the-code-here-does), the bonuses of a find among them.
 
 `Simulation::drop_carried` drops an item, and what lies there keeps the whole `Carried` for who picks
-it up. `Play::drop` does the same, which nothing calls yet.
+it up. `Carried::identified` is false only for a find that has to be identified.
+`Character::identify_fatigue` says how tired the player is, and `recover_from_fatigue` takes that off
+as the simulation passes time. `Play` has `drop` and `identify`, which nothing calls yet.
 
 In the Steam release every item has its slot in `Carried::slot`, what is worn and what is learned as
 well, and `Character::place_in` finds what is in one; `odl::data::PackSlot` names them. In the
@@ -249,7 +261,7 @@ of what the character carries ([the windows](player-movement.md#the-windows)) ha
 Not as in the game:
 
 - Nothing tells the player that the pack is full.
-- Nothing is identified or mended.
+- No shop identifies anything, and nothing is mended. So in the Steam release an unidentified item stays so.
 - An item without a model for the ground cannot be dropped.
 - `Inventory` has what restores health, mana and the crystals and what cures, and
   [`SpellBook`](spells.md#what-the-code-here-does) what casts a spell. Nothing brings the dead back.

@@ -330,6 +330,8 @@ bool Play::move_item(std::uint16_t from, std::uint16_t to) {
 
 void Play::use_item(std::size_t place) { simulation().use_item(place); }
 
+bool Play::identify(std::size_t place) { return !player().dead() && inventory_.identify(character_, place, random_); }
+
 void Play::cast(std::size_t place) {
     if (place < character_.carried.size()) {
         last_cast_ = character_.carried[place].item;

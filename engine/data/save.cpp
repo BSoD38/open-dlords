@@ -147,6 +147,9 @@ void to_json(Json& json, const Character::Carried& carried) {
         json["learned"] = true;
     }
     write_if_any(json, "slot", carried.slot);
+    if (!carried.identified) {
+        json["identified"] = false;
+    }
 }
 
 void from_json(const Json& json, Character::Carried& carried) {
@@ -160,6 +163,16 @@ void from_json(const Json& json, Character::Carried& carried) {
     carried.recharging = time_in(json, "recharging");
     carried.learned = json.value("learned", false);
     read_if_any(json, "slot", carried.slot);
+    carried.identified = json.value("identified", true);
+}
+
+void to_json(Json& json, const Character::Fatigue& fatigue) {
+    json["points"] = fatigue.points;
+    json["clock"] = fatigue.clock;
+}
+
+void from_json(const Json& json, Character::Fatigue& fatigue) {
+    fatigue = {number_in(json, "points"), time_in(json, "clock")};
 }
 
 void to_json(Json& json, const StatusEffects::Given& given) {
@@ -348,6 +361,9 @@ void to_json(Json& json, const Character& character) {
         json["status_effects"] = character.status_effects;
     }
     json["under_water_for"] = character.under_water_for;
+    if (character.identify_fatigue.points > 0) {
+        json["identify_fatigue"] = character.identify_fatigue;
+    }
     json["carried"] = character.carried;
     json["ranged_in_hand"] = character.ranged_in_hand;
     auto& quests = json["quests"] = Json::array();
@@ -395,6 +411,7 @@ void from_json(const Json& json, Character& character) {
     json.at("gold").get_to(character.gold);
     character.under_water_for = time_in(json, "under_water_for");
     character.status_effects = json.value("status_effects", StatusEffects{});
+    character.identify_fatigue = json.value("identify_fatigue", Character::Fatigue{});
     json.at("carried").get_to(character.carried);
     character.ranged_in_hand = json.value("ranged_in_hand", false);
     for (const auto& quest : json.at("quests")) {
@@ -517,6 +534,8 @@ Character character_of(const formats::SavedGame::Member& member, const ItemTable
     character.hit_points = member.hit_points;
     character.mana = member.mana;
     character.gold = member.gold;
+    character.identify_fatigue = {std::clamp(member.identify_fatigue.points, 0, max_number),
+                                  static_cast<float>(std::max(member.identify_fatigue.clock_ms, 0)) / 1000.0F};
     for (const auto& item : member.items) {
         auto& carried = character.carried.emplace_back();
         carried.item = item.number;
@@ -528,6 +547,8 @@ Character character_of(const formats::SavedGame::Member& member, const ItemTable
         carried.cooldown = static_cast<float>(std::max(item.cooldown_ms, 0)) / 1000.0F;
         const auto number = static_cast<std::size_t>(std::max<std::int16_t>(item.number, 0));
         const auto* record = number > 0 && number <= items.count() ? &items.item(number) : nullptr;
+        carried.identified = record == nullptr || !record->needs_identifying() ||
+                             (item.flags & formats::SavedGame::Item::identified) != 0;
         const bool stackable = record != nullptr ? record->has(ItemRecord::Stackable) : item.count > 0;
         // Stackable items never wear, and are made as their record says.
         if (stackable) {

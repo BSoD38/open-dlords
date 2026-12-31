@@ -65,6 +65,11 @@ struct SavedGame {
         std::int32_t skill_experience = 0;
     };
 
+    struct Fatigue {
+        std::int32_t points = 0;
+        std::int32_t clock_ms = 0; // towards the next point that goes off
+    };
+
     struct Member {
         std::int32_t slot = 0;
         std::string name;
@@ -84,6 +89,8 @@ struct SavedGame {
         std::int32_t attribute_points = 0;
         std::int16_t level = 0;
         std::array<Skill, 64> skills{}; // by skill number
+        Fatigue repair_fatigue; // Collector's Edition only
+        Fatigue identify_fatigue;
         std::vector<Item> items;
         Vec3 position;
         float heading = 0; // 1024 units to a full turn; not wrapped, so it can exceed 1024

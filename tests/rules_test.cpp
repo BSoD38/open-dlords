@@ -2053,7 +2053,8 @@ TEST_CASE("the dead leave what they had: about them in the Collector's Edition, 
     SUBCASE("some body types hold nothing") {
         const auto of_one = odl::rules::roll_loot({1, 85, worn, attached}, tables, true, random);
         CHECK(of_one.on_corpse.empty());
-        CHECK(of_one.dropped == Numbers{key, sword, relic, letter, potion});
+        CHECK(of_one.dropped == Numbers{key, sword, relic, letter});
+        CHECK(of_one.unidentified == Numbers{potion});
     }
     SUBCASE("what a shop never runs out of is left one time in three") {
         int left = 0;

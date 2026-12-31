@@ -88,6 +88,8 @@ Character some_character() {
     character.carried[0].slot = 119;
     character.carried[2].slot = 140;
     character.carried[3].slot = 133;
+    character.carried[3].identified = false;
+    character.identify_fatigue = {4, 12.5F};
     character.mana_clock = 0.25F;
     character.ranged_in_hand = true;
     character.quests[82] = 2;
@@ -148,7 +150,8 @@ SegmentState some_segment() {
     level.dropped = {{81, {1, 2, 3}, {0, 128, 0}, 59.5F, false},
                      {546, {-4, 5, 6}, {}, {}, true, odl::data::ItemMake{2, 1, {{7, 3}}}},
                      {293, {7, 8, 9}, {-31.5F, 700, 12}, {}, false, {}, 9},
-                     {60, {7, 8, 9}, {}, 60.0F, false, {}, 0, Character::Carried{.item = 60, .amount = 5, .spent = 1}}};
+                     {60, {7, 8, 9}, {}, 60.0F, false, {}, 0,
+                      Character::Carried{.item = 60, .amount = 5, .spent = 1, .identified = false}}};
     auto& creature = level.creatures.emplace_back();
     creature.object = 9;
     creature.position = {100, 0, -200};
@@ -292,6 +295,19 @@ TEST_CASE("a player of a saved game from before its breath was kept has all of i
     save.players.front().character->under_water_for = 0.0F;
     CHECK(parsed(with(R"("other": 1)")) == save);
     CHECK(parsed(with(R"("under_water_for": -100.0)")) == save);
+}
+
+TEST_CASE("a player of a saved game from before items were identified knows all that it carries, and is not tired") {
+    Save save;
+    auto& character = save.players.emplace_back().character.emplace();
+    character.carried = {{120, 1, false}};
+    save.segments.emplace_back().levels.emplace_back().dropped = {{81, {1, 2, 3}, {}, 59.5F, false}};
+    const auto json = save.serialize();
+    for (const std::string_view key : {"identified", "fatigue", "\"carried\": {"}) {
+        CAPTURE(key);
+        CHECK(json.find(key) == std::string::npos);
+    }
+    CHECK(parsed(json) == save);
 }
 
 TEST_CASE("a player of a saved game from before it could swap weapons has its melee weapon in hand") {
@@ -478,6 +494,28 @@ TEST_CASE("a saved game that this engine did not make, or of another version, is
     auto nobody = some_save();
     nobody.players.clear();
     CHECK_THROWS_AS(parsed(nobody.serialize()), FormatError);
+}
+
+TEST_CASE("a saved game of the original says which items are identified, and how tired the player is") {
+    odl::data::ItemTable items;
+    items.items.resize(3);
+    items.items[0].identify_level = 4;
+    items.items[1].quality = ItemRecord::rolled_quality;
+    auto game = original(0, {500000, 0, 600000});
+    game.members[1].identify_fatigue = {12, 2500};
+    game.members[1].items.clear();
+    for (std::int16_t number = 1; number <= 3; ++number) {
+        for (const std::uint16_t flags : {std::uint16_t{0}, SavedGame::Item::identified}) {
+            game.members[1].items.push_back({.number = number, .flags = flags});
+        }
+    }
+    const auto character = *Save::from_original(game, two_levels(), items).players[0].character;
+    CHECK(character.identify_fatigue == Character::Fatigue{12, 2.5F});
+    std::vector<bool> identified;
+    for (const auto& carried : character.carried) {
+        identified.push_back(carried.identified);
+    }
+    CHECK(identified == std::vector{false, true, false, true, true, true});
 }
 
 TEST_CASE("a saved game of the original becomes one of this engine") {

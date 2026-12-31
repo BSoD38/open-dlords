@@ -167,8 +167,9 @@ public:
     // Steam version: moves the item of one `data::PackSlot` to another. False when it stays where it is.
     bool move_item(std::uint16_t from, std::uint16_t to);
     void use_item(std::size_t place);
-    // The player drops `amount` of an item. False when it cannot.
+    // The player drops `amount` of an item, or identifies one. False when it did not work.
     bool drop(std::size_t place, std::int32_t amount) { return simulation().drop_carried(place, amount); }
+    bool identify(std::size_t place);
     // What the player can cast, mix and learn. `cast_again` repeats the spell of the last `cast`.
     const odl::rules::SpellBook& spell_book() const { return spell_book_; }
     std::vector<odl::rules::SpellBook::Entry> spells() const {

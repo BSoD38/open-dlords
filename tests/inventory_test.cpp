@@ -839,3 +839,92 @@ TEST_CASE("only spellbooks with their charge are dropped") {
     CHECK(rules.drop(character, 0, 1) == Carried{letter, 1});
     CHECK(rules.max_drop(character, 0) == 0);
 }
+
+TEST_CASE("the chance to identify an item goes by the skill, the level of the item and how tired the player is") {
+    auto items = table();
+    items.items[sword - 1].identify_level = 5;
+    const Inventory rules(false, items);
+    struct Row {
+        int skill;
+        int tired;
+        int chance;
+    };
+    for (const auto& [skill, tired, chance] : std::initializer_list<Row>{
+             {6, 0, 100}, {5, 0, 100}, {4, 0, 50}, {3, 0, 25}, {2, 0, 0}, {0, 0, 0},
+             {6, 1, 100}, {5, 1, 0}, {5, 2, 0}, {4, 1, 0}, {20, 15, 100}, {20, 16, 0}}) {
+        CAPTURE(skill);
+        CAPTURE(tired);
+        auto character = character_with({sword});
+        character.skills[28] = skill;
+        character.identify_fatigue.points = tired;
+        CHECK(rules.identify_chance(character, 0) == chance);
+        CHECK(Inventory(true, items).identify_chance(character, 0) == 0);
+        CHECK(rules.identify_chance(character, 1) == 0);
+    }
+}
+
+TEST_CASE("a player identifies all items of a kind at once, and a try that fails tires it") {
+    auto items = table();
+    items.items[sword - 1].identify_level = 5;
+    const Inventory rules(false, items);
+    std::minstd_rand random(1);
+    auto unknown = character_with({sword, dagger, sword});
+    for (auto& each : unknown.carried) {
+        each.identified = false;
+    }
+    unknown.identify_fatigue.clock = 9;
+
+    auto character = unknown;
+    character.skills[28] = 2;
+    CHECK(!rules.identify(character, 0, random));
+    CHECK(character.identify_fatigue == unknown.identify_fatigue);
+
+    int worked = 0;
+    for (int i = 0; i < 1000; ++i) {
+        character = unknown;
+        character.skills[28] = 4;
+        const bool works = rules.identify(character, 0, random);
+        worked += works ? 1 : 0;
+        CHECK(character.carried[0].identified == works);
+        CHECK(!character.carried[1].identified);
+        CHECK(character.carried[2].identified == works);
+        CHECK(character.identify_fatigue == (works ? unknown.identify_fatigue : Character::Fatigue{5}));
+        // Neither one that is tired nor one that knows the item tries again.
+        CHECK(!rules.identify(character, 0, random));
+    }
+    CHECK(worked == doctest::Approx(500).epsilon(0.1));
+    CHECK(!Inventory(true, items).identify(unknown, 0, random));
+}
+
+TEST_CASE("a player recognises what needs no identifying, and what it carries an identified one of") {
+    auto items = table();
+    items.items[sword - 1].identify_level = items.items[dagger - 1].identify_level = 5;
+    items.items[dagger - 1].flags |= ItemRecord::AlwaysIdentified;
+    items.items[mace - 1].quality = ItemRecord::rolled_quality;
+    auto character = character_with({sword, mace});
+    character.carried[0].identified = false;
+    CHECK(odl::rules::recognises(character, items, ring));
+    CHECK(odl::rules::recognises(character, items, dagger));
+    CHECK(!odl::rules::recognises(character, items, sword));
+    character.carried[0].identified = true;
+    CHECK(odl::rules::recognises(character, items, sword));
+    // Each of these is rolled anew.
+    CHECK(!odl::rules::recognises(character, items, mace));
+}
+
+TEST_CASE("what identifying tires a player by goes off with time, and faster with the skill") {
+    Character character;
+    character.identify_fatigue = {10};
+    // Without the skill: one point in 720 seconds.
+    odl::rules::recover_from_fatigue(character, 719.0F);
+    CHECK(character.identify_fatigue == Character::Fatigue{10, 719.0F});
+    odl::rules::recover_from_fatigue(character, 2.0F);
+    CHECK(character.identify_fatigue == Character::Fatigue{9, 1.0F});
+
+    character.skills = {{28, 3}};
+    character.identify_fatigue = {10};
+    odl::rules::recover_from_fatigue(character, 185.0F);
+    CHECK(character.identify_fatigue == Character::Fatigue{9, 5.0F});
+    odl::rules::recover_from_fatigue(character, 10'000.0F);
+    CHECK(character.identify_fatigue == Character::Fatigue{});
+}

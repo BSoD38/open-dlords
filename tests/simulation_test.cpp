@@ -2450,7 +2450,8 @@ TEST_CASE("what the player finds in the Steam release is made by the level of it
             CHECK(world.simulation->items().all()[0].make == thing.make);
             REQUIRE(world.simulation->pick_up(world.simulation->items().all()[0].id));
             const auto slot = steam ? std::optional<std::uint16_t>(data::PackSlot::Potions) : std::nullopt;
-            const data::Character::Carried got{.item = world.potion, .amount = 3, .make = thing.make, .slot = slot};
+            const data::Character::Carried got{
+                .item = world.potion, .amount = 3, .make = thing.make, .slot = slot, .identified = steam};
             CHECK(world.character.carried == std::vector{got});
         }
         CHECK(better);
@@ -2654,8 +2655,9 @@ TEST_CASE("what the player drops lies beside it, and is the same item when it is
         auto& record = world.items.items[world.sword - 1];
         record.durability = 100;
         record.quantity = 3;
+        record.identify_level = 5;
         world.begin(steam);
-        Carried worn_down{.item = world.sword, .condition = 40, .spent = 1};
+        Carried worn_down{.item = world.sword, .condition = 40, .spent = 1, .identified = false};
         if (steam) {
             worn_down.make = data::ItemMake{2, 1, {{7, 3}}};
         }
@@ -2728,6 +2730,51 @@ TEST_CASE("reagents that a player with Alchemy drops are more when it picks them
         REQUIRE(world.simulation->pick_up(world.simulation->items().all()[0].id));
         REQUIRE(world.character.carried.size() == 1);
         CHECK((world.character.carried[0].amount > 4) == !steam);
+    }
+}
+
+TEST_CASE("a player rests from identifying as time passes") {
+    WorldWithTreasure world;
+    world.begin(false);
+    world.character.identify_fatigue = {5};
+    world.character.skills = {{28, 143}};
+    world.live(11.0F);
+    CHECK(world.character.identify_fatigue.points == 3);
+}
+
+TEST_CASE("a find that needs it is unidentified, unless the player knows one like it") {
+    using Carried = data::Character::Carried;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        for (const bool known : {false, true}) {
+            CAPTURE(known);
+            WorldWithTreasure world;
+            for (const auto item : {world.sword, world.potion}) {
+                world.items.items[item - 1U].identify_level = 5;
+            }
+            world.items.items[world.potion - 1].flags = 0;
+            world.begin(steam);
+            if (known) {
+                world.character.carried = {{world.potion, 1, false}, {world.sword, 1, false}};
+            }
+            // On this body type nothing stays, so all of it falls beside the creature.
+            auto& victim = world.add_a_victim();
+            victim.creature.body_type = 53;
+            victim.crush(true);
+            world.live(0.5F);
+            const auto pick_up = [&](std::uint16_t item) {
+                const auto& all = world.simulation->items().all();
+                const auto lies = std::ranges::find(all, item, [](const auto& each) { return each.ground_item.item; });
+                REQUIRE(lies != all.end());
+                REQUIRE(world.simulation->pick_up(lies->id));
+                return std::ranges::all_of(world.character.carried, [&](const Carried& each) {
+                    return each.item != item || each.identified;
+                });
+            };
+            CHECK(pick_up(world.potion) == known);
+            // In the Steam version only the treasure of a creature has to be identified, and not what it wore.
+            CHECK(pick_up(world.sword) == (known || steam));
+        }
     }
 }
 

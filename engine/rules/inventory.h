@@ -35,6 +35,11 @@ int skill_of(const data::Character& character, int skill);
 // A heraldry counts only while its owner is alive (1.5C `004eb3e0`, Steam `004fddc0`).
 bool has_heraldry(const data::Character& character, int number);
 inline constexpr int the_acrobat = 3;
+// Whether the player sees what an item does as it finds it: the item needs no identifying, or the player carries an
+// identified one like it (1.5C `0044c320`, Steam `0045eb50`).
+bool recognises(const data::Character& character, const data::ItemTable& items, std::int32_t item);
+// Takes off what identifying has tired a player of the Collector's Edition by (`004386c0`).
+void recover_from_fatigue(data::Character& character, float seconds);
 // An attribute with the bonuses of the worn items (Steam `004fae80`).
 int attribute_in_use(const data::Character& character, data::Attribute attribute);
 
@@ -78,6 +83,12 @@ public:
     int max_drop(const data::Character& character, std::size_t place) const;
     // Takes what the player drops out of `carried`, and returns it. Nothing unless `amount` is from 1 to `max_drop`.
     std::optional<data::Character::Carried> drop(data::Character& character, std::size_t place, int amount) const;
+
+    // The chance of the player to identify the item, in percent. 0 in the Steam release, where only a shop does it.
+    int identify_chance(const data::Character& character, std::size_t place) const;
+    // The player tries it, and is tired when it fails. Returns whether the item is identified now, and all like it
+    // with it (1.5C `004dd300`).
+    bool identify(data::Character& character, std::size_t place, std::minstd_rand& random) const;
 
 private:
     const data::ItemRecord* item_at(const data::Character& character, std::size_t place) const;

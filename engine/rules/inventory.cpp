@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -30,6 +31,9 @@ constexpr std::uint16_t belt = 2;
 
 // A skill of the Steam version: the second hand can hold any melee weapon.
 constexpr int dual_two_hand = 49;
+
+// The skill of the Collector's Edition.
+constexpr int identifying = 28;
 
 const ItemRecord* record_of(const Carried& carried, const data::ItemTable& items) {
     const bool known = carried.item > 0 && static_cast<std::size_t>(carried.item) <= items.count();
@@ -185,6 +189,33 @@ Carried taken_off_the_stack(Carried& stack, const ItemRecord& item) {
 }
 
 } // namespace
+
+bool recognises(const Character& character, const data::ItemTable& items, std::int32_t item) {
+    const auto* record = record_of({item}, items);
+    if (record == nullptr || !record->needs_identifying()) {
+        return true;
+    }
+    return record->quality != ItemRecord::rolled_quality &&
+           std::ranges::any_of(character.carried,
+                               [&](const Carried& each) { return each.item == item && each.identified; });
+}
+
+void recover_from_fatigue(Character& character, float seconds) {
+    constexpr float seconds_per_hour = 3600.0F;
+    auto& fatigue = character.identify_fatigue;
+    const int points_per_hour = 5 * (skill_of(character, identifying) + 1);
+    if (fatigue.points <= 0 || points_per_hour <= 0) {
+        return;
+    }
+    fatigue.clock += seconds;
+    const float seconds_per_point = seconds_per_hour / static_cast<float>(points_per_hour);
+    const float gone = std::floor(fatigue.clock / seconds_per_point);
+    fatigue.clock -= gone * seconds_per_point;
+    fatigue.points -= static_cast<int>(gone);
+    if (fatigue.points <= 0) {
+        fatigue = {};
+    }
+}
 
 int skill_of(const Character& character, int skill) {
     const auto has = character.skills.find(static_cast<std::uint8_t>(skill));
@@ -690,6 +721,35 @@ std::optional<Carried> Inventory::drop(Character& character, std::size_t place, 
         character.carried.erase(character.carried.begin() + static_cast<std::ptrdiff_t>(place));
     }
     return dropped;
+}
+
+int Inventory::identify_chance(const Character& character, std::size_t place) const {
+    const auto* item = item_at(character, place);
+    if (steam_version_ || item == nullptr) {
+        return 0;
+    }
+    const int tired = character.identify_fatigue.points;
+    const int lead = skill_of(character, identifying) - item->identify_level - tired;
+    if (lead >= 0) {
+        return 100;
+    }
+    return tired > 0 ? 0 : lead == -1 ? 50 : lead == -2 ? 25 : 0;
+}
+
+bool Inventory::identify(Character& character, std::size_t place, std::minstd_rand& random) const {
+    const int chance = identify_chance(character, place);
+    if (chance == 0 || character.carried[place].identified) {
+        return false;
+    }
+    if (below(random, 100) >= chance) {
+        character.identify_fatigue = {item_at(character, place)->identify_level};
+        return false;
+    }
+    const auto item = character.carried[place].item;
+    for (auto& each : character.carried) {
+        each.identified = each.identified || each.item == item;
+    }
+    return true;
 }
 
 } // namespace odl::rules

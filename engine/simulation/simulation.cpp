@@ -440,6 +440,9 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
                                player_attack_delay(combat_rules_->shot_delay(character, *items_, throws), false));
             }
         }
+        if (player_->character != nullptr) {
+            rules::recover_from_fatigue(*player_->character, seconds);
+        }
         if (spell_book_ && player_->character != nullptr) {
             spell_book_->pass_time(*player_->character, seconds,
                                    {.in_combat = player_->in_combat(),
@@ -1382,6 +1385,7 @@ void Simulation::drop_carried_items(Actor& actor) {
         rules::roll_loot({actor.treasure(), actor.creature.body_type, actor.creature.worn, attached, actor.holds},
                          *treasures_, rulesets_.steam_loot, random_);
     drop_beside(actor, loot.dropped);
+    drop_beside(actor, loot.unidentified, false);
     actor.holds = std::move(loot.on_corpse);
 }
 
@@ -1395,9 +1399,14 @@ void Simulation::drop_corpse_items(const Actor& actor) {
                                            *items_, rulesets_.steam_loot));
 }
 
-void Simulation::drop_beside(const Actor& actor, std::span<const std::uint16_t> items) {
+void Simulation::drop_beside(const Actor& actor, std::span<const std::uint16_t> items, bool identified) {
     for (const auto item : items) {
-        drop_beside(actor.creature.position, item, make_of_a_find(item, rules::loot_level(actor.level(), random_)));
+        auto make = make_of_a_find(item, rules::loot_level(actor.level(), random_));
+        std::optional<data::Character::Carried> carried;
+        if (!identified && items_->item(item).needs_identifying()) {
+            carried = {.item = item, .make = make, .identified = false};
+        }
+        drop_beside(actor.creature.position, item, std::move(make), std::move(carried));
     }
 }
 
@@ -1503,7 +1512,8 @@ data::Character::Carried Simulation::find(std::uint16_t item, std::optional<data
     const bool steam_version = combat_rules_ && combat_rules_->is_steam_version();
     return {.item = item,
             .amount = rules::amount_picked_up(items_->item(item), *player_->character, steam_version, random_),
-            .make = std::move(make)};
+            .make = std::move(make),
+            .identified = steam_version};
 }
 
 Simulation::Got Simulation::give_to_the_player(data::Character::Carried given) {
@@ -1513,6 +1523,7 @@ Simulation::Got Simulation::give_to_the_player(data::Character::Carried given) {
     if (got.gold) {
         character.gold += got.amount;
     } else {
+        given.identified = given.identified || rules::recognises(character, *items_, given.item);
         character.give(std::move(given));
         got.dropped = !store_new_items();
     }

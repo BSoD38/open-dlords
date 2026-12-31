@@ -78,17 +78,17 @@ LootDrop steam_loot(const LootSource& had, std::span<const std::uint16_t> pack, 
     const bool holds =
         std::ranges::find(body_types_that_hold_nothing, had.body_type) == body_types_that_hold_nothing.end();
     LootDrop loot;
-    const auto leave = [&](std::uint16_t number, const ItemRecord& item) {
+    const auto leave = [&](std::uint16_t number, const ItemRecord& item, std::vector<std::uint16_t>& beside) {
         const bool on_corpse =
             holds && item.pickup_text == 0 && !triggers_something(item) && loot.on_corpse.size() < room_of_a_pack;
-        (on_corpse ? loot.on_corpse : loot.dropped).push_back(number);
+        (on_corpse ? loot.on_corpse : beside).push_back(number);
     };
     std::vector<std::uint16_t> quest_items;
     for (const auto& all : {had.worn, pack}) {
         for (const auto number : all) {
             if (const auto* item = found(items, number); item != nullptr && item->has(ItemRecord::QuestItem)) {
                 quest_items.push_back(number);
-                leave(number, *item);
+                leave(number, *item, loot.dropped);
             }
         }
     }
@@ -102,13 +102,13 @@ LootDrop steam_loot(const LootSource& had, std::span<const std::uint16_t> pack, 
         const bool kept = item->has(ItemRecord::CannotBePickedUp) ||
                           (item->has(ItemRecord::EndlessShopStock) && below(random, 3) != 0);
         if (!kept || triggers_something(*item) || item->pickup_text != 0) {
-            leave(number, *item);
+            leave(number, *item, loot.dropped);
         }
     }
     for (const auto number : pack) {
         const auto* item = found(items, number);
         if (item != nullptr && !item->has(ItemRecord::QuestItem) && !item->has(ItemRecord::CannotBePickedUp)) {
-            leave(number, *item);
+            leave(number, *item, loot.unidentified);
         }
     }
     return loot;
