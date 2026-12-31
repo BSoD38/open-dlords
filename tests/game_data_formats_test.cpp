@@ -336,7 +336,8 @@ RELEASE_TEST_CASE("game data: every item has a description of texts that the gam
             for (auto carried : samples) {
                 carried.item = static_cast<std::int32_t>(number);
                 for (const bool identified : {false, true}) {
-                    const auto lines = descriptions.lines({}, carried, identified);
+                    carried.identified = identified;
+                    const auto lines = descriptions.lines({}, carried);
                     REQUIRE(!lines.empty());
                     REQUIRE(lines.size() < 30);
                     for (const auto& line : lines) {

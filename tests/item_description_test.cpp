@@ -117,12 +117,11 @@ struct Scene {
     // The one with the number `other`.
     ItemRecord second{};
     Character::Carried carried{described};
-    bool identified = true;
     Character character{};
 
     Scene unidentified() const {
         auto changed = *this;
-        changed.identified = false;
+        changed.carried.identified = false;
         return changed;
     }
     Scene carrying(Character::Carried stack) const {
@@ -147,11 +146,11 @@ struct Scene {
         return use(ItemDescriptions(steam_version, items, spells, words, item_names));
     }
     std::string name() const {
-        return with_descriptions([&](const auto& descriptions) { return descriptions.name(carried, identified); });
+        return with_descriptions([&](const auto& descriptions) { return descriptions.name(carried); });
     }
     Lines lines() const {
         return with_descriptions(
-            [&](const auto& descriptions) { return descriptions.lines(character, carried, identified); });
+            [&](const auto& descriptions) { return descriptions.lines(character, carried); });
     }
     // The lines under the name.
     Texts texts() const {
@@ -194,13 +193,7 @@ TEST_CASE("an item that is not identified has the name of its kind between quest
     CHECK(name_of(true, ItemRecord::Weapon, 2) == "? ARM2");
     CHECK(name_of(true, ItemRecord::Key, 0) == "? SORT6");
 
-    SUBCASE("an item with no level to identify it is known, but for the finds of the Steam version") {
-        const ItemRecord find{.category = ItemRecord::Armour, .quality = ItemRecord::rolled_quality};
-        CHECK(Scene{false, {.category = ItemRecord::Armour}}.unidentified().name() == "lamp of dawn");
-        CHECK(Scene{false, find}.unidentified().name() == "lamp of dawn");
-        CHECK(Scene{true, find}.unidentified().name() == "? MAIL0");
-        CHECK(Scene{true, find}.name() == "lamp of dawn");
-    }
+    CHECK(Scene{true, {.category = ItemRecord::Armour, .identify_level = 1}}.name() == "lamp of dawn");
 }
 
 TEST_CASE("the Steam version names a find by its quality, its grade and its bonuses") {
@@ -294,17 +287,17 @@ TEST_CASE("the description of armour says the skill, the use and the rating") {
         auto scene = Scene{true, mail}.carrying({.item = described, .condition = 20});
         scene.carried.make = ItemMake{.bonuses = {{7, 2}}};
         CHECK(scene.texts() == Texts{"CRAFT: CRAFT12", "USE: A SECRET", "WEAR: 20/40 (50%)", "GUARD: +10"});
-        scene.identified = false;
+        scene.carried.identified = false;
         CHECK(scene.texts() == Texts{"CRAFT: CRAFT12", "WEAR: 20/40 (50%)", "GUARD: ?"});
         // The rating of a shield counts as armour too.
-        scene.identified = true;
+        scene.carried.identified = true;
         scene.item.category = ItemRecord::Shield;
         CHECK(scene.texts() ==
               Texts{"CRAFT: CRAFT12", "USE: A SECRET", "WEAR: 20/40 (50%)", "GUARD: +10", "COVER: +5"});
-        scene.identified = false;
+        scene.carried.identified = false;
         CHECK(scene.texts() == Texts{"CRAFT: CRAFT12", "WEAR: 20/40 (50%)", "COVER: ?"});
         // Bracers have a rating as belts do, and nothing to say of their wear.
-        scene.identified = true;
+        scene.carried.identified = true;
         scene.item.category = ItemRecord::Jewellery;
         scene.item.kind = 4;
         CHECK(scene.texts() == Texts{"CRAFT: CRAFT12", "USE: A SECRET", "GUARD: +10"});
@@ -325,7 +318,7 @@ TEST_CASE("the wear of an item is in points and in percent") {
     const auto wear = [](bool steam_version, std::int32_t left, bool identified = true) {
         auto scene = Scene{steam_version, {.category = ItemRecord::Armour, .durability = 200, .identify_level = 1}}
                          .carrying({.item = described, .condition = left});
-        scene.identified = identified;
+        scene.carried.identified = identified;
         for (const auto& line : scene.lines()) {
             if (line.text.starts_with("WEAR")) {
                 return line;
@@ -545,7 +538,7 @@ TEST_CASE("the Collector's Edition counts the charges of spells, and what they a
             Character character;
             character.carried = {{described}, {other, amount}, {3}};
             return ItemDescriptions(false, items, spells, words, words)
-                .lines(character, character.carried.front(), true)
+                .lines(character, character.carried.front())
                 .at(2)
                 .text;
         };
@@ -622,7 +615,7 @@ TEST_CASE("a description has numbers for the texts and the items that the game l
     const odl::data::SpellTable spells;
     const ItemDescriptions::Names none;
     const ItemDescriptions descriptions(false, items, spells, none, none);
-    CHECK(descriptions.lines({}, {1}, true) == Lines{{"#1", Kind::Name}, {"#5035"}});
-    CHECK(descriptions.lines({}, {2}, true) == Lines{{"#2", Kind::Name}});
-    CHECK(descriptions.lines({}, {0}, true) == Lines{{"#0", Kind::Name}});
+    CHECK(descriptions.lines({}, {1}) == Lines{{"#1", Kind::Name}, {"#5035"}});
+    CHECK(descriptions.lines({}, {2}) == Lines{{"#2", Kind::Name}});
+    CHECK(descriptions.lines({}, {0}) == Lines{{"#0", Kind::Name}});
 }

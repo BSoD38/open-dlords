@@ -190,11 +190,6 @@ Kind kind_of_name(int quality) {
     }
 }
 
-bool counts_as_identified(const ItemRecord& item, bool identified, bool steam_version) {
-    return identified ||
-           (item.identify_level == 0 && !(steam_version && item.quality == ItemRecord::rolled_quality));
-}
-
 const ItemRecord* record_of(const data::ItemTable& items, std::int32_t number) {
     return number > 0 && static_cast<std::size_t>(number) <= items.count()
                ? &items.item(static_cast<std::size_t>(number))
@@ -205,9 +200,9 @@ const ItemRecord* record_of(const data::ItemTable& items, std::int32_t number) {
 class Writer {
 public:
     Writer(bool steam_version, const data::ItemTable& items, const data::SpellTable& spells, const Names& strings,
-           const Character& character, const Carried& carried, const ItemRecord& item, bool identified)
+           const Character& character, const Carried& carried, const ItemRecord& item)
         : steam_version_(steam_version), items_(items), spells_(spells), strings_(strings), character_(character),
-          carried_(carried), item_(item), identified_(identified), spell_(spells.find(item.use_parameter)),
+          carried_(carried), item_(item), spell_(spells.find(item.use_parameter)),
           book_(steam_version, items, spells), rules_(steam_version) {}
 
     std::vector<DescriptionLine> lines() && {
@@ -255,7 +250,7 @@ private:
             } else {
                 invoke();
                 if (item_.armour_bonus != 0) {
-                    identified_ ? add_signed(AddedArmour, item_.armour_bonus) : add(UnknownArmour);
+                    carried_.identified ? add_signed(AddedArmour, item_.armour_bonus) : add(UnknownArmour);
                 }
             }
             if (const int left = book_.charges_of(carried_); left > 0) {
@@ -277,7 +272,7 @@ private:
         case ItemRecord::Tool: tool(1); break;
         default: break;
         }
-        if (identified_) {
+        if (carried_.identified) {
             regeneration();
             for (std::size_t i = 0; i < item_.resistances.size(); ++i) {
                 if (item_.resistances[i] != 0) {
@@ -347,7 +342,7 @@ private:
         case ItemRecord::Tool: tool(2); break;
         default: break;
         }
-        if (identified_) {
+        if (carried_.identified) {
             steam_bonuses();
         } else if (item_.category == ItemRecord::Armour) {
             add(UnknownArmour);
@@ -412,14 +407,14 @@ private:
     void rating(String known, String unknown) {
         skill();
         invoke();
-        identified_ ? add_signed(known, item_.armour) : add(unknown);
+        carried_.identified ? add_signed(known, item_.armour) : add(unknown);
     }
 
     // 1.5C `004e0430`, Steam `004fbb80`.
     void invoke() {
         constexpr std::uint16_t special = 1;
         constexpr std::uint16_t poison = 3;
-        if (!identified_ || item_.invoke == 0 || item_.invoke > ItemRecord::by_charges) {
+        if (!carried_.identified || item_.invoke == 0 || item_.invoke > ItemRecord::by_charges) {
             return;
         }
         std::string use;
@@ -441,7 +436,7 @@ private:
     }
 
     void damage(const ItemRecord& dealer) {
-        if (!identified_) {
+        if (!carried_.identified) {
             add(UnknownDamage);
             return;
         }
@@ -459,13 +454,13 @@ private:
         skill();
         if (item_.level > 0) {
             const auto magic_weaponry = text(SkillNames + static_cast<std::uint32_t>(rules_.skills().magic_weaponry));
-            identified_ ? add(LevelAndName, {std::to_string(item_.level), magic_weaponry})
-                        : add(UnknownLevelAndName, {magic_weaponry});
+            carried_.identified ? add(LevelAndName, {std::to_string(item_.level), magic_weaponry})
+                                : add(UnknownLevelAndName, {magic_weaponry});
         }
         if (steam_version_) {
             wear();
         }
-        if (identified_) {
+        if (carried_.identified) {
             if (item_.kind == magic) {
                 add(text(ChargeNames + item_.charge_type) + ' ' +
                     of_most(book_.charges_of(carried_), static_cast<int>(item_.quantity)));
@@ -499,7 +494,7 @@ private:
     }
 
     void effective_against(const ItemRecord& dealer) {
-        if (!identified_ || dealer.effective_against == 0) {
+        if (!carried_.identified || dealer.effective_against == 0) {
             return;
         }
         auto line = text(ProVersus);
@@ -511,7 +506,7 @@ private:
 
     void range(std::uint32_t units) {
         constexpr std::uint32_t units_of_a_foot = 256;
-        if (!identified_) {
+        if (!carried_.identified) {
             add(UnknownRange);
             return;
         }
@@ -542,7 +537,7 @@ private:
         }
         const float left = percent_left(item_, carried_.condition);
         const int worn = std::max(static_cast<int>(100.0F - left - (steam_version_ ? 0.0F : 0.5F)), 0);
-        if (!steam_version_ && !identified_) {
+        if (!steam_version_ && !carried_.identified) {
             add(UnknownDamaged, {"/", std::to_string(worn), "%"});
             return;
         }
@@ -649,7 +644,6 @@ private:
     const Character& character_;
     const Carried& carried_;
     const ItemRecord& item_;
-    bool identified_;
     // What the item casts. Null for an item without a spell.
     const Spell* spell_;
     SpellBook book_;
@@ -659,13 +653,13 @@ private:
 
 } // namespace
 
-std::string ItemDescriptions::name(const Carried& carried, bool identified) const {
+std::string ItemDescriptions::name(const Carried& carried) const {
     const auto* item = record_of(*items_, carried.item);
     auto name = text_of(*item_names_, static_cast<std::uint32_t>(carried.item));
     if (item == nullptr) {
         return name;
     }
-    if (!counts_as_identified(*item, identified, steam_version_)) {
+    if (!carried.identified) {
         return "? " + text_of(*strings_, string_of_kind(*item)) + (steam_version_ ? "" : " ?");
     }
     const auto& make = carried.make;
@@ -688,10 +682,9 @@ std::string ItemDescriptions::name(const Carried& carried, bool identified) cons
     return name;
 }
 
-std::vector<DescriptionLine> ItemDescriptions::lines(const Character& character, const Carried& carried,
-                                                     bool identified) const {
+std::vector<DescriptionLine> ItemDescriptions::lines(const Character& character, const Carried& carried) const {
     const auto* item = record_of(*items_, carried.item);
-    DescriptionLine first{name(carried, identified), Kind::Name};
+    DescriptionLine first{name(carried), Kind::Name};
     if (item == nullptr) {
         return {std::move(first)};
     }
@@ -699,9 +692,7 @@ std::vector<DescriptionLine> ItemDescriptions::lines(const Character& character,
         first.kind = kind_of_name(carried.make ? carried.make->quality : item->quality);
     }
     std::vector<DescriptionLine> lines{std::move(first)};
-    std::ranges::move(Writer(steam_version_, *items_, *spells_, *strings_, character, carried, *item,
-                             counts_as_identified(*item, identified, steam_version_))
-                          .lines(),
+    std::ranges::move(Writer(steam_version_, *items_, *spells_, *strings_, character, carried, *item).lines(),
                       std::back_inserter(lines));
     return lines;
 }

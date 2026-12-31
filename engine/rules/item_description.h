@@ -47,13 +47,11 @@ public:
         : steam_version_(steam_version), items_(&items), spells_(&spells), strings_(&strings),
           item_names_(&item_names) {}
 
-    // `identified`: the player had the item identified. One that never needs it counts as identified without.
-    std::string name(const data::Character::Carried& carried, bool identified) const;
+    std::string name(const data::Character::Carried& carried) const;
     // The name and then what `character` can learn of the item, from what its record, its make and its condition say
     // (1.5C `004e08a0`, Steam `00509d70`).
     // shortcut: without the prices of a shop and the marks of mending and identifying for money; add them with shops.
-    std::vector<DescriptionLine> lines(const data::Character& character, const data::Character::Carried& carried,
-                                       bool identified) const;
+    std::vector<DescriptionLine> lines(const data::Character& character, const data::Character::Carried& carried) const;
 
 private:
     bool steam_version_;
