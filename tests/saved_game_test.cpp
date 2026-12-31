@@ -314,7 +314,7 @@ TEST_CASE("a saved game of either release is read to its last byte") {
         CHECK(member.attribute_points == (is_steam ? 4 : 0));
         CHECK(member.level == 5);
         CHECK(member.position == Vec3{6, 0, 8});
-        CHECK(member.heading == 1280);
+        CHECK(member.heading == 1280.0F);
         REQUIRE(member.items.size() == 1);
         CHECK(member.items[0].place == (is_steam ? 404 : 255));
         CHECK(member.items[0].number == 12);
