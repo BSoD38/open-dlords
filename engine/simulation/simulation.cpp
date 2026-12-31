@@ -139,8 +139,7 @@ data::LevelState Simulation::state() const {
 }
 
 std::optional<std::size_t> Simulation::add_creature(const level::Creature& creature, const formats::MonsterRecord& kind,
-                                                    std::optional<CharacterScript> script,
-                                                    const data::ActionTable& actions,
+                                                    std::optional<NpcScript> script, const data::ActionTable& actions,
                                                     const data::ItemRecord* weapon) {
     if (creature.dead) {
         dead_.insert(creature.object);
@@ -268,12 +267,12 @@ bool Simulation::circles(std::uint32_t object) const {
     return object != 0 && events_ != nullptr && events_->circle_of(id_of(object)) != nullptr;
 }
 
-void Simulation::set_leader(PartyMember leader) {
-    leader_ = std::move(leader);
-    obstacles_.set_creature(level::first_party_member, leader_->movement.body(), leader_->movement.feet());
+void Simulation::set_player(PlayerCharacter player) {
+    player_ = std::move(player);
+    obstacles_.set_creature(level::player_number, player_->movement.body(), player_->movement.feet());
 }
 
-void Simulation::update(float seconds, double now, const std::optional<Target>& member) {
+void Simulation::update(float seconds, double now, const std::optional<Target>& player) {
     doors_moved_ = false;
     walked_props_.clear();
     effect_launches_ = std::exchange(effects_to_come_, {});
@@ -281,12 +280,12 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
     for (float left = seconds; left > 0.0F;) {
         const float taken = std::min(left, max_time_step);
         left -= taken;
-        // Creatures ignore a dead leader.
-        auto alive = leader_ && !leader_->dead() ? std::optional(leader_->as_a_target()) : std::nullopt;
+        // Creatures ignore a dead player.
+        auto alive = player_ && !player_->dead() ? std::optional(player_->as_a_target()) : std::nullopt;
         if (alive) {
             alive->talks = in_a_talk();
         }
-        step(taken, now - left, leader_ ? alive : member);
+        step(taken, now - left, player_ ? alive : player);
     }
     for (const auto& [number, launch] : spell_flights_.take_launched()) {
         effect_launches_.push_back(
@@ -302,8 +301,8 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
     move_solids(seconds, now);
     if (items_ != nullptr) {
         ground_items_.pass_time(seconds,
-                                leader_  ? std::optional(leader_->movement.feet())
-                                : member ? std::optional(member->feet)
+                                player_  ? std::optional(player_->movement.feet())
+                                : player ? std::optional(player->feet)
                                          : std::nullopt,
                                 *items_);
     }
@@ -318,7 +317,7 @@ level::Clearance Simulation::clear_the_way(const level::Door& door, const std::v
     // `00452400`).
     constexpr float underfoot = 4.0F;
     struct Met {
-        // Null for the leader.
+        // Null for the player.
         Actor* actor;
         Vec3 feet;
         Body body;
@@ -335,8 +334,8 @@ level::Clearance Simulation::clear_the_way(const level::Door& door, const std::v
             met.push_back({actor, feet, body, rides});
         }
     };
-    if (leader_ && !leader_->dead()) {
-        meet(nullptr, leader_->movement.feet(), leader_->movement.body());
+    if (player_ && !player_->dead()) {
+        meet(nullptr, player_->movement.feet(), player_->movement.body());
     }
     for (auto& actor : actors_) {
         if (actor.is_seen() && !actor.life.dead() && actor.life.body().radius > 0.0F) {
@@ -360,7 +359,7 @@ level::Clearance Simulation::clear_the_way(const level::Door& door, const std::v
             if (who.actor != nullptr) {
                 who.actor->crush(door.heavy);
             } else if (combat_rules_) {
-                hurt({}, leader_->crushing.damage(door.heavy, random_), std::nullopt);
+                hurt({}, player_->crushing.damage(door.heavy, random_), std::nullopt);
             }
         }
         who.feet = to.value_or(who.feet);
@@ -373,7 +372,7 @@ level::Clearance Simulation::clear_the_way(const level::Door& door, const std::v
         if (who.actor != nullptr) {
             who.actor->life.set_position(who.feet);
         } else {
-            leader_->movement.set_position(who.feet);
+            player_->movement.set_position(who.feet);
         }
     }
     return level::Clearance::Free;
@@ -390,7 +389,7 @@ void Simulation::move_doors(float seconds) {
     }
     for (const auto& arrival : doors_.take_arrivals()) {
         if (events_ != nullptr) {
-            events_->door_arrived(id_of(arrival.door), arrival.open, arrival.at_the_end, character_of_the_leader());
+            events_->door_arrived(id_of(arrival.door), arrival.open, arrival.at_the_end, character_of_the_player());
         }
     }
 }
@@ -400,64 +399,64 @@ void Simulation::open_doors(bool open) {
     all_doors_sent_ = true;
 }
 
-void Simulation::step(float seconds, double now, const std::optional<Target>& member) {
+void Simulation::step(float seconds, double now, const std::optional<Target>& player) {
     move_doors(seconds);
-    const auto started_at = leader_ ? leader_->movement.feet() : Vec3{};
-    if (leader_) {
-        if (combat_rules_ && leader_->character != nullptr) {
-            const auto& character = *leader_->character;
+    const auto started_at = player_ ? player_->movement.feet() : Vec3{};
+    if (player_) {
+        if (combat_rules_ && player_->character != nullptr) {
+            const auto& character = *player_->character;
             const auto* weapon = rules::weapon_in_hand(character, *items_);
-            leader_->face(foe_ahead(combat_rules_->combat_range()), weapon != nullptr && weapon->kind == bow);
-            leader_->hold_guard(steering_.blocks, combat_rules_->guard());
-            const auto held_combo_state = leader_->take_held_combo_state();
+            player_->face(foe_ahead(combat_rules_->combat_range()), weapon != nullptr && weapon->kind == bow);
+            player_->hold_guard(steering_.blocks, combat_rules_->guard());
+            const auto held_combo_state = player_->take_held_combo_state();
             if (steering_.strikes && shoots_magic(character)) {
-                shoot_magic_with_the_leader();
+                shoot_magic_with_the_player();
             } else if ((steering_.strikes || held_combo_state) && attacks_in_melee(character)) {
-                strike_with_the_leader(held_combo_state.value_or(0));
-                if (leader_->as_a_target().strikes) {
+                strike_with_the_player(held_combo_state.value_or(0));
+                if (player_->as_a_target().strikes) {
                     stop_hiding({});
                 }
             } else if (steering_.strikes && rules::missile_in_hand(character, *items_) != 0) {
                 const bool throws = weapon->kind == thrown_weapon;
-                leader_->shoot(rules::shot_of_a_member(throws),
-                               leader_attack_delay(combat_rules_->shot_delay(character, *items_, throws), false));
+                player_->shoot(rules::shot_of_a_player(throws),
+                               player_attack_delay(combat_rules_->shot_delay(character, *items_, throws), false));
             }
         }
-        if (spell_book_ && leader_->character != nullptr) {
-            spell_book_->pass_time(*leader_->character, seconds,
-                                   {.in_combat = leader_->in_combat(),
-                                    .casting = leader_->casting().under_way(),
-                                    .sneaking = leader_->character->status_effects.has(data::Status::Sneaking)});
+        if (spell_book_ && player_->character != nullptr) {
+            spell_book_->pass_time(*player_->character, seconds,
+                                   {.in_combat = player_->in_combat(),
+                                    .casting = player_->casting().under_way(),
+                                    .sneaking = player_->character->status_effects.has(data::Status::Sneaking)});
         }
         auto steered = steering_;
-        if (status_rules_ && leader_->character != nullptr) {
-            steered.pace *= status_rules_->pace(leader_->character->status_effects, true);
+        if (status_rules_ && player_->character != nullptr) {
+            steered.pace *= status_rules_->pace(player_->character->status_effects, true);
             charge(steered);
         }
-        leader_->update(seconds, now, steered, paths_);
+        player_->update(seconds, now, steered, paths_);
         steering_.turn = 0.0F;
         steering_.pitch = 0.0F;
         steering_.jumps = false;
         steering_.strikes = false;
-        obstacles_.set_creature(level::first_party_member, leader_->movement.body(), leader_->movement.feet());
-        while (const auto landing = leader_->take_hit()) {
+        obstacles_.set_creature(level::player_number, player_->movement.body(), player_->movement.feet());
+        while (const auto landing = player_->take_hit()) {
             if (landing->prop) {
                 break_prop(*landing->prop, now);
             } else {
                 land(*landing);
             }
         }
-        if (leader_->take_shot()) {
+        if (player_->take_shot()) {
             stop_hiding({});
-            fire_leader_missile();
+            fire_player_missile();
         }
         launch_spells(Combatant{});
         update_breath(seconds);
     }
     if (events_ != nullptr) {
-        run_events(seconds, member);
+        run_events(seconds, player);
         apply_event_outcome(now);
-        apply_events_to_the_leader(seconds);
+        apply_events_to_the_player(seconds);
     }
     update_summoned(seconds);
     update_all_statuses(seconds);
@@ -474,13 +473,12 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& me
             actor.life.leave();
             actor.moved = true;
         }
-        const auto target = target_or_candidate(actor, seconds, member);
-        const bool minds_the_member = target && target->number == level::first_party_member;
-        if (!actor.life.stands_for_a_talk(member)) {
+        const auto target = target_or_candidate(actor, seconds, player);
+        const bool minds_the_player = target && target->number == level::player_number;
+        if (!actor.life.stands_for_a_talk(player)) {
             choose_a_spell(actor, target);
         }
-        actor.update(seconds, now, paths_, level_, *flags_, target, fellows_,
-                     minds_the_member ? std::nullopt : member);
+        actor.update(seconds, now, paths_, level_, *flags_, target, fellows_, minds_the_player ? std::nullopt : player);
         while (const auto landing = actor.life.take_hit()) {
             strike(actor, *landing);
         }
@@ -523,15 +521,15 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& me
         update_spell_flights();
     }
     update_spell_streams(seconds);
-    if (leader_) {
-        update_encounter_clock(seconds, length(leader_->movement.feet() - started_at));
+    if (player_) {
+        update_encounter_clock(seconds, length(player_->movement.feet() - started_at));
     }
 }
 
-void Simulation::run_script_commands(Actor& actor, const std::vector<CharacterScript::Command>& commands) {
+void Simulation::run_script_commands(Actor& actor, const std::vector<NpcScript::Command>& commands) {
     constexpr float up_to = 0.75F;
     for (const auto& command : commands) {
-        if (const auto* place = std::get_if<CharacterScript::Place>(&command)) {
+        if (const auto* place = std::get_if<NpcScript::Place>(&command)) {
             const auto& at = place->at.position;
             const bool on_the_overworld = place->at.level == formats::SceneBounds::terrain;
             teleport_creature(actor, place->at.level, on_the_overworld ? on_the_ground(at).value_or(at) : at,
@@ -548,7 +546,7 @@ std::optional<std::uint32_t> Simulation::foe_ahead(float reach) const {
     std::optional<std::uint32_t> foe;
     float nearest = std::numeric_limits<float>::infinity();
     for (const auto& actor : actors_) {
-        const auto away = actor.life.away_as_a_foe(leader_->as_a_target(), leader_->movement.heading(), reach,
+        const auto away = actor.life.away_as_a_foe(player_->as_a_target(), player_->movement.heading(), reach,
                                                    combat_rules_->combat_arc(), paths_);
         if (away && *away < nearest) {
             nearest = *away;
@@ -593,12 +591,12 @@ bool Simulation::attacks_in_melee(const data::Character& character) const {
 }
 
 // 1.5C `0042bd10`, Steam `00437a40`.
-void Simulation::shoot_magic_with_the_leader() {
+void Simulation::shoot_magic_with_the_player() {
     constexpr int without_ammunition_ms = 200;
-    auto& character = *leader_->character;
+    auto& character = *player_->character;
     const auto* held = rules::carried_in_hand(character, *items_);
     const auto& weapon = items_->item(static_cast<std::size_t>(held->item));
-    if (!leader_->can_use_items() || leader_->casting().is_steady()) {
+    if (!player_->can_use_items() || player_->casting().is_steady()) {
         return;
     }
     const bool takes_a_charge = weapon.ammunition_kind != 0;
@@ -606,33 +604,33 @@ void Simulation::shoot_magic_with_the_leader() {
     const auto cast = rules::cast_of_a_weapon(
         weapon.charge_type,
         {.steam_version = combat_rules_->is_steam_version(),
-         .member = true,
-         .body_type = leader_->body_type(),
+         .is_player = true,
+         .body_type = player_->body_type(),
          .time_ms = (takes_a_charge ? static_cast<int>(weapon.use_time_ms) : without_ammunition_ms) + delay_ms});
     if (cast && (!takes_a_charge || spell_book_->take_a_charge(
                                         character, static_cast<std::size_t>(held - character.carried.data())))) {
         stop_hiding({});
-        leader_->cast(*cast);
+        player_->cast(*cast);
     }
 }
 
-float Simulation::leader_attack_delay(float seconds, bool melee) const {
-    return status_rules_ ? status_rules_->wait_after_an_attack(leader_->character->status_effects, seconds, melee)
+float Simulation::player_attack_delay(float seconds, bool melee) const {
+    return status_rules_ ? status_rules_->wait_after_an_attack(player_->character->status_effects, seconds, melee)
                          : seconds;
 }
 
 Vec3 Simulation::look_direction(float above_it) const {
     const float turn = 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
-    const float rise = (above_it - leader_->movement.pitch()) * turn;
-    return direction_of(leader_->movement.heading()) * std::cos(rise) + Vec3{0.0F, std::sin(rise), 0.0F};
+    const float rise = (above_it - player_->movement.pitch()) * turn;
+    return direction_of(player_->movement.heading()) * std::cos(rise) + Vec3{0.0F, std::sin(rise), 0.0F};
 }
 
-// The game takes whatever the hand shows when the time comes, so a member that has put its ranged weapon away since
+// The game takes whatever the hand shows when the time comes, so a player that has put its ranged weapon away since
 // shoots nothing.
-void Simulation::fire_leader_missile() {
-    // Without a foe the missile flies this much above where the leader looks, in units of angle.
+void Simulation::fire_player_missile() {
+    // Without a foe the missile flies this much above where the player looks, in units of angle.
     constexpr float above_its_pitch = 32.0F;
-    const auto& character = *leader_->character;
+    const auto& character = *player_->character;
     const auto item = rules::missile_in_hand(character, *items_);
     if (item == 0) {
         return;
@@ -641,7 +639,7 @@ void Simulation::fire_leader_missile() {
     const auto& weapon = items_->item(static_cast<std::size_t>(held->item));
     const bool throws = weapon.kind == thrown_weapon;
     const auto& flying = items_->item(item);
-    const auto from = side_of(*leader_).chest();
+    const auto from = side_of(*player_).chest();
     // The Steam release looks for a foe within the range of the weapon (`00437f40`), the Collector's Edition within
     // melee reach (`0042c1e0`).
     const auto foe =
@@ -715,7 +713,7 @@ void Simulation::update_missiles(float seconds) {
             }
             return true;
         }
-        const auto shooter = missile.shooter ? actors_[*missile.shooter].creature.number : level::first_party_member;
+        const auto shooter = missile.shooter ? actors_[*missile.shooter].creature.number : level::player_number;
         const auto met = obstacles_.first_creature_on(shot.position, to, width, shooter);
         if (met && met != missile.passed) {
             if (land(missile, *met)) {
@@ -738,10 +736,10 @@ effects::Surroundings Simulation::surroundings() const {
             std::ranges::find(actors_, creature, [](const Actor& actor) { return actor.creature.number; });
         return found != actors_.end() && found->is_seen() ? &*found : nullptr;
     };
-    const auto body_of_the_leader = [this] {
-        const auto& movement = leader_->movement;
+    const auto player_body = [this] {
+        const auto& movement = player_->movement;
         return effects::Body{movement.drawn_feet(), movement.heading(), movement.body().height, radius_of({}),
-                             !leader_->dead()};
+                             !player_->dead()};
     };
     const auto body_of_an_actor = [](const Actor& actor) {
         return effects::Body{actor.creature.position, actor.creature.heading, actor.life.body_height(),
@@ -749,15 +747,15 @@ effects::Surroundings Simulation::surroundings() const {
     };
     around.body_of = [=, this](std::uint32_t creature) -> std::optional<effects::Body> {
         if (creature < level::first_placed_creature) {
-            return leader_ ? std::optional(body_of_the_leader()) : std::nullopt;
+            return player_ ? std::optional(player_body()) : std::nullopt;
         }
         const auto* actor = actor_of(creature);
         return actor != nullptr ? std::optional(body_of_an_actor(*actor)) : std::nullopt;
     };
     around.creatures = [=, this] {
         std::vector<std::pair<std::uint32_t, effects::Body>> creatures;
-        if (leader_ && !leader_->dead()) {
-            creatures.emplace_back(level::first_party_member, body_of_the_leader());
+        if (player_ && !player_->dead()) {
+            creatures.emplace_back(level::player_number, player_body());
         }
         for (const auto& actor : actors_) {
             if (actor.is_seen() && !actor.life.dead()) {
@@ -779,7 +777,7 @@ effects::Surroundings Simulation::surroundings() const {
     };
     around.foe_of = [=, this](std::uint32_t creature) -> std::optional<std::uint32_t> {
         if (creature < level::first_placed_creature) {
-            return leader_ ? leader_->as_a_target().foe : std::nullopt;
+            return player_ ? player_->as_a_target().foe : std::nullopt;
         }
         const auto* actor = actor_of(creature);
         return actor != nullptr ? actor->life.target() : std::nullopt;
@@ -803,14 +801,14 @@ effects::Guard Simulation::guard_of(std::uint32_t creature, const Vec3& from, fl
         return Guard::None;
     }
     if (creature < level::first_placed_creature) {
-        if (!leader_ || leader_->character == nullptr || !leader_->guards() ||
-            !is_at_the_guard_of(side_of(*leader_), from, arc)) {
+        if (!player_ || player_->character == nullptr || !player_->guards() ||
+            !is_at_the_guard_of(side_of(*player_), from, arc)) {
             return Guard::None;
         }
-        if (const auto guard = of_magic(leader_->character->status_effects)) {
+        if (const auto guard = of_magic(player_->character->status_effects)) {
             return *guard;
         }
-        for (const auto& carried : leader_->character->carried) {
+        for (const auto& carried : player_->character->carried) {
             if (!carried.worn) {
                 continue;
             }
@@ -844,25 +842,25 @@ bool Simulation::land(const Missile& missile, std::uint32_t on) {
     if (!combat_rules_) {
         return false;
     }
-    if (on == level::first_party_member) {
-        return land_on_the_leader(missile);
+    if (on == level::player_number) {
+        return land_on_the_player(missile);
     }
     auto* target = actor_with(on);
     return target != nullptr && land_on(*target, missile);
 }
 
 bool Simulation::land_on(Actor& target, const Missile& missile) {
-    // The game takes this much off the distance for each level of a member's skill with the missile.
+    // The game takes this much off the distance for each level of a player's skill with the missile.
     constexpr float nearer_for_a_level = 1024.0F;
     using Outcome = rules::AttackResult::Outcome;
     const auto& flying = items_->item(missile.ground_item.item);
     auto* creature = missile.shooter ? &actors_[*missile.shooter] : nullptr;
-    if (creature == nullptr && leader_->character == nullptr) {
+    if (creature == nullptr && player_->character == nullptr) {
         return false;
     }
     const Combatant by{creature};
     const auto shooter = side(by);
-    const int skill = creature != nullptr ? 0 : rules::skill_of(*leader_->character, flying.skill);
+    const int skill = creature != nullptr ? 0 : rules::skill_of(*player_->character, flying.skill);
     const float beyond = length(target.creature.position - shooter.feet) - static_cast<float>(flying.range) -
                          nearer_for_a_level * static_cast<float>(skill);
     const auto attack =
@@ -887,15 +885,15 @@ bool Simulation::land_on(Actor& target, const Missile& missile) {
     return result->outcome == Outcome::Hit || result->outcome == Outcome::Blocked;
 }
 
-bool Simulation::land_on_the_leader(const Missile& missile) {
+bool Simulation::land_on_the_player(const Missile& missile) {
     // The missiles that push whoever they meet, and stagger them even when they do no damage.
     constexpr std::array<std::uint16_t, 2> pushing{324, 356};
-    if (!missile.shooter || !can_hurt_the_leader(actors_[*missile.shooter])) {
+    if (!missile.shooter || !can_hurt_the_player(actors_[*missile.shooter])) {
         return false;
     }
     using Outcome = rules::AttackResult::Outcome;
     auto& actor = actors_[*missile.shooter];
-    const auto& feet = leader_->movement.feet();
+    const auto& feet = player_->movement.feet();
     const auto& flying = items_->item(missile.ground_item.item);
     const auto attack = adjusted_by_statuses({.by = {&actor},
                                               .on = {},
@@ -909,28 +907,28 @@ bool Simulation::land_on_the_leader(const Missile& missile) {
         length(feet - actor.creature.position) - static_cast<float>(flying.range), actor.random());
     // A missile wears a shield and armour in the Steam release alone (`0042d9b0`; 1.5C `00428ba0` wears neither).
     if (combat_rules_->is_steam_version()) {
-        wear_leader_equipment(result);
+        wear_player_equipment(result);
     }
     hurt({}, result.damage, std::nullopt);
     apply_side_effects(attack, result);
     if (std::ranges::find(pushing, missile.ground_item.item) != pushing.end()) {
         if (result.throws_sparks()) {
-            leader_->feel(*combat_rules_);
+            player_->feel(*combat_rules_);
         }
         const rules::AttackResult felt{Outcome::Hit, 0,
                                        result.outcome == Outcome::Hit ? result.force / 2 : result.force};
-        leader_->movement.push(direction_towards(actor.creature.position, feet) *
+        player_->movement.push(direction_towards(actor.creature.position, feet) *
                                rules::push_of(felt, actor.fighter(), attack.target));
     }
     return result.outcome == Outcome::Hit || result.outcome == Outcome::Blocked;
 }
 
 void Simulation::rob(Actor& actor) {
-    if (!leader_ || leader_->character == nullptr || leader_->dead() ||
-        !actor.life.reaches_to_rob(leader_->as_a_target())) {
+    if (!player_ || player_->character == nullptr || player_->dead() ||
+        !actor.life.reaches_to_rob(player_->as_a_target())) {
         return;
     }
-    auto& victim = *leader_->character;
+    auto& victim = *player_->character;
     const int thief_level = actor.fighter().level;
     const auto roll = [this](std::size_t below) { return random_below(random_, below); };
     if (static_cast<int>(roll(100)) > rules::theft::chance(thief_level, victim.level)) {
@@ -962,9 +960,9 @@ void Simulation::strike(Actor& actor, const Landing& landing) {
     if (!on) {
         return;
     }
-    if (*on == level::first_party_member) {
-        if (can_hurt_the_leader(actor)) {
-            strike_the_leader(actor, landing);
+    if (*on == level::player_number) {
+        if (can_hurt_the_player(actor)) {
+            strike_the_player(actor, landing);
         }
     } else if (auto* struck = actor_with(*on); struck != nullptr && lands_on(actor, *struck, landing.sweeps)) {
         strike_another(actor, *struck, landing);
@@ -991,7 +989,7 @@ void Simulation::strike_another(Actor& actor, Actor& struck, const Landing& land
     retaliate(struck, actor);
 }
 
-void Simulation::strike_the_leader(Actor& actor, const Landing& landing) {
+void Simulation::strike_the_player(Actor& actor, const Landing& landing) {
     const auto& from = actor.creature.position;
     const auto attack = adjusted_by_statuses({.by = {&actor},
                                               .on = {},
@@ -1001,19 +999,19 @@ void Simulation::strike_the_leader(Actor& actor, const Landing& landing) {
                                               .target = fighter_of({}, from)});
     const auto result = combat_rules_->resolve_attack(attack.attacker, attack.weapon, attack.target, actor.random());
     const bool is_felt = rules::is_felt_though_stopped(actor.creature.body_type);
-    actor.wear_weapon(result, attack.target, wear_leader_equipment(result), landing.second_weapon);
+    actor.wear_weapon(result, attack.target, wear_player_equipment(result), landing.second_weapon);
     hurt({}, result.damage, std::nullopt, is_felt);
     apply_side_effects(attack, result);
     if (result.throws_sparks() && is_felt) {
-        leader_->feel(*combat_rules_);
+        player_->feel(*combat_rules_);
     }
-    leader_->movement.push(direction_towards(from, leader_->movement.feet()) *
+    player_->movement.push(direction_towards(from, player_->movement.feet()) *
                            rules::push_of(result, actor.fighter(), attack.target, landing.pushes_less));
 }
 
 // A shield of magic does not wear.
-int Simulation::wear_leader_equipment(const rules::AttackResult& result) {
-    auto& character = *leader_->character;
+int Simulation::wear_player_equipment(const rules::AttackResult& result) {
+    auto& character = *player_->character;
     if (!rules::has_magic_shield(character.status_effects)) {
         combat_rules_->wear_shield(character, *items_, result, random_);
     }
@@ -1023,48 +1021,48 @@ int Simulation::wear_leader_equipment(const rules::AttackResult& result) {
 // The item id that the game gives an empty hand.
 constexpr std::size_t empty_hand = 1;
 
-// The leader starts the next move of its combo (1.5C `0042cbb0`, Steam `004389d0`). A sweep of the move reaches the
+// The player starts the next move of its combo (1.5C `0042cbb0`, Steam `004389d0`). A sweep of the move reaches the
 // creatures that are inside its arc now, within the reach of the weapon in the main hand (1.5C `004181f0`).
-void Simulation::strike_with_the_leader(std::uint8_t held_combo_state) {
+void Simulation::strike_with_the_player(std::uint8_t held_combo_state) {
     constexpr int skilled_from = 5;
-    const auto& character = *leader_->character;
+    const auto& character = *player_->character;
     if (items_->count() < empty_hand) {
         return;
     }
     const auto* in_hand = rules::carried_in_hand(character, *items_);
     const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : empty_hand);
-    const auto member = leader_->as_a_target();
+    const auto player = player_->as_a_target();
     const auto in_arc = [&](const rules::Hit::Sweep& sweep) {
         std::vector<Swept> reached;
         for (std::size_t i = 0; i < actors_.size(); ++i) {
-            const float towards = heading_towards(member.feet, actors_[i].creature.position);
-            const auto along = rules::met_along(sweep, towards - leader_->movement.heading());
-            // Tested as an attack of a member that faces the creature, since the arc is that of the sweep.
-            if (along && actors_[i].life.hit_score_from(member, towards, static_cast<float>(held.reach), paths_)) {
+            const float towards = heading_towards(player.feet, actors_[i].creature.position);
+            const auto along = rules::met_along(sweep, towards - player_->movement.heading());
+            // Tested as an attack of a player that faces the creature, since the arc is that of the sweep.
+            if (along && actors_[i].life.hit_score_from(player, towards, static_cast<float>(held.reach), paths_)) {
                 reached.push_back({i, *along});
             }
         }
         return reached;
     };
-    leader_->strike(leader_attack_delay(combat_rules_->attack_delay(character, *items_), true),
-                    combat_rules_->attack_speed(character, leader_->style()),
+    player_->strike(player_attack_delay(combat_rules_->attack_delay(character, *items_), true),
+                    combat_rules_->attack_speed(character, player_->style()),
                     {.steam_version = combat_rules_->is_steam_version(),
                      .combo_state = held_combo_state,
                      .skilled = rules::skill_of(character, held.skill) >= skilled_from},
                     in_arc);
 }
 
-// A hit of the leader's attack lands: on the creature that its sweep reached, or on the one that is ahead now (1.5C
-// `00417e90`). The second hit of a move is dealt with the weapon in the second hand of a member that holds two.
-void Simulation::land(const MemberLanding& landing) {
+// A hit of the player's attack lands: on the creature that its sweep reached, or on the one that is ahead now (1.5C
+// `00417e90`). The second hit of a move is dealt with the weapon in the second hand of a player that holds two.
+void Simulation::land(const PlayerLanding& landing) {
     constexpr std::uint8_t light_pair = 3;
     constexpr std::uint8_t medium_pair = 4;
-    if (!combat_rules_ || leader_->character == nullptr || leader_->dead() || items_->count() < empty_hand ||
-        !attacks_in_melee(*leader_->character)) {
+    if (!combat_rules_ || player_->character == nullptr || player_->dead() || items_->count() < empty_hand ||
+        !attacks_in_melee(*player_->character)) {
         return;
     }
-    const auto& character = *leader_->character;
-    const bool pair = leader_->style() == light_pair || leader_->style() == medium_pair;
+    const auto& character = *player_->character;
+    const bool pair = player_->style() == light_pair || player_->style() == medium_pair;
     const auto* second = landing.second && pair ? rules::carried_in_second_hand(character, *items_) : nullptr;
     const auto* in_hand = second != nullptr ? second : rules::carried_in_hand(character, *items_);
     const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : empty_hand);
@@ -1079,7 +1077,7 @@ void Simulation::land(const MemberLanding& landing) {
         float nearest = std::numeric_limits<float>::infinity();
         for (auto& actor : actors_) {
             const auto away =
-                actor.life.hit_score_from(leader_->as_a_target(), leader_->movement.heading(), reach, paths_);
+                actor.life.hit_score_from(player_->as_a_target(), player_->movement.heading(), reach, paths_);
             if (away && *away < nearest) {
                 nearest = *away;
                 met = &actor;
@@ -1097,12 +1095,12 @@ void Simulation::land(const MemberLanding& landing) {
                                               .item = held,
                                               .attacker = attacker,
                                               .weapon = weapon,
-                                              .target = fighter_of({met}, leader_->movement.feet())});
+                                              .target = fighter_of({met}, player_->movement.feet())});
     if (const auto result = met->be_struck(*combat_rules_, attack.attacker, attack.weapon, attack.target)) {
         apply_side_effects(attack, *result);
-        leader_->enter_combat();
-        combat_rules_->wear_weapon(*leader_->character, *items_, *result, target, random_, second != nullptr);
-        met->life.push(direction_towards(leader_->movement.feet(), met->creature.position) *
+        player_->enter_combat();
+        combat_rules_->wear_weapon(*player_->character, *items_, *result, target, random_, second != nullptr);
+        met->life.push(direction_towards(player_->movement.feet(), met->creature.position) *
                        rules::push_of(*result, attacker, met->fighter(), landing.pushes_less));
         const bool of_kung_fu = rules::counts_kung_fu(landing.style);
         reward_attack(result->outcome,
@@ -1110,7 +1108,7 @@ void Simulation::land(const MemberLanding& landing) {
     }
 }
 
-// The leader gains experience in the skill of an attack that got to `target`, and is paid if the attack killed it.
+// The player gains experience in the skill of an attack that got to `target`, and is paid if the attack killed it.
 void Simulation::reward_attack(rules::AttackResult::Outcome outcome, std::size_t skill, Actor& target) {
     using Outcome = rules::AttackResult::Outcome;
     if (!growth_) {
@@ -1119,25 +1117,25 @@ void Simulation::reward_attack(rules::AttackResult::Outcome outcome, std::size_t
     // The Steam release gives the skill experience before the shield and the armour are asked (`0042b0d0`), the
     // Collector's Edition after both (`00426d60`).
     if (outcome == Outcome::Hit || (combat_rules_->is_steam_version() && outcome == Outcome::Blocked)) {
-        growth_->add_attack_experience(*leader_->character, skill, target.fighter().level, random_);
+        growth_->add_attack_experience(*player_->character, skill, target.fighter().level, random_);
     }
     reward_kill(target);
 }
 
 void Simulation::end_casts() {
-    if (leader_) {
-        leader_->break_off();
+    if (player_) {
+        player_->break_off();
     }
     charge_.reset();
     spell_flights_.clear();
 }
 
 void Simulation::reward_kill(Actor& dead) {
-    if (!growth_ || !leader_ || leader_->character == nullptr || summoned(dead) != nullptr) {
+    if (!growth_ || !player_ || player_->character == nullptr || summoned(dead) != nullptr) {
         return;
     }
     if (const auto worth = dead.take_worth(); worth > 0) {
-        growth_->earn(*leader_->character, worth);
+        growth_->earn(*player_->character, worth);
     }
 }
 
@@ -1148,7 +1146,7 @@ void Simulation::update_kill_quests(const Actor& dead) {
         return;
     }
     const auto settled = rules::kill_quests_of(dead.creature.kind, combat_rules_ && combat_rules_->is_steam_version());
-    if (auto* character = character_of_the_leader()) {
+    if (auto* character = character_of_the_player()) {
         for (const auto quest : settled.quests) {
             if (auto& value = character->quests[quest]; value == under_way) {
                 value = done;
@@ -1161,15 +1159,15 @@ void Simulation::update_kill_quests(const Actor& dead) {
 }
 
 bool Simulation::use_item(std::size_t place) {
-    if (!combat_rules_ || !leader_ || leader_->character == nullptr || !leader_->can_use_items() ||
-        leader_->casting().is_held()) {
+    if (!combat_rules_ || !player_ || player_->character == nullptr || !player_->can_use_items() ||
+        player_->casting().is_held()) {
         return false;
     }
     const rules::Inventory inventory(combat_rules_->is_steam_version(), *items_);
-    if (!inventory.can_use(*leader_->character, place)) {
+    if (!inventory.can_use(*player_->character, place)) {
         return false;
     }
-    leader_->use_item(inventory.use(*leader_->character, place, random_));
+    player_->use_item(inventory.use(*player_->character, place, random_));
     return true;
 }
 
@@ -1177,24 +1175,24 @@ bool Simulation::use_item(std::size_t place) {
 void Simulation::update_breath(float seconds) {
     constexpr std::uint8_t bubbles = 43;
     constexpr float under_its_top = 192.0F;
-    if (!combat_rules_ || leader_->character == nullptr || leader_->dead()) {
+    if (!combat_rules_ || player_->character == nullptr || player_->dead()) {
         return;
     }
-    const auto& movement = leader_->movement;
+    const auto& movement = player_->movement;
     const float height = movement.body().height;
     const auto head = raised(movement.feet(), height - under_its_top);
     const float max_tilt = combat_rules_->is_steam_version() ? 248.0F : 256.0F;
     const float bent = height / 2.0F * std::max(movement.tilt(), 0.0F) / max_tilt;
     const auto mouth = raised(head, -bent);
-    const bool breathes_water = leader_->character->status_effects.has(data::Status::BreathOfAir);
-    switch (leader_->breathe(seconds, !breathes_water && paths_.liquid_at(head) == Liquid::Water,
-                             combat_rules_->max_breath(*leader_->character))) {
-    case PartyMember::Breath::Lasts: break;
-    case PartyMember::Breath::Bubbles:
-        effect_launches_.push_back({bubbles, mouth, mouth, std::nullopt, std::nullopt, level::first_party_member});
+    const bool breathes_water = player_->character->status_effects.has(data::Status::BreathOfAir);
+    switch (player_->breathe(seconds, !breathes_water && paths_.liquid_at(head) == Liquid::Water,
+                             combat_rules_->max_breath(*player_->character))) {
+    case PlayerCharacter::Breath::Lasts: break;
+    case PlayerCharacter::Breath::Bubbles:
+        effect_launches_.push_back({bubbles, mouth, mouth, std::nullopt, std::nullopt, level::player_number});
         break;
-    case PartyMember::Breath::Drowns:
-        leader_->lose(combat_rules_->drowning_damage(*leader_->character, random_), *combat_rules_);
+    case PlayerCharacter::Breath::Drowns:
+        player_->lose(combat_rules_->drowning_damage(*player_->character, random_), *combat_rules_);
         break;
     }
 }
@@ -1283,8 +1281,8 @@ void Simulation::drop_from_a_broken_prop(const ActiveProp& prop) {
     const auto& position = prop.prop().position;
     const auto record = rules::treasure_of_a_broken_prop(
         kind, events_ != nullptr ? static_cast<std::size_t>(events_->segment()) : 0, random_);
-    const bool lucky = leader_->character != nullptr && rules::finds_better_treasure(*leader_->character);
-    const auto to_the_attacker = direction_towards(position, leader_->movement.feet()) * towards_the_attacker;
+    const bool lucky = player_->character != nullptr && rules::finds_better_treasure(*player_->character);
+    const auto to_the_attacker = direction_towards(position, player_->movement.feet()) * towards_the_attacker;
     for (const auto item : rules::rolled_treasure(record, *treasures_, lucky, random_).items) {
         drop(item, position, 2.0F * prop.kind().height + 16.0F, to_the_attacker + random_offset(128.0F, 256.0F),
              std::nullopt, true);
@@ -1302,7 +1300,7 @@ void Simulation::drop_from_a_container(const SceneEvents::Treasure& treasure) {
     }
     const auto kind = container->kind;
     const float raised_by = kind == 454 ? 160.0F : kind == 145 ? 1024.0F : 512.0F;
-    auto* character = leader_ ? leader_->character : nullptr;
+    auto* character = player_ ? player_->character : nullptr;
     const auto found = rules::rolled_treasure(
         treasure.record, *treasures_, character != nullptr && rules::finds_better_treasure(*character), random_);
     auto next = random_below(random_, slots.size());
@@ -1372,8 +1370,7 @@ bool Simulation::can_be_picked_up(const GroundItems::Item& item) const {
 std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
     constexpr std::uint8_t bursts = 102;
     const auto* found = ground_items_.find(id);
-    if (found == nullptr || !can_be_picked_up(*found) || !leader_ || leader_->character == nullptr ||
-        leader_->dead()) {
+    if (found == nullptr || !can_be_picked_up(*found) || !player_ || player_->character == nullptr || player_->dead()) {
         return std::nullopt;
     }
     auto picked = *ground_items_.take(id);
@@ -1385,7 +1382,7 @@ std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
             std::erase_if(placed_items_, [&](const auto& placed) { return placed.slot == *picked.slot; });
         }
         if (taken.object != 0) {
-            events_->operate(object, leader_->character);
+            events_->operate(object, player_->character);
             // shortcut: a lock or a trap on an item that lies is dealt with as the item is picked up; show its screen
             // first, as the game does (1.5C `004a95c0`), once a record of the game is found on such an item.
             if (const auto attempt = events_->take_attempt()) {
@@ -1414,49 +1411,52 @@ std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
         }
         return std::nullopt;
     }
-    return give_to_the_leader(taken.item, std::move(picked.make));
+    return give_to_the_player(taken.item, std::move(picked.make));
 }
 
 std::optional<Simulation::Got> Simulation::take_from(Actor& body, std::size_t which) {
-    if (!body.can_be_searched() || which >= body.holds.size() || !leader_ || leader_->character == nullptr ||
-        leader_->dead()) {
+    if (!body.can_be_searched() || which >= body.holds.size() || !player_ || player_->character == nullptr ||
+        player_->dead()) {
         return std::nullopt;
     }
     const auto item = body.holds[which];
     body.holds.erase(body.holds.begin() + static_cast<std::ptrdiff_t>(which));
-    return give_to_the_leader(item, make_of_a_find(item, rules::loot_level(body.level(), random_)));
+    return give_to_the_player(item, make_of_a_find(item, rules::loot_level(body.level(), random_)));
 }
 
-Simulation::Got Simulation::give_to_the_leader(std::uint16_t number, std::optional<data::ItemMake> make) {
+Simulation::Got Simulation::give_to_the_player(std::uint16_t number, std::optional<data::ItemMake> make) {
     const auto& item = items_->item(number);
-    auto& member = *leader_->character;
+    auto& character = *player_->character;
     const auto amount =
-        rules::amount_picked_up(item, member, combat_rules_ && combat_rules_->is_steam_version(), random_);
+        rules::amount_picked_up(item, character, combat_rules_ && combat_rules_->is_steam_version(), random_);
     const bool gold = item.category == data::ItemRecord::Gold;
     if (gold) {
-        member.gold += amount;
-    } else if (!spell_book_ || !spell_book_->learn(member, number)) {
-        member.give(number, amount, std::move(make));
+        character.gold += amount;
+    } else if (!spell_book_ || !spell_book_->learn(character, number)) {
+        character.give(number, amount, std::move(make));
     }
     return {number, amount, gold};
 }
 
-void Simulation::run_events(float seconds, const std::optional<Target>& member) {
+void Simulation::run_events(float seconds, const std::optional<Target>& player) {
     std::vector<SceneEvents::Occupant> occupants;
-    if (member) {
-        occupants.push_back({member->middle(), std::nullopt});
+    if (player) {
+        occupants.push_back({player->middle(), std::nullopt});
     }
     for (const auto& actor : actors_) {
         if (!actor.life.gone() && !actor.life.dead()) {
             occupants.push_back({actor.middle(), id_of(actor.creature.object)});
         }
     }
-    events_->update(seconds, level_, occupants, [&](formats::SceneObjectId id) {
-        return id == id_of(id.record()) &&
-               (dead_.contains(id.record()) || std::ranges::any_of(actors_, [&](const Actor& actor) {
-                    return (actor.life.gone() || actor.life.dead()) && actor.creature.object == id.record();
-                }));
-    }, character_of_the_leader());
+    events_->update(
+        seconds, level_, occupants,
+        [&](formats::SceneObjectId id) {
+            return id == id_of(id.record()) &&
+                   (dead_.contains(id.record()) || std::ranges::any_of(actors_, [&](const Actor& actor) {
+                        return (actor.life.gone() || actor.life.dead()) && actor.creature.object == id.record();
+                    }));
+        },
+        character_of_the_player());
     update_spawners(seconds, occupants);
 }
 
@@ -1557,7 +1557,7 @@ void Simulation::apply_event_outcome(double now) {
         push_away(blast);
     }
     asked_for_.insert(asked_for_.end(), outcome.spawn_requests.begin(), outcome.spawn_requests.end());
-    if (leader_) {
+    if (player_) {
         for (const auto& request : std::exchange(asked_for_, {})) {
             if (request.monster > 0 || request.monster == -1) {
                 spawn({request.monster > 0 ? std::optional(static_cast<std::uint16_t>(request.monster)) : std::nullopt,
@@ -1621,12 +1621,12 @@ void Simulation::send(const SceneEvents::SentDoor& sent) {
                     sent.with ? doors_.with_id(sent.with->record()) : std::nullopt);
     } else if (!sent.loops) {
         // The game treats a door that the level does not have as already arrived.
-        events_->door_arrived(sent.door, sent.open, true, character_of_the_leader());
+        events_->door_arrived(sent.door, sent.open, true, character_of_the_player());
     }
 }
 
 void Simulation::sync_with_events(formats::SceneObjectId id, double now) {
-    // An isle that carries the leader. It is not tilted by its circle.
+    // An isle that carries the player. It is not tilted by its circle.
     constexpr std::size_t shadow_isle = 285;
     const auto to = events_->prop_position(id);
     const auto* circle = events_->circle_of(id);
@@ -1654,8 +1654,8 @@ void Simulation::sync_with_events(formats::SceneObjectId id, double now) {
     }
     const auto block = block_of(static_cast<std::size_t>(found - props_.begin()));
     const auto was = prop.kind == shadow_isle ? found->solid(now) : std::nullopt;
-    if (was && leader_stands_on(*was)) {
-        leader_->movement.set_position(leader_->movement.feet() + by);
+    if (was && player_stands_on(*was)) {
+        player_->movement.set_position(player_->movement.feet() + by);
     }
     const auto& angles = found->prop().angles;
     found->put(*to, circle != nullptr
@@ -1666,13 +1666,13 @@ void Simulation::sync_with_events(formats::SceneObjectId id, double now) {
     }
 }
 
-bool Simulation::leader_stands_on(const SolidProp& prop) const {
+bool Simulation::player_stands_on(const SolidProp& prop) const {
     // 1.5C `004a78a0`.
     constexpr float at_most_over_it = 128.0F;
-    if (!leader_ || leader_->dead()) {
+    if (!player_ || player_->dead()) {
         return false;
     }
-    const auto& feet = leader_->movement.feet();
+    const auto& feet = player_->movement.feet();
     const auto top = level::surface_at(prop.triangles, feet.x, feet.z, feet.y + at_most_over_it);
     return top && feet.y - *top <= at_most_over_it;
 }
@@ -1682,8 +1682,8 @@ void Simulation::push(const SceneEvents::Push& push) {
         return slide(paths_, body, feet, push.by, Walk::max_step_height);
     };
     if (!push.creature) {
-        if (leader_) {
-            leader_->movement.set_position(goes_to(leader_->movement.body(), leader_->movement.feet()));
+        if (player_) {
+            player_->movement.set_position(goes_to(player_->movement.body(), player_->movement.feet()));
         }
         return;
     }
@@ -1710,12 +1710,12 @@ bool Simulation::use(std::uint32_t object, double now) {
     if (!is_usable(object)) {
         return false;
     }
-    if (events_ != nullptr && events_->operate(id_of(object), character_of_the_leader())) {
+    if (events_ != nullptr && events_->operate(id_of(object), character_of_the_player())) {
         apply_event_outcome(now);
         return true;
     }
-    if (leader_ && can_break(object)) {
-        leader_->strike_at(object);
+    if (player_ && can_break(object)) {
+        player_->strike_at(object);
         return true;
     }
     return false;
@@ -1728,16 +1728,16 @@ std::optional<SceneEvents::Attempt> Simulation::take_attempt() {
 void Simulation::conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome) {
     using Result = rules::LockAttempt::Outcome;
     const bool steam = combat_rules_ && combat_rules_->is_steam_version();
-    auto* member = character_of_the_leader();
-    if (events_ == nullptr || !events_->conclude(attempt.prop, outcome, steam, member) || !growth_ ||
-        member == nullptr) {
+    auto* character = character_of_the_player();
+    if (events_ == nullptr || !events_->conclude(attempt.prop, outcome, steam, character) || !growth_ ||
+        character == nullptr) {
         return;
     }
     // 1.5C `0053c650`; Steam `0056f8b0`, and `004530d0` for its Bash.
     const auto skills = rules::LockAttempt::skills(steam);
     const auto add_skill_experience = [&](int skill, int min_points) {
         const int points = min_points + static_cast<int>(random_below(random_, static_cast<std::size_t>(min_points)));
-        growth_->add_skill_experience(*member, static_cast<std::size_t>(skill), points, attempt.level + 2);
+        growth_->add_skill_experience(*character, static_cast<std::size_t>(skill), points, attempt.level + 2);
     };
     if (outcome == Result::Solved && attempt.effect > 0) {
         add_skill_experience(skills.disarm_trap, attempt.level + 5);

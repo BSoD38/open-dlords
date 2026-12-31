@@ -1,21 +1,21 @@
-# How the party gets about
+# How the player gets about
 
-How a member of the party that the player leads walks, runs, jumps, falls and swims, what it
-collides with, and what a door does to those in its way. Read in the executable of the
-Collector's Edition (1.5C); addresses are its own. The Steam release moves a member by
-[other numbers](#the-steam-release).
+How a player character walks, runs, jumps, falls and swims, what it collides with, and what
+a door does to those in its way. Read in the executable of the Collector's Edition (1.5C);
+addresses are its own. The Steam release moves a player by [other
+numbers](#the-steam-release).
 
 Lengths are in world units, 16 to a unit of a level's files, and angles in units of 1024 to
-the full turn. A member faces along (sin heading, 0, cos heading).
+the full turn. A player faces along (sin heading, 0, cos heading).
 
-- `odl::simulation::PartyMovement` and [`collision.h`](../../engine/simulation/collision.h)
+- `odl::simulation::PlayerMovement` and [`collision.h`](../../engine/simulation/collision.h)
   follow this page, and the [game](#the-game-program) is played with them.
-- [The camera](camera.md#following-the-party) has a page of its own.
+- [The camera](camera.md#following-the-player) has a page of its own.
 
 ## The commands
 
 A key does what the game's console has it [bound to](../formats/configuration.md#commands).
-These are the commands that move a member, with the keys the game ships with:
+These are the commands that move a player, with the keys the game ships with:
 
 | Command | Keys |
 |---|---|
@@ -29,27 +29,27 @@ These are the commands that move a member, with the keys the game ships with:
 | Block | Numpad 3 |
 | Change between the melee and the ranged weapon ([inventory.md](inventory.md#the-melee-and-the-ranged-weapon)) | Q |
 | Camera nearer, farther | Delete, End; or the wheel |
-| Swing the camera round the member | The mouse with Control held |
+| Swing the camera round the player | The mouse with Control held |
 
-No key has a member walk. Each press of forward sets the flag that has it run (`004152f0`,
-`00697b57`) and no command clears it, so a member that goes forward runs (`00491be0`). The
+No key has a player walk. Each press of forward sets the flag that has it run (`004152f0`,
+`00697b57`) and no command clears it, so a player that goes forward runs (`00491be0`). The
 command of the Shift keys is named after a run toggle and uses what is ahead.
 
 Forward and back held together cancel each other, and so do left and right. Two presses of
 forward within 300 ms set a flag of their own, for a move that takes a skill.
 
-The mouse turns the member by 0.34 units for each count to the side, and its pitch by 0.17 for each
+The mouse turns the player by 0.34 units for each count to the side, and its pitch by 0.17 for each
 count up or down, at the sensitivities the game ships with ([the
 options](../formats/configuration.md#the-mouse), `0049d6a0`). The game spreads a count over seven
 frames, half as much in each as in the one before. The keys turn it by 192 units a second, and its
-pitch by 128. The pitch goes from 192 units up to 224 down. A member that jumps does not turn until
+pitch by 128. The pitch goes from 192 units up to 224 down. A player that jumps does not turn until
 it lands.
 
 ## On foot
 
 The speeds are of one that has no skill in it, in units a second. Four routines make them
 of the keys (`00403e70`, `00403f30`, `00404050`, `00404200`, called by `00404830`), and the
-routine that steers a member has it run and slows it in water (`00490760`):
+routine that steers a player has it run and slows it in water (`00490760`):
 
 | | Speed |
 |---|---|
@@ -60,38 +60,38 @@ routine that steers a member has it run and slows it in water (`00490760`):
 | Sideways while going forward or back | 750 |
 
 A speed eases towards the one that is asked for: the difference shrinks by a factor of e in a
-fifth of a second. It starts at 480 at least, so that a member sets off at once.
+fifth of a second. It starts at 480 at least, so that a player sets off at once.
 
-Forward and sideways together take a member some 16 degrees off straight ahead at a walk and
+Forward and sideways together take a player some 16 degrees off straight ahead at a walk and
 9 at a run, as it goes forward at its whole speed. Its body turns a little that way: by 48
 units of angle while it also goes forward, by 64 the other way while it also goes back, and
 not at all while it goes sideways alone (`00404050`, `00404200`). The turn changes by 256
-units a second (`00404830`). It is not in the heading: the routine that draws a member adds
-it there (`0048e030`), and the camera and the way that the member goes stay as they are.
-The Steam release [runs at 45 degrees](#the-steam-release) instead.
+units a second (`00404830`). It is not in the heading: the routine that draws a player adds
+it there (`0048e030`), and the camera and the way that the player goes stay as they are. The
+Steam release [runs at 45 degrees](#the-steam-release) instead.
 
 Going up a slope the way over the ground is shorter by the cosine of the slope. Going down it
 is so in a level, and not on the overworld. Ground steeper than 45 degrees does not hold a
-member, who slides down it, faster and faster over half a second, up to 5,800 a second.
+player, who slides down it, faster and faster over half a second, up to 5,800 a second.
 
-A step up of 768 or less is taken without slowing. The member is there at once, and is drawn
+A step up of 768 or less is taken without slowing. The player is there at once, and is drawn
 up to 192 lower and catches up, so that stairs do not jolt it.
 
 ## At rest
 
-A member that stands at ease and does nothing passes the time with an action, the first after
-two seconds and each further one after two to four (`00490760`). The actions come from a
-table of two rows, `32 37 33 39` and `38 33 32 39`: it goes through the first row, and after
-each row through either of the two at random. It passes over 37 and 38 while it has nothing in
-its hand. The Steam release has the same table.
+A player that stands at ease and does nothing passes the time with an action, the first after
+two seconds and each further one after two to four (`00490760`). The actions come from a table
+of two rows, `32 37 33 39` and `38 33 32 39`: it goes through the first row, and after each
+row through either of the two at random. It passes over 37 and 38 while it has nothing in its
+hand. The Steam release has the same table.
 
-Each of the five takes the whole body, so the action that the member sets off with takes its
+Each of the five takes the whole body, so the action that the player sets off with takes its
 place at once. Action 34, which the [action table](../formats/action-table.md) plays over the
 body, is not among them.
 
 ## Jumps and falls
 
-A member that walks or stands rises by 2560 a second and goes forward at 2688, even one that
+A player that walks or stands rises by 2560 a second and goes forward at 2688, even one that
 stood. One that runs rises by 3200 and goes forward at 6350. The drop sets in with the jump:
 
 ```
@@ -99,11 +99,11 @@ drop after t seconds = C × 4/3 × t³
 ```
 
 with `C` 3277 for a jump, 2662 for one from a run, and 12288 for a fall without a jump. A
-jump is therefore 750 units high, or 1170 from a run. While it rises, the member's speed
+jump is therefore 750 units high, or 1170 from a run. While it rises, the player's speed
 eases towards that of the jump; after that, towards nothing. A head that meets something ends
 the jump, and a fall begins.
 
-A member can jump from the ground and from up to 256 above it. In the air it steps up onto
+A player can jump from the ground and from up to 256 above it. In the air it steps up onto
 what is no more than 384 over its feet.
 
 A fall looks like one, action 153's, once it is deeper than 512. A landing plays an action of
@@ -111,11 +111,11 @@ its own, and a harder one after more than 2048.
 
 ## In water
 
-Nobody runs in water. With its feet in it a member goes forward at 2688, the speed of a walk,
+Nobody runs in water. With its feet in it a player goes forward at 2688, the speed of a walk,
 plays action 100 of the [action table](../formats/action-table.md) while it does, and jumps as
 from a walk (`00490760`, `0048f570`). Back and to the side it goes as on land.
 
-A member swims where the water comes up to 0.8 of its height, at 0.66 of the speeds of one that
+A player swims where the water comes up to 0.8 of its height, at 0.66 of the speeds of one that
 does not run, and goes up or down with its pitch: by its speed forward times the pitch over
 256. As long as its top is over the surface it also rises by 1500 a second until 0.8 of it is
 under (`005419f0`, Steam `00575b10`). So it stays at the surface while it looks ahead, and goes
@@ -123,36 +123,34 @@ under only when it looks more than 143 units down, which is 50 degrees. With all
 water nothing lifts it, and it sinks by 500 a second only while it does not move. A jump lifts
 it by 3072 a second, which shrinks by a factor of e in half a second.
 
-**Under water the body leans to where the member looks** (`00490760`, Steam `004af370`), but only
+**Under water the body leans to where the player looks** (`00490760`, Steam `004af370`), but only
 while forward is held, all of it is under the surface, and it neither strikes, shoots nor casts.
 It leans forward by its pitch and 64 more, from 0 to 256 units (248 in the Steam release), as the
 animation of swimming climbs by itself. The lean changes by 256 units a second, and by 768 during
 an attack, a shot or a cast, which end it. The body turns about its feet, so it is drawn farther
 back and higher, each by its height times the lean over 256, which keeps its head in place.
 
-Lava holds a member up: it stands 16 over the surface. Lava is a leaf of contents −5 for
-the game, and [no level has one](../formats/level.md#leaf). The routines that ask for such a
+Lava holds a player up: it stands 16 over the surface. Lava is a leaf of contents −5 for the
+game, and [no level has one](../formats/level.md#leaf). The routines that ask for such a
 leaf hold the body up and stop its fall (`005419f0`), mark it as in a liquid (`0048f570`)
-and give the leader a sound of its own (`00490760`); none of them hurts. A creature that
+and give the player a sound of its own (`00490760`); none of them hurts. A creature that
 lava holds up is drawn lower by half of its height, which it eases down to (`00497f80`,
 `0049a4a0`; the draw routine `0048e030` adds the number to its height).
 
 The lava of `dungc193` and `KhadsChamber34` is water to the game: two pools 384 and 768
-units deep in the first, and two of 1,024 and 1,536 in the second. A member wades or swims
-in it and the leader hears the sound of water. Nothing was found that hurts a member for
+units deep in the first, and two of 1,024 and 1,536 in the second. A player wades or swims in it and hears the sound of water. Nothing was found that hurts a player for
 being in it: no area of the segment lies over a pool, no object is placed in or near one,
 and no trigger of the segment runs an event that does damage. What is left is what any
-water does. A member whose head is under and whose breath is gone loses hit points every
+water does. A player whose head is under and whose breath is gone loses hit points every
 four seconds (`00496ac0`).
 
-In the Steam release that lava is water too. Its level files are those of the
-Collector's Edition byte for byte, and so are the five scene tables of segment 50, which
-has both levels. Its routines ask for a leaf of lava in the same places and do the same
-there, with the same numbers but one: `00575b10` holds the body up, `004a6940` and `004a6b20` say
-what liquid a creature is in, `004af370` picks the leader's sound, `004b1470` and
-`004b3ab0` ease the creature lower, and `004ac530` is the breath under water. The last
-differs in one number: where the head is goes by the lean of the leader's body over 248, not over 256,
-as [its pitch](#the-steam-release) reaches 248.
+In the Steam release that lava is water too. Its level files are those of the Collector's Edition
+byte for byte, and so are the five scene tables of segment 50, which has both levels. Its routines
+ask for a leaf of lava in the same places and do the same there, with the same numbers but one:
+`00575b10` holds the body up, `004a6940` and `004a6b20` say what liquid a creature is in, `004af370`
+picks the player's sound, `004b1470` and `004b3ab0` ease the creature lower, and `004ac530` is the
+breath under water. The last differs in one number: where the head is goes by the lean of the
+player's body over 248, not over 256, as [its pitch](#the-steam-release) reaches 248.
 
 ## Collisions
 
@@ -167,7 +165,7 @@ Each frame the game moves every body by its speed and then sees where it may be
 - **Props and creatures.** They have the solids that
   [creatures](creature-behaviour.md#collisions) collide with. A body that is in one is pushed
   out to the side: it is the one that moves that gives way.
-- **The overworld** has the ground instead of walls, and the party stays 256 from its edge.
+- **The overworld** has the ground instead of walls, and the player stays 256 from its edge.
 
 ## Doors
 
@@ -179,36 +177,37 @@ who would be in it (`00452400`, `0050be50`):
   them. It goes all the way back, and then comes again, for as long as they stand there.
 - A door that **rotates** waits until its way is clear.
 
-Being crushed costs hit points, once in half a second at most (`00497f80`): a roll of one die
-of five sides, plus 1. Six doors of one level take three dice of six sides, plus 12: doors
-36 to 41 of `dungc193`, which three triggers drive while a creature is in one area (the
-queue marks them, `0045ae10`, and `004523b0` reads the mark). A creature that was placed with another option of its record
-loses 1000; which records have it was not settled. It goes for creatures and the party alike.
+Being crushed costs hit points, once in half a second at most (`00497f80`): a roll of one die of
+five sides, plus 1. Six doors of one level take three dice of six sides, plus 12: doors 36 to 41 of
+`dungc193`, which three triggers drive while a creature is in one area (the queue marks them,
+`0045ae10`, and `004523b0` reads the mark). A creature that was placed with another option of its
+record loses 1000; which records have it was not settled. It goes for creatures and the player
+alike.
 
 What a creature does when it is hurt, and dies, is in
 [creature-behaviour.md](creature-behaviour.md#hurt).
 
 ## What the code here does
 
-`odl::simulation::PartyMovement` moves one member by what the player asks for, which is a
-`Steering`. `odl::simulation::PartyMember` is one with the animations it plays, and
-`odl::simulation::Simulation` has one of them lead: it steers it, moves the doors with regard
-to who is in the way, and has creatures notice it. The same goes for a level and the
+`odl::simulation::PlayerMovement` moves the player character by what the player asks for,
+which is a `Steering`. `odl::simulation::PlayerCharacter` is one with the animations it plays,
+and `odl::simulation::Simulation` has one of them lead: it steers it, moves the doors with
+regard to who is in the way, and has creatures notice it. The same goes for a level and the
 overworld.
 
 It goes by the time, not by the frame, in steps of a sixtieth of a second at most. So a jump
-goes equally far at any frame rate, and the mouse turns the member at once. A frame
-counts for 100 ms at most, as in the game, so that a pause of the program moves nobody far.
+goes equally far at any frame rate, and the mouse turns the player at once. A frame counts
+for 100 ms at most, as in the game, so that a pause of the program moves nobody far.
 
 On the overworld a prop is all that a head can meet: a jump ends under one that is over the
-middle of the member, within what it would rise in that step. A push out of a prop does not
-take a member across a wall, unless it was inside that wall by more than half its radius, as
+middle of the player, within what it would rise in that step. A push out of a prop does not
+take a player across a wall, unless it was inside that wall by more than half its radius, as
 under a gate that came down on it. So a jump under a vault does not put it behind the wall
 that the vault stands on.
 
 Not as in the game:
 
-- The leader has the body and the speeds of one without any skill. It therefore cannot dodge,
+- The player has the body and the speeds of one without any skill. It therefore cannot dodge,
   or jump back or sideways.
 - It loses hit points to [the attacks of creatures](combat.md#what-the-code-here-does), to
   [water](statuses.md#under-water) without breath and to a door that crushes it: not to a fall. One
@@ -219,23 +218,23 @@ Not as in the game:
   is ahead, and plays that over what its legs do. It holds its [guard](combat.md#an-attack)
   up and stands as in a fight by the rule of each release.
 - It stands and swings in the weapon stance of the weapon that it has when the scene is
-  made, and is [dressed](monsters-and-items.md#what-a-member-wears-and-holds) in what it
+  made, and is [dressed](monsters-and-items.md#what-a-player-wears-and-holds) in what it
   wears then. One with empty hands never passes the time with actions 37 and 38.
 - It does not climb ladders, nor pull itself up a ledge. A jump in the water takes it onto a
   bank instead, one that is no higher than the jump goes.
 - Somebody whom a door pushes does not push others.
-- With the setting `run_diagonally` of [`settings.json`](../formats/configuration.md#what-the-code-here-does)
-  forward and a sideways key together run at 45 degrees, as in
-  [the Steam release](#the-steam-release): each of the two speeds is 0.7071 × 0.9 of the
-  forward speed, so 4234 at a run in place of 4704, and the body turns by 128 units, by 8
-  times what is left a second and 256 at the least. Nothing else changes with it. A member
-  that only steps aside, one that goes back, with or without a sideways key, and one that
-  jumps go as in the Collector's Edition, and turn their bodies as it has them. It is off
-  unless the player turns it on, and goes for whichever release is played.
+- With the setting `run_diagonally` of
+  [`settings.json`](../formats/configuration.md#what-the-code-here-does) forward and a sideways key
+  together run at 45 degrees, as in [the Steam release](#the-steam-release): each of the two speeds
+  is 0.7071 × 0.9 of the forward speed, so 4234 at a run in place of 4704, and the body turns by 128
+  units, by 8 times what is left a second and 256 at the least. Nothing else changes with it. A
+  player that only steps aside, one that goes back, with or without a sideways key, and one that
+  jumps go as in the Collector's Edition, and turn their bodies as it has them. It is off unless the
+  player turns it on, and goes for whichever release is played.
 - Under water the shift back and up goes along with the lean, where the game eases each by itself.
   The lean ends at 256 units a second in every case, and the camera does not look at the shifted
   body but at where it would be upright.
-- With the setting `tilt_under_water` of `settings.json` the body leans to where the member looks
+- With the setting `tilt_under_water` of `settings.json` the body leans to where the player looks
   also while it hovers, strikes, shoots or casts under water: by the pitch itself, up as well as
   down. Whom an attack reaches does not change. It is off unless the player turns it on, and goes
   for whichever release is played.
@@ -247,7 +246,7 @@ last stood after 65,536 units.
 
 ## The game program
 
-`open-dlords` plays the game that is installed in a folder. So far one member of the party
+`open-dlords` plays the game that is installed in a folder. So far one player character
 walks about, on the overworld or in a level, with creatures, doors, scene logic and effects
 going on around it, and goes from one to another where the game's events take it.
 
@@ -286,8 +285,8 @@ block button `block`, and the change of weapons `swap_weapon`. It has these besi
 | Left button | Swings at what is ahead, as the action button does |
 | Right button | Raises the guard, as the block button does |
 | F | Opens or shuts the doors of the level, all of them |
-| F5, F9 | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what the member has saved |
-| L, I, B | Open and shut the list of quests, of what the member carries, and of [its spells](#the-windows) |
+| F5, F9 | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what the player has saved |
+| L, I, B | Open and shut the list of quests, of what the character carries, and of [its spells](#the-windows) |
 | R | Casts the spell that it cast last (`cast` in the settings) |
 | F1 | Opens and shuts [the window of the settings](#the-windows) |
 | Escape | Shuts a window or ends a conversation, and leaves when there is none |
@@ -297,58 +296,58 @@ block button `block`, and the change of weapons `swap_weapon`. It has these besi
 The game's own interface is not made yet. In its place the program has plain windows, in
 English, that take nothing from it. Each is the plain part of a [role of the UI](ui.md):
 
-- **A new member.** A game that is not loaded begins with the choice of a name, a race, a
-  sex where the race has two, one of the first four classes and one of the first five
+- **A new character.** A game that is not loaded begins with the choice of a name, a race,
+  a sex where the race has two, one of the first four classes and one of the first five
   heraldries, or of the human Fighter that is there already, or of a saved game of another
-  character. The world goes on behind it.
-- **The saved games** of all characters, with the level of each and when it was saved, for a member
-  that F9 finds no saved game of.
-- **A conversation** opens when a character has something to say to the member: what it has
+  NPC. The world goes on behind it.
+- **The saved games** of all NPCs, with the level of each and when it was saved, for a player that
+  F9 finds no saved game of.
+- **A conversation** opens when an NPC has something to say to the player: what it has
   said, then *Continue* (Space or Enter) while there is more to read, the replies to a
-  question, or the topics that the member can ask about, those asked before in grey, and
+  question, or the topics that the player can ask about, those asked before in grey, and
   *Goodbye*.
 - **The quests** that have a value, with the text that the Steam release has for each, and
   those whose value is not 1 in grey with it. A script that shows a quest opens the list.
-- **What the member carries**, with what is left of each thing, how it is made, and its gold. Each has
-  the buttons that [apply to it](inventory.md): *Put on*, *Second hand*, *Take off* and *Use*, or the
-  seconds until it can be used again.
-- **The spells** that the member can [cast](spells.md#what-a-cast-takes): from its book, its scrolls, crystals
-  and runes, and the gear that holds one. Each has *Cast* with what it takes, or why it cannot be cast now.
-  In the Collector's Edition the potions that its reagents make are under them, with *Mix*. A page that
-  teaches the Steam release's member a spell has *Learn* in the list of what it carries.
-- **A body** that the member searches, with [what is on it](treasure.md#what-the-dead-leave): a
-  click takes one thing, and using the body again takes all. The keys stay with the leader, and
+- **What the player carries**, with what is left of each thing, how it is made, and its gold. Each
+  has the buttons that [apply to it](inventory.md): *Put on*, *Second hand*, *Take off* and *Use*,
+  or the seconds until it can be used again.
+- **The spells** that the player can [cast](spells.md#what-a-cast-takes): from its book, its
+  scrolls, crystals and runes, and the gear that holds one. Each has *Cast* with what it takes, or
+  why it cannot be cast now. In the Collector's Edition the potions that its reagents make are under
+  them, with *Mix*. A page that teaches the Steam release's player a spell has *Learn* in the list
+  of what it carries.
+- **A body** that the player searches, with [what is on it](treasure.md#what-the-dead-leave): a
+  click takes one thing, and using the body again takes all. The keys stay with the player, and
   walking away shuts the window.
 - **The settings**, with F1: fullscreen and the resolution, a box for each of the fixes, and the
   skin of each [part of the UI](ui.md#which-part-shows-a-role) that has more than one. A change
   shows at once and goes to [`settings.json`](../formats/configuration.md#what-the-code-here-does).
-  The keys stay with the leader. It is a debug window and no part of the UI.
-- What the member has picked up is named at the upper left for a few seconds. It picks up what
+  The keys stay with the player. It is a debug window and no part of the UI.
+- What the player has picked up is named at the upper left for a few seconds. It picks up what
   lies at its feet, or ahead of it, with the key that uses things.
-- **The hit points** of the member, at the lower left, and its breath once it has spent some. Once
-  it is dead that says so: F9 goes back to the saved game, and F5 saves none. With
-  [the status bar](ui.md#the-status-bar) or [the member frame](ui.md#the-member-frame), one of
-  which a game has unless the settings ask for the plain vitals, the line has the breath alone,
-  and that only in a game of Steam that has no member frame, which shows the breath itself.
-- What a character says over its head stays there for five seconds.
+- **The hit points** of the player, at the lower left, and its breath once it has spent some. Once
+  it is dead that says so: F9 goes back to the saved game, and F5 saves none. With [the status
+  bar](ui.md#the-status-bar) or [the player frame](ui.md#the-player-frame), one of which a game
+  has unless the settings ask for the plain vitals, the line has the breath alone, and that only
+  in a game of Steam that has no player frame, which shows the breath itself.
+- What an NPC says over its head stays there for five seconds.
 
-While any other window is open it has the mouse and the keys, and the leader stands. They are drawn
-with Dear ImGui by `odl::platform::Overlay`, which the debug windows of the programs are to
-share.
+While any other window is open it has the mouse and the keys, and the player stands. They are drawn
+with Dear ImGui by `odl::platform::Overlay`, which the debug windows of the programs are to share.
 
-The [events](scene-logic.md#going-elsewhere) take the party from level to level, into
+The [events](scene-logic.md#going-elsewhere) take the player from level to level, into
 another segment and to the overworld and back: through the door of an inn that it uses, or
 an area that it walks into. It arrives where the event says, on the ground there, and faces
 the way it did.
 
-The game loads all levels of a segment together. The program loads a level when the party
-first comes to it, and keeps it until the party leaves the segment. Not as in the game:
+The game loads all levels of a segment together. The program loads a level when the player
+first comes to it, and keeps it until the player leaves the segment. Not as in the game:
 
-- Nothing goes on in the levels of the segment that the party is not on.
-- An event that leads to a level that cannot be loaded is reported, and the party stays.
+- Nothing goes on in the levels of the segment that the player is not on.
+- An event that leads to a level that cannot be loaded is reported, and the player stays.
 
 What [became of a segment](../formats/engine-saves.md#what-became-of-a-segment) is kept when the
-party leaves it, and is there again when the party comes back: who is dead, which doors, gates
+player leaves it, and is there again when the player comes back: who is dead, which doors, gates
 and containers are open, and which triggers have fired. No time passes there in between. The
 game keeps the same [in a file](../formats/saved-games.md#the-state-of-a-segment).
 
@@ -356,10 +355,10 @@ game keeps the same [in a file](../formats/saved-games.md#the-state-of-a-segment
 
 The Steam routines were set beside those of this page: the one that makes the speeds of the
 keys (`00406ba0`, with `00405b90`, `00405d50`, `00405f00`, `004061c0`, `004069b0`,
-`00406a50`), the one that steers a member (`004af370`), the one that moves a body
+`00406a50`), the one that steers a player (`004af370`), the one that moves a body
 (`00576cb0`), the one of the falls and the jumps (`00575b10`) and the slide on steep ground
-(`00574da0`). They are built the same, and the last and the move of a body do the same.
-The numbers differ:
+(`00574da0`). They are built the same, and the last and the move of a body do the same. The
+numbers differ:
 
 | | Collector's Edition | Steam release |
 |---|---|---|
@@ -380,13 +379,13 @@ The numbers differ:
 | A jump to the side | Rises by 512 a second | Counts as one from a run, and rises by 3200 |
 | Jumping from above the ground | Up to 256 | Up to 384 |
 
-Nobody runs in water there either (`004af370`, `004a6940`), and a member that goes sideways in
+Nobody runs in water there either (`004af370`, `004a6940`), and a player that goes sideways in
 shallow water plays action 100 too, where the Collector's Edition has it step as on land.
 
 The rises of 2560 and 3200 a second, the sinking of 500, the 512 and the 2048 of a fall and
 the slide down steep ground are the same. The Steam release counts the time in the air in
 seconds where the Collector's Edition counts it twice as fast, so its routine holds other
-numbers for the same `C`. It also takes a member up to a creature that it is told to go to,
+numbers for the same `C`. It also takes a player up to a creature that it is told to go to,
 and eases the camera, in the routine of the speeds.
 
 **The Steam release runs to the side, where the Collector's Edition steps.** With forward
@@ -394,19 +393,20 @@ and a sideways key held it goes forward and sideways at the same speed, 1955 eac
 45 degrees off straight ahead at 0.9 of its forward speed, and its body is turned those 45
 degrees (`00405b90`, `00405f00`, `004061c0`). With a sideways key alone it goes that way
 faster than it goes forward, with its body turned a quarter of a turn. As in the
-Collector's Edition the turn is not in the heading: the routine that draws a member adds it
+Collector's Edition the turn is not in the heading: the routine that draws a player adds it
 (`004a5710`), and `00406ba0` eases it. Which animation the body plays then was not read.
 
 Not set beside each other: the speed of a jump from a run, the heights of a step, the test
-of the walls, how deep the water is where a member starts to swim, and the slope of the
+of the walls, how deep the water is where a player starts to swim, and the slope of the
 overworld. [What a liquid does](#in-water) was: the same.
 
 ## Open points
 
 - Of the Steam release: the routines that were not set beside the Collector's Edition's,
-  and that the engine moves a party of either release by the Collector's Edition's numbers.
+  and that the engine moves the player of either release by the Collector's
+  Edition's numbers.
 - The skills: what each adds to a speed, a jump or a fall, and the moves that take one.
-- What a fall costs. Four floors of `KhadsChamber34` fall away under the party and drop it
-  some 10,000 units into a pool.
+- What a fall costs. Four floors of `KhadsChamber34` fall away under the player and drop
+  it some 10,000 units into a pool.
 - Ladders and ledges.
 - Which creatures lose 1000 to a door.

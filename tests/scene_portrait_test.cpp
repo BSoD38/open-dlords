@@ -139,7 +139,7 @@ TEST_CASE("a portrait is taken of a creature that stands at ease and upright, wh
                                                               {0.0F, portrait.turned.heading, 0.0F}, 1.0F));
 }
 
-TEST_CASE("the head of a body with the bone Bip01 Head takes half of the portrait, in the middle of what the member "
+TEST_CASE("the head of a body with the bone Bip01 Head takes half of the portrait, in the middle of what the player "
           "frame shows of it") {
     Headed headed;
     const float under_the_middle = 2.0F * (46.0F + 67.0F / 2.0F - 64.0F) / 128.0F;
@@ -260,8 +260,8 @@ TEST_CASE("one warm light from the front and above is all that lights a portrait
     CHECK(portrait.ambient.b == doctest::Approx(left * 0.33F * 0.65F * 0.7F * 224.0F / 255.0F));
     CHECK(portrait.specular.g == doctest::Approx(left * 0.5F * 240.0F / 255.0F));
 
-    SUBCASE("the member that the player leads takes less of the light and more of its ambient light") {
-        standing.subject.leads = true;
+    SUBCASE("the player character takes less of the light and more of its ambient light") {
+        standing.subject.is_player = true;
         const auto own = scene::portrait_of(standing.subject, standing.bodies, 0.2F, 1.0F);
         CHECK(own.light.colour.r == doctest::Approx(1.33F * 0.7F));
         CHECK(own.ambient.r == doctest::Approx(left * 0.33F * 0.65F));

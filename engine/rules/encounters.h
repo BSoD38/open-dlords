@@ -10,16 +10,16 @@
 
 namespace odl::rules {
 
-// The party as an encounter sees it: its size, and the member that the encounter is for.
-struct Party {
-    int members = 1;
+// The players as an encounter sees them: how many there are, and the level and experience of the one that it is for.
+struct Players {
+    int count = 1;
     int level = 1;
     std::int32_t experience = 0;
-    // The creatures that its members have summoned and that are still there.
+    // The creatures that they have summoned and that are still there.
     int summoned = 0;
 };
 
-// The rules of the creatures that the game spawns around the party, at random or for an event (1.5C `004653f0` and
+// The rules of the creatures that the game spawns around the player, at random or for an event (1.5C `004653f0` and
 // `00464540`, Steam `0047b810` and `0047a870`): docs/systems/random-encounters.md.
 class Encounters {
 public:
@@ -46,20 +46,20 @@ public:
     data::SegmentEncounters timing(data::SegmentEncounters of_segment) const;
     // Whether a check starts an encounter. `about`: the creatures spawned this way that are there. `fighting`: those of
     // them that are no bystanders. `since_rest`: the seconds since the rest after the last encounter ran out.
-    bool starts(std::uint8_t segment, bool with_terrain, const Party& party, int about, int fighting, float since_rest,
-                std::minstd_rand& random) const;
+    bool starts(std::uint8_t segment, bool with_terrain, const Players& players, int about, int fighting,
+                float since_rest, std::minstd_rand& random) const;
     // Whether an encounter of this segment tells water from land.
     bool distinguishes_water(std::uint8_t segment) const;
-    // Whether a monster that hides in the ground is put near the party in this segment.
+    // Whether a monster that hides in the ground is put near the player in this segment.
     bool brings_nearer(std::uint8_t segment, const formats::MonsterRecord& kind) const;
     // Draws the monster of a random encounter, 0 for none. `table` is the table of the place.
     std::uint16_t monster(const data::EncounterTable& tables, std::uint8_t table, std::uint8_t segment, bool in_water,
                           std::minstd_rand& random) const;
     // `first` is the monster of the first group. `count`: the creatures that an event asks for, 0 for no count.
-    Plan plan(std::uint8_t segment, const Party& party, const formats::MonsterRecord& first, bool for_an_event,
+    Plan plan(std::uint8_t segment, const Players& players, const formats::MonsterRecord& first, bool for_an_event,
               int count, std::minstd_rand& random) const;
     // How many creatures of a monster come in a group, the first included.
-    int group(const formats::MonsterRecord& kind, int strength, int members, std::minstd_rand& random) const;
+    int group(const formats::MonsterRecord& kind, int strength, int players, std::minstd_rand& random) const;
     // The monster of the group after the `groups` spawned so far, 0 where the record names none. Nothing when the
     // monster's chance for another group fails.
     std::optional<std::uint16_t> companion(const formats::MonsterRecord& kind, int strength, int groups,

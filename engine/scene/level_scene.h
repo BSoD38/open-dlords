@@ -60,22 +60,22 @@ public:
     // Starts the current level again from `state`, with every door shut that it does not mention. The walls and the
     // models stay loaded. `logic` is as for `load`. The previous logic is not used any more.
     void restart(SegmentLogic* logic, const data::LevelState* state);
-    // Adds the member that the player controls. `feet` is in world units, `style` is its weapon stance and `dress` is
-    // what it is dressed by: see `simulation::Simulation::set_leader`. To be called once per
-    // level, and only with tables and models.
-    void set_leader(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
-                    const level::MembersDress& dress = {});
-    // Dresses the leader again. Does nothing when `style` and `dress` are what it has.
-    void dress_leader(std::uint8_t style, const level::MembersDress& dress);
-    // What the leader is drawn dressed by. Null without a leader.
-    const level::MembersDress* leaders_dress() const { return leaders_dress_ ? &*leaders_dress_ : nullptr; }
-    // Advances the level by `seconds`, with or without a party member in it.
-    void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Target>& member);
+    // Adds the player character. `feet` is in world units, `style` is its weapon stance and `dress` is what it is
+    // dressed by: see `simulation::Simulation::set_player`. To be called once per level, and only with tables and
+    // models.
+    void set_player(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
+                    const level::PlayerOutfit& dress = {});
+    // Dresses the player again. Does nothing when `style` and `dress` are what it has.
+    void dress_player(std::uint8_t style, const level::PlayerOutfit& dress);
+    // What the player is drawn dressed by. Null without a player.
+    const level::PlayerOutfit* player_outfit() const { return player_outfit_ ? &*player_outfit_ : nullptr; }
+    // Advances the level by `seconds`, with or without a player character in it.
+    void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Target>& player);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
               const std::optional<LightBearer>& bearer);
-    // Draws the leader alone, as the Steam version takes its portrait: see `portrait_of`. To be called inside a
-    // render pass of its own, while no frame of `draw` is in flight. Draws nothing without a leader.
+    // Draws the player alone, as the Steam version takes its portrait: see `portrait_of`. To be called inside a render
+    // pass of its own, while no frame of `draw` is in flight. Draws nothing without a player.
     void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view);
 
     const assets::Level& level() const { return level_; }
@@ -89,7 +89,7 @@ public:
     // The walls and the doors, in world units.
     effects::Obstacle obstacle() const;
     // What the effects query about the level, in world units. A creature is identified by its creature number, as its
-    // actor has it, and the leader by any party member's number. Valid until another level is loaded.
+    // actor has it, and the player by `level::player_number`. Valid until another level is loaded.
     effects::Surroundings surroundings() const;
     // The camera barriers, props included, in world units. Valid until something moves.
     camera::Barriers barriers() const;
@@ -106,9 +106,9 @@ public:
         std::optional<level::BoundingSphere> sphere;
     };
     std::span<const PlacedProp> placed_props() const { return placed_props_; }
-    // The props that a party member can use, with their current bounding spheres, in world units.
+    // The props that a player character can use, with their current bounding spheres, in world units.
     std::vector<PlacedProp> usable_props() const;
-    // Makes the party member use a prop. A prop that triggers nothing in the game still turns on or off.
+    // Makes the player character use a prop. A prop that triggers nothing in the game still turns on or off.
     void use(std::uint32_t object);
     // The number of props that are drawn now.
     std::size_t prop_count() const;
@@ -134,7 +134,7 @@ public:
     float hour = 12.0F;
     // Steam release only, from 0 to 3.
     std::size_t weather = sky::fair_weather;
-    // Whether the camera is under water, which the game decides by the member it follows. The fog and the sky are
+    // Whether the camera is under water, which the game decides by the player it follows. The fog and the sky are
     // different then.
     bool under_water = false;
 
@@ -149,9 +149,9 @@ private:
         std::vector<level::InReach> lit_by = {};
         std::vector<level::InReach> in_reach = {};
     };
-    // A monster that does more than stand, or the leader.
+    // A monster that does more than stand, or the player.
     struct ActingMonster {
-        // Its index among the actors of the simulation. Empty for the leader.
+        // Its index among the actors of the simulation. Empty for the player.
         std::optional<std::size_t> actor;
         // Its index in `objects_`.
         std::size_t object = 0;
@@ -196,7 +196,7 @@ private:
     std::optional<std::size_t> item_model(std::size_t number);
     // Rebuilds the item objects, at the end of `objects_`, from where the items lie now.
     void show_items();
-    // Removes the leader and the items, which follow the monsters in `objects_`, and puts them there again.
+    // Removes the player and the items, which follow the monsters in `objects_`, and puts them there again.
     void drop_after_the_monsters();
     void show_after_the_monsters();
     // Adds a creature that the simulation has spawned in mid-play. It is drawn once its models are loaded.
@@ -223,7 +223,7 @@ private:
     void find_lights_of_all();
     void fade_lights(float seconds);
 
-    // The per-frame lights added to those of the level: the party's and those of the effects.
+    // The per-frame lights added to those of the level: the player's and those of the effects.
     void gather_lights(const Camera& camera, const std::optional<LightBearer>& bearer);
     void light_what_circles();
     // The lights that events have given props with emitters, each at its emitter.
@@ -250,7 +250,7 @@ private:
     const assets::ModelLibrary* models_;
     const bool steam_version_;
     const int difficulty_;
-    const level::PartyLight party_light_;
+    const level::PlayerLight player_light_;
     render::LevelRenderer renderer_;
     render::ModelRenderer object_renderer_;
     Sky sky_;
@@ -266,7 +266,7 @@ private:
     std::minstd_rand flickering_;
     unsigned flicker_ = 0;
 
-    // The props, then the monsters from `first_monster_`, the leader from `end_of_monsters_`, and the items from
+    // The props, then the monsters from `first_monster_`, the player from `end_of_monsters_`, and the items from
     // `first_item_`.
     std::vector<render::ModelRenderer::Instance> objects_;
     std::size_t first_monster_ = 0;
@@ -300,7 +300,7 @@ private:
     std::unordered_map<std::size_t, std::size_t> bare_bodies_;
     // Of the acting monsters.
     OwnPoses own_poses_;
-    std::optional<level::MembersDress> leaders_dress_;
+    std::optional<level::PlayerOutfit> player_outfit_;
     // The models of everything else. Empty for a level that has not been started.
     std::unique_ptr<Loading> models_of_objects_;
     // The spawned creatures that are not drawn yet, oldest first, and what another thread loads for the oldest.
@@ -312,8 +312,8 @@ private:
     std::future<SpawnedCreatureModels> brought_;
     // The props have painted their lights onto the walls.
     bool walls_painted_ = false;
-    // The models that the leader has been drawn with, by the weapon stance that their animations are for.
-    std::map<std::uint8_t, std::unique_ptr<Loading>> leaders_models_;
+    // The models that the player has been drawn with, by the weapon stance that their animations are for.
+    std::map<std::uint8_t, std::unique_ptr<Loading>> player_models_;
 
     // Every light of the level and of its props, followed by the per-frame lights.
     std::vector<level::PointLight> lights_;

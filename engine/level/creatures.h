@@ -65,7 +65,7 @@ inline constexpr std::size_t use_item = 52;
 inline constexpr std::size_t fly = 88;
 inline constexpr std::size_t swim = 99;
 inline constexpr std::size_t wade = 100;
-// A party member's stagger animations: `stagger_light` for a light hit, played over the current action, and
+// A player character's stagger animations: `stagger_light` for a light hit, played over the current action, and
 // `stagger_heavy` for a hard hit. `stagger_medium` is that of creatures too.
 inline constexpr std::size_t stagger_light = 138;
 inline constexpr std::size_t stagger_heavy = 139;
@@ -84,7 +84,7 @@ struct Creature {
     formats::Vec3 position;
     // Heading in the game's units of angle. It is the only rotation the game takes from the record.
     float heading = 0;
-    // How far it leans forward, in the same units. Only a member of the party under water does.
+    // How far it leans forward, in the same units. Only a player character under water does.
     float pitch = 0;
     // The world transform (model-to-world matrix) of its body: see `model::world_transform`.
     model::Matrix transform = model::identity;

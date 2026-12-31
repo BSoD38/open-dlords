@@ -14,7 +14,7 @@
 namespace odl::formats {
 
 // A Granny file (.gr2): sections of data that point into one another. The file describes its own
-// structures, so its data is read by the names of their members.
+// structures, so its data is read by the names of their fields.
 class Gr2File {
 public:
     struct Location {
@@ -87,23 +87,23 @@ enum class Gr2Kind : std::uint32_t {
 std::string_view name_of(Gr2Kind kind);
 bool is_number(Gr2Kind kind);
 
-struct Gr2Member {
+struct Gr2Field {
     Gr2Kind kind{};
     std::string name;
-    std::optional<Gr2File::Location> type; // type of the value that the member holds or points to
+    std::optional<Gr2File::Location> type; // type of the value that the field holds or points to
     std::uint32_t count = 1;            // number of elements stored inline in the object
     std::uint32_t offset = 0;           // offset of the first element from the object's start
     std::uint32_t size = 0;             // size of one element
 };
 
 struct Gr2Type {
-    static constexpr std::size_t max_members = 256;
+    static constexpr std::size_t max_fields = 256;
 
-    std::vector<Gr2Member> members;
+    std::vector<Gr2Field> fields;
     std::uint32_t size = 0;
 
     static Gr2Type read(const Gr2File& file, Gr2File::Location location);
-    const Gr2Member* find(std::string_view name) const;
+    const Gr2Field* find(std::string_view name) const;
 };
 
 struct Gr2Transform {
@@ -119,8 +119,8 @@ struct Gr2Transform {
 
 class Gr2Array;
 
-// One structure in a file, read by the names of its members. Asking for a member that the structure lacks,
-// or for a value of another kind than the member's, is an error.
+// One structure in a file, read by the names of its fields. Asking for a field that the structure lacks, or for a value
+// of another kind than the field's, is an error.
 class Gr2Object {
 public:
     Gr2Object(const Gr2File& file, Gr2File::Location type, Gr2File::Location location);
@@ -131,17 +131,17 @@ public:
     const Gr2Type& type() const { return *type_; }
     Gr2File::Location location() const { return location_; }
 
-    bool has(std::string_view member) const { return type_->find(member) != nullptr; }
-    const Gr2Member& member(std::string_view name) const;
+    bool has(std::string_view field) const { return type_->find(field) != nullptr; }
+    const Gr2Field& field(std::string_view name) const;
 
-    std::int64_t integer(std::string_view member, std::size_t index = 0) const;
-    // Any numeric member. Normal and binormal integers are converted to the fraction that they represent.
-    float real(std::string_view member, std::size_t index = 0) const;
-    std::string text(std::string_view member) const;
-    Gr2Transform transform(std::string_view member) const;
-    Gr2Object part(std::string_view member, std::size_t index = 0) const;
-    std::optional<Gr2Object> target(std::string_view member) const;
-    Gr2Array array(std::string_view member) const;
+    std::int64_t integer(std::string_view field, std::size_t index = 0) const;
+    // Any numeric field. Normal and binormal integers are converted to the fraction that they represent.
+    float real(std::string_view field, std::size_t index = 0) const;
+    std::string text(std::string_view field) const;
+    Gr2Transform transform(std::string_view field) const;
+    Gr2Object part(std::string_view field, std::size_t index = 0) const;
+    std::optional<Gr2Object> target(std::string_view field) const;
+    Gr2Array array(std::string_view field) const;
 
 private:
     const Gr2File* file_;
@@ -149,7 +149,7 @@ private:
     Gr2File::Location location_;
 };
 
-// The elements a member points to, in whichever of the three array kinds the file holds them.
+// The elements a field points to, in whichever of the three array kinds the file holds them.
 class Gr2Array {
 public:
     Gr2Array(const Gr2File& file, std::shared_ptr<const Gr2Type> type, std::optional<Gr2File::Location> location,

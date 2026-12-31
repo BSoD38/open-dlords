@@ -40,14 +40,14 @@ struct TestPlace {
     std::uint32_t heading = 0;
 };
 
-// Where the party arrives in a segment of levels: `offset` from the origin of `level`.
+// Where the player arrives in a segment of levels: `offset` from the origin of `level`.
 struct TestArrival {
     std::array<float, 3> offset{};
     std::uint32_t level = 1;
     std::uint32_t heading = 0;
 };
 
-// What the frame routine sets while the party is on `from_level` or on a later one.
+// What the frame routine sets while the player is on `from_level` or on a later one.
 struct TestLevelSettings {
     std::uint8_t from_level = 2;
     std::vector<float> view_distances{32768.0F};
@@ -134,10 +134,10 @@ inline std::vector<TestSegment> test_segments() {
 // `first_test_segment` on. The loader logs its segment number and treats the segments below the first as terrain,
 // where it stores through an unset pointer. It reads levels through one routine and, when another routine returns -1,
 // object files through a third. Each kind of setting goes through its own routine. One more routine sets where the
-// party arrives: by entry number in segment 0, at one position in the other terrain segments, and relative to a
+// player arrives: by entry number in segment 0, at one position in the other terrain segments, and relative to a
 // level's origin elsewhere. The last routine computes the fog colour, between the two colours of the rule according
 // to the daylight of the hour, and passes it to a renderer that it reaches through a pointer that nothing has set. A
-// frame routine, which the caller calls unless `frame_called` is false, asks for the level under the party, changes
+// frame routine, which the caller calls unless `frame_called` is false, asks for the level under the player, changes
 // the settings according to it and calls the colour routine.
 inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t data_address,
                                        const std::vector<TestSegment>& segments,
@@ -447,8 +447,12 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
         .hex("51 6a").u8(fog.render_state) // push ecx; push state
         .hex("50 ff 92 e4 00 00 00 c3"); // push eax; call [edx+0xe4]; ret
 
-    code.label("level under the party").hex("33 c0 c3");
-    code.label("frame").call("log").call("level under the party").hex("8b 0d").u32(segment_variable); // mov ecx,[segment]
+    code.label("level under the player").hex("33 c0 c3");
+    code.label("frame")
+        .call("log")
+        .call("level under the player")
+        .hex("8b 0d")
+        .u32(segment_variable); // mov ecx,[segment]
     for (std::size_t i = 0; i < segments.size(); ++i) {
         const auto& settings = segments[i].level_settings;
         if (!settings) {

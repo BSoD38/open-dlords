@@ -94,7 +94,7 @@ EventScripts events() {
     add("from prop", {instruction(EventScripts::LaunchFromProp, {0, 1, 2, 3, 4})});
     add("light", {instruction(EventScripts::AddLight, {0, 1, 2, 3, 4})});
     add("beam", {instruction(EventScripts::JoinWithBeam, {0, 1, 2, 3, 4, 5, 6})});
-    add("give", {instruction(EventScripts::GiveToMember, {0, 1, 2})});
+    add("give", {instruction(EventScripts::GiveToPlayer, {0, 1, 2})});
     add("status", {instruction(EventScripts::SetGameStatus, {0, 1})});
     add("end", {instruction(EventScripts::EndGame, {0})});
     add("area to prop", {instruction(EventScripts::MoveAreaToProp, {0, 1, 2})});
@@ -149,7 +149,7 @@ struct Scene {
         return static_cast<std::int16_t>(tables.triggers.triggers.size());
     }
     // The area spans 0 to 100 on every axis.
-    std::int16_t area(std::int16_t state, std::int16_t of_trigger, Watch watch = Watch::PartyMember,
+    std::int16_t area(std::int16_t state, std::int16_t of_trigger, Watch watch = Watch::Player,
                       SceneRepeat repeat = SceneRepeat::Always) {
         SceneBounds::Area made;
         made.state = state;
@@ -176,7 +176,7 @@ struct Scene {
     }
 
     void start(const data::SegmentState* state = nullptr) { running.emplace(segment, tables, scripts, flags, state); }
-    // Restarts from the current state of the segment, as when the party comes back to it.
+    // Restarts from the current state of the segment, as when the player comes back to it.
     void start_again() {
         const auto state = running->state();
         start(&state);
@@ -194,7 +194,7 @@ struct Scene {
         flags.set(segment, number, flag(number) == 0 ? 1 : 0);
         update();
     }
-    void member_at(float x) { occupants = {{{x, 50, 50}, std::nullopt}}; }
+    void player_at(float x) { occupants = {{{x, 50, 50}, std::nullopt}}; }
     std::int32_t flag(std::int32_t number) const { return flags.get(segment, number); }
     std::vector<std::uint32_t> woken(std::uint32_t level = this_level) {
         std::vector<std::uint32_t> ids;
@@ -216,15 +216,15 @@ using Ids = std::vector<std::uint32_t>;
 
 } // namespace
 
-TEST_CASE("a member of the party who comes into an area wakes a creature") {
+TEST_CASE("a player character who comes into an area wakes a creature") {
     Scene scene;
     scene.area(0, scene.trigger("wake", {200007, 0, 200009, -1}, 0, SceneRepeat::Once));
     scene.update();
     CHECK(scene.woken().empty());
-    scene.member_at(100);
+    scene.player_at(100);
     scene.update();
     CHECK(scene.woken().empty());
-    scene.member_at(0);
+    scene.player_at(0);
     scene.update(this_level + 1);
     CHECK(scene.woken().empty());
     scene.update();
@@ -238,21 +238,21 @@ TEST_CASE("a member of the party who comes into an area wakes a creature") {
 TEST_CASE("an area without a trigger has its flag say whether someone is inside") {
     Scene scene;
     scene.area(3, 0);
-    scene.area(4, 0, Watch::PartyMember, SceneRepeat::Once);
+    scene.area(4, 0, Watch::Player, SceneRepeat::Once);
     scene.trigger("wake", {200007}, 3, SceneRepeat::Always, Condition::Rising);
     scene.trigger("wake", {200008}, 3, SceneRepeat::Always, Condition::Falling);
     scene.trigger("wake", {200009}, 3);
     scene.trigger("wake", {200010}, 3, SceneRepeat::Once);
     scene.update();
     CHECK(scene.woken().empty());
-    scene.member_at(50);
+    scene.player_at(50);
     scene.update();
     CHECK(scene.flag(3) == 1);
     CHECK(scene.flag(4) == 1);
     CHECK(scene.woken() == Ids{200007, 200009, 200010});
     scene.update();
     CHECK(scene.woken().empty());
-    scene.member_at(500);
+    scene.player_at(500);
     scene.update();
     CHECK(scene.flag(3) == 0);
     // Flag 4 is set: the area is off because someone was inside.
@@ -269,7 +269,7 @@ TEST_CASE("whom an area watches") {
         return scene.flag(3) != 0;
     };
     constexpr SceneObjectId another{200008};
-    for (const auto watch : {Watch::PartyMember, Watch::PlayerSlot, Watch::WholeParty}) {
+    for (const auto watch : {Watch::Player, Watch::PlayerSlot, Watch::WholeParty}) {
         CHECK(occupied(watch, std::nullopt));
         CHECK(!occupied(watch, sleeper));
     }
@@ -290,7 +290,7 @@ TEST_CASE("an object without a level is of the terrain in segment 0, and of the 
     CHECK(SceneObjectId::in_segment(3, 200007).value == 200007);
 }
 
-TEST_CASE("an area runs its trigger for everyone inside, or for a member only as they come in") {
+TEST_CASE("an area runs its trigger for everyone inside, or for a player only as they come in") {
     Scene scene;
     scene.area(0, scene.trigger("wake", {1}), Watch::Creature);
     scene.area(0, scene.trigger("wake", {2}, 0, SceneRepeat::Always, Condition::Rising));
@@ -299,10 +299,10 @@ TEST_CASE("an area runs its trigger for everyone inside, or for a member only as
     CHECK(scene.woken(1) == Ids{100001, 100001, 100002});
     scene.update();
     CHECK(scene.woken(1) == Ids{100001, 100001});
-    scene.member_at(500);
+    scene.player_at(500);
     scene.update();
     CHECK(scene.woken().empty());
-    scene.member_at(50);
+    scene.player_at(50);
     scene.update();
     CHECK(scene.woken(1) == Ids{100001, 100002});
 }
@@ -394,16 +394,16 @@ namespace {
 
 constexpr std::int16_t key = 40;
 
-// A switch with a key, whose flag is flag 7, and a member who may carry the key.
+// A switch with a key, whose flag is flag 7, and a player who may carry the key.
 struct SceneWithALock : Scene {
-    data::Character member;
+    data::Character character;
 
     SceneWithALock(int lock_flags, bool has_key) {
         add_switch(prop, 7);
         lock().key = key;
         lock().flags = static_cast<std::uint8_t>(lock_flags);
         if (has_key) {
-            member.give(key);
+            character.give(key);
         }
     }
     SceneSwitches::Switch& lock() { return tables.switches.switches.front(); }
@@ -418,14 +418,14 @@ struct SceneWithALock : Scene {
     // Returns whether a lock was there to open.
     bool open_the_lock() {
         return running->take_attempt() &&
-               running->conclude(prop, rules::LockAttempt::Outcome::Solved, false, &member);
+               running->conclude(prop, rules::LockAttempt::Outcome::Solved, false, &character);
     }
     // Returns whether the switch is on afterwards.
     bool use() {
         if (!running) {
             start();
         }
-        CHECK(running->operate(prop, &member));
+        CHECK(running->operate(prop, &character));
         return flag(7) != 0;
     }
     std::vector<SceneEvents::AttachedItem> attached() { return running->take_outcome(this_level).attached; }
@@ -433,24 +433,24 @@ struct SceneWithALock : Scene {
 
 } // namespace
 
-TEST_CASE("a switch with a key works for a member who carries it, and needs it only to go on") {
+TEST_CASE("a switch with a key works for a player who carries it, and needs it only to go on") {
     SceneWithALock scene(0, false);
     CHECK(!scene.use());
     CHECK(scene.running->operate(prop));
     CHECK(scene.flag(7) == 0);
     CHECK(scene.running->can_operate(prop));
-    scene.member.give(key);
+    scene.character.give(key);
     CHECK(scene.use());
-    CHECK(scene.member.carries(key));
-    scene.member.take(key);
+    CHECK(scene.character.carries(key));
+    scene.character.take(key);
     CHECK(!scene.use());
     CHECK(!scene.use());
 
     SceneWithALock both_ways(SceneSwitches::LockedBothWays, true);
     CHECK(both_ways.use());
-    both_ways.member.take(key);
+    both_ways.character.take(key);
     CHECK(both_ways.use());
-    both_ways.member.give(key);
+    both_ways.character.give(key);
     CHECK(!both_ways.use());
 }
 
@@ -458,29 +458,29 @@ TEST_CASE("a switch that is disabled leaves the key alone") {
     SceneWithALock scene(SceneSwitches::ConsumesKey, true);
     scene.lock().enabled = false;
     CHECK(!scene.use());
-    CHECK(scene.member.carries(key));
+    CHECK(scene.character.carries(key));
 }
 
 TEST_CASE("a switch uses up one key, gives it back or stays unlocked as its record says") {
     SceneWithALock consuming(SceneSwitches::ConsumesKey, true);
-    consuming.member.give(key);
+    consuming.character.give(key);
     CHECK(consuming.use());
-    CHECK(consuming.member.carries(key));
+    CHECK(consuming.character.carries(key));
     CHECK(!consuming.use());
     CHECK(consuming.use());
-    CHECK(!consuming.member.carries(key));
+    CHECK(!consuming.character.carries(key));
     CHECK(!consuming.use());
     CHECK(!consuming.use());
 
     SceneWithALock returning(SceneSwitches::ConsumesKey | SceneSwitches::GivesKeyBack, true);
     CHECK(returning.use());
-    CHECK(!returning.member.carries(key));
+    CHECK(!returning.character.carries(key));
     CHECK(!returning.use());
-    CHECK(returning.member.carries(key));
+    CHECK(returning.character.carries(key));
 
     SceneWithALock staying(SceneSwitches::ConsumesKey | SceneSwitches::StaysUnlocked, true);
     CHECK(staying.use());
-    CHECK(!staying.member.carries(key));
+    CHECK(!staying.character.carries(key));
     staying.start_again();
     CHECK(!staying.use());
     CHECK(staying.use());
@@ -501,7 +501,7 @@ TEST_CASE("a lock that is dealt with stands in for the key of its switch") {
     passed.add_trap();
     CHECK(passed.use());
     CHECK_FALSE(passed.open_the_lock());
-    passed.member.take(key);
+    passed.character.take(key);
     CHECK(!passed.use());
     CHECK(!passed.use());
 
@@ -526,11 +526,11 @@ TEST_CASE("a switch holds the key that it has used up until it goes off, by what
     CHECK(scene.use());
     CHECK(scene.attached() == Attached{{prop, key, true}});
 
-    SUBCASE("a member") { CHECK(!scene.use()); }
-    SUBCASE("its ring") { scene.running->operate({200021}, &scene.member); }
+    SUBCASE("a player") { CHECK(!scene.use()); }
+    SUBCASE("its ring") { scene.running->operate({200021}, &scene.character); }
     SUBCASE("an event") { scene.running->turn_switch(1, false); }
     CHECK(scene.attached() == Attached{{prop, 0, false}});
-    CHECK(!scene.member.carries(key));
+    CHECK(!scene.character.carries(key));
 }
 
 TEST_CASE("the trap of a prop that is opened sets its flag, once") {
@@ -749,7 +749,7 @@ TEST_CASE("a trap that wears out is dealt with once it has gone off more than tw
     }
 }
 
-TEST_CASE("a lock or a trap that waits is as it was rolled when the party comes back to the segment") {
+TEST_CASE("a lock or a trap that waits is as it was rolled when the player comes back to the segment") {
     using Attempt = SceneEvents::Attempt;
     using Rolled = data::SegmentState::RolledTrap;
     constexpr std::uint32_t of_several = 1U << 2 | 1U << 5 | 1U << 9 | 1U << 13;
@@ -833,8 +833,8 @@ TEST_CASE("an event sets flags, and triggers that follow them run") {
     scene.trigger("toggle", {11}, 10);
     scene.trigger("run", {1}, 11, SceneRepeat::Once);
     scene.trigger("wake", {200007}, 11);
-    scene.area(0, first, Watch::PartyMember, SceneRepeat::Once);
-    scene.member_at(50);
+    scene.area(0, first, Watch::Player, SceneRepeat::Once);
+    scene.player_at(50);
     scene.update();
     CHECK(scene.flag(10) == 1);
     CHECK(scene.flag(11) == 1);
@@ -843,7 +843,7 @@ TEST_CASE("an event sets flags, and triggers that follow them run") {
     CHECK(scene.woken().empty());
 }
 
-TEST_CASE("a creature in an area runs a trigger again and again that a member runs only as they come in") {
+TEST_CASE("a creature in an area runs a trigger again and again that a player runs only as they come in") {
     Scene scene;
     scene.area(0, scene.trigger("wake", {200007}, 0, SceneRepeat::Always, Condition::Rising), Watch::OtherCreature);
     scene.occupants = {{{50, 50, 50}, sleeper}};
@@ -856,8 +856,8 @@ TEST_CASE("a creature in an area runs a trigger again and again that a member ru
 TEST_CASE("an area that works once runs its trigger once, and an event that runs a trigger uses that up too") {
     Scene scene;
     const auto waking = scene.trigger("wake", {200007}, 5, SceneRepeat::Once);
-    scene.area(0, scene.trigger("run", {waking}), Watch::PartyMember, SceneRepeat::Once);
-    scene.member_at(50);
+    scene.area(0, scene.trigger("run", {waking}), Watch::Player, SceneRepeat::Once);
+    scene.player_at(50);
     scene.update();
     CHECK(scene.woken() == Ids{200007});
     scene.update();
@@ -877,8 +877,8 @@ TEST_CASE("an event goes on once the trigger that it runs is over") {
     CHECK(scene.flag(3) == 8);
 }
 
-TEST_CASE("an event jumps by a flag or by where the party is, and passes over what is not known") {
-    const auto sets = [](const std::string& event, bool flag_is_set, float member) {
+TEST_CASE("an event jumps by a flag or by where the player is, and passes over what is not known") {
+    const auto sets = [](const std::string& event, bool flag_is_set, float player) {
         Scene scene;
         const auto one = scene.area(0, 0, Watch::NamedCreature);
         CHECK(one == 1);
@@ -886,10 +886,10 @@ TEST_CASE("an event jumps by a flag or by where the party is, and passes over wh
         const auto called = scene.trigger(event, {1, 21, 22, 1});
         scene.tables.bounds.areas.push_back(scene.tables.bounds.areas[0]);
         scene.tables.bounds.areas[1].trigger = called;
-        scene.tables.bounds.areas[1].watch = Watch::PartyMember;
+        scene.tables.bounds.areas[1].watch = Watch::Player;
         scene.tables.bounds.areas[1].min.x = -1000;
         scene.flags.set(segment, 1, flag_is_set ? 1 : 0);
-        scene.member_at(member);
+        scene.player_at(player);
         scene.update();
         return std::pair(scene.flag(21), scene.flag(22));
     };
@@ -912,7 +912,7 @@ TEST_CASE("an event turns records of the scene on and off") {
     scene.trigger("switch on", {1}, 7);
     scene.area(8, 0);
     scene.add_switch(prop, 9);
-    scene.member_at(50);
+    scene.player_at(50);
     const auto change = [&](std::int32_t flag, std::int32_t value) {
         scene.flags.set(segment, flag, value);
         scene.update();
@@ -926,7 +926,7 @@ TEST_CASE("an event turns records of the scene on and off") {
     CHECK(scene.woken() == Ids{200007});
 
     change(3, 1);
-    scene.member_at(500);
+    scene.player_at(500);
     scene.update();
     CHECK(scene.flag(8) == 1);
     change(5, 1);
@@ -981,7 +981,7 @@ TEST_CASE("scene logic that is broken or runs in circles comes to an end") {
     // Arguments out of range.
     scene.scripts.events[0].instructions[0].arguments = {31, 32, 60000};
     scene.area(0, scene.trigger("wake", {1}));
-    scene.member_at(50);
+    scene.player_at(50);
     scene.update();
     scene.running->operate(prop);
     scene.running->operate({200023});
@@ -1073,33 +1073,33 @@ TEST_CASE("a door is moved a limited way, and the other way once it is at an end
     CHECK(sent().open);
 }
 
-TEST_CASE("an event puts whoever set it off elsewhere in the segment, or the whole party") {
+TEST_CASE("an event puts whoever set it off elsewhere in the segment, or every player") {
     Scene scene;
     const auto to_another_level = scene.trigger("go", {100, 200, 300, 3, 1}, 9);
     scene.area(0, to_another_level, Watch::Creature);
     scene.trigger("all go", {1, 2, 3, -1, 0}, 10);
     const SceneEvents::Teleport there{std::nullopt, 3, {100, 200, 300}, true};
 
-    // No party member ran this trigger.
+    // No player character ran this trigger.
     scene.change(9);
-    CHECK(!scene.running->take_party_teleport());
+    CHECK(!scene.running->take_player_teleport());
     CHECK(scene.running->take_outcome(this_level).teleports.empty());
 
-    scene.member_at(50);
+    scene.player_at(50);
     scene.update();
-    CHECK(scene.running->take_party_teleport() == there);
-    CHECK(!scene.running->take_party_teleport());
+    CHECK(scene.running->take_player_teleport() == there);
+    CHECK(!scene.running->take_player_teleport());
 
     scene.occupants = {{{50, 50, 50}, sleeper}};
     scene.update();
-    CHECK(!scene.running->take_party_teleport());
+    CHECK(!scene.running->take_player_teleport());
     auto of_the_creature = there;
     of_the_creature.creature = sleeper;
     CHECK(scene.running->take_outcome(this_level).teleports == std::vector{of_the_creature});
 
     scene.occupants.clear();
     scene.change(10);
-    CHECK(scene.running->take_party_teleport() ==
+    CHECK(scene.running->take_player_teleport() ==
           SceneEvents::Teleport{std::nullopt, SceneBounds::terrain, {1, 2, 3}, false});
 }
 
@@ -1308,7 +1308,7 @@ TEST_CASE("an event launches an effect at a prop, from its bone along an angle, 
           std::vector{Launched{
               .kind = 33, .spell = 38, .from = {10, 0, 30}, .onto_the_ground = true, .direction = {0, 128, 0}}});
     CHECK(launched_by(11, this_level).empty());
-    // Nobody sees what is launched on another level, and it does not wait for the party.
+    // Nobody sees what is launched on another level, and it does not wait for the player.
     CHECK(launched_by(7, 3).empty());
     CHECK(scene.running->take_outcome(this_level).launched.empty());
 }
@@ -1377,10 +1377,10 @@ TEST_CASE("an event takes the box of an area to a height over a prop, and the bo
     Scene scene;
     CHECK(scene.area(0, 0, Watch::NamedCreature) == 1);
     scene.trigger("walk", {200020, 0, 100, 0, -2, 1000}, 8);
-    // The area moves to the prop. Then flag 21 is set for a member outside the area, or flag 22 for one inside.
+    // The area moves to the prop. Then flag 21 is set for a player outside the area, or flag 22 for one inside.
     scene.trigger("area to prop", {200020, 1, -20}, 9);
     scene.trigger("jump if inside", {1, 21, 22, 1}, 9);
-    const auto member_is_inside = [&](float height) {
+    const auto player_is_inside = [&](float height) {
         scene.occupants = {{{50, height, 50}, std::nullopt}};
         scene.flags.set(segment, 21, 0);
         scene.flags.set(segment, 22, 0);
@@ -1391,20 +1391,20 @@ TEST_CASE("an event takes the box of an area to a height over a prop, and the bo
     scene.start();
 
     // The position of the prop is unknown, so the area stays at 0 to 100.
-    CHECK(member_is_inside(50));
+    CHECK(player_is_inside(50));
     scene.running->place_prop(prop, {0, 500, 0});
-    CHECK_FALSE(member_is_inside(50));
-    CHECK(member_is_inside(480));
-    CHECK_FALSE(member_is_inside(580));
+    CHECK_FALSE(player_is_inside(50));
+    CHECK(player_is_inside(480));
+    CHECK_FALSE(player_is_inside(580));
 
     scene.change(8);
     scene.update(this_level, 1.0F);
-    CHECK_FALSE(member_is_inside(570));
-    CHECK(member_is_inside(580));
-    CHECK(member_is_inside(679));
+    CHECK_FALSE(player_is_inside(570));
+    CHECK(player_is_inside(580));
+    CHECK(player_is_inside(679));
 }
 
-TEST_CASE("an event sends the party to another segment, where a switch takes a position as it arrives") {
+TEST_CASE("an event sends the player to another segment, where a switch takes a position as it arrives") {
     Scene scene;
     scene.trigger("leave", {36, 1, 5, 0, 1, -45056, 1024, 4736}, 9);
     scene.trigger("leave", {0, -1, -1, 1, 1, 329216, 0, 1402112}, 10);
@@ -1460,7 +1460,7 @@ TEST_CASE("a segment goes on from its state: what is over stays over, and what i
     scene.area(0, always);
     scene.start();
     CHECK(scene.running->state() == data::SegmentState{});
-    scene.member_at(50);
+    scene.player_at(50);
     scene.change(9);
     CHECK(scene.woken() == Ids{sleeper.value});
     CHECK(scene.flag(20) == 1);
@@ -1472,9 +1472,9 @@ TEST_CASE("a segment goes on from its state: what is over stays over, and what i
     CHECK(scene.woken().empty());
     CHECK(scene.flag(20) == 1);
     CHECK(scene.flag(21) == 1);
-    scene.member_at(500);
+    scene.player_at(500);
     scene.update();
-    scene.member_at(50);
+    scene.player_at(50);
     scene.update();
     CHECK(scene.flag(20) == 1);
     CHECK(scene.flag(21) == 0);
@@ -1645,51 +1645,51 @@ TEST_CASE("an event turns the random encounters of its segment on or off and giv
     CHECK(scene.running->encounters_on() == true);
 }
 
-TEST_CASE("an event asks for an item of the member who set it off, takes it or swaps it for another") {
+TEST_CASE("an event asks for an item of the player who set it off, takes it or swaps it for another") {
     constexpr std::int32_t gem = 293;
     constexpr std::int32_t ring = 297;
     Scene scene;
-    data::Character member;
-    member.give(gem);
-    scene.character = &member;
-    const auto runs_for_the_member = [&](std::string event, std::initializer_list<std::int32_t> arguments) {
+    data::Character character;
+    character.give(gem);
+    scene.character = &character;
+    const auto runs_for_the_player = [&](std::string event, std::initializer_list<std::int32_t> arguments) {
         scene.tables = {};
         scene.area(0, scene.trigger(std::move(event), arguments));
-        scene.member_at(50);
+        scene.player_at(50);
         scene.start();
         scene.update();
     };
-    runs_for_the_member("jump if item", {gem, 20, 21});
+    runs_for_the_player("jump if item", {gem, 20, 21});
     CHECK(scene.flag(20) == 0);
     CHECK(scene.flag(21) == 1);
-    runs_for_the_member("jump if item", {ring, 22, 23});
+    runs_for_the_player("jump if item", {ring, 22, 23});
     CHECK(scene.flag(22) == 1);
     CHECK(scene.flag(23) == 0);
 
-    runs_for_the_member("take", {ring});
-    runs_for_the_member("swap", {ring, 5});
-    CHECK(member.carries(gem));
-    CHECK(member.carried.size() == 1);
-    runs_for_the_member("swap", {gem, ring});
-    CHECK(!member.carries(gem));
-    CHECK(member.carries(ring));
-    runs_for_the_member("take", {ring});
-    CHECK(member.carried.empty());
-    member.give(gem);
-    runs_for_the_member("take too", {gem});
-    CHECK(member.carried.empty());
+    runs_for_the_player("take", {ring});
+    runs_for_the_player("swap", {ring, 5});
+    CHECK(character.carries(gem));
+    CHECK(character.carried.size() == 1);
+    runs_for_the_player("swap", {gem, ring});
+    CHECK(!character.carries(gem));
+    CHECK(character.carries(ring));
+    runs_for_the_player("take", {ring});
+    CHECK(character.carried.empty());
+    character.give(gem);
+    runs_for_the_player("take too", {gem});
+    CHECK(character.carried.empty());
 
     // A creature that sets it off carries nothing.
-    member.give(gem);
+    character.give(gem);
     scene.tables = {};
     scene.area(0, scene.trigger("take", {gem}), Watch::OtherCreature);
     scene.occupants = {{{50, 50, 50}, sleeper}};
     scene.start();
     scene.update();
-    CHECK(member.carries(gem));
+    CHECK(character.carries(gem));
 }
 
-TEST_CASE("an event attaches an item to a prop, which waits for the party to come to the prop's level") {
+TEST_CASE("an event attaches an item to a prop, which waits for the player to come to the prop's level") {
     Scene scene;
     scene.trigger("attach", {293, static_cast<std::int32_t>(prop.value), 20, 0}, 3);
     scene.trigger("attach", {294, 300009, 20, 0}, 3);
@@ -1702,17 +1702,17 @@ TEST_CASE("an event attaches an item to a prop, which waits for the party to com
     CHECK(scene.running->take_outcome(3).attached == Attached{{{300009}, 294, false}});
 }
 
-TEST_CASE("an event asks for a quest of the member who set it off, and sets it") {
+TEST_CASE("an event asks for a quest of the player who set it off, and sets it") {
     constexpr std::size_t quest = 24;
     Scene scene;
-    data::Character member;
-    member.quests[quest] = 1;
-    scene.character = &member;
+    data::Character character;
+    character.quests[quest] = 1;
+    scene.character = &character;
 
     SUBCASE("a jump holds for that value alone") {
         scene.area(0, scene.trigger("jump if quest", {quest, 1, 20, 21}));
         scene.area(0, scene.trigger("jump if quest", {quest, 2, 22, 23}));
-        scene.member_at(50);
+        scene.player_at(50);
         scene.update();
         CHECK(scene.flag(20) == 0);
         CHECK(scene.flag(21) == 1);
@@ -1721,28 +1721,28 @@ TEST_CASE("an event asks for a quest of the member who set it off, and sets it")
     }
     SUBCASE("a value changes only from the one that the event names") {
         scene.area(0, scene.trigger("quest", {quest, 0, 7}));
-        scene.member_at(50);
+        scene.player_at(50);
         scene.update();
-        CHECK(member.quests[quest] == 1);
+        CHECK(character.quests[quest] == 1);
         scene.area(0, scene.trigger("quest", {quest, 1, 2}));
         scene.start();
         scene.update();
-        CHECK(member.quests[quest] == 2);
+        CHECK(character.quests[quest] == 2);
     }
-    SUBCASE("a switch counts as used by the member") {
+    SUBCASE("a switch counts as used by the player") {
         scene.add_switch(prop, static_cast<std::int16_t>(-scene.trigger("quest", {quest, 1, 2})));
         scene.start();
-        CHECK(scene.running->operate(prop, &member));
-        CHECK(member.quests[quest] == 2);
+        CHECK(scene.running->operate(prop, &character));
+        CHECK(character.quests[quest] == 2);
     }
-    SUBCASE("an event that waited goes on for the member that there is then") {
-        scene.area(0, scene.trigger("quest later", {quest, 1, 2, 500}), Watch::PartyMember, SceneRepeat::Once);
-        scene.member_at(50);
+    SUBCASE("an event that waited goes on for the player that there is then") {
+        scene.area(0, scene.trigger("quest later", {quest, 1, 2, 500}), Watch::Player, SceneRepeat::Once);
+        scene.player_at(50);
         scene.update();
-        data::Character loaded = member;
+        data::Character loaded = character;
         scene.character = &loaded;
         scene.update(this_level, 0.6F);
-        CHECK(member.quests[quest] == 1);
+        CHECK(character.quests[quest] == 1);
         CHECK(loaded.quests[quest] == 2);
     }
     SUBCASE("a creature and nobody have no quests, and there is none of such a number") {
@@ -1757,17 +1757,17 @@ TEST_CASE("an event asks for a quest of the member who set it off, and sets it")
         scene.change(9);
         CHECK(scene.flag(20) == 0);
         CHECK(scene.flag(21) == 0);
-        CHECK(member.quests[quest] == 1);
+        CHECK(character.quests[quest] == 1);
 
         for (const std::int32_t number : {-1, 256}) {
             scene.area(0, scene.trigger("quest", {number, 0, 5}));
             scene.area(0, scene.trigger("jump if quest", {number, 0, 30, 31}));
         }
-        const auto before = member;
+        const auto before = character;
         scene.start();
-        scene.member_at(50);
+        scene.player_at(50);
         scene.update();
-        CHECK(member == before);
+        CHECK(character == before);
         CHECK(scene.flag(31) == 0);
     }
 }
@@ -1868,50 +1868,50 @@ TEST_CASE("an event says whether a creature can be hurt, also on a level where n
     CHECK(scene.running->take_outcome(3).vulnerabilities == Set{{{300007}, false}, {{300007}, true}});
 }
 
-TEST_CASE("an event gives the member who set it off an attribute, a heraldry or a skill, and once if a quest says so") {
+TEST_CASE("an event gives the player who set it off an attribute, a heraldry or a skill, and once if a quest says so") {
     constexpr std::int32_t attribute = 2;
     constexpr std::int32_t heraldry = 3;
     constexpr std::int32_t skill = 4;
     constexpr std::int32_t quest = 7;
     Scene scene;
-    data::Character member;
-    member.hit_points = 10;
-    member.attributes.fill(20);
-    member.skills[5] = 2;
-    scene.character = &member;
+    data::Character character;
+    character.hit_points = 10;
+    character.attributes.fill(20);
+    character.skills[5] = 2;
+    scene.character = &character;
     scene.area(0, scene.trigger("give", {attribute, data::Dexterity, 0}));
     scene.area(0, scene.trigger("give", {skill, 5, quest}));
     scene.update();
-    CHECK(member.attributes[data::Dexterity] == 20);
-    scene.member_at(50);
+    CHECK(character.attributes[data::Dexterity] == 20);
+    scene.player_at(50);
     scene.update();
-    CHECK(member.attributes[data::Dexterity] == 21);
-    CHECK(member.skills[5] == 3);
-    CHECK(member.quests[quest] == 1);
+    CHECK(character.attributes[data::Dexterity] == 21);
+    CHECK(character.skills[5] == 3);
+    CHECK(character.quests[quest] == 1);
     CHECK(!scene.running->take_healing());
     // The skill was given once, and from now on that event heals.
     scene.update();
-    CHECK(member.attributes[data::Dexterity] == 22);
-    CHECK(member.skills[5] == 3);
+    CHECK(character.attributes[data::Dexterity] == 22);
+    CHECK(character.skills[5] == 3);
     CHECK(scene.running->take_healing());
     CHECK(!scene.running->take_healing());
 
-    member.hit_points = 0;
+    character.hit_points = 0;
     scene.update();
-    CHECK(member.attributes[data::Dexterity] == 22);
+    CHECK(character.attributes[data::Dexterity] == 22);
 
     // One time in two it is Honor instead.
     Scene other;
-    member.hit_points = 10;
-    other.character = &member;
-    other.member_at(50);
+    character.hit_points = 10;
+    other.character = &character;
+    other.player_at(50);
     other.area(0, other.trigger("give", {heraldry, 17, 0}));
     for (int i = 0; i < 64; ++i) {
         other.update();
     }
-    CHECK(member.heraldries == std::uint64_t{1} << 17);
-    CHECK(member.attributes[data::Honor] > 20);
-    CHECK(member.attributes[data::Honor] < 84);
+    CHECK(character.heraldries == std::uint64_t{1} << 17);
+    CHECK(character.attributes[data::Honor] > 20);
+    CHECK(character.attributes[data::Honor] < 84);
     CHECK(other.running->take_healing());
 }
 

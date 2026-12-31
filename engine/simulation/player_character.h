@@ -9,7 +9,7 @@
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/casting.h"
 #include "engine/simulation/crushing.h"
-#include "engine/simulation/party_movement.h"
+#include "engine/simulation/player_movement.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -23,8 +23,8 @@
 
 namespace odl::simulation {
 
-// A hit of a member's attack that lands.
-struct MemberLanding {
+// A hit of a player's attack that lands.
+struct PlayerLanding {
     rules::StyleBonus bonus{};
     // `rules::Move::style` and `rules::Hit::second`.
     std::uint8_t style = 0;
@@ -32,12 +32,12 @@ struct MemberLanding {
     // `rules::Move::pushes_less`.
     bool pushes_less = false;
     // What a sweep found inside its arc when the move started: a number of `InArc`. Nothing for a hit that meets
-    // whatever is ahead of the member when it lands.
+    // whatever is ahead of the player when it lands.
     std::optional<std::size_t> swept{};
     // The number of the prop that the hit is to break.
     std::optional<std::uint32_t> prop{};
 };
-// Everything that a sweep of the member reaches now: a number for each, and how far along the arc it is, from 0 to 1
+// Everything that a sweep of the player reaches now: a number for each, and how far along the arc it is, from 0 to 1
 // (`rules::met_along`).
 struct Swept {
     std::size_t number = 0;
@@ -45,15 +45,15 @@ struct Swept {
 };
 using InArc = std::function<std::vector<Swept>(const rules::Hit::Sweep&)>;
 
-class PartyMember {
+class PlayerCharacter {
 public:
     // `body_type` is an index into the body table, and `style` is its weapon stance (rules::weapon_stance). The table
     // of actions has to outlive it.
-    PartyMember(std::size_t body_type, const formats::Vec3& feet, float heading, const data::ActionTable& actions,
-                std::uint8_t style = 0);
+    PlayerCharacter(std::size_t body_type, const formats::Vec3& feet, float heading, const data::ActionTable& actions,
+                    std::uint8_t style = 0);
 
     // Starts its animation, once its model is loaded. To be called again when its model changes, which does not
-    // interrupt the animation unless `dress_again` came before. The animations have to outlive the member.
+    // interrupt the animation unless `dress_again` came before. The animations have to outlive the player.
     void start(const model::AnimationSet& animations, double now);
     // Its model is built anew from what it wears: everything that the model plays stops, and the next `start` eases
     // it into standing at ease as the action of standing has it (1.5C `004825a0`, Steam `00498fb0`). An attack that is
@@ -65,14 +65,14 @@ public:
 
     std::set<std::uint8_t> animations() const;
     const model::Playback& playing() const { return playback_; }
-    // The member as a `level::Creature`, for drawing.
+    // The player as a `level::Creature`, for drawing.
     level::Creature drawn() const;
     Target as_a_target() const {
         return {movement.feet(), movement.body(), character, swings_ && until_ready_ > 0.0F, foe_};
     }
-    // It loses hit points and staggers by the rules of a release, or dies when none are left. A member without a
+    // It loses hit points and staggers by the rules of a release, or dies when none are left. A player without a
     // character loses none. `from_a_big_body_type`: the attacker's body type is one of
-    // `rules::is_felt_though_stopped`, whose damage staggers a member that was hurt a moment ago like any other.
+    // `rules::is_felt_though_stopped`, whose damage staggers a player that was hurt a moment ago like any other.
     // Returns what it lost.
     int lose(std::int32_t hit_points, const rules::CombatRules& combat_rules, bool from_a_big_body_type = false);
     // Poison takes one hit point, which neither wakes it nor makes it stagger.
@@ -83,14 +83,15 @@ public:
     // water the breath refills at once. Requires a character.
     enum class Breath : std::uint8_t { Lasts, Bubbles, Drowns };
     Breath breathe(float seconds, bool under_water, std::int32_t max_breath);
-    // The breath used up, in seconds. It reaches the maximum or more when the member drowns.
+    // The breath used up, in seconds. It reaches the maximum or more when the player drowns.
     std::int32_t breath_spent() const;
     bool dead() const { return character != nullptr && character->hit_points <= 0; }
     // Starts the next move of its combo, if it is on its feet and the attack delay is over. `wait` is the minimum
-    // delay after an attack, in seconds. The times of the move are divided by `attack_speed` (rules::Fights), but for
-    // the time for which it cannot walk. Of `who` it reads the release and the skill, and a `combo_state` that is not
-    // 0, which is that of `take_held_combo_state`. A sweep of the move reaches what `in_arc` returns.
-    void strike(float wait, float attack_speed, rules::MemberAttacker who = {}, const InArc& in_arc = {});
+    // delay after an attack, in seconds. The times of the move are divided by `attack_speed`
+    // (`rules::CombatRules::attack_speed`), but for the time for which it cannot walk. Of `who` it reads the release
+    // and the skill, and a `combo_state` that is not 0, which is that of `take_held_combo_state`. A sweep of the move
+    // reaches what `in_arc` returns.
+    void strike(float wait, float attack_speed, rules::PlayerAttacker who = {}, const InArc& in_arc = {});
     // Steam release: the combo of the move that it starts now because the attack button was held. Returned once.
     std::optional<std::uint8_t> take_held_combo_state() { return std::exchange(held_combo_state_, std::nullopt); }
     // Swings once to break the prop with this number, if it can attack.
@@ -101,7 +102,7 @@ public:
     bool take_shot() { return std::exchange(shot_leaves_, false); }
     // Whether it can use an item (1.5C `0048ed70`): it is well, its guard is down and no delay is left.
     bool can_use_items() const { return can_act() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_; }
-    // Alive, on its own feet and not in a jump. `update` ignores the steering of any other member.
+    // Alive, on its own feet and not in a jump. `update` ignores the steering of any other player.
     bool can_turn() const {
         return !dead() && until_recovered_ <= 0.0F && rules::can_walk(status_effects()) && movement.can_turn();
     }
@@ -118,9 +119,9 @@ public:
     // Whether it has dealt or taken a hit a moment ago.
     bool in_combat() const { return until_out_of_combat_ > 0.0F; }
     void enter_combat() { until_out_of_combat_ = combat_timeout; }
-    // Raises the guard by the rules of a release while the block button is `held`. The guard goes up once the member
-    // is on its feet and the attack delay is over. Staggering lowers it. A guard raised by a press lowers by itself
-    // after a time.
+    // Raises the guard by the rules of a release while the block button is `held`. The guard goes up once the player is
+    // on its feet and the attack delay is over. Staggering lowers it. A guard raised by a press lowers by itself after
+    // a time.
     void hold_guard(bool held, const rules::Guard& rules);
     bool guards() const { return guards_; }
     // The number of the creature ahead that is its foe. With a foe it takes the fighting stance, which is another one
@@ -130,20 +131,20 @@ public:
         holds_bow_ = holds_bow;
     }
     // The next hit of its attacks that has landed and was not taken yet.
-    std::optional<MemberLanding> take_hit();
+    std::optional<PlayerLanding> take_hit();
     // The weapon stance that its animations and swings belong to.
     std::uint8_t style() const { return style_; }
     std::size_t body_type() const { return body_type_; }
 
-    PartyMovement movement;
+    PlayerMovement movement;
     Crushing crushing;
-    // Its character sheet, which has to outlive it. Null for a member that the scripts store nothing about.
+    // Its character sheet, which has to outlive it. Null for a player that the scripts store nothing about.
     data::Character* character = nullptr;
 
 private:
     static constexpr float combat_timeout = 5.0F;
 
-    // None for a member without a character.
+    // None for a player without a character.
     const data::StatusEffects& status_effects() const;
     // Alive, and neither held nor ill.
     bool can_act() const { return !dead() && rules::can_act(status_effects()); }
@@ -206,10 +207,10 @@ private:
     // The hits on their way, each with the seconds until it lands, and those that have landed.
     struct Coming {
         float after = 0;
-        MemberLanding landing;
+        PlayerLanding landing;
     };
     std::vector<Coming> coming_;
-    std::vector<MemberLanding> landed_;
+    std::vector<PlayerLanding> landed_;
     std::optional<float> until_shot_;
     bool shot_leaves_ = false;
     // Whether the guard is up, whether it should go up when possible, and whether the button was held at the last

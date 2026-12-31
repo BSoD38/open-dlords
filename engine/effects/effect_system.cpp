@@ -180,7 +180,7 @@ constexpr float bubble_speed = 1024.0F;
 constexpr int bubble_spread = 128;
 constexpr float bubbles_start_under = 128.0F;
 constexpr float min_water_over_a_bubble = 1.0F;
-constexpr std::uint32_t party_members = 8;
+constexpr std::uint32_t max_players = 8;
 
 constexpr float beam_opacity = 145.0F / max_channel;
 // A beam is split into quads about this many half widths long.
@@ -631,8 +631,7 @@ void EffectSystem::bubble(Shown& shown, const Effect& effect, float seconds, con
     Vec3 origin = effect.position;
     const auto& from = effect.bound.source;
     if (const auto body = from && around.body_of ? around.body_of(*from) : std::nullopt) {
-        const auto helm = *from < party_members && around.socket_of ? around.socket_of(*from, helm_socket)
-                                                                    : std::nullopt;
+        const auto helm = *from < max_players && around.socket_of ? around.socket_of(*from, helm_socket) : std::nullopt;
         origin = helm ? position_of(*helm) : body->position + Vec3{0.0F, body->height, 0.0F};
     }
     origin.y -= bubbles_start_under;

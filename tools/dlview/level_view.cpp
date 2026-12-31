@@ -36,8 +36,8 @@ namespace {
 
 // Waypoints are 64 level units above the floor, about a third of a door's height.
 constexpr float camera_height_over_waypoint = 80.0F;
-// The camera represents a party member whose feet are this far below it. When the camera is at a waypoint, this puts
-// the member's light at waypoint height.
+// The camera represents a player character whose feet are this far below it. When the camera is at a waypoint, this
+// puts the player's light at waypoint height.
 constexpr float camera_height_over_feet = 64.0F + camera_height_over_waypoint;
 // How far ahead of the camera a prop can be operated, in level units.
 constexpr float reach = 640.0F;
@@ -69,9 +69,9 @@ public:
     Stage(const render::Device& device, VkRenderPass render_pass, const Game& game, const LevelOptions& options)
         : scene(device, render_pass, game.install, game.tables ? &*game.tables : nullptr,
                 game.models ? &*game.models : nullptr),
-          party_light_shown(options.party_light), noticed(options.noticed), library_(game.levels), options_(options),
-          tables_(game.tables ? &*game.tables : nullptr),
-          steam_version_(game.install.is_steam_version()), lens_(steam_version_, options.field_of_view) {
+          player_light_shown(options.player_light), noticed(options.noticed), library_(game.levels), options_(options),
+          tables_(game.tables ? &*game.tables : nullptr), steam_version_(game.install.is_steam_version()),
+          lens_(steam_version_, options.field_of_view) {
         scene.monsters_shown = options.monsters;
         scene.gear_shown = options.gear;
         scene.items_shown = options.items;
@@ -89,8 +89,8 @@ public:
 
     scene::LevelScene scene;
     Fly camera;
-    bool party_light_shown = true;
-    // Whether creatures treat the camera as a party member.
+    bool player_light_shown = true;
+    // Whether creatures treat the camera as a player character.
     bool noticed = true;
 
     void show(std::size_t index, bool where_the_options_say) {
@@ -156,7 +156,7 @@ public:
 
     void draw(VkCommandBuffer commands, VkExtent2D extent) {
         scene.draw(commands, extent, {camera.view_projection(lens_, platform::aspect(extent)), camera.position},
-                   party_light_shown ? std::optional(scene::LightBearer{feet(), camera.yaw}) : std::nullopt);
+                   player_light_shown ? std::optional(scene::LightBearer{feet(), camera.yaw}) : std::nullopt);
     }
 
     void advance(float seconds) {
@@ -296,8 +296,8 @@ public:
         if (scene.has_water()) {
             shown += scene.water_shown ? ", water" : ", water hidden";
         }
-        if (!party_light_shown) {
-            shown += ", no party light";
+        if (!player_light_shown) {
+            shown += ", no player light";
         }
         if (scene.monsters_shown && !simulation.actors().empty()) {
             const auto after_you = std::ranges::count_if(
@@ -485,9 +485,7 @@ int show_level(const LevelOptions& options) {
                 case SDLK_H:
                     stage.scene.water_shown = !stage.scene.water_shown;
                     break;
-                case SDLK_T:
-                    stage.party_light_shown = !stage.party_light_shown;
-                    break;
+                case SDLK_T: stage.player_light_shown = !stage.player_light_shown; break;
                 case SDLK_G:
                     stage.scene.fog_shown = !stage.scene.fog_shown;
                     break;

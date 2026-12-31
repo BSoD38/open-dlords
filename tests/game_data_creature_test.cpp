@@ -24,7 +24,7 @@
 #include "engine/rules/inventory.h"
 #include "engine/rules/kill_quests.h"
 #include "engine/simulation/acting_creature.h"
-#include "engine/simulation/character_script.h"
+#include "engine/simulation/npc_script.h"
 #include "engine/simulation/collision.h"
 #include "engine/simulation/creature_animation.h"
 #include "engine/level/creatures.h"
@@ -32,7 +32,7 @@
 #include "engine/level/floor.h"
 #include "engine/level/gear.h"
 #include "engine/simulation/obstacles.h"
-#include "engine/simulation/party_movement.h"
+#include "engine/simulation/player_movement.h"
 #include "engine/level/props.h"
 #include "engine/simulation/scene_events.h"
 #include "engine/simulation/simulation.h"
@@ -112,7 +112,7 @@ private:
 
 } // namespace
 
-RELEASE_TEST_CASE("game data: a member of the party gets about in every level, and never into its walls") {
+RELEASE_TEST_CASE("game data: a player character gets about in every level, and never into its walls") {
     using odl::formats::Vec3;
     using odl::level::world_units_per_level_unit;
     for (const auto& root : install_dirs<Release>()) {
@@ -143,8 +143,8 @@ RELEASE_TEST_CASE("game data: a member of the party gets about in every level, a
                 }
                 CAPTURE(i);
                 const auto start = waypoint.position * world_units_per_level_unit;
-                odl::simulation::PartyMovement member(start, static_cast<float>(random() % 1024),
-                                                      odl::simulation::target_at(start).body);
+                odl::simulation::PlayerMovement player(start, static_cast<float>(random() % 1024),
+                                                       odl::simulation::target_at(start).body);
                 ++starts;
                 bool in_a_wall = false;
                 float farthest = 0.0F;
@@ -163,11 +163,11 @@ RELEASE_TEST_CASE("game data: a member of the party gets about in every level, a
                         steering.turn = static_cast<float>(random() % 400) - 200.0F;
                         jumps += steering.jumps;
                     }
-                    const auto before = member.feet();
-                    member.update(1.0F / 30.0F, steering, paths);
+                    const auto before = player.feet();
+                    player.update(1.0F / 30.0F, steering, paths);
                     steering.turn = 0.0F;
                     steering.jumps = false;
-                    const auto feet = member.feet();
+                    const auto feet = player.feet();
                     // Here and there the hull has a crack beside a wall. One that falls out of the level is
                     // put back where it stood.
                     if (feet.y - before.y > 32768.0F) {
@@ -176,12 +176,12 @@ RELEASE_TEST_CASE("game data: a member of the party gets about in every level, a
                     }
                     longest_step = std::max(longest_step, std::hypot(feet.x - before.x, feet.z - before.z));
                     farthest = std::max(farthest, length(feet - start));
-                    falls += member.landed_after().value_or(0.0F) > 512.0F;
-                    swims += member.swims();
+                    falls += player.landed_after().value_or(0.0F) > 512.0F;
+                    swims += player.swims();
                     const auto at = feet * (1.0F / world_units_per_level_unit);
                     in_a_wall = in_a_wall || odl::level::sweep(bsp, at, at).share == 0.0F;
                 }
-                const auto end = member.feet() * (1.0F / world_units_per_level_unit);
+                const auto end = player.feet() * (1.0F / world_units_per_level_unit);
                 for (const int axis : {0, 1, 2}) {
                     CHECK(component(end, axis) >= component(world.mins, axis));
                     CHECK(component(end, axis) <= component(world.maxs, axis));
@@ -205,7 +205,7 @@ RELEASE_TEST_CASE("game data: a member of the party gets about in every level, a
     }
 }
 
-RELEASE_TEST_CASE("game data: no door of a level shuts on a member of the party that stands in its way") {
+RELEASE_TEST_CASE("game data: no door of a level shuts on a player character that stands in its way") {
     using odl::formats::Vec3;
     using odl::level::Door;
     using odl::level::world_units_per_level_unit;
@@ -236,19 +236,19 @@ RELEASE_TEST_CASE("game data: no door of a level shuts on a member of the party 
                 odl::simulation::WorldFlags flags;
                 odl::simulation::Simulation simulation(bsp, navigation, std::move(doors), 1, flags, nullptr);
                 const auto start = floor.end * world_units_per_level_unit;
-                simulation.set_leader({30, start, 0.0F, actions});
+                simulation.set_player({30, start, 0.0F, actions});
                 simulation.open_doors(false);
                 double now = 0.0;
                 bool shut_on_it = false;
                 for (int i = 0; i < 300; ++i) {
                     now += 1.0 / 30.0;
                     simulation.update(1.0F / 30.0F, now, std::nullopt);
-                    const auto feet = simulation.leader()->movement.feet() * (1.0F / world_units_per_level_unit);
+                    const auto feet = simulation.player()->movement.feet() * (1.0F / world_units_per_level_unit);
                     shut_on_it = shut_on_it ||
                                  odl::level::sweep(bsp, feet, feet, simulation.doors().placements()).share == 0.0F;
                 }
                 CHECK(!shut_on_it);
-                pushed += length(simulation.leader()->movement.feet() - start) > 1.0F;
+                pushed += length(simulation.player()->movement.feet() - start) > 1.0F;
                 kept_open +=
                     simulation.doors().placements() != std::vector<odl::level::ModelPlacement>(bsp.models.size());
             }
@@ -264,7 +264,7 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
     using odl::data::SegmentTable;
     using odl::formats::Vec3;
     using odl::simulation::ActingCreature;
-    using odl::simulation::CharacterScript;
+    using odl::simulation::NpcScript;
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
@@ -329,7 +329,7 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
                     ++dormant;
                     continue;
                 }
-                std::optional<CharacterScript> script;
+                std::optional<NpcScript> script;
                 if (kind.npc != 0) {
                     script.emplace(odl::formats::disassemble_npc_script(scripts.bytecode(kind.npc)),
                                    static_cast<std::int32_t>(creature.instance));
@@ -677,8 +677,8 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
             if (!named.contains(segment)) {
                 continue;
             }
-            // All that a party can do without a word: be in every area, kill whoever has to be, and
-            // use every switch, with its key, and every prop with a trap.
+            // All that the player can do without a word: be in every area, kill whoever has to be, and use every
+            // switch, with its key, and every prop with a trap.
             odl::simulation::WorldFlags flags;
             SceneEvents running(segment, scene, events, flags);
             std::set<std::uint32_t> gone;
@@ -700,9 +700,9 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
                     update(area.level, {});
                 }
                 for (const auto& one : scene.switches.switches) {
-                    odl::data::Character member;
-                    member.give(one.key);
-                    running.operate(one.object, &member);
+                    odl::data::Character character;
+                    character.give(one.key);
+                    running.operate(one.object, &character);
                     update(1, {});
                 }
                 for (const auto& trap : scene.traps.traps) {
@@ -720,7 +720,7 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
             woken_in_all += woken.size();
         }
         CHECK(named_in_all == 121);
-        // The others wait for a flag that only the talk of a character sets.
+        // The others wait for a flag that only the talk of an NPC sets.
         CHECK(woken_in_all == 114);
 
         const auto& imported = imported_from(root);
@@ -762,22 +762,22 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
                     continue;
                 }
                 const auto kind = MonsterRecord::parse(monsters.record(creature.kind));
-                std::optional<odl::simulation::CharacterScript> script;
+                std::optional<odl::simulation::NpcScript> script;
                 if (kind.npc != 0) {
                     script.emplace(odl::formats::disassemble_npc_script(scripts.bytecode(kind.npc)),
                                    static_cast<std::int32_t>(creature.instance), kind.npc);
                 }
                 odl::simulation::ActingCreature acting(creature, kind, 300.0F, std::move(script));
                 // Somewhere near, in its sight.
-                std::optional<odl::simulation::Target> member;
+                std::optional<odl::simulation::Target> player;
                 const auto someone = odl::simulation::body_of(MonsterRecord{});
-                for (int turn = 0; turn < 16 && !member; ++turn) {
+                for (int turn = 0; turn < 16 && !player; ++turn) {
                     const float angle = static_cast<float>(turn) * std::numbers::pi_v<float> / 8.0F;
                     const auto& from = creature.position;
                     const auto feet = paths.footing(
                         {from.x + 1500.0F * std::sin(angle), from.y, from.z + 1500.0F * std::cos(angle)});
                     if (feet && paths.sees(from, acting.body().height, *feet, someone.height)) {
-                        member = {*feet, someone};
+                        player = {*feet, someone};
                     }
                 }
                 std::minstd_rand random;
@@ -801,24 +801,24 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
                 CHECK(acting.position().z == creature.position.z);
                 if (named[segment].contains(level * SceneObjectId::ids_per_level + creature.object)) {
                     ++by_events;
-                    CHECK(!live(2.0F, member));
+                    CHECK(!live(2.0F, player));
                     acting.wake();
-                } else if (live(4.0F, member)) {
+                } else if (live(4.0F, player)) {
                     ++come_out;
                     CHECK(creature.hides);
-                } else if (acting.speak(); live(4.0F, member)) {
+                } else if (acting.speak(); live(4.0F, player)) {
                     ++get_up;
                     CHECK(kind.npc != 0);
                 } else {
                     ++sleep_on;
                     continue;
                 }
-                if (member && kind.npc == 0 && kind.speed != 0) {
-                    live(10.0F, member);
+                if (player && kind.npc == 0 && kind.speed != 0) {
+                    live(10.0F, player);
                     CHECK(acting.behaviour().has_target);
                     CHECK(!acting.hidden());
                     const auto at = acting.position();
-                    const float left = std::hypot(at.x - member->feet.x, at.z - member->feet.z);
+                    const float left = std::hypot(at.x - player->feet.x, at.z - player->feet.z);
                     ++(left < 1600.0F ? reached : out_of_reach);
                 }
             }
@@ -833,7 +833,7 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
     }
 }
 
-RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send them round its water, its props and each "
+RELEASE_TEST_CASE("game data: the scripts of the overworld's NPCs send them round its water, its props and each "
                   "other, and none wanders") {
     using odl::data::ModelTable;
     using odl::formats::Terrain;
@@ -955,8 +955,8 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
             }
             ++(kind.npc != 0 ? characters : others);
             REQUIRE(kind.npc != 0);
-            odl::simulation::CharacterScript script(odl::formats::disassemble_npc_script(scripts.bytecode(kind.npc)),
-                                                    static_cast<std::int32_t>(creature.instance));
+            odl::simulation::NpcScript script(odl::formats::disassemble_npc_script(scripts.bytecode(kind.npc)),
+                                              static_cast<std::int32_t>(creature.instance));
             std::minstd_rand random(creature.number);
             auto alone = script;
             odl::simulation::Behaviour behaviour;
@@ -1156,8 +1156,8 @@ RELEASE_TEST_CASE("game data: a monster with a bow or a weapon to throw has the 
     }
 }
 
-RELEASE_TEST_CASE("game data: the bodies of the party have the animations of a shot and of a throw, and every bow "
-                  "and weapon to throw of a member has something to fly") {
+RELEASE_TEST_CASE("game data: the bodies of the player have the animations of a shot and of a throw, and every bow "
+                  "and weapon to throw of a player has something to fly") {
     using odl::data::ActionTable;
     using odl::data::BodyTable;
     using odl::data::ItemModelTable;
@@ -1175,12 +1175,12 @@ RELEASE_TEST_CASE("game data: the bodies of the party have the animations of a s
         std::set<std::size_t> without_the_animation;
         for (std::size_t race = 0; race <= 7; ++race) {
             for (const bool is_female : {false, true}) {
-                const auto number = odl::data::party_body_type(race, is_female);
+                const auto number = odl::data::player_body_type(race, is_female);
                 for (std::uint8_t style = 0; style < BodyTable::style_count; ++style) {
                     const auto had = bodies.animations(bodies.body_type(number), style);
                     for (const bool thrown : {false, true}) {
                         const auto wanted = odl::simulation::animations_of(
-                            {odl::rules::shot_of_a_member(thrown).action}, number, actions);
+                            {odl::rules::shot_of_a_player(thrown).action}, number, actions);
                         const bool has_it = !wanted.empty() && std::ranges::all_of(wanted, [&](std::uint8_t one) {
                             return std::ranges::any_of(had, [&](const auto& has) { return has.number == one; });
                         });
@@ -1203,10 +1203,10 @@ RELEASE_TEST_CASE("game data: the bodies of the party have the animations of a s
                 continue;
             }
             (weapon.kind == 1 ? thrown_weapons : bows).insert(id);
-            odl::data::Character member;
-            member.carried = {{static_cast<std::int32_t>(id), 1, true}};
-            member.ranged_in_hand = true;
-            const auto missile = odl::rules::missile_in_hand(member, items);
+            odl::data::Character character;
+            character.carried = {{static_cast<std::int32_t>(id), 1, true}};
+            character.ranged_in_hand = true;
+            const auto missile = odl::rules::missile_in_hand(character, items);
             if (missile == 0 || item_models.find(items.item(missile).world_model) == nullptr ||
                 (items.item(missile).category == ItemRecord::Ammunition) != (weapon.kind == 2)) {
                 with_nothing_to_fly.insert(id);
@@ -1219,7 +1219,7 @@ RELEASE_TEST_CASE("game data: the bodies of the party have the animations of a s
 }
 
 RELEASE_TEST_CASE(
-    "game data: the bodies of the party have the animation of every move of an attack, for each weapon stance") {
+    "game data: the bodies of the player have the animation of every move of an attack, for each weapon stance") {
     using odl::data::ActionTable;
     using odl::data::BodyTable;
     for (const auto& root : install_dirs<Release>()) {
@@ -1232,10 +1232,10 @@ RELEASE_TEST_CASE(
         std::set<std::size_t> without_the_animation;
         for (std::size_t race = 0; race <= 7; ++race) {
             for (const bool is_female : {false, true}) {
-                const auto number = odl::data::party_body_type(race, is_female);
+                const auto number = odl::data::player_body_type(race, is_female);
                 for (std::uint8_t stance = 0; stance < BodyTable::style_count; ++stance) {
                     const auto had = bodies.animations(bodies.body_type(number), stance);
-                    for (const auto action : odl::rules::attack_actions(odl::rules::MemberAttacker{
+                    for (const auto action : odl::rules::attack_actions(odl::rules::PlayerAttacker{
                              .steam_version = is_steam_edition(root), .weapon_stance = stance})) {
                         const auto wanted = odl::simulation::animations_of({action}, number, actions);
                         const bool has_it = !wanted.empty() && std::ranges::all_of(wanted, [&](std::uint8_t one) {

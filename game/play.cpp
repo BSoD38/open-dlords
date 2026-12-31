@@ -32,7 +32,7 @@ constexpr float level_far_plane = 960000.0F;
 constexpr float max_floor_distance = 4096.0F;
 constexpr std::size_t blocks_taken_a_frame = 4;
 constexpr float reach = 2048.0F;
-// The cosine of the angle to either side of where the leader faces.
+// The cosine of the angle to either side of where the player faces.
 constexpr float in_front = 0.5F;
 constexpr float turn = 2.0F * std::numbers::pi_v<float>;
 constexpr float overhead_text_seconds = 5.0F;
@@ -47,7 +47,7 @@ struct Arrival {
     float heading = 0;
 };
 
-// The party's arrival point in the level's segment, if it lies on this level.
+// The player's arrival point in the level's segment, if it lies on this level.
 std::optional<Arrival> arrival_on(const assets::Level& level, const data::SegmentTable& segments) {
     const auto arrival = level.place ? segments.segment(level.place->segment).arrival_by(0) : std::nullopt;
     if (!arrival || level.bsp.models.empty()) {
@@ -78,16 +78,17 @@ Arrival first_linked_waypoint(const assets::Level& level) {
 Arrival arrival_on_the_overworld(const data::SegmentTable& segments) {
     const auto arrival = segments.segment(scene::OverworldScene::segment).arrival_by(0);
     if (!arrival) {
-        throw std::runtime_error("the party arrives nowhere on the overworld");
+        throw std::runtime_error("the player arrives nowhere on the overworld");
     }
     return {{static_cast<float>(arrival->x), 0.0F, static_cast<float>(arrival->z)},
             static_cast<float>(arrival->heading)};
 }
 
-// shortcut: every member gets the default looks; read them from the member once it stores any.
-level::MembersDress dress_of(const data::Character& member, const data::ItemTable& items) {
-    level::MembersDress dress{member.race, member.is_female, {}, {}, rules::holds_ranged_weapon(member, items)};
-    for (const auto& carried : member.carried) {
+// shortcut: every character gets the default looks; read them from the character once it stores any.
+level::PlayerOutfit dress_of(const data::Character& character, const data::ItemTable& items) {
+    level::PlayerOutfit dress{
+        character.race, character.is_female, {}, {}, rules::holds_ranged_weapon(character, items)};
+    for (const auto& carried : character.carried) {
         if (carried.worn && carried.item > 0) {
             dress.worn.push_back(static_cast<std::uint16_t>(carried.item));
         }
@@ -106,7 +107,7 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
       encounters_(steam_version_, start.random_encounters, start.monster_difficulty),
       no_random_encounters_(start.no_random_encounters) {
     const auto& segments = game.tables.segments;
-    character_ = new_member({.name = "Adventurer"});
+    character_ = new_character({.name = "Adventurer"});
     if (start.save) {
         load(*start.save);
     } else if (start.level) {
@@ -121,11 +122,11 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
     }
 }
 
-data::Character Play::new_member(const rules::Choice& choice) {
-    auto member =
+data::Character Play::new_character(const rules::Choice& choice) {
+    auto character =
         rules::new_character(game_.tables.character_rules, game_.tables.items, steam_version_, choice, random_);
-    spell_book_.learn_the_kit(member);
-    return member;
+    spell_book_.learn_the_kit(character);
+    return character;
 }
 
 void Play::level_up() {
@@ -140,7 +141,7 @@ std::int32_t Play::max_mana() const { return rules::CombatRules(steam_version_).
 
 std::int32_t Play::max_breath() const { return rules::CombatRules(steam_version_).max_breath(character_); }
 
-std::int32_t Play::breath() const { return std::max(max_breath() - leader().breath_spent(), 0); }
+std::int32_t Play::breath() const { return std::max(max_breath() - player().breath_spent(), 0); }
 
 SceneEvents* Play::events() {
     if (level_ == nullptr) {
@@ -163,13 +164,13 @@ const data::LevelState* Play::state_of(const assets::LevelPlace& place) const {
     return found != segment->levels.end() ? &*found : nullptr;
 }
 
-std::optional<assets::LevelPlace> Play::party_place() const {
+std::optional<assets::LevelPlace> Play::player_place() const {
     return level_ != nullptr ? level_->level().place : assets::LevelPlace{scene::OverworldScene::segment, 0};
 }
 
 std::vector<data::SegmentState> Play::segments_now() const {
     auto all = segments_;
-    const auto place = party_place();
+    const auto place = player_place();
     if (!place) {
         return all;
     }
@@ -240,21 +241,21 @@ void Play::stand(Spot spot, bool onto_the_ground) {
     } else if (level_ == nullptr && !spot.swims) {
         spot.feet.y = static_cast<float>(overworld_->land().height_at(spot.feet.x, spot.feet.z));
     }
-    if (auto* leader = simulation().leader()) {
-        leader->movement.set_position(spot.feet);
-        leader->movement.face(spot.heading);
-        dress_leader();
+    if (auto* player = simulation().player()) {
+        player->movement.set_position(spot.feet);
+        player->movement.face(spot.heading);
+        dress_player();
     } else {
-        const auto body_type = data::party_body_type(character_.race, character_.is_female);
+        const auto body_type = data::player_body_type(character_.race, character_.is_female);
         const auto style = weapon_stance();
         const auto dress = dress_of(character_, game_.tables.items);
         if (level_ != nullptr) {
-            level_->set_leader(body_type, spot.feet, spot.heading, style, dress);
+            level_->set_player(body_type, spot.feet, spot.heading, style, dress);
         } else {
-            overworld_->set_leader(body_type, spot.feet, spot.heading, style, dress);
+            overworld_->set_player(body_type, spot.feet, spot.heading, style, dress);
         }
     }
-    simulation().leader()->character = &character_;
+    simulation().player()->character = &character_;
     talking_.reset();
     talk_.reset();
     overhead_texts_.clear();
@@ -272,28 +273,28 @@ std::uint8_t Play::weapon_stance() const {
     return rules::weapon_stance(character_, game_.tables.items, rules::CombatRules(steam_version_).skills().kung_fu);
 }
 
-const level::MembersDress* Play::shown_dress() const {
-    return level_ != nullptr ? level_->leaders_dress() : overworld_->leaders_dress();
+const level::PlayerOutfit* Play::shown_dress() const {
+    return level_ != nullptr ? level_->player_outfit() : overworld_->player_outfit();
 }
 
-void Play::dress_leader() {
+void Play::dress_player() {
     const auto style = weapon_stance();
     const auto dress = dress_of(character_, game_.tables.items);
     if (level_ != nullptr) {
-        level_->dress_leader(style, dress);
+        level_->dress_player(style, dress);
     } else {
-        overworld_->dress_leader(style, dress);
+        overworld_->dress_player(style, dress);
     }
 }
 
 void Play::put_on(std::size_t place, rules::Inventory::Hand hand) {
-    if (!leader().dead()) {
+    if (!player().dead()) {
         inventory_.put_on(character_, place, hand);
     }
 }
 
 void Play::take_off(std::size_t place) {
-    if (!leader().dead()) {
+    if (!player().dead()) {
         inventory_.take_off(character_, place);
     }
 }
@@ -318,21 +319,21 @@ void Play::cast_again() {
 }
 
 void Play::mix(const data::SpellRecipe& recipe) {
-    if (!leader().dead()) {
+    if (!player().dead()) {
         spell_book_.mix(character_, recipe);
     }
 }
 
 void Play::learn(std::size_t place) {
-    if (!leader().dead()) {
+    if (!player().dead()) {
         spell_book_.learn_from(character_, place);
     }
 }
 
 void Play::swap_weapons() { swaps_weapons_ = true; }
 
-void Play::teleport_party(const SceneEvents::Teleport& teleport) {
-    const float heading = leader().movement.heading();
+void Play::teleport_player(const SceneEvents::Teleport& teleport) {
+    const float heading = player().movement.heading();
     const auto place = level_ != nullptr ? level_->level().place : std::nullopt;
     if (place && teleport.level > 0 && static_cast<std::size_t>(teleport.level) != place->number) {
         const auto number = static_cast<std::size_t>(teleport.level);
@@ -385,7 +386,7 @@ void Play::restart() {
 void Play::travel(const SceneEvents::SegmentChange& change) {
     const auto& segments = game_.tables.segments.segments;
     const auto segment = static_cast<std::size_t>(change.segment);
-    const float heading = leader().movement.heading();
+    const float heading = player().movement.heading();
     std::optional<assets::Level> level;
     if (segment != scene::OverworldScene::segment) {
         const auto levels = change.segment > 0 && segment < segments.size() ? segments[segment].levels.size() : 0;
@@ -398,9 +399,9 @@ void Play::travel(const SceneEvents::SegmentChange& change) {
         }
     }
     segments_ = segments_now();
-    // The game takes the creatures spawned in mid-play away when the party leaves their segment, but for the kinds that
-    // stay (1.5C `00531460`).
-    const auto place = party_place();
+    // The game takes the creatures spawned in mid-play away when the player leaves their segment, but for the kinds
+    // that stay (1.5C `00531460`).
+    const auto place = player_place();
     const auto left = std::ranges::find(segments_, place ? place->segment : 0, &data::SegmentState::number);
     if (place && left != segments_.end()) {
         left->stops_healing = false;
@@ -424,7 +425,7 @@ void Play::travel(const SceneEvents::SegmentChange& change) {
 }
 
 data::Save Play::save() {
-    if (leader().dead()) {
+    if (player().dead()) {
         throw std::runtime_error("the game cannot be saved once " + character_.name + " is dead");
     }
     data::Save save;
@@ -441,7 +442,7 @@ data::Save Play::save() {
     if (character_.id.empty()) {
         character_.id = data::new_character_id();
     }
-    save.members = {{leader().movement.feet(), leader().movement.heading(), character_}};
+    save.players = {{player().movement.feet(), player().movement.heading(), character_}};
     for (std::int32_t segment = 0; segment < std::int32_t{simulation::WorldFlags::segments}; ++segment) {
         for (std::int32_t flag = 0; flag < std::int32_t{formats::scene_state_count}; ++flag) {
             if (const auto value = flags_.get(segment, flag); value != 0) {
@@ -457,12 +458,12 @@ void Play::load(const data::Save& save) {
     if (save.steam_version != steam_version_) {
         throw std::runtime_error("the saved game is of the other release of the game");
     }
-    const auto& member = save.members.front();
-    auto character = member.character ? *member.character : new_member({.name = "Adventurer"});
+    const auto& saved = save.players.front();
+    auto character = saved.character ? *saved.character : new_character({.name = "Adventurer"});
     const assets::LevelPlace place{save.segment, save.level};
     // The scenes keep the models of the body type that they have been made with.
-    const bool stays = (level_ != nullptr || overworld_) && party_place() == place &&
-                       data::party_body_type(character.race, character.is_female) == leader().body_type();
+    const bool stays = (level_ != nullptr || overworld_) && player_place() == place &&
+                       data::player_body_type(character.race, character.is_female) == player().body_type();
     std::optional<assets::Level> level;
     if (!stays && place != assets::LevelPlace{scene::OverworldScene::segment, 0}) {
         level = game_.levels.load(place);
@@ -480,20 +481,18 @@ void Play::load(const data::Save& save) {
     } else {
         change_segment(std::move(level));
     }
-    const bool swims = std::as_const(*this).simulation().paths().liquid_at(member.position) == simulation::Liquid::Water;
-    stand({member.position, member.heading, swims}, true);
+    const bool swims = std::as_const(*this).simulation().paths().liquid_at(saved.position) == simulation::Liquid::Water;
+    stand({saved.position, saved.heading, swims}, true);
 }
 
 void Play::play_as(data::Character character) {
     auto here = save();
-    here.members.front().character = std::move(character);
+    here.players.front().character = std::move(character);
     here.segments.clear();
     load(here);
 }
 
-void Play::play_as(const rules::Choice& choice) {
-    play_as(new_member(choice));
-}
+void Play::play_as(const rules::Choice& choice) { play_as(new_character(choice)); }
 
 float Play::scene_units() const { return level_ != nullptr ? level_units_per_world_unit : 1.0F; }
 
@@ -503,8 +502,8 @@ glm::dvec3 Play::camera_position() const {
 }
 
 void Play::follow(float seconds, bool holds_the_swing) {
-    const auto& movement = leader().movement;
-    using Motion = simulation::PartyMovement::Motion;
+    const auto& movement = player().movement;
+    using Motion = simulation::PlayerMovement::Motion;
     const camera::Followed whom{movement.drawn_feet(),
                                 movement.body().height,
                                 movement.heading(),
@@ -518,13 +517,13 @@ void Play::follow(float seconds, bool holds_the_swing) {
 }
 
 void Play::face_the_view() {
-    auto& leader = *simulation().leader();
-    if (!camera_.handling().orbits || !leader.can_turn()) {
+    auto& player = *simulation().player();
+    if (!camera_.handling().orbits || !player.can_turn()) {
         return;
     }
     constexpr float turn_of_a_heading = simulation::heading_units_per_turn;
     const float swing = std::remainder(camera_.swung(), turn_of_a_heading);
-    leader.movement.face(std::fmod(leader.movement.heading() + swing + turn_of_a_heading, turn_of_a_heading));
+    player.movement.face(std::fmod(player.movement.heading() + swing + turn_of_a_heading, turn_of_a_heading));
     camera_.swing(-camera_.swung());
 }
 
@@ -540,13 +539,13 @@ void Play::advance(float seconds, const Controls::Input& input) {
         }
     }
     // 1.5C `00443af0`: with no enemy ahead, the attack goes to a breakable prop there.
-    if (steering.strikes && !leader().as_a_target().foe) {
+    if (steering.strikes && !player().as_a_target().foe) {
         if (const auto prop = what_is_ahead(false).prop; prop && simulation().can_break(*prop)) {
             use(*prop);
             steering.strikes = false;
         }
     }
-    if (swaps_weapons_ && leader().can_use_items()) {
+    if (swaps_weapons_ && player().can_use_items()) {
         inventory_.swap_weapons(character_);
         swaps_weapons_ = false;
     }
@@ -560,16 +559,16 @@ void Play::advance(float seconds, const Controls::Input& input) {
     if (steam_version_) {
         level_up();
     }
-    dress_leader();
+    dress_player();
     listen(seconds);
     std::erase_if(gains_, [&](Gain& gain) { return (gain.seconds_left -= seconds) <= 0.0F; });
     if (const auto* body = searched();
-        body == nullptr || length(body->creature.position - leader().movement.feet()) > reach) {
+        body == nullptr || length(body->creature.position - player().movement.feet()) > reach) {
         end_search();
     }
     if (auto* here = events()) {
-        if (const auto teleport = here->take_party_teleport()) {
-            teleport_party(*teleport);
+        if (const auto teleport = here->take_player_teleport()) {
+            teleport_player(*teleport);
         }
         if (const auto change = here->take_segment_change()) {
             travel(*change);
@@ -608,8 +607,8 @@ void Play::listen(float seconds) {
             talking_ = i;
             talk_->more_to_read = script->waits_to_be_read();
             talk_->replies.assign(script->replies().begin(), script->replies().end());
-            talk_->topics = talk_->more_to_read ? std::vector<simulation::CharacterScript::Topic>()
-                                                : script->topics(character_);
+            talk_->topics =
+                talk_->more_to_read ? std::vector<simulation::NpcScript::Topic>() : script->topics(character_);
         }
     }
     if (!talking_) {
@@ -617,9 +616,7 @@ void Play::listen(float seconds) {
     }
 }
 
-simulation::CharacterScript* Play::talking() {
-    return talking_ ? simulation().actors()[*talking_].life.script() : nullptr;
-}
+simulation::NpcScript* Play::talking() { return talking_ ? simulation().actors()[*talking_].life.script() : nullptr; }
 
 void Play::read_on() {
     if (auto* script = talking()) {
@@ -658,7 +655,7 @@ std::vector<Play::OverheadText> Play::overhead_texts() const {
 }
 
 std::optional<float> Play::in_reach(const Vec3& centre, float radius) const {
-    const auto& movement = leader().movement;
+    const auto& movement = player().movement;
     const auto offset = centre - simulation::target_at(movement.feet()).middle();
     const float flat = std::hypot(offset.x, offset.z);
     const float away = length(offset) - radius;
@@ -669,7 +666,7 @@ std::optional<float> Play::in_reach(const Vec3& centre, float radius) const {
 }
 
 Play::Ahead Play::what_is_ahead(bool items_too) {
-    if (leader().dead()) {
+    if (player().dead()) {
         return {};
     }
     float nearest_so_far = std::numeric_limits<float>::infinity();
@@ -680,7 +677,7 @@ Play::Ahead Play::what_is_ahead(bool items_too) {
     };
     Ahead ahead;
     if (items_too) {
-        const auto& movement = leader().movement;
+        const auto& movement = player().movement;
         float nearest_at_the_feet = at_the_feet;
         std::optional<std::uint32_t> item_at_the_feet;
         for (const auto& item : simulation().items().all()) {
@@ -757,7 +754,7 @@ void Play::use_what_is_ahead() {
 
 const simulation::Actor* Play::searched() const {
     const auto actors = simulation().actors();
-    return searched_ && actors[*searched_].can_be_searched() && !leader().dead() ? &actors[*searched_] : nullptr;
+    return searched_ && actors[*searched_].can_be_searched() && !player().dead() ? &actors[*searched_] : nullptr;
 }
 
 void Play::take_from_the_body(std::size_t which) {
@@ -796,7 +793,7 @@ std::optional<glm::vec2> Play::on_screen(const Vec3& place, float aspect) const 
 
 void Play::draw(VkCommandBuffer commands, VkExtent2D extent) {
     const auto camera = view(platform::aspect(extent));
-    const auto& movement = leader().movement;
+    const auto& movement = player().movement;
     const scene::LightBearer bearer{movement.drawn_feet() * scene_units(), radians(movement.heading())};
     if (level_ != nullptr) {
         level_->draw(commands, extent, camera, bearer);

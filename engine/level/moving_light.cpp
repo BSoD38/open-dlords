@@ -13,7 +13,7 @@ using formats::Vec3;
 constexpr float min_radius = 1.0F;
 constexpr float min_range = 1.0F;
 
-// For the party's light, in level units. Heights are above the member's position.
+// For the player's light, in level units. Heights are above the player's position.
 constexpr float wall_light_height = 64.0F;
 constexpr float wall_light_ahead = 80.0F;
 constexpr float min_extra = 32.0F;
@@ -55,15 +55,15 @@ Colour MovingLight::on(const formats::LevelBsp::Plane& plane, const formats::Lig
     return {colour[0] * share, colour[1] * share, colour[2] * share};
 }
 
-MovingLight PartyLight::on_walls(const formats::LevelBsp& bsp, const Vec3& feet, float heading, unsigned flicker,
-                                 std::span<const ModelPlacement> placements) const {
+MovingLight PlayerLight::on_walls(const formats::LevelBsp& bsp, const Vec3& feet, float heading, unsigned flicker,
+                                  std::span<const ModelPlacement> placements) const {
     const Vec3 from{feet.x, feet.y + wall_light_height, feet.z};
     return {trace(bsp, from, towards(from, heading, wall_light_ahead), placements), radius,
             min_extra + static_cast<float>(flicker % flickers), colour};
 }
 
-PointLight PartyLight::on_objects(const formats::LevelBsp& bsp, const Vec3& feet, const Vec3& camera,
-                                  std::span<const ModelPlacement> placements) const {
+PointLight PlayerLight::on_objects(const formats::LevelBsp& bsp, const Vec3& feet, const Vec3& camera,
+                                   std::span<const ModelPlacement> placements) const {
     const Vec3 head = trace(bsp, {feet.x, feet.y + chest_height, feet.z}, {feet.x, feet.y + head_height, feet.z},
                             placements);
     return {trace(bsp, head, beside_the_head(head, camera, aside_of_the_head), placements), radius, colour, false, true};

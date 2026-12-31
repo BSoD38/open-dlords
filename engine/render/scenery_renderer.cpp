@@ -99,7 +99,7 @@ SceneryRenderer::Props SceneryRenderer::make_props(std::uint32_t block, const st
             made.own_light.push_back({*prop.factors});
         }
         made.props.push_back({static_cast<std::uint32_t>(model->second), own_light, rotation_scale, position, centre,
-                              prop.radius, prop.shade, prop.ground, prop.without_highlight, prop.leads});
+                              prop.radius, prop.shade, prop.ground, prop.without_highlight, prop.is_player});
         made.low = glm::min(made.low, glm::min(centre - double{prop.radius}, position));
         made.high = glm::max(made.high, glm::max(centre + double{prop.radius}, position));
         // Uses the renderer's bounding sphere too, as a tree's leaves extend beyond the game's. It
@@ -381,7 +381,7 @@ std::optional<SceneryRenderer::Beside> SceneryRenderer::lights_beside_the_sun(co
     const auto found = terrain::lights_beside_the_sun(
         lights_in_reach_,
         {static_cast<float>(prop.centre.x), static_cast<float>(prop.centre.y), static_cast<float>(prop.centre.z)},
-        prop.radius, of_the_prop, prop.leads);
+        prop.radius, of_the_prop, prop.is_player);
     if (found.lights.empty()) {
         return std::nullopt;
     }

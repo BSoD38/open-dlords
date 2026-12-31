@@ -101,8 +101,8 @@ void ModelLibrary::load_resident() {
         add(models, entry.file);
         add_all(entry.animations);
     };
-    for (const auto& member : tables_->body_textures.members) {
-        const auto& body_type = tables_->bodies.body_type(static_cast<std::size_t>(member.body_type));
+    for (const auto& player_body : tables_->body_textures.player_bodies) {
+        const auto& body_type = tables_->bodies.body_type(static_cast<std::size_t>(player_body.body_type));
         add(models, body_type.model.file);
         for (std::uint8_t style = 0; style < data::BodyTable::style_count; ++style) {
             add_all(tables_->bodies.animations(body_type, style));
@@ -190,7 +190,7 @@ std::optional<model::Drawable> ModelLibrary::load_dressed_body(std::size_t body_
     return drawable;
 }
 
-std::size_t ModelLibrary::dress_member(model::Drawable& body, std::span<const data::TextureSwap> swaps) const {
+std::size_t ModelLibrary::dress_player(model::Drawable& body, std::span<const data::TextureSwap> swaps) const {
     return body.swap_textures(swaps, substitutes(), model::Drawable::SubstituteGives::Colours);
 }
 

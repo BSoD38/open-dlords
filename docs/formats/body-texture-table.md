@@ -8,20 +8,20 @@ executable.
 | | Collector's Edition (1.5C) | Steam Edition |
 |---|---|---|
 | Dresses a creature | `0047e580` | `004994a0` |
-| Dresses a member of the party | `004825a0` | `00498fb0` |
-| Dresses the figure of the screen on which a member is made | `004e2a00` | `004fca30` |
+| Dresses a player character | `004825a0` | `00498fb0` |
+| Dresses the figure of the screen on which a character is made | `004e2a00` | `004fca30` |
 | Names the texture of a kind of armour | `0047efe0` | `00495a10` |
-| Names the textures of a member's head | `00481390` | `00497db0` |
+| Names the textures of a player's head | `00481390` | `00497db0` |
 | Table of the variants of a body type | `00617874` | `0075a058` |
 | Kinds of armour | 18 | 18 |
 | Sets of armour textures | 9 | 9 |
 | Body types in the table of variants | 2 | 2 |
-| Body types with the textures of a member | 13 | 13 |
+| Body types with the textures of a player | 13 | 13 |
 
 Both releases name the same textures for every body type. How the game uses them is in
-[monsters-and-items.md](../systems/monsters-and-items.md#texture-swaps-on-a-body), and
-for a member of the party in
-[the section on its looks](../systems/monsters-and-items.md#the-looks-of-a-member-of-the-party).
+[monsters-and-items.md](../systems/monsters-and-items.md#texture-swaps-on-a-body), and for a
+player character in [the section on its
+looks](../systems/monsters-and-items.md#the-looks-of-a-player-character).
 
 ## A swap
 
@@ -31,7 +31,7 @@ a folder, and the name of the substitute texture. The substitute is the file
 texture of the body whose name starts with the first string, case-insensitively
 ([model-drawing.md](../systems/model-drawing.md#texture-swaps)).
 
-The folders are `grn_texture/monster/` and one for each people of the party, such as
+The folders are `grn_texture/monster/` and one for each people of the player, such as
 `grn_texture/pchm/`.
 
 ## Armour textures
@@ -41,16 +41,16 @@ An item of armour or a belt names a kind of armour, from 1 to 18, in the field
 kind and a part of the body. It takes:
 
 - the body type, an entry of the [body table](body-table.md);
-- a skin, which is 0 for a creature that is not of the party;
+- a skin, which is 0 for a creature that is not of the player;
 - the kind of armour;
 - the part: 0 the torso, 1 the legs, 2 the hands, 3 the feet, 4 the waist;
 - where to write the three strings.
 
-It holds a table of 19 rows of five names, made for one body type of the party. The first row
-has the names of that body type's own textures, such as `PCHM_DEFAULT_TORSO`, and each other
-row the substitutes of one kind of armour. For another body type the routine changes letters
-of those names and picks another folder, so each people of the party has textures of its
-own. A body type that is not one of them gets the names as the table has them.
+It holds a table of 19 rows of five names, made for one body type of the player. The first
+row has the names of that body type's own textures, such as `PCHM_DEFAULT_TORSO`, and each
+other row the substitutes of one kind of armour. For another body type the routine changes
+letters of those names and picks another folder, so each people of the player has textures of
+its own. A body type that is not one of them gets the names as the table has them.
 
 For the creatures the importer keeps what the routine gives for skin 0. For the 162
 body types that is 9 sets: one that 150 body types share, and eight for the twelve others, four
@@ -61,7 +61,7 @@ no other part, and no item puts them on another part. Two names that an item doe
 for are missing: the gloves of kind 2 for the urgoth, the dwarf, the wylvan, the zaur
 and the thrall, and the torso of kind 12 for every body type but the two women's.
 
-No member comes to ask for either. The dresser loads the file without a test, and a file
+Nothing asks for either for a player. The dresser loads the file without a test, and a file
 that does not open ends the game: the loader reports it (1.5C `004024e0`, Steam `004045f0`)
 to the routine that writes the error to `debug.log` and leaves the program (1.5C
 `00551440`). But the gloves of kind 2 are those of item 163 alone, which has no model and
@@ -69,18 +69,18 @@ no icons in either release and is in no shop, no treasure and no monster's gear,
 torso of kind 12 is that of items 407 and 703, which only a woman can wear. The engine
 keeps the texture that the part had, which nothing reaches.
 
-## The textures of a member of the party
+## The textures of a player character
 
-The player picks one of three skins for a member of the party, and one of four colours
-of hair ([monsters-and-items.md](../systems/monsters-and-items.md#the-looks-of-a-member-of-the-party)).
-Two routines name textures by them: the one above, by the skin, and one for the head.
+The player picks one of three skins for the character, and one of four colours of hair
+([monsters-and-items.md](../systems/monsters-and-items.md#the-looks-of-a-player-character)). Two
+routines name textures by them: the one above, by the skin, and one for the head.
 
-**The parts of the body.** For a member the routine above is asked for kind 0 too: a
-part that wears nothing. For skin 0 it then names the body's own texture, so
-`PCHM_DEFAULT_TORSO` is replaced by `grn_texture/pchm/PCHM_DEFAULT_TORSO.bmp`. For
-another skin it puts the name of the skin in the place of `DEFAULT`:
-`PCHM_BLACK_TORSO`. The torso, the legs, the hands and the feet of every body type go by the
-skin. The waist does for the women and for the zaur alone.
+**The parts of the body.** For a player the routine above is asked for kind 0 too: a part
+that wears nothing. For skin 0 it then names the body's own texture, so `PCHM_DEFAULT_TORSO`
+is replaced by `grn_texture/pchm/PCHM_DEFAULT_TORSO.bmp`. For another skin it puts the name
+of the skin in the place of `DEFAULT`: `PCHM_BLACK_TORSO`. The torso, the legs, the hands
+and the feet of every body type go by the skin. The waist does for the women and for the
+zaur alone.
 
 | Body types | Skin 0 | Skin 1 | Skin 2 |
 |---|---|---|---|
@@ -125,10 +125,9 @@ with the dimensions of the one texture of the body type's model that it replaces
 
 ## The variants of a body type
 
-The second table is for body types that are not dressed as the party is. It has a block of
+The second table is for body types that are not dressed as the player is. It has a block of
 288 bytes for each body type from body type 24 on: eight slots of nine pointers, the name of a
-texture and the names of eight substitutes. A pointer to an empty string means there is
-none.
+texture and the names of eight substitutes. A pointer to an empty string means there is none.
 
 | Slot | Shows |
 |---|---|
@@ -155,7 +154,7 @@ The running engine never opens the executable. The import step that writes the
 
 ```sh
 dltool import <game-dir> <out-dir>                  # writes <out-dir>/body_textures.odl among others
-dltool bodytextures <out-dir>/body_textures.odl     # the sets of armour, the variants and a member's textures
+dltool bodytextures <out-dir>/body_textures.odl     # the sets of armour, the variants and a player's textures
 ```
 
 The importer (`extract_body_textures`) works without fixed addresses:
@@ -171,18 +170,18 @@ The importer (`extract_body_textures`) works without fixed addresses:
    the table of pointers that the dresser picks from with a register and whose first
    pointer leads to a name. It ends at the smallest address that the dresser compares
    something with and that lies a whole number of blocks past its start.
-4. The routine of step 2 has other callers: the routine that dresses a member of the
-   party and the one that dresses the figure of the screen on which a member is made.
-   The routine of the head is one that both call and that takes 12 bytes off the stack.
-   The importer runs each such routine with every routine it calls replaced. The call
-   that is handed the format `%s%s.bmp` gives the folder and the substitute, and the
-   next call that takes one argument on the stack gives the name of the texture. The
-   game names a head again only where the skin or the colour changed since it last did,
-   so the importer asks for another look first. One routine and no more has to name
-   something for some body type.
-5. A body type for which that routine names something is a body type of a member. For each the
-   importer keeps the head of every skin and colour, and what the routine of step 2
-   gives for every skin, every kind from 0 on and every part.
+4. The routine of step 2 has other callers: the routine that dresses a player character
+   and the one that dresses the figure of the screen on which a character is made. The
+   routine of the head is one that both call and that takes 12 bytes off the stack. The
+   importer runs each such routine with every routine it calls replaced. The call that is
+   handed the format `%s%s.bmp` gives the folder and the substitute, and the next call
+   that takes one argument on the stack gives the name of the texture. The game names a
+   head again only where the skin or the colour changed since it last did, so the importer
+   asks for another look first. One routine and no more has to name something for some
+   body type.
+5. A body type for which that routine names something is a body type of a player. For each the
+   importer keeps the head of every skin and colour, and what the routine of step 2 gives for
+   every skin, every kind from 0 on and every part.
 
 A name is a file's name without folders, and a folder has to stay inside the game's. An
 executable that names anything else is refused.
@@ -208,7 +207,7 @@ a u8 length and that many characters.
 | Set of each body type | u32 count, then a u16 for each body type in order of its number |
 | Folder of the variants | A string |
 | Variants | u32 count, then for each body type an i32 number and 8 slots, each a string for the texture and 8 strings for the substitutes |
-| Members | u32 count, then for each body type an i32 number and its three skins. A skin is 19 kinds of 5 parts, from kind 0 on, each three strings as above, and then four heads, one for each colour of hair: a u32 count and that many swaps of three strings, in the order in which the game replaces them |
+| Players | u32 count, then for each body type an i32 number and its three skins. A skin is 19 kinds of 5 parts, from kind 0 on, each three strings as above, and then four heads, one for each colour of hair: a u32 count and that many swaps of three strings, in the order in which the game replaces them |
 
 A file holds at most 256 sets and 1,024 body types, and a head at most 16 swaps. A name has
 62 characters at the most.

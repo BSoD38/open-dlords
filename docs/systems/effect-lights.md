@@ -91,8 +91,8 @@ The light is at the effect's position. It goes three ways:
 A model takes the most intense special light at its centre as its main light, and ranks the
 others with the lights that are not special
 ([model-drawing.md](model-drawing.md#the-lights-of-an-object)). So a chest beside a flare has
-its highlight from the flare, not from the light the party carries, for as long as the
-flare is the brighter there.
+its highlight from the flare, not from the light the player carries, for as long as the flare
+is the brighter there.
 
 ## How the lit kinds behave
 

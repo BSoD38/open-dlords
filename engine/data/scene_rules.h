@@ -16,13 +16,13 @@ namespace odl::data {
 enum PoolKind : std::uint8_t { PoolHeals, PoolHurts, PoolPoisons, pool_kinds };
 enum FireKind : std::uint8_t { FireBurns, FireHeals, FireBurnsAtAnyDistance, FirePoisons, FireKills, fire_kinds };
 
-// A damaging or healing area effect that an event applies to a party member standing in it.
+// A damaging or healing area effect that an event applies to a player character standing in it.
 struct Hazard {
     // A PoolKind or a FireKind.
     std::uint8_t kind = 0;
     // The level of the poison.
     std::uint8_t level = 0;
-    // Milliseconds between two applications to a member.
+    // Milliseconds between two applications to a player.
     std::uint32_t interval = 0;
     formats::Dice damage;
 

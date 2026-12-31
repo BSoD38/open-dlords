@@ -107,7 +107,7 @@ TEST_CASE("a level scene draws its walls, and its doors where they have moved") 
     check_colour(replaced, 0.5F, 0.5F, red);
 }
 
-TEST_CASE("a member of the party lights a level scene's dark walls, unless the scene is unlit") {
+TEST_CASE("a player character lights a level scene's dark walls, unless the scene is unlit") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;

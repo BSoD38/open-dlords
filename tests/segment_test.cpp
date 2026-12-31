@@ -149,7 +149,7 @@ TEST_CASE("SegmentTable") {
         file[heading + 1] = std::byte{5};
         CHECK_THROWS_AS(SegmentTable::parse(file), FormatError);
     }
-    SUBCASE("gives the settings for the level the party is on") {
+    SUBCASE("gives the settings for the level the player is on") {
         const auto table = SegmentTable::parse(small_table().serialize());
         const auto& town = table.segment(40);
         CHECK(town.settings_on(1) == *town.settings);
@@ -536,12 +536,12 @@ TEST_CASE("extract_segment_table") {
         fog.colours = {{1, 2, 3, 1, 2, 3}, {4, 5, 6, 4, 5, 6}, {7, 8, 9, 7, 8, 9}};
         fails_with(fog, unknown("the daylight changes no colour"));
     }
-    SUBCASE("says which segment it cannot place the party in") {
+    SUBCASE("says which segment it cannot place the player in") {
         const auto fails_with = [](std::size_t index, const TestArrival& arrival, const std::string& reason) {
             auto segments = test_segments();
             segments[index].arrival = arrival;
             const auto message = "segment table: segment " + std::to_string(first_test_segment + index) +
-                                 " places the party in a way the importer does not know (" + reason + ")";
+                                 " places the player in a way the importer does not know (" + reason + ")";
             CHECK_THROWS_WITH_AS(extract_segment_table(image_with_loader(segments)), message.c_str(), FormatError);
         };
         // The first segment has one level, and the levels are mapped 0x01000000 apart from 0x90000000.
@@ -556,14 +556,14 @@ TEST_CASE("extract_segment_table") {
             return PeImage::parse(build_pe(
                 0x400000, {{".text", 0x1000, 0x1000, loader.code, true}, {".data", 0x2000, 0x1000, loader.data, false}}));
         };
-        const char* unknown_code = "segment table: the loader does not place the party in a way the importer knows";
+        const char* unknown_code = "segment table: the loader does not place the player in a way the importer knows";
         TestTerrainArrivals never_called;
         never_called.called = false;
         CHECK_THROWS_WITH_AS(extract_segment_table(with_terrain(never_called)), unknown_code, FormatError);
         TestTerrainArrivals turned_too_far;
         turned_too_far.entries[2]->heading = 5000;
         CHECK_THROWS_WITH_AS(extract_segment_table(with_terrain(turned_too_far)),
-                             "segment table: segment 0 places the party in a way the importer does not know "
+                             "segment table: segment 0 places the player in a way the importer does not know "
                              "(it sets a heading of more than a full turn)",
                              FormatError);
         // Without a heading that is ever set, the importer cannot tell which global holds it.

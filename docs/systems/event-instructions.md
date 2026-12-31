@@ -1,7 +1,7 @@
 # What the instructions of an event do
 
 An event is a short script that a trigger calls. How events run, and the instructions that
-work doors, flags, switches and waits and take the party elsewhere, are in
+work doors, flags, switches and waits and take the player elsewhere, are in
 [scene-logic.md](scene-logic.md#events). This page has the others: what they give, take,
 make, move, hurt and test. The operands of each are in the [table of
 opcodes](../formats/scene-tables.md#event-scripts-eventsdcl-and-eventscod).
@@ -25,7 +25,7 @@ what [the last section but two](#the-steam-release) lists.
 | Move a chessman, set it free, put the puzzle back | `0045e0d0`, `0045e060`, `0045df00` | `0046d310`, `0046d2a0`, `0046d130` |
 | The push of an attack | `00426890` | `00425d20` |
 | Take an item out of a pack | `0044c250` | `0045f0c0` |
-| Give a member an item (message `0x2b`) | `004a93f0`, `004a9140` | `004c3510`, `004c32a0` |
+| Give a player an item (message `0x2b`) | `004a93f0`, `004a9140` | `004c3510`, `004c32a0` |
 | Drop an item near a spot, make one at a place | `0053d2d0`, `0053d650` | `00570700`, `00570af0` |
 | Show a text | `004abda0` | `004c5f10` |
 | Set the game's status or end it | `004a7ce0` | `004c1e30` |
@@ -34,7 +34,7 @@ What they share:
 
 - **The actor** is the number of a creature: the one inside the area or the one that used
   the switch. A trigger that follows a flag, and a special, have none. Creatures 0 to 7 are
-  the members of the party, and an instruction that acts on a member does nothing for any
+  the player characters, and an instruction that acts on a player does nothing for any
   other actor.
 - An **object id** that names nothing ends the instruction. The Collector's Edition shows a
   line of text then and waits for the Return key.
@@ -43,7 +43,7 @@ What they share:
 
 ## Items
 
-An instruction looks at the pack of the actor alone. An item that another member carries
+An instruction looks at the pack of the actor alone. An item that another player carries
 does not count.
 
 - **Has the actor the item** (opcode 30): any entry of its pack will do.
@@ -72,10 +72,10 @@ editor is one of them. A slot holds the number of the object, or −1:
 - Picking the item up empties the slot too. The slots of a segment are emptied when it is
   loaded, and then read back from the state that the game keeps of the segment.
 
-The game uses one slot of one segment, for the Totem of the Tree over a prop of the
-overworld, where script 92 asks for it with the flags 16 and 17. The slot knows the item by its place in the list of objects alone, and the
-overworld makes its items anew when the party comes back to them, so the slot may then name
-another object or none.
+The game uses one slot of one segment, for the Totem of the Tree over a prop of the overworld, where
+script 92 asks for it with the flags 16 and 17. The slot knows the item by its place in the list of
+objects alone, and the overworld makes its items anew when the player comes back to them, so the
+slot may then name another object or none.
 
 ## Effects, sounds and lights
 
@@ -128,8 +128,8 @@ until the segment is loaded again.
 
 ## Pools and fires
 
-Opcodes 39 and 40 act on the actor when it is a member of the party. An area runs them in
-every frame for each member inside, and a timer of the member's own lets one act once in an
+Opcodes 39 and 40 act on the actor when it is a player character. An area runs them in
+every frame for each player inside, and a timer of the player's own lets one act once in an
 interval. What it does is a row of one of two tables in the executable:
 
 | Pool | What it does | Damage | Every |
@@ -145,7 +145,7 @@ interval. What it does is a row of one of two tables in the executable:
 | 2 | Heals by the roll | 1d3 | 0.5 s |
 | 3 | Burns | 3d3 + 3 | 0.5 s |
 | 4 | Poisons at level 15 and hurts as gas | 3d3 + 3 | 0.25 s |
-| 5 | Hurts by 32 and sets the member burning for 8 s; in segment 45, carries who is dead to a place of the first level | | 0.25 s |
+| 5 | Hurts by 32 and sets the player burning for 8 s; in segment 45, carries who is dead to a place of the first level | | 0.25 s |
 
 - The tables are at `00611218` and `00611498` (Steam `007558e8` and `00755b68`), 32 rows of
   20 bytes each: the number of dice, their sides and what is added, three i32; the kind and
@@ -154,10 +154,10 @@ interval. What it does is a row of one of two tables in the executable:
   fire 0 burn, 1 heal, 2 burn at any distance, 3 poison and 4 kill.
 - With a radius, the damage is whole within it from the centre and falls to nothing at
   twice as far. Without one it is whole everywhere.
-- A pool acts for the first time two seconds after the member came in, a fire at once. The
-  timer starts over for a member who was out for a frame.
-- Fires 0, 1 and 3 leave a member with [status 13](statuses.md#the-statuses) alone. A fire that
-  is not of kind 2 or 4 does nothing to a member who is not well.
+- A pool acts for the first time two seconds after the player came in, a fire at once. The
+  timer starts over for a player who was out for a frame.
+- Fires 0, 1 and 3 leave a player with [status 13](statuses.md#the-statuses) alone. A fire that
+  is not of kind 2 or 4 does nothing to a player who is not well.
 - The heal of a fire is not cut by the distance.
 - Fire 5 always hurts by 32. Its row says 8d8 + 32, and neither release rolls it.
 
@@ -193,8 +193,7 @@ nobody along but in the one case below.
   tilted by that and 128 more for each entry before its own in the list. It never ends by
   itself.
 
-In segment 45 two props of kind 285, isles of shadow, circle with the player: a character
-that the player controls and that touches one is moved with it, without a test of the walls
+In segment 45 two props of kind 285, isles of shadow, circle with the player: a player character that touches one is moved with it, without a test of the walls
 (message 199, `004a78a0`). [The lights of what
 circles](level-drawing.md#the-lights-of-what-circles) are there and in segment 40.
 
@@ -217,14 +216,14 @@ stands under a gate that comes down.
   speed is `speed × (H / d − 0.5)`: half the speed at the edge of the box and more and more
   towards the middle. It never takes the creature past the edge.
 - The creature is then moved as if it had walked, so [walls hold
-  it](party-movement.md#collisions). One exactly in the middle is not moved.
+  it](player-movement.md#collisions). One exactly in the middle is not moved.
 
 ## Creatures
 
 ### Spawned by an event
 
 Opcode 76 spawns one creature of a kind at a spot, by routines of its own and not by the one of
-the [random encounters](random-encounters.md). Its target is the actor, or a living member at
+the [random encounters](random-encounters.md). Its target is the actor, or a living player at
 random when there is none. The operand of [spawn flags](monsters-and-items.md#a-monster) has
 one bit that is not one of them:
 
@@ -232,7 +231,7 @@ one bit that is not one of them:
 - Without it, nothing is spawned where a [box keeps encounters
   out](../formats/encounter-table.md) or the spot is not
   [free](random-encounters.md#a-free-spot) within the radius. The creature has noticed the
-  party from the start.
+  player from the start.
 
 ### Spawners
 
@@ -242,7 +241,7 @@ use it. A spawner goes round and round:
 
 1. It waits for its timer.
 2. With a limit on its creatures, 1 to 25, it waits while that many of them live.
-3. It waits while any creature at all, the party included, stands in its area.
+3. It waits while any creature at all, the player included, stands in its area.
 4. It launches its effect, if it has one, and waits the delay.
 5. When the area is empty again it spawns the creature, as opcode 76 does without an actor,
    and sets the timer to its pause.
@@ -273,8 +272,8 @@ on another.
 
 ### A blast
 
-Opcode 108 pushes everybody near a point away from it, the party too, but for one creature.
-The event that has it repeats it for as long as a flag is set.
+Opcode 108 pushes everybody near a point away from it, the player too, but for one
+creature. The event that has it repeats it for as long as a flag is set.
 
 - The strength is the value × 128 and 3,072 more, 5,120 at most.
 - Large body types take less of it: a half for body type 8, a quarter for 16, an eighth for 25, 40,
@@ -295,58 +294,58 @@ a row of four squares, go to and fro along it.
 
 - A square is a state flag: 50 + row × 4 + place. A trigger that follows it moves one of the
   four a square on, whichever row the square is of.
-- A man whose next square is stepped on is **set free**: it stops ignoring the party and
+- A man whose next square is stepped on is **set free**: it stops ignoring the player and
   fights. So is one that has moved and then has somebody on the next square of its row, or
   beside it in the row before or after. Flag 48 is set then and no man moves any more.
 - Flags 40 to 43 say who has moved, 44 to 47 who was set free.
 - Opcode 100 puts it all back. The men go to their starting places, those that died are made
-  anew, and the members of the party are put on eight places before the board, each with
-  effect 123 where it was and where it comes to.
+  anew, and the player characters are put on eight places before the board, each with effect
+  123 where it was and where it comes to.
 
 The men do not walk to the board. Once flag 67 is set, their script, 42, teleports each to a
 place 2,509 units before the first square of its row, where it fades in, with effect 123 at
 both ends.
 
-The squares, the starting places and the places of the party are tables of positions of the
-first level: `00611f28`, `00611e98` and `00611ec8` (Steam `007563d8`, `00756348` and
+The squares, the starting places and the places of the player are tables of positions of
+the first level: `00611f28`, `00611e98` and `00611ec8` (Steam `007563d8`, `00756348` and
 `00756378`). The squares are 2,560 units apart.
 
-## A member
+## A player
 
 ### A gift
 
-Opcode 23 gives the actor, a member who is well, one thing:
+Opcode 23 gives the actor, a player who is well, one thing:
 
 | Type | |
 |---|---|
 | 0 | All hit points and nine cures. The Steam release also fills the mana |
 | 1 | Maximum hit points by a number, which may be negative |
 | 2 | One more of an attribute, 0 to 5, or of one at random for any other number |
-| 3 | A heraldry; one time in two it is Honor (attribute 5) instead, and for a member who has the heraldry already type 0 |
+| 3 | A heraldry; one time in two it is Honor (attribute 5) instead, and for a player who has the heraldry already type 0 |
 | 4 | One more level of a skill |
 
 The attributes, the skills and the heraldries have their names in `D6STRING.DAT`, from the
 numbers 1100, 1800 and 2400 on. The two releases number the skills otherwise.
 
 With a quest value named, the gift is given once: the value goes from 0 to 1 with it, and a
-member whose value is not 0 is healed instead. All three triggers of the game heal and do
+player whose value is not 0 is healed instead. All three triggers of the game heal and do
 nothing else. The editor's description speaks of spells, and there is no such type.
 
 ### Quests
 
-The quest values are the 256 of each member that the [scripts of
-characters](npc-scripts.md#state-a-script-can-read-and-write) call `qflag`: 0 not begun, 1
-under way, 2 done.
+The quest values are the 256 of each player that the [scripts of
+NPCs](npc-scripts.md#state-a-script-can-read-and-write) call `qflag`: 0 not begun, 1 under
+way, 2 done.
 
 - Opcode 83 gives a value of the actor a new number, if it has the old one that the trigger
   names. Opcode 106 jumps when a value of the actor is a given number. Neither does anything
-  for a creature that is no member of the party, or without an actor.
+  for a creature that is no player character, or without an actor.
 - Values 120 and 121 are no quests: segments 47 and 50 use them as the state of a pair of
   teleporters.
 
 One more rule is in the code and in no table. When one of these monsters dies (`0041ab40`,
-Steam `00420390`), the value of its quest goes from 1 to 2 for every member of the party, and
-a state flag **of segment 0** is cleared, wherever the party is:
+Steam `00420390`), the value of its quest goes from 1 to 2 for every player character, and a
+state flag **of segment 0** is cleared, wherever the player is:
 
 | Monster | Quest | Flag | | Monster | Quest | Flag |
 |---|---|---|---|---|---|---|
@@ -373,9 +372,9 @@ and 87 for 673, 64 and 91 for 674.
 
 A monster that was summoned settles nothing. Who killed it makes no difference.
 
-The events of the overworld spawn most of these monsters: when a member with the quest under
-way comes into an area, the flag is set and the monster is spawned, and nothing is spawned while
-the flag is set. All of them [stay](../formats/data-tables.md#the-flags-of-a-creature), so none is
+The events of the overworld spawn most of these monsters: when a player with the quest under way
+comes into an area, the flag is set and the monster is spawned, and nothing is spawned while the
+flag is set. All of them [stay](../formats/data-tables.md#the-flags-of-a-creature), so none is
 lost by going away from it. The flag of monster 807 is 201, which its death does not clear.
 Monster 675 of quest 40 is spawned in the same way with flag 99, and its death settles nothing:
 the quest is done once the painting that it stole, item 341, is brought back.
@@ -396,19 +395,19 @@ Opcodes 58 and 96 only ever write the value for "yes". Something else has to cle
 ## The text and the end
 
 - **A text** (28) of the [text pak](../formats/text-and-scripts.md#text-pak), for the player
-  whose member the actor is, or for all without one. The time among its operands is not
-  read. In the Collector's Edition it is a window that holds the game until a key or its
-  button; in the Steam release a panel over the game until it is closed, and `QUESTTEXT.PAK`
-  has the texts. There is one of it: a second text takes the place of the first. All the
-  triggers that have it are [blank records](../formats/scene-tables.md#triggers-d6trignndat),
-  so no event of the game shows a text this way. The text of an item that is picked up or
-  used is shown the same way.
-- **The end of the game** (84): the party leaves the world, state flag 7 of segment 14 is set,
-  and `endgame.bik` and the credits play. Its operand is not read. Two triggers have it, the
-  same in both releases:
+  who is the actor, or for all without one. The time among its operands is not read. In the
+  Collector's Edition it is a window that holds the game until a key or its button; in the
+  Steam release a panel over the game until it is closed, and `QUESTTEXT.PAK` has the texts.
+  There is one of it: a second text takes the place of the first. All the triggers that have
+  it are [blank records](../formats/scene-tables.md#triggers-d6trignndat), so no event of the
+  game shows a text this way. The text of an item that is picked up or used is shown the same
+  way.
+- **The end of the game** (84): the player leaves the world, state flag 7 of segment 14 is
+  set, and `endgame.bik` and the credits play. Its operand is not read. Two triggers have it,
+  the same in both releases:
   - **Segment 14** is the end of the story. Script 104, of Galdryn, sets flag 34 of segment 0
     at the end of its last conversation, and trigger 101 there loads segment 14 a second
-    later. In it script 107, Galdryn again, says a farewell to a member who comes near and
+    later. In it script 107, Galdryn again, says a farewell to a player who comes near and
     sets flag 6, which trigger 20 follows.
   - **Segment 35** ends the game when a chest is opened, prop 19 of its one level
     (`DUNGC180AT512`): the chest's record in the [table of props that
@@ -419,10 +418,10 @@ Opcodes 58 and 96 only ever write the value for "yes". Something else has to cle
   (`00755728`), so it plays `Eendgame.bik`; it ships the same film for `F` and `G`.
 - **The status of the game** (109): type 2 ends the game like 84 and type 3 without the film.
   Type 1 sets or clears a number (`006a33a4`, Steam `007dab08`) that stops healing: while it
-  is set no creature gets hit points back by an amount, no cure works on a member, and a
-  member who dies comes back whole by one item alone, number 600, when it is worn. Loading a
-  segment clears it, and a saved game has it. Segment 48 sets it until four creatures of
-  its last fight are dead.
+  is set no creature gets hit points back by an amount, no cure works on a player, and a
+  player who dies comes back whole by one item alone, number 600, when it is worn. Loading a
+  segment clears it, and a saved game has it. Segment 48 sets it until four creatures of its
+  last fight are dead.
 
 ## Instructions that no trigger runs
 
@@ -433,7 +432,7 @@ release calls. What they do, for those not named above:
 |---|---|
 | 18 | Drops an item 32 to 64 units from a spot in a random direction |
 | 33, 34 | Move the actor to another level, at the same place from its origin, with two waypoints for its route |
-| 44 | Asks whether the actor has readied an item from its pack. The mode of a member that it waits for is set by nothing that was found, so it never jumps |
+| 44 | Asks whether the actor has readied an item from its pack. The mode of a player that it waits for is set by nothing that was found, so it never jumps |
 | 45 | Hurts the actor by four thirds of a number less a random one below half of it, and may poison it |
 | 46 | Reads a text and drops it |
 | 56 | Sets a flag to the opposite of a number |
@@ -460,7 +459,7 @@ release calls. What they do, for those not named above:
   holds (52, 53, 72, 76).
 - An object id that names nothing gives no message.
 - Opcode 23 of type 2 raises both numbers of the attribute, where the Collector's Edition
-  raises the first, and the member's other numbers are worked out again.
+  raises the first, and the player's other numbers are worked out again.
 - Opcode 93 is told to the other players of a network game.
 - Opcode 64 hands one more number, 1.0, to the routine that plays the action.
 - Opcode 81 looks at the entries 120 to 139 of the pack alone.
@@ -477,38 +476,38 @@ which it passes over:
   first, which shows and hides a prop or starts and stops its emitter.
 
 Of the instructions that no trigger runs it does opcode 105 alone. What opcode 93 says of a
-creature, and what opcode 99 makes at a prop, on a level where the party is not is kept, and
-done when the party comes there.
+creature, and what opcode 99 makes at a prop, on a level where the player is not is kept,
+and done when the player comes there.
 
 What an event says of a prop or of an item that lies is in `data::SegmentState::Prop`:
 whether it is shown, on, or can be used, whose place it has, its walk and its circle.
-`Simulation::sync_with_events` puts the prop where the events have it, and carries the leader
+`Simulation::sync_with_events` puts the prop where the events have it, and carries the player
 who stands on an isle of shadow. Not as in the game: opcode 64 has no sound, and does actions
 19 and 21 alone, which are all that the triggers ask for; an item of the overworld that an
 event moves would stay where it was placed, which no trigger does.
 
 `Simulation::launch_event_effect` launches the effects of opcodes 38, 78 and 97, and those with
-a spell as [flights](spells.md) that nobody casts. An effect on a level where the party is not
-is dropped. Opcode 90 keeps a light in `SegmentState::Prop`, and both scenes light the models
-by it. In a level it lights the walls as a [moving light](level-drawing.md#moving-lights)
-without a widening does, which comes to the same as painting it. `Simulation::beams` places the
-beams of opcode 103 between their props for every frame, and `scene::show_beams` has them drawn.
-Not as in the game: such a light and a beam are saved, and are still there when the party comes
-back to the segment, as the torch and the crystal are; both would go with their props, which no
+a spell as [flights](spells.md) that nobody casts. An effect on a level where the player is not
+is dropped. Opcode 90 keeps a light in `SegmentState::Prop`, and both scenes light the models by
+it. In a level it lights the walls as a [moving light](level-drawing.md#moving-lights) without a
+widening does, which comes to the same as painting it. `Simulation::beams` places the beams of
+opcode 103 between their props for every frame, and `scene::show_beams` has them drawn. Not as
+in the game: such a light and a beam are saved, and are still there when the player comes back
+to the segment, as the torch and the crystal are; both would go with their props, which no
 trigger has them do; and a beam joins the sockets 7 and 20 alone, the two that the triggers
 name.
 
-`Simulation::apply_hazard_to_the_leader` does the pools and the fires, by the rows that the importer
+`Simulation::apply_hazard_to_the_player` does the pools and the fires, by the rows that the importer
 has [read](../formats/scene-tables.md#tables-of-the-executable), `Simulation::push_away` the blast,
-and `Simulation::fully_heal_the_leader` the healing of a gift. Opcode 109 stops `Simulation::heal`
-and the cures of a member. Not as in the game:
+and `Simulation::fully_heal_the_player` the healing of a gift. Opcode 109 stops `Simulation::heal`
+and the cures of a player. Not as in the game:
 
-- A pool of kind 0 does not bring back the dead, and a member who dies of the burning
+- A pool of kind 0 does not bring back the dead, and a player who dies of the burning
   between two turns of fire 5 is not carried away.
 - No shield stops the damage of a pool or a fire. The game asks for the way from the
-  member's feet to those same feet, so there a raised shield stops it for one who happens to
+  player's feet to those same feet, so there a raised shield stops it for one who happens to
   look one certain way.
-- A gift of type 1 gives nothing, since the most hit points of a member are worked out from
+- A gift of type 1 gives nothing, since the most hit points of a player are worked out from
   its sheet. No trigger has it.
 - The end of the game leaves the program, without the film and the credits, and without state
   flag 7 of segment 14, which nothing reads after that.
@@ -516,27 +515,27 @@ and the cures of a member. Not as in the game:
 
 `SceneEvents` keeps what the slots hold, as `data::SegmentState::PlacedItem`: the item itself
 and the prop that it is over. `Simulation::sync_placed_items` has it lie there once the prop
-is known. Not as in the game: the slot always finds its item again, also after the party was
+is known. Not as in the game: the slot always finds its item again, also after the player was
 away.
 
 `SceneEvents` moves the chessmen from square to square, and `Simulation::move_chessman` and
 `Simulation::reset_chess` have the creatures follow. What else the men do comes from their
-script. Not as in the game: neither they nor the party fade in, and the one member of the party
-is put on the first of the eight places. The men also lack the shadow stones that the script has
+script. Not as in the game: neither they nor the player fade in, and the one player character is
+put on the first of the eight places. The men also lack the shadow stones that the script has
 them carry, as [`equipitem`](npc-scripts.md) is passed over. Each stone is the key to one pair of
 doors of the segment.
 
 `SceneEvents` keeps the spawners, and `odl::simulation::Simulation::update_spawners` runs those
-of the level that the party is on. The others stand still until the party is there. Not as in
-the game: opcodes 48, 49 and 80 take one item of a stack and not all of it. No trigger names
-an item that stacks.
+of the level that the player is on. The others stand still until the player is there. Not as in
+the game: opcodes 48, 49 and 80 take one item of a stack and not all of it. No trigger names an
+item that stacks.
 
 What the death of a monster settles is in `odl::rules::kill_quests_of`, and
 `odl::simulation::Simulation` does it as the creature dies.
 
 ## Open points
 
-- Whether the Totem of the Tree is found by its slot after the party was away. Only the
+- Whether the Totem of the Tree is found by its slot after the player was away. Only the
   running game can say.
 - What a radius of 0 lets through in the test of a spot (76), which two triggers give.
 - Whether walls stop a creature that is blasted away.

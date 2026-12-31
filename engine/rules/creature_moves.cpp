@@ -172,8 +172,8 @@ Move showing(Move move, std::size_t action) {
     return move;
 }
 
-// The weapon stance that gives a human-shaped body type the swings of a party member (docs/formats/body-table.md,
-// "Styles"): 1, 2, 3, 5 or 6. 0 for a body type that does not fight like a member.
+// The weapon stance that gives a human-shaped body type the swings of a player character (docs/formats/body-table.md,
+// "Styles"): 1, 2, 3, 5 or 6. 0 for a body type that does not fight like a player.
 int stance_of(std::size_t body_type) {
     switch (body_type) {
     case 0x3E:
@@ -810,7 +810,7 @@ Leap leap_of(std::size_t body_type, bool steam_version) {
     return {body_type == borloth ? 7.0F : 4.0F, 3200.0F, steam_version ? 8192.0F : 32768.0F / 3.0F};
 }
 
-Move next_move(const MemberAttacker& who, const Roll& roll) {
+Move next_move(const PlayerAttacker& who, const Roll& roll) {
     constexpr int fists = 0;
     constexpr int two_handed = 2;
     constexpr int paired = 3;
@@ -961,7 +961,7 @@ Shot shot_of(std::size_t body_type, bool thrown) {
     return shot;
 }
 
-Shot shot_of_a_member(bool thrown) {
+Shot shot_of_a_player(bool thrown) {
     return thrown ? Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.43F, .appears_again = 1.0F}
                   : Shot{.action = 61, .appears = 0.3F, .leaves = 0.6F};
 }
@@ -988,7 +988,7 @@ std::set<std::size_t> attack_actions(Attacker who) {
     return actions;
 }
 
-std::set<std::size_t> attack_actions(MemberAttacker who) {
+std::set<std::size_t> attack_actions(PlayerAttacker who) {
     constexpr std::uint8_t fists = 0;
     constexpr std::uint8_t fists_of_kung_fu = 6;
     who.skilled = who.weapon_stance != fists && who.weapon_stance != fists_of_kung_fu;

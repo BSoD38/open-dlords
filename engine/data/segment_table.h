@@ -47,14 +47,14 @@ struct SegmentLevel {
     std::int32_t min_z = 0;
     std::int32_t width = 0;
     std::int32_t depth = 0;
-    // Overrides the segment's settings while the party is on this level. The terrain and
-    // the water texture stay the segment's.
+    // Overrides the segment's settings while the player is on this level. The terrain and the water texture stay the
+    // segment's.
     std::optional<SegmentSettings> settings;
 
     bool operator==(const SegmentLevel&) const = default;
 };
 
-// The position the loader puts the party at, in world units, and its heading.
+// The position the loader puts the player at, in world units, and its heading.
 struct SegmentArrival {
     static constexpr std::uint16_t heading_units_per_turn = 1024;
 
@@ -66,13 +66,13 @@ struct SegmentArrival {
     bool operator==(const SegmentArrival&) const = default;
 };
 
-// Random encounters: creatures that the game spawns around the party (1.5C `004653f0`). The game's encounter option
+// Random encounters: creatures that the game spawns around the player (1.5C `004653f0`). The game's encounter option
 // adds to each number. Times are in milliseconds.
 struct SegmentEncounters {
     bool on = false;
     // Time between two timed checks.
     std::int32_t wait = 0;
-    // Distance that the party walks between two checks, in world units.
+    // Distance that the player walks between two checks, in world units.
     std::int32_t distance = 0;
     // Time from the end of a fight to the next timed check.
     std::int32_t wait_after_fight = 0;
@@ -96,7 +96,7 @@ struct Segment {
     std::optional<SegmentSettings> settings;
     // Set by the loader together with `settings`.
     SegmentEncounters encounters;
-    // Where the party arrives unless something else places it. Empty where the loader leaves the party's position
+    // Where the player arrives unless something else places it. Empty where the loader leaves the player's position
     // unchanged.
     std::optional<SegmentArrival> arrival;
     // Arrivals selected by the game's current entry number, sorted by number.
@@ -104,8 +104,7 @@ struct Segment {
 
     // The arrival for an entry number: its own, or else the segment's.
     std::optional<SegmentArrival> arrival_by(std::uint8_t entry) const;
-    // The settings while the party is on a level, counted from 1: its own, or else the
-    // segment's.
+    // The settings while the player is on a level, counted from 1: its own, or else the segment's.
     const SegmentSettings& settings_on(std::size_t level) const;
 
     bool operator==(const Segment&) const = default;

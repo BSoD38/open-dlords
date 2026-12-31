@@ -476,12 +476,12 @@ spell has no other result: nothing is applied when its effect ends.
 
 **Within reach** (`00527bb0`, Steam `00549f00`) is measured to the creature's body: the greater
 of the level distance less its radius and the distance over or under it less half its radius.
-The one that cast the spell is spared, and members are by members.
+The one that cast the spell is spared, and players spare each other.
 
 The Steam release does the same with the same numbers, in `00545900` (missiles), `0054b5d0`
 (kind 117), `0054be30` and `0054ce00` (beams and lightning), `0054ca00`, `00549880` and
 `00549550` (streams), `0054c8b0` (clouds), `0054aed0`, `0054b140` and `0054bb00`. It also spares
-the creatures that are bound to a member from the spells of members.
+the creatures that are bound to a player from the spells of players.
 
 ### A guard
 
@@ -639,7 +639,7 @@ billboards with frame 0 of texture 136, drawn by their alpha at an opacity of 80
 game holds 32 such effects.
 
 - **Where they start.** 128 units under the effect's place. For an effect that a creature
-  made that place is socket 10 of a member of the party, and for any other creature its
+  made that place is socket 10 of a player character, and for any other creature its
   position raised by its height.
 - **How many.** Three at once, then 32 a second, until 32 were sent.
 - **A bubble** (`0051eaa0`) starts up to 64 units off on every axis, with a half size
@@ -960,7 +960,7 @@ What is not done:
 
 - Flag 0x100000 changes nothing: the renderer draws without multisample antialiasing.
 - The game's own scenes launch what a spell and a magic weapon, a status and a condition, a hit, a
-  door that hurts somebody and a member under water show. The viewer launches any kind.
+  door that hurts somebody and a player under water show. The viewer launches any kind.
 - Kinds 32 and 42 play no sound.
 - A spell applies where its missile stopped, also for the kinds that the game first moves 256
   units nearer the camera.

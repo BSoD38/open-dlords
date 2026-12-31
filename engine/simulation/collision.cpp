@@ -21,7 +21,7 @@ constexpr float units = 1.0F / world_units_per_level_unit;
 constexpr float min_floor_normal = 0.2F;
 constexpr int max_planes = 6;
 constexpr float next_to_nothing = 0.01F;
-// The party stays this far from the edge of the overworld.
+// The player stays this far from the edge of the overworld.
 constexpr float edge = 256.0F;
 constexpr float overworld_size =
     formats::Terrain::block_size * static_cast<float>(formats::Terrain::blocks_per_side);

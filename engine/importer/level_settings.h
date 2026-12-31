@@ -26,8 +26,8 @@ struct FrameCode {
 };
 
 // Finds the routine that calls the colour routine every frame and runs it for every level
-// of every segment, as if the party were on that level. A level on which it changes the
-// view distance or the fog gets settings of its own.
+// of every segment, as if the player were on that level. A level on which it changes the view distance or the fog gets
+// settings of its own.
 void add_level_settings(const PeImage& image, const FrameCode& code, data::SegmentTable& table);
 
 } // namespace odl::importer

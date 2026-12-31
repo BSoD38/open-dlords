@@ -13,8 +13,8 @@
 
 namespace odl::formats {
 
-// The contents of a Granny file, read from its structures by member name. Objects refer to each other by index into
-// the scene's lists.
+// The contents of a Granny file, read from its structures by field name. Objects refer to each other by index into the
+// scene's lists.
 struct Gr2Scene {
     struct ArtTool {
         std::string name;

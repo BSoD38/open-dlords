@@ -59,7 +59,7 @@ fonts](../formats/fonts.md#palettes) are. Steam's three loaders leave the colour
   (1.5C `0048bca0`, which copies every pixel that is not 0). Its interface is smaller on a
   larger screen. A piece is placed from an edge of the screen: the page of a conversation
   has its right and lower edges 8 pixels inside those of the screen (1.5C `0043de40`), and
-  the status bar of a member starts at the left edge (1.5C `00438ba0`).
+  the status bar of a player starts at the left edge (1.5C `00438ba0`).
 - **Steam's interface grows with the screen.** It is laid out on a screen of 1,280 × 1,024,
   which covers an area of the real screen that is as high as the screen and never wider
   than 4:3: its width is the smaller of the screen's width and four thirds of its height.
@@ -89,8 +89,8 @@ and the glyphs of a text (steam `004156f0`) are drawn alike:
 
 ### The status bar of the Collector's Edition
 
-The Collector's Edition draws this of a member at the top left of the screen
-(1.5C `00438ba0`), in this order and in pixels from that corner:
+The Collector's Edition draws this of a player at the top left of the screen (1.5C
+`00438ba0`), in this order and in pixels from that corner:
 
 | What | Art, of `interface/` | Where |
 |---|---|---|
@@ -99,20 +99,20 @@ The Collector's Edition draws this of a member at the top left of the screen
 | The name, cut to the first characters that fit in 122 pixels (1.5C `00460260`) | The [font of slot 13](../formats/fonts.md#how-the-game-loads-and-draws-the-bitmap-fonts), `DAKFNT12`, in the colours of its palette | Centred on 114, at 6 down |
 | The bar of the hit points | One of the 41 bitmaps `Bar_HAnim_v2/Bar_HAnim%04d.bmp`, 128 × 8, numbered from 0 | 47, 26 |
 | The bar of the experience | One of the 17 bitmaps `Bar_XPAnim_v2/Bar_XPAnim%04d.bmp`, 128 × 8, numbered from 0 | 47, 39 |
-| A drop, while the level of the member's [poison](statuses.md#poison) is above 0 | `StatusIcons/PoisonDrop.bmp`, 15 × 15, green where it shows nothing | 157, 30 |
+| A drop, while the level of the player's [poison](statuses.md#poison) is above 0 | `StatusIcons/PoisonDrop.bmp`, 15 × 15, green where it shows nothing | 157, 30 |
 
-- **The portrait has the number of the body type** that the member got when it was made
-  (1.5C `004d7e90`): there is one bitmap for each race and sex of the party, nine in all.
+- **The portrait has the number of the body type** that the player got when it was made
+  (1.5C `004d7e90`): there is one bitmap for each race and sex of the player, nine in all.
 - **The name starts at 114 less half of its width**, the half rounded down (1.5C `00460220`,
   `004603f0`). The game asks for colour 15 of the text, which changes nothing in a font
   whose glyphs have colours of their own.
 - **A bar shows the left of its bitmap**, as many columns as it is filled and two more. The
-  bar of the hit points is filled by the hit points times 124 over the most that the member
+  bar of the hit points is filled by the hit points times 124 over the most that the player
   can have, rounded down and 124 at most. A bar that is filled by nothing is not drawn at
   all, so the least that shows is 3 columns.
 - **The bar of the experience** is filled the same way by how far the experience of the
-  member is from the total of its level to the total of the next level (1.5C `004eaf20`).
-  The level of a member rises only when the page of the character opens, so the bar stays
+  player is from the total of its level to the total of the next level (1.5C `004eaf20`).
+  The level of a player rises only when the page of the character opens, so the bar stays
   full until then.
 - **Both bars are animations.** Every 76 ms, and not before the frame of the screen is over,
   each goes on to its next bitmap, and to the first after the last.
@@ -120,13 +120,13 @@ The Collector's Edition draws this of a member at the top left of the screen
   palette (1.5C `0048b850`), a violet of 171, 0, 255 in `deep6.pal`, unless a page is open
   (the global at 1.5C `0077b488`), and records the rectangle (1.5C `0040fd60`).
 - A Steam install has all of this art.
-- **The Collector's Edition shows neither the breath nor the death of a member** on its
+- **The Collector's Edition shows neither the breath nor the death of a player** on its
   interface. No routine that draws reads the breath of a creature.
 
-### The member frame of Steam
+### The player frame of Steam
 
-Steam shows the member that the player controls in a frame at the top left of the screen
-(steam `00503a90`). Its pieces are records of the texture
+Steam shows the player character in a frame at the top left of the screen (steam
+`00503a90`). Its pieces are records of the texture
 `interface_DL2012/CharMap_DL2012_GUI_V07_RM.bmp`, 512 × 512 with an alpha channel, each
 moved by 12 across and 16 down from the place of its record. In the order in which they
 are drawn, and in pixels of [the layout](#how-large-it-is-on-the-screen), which is kept at
@@ -134,24 +134,24 @@ the left of a wider screen:
 
 | What | Record | In the texture | Where |
 |---|---|---|---|
-| The portrait | | A texture of 128 × 128 that the game renders the model of the member into (steam `00505010`): 67 × 67 from 31, 46, through the round mask of record 78, 67 × 67 at 330, 75 | 23, 46 |
+| The portrait | | A texture of 128 × 128 that the game renders the model of the player into (steam `00505010`): 67 × 67 from 31, 46, through the round mask of record 78, 67 × 67 at 330, 75 | 23, 46 |
 | [The breath](#the-breath-meter-of-steam) | | | Over the portrait |
 | The frame | 71 | 275 × 121 at 9, 5 | 12, 16 |
 | The bar of the hit points | 72 | 152 × 10 at 328, 41 | 113, 70 |
 | The bar of the mana | 73 | 152 × 10 at 328, 55 | 113, 84 |
 | The bar of the experience | 143 | 38 × 11 at 328, 158 | 37, 117 |
-| A green drop while the member is [poisoned](statuses.md#the-conditions), then a violet skull while it is afraid | 215, 214 | 13 × 18 at 455, 160, and 17 × 17 at 410, 160 | At 73 down, ending at 259 across. When both show, the skull ends 3 pixels before the drop starts |
+| A green drop while the player is [poisoned](statuses.md#the-conditions), then a violet skull while it is afraid | 215, 214 | 13 × 18 at 455, 160, and 17 × 17 at 410, 160 | At 73 down, ending at 259 across. When both show, the skull ends 3 pixels before the drop starts |
 | The name | | The [atlas font](../formats/fonts.md#atlas-fonts) 31, white, at its own size | Centred on 187, on the line at 61 down |
 | The level, as a number | | The atlas font 20, white, at its own size | Centred on 54, on the line at 125 down |
-| The icon of a class of the member, at 0.66 of its size | | Texture 10, `interface_DL2012/ClassSkill_DL2012_GUI_V08_RM.bmp`, 1,024 × 768 with an alpha channel: 52 × 52 out of a sheet of 42 icons that are 54 apart, seven in a row, from 612, 320 on | 75, 94 |
+| The icon of a class of the player, at 0.66 of its size | | Texture 10, `interface_DL2012/ClassSkill_DL2012_GUI_V08_RM.bmp`, 1,024 × 768 with an alpha channel: 52 × 52 out of a sheet of 42 icons that are 54 apart, seven in a row, from 612, 320 on | 75, 94 |
 
-- **A bar shows the left of its piece**: its width times what the member has over the most
+- **A bar shows the left of its piece**: its width times what the player has over the most
   that it can have, rounded down, and the whole width at most. A bar of less than a pixel
   is not drawn.
 - **The bar of the experience** is filled the same way by how far the experience of the
-  member is from the total of its level to the total of the next level, both as
-  [the screens show them](character-growth.md) (steam `004fd3b0`) and not as the rules ask
-  for them.
+  player is from the total of its level to the total of the next level, both as [the
+  screens show them](character-growth.md) (steam `004fd3b0`) and not as the rules ask for
+  them.
 - **The two icons go by the conditions 6 and 1 of the creature**, each while its number is
   above 0. They are over the right ends of the bars of the hit points and of the mana.
 - **The name has a capital at the start of each word and small letters after it**, whatever
@@ -162,27 +162,27 @@ the left of a wider screen:
   (steam `00461680` measures it). Its glyphs stand on the line that is given: the top of
   each is above it by the ascent of the glyph. The name is not cut to the frame.
 - **The level is over the bar of the experience**, in the small plate under the portrait.
-- **The icon is that of the first class of the member**, unless the member has a third, a
+- **The icon is that of the first class of the player**, unless the player has a third, a
   fourth or a fifth one: the third comes before the fourth, and the fifth before all. A
   class counts when its number is above 0. Class 1 has the first icon of the sheet. The
-  game does not check that the member has a class.
+  game does not check that the player has a class.
 - **A piece that is drawn at a part of its size** (steam `004f7b30`) has its place and its
   size rounded as every piece, and that size is then multiplied and cut to a whole number.
   So the icon is 34 pixels square on a screen of 1,280 × 1,024.
 - **The frame has a hole where the portrait is**, and the portrait is drawn before it.
 - The same routine draws a second frame for another creature, with the records 75 to 77,
-  moved by 303 across in place of 12, and a small entry for each other member down the
+  moved by 303 across in place of 12, and a small entry for each other player down the
   left edge, 72 pixels apart, at three quarters of the size.
 
 ### The breath meter of Steam
 
-Steam shows the breath of a member of the party over its portrait in
-[the member frame](#the-member-frame-of-steam), after the portrait and before the frame
-(steam `00503890`): three rectangles of one colour, a blue of 0, 128, 255 that lets half of
-what is under it through. Nothing is drawn while the breath is whole.
+Steam shows the breath of a player character over its portrait in [the player
+frame](#the-player-frame-of-steam), after the portrait and before the frame (steam
+`00503890`): three rectangles of one colour, a blue of 0, 128, 255 that lets half of what
+is under it through. Nothing is drawn while the breath is whole.
 
 - **The routine is given the rectangle of the portrait and an inset**, 8 for the frame of
-  the member and 6 for that of another creature.
+  the player and 6 for that of another creature.
 - **What is spent is counted in whole rows**: the height of the rectangle less what is
   left of the breath times that height over the most, rounded down.
 - **The middle rectangle** is narrower than the portrait by the inset on each side, and as
@@ -198,19 +198,19 @@ what is under it through. Nothing is drawn while the breath is whole.
   portrait is, the more so the larger the screen: at 3,840 × 2,160 it is twice as wide and
   as high as the portrait, and reaches far to the right of it and below it.
 
-### The portrait on the member frame
+### The portrait on the player frame
 
-The portrait in [the member frame](#the-member-frame-of-steam) is an image that Steam
+The portrait in [the player frame](#the-player-frame-of-steam) is an image that Steam
 takes of the creature itself, as it stands in the scene with what it wears (steam
 `00505010`). Lengths are in world units, and angles in units of 1,024 to the full turn.
 
 - **When it is taken.** A routine that runs with every frame (steam `0044b950`) takes the
-  portrait of a member that has none yet. The routine that builds the model of a creature
+  portrait of a player that has none yet. The routine that builds the model of a creature
   from what it wears (steam `00498fb0`) marks the portrait of that creature as stale, and
-  it is taken again two frames after. So the portrait is a still of the member as it stood
-  at that moment, and it changes with the gear. That routine also has the member [stand
-  anew](creature-animation.md#a-member-that-is-dressed), so the portrait after a change of
-  gear is of a member that has just begun to ease from the pose of its skeleton into
+  it is taken again two frames after. So the portrait is a still of the player as it stood
+  at that moment, and it changes with the gear. That routine also has the player [stand
+  anew](creature-animation.md#a-player-that-is-dressed), so the portrait after a change of
+  gear is of a player that has just begun to ease from the pose of its skeleton into
   standing. The portrait of the creature in the second frame is taken whenever that
   creature is another than the last.
 - **Where the camera stands** (steam `00504bf0`). From the feet of the creature it is 3,360
@@ -233,7 +233,7 @@ takes of the creature itself, as it stands in the scene with what it wears (stea
   its range 32 times the radius of the creature's bounding sphere. It is a special light,
   so it gives a specular highlight, and [the sums](model-drawing.md#the-sums) are those of
   the scene under such a light, with the usual factors: those of the player's own
-  character for the member that the player controls.
+  character.
 - **What is drawn.** A square of 128 pixels in the middle of the screen is cleared to
   black, and the creature is drawn there with what it wears and holds: nothing else of the
   scene, and no fog. The view is that of the whole screen, with
@@ -250,8 +250,8 @@ takes of the creature itself, as it stands in the scene with what it wears (stea
 
 ### The screen of a lock or a trap
 
-Both versions open a screen over the scene when a member of the party uses a prop with
-[a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap). What the player does on
+Both versions open a screen over the scene when a player character uses a prop with [a
+lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap). What the player does on
 it, and what comes of it, is written there. The world goes on behind it: its loop runs the
 frame of the game as the loop of a page does (1.5C `004dbb40`). The two screens are not
 alike:
@@ -262,7 +262,7 @@ alike:
 | Size and place | 350 × 221, centred across, its lower edge 32 pixels above that of the screen | 380 × 433 of [the layout](#how-large-it-is-on-the-screen), from 760 across, centred down on 512: its top is at 296 |
 | Art | Eight bitmaps of `interface/` and 18 of `interface/traps/`, read at startup | Texture 24, `interface_DL2012/DisarmTrap_DL2012_GUI_V05_RM.bmp`, 1,024 × 512 with an alpha channel |
 | Text | The bitmap fonts of the slots 13, 5 and 11, in capitals | The atlas fonts 41, 33, 34, 31 and 35, white, most of it with a capital at the start of each word |
-| The other way than the pointer | The button BASH: the member tries by itself | The button BASH, pressed again and again, and a bar that fills |
+| The other way than the pointer | The button BASH: the player tries by itself | The button BASH, pressed again and again, and a bar that fills |
 | A lockpick | The button INVENTORY opens the page of what is carried, to choose one | Three places on the screen, for the three lockpicks of the game |
 | Before the pointer starts | The bitmaps of a 3, a 2 and a 1, then of GO! | "...Start In..." between two numbers, then "...Disarm..." between two "Go" |
 | The odds | A number in percent | A word, from Easy to Very Hard, and two numbers in percent |
@@ -285,11 +285,11 @@ What both do alike:
 - **Until the player starts, a black rectangle covers the ring**, at an alpha of 255 less
   255 times the second chance over 100. In the three seconds before the pointer starts it
   fades: 255 times the milliseconds left over 3,000 is added and 255 taken off. It is not
-  drawn at 0 or less, and not while the pointer runs, but for the attempt that the member
+  drawn at 0 or less, and not while the pointer runs, but for the attempt that the player
   makes by itself in the Collector's Edition, which keeps it as it was.
 - **With one symbol to find, two lines of a hint are beside it**, "^ WHEN DEVICE ACTIVE"
   and "< CLICK DEVICE BUTTON" (strings 5084 and 5085 of `D6STRING.DAT`). Not in the attempt
-  that the member makes by itself.
+  that the player makes by itself.
 - **The kind** is JAMMED for a lock that is jammed and LOCKED for another lock (strings
   5077 and 5078), and the name of its effect for a trap (string 9800 and the effect).
 
@@ -317,15 +317,15 @@ text is at its top left corner unless it is centred:
 | The hint | Font of slot 11 | 72, 163, then 74, 182 |
 
 - **The buttons** are PICKLOCK for a lock or DISARM for a trap, which starts the three
-  seconds; BASH, the attempt that the member makes by itself; INVENTORY; and LEAVE (strings
+  seconds; BASH, the attempt that the player makes by itself; INVENTORY; and LEAVE (strings
   5079 to 5083). The first three are drawn only until the player starts, and not for a lock
   that is jammed. The 3, the 2, the 1 and the GO! come where they were, and the GO! stays
   while the pointer runs.
 - **The title and the kind are put in capitals** (1.5C `0048a660`), the letters a to z
   alone. The other words are in capitals in their strings.
-- **The odds are not the chance.** For the player's own attempt they are the chance with
-  10 added for each symbol to find less than three, and 10 taken off for each one more. For
-  the attempt that the member makes by itself they are its chance, multiplied by that
+- **The odds are not the chance.** For the player's own attempt they are the chance with 10
+  added for each symbol to find less than three, and 10 taken off for each one more. For
+  the attempt that the player makes by itself they are its chance, multiplied by that
   chance over 100 once for each symbol after the first. Held between 1 and 99.
 - **A symbol to find** is blue-grey in a grey frame, and coloured in a gold frame once it
   is found. While the pointer runs, the grey frames answer a click, over the 37 × 37 of the
@@ -360,8 +360,8 @@ are drawn. A text stands on the line that is given:
 - **The words of the buttons** are PICKLOCK or DISARM, BASH and LEAVE, in capitals
   (steam `004a20f0`). The plates of the buttons are part of the panel. The first two answer
   only until the player starts, and not for a lock that is jammed; their words stay.
-- **Every other text has a capital at the start of each word**, as
-  [the name of the member](#the-member-frame-of-steam) has (steam `004a2210`).
+- **Every other text has a capital at the start of each word**, as [the name of the
+  player](#the-player-frame-of-steam) has (steam `004a2210`).
 - **What the pointer is over is lit**: a button that answers has the piece of record 140
   over its plate, 112 × 27 from 621, 161, at 225 across and 335 down with 26 more for each;
   the cross has record 139, 17 × 17 from 411, 189, at 324, 32. A symbol to find that can be
@@ -377,11 +377,11 @@ are drawn. A text stands on the line that is given:
 - **A symbol to find is coloured**, and golden once it is found. While the pointer runs,
   one that is not found answers a click over the 56 × 56 of its frame.
 - **The three places are for Lockpicks, Master Lockpicks and Magic Lockpicks** in that
-  order, the items 198, 615 and 230. A place shows its item while the member carries it,
-  and answers a click until the player starts: on the one that is chosen it puts the
+  order, the items 198, 615 and 230. A place shows its item while the character carries
+  it, and answers a click until the player starts: on the one that is chosen it puts the
   lockpick back, on another it chooses that one.
 - **A lock that jams while the screen is open** is shown as jammed from then on: the state
-  of the member at steam `03412760` is 2.
+  of the player at steam `03412760` is 2.
 - The cross and LEAVE do the same.
 
 ## What the code here does
@@ -391,22 +391,22 @@ The UI is made of **parts**. A part shows one **role**, which is what it is for,
 
 | Role | In `settings.json` | What it is for |
 |---|---|---|
-| `Vitals` | `vitals` | The name, the hit points, the mana and the death of the member |
-| `Notices` | `notices` | What the member has just received |
+| `Vitals` | `vitals` | The name, the hit points, the mana and the death of the player |
+| `Notices` | `notices` | What the player has just received |
 | `OverheadTexts` | `overhead_texts` | The text over the head of a character |
 | `Conversation` | `conversation` | A talk with a character |
-| `Loot` | `loot` | What is on a body that the member searches |
-| `NewMember` | `new_member` | The making of a new member |
+| `Loot` | `loot` | What is on a body that the player searches |
+| `NewCharacter` | `new_character` | The making of a new character |
 | `SavedGames` | `saved_games` | The list of saved games |
 | `Quests` | `quests` | The quests |
-| `Inventory` | `inventory` | What the member carries and wears |
-| `Spells` | `spells` | What the member can cast, mix and learn |
+| `Inventory` | `inventory` | What the player carries and wears |
+| `Spells` | `spells` | What the player can cast, mix and learn |
 | `Character` | `character` | The attributes and the skills, and raising them |
-| `Breath` | `breath` | How much breath the member has left under water |
+| `Breath` | `breath` | How much breath the player has left under water |
 
 The skins are `plain`, `collectors`, `steam` and `custom`. A plain part is a window of Dear
 ImGui, in English, that takes nothing from the game:
-[the windows](party-movement.md#the-windows). A custom part has a look of this engine's
+[the windows](player-movement.md#the-windows). A custom part has a look of this engine's
 own, which neither game has, made of the art of the install.
 
 `ui_parts` in `game/ui_parts.h` lists the parts that are built:
@@ -414,10 +414,10 @@ own, which neither game has, made of the art of the install.
 - a plain part for every role;
 - [the status bar](#the-status-bar) of the Collector's Edition for the vitals, in a game of
   either version;
-- [the member frame](#the-member-frame) of Steam for the vitals, in a game of Steam;
+- [the player frame](#the-player-frame) of Steam for the vitals, in a game of Steam;
 - the part of the Collector's Edition for the breath, which shows nothing, as that game
   does, in a game of the Collector's Edition alone;
-- the breath meter of Steam, in a game of Steam and on the member frame alone;
+- the breath meter of Steam, in a game of Steam and on the player frame alone;
 - [the custom breath meter](#the-custom-breath-meter), in a game of either version.
 
 ### Which part shows a role
@@ -441,14 +441,14 @@ A part can show the game in play when one of these holds:
 A custom part is shown only to who asks for it, by 1 or 2: it is the skin of no version.
 
 A part that is drawn on another part (`UiPart::on`) is shown only when that one is: the
-breath meter of Steam is on the member frame, so a game of Steam that has another part for
+breath meter of Steam is on the player frame, so a game of Steam that has another part for
 the vitals has the plain line for the breath.
 
 A role that no part can show is not shown. A test keeps every role shown in both versions.
 
 `Ui` in `game/ui.cpp` asks for each role and shows its plain window. The windows that open
-one at a time (a new member, the saved games, the quests, what is carried, the spells, the
-character) are kept by their role, whatever skin shows them.
+one at a time (a new character, the saved games, the quests, what is carried, the spells,
+the character) are kept by their role, whatever skin shows them.
 
 ### Which parts can be exchanged
 
@@ -509,12 +509,12 @@ A line of text is one sprite for each glyph, all of the texture of its font
 - The sprites have the colour of the text. It shows in a bitmap font of the mask kind and
   in an atlas font; the glyphs of an indexed font have the colours of their palette, so
   their text is white.
-- A text is UTF-8, as the texts of a member are. A character up to U+00FF has the glyph of
-  that character code of the game: the game's texts are in Windows-1252, and
-  [no font has a glyph](../formats/fonts.md#bitmap-fonts) where that differs from Unicode.
-  A text with a character that the font has no glyph for is drawn in
-  [the fallback font](#the-fallback-font), all of it. In a font without one, a character
-  past U+00FF has the glyph of `?`, and so has a byte that starts no character.
+- A text is UTF-8, as the texts of a player are. A character up to U+00FF has the glyph of
+  that character code of the game: the game's texts are in Windows-1252, and [no font has
+  a glyph](../formats/fonts.md#bitmap-fonts) where that differs from Unicode. A text with
+  a character that the font has no glyph for is drawn in [the fallback
+  font](#the-fallback-font), all of it. In a font without one, a character past U+00FF has
+  the glyph of `?`, and so has a byte that starts no character.
 
 ### The fallback font
 
@@ -544,13 +544,13 @@ that Alegreya has, 1,250 of them: Latin for all of Europe, Vietnamese, Greek and
 - **They are a texture, made once.** The glyphs are drawn at the size of the font into a
   texture 512 wide when the font is loaded, at the start of the game program, and are
   scaled with their part as the glyphs of the game are. For the font of the status bar it
-  is 362 rows high, and for that of the member frame 592.
+  is 362 rows high, and for that of the player frame 592.
 - The two font files are built into the program. They are not in the repository: CMake
   fetches them, and with them stb_truetype, which makes pixels of their outlines
   ([notices](../../THIRD_PARTY_NOTICES.md#alegreya)).
 
 The game program gives a fallback to the font of the name on the status bar and to the font
-of the name on the member frame. The font of the level draws digits and has none.
+of the name on the player frame. The font of the level draws digits and has none.
 
 ### The status bar
 
@@ -565,13 +565,13 @@ its palette.
 It shows a game of Steam too, for who asks for it: an install of Steam has its art, and
 Steam's rules have all that it shows. It has no place for the mana of Steam. Of the two
 totals that Steam has for a level, the bar of the experience goes by the one that the rules
-ask for and not by the one that Steam shows, so it is full when the member levels up.
+ask for and not by the one that Steam shows, so it is full when the player levels up.
 
-### The member frame
+### The player frame
 
-`ui::MemberFrame` (`engine/ui/member_frame.h`) is the part of Steam for the vitals, and
+`ui::PlayerFrame` (`engine/ui/player_frame.h`) is the part of Steam for the vitals, and
 what a game of Steam has unless the settings ask for another. Of
-[the game's](#the-member-frame-of-steam) it has the frame, [the portrait](#the-portrait),
+[the game's](#the-player-frame-of-steam) it has the frame, [the portrait](#the-portrait),
 the bars of the hit points, of the mana and of the experience, the two icons, the name, the
 level, the icon of the class and [the breath](#the-breath-meter-of-steam), which is the
 part of Steam for the role `Breath`. The pieces of the two textures are sprites that are
@@ -579,14 +579,14 @@ filtered linearly, each side of a rectangle rounded to a pixel by itself as in t
 The two [texts](#text) are scaled as the pieces and not rounded. The game program reads the
 two textures and the two atlas fonts from the install at its start, the fonts with what
 [`fonts.odl`](../formats/fonts.md#what-the-programs-give-the-fonts) has for their numbers.
-`MemberFrame::shown_name` changes the case of the letters that the game knows. A character
+`PlayerFrame::shown_name` changes the case of the letters that the game knows. A character
 past U+00FF counts as a letter of its word and keeps its case. So do ß and ÿ, of which the
 game makes one the capital of the other: its fonts show ß for both.
 
 ### The portrait
 
 `scene::portrait_of` (`engine/scene/portrait.h`) works out [the
-shot](#the-portrait-on-the-member-frame) for a creature: the creature turned and upright,
+shot](#the-portrait-on-the-player-frame) for a creature: the creature turned and upright,
 the camera with its view, and the light as the sums of `level::lighting_by` leave it.
 `scene::portrait_pose` gives the pose for the portrait, which is not the pose that the
 creature has in the scene: the start of the animation in which it stands at ease, or the
@@ -598,19 +598,19 @@ the body wears is not counted, so a helm does not change the shot. The camera lo
 the side that the game's camera is on, from as far as makes the larger of the head's width
 and height half as wide as the portrait, which is about what the game shows of a human on
 a screen 1,280 wide. It aims over the middle of the head by as much as puts that middle in
-the middle of the 67 × 67 pixels that the frame shows. All nine body types of a member
+the middle of the 67 × 67 pixels that the frame shows. All nine body types of a player
 have that bone. A body without it, or with no vertex on it, gets the game's shot.
 
-`draw_portrait` of `scene::LevelScene` and of `scene::OverworldScene` draws the leader alone
+`draw_portrait` of `scene::LevelScene` and of `scene::OverworldScene` draws the player alone
 by it, with what it wears and holds. It is drawn into a target of its own, a
 `render::OffscreenTarget` with the colour format of the frames, which gives the portrait
 back as an image. `scene::portrait_field_of_view` gives the field of view for a screen, as
 the game's view has it.
 
 `Ui::prepare` of the game program takes the portrait, before the render pass of a frame:
-when the member frame has none, when what the scene draws the leader dressed by
+when the player frame has none, when what the scene draws the player dressed by
 (`Play::shown_dress`) is no longer what the portrait was taken of, and when the size of
-the screen is another. `MemberFrame::shown_portrait` cuts the 67 × 67 pixels that the
+the screen is another. `PlayerFrame::shown_portrait` cuts the 67 × 67 pixels that the
 frame shows out of the portrait and gives each the alpha of the round mask. That is a
 texture of its own, which the frame draws as any of its pieces, before them all.
 
@@ -625,13 +625,13 @@ own, for who asks for it in a game of either version:
 
 It is a plate of the Collector's Edition (`interface/HitDamageBarV2.bmp`) at the top of the
 screen, in its middle, crowded with bubbles. A bubble has the shape of the one that a
-member lets out under water (`efxgfx/bubble.al8`, its alpha alone), in a pale blue. An
+player lets out under water (`efxgfx/bubble.al8`, its alpha alone), in a pale blue. An
 install of either version has both files.
 
 - **One bubble for each half second of breath**, 200 at the most and 10 at the least, and
   the plate is as long as its bubbles ask for, 1.5 pixels each: its two ends, and between
   them as much of its middle as is needed, more than once over where the bitmap is too
-  short. A member with more than 100 seconds of breath has 200 bubbles that each last
+  short. A player with more than 100 seconds of breath has 200 bubbles that each last
   longer. The longest plate is 318 pixels, which leaves the status bar free on a screen of
   4:3.
 - **The bubbles** rest all along the hollow of the plate, each at a height and of a size of
@@ -646,16 +646,16 @@ install of either version has both files.
 - The breath is taken as it runs, to the fraction of a second, and not in the 4 seconds at
   a time that [the rules](statuses.md) count.
 - **It pulses in red when the breath runs low**: the plate and the bubbles, three times in
-  two seconds from 10 seconds on, or from half of the breath of a member that has less
+  two seconds from 10 seconds on, or from half of the breath of a player that has less
   than 20. Twice as fast once the breath is spent.
-- **It comes down** in a fifth of a second when the member goes under water. With the head
+- **It comes down** in a fifth of a second when the player goes under water. With the head
   out again the bubbles come back from the left in a third of a second, small at first, and
-  the meter fades in 0.6 seconds. Of a member that has drowned it fades as it is, empty.
+  the meter fades in 0.6 seconds. Of a player that has drowned it fades as it is, empty.
 - It is laid out in the pixels of a screen 600 high and scaled by the height of the screen,
   as the status bar is.
 
 The game program reads the two files and gives them to `BreathMeter::loaded`. `Ui::advance`
-tells the meter the breath of the member and the time of each frame, and `Ui::draw` adds
+tells the meter the breath of the player and the time of each frame, and `Ui::draw` adds
 its sprites.
 
 ## Not as in the game
@@ -664,22 +664,22 @@ its sprites.
 - The breath meter of Steam is over the place of the portrait on a screen of any size.
   The game has it there only on a screen of 1,280 × 1,024, and
   [out of place](#the-breath-meter-of-steam) on any other.
-- In a game of the Collector's Edition neither the breath nor the death of the member
+- In a game of the Collector's Edition neither the breath nor the death of the player
   shows, as in the game.
-- The portrait is of the member standing at ease and upright, whatever it does. The game
+- The portrait is of the player standing at ease and upright, whatever it does. The game
   takes the pose of the moment.
 - The head takes as much of the ring for every body type and on a screen of any size,
   because the camera stands as far off as the head is large. The game has
-  [one distance for all](#the-portrait-on-the-member-frame), which cuts the larger heads,
+  [one distance for all](#the-portrait-on-the-player-frame), which cuts the larger heads,
   and it shows less of any head the wider the screen is. Only the perspective still goes
   by the screen.
 - The portrait is taken in the frame after the one in which a window changes what the
-  leader wears, once the scene has dressed the leader, and the game takes it two frames
+  player wears, once the scene has dressed the player, and the game takes it two frames
   after. It is taken again when the size of the screen changes, which was not read for the
-  game. A member whose model changes with the same gear on keeps the portrait that it had.
-- A member without a class has no icon of one on the member frame. The game draws what is
+  game. A player whose model changes with the same gear on keeps the portrait that it had.
+- A player without a class has no icon of one on the player frame. The game draws what is
   beside the sheet.
-- In a game of Steam nothing but the empty bar of the hit points says that the member is
+- In a game of Steam nothing but the empty bar of the hit points says that the player is
   dead.
 - A name can hold any character, and the game takes one in its own character codes. A
   name with a letter that the font of the game lacks is drawn in
@@ -726,16 +726,16 @@ its sprites.
   among those of the game.
 - **Either [screen of a lock or a trap](#the-screen-of-a-lock-or-a-trap) works under the
   rules of either version.** Its button BASH does what the rules of the game say: the
-  member tries by itself under those of the Collector's Edition, and each press adds to the
+  player tries by itself under those of the Collector's Edition, and each press adds to the
   Bash under Steam's. The bar of Steam's screen stays empty under the rules of the
   Collector's Edition.
 
 ## Not there yet
 
-- The widgets, and every part that is not a plain one, but for the status bar, the member
+- The widgets, and every part that is not a plain one, but for the status bar, the player
   frame and the custom breath meter.
-- The rest of the member frame of Steam: the frame of another creature and the entries of
-  the other members.
+- The rest of the player frame of Steam: the frame of another creature and the entries of
+  the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
   like. Until the engine has one, a custom part is code of the engine.
 - Settings for how the UI is scaled: stretched across as in Steam's game, or not.

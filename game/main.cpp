@@ -29,7 +29,7 @@ using namespace odl;
 
 namespace {
 
-// In seconds. Caps a frame's time step, so that the leader does not walk on through a longer stall.
+// In seconds. Caps a frame's time step, so that the player does not walk on through a longer stall.
 constexpr float max_frame_seconds = 0.1F;
 
 struct Options {
@@ -45,18 +45,18 @@ struct Options {
 
 int usage() {
     std::cerr << "usage: open-dlords <game-dir> [options]\n\n"
-                 "Plays the game that is installed in <game-dir>: so far, one member of the party walks\n"
+                 "Plays the game that is installed in <game-dir>: so far, one player character walks\n"
                  "about on the overworld or in a level, and talks with the characters there. A new game\n"
-                 "asks who the member is.\n\n"
+                 "asks who the character is.\n\n"
                  "  --load <file>         Go on from a saved game: one of this program, or one of the game's\n"
-                 "                        own, of which it takes the member that is played, the place, the\n"
+                 "                        own, of which it takes the character that is played, the place, the\n"
                  "                        hour and the state flags.\n"
                  "                        --level and --hour then change nothing\n"
                  "  --level <name>        Start in the level of that name, not on the overworld\n"
                  "  --hour <0-24>         The hour of the day, 12 if not given\n"
                  "  --doors-give-up       Have a door that somebody blocks go back and stay there. In the\n"
                  "                        game it tries again and again, and may crush somebody to death\n"
-                 "  --no-encounters       Have no creatures appear around the party at random\n"
+                 "  --no-encounters       Have no creatures appear around the player at random\n"
                  "  --size <W>x<H>        Play in a window of that size, whatever settings.json says\n"
                  "  --import-dir <dir>    Where the data imported from the game's executable is kept\n"
                  "  --device <name>       Part of the name of the GPU to use\n"
@@ -68,16 +68,16 @@ int usage() {
                  "Space to jump, Shift to use what is ahead or to speak to the character there, 1 of the\n"
                  "number pad to strike and 3 to raise the guard, Delete and End to have the camera\n"
                  "nearer or farther, Escape to leave. The mouse turns and looks up and down, and round\n"
-                 "the leader with Ctrl held; its wheel has the camera nearer or farther, its left button\n"
+                 "the player with Ctrl held; its wheel has the camera nearer or farther, its left button\n"
                  "strikes at what is ahead and its right one raises the guard. F opens and shuts the\n"
-                 "doors of a level. F5 saves the game and F9 goes back to where the member was saved, or\n"
-                 "shows the saved games of all members if it has none. L shows the quests and I what the\n"
-                 "member carries. Escape shuts a window or ends a conversation before it leaves.\n\n"
+                 "doors of a level. F5 saves the game and F9 goes back to where the character was saved, or\n"
+                 "shows the saved games of all characters if it has none. L shows the quests and I what the\n"
+                 "player carries. Escape shuts a window or ends a conversation before it leaves.\n\n"
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
                  "forward and a sideways key together run at 45 degrees, as in the Steam release, and\n"
-                 "tilt_under_water has the body lean to where the member looks also while it hovers and\n"
-                 "fights under water. orbit_camera has the mouse turn the camera round a leader who\n"
-                 "stands still, and a leader who moves or acts turn to face away from the camera.\n"
+                 "tilt_under_water has the body lean to where the player looks also while it hovers and\n"
+                 "fights under water. orbit_camera has the mouse turn the camera round a player who\n"
+                 "stands still, and a player who moves or acts turn to face away from the camera.\n"
                  "stiff_camera has the camera follow the mouse without easing. F1 opens a window that\n"
                  "changes the fixes, the resolution, fullscreen and the skins of the UI while you play,\n"
                  "and writes them to the file.\n";
@@ -184,7 +184,7 @@ std::vector<Ui::SavedGame> quick_saves(const std::filesystem::path& folder, cons
     std::vector<Ui::SavedGame> saves;
     for (const auto& file : data::quick_saves_in(folder)) {
         or_say_why_not([&] {
-            const auto character = saved_in(file, game).members.front().character.value();
+            const auto character = saved_in(file, game).players.front().character.value();
             saves.push_back({file, character.name + ", level " + std::to_string(character.level) + ", saved " +
                                        time_of(file)});
         });
@@ -221,9 +221,9 @@ int play(const Options& options) {
     platform::Overlay overlay(window.handle, device, target.render_pass());
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
     if (!start.save) {
-        ui.make_a_member(quick_saves(saves, game));
+        ui.create_character(quick_saves(saves, game));
     }
-    // True while a window has the mouse cursor. Otherwise the mouse turns the leader.
+    // True while a window has the mouse cursor. Otherwise the mouse turns the player.
     bool mouse_is_free = true;
 
     std::uint64_t shown = 0;

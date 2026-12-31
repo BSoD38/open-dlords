@@ -13,10 +13,10 @@
 
 namespace odl::ui {
 
-// The frame of the member that the player controls in the Steam version, at the top left of the screen: its name,
-// its portrait, its level, its class, its hit points, its mana, its experience, whether it is poisoned or afraid
-// (steam `00503a90`), and how much of its breath it has spent (steam `00503890`).
-struct MemberFrame {
+// The frame of the player character in the Steam version, at the top left of the screen: its name, its portrait, its
+// level, its class, its hit points, its mana, its experience, whether it is poisoned or afraid (steam `00503a90`), and
+// how much of its breath it has spent (steam `00503890`).
+struct PlayerFrame {
     // From the folder of the game. Both have an alpha channel.
     static constexpr const char* texture_file = "interface_DL2012/CharMap_DL2012_GUI_V07_RM.bmp";
     static constexpr const char* class_icons_file = "interface_DL2012/ClassSkill_DL2012_GUI_V08_RM.bmp";
@@ -26,15 +26,15 @@ struct MemberFrame {
     // `name` as the frame has it: every word with a capital for its first letter and small letters after it
     // (steam `004a2210`), both in UTF-8. The letters are those of the character codes of the game.
     static std::string shown_name(std::string_view name);
-    // The class whose icon the frame has, of the classes of a member in the order taken: a class number from 1,
-    // or 0 or less for none.
+    // The class whose icon the frame has, of the classes of a player in the order taken: a class number from 1, or 0 or
+    // less for none.
     static int shown_class(std::span<const std::int8_t> classes);
-    // What the frame shows of `portrait_image`, the square image of 128 pixels that the game takes of a member: the
+    // What the frame shows of `portrait_image`, the square image of 128 pixels that the game takes of a player: the
     // part behind its ring, through the round mask that is in `frame_art`, the image of `texture_file`. Its
     // colours are multiplied by its alpha. Throws std::invalid_argument for an image that is too small.
     static formats::Image shown_portrait(const formats::Image& portrait_image, const formats::Image& frame_art);
 
-    struct Member {
+    struct Player {
         // Each byte is a character code of the game.
         std::string_view name{};
         int level = 0;
@@ -45,7 +45,7 @@ struct MemberFrame {
         int mana = 0;
         int max_mana = 0;
         int experience = 0;
-        // The total experience of the level that the member has, and of the next level.
+        // The total experience of the level that the player has, and of the next level.
         int experience_of_level = 0;
         int experience_of_next_level = 0;
         bool poisoned = false;
@@ -65,7 +65,7 @@ struct MemberFrame {
     Font level_font;
 
     // Adds its sprites for a screen of this size in pixels.
-    void add(std::vector<Sprite>& sprites, const Member& member, float screen_width, float screen_height) const;
+    void add(std::vector<Sprite>& sprites, const Player& player, float screen_width, float screen_height) const;
 };
 
 } // namespace odl::ui

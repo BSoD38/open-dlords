@@ -16,7 +16,7 @@
 #include <vector>
 
 inline constexpr float frame = 1.0F / 30.0F;
-inline constexpr std::uint32_t me = odl::level::first_party_member;
+inline constexpr std::uint32_t me = odl::level::player_number;
 inline constexpr std::uint16_t monster = 1;
 // A spell that summons one creature.
 inline constexpr std::size_t beast = 50;
@@ -51,7 +51,7 @@ struct Fighting {
     std::int8_t steal = 0;
 };
 
-// An overworld of flat ground without random encounters, and a leader who looks along z.
+// An overworld of flat ground without random encounters, and a player who looks along z.
 struct Field {
     enum : std::uint16_t { club = 1, bow, arrow };
 
@@ -93,8 +93,8 @@ struct Field {
         simulation->set_growth_rules(odl::rules::Growth(steam, character_rules));
         simulation->set_loot_rules({odl::formats::RecordTable{}, odl::formats::RecordTable{}, items}, item_models);
         simulation->set_spawning({&places, &monsters, odl::rules::Encounters(steam), 0, true, {}});
-        simulation->set_leader({30, start, 0.0F, actions});
-        simulation->leader()->character = &character;
+        simulation->set_player({30, start, 0.0F, actions});
+        simulation->player()->character = &character;
     }
     Field(const Field&) = delete;
 
@@ -154,11 +154,11 @@ struct Field {
         }
     }
     // No creature sees as far as this.
-    void send_the_leader_away() {
-        simulation->leader()->movement.set_position(start - odl::formats::Vec3{0.0F, 0.0F, 60000.0F});
+    void send_the_player_away() {
+        simulation->player()->movement.set_position(start - odl::formats::Vec3{0.0F, 0.0F, 60000.0F});
     }
-    float from_the_leader(std::uint32_t number) {
-        return length(actor(number).creature.position - simulation->leader()->movement.feet());
+    float from_the_player(std::uint32_t number) {
+        return length(actor(number).creature.position - simulation->player()->movement.feet());
     }
 };
 

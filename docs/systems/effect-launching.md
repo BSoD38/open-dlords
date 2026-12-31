@@ -32,8 +32,8 @@ triggers and the NPC scripts of both releases name the same effects.
 | A trap goes off | `0053bd30` | |
 | A prop breaks | `0053b420` | |
 | An item is picked up | `0042a810` | |
-| A party member under water | `00496ac0` | |
-| A party member comes back to life | `00419890` | `00426de0` |
+| A player character under water | `00496ac0` | |
+| A player character comes back to life | `00419890` | `00426de0` |
 | A creature appears | `00465740` | `0047bb20` |
 
 ## The request
@@ -67,8 +67,8 @@ These are the types that matter here:
 | Type | What it does |
 |---|---|
 | 1 | An attack lands: the game works out [what it does](#hits-and-what-they-do) |
-| 2 | A missile leaves a creature that is not of the party |
-| 3 | A missile leaves a party member |
+| 2 | A missile leaves a creature that is not of the player |
+| 3 | A missile leaves a player character |
 | 4 | [A prop breaks](#props-and-places) |
 | 5 | A shot or thrown item [leaves](combat.md#how-a-missile-flies). It is not an effect |
 | 7 | Steam alone: a [spell without a missile](#spells) works |
@@ -83,19 +83,19 @@ A creature that staggers, is held, dies or goes away loses all its actions but t
 **A missile** is queued with its kind, the number of its spell, a delay, an angle and where
 on the creature it starts (`00421310`). When it is due the game works out how it is aimed:
 
-- **By a creature** that is not of the party: from 128 units in front of it, 0.75 of its height
-  up, at 0.75 of the height of the second creature of the action. Past 2,048 units the aim is
-  off by up to a sixteenth of the distance beyond that, along both axes of the ground. With no
-  second creature it is aimed 16,384 units ahead.
-- **By a party member**: from 0.75 of the member's height up, at the same height of the target
-  that the member has by then, or 49,152 units along the member's view direction. The place it
-  is aimed at is then taken 512 units nearer.
+- **By a creature** that is not of the player: from 128 units in front of it, 0.75 of its
+  height up, at 0.75 of the height of the second creature of the action. Past 2,048 units the
+  aim is off by up to a sixteenth of the distance beyond that, along both axes of the ground.
+  With no second creature it is aimed 16,384 units ahead.
+- **By a player character**: from 0.75 of the player's height up, at the same height of the
+  target that the player has by then, or 49,152 units along the player's view direction. The
+  place it is aimed at is then taken 512 units nearer.
 - **An angle** that is not 0 turns the aim to the side by that much, in units of 1,024 to a turn,
   before it strays.
 - **Where it starts** is the [socket](#spells) that it is queued with, if it has one, and not the
   place it is aimed from.
 
-**In Steam** the target of a member is the one of the cast, or else its target of the moment, and
+**In Steam** the target of a player is the one of the cast, or else its target of the moment, and
 its view direction counts for 65,536 units. An action can also wait for the countdown of [a cast
 that damage puts off](spells.md#a-cast-that-is-struck): types 3, 7 and 50 do when they are queued
 so, and a creature's missile never does.
@@ -167,7 +167,7 @@ The four later blasts of 79 are turned by 64 to 127, and carry spell 79.
 
 A missile from the hands starts at sockets 0 and 1: 21 and 22 of body type 37, and the other way
 round for 83. The beams of 24 and 138 start at socket 27, as does 83 from body types 63, 149 and
-150. A breath starts at the first hand of a member and at the mouth of a creature:
+150. A breath starts at the first hand of a player and at the mouth of a creature:
 
 | Spell | Socket | Of body types |
 |---|---|---|
@@ -215,7 +215,7 @@ In Steam:
 
 - 4, 85 to 87, 91, 92, 94, 95, 97, 98, 100 and 101 go to a target on the side of the caster, and else to
   the caster itself (`00422490`).
-- 11, 12, 14, 34, 45, 63, 67, 77, 79, 80, 84, 115 and 122 go to the target. A member that has none
+- 11, 12, 14, 34, 45, 63, 67, 77, 79, 80, 84, 115 and 122 go to the target. A player that has none
   casts them at the nearest enemy ahead (`00422460`).
 
 ### What Steam does differently
@@ -230,8 +230,8 @@ In Steam:
 
 ## Weapons and items
 
-**A weapon that shoots magic** (`0042bd10`) uses one of its charges and queues a missile by
-the [kind of its charges](../formats/item-table.md), both for a creature and for a member. Both
+**A weapon that shoots magic** (`0042bd10`) uses one of its charges and queues a missile by the
+[kind of its charges](../formats/item-table.md), both for a creature and for a player. Both
 releases have the same table:
 
 | Number | Kinds queued | Spell | After |
@@ -247,8 +247,8 @@ releases have the same table:
 | 12 | 92 | 65 | 0.5 s |
 
 The missile starts at the weapon and is aimed as that of a spell. A shot takes the use time of the
-weapon, or 200 ms for a weapon that asks for no ammunition, and the delay between the attacks of
-its bearer. A member plays action 51 for all but number 5, as do body types 7, 84, 107 and 116; other
+weapon, or 200 ms for a weapon that asks for no ammunition, and the delay between the attacks of its
+bearer. A player plays action 51 for all but number 5, as do body types 7, 84, 107 and 116; other
 creatures stand still.
 
 The same routine has one case of its own: one item, in the hand of one kind of creature,
@@ -271,7 +271,7 @@ Steam release a parry by the skill of that name throws them too. An attack that 
 the Collector's Edition has parried, or that gets through and does nothing throws none.
 
 - **At a shield** they are 128 units from the socket that holds it, towards the attacker's
-  chest: socket 15 of a member's body, and of a creature's the one that a table by its body type
+  chest: socket 15 of a player's body, and of a creature's the one that a table by its body type
   gives (`00425f00`). There the kind goes by what shields the target: 114 with status 27, 95
   with 28, 96 with 29, and 118, 1,024 units higher, for body types 63, 149 and 150.
 - **Elsewhere**, and for a body type without such a socket, they are some way from the target's feet
@@ -303,7 +303,7 @@ A creature with status 28 that blocks an attack hurts the one that struck, which
 
 **A creature that is hurt** (`0041ba50`) shows a kind three quarters up its body and 212
 units in front of it, by a number in its record: 107 for 0, 108 for 1, 112 for 2, and nothing
-for any other. A member of the party shows 107. Four causes of damage show nothing.
+for any other. A player character shows 107. Four causes of damage show nothing.
 
 **A creature that dies** queues kind 113 for the moments its body comes down, for some
 kinds of creature: once or twice, between 0.75 and 4.03 seconds later. One kind of monster
@@ -400,11 +400,11 @@ commands](npc-scripts.md). Every script of the game that does names kind 123.
 
 ## The rest
 
-- **Under water.** A party member whose head is under water, and who has breath left,
+- **Under water.** A player character whose head is under water, and who has breath left,
   shows kind 43 at its head every four seconds (`00496ac0`).
-- **Back to life.** A party member that comes back to life shows kind 63 when the routine
-  has who brings it back, and kind 61 when it has no one and the member loses a point of
-  an attribute instead (`00419890`).
+- **Back to life.** A player character that comes back to life shows kind 63 when the
+  routine has who brings it back, and kind 61 when it has no one and the player loses a
+  point of an attribute instead (`00419890`).
 - **What an effect leaves.** Some kinds make another where they end: [the lit
   kinds](effect-lights.md) leave 102, 116 or 127.
 
@@ -419,10 +419,10 @@ commands](npc-scripts.md). Every script of the game that does names kind 123.
 | 24, 31, 35, 92, 126, 137 | A spell, and [a weapon that shoots magic](#weapons-and-items) |
 | 25 | A spell, a weapon that shoots magic, [a trap and an event](#props-and-places) |
 | 33, 124, 134 | A spell and an event |
-| 43 | [A party member under water](#the-rest) |
-| 61 | [A party member that comes back to life](#the-rest) |
+| 43 | [A player character under water](#the-rest) |
+| 61 | [A player character that comes back to life](#the-rest) |
 | 62, 64 | A spell |
-| 63 | A spell, and a party member that comes back to life |
+| 63 | A spell, and a player character that comes back to life |
 | 65 | [A creature that a spell calls](#spells) |
 | 68, 95, 114, 122 | [A hit effect](#hits-and-what-they-do) |
 | 96, 125 | A hit effect, and the code of a level |

@@ -12,7 +12,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
   "segment": 7,
   "level": 2,
   "hour": 21.25,
-  "members": [
+  "players": [
     {
       "position": { "x": 3584.0, "y": -300.0, "z": 1024.0 },
       "heading": 256.0,
@@ -70,16 +70,16 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 
 | Key | Meaning |
 |---|---|
-| `version` | 3. Versions 1 and 2 are read as well. Version 1 has no `character`, and up to version 2 the `amount` of a crystal and of a rune stone is the number of its charges. A file of any other version is refused |
+| `version` | 3. Versions 1 and 2 are read as well. Version 1 has no `character`, and up to version 2 the `amount` of a crystal and of a rune stone is the number of its charges. A key that had another name in an older file is read by that name too. A file of any other version is refused |
 | `release` | `collectors` or `steam`: a game goes on with the files of the release it was begun with |
-| `segment`, `level` | Where the party is. Levels count from 1, and 0 is the overworld |
+| `segment`, `level` | Where the player is. Levels count from 1, and 0 is the overworld |
 | `hour` | Time of the day, 0 to 24 |
-| `members` | The party, the one that is played first. `position` is in world units from the origin of the level, or on the overworld from its corner; `heading` is 1024 to a full turn |
-| `character` | [What the member is, has and knows](#the-character-of-a-member). One without it gets the character that a new game starts with |
+| `players` | The player, the one that is played first. `position` is in world units from the origin of the level, or on the overworld from its corner; `heading` is 1024 to a full turn |
+| `character` | [What the player is, has and knows](#the-character-of-a-player). One without it gets the character that a new game starts with |
 | `flags` | The [state flags](../systems/scene-logic.md) that are not 0 |
-| `segments` | [What became of each segment](#what-became-of-a-segment) that the party has been in. Any other, and all of them in a file without the key, are as the game's files have them |
+| `segments` | [What became of each segment](#what-became-of-a-segment) that the player has been in. Any other, and all of them in a file without the key, are as the game's files have them |
 
-## The character of a member
+## The character of a player
 
 `odl::data::Character`. How the numbers come about is on
 [the page of a character's growth](../systems/character-growth.md).
@@ -101,20 +101,20 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `bank` | The experience of the Steam release that has bought no skill point yet. 0 in a file without the key |
 | `hit_points`, `gold` | |
 | `under_water_for` | The seconds for which it has [held its breath](../systems/statuses.md#under-water). 0 in a file without the key |
-| `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn. One that has worn has `condition`, what is left of its durability, and one that is not made as its record says has `make`: its `quality`, its `grade` and its `bonuses`, each with its [kind](item-table.md#item-instances) and its amount. One that was [used](../systems/inventory.md#using-an-item) has `cooldown`, the seconds until it can be used again. One that has lost [charges](../systems/spells.md#what-a-cast-takes) has `spent`, how many of them, and one that gets charges back has `recharging`, the seconds that count towards the next. `learned` is `true` for a spell or an ability in the book of a member of the Steam release |
+| `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn. One that has worn has `condition`, what is left of its durability, and one that is not made as its record says has `make`: its `quality`, its `grade` and its `bonuses`, each with its [kind](item-table.md#item-instances) and its amount. One that was [used](../systems/inventory.md#using-an-item) has `cooldown`, the seconds until it can be used again. One that has lost [charges](../systems/spells.md#what-a-cast-takes) has `spent`, how many of them, and one that gets charges back has `recharging`, the seconds that count towards the next. `learned` is `true` for a spell or an ability in the book of a player of the Steam release |
 | `ranged_in_hand` | Whether it holds [its ranged weapon](../systems/inventory.md#the-melee-and-the-ranged-weapon) and not the melee one. `false` in a file without the key |
 | `status_effects` | [Its status effects](#status-effects). Nothing in a file without the key |
 | `quests` | The values that are not 0, of 256 |
-| `dialogue_states` | For the characters of each [script](../systems/npc-scripts.md) that had to do with the member: the 32 bits that the script keeps of it (`pflag`), and what the member can ask them about, in the order learned, with whether it has asked |
+| `dialogue_states` | For the NPCs of each [script](../systems/npc-scripts.md) that had to do with the player: the 32 bits that the script keeps of it (`pflag`), and what the player can ask them about, in the order learned, with whether they have asked |
 
 A race, a heraldry, a skill, a quest or a status that the game has no number for is refused, and so is an
 `id` that is no UUID: it becomes the name of a folder.
 
 ### Status effects
 
-`odl::data::StatusEffects`, of a member and of a creature. All times are in seconds, and what a file leaves
-out is 0 or none. A time or a number beyond what play gives becomes the nearest that the rules can reckon
-with: 0 to 1,000,000, 16 for the level of a poison and 3 for a `count`.
+`odl::data::StatusEffects`, of a player and of a creature. All times are in seconds, and what a file
+leaves out is 0 or none. A time or a number beyond what play gives becomes the nearest that the
+rules can reckon with: 0 to 1,000,000, 16 for the level of a poison and 3 for a `count`.
 
 | Key | Meaning |
 |---|---|
@@ -124,11 +124,11 @@ with: 0 to 1,000,000, 16 for the level of a poison and 3 for a `count`.
 | `hold_action` | The action that its body plays while it is held |
 | `poison`, `next_poison`, `poison_wanes` | The level of the [poison](../systems/statuses.md#poison), the time to its next damage and until it may lose a level |
 | `diseased`, `stone` | |
-| `owner`, `owned_for` | The member that it fights for, and for how long, 0 for good |
+| `owner`, `owned_for` | The player that it fights for, and for how long, 0 for good |
 | `flees`, `aura` | Of the Steam release: how long it runs away in fear, and the points left of Divine Aura |
 | `burn` | [Its fire or wound](../systems/statuses.md#fire-and-wounds): the time `left` of the `total_seconds`, the time to the `next` damage, the `strength`, the `sprite` of the flames with their `place` from its feet, `size` and `growth` a second |
 | `enchantment` | The `spell` on its melee weapon, and the time `left` |
-| `holds`, `frosts` | Of the Steam release: how often a member was held or frozen lately (`count`), and when that is `forgotten_in` |
+| `holds`, `frosts` | Of the Steam release: how often a player was held or frozen lately (`count`), and when that is `forgotten_in` |
 
 ## What became of a segment
 
@@ -141,14 +141,14 @@ not as the tables have them are there.
 |---|---|
 | `number` | Of the segment, 0 for the overworld |
 | `triggers` | Whether it is on, the value of its flag when that was last looked at, and its arguments if an event has changed them. A flag that was seen fires nothing again |
-| `areas` | Whether it is on, and whether the member is in it |
+| `areas` | Whether it is on, and whether the player is in it |
 | `switches` | How it stands, whether it can be used, and in `unlocked` whether it [needs its key no more](../systems/scene-logic.md#switches) |
 | `specials`, `traps` | The numbers of those that are over. Traps count from 0. The prop of one that is over is open |
 | `rolled_traps` | The locks and the traps that [wait for an attempt](../systems/scene-logic.md#traps): the `trap`, counted from 0, the `effect` that its first use has kept of those of its record, 0 for a lock, whether the lock is `jammed`, and the `times_sprung` of a trap that wears out. One whose trap is over, or whose effect the record does not have, is passed over |
 | `props` | What an event has done to a prop, or to an item that lies in the world: whether it is `shown`, `on` and `usable`, how far it is from where it was placed (`offset`), where its walk ends (`walks_to`) and how fast it goes (`speed`). `in_place_of` is the prop that it was [swapped](../systems/event-instructions.md#props) with, from where the two distances count then, 0 for none. `circle` is the way of one that [goes round a point](../systems/event-instructions.md#objects-that-move): the `centre`, the `radius`, the `angle`, the `speed`, and in `others_before` how many objects were under way before it. `light` is the [light](../systems/event-instructions.md#effects-sounds-and-lights) that a prop with an emitter was given: its `radius` and its `colour` |
 | `beams` | The [beams of light](../systems/event-instructions.md#effects-sounds-and-lights) between props: the `kind`, a row of the table of beams, the `number` that an event ends it by, the props `from` and `to` with the sockets `from_socket` and `to_socket`, and how far both ends are `raised_by` |
 | `waiting` | The events that go on later: the trigger, the instruction, who set it off, and what it waits for |
-| `woken` | Creatures that an event woke on a level where the party has not been since |
+| `woken` | Creatures that an event woke on a level where the player has not been since |
 | `vulnerabilities` | Creatures of such a level that an event has made [impossible to hurt](../systems/event-instructions.md#what-cannot-be-hurt), or possible to hurt again: the `creature` and `can_be_hurt`, in the order in which it was said |
 | `attached` | Items that an event or a switch has [put at a prop](../systems/event-instructions.md#items) of such a level: the `prop`, the `item`, 0 to take away what the prop holds, and `held` for one that nobody can pick up |
 | `placed_items` | Items that events have [placed over props](../systems/event-instructions.md#items) and that nobody has taken: the `slot`, the `item`, the `prop`, the `offset` from it, the `heading`, and whether the item is `usable`, that is, can be picked up |
@@ -157,15 +157,15 @@ not as the tables have them are there.
 | `encounters_on` | Whether the game starts [random encounters](segment-table.md#the-random-encounters) there, once an event or a pick-up has said so |
 | `stops_healing` | Whether [nothing heals](../systems/event-instructions.md#the-text-and-the-end) there |
 | `encounter_tables` | The [tables](encounter-table.md#the-table-of-a-place) that events have given the levels: the `table`, and the `level` counted from 1, none for every level |
-| `levels` | The levels that the party has been on, and 0 for the overworld |
+| `levels` | The levels that the player has been on, and 0 for the overworld |
 
 | Key of a level | Meaning |
 |---|---|
 | `doors` | Those that are not shut: how far each is open, and how far it still goes if it stops before its end |
 | `waypoints` | Those at a door that are not as with every door shut |
-| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone, and `holds`, the numbers of the [items on its body](../systems/treasure.md#what-the-dead-leave). One whose shield has worn has `shield_condition`, 0 for one that broke, and one whose weapons have worn has `weapon_condition` and `second_weapon_condition`. One without a script that an event has made impossible to hurt has `cannot_be_hurt`; for one with a script, the `orders` of the script say so. One of a kind that both walks and [flies](../systems/creature-behaviour.md#flying) has `flies`, whether it is in the air. `status_effects` is [as that of a member](#status-effects) |
+| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone, and `holds`, the numbers of the [items on its body](../systems/treasure.md#what-the-dead-leave). One whose shield has worn has `shield_condition`, 0 for one that broke, and one whose weapons have worn has `weapon_condition` and `second_weapon_condition`. One without a script that an event has made impossible to hurt has `cannot_be_hurt`; for one with a script, the `orders` of the script say so. One of a kind that both walks and [flies](../systems/creature-behaviour.md#flying) has `flies`, whether it is in the air. `status_effects` is [as that of a player](#status-effects) |
 | `broken` | The [props in pieces](../systems/prop-animation.md#a-prop-that-breaks), by their numbers among the objects |
-| `spawned` | (`made` in an older file.) The living creatures that [an encounter spawned](../systems/random-encounters.md#what-the-code-here-does): the monster, its [spawn flags](../systems/monsters-and-items.md#a-monster), its number among the objects, what one of `creatures` has, and `stronger`, the tenths that the encounter or the spell added to its [strength](../systems/statuses.md#the-strength-of-a-creature). One that a [spell has summoned](../systems/spells.md#summoning) has `summoned`: its `owner`, 0 for the member and none once it has broken free, the `seconds_left` until it leaves, and `loyal_for`, the seconds until it may break free |
+| `spawned` | The living creatures that [an encounter spawned](../systems/random-encounters.md#what-the-code-here-does): the monster, its [spawn flags](../systems/monsters-and-items.md#a-monster), its number among the objects, what one of `creatures` has, and `stronger`, the tenths that the encounter or the spell added to its [strength](../systems/statuses.md#the-strength-of-a-creature). One that a [spell has summoned](../systems/spells.md#summoning) has `summoned`: its `owner`, 0 for the player and none once it has broken free, the `seconds_left` until it leaves, and `loyal_for`, the seconds until it may break free |
 | `taken` | The items placed there that somebody has picked up, likewise |
 | `dropped` | What a prop or a creature has [dropped](../systems/treasure.md#how-long-an-item-lies-there): the number of the item, its place and its `angles` (in an older file the `heading` alone), the seconds until it is gone for one that does not stay, whether stars rise from it, its `make` as of one that is carried, and in `held_by` the number of the prop that holds it, 0 for none |
 
@@ -181,7 +181,7 @@ keep either. Nor what a creature has cast: it has its whole pool again.
 
 - **Only what differs.** What the game's own files say is not in it: no name of a file, no
   record of a table, no flag that is 0.
-- **What belongs to a member is under that member**, whoever plays it. That goes for what a
+- **What belongs to a player is under that player**, whoever plays it. That goes for what a
   player has seen of the maps and for the quick keys as soon as the engine has them, so that
   the host's file has them for [every player of a network
   game](saved-games.md#what-the-other-players-of-a-network-game-lose).
@@ -192,16 +192,16 @@ keep either. Nor what a creature has cast: it has its whole pool again.
 
 ## A saved game of the original
 
-`Save::from_original` takes the member that is played, with the position and the heading; the
-time of the day; and the state flags. The level is the first of the segment
-[whose footprint](segment-table.md) holds the position.
+`Save::from_original` takes the player that is played, with the position and the heading; the
+time of the day; and the state flags. The level is the first of the segment [whose
+footprint](segment-table.md) holds the position.
 
-Of the member's sheet it takes the name, the race and the sex, the classes, the attributes
+Of the player's sheet it takes the name, the race and the sex, the classes, the attributes
 without gear, the skills with their experience, the level, the experience, the points, the bank
 of the Steam release, the hit points, the mana, the gold and what it carries, with the
 condition, the make, the charges and the cooldown of each. Its heraldries and quests, and what
 the characters know of it, are left out: [the reader](saved-games.md) does not give them yet,
-so a game of the original does not go on with its quests where they were. The other members and
+so a game of the original does not go on with its quests where they were. The other players and
 what became of the segments are left out too.
 
 A game in segments 1 to 3 is refused. They are terrain with coordinates of their own, and the
@@ -224,12 +224,13 @@ starts from any file of either format, wherever it is. A character without an `i
 original has, gets one when it is saved, so that loading its file again and saving makes another
 folder. A game that cannot be loaded is reported, and the one that is going on stays.
 
-A game that was saved on the map where the party is loads in a few milliseconds: the walls or the
+A game that was saved on the map where the player is loads in a few milliseconds: the walls or the
 blocks of the overworld and the models stay (`LevelScene::restart`, `OverworldScene::restart`), and
-what lives and lies there is made again from the file. The map is loaded whole for another one, or for
-a member with another body type.
+what lives and lies there is made again from the file. The map is loaded whole for another one, or
+for a player with another body type.
 
-A loaded segment is as it was, as [one that the party comes back
-to](../systems/party-movement.md#the-game-program) is. On the overworld the member is put on the ground, or on the prop
-that is under its saved height and no more than 4,096 units below it: the floor of a
-building that stands over the ground. One that was saved with its feet in water stays where it was.
+A loaded segment is as it was, as [one that the player comes back
+to](../systems/player-movement.md#the-game-program) is. On the overworld the player is put on the
+ground, or on the prop that is under its saved height and no more than 4,096 units below it: the
+floor of a building that stands over the ground. One that was saved with its feet in water stays
+where it was.

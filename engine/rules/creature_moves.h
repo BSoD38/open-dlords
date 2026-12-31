@@ -39,7 +39,7 @@ struct Hit {
     // Without a sweep, the hit meets whoever is in front of the attacker when it lands. With one, it meets
     // whoever is inside the arc when the move starts.
     std::optional<Sweep> sweep{};
-    // The second hit of a move, or its second sweep. A party member deals it with the weapon in its second hand, if
+    // The second hit of a move, or its second sweep. A player character deals it with the weapon in its second hand, if
     // it holds one, and with less strike (`CombatRules::attacker`).
     bool second = false;
 
@@ -65,8 +65,8 @@ struct Move {
     // The delay until the attacker's next attack is at least this, in seconds.
     float min_wait = 0;
     StyleBonus bonus{};
-    // Steam release, party members only. If the attack button is still held `held_for` seconds after this move
-    // starts, and that hold began with a double click, the member starts the move of `combo_state_if_held`. Both are 0
+    // Steam release, player characters only. If the attack button is still held `held_for` seconds after this move
+    // starts, and that hold began with a double click, the player starts the move of `combo_state_if_held`. Both are 0
     // when holding the button does nothing.
     float held_for = 0;
     std::uint8_t combo_state_if_held = 0;
@@ -100,11 +100,11 @@ struct Attacker {
     float distance = 0;
 };
 
-// How a party member moves when it starts an attack.
+// How a player character moves when it starts an attack.
 enum class Footing : std::uint8_t { Ahead, Left, Right, Back };
 
-// What decides the next move of a party member.
-struct MemberAttacker {
+// What decides the next move of a player character.
+struct PlayerAttacker {
     bool steam_version = false;
     std::uint8_t weapon_stance = 0;
     // `Move::combo_state` of its last move while that move's combo can still go on, else 0. In the Steam release also
@@ -112,11 +112,11 @@ struct MemberAttacker {
     std::uint8_t combo_state = 0;
     Footing footing = Footing::Ahead;
     // Whether its level in the skill of the weapon in its main hand is 5 or more. A combo with a weapon ends with its
-    // strongest move only for such a member. Bare hands have the hidden skill 0, which nothing raises.
+    // strongest move only for such a player. Bare hands have the hidden skill 0, which nothing raises.
     bool skilled = false;
 };
 
-// Whether a move of this style is a punch or a kick that counts the Kung Fu skill of a party member.
+// Whether a move of this style is a punch or a kick that counts the Kung Fu skill of a player character.
 constexpr bool counts_kung_fu(std::uint8_t style) {
     return (style >= 0x2B && style <= 0x2D) || (style >= 0x2F && style <= 0x3B);
 }
@@ -148,25 +148,25 @@ struct ClawLight {
 };
 // Nothing for a weapon without claws, and for a body type whose claws take no light.
 std::optional<ClawLight> claw_light_of(const Attacker& who, const Move& move);
-// The move that a party member starts (1.5C `0042cbb0`, Steam `004389d0`). The Collector's Edition ends a combo
+// The move that a player character starts (1.5C `0042cbb0`, Steam `004389d0`). The Collector's Edition ends a combo
 // with its strongest move at the next click. The Steam release never does: it starts that move after any move of the
 // combo, when the button is held (`0044be60`).
-// shortcut: a member attacks only on the ground. The game has a move for one in a jump (style 1, and 0x3B with Kung
-// Fu); add them once it is known whether a member in the air can attack.
-Move next_move(const MemberAttacker& who, const Roll& roll);
+// shortcut: a player attacks only on the ground. The game has a move for one in a jump (style 1, and 0x3B with Kung
+// Fu); add them once it is known whether a player in the air can attack.
+Move next_move(const PlayerAttacker& who, const Roll& roll);
 // Every move that `next_move` can return for the creature, whatever is rolled.
 std::vector<Move> every_move(const Attacker& who);
 // The actions of every move that the creature can make from any `Attacker::combo_state`.
 std::set<std::size_t> attack_actions(Attacker who);
-// The same for a party member with this weapon stance in this release, however it moves and whatever its skill in its
-// weapon. Bare hands have none.
-std::set<std::size_t> attack_actions(MemberAttacker who);
+// The same for a player character with this weapon stance in this release, however it moves and whatever its skill in
+// its weapon. Bare hands have none.
+std::set<std::size_t> attack_actions(PlayerAttacker who);
 
-// A creature's theft of a member's gold (1.5C `0042ad90`, Steam `00436b90`: the same in both).
+// A creature's theft of a player's gold (1.5C `0042ad90`, Steam `00436b90`: the same in both).
 namespace theft {
 // In percent: the theft works when a roll below 100 is no more than this.
 int chance(int thief_level, int victim_level);
-// The gold that the thief is after. What the member has caps it.
+// The gold that the thief is after. What the player has caps it.
 int gold(int victim_level, const Roll& roll);
 // The item id of the pile of gold that the thief then holds. For 501 to 1,000 pieces the game gives item 720, a
 // scroll, where the pile 730 belongs.
@@ -216,9 +216,9 @@ struct Shot {
 };
 // `thrown`: it throws its weapon. Otherwise it shoots a bow.
 // shortcut: a creature of body type 40 throws like any other; the game has it take out its weapon with an action of
-// its own and throw only one time in ten, add that with the first creature of that body type that the party meets.
+// its own and throw only one time in ten, add that with the first creature of that body type that the player meets.
 Shot shot_of(std::size_t body_type, bool thrown);
-// How a party member shoots or throws, whatever its body type.
-Shot shot_of_a_member(bool thrown);
+// How a player character shoots or throws, whatever its body type.
+Shot shot_of_a_player(bool thrown);
 
 } // namespace odl::rules

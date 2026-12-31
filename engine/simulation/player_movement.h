@@ -11,7 +11,7 @@
 
 namespace odl::simulation {
 
-// The player's input for a party member.
+// The player's input for the character.
 struct Steering {
     bool forward = false;
     bool back = false;
@@ -20,7 +20,7 @@ struct Steering {
     bool runs = false;
     // Forward and sideways together go at 45 degrees, as in the Steam release.
     bool runs_diagonally = false;
-    // Under water the body also follows the pitch while the member does not swim forward, as when it fights.
+    // Under water the body also follows the pitch while the player does not swim forward, as when it fights.
     bool tilts_under_water = false;
     // To be set once for each jump, and once for each swing at what is ahead.
     bool jumps = false;
@@ -38,10 +38,10 @@ struct Steering {
     float pitch = 0;
 };
 
-// How a party member moves, in world units: walking, running, jumping, falling and swimming. See
-// docs/systems/party-movement.md.
+// How a player character moves, in world units: walking, running, jumping, falling and swimming. See
+// docs/systems/player-movement.md.
 // shortcut: assumes no skills, so no dodging and no sideways jump; check the skill once characters can be made.
-class PartyMovement {
+class PlayerMovement {
 public:
     enum class Motion : std::uint8_t { Stands, Walks, Runs, StepsBack, StepsLeft, StepsRight, Jumps, Falls, Swims };
 
@@ -49,7 +49,7 @@ public:
     static constexpr float min_pitch = -192.0F;
     static constexpr float max_pitch = 224.0F;
 
-    PartyMovement(const formats::Vec3& feet, float heading, const Body& body);
+    PlayerMovement(const formats::Vec3& feet, float heading, const Body& body);
 
     void update(float seconds, const Steering& steering, const Paths& paths);
     // Sets the position, when a door or an event moves it.

@@ -62,7 +62,7 @@ TEST_CASE("the number of the summoned grows with the caster in the Collector's E
     CHECK(numbers_of(false, beast, {.above = -1}) == std::set{0});
     CHECK(numbers_of(true, beast, {.above = -1}) == std::set{1});
     // A creature counts as no weaker than the spell.
-    CHECK(numbers_of(false, beast, {.member = false, .above = -3}) == std::set{1});
+    CHECK(numbers_of(false, beast, {.is_player = false, .above = -3}) == std::set{1});
     CHECK(numbers_of(false, 132, {}) == std::set{1, 2});
     CHECK(numbers_of(false, 132, {.body_type = 116}) == std::set{1});
 }
@@ -74,9 +74,9 @@ TEST_CASE("a caster who has many summoned creatures gets one, and then none") {
         CHECK(numbers_of(steam, snakes, {.own = 9}) == std::set{1});
         CHECK(numbers_of(steam, snakes, {.own = 11}) == std::set{1});
         CHECK(numbers_of(steam, snakes, {.own = 12}) == std::set{0});
-        CHECK(numbers_of(steam, snakes, {.of_members = 14}) == std::set{3, 4, 5});
-        CHECK(numbers_of(steam, snakes, {.of_members = 15}) == std::set{1});
-        CHECK(numbers_of(steam, snakes, {.of_members = 18}) == std::set{0});
+        CHECK(numbers_of(steam, snakes, {.of_players = 14}) == std::set{3, 4, 5});
+        CHECK(numbers_of(steam, snakes, {.of_players = 15}) == std::set{1});
+        CHECK(numbers_of(steam, snakes, {.of_players = 18}) == std::set{0});
     }
 }
 
@@ -84,10 +84,10 @@ TEST_CASE("what is summoned stays and is loyal for longer with the caster, and i
     const Summoner strong{.above = 2, .factor = 1.5F};
     CHECK(made_by(false, haunt) == rules::Summoning{730, 1, 360.0F, 300.0F, 0});
     CHECK(made_by(false, haunt, strong) == rules::Summoning{730, 1, 720.0F, 675.0F, 0});
-    CHECK(made_by(false, haunt, {.member = false, .above = 4}) == rules::Summoning{730, 1, 360.0F, std::nullopt, 0});
+    CHECK(made_by(false, haunt, {.is_player = false, .above = 4}) == rules::Summoning{730, 1, 360.0F, std::nullopt, 0});
     CHECK(made_by(true, haunt) == rules::Summoning{730, 1, 180.0F, std::nullopt, 0});
     CHECK(made_by(true, haunt, strong) == rules::Summoning{730, 1, 288.0F, std::nullopt, 3});
-    CHECK(made_by(true, haunt, {.member = false, .above = 4}) == rules::Summoning{730, 1, 180.0F, std::nullopt, 2});
+    CHECK(made_by(true, haunt, {.is_player = false, .above = 4}) == rules::Summoning{730, 1, 180.0F, std::nullopt, 2});
     CHECK(made_by(false, spirit).seconds == 300.0F);
     CHECK(made_by(true, spirit).seconds == 60.0F);
     CHECK(made_by(true, 102) == rules::Summoning{802, 1, 60.0F, std::nullopt, 0});
@@ -107,7 +107,7 @@ TEST_CASE("one escape in ten succeeds, and a possession is likelier for a weaker
     CHECK(rules::chance_to_possess(10, 20) == 35);
 }
 
-TEST_CASE("three summoned creatures make the party of an encounter one larger in the Collector's Edition") {
+TEST_CASE("three summoned creatures make the player of an encounter one larger in the Collector's Edition") {
     const auto max_summoned = [](bool steam, int summoned) {
         const rules::Encounters encounters(steam);
         std::minstd_rand random(5);
@@ -132,7 +132,7 @@ TEST_CASE("a spell puts what it summons ahead of its caster, at the most a group
     // The first free turn is 64 units of angle to the side, half the height of the caster and 1,536 units away. The
     // caster stands in the way of the second and the third place, so the last comes in the next row.
     constexpr std::array<std::pair<float, float>, 4> places{{{-2, -2}, {1, -2}, {2, -2}, {-2, -1}}};
-    const float away = 1536.0F + field.simulation->leader()->movement.body().height / 2.0F;
+    const float away = 1536.0F + field.simulation->player()->movement.body().height / 2.0F;
     const Vec3 spot = start + simulation::direction_of(64.0F) * away;
     constexpr float cell = 1280.0F;
     for (std::size_t i = 0; i < spawns.size(); ++i) {
@@ -166,7 +166,7 @@ TEST_CASE("no more than seventeen summoned creatures are there at a time") {
     CHECK(field.simulation->take_spawns().size() == 17);
 }
 
-TEST_CASE("a summoned creature and a monster go for each other, and the leader is let alone") {
+TEST_CASE("a summoned creature and a monster go for each other, and the player is let alone") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         Field field(steam);
@@ -183,7 +183,7 @@ TEST_CASE("a summoned creature and a monster go for each other, and the leader i
         field.live(1.0F);
         CHECK(field.target_of(ally) == foe);
         CHECK(field.target_of(foe) == ally);
-        field.send_the_leader_away();
+        field.send_the_player_away();
         const auto of_the_ally = field.hit_points_of(ally);
         const auto of_the_foe = field.hit_points_of(foe);
         bool ally_struck = false;
@@ -201,14 +201,14 @@ TEST_CASE("a summoned creature and a monster go for each other, and the leader i
         CHECK(ally_struck);
         CHECK(field.actor(foe).life.dead());
         CHECK(field.character.hit_points == 100000);
-        // Nobody is paid for what no member has hurt.
+        // Nobody is paid for what no player has hurt.
         CHECK(field.character.experience == 0);
         field.live(frame);
         CHECK(!field.target_of(ally));
     }
 }
 
-TEST_CASE("a monster goes for the leader when that is nearer than a summoned creature") {
+TEST_CASE("a monster goes for the player when that is nearer than a summoned creature") {
     Field field;
     const auto ally = field.summon_one(beast, {.body_type = 2, .speed = 0});
     field.actor(ally).life.set_position(start + Vec3{0.0F, 0.0F, 2000.0F});
@@ -218,10 +218,10 @@ TEST_CASE("a monster goes for the leader when that is nearer than a summoned cre
     // It does not see as far behind itself.
     CHECK(!field.target_of(ally));
     // Another has to be 256 units nearer than its target.
-    const auto leaders = field.from_the_leader(foe);
+    const auto players = field.from_the_player(foe);
     const auto beside = [&](float nearer) {
         field.actor(ally).life.set_position(field.actor(foe).creature.position +
-                                            simulation::direction_of(100.0F) * (leaders - nearer));
+                                            simulation::direction_of(100.0F) * (players - nearer));
         field.live(0.5F);
         return field.target_of(foe);
     };
@@ -235,7 +235,7 @@ TEST_CASE("a summoned creature has a wider view than a monster") {
     Field field;
     const auto ally = field.summon_one(beast, {.body_type = 2, .speed = 0});
     field.actor(ally).life.set_position(start);
-    field.send_the_leader_away();
+    field.send_the_player_away();
     field.add(start + simulation::direction_of(350.0F) * 8000.0F, first, monster, {.speed = 0}, 350.0F);
     field.add(start + simulation::direction_of(440.0F) * 7000.0F, second, monster, {.speed = 0}, 440.0F);
     for (int i = 0; i < 60 && !field.target_of(ally); ++i) {
@@ -244,7 +244,7 @@ TEST_CASE("a summoned creature has a wider view than a monster") {
     CHECK(field.target_of(ally) == first);
 }
 
-TEST_CASE("a summoned creature spares bystanders and those of its own side, and the leader does not mind it") {
+TEST_CASE("a summoned creature spares bystanders and those of its own side, and the player does not mind it") {
     Field field;
     const auto one = field.summon_one();
     const auto other = field.summon_one(haunt, {.body_type = 3});
@@ -253,10 +253,10 @@ TEST_CASE("a summoned creature spares bystanders and those of its own side, and 
     field.live(5.0F);
     CHECK(!field.target_of(one));
     CHECK(!field.target_of(other));
-    CHECK(field.simulation->leader()->as_a_target().foe == bystander);
+    CHECK(field.simulation->player()->as_a_target().foe == bystander);
     field.actor(bystander).life.leave();
     field.live(1.0F);
-    CHECK(!field.simulation->leader()->as_a_target().foe);
+    CHECK(!field.simulation->player()->as_a_target().foe);
 }
 
 TEST_CASE("a summoned creature without a target goes after its owner, and the Blessed Spirit fights nobody") {
@@ -264,19 +264,19 @@ TEST_CASE("a summoned creature without a target goes after its owner, and the Bl
     const auto ally = field.summon_one();
     const auto healer = field.summon_one(spirit, {.body_type = 3});
     field.live(1.5F);
-    auto& leader = field.simulation->leader()->movement;
-    leader.set_position(start + Vec3{0.0F, 0.0F, 20000.0F});
+    auto& player = field.simulation->player()->movement;
+    player.set_position(start + Vec3{0.0F, 0.0F, 20000.0F});
     field.live(3.0F);
-    CHECK(field.from_the_leader(ally) > 6000.0F);
+    CHECK(field.from_the_player(ally) > 6000.0F);
     field.live(20.0F);
-    CHECK(field.from_the_leader(ally) < 3000.0F);
-    CHECK(field.from_the_leader(healer) < 3000.0F);
+    CHECK(field.from_the_player(ally) < 3000.0F);
+    CHECK(field.from_the_player(healer) < 3000.0F);
     // Beside its owner it stands still.
     const auto at = field.actor(ally).creature.position;
     field.live(5.0F);
     CHECK(field.actor(ally).creature.position == at);
 
-    const auto foe = field.add(leader.feet() + Vec3{0.0F, 0.0F, 5000.0F}, first, monster, {.speed = 0});
+    const auto foe = field.add(player.feet() + Vec3{0.0F, 0.0F, 5000.0F}, first, monster, {.speed = 0});
     field.live(2.0F);
     CHECK(field.target_of(ally) == foe);
     CHECK(!field.target_of(healer));
@@ -285,9 +285,9 @@ TEST_CASE("a summoned creature without a target goes after its owner, and the Bl
 TEST_CASE("a summoned creature leaves when its time is over, and a saved game keeps that time and its side") {
     Field field(true);
     const auto ally = field.summon_one(spirit);
-    // Far from the leader it stays, unlike the monster of an encounter.
+    // Far from the player it stays, unlike the monster of an encounter.
     field.live(30.0F);
-    field.simulation->leader()->movement.set_position(start + Vec3{0.0F, 0.0F, 200000.0F});
+    field.simulation->player()->movement.set_position(start + Vec3{0.0F, 0.0F, 200000.0F});
     field.live(1.0F);
     CHECK(!field.actor(ally).life.gone());
 
@@ -317,12 +317,12 @@ TEST_CASE("a summoned creature leaves when its time is over, and a saved game ke
     CHECK(again.simulation->summoned(again.actor(ally)) == nullptr);
 }
 
-TEST_CASE("a summoned creature that is killed is gone at once, and the leader is not paid for it") {
+TEST_CASE("a summoned creature that is killed is gone at once, and the player is not paid for it") {
     Field field;
     const auto ally = field.summon_one(beast, {.body_type = 2, .hit_points = 1});
-    const auto as_a_member = rules::Fighter{.member = true, .strike = 1000};
+    const auto as_a_player = rules::Fighter{.is_player = true, .strike = 1000};
     while (!field.actor(ally).life.dead()) {
-        field.actor(ally).be_struck(rules::CombatRules(false), as_a_member, {{0, 0, 5}}, field.actor(ally).fighter());
+        field.actor(ally).be_struck(rules::CombatRules(false), as_a_player, {{0, 0, 5}}, field.actor(ally).fighter());
     }
     field.live(2.0F * frame);
     CHECK(field.actor(ally).life.gone());
@@ -364,14 +364,14 @@ TEST_CASE("the death of a quest's monster settles the quest and has its event sp
     }
 }
 
-TEST_CASE("the leader is paid for a monster that it has hurt, whoever kills it") {
+TEST_CASE("the player is paid for a monster that it has hurt, whoever kills it") {
     Field field;
     const auto foe = field.add(start + Vec3{0.0F, 0.0F, 6000.0F}, first, monster, {.hit_points = 60});
     const auto ally = field.summon_one();
-    const auto as_a_member = rules::Fighter{.member = true, .strike = 1000};
+    const auto as_a_player = rules::Fighter{.is_player = true, .strike = 1000};
     const auto before = field.hit_points_of(foe);
     while (field.hit_points_of(foe) == before) {
-        field.actor(foe).be_struck(rules::CombatRules(false), as_a_member, {{0, 0, 1}}, field.actor(foe).fighter());
+        field.actor(foe).be_struck(rules::CombatRules(false), as_a_player, {{0, 0, 1}}, field.actor(foe).fighter());
     }
     for (int i = 0; i < 60 * 30 && !field.actor(foe).life.dead(); ++i) {
         field.live(frame);
@@ -385,7 +385,7 @@ TEST_CASE("the leader is paid for a monster that it has hurt, whoever kills it")
     CHECK(field.character.experience == paid);
 }
 
-TEST_CASE("a creature that is no longer loyal breaks free some time after, and goes for the leader until it leaves") {
+TEST_CASE("a creature that is no longer loyal breaks free some time after, and goes for the player until it leaves") {
     Field field;
     const auto ally = field.summon_one(haunt);
     field.live(2.0F);
@@ -417,7 +417,7 @@ TEST_CASE("a creature that is no longer loyal breaks free some time after, and g
     CHECK(again.simulation->state().spawned[0].summoned->owner == std::nullopt);
 }
 
-TEST_CASE("what a monster summons has no side, goes for the leader, and is for a time only") {
+TEST_CASE("what a monster summons has no side, goes for the player, and is for a time only") {
     Field field;
     const auto caster = field.add(start + Vec3{0.0F, 0.0F, 9000.0F}, first, monster, {.speed = 0});
     REQUIRE(field.simulation->summon(caster, beast, 5) == 1);
@@ -435,13 +435,13 @@ TEST_CASE("what a monster summons has no side, goes for the leader, and is for a
 }
 
 TEST_CASE("a charmed creature goes for nobody, one that is hated is gone for, and an insane one turns on the others") {
-    const auto beside_the_leader = start + Vec3{0.0F, 0.0F, 6000.0F};
-    const auto beside_the_first = beside_the_leader + Vec3{1500.0F, 0.0F, 0.0F};
+    const auto beside_the_player = start + Vec3{0.0F, 0.0F, 6000.0F};
+    const auto beside_the_first = beside_the_player + Vec3{1500.0F, 0.0F, 0.0F};
     // Whether the first creature has had `whom` as its target within some seconds.
     const auto goes_for = [&](const simulation::Disposition& of_the_first,
                               const simulation::Disposition& of_the_second, std::uint32_t whom) {
         Field field;
-        field.add(beside_the_leader, first, monster, {.speed = 0}, 256.0F);
+        field.add(beside_the_player, first, monster, {.speed = 0}, 256.0F);
         field.add(beside_the_first, second, monster, {.body_type = 2, .speed = 0}, 768.0F);
         field.actor(first).life.set_disposition(of_the_first);
         field.actor(second).life.set_disposition(of_the_second);
@@ -460,7 +460,7 @@ TEST_CASE("a charmed creature goes for nobody, one that is hated is gone for, an
     CHECK(!goes_for({.charmed = true}, {.hated = true}, second));
 
     Field field;
-    field.add(beside_the_leader, first);
+    field.add(beside_the_player, first);
     field.live(1.0F);
     CHECK(field.target_of(first) == me);
     field.actor(first).life.set_disposition({.charmed = true});
@@ -476,7 +476,7 @@ TEST_CASE("two monsters without a side let each other alone, and one that a scri
     Field field;
     field.add(start + Vec3{0.0F, 0.0F, 6000.0F}, first, monster, {}, 256.0F);
     field.add(start + Vec3{1500.0F, 0.0F, 6000.0F}, second, monster, {.body_type = 2}, 768.0F);
-    field.send_the_leader_away();
+    field.send_the_player_away();
     field.actor(first).life.set_target(second);
     const auto before = field.hit_points_of(second);
     field.live(10.0F);
@@ -493,15 +493,15 @@ TEST_CASE("two monsters without a side let each other alone, and one that a scri
     CHECK(peaceful.hit_points_of(second) == before);
 }
 
-TEST_CASE("the arrow of a summoned creature hurts a leader in its way in the Collector's Edition alone") {
+TEST_CASE("the arrow of a summoned creature hurts a player in its way in the Collector's Edition alone") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         Field field(steam);
         const auto archer = field.summon_one(beast, {.body_type = 2, .speed = 0, .bow = Field::bow});
         const auto from = field.actor(archer).creature.position;
         const Vec3 aside = from + Vec3{-6000.0F, 0.0F, 0.0F};
-        auto& leader = field.simulation->leader()->movement;
-        leader.set_position(aside);
+        auto& player = field.simulation->player()->movement;
+        player.set_position(aside);
         const auto foe = field.add(from + Vec3{0.0F, 0.0F, 9000.0F}, first, monster, {.hit_points = 30000, .speed = 0});
         const auto before = field.hit_points_of(foe);
         field.live(20.0F);
@@ -509,7 +509,7 @@ TEST_CASE("the arrow of a summoned creature hurts a leader in its way in the Col
         CHECK(field.hit_points_of(foe) < before);
         CHECK(field.target_of(foe) == archer);
         for (int i = 0; i < 60 * 30; ++i) {
-            leader.set_position(field.simulation->missiles().empty() ? aside : from + Vec3{0.0F, 0.0F, 4000.0F});
+            player.set_position(field.simulation->missiles().empty() ? aside : from + Vec3{0.0F, 0.0F, 4000.0F});
             field.live(frame);
         }
         CHECK((field.character.hit_points < 100000) == !steam);
@@ -540,12 +540,12 @@ TEST_CASE("the sweep of a creature meets each of those beside it") {
         {second + 3, 0, beside(9000.0F, 0.0F), height, 10, true, true},
     };
     const simulation::Target target{.feet = others[1].feet, .body = {300.0F, height}, .number = second};
-    const auto leader = simulation::target_at(beside(1000.0F, 600.0F));
+    const auto player = simulation::target_at(beside(1000.0F, 600.0F));
     std::minstd_rand random;
     simulation::WorldFlags flags;
     std::map<std::uint32_t, int> met;
     for (int i = 0; i < 120 * 30; ++i) {
-        creature.update(frame, {paths, 1, flags, random, target, others, leader});
+        creature.update(frame, {paths, 1, flags, random, target, others, player});
         while (const auto landing = creature.take_hit()) {
             met[landing->on] += landing->sweeps ? 1 : 0;
         }
@@ -561,16 +561,16 @@ TEST_CASE("the sweep of a creature meets each of those beside it") {
 TEST_CASE("a creature that a spell has summoned never steals") {
     const auto gold_left_by = [](bool summoned) {
         const Fighting how{.body_type = 2, .speed = 0, .steal = 100};
-        const auto before_the_leader = start + Vec3{0.0F, 0.0F, 1500.0F};
+        const auto before_the_player = start + Vec3{0.0F, 0.0F, 1500.0F};
         Field field;
         field.character.gold = 500;
         if (summoned) {
             const auto thief = field.summon_one(beast, how);
             field.live(1.5F);
-            field.actor(thief).life.side_with_party(false);
-            field.actor(thief).life.set_position(before_the_leader);
+            field.actor(thief).life.side_with_player(false);
+            field.actor(thief).life.set_position(before_the_player);
         } else {
-            field.add(before_the_leader, first, monster, how);
+            field.add(before_the_player, first, monster, how);
         }
         field.live(20.0F);
         CHECK((field.character.hit_points < 100000) == summoned);
@@ -580,7 +580,7 @@ TEST_CASE("a creature that a spell has summoned never steals") {
     CHECK(gold_left_by(true) == 500);
 }
 
-TEST_CASE("a character goes for the creature that its script has it target, and not for the leader") {
+TEST_CASE("an NPC goes for the creature that its script has it target, and not for the player") {
     constexpr std::uint8_t attacks = 0x14;
     constexpr std::uint8_t finds_a_target = 0x2C;
     constexpr std::uint16_t prey_kind = 7;
@@ -600,8 +600,8 @@ TEST_CASE("a character goes for the creature that its script has it target, and 
     kind.hit_points = {0, 0, 1000};
     kind.chances.strike = 100;
     const auto script = ScriptBuilder().then(attacks).then(finds_a_target, {prey_kind, 20});
-    REQUIRE(field.simulation->add_creature(creature, kind, simulation::CharacterScript(script.code, 0, 0),
-                                           field.actions, &field.items.item(Field::club)));
+    REQUIRE(field.simulation->add_creature(creature, kind, simulation::NpcScript(script.code, 0, 0), field.actions,
+                                           &field.items.item(Field::club)));
     field.live(20.0F);
     CHECK(field.target_of(first) == prey);
     CHECK(field.hit_points_of(prey) < 1000);

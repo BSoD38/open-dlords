@@ -25,7 +25,7 @@ struct AttachmentTable {
     static constexpr std::size_t max_socket_name = 63;
     // How a helm affects the hair: a value below this, held by the helm's item.
     static constexpr std::size_t helm_kinds = 6;
-    // The number of races that a row of the game's tables of member models has room for.
+    // The number of races that a row of the game's tables of player models has room for.
     static constexpr std::size_t peoples = 16;
 
     // Indexed by helm kind.
@@ -74,12 +74,13 @@ struct AttachmentTable {
         bool operator==(const ShoulderPair&) const = default;
     };
 
-    // The models that a party member shows in place of an item's model, by race and by whether the member is female.
-    struct MembersModel {
+    // The models that a player character shows in place of an item's model, by race and by whether the player is
+    // female.
+    struct PlayerItemModel {
         std::int32_t model = 0;
         std::array<std::array<std::int32_t, 2>, peoples> shown_as{};
 
-        bool operator==(const MembersModel&) const = default;
+        bool operator==(const PlayerItemModel&) const = default;
     };
 
     SourceId source;
@@ -93,19 +94,19 @@ struct AttachmentTable {
     std::vector<ShoulderPair> shoulder_pairs;
     std::vector<PickedHair> picked_hair;
     // For helms, and for the right and left shoulder pieces of a pair.
-    std::vector<MembersModel> members_helms;
-    std::vector<MembersModel> members_right_shoulders;
-    std::vector<MembersModel> members_left_shoulders;
+    std::vector<PlayerItemModel> player_helms;
+    std::vector<PlayerItemModel> player_right_shoulders;
+    std::vector<PlayerItemModel> player_left_shoulders;
 
     const BodyTypeRules& rules(std::int32_t body_type) const;
-    // The hair item of a party member, by the kind of its helm: 0 for none.
+    // The hair item of a player character, by the kind of its helm: 0 for none.
     const Hair& hair(std::int32_t body_type, Look look) const;
     // Returns `model` itself if there is no replacement. The first match wins.
     std::int32_t shown_as(std::int32_t body_type, std::int32_t model) const;
     const ShoulderPair* shoulder_pair(std::int32_t body_type, std::int32_t model) const;
     // Returns `model` itself if `models` has no replacement. The first match wins.
-    static std::int32_t shown_on_a_member(std::span<const MembersModel> models, std::int32_t model, std::size_t people,
-                                          bool is_female);
+    static std::int32_t shown_on_a_player(std::span<const PlayerItemModel> models, std::int32_t model,
+                                          std::size_t people, bool is_female);
 
     static bool valid_socket(std::string_view name);
     static AttachmentTable parse(std::span<const std::byte> file);

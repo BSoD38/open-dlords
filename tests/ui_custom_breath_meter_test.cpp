@@ -50,7 +50,7 @@ bool in_the_hollow(const Sprite& sprite) {
            middle_y(sprite) - radius >= 19.0F && middle_y(sprite) + radius <= 30.0F;
 }
 
-// A meter that has come, of a member with all of its breath of 20 seconds.
+// A meter that has come, of a player with all of its breath of 20 seconds.
 BreathMeter under_water(float max_seconds = 20.0F) {
     auto made = meter();
     made.advance(0.2F, max_seconds, max_seconds, true);
@@ -69,7 +69,7 @@ TEST_CASE("the breath meter has a bubble for each half second of breath, up to 2
     CHECK(BreathMeter::bubble_count(0.0F) == 10);
 }
 
-TEST_CASE("the breath meter is away until the member goes under water, and comes down in a fifth of a second") {
+TEST_CASE("the breath meter is away until the player goes under water, and comes down in a fifth of a second") {
     auto shown = meter();
     CHECK(sprites_of(shown).empty());
     shown.advance(5.0F, 20.0F, 20.0F, false);
@@ -100,7 +100,7 @@ TEST_CASE("the breath meter is a plate as long as its bubbles ask for, in the mi
     CHECK(sprites.size() == 43);
     CHECK(of_texture(sprites, bubble).size() == 40);
 
-    SUBCASE("a member with more breath has a longer one, up to that of 100 seconds") {
+    SUBCASE("a player with more breath has a longer one, up to that of 100 seconds") {
         const auto long_one = of_texture(sprites_of(under_water(60.0F)), plate);
         CHECK(long_one.front().target.x == 301.0F);
         CHECK(long_one.back().target.x + long_one.back().target.width == 499.0F);
@@ -261,7 +261,7 @@ TEST_CASE("a bubble of the breath meter bursts for each half second of breath th
         shown.advance(1.0F, -12.0F, 20.0F, true);
         CHECK(sprites_of(shown).size() == 3);
     }
-    SUBCASE("a bubble of a member with more than 100 seconds of breath lasts longer") {
+    SUBCASE("a bubble of a player with more than 100 seconds of breath lasts longer") {
         auto of_much = under_water(400.0F);
         of_much.advance(2.0F, 398.0F, 400.0F, true);
         // 199 whole and the one that has just burst.
@@ -311,7 +311,7 @@ TEST_CASE("the breath meter pulses in red when the breath runs low") {
     }
 }
 
-TEST_CASE("the breath meter fills again and leaves when the member has its head out of the water") {
+TEST_CASE("the breath meter fills again and leaves when the player has its head out of the water") {
     auto shown = under_water();
     shown.advance(10.0F, 10.0F, 20.0F, true);
     shown.advance(0.5F, 10.0F, 20.0F, true);
@@ -336,7 +336,7 @@ TEST_CASE("the breath meter fills again and leaves when the member has its head 
     }
 }
 
-TEST_CASE("the breath meter of a member that has drowned leaves without its bubbles and without a pulse") {
+TEST_CASE("the breath meter of a player that has drowned leaves without its bubbles and without a pulse") {
     auto shown = under_water();
     shown.advance(21.0F, -1.0F, 20.0F, true);
     shown.advance(0.5F, -1.5F, 20.0F, true);

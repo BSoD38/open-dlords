@@ -10,7 +10,7 @@
 #include "engine/model/animation.h"
 #include "engine/model/playback.h"
 #include "engine/simulation/obstacles.h"
-#include "engine/simulation/party_member.h"
+#include "engine/simulation/player_character.h"
 #include "engine/simulation/scene_events.h"
 #include "engine/simulation/simulation.h"
 #include "engine/simulation/world_flags.h"
@@ -31,7 +31,7 @@ public:
     // uses what has happened in the world so far instead of flags of its own. With `state` it resumes from it.
     SegmentLogic(const assets::Install& install, std::optional<std::size_t> segment,
                  simulation::WorldFlags* flags = nullptr, const data::SegmentState* state = nullptr);
-    // The events refer to the other members.
+    // The events refer to the other players.
     SegmentLogic(const SegmentLogic&) = delete;
     SegmentLogic& operator=(const SegmentLogic&) = delete;
 
@@ -87,9 +87,9 @@ public:
 
     // Returns the actor index of an acting creature in the simulation.
     std::optional<std::size_t> add(simulation::Simulation& simulation, const level::Creature& creature);
-    void add(const simulation::PartyMember& member);
-    // The animations played by the added creatures and members of this body type, bound to a model on the body
-    // type's skeleton.
+    void add(const simulation::PlayerCharacter& player);
+    // The animations played by the added creatures and players of this body type, bound to a model on the body type's
+    // skeleton.
     model::AnimationSet animations(std::size_t body_type, const model::Model& model) const;
     // The numbers of the animations that the added creatures of this body type play.
     std::set<std::uint8_t> played(std::size_t body_type) const;
@@ -107,7 +107,8 @@ private:
     const assets::ModelLibrary* models_;
     // Keyed by body type.
     std::map<std::size_t, std::set<std::uint8_t>> played_;
-    // The weapon stance of the party member of each body type, which the body table does not say for these body types.
+    // The weapon stance of the player character of each body type, which the body table does not say for these body
+    // types.
     std::map<std::size_t, std::uint8_t> styles_;
     // The numbers that `missing_from` has returned, by the set.
     std::map<const model::AnimationSet*, std::set<std::uint8_t>> completed_;

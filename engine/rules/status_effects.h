@@ -12,13 +12,13 @@
 #include <random>
 #include <vector>
 
-// The status effects of a creature or a party member, and what they change (docs/systems/statuses.md). All times are in
-// seconds.
+// The status effects of a creature or a player character, and what they change (docs/systems/statuses.md). All times
+// are in seconds.
 namespace odl::rules {
 
 // Who a status effect is on, or who deals it.
 struct Being {
-    bool member = false;
+    bool is_player = false;
     int level = 1;
     std::int32_t hit_points = 1;
     // In percent, by `data::DamageType`, with what gear and heraldries add.
@@ -27,7 +27,7 @@ struct Being {
     bool untouchable = false;
     // False for monsters of the types 2, 3, 4 and 15.
     bool bleeds = true;
-    // A member's level in Spellfire.
+    // A player's level in Spellfire.
     int spellfire = 0;
     // The index of a creature's record, and its index in the body table.
     std::size_t kind = 0;
@@ -159,7 +159,7 @@ bool dares(const data::StatusEffects& on, std::minstd_rand& random);
 bool turns_on_creatures(const data::StatusEffects& on, std::minstd_rand& random);
 // Whether the other creatures take it for an enemy this time (1.5C `004957e0`, Steam `004ab0f0`).
 bool is_hated(const data::StatusEffects& on, std::minstd_rand& random);
-// The action with which a member gets up from a hold of `hold_action`, once only `seconds_left` of it are left (1.5C
+// The action with which a player gets up from a hold of `hold_action`, once only `seconds_left` of it are left (1.5C
 // `00496db0`, Steam `004ac850`).
 std::optional<std::uint16_t> getting_up(std::uint16_t hold_action, float seconds_left);
 // Whether a creature breaks off its combo (1.5C `00497f80`, Steam `004b1470`).
@@ -194,8 +194,8 @@ public:
     // Shortens a status (1.5C `00452110`, Steam `00466cd0`).
     void spend(StatusEffects& on, Status status, float seconds) const;
     // What a spell does. Returns whether it took: the victim is then provoked by the one who did it, and shows the
-    // effect of the condition. A party member that turns insane loses its target. `Frozen` is not resisted
-    // (1.5C `0041dae0`, Steam `00429c70`).
+    // effect of the condition. A player character that turns insane loses its target. `Frozen` is not resisted (1.5C
+    // `0041dae0`, Steam `00429c70`).
     bool apply_condition(StatusEffects& on, const Being& victim, Condition condition, float seconds, const Being* by,
                          std::minstd_rand& random) const;
     // Ends a cast and a raised guard too, which is up to the caller (1.5C `0041d8d0`, Steam `00428d80`).
@@ -213,7 +213,7 @@ public:
     bool take_poison(StatusEffects& on, int level, std::minstd_rand& random) const;
     // 1.5C `0042b900`, Steam `00437640`.
     bool turn_to_stone(StatusEffects& on, const Being& victim, const Being* by, std::minstd_rand& random) const;
-    // Steam version only: a creature fights for the party member `owner` for a time (`00437400`).
+    // Steam version only: a creature fights for the player character `owner` for a time (`00437400`).
     bool possess(StatusEffects& on, const Being& victim, std::size_t owner, float seconds, const Being& by,
                  std::minstd_rand& random) const;
 
@@ -250,15 +250,15 @@ public:
     formats::Dice spitting_shield_damage() const;
     // The damage that Vengeance reflects to whoever did the damage. It is not reflected again (Steam `00427eb0`).
     int vengeance_damage(int damage, std::minstd_rand& random) const;
-    // Steam version only: the hit points that a member under Bloodlust gets from the damage of its attack (`004214e0`).
+    // Steam version only: the hit points that a player under Bloodlust gets from the damage of its attack (`004214e0`).
     int healing_of_bloodlust(int damage, std::minstd_rand& random) const;
 
     // The wait after an attack. `melee` is not a shot or a throw (1.5C `0042bb10`, Steam `00437860`).
     float wait_after_an_attack(const StatusEffects& on, float seconds, bool melee) const;
-    // The time that a member takes for a cast (1.5C `00422e30`, Steam `00433a50`).
+    // The time that a player takes for a cast (1.5C `00422e30`, Steam `00433a50`).
     float time_of_a_cast(const StatusEffects& on, float seconds) const;
     // Multiplies the speed of a walk (Steam `004af370`, `004b1470`).
-    float pace(const StatusEffects& on, bool member) const;
+    float pace(const StatusEffects& on, bool is_player) const;
     // Of 255, which it takes on within half a second.
     int transparency(const StatusEffects& on) const;
 
@@ -273,7 +273,7 @@ private:
                         bool contest, std::minstd_rand& random) const;
     // Rune Warrior and Vengeance show flames that do no damage, and keep fire and frost off.
     bool stands_in_flames(const StatusEffects& on) const;
-    // The time of a hold on a party member, or 0.
+    // The time of a hold on a player character, or 0.
     float repeated(StatusEffects::Repeated& earlier, const Being& victim, float seconds) const;
 
     bool steam_version_;

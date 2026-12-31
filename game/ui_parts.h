@@ -19,7 +19,7 @@ struct UiPart {
 };
 
 // Every part that is built: docs/systems/ui.md. Each role has a plain part. The Collector's Edition shows nothing
-// of the breath, which is its part for it, and Steam shows the breath on its member frame.
+// of the breath, which is its part for it, and Steam shows the breath on its player frame.
 inline constexpr auto ui_parts = [] {
     using odl::data::UiRole;
     using odl::data::UiSkin;

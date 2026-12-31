@@ -36,7 +36,7 @@ std::string StatusBar::portrait_file(std::size_t body_type) {
     return file_of("interface/Portrait/Port_PC%02zu.bmp", body_type);
 }
 
-void StatusBar::add(std::vector<Sprite>& sprites, const Member& member, double seconds, float screen_height) const {
+void StatusBar::add(std::vector<Sprite>& sprites, const Player& player, double seconds, float screen_height) const {
     const float scale = screen_height / layout_height;
     const auto filter = scale == std::floor(scale) ? Filter::Nearest : Filter::Linear;
     // The left `width` texels of a texture, with its top left corner at `x`, `y` of the layout.
@@ -57,17 +57,17 @@ void StatusBar::add(std::vector<Sprite>& sprites, const Member& member, double s
     };
 
     put_full(background, 0.0F, 0.0F);
-    if (const auto portrait = portraits.find(member.body_type); portrait != portraits.end()) {
+    if (const auto portrait = portraits.find(player.body_type); portrait != portraits.end()) {
         put_full(portrait->second, 6.0F, 6.0F);
     }
     // The name is cut to what fits in 122 pixels and centred on 114, by a half that is a whole number.
-    const auto name = member.name.substr(0, count_fitting(name_font, member.name, 122.0F));
+    const auto name = player.name.substr(0, count_fitting(name_font, player.name, 122.0F));
     const float name_x = 114.0F - std::trunc(width_of(name_font, name) / 2.0F);
     add_text(sprites, name_font, name, name_x * scale, 6.0F * scale, {1.0F, 1.0F, 1.0F, 1.0F}, {scale, scale});
-    bar(member.hit_points, member.max_hit_points, hit_points, 26.0F);
-    bar(std::int64_t{member.experience} - member.experience_of_level,
-        std::int64_t{member.experience_of_next_level} - member.experience_of_level, experience, 39.0F);
-    if (member.poisoned) {
+    bar(player.hit_points, player.max_hit_points, hit_points, 26.0F);
+    bar(std::int64_t{player.experience} - player.experience_of_level,
+        std::int64_t{player.experience_of_next_level} - player.experience_of_level, experience, 39.0F);
+    if (player.poisoned) {
         put_full(poison, 157.0F, 30.0F);
     }
 }

@@ -25,8 +25,8 @@ inline odl::data::SceneRules test_scene_rules() {
             rules.chess.squares[man][square] = {x, 24.0F, -400.0F + 48.0F * static_cast<float>(square)};
         }
     }
-    for (std::size_t member = 0; member < rules.chess.party_start.size(); ++member) {
-        rules.chess.party_start[member] = {500.0F + static_cast<float>(member), 8.0F, 33.0F};
+    for (std::size_t player = 0; player < rules.chess.party_start.size(); ++player) {
+        rules.chess.party_start[player] = {500.0F + static_cast<float>(player), 8.0F, 33.0F};
     }
     return rules;
 }

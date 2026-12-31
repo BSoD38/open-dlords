@@ -103,7 +103,7 @@ What asks for an action:
 | A switch that an event sets and the others of its ring, likewise | `00454a20`, Steam `00469590` | None: 102 or 100 directly, looping |
 | A switch as its level is loaded | `00454750` | None: 102 or 100 directly, looping |
 | A container that drops its treasure, a trap that is rolled for | `0053b860`, `0053be80` | 19 |
-| A prop that breaks when the party strikes it | `0053b420` | The second model, then 19 |
+| A prop that breaks when the player strikes it | `0053b420` | The second model, then 19 |
 | An opened or broken prop of a saved game | `0053b3e0` | The second model, then 20 |
 | An event | `004575d0` | The action that the trigger names, or the second model and 19 |
 | [A device that turns a prop](carried-emitters.md#what-else-sends-a-change), three props of segment 46 | `0045f560` | 19 as it stops on a quarter turn, 21 three seconds later |
@@ -112,7 +112,7 @@ What asks for an action:
 
 So a prop is seen to turn only when a creature operates its switch. Where the trigger of a
 switch sets that switch back, the prop is in 100 again within the same frame. The lever of
-segment 0 that takes the party down to the sewers does so, in both releases: prop 25 with
+segment 0 that takes the player down to the sewers does so, in both releases: prop 25 with
 switch 2, whose trigger first sets switch 2 off and then asks for the other segment. By
 these routines that lever does not move.
 
@@ -126,9 +126,9 @@ shows the first model again: what is broken stays so.
 
 Nine records of 1.5C and seven of the Steam release have a second model:
 
-- Four break when the party strikes them, by flag `0x4000` of their records: two crates and
-  two barrels. Their first model has no animations and their second has 100, 101 and 102:
-  whole, falling apart, in pieces. 655 props of the levels are of these four, in both
+- Four break when the player strikes them, by flag `0x4000` of their records: two crates
+  and two barrels. Their first model has no animations and their second has 100, 101 and
+  102: whole, falling apart, in pieces. 655 props of the levels are of these four, in both
   releases, and they are all the placed props with a second model.
 - One is shattered by an event, and its second model has the same three animations.
 - The second models of the others have no animations. Two of those records name the same
@@ -137,22 +137,22 @@ Nine records of 1.5C and seven of the Steam release have a second model:
 
 ### A prop that breaks
 
-An attack does not look for props. The game takes what the leader could
+An attack does not look for props. The game takes what the player could
 [use](scene-logic.md#using-a-prop), and where that is a prop that breaks, both of these have
-the member strike at it:
+the player strike at it:
 
 - the key that uses what is ahead (`00443640`, Steam `00453920`);
-- the action button, while the member has nobody to fight ahead (`00443af0`, `00443aa0`,
+- the action button, while the player has nobody to fight ahead (`00443af0`, `00443aa0`,
   Steam `0044bf70`, `0044bde0`). With a foe ahead it strikes at that one as ever.
 
 A trap on the prop would come first, but no prop that breaks has one in either release. The
-member then plays action 10 over what it does and cannot act again for 0.5 seconds
-(`0042a640`, Steam `004363b0`). After 0.35 seconds the prop breaks, wherever the member is by
+player then plays action 10 over what it does and cannot act again for 0.5 seconds
+(`0042a640`, Steam `004363b0`). After 0.35 seconds the prop breaks, wherever the player is by
 then (`0042a6f0`, `0053b420`, Steam `00436490`, `0056e610`), unless a stagger has broken off
 the attack (`0044ad00`). It shows its second model and does action 19, launches [effect
 113](effect-launching.md#props-and-places) with a sound, and drops its
 [treasure](treasure.md#where-treasure-is-used). Every one breaks at the first hit, whatever
-the member holds.
+the player holds.
 
 The levels have 655 such props and the overworld 27, the same in both releases.
 
@@ -186,12 +186,11 @@ It does not touch the animation.
   alone, and back with 21 or 18 likewise. A prop with a second model shows that one while it
   is on, and creatures no longer collide with it then.
 - `odl::simulation::Simulation` turns the props that the [scene
-  logic](scene-logic.md#what-the-code-here-does) says: switches with their rings, and
-  containers once they are opened. A switch that an event sets leaves its prop at rest in the
-  new position at once. `use` has the leader swing at [one that
-  breaks](#a-prop-that-breaks), and `game/play.cpp` has the action button do the same. What is
-  broken stays so while the party is away and [in a saved
-  game](../formats/engine-saves.md#what-became-of-a-segment). It drops [the
+  logic](scene-logic.md#what-the-code-here-does) says: switches with their rings, and containers
+  once they are opened. A switch that an event sets leaves its prop at rest in the new position
+  at once. `use` has the player swing at [one that breaks](#a-prop-that-breaks), and
+  `game/play.cpp` has the action button do the same. What is broken stays so while the player is
+  away and [in a saved game](../formats/engine-saves.md#what-became-of-a-segment). It drops [the
   treasure](treasure.md#where-treasure-is-used) of what breaks and of a container that opens, of
   one on the overworld too.
 - On the overworld `Simulation::add_prop` takes each placed prop that turns or breaks when

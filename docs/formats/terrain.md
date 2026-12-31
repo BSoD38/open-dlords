@@ -42,7 +42,7 @@ same.
 - Drawn with X to the right and Z upwards, the terrain matches the image
   `maps/WorldMap.bmp`, the map the game shows the player.
 
-The game keeps a window of 4 × 4 blocks around the party in memory.
+The game keeps a window of 4 × 4 blocks around the player in memory.
 
 ## Heights: `TERRDATA.GRD`
 

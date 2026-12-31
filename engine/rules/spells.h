@@ -62,7 +62,7 @@ struct SpellEffect {
     enum class Centre : std::uint8_t { Target, Point, Caster, TargetOrCaster };
     enum class Whom : std::uint8_t {
         Anybody,
-        // Everybody but the caster and, when a member casts, the party.
+        // Everybody but the caster and, when a player casts, the other players.
         Foes,
         // The other side, or the caster's own when the caster is possessed or insane.
         ByMind,
@@ -93,16 +93,16 @@ struct SpellEffect {
     // The number of the skill that gives the power, 0 for that of the spell's school.
     int skill = 0;
     formats::Dice dice{};
-    // For a member, when `count` is above 0.
-    formats::Dice dice_on_a_member{};
+    // For a player, when `count` is above 0.
+    formats::Dice dice_on_a_player{};
     // Full within `full_within` of the radius, then down to 0 at its edge. A radius of 0 means that distance does not
     // count.
     ScalingValue radius{};
     float full_within = 1;
-    // Bit n for creatures of `MonsterRecord::type` n, 0 for everybody. Members count only `with_members`. The others
+    // Bit n for creatures of `MonsterRecord::type` n, 0 for everybody. Players count only `with_players`. The others
     // are spared, or with `weaker_on_others` take a quarter of the damage and a random part of a half.
     std::uint16_t types = 0;
-    bool with_members = false;
+    bool with_players = false;
     bool weaker_on_others = false;
 
     DamageTraits damage_traits{};
@@ -113,15 +113,15 @@ struct SpellEffect {
     bool paralyses = false;
     // A shield has to face the caster, not the centre.
     bool shield_faces_caster = false;
-    // Steam: a member who casts gets a fifth of the damage or more back.
+    // Steam: a player who casts gets a fifth of the damage or more back.
     bool gives_back_a_fifth = false;
 
     std::optional<data::Condition> condition{};
-    // Steam: lasts shorter on a member that was held before (`SpellTarget::recent_holds`).
+    // Steam: lasts shorter on a player that was held before (`SpellTarget::recent_holds`).
     bool holds = false;
     std::array<std::optional<data::Status>, 2> statuses{};
     ScalingValue seconds{};
-    // In place of `seconds`. 0 for the same as on a member.
+    // In place of `seconds`. 0 for the same as on a player.
     float seconds_on_a_creature = 0;
     // Steam: the points of `Status::DivineAura`. A target keeps the higher number.
     ScalingValue aura{};
@@ -146,8 +146,8 @@ struct SpellCaster {
     bool nobody = false;
     // `Condition::Possessed`, which a summoned creature has as well.
     bool possessed = false;
-    // Possessed or summoned by a member of the party. Counts in the Steam release.
-    bool serves_a_member = false;
+    // Possessed or summoned by a player character. Counts in the Steam release.
+    bool serves_a_player = false;
     bool insane = false;
     std::size_t kind = 0;
     std::size_t body_type = 0;
@@ -159,9 +159,9 @@ struct SpellTarget {
     Fighter fighter;
     // Of its collision cylinder.
     float radius = 0;
-    // In percent, by `data::DamageType`. `CombatRules::resistances` has those of a member.
+    // In percent, by `data::DamageType`. `CombatRules::resistances` has those of a player.
     std::array<int, 6> resistances{};
-    // `MonsterRecord::type`, empty for a member.
+    // `MonsterRecord::type`, empty for a player.
     std::optional<int> type{};
     // Bit n for `data::Status` n and `data::Condition` n.
     std::uint32_t statuses = 0;
@@ -170,7 +170,7 @@ struct SpellTarget {
     bool invulnerable = false;
     // Steam: the points that its aura still absorbs. The functions of `Spells` take off what they use.
     int divine_aura = 0;
-    // Steam, members only: how often it was frozen, and otherwise held, with less than 20 seconds in between. The
+    // Steam, players only: how often it was frozen, and otherwise held, with less than 20 seconds in between. The
     // functions of `Spells` count them; the caller sets them to 0 once 20 seconds have gone by without another.
     int recent_frosts = 0;
     int recent_holds = 0;
@@ -196,7 +196,7 @@ struct SpellDamage {
     float seconds_frozen = 0;
     float seconds_slowed = 0;
     float seconds_paralysed = 0;
-    // Hit points that a member who cast it gets back.
+    // Hit points that a player who cast it gets back.
     int gives_back = 0;
 };
 
@@ -215,7 +215,7 @@ struct SpellCure {
     bool operator==(const SpellCure&) const = default;
 };
 
-// On the melee weapon in the main hand of a member.
+// On the melee weapon in the main hand of a player.
 struct WeaponEnchantment {
     float seconds = 0;
     // As in `StyleBonus`.

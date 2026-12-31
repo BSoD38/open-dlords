@@ -57,7 +57,7 @@ void Simulation::move_chessman(const SceneEvents::ChessMove& move) {
 }
 
 // 1.5C `0045df00` and `0045dcc0`, Steam `0046d130` and `0046cef0`.
-// shortcut: the party's member does not fade in, as after any move of the party; fade it once the renderer can.
+// shortcut: the player character does not fade in, as after any move of the player; fade it once the renderer can.
 void Simulation::reset_chess(const SceneEvents::Chessmen& men) {
     constexpr float heading = 512.0F;
     constexpr std::uint8_t beam_of_a_teleport = 123;
@@ -79,12 +79,12 @@ void Simulation::reset_chess(const SceneEvents::Chessmen& men) {
             actor->life.stand_by();
         }
     }
-    if (leader_) {
-        const auto from = leader_->movement.feet();
+    if (player_) {
+        const auto from = player_->movement.feet();
         const auto to = on_the_ground(chess.party_start.front()).value_or(chess.party_start.front());
         effects_to_come_.push_back({beam_of_a_teleport, from, from + up});
         effects_to_come_.push_back({beam_of_a_teleport, to, to + up});
-        events_->move_party({std::nullopt, level_, to, false});
+        events_->move_player({std::nullopt, level_, to, false});
     }
 }
 

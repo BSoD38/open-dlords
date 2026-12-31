@@ -10,7 +10,7 @@
 
 namespace odl::rules {
 
-// The player's choices for a new party member.
+// The player's choices for a new character.
 struct Choice {
     std::string name;
     std::uint8_t race = 0;
@@ -21,9 +21,9 @@ struct Choice {
     std::uint8_t heraldry = 0;
 };
 
-// Creates a member as either release does, with no points spent. The member gets the common kit and the class kit,
-// and equips what can be worn (1.5C `004d7f10` and `0050a0c0`, Steam `004f3db0` and `0052d040`). Throws
-// std::out_of_range for a race that does not exist.
+// Creates a player as either release does, with no points spent. The player gets the common kit and the class kit, and
+// equips what can be worn (1.5C `004d7f10` and `0050a0c0`, Steam `004f3db0` and `0052d040`). Throws std::out_of_range
+// for a race that does not exist.
 data::Character new_character(const data::CharacterRules& rules, const data::ItemTable& items, bool steam_version,
                               const Choice& choice, std::minstd_rand& random);
 

@@ -24,7 +24,7 @@ terrain in segments. In the original, running across a segment boundary freezes 
 about a second under a "Loading" tooltip (string 3027 of `D6STRING.DAT`). The log strings of
 the Steam executable's `NewSpokeSegment` routine (`steam` `00452730`) describe a blocking
 sequence: hold all players, save the current segment, unload it, load the new one, resume.
-The terrain itself is read a block at a time while the party walks. What exactly stalls is
+The terrain itself is read a block at a time while the player walks. What exactly stalls is
 not confirmed yet; the engine here must stream segments in the background instead.
 
 ## Game data tables

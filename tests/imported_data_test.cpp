@@ -833,12 +833,12 @@ TEST_CASE("AttachmentTable file") {
     const odl::data::Look curly_red{1, 6, 3};
     picked.of_a_look[curly_red.number()] = {900, 901, 0, 900, 0, 900};
     table.picked_hair = {picked};
-    AttachmentTable::MembersModel helm{50, {}};
+    AttachmentTable::PlayerItemModel helm{50, {}};
     helm.shown_as[0] = {51, 52};
     helm.shown_as[AttachmentTable::peoples - 1] = {53, 54};
-    table.members_helms = {helm, {60, {}}};
-    table.members_right_shoulders = {{20, {{{21, 23}}}}};
-    table.members_left_shoulders = {{20, {{{22, 24}}}}};
+    table.player_helms = {helm, {60, {}}};
+    table.player_right_shoulders = {{20, {{{21, 23}}}}};
+    table.player_left_shoulders = {{20, {{{22, 24}}}}};
     const auto file = table.serialize();
 
     SUBCASE("survives a round trip") {
@@ -854,17 +854,17 @@ TEST_CASE("AttachmentTable file") {
         CHECK(loaded.other_body_types == table.other_body_types);
         CHECK(loaded.replacements == table.replacements);
         CHECK(loaded.shoulder_pairs == table.shoulder_pairs);
-        CHECK(loaded.members_helms == table.members_helms);
-        CHECK(loaded.members_right_shoulders == table.members_right_shoulders);
-        CHECK(loaded.members_left_shoulders == table.members_left_shoulders);
+        CHECK(loaded.player_helms == table.player_helms);
+        CHECK(loaded.player_right_shoulders == table.player_right_shoulders);
+        CHECK(loaded.player_left_shoulders == table.player_left_shoulders);
     }
-    SUBCASE("has for a member of the party the model of its people and its sex, and the item's own without one") {
-        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 50, 0, false) == 51);
-        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 50, 0, true) == 52);
-        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 50, AttachmentTable::peoples - 1, true) == 54);
-        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 50, AttachmentTable::peoples, true) == 50);
-        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 70, 0, false) == 70);
-        CHECK(AttachmentTable::shown_on_a_member(table.members_left_shoulders, 20, 0, true) == 24);
+    SUBCASE("has for a player character the model of its people and its sex, and the item's own without one") {
+        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 50, 0, false) == 51);
+        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 50, 0, true) == 52);
+        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 50, AttachmentTable::peoples - 1, true) == 54);
+        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 50, AttachmentTable::peoples, true) == 50);
+        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 70, 0, false) == 70);
+        CHECK(AttachmentTable::shown_on_a_player(table.player_left_shoulders, 20, 0, true) == 24);
     }
     SUBCASE("has for a body type past its list what the code has for any other") {
         CHECK(table.rules(1) == table.body_types[1]);
@@ -981,7 +981,7 @@ TEST_CASE("AttachmentTable file") {
         changed.picked_hair.assign(AttachmentTable::max_body_types + 1, {});
         CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
         changed.picked_hair.clear();
-        changed.members_left_shoulders.assign(AttachmentTable::max_replacements + 1, {});
+        changed.player_left_shoulders.assign(AttachmentTable::max_replacements + 1, {});
         CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
     }
 }
@@ -1012,7 +1012,7 @@ TEST_CASE("BodyTextureTable file") {
     bear.slots[BodyTextureTable::Head] = {"bearhead", {"bearheadscar", "", "bearheadold"}};
     bear.slots[BodyTextureTable::Eyes] = {"beareyes", {"", "", "", "", "", "", "", "beareyesshut"}};
     table.variants = {bear};
-    BodyTextureTable::Member man;
+    BodyTextureTable::PlayerBody man;
     man.body_type = 2;
     for (std::size_t skin = 0; skin < man.armour.size(); ++skin) {
         const auto of_the_skin = armour_set("m" + std::to_string(skin), "armour/man/");
@@ -1020,7 +1020,7 @@ TEST_CASE("BodyTextureTable file") {
         std::copy(of_the_skin.begin(), of_the_skin.end(), man.armour[skin].begin() + 1);
     }
     man.head[1][3] = {{"mFace", "armour/man/", "mDarkFace"}, {"mHead", "armour/man/", "mDarkHeadRed"}};
-    table.members = {man};
+    table.player_bodies = {man};
     const auto file = table.serialize();
 
     SUBCASE("survives a round trip") {
@@ -1031,7 +1031,7 @@ TEST_CASE("BodyTextureTable file") {
         CHECK(loaded.armour_set_of_other_body_types == 1);
         CHECK(loaded.variant_folder == table.variant_folder);
         CHECK(loaded.variants == table.variants);
-        CHECK(loaded.members == table.members);
+        CHECK(loaded.player_bodies == table.player_bodies);
         CHECK(BodyTextureTable::parse(BodyTextureTable{}.serialize()).armour_sets.empty());
     }
     SUBCASE("gives the texture of a kind of armour on a part of a body") {
@@ -1047,14 +1047,14 @@ TEST_CASE("BodyTextureTable file") {
         CHECK(table.armour(0, 1, static_cast<BodyTextureTable::ArmourPart>(5)) == nullptr);
         CHECK(BodyTextureTable{}.armour(0, 1, BodyTextureTable::Torso) == nullptr);
     }
-    SUBCASE("gives the textures of a body type that a member of the party has") {
-        REQUIRE(table.member(2) != nullptr);
-        CHECK(table.member(2)->armour[2][18][BodyTextureTable::Feet] ==
+    SUBCASE("gives the textures of a body type that a player character has") {
+        REQUIRE(table.player_body(2) != nullptr);
+        CHECK(table.player_body(2)->armour[2][18][BodyTextureTable::Feet] ==
               TextureSwap{"m2Feet", "armour/man/", "m218Feet"});
-        CHECK(table.member(2)->head[1][3].back().substitute == "mDarkHeadRed");
-        CHECK(table.member(2)->head[0][0].empty());
-        CHECK(table.member(1) == nullptr);
-        CHECK(table.member(-1) == nullptr);
+        CHECK(table.player_body(2)->head[1][3].back().substitute == "mDarkHeadRed");
+        CHECK(table.player_body(2)->head[0][0].empty());
+        CHECK(table.player_body(1) == nullptr);
+        CHECK(table.player_body(-1) == nullptr);
     }
     SUBCASE("gives the texture of a variant of a body type that has them") {
         CHECK(*table.variant(25, BodyTextureTable::Head, 1) ==
@@ -1116,17 +1116,18 @@ TEST_CASE("BodyTextureTable file") {
             changed.armour_set_of.assign(BodyTextureTable::max_body_types + 1, 0);
         });
         refused("body texture table: more than the table takes", [](BodyTextureTable& changed) {
-            changed.members.assign(BodyTextureTable::max_body_types + 1, {});
+            changed.player_bodies.assign(BodyTextureTable::max_body_types + 1, {});
         });
-        const char* no_skin = "body texture table: a texture of a member without the names it takes";
-        refused(no_skin, [](BodyTextureTable& changed) { changed.members[0].armour[2][0][1].original = "m/Legs"; });
-        refused(no_skin, [](BodyTextureTable& changed) { changed.members[0].armour[1][18][4].folder.clear(); });
+        const char* no_skin = "body texture table: a texture of a player without the names it takes";
+        refused(no_skin,
+                [](BodyTextureTable& changed) { changed.player_bodies[0].armour[2][0][1].original = "m/Legs"; });
+        refused(no_skin, [](BodyTextureTable& changed) { changed.player_bodies[0].armour[1][18][4].folder.clear(); });
         const char* no_head = "body texture table: a texture of a head without the names it takes";
-        refused(no_head, [](BodyTextureTable& changed) { changed.members[0].head[1][3][0].substitute.clear(); });
-        refused(no_head, [](BodyTextureTable& changed) { changed.members[0].head[1][3][1].folder = "/"; });
+        refused(no_head, [](BodyTextureTable& changed) { changed.player_bodies[0].head[1][3][0].substitute.clear(); });
+        refused(no_head, [](BodyTextureTable& changed) { changed.player_bodies[0].head[1][3][1].folder = "/"; });
         refused(no_head, [](BodyTextureTable& changed) {
-            changed.members[0].head[0][0].assign(BodyTextureTable::max_head_swaps + 1,
-                                                 {"mFace", "armour/man/", "mPaleFace"});
+            changed.player_bodies[0].head[0][0].assign(BodyTextureTable::max_head_swaps + 1,
+                                                       {"mFace", "armour/man/", "mPaleFace"});
         });
 
         auto without_variants = table;
@@ -1521,9 +1522,9 @@ TEST_CASE("EffectTable file") {
         CHECK(!EffectTable::valid_texture(path_of_length(EffectTable::max_path + 1)));
     }
     SUBCASE("holds kinds whose numbers can be computed with") {
-        const auto with = [&](auto EmitterKind::* member, auto value) {
+        const auto with = [&](auto EmitterKind::* player, auto value) {
             auto changed = table;
-            changed.emitters[1].*member = value;
+            changed.emitters[1].*player = value;
             return changed;
         };
         const auto refused = [](const EffectTable& changed) {

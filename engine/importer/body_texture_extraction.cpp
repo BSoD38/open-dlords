@@ -45,8 +45,8 @@ constexpr std::uint64_t head_step_limit = 1'000'000;
 constexpr std::string_view path_format = "%s%s.bmp";
 
 // Runs the routine at `entry` for a kind of armour, a part of a body and a skin (0 for a creature outside
-// the party) and returns the texture it names, the folder and the substitute. Returns nothing if `entry` is
-// not a routine that names these. The routine of the Steam release calls its stack check as it returns.
+// the player) and returns the texture it names, the folder and the substitute. Returns nothing if `entry` is not a
+// routine that names these. The routine of the Steam release calls its stack check as it returns.
 std::optional<TextureSwap> named_by(const PeImage& image, std::uint32_t entry, std::uint32_t body_type,
                                     std::uint32_t kind, std::uint32_t part, std::uint32_t skin = 0) {
     try {
@@ -139,7 +139,7 @@ std::uint32_t read_armour(const PeImage& image, const X86Flow& dresser, std::siz
     return *naming;
 }
 
-// The texture swaps that the routine at `entry` makes on the head of a party member, in the game's order.
+// The texture swaps that the routine at `entry` makes on the head of a player character, in the game's order.
 // Returns nothing if `entry` does not name textures this way. Every routine it calls is replaced. The call
 // that gets the format of a path supplies the folder and the substitute, and a call with one stack argument
 // supplies the name of the texture to replace. The game only renames what changed since the last time, so a
@@ -198,10 +198,10 @@ std::optional<std::vector<TextureSwap>> head_named_by(Code& code, std::uint32_t 
     }
 }
 
-// The textures of the body types that a member of the party can have. The routine that dresses a
-// member and the one that dresses the figure of the screen on which a member is made both call
-// the routine that names the textures of armour, and both call one that names those of the head.
-void read_members(Code& code, std::uint32_t dresser, std::uint32_t naming, std::size_t body_type_count,
+// The textures of the body types that a player character can have. The routine that dresses a player and the one that
+// dresses the figure of the screen on which a character is made both call the routine that names the textures of
+// armour, and both call one that names those of the head.
+void read_players(Code& code, std::uint32_t dresser, std::uint32_t naming, std::size_t body_type_count,
                   BodyTextureTable& table) {
     std::optional<std::set<std::uint32_t>> shared;
     for (const auto& [caller, calls] : code.callers_of(naming)) {
@@ -235,19 +235,19 @@ void read_members(Code& code, std::uint32_t dresser, std::uint32_t naming, std::
                 continue;
             }
             if (head) {
-                throw FormatError("body textures: more than one routine names the textures of a member's head");
+                throw FormatError("body textures: more than one routine names the textures of a player's head");
             }
             head = entry;
             break;
         }
     }
     if (!head) {
-        throw FormatError("body textures: no routine in the executable names the textures of a member's head");
+        throw FormatError("body textures: no routine in the executable names the textures of a player's head");
     }
     for (std::size_t body_type = 0; body_type < body_type_count; ++body_type) {
         const auto number = static_cast<std::uint32_t>(body_type);
-        BodyTextureTable::Member member;
-        member.body_type = static_cast<std::int32_t>(body_type);
+        BodyTextureTable::PlayerBody player_body;
+        player_body.body_type = static_cast<std::int32_t>(body_type);
         bool has_a_head = false;
         for (std::uint32_t skin = 0; skin < Look::skins; ++skin) {
             for (std::uint32_t colour = 0; colour < Look::hair_colours; ++colour) {
@@ -256,7 +256,7 @@ void read_members(Code& code, std::uint32_t dresser, std::uint32_t naming, std::
                     throw FormatError("body textures: a head without the textures of a look");
                 }
                 has_a_head = has_a_head || !named->empty();
-                member.head[skin][colour] = std::move(*named);
+                player_body.head[skin][colour] = std::move(*named);
             }
         }
         if (!has_a_head) {
@@ -267,13 +267,13 @@ void read_members(Code& code, std::uint32_t dresser, std::uint32_t naming, std::
                 for (std::uint32_t part = 0; part < BodyTextureTable::armour_parts; ++part) {
                     auto named = named_by(image, naming, number, kind, part, skin);
                     if (!named) {
-                        throw FormatError("body textures: a member without the textures of a skin");
+                        throw FormatError("body textures: a player without the textures of a skin");
                     }
-                    member.armour[skin][kind][part] = std::move(*named);
+                    player_body.armour[skin][kind][part] = std::move(*named);
                 }
             }
         }
-        table.members.push_back(std::move(member));
+        table.player_bodies.push_back(std::move(player_body));
     }
 }
 
@@ -363,7 +363,7 @@ BodyTextureTable extract_body_textures(const PeImage& image, std::size_t body_ty
     const auto naming = read_armour(image, dresser, body_type_count, table);
     read_variants(image, routine, dresser, table);
     Code code(image);
-    read_members(code, routine, naming, body_type_count, table);
+    read_players(code, routine, naming, body_type_count, table);
     return table;
 }
 

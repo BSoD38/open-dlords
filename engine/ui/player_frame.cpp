@@ -1,4 +1,4 @@
-#include "engine/ui/member_frame.h"
+#include "engine/ui/player_frame.h"
 
 #include "engine/formats/text.h"
 #include "engine/ui/art.h"
@@ -53,7 +53,7 @@ constexpr float class_icon_scale = 0.66F;
 // `breath_inset` narrower on each side, and in two columns beside that one, which end `breath_inset` above the lower
 // edge and reach no higher than `breath_inset` below the upper one.
 constexpr Rect portrait_place{23.0F, 46.0F, 67.0F, 67.0F};
-// The top left corners of what the frame shows of the portrait of a member, and of the mask in the frame's texture.
+// The top left corners of what the frame shows of the portrait of a player, and of the mask in the frame's texture.
 // Both are as large as the place of the portrait.
 constexpr std::uint32_t portrait_side = 67;
 constexpr std::uint32_t shown_from_x = 31;
@@ -74,7 +74,7 @@ bool is_letter(char32_t code) { return is_capital(code) || is_small(code) || cod
 
 } // namespace
 
-std::string MemberFrame::shown_name(std::string_view name) {
+std::string PlayerFrame::shown_name(std::string_view name) {
     constexpr char32_t capital_to_small = 0x20;
     std::string shown;
     bool starts_a_word = true;
@@ -96,7 +96,7 @@ std::string MemberFrame::shown_name(std::string_view name) {
     return shown;
 }
 
-int MemberFrame::shown_class(std::span<const std::int8_t> classes) {
+int PlayerFrame::shown_class(std::span<const std::int8_t> classes) {
     const auto taken = [&](std::size_t slot) { return slot < classes.size() ? int{classes[slot]} : 0; };
     int shown = taken(0);
     if (taken(2) > 0) {
@@ -108,13 +108,13 @@ int MemberFrame::shown_class(std::span<const std::int8_t> classes) {
     return taken(4) > 0 ? taken(4) : shown;
 }
 
-formats::Image MemberFrame::shown_portrait(const formats::Image& portrait_image, const formats::Image& frame_art) {
+formats::Image PlayerFrame::shown_portrait(const formats::Image& portrait_image, const formats::Image& frame_art) {
     const auto has = [](const formats::Image& image, std::uint32_t x, std::uint32_t y) {
         return image.width >= x + portrait_side && image.height >= y + portrait_side &&
                image.rgba.size() == std::size_t{image.width} * image.height * 4;
     };
     if (!has(portrait_image, shown_from_x, shown_from_y) || !has(frame_art, mask_x, mask_y)) {
-        throw std::invalid_argument("ui: an image is too small for the portrait of the member frame");
+        throw std::invalid_argument("ui: an image is too small for the portrait of the player frame");
     }
     formats::Image shown{portrait_side, portrait_side, true, {}};
     shown.rgba.reserve(std::size_t{portrait_side} * portrait_side * 4);
@@ -131,7 +131,7 @@ formats::Image MemberFrame::shown_portrait(const formats::Image& portrait_image,
     return shown;
 }
 
-void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float screen_width,
+void PlayerFrame::add(std::vector<Sprite>& sprites, const Player& player, float screen_width,
                       float screen_height) const {
     const float across = std::min(screen_width, screen_height * widest) / layout_width;
     const float down = screen_height / layout_height;
@@ -170,9 +170,9 @@ void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float 
         put_of(portrait, {0.0F, 0.0F, portrait_place.width, portrait_place.height}, portrait_place.x,
                portrait_place.y);
     }
-    if (member.max_breath > 0) {
+    if (player.max_breath > 0) {
         const auto rows = static_cast<std::int64_t>(portrait_place.height);
-        const auto spent = static_cast<float>(std::min(rows - rows * member.breath / member.max_breath, rows));
+        const auto spent = static_cast<float>(std::min(rows - rows * player.breath / player.max_breath, rows));
         if (spent > 0.0F) {
             const float top = portrait_place.y + portrait_place.height - spent;
             const float side_top = std::max(top, portrait_place.y + breath_inset);
@@ -187,14 +187,14 @@ void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float 
         }
     }
     put(frame.source, frame.x, frame.y);
-    bar(hit_point_bar, member.hit_points, member.max_hit_points);
-    bar(mana_bar, member.mana, member.max_mana);
-    bar(experience_bar, std::int64_t{member.experience} - member.experience_of_level,
-        std::int64_t{member.experience_of_next_level} - member.experience_of_level);
-    if (member.poisoned) {
+    bar(hit_point_bar, player.hit_points, player.max_hit_points);
+    bar(mana_bar, player.mana, player.max_mana);
+    bar(experience_bar, std::int64_t{player.experience} - player.experience_of_level,
+        std::int64_t{player.experience_of_next_level} - player.experience_of_level);
+    if (player.poisoned) {
         icon(poison_icon);
     }
-    if (member.afraid) {
+    if (player.afraid) {
         icon(fear_icon);
     }
     // A line of white text with its middle at `x` of the layout, by a half of its width that is a whole number.
@@ -202,9 +202,9 @@ void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float 
         const float left = x - std::trunc(width_of(font, text) / 2.0F);
         add_text(sprites, font, text, left * across, y * down, {1.0F, 1.0F, 1.0F, 1.0F}, {across, down});
     };
-    centred(name_font, shown_name(member.name), name_x, name_y);
-    centred(level_font, std::to_string(member.level), level_x, level_y);
-    if (const int place = shown_class(member.classes) - 1; place >= 0) {
+    centred(name_font, shown_name(player.name), name_x, name_y);
+    centred(level_font, std::to_string(player.level), level_x, level_y);
+    if (const int place = shown_class(player.classes) - 1; place >= 0) {
         // The size on the screen is rounded as that of every piece, and then scaled and cut to a whole number.
         sprites.push_back({class_icons.number,
                            {first_class_icon.x + class_icon_step * static_cast<float>(place % class_icons_in_a_row),

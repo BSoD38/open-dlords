@@ -59,7 +59,7 @@ struct Options {
     std::string animation;
     std::optional<std::size_t> body_type;
     std::optional<std::uint8_t> style;
-    // The looks chosen for a party member with that body type.
+    // The looks chosen for a player character with that body type.
     std::optional<data::Look> look;
     std::optional<std::size_t> action;
     std::optional<std::string> level;
@@ -88,7 +88,7 @@ struct Options {
     std::optional<effects::EffectKind> launch;
     std::optional<std::size_t> emit;
     bool no_water = false;
-    bool no_party_light = false;
+    bool no_player_light = false;
     bool no_fog = false;
     bool no_sky = false;
     std::optional<float> hour;
@@ -138,7 +138,7 @@ int usage() {
                  "                        there\n"
                  "  --unnoticed           Have the creatures of a level or the overworld go about as if\n"
                  "                        nobody were there. Otherwise they take the camera for a\n"
-                 "                        member of the party\n"
+                 "                        player character\n"
                  "  --no-cover            Show the overworld without the grass, scrub and flowers\n"
                  "                        on its ground\n"
                  "  --no-placed           Show the overworld without what is placed on it by hand:\n"
@@ -154,8 +154,8 @@ int usage() {
                  "                        of the camera as a level or the overworld is shown. Not\n"
                  "                        with --no-props in a level\n"
                  "  --no-water            Show a level or the overworld without its water\n"
-                 "  --no-party-light      Show a level or the overworld without the light that a\n"
-                 "                        member of the party carries, which the camera carries here\n"
+                 "  --no-player-light     Show a level or the overworld without the light that a\n"
+                 "                        player character carries, which the camera carries here\n"
                  "  --no-fog              Show a level or the overworld without its fog\n"
                  "  --no-sky              Show the overworld or a level under the sky without its\n"
                  "                        sky\n"
@@ -166,7 +166,7 @@ int usage() {
                  "  --fov <degrees>       The vertical field of view of a level or the overworld; if\n"
                  "                        not given, the game's\n"
                  "  --overworld           Show the overworld\n"
-                 "  --arrival <number>    Start where the party arrives in the overworld by that\n"
+                 "  --arrival <number>    Start where the player arrives in the overworld by that\n"
                  "                        entry; if not given, by the first\n"
                  "  --view-distance <cells>\n"
                  "                        How far the overworld's ground is drawn, in its cells of\n"
@@ -178,7 +178,7 @@ int usage() {
                  "  --body <number>       Show the model of a creature's body type, by its number in\n"
                  "                        the game's table, with the animations the game plays on it\n"
                  "  --style <0-6>         Give a body type the animations of a weapon stance\n"
-                 "  --skin <0-2>          Give a body type that a member of the party can have the skin\n"
+                 "  --skin <0-2>          Give a body type that a player character can have the skin\n"
                  "                        that the player picks, with the textures of its head\n"
                  "  --hair-style <0-6>    Give it the hair worn that way\n"
                  "  --hair-colour <0-3>   Give it hair of that colour\n"
@@ -222,7 +222,7 @@ int usage() {
                  "back, O for the props, X for the monsters, J for their gear, I for the items, 0 to\n"
                  "go unnoticed and to be noticed again, F to open and to shut the doors, U or Enter to\n"
                  "use the prop ahead or to speak to the character there, K to turn on and off every\n"
-                 "prop that can be, H to hide and to show the water, T for the party's light, 1 to 5 to\n"
+                 "prop that can be, H to hide and to show the water, T for the player's light, 1 to 5 to\n"
                  "launch an effect, 6 for the emitter of --emit again, G for the fog, Y for the sky,\n"
                  "Home and End for the weather before and after, Escape to leave.\n\n"
                  "Over the overworld: the same keys to move and to look around, N and P for the next\n"
@@ -230,7 +230,7 @@ int usage() {
                  "go back to the start, L for the ground lit, unlit and as light alone, K for the\n"
                  "roads, H for the water, O for the scenery's props, U for the ground cover, B for the\n"
                  "placed props, X for the monsters, J for their gear, I for the items, T for the\n"
-                 "party's light, 0 to go unnoticed and to be noticed again, Enter to speak to the\n"
+                 "player's light, 0 to go unnoticed and to be noticed again, Enter to speak to the\n"
                  "character ahead, 1 to 5 to launch an effect, 6 for the emitter of --emit again, G for\n"
                  "the fog, Y for the sky, Home and End for the weather before and after, V and C to\n"
                  "raise and to lower the view distance by a quarter, Escape to leave.\n";
@@ -348,8 +348,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.emit = number<std::size_t>(value(), "a kind of emitter");
         } else if (arg == "--no-water") {
             options.no_water = true;
-        } else if (arg == "--no-party-light") {
-            options.no_party_light = true;
+        } else if (arg == "--no-player-light") {
+            options.no_player_light = true;
         } else if (arg == "--no-fog") {
             options.no_fog = true;
         } else if (arg == "--no-sky") {
@@ -412,11 +412,9 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         options.arrival || options.view_distance || options.no_roads || options.no_vsync || options.no_cover ||
         options.no_placed;
     const bool for_a_flight_only = options.position || options.unlit || options.light_alone || options.no_water ||
-                                   options.no_party_light || options.launch || options.emit ||
-                                   options.no_fog || options.no_sky || options.hour || options.weather ||
-                                   options.no_props ||
-                                   options.no_monsters || options.no_gear || options.no_items ||
-                                   options.unnoticed ||
+                                   options.no_player_light || options.launch || options.emit || options.no_fog ||
+                                   options.no_sky || options.hour || options.weather || options.no_props ||
+                                   options.no_monsters || options.no_gear || options.no_items || options.unnoticed ||
                                    options.field_of_view_degrees;
     const bool not_for_what_is_shown = (options.level && options.overworld) || (flying && names_a_model) ||
                                        (!options.level && for_a_level_only) ||
@@ -684,18 +682,18 @@ private:
         std::vector<model::Pose> poses;
     };
 
-    // Returns false for a body type that no party member can have.
+    // Returns false for a body type that no player character can have.
     bool give_looks(model::Drawable& drawable, std::size_t body_type) const {
-        const auto swaps = level::texture_swaps_of_member(static_cast<std::int32_t>(body_type), *look_, {},
-                                                          tables_.body_textures);
+        const auto swaps =
+            level::texture_swaps_of_player(static_cast<std::int32_t>(body_type), *look_, {}, tables_.body_textures);
         std::cout << "  body type " << body_type;
         if (swaps.empty()) {
-            std::cout << " is not one that a member of the party has: it keeps its looks\n";
+            std::cout << " is not one that a player character has: it keeps its looks\n";
             return false;
         }
         std::cout << " with skin " << int{look_->skin} << ", hair style " << int{look_->hair_style}
-                  << " and hair colour " << int{look_->hair_colour} << ": "
-                  << library_.dress_member(drawable, swaps) << " textures replaced\n";
+                  << " and hair colour " << int{look_->hair_colour} << ": " << library_.dress_player(drawable, swaps)
+                  << " textures replaced\n";
         return true;
     }
 
@@ -1130,7 +1128,7 @@ int main(int argc, char** argv) {
             level.launch = options->launch;
             level.emit = options->emit;
             level.water = !options->no_water;
-            level.party_light = !options->no_party_light;
+            level.player_light = !options->no_player_light;
             level.fog = !options->no_fog;
             level.sky = !options->no_sky;
             level.hour = options->hour.value_or(level.hour);
@@ -1165,7 +1163,7 @@ int main(int argc, char** argv) {
             terrain.items = !options->no_items;
             terrain.noticed = !options->unnoticed;
             terrain.fog = !options->no_fog;
-            terrain.party_light = !options->no_party_light;
+            terrain.player_light = !options->no_player_light;
             terrain.launch = options->launch;
             terrain.emit = options->emit;
             terrain.sky = !options->no_sky;

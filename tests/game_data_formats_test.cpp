@@ -30,7 +30,7 @@
 #include "engine/ui/art.h"
 #include "engine/ui/custom/breath_meter.h"
 #include "engine/ui/fallback_font.h"
-#include "engine/ui/member_frame.h"
+#include "engine/ui/player_frame.h"
 #include "engine/ui/status_bar.h"
 #include "engine/ui/text.h"
 
@@ -232,11 +232,11 @@ TEST_CASE("game data: both installs have the art of the status bar of the Collec
         const auto font = odl::formats::BitmapFont::parse(install.read(name_font->file));
         CHECK(font.kind == odl::formats::BitmapFont::Kind::Indexed);
         CHECK(6 + font.height <= 26);
-        // A member of any race and sex has a portrait, which lies on the background too.
+        // A player of any race and sex has a portrait, which lies on the background too.
         for (std::size_t race = 0; race < odl::data::CharacterRules::race_count; ++race) {
             for (const bool is_female : {false, true}) {
                 const auto portrait =
-                    art(StatusBar::portrait_file(odl::data::party_body_type(race, is_female)), Transparency::GreenKey);
+                    art(StatusBar::portrait_file(odl::data::player_body_type(race, is_female)), Transparency::GreenKey);
                 CHECK(portrait.width + 6 <= background.width);
                 CHECK(portrait.height + 6 <= background.height);
             }
@@ -265,14 +265,14 @@ TEST_CASE("game data: both installs have the art of the custom breath meter") {
     }
 }
 
-TEST_CASE("game data: the Steam install has the textures of its member frame") {
-    using odl::ui::MemberFrame;
+TEST_CASE("game data: the Steam install has the textures of its player frame") {
+    using odl::ui::PlayerFrame;
     for (const auto& root : install_dirs()) {
         if (!is_steam_edition(root)) {
             continue;
         }
         const odl::assets::Install install(root, [](const std::string&) {});
-        const auto texture = odl::ui::read_art(install.read(MemberFrame::texture_file), odl::ui::Transparency::Alpha);
+        const auto texture = odl::ui::read_art(install.read(PlayerFrame::texture_file), odl::ui::Transparency::Alpha);
         CHECK(texture.width == 512);
         REQUIRE(texture.height == 512);
         const auto at = [&](std::size_t x, std::size_t y) { return &texture.rgba[(y * texture.width + x) * 4]; };
@@ -283,8 +283,7 @@ TEST_CASE("game data: the Steam install has the textures of its member frame") {
         // The frame shows nothing where the portrait goes.
         CHECK(std::to_integer<int>(at(53, 68)[3]) == 0);
 
-        const auto icons =
-            odl::ui::read_art(install.read(MemberFrame::class_icons_file), odl::ui::Transparency::Alpha);
+        const auto icons = odl::ui::read_art(install.read(PlayerFrame::class_icons_file), odl::ui::Transparency::Alpha);
         CHECK(icons.width == 1024);
         REQUIRE(icons.height == 768);
         // The middle of the icon of each of the 42 classes is opaque.
@@ -427,7 +426,7 @@ TEST_CASE("game data: a line of text has a sprite on the glyph of each of its le
         const auto sprites = line(ui::font_of(font, 0, -2, 5, false), words);
         CHECK(sprites.size() == letters);
         CHECK(with_ink(sprites, font.atlas) == letters);
-        // So has the font of the name on the member frame.
+        // So has the font of the name on the player frame.
         const auto name_font = AtlasFont::parse(read_file(game_file(root, R"(dlii_font31\.fnt)")));
         const auto letters_of_name = line(ui::font_of(name_font, 0, -2, 5, false), name);
         CHECK(letters_of_name.size() == 3);
@@ -870,7 +869,7 @@ RELEASE_TEST_CASE("game data: the imported skills and spells are the ones that i
                                         [](const auto& each) { return !each.min_skills.empty(); });
         CHECK(asks == (steam ? 0 : 30));
 
-        // The kit of a new member: every item of it exists in the game, and each of the four classes that a member
+        // The kit of a new character: every item of it exists in the game, and each of the four classes that a player
         // starts as adds a melee weapon to the common kit, which has none.
         const auto weapons_of = [&](const std::vector<odl::data::KitItem>& kit) {
             return std::count_if(kit.begin(), kit.end(), [&](const odl::data::KitItem& given) {
@@ -1058,12 +1057,13 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
             CHECK(combat_rules.max_hit_points(fighter) == fighter.hit_points + 2);
             continue;
         }
-        // The kit asks for more skill than a new member has, which costs strike and parry until the skills are bought.
+        // The kit asks for more skill than a new character has, which costs strike and parry until the skills are
+        // bought.
         constexpr std::size_t light_weapons = 2;
         constexpr std::size_t heavy_weapons = 4;
         constexpr std::size_t light_armor = 12;
         constexpr std::size_t light_shield = 15;
-        const auto unskilled = combat_rules.member(fighter, items);
+        const auto unskilled = combat_rules.player_fighter(fighter, items);
         CHECK(fighter.points == 10000);
         CHECK(growth.price(fighter, Attribute::Strength) == 1414);
         for (const auto skill : {light_weapons, light_armor, light_armor, light_shield}) {
@@ -1073,7 +1073,7 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
         CHECK(fighter.skills.at(light_armor) == 2);
         CHECK(fighter.points < 10000);
         CHECK(fighter.points > 0);
-        const auto skilled = combat_rules.member(fighter, items);
+        const auto skilled = combat_rules.player_fighter(fighter, items);
         CHECK(skilled.parry == unskilled.parry + 6);
         CHECK(skilled.strike == unskilled.strike + 12);
         // Only the classes that list Heavy Weapons can start it.

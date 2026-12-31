@@ -67,7 +67,7 @@ struct Haunted {
 
 } // namespace
 
-TEST_CASE("a pool hurts the member who stands in it after two seconds and then at each interval") {
+TEST_CASE("a pool hurts the player who stands in it after two seconds and then at each interval") {
     Haunted world;
     world.logic.while_near(start, 1000.0F, EventScripts::ActAsPool, {data::PoolHurts, overworld, 0, 0, 0, 0});
     world.begin();
@@ -80,7 +80,7 @@ TEST_CASE("a pool hurts the member who stands in it after two seconds and then a
     world.field->live(0.5F);
     CHECK(world.lost() == 16);
     // Whoever has been out for a frame has two seconds again.
-    auto& movement = world.field->simulation->leader()->movement;
+    auto& movement = world.field->simulation->player()->movement;
     movement.set_position(start + Vec3{5000.0F, 0.0F, 0.0F});
     world.field->live(frame);
     movement.set_position(start);
@@ -103,13 +103,13 @@ TEST_CASE("a pool poisons, and another heals and undoes stone") {
     world.on() = {};
     world.on().stone = true;
     world.field->character.hit_points = 5;
-    world.field->simulation->leader()->movement.set_position(start + Vec3{9000.0F, 0.0F, 0.0F});
+    world.field->simulation->player()->movement.set_position(start + Vec3{9000.0F, 0.0F, 0.0F});
     world.field->live(2.2F);
     CHECK(!world.on().stone);
     CHECK(world.field->character.hit_points > 5);
 }
 
-TEST_CASE("a fire burns at once and sets the member on fire, less far from its centre and not one who is fireproof") {
+TEST_CASE("a fire burns at once and sets the player on fire, less far from its centre and not one who is fireproof") {
     Haunted world;
     world.logic.while_near(start, 5000.0F, EventScripts::ActAsFire,
                            {data::FireBurns, overworld, 1000, on_the_x, 0, on_the_x});
@@ -120,11 +120,11 @@ TEST_CASE("a fire burns at once and sets the member on fire, less far from its c
     CHECK(world.on().burn.left > 4.0F);
 
     const auto damage_at = [&](float away) {
-        world.field->simulation->leader()->movement.set_position(start + Vec3{9000.0F, 0.0F, 0.0F});
+        world.field->simulation->player()->movement.set_position(start + Vec3{9000.0F, 0.0F, 0.0F});
         world.field->live(frame);
         world.field->character.hit_points = 100000;
         world.on() = {};
-        world.field->simulation->leader()->movement.set_position(start + Vec3{away, 0.0F, 0.0F});
+        world.field->simulation->player()->movement.set_position(start + Vec3{away, 0.0F, 0.0F});
         world.field->live(frame);
         return world.lost();
     };
@@ -136,7 +136,7 @@ TEST_CASE("a fire burns at once and sets the member on fire, less far from its c
     world.resist(0);
     world.on().statuses = {{Status::FireProof, 60.0F}};
     world.field->character.hit_points = 100000;
-    world.field->simulation->leader()->movement.set_position(start);
+    world.field->simulation->player()->movement.set_position(start);
     world.field->live(1.0F);
     CHECK(world.lost() == 0);
     CHECK(world.on().burn.left == 0.0F);
@@ -174,12 +174,12 @@ TEST_CASE("the fire under the shadow ruins consumes who falls into it and has th
         CHECK(world.lost() == 32);
         CHECK(world.on().burn.strength == 32);
         CHECK(world.on().burn.left > 7.0F);
-        CHECK(!world.events->take_party_teleport());
+        CHECK(!world.events->take_player_teleport());
         world.field->character.hit_points = 32;
         world.on() = {};
         world.field->live(0.3F);
-        CHECK(world.field->simulation->leader()->dead());
-        const auto moved = world.events->take_party_teleport();
+        CHECK(world.field->simulation->player()->dead());
+        const auto moved = world.events->take_player_teleport();
         CHECK(moved.has_value() == (in_segment == the_shadow_ruins));
         if (moved) {
             CHECK(moved->level == 1);
@@ -216,35 +216,35 @@ TEST_CASE("a blast pushes everybody near it away, but for one creature and for t
     CHECK(std::abs(pushed.x) < 1.0F);
     CHECK(direction_of(second, far) == Vec3{});
     CHECK(direction_of(giant, centre) == Vec3{-2000.0F, 0.0F, 0.0F});
-    CHECK(world.field->simulation->leader()->movement.feet().z < start.z - 1000.0F);
+    CHECK(world.field->simulation->player()->movement.feet().z < start.z - 1000.0F);
 }
 
-TEST_CASE("an event fully heals a member and cures it, unless healing has been stopped") {
+TEST_CASE("an event fully heals a player and cures it, unless healing has been stopped") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         Haunted world;
         world.logic.on_change(1, EventScripts::SetGameStatus, {1, 1});
         world.logic.on_change(2, EventScripts::SetGameStatus, {1, 0});
-        world.logic.while_near(start + Vec3{9000.0F, 0.0F, 0.0F}, 1000.0F, EventScripts::GiveToMember, {0, 0, 0});
+        world.logic.while_near(start + Vec3{9000.0F, 0.0F, 0.0F}, 1000.0F, EventScripts::GiveToPlayer, {0, 0, 0});
         world.begin(segment, steam);
-        auto& member = world.field->character;
+        auto& character = world.field->character;
         const auto most =
-            world.field->simulation->leader() != nullptr ? rules::CombatRules(steam).max_hit_points(member) : 0;
+            world.field->simulation->player() != nullptr ? rules::CombatRules(steam).max_hit_points(character) : 0;
         const auto hurt_and_step_in = [&] {
-            member.hit_points = 1;
-            member.mana = 0;
+            character.hit_points = 1;
+            character.mana = 0;
             world.on() = {};
             world.on().poison = 3;
             world.on().next_poison = 100.0F;
             world.on().poison_wanes = 100.0F;
             world.on().conditions[static_cast<std::size_t>(Condition::Blind)] = 60.0F;
-            world.field->simulation->leader()->movement.set_position(start + Vec3{9000.0F, 0.0F, 0.0F});
+            world.field->simulation->player()->movement.set_position(start + Vec3{9000.0F, 0.0F, 0.0F});
             world.field->live(frame);
-            world.field->simulation->leader()->movement.set_position(start);
+            world.field->simulation->player()->movement.set_position(start);
         };
         hurt_and_step_in();
-        CHECK(member.hit_points == most);
-        CHECK(member.mana == rules::CombatRules(steam).max_mana(member));
+        CHECK(character.hit_points == most);
+        CHECK(character.mana == rules::CombatRules(steam).max_mana(character));
         CHECK(world.on().poison == 0);
         CHECK(!world.on().has(Condition::Blind));
 
@@ -252,7 +252,7 @@ TEST_CASE("an event fully heals a member and cures it, unless healing has been s
         CHECK(world.events->state().stops_healing);
         hurt_and_step_in();
         // The game fills the hit points itself, and only its cures ask.
-        CHECK(member.hit_points == most);
+        CHECK(character.hit_points == most);
         CHECK(world.on().poison == 3);
         world.set(2);
         CHECK(!world.events->stops_healing());

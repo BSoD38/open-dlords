@@ -1,7 +1,7 @@
 # Combat
 
 From the roll of an attack or a missile to the damage that it does. The two releases go by
-different rules, so each has its own part. What a member brings to a fight is worked out in
+different rules, so each has its own part. What a player brings to a fight is worked out in
 [character-growth.md](character-growth.md), what spells do is in [spells.md](spells.md), and
 what a status or a condition is in [statuses.md](statuses.md). Everything here was read from
 the code and nothing was tried in the running games.
@@ -12,7 +12,7 @@ the code and nothing was tried in the running games.
 | An attack lands | `00426d60` | `0042b0d0` |
 | A missile lands | `00428ba0` | `0042d9b0` |
 | Which weapon a creature takes in its hand | `00419360` | `0041f6c0` |
-| A creature or a member shoots, throws | `0042c1e0`, `0042c620` | `00437f40`, `004383c0` |
+| A creature or a player shoots, throws | `0042c1e0`, `0042c620` | `00437f40`, `004383c0` |
 | Whether there is ammunition | `0042bb00` | `00437850` |
 | A clear line for a shot | `004299b0` | `004263b0` |
 | A shot or thrown item leaves | in `0044ae80` | in `0045d0a0` |
@@ -22,15 +22,15 @@ the code and nothing was tried in the running games.
 | Damage is done | `0041ba50` | `00427eb0` |
 | What armour takes off | none | `00426150` |
 | What resistance takes off | `00418a10` | `0041ec60` |
-| A character is told of an attack | `0041cdc0` | `00421470` |
+| An NPC is told of an attack | `0041cdc0` | `00421470` |
 | Stagger | `0041b760` | `00427b00` |
 | The push | `00426890` | `00425d20` |
 | Area damage | `0041cf30`, `0041d300` | `0042ee40`, `0042f340` |
 | Starts an attack | `0042cbb0` | `004389d0` |
 | The block button | `00443a40` | `0044bd70` |
 | A guard goes up, comes down | `00424d70`, `00424c50` | `00424e50`, `00424cf0` |
-| A member goes on behind its guard | `00442420` | `0044ab40` |
-| Whom a member has to fight | `00494910` | `004a9e60` |
+| A player goes on behind its guard | `00442420` | `0044ab40` |
+| Whom a player has to fight | `00494910` | `004a9e60` |
 | The attack delay | `0042bcd0`, `0042bb10` | `00437a10`, `00437860` |
 | Wear of armour, of a shield | `00425a40`, `00426020` | `00425380`, `00428f40` |
 | Wear of a weapon | none | `004258f0` |
@@ -77,13 +77,13 @@ The totals:
 - **Armour**: the sheet's + what the gear adds − the attacker's skill with the weapon, + 5 with
   status 9, + 5 with status 12, + 10 in vines.
 
-**What a member wears** (`004defe0`). The sheet's armour is the rating, 0x6A of
-[the item](../formats/item-table.md), of the armour and the belt that it wears. The rating of
-a shield is kept apart, for the guard that is held up. What the gear adds to the armour, the
+**What a player wears** (`004defe0`). The sheet's armour is the rating, 0x6A of [the
+item](../formats/item-table.md), of the armour and the belt that it wears. The rating of a
+shield is kept apart, for the guard that is held up. What the gear adds to the armour, the
 strike, the parry, the damage and the wait is the sum of 0xA6 to 0xAE over everything worn,
-and of the weapons the one in the hand alone adds anything.
-[Gear that asks for more than its wearer has](character-growth.md#what-the-attributes-give)
-takes its shortfall off the strike and the parry.
+and of the weapons the one in the hand alone adds anything. [Gear that asks for more than its
+wearer has](character-growth.md#what-the-attributes-give) takes its shortfall off the strike
+and the parry.
 
 S is the sum of these, and beside it the damage in percent:
 
@@ -91,9 +91,9 @@ S is the sum of these, and beside it the damage in percent:
 |---|---|---|
 | The weapon's skill, half of it on the second hit | + skill | |
 | What the gear adds, less the shortfall | its sum | its sum |
-| Strength of a member | | Strength − 25 |
+| Strength of a player | | Strength − 25 |
 | Heraldries | [their own](character-growth.md#the-heraldries) | their own |
-| Axe, for a Dwarf; for any other member | +1; −2 | +10 |
+| Axe, for a Dwarf; for any other player | +1; −2 | +10 |
 | From behind with Sneak; from the side | + Sneak; half | 25 + 10 × Backstab, 200 at the most; a third |
 | Weapon made against the target's type | +5 | twice, at the end |
 | Attacker blind; afraid | −10; −2 | |
@@ -120,7 +120,7 @@ damage in percent on top, with the fraction as a chance of one more. A punch or 
 Fu, styles 0x2b to 0x2d and 0x2f to 0x3b, adds a roll from 1 to Kung Fu + 1 and half of Kung
 Fu, once the attack is past the armour. For those styles Kung Fu also stands for the skill of
 the weapon, in S and against the armour. The plain fists, styles 0x15 and 0x16, count no skill
-at all. A creature's attack on a member does 1 less half the time.
+at all. A creature's attack on a player does 1 less half the time.
 
 An attack lands a moment after it starts, so its target can move away. The routine that starts
 one (`0042cbb0`) has attacks of its own for about 120 body types: the action that plays, when the
@@ -137,22 +137,22 @@ combo is over, and its next attack is the first again (`00497f80`). Going on tak
 of its wait away, and of the time for which its last attack keeps it from walking. A creature
 raises no shield while its combo can go on.
 
-**A member** swings on the action button (`00443af0`), which the left button of the mouse
+**A player** swings on the action button (`00443af0`), which the left button of the mouse
 presses as well (`00443e00`); the right one is the block button. A click starts a swing when
-the member stands or walks and its wait is over (`0048ed70`), and one that comes too early
+the player stands or walks and its wait is over (`0048ed70`), and one that comes too early
 is lost. The wait after a swing is the attack interval, or the time that the swing takes
 when that is longer. A click after that time, while the next can still follow, takes the
 wait away, so that the next swing of the combo starts at once (`0049a4a0` counts both times
 down).
 
 **The guard.** The block button, which the right button of the mouse presses as well, asks for
-the guard at a press, of a member that stands on the ground (`00443a40`), and the guard goes up
-once the member could swing: well, not staggered, and its wait over (`0048ed70`). **It stays up
+the guard at a press, of a player that stands on the ground (`00443a40`), and the guard goes up
+once the player could swing: well, not staggered, and its wait over (`0048ed70`). **It stays up
 for between one and two seconds**: the routine that raises it sets a count of 1,000 to 1,999
 thousandths of a second, and the one that moves every creature takes the guard down when that
 has run out (`00497f80`). Nothing renews the count, so holding the button keeps the guard no
 longer. Letting go of the button takes it down sooner, and so does any stagger (`0041b760`).
-After each of the three the member has to press again. Behind it the member
+After each of the three the player has to press again. Behind it the player
 
 - starts no swing and does not jump;
 - only walks: forward at 0.45 of its speed, sideways at 0.6, and back as fast as ever;
@@ -161,7 +161,7 @@ After each of the three the member has to press again. Behind it the member
   one that goes back and to one side steps aside. When the guard comes down it stands or walks
   as before.
 
-Any member can hold its guard up, and only one with a shield blocks with it: one whose shield
+Any player can hold its guard up, and only one with a shield blocks with it: one whose shield
 has a rating, or that a spell shields (`00418690`). An attack that the shield blocks throws
 [sparks](effect-launching.md#hits-and-what-they-do) and wears the shield.
 
@@ -178,23 +178,23 @@ units of angle, and nothing else came up that it does first: a leap, a spell or 
 3. When the first roll came up, or when it does not reach its target, it thinks of it again after
    half a second at the soonest.
 
-The guard lasts one to two seconds as a member's does. The creature stands in action 13 meanwhile
+The guard lasts one to two seconds as a player's does. The creature stands in action 13 meanwhile
 and turns with its target. Then, and after a stagger, it thinks of its shield again after 0.2
-seconds at the soonest, but may strike at once. It blocks as a member does.
+seconds at the soonest, but may strike at once. It blocks as a player does.
 
 **A creature that avoids an attack** counters it one time in two, whether by its parry or with
 its shield: its guard comes down, and what is left of its own wait is gone.
 
 **A big attacker** is felt all the same when a shield blocks its attack or armour stops it: the
 target [staggers](#stagger) as from a hit of 0 damage, whenever it was hurt last, which has a
-member play its light stagger for 0.1 seconds and takes its guard down, and [it is
+player play its light stagger for 0.1 seconds and takes its guard down, and [it is
 pushed](#the-push). The big body types are 8, 16, 25, 35, 36, 40, 44, 51, 61, 63, 69, 72, 73,
 74, 79, 83, 146, 149, 150 and
 152. In the Steam release nobody staggers from 0 damage, so the push alone is left there.
 
-**The stance of a fight.** A member stands in animation 9 in place of 0 while it has somebody
+**The stance of a fight.** A player stands in animation 9 in place of 0 while it has somebody
 to fight (`00449330`): the creature that is nearest by its distance and its angle of those
-within 24,576 units and an eighth of a turn to either side of where the member faces, that it
+within 24,576 units and an eighth of a turn to either side of where the player faces, that it
 sees, that an attack can strike, and whose script, if it has one, was provoked (`00494910`,
 asked by `00442700` in every frame). With a bow in its hand the animation is 62. It goes back
 to 0 for a swing, and passes no time with the actions of one that waits.
@@ -203,26 +203,26 @@ to 0 for a swing, and passes no time with the actions of one that waits.
 the fist: 1 to 2 damage, a reach of 1,536, the skill Fist.
 
 **The weapon stance** is one of the seven [styles of a body type](../formats/body-table.md#styles),
-and the game works it out whenever it dresses a member (`004825a0`, Steam `00498fb0`). It is the
+and the game works it out whenever it dresses a player (`004825a0`, Steam `00498fb0`). It is the
 stance, 0x24 of the item, of the first melee weapon it wears: of kind 0, or a magic weapon of kind 3
 with flag `0x20000`. It is 3, two daggers, when a weapon that shows is in the second hand, whatever
 the two are. With no weapon it is 0, the fists, or 6 for one that knows Kung Fu.
 
 **The combo** starts with style 0x15, and goes on with 0x16 and 0x17. After that comes the
 finisher, 0x1a, in the weapon stances 1, 3 and 4; in the others 0x18 comes first. Only a
-member with 5 or more in the skill of the weapon in its first hand gets to the finisher: for
+player with 5 or more in the skill of the weapon in its first hand gets to the finisher: for
 any other the combo is over before it. The combo of the fists is over after 0x16, and Kung
 Fu adds nothing to it: it counts for the combos of the weapon stance 6, which are other
 styles.
 
-**How the member moves** picks the combo, where a creature rolls for it. One that stands,
+**How the player moves** picks the combo, where a creature rolls for it. One that stands,
 walks or runs starts with 0x15. One that steps aside, to either side, starts with 0x1b, whose
 combo goes on with 0x1c and 0x1d, in the weapon stance 2 with 0x1e after them, and ends with
 0x20; that of the fists is over after 0x1c. One that steps back strikes with style 1, which is
 no combo: action 26, S +1, one hit after 0.525 seconds, and in the weapon stance 3 two hits,
 after 0.4 and 0.9. With Kung Fu the three combos are 0x2f for one that goes ahead, 0x37 for a
 step to the left and 0x33 for one to the right, and the attack of a step back hits after 0.2
-and 0.53 seconds. The hops of Athletics count as the steps of their side. A member in a jump
+and 0.53 seconds. The hops of Athletics count as the steps of their side. A player in a jump
 has style 1, or 0x3b with Kung Fu, and its damage is a quarter more. The attacks of all these
 combos, their hits, their sweeps and their times are those of the body types [in the table
 below](#the-moves-of-each-body-type) that hold their weapon alike: 62 for one hand, 80 for
@@ -237,7 +237,7 @@ the weapon stances 3 and 4 it is dealt with the weapon in the second hand, with 
 skill and what it adds; in the others with the same weapon.
 
 **The Steam release starts the finisher another way** (`004389d0`, `0044be60`). No click gets
-to the finisher there. A member with 5 or more in the skill of its weapon that starts any
+to the finisher there. A player with 5 or more in the skill of its weapon that starts any
 attack of a combo has a time set, and when that time is up while the left button of the mouse
 is held, and held since a double click, the finisher starts at once, whatever is left of the
 wait. A double click is a press within 200 ms of the one before it (`004b5b00`). Until the
@@ -245,7 +245,7 @@ time is up no click starts an attack (`0044bd70`). The time is 0.4 seconds for t
 0x15, 0.7 in the weapon stance 2 and 1 second in 5; 0.4 for the combo of 0x1b, 0.8 in the
 weapon stances 3, 4 and 5; 0.8 for the combo of 0x2f and 1.2 for those of 0x33 and 0x37. The
 skill is that of the item in the first hand, and the fist has the skill Fist, which nobody
-has: by the code a member never gets to the finisher of Kung Fu there.
+has: by the code a player never gets to the finisher of Kung Fu there.
 
 Each swing plays its action, 101 for 0x15 to 104 for 0x18, and 0x15 adds 256 to the reach.
 The times are the seconds after which the attack lands, those that the swing takes, and
@@ -263,11 +263,11 @@ With a weapon in each hand the second one strikes too, 0.73, 0.5 and 0.4 seconds
 swing starts.
 
 The Steam release has the same numbers, and divides the time after which an attack lands and
-the time that a swing takes by 1 + 0.02 × the level of the member: by 0.8 of that in the
-weapon stance number 3, and by 1.35 times it for a member with flag `0x80` (`004389d0`). The
-time for which an attack keeps the member from walking is handed over whole.
+the time that a swing takes by 1 + 0.02 × the level of the player: by 0.8 of that in the
+weapon stance number 3, and by 1.35 times it for a player with flag `0x80` (`004389d0`). The
+time for which an attack keeps the player from walking is handed over whole.
 
-**An attack that keeps the member from walking** stops its steps and its jump and leaves it
+**An attack that keeps the player from walking** stops its steps and its jump and leaves it
 free to turn (`00442420`), and the wait after it is no shorter than that time.
 
 When it lands the game looks anew for whom it meets (`00417e90`). Its reach is 0x4E of the
@@ -276,7 +276,7 @@ item, and what the attacker's radius is above 512, up to the edge of the target,
 farther apart in height than the reach, with nothing between them. Of several it meets the
 one with the least distance and twice the angle.
 
-A character with a script [is told of the attack](npc-scripts.md#who-is-told-of-an-attack)
+An NPC with a script [is told of the attack](npc-scripts.md#who-is-told-of-an-attack)
 before anything is rolled, and one with `bflag` 2 is not struck at all. One that cannot be
 hurt is met like any other, so that the attack ends there.
 
@@ -307,7 +307,7 @@ hit after 0.5 seconds and one right behind after 0.79. An arc whose second angle
 goes the other way round. The reach is that of the weapon by the rule of a plain hit, without
 what the style adds, and the heights and the clear line are asked for alike.
 
-**What a style adds**, besides those of [a member](#an-attack): style 1 and 0x10 S +1; style 9 S +2;
+**What a style adds**, besides those of [a player](#an-attack): style 1 and 0x10 S +1; style 9 S +2;
 styles 4, 5, 0xf and 0x15 a reach of 256 more; 0xf of body types 25 and 152 also S +2 and damage
 +100 %; 0x11 of body type 79 S +4, damage +200 % and a reach of 512 more; 0x3c and 0x3d S +2, damage
 +100 % and a reach of 256 more. Of the bare hands, 0x2b has S +2, damage +400 % and a reach of 256
@@ -670,7 +670,7 @@ one. The creature strikes with it in place of the first one time in three (`0042
 above, with the reach of that item. The game rolls for it then alone. Body type 16 never takes
 it for the attack of its leap. The attack is that item's (`00426d60`): its roll of damage, its
 reach, its claws or its bite, its stance and what a hit of it shows. The accuracy is the
-creature's own with either weapon; the 10 less of a second weapon is a member's alone. Body
+creature's own with either weapon; the 10 less of a second weapon is a player's alone. Body
 types 69, 72 and 74 start their combos [by other styles](#the-moves-of-each-body-type) when
 they have one.
 
@@ -685,8 +685,8 @@ The routine that starts an attack goes by the kind of the weapon in the hand: a 
 (`0042c1e0`, Steam `00437f40`) or a weapon to throw (`0042c620`, Steam `004383c0`). The
 creature has to be free to act, and to have **a clear line** (`004299b0`, Steam `004263b0`),
 from 0.75 of its own height to 0.75 of its target's. The world blocks that line, and so does
-any object within 384 units of it that is neither the target nor a member of the party. With
-no clear line nothing happens, and no wait is set.
+any object within 384 units of it that is neither the target nor a player character. With no
+clear line nothing happens, and no wait is set.
 
 **A bow.** The arrow is the projectile of the bow (0x74 of the item, Steam 0x7A), and a bow
 that names none shoots nothing. The arrow shows in socket 1, the creature plays action 61,
@@ -721,17 +721,17 @@ nothing; the next one throws.
 Sound 480 plays as the arrow shows, and 481 or 482 as it leaves. A throw has sound 483,
 0.05 to 0.1 s before the weapon leaves, and body type 40 a sound of its own.
 
-### How a member shoots and throws
+### How a player shoots and throws
 
-The same two routines serve a member, with one set of times whatever its body type:
+The same two routines serve a player, with one set of times whatever its body type:
 
 | | Action | The item shows after | Leaves after | Added to the wait |
 |---|---|---|---|---|
 | A bow | 61 | 0.3 s, the arrow | 0.6 s | 700 ms |
 | A throw | 60 | 1.0 s, the weapon again | 0.43 s | 600 ms |
 
-A member whose sheet has body type 1 shoots in the times of any other creature, with 1,166 ms;
-no body type of the party is 1.
+A player whose sheet has body type 1 shoots in the times of any other creature, with 1,166 ms;
+no body type of the player is 1.
 
 **Nothing is used up.** The routine that says whether there is ammunition says yes whatever
 it is asked (`0042bb00`, Steam `00437850`), and no shot and no throw takes anything out of the
@@ -741,10 +741,10 @@ throw is in the hand again after 1.0 s, and the one that flew lies where the wor
 **The target** is the foe ahead. The Collector's Edition takes the one that [the stance of a
 fight](#an-attack) goes by, within 24,576 units (`00494910`); the Steam release looks as far
 as the weapon in the hand carries (`004a9e60`). With nobody there the missile flies in the
-direction the member faces, 32 units of angle above where it looks, and nothing throws its
+direction the player faces, 32 units of angle above where it looks, and nothing throws its
 aim off.
 
-A member needs no clear line. Its k for [the aim](#a-missile) is twice its skill with the item
+A player needs no clear line. Its k for [the aim](#a-missile) is twice its skill with the item
 that flies.
 
 ### How a missile flies
@@ -800,12 +800,12 @@ monster of body type 8 or 35 paralyses for 3 seconds with any weapon one time in
 74, 79 or 83 for 5 with action 149. Effects 2, 3, 4 and 9 of the weapon take the place of that, and the
 last one of them counts.
 
-Of the skills of a member, k being the level and c the chance of the weapon's own effect:
+Of the skills of a player, k being the level and c the chance of the weapon's own effect:
 
 - **Inflict Wounds** bleeds and **Crushing Blow** stuns, with c + 3 × k + 5 %, 50 at the most.
 - The Conqueror and The Vixen add 25 and 10 % of fear.
 
-**A weapon with a strike effect** (0x5C) works for a creature, and for a member whose Magic
+**A weapon with a strike effect** (0x5C) works for a creature, and for a player whose Magic
 Weaponry (skill 34, 25 in the Steam release) reaches the item's level: a burn or a frost, and
 [an effect that shows](effect-launching.md#hits-and-what-they-do). The attack of a
 [claw](../formats/item-table.md#attack-flags) has such an effect of its own on some body types.
@@ -862,7 +862,7 @@ state in between. The Angel stops at 1.
 
 ### The attack delay
 
-A member waits for the attack interval of [the sheet](character-growth.md#what-the-attributes-give)
+A player waits for the attack interval of [the sheet](character-growth.md#what-the-attributes-give)
 with what the gear adds; the heraldries, status 12 (a quarter) and status 7 (half) take their shares
 off one after the other, and 200 ms are left at the least. A bow adds 1,166 or 700 ms, a throw 600,
 a magic weapon its time of use.
@@ -900,7 +900,7 @@ nothing is left, 6 at the most:
 | 4 to 6 | heavy | 100 × (n + 9) ms |
 
 A creature does nothing else for that time, and plays action 11 whatever the stagger is. A
-member with a light one goes on with what it does, plays action 138 over that, and only
+player with a light one goes on with what it does, plays action 138 over that, and only
 waits that long before its next attack. A medium one holds it as it holds a creature, and a
 heavy one does the same with action 139.
 
@@ -913,7 +913,7 @@ type 73) is with an n of 4 or more one time in three, for 4 seconds.
 A hit that does damage, the killing one too, pushes its target straight away from the attacker.
 How hard, from the damage that it does:
 
-1. 128 × the damage + 3,072 for a member, for the body types of the table and for damage that
+1. 128 × the damage + 3,072 for a player, for the body types of the table and for damage that
    nobody does, or 1,536 for any other creature, 5,120 at the most.
 2. More for a big attacker:
 
@@ -927,7 +927,7 @@ How hard, from the damage that it does:
 3. A big target takes a share of it alone, that of [a blast](event-instructions.md#a-blast), with a
    sixteenth for body types 149 and 150 as well. The body types and the records that a blast does
    not move are not pushed by a hit either.
-4. 0.08 % goes for each unit of the target's weight, of which 200 count at most. A member
+4. 0.08 % goes for each unit of the target's weight, of which 200 count at most. A player
    weighs 150, whoever it is.
 5. Of a move with two plain hits, the first pushes by half its damage, rounded down, and not at
    all when a shield blocks it or armour stops it. The second pushes in full, and so does every
@@ -935,7 +935,7 @@ How hard, from the damage that it does:
    `004389d0`).
 
 What is left is a speed, which carries the target on and wears off as a blast's does: some
-1,200 units for a light hit of a member on a goblin, and 600 for one of a goblin on a member.
+1,200 units for a light hit of a player on a goblin, and 600 for one of a goblin on a player.
 On the ground nothing lifts the target, in water it goes half as far, and walls stop it. **An
 attacker whose record has the flag `0x4000` pushes nobody.** A big attacker pushes with an
 attack that a shield blocks or armour stops as well, by the damage that it would have done.
@@ -954,15 +954,15 @@ status. Else random below n + 1 comes off n times.
 
 Then the resistance:
 
-1. R is the target's number for the type. That of a member is the sum of its race, of the items that it
-   wears without the record of a shield, and of
-   [its heraldries](character-growth.md#the-heraldries), 100 at the most. In the Collector's Edition only
+1. R is the target's number for the type. That of a player is the sum of its race, of the items that
+   it wears without the record of a shield, and of [its
+   heraldries](character-growth.md#the-heraldries), 100 at the most. In the Collector's Edition only
    the weapon in the main hand counts.
 2. Status 12 adds 30. A ward (statuses 16, 24, 25 and 26) makes it 90 + random below 20 at the
    least, less random below 10 × Spellfire of the attacker. Status 16 is none against poison and gas.
    Status 13 makes it 100 against fire.
-3. Body type 83 and the monsters 733 and 735 get through a member's: R is 95 at the most, less random
-   below 20.
+3. Body type 83 and the monsters 733 and 735 get through a player's: R is 95 at the most, less
+   random below 20.
 4. At 100 nothing gets through.
 5. For a condition, not for damage: − random below the attacker's level + random below the
    target's. In the Steam release a tenth of R more for each level that the target is above the
@@ -971,9 +971,9 @@ Then the resistance:
    random below 2.
 
 So 40 % of resistance takes off 20 to 39 %. Damage without a type is not resisted, status 23 lets
-nothing through, and nothing that a member does damages monster 659.
+nothing through, and nothing that a player does damages monster 659.
 
-**Drain Life** gives a member back 1 + random below the skill, a third of the damage + 1 at the
+**Drain Life** gives a player back 1 + random below the skill, a third of the damage + 1 at the
 most, with a chance of 10 + skill × damage percent. In the Steam release it adds random below the
 skill once more. Of damage in an area only a half and random below a half count. It works here and
 never with an attack.
@@ -1008,22 +1008,22 @@ G = (La − Ld) + 10 × ((La − Ld) / 3).
 
 1. **Miss**: 100 − (B + G + 0.2 × (Dexterity + skill + S) / (1 + (La − 1) / 100)) percent, from
    0 to 95. B is 90; with the [difficulty](statuses.md#the-strength-of-a-creature) q above 1 it
-   is 90 − 5 × q for a member and 90 + 5 × q for a creature that strikes one, and with q below
+   is 90 − 5 × q for a player and 90 + 5 × q for a creature that strikes one, and with q below
    1 it is 95 and 80. An attack under status 1, 4, 11, 21 or 22 never misses.
 2. **Parry**: (Parry + half the skill with the weapon in hand) / (1 + Ld / 10) − G / 5, 0 at the
-   least. Only a member that has the skill.
+   least. Only a player that has the skill.
 3. **Dodge**: 0.2 × Agility / (1 + (Ld − 1) / 100) − G / 5 + what the gear adds + the heraldries + 5 with
    status 12.
 
 The second number is set against the parry, and then against parry and dodge together. Who is
 asleep, held, charmed, of stone or blind does neither. Fear halves the dodge, but not the 5 of status 12.
 
-**The skill** in the miss is the member's level in the skill of the weapon that deals the hit,
+**The skill** in the miss is the player's level in the skill of the weapon that deals the hit,
 and its own level for a weapon that has none. For a weapon for two hands it is the mean of
 that and Two-Hand where Two-Hand is the lower. For the second hit of a move it is then the
 mean of that and Dual Weapon, or Dual Two-Hand for a weapon for two hands, where that is the
-lower; the 10 less of the Collector's Edition are not taken off. For a punch or a kick of
-Kung Fu it is Kung Fu, which S has too.
+lower; the 10 less of the Collector's Edition are not taken off. For a punch or a kick of Kung
+Fu it is Kung Fu, which S has too.
 
 S is the sum of the Collector's Edition but for this:
 
@@ -1051,7 +1051,7 @@ damage + 100 + 5 × Sneak %, and from behind + Backstab and + 25 + 10 × Backsta
 4. Kung Fu as in the Collector's Edition; twice for a weapon made against the type.
 5. **Critical**: twice the damage, with 3 % and a seventh of the Dexterity. An attacker with status
    5 does three quarters instead.
-6. A creature's damage on a member × q above 1.
+6. A creature's damage on a player × q above 1.
 7. **The shield**: blocked whole with 10 × (its condition / 10 + 1) %, a tenth of the condition in
    percent; else with p = 40 + 10 × its rating %, 100 at the most; else p / 2 + random below p / 2
    percent comes off, and the rest goes on to the armour. A creature that counters the attack
@@ -1064,21 +1064,21 @@ damage + 100 + 5 × Sneak %, and from behind + Backstab and + 25 + 10 × Backsta
 
 The damage of spells and of what burns goes through the armour as well.
 
-**The armour of a member** (`004fae80`). T is the rating of the armour, the belt, the bracers
+**The armour of a player** (`004fae80`). T is the rating of the armour, the belt, the bracers
 and the shield that it wears, each less with its condition (`0041e920`): 1 + rating × what is
 left of it, the rating at the most and 0 when nothing is. What the gear adds comes on top. **The
 shield need not be raised for that.** T is taken times f (`0041e5a0`), from 0.25 to 1.5: 0.9,
 and for each piece whose skill n is one of the five of armour, 11 for cloth to 15 for plate,
-0.02 × (n − 10) × e more. With x the sum of the member's level in each of the five, divided by
-1 + how far that skill is from n and cut to a whole number, less the quality of the piece, e
-is x when that is not above 0, else half of x and 5 at the most. Q is the mean quality of the
-pieces (`0041e520`), less the difficulty rounded when that is above 1, from 1 to 10. What the
-gear adds to the parry adds to the dodge.
+0.02 × (n − 10) × e more. With x the sum of the player's level in each of the five, divided by 1
++ how far that skill is from n and cut to a whole number, less the quality of the piece, e is x
+when that is not above 0, else half of x and 5 at the most. Q is the mean quality of the pieces
+(`0041e520`), less the difficulty rounded when that is above 1, from 1 to 10. What the gear adds
+to the parry adds to the dodge.
 
 A missile does (1 + La / 10) times its roll, and a shield always stops it. Where the target is a
-member and the creature that shot is of a higher level, the member's level stands for La. The
+player and the creature that shot is of a higher level, the player's level stands for La. The
 term of S is less by one for each 3,072 that the target is beyond the range of the item that
-flies, and 1,024 a level of a member's skill.
+flies, and 1,024 a level of a player's skill.
 
 ### What a hit may add in Steam
 
@@ -1092,20 +1092,20 @@ and c the chance of the weapon's own effect:
 | Stun | c + 3 × k + 5, 50 at the most | Stuns for up to 5 seconds |
 | Terror | c + 3 × k + 5 | Fear for 8 to 15 seconds |
 | Entangle | c + 2 × k + 8 | Vines, 5 seconds or more |
-| Twisted Master | 2 × k + 8, 50 at the most | A creature fights for the member, 15 seconds |
+| Twisted Master | 2 × k + 8, 50 at the most | A creature fights for the player, 15 seconds |
 | Seduction | 2 × k + 8, 50 at the most | Charms, and draws the others' hate, 10 seconds |
-| Phantasm | 3 × k + 5, 50 at the most | The member is faint for 3 seconds |
-| Whirlwind | 3 × k + 5, 50 at the most | The member is fast for 5 seconds |
+| Phantasm | 3 × k + 5, 50 at the most | The player is faint for 3 seconds |
+| Whirlwind | 3 × k + 5, 50 at the most | The player is fast for 5 seconds |
 | Cripple | 2 × k + 5 or 3 × k + 5 | One of seven at random: bleeding, fear, stun, weak, slow, blind, a killing blow |
 | Divine Mend | 10 + k × the damage | Gives back up to a third of the damage |
 | Lethal Strike, Hawkeye | 2 × k + 8, 35 at the most | The killing blow of the Collector's Edition |
 
-What holds a member lasts 8 seconds at the most, half as long for each hold within the last
+What holds a player lasts 8 seconds at the most, half as long for each hold within the last
 20 seconds, and does nothing after three ([more](statuses.md#the-conditions)).
 
 A missile has the terms of S of an attack. Status 3 of its target adds random below 100 percent to
 the damage, that of who shot nothing, and status 12 of who shot adds to S alone. It never hurts a
-member when the creature that shot fights for one.
+player when the creature that shot fights for one.
 
 ### Other rules in Steam
 
@@ -1120,19 +1120,19 @@ member when the creature that shot fights for one.
   big creature takes no notice of the same small damage (`00427eb0`).
 - **Armour** wears from level 5 on, every time that a hit of 2 or more reaches it. The piece is the
   one that the Collector's Edition picks, and it loses its durability by the rule of a shield
-  below. For that n is its rating as its condition leaves it, with the member's level in the skill
+  below. For that n is its rating as its condition leaves it, with the player's level in the skill
   of the piece less its grade for one of cloth to plate, and one random number below 3 more and
   another less, 1 at the least. It then gives less with its condition. At 0 it stays and does
   nothing.
-- **Weapons wear** with a damage of 2 or more: those of a member from level 5 on, and those of a
+- **Weapons wear** with a damage of 2 or more: those of a player from level 5 on, and those of a
   creature at any level. The weapon loses a random number from 0 to m, m being a random number below
   n or half the damage, whichever is less. n is the rating of the shield that blocked the attack, as
-  its condition leaves it. Else it is half the armour of a creature that is struck, and of a member
+  its condition leaves it. Else it is half the armour of a creature that is struck, and of a player
   the n of the piece that the attack wears, or 0 below level 5. It is 2 at the least. The roll of a
   worn one is less, as [above](#the-damage-of-an-attack). At 0 it stays, and rolls 0. What a body
   holds is whole again.
 - **A shield** wears at any level (`00428f40`), by its rating n as its condition leaves it. For a
-  member with s levels in Shield n is n × (2 + (s − the grade of the shield) / 10), s at the most;
+  player with s levels in Shield n is n × (2 + (s − the grade of the shield) / 10), s at the most;
   it is 1 at the least. Nothing comes of damage that is not above a random number up to n. Then n
   random numbers come off, below 2, 3, 3, 4, 4 and so on. When less than 2 is left, it wears one
   time in two, as of 2. It loses a random number below what is left, and does not break.
@@ -1140,18 +1140,18 @@ member when the creature that shot fights for one.
   nothing is left pushes too.
 - **A creature** raises its shield by the same rule. It counters an attack that its shield
   blocked one time in two, and one that missed or that it parried or dodged one time in three.
-- **The guard** of a member is up for as long as the block button is held. Its count runs out
+- **The guard** of a player is up for as long as the block button is held. Its count runs out
   after one to two seconds as in the Collector's Edition, but the button asks for it again in
   every frame that it is held, so that it goes up again at once, and by itself after a
   stagger. The action button takes it down and swings (`0044bf70`), and it is up again when
-  the wait after the swing is over. Behind it a member goes forward and sideways at 0.75 of
+  the wait after the swing is over. Behind it a player goes forward and sideways at 0.75 of
   its speed and back at 0.9, and back comes before sideways there. The steps are asked for
   faster than they are: 1.675 times forward, 1.5 times sideways and 1.35 times back
-  (`0045bb60`). A member jumps behind its guard, which stays up in the air (`004064b0`; its
+  (`0045bb60`). A player jumps behind its guard, which stays up in the air (`004064b0`; its
   mode is not that of a guard, as it is in the Collector's Edition), and a dodge or a roll
   goes on under it. No key holds it up: the command of the block button turns a mode of point
   and click on and off there, and the right button of the mouse alone blocks.
-- **Whom a member has to fight** is looked for within 32,768 units and three sixteenths of a
+- **Whom a player has to fight** is looked for within 32,768 units and three sixteenths of a
   turn to either side.
 - **A creature shoots and throws** as in the Collector's Edition, with the same times for the
   same body types, and its missile flies and ends the same way. Three things differ. The
@@ -1164,14 +1164,14 @@ member when the creature that shot fights for one.
 ## Oddities of the original
 
 - Collector's Edition: **a much stronger attacker hits less often**, by the second step of the
-  chance. A member with an attack of 200 against an armour of 20 gets through two times in
+  chance. A player with an attack of 200 against an armour of 20 gets through two times in
   three, and one with 260 one time in twenty.
 - Collector's Edition: one number serves for the parry and the armour.
 - Collector's Edition: Backstab does nothing without Sneak, and Drain Life nothing with an attack.
 - Collector's Edition: the skills of a trap's missile are read from the memory before the
-  first member.
+  first character.
 - Both: a trap's missile is always blocked by a raised shield, whatever way the shield faces.
-- Both: the creature that a level places first pushes as hard as a member, apparently from
+- Both: the creature that a level places first pushes as hard as a player, apparently from
   an index that is one too high.
 - Steam: the sheet shows a critical bonus of the gear (0xE8 of the item) that the attack
   never reads, and nothing reads the power bonus (0xEA).
@@ -1190,7 +1190,7 @@ member when the creature that shot fights for one.
   dies, still lets its arrow go when the time is up, since the action that was queued is not
   taken back.
 - Both: a creature's arrows are counted and never used up.
-- Both: a member uses nothing up either. It shoots without an arrow in its pack, and a weapon
+- Both: a player uses nothing up either. It shoots without an arrow in its pack, and a weapon
   to throw is back in its hand a second after it left. This is from the code; the running
   game was not seen.
 - Both: a creature with a weapon to throw and no melee weapon has an empty hand until its
@@ -1203,30 +1203,30 @@ member when the creature that shot fights for one.
 
 ## Open points
 
-- Whether a member in the air can start an attack at all. The routine that starts one has an attack
-  for a member in a jump; what lets a click through to it was not read.
-- Whether the Steam release counts the time for which an attack keeps a member from walking down
+- Whether a player in the air can start an attack at all. The routine that starts one has an attack
+  for a player in a jump; what lets a click through to it was not read.
+- Whether the Steam release counts the time for which an attack keeps a player from walking down
   faster with its level. The routine that starts the attack hands it over whole; the one that counts
   it down was read for the Collector's Edition alone (`0049a4a0`).
-- The combos of a member, the attack of a held button and the skills in an attack are read from
+- The combos of a player, the attack of a held button and the skills in an attack are read from
   the code and were not compared with the running game.
-- What gives a member the weapon stance 4, two swords: the routine that dresses it sets 3 for any
+- What gives a player the weapon stance 4, two swords: the routine that dresses it sets 3 for any
   second weapon, so only the stance of an item could.
-- What the action button does with a prop whose kind has flag `0x4000` in front of the member: it calls
-  `004acd10` in place of a swing.
+- What the action button does with a prop whose kind has flag `0x4000` in front of the player: it
+  calls `004acd10` in place of a swing.
 - What sets the object flag `0x8000`: it gives an attacker S −5, and who has it, or `0x1000` as a
-  member that hangs on a ledge does, is not pushed and does not stagger.
+  player that hangs on a ledge does, is not pushed and does not stagger.
 - Which side a step aside shows on. A creature plays action 3 for a step to its heading − 256
-  and action 4 for + 256 (`00497f80`). The member here plays action 3 for + 256, which was not
-  compared with the game's routine for a member or with the running game.
+  and action 4 for + 256 (`00497f80`). The player here plays action 3 for + 256, which was not
+  compared with the game's routine for a player or with the running game.
 - The attacks of the body types, the steps aside and back and the rule by which a hit makes
   a creature step back are read from the code and were not compared with the running game.
 - Whether the Collector's Edition hands back a weapon that was thrown. The Steam release
   refuses to pick up an item that flew (`004365b0`). The routine of the Collector's Edition
   does not ask (`0042a810`), and it gives a new item for an object that has no instance, so a
   weapon that is never used up could be picked up over and over. What finds the object ahead
-  of the member was not read.
-- The offset of the heading of a member's missile that flies at nobody (`006a3530`), which was
+  of the player was not read.
+- The offset of the heading of a player's missile that flies at nobody (`006a3530`), which was
   not followed.
 - Whether a creature that dies with a shot under way still lets it go. Nothing that was read takes
   the queued action back.
@@ -1239,44 +1239,43 @@ member when the creature that shot fights for one.
 ## What the code here does
 
 `odl::rules::collectors::chance_to_hit` is the chance above. `odl::rules::CombatRules` has the
-rules of an attack for either release: what a creature and a member bring to it, how it ends,
-and how a member holds its guard up (`odl::rules::Guard`). `odl::rules::next_move` has [the
+rules of an attack for either release: what a creature and a player bring to it, how it ends,
+and how a player holds its guard up (`odl::rules::Guard`). `odl::rules::next_move` has [the
 moves of each body type](#the-moves-of-each-body-type), which are code and not read from the
 game's files, since the game has them in its program alone. `odl::simulation::ActingCreature`
 has a creature start them, with their hits, sweeps and combos, and
-`odl::simulation::PartyMember` the member that the player leads, on the left button of the mouse
-or the key of `attack` in the settings: the moves of its weapon stance
-(`odl::rules::weapon_stance`) and of where it steps, with the finisher by the rule of each
-release (`odl::rules::MemberAttacker`). `game/controls` tells a button that is held since a
-double click, which the Steam release asks for. `odl::simulation::Simulation` lands them: a
-creature's on that member, and each hit of the member's on the creature that it meets or that
-its sweep reached, whose script it tells, which it provokes and which earns the member
-experience when it dies ([what a kill is worth](character-growth.md#what-a-kill-is-worth)), with
-the skill experience of a hit that does damage (`odl::rules::Growth`).
-`odl::rules::CombatRules::attacker` is the member as the attacker of one hit, with the weapon
-and the skill that deal it. The member holds its guard up on the right button of the mouse or
-the key of `block`, and the simulation says whether an attack comes at that guard and whether
-somebody to fight is ahead (`odl::simulation::Simulation::foe_ahead`). Who is hurt staggers by
-`odl::rules::CombatRules::hit_reaction`, in each release by its own rule, and the simulation
-says whose [blood](effect-launching.md#hits-and-what-they-do) shows, where a hit that does no
-damage throws its sparks and which weapons and claws show an effect of their own
-(`odl::rules::hit_effect_of`), all of which the scenes launch.
+`odl::simulation::PlayerCharacter` the player character, on the left button of the mouse or the key
+of `attack` in the settings: the moves of its weapon stance (`odl::rules::weapon_stance`) and of
+where it steps, with the finisher by the rule of each release (`odl::rules::PlayerAttacker`).
+`game/controls` tells a button that is held since a double click, which the Steam release asks
+for. `odl::simulation::Simulation` lands them: a creature's on that player, and each hit of the
+player's on the creature that it meets or that its sweep reached, whose script it tells, which
+it provokes and which earns the player experience when it dies ([what a kill is
+worth](character-growth.md#what-a-kill-is-worth)), with the skill experience of a hit that does
+damage (`odl::rules::Growth`). `odl::rules::CombatRules::attacker` is the player as the attacker
+of one hit, with the weapon and the skill that deal it. The player holds its guard up on the
+right button of the mouse or the key of `block`, and the simulation says whether an attack comes
+at that guard and whether somebody to fight is ahead (`odl::simulation::Simulation::foe_ahead`).
+Who is hurt staggers by `odl::rules::CombatRules::hit_reaction`, in each release by its own
+rule, and the simulation says whose [blood](effect-launching.md#hits-and-what-they-do) shows,
+where a hit that does no damage throws its sparks and which weapons and claws show an effect of
+their own (`odl::rules::hit_effect_of`), all of which the scenes launch.
 
 What counts so far:
 
 - **The Collector's Edition**: the strike, the parry and the armour of the two, the accuracy
-  of the weapon, the roll of its damage, the Strength of a member, and the 1 less of a
-  creature's attack on a member.
+  of the weapon, the roll of its damage, the Strength of a player, and the 1 less of a
+  creature's attack on a player.
 - **The Steam release**: the levels, the miss and the dodge, the quality of the weapon with
-  the Strength, a member's critical hit, the damage of a creature on a member, and what
+  the Strength, a player's critical hit, the damage of a creature on a player, and what
   armour takes off. A creature is spawned with the attributes, the hit points and the wait of
   that release.
 - **The skills of a fight**, by the rule of each release: that of the weapon which deals the
   hit, those for two weapons and for a weapon for two hands on the second hit of a move, Kung
-  Fu in a punch and a kick, Parry against an attack and a missile, and Iron Will when a member
-  staggers. The second hit of a move is dealt with the weapon in the second hand of a member
+  Fu in a punch and a kick, Parry against an attack and a missile, and Iron Will when a player
+  staggers. The second hit of a move is dealt with the weapon in the second hand of a player
   that holds two, which wears of it in the Steam release.
-- **What a member wears** (`odl::rules::CombatRules::member`): the ratings of its armour and what
+- **What a player wears** (`odl::rules::CombatRules::player_fighter`): the ratings of its armour and what
   its gear adds to the armour, the strike, the damage, the wait and to the parry, which is the dodge
   in the Steam release; there the rating of its shield, its skills of armour and the quality of the
   pieces as well. The [bonuses of a find](../formats/item-table.md#item-instances) add to the same
@@ -1284,22 +1283,22 @@ What counts so far:
   asks for more than its wearer has takes [its
   shortfall](character-growth.md#what-the-attributes-give) off the strike and the parry and adds to
   the wait.
-- **The guard of a member**, by the rule of each release, and its stance of a fight. A shield
+- **The guard of a player**, by the rule of each release, and its stance of a fight. A shield
   with a rating blocks every attack that comes at the raised guard from within an eighth of a
-  turn of where the member faces.
+  turn of where the player faces.
 - **The guard of a creature** (`odl::simulation::ActingCreature::raises_shield`), and its counter
   to an attack that it avoids.
-- **The wear of shields** (`odl::rules::CombatRules::condition_after`), of the member and of
+- **The wear of shields** (`odl::rules::CombatRules::condition_after`), of the player and of
   creatures, by the rule of each release. One that breaks is no longer drawn, and one of the Steam
   release that is worn lets its share through and is less armour. The
   [grade](treasure.md#how-a-find-is-made) of the weapon and of the pieces counts there.
-- **The wear of a member's armour** (`odl::rules::CombatRules::wear_armour`), by the rule of each
+- **The wear of a player's armour** (`odl::rules::CombatRules::wear_armour`), by the rule of each
   release, and in the Steam release that of its weapon (`odl::rules::CombatRules::wear_weapon`) and
   of the weapons of creatures (`odl::simulation::Actor::wear_weapon`), which then roll less damage.
-- **The push** (`odl::rules::push_of` and `odl::simulation::Push`), of a member and of
+- **The push** (`odl::rules::push_of` and `odl::simulation::Push`), of a player and of
   creatures, dead or alive. It wears off as in the game at 30 frames a second, whatever the
   frame rate is. The first of a move's two hits pushes less (`odl::rules::Move::pushes_less`),
-  a member's as a creature's.
+  a player's as a creature's.
 - **The second weapon of a creature** (`odl::level::second_weapon_of`): it is drawn, the
   creature strikes with it one time in three by [the rule
   above](#which-weapon-a-creature-holds), and the attack is then dealt, pushes and shows
@@ -1314,19 +1313,19 @@ What counts so far:
   put away (`odl::level::ranged_weapon_of`, `put_away_of`), takes it in its hand by [the rule
   above](#which-weapon-a-creature-holds) (`odl::simulation::ActingCreature`), and shoots or
   throws in the time of its body type (`odl::rules::shot_of`) when it has a clear line.
-  `odl::simulation::Simulation` has the missile fly, stop at the world and land on the member
-  that the player leads, by the roll of each release
-  (`odl::rules::CombatRules::resolve_missile`), with the push of items 324 and 356. The
-  scenes draw the arrow in the hand and the missile in the air.
-- **The bow and the weapon to throw of the member that the player leads.** An attack with
-  either in the hand shoots or throws in the times above (`odl::rules::shot_of_a_member`,
+  `odl::simulation::Simulation` has the missile fly, stop at the world and land on the player
+  character, by the roll of each release (`odl::rules::CombatRules::resolve_missile`), with
+  the push of items 324 and 356. The scenes draw the arrow in the hand and the missile in the
+  air.
+- **The bow and the weapon to throw of the player character.** An attack with either in the
+  hand shoots or throws in the times above (`odl::rules::shot_of_a_player`,
   `odl::rules::CombatRules::shot_delay`), at the foe ahead by the rule of each release or
-  where the member looks, and uses nothing up (`odl::rules::missile_in_hand`). The missile
+  where the player looks, and uses nothing up (`odl::rules::missile_in_hand`). The missile
   lands on the first creature in its way by the roll of a missile, with the range and the aim
-  of the member's skill, and one that misses flies on past that creature and sinks. The
+  of the player's skill, and one that misses flies on past that creature and sinks. The
   missile of a creature lands the same way on another creature. A weapon that was thrown lies
   for 5 seconds and cannot be picked up.
-- **The weapons that shoot magic** (`odl::rules::cast_of_a_weapon`), of members and of creatures:
+- **The weapons that shoot magic** (`odl::rules::cast_of_a_weapon`), of players and of creatures:
   the attack launches [the missiles of the weapon](effect-launching.md#weapons-and-items), which do
   the damage of a spell and not that of an attack.
 - **The statuses and conditions** of the two (`odl::rules::StatusRules::weigh`), and [what a hit
@@ -1343,13 +1342,13 @@ Not as in the game:
   or staggers. Heraldries count for the resistances alone. In the Collector's Edition the skill of a
   weapon to throw adds nothing to the strike of its missile. What gear adds to the critical hits,
   the power and the influence counts for nothing.
-- A member in the air starts no attack, so the attack of a jump is left out, which the game
+- A player in the air starts no attack, so the attack of a jump is left out, which the game
   was [not read](#open-points) to settle. There are no hops of Athletics, and there is no
   killing blow.
 - A push goes along the ground alone, also in the air. A creature is not pushed off a ledge: it
   stops where there is no floor within a step. The first creature of a level pushes like any
   other, and monster 744 is not pushed when it dies.
-- A member that shoots shows no arrow in its hand, and one that throws keeps its weapon in sight.
+- A player that shoots shows no arrow in its hand, and one that throws keeps its weapon in sight.
 - The magic weapon of a creature never runs out of charges.
 - A weapon that was thrown cannot be picked up in the Collector's Edition either, which the
   game was [not read](#open-points) to settle.
@@ -1361,16 +1360,16 @@ Not as in the game:
   puts it up again every second or two.
 - A creature that has no shield with a rating holds none up. The game has some body types block with
   none, but none of those would raise it by itself.
-- The four characters that the game lets nobody hurt, or only with one item, can be hurt
-  like any other.
+- The four NPCs that the game lets nobody hurt, or only with one item, can be hurt like
+  any other.
 - The bare hands of body types 136, 140 and 141 count as a Kung Fu of 1 in the game and as none here.
 - A claw is lit on a hand that a cast or a status has put an emitter on already, where the game lights none.
-- An attack or a sweep of a creature meets the member that the player leads, and another creature
-  only [when the two are foes](creature-behaviour.md#what-the-code-here-does).
-- A missile starts 0.75 of the creature's height up, not in its hand, and meets a cylinder
-  round whom it meets, not the triangles of a model. Items 324 and 356 push the member alone. A
-  missile does not stay in whom it hits, and makes no sound. One that is in the air is not saved with
-  the game.
+- An attack or a sweep of a creature meets the player character, and another creature only [when
+  the two are foes](creature-behaviour.md#what-the-code-here-does).
+- A missile starts 0.75 of the creature's height up, not in its hand, and meets a cylinder round
+  whom it meets, not the triangles of a model. Items 324 and 356 push the player alone. A missile
+  does not stay in whom it hits, and makes no sound. One that is in the air is not saved with the
+  game.
 - Body type 40 throws in one attack, at its first try. A creature that dies with a shot under
   way does not let it go, which the game was [not read](#open-points) to settle.
 - Of what settles [which weapon a creature holds](#which-weapon-a-creature-holds), the count of

@@ -9,7 +9,7 @@
 // The formulas of the Collector's Edition (docs/systems/character-growth.md, combat.md and spells.md).
 namespace odl::rules::collectors {
 
-// The total experience that a member needs to reach a level.
+// The total experience that a player needs to reach a level.
 int experience_of_level(int level);
 int level_of(int experience);
 // Points to spend that a level grants, in addition to the experience itself.

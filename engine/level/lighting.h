@@ -32,7 +32,7 @@ struct PointLight {
     // through walls.
     bool occluded_by_walls = true;
     // The game keeps an object's special light apart from the others, as the main light, and gives the object a
-    // specular highlight from it. The party's light is special.
+    // specular highlight from it. The player's light is special.
     bool special = false;
 
     bool operator==(const PointLight&) const = default;
@@ -153,22 +153,22 @@ inline constexpr float seconds_to_fade = 0.4F;
 void fade(std::vector<InReach>& now, std::span<const InReach> before, float seconds);
 
 // What an object takes of a special main light: of its colour, and of the ambient light that another main light
-// would add. The member that the player controls takes less of the light and all of the ambient light (1.5C
-// `00482b50`, Steam `0049a130`).
+// would add. The player character takes less of the light and all of the ambient light (1.5C `00482b50`, Steam
+// `0049a130`).
 struct ShareOfSpecialLight {
     float of_the_light = 1.0F;
     float of_its_ambient = 0.7F;
 };
-constexpr ShareOfSpecialLight share_of_special_light(bool leads) {
-    return leads ? ShareOfSpecialLight{0.7F, 1.0F} : ShareOfSpecialLight{};
+constexpr ShareOfSpecialLight share_of_special_light(bool is_player) {
+    return is_player ? ShareOfSpecialLight{0.7F, 1.0F} : ShareOfSpecialLight{};
 }
 
 // The lighting of an object from all the lights in reach, sorted by intensity at its centre, strongest first. The
-// main light, the strongest special light if there is one, comes before all others. `leads`: see
+// main light, the strongest special light if there is one, comes before all others. `is_player`: see
 // `share_of_special_light`.
 ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const PointLight> lights,
                            const formats::Vec3& centre, float radius, const data::LightFactors& factors,
-                           bool leads = false);
+                           bool is_player = false);
 
 ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp,
                            const formats::Vec3& centre, float radius, const data::LightFactors& factors,

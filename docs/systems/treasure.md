@@ -31,8 +31,8 @@ below 100 is drawn, and the entry yields something only if that number is below 
 
 - **Kinds 1 and 2** yield the item whose number is the entry's roll.
 - **Kind 3** yields an item from a list, as described below.
-- **Kind 4** yields no item. The roll is an amount of experience that every active party
-  member receives.
+- **Kind 4** yields no item. The roll is an amount of experience that every active player
+  character receives.
 
 A result of item 0 means nothing.
 
@@ -52,7 +52,7 @@ Otherwise it is the first.
 
 ### The better of two
 
-For containers and props, the game first asks whether the party member involved has the
+For containers and props, the game first asks whether the player character involved has the
 heraldry [The Fool of Fortune](character-growth.md#the-heraldries) (`1.5C` `004eb3e0`). If so,
 each item entry has one chance in three of being rolled a second time, and the more valuable
 of the two items is kept.
@@ -118,7 +118,7 @@ otherwise after:
 | One with an effect when it is used | 120 |
 | Any other | 60 |
 
-It does not go while a member is within 2,048 units of it, unless it cannot be picked up or
+It does not go while a player is within 2,048 units of it, unless it cannot be picked up or
 was [shot or thrown](combat.md#how-a-missile-flies). It goes at once when all are farther than
 18,432 from it.
 
@@ -160,8 +160,8 @@ One of quality 2 or better has bonuses, with t = 1, or 2 for quality 4 and 3 for
   hits, the attack delay, the influence or the power. The [numbers of the
   bonuses](../formats/item-table.md#item-instances) are with the item's record.
 
-**The kit of a new member** (`0052cf40`) is not rolled: an item of quality 6 gets its lowest quality,
-and grade 1, or 2 when that quality is above 2.
+**The kit of a new character** (`0052cf40`) is not rolled: an item of quality 6 gets its lowest
+quality, and grade 1, or 2 when that quality is above 2.
 
 ## Picking an item up
 
@@ -203,11 +203,11 @@ continues up to the capacity, or 1 slot short of it for list items.
 
 - `odl::rules::rolled_treasure` rolls a record, and `roll_loot` and `loot_left_on_corpse` say what a
   creature leaves, on its body and beside it.
-- `odl::rules::rolled_make` makes a find, and `make_in_a_kit` what a new member is given. An
-  `odl::data::ItemMake` goes with the item from where it lies to who carries it.
+- `odl::rules::rolled_make` makes a find, and `make_in_a_kit` what a new character is given.
+  An `odl::data::ItemMake` goes with the item from where it lies to who carries it.
 - `odl::simulation::GroundItems` has the items that lie in a level or on the overworld: those
   that are placed there and those that something has dropped.
-- `odl::simulation::Simulation` drops them, has the leader pick one up (`pick_up`), and has it
+- `odl::simulation::Simulation` drops them, has the player pick one up (`pick_up`), and has it
   take one from a body (`take_from`). What has become of them is in [a saved
   game](../formats/engine-saves.md#what-became-of-a-segment).
 
@@ -220,7 +220,7 @@ Not as in the game:
 - Items that are made alike are counted together, where the game has a place for each.
 - The bodies that are gone after 0.1 seconds lie there as long as any other.
 - A creature rolls its treasure as it dies, not as it is spawned. So nobody can steal any of it.
-- Nothing asks whether a wall is between the member and the item.
+- Nothing asks whether a wall is between the player and the item.
 
 ## Not yet known
 

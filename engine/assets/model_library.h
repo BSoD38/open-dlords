@@ -27,9 +27,9 @@ public:
     ModelLibrary(const Install& install, const Tables& tables);
 
     // Loads the files that are needed at once or often and keeps them in memory as long as the library exists: the
-    // body types of party members, the props and body types in many parts of the world, and the models of effects, each
-    // with all their animations. Every function below then takes them from memory. To be called before other threads
-    // use the library.
+    // body types of player characters, the props and body types in many parts of the world, and the models of effects,
+    // each with all their animations. Every function below then takes them from memory. To be called before other
+    // threads use the library.
     void load_resident();
     // Whether the file is kept in memory.
     bool is_resident(const std::filesystem::path& file) const;
@@ -59,9 +59,8 @@ public:
     // folders that the swaps name.
     std::optional<model::Drawable> load_dressed_body(std::size_t body_type,
                                                      std::span<const data::TextureSwap> swaps) const;
-    // Applies the texture swaps of a party member to its body model. Returns the number of textures
-    // replaced.
-    std::size_t dress_member(model::Drawable& body, std::span<const data::TextureSwap> swaps) const;
+    // Applies the texture swaps of a player character to its body model. Returns the number of textures replaced.
+    std::size_t dress_player(model::Drawable& body, std::span<const data::TextureSwap> swaps) const;
     // An item that a creature wears in place of hair. It has its own skeleton, which the standing
     // animation of the body type's monsters poses as it poses the body's.
     std::optional<model::Drawable> load_worn(std::size_t item_model, std::size_t body_type) const;

@@ -6,7 +6,7 @@ odl_module(simulation
         actor.cpp
         status_effects.cpp
         casting.cpp
-        character_script.cpp
+        npc_script.cpp
         collision.cpp
         creature_animation.cpp
         encounters.cpp
@@ -15,8 +15,8 @@ odl_module(simulation
         hit_effects.cpp
         ground_items.cpp
         obstacles.cpp
-        party_member.cpp
-        party_movement.cpp
+        player_character.cpp
+        player_movement.cpp
         prop_animation.cpp
         scene_events.cpp
         sides.cpp

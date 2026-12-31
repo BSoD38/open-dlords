@@ -100,8 +100,8 @@ struct Match {
         simulation.emplace(bsp, waypoints, level::MovingDoors(), 1, board.flags, &*board.events);
         simulation->set_combat_rules(rules::CombatRules(false), items);
         simulation->set_scene_rules(rules);
-        simulation->set_leader({30, beside_the_board, 0.0F, actions});
-        simulation->leader()->character = &character;
+        simulation->set_player({30, beside_the_board, 0.0F, actions});
+        simulation->player()->character = &character;
         for (std::uint32_t man = 0; man < 4; ++man) {
             add({.monster = monster, .position = rules.chess.men_start[man], .angles = {0.0F, 512.0F, 0.0F},
                  .number = first + man, .instance = man + 1, .object = first_man + man});
@@ -129,8 +129,7 @@ struct Match {
         kind.speed = 64;
         kind.hit_points = {0, 0, 50};
         REQUIRE(simulation->add_creature(
-            creature, kind, simulation::CharacterScript(script.code, static_cast<std::int32_t>(spawn.instance)),
-            actions));
+            creature, kind, simulation::NpcScript(script.code, static_cast<std::int32_t>(spawn.instance)), actions));
     }
     void live(float seconds) {
         for (float left = seconds; left > frame / 2; left -= frame) {
@@ -172,7 +171,7 @@ TEST_CASE("a chessman goes to and fro over the four squares of his row, one at e
     CHECK(board.square_after_move(0) == 1);
 }
 
-TEST_CASE("a chessman is set free by a member before him or beside him, and then nobody moves any more") {
+TEST_CASE("a chessman is set free by a player before him or beside him, and then nobody moves any more") {
     struct Case {
         std::int32_t man;
         std::int32_t row;
@@ -245,7 +244,7 @@ TEST_CASE("a chessman walks to his square and minds nobody until he is set free"
     CHECK(!match.man(1).life.target());
 }
 
-TEST_CASE("a reset takes the men and the party back, and respawns a man who can be hurt or is dead") {
+TEST_CASE("a reset takes the men and the player back, and respawns a man who can be hurt or is dead") {
     Match match;
     auto& simulation = *match.simulation;
     const auto& beginning = match.rules.chess.men_start;
@@ -258,7 +257,7 @@ TEST_CASE("a reset takes the men and the party back, and respawns a man who can 
     match.man(2).be_hurt(1000, true);
     match.live(frame);
     REQUIRE(match.man(2).life.dead());
-    const auto left_from = simulation.leader()->movement.feet();
+    const auto left_from = simulation.player()->movement.feet();
     match.change(reset);
     match.live(frame);
     const auto shown = simulation.effect_launches();
@@ -291,7 +290,7 @@ TEST_CASE("a reset takes the men and the party back, and respawns a man who can 
     CHECK(saved.spawned.empty());
     CHECK(std::ranges::none_of(saved.creatures, [](const auto& creature) { return creature.lies_for.has_value(); }));
 
-    const auto moved = match.board.events->take_party_teleport();
+    const auto moved = match.board.events->take_player_teleport();
     REQUIRE(moved);
     CHECK(!moved->creature);
     CHECK(moved->position.x == beside_the_board.x);
@@ -398,7 +397,7 @@ TEST_CASE("an event asks whether a slot is free, and whether it holds an item") 
     }
 }
 
-TEST_CASE("a character's script puts its character elsewhere, with an effect where it was and where it comes to") {
+TEST_CASE("an NPC's script puts its NPC elsewhere, with an effect where it was and where it comes to") {
     constexpr std::uint8_t teleport = 0x6B;
     constexpr std::uint8_t play_effect = 0x6C;
     constexpr std::uint8_t go_to_position = 0x6E;
@@ -423,7 +422,7 @@ TEST_CASE("a character's script puts its character elsewhere, with an effect whe
     kind.radius = 100;
     kind.height = tall;
     kind.hit_points = {0, 0, 50};
-    REQUIRE(field.simulation->add_creature(creature, kind, simulation::CharacterScript(script.code, 0), field.actions));
+    REQUIRE(field.simulation->add_creature(creature, kind, simulation::NpcScript(script.code, 0), field.actions));
     field.live(frame);
     const float at = static_cast<float>(there) * 102.4F;
     const auto shown = field.simulation->effect_launches();

@@ -166,7 +166,7 @@ Controls::Input Controls::take(float seconds) {
     next_.steering.back = held(Action::Back);
     next_.steering.left = held(Action::Left);
     next_.steering.right = held(Action::Right);
-    // No key makes a member walk: docs/systems/party-movement.md.
+    // No key makes a player walk: docs/systems/player-movement.md.
     next_.steering.runs = true;
     next_.steering.runs_diagonally = fixes_.run_diagonally;
     next_.steering.tilts_under_water = fixes_.tilt_under_water;

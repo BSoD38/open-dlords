@@ -36,7 +36,7 @@ public:
 
     void advance(float seconds);
 
-    // Where the party is, and when.
+    // Where the player is, and when.
     struct Moment {
         std::size_t segment = 0;
         // In world units.

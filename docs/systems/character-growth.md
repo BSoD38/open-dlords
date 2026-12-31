@@ -1,14 +1,14 @@
 # How a character grows
 
-What a member of the party starts with, what it earns, and what its attributes, skills,
-classes and heraldries are worth. The two releases are two different games here, so each has
-its own part:
+What a player character starts with, what it earns, and what its attributes, skills, classes
+and heraldries are worth. The two releases are two different games here, so each has its own
+part:
 
-- **In the Collector's Edition the player spends what a kill brings.** The points that a
-  member earns go straight into attributes and skills, each with a price that grows. A level
-  is worked out beside that and shown, and all it does for the member is to add a bonus of
-  points.
-- **In the Steam release a member levels up.** A kill brings experience, a level brings a
+- **In the Collector's Edition the player spends what a kill brings.** The points that the
+  character earns go straight into attributes and skills, each with a price that grows. A
+  level is worked out beside that and shown, and all it does for the player is to add a
+  bonus of points.
+- **In the Steam release a player levels up.** A kill brings experience, a level brings a
   fixed number of points for attributes and for skills, and hit points and mana go by the
   level and the class.
 
@@ -41,28 +41,28 @@ whole number towards zero unless it says otherwise. The attributes are 0 Strengt
 
 Both releases share it out in the same way:
 
-1. A creature keeps who of the party has damaged it. The living among them count, by the
+1. A creature keeps who of the player has damaged it. The living among them count, by the
    player each belongs to.
 2. The worth of the creature, field 0x9C of [its record](../formats/data-tables.md), is
    divided by the number of those players.
-3. That share is divided by the number of living members of the player, and **each of them
-   gets it, whether it struck or not**. What the divisions leave over is lost.
+3. That share is divided by the number of living characters of the player, and **each of
+   them gets it, whether it struck or not**. What the divisions leave over is lost.
 
-So in a game alone the worth is divided by the living members of the party. A member that
+So in a game alone the worth is divided by the living player characters. A player that
 damaged the creature and lives counts one more kill. The share is paid in the next turn of
 the game's loop; who is dead by then gets nothing.
 
 The [difficulty](statuses.md#the-strength-of-a-creature) raises the worth, by 18.75 % at
 the Collector's Edition's hardest setting.
 
-A treasure of kind 4 and the script function
-[`expbonus`](npc-scripts.md) are not shared: every living member gets the whole number.
+A treasure of kind 4 and the script function [`expbonus`](npc-scripts.md) are not shared:
+every living player gets the whole number.
 
 ## The Collector's Edition
 
 ### Points and levels
 
-What a member earns is added to two numbers: the total, which only grows, and the points to
+What a player earns is added to two numbers: the total, which only grows, and the points to
 spend. The character page shows both, with the level and what is missing to the next one.
 
 The step from level 1 to 2 is 2,000 of the total, and each step after that is twice the one
@@ -72,12 +72,12 @@ before, 1,022,000 at the most. There is no highest level.
 |---|---|---|---|---|---|---|---|---|---|---|
 | Total | 2,000 | 6,000 | 14,000 | 30,000 | 62,000 | 126,000 | 254,000 | 510,000 | 1,022,000 | 2,044,000 |
 
-A member that goes from level L to the next gets 2,500 × L points to spend, and nothing
+A player that goes from level L to the next gets 2,500 × L points to spend, and nothing
 else: no hit points, no attribute, no skill. The level is worked out **only when the
-character page opens**, so a member whose page stays shut keeps its old level and has not
-got the points. The game reads the level that is kept: for the strength of a
-[random encounter](random-encounters.md), for a theft, and wherever two levels are set
-against each other.
+character page opens**, so a player whose page stays shut keeps its old level and has not
+got the points. The game reads the level that is kept: for the strength of a [random
+encounter](random-encounters.md), for a theft, and wherever two levels are set against
+each other.
 
 ### The price of an attribute
 
@@ -86,7 +86,7 @@ against each other.
 where A is the value now, gear included, and the affinity is the race's, with the woman's on
 top. The price doubles every 10 points, and a point of affinity is worth 4 points of the
 attribute. A human man pays 1,000 for the 11th point and 2,000 for the 21st. There is no
-highest value. A member that is not well cannot buy.
+highest value. A player that is not well cannot buy.
 
 ### The price of a skill
 
@@ -95,19 +95,19 @@ From level L to the next:
 1. L is raised by the skills that this one builds on: for each in the chain, the level that
    is asked for less 1.
 2. The cost is 1000 × F × the skill's own factor × (2 × 0.9^k)^L. F is the product of the
-   factors of those classes of the member that learn the skill well, 0.5 or 0.75 each, and k
+   factors of those classes of the player that learn the skill well, 0.5 or 0.75 each, and k
    is how many they are.
 3. Each point of Intellect over 10 takes 0.5 % off, and each below adds as much.
-4. The skill experience that the member has is taken off.
+4. The skill experience that the player has is taken off.
 
-So a skill that no class of the member learns well costs twice as much with each level, one
+So a skill that no class of the player learns well costs twice as much with each level, one
 that a class does learn well 1.8 times, and with two such classes 1.62 times.
 
 At level 0, a skill that belongs to classes can be started only by one of them, and the
 skill that it builds on must have the level that is asked for. Above 0, the skill that it
 builds on must be higher than the skill is now.
 
-**Skill experience** adds to a skill that the member already has, up to a limit; when it
+**Skill experience** adds to a skill that the player already has, up to a limit; when it
 reaches the price the skill rises and the rest is kept.
 
 | Deed | Skill experience | Up to level |
@@ -132,11 +132,11 @@ raises only the number of the attribute that is in use, not the one kept without
 
 #### The kit
 
-Every new member is given clothes, a belt, three potions that heal and one against poison
-(`0050a0c0` with a flag of 0, which the making of a member calls). When the player is done
-with the screen the same routine gives the kit of the first class: a weapon for each, and
-with it armour and a shield, spells, crystals or what a thief needs. The Fighter takes the
-doublet of everyone's kit off for a better one.
+Every new character is given clothes, a belt, three potions that heal and one against
+poison (`0050a0c0` with a flag of 0, which the making of a player calls). When the player
+is done with the screen the same routine gives the kit of the first class: a weapon for
+each, and with it armour and a shield, spells, crystals or what a thief needs. The Fighter
+takes the doublet of everyone's kit off for a better one.
 
 The routine that gives an item (`00509fe0`) puts it on if it is armour, a weapon, a shield or
 a belt: it sets the bit of the item that says worn, and takes nothing off for it. A melee
@@ -160,14 +160,14 @@ the thief's kit, which is not stackable and is given with an amount of 50, is on
 The attack interval is 724 ms at an Agility of 12, 610 at 20, 455 at 40 and 200 from the
 nineties up.
 
-There is no mana: spells take [charges](spells.md#in-the-collectors-edition). A
-number for the weight that a member can carry (1500 × Strength / 32) and one for its load are
-kept and saved, and no rule reads them.
+There is no mana: spells take [charges](spells.md#in-the-collectors-edition). A number for
+the weight that a player can carry (1500 × Strength / 32) and one for its load are kept and
+saved, and no rule reads them.
 
 **Gear that asks for more than its wearer has** is worn all the same. The shortfall p is the
 Strength that is missing, plus the skill level that is missing, plus 5 or 10 for each skill
-below it that the member does not have at all. Each such thing takes p off strike and parry,
-adds 25 × p ms to the attack interval, and (p + 1) / 2 comes off the member's magic.
+below it that the player does not have at all. Each such thing takes p off strike and parry,
+adds 25 × p ms to the attack interval, and (p + 1) / 2 comes off the player's magic.
 
 ### The skills
 
@@ -179,7 +179,7 @@ What each is read for, besides the strike and the spells:
 | Scout | Shows creatures on the map within (4096 × Scout + 4096) / 6 |
 | Bargain | [Prices](#prices) |
 | Repair | Mends 10 points of durability a level, one of which comes back every 3,600 / (10 × Repair) seconds |
-| Identify | Certain when the skill less the item's level and less the member's fatigue is 0 or more. At −1 the chance is one in two, at −2 one in four, both only for a rested member. Each try tires by 1, and 5 × (Identify + 1) of that go in an hour |
+| Identify | Certain when the skill less the item's level and less the player's fatigue is 0 or more. At −1 the chance is one in two, at −2 one in four, both only for a rested player. Each try tires by 1, and 5 × (Identify + 1) of that go in an hour |
 | Iron Will | [Staggers less](combat.md#stagger) |
 | Sneak | Hides with 10 × Sneak %, from 5 to 95. A creature minds the skill less a third of its own level |
 | Steal | 5 × (2 × Steal − level) %, 50 at the most |
@@ -197,7 +197,7 @@ nothing.
 
 ### Experience and levels
 
-Honor pays: what a member earns is multiplied by 1 + (Honor − 20) / 100, from 1 to 1.5. The
+Honor pays: what a player earns is multiplied by 1 + (Honor − 20) / 100, from 1 to 1.5. The
 result goes to the total, and to a bank that buys skill points.
 
 The step from level 1 to 2 is 1,000. Each step after it is the one before times 1.5; from
@@ -215,7 +215,7 @@ level start from a factor of 1.6, so from level 3 on a level comes before the ba
 The level is worked out in every frame. Each one brings:
 
 - **3 points for attributes and 3 for skills**;
-- the spells that the member's first class learns at that level;
+- the spells that the player's first class learns at that level;
 - full hit points and mana.
 
 Beside that, the bank is turned into skill points in every frame, one for each 1,000 × level
@@ -232,19 +232,19 @@ first or second class is Rogue. A fifth of the Intellect comes off in percent, 2
 most.
 
 A skill point opens a skill or gives 100 skill experience, and does so only while the skill
-is below the member's level. Use gives skill experience too, and counts for much more than
+is below the player's level. Use gives skill experience too, and counts for much more than
 in the Collector's Edition:
 
 | Deed | Skill experience | Up to level |
 |---|---|---|
-| A melee hit or missile that damages a target less than 10 levels below | 1 + random below 4 | The member's level + 1 |
-| A spell of level s on such a target | s / 2 + 2 + random below s + 4, in its school | The member's level + 1 |
+| A melee hit or missile that damages a target less than 10 levels below | 1 + random below 4 | The player's level + 1 |
+| A spell of level s on such a target | s / 2 + 2 + random below s + 4, in its school | The player's level + 1 |
 | A theft that works | 1 + random below 4 | The victim's level + 2 |
 | A trap of level t disarmed | t + 5 + random below t + 5, in Disarm Trap and again in Inspect | t + 2 |
 | A lock or a trap of level t [forced open](scene-logic.md#the-steam-release) | t + 2 + random below t + 2, in Bash | t + 2 |
-| A repair | 5 + random below 5 × the quality of the kit, in Repair | The member's level + 1 |
+| A repair | 5 + random below 5 × the quality of the kit, in Repair | The player's level + 1 |
 
-A class has a list of the skills that its members may have, and any class of the member will
+A class has a list of the skills that its players may have, and any class of the player will
 do. No class has Identify, though its fatigue is still counted down.
 
 ### Making a character in Steam
@@ -267,7 +267,7 @@ The figures, the races and their attributes are those of the Collector's Edition
 | Most mana | m × Intellect − 2 + (a + 2) × level + b + the late growth of Intellect |
 | Strike, parry, attack interval, influence | As in the Collector's Edition |
 
-The **late growth** is, for each level from 6 to the member's own, half of the attribute
+The **late growth** is, for each level from 6 to the player's own, half of the attribute
 times (that level − 1) / 5. Both numbers end at 65,535.
 
 | | k | a | b | m |
@@ -299,16 +299,16 @@ counted in the attack. There is no penalty for gear that asks for more than its 
 
 ## The classes
 
-A member has up to five classes, in the order in which it took them. In the Collector's
-Edition a class asks for six attributes and for some skills
-([the table](../formats/character-tables.md#classes)), which a script checks with
-[`checkclass`](npc-scripts.md), and gives no number of its own: only the cheaper skills
-and the right to start those that are for classes. In the Steam release `checkclass` asks for
-a free place alone, and the scripts ask for a level of 10 or 20 in its stead.
+A player has up to five classes, in the order in which it took them. In the Collector's
+Edition a class asks for six attributes and for some skills ([the
+table](../formats/character-tables.md#classes)), which a script checks with
+[`checkclass`](npc-scripts.md), and gives no number of its own: only the cheaper skills and
+the right to start those that are for classes. In the Steam release `checkclass` asks for a
+free place alone, and the scripts ask for a level of 10 or 20 in its stead.
 
 ## The heraldries
 
-40 of them, a bit each, and a member may have any number. A heraldry counts only while its
+40 of them, a bit each, and a player may have any number. A heraldry counts only while its
 owner is alive and well. Both releases have the same, with the same effect but where the
 table says.
 
@@ -355,14 +355,14 @@ table says.
 | 38 The Knave of Swords | Strike +1, damage +5 %, parry +1 |
 | 39 The Knave of Cups | Locks and traps +5 |
 
-**How one is got.** The first five are offered when the character is made. The script
-function [`heraldry(n)`](npc-scripts.md) opens the screen with an offer of rank n: The
-Merchant always, and others by how far the member's quests have come: quest value 22, for one,
-adds The Lady & the Lion, The Warrior and The Night Walker. Rank 2 can add four more, The
-Justiciar, The Conjurer, The Healer and The Thief. Those from 18 on come only by name: from a
-script's `setpcdata`, an event or a trainer.
+**How one is got.** The first five are offered when the character is made. The script function
+[`heraldry(n)`](npc-scripts.md) opens the screen with an offer of rank n: The Merchant always,
+and others by how far the player's quests have come: quest value 22, for one, adds The Lady &
+the Lion, The Warrior and The Night Walker. Rank 2 can add four more, The Justiciar, The
+Conjurer, The Healer and The Thief. Those from 18 on come only by name: from a script's
+`setpcdata`, an event or a trainer.
 
-**The awards.** A member can take five awards in a scene of their own (`0045d1e0`, message
+**The awards.** A player can take five awards in a scene of their own (`0045d1e0`, message
 `004aa5f0`; Steam `004fe1c0`). The first four give 25,000 × their number in points, and +3 on
 every attribute; the fifth and any after it nothing. In the Collector's Edition those points
 do not count towards the level. In the Steam release they go to the bank.
@@ -373,28 +373,27 @@ do not count towards the level. In the Steam release they go to the bank.
 level, the prices, the hit points, the mana and the attack interval are functions of
 `engine/rules`, a set for each release: `odl::rules::collectors` and `odl::rules::steam`.
 
-`odl::data::Character` is a member of the party, and
-[a saved game has it](../formats/engine-saves.md#the-character-of-a-member).
-`odl::rules::new_character` makes one as either release does, with its points unspent and
-with its kit, of which it wears what the game puts on; the quick slots of the Steam release
-are not kept. The game program starts with a human man, a Fighter with The Lady & the
-Lion, who is drawn as [the body type](../formats/body-table.md#the-body-types) of his race and sex
-(`004d7e90`, Steam `004f3d30`): 30 and 32 for a man and a woman of the humans, 65 and 66 of
-the elves, 49 for a Dwarf, 64 for a Wylvan, 33 for an Urgoth, 76 for a Zaur and 75 for a
-Thrall.
+`odl::data::Character` is a player character, and [a saved game has
+it](../formats/engine-saves.md#the-character-of-a-player). `odl::rules::new_character` makes one
+as either release does, with its points unspent and with its kit, of which it wears what the game
+puts on; the quick slots of the Steam release are not kept. The game program starts with a human
+man, a Fighter with The Lady & the Lion, who is drawn as [the body
+type](../formats/body-table.md#the-body-types) of his race and sex (`004d7e90`, Steam `004f3d30`):
+30 and 32 for a man and a woman of the humans, 65 and 66 of the elves, 49 for a Dwarf, 64 for a
+Wylvan, 33 for an Urgoth, 76 for a Zaur and 75 for a Thrall.
 
-`odl::rules::Growth` is how the member grows, by the rule of its release. It pays a kill and a
+`odl::rules::Growth` is how the player grows, by the rule of its release. It pays a kill and a
 treasure, with Honor in the Steam release; it works the level out and gives what a level
-brings; it tells the price of an attribute and of a skill and whether the member may buy it;
-and it gives the skill experience of a melee hit or a missile of the member that does damage.
+brings; it tells the price of an attribute and of a skill and whether the player may buy it;
+and it gives the skill experience of a melee hit or a missile of the player that does damage.
 The game program works the level out as each original does: in every frame in the Steam
 release, and when the character page opens in the Collector's Edition. That page opens with
 **C**. It shows the level, the experience and the points, and has a button beside each
-attribute, and beside each skill that the member has or may start. The gear that asks for more
-than its wearer has costs the member of the Collector's Edition strike, parry and time [in the
+attribute, and beside each skill that the player has or may start. The gear that asks for more
+than its wearer has costs the player of the Collector's Edition strike, parry and time [in the
 fight](combat.md#what-the-code-here-does).
 
-What it wears is [drawn on it](monsters-and-items.md#what-a-member-wears-and-holds) and
+What it wears is [drawn on it](monsters-and-items.md#what-a-player-wears-and-holds) and
 [protects it](combat.md#what-the-code-here-does), and its attacks go by the weapon in its
 hand.
 
@@ -404,7 +403,7 @@ Not as in the game:
   spell, a theft or a repair.
 - There is no trainer and no award, and a heraldry is not got in play.
 - Most skills do nothing yet. [The fight](combat.md#what-the-code-here-does) says which
-  count there, and [what a member may put on](inventory.md) goes by them.
+  count there, and [what a player may put on](inventory.md) goes by them.
 
 ## Oddities of the original
 
@@ -416,7 +415,7 @@ Not as in the game:
 - Both: the sheet counts The Tiger's parry twice; the fight counts it once.
 - Both: the kit of the thief names 50 for its weapon to throw, and the record of that weapon a
   quantity of 100, but the item is not stackable and [nothing uses it
-  up](combat.md#how-a-member-shoots-and-throws): the numbers are in the count of the item, and
+  up](combat.md#how-a-player-shoots-and-throws): the numbers are in the count of the item, and
   the windows count it as one. The 50 that the card of that weapon shows is another number:
   its range of 12,800 units, which the card divides by 256 (`004e00d0`).
 - Steam: the bar of the level goes by numbers that the game does not use.

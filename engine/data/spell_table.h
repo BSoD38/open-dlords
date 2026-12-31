@@ -27,9 +27,9 @@ struct Spell {
     bool aims_at_an_enemy = false;
     // A creature casts it only with a clear line to the target.
     bool needs_clear_line = false;
-    // Cast time when a creature casts it. For a member, the item gives the cast time.
+    // Cast time when a creature casts it. For a player, the item gives the cast time.
     std::uint16_t cast_time_ms = 0;
-    // Steam release: the member level needed to learn it; 0 for a spell that cannot be learned.
+    // Steam release: the player level needed to learn it; 0 for a spell that cannot be learned.
     std::uint8_t learned_at_level = 0;
     // Number of an action, or -1.
     std::int16_t caster_action = -1;

@@ -900,8 +900,8 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
     for (const auto& pair : attachments.pairs) {
         table.shoulder_pairs.push_back({pair.body_type, pair.model, pair.right, pair.left});
     }
-    const auto members_models = [](const std::vector<TestMembersModel>& models, const auto& shown) {
-        std::vector<AttachmentTable::MembersModel> imported;
+    const auto player_item_models = [](const std::vector<TestPlayerItemModel>& models, const auto& shown) {
+        std::vector<AttachmentTable::PlayerItemModel> imported;
         for (const auto& model : models) {
             if (std::any_of(imported.begin(), imported.end(),
                             [&](const auto& earlier) { return earlier.model == model.model; })) {
@@ -916,14 +916,14 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
         }
         return imported;
     };
-    table.members_helms = members_models(attachments.members_helms, test_members_helm);
-    table.members_right_shoulders =
-        members_models(attachments.members_shoulders, [](std::uint32_t row, std::size_t people, std::size_t sex) {
-            return test_members_shoulder(false, row, people, sex);
+    table.player_helms = player_item_models(attachments.player_helms, test_player_helm);
+    table.player_right_shoulders =
+        player_item_models(attachments.player_shoulders, [](std::uint32_t row, std::size_t people, std::size_t sex) {
+            return test_player_shoulder(false, row, people, sex);
         });
-    table.members_left_shoulders =
-        members_models(attachments.members_shoulders, [](std::uint32_t row, std::size_t people, std::size_t sex) {
-            return test_members_shoulder(true, row, people, sex);
+    table.player_left_shoulders =
+        player_item_models(attachments.player_shoulders, [](std::uint32_t row, std::size_t people, std::size_t sex) {
+            return test_player_shoulder(true, row, people, sex);
         });
     for (const auto& hair : attachments.hair) {
         if (hair.body_type != attachments.hair_by_the_looks || hair.body_type >= body_type_count) {
@@ -993,7 +993,7 @@ BodyTextureTable body_textures_as_imported(const TestAttachments& attachments, s
         return odl::data::TextureSwap{letter + std::string(test_armour_parts[part]), std::string(folder),
                                       substitute};
     };
-    for (const auto body_type : attachments.members) {
+    for (const auto body_type : attachments.players) {
         if (body_type >= body_type_count) {
             continue;
         }
@@ -1004,22 +1004,22 @@ BodyTextureTable body_textures_as_imported(const TestAttachments& attachments, s
                                  ? static_cast<std::size_t>(own - attachments.armour_body_types.begin()) + 1
                                  : 0;
         const std::array<std::size_t, Look::skins> set_of_a_skin = {own_set, sets, sets - 1};
-        BodyTextureTable::Member member;
-        member.body_type = static_cast<std::int32_t>(body_type);
+        BodyTextureTable::PlayerBody player_body;
+        player_body.body_type = static_cast<std::int32_t>(body_type);
         for (std::size_t skin = 0; skin < Look::skins; ++skin) {
             for (std::size_t kind = 0; kind <= BodyTextureTable::armour_kinds; ++kind) {
                 for (std::size_t part = 0; part < BodyTextureTable::armour_parts; ++part) {
-                    member.armour[skin][kind][part] = swap_named(set_of_a_skin[skin], kind, part);
+                    player_body.armour[skin][kind][part] = swap_named(set_of_a_skin[skin], kind, part);
                 }
             }
             for (std::size_t colour = 0; colour < Look::hair_colours; ++colour) {
                 const std::string folder(test_head_folder);
-                member.head[skin][colour] = {
+                player_body.head[skin][colour] = {
                     {std::string(test_face_texture), folder, std::string(attachments.faces[skin])},
                     {std::string(test_scalp_texture), folder, std::string(attachments.scalps[colour])}};
             }
         }
-        table.members.push_back(std::move(member));
+        table.player_bodies.push_back(std::move(player_body));
     }
     return table;
 }
@@ -1407,8 +1407,9 @@ TEST_CASE("extract_character_rules") {
         shorter.skill_order.pop_back();
         CHECK_THROWS_WITH_AS(extract_character_rules(image_with_tables(build_character_rules(0x402000, shorter))),
                              "character rules: not a price for each skill", FormatError);
-    }    SUBCASE("takes the kit of a new member from the one routine that gives one by the class") {
-        const auto no_kit = "character rules: no routine in the executable gives a new member a kit";
+    }
+    SUBCASE("takes the kit of a new character from the one routine that gives one by the class") {
+        const auto no_kit = "character rules: no routine in the executable gives a new character a kit";
         auto without = rules;
         without.kit.clear();
         CHECK_THROWS_WITH_AS(extract_character_rules(image_with_tables(build_character_rules(0x402000, without))),
@@ -1426,7 +1427,7 @@ TEST_CASE("extract_character_rules") {
         other.classes[2].kit.front().amount = 7;
         const auto second = build_kit_code(other, false);
         CHECK_THROWS_WITH_AS(extract_character_rules(image_with_tables(built, {second, {}})),
-                             "character rules: more than one routine in the executable gives a new member a kit",
+                             "character rules: more than one routine in the executable gives a new character a kit",
                              FormatError);
     }
 }
@@ -2004,36 +2005,35 @@ TEST_CASE("extract_attachments") {
         CHECK(table.shown_as(1, 40) == 41);
         CHECK(table.shoulder_pairs[1] == AttachmentTable::ShoulderPair{3, 20, 23, 24});
     }
-    SUBCASE("reads the models that a member of the party shows of a helm and of shoulder pieces") {
+    SUBCASE("reads the models that a player character shows of a helm and of shoulder pieces") {
         const auto table = extract_attachments(image_with_attachments(attachments), body_type_count);
         const auto expected = attachments_as_imported(attachments, body_type_count);
-        CHECK(table.members_helms == expected.members_helms);
-        CHECK(table.members_right_shoulders == expected.members_right_shoulders);
-        CHECK(table.members_left_shoulders == expected.members_left_shoulders);
+        CHECK(table.player_helms == expected.player_helms);
+        CHECK(table.player_right_shoulders == expected.player_right_shoulders);
+        CHECK(table.player_left_shoulders == expected.player_left_shoulders);
         // The second record of a model is never reached.
-        REQUIRE(table.members_helms.size() == 2);
-        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 50, 3, true) == test_members_helm(0, 3, 1));
-        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 52, 0, false) == test_members_helm(1, 0, 0));
-        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 51, 0, false) == 51);
-        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 50, AttachmentTable::peoples, false) == 50);
-        CHECK(AttachmentTable::shown_on_a_member(table.members_right_shoulders, 20, 2, false) ==
-              test_members_shoulder(false, 1, 2, 0));
-        CHECK(AttachmentTable::shown_on_a_member(table.members_left_shoulders, 60, 15, true) ==
-              test_members_shoulder(true, 0, 15, 1));
+        REQUIRE(table.player_helms.size() == 2);
+        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 50, 3, true) == test_player_helm(0, 3, 1));
+        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 52, 0, false) == test_player_helm(1, 0, 0));
+        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 51, 0, false) == 51);
+        CHECK(AttachmentTable::shown_on_a_player(table.player_helms, 50, AttachmentTable::peoples, false) == 50);
+        CHECK(AttachmentTable::shown_on_a_player(table.player_right_shoulders, 20, 2, false) ==
+              test_player_shoulder(false, 1, 2, 0));
+        CHECK(AttachmentTable::shown_on_a_player(table.player_left_shoulders, 60, 15, true) ==
+              test_player_shoulder(true, 0, 15, 1));
 
         TestAttachmentCode shape;
-        shape.members_have_models_of_their_own = false;
-        CHECK_THROWS_WITH_AS(
-            extract_attachments(image_with_attachments(attachments, shape), body_type_count),
-            "attachments: no routines in the executable give the models that a member of the party shows",
-            FormatError);
-        shape.members_have_models_of_their_own = true;
-        shape.looks_up_members_left_shoulders = false;
-        CHECK_THROWS_WITH_AS(
-            extract_attachments(image_with_attachments(attachments, shape), body_type_count),
-            "attachments: more tables of a member's models than the importer knows what to do with", FormatError);
+        shape.players_have_models_of_their_own = false;
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_type_count),
+                             "attachments: no routines in the executable give the models that a player character shows",
+                             FormatError);
+        shape.players_have_models_of_their_own = true;
+        shape.looks_up_player_left_shoulders = false;
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_type_count),
+                             "attachments: more tables of a player's models than the importer knows what to do with",
+                             FormatError);
     }
-    SUBCASE("reads the hair of every look of a body type whose hair goes by what a member of the party picks") {
+    SUBCASE("reads the hair of every look of a body type whose hair goes by what a player character picks") {
         const auto table = extract_attachments(image_with_attachments(attachments), body_type_count);
         REQUIRE(table.picked_hair.size() == 1);
         CHECK(table.picked_hair[0].body_type == 5);
@@ -2195,14 +2195,14 @@ TEST_CASE("extract_body_textures") {
         CHECK(*longer.variant(26, BodyTextureTable::Eyes, 1) ==
               TextureSwap{"owleyes", "grn_texture/monster/", "owleyesshut"});
     }
-    SUBCASE("reads what the body types of a member of the party take by its skin and the colour of its hair") {
+    SUBCASE("reads what the body types of a player character take by its skin and the colour of its hair") {
         const auto table = extract_body_textures(image_with_attachments(attachments), body_type_count);
-        CHECK(table.members == body_textures_as_imported(attachments, body_type_count).members);
+        CHECK(table.player_bodies == body_textures_as_imported(attachments, body_type_count).player_bodies);
 
-        REQUIRE(table.members.size() == 2);
-        CHECK(table.member(0) == nullptr);
-        const auto* male = table.member(1);
-        const auto* female = table.member(5);
+        REQUIRE(table.player_bodies.size() == 2);
+        CHECK(table.player_body(0) == nullptr);
+        const auto* male = table.player_body(1);
+        const auto* female = table.player_body(5);
         REQUIRE(male != nullptr);
         REQUIRE(female != nullptr);
         CHECK(male->armour[0][0][BodyTextureTable::Torso] == TextureSwap{"mTorso", "armour/man/", "mK00Torso"});
@@ -2216,25 +2216,24 @@ TEST_CASE("extract_body_textures") {
               std::vector<TextureSwap>{{"Face", "heads/", "FaceFair"}, {"Scalp", "heads/", "ScalpBlack"}});
         CHECK(female->head[2][3] ==
               std::vector<TextureSwap>{{"Face", "heads/", "FaceGrey"}, {"Scalp", "heads/", "ScalpRed"}});
-        CHECK(extract_body_textures(image_with_attachments(attachments), 4).members.size() == 1);
+        CHECK(extract_body_textures(image_with_attachments(attachments), 4).player_bodies.size() == 1);
     }
-    SUBCASE("fails where no routine, or more than one, names the textures of a member's head") {
-        const char* none = "body textures: no routine in the executable names the textures of a member's head";
+    SUBCASE("fails where no routine, or more than one, names the textures of a player's head") {
+        const char* none = "body textures: no routine in the executable names the textures of a player's head";
         TestAttachmentCode shape;
-        shape.members_name_heads = false;
+        shape.names_player_heads = false;
         CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(attachments, shape), body_type_count), none,
                              FormatError);
-        auto no_members = attachments;
-        no_members.members.clear();
-        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_members), body_type_count), none,
+        auto no_players = attachments;
+        no_players.players.clear();
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_players), body_type_count), none,
                              FormatError);
         shape = {};
         shape.heads_named_twice = true;
-        CHECK_THROWS_WITH_AS(
-            extract_body_textures(image_with_attachments(attachments, shape), body_type_count),
-            "body textures: more than one routine names the textures of a member's head", FormatError);
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(attachments, shape), body_type_count),
+                             "body textures: more than one routine names the textures of a player's head", FormatError);
     }
-    SUBCASE("fails where a look of a member takes a texture that is no name") {
+    SUBCASE("fails where a look of a player takes a texture that is no name") {
         auto no_face = attachments;
         no_face.faces[2] = "face/grey";
         CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_face), body_type_count),
@@ -2242,7 +2241,7 @@ TEST_CASE("extract_body_textures") {
         auto no_torso = attachments;
         no_torso.bare_torso = "?bare/torso";
         CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_torso), body_type_count),
-                             "body textures: a member without the textures of a skin", FormatError);
+                             "body textures: a player without the textures of a skin", FormatError);
     }
     SUBCASE("reads as many body types as it is asked for") {
         CHECK(extract_body_textures(image_with_attachments(attachments), 4).armour_set_of ==
@@ -2513,7 +2512,7 @@ TEST_CASE("import") {
                                                  attachments));
         CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
                              "import: a body type has hair that the game does not have", FormatError);
-        // The same for the hair that a party member's looks pick.
+        // The same for the hair that a player character's looks pick.
         attachments.hair.back().items[0] = item_count;
         odl::formats::write_file(game.path / "DLords.EXE",
                                  game_executable(test_models(), test_body_types(), model_of_the_third_item,

@@ -169,13 +169,13 @@ The routine means to try only the lights that marked the face. As it is written,
 passes every light on a face that has any mark, and every light but the first on a face
 that has none. Walls and doors are handed to it only when marked, water always.
 
-#### The light the party carries
+#### The light the player carries
 
-Every frame, for each member of the party, `0043a030` adds a moving light to the level and
+Every frame, for each player character, `0043a030` adds a moving light to the level and
 registers a [special light](model-drawing.md#the-lights-of-an-object) for the models.
 
-The light of the walls starts 64 level units above the member's feet and is placed 80 units
-ahead of there, along the member's heading. The line segment between is traced through the
+The light of the walls starts 64 level units above the player's feet and is placed 80 units
+ahead of there, along the player's heading. The line segment between is traced through the
 level's solids (`004c4560`), every model at its current position, and a wall in the way stops
 the light where the trace hits it. The radius is 384, and the widening a new number from 32
 to 39 in every frame, so the light flickers. The colour is 255, 224, 180.
@@ -188,16 +188,16 @@ occlusion from a model, as the lights of the level's files are.
 
 The Steam release has the same routine with the same numbers (`00446970`), but for the
 colour: 255, 224, 224. Where there is terrain both do otherwise, and differently from
-each other ([terrain-drawing.md](terrain-drawing.md#the-light-the-party-carries)).
+each other ([terrain-drawing.md](terrain-drawing.md#the-light-the-player-carries)).
 
 #### The lights of effects
 
 Eight kinds of the game's effects, missiles and what they burst into, add a moving light
 where they are in every frame they live (`0044f740`, Steam `00463610`): warm or violet, with
 a radius of 160 to 191 and a widening of 16 to 31, all drawn anew for each frame, and dimmer
-and smaller as a flare dies. [effect-lights.md](effect-lights.md) has the kinds, the
-numbers and how long each lives. An effect also registers a special light for the models, as
-a member of the party does.
+and smaller as a flare dies. [effect-lights.md](effect-lights.md) has the kinds, the numbers
+and how long each lives. An effect also registers a special light for the models, as a
+player character does.
 
 #### The lights of what circles
 
@@ -329,7 +329,7 @@ a step does not move at all, as a slow one is in every frame that is short enoug
 door whose `d6maxmove` is 1024 or −1024 rotates on by the amount whichever way it is asked to
 go, in the direction of the sign, and its place is wrapped into one turn. Before it moves a
 door the routine looks who is near it, and pushes them, takes them along or waits:
-[party-movement.md](party-movement.md#doors).
+[player-movement.md](player-movement.md#doors).
 
 What moves doors is the game's events, by a few
 [instructions](../formats/scene-tables.md#event-scripts-eventsdcl-and-eventscod) that are
@@ -624,16 +624,16 @@ the props. It differs from the game in this:
   the game paints every face of a node alike.
 
 `odl::level::MovingLight::on` gives what a moving light gives a point of a face, and
-`odl::level::PartyLight` the two lights of a member of the party, with the colour of either
-release; `odl::level::trace` traces a line segment to the first solid in its way.
+`odl::level::PlayerLight` the two lights of a player character, with the colour of either release;
+`odl::level::trace` traces a line segment to the first solid in its way.
 `odl::effects::Light::on_walls` is the moving light of an effect
-([effect-lights.md](effect-lights.md#what-the-code-here-does)).
-`LevelRenderer::lights` takes the moving lights of a frame, those that [an event has given a
+([effect-lights.md](effect-lights.md#what-the-code-here-does)). `LevelRenderer::lights` takes the
+moving lights of a frame, those that [an event has given a
 prop](event-instructions.md#effects-sounds-and-lights) among them. The shaders of the walls and of
-the water evaluate the rule per pixel and output, channel by channel, whichever is greater:
-the lightmap or the lights. For that every vertex of the mesh has the normal of its face's
-plane and the face's two lightmap axes, which the renderer rotates with a door. It differs
-from the game in this:
+the water evaluate the rule per pixel and output, channel by channel, whichever is greater: the
+lightmap or the lights. For that every vertex of the mesh has the normal of its face's plane and
+the face's two lightmap axes, which the renderer rotates with a door. It differs from the game in
+this:
 
 - The light is evaluated at each pixel's own position, with distances that are not rounded
   and colours that are not truncated to a sample's bits. The game evaluates it at the
@@ -652,7 +652,7 @@ view-space depth, the water and the models by their distance from the camera. A 
 crosses the start of the fog is clear up to there; the game's fades from its vertices.
 
 A `LevelScene` is told whether the camera is under water (`under_water`): by the game while
-the top of the member it follows is below the surface, and by the viewer, whose camera
+the top of the player it follows is below the surface, and by the viewer, whose camera
 follows nobody, while its camera is.
 
 It does not yet draw:
@@ -669,8 +669,8 @@ It does not yet draw:
 - What makes a level ask for the choice of a mip level.
 - What the game draws of a level whose lightmap files are missing.
 - Whether a trace that hits a wall ends on the wall or a little before it (`004c47a0`), and
-  so how near a wall the party's light can come.
-- The second number that the party's light for models is registered with, 16 times the
+  so how near a wall the player's light can come.
+- The second number that the player's light for models is registered with, 16 times the
   widening of the light for walls. What a special light does with it was not read.
 - The fog while the game changes it step by step (`0049ca10`).
 - The routine that paints a prop's light marks none of the faces it paints. How a face that

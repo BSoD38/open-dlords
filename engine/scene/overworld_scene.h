@@ -24,7 +24,7 @@
 #include "engine/sky/sky_models.h"
 #include "engine/terrain/block_loader.h"
 #include "engine/terrain/land.h"
-#include "engine/terrain/party_light.h"
+#include "engine/terrain/player_light.h"
 #include "engine/terrain/rules.h"
 #include "engine/terrain/scenery.h"
 
@@ -69,21 +69,21 @@ public:
     void stream(const glm::dvec3& camera, std::size_t max_count);
     // Like `stream`, but takes every block in view and waits for them.
     void load_whole_view(const glm::dvec3& camera);
-    // Adds the member that the player controls. `style` is its weapon stance and `dress` is what it is dressed by: see
-    // `simulation::Simulation::set_leader`. To be called once, and only when there is a simulation.
-    void set_leader(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
-                    const level::MembersDress& dress = {});
-    // Dresses the leader again. Does nothing when `style` and `dress` are what it has.
-    void dress_leader(std::uint8_t style, const level::MembersDress& dress);
-    // What the leader is drawn dressed by. Null without a leader.
-    const level::MembersDress* leaders_dress() const { return leader_ ? &leader_->dress : nullptr; }
-    // Advances the overworld by `seconds`, with or without a party member in it.
-    void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Target>& member);
+    // Adds the player character. `style` is its weapon stance and `dress` is what it is dressed by: see
+    // `simulation::Simulation::set_player`. To be called once, and only when there is a simulation.
+    void set_player(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
+                    const level::PlayerOutfit& dress = {});
+    // Dresses the player again. Does nothing when `style` and `dress` are what it has.
+    void dress_player(std::uint8_t style, const level::PlayerOutfit& dress);
+    // What the player is drawn dressed by. Null without a player.
+    const level::PlayerOutfit* player_outfit() const { return drawn_player_ ? &drawn_player_->dress : nullptr; }
+    // Advances the overworld by `seconds`, with or without a player character in it.
+    void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Target>& player);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
               const std::optional<LightBearer>& bearer);
-    // Draws the leader alone, as the Steam version takes its portrait: see `portrait_of`. To be called inside a
-    // render pass of its own, while no frame of `draw` is in flight. Draws nothing without a leader.
+    // Draws the player alone, as the Steam version takes its portrait: see `portrait_of`. To be called inside a render
+    // pass of its own, while no frame of `draw` is in flight. Draws nothing without a player.
     void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view);
 
     const terrain::Land& land() const { return land_; }
@@ -102,7 +102,7 @@ public:
         formats::Vec3 centre;
         float radius = 0;
     };
-    // The props of the loaded blocks that a party member can use now.
+    // The props of the loaded blocks that a player character can use now.
     std::vector<PlacedProp> usable_props() const;
     void use(std::uint32_t object);
     // For the effects: the ground only.
@@ -145,7 +145,7 @@ public:
     float hour = 12.0F;
     // Steam release only, from 0 to 3.
     std::size_t weather = sky::fair_weather;
-    // Whether the camera is under water, which the game decides by the member it follows. The fog and the sky are
+    // Whether the camera is under water, which the game decides by the player it follows. The fog and the sky are
     // different then.
     bool under_water = false;
     // The ground is drawn up to this distance. The fog and the draw distance of the scenery are scaled by its ratio
@@ -175,9 +175,9 @@ private:
         std::vector<Piece> pieces{};
     };
 
-    // The member whom the player leads, as it is drawn.
-    struct Leader {
-        level::MembersDress dress;
+    // The player character, as it is drawn.
+    struct DrawnPlayer {
+        level::PlayerOutfit dress;
         terrain::SceneryProp shown;
         glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
         const model::AnimationSet* animations = nullptr;
@@ -224,7 +224,7 @@ private:
     void show_arrived();
     void show_spawned(const level::Creature& creature, std::size_t actor);
     void show_inhabitants(const glm::dvec3& camera);
-    void show_leader();
+    void show_player();
     // Puts one where it is now, with the ground's shade there. `centre` is that of its bounding
     // sphere, in model space.
     void place(terrain::SceneryProp& monster, const level::Creature& creature, const glm::vec4& centre) const;
@@ -246,7 +246,7 @@ private:
     const bool steam_version_;
     const int difficulty_;
     const terrain::Rules rules_;
-    const terrain::PartyLight party_light_;
+    const terrain::PlayerLight player_light_;
     const data::SegmentSettings settings_;
     formats::TerrainFiles files_;
     const terrain::Land land_{[this](std::size_t block) {
@@ -269,9 +269,9 @@ private:
     std::optional<SegmentLogic> logic_;
     // Monsters collide only with the props of the loaded blocks.
     std::optional<simulation::Simulation> simulation_;
-    std::optional<Leader> leader_;
+    std::optional<DrawnPlayer> drawn_player_;
     // By weapon stance.
-    std::map<std::uint8_t, model::AnimationSet> leaders_animations_;
+    std::map<std::uint8_t, model::AnimationSet> player_animations_;
     // The monsters of the loaded blocks that inhabitants are placed on.
     std::map<std::uint32_t, terrain::Monsters> inhabited_;
     std::map<std::size_t, model::AnimationSet> body_animations_;

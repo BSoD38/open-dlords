@@ -23,12 +23,11 @@ float seconds_of(std::int32_t milliseconds) { return static_cast<float>(millisec
 
 } // namespace
 
-rules::Party Simulation::party() const {
-    const auto* character = leader_->character;
-    // shortcut: the party has one member; count them once there are more.
-    return character != nullptr
-               ? rules::Party{1, character->level, character->experience, summoned_by_members()}
-               : rules::Party{};
+rules::Players Simulation::players() const {
+    const auto* character = player_->character;
+    // shortcut: there is one player character; count them once there are more.
+    return character != nullptr ? rules::Players{1, character->level, character->experience, summoned_by_players()}
+                                : rules::Players{};
 }
 
 std::optional<std::uint8_t> Simulation::level_of_the_place() const {
@@ -76,16 +75,15 @@ bool Simulation::is_free(const Vec3& feet, float radius) const {
     return obstacles_.has_room(feet, radius);
 }
 
-// shortcut: no member other than the leader can be near the spot; keep the spot 28,672 units from each once there is
-// a party.
+// shortcut: only one player can be near the spot; keep it 28,672 units from each once there are more.
 std::optional<std::pair<Vec3, float>> Simulation::spot_on_the_overworld(float away) const {
     constexpr std::array<float, 8> turns{0.0F, 128.0F, -128.0F, -256.0F, 256.0F, 384.0F, -384.0F, 512.0F};
     constexpr float from_the_edge = 4096.0F;
     constexpr float room = 1024.0F;
     const auto inside = [](float at) { return at >= from_the_edge && at < side_of_the_overworld - from_the_edge; };
     for (const float turn : turns) {
-        const float heading = leader_->movement.heading() + turn;
-        const auto ahead = leader_->movement.feet() + direction_of(heading) * away;
+        const float heading = player_->movement.heading() + turn;
+        const auto ahead = player_->movement.feet() + direction_of(heading) * away;
         if (!inside(ahead.x) || !inside(ahead.z)) {
             continue;
         }
@@ -96,10 +94,10 @@ std::optional<std::pair<Vec3, float>> Simulation::spot_on_the_overworld(float aw
     return std::nullopt;
 }
 
-// shortcut: the leader is the one member that may see the spot; ask each once there is a party.
+// shortcut: only one player may see the spot; ask each once there are more.
 std::optional<std::pair<Vec3, float>> Simulation::spot_by_the_waypoints() {
     constexpr float in_sight = 28672.0F;
-    const auto& movement = leader_->movement;
+    const auto& movement = player_->movement;
     const auto feet = movement.feet();
     const auto from = paths_.nearest({feet.x, feet.y + Walk::eye_height, feet.z}, Medium::Land);
     if (!from) {
@@ -124,12 +122,11 @@ bool Simulation::is_left_behind(const Actor& actor) const {
     constexpr float near = 49152.0F;
     constexpr float far_on_the_overworld = 98304.0F;
     const auto spawned = spawned_.find(actor.creature.number);
-    if (!leader_ || spawned == spawned_.end() || spawned->second.stays || spawned->second.summoned ||
-        actor.life.dead() ||
-        actor.life.gone()) {
+    if (!player_ || spawned == spawned_.end() || spawned->second.stays || spawned->second.summoned ||
+        actor.life.dead() || actor.life.gone()) {
         return false;
     }
-    const auto& movement = leader_->movement;
+    const auto& movement = player_->movement;
     const float away = length(actor.creature.position - movement.feet());
     if (away <= near) {
         return false;
@@ -140,7 +137,7 @@ bool Simulation::is_left_behind(const Actor& actor) const {
 }
 
 void Simulation::update_encounter_clock(float seconds, float walked) {
-    if (!spawning_ || encounters_paused_ || leader_->dead()) {
+    if (!spawning_ || encounters_paused_ || player_->dead()) {
         return;
     }
     if (!(events_ != nullptr ? events_->encounters_on() : std::nullopt).value_or(spawning_->timing.on)) {
@@ -153,7 +150,7 @@ void Simulation::update_encounter_clock(float seconds, float walked) {
         clock.wait = seconds_of(timing.wait_after_fight);
         return;
     }
-    // A talk holds the wait (1.5C `00778b94`), and the distance, which the party of the game cannot go then.
+    // A talk holds the wait (1.5C `00778b94`), and the distance, which the player of the game cannot go then.
     const bool talk = in_a_talk();
     clock.walked += talk ? 0.0F : walked;
     const bool by_distance = clock.walked > static_cast<float>(timing.distance);
@@ -176,8 +173,8 @@ void Simulation::update_encounter_clock(float seconds, float walked) {
     }
     clock.wait = seconds_of(timing.wait);
     const auto counts = count_spawned();
-    if (data::any_box_holds(by.places->quiet_boxes, by.segment, level_of_the_place(), leader_->movement.feet()) ||
-        !by.rules.starts(by.segment, by.with_terrain, party(), counts.all, counts.fighting, clock.since_rest,
+    if (data::any_box_holds(by.places->quiet_boxes, by.segment, level_of_the_place(), player_->movement.feet()) ||
+        !by.rules.starts(by.segment, by.with_terrain, players(), counts.all, counts.fighting, clock.since_rest,
                          random_)) {
         return;
     }
@@ -243,7 +240,7 @@ void Simulation::spawn(const EncounterRequest& request) {
     constexpr float away_for_one_that_hides = 10240.0F;
     constexpr float beside_a_wide_monster = 256.0F;
     constexpr int cell_count = static_cast<int>(data::EncounterTable::cell_count);
-    if (!spawning_ || !leader_) {
+    if (!spawning_ || !player_) {
         return;
     }
     const auto& by = *spawning_;
@@ -254,8 +251,8 @@ void Simulation::spawn(const EncounterRequest& request) {
         return data::any_box_holds(by.places->empty_boxes, by.segment, level, place);
     };
     Vec3 spot;
-    // The heading from the leader to the spot.
-    float towards = leader_->movement.heading();
+    // The heading from the player to the spot.
+    float towards = player_->movement.heading();
     if (request.at) {
         spot = *request.at;
     } else if (const auto found = on_the_overworld ? spot_on_the_overworld(away) : spot_by_the_waypoints()) {
@@ -293,8 +290,8 @@ void Simulation::spawn(const EncounterRequest& request) {
     const float width = static_cast<float>(kind.radius) > min_cell_width
                             ? static_cast<float>(kind.radius) + beside_a_wide_monster
                             : min_cell_width;
-    const auto members = party();
-    auto plan = by.rules.plan(by.segment, members, kind, !at_random, std::clamp(request.count, 0, cell_count), random_);
+    const auto group = players();
+    auto plan = by.rules.plan(by.segment, group, kind, !at_random, std::clamp(request.count, 0, cell_count), random_);
     const int cells = request.cells < 1 || request.cells > cell_count ? cell_count : request.cells;
     const float back = towards - half_a_turn;
     const float heading = back - heading_units_per_turn * std::floor(back / heading_units_per_turn);
@@ -318,7 +315,7 @@ void Simulation::spawn(const EncounterRequest& request) {
         spawn_at(monster, *place, heading, flags, rules::below(random_, plan.strength + 1));
         ++spawned;
         ++tried;
-        const int size = by.rules.group(kind, plan.strength, members.members, random_);
+        const int size = by.rules.group(kind, plan.strength, group.count, random_);
         for (int in_the_group = 1; in_the_group < size; ++tried) {
             if (tried >= cells || spawned >= plan.limit) {
                 return;

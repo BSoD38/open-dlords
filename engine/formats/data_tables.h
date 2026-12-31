@@ -140,7 +140,7 @@ struct MonsterRecord {
         // Goes both in the water and out of it.
         Amphibious = 0x2000,
         PushesNobody = 0x4000,
-        // Chases the party from any distance, without having seen it.
+        // Chases the player from any distance, without having seen it.
         Hunts = 0x8000,
         Raft = 0x10000,
         LandsAndFlies = 0x20000,
@@ -150,7 +150,7 @@ struct MonsterRecord {
         HidesInTheGround = 0x80000,
         // Not scaled with the difficulty setting.
         Unscaled = 0x100000,
-        // Not despawned when the party is far away.
+        // Not despawned when the player is far away.
         Stays = 0x400000,
         // No creature targets it.
         Bystander = 0x800000,
@@ -180,7 +180,7 @@ struct MonsterRecord {
     std::int16_t flying_height = 0;
     std::array<NearSpell, 2> near_spells{};
     std::uint32_t experience = 0;
-    // Above 0, it only targets a party member whose progress in this quest is 1.
+    // Above 0, it only targets a player character whose progress in this quest is 1.
     std::uint16_t quest = 0;
     // D6TREAS.DAT records, 0 for none.
     std::array<std::int16_t, 2> treasures{};
@@ -254,7 +254,7 @@ struct PropRecord {
         // Creatures collide with a cylinder round it, and with its triangles without it.
         Round = 0x800,
         Ladder = 0x1000,
-        // Breaks when a member of the party strikes it: it turns on, as its second model.
+        // Breaks when a player character strikes it: it turns on, as its second model.
         Breakable = 0x4000,
         Fountain = 0x8000,
         // Starts switched off: the game does not draw the prop until something switches it on.

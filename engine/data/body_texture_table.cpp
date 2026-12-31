@@ -33,7 +33,7 @@ void require_valid(const BodyTextureTable& table) {
     if (table.armour_sets.size() > BodyTextureTable::max_armour_sets ||
         table.armour_set_of.size() > BodyTextureTable::max_body_types ||
         table.variants.size() > BodyTextureTable::max_body_types ||
-        table.members.size() > BodyTextureTable::max_body_types) {
+        table.player_bodies.size() > BodyTextureTable::max_body_types) {
         throw FormatError("body texture table: more than the table takes");
     }
     const auto has_its_set = [&table](std::uint16_t set) { return set < table.armour_sets.size(); };
@@ -60,14 +60,14 @@ void require_valid(const BodyTextureTable& table) {
         }
     }
     const auto named = [](const TextureSwap& swap) { return is_valid(swap); };
-    for (const auto& member : table.members) {
+    for (const auto& player_body : table.player_bodies) {
         for (std::size_t skin = 0; skin < Look::skins; ++skin) {
-            for (const auto& kind : member.armour[skin]) {
+            for (const auto& kind : player_body.armour[skin]) {
                 if (!std::all_of(kind.begin(), kind.end(), named)) {
-                    throw FormatError("body texture table: a texture of a member without the names it takes");
+                    throw FormatError("body texture table: a texture of a player without the names it takes");
                 }
             }
-            for (const auto& swaps : member.head[skin]) {
+            for (const auto& swaps : player_body.head[skin]) {
                 if (swaps.size() > BodyTextureTable::max_head_swaps ||
                     !std::all_of(swaps.begin(), swaps.end(), [&](const TextureSwap& swap) {
                         return named(swap) && !swap.substitute.empty();
@@ -117,10 +117,11 @@ const TextureSwap* BodyTextureTable::armour(std::int32_t body_type, std::size_t 
     return swap.substitute.empty() ? nullptr : &swap;
 }
 
-const BodyTextureTable::Member* BodyTextureTable::member(std::int32_t body_type) const {
-    const auto found = std::find_if(members.begin(), members.end(),
-                                    [body_type](const Member& member) { return member.body_type == body_type; });
-    return found != members.end() ? &*found : nullptr;
+const BodyTextureTable::PlayerBody* BodyTextureTable::player_body(std::int32_t body_type) const {
+    const auto found =
+        std::find_if(player_bodies.begin(), player_bodies.end(),
+                     [body_type](const PlayerBody& player_body) { return player_body.body_type == body_type; });
+    return found != player_bodies.end() ? &*found : nullptr;
 }
 
 std::optional<TextureSwap> BodyTextureTable::variant(std::int32_t body_type, VariantSlot slot,
@@ -188,16 +189,16 @@ BodyTextureTable BodyTextureTable::parse(std::span<const std::byte> file) {
             }
         }
     }
-    table.members.resize(read_count(reader, max_body_types));
-    for (auto& member : table.members) {
-        member.body_type = reader.read<std::int32_t>();
+    table.player_bodies.resize(read_count(reader, max_body_types));
+    for (auto& player_body : table.player_bodies) {
+        player_body.body_type = reader.read<std::int32_t>();
         for (std::size_t skin = 0; skin < Look::skins; ++skin) {
-            for (auto& kind : member.armour[skin]) {
+            for (auto& kind : player_body.armour[skin]) {
                 for (auto& swap : kind) {
                     swap = read_swap(reader);
                 }
             }
-            for (auto& swaps : member.head[skin]) {
+            for (auto& swaps : player_body.head[skin]) {
                 swaps.resize(read_count(reader, max_head_swaps));
                 for (auto& swap : swaps) {
                     swap = read_swap(reader);
@@ -239,16 +240,16 @@ std::vector<std::byte> BodyTextureTable::serialize() const {
             }
         }
     }
-    append(file, members.size(), 4);
-    for (const auto& member : members) {
-        append(file, static_cast<std::uint32_t>(member.body_type), 4);
+    append(file, player_bodies.size(), 4);
+    for (const auto& player : player_bodies) {
+        append(file, static_cast<std::uint32_t>(player.body_type), 4);
         for (std::size_t skin = 0; skin < Look::skins; ++skin) {
-            for (const auto& kind : member.armour[skin]) {
+            for (const auto& kind : player.armour[skin]) {
                 for (const auto& swap : kind) {
                     append_swap(file, swap);
                 }
             }
-            for (const auto& swaps : member.head[skin]) {
+            for (const auto& swaps : player.head[skin]) {
                 append(file, swaps.size(), 4);
                 for (const auto& swap : swaps) {
                     append_swap(file, swap);

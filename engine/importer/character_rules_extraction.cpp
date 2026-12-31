@@ -237,36 +237,35 @@ std::optional<Requirements> read_requirements(ByteReader& reader) {
     return found;
 }
 
-// The address and size of the fake member that a routine is run on.
-constexpr std::uint32_t member_at = 0x70000000;
-constexpr std::uint32_t member_size = 0x2000;
+// The address and size of the fake player that a routine is run on.
+constexpr std::uint32_t player_at = 0x70000000;
+constexpr std::uint32_t player_size = 0x2000;
 constexpr std::uint64_t kit_step_limit = 4096;
 constexpr std::uint32_t max_item = 0xFFFF;
-// A value, not an item, that tells the routine to give the starting items of the member's class.
+// A value, not an item, that tells the routine to give the starting items of the player's class.
 constexpr std::uint32_t of_its_class = 0x80000000;
 
 struct Kit {
     std::vector<KitItem> items;
     std::vector<std::uint16_t> takes_off;
-    // The routine that gives an item: it takes the member in ECX, the item in EDX, and on the stack the
-    // amount and, in the Steam release, the placement.
+    // The routine that gives an item: it takes the player in ECX, the item in EDX, and on the stack the amount and, in
+    // the Steam release, the placement.
     std::uint32_t giver = 0;
 
     bool operator==(const Kit&) const = default;
 };
 
-// The items that the routine at `entry` gives a member through `giver`. If `giver` is 0, the first routine
-// that it calls to give an item becomes the giver. With `of_class` 0 these are the items that every member
-// gets. Otherwise they are the items of the class: every byte of the fake member is set to the class
-// number, which the routine reads as the class. A class may first look for an item that the member has, to
-// remove it. Any other call works out the member's stats and ends the list. Returns nothing if the routine
-// does anything else.
+// The items that the routine at `entry` gives a player through `giver`. If `giver` is 0, the first routine that it
+// calls to give an item becomes the giver. With `of_class` 0 these are the items that every player gets. Otherwise they
+// are the items of the class: every byte of the fake player is set to the class number, which the routine reads as the
+// class. A class may first look for an item that the player has, to remove it. Any other call works out the player's
+// stats and ends the list. Returns nothing if the routine does anything else.
 std::optional<Kit> kit_given_by(Code& code, std::uint32_t entry, std::uint8_t of_class, std::uint32_t giver,
                                 const std::vector<KitItem>& had) {
     X86Machine machine(code.image());
-    machine.map(member_at, member_size);
-    for (std::uint32_t at = 0; of_class != 0 && at < member_size; at += 4) {
-        machine.write_u32(member_at + at, of_class * 0x01010101U);
+    machine.map(player_at, player_size);
+    for (std::uint32_t at = 0; of_class != 0 && at < player_size; at += 4) {
+        machine.write_u32(player_at + at, of_class * 0x01010101U);
     }
     Kit kit{{}, {}, giver};
     bool astray = false;
@@ -274,7 +273,7 @@ std::optional<Kit> kit_given_by(Code& code, std::uint32_t entry, std::uint8_t of
         const auto item = m.reg(X86Machine::EDX);
         const auto stack = m.reg(X86Machine::ESP);
         const auto release = code.stack_release_of(target);
-        const bool names_an_item = m.reg(X86Machine::ECX) == member_at && item != 0 && item <= max_item;
+        const bool names_an_item = m.reg(X86Machine::ECX) == player_at && item != 0 && item <= max_item;
         const auto is_it = [&](const KitItem& given) { return given.item == item; };
         if (names_an_item && release >= 4 && (kit.giver == 0 || kit.giver == target)) {
             kit.giver = target;
@@ -298,7 +297,7 @@ std::optional<Kit> kit_given_by(Code& code, std::uint32_t entry, std::uint8_t of
         m.set_reg(X86Machine::EDX, 0);
         return true;
     });
-    machine.set_reg(X86Machine::ECX, member_at);
+    machine.set_reg(X86Machine::ECX, player_at);
     machine.set_reg(X86Machine::EDX, of_class != 0 ? of_its_class : 0);
     try {
         machine.call(entry, kit_step_limit);
@@ -352,7 +351,8 @@ StartingKit find_starting_kit(const PeImage& image) {
         for (const auto entry : call_targets_in(image, section)) {
             const auto kit = starting_kit_given_by(code, entry);
             if (kit && found && *kit != *found) {
-                throw FormatError("character rules: more than one routine in the executable gives a new member a kit");
+                throw FormatError(
+                    "character rules: more than one routine in the executable gives a new character a kit");
             }
             if (kit) {
                 found = kit;
@@ -360,7 +360,7 @@ StartingKit find_starting_kit(const PeImage& image) {
         }
     }
     if (!found) {
-        throw FormatError("character rules: no routine in the executable gives a new member a kit");
+        throw FormatError("character rules: no routine in the executable gives a new character a kit");
     }
     return *found;
 }

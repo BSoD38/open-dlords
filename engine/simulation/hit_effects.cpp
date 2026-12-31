@@ -12,10 +12,10 @@ Side side_of(const Actor& actor) {
             actor.life.body_height(), creature.heading,   creature.shield_socket};
 }
 
-Side side_of(const PartyMember& member) {
-    const auto& movement = member.movement;
-    return {level::first_party_member, member.body_type(), movement.drawn_feet(),
-            movement.body().height,    movement.heading(), level::MembersShield};
+Side side_of(const PlayerCharacter& player) {
+    const auto& movement = player.movement;
+    return {level::player_number,   player.body_type(), movement.drawn_feet(),
+            movement.body().height, movement.heading(), level::PlayerShield};
 }
 
 bool is_at_the_guard_of(const Side& struck, const Vec3& from, float half_the_arc) {

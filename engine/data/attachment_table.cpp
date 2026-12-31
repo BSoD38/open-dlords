@@ -30,9 +30,9 @@ void require_valid(const AttachmentTable& table) {
         table.replacements.size() > AttachmentTable::max_replacements ||
         table.shoulder_pairs.size() > AttachmentTable::max_replacements ||
         table.picked_hair.size() > AttachmentTable::max_body_types ||
-        table.members_helms.size() > AttachmentTable::max_replacements ||
-        table.members_right_shoulders.size() > AttachmentTable::max_replacements ||
-        table.members_left_shoulders.size() > AttachmentTable::max_replacements) {
+        table.player_helms.size() > AttachmentTable::max_replacements ||
+        table.player_right_shoulders.size() > AttachmentTable::max_replacements ||
+        table.player_left_shoulders.size() > AttachmentTable::max_replacements) {
         throw FormatError("attachment table: more than the table takes");
     }
     if (!std::all_of(table.sockets.begin(), table.sockets.end(), AttachmentTable::valid_socket)) {
@@ -80,7 +80,8 @@ std::uint32_t read_count(ByteReader& reader, std::size_t max_count) {
     return count;
 }
 
-void append_members_models(std::vector<std::byte>& file, const std::vector<AttachmentTable::MembersModel>& models) {
+void append_player_item_models(std::vector<std::byte>& file,
+                               const std::vector<AttachmentTable::PlayerItemModel>& models) {
     append(file, models.size(), 4);
     for (const auto& of_a_model : models) {
         append(file, static_cast<std::uint32_t>(of_a_model.model), 4);
@@ -92,8 +93,8 @@ void append_members_models(std::vector<std::byte>& file, const std::vector<Attac
     }
 }
 
-std::vector<AttachmentTable::MembersModel> read_members_models(ByteReader& reader) {
-    std::vector<AttachmentTable::MembersModel> models(read_count(reader, AttachmentTable::max_replacements));
+std::vector<AttachmentTable::PlayerItemModel> read_player_item_models(ByteReader& reader) {
+    std::vector<AttachmentTable::PlayerItemModel> models(read_count(reader, AttachmentTable::max_replacements));
     for (auto& of_a_model : models) {
         of_a_model.model = reader.read<std::int32_t>();
         for (auto& of_a_people : of_a_model.shown_as) {
@@ -133,10 +134,10 @@ const AttachmentTable::ShoulderPair* AttachmentTable::shoulder_pair(std::int32_t
     return found != shoulder_pairs.end() ? &*found : nullptr;
 }
 
-std::int32_t AttachmentTable::shown_on_a_member(std::span<const MembersModel> models, std::int32_t model,
+std::int32_t AttachmentTable::shown_on_a_player(std::span<const PlayerItemModel> models, std::int32_t model,
                                                 std::size_t people, bool is_female) {
     const auto found = std::find_if(models.begin(), models.end(),
-                                    [model](const MembersModel& of_a_model) { return of_a_model.model == model; });
+                                    [model](const PlayerItemModel& of_a_model) { return of_a_model.model == model; });
     return found != models.end() && people < peoples ? found->shown_as[people][is_female ? 1 : 0] : model;
 }
 
@@ -180,9 +181,9 @@ AttachmentTable AttachmentTable::parse(std::span<const std::byte> file) {
             }
         }
     }
-    table.members_helms = read_members_models(reader);
-    table.members_right_shoulders = read_members_models(reader);
-    table.members_left_shoulders = read_members_models(reader);
+    table.player_helms = read_player_item_models(reader);
+    table.player_right_shoulders = read_player_item_models(reader);
+    table.player_left_shoulders = read_player_item_models(reader);
     if (!reader.at_end()) {
         throw FormatError("attachment table: more data than the table takes");
     }
@@ -225,9 +226,9 @@ std::vector<std::byte> AttachmentTable::serialize() const {
             }
         }
     }
-    append_members_models(file, members_helms);
-    append_members_models(file, members_right_shoulders);
-    append_members_models(file, members_left_shoulders);
+    append_player_item_models(file, player_helms);
+    append_player_item_models(file, player_right_shoulders);
+    append_player_item_models(file, player_left_shoulders);
     return file;
 }
 

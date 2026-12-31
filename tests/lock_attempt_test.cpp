@@ -32,16 +32,16 @@ constexpr Skills skills_of(bool steam) { return steam ? Skills{29, 28, 30} : Ski
 constexpr std::uint8_t bash = 36;
 
 Character alive() {
-    Character member;
-    member.hit_points = 10;
-    return member;
+    Character character;
+    character.hit_points = 10;
+    return character;
 }
 
-// A member whose chance at a lock or a trap of level 1 is the most that the rules allow.
+// A player whose chance at a lock or a trap of level 1 is the most that the rules allow.
 Character expert(bool steam) {
-    Character member = alive();
-    member.skills = {{skills_of(steam).pick_locks, 9}, {skills_of(steam).disarm_trap, 9}};
-    return member;
+    Character character = alive();
+    character.skills = {{skills_of(steam).pick_locks, 9}, {skills_of(steam).disarm_trap, 9}};
+    return character;
 }
 
 ItemRecord lockpick_of(std::uint16_t level) {
@@ -51,8 +51,8 @@ ItemRecord lockpick_of(std::uint16_t level) {
     return item;
 }
 
-LockAttempt attempt_of(bool steam, const Character& member, int effect, int level, std::minstd_rand& random) {
-    return {steam, member, effect, level, false, test_scene_rules(), random};
+LockAttempt attempt_of(bool steam, const Character& character, int effect, int level, std::minstd_rand& random) {
+    return {steam, character, effect, level, false, test_scene_rules(), random};
 }
 
 void run_the_pointer(LockAttempt& attempt, std::minstd_rand& random) {
@@ -140,44 +140,44 @@ TEST_CASE("the chance at a lock or a trap goes by the skill, the level and three
         CAPTURE(steam);
         std::minstd_rand random(3);
         const auto skills = skills_of(steam);
-        Character member = alive();
-        member.skills = {{skills.pick_locks, 3}, {skills.disarm_trap, 5}, {skills.inspect, 4}};
+        Character character = alive();
+        character.skills = {{skills.pick_locks, 3}, {skills.disarm_trap, 5}, {skills.inspect, 4}};
 
-        CHECK(attempt_of(steam, member, lock, 4, random).chance() == 25);
-        CHECK(attempt_of(steam, member, trap, 4, random).chance() == 75);
-        CHECK(attempt_of(steam, member, lock, 4, random).inspect_chance() == 50);
+        CHECK(attempt_of(steam, character, lock, 4, random).chance() == 25);
+        CHECK(attempt_of(steam, character, trap, 4, random).chance() == 75);
+        CHECK(attempt_of(steam, character, lock, 4, random).inspect_chance() == 50);
 
-        member.heraldries = (1ULL << 17) | (1ULL << 39);
-        CHECK(attempt_of(steam, member, lock, 4, random).chance() == 40);
-        CHECK(attempt_of(steam, member, lock, 4, random).inspect_chance() == 65);
-        member.heraldries |= 1ULL << 27;
-        CHECK(attempt_of(steam, member, lock, 4, random).chance() == 50);
-        member.hit_points = 0;
-        CHECK(attempt_of(steam, member, lock, 4, random).chance() == 25);
+        character.heraldries = (1ULL << 17) | (1ULL << 39);
+        CHECK(attempt_of(steam, character, lock, 4, random).chance() == 40);
+        CHECK(attempt_of(steam, character, lock, 4, random).inspect_chance() == 65);
+        character.heraldries |= 1ULL << 27;
+        CHECK(attempt_of(steam, character, lock, 4, random).chance() == 50);
+        character.hit_points = 0;
+        CHECK(attempt_of(steam, character, lock, 4, random).chance() == 25);
 
-        CHECK(attempt_of(steam, member, lock, 9, random).chance() == (steam ? 1 : 0));
-        CHECK(attempt_of(steam, member, trap, 2, random).chance() == (steam ? 99 : 100));
-        CHECK(attempt_of(steam, member, lock, 9, random).inspect_chance() == 0);
-        CHECK(attempt_of(steam, member, lock, 1, random).inspect_chance() == 100);
+        CHECK(attempt_of(steam, character, lock, 9, random).chance() == (steam ? 1 : 0));
+        CHECK(attempt_of(steam, character, trap, 2, random).chance() == (steam ? 99 : 100));
+        CHECK(attempt_of(steam, character, lock, 9, random).inspect_chance() == 0);
+        CHECK(attempt_of(steam, character, lock, 1, random).inspect_chance() == 100);
     }
 }
 
 TEST_CASE("the chance of the button BASH goes by the attributes in the Collector's Edition and by Bash in Steam") {
     std::minstd_rand random(3);
-    Character member = alive();
-    member.attributes[odl::data::Intellect] = 20;
-    member.attributes[odl::data::Strength] = 30;
-    member.skills = {{bash, 5}};
+    Character character = alive();
+    character.attributes[odl::data::Intellect] = 20;
+    character.attributes[odl::data::Strength] = 30;
+    character.skills = {{bash, 5}};
 
-    CHECK(attempt_of(false, member, lock, 4, random).bash_chance() == 45);
-    CHECK(attempt_of(false, member, lock, 9, random).bash_chance() == 1);
-    CHECK(attempt_of(false, member, lock, 1, random).bash_chance() == 75);
-    member.attributes[odl::data::Strength] = 60;
-    CHECK(attempt_of(false, member, lock, 1, random).bash_chance() == 90);
+    CHECK(attempt_of(false, character, lock, 4, random).bash_chance() == 45);
+    CHECK(attempt_of(false, character, lock, 9, random).bash_chance() == 1);
+    CHECK(attempt_of(false, character, lock, 1, random).bash_chance() == 75);
+    character.attributes[odl::data::Strength] = 60;
+    CHECK(attempt_of(false, character, lock, 1, random).bash_chance() == 90);
 
-    CHECK(attempt_of(true, member, lock, 4, random).bash_chance() == 40);
-    CHECK(attempt_of(true, member, lock, 9, random).bash_chance() == 5);
-    CHECK(attempt_of(true, member, lock, 0, random).bash_chance() == 95);
+    CHECK(attempt_of(true, character, lock, 4, random).bash_chance() == 40);
+    CHECK(attempt_of(true, character, lock, 9, random).bash_chance() == 5);
+    CHECK(attempt_of(true, character, lock, 0, random).bash_chance() == 95);
 }
 
 TEST_CASE("a lockpick adds to the chance until the pointer runs") {
@@ -188,9 +188,9 @@ TEST_CASE("a lockpick adds to the chance until the pointer runs") {
     sword.level = 3;
 
     SUBCASE("by the rules of the Collector's Edition") {
-        Character member = alive();
-        member.skills = {{skills_of(false).pick_locks, 3}};
-        auto attempt = attempt_of(false, member, lock, 4, random);
+        Character character = alive();
+        character.skills = {{skills_of(false).pick_locks, 3}};
+        auto attempt = attempt_of(false, character, lock, 4, random);
         attempt.choose(&lockpick);
         CHECK(attempt.chance() == 75);
         attempt.choose(&sword);
@@ -209,9 +209,9 @@ TEST_CASE("a lockpick adds to the chance until the pointer runs") {
         CHECK(attempt.chance() == 25);
     }
     SUBCASE("by the rules of Steam") {
-        Character member = alive();
-        member.skills = {{skills_of(true).pick_locks, 3}};
-        auto attempt = attempt_of(true, member, lock, 4, random);
+        Character character = alive();
+        character.skills = {{skills_of(true).pick_locks, 3}};
+        auto attempt = attempt_of(true, character, lock, 4, random);
         attempt.choose(&lockpick);
         CHECK(attempt.chance() == 75);
         attempt.choose(&sword);
@@ -262,7 +262,7 @@ TEST_CASE("the pointer runs after three seconds, the faster the lower the chance
     }
 }
 
-TEST_CASE("a lock that the member fails jams, unless its chance spares it") {
+TEST_CASE("a lock that the player fails jams, unless its chance spares it") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         std::set<Outcome> of_an_expert;
@@ -304,14 +304,14 @@ TEST_CASE("a click on a symbol to find counts while the pointer is on its place 
     }
 }
 
-TEST_CASE("by the rules of the Collector's Edition the button BASH has the member try by itself") {
-    Character member = alive();
-    member.attributes[odl::data::Intellect] = 95;
+TEST_CASE("by the rules of the Collector's Edition the button BASH has the player try by itself") {
+    Character character = alive();
+    character.attributes[odl::data::Intellect] = 95;
     std::vector<int> at_a_trap(5);
     std::set<Outcome> at_a_lock;
     for (unsigned seed = 1; seed <= 200; ++seed) {
         std::minstd_rand random(seed);
-        auto attempt = attempt_of(false, member, trap, 1, random);
+        auto attempt = attempt_of(false, character, trap, 1, random);
         CHECK_FALSE(attempt.bash(random));
         CHECK(attempt.automatic());
         CHECK(attempt.running());
@@ -323,7 +323,7 @@ TEST_CASE("by the rules of the Collector's Edition the button BASH has the membe
         CHECK(attempt.to_find()[0].found == (outcome == Outcome::Bashed));
         ++at_a_trap[static_cast<std::size_t>(*outcome)];
 
-        auto a_lock = attempt_of(false, member, lock, 4, random);
+        auto a_lock = attempt_of(false, character, lock, 4, random);
         a_lock.bash(random);
         at_a_lock.insert(*a_lock.advance(60.0F, random));
     }
@@ -336,13 +336,13 @@ TEST_CASE("by the rules of the Collector's Edition the button BASH has the membe
 }
 
 TEST_CASE("by the rules of Steam each press of the button BASH adds to a progress") {
-    Character member = alive();
-    member.skills = {{bash, 6}};
+    Character character = alive();
+    character.skills = {{bash, 6}};
     std::set<Outcome> at_a_trap;
     std::set<Outcome> at_a_lock;
     for (unsigned seed = 1; seed <= 200; ++seed) {
         std::minstd_rand random(seed);
-        auto attempt = attempt_of(true, member, trap, 4, random);
+        auto attempt = attempt_of(true, character, trap, 4, random);
         REQUIRE(attempt.bash_chance() == 55);
         std::optional<Outcome> outcome;
         for (int progress = 0; !outcome; progress = attempt.bash_progress()) {
@@ -359,7 +359,7 @@ TEST_CASE("by the rules of Steam each press of the button BASH adds to a progres
             CHECK(attempt.bash_progress() > 75);
         }
 
-        auto a_lock = attempt_of(true, member, lock, 4, random);
+        auto a_lock = attempt_of(true, character, lock, 4, random);
         outcome.reset();
         while (!outcome) {
             outcome = a_lock.bash(random);

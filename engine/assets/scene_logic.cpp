@@ -33,9 +33,8 @@ std::optional<SceneLogic> scene_logic(const Install& install, std::size_t segmen
     }
 }
 
-std::optional<simulation::CharacterScript> character_script(const Install& install, const Tables& tables,
-                                                            const level::Creature& creature,
-                                                            const formats::MonsterRecord& kind) {
+std::optional<simulation::NpcScript> npc_script(const Install& install, const Tables& tables,
+                                                const level::Creature& creature, const formats::MonsterRecord& kind) {
     if (!simulation::acts(creature) || kind.npc == 0 || !tables.scripts) {
         return std::nullopt;
     }
@@ -48,7 +47,7 @@ std::optional<simulation::CharacterScript> character_script(const Install& insta
         };
         const bool has_a_record = tables.characters && kind.npc < tables.characters->count();
         const auto gold = has_a_record ? formats::NpcRecord::parse(tables.characters->record(kind.npc)).gold : 0U;
-        return simulation::CharacterScript(
+        return simulation::NpcScript(
             formats::disassemble_npc_script(tables.scripts->bytecode(kind.npc)),
             static_cast<std::int32_t>(creature.instance), kind.npc,
             {in_utf8(tables.scripts->messages(kind.npc)), in_utf8(tables.scripts->keywords(kind.npc))},

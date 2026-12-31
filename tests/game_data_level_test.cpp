@@ -517,7 +517,7 @@ RELEASE_TEST_CASE("game data: the walls of every level make a mesh, textured and
     }
 }
 
-RELEASE_TEST_CASE("game data: every level lies in a fog that its segments set, and the party's light finds room in "
+RELEASE_TEST_CASE("game data: every level lies in a fog that its segments set, and the player's light finds room in "
                   "it") {
     using odl::data::SegmentTable;
     using odl::formats::Vec3;
@@ -526,7 +526,7 @@ RELEASE_TEST_CASE("game data: every level lies in a fog that its segments set, a
         const bool steam = is_steam_edition(root);
         const auto table = SegmentTable::parse(read_file(imported_from(root) / SegmentTable::file_name));
         const auto wall_end = steam ? odl::level::WallFogEnd::AsSet : odl::level::WallFogEnd::ByViewDistance;
-        const auto& party = steam ? odl::level::steam_party_light : odl::level::collectors_party_light;
+        const auto& players = steam ? odl::level::steam_player_light : odl::level::collectors_player_light;
 
         std::size_t levels_in_fog = 0;
         using Ranges = std::array<long, 4>;
@@ -562,13 +562,13 @@ RELEASE_TEST_CASE("game data: every level lies in a fog that its segments set, a
             }
             levels_in_fog += in_fog ? 1 : 0;
 
-            // A member at each waypoint, which is where the light starts from, facing each of four headings.
+            // A player at each waypoint, which is where the light starts from, facing each of four headings.
             const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
             for (const auto& node : navigation.nodes) {
                 const Vec3 feet{node.position.x, node.position.y - 64.0F, node.position.z};
                 for (int quarter = 0; quarter < 4; ++quarter) {
                     const float heading = static_cast<float>(quarter) * std::numbers::pi_v<float> / 2.0F;
-                    const auto light = party.on_walls(bsp, feet, heading, 0);
+                    const auto light = players.on_walls(bsp, feet, heading, 0);
                     const float gone =
                         std::hypot(light.position.x - node.position.x, light.position.z - node.position.z);
                     CHECK(light.position.y == node.position.y);
@@ -576,7 +576,7 @@ RELEASE_TEST_CASE("game data: every level lies in a fog that its segments set, a
                     ++lights;
                     stopped_short += gone < 79.999F ? 1 : 0;
                 }
-                const auto over_the_head = party.on_objects(bsp, feet, node.position);
+                const auto over_the_head = players.on_objects(bsp, feet, node.position);
                 CHECK(over_the_head.special);
                 CHECK(over_the_head.position.y <= feet.y + 1766.0F / 16.0F + 0.001F);
                 CHECK(over_the_head.position.y >= feet.y + 32.0F);
@@ -689,7 +689,7 @@ RELEASE_TEST_CASE("game data: every level's water is half its liquid faces, lit,
                     mirrored.insert(segment.settings->water_texture);
                 }
             }
-            // Whichever of its segments the party is in, the level's water reflects the same texture.
+            // Whichever of its segments the player is in, the level's water reflects the same texture.
             REQUIRE(mirrored.size() == 1);
             CHECK(!mirrored.begin()->empty());
             by_image[*mirrored.begin()] += mesh.water_faces;

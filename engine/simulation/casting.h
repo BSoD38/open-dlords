@@ -8,7 +8,7 @@
 
 namespace odl::simulation {
 
-// The casts of a creature or a party member, until the last of their spells has left.
+// The casts of a creature or a player character, until the last of their spells has left.
 class Casting {
 public:
     void begin(const rules::Cast& cast);

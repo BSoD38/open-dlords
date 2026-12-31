@@ -100,7 +100,7 @@ TEST_CASE("of the parts that are built, the breath has a custom one in a game of
     CHECK(ui_skin_of(Role::Breath, {}, false) == Skin::Collectors);
 }
 
-TEST_CASE("of the parts that are built, the breath has Steam's in a game of Steam, with Steam's member frame alone") {
+TEST_CASE("of the parts that are built, the breath has Steam's in a game of Steam, with Steam's player frame alone") {
     CHECK(ui_skin_of(Role::Breath, {}, true) == Skin::Steam);
     CHECK(ui_skin_of(Role::Breath, asking(Skin::Steam), true) == Skin::Steam);
     // Without the frame it has the plain line.

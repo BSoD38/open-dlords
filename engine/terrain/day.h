@@ -31,8 +31,7 @@ DayColours day_colours(const Rules& rules, float daylight, bool red_sky);
 // `colour` lit by `day`, both out of 255, truncated to an integer as the game does.
 std::array<float, 3> in_daylight(const std::array<float, 3>& colour, const std::array<float, 3>& day);
 
-// A terrain segment's settings as the game changes them while the party is under the red sky (1.5C
-// `00442b90`).
+// A terrain segment's settings as the game changes them while the player is under the red sky (1.5C `00442b90`).
 data::SegmentSettings under_red_sky(data::SegmentSettings of_segment);
 
 // The same settings as the game changes them while the camera is under water.

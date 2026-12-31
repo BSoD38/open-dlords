@@ -34,7 +34,7 @@ struct EventScripts {
         DisableArea = 15,
         EnableSwitch = 16,
         DisableSwitch = 17,
-        GiveToMember = 23,
+        GiveToPlayer = 23,
         SpawnCreatures = 27,
         JumpIfHasItem = 30,
         OpenDoors = 35,

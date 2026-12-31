@@ -42,7 +42,7 @@ using formats::Terrain;
 namespace {
 
 // The camera height above the ground, equal to a level camera's height above the floor at a waypoint. The camera
-// represents a party member whose feet are this far below it.
+// represents a player character whose feet are this far below it.
 constexpr double camera_height_over_ground = 144.0 * 16.0;
 constexpr float nearest = 32.0F;
 constexpr std::size_t blocks_taken_a_frame = 4;
@@ -70,7 +70,7 @@ class Stage {
 public:
     Stage(const render::Device& device, VkRenderPass render_pass, const Game& game, const TerrainOptions& options)
         : scene(device, render_pass, game.install, game.tables, game.models ? &*game.models : nullptr, options.props),
-          party_light_shown(options.party_light), noticed(options.noticed),
+          player_light_shown(options.player_light), noticed(options.noticed),
           steam_version_(game.install.is_steam_version()), lens_(steam_version_, options.field_of_view),
           emit_(options.emit), attachments_(game.tables.attachments) {
         scene.placed_shown = options.placed;
@@ -151,8 +151,8 @@ public:
     // Only its orientation is used; the camera position is `camera_position`.
     Fly look;
     glm::dvec3 camera_position{0.0};
-    bool party_light_shown = true;
-    // Whether creatures treat the camera as a party member.
+    bool player_light_shown = true;
+    // Whether creatures treat the camera as a player character.
     bool noticed = true;
     // Frame rate for the window title; 0 until measured.
     long frames_a_second = 0;
@@ -219,7 +219,7 @@ public:
                                                static_cast<float>(scene.view_distance)) *
             glm::lookAtLH(glm::vec3(0.0F), look.ahead(), glm::vec3(0.0F, 1.0F, 0.0F));
         scene.draw(commands, extent, {view_projection, camera_position},
-                   party_light_shown ? std::optional(scene::LightBearer{feet(), look.yaw}) : std::nullopt);
+                   player_light_shown ? std::optional(scene::LightBearer{feet(), look.yaw}) : std::nullopt);
     }
 
     void advance(float seconds) {
@@ -284,8 +284,8 @@ public:
         if (scene.has_scenery() && !scene.items_shown) {
             shown += ", items hidden";
         }
-        if (!party_light_shown) {
-            shown += ", no party light";
+        if (!player_light_shown) {
+            shown += ", no player light";
         }
         if (const auto alive = scene.effects().alive(); alive != 0) {
             shown += ", " + std::to_string(alive) + (alive == 1 ? " effect" : " effects") + " alight";
@@ -450,9 +450,7 @@ int show_terrain(const TerrainOptions& options) {
                 case SDLK_H:
                     stage.scene.water_shown = !stage.scene.water_shown;
                     break;
-                case SDLK_T:
-                    stage.party_light_shown = !stage.party_light_shown;
-                    break;
+                case SDLK_T: stage.player_light_shown = !stage.player_light_shown; break;
                 case SDLK_1:
                 case SDLK_2:
                 case SDLK_3:

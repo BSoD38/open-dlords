@@ -170,10 +170,10 @@ RELEASE_TEST_CASE("game data: the switches of a puzzle open its door once all of
             odl::simulation::WorldFlags flags;
             SceneEvents events(puzzle.segment, load_scene_slot(declarations.parent_path(), puzzle.segment), scripts,
                                flags);
-            odl::data::Character member;
+            odl::data::Character character;
             for (const auto& one : load_scene_slot(declarations.parent_path(), puzzle.segment).switches.switches) {
                 if (one.key > 0) {
-                    member.give(one.key);
+                    character.give(one.key);
                 }
             }
             const auto opens = [&] {
@@ -184,7 +184,7 @@ RELEASE_TEST_CASE("game data: the switches of a puzzle open its door once all of
             CHECK(!opens());
             for (const auto prop : puzzle.props) {
                 CAPTURE(prop);
-                CHECK(events.operate({prop}, &member));
+                CHECK(events.operate({prop}, &character));
                 CHECK(opens() == (prop == puzzle.props.back()));
             }
         }
@@ -544,7 +544,7 @@ RELEASE_TEST_CASE("game data: the imported arrivals lie in the terrain and insid
             const auto& segment = table.segment(number);
             const bool terrain = segment.settings && segment.settings->terrain;
             if (number == 0) {
-                // The overworld places the party by entry number alone.
+                // The overworld places the player by entry number alone.
                 CHECK(!segment.arrival);
                 REQUIRE(segment.entries.size() == 44);
                 CHECK(segment.entries.front().number == 0);

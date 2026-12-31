@@ -38,7 +38,7 @@ struct SceneObjectId {
 enum class SceneRepeat : std::uint8_t {
     Always = 0,
     Once = 1,
-    OncePerPartyMember = 2,
+    OncePerPlayer = 2,
 };
 
 // D6BOUNnn.DAT: axis-aligned boxes that report who is inside them.
@@ -48,13 +48,13 @@ struct SceneBounds {
     static constexpr std::int16_t terrain = -1;
 
     enum class Watch : std::uint8_t {
-        PartyMember = 0,
-        PlayerSlot = 1,         // creature slots 0 to 7
+        Player = 0,
+        PlayerSlot = 1, // creature slots 0 to 7
         Creature = 2,
-        OtherCreature = 3,      // creature slots from 8 up
+        OtherCreature = 3, // creature slots from 8 up
         NamedCreature = 4,
         CreatureUnfiltered = 5, // also counts creatures flagged 0x10000000
-        WholeParty = 6,         // occupied only while every party member is inside
+        WholeParty = 6,         // occupied only while every player character is inside
     };
 
     struct Area {
@@ -66,7 +66,7 @@ struct SceneBounds {
         std::int16_t trigger = 0;
         bool active = false;
         SceneRepeat repeat = SceneRepeat::Always;
-        Watch watch = Watch::PartyMember;
+        Watch watch = Watch::Player;
         Vec3 min; // world units
         Vec3 max;
         SceneObjectId creature; // for Watch::NamedCreature
@@ -85,7 +85,7 @@ struct SceneSpecials {
         None = 0,
         TimeWindow = 1,    // values[0] and values[1] bound the clock
         CreaturesGone = 2, // every creature named in values is dead or absent
-        PartyItem = 3,     // a party member carries item values[0]
+        PartyItem = 3,     // a player character carries item values[0]
     };
 
     struct Special {
@@ -176,7 +176,7 @@ struct SceneTriggers {
 
     enum class Condition : std::uint8_t {
         Always = 0,
-        // For a trigger run by an area: runs only when a party member enters. For a trigger that follows a state
+        // For a trigger run by an area: runs only when a player character enters. For a trigger that follows a state
         // flag: runs only when the flag is set.
         Rising = 1,
         // For a trigger that follows a state flag: runs only when the flag is cleared.

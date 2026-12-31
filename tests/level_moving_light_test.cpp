@@ -14,7 +14,7 @@ using namespace odl;
 using formats::LevelBsp;
 using formats::Vec3;
 using level::MovingLight;
-using level::PartyLight;
+using level::PlayerLight;
 using level::PointLight;
 
 namespace {
@@ -107,58 +107,58 @@ TEST_CASE("a moving light on a wall falls off linearly from its foot, by the gam
     }
 }
 
-TEST_CASE("the party's light on the walls is in front of the member, no farther than the level lets it") {
+TEST_CASE("the player's light on the walls is in front of the player, no farther than the level lets it") {
     const LevelBsp open;
-    const PartyLight party{warm};
+    const PlayerLight players{warm};
     const float quarter_turn = std::numbers::pi_v<float> / 2.0F;
 
-    const auto ahead = party.on_walls(open, {10, 20, 30}, 0.0F, 0);
+    const auto ahead = players.on_walls(open, {10, 20, 30}, 0.0F, 0);
     check_position(ahead.position, {10, 84, 110});
     CHECK(ahead.radius == 384.0F);
     CHECK(ahead.extra == 32.0F);
     CHECK(ahead.colour == warm);
-    check_position(party.on_walls(open, {10, 20, 30}, quarter_turn, 0).position, {90, 84, 30});
-    check_position(party.on_walls(open, {10, 20, 30}, -quarter_turn, 0).position, {-70, 84, 30});
+    check_position(players.on_walls(open, {10, 20, 30}, quarter_turn, 0).position, {90, 84, 30});
+    check_position(players.on_walls(open, {10, 20, 30}, -quarter_turn, 0).position, {-70, 84, 30});
 
     SUBCASE("it flickers by one of eight intensities") {
-        CHECK(party.on_walls(open, {}, 0.0F, 7).extra == 39.0F);
-        CHECK(party.on_walls(open, {}, 0.0F, 8).extra == 32.0F);
-        CHECK(PartyLight::flickers == 8);
+        CHECK(players.on_walls(open, {}, 0.0F, 7).extra == 39.0F);
+        CHECK(players.on_walls(open, {}, 0.0F, 8).extra == 32.0F);
+        CHECK(PlayerLight::flickers == 8);
     }
     SUBCASE("a solid stops it") {
         const auto bsp = level_with_rock_ahead();
-        check_position(party.on_walls(bsp, {0, 0, 100}, 0.0F, 0).position, {0, 64, 180});
-        check_position(party.on_walls(bsp, {0, 0, 150}, 0.0F, 0).position, {0, 64, 200});
-        check_position(party.on_walls(bsp, {0, 0, 150}, quarter_turn, 0).position, {80, 64, 150});
+        check_position(players.on_walls(bsp, {0, 0, 100}, 0.0F, 0).position, {0, 64, 180});
+        check_position(players.on_walls(bsp, {0, 0, 150}, 0.0F, 0).position, {0, 64, 200});
+        check_position(players.on_walls(bsp, {0, 0, 150}, quarter_turn, 0).position, {80, 64, 150});
     }
     SUBCASE("the releases differ in its colour") {
-        CHECK(level::collectors_party_light.colour == level::Colour{1.0F, 224.0F / 255.0F, 180.0F / 255.0F});
-        CHECK(level::steam_party_light.colour == level::Colour{1.0F, 224.0F / 255.0F, 224.0F / 255.0F});
+        CHECK(level::collectors_player_light.colour == level::Colour{1.0F, 224.0F / 255.0F, 180.0F / 255.0F});
+        CHECK(level::steam_player_light.colour == level::Colour{1.0F, 224.0F / 255.0F, 224.0F / 255.0F});
     }
 }
 
-TEST_CASE("the party's light on objects is special, above the member's head and beside the direction to the camera") {
+TEST_CASE("the player's light on objects is special, above the player's head and beside the direction to the camera") {
     const LevelBsp open;
-    const PartyLight party{warm};
+    const PlayerLight players{warm};
     const float head = 1766.0F / 16.0F;
     const float turn = std::numbers::pi_v<float> / 8.0F;
 
-    const auto seen_from_ahead = party.on_objects(open, {0, 0, 0}, {0, 300, 500});
+    const auto seen_from_ahead = players.on_objects(open, {0, 0, 0}, {0, 300, 500});
     check_position(seen_from_ahead.position, {32.0F * std::sin(turn), head, 32.0F * std::cos(turn)});
     CHECK(seen_from_ahead.range == 384.0F);
     CHECK(seen_from_ahead.colour == warm);
     CHECK(seen_from_ahead.special);
     CHECK_FALSE(seen_from_ahead.occluded_by_walls);
 
-    const auto seen_from_the_side = party.on_objects(open, {10, 20, 30}, {500, 0, 30});
+    const auto seen_from_the_side = players.on_objects(open, {10, 20, 30}, {500, 0, 30});
     check_position(seen_from_the_side.position, {10 + 32.0F * std::cos(turn), 20 + head, 30 - 32.0F * std::sin(turn)});
 
     SUBCASE("a camera straight above counts as one along z") {
-        check_position(party.on_objects(open, {0, 0, 0}, {0, 144, 0}).position, seen_from_ahead.position);
+        check_position(players.on_objects(open, {0, 0, 0}, {0, 144, 0}).position, seen_from_ahead.position);
     }
     SUBCASE("a solid stops it") {
         const auto bsp = level_with_rock_ahead();
-        check_position(party.on_objects(bsp, {0, 0, 190}, {0, 0, 500}).position, {10.0F * std::tan(turn), head, 200});
+        check_position(players.on_objects(bsp, {0, 0, 190}, {0, 0, 500}).position, {10.0F * std::tan(turn), head, 200});
     }
 }
 
@@ -211,13 +211,13 @@ TEST_CASE("lighting_of has a special light as the main light, before those that 
         CHECK(plain.lights.size() == 3);
         check_colour(plain.ambient, {0.975F * share, 0.5F * share, 0.5F * share});
         CHECK(plain.specular == level::Colour{});
-        // And the member that the player controls is lit as any object.
+        // And the player character is lit as any object.
         const auto in_reach = level::lights_in_reach(lights, open, {0, 0, 0}, 0.0F, {});
         const auto leading = level::lighting_by(in_reach, lights, {0, 0, 0}, 0.0F, usual, true);
         CHECK(leading.lights[0].colour == plain.lights[0].colour);
         CHECK(leading.ambient == plain.ambient);
     }
-    SUBCASE("the member that the player controls takes 0.7 of the special light, and its ambient light whole") {
+    SUBCASE("the player character takes 0.7 of the special light, and its ambient light whole") {
         const auto in_reach = level::lights_in_reach(lights, open, {0, 0, 0}, 0.0F, {});
         const auto leading = level::lighting_by(in_reach, lights, {0, 0, 0}, 0.0F, usual, true);
         REQUIRE(leading.lights.size() == 4);

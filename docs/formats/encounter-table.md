@@ -1,9 +1,9 @@
 # The encounter table
 
-The executables hold the tables from which the game spawns
-[creatures around the party at random](../systems/random-encounters.md): which table of
-monsters a place has, the monsters of each table, the boxes that keep such creatures out,
-and the order in which they take their places. No file of the install has them.
+The executables hold the tables from which the game spawns [creatures around the player at
+random](../systems/random-encounters.md): which table of monsters a place has, the
+monsters of each table, the boxes that keep such creatures out, and the order in which
+they take their places. No file of the install has them.
 
 | Table | 1.5C | Steam | Read by (1.5C, Steam) |
 |---|---|---|---|
@@ -30,8 +30,8 @@ The corners are in cells of 1024 world units from the origin of the level, or of
 outside every level. A position is in the box from the low corner on and below the high
 one, on each axis.
 
-- **No encounter starts** while the party is in a box of the first list: four boxes, all on
-  the overworld.
+- **No encounter starts** while the player is in a box of the first list: four boxes, all
+  on the overworld.
 - **None is put** at a spot in a box of the second: one on the overworld, one in level 1 of
   segment 45.
 
@@ -66,7 +66,7 @@ first and those of single levels after it.
 - The list names a level 1 of segments 32 and 33 and two levels of segment 39. The game
   [loads no level](segment-table.md#the-segments) of those three.
 - No place has table 13. [Opcode 104](scene-tables.md#event-scripts-eventsdcl-and-eventscod)
-  of an event writes a table into the records of the party's segment (`00463310`, Steam
+  of an event writes a table into the records of the player's segment (`00463310`, Steam
   `004793d0`), and events of segment 49 give tables 12 and 13 that way.
 
 A saved game holds the whole list as it stands (`00516dc0`, Steam `0053c540`). The routines

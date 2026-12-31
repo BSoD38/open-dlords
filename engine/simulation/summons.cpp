@@ -16,9 +16,9 @@ const data::LevelState::Summoned* Simulation::summoned(const Actor& actor) const
     return spawned != spawned_.end() && spawned->second.summoned ? &*spawned->second.summoned : nullptr;
 }
 
-int Simulation::summoned_by_members() const {
+int Simulation::summoned_by_players() const {
     return static_cast<int>(std::ranges::count_if(spawned_, [](const auto& spawned) {
-        return spawned.second.summoned && spawned.second.summoned->owner == level::first_party_member;
+        return spawned.second.summoned && spawned.second.summoned->owner == level::player_number;
     }));
 }
 
@@ -27,16 +27,16 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
     constexpr std::array<float, 9> turns{64.0F, -64.0F, -128.0F, 128.0F, 0.0F, 192.0F, -192.0F, -256.0F, 256.0F};
     constexpr float before_the_caster = 1536.0F;
     constexpr std::uint8_t comes_with = 65;
-    const bool is_member = caster == level::first_party_member;
-    const auto* creature = is_member ? nullptr : actor_with(caster);
-    if (!spawning_ || !combat_rules_ || (is_member ? !leader_ : creature == nullptr)) {
+    const bool is_player = caster == level::player_number;
+    const auto* creature = is_player ? nullptr : actor_with(caster);
+    if (!spawning_ || !combat_rules_ || (is_player ? !player_ : creature == nullptr)) {
         return 0;
     }
-    rules::Summoner by{.member = is_member,
+    rules::Summoner by{.is_player = is_player,
                        .above = above,
                        .factor = factor,
-                       .body_type = is_member ? leader_->body_type() : creature->creature.body_type,
-                       .of_members = summoned_by_members()};
+                       .body_type = is_player ? player_->body_type() : creature->creature.body_type,
+                       .of_players = summoned_by_players()};
     int there = 0;
     for (const auto& [number, spawned] : spawned_) {
         there += spawned.summoned ? 1 : 0;
@@ -46,10 +46,10 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
     if (!what || what->monster > spawning_->monsters->count()) {
         return 0;
     }
-    const float half_the_height = (is_member ? leader_->movement.body().height : creature->life.body_height()) / 2.0F;
-    const auto middle = (is_member ? leader_->movement.feet() : creature->life.position()) +
-                        Vec3{0.0F, half_the_height, 0.0F};
-    const float heading = is_member ? leader_->movement.heading() : creature->life.heading();
+    const float half_the_height = (is_player ? player_->movement.body().height : creature->life.body_height()) / 2.0F;
+    const auto middle =
+        (is_player ? player_->movement.feet() : creature->life.position()) + Vec3{0.0F, half_the_height, 0.0F};
+    const float heading = is_player ? player_->movement.heading() : creature->life.heading();
     std::optional<Vec3> spot;
     for (const float turn : turns) {
         spot = on_the_ground(middle + direction_of(heading + turn) * (half_the_height + before_the_caster));
@@ -87,8 +87,8 @@ void Simulation::start_summoned(Actor& actor, const data::LevelState::Summoned& 
     constexpr float time_to_arrive = 1.0F;
     actor.life.arrive(time_to_arrive);
 
-    if (summoned.owner == level::first_party_member) {
-        actor.life.side_with_party(true);
+    if (summoned.owner == level::player_number) {
+        actor.life.side_with_player(true);
         actor.life.follow(summoned.owner);
     }
 }
@@ -116,7 +116,7 @@ void Simulation::update_summoned(float seconds) {
             loyal_for = rules::seconds_between_escapes;
             if (actor != nullptr && owner && !actor->life.target() && rules::breaks_free(random_)) {
                 owner.reset();
-                actor->life.side_with_party(false);
+                actor->life.side_with_player(false);
                 actor->life.follow(std::nullopt);
             }
         }

@@ -13,9 +13,9 @@ namespace odl::simulation {
 using data::DamageType;
 using formats::Vec3;
 
-void Simulation::apply_events_to_the_leader(float seconds) {
+void Simulation::apply_events_to_the_player(float seconds) {
     if (events_->take_healing()) {
-        fully_heal_the_leader();
+        fully_heal_the_player();
     }
     const auto exposures = events_->take_exposures();
     const auto restart_outside = [&](bool to_fire, float& left, float first) {
@@ -26,31 +26,31 @@ void Simulation::apply_events_to_the_leader(float seconds) {
     restart_outside(false, until_pool_tick_, first_pool_tick_delay);
     restart_outside(true, until_fire_tick_, 0.0F);
     for (const auto& exposure : exposures) {
-        apply_hazard_to_the_leader(exposure, seconds);
+        apply_hazard_to_the_player(exposure, seconds);
     }
 }
 
 // 1.5C `00457816`, Steam `0046f660`.
-void Simulation::fully_heal_the_leader() {
+void Simulation::fully_heal_the_player() {
     using rules::Cure;
-    if (!leader_ || leader_->character == nullptr || leader_->dead() || !combat_rules_) {
+    if (!player_ || player_->character == nullptr || player_->dead() || !combat_rules_) {
         return;
     }
-    auto& member = *leader_->character;
-    member.hit_points = std::max(member.hit_points, combat_rules_->max_hit_points(member));
-    member.mana = std::max(member.mana, combat_rules_->max_mana(member));
+    auto& character = *player_->character;
+    character.hit_points = std::max(character.hit_points, combat_rules_->max_hit_points(character));
+    character.mana = std::max(character.mana, combat_rules_->max_mana(character));
     if (!status_rules_ || events_->stops_healing()) {
         return;
     }
     for (const auto what : {Cure::Fear, Cure::Blindness, Cure::Poison, Cure::Silence, Cure::Disease, Cure::Illness,
                             Cure::Possession, Cure::Curse, Cure::Insanity}) {
-        status_rules_->cure(member.status_effects, being_of({}), what);
+        status_rules_->cure(character.status_effects, being_of({}), what);
     }
 }
 
 // 1.5C `00456200` and `004564c0`, Steam `0046a830` and `0046ef20`.
-void Simulation::apply_hazard_to_the_leader(const SceneEvents::Exposure& exposure, float seconds) {
-    if (scene_rules_ == nullptr || !status_rules_ || !leader_ || leader_->character == nullptr || leader_->dead()) {
+void Simulation::apply_hazard_to_the_player(const SceneEvents::Exposure& exposure, float seconds) {
+    if (scene_rules_ == nullptr || !status_rules_ || !player_ || player_->character == nullptr || player_->dead()) {
         return;
     }
     const auto& rows = exposure.to_fire ? scene_rules_->fires : scene_rules_->pools;
@@ -58,7 +58,7 @@ void Simulation::apply_hazard_to_the_leader(const SceneEvents::Exposure& exposur
         return;
     }
     const auto& hazard = rows[static_cast<std::size_t>(exposure.row)];
-    auto& on = leader_->character->status_effects;
+    auto& on = player_->character->status_effects;
     // shortcut: a pool that heals does not bring back the dead; have it do so once anything can.
     const bool restores = !exposure.to_fire && hazard.kind == data::PoolHeals;
     if (on.stone && !restores) {
@@ -72,7 +72,7 @@ void Simulation::apply_hazard_to_the_leader(const SceneEvents::Exposure& exposur
     until_tick = static_cast<float>(hazard.interval) / 1000.0F;
     const float strength =
         exposure.radius > 0.0F
-            ? std::min(2.0F - length(leader_->movement.feet() - exposure.centre) / exposure.radius, 1.0F)
+            ? std::min(2.0F - length(player_->movement.feet() - exposure.centre) / exposure.radius, 1.0F)
             : 1.0F;
     if (strength <= 0.0F) {
         return;
@@ -83,51 +83,51 @@ void Simulation::apply_hazard_to_the_leader(const SceneEvents::Exposure& exposur
     if (!exposure.to_fire) {
         switch (hazard.kind) {
         case data::PoolHeals:
-            leader_->character->hit_points = max_hit_points_of({});
+            player_->character->hit_points = max_hit_points_of({});
             on.stone = false;
             break;
         case data::PoolHurts: hurt({}, scaled(rolled), std::nullopt, false, false); break;
         case data::PoolPoisons:
             poison();
-            damage_the_leader(scaled(rolled), DamageType::Poison);
+            damage_the_player(scaled(rolled), DamageType::Poison);
             break;
         default: break;
         }
         return;
     }
     switch (hazard.kind) {
-    case data::FireBurns: burn_the_leader(scaled(rolled)); break;
-    case data::FireBurnsAtAnyDistance: burn_the_leader(rolled); break;
+    case data::FireBurns: burn_the_player(scaled(rolled)); break;
+    case data::FireBurnsAtAnyDistance: burn_the_player(rolled); break;
     case data::FireHeals: heal({}, rolled); break;
     case data::FirePoisons:
         poison();
-        damage_the_leader(scaled(rolled), DamageType::Gas);
+        damage_the_player(scaled(rolled), DamageType::Gas);
         break;
-    case data::FireKills: incinerate_the_leader(); break;
+    case data::FireKills: incinerate_the_player(); break;
     default: break;
     }
 }
 
-int Simulation::damage_the_leader(int amount, DamageType type) {
-    if (leader_->dead()) {
+int Simulation::damage_the_player(int amount, DamageType type) {
+    if (player_->dead()) {
         return 0;
     }
-    const int left = status_rules_->resisted(amount, type, leader_->character->status_effects, being_of({}), nullptr,
+    const int left = status_rules_->resisted(amount, type, player_->character->status_effects, being_of({}), nullptr,
                                              false, random_);
     if (left > 0) {
-        wear_leader_equipment({rules::AttackResult::Outcome::Hit, left, left});
+        wear_player_equipment({rules::AttackResult::Outcome::Hit, left, left});
         hurt({}, left, std::nullopt, false, type == DamageType::Fire);
     }
     return left;
 }
 
-void Simulation::burn_the_leader(int amount) {
-    auto& on = leader_->character->status_effects;
+void Simulation::burn_the_player(int amount) {
+    auto& on = player_->character->status_effects;
     if (on.has(data::Status::FireProof)) {
         return;
     }
-    const int taken = damage_the_leader(amount, DamageType::Fire);
-    if (taken > 0 && !leader_->dead()) {
+    const int taken = damage_the_player(amount, DamageType::Fire);
+    if (taken > 0 && !player_->dead()) {
         const int strength = std::max(taken / 2, 1);
         status_rules_->burn(on, being_of({}),
                             {.left = std::min(0.25F * static_cast<float>(strength + 10), 5.0F),
@@ -140,12 +140,12 @@ void Simulation::burn_the_leader(int amount) {
     }
 }
 
-void Simulation::incinerate_the_leader() {
+void Simulation::incinerate_the_player() {
     constexpr int damage = 32;
     hurt({}, damage, std::nullopt, false, false);
-    if (!leader_->dead()) {
+    if (!player_->dead()) {
         status_rules_->burn(
-            leader_->character->status_effects, being_of({}),
+            player_->character->status_effects, being_of({}),
             {.left = 8.0F, .strength = damage, .sprite = 126, .place = {}, .size = 2048.0F, .growth = 512.0F},
             std::nullopt, random_);
         return;
@@ -155,7 +155,7 @@ void Simulation::incinerate_the_leader() {
     // brought back.
     constexpr std::int32_t shadow_ruins = 45;
     if (events_->segment() == shadow_ruins) {
-        events_->move_party({std::nullopt, 1, {27392.0F, 256.0F, -19712.0F}, true});
+        events_->move_player({std::nullopt, 1, {27392.0F, 256.0F, -19712.0F}, true});
     }
 }
 
@@ -172,7 +172,7 @@ void Simulation::push_away(const SceneEvents::Blast& blast) {
                           rules::push_of(result, rules::no_attacker, fighter_of(who, blast.centre)));
         }
     };
-    if (leader_ && leader_->character != nullptr) {
+    if (player_ && player_->character != nullptr) {
         reach({});
     }
     for (auto& actor : actors_) {

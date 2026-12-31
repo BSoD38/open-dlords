@@ -159,7 +159,7 @@ is the child of exactly one node. Contents −3 marks 2,877 leaves, −4 marks 1
 The game asks what a point is in (`00405470`, Steam `00407c90`), and of the liquids it knows
 two: −3 is water and −5 is lava. No level has a leaf of lava. The lava of the two levels that
 have any, `dungc193` and `KhadsChamber34`, lies in leaves of contents −3 as water does, and
-[is water](../systems/party-movement.md#in-water) to a member that walks into it.
+[is water](../systems/player-movement.md#in-water) to a player that walks into it.
 
 The 11 leaves of contents −4 are in two levels: a bed of hot coals and a pool of mercury in
 `moors79`, and the rubble that lies across `oldkeep79`. The faces on top of each have

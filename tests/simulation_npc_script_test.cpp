@@ -1,7 +1,7 @@
 #include "script_builder.h"
 
 #include "engine/level/gear.h"
-#include "engine/simulation/character_script.h"
+#include "engine/simulation/npc_script.h"
 
 #include <doctest/doctest.h>
 
@@ -16,8 +16,8 @@
 
 using namespace odl;
 using simulation::Behaviour;
-using simulation::CharacterScript;
-using Destination = CharacterScript::Destination;
+using simulation::NpcScript;
+using Destination = NpcScript::Destination;
 
 namespace {
 
@@ -33,7 +33,7 @@ enum Opcode : std::uint8_t {
     TakeGold = 0x0F,
     Attack = 0x14,
     HandleEvent = 0x18,
-    SetMemberBit = 0x1A,
+    SetPlayerBit = 0x1A,
     SetWorldFlag = 0x1B,
     AskedAbout = 0x20,
     DropWaits = 0x24,
@@ -43,7 +43,7 @@ enum Opcode : std::uint8_t {
     FightFoe = 0x2B,
     FindTarget = 0x2C,
     TakeBackMessages = 0x33,
-    SetMemberBitWithOthers = 0x35,
+    SetPlayerBitWithOthers = 0x35,
     SetQuest = 0x37,
     SetGreetingRange = 0x3D,
     SetGoodbyeRange = 0x3E,
@@ -62,9 +62,9 @@ enum Opcode : std::uint8_t {
     Flee = 0x5D,
     ShowQuest = 0x66,
     Fade = 0x6F,
-    SetMemberFlag = 0x73,
-    AddToMemberFlag = 0x74,
-    SubtractFromMemberFlag = 0x75,
+    SetPlayerFlag = 0x73,
+    AddToPlayerFlag = 0x74,
+    SubtractFromPlayerFlag = 0x75,
     Delay = 0x21,
     Vanish = 0x22,
     GoToWaypoint = 0x25,
@@ -81,30 +81,29 @@ enum Opcode : std::uint8_t {
 };
 
 struct Running {
-    CharacterScript script;
+    NpcScript script;
     float from_destination = 1e9F;
     std::minstd_rand random;
     Behaviour behaviour;
     simulation::WorldFlags flags;
-    std::optional<CharacterScript::Member> member;
+    std::optional<NpcScript::Player> player;
     data::Character sheet;
-    // The creatures of the scene. The character itself is number 8 of them, when it is among them.
+    // The creatures of the scene. The NPC itself is number 8 of them, when it is among them.
     std::vector<simulation::Fellow> creatures;
     // The numbers of the creatures that it does not see.
     std::set<std::uint32_t> out_of_sight;
 
     explicit Running(const ScriptBuilder& builder, std::int32_t instance = 0, std::int32_t number = 0,
-                     CharacterScript::Texts texts = {}, std::int32_t gold = 0)
+                     NpcScript::Texts texts = {}, std::int32_t gold = 0)
         : script(builder.code, instance, number, std::move(texts), gold) {}
 
-    // Brings a member with a sheet near enough to be heard, but too far to be greeted.
-    void meet() { member = CharacterScript::Member{5000.0F, true, false, &sheet}; }
+    // Brings a player with a sheet near enough to be heard, but too far to be greeted.
+    void meet() { player = NpcScript::Player{5000.0F, true, false, &sheet}; }
 
-    const CharacterScript::Orders& after(float seconds) {
-        script.update(seconds,
-                      {behaviour, flags, random, [&](float range) { return from_destination <= range; }, member,
-                       creatures, 8,
-                       [&](const simulation::Fellow& other) { return !out_of_sight.contains(other.number); }});
+    const NpcScript::Orders& after(float seconds) {
+        script.update(seconds, {behaviour, flags, random, [&](float range) { return from_destination <= range; },
+                                player, creatures, 8,
+                                [&](const simulation::Fellow& other) { return !out_of_sight.contains(other.number); }});
         return script.orders();
     }
     std::int32_t mode_after(float seconds) {
@@ -136,7 +135,7 @@ std::int32_t mode_by(ScriptBuilder builder) {
 
 } // namespace
 
-TEST_CASE("a character's script runs up to a delay, and goes on when that is over") {
+TEST_CASE("an NPC's script runs up to a delay, and goes on when that is over") {
     Running running(
         ScriptBuilder().then(SetMode, {-1}).then(Delay, {500}).then(SetMode, {8}).then(End).then(SetMode, {9}));
     CHECK(running.behaviour.mode == Behaviour::goes_about);
@@ -146,7 +145,7 @@ TEST_CASE("a character's script runs up to a delay, and goes on when that is ove
     CHECK(running.mode_after(100.0F) == 8);
 }
 
-TEST_CASE("a character's script waits for a player where it talks to one") {
+TEST_CASE("an NPC's script waits for a player where it talks to one") {
     for (const std::uint8_t talk : std::array<std::uint8_t, 4>{0x08, 0x09, 0x50, 0x61}) {
         CAPTURE(talk);
         Running running(ScriptBuilder().then(talk, {0}).then(SetMode, {-1}));
@@ -159,7 +158,7 @@ TEST_CASE("a character's script waits for a player where it talks to one") {
     CHECK(aside.mode_after(0.1F) == -1);
 }
 
-TEST_CASE("a character's script counts and compares, and jumps by it") {
+TEST_CASE("an NPC's script counts and compares, and jumps by it") {
     const auto flag = [] { return ScriptBuilder::call(0x00, {0}); };
     CHECK(mode_by(ScriptBuilder().then(SetFlag, {0, 2})) == 2);
     CHECK(mode_by(ScriptBuilder().then(SetFlag, {0, 2}).then(AddToFlag, {0, 1})) == 3);
@@ -192,7 +191,7 @@ TEST_CASE("a character's script counts and compares, and jumps by it") {
                       .then(AddToFlag, {0, 2})) == 2);
 }
 
-TEST_CASE("a character's script jumps to the case of a value, or else to the first target") {
+TEST_CASE("an NPC's script jumps to the case of a value, or else to the first target") {
     using Kind = formats::NpcOperand::Kind;
     for (const auto& [value, expected] : {std::pair{0, 1}, {1, 2}, {2, 3}, {-1, 3}, {-2, 3}}) {
         CAPTURE(value);
@@ -205,7 +204,7 @@ TEST_CASE("a character's script jumps to the case of a value, or else to the fir
     }
 }
 
-TEST_CASE("a character's script asks about itself, and finds nobody near") {
+TEST_CASE("an NPC's script asks about itself, and finds nobody near") {
     // Returns whether script function `function` returns `expected`: the script plays action 5 if so.
     const auto answers = [](std::uint8_t function, std::vector<std::int16_t> arguments, std::int32_t expected,
                             const ScriptBuilder& before = {}, float later = 0.0F) {
@@ -239,7 +238,7 @@ TEST_CASE("a character's script asks about itself, and finds nobody near") {
     CHECK(answers(0x1A, {-2}, 1));
     CHECK(answers(0x2A, {0}, -1));
     CHECK(answers(0x09, {0}, 0));
-    // The party counts as farther away than any distance that the script can ask about.
+    // The player counts as farther away than any distance that the script can ask about.
     ScriptBuilder far;
     far.when(ScriptBuilder::call(0x2F), 3, std::numeric_limits<std::int16_t>::max()).go_to(3).then(PlayAction, {5});
     Running running(far);
@@ -247,7 +246,7 @@ TEST_CASE("a character's script asks about itself, and finds nobody near") {
     CHECK(running.script.take_action() == 5);
 }
 
-TEST_CASE("a character's script draws every number below the one it gives") {
+TEST_CASE("an NPC's script draws every number below the one it gives") {
     ScriptBuilder builder;
     builder.when(ScriptBuilder::call(0x01, {3}), 0, 0).go_to(4).then(SetMode, {0}).go_to(12);
     builder.when(ScriptBuilder::call(0x01, {2}), 0, 0).go_to(8).then(SetMode, {1}).go_to(12);
@@ -260,7 +259,7 @@ TEST_CASE("a character's script draws every number below the one it gives") {
     CHECK(drawn == std::set<std::int32_t>{0, 1, 2});
 }
 
-TEST_CASE("a character's script gives it a destination, and takes it back") {
+TEST_CASE("an NPC's script gives it a destination, and takes it back") {
     CHECK(Running(ScriptBuilder().then(GoToWaypoint, {2, 140})).after(0.0F).destination == Destination{2, 140, {}});
     CHECK(Running(ScriptBuilder().then(GoToWaypoint, {2, 140}).then(GoToWaypoint, {2, 0})).after(0.0F).destination ==
           std::nullopt);
@@ -277,7 +276,7 @@ TEST_CASE("a character's script gives it a destination, and takes it back") {
               .destination == std::nullopt);
 }
 
-TEST_CASE("a character's script has it turn, run, do an action and go away") {
+TEST_CASE("an NPC's script has it turn, run, do an action and go away") {
     Running running(ScriptBuilder()
                         .then(SetFacing, {256})
                         .then(Run, {1})
@@ -302,8 +301,9 @@ TEST_CASE("a character's script has it turn, run, do an action and go away") {
 TEST_CASE("a script that is broken ends, or goes on with the next update") {
     // No instruction starts at the jump target.
     Running lost(ScriptBuilder().go_to(1).then(SetMode, {-1}));
-    lost.script = CharacterScript({{0, 3, 0x07, {{formats::NpcOperand::Kind::Target, 7, 0, {}}}},
-                                   {10, 3, 0x26, {{formats::NpcOperand::Kind::Word, -1, 0, {}}}}}, 0);
+    lost.script = NpcScript({{0, 3, 0x07, {{formats::NpcOperand::Kind::Target, 7, 0, {}}}},
+                             {10, 3, 0x26, {{formats::NpcOperand::Kind::Word, -1, 0, {}}}}},
+                            0);
     CHECK(lost.mode_after(0.0F) == Behaviour::goes_about);
     CHECK(lost.mode_after(1.0F) == Behaviour::goes_about);
 
@@ -322,10 +322,10 @@ TEST_CASE("a script that is broken ends, or goes on with the next update") {
 namespace {
 
 using Actions = std::vector<std::size_t>;
-constexpr CharacterScript::Member near{1000.0F, true, true};
-constexpr CharacterScript::Member far_away{50000.0F, true, false};
+constexpr NpcScript::Player near{1000.0F, true, true};
+constexpr NpcScript::Player far_away{50000.0F, true, false};
 
-// Does action 1 and waits; does action 2 when the member is gone, and lets them go; does 3 once nobody is left.
+// Does action 1 and waits; does action 2 when the player is gone, and lets them go; does 3 once nobody is left.
 ScriptBuilder that_greets() {
     ScriptBuilder script;
     script.then(HandleEvent, {1, 60}).then(HandleEvent, {11, 90}).then(PlayAction, {1}).then(Delay, {30000});
@@ -337,40 +337,40 @@ ScriptBuilder that_greets() {
 
 } // namespace
 
-TEST_CASE("a character's script starts over for a member of the party who comes near, and minds that they go") {
+TEST_CASE("an NPC's script starts over for a player character who comes near, and minds that they go") {
     Running running(that_greets());
     CHECK(running.actions_in(3) == Actions{1});
-    CHECK(!running.script.is_with_member());
-    running.member = near;
+    CHECK(!running.script.is_with_player());
+    running.player = near;
     CHECK(running.actions_in(3).empty());
-    CHECK(running.script.is_with_member());
+    CHECK(running.script.is_with_player());
     SUBCASE("once the wait before theirs is over") {
         CHECK(running.actions_in(1, 30.0F) == Actions{4});
         CHECK(running.actions_in(2) == Actions{1});
     }
     SUBCASE("which drops that wait") {
-        running.member = far_away;
+        running.player = far_away;
         CHECK(running.actions_in(3) == Actions{2, 3});
-        CHECK(!running.script.is_with_member());
+        CHECK(!running.script.is_with_player());
         CHECK(running.actions_in(400).empty());
-        running.member = near;
+        running.player = near;
         CHECK(running.actions_in(3) == Actions{1});
     }
     SUBCASE("even when they are nowhere") {
-        running.member.reset();
+        running.player.reset();
         CHECK(running.actions_in(3) == Actions{2, 3});
     }
 }
 
-TEST_CASE("whom a character's script greets depends on how near they are, and whether it sees them") {
-    const auto greets = [](CharacterScript::Member member, std::int32_t number = 0, Behaviour behaviour = {},
+TEST_CASE("whom an NPC's script greets depends on how near they are, and whether it sees them") {
+    const auto greets = [](NpcScript::Player player, std::int32_t number = 0, Behaviour behaviour = {},
                            const ScriptBuilder& script = that_greets()) {
         Running running(script, 0, number);
         running.behaviour = behaviour;
-        running.member = member;
+        running.player = player;
         running.after(0.0F);
         running.after(0.0F);
-        return running.script.is_with_member();
+        return running.script.is_with_player();
     };
     CHECK(greets({4095.0F, true, false}));
     CHECK(!greets({4096.0F, true, false}));
@@ -389,14 +389,14 @@ TEST_CASE("whom a character's script greets depends on how near they are, and wh
     CHECK(greets(far_away, 101, {}, ScriptBuilder().then(Greet)));
 }
 
-TEST_CASE("a character's script lets go of a member beyond its range, and some never do") {
+TEST_CASE("an NPC's script lets go of a player beyond its range, and some never do") {
     const auto lets_go = [](float distance, std::int32_t number, const ScriptBuilder& script) {
         Running running(script, 0, number);
-        running.member = near;
+        running.player = near;
         running.after(0.0F);
-        running.member->distance = distance;
+        running.player->distance = distance;
         running.after(0.0F);
-        return !running.script.is_with_member();
+        return !running.script.is_with_player();
     };
     CHECK(lets_go(10241.0F, 0, {}));
     CHECK(!lets_go(10240.0F, 0, {}));
@@ -406,7 +406,7 @@ TEST_CASE("a character's script lets go of a member beyond its range, and some n
     }
 }
 
-TEST_CASE("a character's script drops its waits when told to") {
+TEST_CASE("an NPC's script drops its waits when told to") {
     const auto script = [](std::int32_t whose) {
         return ScriptBuilder().then(DropWaits, {whose}).then(Delay, {100}).then(PlayAction, {1}).then(End);
     };
@@ -418,20 +418,20 @@ TEST_CASE("a character's script drops its waits when told to") {
     Running running(dropping);
     running.after(0.0F);
     running.script.take_action();
-    running.member = near;
+    running.player = near;
     running.after(0.05F);
-    CHECK(running.script.is_with_member());
+    CHECK(running.script.is_with_player());
     CHECK(running.actions_in(5) == Actions{2});
     dropping.code[2].operands[0].value = 3;
     Running of_another(dropping);
     of_another.after(0.0F);
     of_another.script.take_action();
-    of_another.member = near;
+    of_another.player = near;
     of_another.after(0.05F);
     CHECK(of_another.actions_in(5) == Actions{2, 1, 2});
 }
 
-TEST_CASE("a character's script reads and sets what has happened in the world") {
+TEST_CASE("an NPC's script reads and sets what has happened in the world") {
     Running running(ScriptBuilder()
                         .then(Delay, {100})
                         .when(ScriptBuilder::call(0x0A, {41, 7}), 0, 1)
@@ -452,7 +452,7 @@ TEST_CASE("a character's script reads and sets what has happened in the world") 
     CHECK(outside.flags.get(-1, 256) == 0);
 }
 
-TEST_CASE("a character's script does not wake one that is dormant by its mode alone") {
+TEST_CASE("an NPC's script does not wake one that is dormant by its mode alone") {
     for (const auto mode : {Behaviour::dormant, Behaviour::waking}) {
         CAPTURE(mode);
         Running running(ScriptBuilder().then(SetMode, {-1}).then(Delay, {100}).then(SetMode, {0}));
@@ -470,13 +470,13 @@ TEST_CASE("a character's script does not wake one that is dormant by its mode al
     CHECK(awake.script.take_action() == 0);
 }
 
-TEST_CASE("a character's script sets it on the member of the party, and calls it off") {
-    const auto after = [](const ScriptBuilder& script, std::optional<CharacterScript::Member> member,
+TEST_CASE("an NPC's script sets it on the player character, and calls it off") {
+    const auto after = [](const ScriptBuilder& script, std::optional<NpcScript::Player> player,
                           Behaviour behaviour = {}) {
         Running running(ScriptBuilder().then(End));
-        running.script = CharacterScript(script.code, 0, 0);
+        running.script = NpcScript(script.code, 0, 0);
         running.behaviour = behaviour;
-        running.member = member;
+        running.player = player;
         running.after(0.0F);
         return running.behaviour;
     };
@@ -506,11 +506,11 @@ TEST_CASE("a character's script sets it on the member of the party, and calls it
     CHECK(!after(ScriptBuilder().then(FightFoe), std::nullopt).has_target);
     CHECK(Running(ScriptBuilder().then(Flee, {1})).after(0.0F).flees);
 
-    // `FindTarget` finds a member within that many cells, seen or not.
-    CHECK(after(ScriptBuilder().then(FindTarget, {0, 5}), CharacterScript::Member{5119.0F}).has_target);
-    CHECK(!after(ScriptBuilder().then(FindTarget, {0, 5}), CharacterScript::Member{5120.0F}).has_target);
+    // `FindTarget` finds a player within that many cells, seen or not.
+    CHECK(after(ScriptBuilder().then(FindTarget, {0, 5}), NpcScript::Player{5119.0F}).has_target);
+    CHECK(!after(ScriptBuilder().then(FindTarget, {0, 5}), NpcScript::Player{5120.0F}).has_target);
     // Nobody so near leaves it the target that it had.
-    CHECK(after(ScriptBuilder().then(FindTarget, {0, 5}), CharacterScript::Member{5120.0F}, fighting).has_target);
+    CHECK(after(ScriptBuilder().then(FindTarget, {0, 5}), NpcScript::Player{5120.0F}, fighting).has_target);
     CHECK(!after(ScriptBuilder().then(FindTarget, {12, 5}), near).has_target);
     // With -2, it targets whoever is noticed.
     const auto noticing = after(ScriptBuilder().then(FindTarget, {-2, 0}), near, ignoring);
@@ -521,7 +521,7 @@ TEST_CASE("a character's script sets it on the member of the party, and calls it
     CHECK(after(ScriptBuilder().then(FindTarget, {-2, 0}), far_away, fighting).has_target);
 }
 
-TEST_CASE("a character's script asks about the member of the party") {
+TEST_CASE("an NPC's script asks about the player character") {
     const auto answers = [](std::uint8_t function, std::vector<std::int16_t> arguments, std::int32_t expected,
                             Behaviour behaviour = {}, const ScriptBuilder& before = {}) {
         auto builder = before;
@@ -530,7 +530,7 @@ TEST_CASE("a character's script asks about the member of the party") {
         builder.then(PlayAction, {5});
         Running running(builder);
         running.behaviour = behaviour;
-        running.member = CharacterScript::Member{5200.0F, true, true, &running.sheet};
+        running.player = NpcScript::Player{5200.0F, true, true, &running.sheet};
         running.after(0.0F);
         return running.script.take_action() == 5;
     };
@@ -545,26 +545,25 @@ TEST_CASE("a character's script asks about the member of the party") {
     CHECK(answers(0x14, {0}, 1, {}, ScriptBuilder().then(Greet)));
     CHECK(answers(0x14, {-1}, 1, {}, ScriptBuilder().then(Greet)));
     CHECK(answers(0x14, {1}, 0, {}, ScriptBuilder().then(Greet)));
-    CHECK(answers(0x09, {3}, 1, {}, ScriptBuilder().then(SetMemberBit, {3, 1})));
+    CHECK(answers(0x09, {3}, 1, {}, ScriptBuilder().then(SetPlayerBit, {3, 1})));
     CHECK(answers(0x09, {3}, 1, {}, ScriptBuilder().then(SetBitOfParty, {3, 1})));
     CHECK(answers(0x09, {3}, 0, {}, ScriptBuilder().then(SetBit, {3, 1})));
-    CHECK(answers(0x31, {2}, 4, {}, ScriptBuilder().then(SetMemberFlag, {2, 3}).then(AddToMemberFlag, {2, 1})));
-    CHECK(answers(0x31, {2}, 2, {},
-                  ScriptBuilder().then(SetMemberFlag, {2, 3}).then(SubtractFromMemberFlag, {2, 1})));
+    CHECK(answers(0x31, {2}, 4, {}, ScriptBuilder().then(SetPlayerFlag, {2, 3}).then(AddToPlayerFlag, {2, 1})));
+    CHECK(answers(0x31, {2}, 2, {}, ScriptBuilder().then(SetPlayerFlag, {2, 3}).then(SubtractFromPlayerFlag, {2, 1})));
 }
 
-TEST_CASE("a character hears a member who speaks to it in its reach and sight, unless it does not listen") {
-    const auto hears = [](CharacterScript::Member member, std::int32_t number = 0, const ScriptBuilder& before = {}) {
+TEST_CASE("an NPC hears a player who speaks to it in its reach and sight, unless it does not listen") {
+    const auto hears = [](NpcScript::Player player, std::int32_t number = 0, const ScriptBuilder& before = {}) {
         auto script = before;
         const auto handler = static_cast<std::int32_t>(10 * script.code.size() + 30);
         script.then(HandleEvent, {12, handler}).then(Delay, {30000}).then(End).then(PlayAction, {5}).then(End);
         Running running(script, 0, number);
         // Too far away to be greeted, but not gone.
-        running.member = CharacterScript::Member{5000.0F, true, false};
+        running.player = NpcScript::Player{5000.0F, true, false};
         CHECK(running.actions_in(2).empty());
-        const bool heard = running.script.speak(member);
+        const bool heard = running.script.speak(player);
         CHECK(running.actions_in(3) == (heard ? Actions{5} : Actions{}));
-        CHECK(running.script.is_with_member() == heard);
+        CHECK(running.script.is_with_player() == heard);
         return heard;
     };
     CHECK(hears({4096.0F, true, false}));
@@ -576,30 +575,30 @@ TEST_CASE("a character hears a member who speaks to it in its reach and sight, u
     CHECK(!hears({2049.0F, true, false}, 139));
     CHECK(!hears(near, 0, ScriptBuilder().then(SetBit, {3, 1})));
 
-    // A script with nothing to say accepts `speak` but does not stay with the member.
+    // A script with nothing to say accepts `speak` but does not stay with the player.
     Running silent(ScriptBuilder().then(End));
     silent.after(0.0F);
     CHECK(silent.script.speak(near));
     silent.after(0.0F);
-    CHECK(!silent.script.is_with_member());
+    CHECK(!silent.script.is_with_player());
 }
 
-TEST_CASE("a passive character minds nobody any more once it has said goodbye") {
+TEST_CASE("a passive NPC minds nobody any more once it has said goodbye") {
     for (const bool provoked : {false, true}) {
         CAPTURE(provoked);
         Running running(ScriptBuilder().then(Greet).then(FightFoe).then(Goodbye).then(End));
         running.behaviour.provoked = provoked;
-        running.member = far_away;
+        running.player = far_away;
         running.after(0.0F);
         CHECK(running.behaviour.has_target == provoked);
-        CHECK(!running.script.is_with_member());
+        CHECK(!running.script.is_with_player());
     }
 }
 
 namespace {
 
-using Line = CharacterScript::Line;
-using Topic = CharacterScript::Topic;
+using Line = NpcScript::Line;
+using Topic = NpcScript::Topic;
 using Lines = std::vector<Line>;
 using Topics = std::vector<Topic>;
 
@@ -609,8 +608,8 @@ ScriptBuilder::Operand word(std::int32_t number) { return {ScriptBuilder::Operan
 
 } // namespace
 
-TEST_CASE("a character's script says a message, and goes on once the member has read it") {
-    const CharacterScript::Texts texts{{"I carry a ~Letter~ for ~Fargrove~, and no ~more", "a", "~b~", "c"}, {}};
+TEST_CASE("an NPC's script says a message, and goes on once the player has read it") {
+    const NpcScript::Texts texts{{"I carry a ~Letter~ for ~Fargrove~, and no ~more", "a", "~b~", "c"}, {}};
     Running running(ScriptBuilder()
                         .then(Message, {message(0)})
                         .then(SetMode, {-1})
@@ -667,7 +666,7 @@ TEST_CASE("a character's script says a message, and goes on once the member has 
     CHECK(hasty.mode_after(0.0F) == Behaviour::goes_about);
 }
 
-TEST_CASE("what a character says over its head it goes on from by itself") {
+TEST_CASE("what an NPC says over its head it goes on from by itself") {
     Running running(ScriptBuilder().then(Blurb, {message(0)}).then(SetMode, {-1}), 0, 87,
                     {{"Closed, by order of ~Lord Davenmor~!"}, {}});
     running.meet();
@@ -691,38 +690,38 @@ TEST_CASE("what a character says over its head it goes on from by itself") {
     CHECK(kept.back() == Line{"b", true});
 }
 
-TEST_CASE("a character's script is told of each attack of the member's, and can have none hit it") {
+TEST_CASE("an NPC's script is told of each attack of the player's, and can have none hit it") {
     ScriptBuilder script;
     script.then(HandleEvent, {0, 40}).then(SetBit, {2, 1}).then(Delay, {30000}).then(End);
     script.then(BePassive).then(Blurb, {message(0)}).then(End);
     Running running(script, 0, 0, {{"I mean you no harm!"}, {}});
     // Too far away to be greeted.
-    running.member = CharacterScript::Member{5000.0F, true, false};
+    running.player = NpcScript::Player{5000.0F, true, false};
     CHECK(running.script.can_be_struck());
     running.after(0.0F);
     CHECK(!running.script.can_be_struck());
-    CHECK(!running.script.is_with_member());
+    CHECK(!running.script.is_with_player());
     for (int result = 0; result < 2; ++result) {
         running.behaviour.has_target = true;
         running.script.be_attacked();
         running.after(0.0F);
         CHECK(running.script.take_lines() == Lines{{"I mean you no harm!", true}});
         CHECK(!running.behaviour.has_target);
-        CHECK(running.script.is_with_member());
+        CHECK(running.script.is_with_player());
         running.after(0.1F);
         CHECK(running.script.take_lines().empty());
     }
 
     // A script without a handler ignores the attack.
     Running silent(ScriptBuilder().then(Delay, {30000}));
-    silent.member = running.member;
+    silent.player = running.player;
     silent.script.be_attacked();
     silent.after(0.0F);
     CHECK(silent.script.can_be_struck());
-    CHECK(!silent.script.is_with_member());
+    CHECK(!silent.script.is_with_player());
 }
 
-TEST_CASE("a member asks a character about what it has spoken of, and ends the conversation") {
+TEST_CASE("a player asks an NPC about what it has spoken of, and ends the conversation") {
     ScriptBuilder script;
     script.then(HandleEvent, {12, 70})
         .then(HandleEvent, {9, 120})
@@ -755,7 +754,7 @@ TEST_CASE("a member asks a character about what it has spoken of, and ends the c
     running.script.read_on();
     running.after(0.0F);
     CHECK(!running.script.waits_to_be_read());
-    // Topics: first what the script offers itself, then the member's words that it has an answer for, in alphabetical
+    // Topics: first what the script offers itself, then the player's words that it has an answer for, in alphabetical
     // order.
     CHECK(running.script.topics(running.sheet) == Topics{{"Rumours", false}, {"FARGROVE", false}, {"Letter", false}});
 
@@ -777,9 +776,9 @@ TEST_CASE("a member asks a character about what it has spoken of, and ends the c
     running.after(0.0F);
     CHECK(running.behaviour.mode == 7);
     CHECK(!running.script.talks());
-    CHECK(!running.script.is_with_member());
+    CHECK(!running.script.is_with_player());
     CHECK(running.script.topics(running.sheet).empty());
-    // Another member has yet to hear of anything.
+    // Another player has yet to hear of anything.
     data::Character stranger;
     REQUIRE(running.script.speak({1000.0F, true, false}));
     running.after(0.0F);
@@ -788,7 +787,7 @@ TEST_CASE("a member asks a character about what it has spoken of, and ends the c
     CHECK(running.script.topics(stranger) == Topics{{"Rumours", false}});
 }
 
-TEST_CASE("a character's script teaches a member topics for other characters too") {
+TEST_CASE("an NPC's script teaches a player topics for other NPCs too") {
     Running running(ScriptBuilder().then(TeachTopic, {word(-1), word(-2), message(0)}).then(
                         TeachTopic, {word(-1), word(52), message(1)}),
                     0, 37, {{"Seers", "Ellowyn"}, {}});
@@ -798,7 +797,7 @@ TEST_CASE("a character's script teaches a member topics for other characters too
     CHECK(running.sheet.dialogue_states[52].topics.front().word == "Ellowyn");
 }
 
-TEST_CASE("a character's script gives and takes items and sets quests, and asks about them") {
+TEST_CASE("an NPC's script gives and takes items and sets quests, and asks about them") {
     const auto answers = [](std::uint8_t function, std::vector<std::int16_t> arguments, std::int32_t expected,
                             const ScriptBuilder& before = {}, bool with_a_sheet = true) {
         auto builder = before;
@@ -809,7 +808,7 @@ TEST_CASE("a character's script gives and takes items and sets quests, and asks 
         running.sheet.race = 3;
         running.sheet.is_female = true;
         running.sheet.classes = {2, 9, 0, 0, 0};
-        running.member = CharacterScript::Member{5000.0F, true, false, with_a_sheet ? &running.sheet : nullptr};
+        running.player = NpcScript::Player{5000.0F, true, false, with_a_sheet ? &running.sheet : nullptr};
         running.after(0.0F);
         return running.script.take_action() == 5;
     };
@@ -832,13 +831,13 @@ TEST_CASE("a character's script gives and takes items and sets quests, and asks 
     // No quest has such a number.
     CHECK(answers(0x21, {-1, 256}, 0, ScriptBuilder().then(SetQuest, {-1, 256, 1}).then(SetQuest, {-1, -1, 1})));
 
-    // Member bits that a script keeps for itself, and for another character.
-    CHECK(answers(0x09, {3}, 1, ScriptBuilder().then(SetMemberBitWithOthers, {-2, 3, 1})));
-    CHECK(answers(0x20, {-2, 3}, 1, ScriptBuilder().then(SetMemberBit, {3, 1})));
-    CHECK(answers(0x20, {52, 3}, 1, ScriptBuilder().then(SetMemberBitWithOthers, {52, 3, 1})));
-    CHECK(answers(0x09, {3}, 0, ScriptBuilder().then(SetMemberBitWithOthers, {52, 3, 1})));
-    CHECK(answers(0x09, {3}, 0, ScriptBuilder().then(SetMemberBit, {3, 1}).then(SetMemberBit, {3, 0})));
-    CHECK(answers(0x09, {3}, 0, ScriptBuilder().then(SetMemberBit, {3, 1}), false));
+    // Player bits that a script keeps for itself, and for another NPC.
+    CHECK(answers(0x09, {3}, 1, ScriptBuilder().then(SetPlayerBitWithOthers, {-2, 3, 1})));
+    CHECK(answers(0x20, {-2, 3}, 1, ScriptBuilder().then(SetPlayerBit, {3, 1})));
+    CHECK(answers(0x20, {52, 3}, 1, ScriptBuilder().then(SetPlayerBitWithOthers, {52, 3, 1})));
+    CHECK(answers(0x09, {3}, 0, ScriptBuilder().then(SetPlayerBitWithOthers, {52, 3, 1})));
+    CHECK(answers(0x09, {3}, 0, ScriptBuilder().then(SetPlayerBit, {3, 1}).then(SetPlayerBit, {3, 0})));
+    CHECK(answers(0x09, {3}, 0, ScriptBuilder().then(SetPlayerBit, {3, 1}), false));
 
     CHECK(answers(0x02, {-1}, 1));
     CHECK(answers(0x03, {-1}, 3));
@@ -846,8 +845,8 @@ TEST_CASE("a character's script gives and takes items and sets quests, and asks 
     CHECK(answers(0x03, {-1}, 0, {}, false));
 }
 
-TEST_CASE("a character's script shows the member a quest, and what it keeps of them is in their sheet") {
-    Running running(ScriptBuilder().then(ShowQuest, {83}).then(SetMemberBit, {1, 1}).then(GiveItem, {120}), 0, 37);
+TEST_CASE("an NPC's script shows the player a quest, and what it keeps of them is in their sheet") {
+    Running running(ScriptBuilder().then(ShowQuest, {83}).then(SetPlayerBit, {1, 1}).then(GiveItem, {120}), 0, 37);
     running.meet();
     running.after(0.0F);
     CHECK(running.script.take_shown_quest() == 83);
@@ -856,7 +855,7 @@ TEST_CASE("a character's script shows the member a quest, and what it keeps of t
     CHECK(running.sheet.carried == std::vector<data::Character::Carried>{{120, 1, false}});
 }
 
-TEST_CASE("a character's script has it fade until it is unseen, and come back") {
+TEST_CASE("an NPC's script has it fade until it is unseen, and come back") {
     Running running(ScriptBuilder().then(Fade, {0}).then(Delay, {1000}).then(Fade, {1}));
     CHECK(!running.script.orders().unseen);
     CHECK(running.after(0.0F).unseen);
@@ -884,11 +883,11 @@ ScriptBuilder a_question() {
         .then(End);
     return builder;
 }
-const CharacterScript::Texts the_vow{{"Do you ~vow~ it?", "YES", "NO", "NOT NOW"}, {}};
+const NpcScript::Texts the_vow{{"Do you ~vow~ it?", "YES", "NO", "NOT NOW"}, {}};
 
 } // namespace
 
-TEST_CASE("a character's script asks a question, and goes on by the reply that the member picks") {
+TEST_CASE("an NPC's script asks a question, and goes on by the reply that the player picks") {
     Running running(a_question(), 0, 17, the_vow);
     running.sheet.name = "Alda";
     running.meet();
@@ -956,15 +955,15 @@ TEST_CASE("a question without replies is a message, and one that is taken back h
     CHECK(taken.mode_after(0.0F) == Behaviour::goes_about);
 }
 
-TEST_CASE("a character's script gives gold and takes it, as much as there is") {
-    // Returns the gold of the member and of the character after the script.
+TEST_CASE("an NPC's script gives gold and takes it, as much as there is") {
+    // Returns the gold of the player and of the NPC after the script.
     const auto gold_after = [](const ScriptBuilder& script, bool with_a_sheet = true) {
         auto builder = script;
         builder.then(SetFlag, {ScriptBuilder::Operand{ScriptBuilder::Operand::Kind::Word, 1, 0, {}},
                                ScriptBuilder::call(0x0D, {-2})});
         Running running(builder, 0, 17, {}, 30);
         running.sheet.gold = 100;
-        running.member = CharacterScript::Member{5000.0F, true, false, with_a_sheet ? &running.sheet : nullptr};
+        running.player = NpcScript::Player{5000.0F, true, false, with_a_sheet ? &running.sheet : nullptr};
         running.after(0.0F);
         return std::pair(running.sheet.gold, running.script.state().flags[1]);
     };
@@ -976,7 +975,7 @@ TEST_CASE("a character's script gives gold and takes it, as much as there is") {
     CHECK(gold_after(ScriptBuilder().then(GiveGold, {500})) == std::pair(600, 0));
     CHECK(gold_after(ScriptBuilder().then(TakeGold, {40}), false) == std::pair(100, 30));
 
-    // What the member has, by the function that scripts ask a price with.
+    // What the player has, by the function that scripts ask a price with.
     ScriptBuilder asks;
     asks.when(ScriptBuilder::call(0x0D, {-1}), 2, 100).go_to(3).then(SetMode, {-1});
     Running poor(asks);
@@ -991,8 +990,8 @@ TEST_CASE("a character's script gives gold and takes it, as much as there is") {
 
 namespace {
 
-// The character at the origin, with a captain of kind 416 at 3,000 units and another at 1,000, a dead one at 500, a
-// monster at 2,000 and a second one, which sides with the party, at 1,500.
+// The NPC at the origin, with a captain of kind 416 at 3,000 units and another at 1,000, a dead one at 500, a monster
+// at 2,000 and a second one, which sides with the player, at 1,500.
 std::vector<simulation::Fellow> a_camp() {
     return {{8, 400, {0, 0, 0}, 1600, 35, true, false, false},   {9, 416, {3000, 0, 0}, 1600, 50, true, false, false},
             {12, 416, {0, 0, 1000}, 1600, 60, true, false, false}, {13, 416, {500, 0, 0}, 1600, 0, false, false, false},
@@ -1022,7 +1021,7 @@ constexpr std::uint8_t hit_points_of = 0x1A;
 
 } // namespace
 
-TEST_CASE("a character's script finds the nearest creature of a kind, and says what its target is") {
+TEST_CASE("an NPC's script finds the nearest creature of a kind, and says what its target is") {
     const auto finds = [](std::int32_t kind, std::int32_t cells) {
         return ScriptBuilder().then(FindTarget, {kind, cells});
     };
@@ -1049,10 +1048,10 @@ TEST_CASE("a character's script finds the nearest creature of a kind, and says w
     keeps.after(0.2F);
     CHECK(keeps.behaviour.target == 9);
 
-    // The party member in its place, and back.
-    const auto with_the_member = [](Running& running) { running.member = CharacterScript::Member{900.0F, true, true}; };
-    CHECK(answer_of(its_target, {}, finds(416, 2).then(FindTarget, {0, 2}), with_the_member) == 0);
-    CHECK(answer_of(its_target, {}, finds(416, 2).then(Attack), with_the_member) == 0);
+    // The player character in its place, and back.
+    const auto with_the_player = [](Running& running) { running.player = NpcScript::Player{900.0F, true, true}; };
+    CHECK(answer_of(its_target, {}, finds(416, 2).then(FindTarget, {0, 2}), with_the_player) == 0);
+    CHECK(answer_of(its_target, {}, finds(416, 2).then(Attack), with_the_player) == 0);
     CHECK(answer_of(its_target, {}, finds(416, 2).then(BePassive)) == -1);
     CHECK(answer_of(its_target, {}, finds(416, 2).then(Ignore, {1})) == -1);
     CHECK(answer_of(its_target, {}, finds(416, 2).then(FightFoe)) == 416);
@@ -1071,14 +1070,14 @@ TEST_CASE("a character's script finds the nearest creature of a kind, and says w
     CHECK(running.script.state().flags[1] == -1);
 }
 
-TEST_CASE("a character's script finds the nearest foe that it sees, and no ally of the party") {
+TEST_CASE("an NPC's script finds the nearest foe that it sees, and no ally of the player") {
     const auto a_foe = ScriptBuilder().then(FindTarget, {-1, 4});
     CHECK(answer_of(its_target, {}, a_foe) == 500);
     CHECK(answer_of(its_target, {}, ScriptBuilder().then(FindTarget, {-1, 1})) == -1);
     CHECK(answer_of(its_target, {}, a_foe, [](Running& running) { running.out_of_sight = {10}; }) == -1);
     CHECK(answer_of(its_target, {}, a_foe, [](Running& running) { running.creatures[5].ally = false; }) == 501);
     CHECK(answer_of(its_target, {}, ScriptBuilder().then(Ignore, {1}).then(FindTarget, {-1, 4})) == -1);
-    // It drops the member of the party for it.
+    // It drops the player character for it.
     Running running(ScriptBuilder().then(Attack).then(FindTarget, {-1, 1}));
     running.creatures = a_camp();
     running.meet();
@@ -1087,23 +1086,23 @@ TEST_CASE("a character's script finds the nearest foe that it sees, and no ally 
     CHECK(!running.behaviour.target);
 }
 
-TEST_CASE("a character's script asks for the hit points and the gold of the member, of itself and of a creature") {
+TEST_CASE("an NPC's script asks for the hit points and the gold of the player, of itself and of a creature") {
     CHECK(answer_of(hit_points_of, {-2}, {}) == 35);
     CHECK(answer_of(hit_points_of, {9}, {}) == 50);
     CHECK(answer_of(hit_points_of, {99}, {}) == 0);
-    const auto with_the_member = [](Running& running) { running.meet(); };
-    CHECK(answer_of(hit_points_of, {-1}, {}, with_the_member) == 77);
-    CHECK(answer_of(hit_points_of, {0}, {}, with_the_member) == 77);
+    const auto with_the_player = [](Running& running) { running.meet(); };
+    CHECK(answer_of(hit_points_of, {-1}, {}, with_the_player) == 77);
+    CHECK(answer_of(hit_points_of, {0}, {}, with_the_player) == 77);
     CHECK(answer_of(hit_points_of, {-1}, {}) == 0);
-    CHECK(answer_of(hit_points_of, {-3}, ScriptBuilder().then(Attack), with_the_member) == 77);
-    CHECK(answer_of(hit_points_of, {-3}, {}, with_the_member) == 0);
-    CHECK(answer_of(0x0D, {-3}, ScriptBuilder().then(Attack), with_the_member) == 5);
-    CHECK(answer_of(0x0D, {9}, {}, with_the_member) == 0);
-    // A character that is not among the creatures counts as unhurt.
+    CHECK(answer_of(hit_points_of, {-3}, ScriptBuilder().then(Attack), with_the_player) == 77);
+    CHECK(answer_of(hit_points_of, {-3}, {}, with_the_player) == 0);
+    CHECK(answer_of(0x0D, {-3}, ScriptBuilder().then(Attack), with_the_player) == 5);
+    CHECK(answer_of(0x0D, {9}, {}, with_the_player) == 0);
+    // An NPC that is not among the creatures counts as unhurt.
     CHECK(answer_of(hit_points_of, {-2}, {}, [](Running& running) { running.creatures.clear(); }) == 1);
 }
 
-TEST_CASE("a character's script has it side with the party, or stay with the first creature of a kind") {
+TEST_CASE("an NPC's script has it side with the player, or stay with the first creature of a kind") {
     constexpr std::uint8_t is_an_ally = 0x29;
     CHECK(answer_of(is_an_ally, {}, {}) == 0);
     CHECK(answer_of(is_an_ally, {}, ScriptBuilder().then(SideWith, {1})) == 1);
@@ -1120,6 +1119,6 @@ TEST_CASE("a character's script has it side with the party, or stay with the fir
     CHECK(follows_after(-416) == 9);
     CHECK(follows_after(-500) == 10);
     CHECK(!follows_after(-417));
-    CHECK(follows_after(1) == level::first_party_member);
+    CHECK(follows_after(1) == level::player_number);
     CHECK(!follows_after(0));
 }

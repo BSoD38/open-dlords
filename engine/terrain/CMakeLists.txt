@@ -8,7 +8,7 @@ odl_module(terrain
         ground_light.cpp
         land.cpp
         object_light.cpp
-        party_light.cpp
+        player_light.cpp
         scenery.cpp
 )
 

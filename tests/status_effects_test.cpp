@@ -38,9 +38,9 @@ Being creature() {
     return being;
 }
 
-Being member() {
+Being player() {
     Being being = creature();
-    being.member = true;
+    being.is_player = true;
     return being;
 }
 
@@ -118,15 +118,15 @@ TEST_CASE("status effects: in the Steam version sneaking has no end, and the Div
         const bool is_steam = in == &steam;
         CAPTURE(is_steam);
         StatusEffects on;
-        in->apply_status(on, member(), Status::Sneaking, 1);
-        in->apply_status(on, member(), Status::DivineAura, 20);
+        in->apply_status(on, player(), Status::Sneaking, 1);
+        in->apply_status(on, player(), Status::DivineAura, 20);
         on.aura = 15;
-        in->update(on, member(), 2, random);
+        in->update(on, player(), 2, random);
         CHECK(on.has(Status::Sneaking) == is_steam);
         CHECK(on.has(Status::DivineAura));
         CHECK(in->past_the_aura(on, 10) == (is_steam ? 0 : 10));
         CHECK(in->past_the_aura(on, 10) == (is_steam ? 5 : 10));
-        in->update(on, member(), 1, random);
+        in->update(on, player(), 1, random);
         CHECK(on.has(Status::DivineAura) == !is_steam);
     }
 }
@@ -169,15 +169,15 @@ TEST_CASE("status effects: who is slow can walk before it can act again") {
 TEST_CASE("status effects: a new illness adds a quarter of the old one, and the ill can walk") {
     std::minstd_rand random(1);
     StatusEffects on;
-    collectors.apply_condition(on, member(), Condition::Ill, 8, nullptr, random);
-    collectors.apply_condition(on, member(), Condition::Ill, 4, nullptr, random);
+    collectors.apply_condition(on, player(), Condition::Ill, 8, nullptr, random);
+    collectors.apply_condition(on, player(), Condition::Ill, 4, nullptr, random);
     CHECK(left_of(on, Condition::Ill) == 8.0F);
-    collectors.apply_condition(on, member(), Condition::Ill, 10, nullptr, random);
+    collectors.apply_condition(on, player(), Condition::Ill, 10, nullptr, random);
     CHECK(left_of(on, Condition::Ill) == 12.0F);
     CHECK(!rules::can_act(on));
     CHECK(rules::can_walk(on));
     CHECK(!rules::is_helpless(on));
-    collectors.update(on, member(), 12, random);
+    collectors.update(on, player(), 12, random);
     CHECK(rules::can_act(on));
     CHECK(!on.has(Condition::Ill));
 }
@@ -374,27 +374,27 @@ TEST_CASE("status effects: a cure takes its group") {
     StatusEffects on;
     for (const auto each : {Condition::Afraid, Condition::Charmed, Condition::Ill, Condition::Diseased,
                             Condition::Silenced, Condition::InVines}) {
-        CHECK(collectors.apply_condition(on, member(), each, 9, nullptr, random));
+        CHECK(collectors.apply_condition(on, player(), each, 9, nullptr, random));
     }
-    CHECK(collectors.cure(on, member(), Cure::Fear));
+    CHECK(collectors.cure(on, player(), Cure::Fear));
     CHECK(!on.has(Condition::Afraid));
     CHECK(!on.has(Condition::Charmed));
-    CHECK(collectors.cure(on, member(), Cure::Disease));
+    CHECK(collectors.cure(on, player(), Cure::Disease));
     CHECK(!on.has(Condition::Ill));
     CHECK(!on.has(Condition::Diseased));
-    collectors.apply_condition(on, member(), Condition::Ill, 9, nullptr, random);
-    CHECK(!collectors.cure(on, member(), Cure::Disease));
+    collectors.apply_condition(on, player(), Condition::Ill, 9, nullptr, random);
+    CHECK(!collectors.cure(on, player(), Cure::Disease));
     CHECK(on.has(Condition::Ill));
     CHECK(on.has(Condition::Silenced));
 
-    collectors.loosen(on, member(), 5);
+    collectors.loosen(on, player(), 5);
     CHECK(on.held == 4.0F);
     CHECK(on.has(Condition::InVines));
-    collectors.loosen(on, member(), 5);
+    collectors.loosen(on, player(), 5);
     CHECK(!on.has(Condition::InVines));
     CHECK(rules::can_act(on));
-    collectors.apply_condition(on, member(), Condition::Paralysed, 9, nullptr, random);
-    collectors.release(on, member());
+    collectors.apply_condition(on, player(), Condition::Paralysed, 9, nullptr, random);
+    collectors.release(on, player());
     CHECK(rules::can_act(on));
     CHECK(!on.has(Condition::Paralysed));
 }
@@ -414,10 +414,10 @@ TEST_CASE("status effects: the diseased heal by a quarter to three quarters") {
 TEST_CASE("status effects: death ends the statuses and the holds but frost, and coming back ends the rest") {
     std::minstd_rand random(1);
     StatusEffects on;
-    collectors.apply_status(on, member(), Status::Berserk, 60);
-    collectors.apply_condition(on, member(), Condition::Asleep, 5, nullptr, random);
-    collectors.apply_condition(on, member(), Condition::Blind, 5, nullptr, random);
-    collectors.freeze(on, member(), 5, false, random);
+    collectors.apply_status(on, player(), Status::Berserk, 60);
+    collectors.apply_condition(on, player(), Condition::Asleep, 5, nullptr, random);
+    collectors.apply_condition(on, player(), Condition::Blind, 5, nullptr, random);
+    collectors.freeze(on, player(), 5, false, random);
     on.enchantment = {7, 60};
     collectors.die(on);
     CHECK(on.statuses.empty());
@@ -425,7 +425,7 @@ TEST_CASE("status effects: death ends the statuses and the holds but frost, and 
     CHECK(!on.has(Condition::Asleep));
     CHECK(on.has(Condition::Frozen));
     CHECK(on.has(Condition::Blind));
-    Being dead = member();
+    Being dead = player();
     dead.hit_points = 0;
     collectors.update(on, dead, 60, random);
     CHECK(on.has(Condition::Frozen));
@@ -436,9 +436,9 @@ TEST_CASE("status effects: death ends the statuses and the holds but frost, and 
     CHECK(!rules::is_helpless(on));
     CHECK(!on.has(Condition::Blind));
     CHECK(on.held == 1.0F);
-    CHECK(collectors.is_untouchable(on, member(), nullptr));
-    collectors.update(on, member(), 3, random);
-    CHECK(!collectors.is_untouchable(on, member(), nullptr));
+    CHECK(collectors.is_untouchable(on, player(), nullptr));
+    collectors.update(on, player(), 3, random);
+    CHECK(!collectors.is_untouchable(on, player(), nullptr));
 }
 
 TEST_CASE("status effects: resistance takes half to all of its percentage off") {
@@ -466,7 +466,7 @@ TEST_CASE("status effects: resistance takes half to all of its percentage off") 
     Being spared = creature();
     spared.kind = 659;
     StatusEffects on;
-    const Being by = member();
+    const Being by = player();
     CHECK(collectors.resisted(10, DamageType::Magic, on, spared, &by, false, random) == 0);
     CHECK(collectors.resisted(10, DamageType::Magic, on, spared, nullptr, false, random) == 10);
     CHECK(!collectors.apply_condition(on, spared, Condition::Blind, 5, &by, random));
@@ -475,7 +475,7 @@ TEST_CASE("status effects: resistance takes half to all of its percentage off") 
 TEST_CASE("status effects: in the Steam version each level apart is a tenth of the resistance") {
     std::minstd_rand random(1);
     Being target = resisting(DamageType::Magic, 40);
-    Being by = member();
+    Being by = player();
     target.level = 5;
     by.level = 15;
     for (int i = 0; i < 100; ++i) {
@@ -492,31 +492,31 @@ TEST_CASE("status effects: in the Steam version each level apart is a tenth of t
     }
 }
 
-TEST_CASE("status effects: in the Steam version a member is held half as long each time, and three times at most") {
+TEST_CASE("status effects: in the Steam version a player is held half as long each time, and three times at most") {
     std::minstd_rand random(1);
     const auto weapon = weapon_with(2, 20);
     const Being attacker = creature();
-    for (const bool is_member : {false, true}) {
-        CAPTURE(is_member);
-        Being target = is_member ? member() : creature();
+    for (const bool is_player : {false, true}) {
+        CAPTURE(is_player);
+        Being target = is_player ? player() : creature();
         StatusEffects on;
         StatusEffects of_attacker;
         for (const float times : {1.0F, 0.5F, 0.25F, 0.0F}) {
             on.held = 0;
             on.rooted = 0;
             steam.hit(on, target, of_attacker, attacker, {weapon, {}, 1}, random);
-            CHECK(on.held == (is_member ? 8.0F * times : 20.0F));
+            CHECK(on.held == (is_player ? 8.0F * times : 20.0F));
         }
         steam.update(on, target, 20, random);
         on.held = 0;
         steam.hit(on, target, of_attacker, attacker, {weapon, {}, 1}, random);
-        CHECK(on.held == (is_member ? 8.0F : 20.0F));
+        CHECK(on.held == (is_player ? 8.0F : 20.0F));
     }
 }
 
 TEST_CASE("status effects: the effects of a weapon take hold on who is hit") {
     std::minstd_rand random(1);
-    const Being attacker = member();
+    const Being attacker = player();
     const auto after = [&](std::uint16_t effect, std::uint16_t strength, const Being& target) {
         StatusEffects on;
         StatusEffects of_attacker;
@@ -562,7 +562,7 @@ TEST_CASE("status effects: a killing blow needs a weak target") {
         for (int i = 0; i < 1000; ++i) {
             StatusEffects on;
             StatusEffects of_attacker;
-            times += collectors.hit(on, target, of_attacker, member(), {weapon, {}, 5}, random).kills ? 1 : 0;
+            times += collectors.hit(on, target, of_attacker, player(), {weapon, {}, 5}, random).kills ? 1 : 0;
         }
         return times;
     };
@@ -586,7 +586,7 @@ TEST_CASE("status effects: the strike effect of a weapon burns or chills") {
     blade.level = 10;
     // A creature strikes with it as with one of level 4.
     CHECK(rules::strike_effect_of(blade, attacker) == StrikeEffect{6, 0, 1.5F});
-    attacker.member = true;
+    attacker.is_player = true;
     const StrikeEffect enchantment{1, 95};
     CHECK(rules::strike_effect_of(blade, attacker, enchantment) == enchantment);
     attacker.magic_weaponry = 10;
@@ -600,7 +600,7 @@ TEST_CASE("status effects: the strike effect of a weapon burns or chills") {
 
     StatusEffects on;
     StatusEffects of_attacker;
-    CHECK(!collectors.hit(on, creature(), of_attacker, member(), {blade, {8, 126}, 7}, random).kills);
+    CHECK(!collectors.hit(on, creature(), of_attacker, player(), {blade, {8, 126}, 7}, random).kills);
     // Half of 7 as the strength, for 250 × (3 + 6) ms.
     CHECK(on.burn.sprite == 126);
     CHECK(on.burn.strength == 3);
@@ -613,9 +613,9 @@ TEST_CASE("status effects: the touches add to a hit and are spent on it") {
         const bool is_steam = in == &steam;
         CAPTURE(is_steam);
         StatusEffects of_attacker;
-        in->apply_status(of_attacker, member(), Status::BurningHands, 60);
+        in->apply_status(of_attacker, player(), Status::BurningHands, 60);
         StatusEffects on;
-        auto taken = in->hit(on, creature(), of_attacker, member(), {{}, {}, 40}, random);
+        auto taken = in->hit(on, creature(), of_attacker, player(), {{}, {}, 40}, random);
         CHECK(taken.shown.number == 5);
         CHECK(on.burn.sprite == 110);
         // 250 × (20 + 6) ms, 5 or 6 seconds at the most, and 100 × 10 ms.
@@ -624,24 +624,24 @@ TEST_CASE("status effects: the touches add to a hit and are spent on it") {
         CHECK(of_attacker.statuses[0].left == (is_steam ? 57.0F : 57.5F));
 
         of_attacker = {};
-        in->apply_status(of_attacker, member(), Status::FreezingTouch, 60);
+        in->apply_status(of_attacker, player(), Status::FreezingTouch, 60);
         on = {};
-        in->hit(on, creature(), of_attacker, member(), {{}, {}, 40, true}, random);
+        in->hit(on, creature(), of_attacker, player(), {{}, {}, 40, true}, random);
         CHECK(on == StatusEffects{});
         CHECK(of_attacker.statuses[0].left == 60.0F);
-        in->hit(on, creature(), of_attacker, member(), {{}, {}, 40, false, {7.9F}}, random);
+        in->hit(on, creature(), of_attacker, player(), {{}, {}, 40, false, {7.9F}}, random);
         CHECK(left_of(on, Condition::Frozen) == 7.0F);
         CHECK(of_attacker.statuses[0].left == 57.5F);
     }
 }
 
-TEST_CASE("status effects: a creature that fights for a member does so for a time") {
+TEST_CASE("status effects: a creature that fights for a player does so for a time") {
     std::minstd_rand random(1);
     StatusEffects on;
-    Being by = member();
+    Being by = player();
     by.level = 20;
     CHECK(!collectors.possess(on, creature(), 2, 15, by, random));
-    CHECK(!steam.possess(on, member(), 2, 15, by, random));
+    CHECK(!steam.possess(on, player(), 2, 15, by, random));
     // 5 × (17 + 20 − 5) percent.
     CHECK(steam.possess(on, creature(), 2, 15, by, random));
     CHECK(on.owner == 2);
@@ -733,7 +733,7 @@ TEST_CASE("status effects: what a hit of the Steam version does to them") {
     std::minstd_rand random(1);
     const rules::CombatRules combat_rules(true);
     Fighter attacker;
-    attacker.member = true;
+    attacker.is_player = true;
     attacker.dexterity = 0;
     attacker.level = 1;
     Fighter target;

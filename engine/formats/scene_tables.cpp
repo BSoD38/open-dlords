@@ -42,7 +42,7 @@ std::int16_t read_state(ByteReader& reader, const char* table) {
 
 SceneRepeat read_repeat(ByteReader& reader, const char* table) {
     const auto repeat = reader.read<std::uint8_t>();
-    if (repeat > static_cast<std::uint8_t>(SceneRepeat::OncePerPartyMember)) {
+    if (repeat > static_cast<std::uint8_t>(SceneRepeat::OncePerPlayer)) {
         throw FormatError(std::string(table) + ": unknown repeat mode");
     }
     return static_cast<SceneRepeat>(repeat);

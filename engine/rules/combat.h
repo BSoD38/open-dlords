@@ -16,7 +16,7 @@ namespace odl::rules {
 
 // The combat stats of an attacker or a target. Each release uses its own subset.
 struct Fighter {
-    bool member = false;
+    bool is_player = false;
     int level = 1;
     // Collector's Edition only. A hit is rolled as `strike` against the target's `parry`, then against its
     // `armour`.
@@ -33,7 +33,7 @@ struct Fighter {
     int dexterity = 0;
     int agility = 0;
     int skill = 0;
-    // Steam release, party members only. `dodge` is the dodge chance added by worn items, in percent.
+    // Steam release, player characters only. `dodge` is the dodge chance added by worn items, in percent.
     // `armour_skill` multiplies the armour. A higher `armour_quality` makes the armour absorb less.
     int dodge = 0;
     double armour_skill = 1.0;
@@ -46,11 +46,11 @@ struct Fighter {
     // For knockback. `kind` is the index of the creature's record, `body_type` its index in the body table.
     int weight = 150;
     bool pushes = true;
-    // Party members only: the skill level that weapons with a strike effect require.
+    // Player characters only: the skill level that weapons with a strike effect require.
     int magic_weaponry = 0;
-    // Party members only. `parry_skill` is the level in Parry. `weapon_skill` is the level in the skill of the weapon
-    // in hand, and for the attacker of a melee hit in that of the weapon that deals it: the Collector's Edition takes
-    // the attacker's off the target's armour, and the Steam release adds half the target's to its Parry.
+    // Player characters only. `parry_skill` is the level in Parry. `weapon_skill` is the level in the skill of the
+    // weapon in hand, and for the attacker of a melee hit in that of the weapon that deals it: the Collector's Edition
+    // takes the attacker's off the target's armour, and the Steam release adds half the target's to its Parry.
     // `kung_fu` is the level in Kung Fu, for the attacker of a hit that counts it (`counts_kung_fu`).
     int parry_skill = 0;
     int weapon_skill = 0;
@@ -66,8 +66,8 @@ struct Fighter {
     int armour_percent = 0;
 };
 
-// The attacker of damage that nobody deals: it pushes as that of a member does (1.5C `00426890`).
-inline constexpr Fighter no_attacker{.member = true};
+// The attacker of damage that nobody deals: it pushes as that of a player does (1.5C `00426890`).
+inline constexpr Fighter no_attacker{.is_player = true};
 
 // The attacker of a move of this style. The Collector's Edition reads `strike` and the Steam release `skill`.
 inline Fighter with_style(Fighter attacker, const StyleBonus& style) {
@@ -112,7 +112,7 @@ struct AttackResult {
 
 // How a target staggers when hurt, and for how long it can do nothing else.
 struct Stagger {
-    // `Light` only makes a party member wait. Few body types can get a `Knockdown`.
+    // `Light` only makes a player character wait. Few body types can get a `Knockdown`.
     enum class Severity : std::uint8_t { Light, Medium, Heavy, Knockdown };
 
     Severity severity = Severity::Light;
@@ -166,17 +166,16 @@ float push_of(const AttackResult& result, const Fighter& attacker, const Fighter
 struct HeldShield {
     const data::ItemRecord& item;
     std::int32_t condition = 0;
-    // A party member's level in the Shield skill, and the grade of the shield. Without a skill, as for creatures, the
-    // grade is not used.
+    // A player character's level in the Shield skill, and the grade of the shield. Without a skill, as for creatures,
+    // the grade is not used.
     std::optional<int> skill{};
     int grade = 1;
 };
 
-// How blocking works for a party member (1.5C `00443e00`, `00442420` and `00497f80`; Steam `0044bf70`,
-// `0044ab40` and `004064b0`).
+// How blocking works for a player character (1.5C `00443e00`, `00442420` and `00497f80`; Steam `0044bf70`, `0044ab40`
+// and `004064b0`).
 struct Guard {
-    // Movement while the guard is up: `pace` multiplies the member's speed, `speed` is the animation's playback
-    // rate.
+    // Movement while the guard is up: `pace` multiplies the player's speed, `speed` is the animation's playback rate.
     struct Step {
         float pace = 1;
         float speed = 1;
@@ -186,9 +185,9 @@ struct Guard {
     Step back;
     // Whether moving diagonally backwards uses the `back` step rather than the `sideways` one.
     bool back_before_sideways = false;
-    // True: the guard stays up while the button is held. Swinging lowers it, and the member can jump.
-    // False: a press raises the guard for `seconds` plus a random 0 to `more_seconds`. The member can neither
-    // swing nor jump meanwhile. Staggering ends the guard early, and raising it again takes a new press.
+    // True: the guard stays up while the button is held. Swinging lowers it, and the player can jump.
+    // False: a press raises the guard for `seconds` plus a random 0 to `more_seconds`. The player can neither swing nor
+    // jump meanwhile. Staggering ends the guard early, and raising it again takes a new press.
     bool while_held = false;
     float seconds = 0;
     float more_seconds = 0;
@@ -222,30 +221,30 @@ public:
     float strength_of_a_creature(std::minstd_rand& random, int tenths = 0) const;
     // The stats of a newly created creature. The Steam release rolls its attributes.
     Fighter creature(const formats::MonsterRecord& kind, float strength, std::minstd_rand& random) const;
-    // Includes what worn items add, and in the Collector's Edition what an item costs a member that lacks the
+    // Includes what worn items add, and in the Collector's Edition what an item costs a player that lacks the
     // Strength or the skill for it (1.5C `004defe0` and `004def50`, Steam `004fae80`, `0041e5a0` and `0041e520`).
     // shortcut: bonuses to influence, power and critical hits do not count; add them once something reads them.
-    Fighter member(const data::Character& character, const data::ItemTable& items) const;
-    // A member's resistances in percent, by `data::DamageType`: those of its `race`, its gear and its heraldries. The
+    Fighter player_fighter(const data::Character& character, const data::ItemTable& items) const;
+    // A player's resistances in percent, by `data::DamageType`: those of its `race`, its gear and its heraldries. The
     // record of a shield adds none (1.5C `004defe0` and `00418900`, Steam `004fae80` and `0041eb50`).
-    std::array<int, 6> resistances(const data::Character& member, const data::ItemTable& items,
+    std::array<int, 6> resistances(const data::Character& character, const data::ItemTable& items,
                                    const data::Race& race) const;
-    // The member as the attacker of one hit of a melee move (1.5C `00426d60`, Steam `0042b0d0`). `weapon` deals the
+    // The player as the attacker of one hit of a melee move (1.5C `00426d60`, Steam `0042b0d0`). `weapon` deals the
     // hit: the empty hand is an item too. `style` is `Move::style`, and `second` is `Hit::second`. It adds the skill
     // of the weapon, or Kung Fu for a style that counts it. The second hit of a move has 10 less strike and half the
     // skill in the Collector's Edition, where a skill of two weapons adds its level; in the Steam release the skill
     // counts no higher than halfway to that of two weapons.
     Fighter attacker(const data::Character& character, const data::ItemTable& items, const data::ItemRecord& weapon,
                      std::uint8_t style, bool second) const;
-    // How far the member falls short of what all that it wears requires. 0 in the Steam release (1.5C `004defe0`).
-    int shortfall_of_gear(const data::Character& member, const data::ItemTable& items) const;
-    std::int32_t max_hit_points(const data::Character& member) const;
+    // How far the player falls short of what all that it wears requires. 0 in the Steam release (1.5C `004defe0`).
+    int shortfall_of_gear(const data::Character& character, const data::ItemTable& items) const;
+    std::int32_t max_hit_points(const data::Character& character) const;
     // 0 in the Collector's Edition.
-    std::int32_t max_mana(const data::Character& member) const;
-    // How long a member can hold its breath, in seconds (1.5C `004d7380`, Steam `004f31a0`).
-    std::int32_t max_breath(const data::Character& member) const;
-    // The damage a member takes each time it is hurt by drowning (1.5C `00496ac0`, Steam `004ac530`).
-    std::int32_t drowning_damage(const data::Character& member, std::minstd_rand& random) const;
+    std::int32_t max_mana(const data::Character& character) const;
+    // How long a player can hold its breath, in seconds (1.5C `004d7380`, Steam `004f31a0`).
+    std::int32_t max_breath(const data::Character& character) const;
+    // The damage a player takes each time it is hurt by drowning (1.5C `00496ac0`, Steam `004ac530`).
+    std::int32_t drowning_damage(const data::Character& character, std::minstd_rand& random) const;
     Weapon weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make = std::nullopt,
                   const std::optional<std::int32_t>& condition = std::nullopt) const;
     // A creature's hit points: `rolled` is from its record's dice.
@@ -256,13 +255,13 @@ public:
     // The delay after a creature's attack, in seconds, and after it shoots or throws.
     float attack_delay(const formats::MonsterRecord& kind, float strength) const;
     float shot_delay(const formats::MonsterRecord& kind, float strength) const;
-    // The minimum delay after a party member's attack, in seconds.
-    float attack_delay(const data::Character& member, const data::ItemTable& items) const;
+    // The minimum delay after a player character's attack, in seconds.
+    float attack_delay(const data::Character& character, const data::ItemTable& items) const;
     // The same after it shoots a bow, or throws a weapon (1.5C `0042c1e0` and `0042c620`, Steam `00437f40` and
     // `004383c0`).
-    float shot_delay(const data::Character& member, const data::ItemTable& items, bool thrown) const;
-    // Divides the duration of a member's swings. `stance` is a result of `weapon_stance`.
-    float attack_speed(const data::Character& member, std::uint8_t stance) const;
+    float shot_delay(const data::Character& character, const data::ItemTable& items, bool thrown) const;
+    // Divides the duration of a player's swings. `stance` is a result of `weapon_stance`.
+    float attack_speed(const data::Character& character, std::uint8_t stance) const;
     AttackResult resolve_attack(const Fighter& attacker, const Weapon& weapon, const Fighter& target,
                                 std::minstd_rand& random) const;
     // A shot or thrown item meets `target` (1.5C `00428ba0`, Steam `0042d9b0`). `missile` is the item that flies: the
@@ -277,27 +276,27 @@ public:
     // The condition of a shield after it was hit (1.5C `00426020`, Steam `00428f40`). At 0 the shield breaks in the
     // Collector's Edition. In the Steam release it stays, but blocks little.
     std::int32_t condition_after(const AttackResult& result, const HeldShield& shield, std::minstd_rand& random) const;
-    // Wears the member's shield, and removes it if it breaks.
-    void wear_shield(data::Character& member, const data::ItemTable& items, const AttackResult& result,
+    // Wears the player's shield, and removes it if it breaks.
+    void wear_shield(data::Character& character, const data::ItemTable& items, const AttackResult& result,
                      std::minstd_rand& random) const;
-    // Wears one random piece of the member's armour, and removes it if it breaks (1.5C `00425a40`, Steam
-    // `00425380`). Returns the rating of that piece, which `weapon_after` takes, or 0 when no armour was hit.
-    int wear_armour(data::Character& member, const data::ItemTable& items, const AttackResult& result,
+    // Wears one random piece of the player's armour, and removes it if it breaks (1.5C `00425a40`, Steam `00425380`).
+    // Returns the rating of that piece, which `weapon_after` takes, or 0 when no armour was hit.
+    int wear_armour(data::Character& character, const data::ItemTable& items, const AttackResult& result,
                     std::minstd_rand& random) const;
     // The condition of a weapon after this attack with it. It wears in the Steam release only (`004258f0`), and at 0 it
     // stays. `armour` is the rating of the armour that was hit, which counts when no shield of `target` was hit.
     std::int32_t weapon_after(const AttackResult& result, const data::ItemRecord& item, std::int32_t condition,
                               const Fighter& target, int armour, std::minstd_rand& random) const;
-    // Wears the weapon that the member struck `target` with: the one in its main hand, or with `second` the one in its
+    // Wears the weapon that the player struck `target` with: the one in its main hand, or with `second` the one in its
     // second hand.
-    void wear_weapon(data::Character& member, const data::ItemTable& items, const AttackResult& result,
+    void wear_weapon(data::Character& character, const data::ItemTable& items, const AttackResult& result,
                      const Fighter& target, std::minstd_rand& random, bool second = false) const;
     // Rolls whether a creature that avoided this attack lowers its guard and can strike back without waiting.
     bool counters_at_once(const AttackResult& result, std::minstd_rand& random) const;
     // How a target of this body type staggers from damage, or nothing if it does not. `recently_hurt` is whether it was
     // already hurt in the last `seconds_recently_hurt` (1.5C `0041ba50` and `0041b760`, Steam `00427eb0` and
     // `00427b00`).
-    // `iron_will` is a party member's level in that skill, which lessens the damage that staggers it.
+    // `iron_will` is a player character's level in that skill, which lessens the damage that staggers it.
     HitReaction hit_reaction(const DamageTaken& damage, bool recently_hurt, std::size_t body_type,
                              std::minstd_rand& random, int iron_will = 0) const;
     std::optional<Stagger> stagger(const DamageTaken& damage, bool recently_hurt, std::size_t body_type,
@@ -312,8 +311,8 @@ public:
         return steam_version_ ? Guard{{0.75F, 1.675F}, {0.75F, 1.5F}, {0.9F, 1.35F}, true, true}
                               : Guard{{0.45F}, {0.6F}, {1.0F}, false, false, 1.0F, 1.0F};
     }
-    // A member takes its fighting stance when an enemy is within this distance, and within this angle to
-    // either side of where it faces (1.5C `00494910` as called by `00442700`, Steam `004a9e60` and `0044b450`).
+    // A player takes its fighting stance when an enemy is within this distance, and within this angle to either side of
+    // where it faces (1.5C `00494910` as called by `00442700`, Steam `004a9e60` and `0044b450`).
     // In world units, and in units of 1024 to a full turn.
     float combat_range() const { return steam_version_ ? 32768.0F : 24576.0F; }
     float combat_arc() const { return steam_version_ ? 192.0F : 128.0F; }
@@ -322,8 +321,8 @@ public:
     float hit_depth() const { return steam_version_ ? 960.0F : 1024.0F; }
 
 private:
-    void set_condition(data::Character& member, std::size_t place, std::int32_t left) const;
-    int delay_ms(const data::Character& member, const data::ItemTable& items) const;
+    void set_condition(data::Character& character, std::size_t place, std::int32_t left) const;
+    int delay_ms(const data::Character& character, const data::ItemTable& items) const;
     float delay_after(double of_the_attack_ms, const formats::MonsterRecord& kind, float strength) const;
 
     bool steam_version_;

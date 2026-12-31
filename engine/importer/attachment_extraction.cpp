@@ -41,7 +41,7 @@ constexpr std::uint32_t untouched = 0x7FF2;
 constexpr std::uint32_t none = 0xFFFFFFFF;
 // The routine that picks a body type's hair takes three more arguments on the stack.
 constexpr std::uint32_t hair_stack_bytes = 12;
-// The routines that pick a model for a member of the party take its sex on the stack.
+// The routines that pick a model for a player character take its sex on the stack.
 constexpr std::uint32_t sex_stack_bytes = 4;
 // The fake object address that the stubs return for every callee of the routine that makes a creature's
 // object.
@@ -201,7 +201,7 @@ std::optional<std::vector<std::optional<std::uint8_t>>> shields_picked_by(const 
 using Hair = AttachmentTable::Hair;
 
 // The hair that a routine picks for a body type, as an item for each kind of helm. Its three stack arguments are
-// the chosen look of a party creature.
+// the chosen look of a player character.
 std::optional<Hair> hair_picked_by(const PeImage& image, std::uint32_t entry, std::uint32_t body_type,
                                    data::Look look) {
     const auto picked = [look](X86Machine& machine) {
@@ -473,15 +473,15 @@ void read_replacements(const PeImage& image, const std::vector<std::uint32_t>& c
     }
 }
 
-// A routine that looks up a model for a party member by race and sex, and returns the model unchanged if
-// its table does not have it.
-struct MembersLookup {
+// A routine that looks up a model for a player character by race and sex, and returns the model unchanged if its table
+// does not have it.
+struct PlayerModelLookup {
     std::uint32_t entry = 0;
     // The addresses of the models in its table.
     std::vector<std::uint32_t> models_at;
 };
 
-std::optional<Run> run_for_a_member(const PeImage& image, std::uint32_t entry, std::uint32_t model,
+std::optional<Run> run_for_a_player(const PeImage& image, std::uint32_t entry, std::uint32_t model,
                                     std::uint32_t people, std::uint32_t sex) {
     return run_in_the_image(image, entry, model, people, [sex](X86Machine& machine) {
         const auto stack = machine.reg(X86Machine::ESP) - sex_stack_bytes;
@@ -490,25 +490,25 @@ std::optional<Run> run_for_a_member(const PeImage& image, std::uint32_t entry, s
     });
 }
 
-std::optional<MembersLookup> members_lookup_at(const PeImage& image, std::uint32_t entry) {
-    const auto missed = run_for_a_member(image, entry, no_model, 0, 0);
+std::optional<PlayerModelLookup> player_model_lookup_at(const PeImage& image, std::uint32_t entry) {
+    const auto missed = run_for_a_player(image, entry, no_model, 0, 0);
     if (!missed || missed->result != no_model || missed->loads.empty()) {
         return std::nullopt;
     }
-    MembersLookup lookup{entry, missed->loads};
+    PlayerModelLookup lookup{entry, missed->loads};
     std::sort(lookup.models_at.begin(), lookup.models_at.end());
     lookup.models_at.erase(std::unique(lookup.models_at.begin(), lookup.models_at.end()), lookup.models_at.end());
     return lookup;
 }
 
-struct MembersModels {
-    std::vector<AttachmentTable::MembersModel> models;
+struct PlayerItemModels {
+    std::vector<AttachmentTable::PlayerItemModel> models;
     // The address from which the routine loads the replacement for the first of them.
     std::uint32_t first_given_at = 0;
 };
 
-MembersModels members_models_of(const PeImage& image, const MembersLookup& lookup) {
-    MembersModels found;
+PlayerItemModels player_item_models_of(const PeImage& image, const PlayerModelLookup& lookup) {
+    PlayerItemModels found;
     for (const auto address : lookup.models_at) {
         const auto model = image.number_at(address);
         // An earlier record of the same model shadows this one.
@@ -517,13 +517,13 @@ MembersModels members_models_of(const PeImage& image, const MembersLookup& looku
             })) {
             continue;
         }
-        AttachmentTable::MembersModel of_the_model{static_cast<std::int32_t>(model), {}};
+        AttachmentTable::PlayerItemModel of_the_model{static_cast<std::int32_t>(model), {}};
         for (std::uint32_t people = 0; people < AttachmentTable::peoples; ++people) {
             for (std::uint32_t sex = 0; sex < 2; ++sex) {
-                const auto given = run_for_a_member(image, lookup.entry, model, people, sex);
+                const auto given = run_for_a_player(image, lookup.entry, model, people, sex);
                 if (!given || given->loads.empty() || image.number_at(given->loads.back()) != given->result) {
                     throw FormatError(
-                        "attachments: a table of a member's models that the game reads in a way the importer "
+                        "attachments: a table of a player's models that the game reads in a way the importer "
                         "does not know");
                 }
                 if (found.models.empty() && people == 0 && sex == 0) {
@@ -537,11 +537,11 @@ MembersModels members_models_of(const PeImage& image, const MembersLookup& looku
     return found;
 }
 
-// The tables of the models that a party member shows in place of an item's model: one of helms that a
-// single routine reads, and one of pairs of shoulder pieces that two routines read, one for each side.
-void read_members_models(Code& code, const std::vector<std::uint32_t>& candidates, AttachmentTable& table) {
+// The tables of the models that a player character shows in place of an item's model: one of helms that a single
+// routine reads, and one of pairs of shoulder pieces that two routines read, one for each side.
+void read_player_item_models(Code& code, const std::vector<std::uint32_t>& candidates, AttachmentTable& table) {
     const auto& image = code.image();
-    std::map<std::vector<std::uint32_t>, std::vector<MembersLookup>> by_table;
+    std::map<std::vector<std::uint32_t>, std::vector<PlayerModelLookup>> by_table;
     for (const auto entry : candidates) {
         try {
             if (code.stack_release_of(entry) != sex_stack_bytes) {
@@ -550,34 +550,34 @@ void read_members_models(Code& code, const std::vector<std::uint32_t>& candidate
         } catch (const FormatError&) {
             continue;
         }
-        if (const auto lookup = members_lookup_at(image, entry)) {
+        if (const auto lookup = player_model_lookup_at(image, entry)) {
             by_table[lookup->models_at].push_back(*lookup);
         }
     }
-    const MembersLookup* single = nullptr;
-    const std::vector<MembersLookup>* sides = nullptr;
+    const PlayerModelLookup* single = nullptr;
+    const std::vector<PlayerModelLookup>* sides = nullptr;
     for (const auto& [models_at, lookups] : by_table) {
         if (lookups.size() == 1 && single == nullptr) {
             single = &lookups.front();
         } else if (lookups.size() == 2 && sides == nullptr) {
             sides = &lookups;
         } else {
-            throw FormatError("attachments: more tables of a member's models than the importer knows what to do with");
+            throw FormatError("attachments: more tables of a player's models than the importer knows what to do with");
         }
     }
     if (single == nullptr || sides == nullptr) {
-        throw FormatError("attachments: no routines in the executable give the models that a member of the party shows");
+        throw FormatError("attachments: no routines in the executable give the models that a player character shows");
     }
-    table.members_helms = members_models_of(image, *single).models;
-    auto one = members_models_of(image, sides->front());
-    auto other = members_models_of(image, sides->back());
+    table.player_helms = player_item_models_of(image, *single).models;
+    auto one = player_item_models_of(image, sides->front());
+    auto other = player_item_models_of(image, sides->back());
     if (one.first_given_at == other.first_given_at) {
-        throw FormatError("attachments: the two sides of a member's shoulder pieces come from one place");
+        throw FormatError("attachments: the two sides of a player's shoulder pieces come from one place");
     }
     // A record holds the right side's model before the left side's.
     const bool one_is_right = one.first_given_at < other.first_given_at;
-    table.members_right_shoulders = std::move(one_is_right ? one.models : other.models);
-    table.members_left_shoulders = std::move(one_is_right ? other.models : one.models);
+    table.player_right_shoulders = std::move(one_is_right ? one.models : other.models);
+    table.player_left_shoulders = std::move(one_is_right ? other.models : one.models);
 }
 
 struct Dressing {
@@ -670,7 +670,7 @@ AttachmentTable extract_attachments(const PeImage& image, std::size_t body_type_
     table.other_body_types = rules_of(body_type_count);
     const auto called_to_attach = code.routines_called_by(dressing.attach);
     read_replacements(image, called_to_attach, table);
-    read_members_models(code, called_to_attach, table);
+    read_player_item_models(code, called_to_attach, table);
     return table;
 }
 

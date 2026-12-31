@@ -41,14 +41,14 @@ const char* repeat_text(SceneRepeat repeat) {
     switch (repeat) {
     case SceneRepeat::Always: return "always";
     case SceneRepeat::Once: return "once";
-    case SceneRepeat::OncePerPartyMember: return "once per member";
+    case SceneRepeat::OncePerPlayer: return "once per player";
     }
     return "?";
 }
 
 const char* watch_text(SceneBounds::Watch watch) {
     switch (watch) {
-    case SceneBounds::Watch::PartyMember: return "party member";
+    case SceneBounds::Watch::Player: return "player character";
     case SceneBounds::Watch::PlayerSlot: return "player slot";
     case SceneBounds::Watch::Creature: return "creature";
     case SceneBounds::Watch::OtherCreature: return "other creature";

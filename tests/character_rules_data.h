@@ -65,9 +65,9 @@ inline odl::data::CharacterRules test_character_rules(bool steam = false) {
     return rules;
 }
 
-// A caller and a routine shaped like the game's, which gives the member in ECX the common kit when EDX is 0, and
-// otherwise the kit of its class, the byte at 0x2E of the member. Then come the routine that gives an item, the one
-// that looks for an item and the one that computes the member's stats. The code can lie at any address.
+// A caller and a routine shaped like the game's, which gives the player in ECX the common kit when EDX is 0, and
+// otherwise the kit of its class, the byte at 0x2E of the player. Then come the routine that gives an item, the one
+// that looks for an item and the one that computes the player's stats. The code can lie at any address.
 inline std::vector<std::byte> build_kit_code(const odl::data::CharacterRules& rules, bool steam) {
     Assembler code(0);
     const auto give = [&](const std::vector<odl::data::KitItem>& kit) {

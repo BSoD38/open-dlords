@@ -26,7 +26,7 @@ through `0051b680` before it draws the level.
 
 All three are camera-relative: `0051b570` sets a camera with the orientation of the view at
 the origin of the world (`009cb700`), and the positions of the moon and the clouds are
-relative to it. Nothing of the sky moves when the party does.
+relative to it. Nothing of the sky moves when the player does.
 
 Nothing of it writes depth, and none of it is in the fog. What is drawn later covers it;
 where nothing is drawn, the sky shows. The far ground fades to the colour of the fog, which
@@ -36,7 +36,7 @@ None of it is drawn while [the camera is under water](#under-water).
 
 ### Under water
 
-The camera is under water while the member it follows is: one that is in water deep enough to
+The camera is under water while the player it follows is: one that is in water deep enough to
 swim, with its feet at least its height below the surface. The follow camera (`0051c1c0`,
 Steam `00540370`) says so anew each frame in a flag (`006b01e4`, Steam `007f0f2c`), which the
 routines of the sky test, and the frame routine [for the
@@ -171,10 +171,10 @@ the same filtering.
 
 ### The red sky's clouds
 
-While the party is under [the red sky](terrain-drawing.md#the-red-sky) of the overworld's
+While the player is under [the red sky](terrain-drawing.md#the-red-sky) of the overworld's
 first segment, the two images are `sky/firecloud-lg.al8` and `sky/firecloud-sm.al8`
-(`0051a880`, which the frame routine calls when the party crosses the border). They are as
-large as the usual ones.
+(`0051a880`, which the frame routine calls when the player crosses the border). They are
+as large as the usual ones.
 
 ## No sun
 
@@ -202,7 +202,7 @@ the first.
 Under the red sky, where x is below 393,216 and z below 786,432, the game draws neither
 moon nor stars, and lights the clouds red.
 
-The Collector's Edition checks the party's position alone, in every segment (`00401590`,
+The Collector's Edition checks the player's position alone, in every segment (`00401590`,
 `0051a950`, `0051ac40`). A level is placed in the world where [its segment puts
 it](../formats/segment-table.md#arguments-of-the-level-reader), and every level under the sky
 lies inside that rectangle. So in the Collector's Edition no level has a moon or stars, and
@@ -292,10 +292,10 @@ right sky fades in over the first five seconds.
 
 **The placement.** The dome is drawn through [the routines that draw any
 model](model-drawing.md), 1,024 times as large as its file has it and without rotation, at
-the party's position less 32,768 units of height. Its radius is then about 45,800 units: the
-zenith is some 13,000 units above the party, and the rim, as far below the party as the
-centre, is where the ground's fog has long hidden everything. It moves with the party, so
-nothing of it ever comes nearer. Its file has an animation of three and a third seconds
+the player's position less 32,768 units of height. Its radius is then about 45,800 units:
+the zenith is some 13,000 units above the player, and the rim, as far below the player as
+the centre, is where the ground's fog has long hidden everything. It moves with the player,
+so nothing of it ever comes nearer. Its file has an animation of three and a third seconds
 that leaves it still: the one curve of it [holds no
 rotation](../formats/gr2.md#the-curves-of-the-newest-tag).
 
@@ -304,10 +304,10 @@ not mirrored, which leaves the inside of the dome. The model in place is opaque;
 coming in is alpha-blended over it by its opacity.
 
 **The light.** A model of the sky is lit like a prop, but by one light of its own in place
-of those around it (Steam `004a4800`). The light is at the party's position. Its range is 32
-times the radius of the sphere around the dome's bounding box, some 2,200,000 units, so its
-[falloff](model-drawing.md#the-sums) takes off less than 3 hundredths anywhere on the dome.
-Each channel of its colour is the square of [the light of the
+of those around it (Steam `004a4800`). The light is at the player's position. Its range is
+32 times the radius of the sphere around the dome's bounding box, some 2,200,000 units, so
+its [falloff](model-drawing.md#the-sums) takes off less than 3 hundredths anywhere on the
+dome. Each channel of its colour is the square of [the light of the
 day](terrain-drawing.md#the-light-of-the-day) on the ground, out of 255, divided by 256:
 white at noon, and 81 of 255 at night. Under an overcast sky all three channels are that of
 the blue, times 102 / 255. Being the only light, it stands where the main light of [the
@@ -320,9 +320,9 @@ the dome is
 texture × min(colour × 1.33 × falloff, 1) × max(N · L, 0)
 ```
 
-where N is the normal, which points into the dome, and L the direction to the party. The
-party is nearer the zenith than the centre of the sphere is, so N · L is 1 overhead and 0.7
-at eye level: the sky is the brighter the higher one looks, and never brighter than its
+where N is the normal, which points into the dome, and L the direction to the player. The
+player is nearer the zenith than the centre of the sphere is, so N · L is 1 overhead and
+0.7 at eye level: the sky is the brighter the higher one looks, and never brighter than its
 texture.
 
 While [the camera is under water](#under-water) the dome is drawn all the same, the only part
@@ -413,7 +413,7 @@ weather](../viewer.md#the-sky) and does not draw one, and it opens under the sky
 hour, without the fade from the fair sky of the day that starts a segment in the game.
 
 A scene says whether [the camera is under water](#under-water), and the sky then has
-neither stars nor moon nor clouds. The game says so while the top of the member it follows
+neither stars nor moon nor clouds. The game says so while the top of the player it follows
 is below the surface, which is the game's own test. The viewer's camera follows nobody, so
 there it is the camera itself that has to be under the surface.
 

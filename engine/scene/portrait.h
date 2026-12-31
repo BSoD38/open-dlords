@@ -15,7 +15,7 @@
 #include <cstdint>
 
 // How the Steam version takes the portrait of a creature (`00504bf0`, `00505010`):
-// docs/systems/ui.md#the-portrait-on-the-member-frame.
+// docs/systems/ui.md#the-portrait-on-the-player-frame.
 namespace odl::scene {
 
 // The side of the square portrait, in pixels.
@@ -50,8 +50,7 @@ struct PortraitSubject {
     glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
     float radius = 0;
     data::LightFactors factors;
-    // Whether the player leads it.
-    bool leads = false;
+    bool is_player = false;
 };
 
 struct Portrait {
@@ -66,7 +65,7 @@ struct Portrait {
 };
 // `units` is the number of scene units to the world unit. The camera is on the side of the game's. For a body with
 // the bone `Bip01 Head` it stands as far off as makes the head half as wide as the portrait, in the middle of what the
-// member frame shows, on any screen. Another body gets the game's shot.
+// player frame shows, on any screen. Another body gets the game's shot.
 Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodies, float field_of_view, float units);
 
 } // namespace odl::scene

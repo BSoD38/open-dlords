@@ -27,9 +27,8 @@ constexpr std::string_view over_message = "SetDAKModelPartAnimation: AddAnimatio
 constexpr std::uint64_t step_limit = 10'000;
 constexpr std::uint32_t max_stack_arguments = 16;
 
-// A creature number outside the party. Its record points to an object, which points to the object of the
-// creature's model. Each of the two is filled with one repeated byte, so the offsets of the pointers do not
-// matter.
+// A creature number that is no player character's. Its record points to an object, which points to the object of the
+// creature's model. Each of the two is filled with one repeated byte, so the offsets of the pointers do not matter.
 constexpr std::uint32_t creature = 9;
 constexpr std::uint32_t byte_of_record = 0x60606060;
 constexpr std::uint32_t byte_of_object = 0x70707070;

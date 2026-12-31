@@ -9,7 +9,7 @@
 #include <optional>
 #include <vector>
 
-// The status effects of a creature or a party member (docs/systems/statuses.md).
+// The status effects of a creature or a player character (docs/systems/statuses.md).
 namespace odl::data {
 
 // The work of a spell. The numbers are the game's.
@@ -70,7 +70,7 @@ inline constexpr std::size_t condition_count = 14;
 // The types of damage, which index the resistances of a monster and of an item.
 enum class DamageType : std::uint8_t { Magic = 0, Fire = 1, Petrification = 2, Poison = 3, Ice = 4, Gas = 5 };
 
-// The saved state of one creature or party member. All times are in seconds.
+// The saved state of one creature or player character. All times are in seconds.
 struct StatusEffects {
     struct Given {
         Status status{};
@@ -106,7 +106,7 @@ struct StatusEffects {
         bool operator==(const Enchantment&) const = default;
     };
 
-    // Steam version, party members only: how often it was held or frozen lately, which shortens the next time.
+    // Steam version, player characters only: how often it was held or frozen lately, which shortens the next time.
     struct Repeated {
         std::int32_t count = 0;
         float forgotten_in = 0;
@@ -132,7 +132,7 @@ struct StatusEffects {
     float poison_wanes = 0;
     bool diseased = false;
     bool stone = false;
-    // The index of the party member that it fights for, and for how long. 0 for good.
+    // The index of the player character that it fights for, and for how long. 0 for good.
     std::optional<std::size_t> owner;
     float owned_for = 0;
     // Steam version only: runs away in fear for that long.

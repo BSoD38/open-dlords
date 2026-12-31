@@ -31,7 +31,7 @@ struct LevelOptions {
     // What the monsters wear and hold.
     bool gear = true;
     bool items = true;
-    // Whether creatures treat the camera as a party member.
+    // Whether creatures treat the camera as a player character.
     bool noticed = true;
     // How far open the doors are at first, from 0 for shut to 1 for open.
     float doors = 0.0F;
@@ -42,8 +42,8 @@ struct LevelOptions {
     // A particle emitter kind to create ahead of the camera as the level is shown.
     std::optional<std::size_t> emit;
     bool water = true;
-    // The light that a member of the party would carry at the camera position.
-    bool party_light = true;
+    // The light that a player character would carry at the camera position.
+    bool player_light = true;
     bool fog = true;
     // The stars, the moon and the clouds on a level with open sky.
     bool sky = true;

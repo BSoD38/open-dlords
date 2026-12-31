@@ -24,7 +24,7 @@ constexpr std::size_t magic_block_size = 32;
 constexpr std::uint32_t known_revision = 6;
 constexpr std::size_t section_record_size = 44;
 constexpr std::size_t pointer_record_size = 12;
-constexpr std::size_t member_record_size = 32;
+constexpr std::size_t field_record_size = 32;
 constexpr std::size_t pointer_size = 4;
 constexpr int max_inline_depth = 8;
 
@@ -100,7 +100,7 @@ std::uint32_t size_of(Gr2Kind kind) {
     case Gr2Kind::Inline:
         break;
     }
-    throw FormatError("gr2: a member of a kind the reader does not know");
+    throw FormatError("gr2: a field of a kind the reader does not know");
 }
 
 Gr2Type read_type(const Gr2File& file, Location location, int depth) {
@@ -109,38 +109,38 @@ Gr2Type read_type(const Gr2File& file, Location location, int depth) {
     }
     Gr2Type type;
     std::uint64_t size = 0;
-    for (;; location = location + member_record_size) {
-        ByteReader reader(file.bytes(location, member_record_size));
+    for (;; location = location + field_record_size) {
+        ByteReader reader(file.bytes(location, field_record_size));
         const auto kind = reader.read<std::uint32_t>();
         if (kind == 0) {
             break;
         }
-        if (type.members.size() == Gr2Type::max_members) {
-            throw FormatError("gr2: a structure with more members than the reader takes");
+        if (type.fields.size() == Gr2Type::max_fields) {
+            throw FormatError("gr2: a structure with more fields than the reader takes");
         }
 
-        Gr2Member member;
-        member.kind = static_cast<Gr2Kind>(kind);
+        Gr2Field field;
+        field.kind = static_cast<Gr2Kind>(kind);
         if (const auto name = file.pointer(location + 4)) {
-            member.name = file.text(*name);
+            field.name = file.text(*name);
         }
-        member.type = file.pointer(location + 8);
+        field.type = file.pointer(location + 8);
         reader.seek(12);
-        member.count = std::max(reader.read<std::uint32_t>(), std::uint32_t{1});
-        if (member.kind == Gr2Kind::Inline) {
-            if (!member.type) {
+        field.count = std::max(reader.read<std::uint32_t>(), std::uint32_t{1});
+        if (field.kind == Gr2Kind::Inline) {
+            if (!field.type) {
                 throw FormatError("gr2: a structure held in another without a description");
             }
-            member.size = read_type(file, *member.type, depth + 1).size;
+            field.size = read_type(file, *field.type, depth + 1).size;
         } else {
-            member.size = size_of(member.kind);
+            field.size = size_of(field.kind);
         }
-        member.offset = static_cast<std::uint32_t>(size);
-        size += std::uint64_t{member.size} * member.count;
+        field.offset = static_cast<std::uint32_t>(size);
+        size += std::uint64_t{field.size} * field.count;
         if (size > Gr2File::max_decompressed_size) {
             throw FormatError("gr2: a structure larger than the reader takes");
         }
-        type.members.push_back(std::move(member));
+        type.fields.push_back(std::move(field));
     }
     type.size = static_cast<std::uint32_t>(size);
     return type;
@@ -165,15 +165,15 @@ float half_to_float(std::uint16_t half) {
     return (half & 0x8000) != 0 ? -magnitude : magnitude;
 }
 
-Location element(const Gr2Object& object, const Gr2Member& member, std::size_t index) {
-    if (index >= member.count) {
-        throw FormatError("gr2: no such element in member " + member.name);
+Location element(const Gr2Object& object, const Gr2Field& field, std::size_t index) {
+    if (index >= field.count) {
+        throw FormatError("gr2: no such element in field " + field.name);
     }
-    return object.location() + member.offset + index * member.size;
+    return object.location() + field.offset + index * field.size;
 }
 
-[[noreturn]] void wrong_kind(const Gr2Member& member, std::string_view wanted) {
-    throw FormatError("gr2: member " + member.name + " is no " + std::string(wanted));
+[[noreturn]] void wrong_kind(const Gr2Field& field, std::string_view wanted) {
+    throw FormatError("gr2: field " + field.name + " is no " + std::string(wanted));
 }
 
 } // namespace
@@ -386,9 +386,9 @@ Gr2Type Gr2Type::read(const Gr2File& file, Gr2File::Location location) {
     return read_type(file, location, 0);
 }
 
-const Gr2Member* Gr2Type::find(std::string_view name) const {
-    const auto found = std::find_if(members.begin(), members.end(), [&](const Gr2Member& m) { return m.name == name; });
-    return found == members.end() ? nullptr : &*found;
+const Gr2Field* Gr2Type::find(std::string_view name) const {
+    const auto found = std::find_if(fields.begin(), fields.end(), [&](const Gr2Field& m) { return m.name == name; });
+    return found == fields.end() ? nullptr : &*found;
 }
 
 Gr2Object::Gr2Object(const Gr2File& file, Gr2File::Location type, Gr2File::Location location)
@@ -403,15 +403,15 @@ Gr2Object Gr2Object::root(const Gr2File& file) {
     return {file, file.root_type, file.root};
 }
 
-const Gr2Member& Gr2Object::member(std::string_view name) const {
+const Gr2Field& Gr2Object::field(std::string_view name) const {
     if (const auto* found = type_->find(name)) {
         return *found;
     }
-    throw FormatError("gr2: no member " + std::string(name));
+    throw FormatError("gr2: no field " + std::string(name));
 }
 
 std::int64_t Gr2Object::integer(std::string_view name, std::size_t index) const {
-    const auto& m = member(name);
+    const auto& m = field(name);
     const auto at = element(*this, m, index);
     switch (m.kind) {
     case Gr2Kind::Int8:
@@ -436,7 +436,7 @@ std::int64_t Gr2Object::integer(std::string_view name, std::size_t index) const 
 }
 
 float Gr2Object::real(std::string_view name, std::size_t index) const {
-    const auto& m = member(name);
+    const auto& m = field(name);
     switch (m.kind) {
     case Gr2Kind::Real32:
         return read_at<float>(*file_, element(*this, m, index));
@@ -459,7 +459,7 @@ float Gr2Object::real(std::string_view name, std::size_t index) const {
 }
 
 std::string Gr2Object::text(std::string_view name) const {
-    const auto& m = member(name);
+    const auto& m = field(name);
     if (m.kind != Gr2Kind::String) {
         wrong_kind(m, "text");
     }
@@ -468,7 +468,7 @@ std::string Gr2Object::text(std::string_view name) const {
 }
 
 Gr2Transform Gr2Object::transform(std::string_view name) const {
-    const auto& m = member(name);
+    const auto& m = field(name);
     if (m.kind != Gr2Kind::Transform) {
         wrong_kind(m, "transform");
     }
@@ -488,7 +488,7 @@ Gr2Transform Gr2Object::transform(std::string_view name) const {
 }
 
 Gr2Object Gr2Object::part(std::string_view name, std::size_t index) const {
-    const auto& m = member(name);
+    const auto& m = field(name);
     if (m.kind != Gr2Kind::Inline) {
         wrong_kind(m, "structure held in this one");
     }
@@ -496,7 +496,7 @@ Gr2Object Gr2Object::part(std::string_view name, std::size_t index) const {
 }
 
 std::optional<Gr2Object> Gr2Object::target(std::string_view name) const {
-    const auto& m = member(name);
+    const auto& m = field(name);
     const auto at = element(*this, m, 0);
     std::optional<Location> type = m.type;
     std::optional<Location> to;
@@ -512,13 +512,13 @@ std::optional<Gr2Object> Gr2Object::target(std::string_view name) const {
         return std::nullopt;
     }
     if (!type) {
-        throw FormatError("gr2: member " + m.name + " leads to data without a description");
+        throw FormatError("gr2: field " + m.name + " leads to data without a description");
     }
     return Gr2Object(*file_, *type, *to);
 }
 
 Gr2Array Gr2Object::array(std::string_view name) const {
-    const auto& m = member(name);
+    const auto& m = field(name);
     auto at = element(*this, m, 0);
     std::optional<Location> type = m.type;
     if (m.kind == Gr2Kind::ReferenceToVariantArray) {
@@ -530,7 +530,7 @@ Gr2Array Gr2Object::array(std::string_view name) const {
     const auto size = read_at<std::uint32_t>(*file_, at);
     const auto first = file_->pointer(at + 4);
     if (size != 0 && (!first || !type)) {
-        throw FormatError("gr2: member " + m.name + " counts elements that are not there");
+        throw FormatError("gr2: field " + m.name + " counts elements that are not there");
     }
     auto element_type = std::make_shared<const Gr2Type>(type ? Gr2Type::read(*file_, *type) : Gr2Type());
     return {*file_, std::move(element_type), size == 0 ? std::nullopt : first, size, m.kind == Gr2Kind::ArrayOfReferences};

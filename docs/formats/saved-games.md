@@ -187,9 +187,9 @@ bytes of the event and i32 the trigger that it is of.
 | 3 × i32 | The member that is played: at the start, now, and as the camera has it |
 | 8 × 3 floats | The view of each member: tilt, 0, turn |
 | i32 | 1 |
-| 5 × 8 × i32 | Four numbers that players of a network game tell each other, and one that is 0 |
+| 5 × 8 × i32 | Four numbers that the computers of a network game tell each other, and one that is 0 |
 | 8 × 12 bytes | An item that each member is about to use |
-| i32 | [Whether healing has stopped](../systems/event-instructions.md#a-member), as in the last fight |
+| i32 | [Whether healing has stopped](../systems/event-instructions.md#a-player), as in the last fight |
 | i32 ★ | The clock, in seconds of the game's time (`00540b10`): 86,400 to a day |
 | i32 ★ | Milliseconds before another talk or random encounter may begin |
 | 160 × i16 ★ | The condition of each NPC by its number, 3 and up for a dead one |

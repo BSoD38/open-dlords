@@ -1,7 +1,7 @@
 # Statuses, conditions and what else hurts
 
 The status effects of a creature, how it burns, bleeds and is poisoned, how it heals, what a
-fall and the water cost, how a member dies and comes back, and what the difficulty does to a
+fall and the water cost, how a player dies and comes back, and what the difficulty does to a
 monster. The spells that give all this are in [spells.md](spells.md), and what it changes in
 an attack is in [combat.md](combat.md). Everything here was read from the code and nothing
 was tried in the running games.
@@ -21,7 +21,7 @@ was tried in the running games.
 | Rests at a fire | `004e8bd0` | `00453c87` |
 | Lands from a fall | `0048f860` | `004a6c20` |
 | Breathes under water | `00496ac0` | `004ac530` |
-| Brings a member back to life | `00419890` | `00426de0` |
+| Brings a player back to life | `00419890` | `00426de0` |
 | Sets up a spawned monster by its record and the difficulty | `00492b60` | `004a8340` |
 
 A creature has two separate sets of these. A **status** is the work of a spell and mostly
@@ -39,10 +39,10 @@ are with [the spells](spells.md#statuses).
 | 1 | Rune Strike | Strike +2 | [One hit](#one-hit) |
 | 2 | Nobody | Nothing | Sneaking, until the next attack |
 | 3 | Berserk | Damage +100 %, dealt and taken | 60 seconds |
-| 4 | Bloodlust | Damage +50 %, dealt and taken, unless 3 | [One hit](#one-hit), which heals the member that strikes it |
+| 4 | Bloodlust | Damage +50 %, dealt and taken, unless 3 | [One hit](#one-hit), which heals the player that strikes it |
 | 5 | Weaken | [Less damage](combat.md#an-attack) | |
 | 6 | Nobody | Nothing | Divine Aura, 20 seconds |
-| 7 | Rune Speed | Waits half as long after an attack, and a member casts in half the time | 15 seconds; waits 35 % less after an attack, and the leader moves 35 % faster |
+| 7 | Rune Speed | Waits half as long after an attack, and a player casts in half the time | 15 seconds; waits 35 % less after an attack, and the player moves 35 % faster |
 | 8 | Slow Monsters | Its waits and holds run at half speed, and its combos break off three times in four. It walks as fast as ever | 15 seconds, and it walks at half speed |
 | 9 | Rune Armor | Armour +5 | Armour +15 % |
 | 10 | Soften | Whoever strikes it strikes [at half](combat.md#an-attack) | Armour −25 % |
@@ -55,7 +55,7 @@ are with [the spells](spells.md#statuses).
 | 17 | Shadowlord | Faint: [harder to hit](combat.md#an-attack) | Phantasm too, 3 seconds |
 | 18 | Nobody | Unseen: harder still | |
 | 19 | Hate | Other monsters turn on it, one time in two | Seduction too, 10 seconds |
-| 20 | Mystic Vision | Read by the map and by what the leader can reach; not followed | |
+| 20 | Mystic Vision | Read by the map and by what the player can reach; not followed | |
 | 21, 22 | Freezing Touch, Burning Hands | Attacks freeze, or burn, and [take time off](#one-hit) the status | [One hit](#one-hit) |
 | 23 | Coming back to life | Nothing hurts it, for 3 seconds | |
 | 24, 25, 26 | The Wards | Resists fire, ice or petrification by 90 or more | 20 seconds |
@@ -86,7 +86,7 @@ has counts:
 | 1 | 29 | 1d6 + 7 | Effect 1 |
 | 4 | 46 | 1d6 + 6 | Effect 9 |
 
-Under 4 a member gets back 1 + 2 × q + random below q + 1 hit points, q being a fifth of the
+Under 4 a player gets back 1 + 2 × q + random below q + 1 hit points, q being a fifth of the
 damage (`004214e0`).
 
 How 21 and 22 scale, with the notation of [the spells](spells.md#how-a-spell-scales): frost for scaled(5,
@@ -117,13 +117,13 @@ release, and do not wear.
 | 2 Silenced | Time | Counted down | [Casts nothing](spells.md#what-a-cast-takes) |
 | 3 Paralysed | Time | With the hold | Held |
 | 4 Blind | Time | A cure; in Steam also counted down | [Strikes worse](combat.md#an-attack), no parry |
-| 5 Insane | Time | A cure | A monster turns on others one time in two. A member loses its target; nothing else was found for it |
+| 5 Insane | Time | A cure | A monster turns on others one time in two. A player loses its target; nothing else was found for it |
 | 6 Poisoned | Level, 1 to 16 | [Below](#poison) | Loses hit points |
 | 7 Ill | Time | Counted down | Coughs, and can neither strike, shoot, throw nor cast. It walks |
-| 8 Charmed | Time | Counted down, or at once by damage | A monster has no target and does not attack. Nothing was found for a member |
+| 8 Charmed | Time | Counted down, or at once by damage | A monster has no target and does not attack. Nothing was found for a player |
 | 9 Diseased | Bits | A cure | Does not heal by itself, and less from anything else |
 | 10 Cursed | Bits | A cure | Nothing, and nobody gives it |
-| 11 Possessed | Who owns it, + 1 | With the creature; in Steam also counted down | It fights for the member that owns it |
+| 11 Possessed | Who owns it, + 1 | With the creature; in Steam also counted down | It fights for the player that owns it |
 | 12 Frozen | Time | With the hold, or by any fire | Held |
 | 13 In vines | Time | With the hold, or by any fire | Held; armour +10 |
 
@@ -137,16 +137,16 @@ four end together**, whatever time they have left. Status 8 runs that timer at h
 other, so who is slow is held twice as long, but walks after the plain time. Illness raises the timer
 for acting alone.
 
-Every hold starts the pose of its kind anew. **A member gets up before the end** of a paralysis, with
-action 145 once less than a second of the timer for walking is left, and of a stun, with action 152 at 1.4
-seconds, unless a stagger has taken the pose from it (`00496db0`, Steam `004ac850`).
+Every hold starts the pose of its kind anew. **A player gets up before the end** of a paralysis,
+with action 145 once less than a second of the timer for walking is left, and of a stun, with action
+152 at 1.4 seconds, unless a stagger has taken the pose from it (`00496db0`, Steam `004ac850`).
 
 **Frost and vines stop the animations** of the body for as long as the condition is there. Death lets them
 go on, though the frost stays (`0041d9e0`, `0041ba50`, Steam `00427eb0`).
 
-**A member that is ill** holds action 69 over its body until the illness runs out, is cured or the
-member dies, which lets go of it over 0.35 seconds (`00496db0`, `00419c70`, `0041ba50`). The sound of a
-cough comes every 1 to 3 seconds, at random.
+**A player that is ill** holds action 69 over its body until the illness runs out, is cured or the
+player dies, which lets go of it over 0.35 seconds (`00496db0`, `00419c70`, `0041ba50`). The sound
+of a cough comes every 1 to 3 seconds, at random.
 
 **Damage ends sleep and charm** at once and leaves half a second of the hold at the most, unless
 the creature is paralysed, frozen or in vines as well (`0041ba50`, Steam `00427eb0`). Poison does
@@ -157,14 +157,14 @@ or steps aside until then (`00429b80`, Steam `00426570`). In the Steam release a
 makes it run for the time of that spell, and ends its hold (`00436b30`); one from a hit does not.
 
 **Possession** in the Steam release (`00437400`) is for a creature that nobody owns: random below
-100 has to be below 5 × (17 + the member's level − its own), less the resistance to petrification by
+100 has to be below 5 × (17 + the player's level − its own), less the resistance to petrification by
 the contest of levels. It has a time of its own, condition 15 there. Such a creature takes creatures
-for its targets and its attacks and missiles do nothing to members. What a member summons is owned
+for its targets and its attacks and missiles do nothing to players. What a player summons is owned
 without an end.
 
-**A hold on a member in the Steam release** lasts 8 seconds at the most, half as long for each one
-before it, and there is none after three; the count is forgotten 20 seconds after the last. The vines of
-spells and weapons and the stun of a weapon share one count, frost has its own (`0041ff80`,
+**A hold on a player in the Steam release** lasts 8 seconds at the most, half as long for each one
+before it, and there is none after three; the count is forgotten 20 seconds after the last. The
+vines of spells and weapons and the stun of a weapon share one count, frost has its own (`0041ff80`,
 `00429870`). Sleep and what else holds go without.
 
 **Freezing** asks for the resistance to ice twice: it shortens the time, and random below 100
@@ -222,9 +222,9 @@ random below 100 × (L + 1) is below R. Whoever has no resistance keeps it until
 
 ## Healing by itself
 
-**In the Collector's Edition** a member gets one hit point every 10 − 0.05 × Vitality
-seconds, 0.05 at the least, in a fight as out of one. An item that heals every g seconds makes
-that t × g / (t + g). Nobody who is poisoned or diseased heals.
+**In the Collector's Edition** a player gets one hit point every 10 − 0.05 × Vitality seconds,
+0.05 at the least, in a fight as out of one. An item that heals every g seconds makes that t ×
+g / (t + g). Nobody who is poisoned or diseased heals.
 
 The clock behind it **runs on while nothing is missing**, and is never emptied. After a
 minute of good health the first wound closes at once by up to a minute's worth.
@@ -238,14 +238,14 @@ empties the number in every frame.
 
 ## Resting
 
-**In the Collector's Edition** a member uses a fireplace, a campfire or a firestone with
-the whole party within 4,096 of it. It sits down and the time runs 120 times as fast, for 24
+**In the Collector's Edition** a player uses a fireplace, a campfire or a firestone with
+every player within 4,096 of it. It sits down and the time runs 120 times as fast, for 24
 hours of the clock (a minute), until the player ends it or somebody is struck. Everything
 goes on at that pace: healing, poison, statuses and charges. There is no healing beside that.
 In a network game an encounter comes one time in three each hour. The code means to refuse
 the same fire for an hour, and forgets all fires when the rest ends.
 
-**In the Steam release** the leader sits for as long as it misses hit points or mana. Time
+**In the Steam release** the player sits for as long as it misses hit points or mana. Time
 does not run faster; this is the camp that heals five times as fast. Moving or being struck
 ends it.
 
@@ -257,9 +257,9 @@ the highest point.
 - **Collector's Edition**: d = the height − 3,072, less 1,024 for The Acrobat and 512 a level of
   Athletics. From 512 on it costs d / 1,024 dice of d / 1,024 + 1 sides, and (the rest of d /
   1,024) / 512. A fall of 8,192 costs 5d6, one of 16,384 costs 13d14.
-- **Steam**: a share of the hit points that the member has. R is 3,072, or 4,608 for The
-  Acrobat, + 512 a level of Athletics, and d = the height − R. From 1,024 on it costs a tenth
-  of them, m, and s + 1 to s more, s being half of d / (3 × R) × the rest. A fall of 4 × R costs
+- **Steam**: a share of the hit points that the player has. R is 3,072, or 4,608 for The
+  Acrobat, + 512 a level of Athletics, and d = the height − R. From 1,024 on it costs a tenth of
+  them, m, and s + 1 to s more, s being half of d / (3 × R) × the rest. A fall of 4 × R costs
   between half and all.
 
 No cost was found for a creature that falls. A door that closes on somebody does 1d5 + 1 or
@@ -267,25 +267,25 @@ No cost was found for a creature that falls. A door that closes on somebody does
 
 ## Under water
 
-A member can hold its breath for Vitality + 10 points and 10 a level of Athletics, 60 at the
-most; in the Steam release 10 × (the level + 1), with no most. Four go every 4 seconds with the
-head under. At 0 the water does q + 1 to 2 × q every 4 seconds, q being a tenth of the most hit
-points. Breath is full again at once above it. The head is 192 under the top of the member, and
-as much lower as half its height times [the lean of its body](party-movement.md#in-water) over 256
-(248 in the Steam release). It leans only under water, so at the surface its head is out. Every four
-seconds with breath left it [sends up bubbles](effect-launching.md#the-rest), so none come in the
-first four.
+A player can hold its breath for Vitality + 10 points and 10 a level of Athletics, 60 at the most;
+in the Steam release 10 × (the level + 1), with no most. Four go every 4 seconds with the head
+under. At 0 the water does q + 1 to 2 × q every 4 seconds, q being a tenth of the most hit points.
+Breath is full again at once above it. The head is 192 under the top of the player, and as much
+lower as half its height times [the lean of its body](player-movement.md#in-water) over 256 (248 in
+the Steam release). It leans only under water, so at the surface its head is out. Every four seconds
+with breath left it [sends up bubbles](effect-launching.md#the-rest), so none come in the first
+four.
 
 ## Death and coming back
 
-At 0 hit points a member is dead; nothing lies between. Death ends the statuses, illness, charm and
+At 0 hit points a player is dead; nothing lies between. Death ends the statuses, illness, charm and
 the holds but for frost, and the spell on the weapon. It leaves the other conditions.
 
-**The player brings a member back with a key**, [REVIVE](../formats/configuration.md)
+**The player brings a dead character back with a key**, [REVIVE](../formats/configuration.md)
 (`004ad620`, Steam `004c7516`), where it lies. An item that revives gives a charge for it: in
 the Collector's Edition one of kind 122, item 600 worn, or one of kind 716. Without one **an
 attribute is lost for good**: a point of one drawn at random, Vitality twice as likely as the
-others and Honor never, and rather from one that is high. A member who is of stone can come
+others and Honor never, and rather from one that is high. A player who is of stone can come
 back that way too. The spell and the items used on it take no attribute.
 
 It has all its hit points then, no condition is left, it is held for a second and nothing
@@ -293,10 +293,10 @@ hurts it for three.
 
 ## The strength of a creature
 
-Neither release makes monsters stronger with the party's level. What counts is the
-difficulty's factor f, and in a random encounter
-[its strength](random-encounters.md#how-many): f grows by a tenth of random below
-that + 1 for each creature.
+Neither release makes monsters stronger with the player's level. What counts is the
+difficulty's factor f, and in a random encounter [its
+strength](random-encounters.md#how-many): f grows by a tenth of random below that + 1 for
+each creature.
 
 **In the Collector's Edition** f is [0.65, 1 or 1.75](../formats/configuration.md). It changes a
 monster once, when it is spawned:
@@ -330,10 +330,10 @@ monster is spawned.
 | Attack, parry, armour | + 10 × (f − 1) |
 | Wait after an attack | / f |
 | Experience, speed | As above; at 0.65 the speed is × 0.8 |
-| **The damage that it does to a member** | × f above 1, for an attack, a missile and a spell |
-| [Who hits whom](combat.md#who-hits) | 5 × f percent for the monster and against the member |
+| **The damage that it does to a player** | × f above 1, for an attack, a missile and a spell |
+| [Who hits whom](combat.md#who-hits) | 5 × f percent for the monster and against the player |
 
-On the easiest an attack does up to 1 less against a member below level 4, and a spell up
+On the easiest an attack does up to 1 less against a player below level 4, and a spell up
 to a quarter and 1 less.
 
 A monster whose record has the flag `0x100000` is spawned as the record says in both releases.
@@ -341,7 +341,7 @@ The last two rows of the Steam release go for it as for any other.
 
 ## Oddities of the original
 
-- Collector's Edition: healing saves up while a member is well.
+- Collector's Edition: healing saves up while a player is well.
 - Collector's Edition: blindness and insanity are given for some seconds and never end by
   themselves. The Steam release ends blindness.
 - Collector's Edition: Slow does not slow a walk, and doubles sleep, frost and vines.
@@ -360,8 +360,8 @@ The last two rows of the Steam release go for it as for any other.
 
 ## Open points
 
-- What the screen shows of a member who is blind, ill or insane, and of Mystic Vision.
-- Whether anybody but the leader rests in the Steam release.
+- What the screen shows of a player who is blind, ill or insane, and of Mystic Vision.
+- Whether anybody but the player rests in the Steam release.
 - What healers and shrines do, which was not read.
 
 ## Who sees and picks whom
@@ -380,14 +380,13 @@ What the choice of a target makes of the statuses (`004957e0`, `00494f20`, Steam
 ## What the code here does
 
 [Holding the breath and drowning](#under-water), by the rules of each release
-(`Simulation::breathe`, `PartyMember::breathe`). A game of Steam shows the breath that is spent
-[on the member frame](ui.md#the-breath-meter-of-steam), as the game does, or in a plain line where
-the settings ask for another part for the vitals. A game of the Collector's Edition shows none, as
-in the game. In either,
-[the custom breath meter](ui.md#the-custom-breath-meter) shows it to who asks for it. Breath of Air
-keeps it full. Not as in the game: items 9998 and 9999,
-which lengthen it, add nothing, and creatures do not drown. What a member has spent goes with it
-to another level and is [saved](../formats/engine-saves.md#the-character-of-a-member).
+(`Simulation::breathe`, `PlayerCharacter::breathe`). A game of Steam shows the breath that is spent [on
+the player frame](ui.md#the-breath-meter-of-steam), as the game does, or in a plain line where the
+settings ask for another part for the vitals. A game of the Collector's Edition shows none, as in
+the game. In either, [the custom breath meter](ui.md#the-custom-breath-meter) shows it to who asks
+for it. Breath of Air keeps it full. Not as in the game: items 9998 and 9999, which lengthen it,
+add nothing, and creatures do not drown. What a player has spent goes with it to another level and
+is [saved](../formats/engine-saves.md#the-character-of-a-player).
 
 [The strength of a creature](#the-strength-of-a-creature), by the option `monster_difficulty`
 of [`settings.json`](../formats/configuration.md#what-the-code-here-does):
@@ -396,17 +395,17 @@ with what its [encounter](random-encounters.md#each-creature) adds, which a save
 The arithmetic is in 32-bit floats and in the games' order.
 
 [The statuses](#the-statuses), [the conditions](#the-conditions), [fire and
-wounds](#fire-and-wounds) and [poison](#poison), as rules for either release
-(`rules::StatusRules`) over the state of one creature (`data::StatusEffects`): giving and ending
-them, what a time does, what they change in an attack, a missile, a wait and a walk, what [a hit may
+wounds](#fire-and-wounds) and [poison](#poison), as rules for either release (`rules::StatusRules`)
+over the state of one creature (`data::StatusEffects`): giving and ending them, what a time does,
+what they change in an attack, a missile, a wait and a walk, what [a hit may
 add](combat.md#what-a-hit-may-add), and what shows of them. `odl::simulation::Simulation` applies
-them to the member that the player leads and to the creatures, in
-`engine/simulation/status_effects.cpp`: attacks, missiles, [spells](spells.md#what-the-code-here-does),
-time and the cures among the [items](inventory.md#what-the-code-here-does). What insanity, charm and
-hate change in [whom a creature goes for](creature-behaviour.md#among-creatures) comes with them.
-They are [saved](../formats/engine-saves.md#the-character-of-a-member). A member that changes level
-loses its statuses in the Collector's Edition (`004922f0`) and keeps its conditions; the Steam
-release copies both back (`0056c4e0`). Not as in the game:
+them to the player character and to the creatures, in `engine/simulation/status_effects.cpp`:
+attacks, missiles, [spells](spells.md#what-the-code-here-does), time and the cures among the
+[items](inventory.md#what-the-code-here-does). What insanity, charm and hate change in [whom a
+creature goes for](creature-behaviour.md#among-creatures) comes with them. They are
+[saved](../formats/engine-saves.md#the-character-of-a-player). A player that changes level loses its
+statuses in the Collector's Edition (`004922f0`) and keeps its conditions; the Steam release copies
+both back (`0056c4e0`). Not as in the game:
 
 - The clock of 150 seconds by which poison weakens is each creature's own.
 - The timer for acting is that of the holds and of illness alone, and does not run together with the
@@ -415,5 +414,5 @@ release copies both back (`0056c4e0`). Not as in the game:
 - The Collector's Edition empties the statuses when it loads a saved game too. Here they are still there.
 - The flames, the frost and the stone of a body do not show on it, and one that fades with a status is
   drawn as solid as ever. The effects and the emitters of a status show.
-- A member does not rest, does not heal by itself, takes no damage from a fall and cannot be brought
+- A player does not rest, does not heal by itself, takes no damage from a fall and cannot be brought
   back.

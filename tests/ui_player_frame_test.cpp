@@ -1,6 +1,6 @@
 #include <doctest/doctest.h>
 
-#include "engine/ui/member_frame.h"
+#include "engine/ui/player_frame.h"
 
 #include <array>
 #include <cstddef>
@@ -12,15 +12,15 @@
 namespace ui = odl::ui;
 using ui::Filter;
 using ui::Sprite;
-using Member = ui::MemberFrame::Member;
+using Player = ui::PlayerFrame::Player;
 
 namespace {
 
 // Invented fonts. In the font of the name, texture 8, 'A' moves the pen by 10 and 'b' by 7, and the top of 'A' is 9
 // above the line and that of 'b' 6. In the font of the level, texture 9, a digit moves the pen by 5, is 6 wide and
 // has its top 8 above the line.
-ui::MemberFrame member_frame() {
-    ui::MemberFrame made;
+ui::PlayerFrame player_frame() {
+    ui::PlayerFrame made;
     made.texture = {7, 512.0F, 512.0F};
     made.class_icons = {6, 1024.0F, 768.0F};
     made.white = {5, 1.0F, 1.0F};
@@ -35,17 +35,16 @@ ui::MemberFrame member_frame() {
     return made;
 }
 
-// With the sprites of the level, which every member has.
-std::vector<Sprite> all_sprites_of(const Member& member, float screen_width = 1280.0F,
-                                   float screen_height = 1024.0F) {
+// With the sprites of the level, which every player has.
+std::vector<Sprite> all_sprites_of(const Player& player, float screen_width = 1280.0F, float screen_height = 1024.0F) {
     std::vector<Sprite> sprites;
-    member_frame().add(sprites, member, screen_width, screen_height);
+    player_frame().add(sprites, player, screen_width, screen_height);
     return sprites;
 }
 
-// A member of level 0, without the one sprite of its level.
-std::vector<Sprite> sprites_of(const Member& member, float screen_width = 1280.0F, float screen_height = 1024.0F) {
-    auto sprites = all_sprites_of(member, screen_width, screen_height);
+// A player of level 0, without the one sprite of its level.
+std::vector<Sprite> sprites_of(const Player& player, float screen_width = 1280.0F, float screen_height = 1024.0F) {
+    auto sprites = all_sprites_of(player, screen_width, screen_height);
     REQUIRE(!sprites.empty());
     CHECK(sprites.back().texture == 9);
     sprites.pop_back();
@@ -56,8 +55,8 @@ const Sprite frame{7, {9, 5, 275, 121}, {12, 16, 275, 121}, Filter::Linear};
 
 } // namespace
 
-TEST_CASE("the member frame of Steam is its frame and, over it, as much of the bars of the hit points and of the "
-          "mana as the member has of each") {
+TEST_CASE("the player frame of Steam is its frame and, over it, as much of the bars of the hit points and of the "
+          "mana as the player has of each") {
     SUBCASE("a full bar is 152 pixels long") {
         CHECK(sprites_of({.hit_points = 40, .max_hit_points = 40, .mana = 9, .max_mana = 9}) ==
               std::vector<Sprite>{frame,
@@ -78,13 +77,13 @@ TEST_CASE("the member frame of Steam is its frame and, over it, as much of the b
               std::vector<Sprite>{frame});
         CHECK(sprites_of({.hit_points = 1, .max_hit_points = 152}).size() == 2);
     }
-    SUBCASE("a member of the rules of the Collector's Edition, where the most mana is 0, has no bar of the mana") {
+    SUBCASE("a player of the rules of the Collector's Edition, where the most mana is 0, has no bar of the mana") {
         CHECK(sprites_of({.hit_points = 5, .max_hit_points = 5, .mana = 3}).size() == 2);
         CHECK(sprites_of({}) == std::vector<Sprite>{frame});
     }
 }
 
-TEST_CASE("the member frame of Steam has a small bar of how far the member is from its level to the next one") {
+TEST_CASE("the player frame of Steam has a small bar of how far the player is from its level to the next one") {
     const auto with = [](int experience) {
         return sprites_of({.experience = experience, .experience_of_level = 1000, .experience_of_next_level = 3000});
     };
@@ -116,7 +115,7 @@ TEST_CASE("the member frame of Steam has a small bar of how far the member is fr
     }
 }
 
-TEST_CASE("the member frame of Steam has an icon while the member is poisoned and one while it is afraid, in a row "
+TEST_CASE("the player frame of Steam has an icon while the player is poisoned and one while it is afraid, in a row "
           "that ends 259 pixels across") {
     const Sprite drop{7, {455, 160, 13, 18}, {246, 73, 13, 18}, Filter::Linear};
     CHECK(sprites_of({.poisoned = true}) == std::vector<Sprite>{frame, drop});
@@ -129,7 +128,7 @@ TEST_CASE("the member frame of Steam has an icon while the member is poisoned an
     CHECK(sprites_of({.experience = 1, .experience_of_next_level = 1, .poisoned = true}).back() == drop);
 }
 
-TEST_CASE("the member frame of Steam has the name of the member in white, with its middle 187 pixels across") {
+TEST_CASE("the player frame of Steam has the name of the player in white, with its middle 187 pixels across") {
     SUBCASE("each glyph stands on the line at 61 down") {
         // "Ab" is 17 wide, and half of that is 8.
         CHECK(sprites_of({.name = "Ab"}) == std::vector<Sprite>{frame,
@@ -143,24 +142,28 @@ TEST_CASE("the member frame of Steam has the name of the member in white, with i
         CHECK(sprites[2] == Sprite{8, {0, 0, 11, 9}, {182, 52, 11, 9}});
     }
     SUBCASE("every word has a capital first and small letters after it") {
-        using ui::MemberFrame;
-        CHECK(MemberFrame::shown_name("brom") == "Brom");
-        CHECK(MemberFrame::shown_name("BROM THE bold") == "Brom The Bold");
-        CHECK(MemberFrame::shown_name("mac-ARTHUR o'NEIL 2nd") == "Mac-Arthur O'neil 2Nd");
-        CHECK(MemberFrame::shown_name(" 'tis") == " 'Tis");
-        CHECK(MemberFrame::shown_name("") == "");
+        using ui::PlayerFrame;
+        CHECK(PlayerFrame::shown_name("brom") == "Brom");
+        CHECK(PlayerFrame::shown_name("BROM THE bold") == "Brom The Bold");
+        CHECK(PlayerFrame::shown_name("mac-ARTHUR o'NEIL 2nd") == "Mac-Arthur O'neil 2Nd");
+        CHECK(PlayerFrame::shown_name(" 'tis") == " 'Tis");
+        CHECK(PlayerFrame::shown_name("") == "");
         // The letters from U+00C0 on are capitals up to U+00DE and small ones up to U+00FF.
-        CHECK(MemberFrame::shown_name("\xC3\xA9L\xC3\x89" "A") == "\xC3\x89l\xC3\xA9" "a");
+        CHECK(PlayerFrame::shown_name("\xC3\xA9L\xC3\x89"
+                                      "A") == "\xC3\x89l\xC3\xA9"
+                                              "a");
         // U+00DF and U+00FF are small letters without a capital.
-        CHECK(MemberFrame::shown_name("STRAU\xC3\x9F \xC3\xBFVES") == "Strau\xC3\x9F \xC3\xBFves");
+        CHECK(PlayerFrame::shown_name("STRAU\xC3\x9F \xC3\xBFVES") == "Strau\xC3\x9F \xC3\xBFves");
         // U+0141 and U+0142, past the character codes of the game, are inside a word and keep their case.
-        CHECK(MemberFrame::shown_name("\xC5\x81UKASZ \xC5\x82" "EBA") == "\xC5\x81ukasz \xC5\x82" "eba");
+        CHECK(PlayerFrame::shown_name("\xC5\x81UKASZ \xC5\x82"
+                                      "EBA") == "\xC5\x81ukasz \xC5\x82"
+                                                "eba");
         // "aB" is shown as "Ab".
         CHECK(sprites_of({.name = "aB"}) == sprites_of({.name = "Ab"}));
     }
 }
 
-TEST_CASE("the member frame of Steam has the level of the member as a number in white, with its middle 54 pixels "
+TEST_CASE("the player frame of Steam has the level of the player as a number in white, with its middle 54 pixels "
           "across, on the line at 125 down") {
     const auto level_of = [](int level) {
         auto sprites = all_sprites_of({.level = level});
@@ -177,26 +180,26 @@ TEST_CASE("the member frame of Steam has the level of the member as a number in 
     CHECK(sprites[2].texture == 9);
 }
 
-TEST_CASE("the member frame of Steam has the icon of a class of the member, at 75, 94 and 0.66 of its size") {
+TEST_CASE("the player frame of Steam has the icon of a class of the player, at 75, 94 and 0.66 of its size") {
     using Classes = std::array<std::int8_t, 5>;
-    using ui::MemberFrame;
-    SUBCASE("the class is the first one, unless the member has a third, a fourth or a fifth") {
-        CHECK(MemberFrame::shown_class(Classes{3, 0, 0, 0, 0}) == 3);
-        CHECK(MemberFrame::shown_class(Classes{3, 9, 0, 0, 0}) == 3);
-        CHECK(MemberFrame::shown_class(Classes{3, 9, 12, 0, 0}) == 12);
-        CHECK(MemberFrame::shown_class(Classes{3, 9, 0, 14, 0}) == 14);
+    using ui::PlayerFrame;
+    SUBCASE("the class is the first one, unless the player has a third, a fourth or a fifth") {
+        CHECK(PlayerFrame::shown_class(Classes{3, 0, 0, 0, 0}) == 3);
+        CHECK(PlayerFrame::shown_class(Classes{3, 9, 0, 0, 0}) == 3);
+        CHECK(PlayerFrame::shown_class(Classes{3, 9, 12, 0, 0}) == 12);
+        CHECK(PlayerFrame::shown_class(Classes{3, 9, 0, 14, 0}) == 14);
         // The third comes before the fourth, and the fifth before all.
-        CHECK(MemberFrame::shown_class(Classes{3, 9, 12, 14, 0}) == 12);
-        CHECK(MemberFrame::shown_class(Classes{3, 9, 12, 14, 30}) == 30);
-        CHECK(MemberFrame::shown_class(Classes{3, 0, 0, 0, 30}) == 30);
+        CHECK(PlayerFrame::shown_class(Classes{3, 9, 12, 14, 0}) == 12);
+        CHECK(PlayerFrame::shown_class(Classes{3, 9, 12, 14, 30}) == 30);
+        CHECK(PlayerFrame::shown_class(Classes{3, 0, 0, 0, 30}) == 30);
     }
-    SUBCASE("a class that the member is still on the quest for, below 0, does not count") {
-        CHECK(MemberFrame::shown_class(Classes{3, 9, -12, 0, -30}) == 3);
-        CHECK(MemberFrame::shown_class(Classes{3, 9, -12, 14, 0}) == 14);
+    SUBCASE("a class that the player is still on the quest for, below 0, does not count") {
+        CHECK(PlayerFrame::shown_class(Classes{3, 9, -12, 0, -30}) == 3);
+        CHECK(PlayerFrame::shown_class(Classes{3, 9, -12, 14, 0}) == 14);
     }
-    SUBCASE("a member without a class has none") {
-        CHECK(MemberFrame::shown_class(Classes{}) == 0);
-        CHECK(MemberFrame::shown_class({}) == 0);
+    SUBCASE("a player without a class has none") {
+        CHECK(PlayerFrame::shown_class(Classes{}) == 0);
+        CHECK(PlayerFrame::shown_class({}) == 0);
         CHECK(all_sprites_of({.classes = Classes{}}).back().texture == 9);
     }
     SUBCASE("the icons are 52 pixels square, 54 apart, seven to a row from 612, 320 on") {
@@ -219,7 +222,7 @@ TEST_CASE("the member frame of Steam has the icon of a class of the member, at 7
     }
 }
 
-TEST_CASE("the member frame of Steam has, under its frame, the breath that the member has spent, in blue that "
+TEST_CASE("the player frame of Steam has, under its frame, the breath that the player has spent, in blue that "
           "rises over the place of the portrait") {
     // Half of what is under it shows through.
     const ui::Colour blue{0.0F, 128.0F / 255.0F, 1.0F, 128.0F / 255.0F};
@@ -264,8 +267,8 @@ TEST_CASE("the member frame of Steam has, under its frame, the breath that the m
     }
 }
 
-TEST_CASE("the member frame of Steam has, under all else, the portrait of the member once there is one") {
-    auto with_portrait = member_frame();
+TEST_CASE("the player frame of Steam has, under all else, the portrait of the player once there is one") {
+    auto with_portrait = player_frame();
     with_portrait.portrait = {4, 67.0F, 67.0F};
     std::vector<Sprite> sprites;
     with_portrait.add(sprites, {.breath = 0, .max_breath = 12}, 1280.0F, 1024.0F);
@@ -286,7 +289,7 @@ TEST_CASE("the member frame of Steam has, under all else, the portrait of the me
     }
 }
 
-TEST_CASE("the portrait of the member frame is what its ring shows of the image of the member, cut round by the "
+TEST_CASE("the portrait of the player frame is what its ring shows of the image of the player, cut round by the "
           "mask of the frame's texture") {
     // An image whose every pixel has its place for its colour, and an art whose alpha is its column.
     odl::formats::Image portrait_image{128, 128, false, {}};
@@ -301,7 +304,7 @@ TEST_CASE("the portrait of the member frame is what its ring shows of the image 
         art.rgba.insert(art.rgba.end(), {std::byte{9}, std::byte{9}, std::byte{9}, std::byte(alpha)});
     }
     // The mask is at 330, 75 of the art, where the row counts for nothing here.
-    const auto shown = ui::MemberFrame::shown_portrait(portrait_image, art);
+    const auto shown = ui::PlayerFrame::shown_portrait(portrait_image, art);
     CHECK(shown.width == 67);
     CHECK(shown.height == 67);
     CHECK(shown.has_alpha);
@@ -319,15 +322,15 @@ TEST_CASE("the portrait of the member frame is what its ring shows of the image 
 
     SUBCASE("an image that has not the pixels asked for is refused") {
         portrait_image.width = 97;
-        CHECK_THROWS_AS(ui::MemberFrame::shown_portrait(portrait_image, art), std::invalid_argument);
-        CHECK_THROWS_AS(ui::MemberFrame::shown_portrait({128, 128, false, {}}, art), std::invalid_argument);
-        CHECK_THROWS_AS(ui::MemberFrame::shown_portrait(art, {396, 512, true, std::vector<std::byte>(396 * 512 * 4)}),
+        CHECK_THROWS_AS(ui::PlayerFrame::shown_portrait(portrait_image, art), std::invalid_argument);
+        CHECK_THROWS_AS(ui::PlayerFrame::shown_portrait({128, 128, false, {}}, art), std::invalid_argument);
+        CHECK_THROWS_AS(ui::PlayerFrame::shown_portrait(art, {396, 512, true, std::vector<std::byte>(396 * 512 * 4)}),
                         std::invalid_argument);
     }
 }
 
-TEST_CASE("the member frame of Steam is laid out on a screen of 1280 by 1024 pixels") {
-    const Member half{.hit_points = 20, .max_hit_points = 40};
+TEST_CASE("the player frame of Steam is laid out on a screen of 1280 by 1024 pixels") {
+    const Player half{.hit_points = 20, .max_hit_points = 40};
     SUBCASE("a screen of 4:3 or narrower scales it across by its width and down by its height") {
         // Twice as large.
         CHECK(sprites_of(half, 2560.0F, 2048.0F) ==

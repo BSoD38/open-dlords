@@ -2,7 +2,7 @@
 
 A *segment* is what the game loads at one time: a piece of the overworld, or a group of
 levels placed side by side in one world. Which levels belong to a segment, where each one is
-placed, the view distance, the fog and where the party arrives is not in any data file. The
+placed, the view distance, the fog and where the player arrives is not in any data file. The
 segment loader of each executable holds it as code: one case per segment number that calls
 the level reader with a name and ten numbers, and other routines with the settings. A
 routine it calls holds the arrivals the same way, and another makes the colour of the fog.
@@ -27,7 +27,7 @@ routine it calls holds the arrivals the same way, and another makes the colour o
 Both loaders give the same levels the same positions in every segment. They differ in the
 [settings](#settings-of-a-segment) of a segment, in the
 [colours of the fog](#the-colour-of-the-fog) and in two of the
-[arrivals](#where-the-party-arrives).
+[arrivals](#where-the-player-arrives).
 
 ## What the loader does
 
@@ -284,7 +284,7 @@ own. The colour routine treats rules 0 and 1 alike. What the sky is made of is i
 
 ### Changes while a segment runs
 
-The frame routine (1.5C `00442b90`, Steam `00451a40`) looks up the level the party is on
+The frame routine (1.5C `00442b90`, Steam `00451a40`) looks up the level the player is on
 (1.5C `00417510`), or its position on the terrain, and changes the settings with it. It
 stores the colour rule itself and calls the parts of the view distance routine and of the
 fog routine that take the numbers alone.
@@ -301,21 +301,21 @@ fog routine that take the numbers alone.
 
 The flag is `006b01e4` in the Collector's Edition and `007f0f2c` in the Steam release, and
 says that [the camera is under water](../systems/sky-drawing.md#under-water): the follow
-camera sets it while the member it follows is wholly under the surface.
+camera sets it while the player it follows is wholly under the surface.
 
 The rows of segments 45, 47 and 50 are imported, as settings of the levels they hold for:
 levels 2 to 13 of segment 45 and level 2 of segments 47 and 50. `dltool segments` lists
-them. The other rows are not imported: they go by the party's position or by a flag that the
-importer has no way to find, or they set flags of the sky. Nor is the flag that the routine
-sets on level 2 of segments 47 and 50 (1.5C `006a3514`, Steam `007dac8c`), which
+them. The other rows are not imported: they go by the player's position or by a flag that
+the importer has no way to find, or they set flags of the sky. Nor is the flag that the
+routine sets on level 2 of segments 47 and 50 (1.5C `006a3514`, Steam `007dac8c`), which
 [has the screen cleared to black](#settings-that-are-not-imported).
 
 The routine notes that it has changed the settings (1.5C `006a3608`) and puts the loader's
-back once, when the party is on level 1 again: the fog from where the fog routine kept the
-loader's numbers (1.5C `00604ce8` and on), the view distance from a number of its own. In
-the Steam release that number is 53248 for segment 45, whose loader sets 65536, so level 1
-has a shorter view distance after a visit to another level than before. The imported table
-leaves this out: level 1 has the segment's settings.
+back once, when the player is on level 1 again: the fog from where the fog routine kept
+the loader's numbers (1.5C `00604ce8` and on), the view distance from a number of its own.
+In the Steam release that number is 53248 for segment 45, whose loader sets 65536, so
+level 1 has a shorter view distance after a visit to another level than before. The
+imported table leaves this out: level 1 has the segment's settings.
 
 The settings of a camera under water are stored once as well, when the flag changes: the
 routine keeps what the flag was (1.5C `006a3544`, Steam `007dadbc`). When the camera comes
@@ -342,7 +342,7 @@ over the part of segment 0 whichever came first.
 The loader stores a flag and four numbers straight into globals (1.5C `006b0180` and
 `00614628` to `00614634`, Steam `007f0ec8` and `00757d80` to `00757d8c`): the same five for
 every segment first, then others in the cases of the segments that have their own. They are
-the settings of the creatures that the game spawns around the party at random, which its
+the settings of the creatures that the game spawns around the player at random, which its
 event scripts call generated encounters. They are imported, and `dltool segments` lists
 them.
 
@@ -350,7 +350,7 @@ them.
 |---|---|---|
 | Flag | `on` | 0 where the game spawns such creatures, 1 where it spawns none |
 | Number 1 | `wait` | Milliseconds from one check by the clock to the next |
-| Number 2 | `distance` | How far the party walks from one check to the next, in world units |
+| Number 2 | `distance` | How far the player walks from one check to the next, in world units |
 | Number 3 | `wait_after_fight` | Milliseconds from the end of a fight to the next check by the clock |
 | Number 4 | `rest` | Milliseconds after creatures were spawned that do not count towards the next ones |
 
@@ -383,42 +383,41 @@ Steam release has the same three at `0047b810`, `0044ab40` and `0044b830`.
 
 - The encounter routine (`004653f0`) does nothing while the flag is 1, nor while a second
   flag holds it (`006b0184`, Steam `007f0ecc`), which the game sets for as long as one of
-  its screens is up (`004ecf40`), outside a network game. The member it is called for has to
+  its screens is up (`004ecf40`), outside a network game. The player it is called for has to
   be there and, outside a network game, alive. In a network game one who joined does
-  nothing, and the host takes a member at random among those that live (`00463f30`). It
+  nothing, and the host takes a player at random among those that live (`00463f30`). It
   counts a wait (`006b0188`) and a rest (`006b018c`) down by the time of the frame, and
   counts the time since the rest ran out up (`006b0198`). Called by the clock it goes on
   only when the wait has run out, and only while a count of milliseconds is at 0
-  (`00778b94`): the loop of the talk with a character (`0043e300`) sets that count to
-  60,000 with each of its turns and to 0 when it ends, and the frame counts it down
-  (`004d0d80`). It sets the wait to number 1 again. Then it spawns creatures if all of this
-  holds:
+  (`00778b94`): the loop of the talk with a character (`0043e300`) sets that count to 60,000
+  with each of its turns and to 0 when it ends, and the frame counts it down (`004d0d80`).
+  It sets the wait to number 1 again. Then it spawns creatures if all of this holds:
   - Fewer than 25 creatures with bit `0x04000000` of their flags are about (`004637e0`
     counts them; the bit is taken for a creature spawned this way). The routine counts apart
     those of them that fight, which are all but [the
     bystanders](data-tables.md#the-flags-of-a-creature).
-  - In segment 0, for a member of level 1 or 2: no more of them fight than the member has
+  - In segment 0, for a player of level 1 or 2: no more of them fight than the player has
     levels.
-  - The party is in none of [the boxes](encounter-table.md#the-boxes) that a table of the
+  - The player is in none of [the boxes](encounter-table.md#the-boxes) that a table of the
     executable gives for the level (`00615028`, read by `00463690`).
-  - Where n of them that fight are still about: a number drawn below (8 − members) × n is
-    0, which is one chance in that product. The number of members of the party is
-    `0319efe4`, 8 at the most.
+  - Where n of them that fight are still about: a number drawn below (8 − players) × n is
+    0, which is one chance in that product. The number of player characters is `0319efe4`,
+    8 at the most.
   - The seconds since the rest ran out are no fewer than a number drawn at random: below
-    35 in a level, and on the terrain below four times (15 − members), which is 56 for a
-    party of one and 28 for one of eight.
+    35 in a level, and on the terrain below four times (15 − players), which is 56 for one
+    player and 28 for eight.
 
   `00464540` spawns the creatures: [random-encounters.md](../systems/random-encounters.md)
   has how, and [encounter-table.md](encounter-table.md) the tables of the executable that
   it draws them from. The rest is then number 4, and the wait 0. The Steam routine has the
   same tests with the same numbers.
-- The routine that moves the party (`00442420`) adds up how far it went (`006a3574`). Past
-  number 2 it starts again from 0 and calls the encounter routine in a way that passes
-  over the wait.
+- The routine that moves the player (`00442420`) adds up how far it went (`006a3574`).
+  Past number 2 it starts again from 0 and calls the encounter routine in a way that
+  passes over the wait.
 - The frame's own routine (`00442a80`) calls the encounter routine by the clock. While a
   byte is set (`006a33ed`) it does not, and holds the wait at number 3 instead; the routine
-  that moves the party does not add up the distance then either. `00442380` sets the byte
-  while a creature outside the party is there and alive, is not a character whose script
+  that moves the player does not add up the distance then either. `00442380` sets the byte
+  while a creature outside the player is there and alive, is not a character whose script
   says to leave it out, and is in a
   [mode](../systems/creature-behaviour.md#the-modes-of-a-creature) other than going about
   (1), staying (−1, 8, 9), dormant (13) and passed over (17). A free creature (0) counts
@@ -428,7 +427,7 @@ Steam release has the same three at `0047b810`, `0044ab40` and `0044b830`.
   which makes number 3 the wait after one.
 - The rest at a fire (`004e8bd0`, the game's screen 18) calls it too, in a network game
   alone: once for each hour of the game's clock that goes by, with one chance in 3, and in
-  the way that passes over the wait. It sets the second flag for as long as the party
+  the way that passes over the wait. It sets the second flag for as long as the player
   rests, so outside a network game a rest brings no encounter. Using a prop with flag
   `0x4000000` opens that screen. The Steam release has no such call, and its screen 18 is
   empty; how it rests was not read.
@@ -441,10 +440,10 @@ An event can change the flag and the tables: [opcode
 `@SETGENENCSTATUS`, "Set Gen Enc Status and Table#". Its first argument turns the encounters
 on with 1 and off with 0, and −1 leaves them as they are; the second, unless it is −1, is
 written into [the list of the levels' tables](encounter-table.md#the-table-of-a-place)
-(`006154c8`) for the level that the third names, or for every level of the segment when
-that is −1 (`00463310`). Any first argument but 0 and −1 turns them on. The third is
-compared with the level of each record of the party's segment as it is, so it counts the
-levels from 1, and with −1 the record for every level gets the table too.
+(`006154c8`) for the level that the third names, or for every level of the segment when that
+is −1 (`00463310`). Any first argument but 0 and −1 turns them on. The third is compared
+with the level of each record of the player's segment as it is, so it counts the levels from
+1, and with −1 the record for every level gets the table too.
 
 Nine triggers of each release run it, with the same arguments in both:
 
@@ -459,11 +458,11 @@ Nine triggers of each release run it, with the same arguments in both:
 | 49 | 137 | When state 62 is set | Table 13 for every level |
 
 The game keeps the flag and the four numbers with the state of the segment. The routine
-that writes a segment's own state file when the party leaves it, and for a saved game
+that writes a segment's own state file when the player leaves it, and for a saved game
 (`00515f20`), ends in one that writes the segment's number and then these five (`00515020`,
 Steam `00538860`); the one that reads the file (`00515fd0`) reads them back (`005156b0`,
 Steam `00538ed0`). The loader reads that file after its own stores. So what an event or a
-pick-up has changed holds when the party comes back, and in a saved game. The tables that
+pick-up has changed holds when the player comes back, and in a saved game. The tables that
 an event gave the levels are kept apart, and [only those of two
 segments](encounter-table.md#the-table-of-a-place) come back from a saved game.
 
@@ -482,7 +481,7 @@ in another build of the game:
   nothing: it draws [the stars](../systems/sky-drawing.md#the-stars). `006a3514`, which
   has the screen cleared to black under the sky.
 
-## Where the party arrives
+## Where the player arrives
 
 The arrival routine (1.5C `004400f0`, Steam `00448660`) writes a position in world units and
 a heading for the segment that is being loaded:
@@ -526,17 +525,17 @@ counts from a pointer (`03350ba0`) that no other instruction touches.
 The routine that changes segment (1.5C `004442f0`) runs the loader and then:
 
 1. If a position came with the change (`006a33e4` set, position at `0315e550`), that
-   position replaces the arrival, and the heading is the one that the member whom the player
-   leads had before the change. A position comes from [event opcode
+   position replaces the arrival, and the heading is the one that the player had before the
+   change. A position comes from [event opcode
    42](scene-tables.md#event-scripts-eventsdcl-and-eventscod), and from a routine that takes
    a segment, a level and a position (`0045f830`). It is relative to the origin of that
    level (`006a33d8`), or of the overworld when the level is −1.
-2. Each member of the party is put at the position or near it and rotated to the heading
+2. Each player character is put at the position or near it and rotated to the heading
    (`00440d80`).
 3. The entry number goes back to 0.
 
 An event that asks for the change can name a switch of the new segment (`00603c1c`). Once
-the party is there the game gives that switch and its ring the position asked for, writes
+the player is there the game gives that switch and its ring the position asked for, writes
 its flag and has the triggers that follow the flag take that for a change (`00454a20`).
 The game changes segment when the segment asked for (`006a33d4`) is not the one it is in
 (`006a33cc`), which the main loop looks at every frame (`004449a0`). No trigger of either
@@ -640,9 +639,9 @@ The settings of single levels come from a fourth pass, which runs the frame rout
     calls, and from which the segment number is loaded before a `RET`, the first from which
     a run arrives at that call. There has to be exactly one such routine.
 18. A run has every call replaced, as for the loader, and each answers the level number,
-    which is what the routine that looks up the level under the party would answer. The
-    first page of memory is mapped, as the routine looks at the party's position through a
-    pointer that nothing has set. The run ends at the call of the colour routine.
+    which is what the routine that looks up the level under the player would answer. The
+    first page of memory is mapped, as the routine looks at the player's position through
+    a pointer that nothing has set. The run ends at the call of the colour routine.
 19. The importer runs the routine for each level of each segment. A call of the view
     distance routine, or of a routine that it calls with one number, sets the view
     distance. A call of a routine that the fog routine hands its five numbers on to sets
@@ -681,7 +680,7 @@ The importer refuses:
 | `engine/importer` (`odl::importer`) | `extract_segment_table`, over `X86Machine` and `x86_read_routine` |
 | `engine/data` (`odl::data`) | Reads the imported file: `SegmentTable`, `Segment`, `SegmentSettings`, `SegmentEncounters`, `SegmentLevel`, `SegmentArrival`, `SegmentEntry`, `FogColour` |
 
-`Segment::settings_on` gives the settings for the level the party is on. `FogColour::at`
+`Segment::settings_on` gives the settings for the level the player is on. `FogColour::at`
 gives the colour of a rule for a daylight, rounded to the nearest integer as the Steam
 release does, and `SegmentTable::daylight_at` the daylight at a time of the day.
 
@@ -733,7 +732,7 @@ number; each is a u8 entry number and an arrival.
 | i32 × 3 | x, y and z of the arrival, in world units |
 | u16 | Heading, below 1024 |
 
-The party arrives by the entry that has the game's entry number, or else at the segment's
+The player arrives by the entry that has the game's entry number, or else at the segment's
 own arrival, or else stays where it was.
 
 After the last segment:
@@ -768,7 +767,7 @@ original data: it belongs in the user's data folder and never in the repository.
 - How the overworld segments 0 to 3 are built, and the objects placed on the terrain.
 - What the entry numbers 1 to 44 of segment 0 were for, and whether anything in the Steam
   release sets one.
-- How the party's members are spread around the arrival (1.5C `00440d80`), and which
+- How player characters are spread around the arrival (1.5C `00440d80`), and which
   direction a heading of 0 faces.
 - The height of an arrival on the terrain, which is 0 for every entry.
 - The second box of a level and arguments 5 to 7 and 10 of the level reader, which no

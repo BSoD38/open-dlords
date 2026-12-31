@@ -1,4 +1,4 @@
-#include "engine/simulation/party_member.h"
+#include "engine/simulation/player_character.h"
 
 #include "engine/rules/casting.h"
 #include "engine/rules/combat.h"
@@ -26,7 +26,7 @@ constexpr std::size_t more_milliseconds_until_idle = 2000;
 // The idle actions, played in the order of a sequence. After a sequence, either of the two follows at random (1.5C
 // `00490760`).
 constexpr std::array<std::array<std::size_t, 4>, 2> idles{{{32, 37, 33, 39}, {38, 33, 32, 39}}};
-// The game skips these two for a member with an empty hand.
+// The game skips these two for a player with an empty hand.
 constexpr bool needs_a_full_hand(std::size_t idle) {
     return idle == 37 || idle == 38;
 }
@@ -50,12 +50,12 @@ const rules::Guard::Step* step_of(const rules::Guard& guard, std::size_t step) {
 
 } // namespace
 
-PartyMember::PartyMember(std::size_t body_type, const formats::Vec3& feet, float heading,
-                         const data::ActionTable& actions, std::uint8_t style)
+PlayerCharacter::PlayerCharacter(std::size_t body_type, const formats::Vec3& feet, float heading,
+                                 const data::ActionTable& actions, std::uint8_t style)
     : movement(feet, heading, target_at(feet).body), body_type_(body_type), style_(style), actions_(&actions),
       animations_(&no_animations), until_idle_(min_time_until_idle) {}
 
-std::set<std::uint8_t> PartyMember::animations() const {
+std::set<std::uint8_t> PlayerCharacter::animations() const {
     std::set<std::size_t> does{action::stand,
                                action::walk,
                                action::run,
@@ -91,19 +91,19 @@ std::set<std::uint8_t> PartyMember::animations() const {
     }
     for (const bool steam_version : {false, true}) {
         does.merge(
-            rules::attack_actions(rules::MemberAttacker{.steam_version = steam_version, .weapon_stance = style_}));
+            rules::attack_actions(rules::PlayerAttacker{.steam_version = steam_version, .weapon_stance = style_}));
     }
     for (const bool thrown : {false, true}) {
-        does.insert(rules::shot_of_a_member(thrown).action);
+        does.insert(rules::shot_of_a_player(thrown).action);
     }
-    does.merge(rules::cast_actions_of_a_member());
+    does.merge(rules::cast_actions_of_a_player());
     auto numbers = animations_of(does, body_type_, *actions_);
     numbers.insert({creature_stance::at_ease, creature_stance::fighting, creature_stance::fighting_with_bow,
                     creature_stance::swimming});
     return numbers;
 }
 
-void PartyMember::start(const model::AnimationSet& animations, double now) {
+void PlayerCharacter::start(const model::AnimationSet& animations, double now) {
     animations_ = &animations;
     if (!playback_.layers.empty()) {
         return;
@@ -115,7 +115,7 @@ void PartyMember::start(const model::AnimationSet& animations, double now) {
     action_ = action::stand;
 }
 
-void PartyMember::dress_again(std::uint8_t style) {
+void PlayerCharacter::dress_again(std::uint8_t style) {
     playback_ = {};
     stands_anew_ = true;
     if (std::exchange(style_, style) == style) {
@@ -129,7 +129,7 @@ void PartyMember::dress_again(std::uint8_t style) {
     coming_.clear();
 }
 
-std::size_t PartyMember::next_idle() {
+std::size_t PlayerCharacter::next_idle() {
     for (;;) {
         const auto idle = idles[idle_row_][idle_];
         if (++idle_ == idles[idle_row_].size()) {
@@ -142,14 +142,14 @@ std::size_t PartyMember::next_idle() {
     }
 }
 
-bool PartyMember::on_its_feet() const {
-    using Motion = PartyMovement::Motion;
+bool PlayerCharacter::on_its_feet() const {
+    using Motion = PlayerMovement::Motion;
     const auto motion = movement.motion();
     return motion != Motion::Jumps && motion != Motion::Falls && motion != Motion::Swims;
 }
 
 // 1.5C `00442420`, Steam `0044ab40`: forward has priority. `back_before_sideways` decides between back and sideways.
-std::optional<std::size_t> PartyMember::step_behind_the_guard(const Steering& steering) const {
+std::optional<std::size_t> PlayerCharacter::step_behind_the_guard(const Steering& steering) const {
     const bool sideways = steering.left != steering.right;
     if (steering.forward != steering.back && (steering.forward || !sideways || guard_.back_before_sideways)) {
         return steering.forward ? action::guard_forward : action::guard_back;
@@ -160,10 +160,10 @@ std::optional<std::size_t> PartyMember::step_behind_the_guard(const Steering& st
     return std::nullopt;
 }
 
-std::size_t PartyMember::action_now() const {
-    using Motion = PartyMovement::Motion;
+std::size_t PlayerCharacter::action_now() const {
+    using Motion = PlayerMovement::Motion;
     if (guards_) {
-        // When the member still moves but no movement key is held, keep the step that matches the movement.
+        // When the player still moves but no movement key is held, keep the step that matches the movement.
         switch (movement.motion()) {
         case Motion::Stands: return action::guard;
         case Motion::Walks:
@@ -192,12 +192,12 @@ std::size_t PartyMember::action_now() const {
     return action::stand;
 }
 
-const data::StatusEffects& PartyMember::status_effects() const {
+const data::StatusEffects& PlayerCharacter::status_effects() const {
     static const data::StatusEffects none;
     return character != nullptr ? character->status_effects : none;
 }
 
-int PartyMember::lose(std::int32_t hit_points, const rules::CombatRules& combat_rules, bool from_a_big_body_type) {
+int PlayerCharacter::lose(std::int32_t hit_points, const rules::CombatRules& combat_rules, bool from_a_big_body_type) {
     if (character == nullptr || dead()) {
         return 0;
     }
@@ -232,7 +232,7 @@ int PartyMember::lose(std::int32_t hit_points, const rules::CombatRules& combat_
     return hit_points;
 }
 
-void PartyMember::take_poison_damage() {
+void PlayerCharacter::take_poison_damage() {
     if (character != nullptr && !dead() && --character->hit_points == 0) {
         break_off();
         rules::StatusRules(false).die(character->status_effects);
@@ -240,7 +240,7 @@ void PartyMember::take_poison_damage() {
 }
 
 // What a hold and death end.
-void PartyMember::break_off() {
+void PlayerCharacter::break_off() {
     coming_.clear();
     casting_.stop();
     until_shot_.reset();
@@ -252,12 +252,12 @@ void PartyMember::break_off() {
     raises_guard_ = false;
 }
 
-std::int32_t PartyMember::breath_spent() const {
+std::int32_t PlayerCharacter::breath_spent() const {
     return character != nullptr ? breaths_in(character->under_water_for) * seconds_between_breaths : 0;
 }
 
 // 1.5C `00496ac0`, Steam `004ac530`.
-PartyMember::Breath PartyMember::breathe(float seconds, bool under_water, std::int32_t max_breath) {
+PlayerCharacter::Breath PlayerCharacter::breathe(float seconds, bool under_water, std::int32_t max_breath) {
     auto& held_for = character->under_water_for;
     if (!under_water) {
         held_for = 0.0F;
@@ -271,7 +271,7 @@ PartyMember::Breath PartyMember::breathe(float seconds, bool under_water, std::i
     return breath_spent() < max_breath ? Breath::Bubbles : Breath::Drowns;
 }
 
-void PartyMember::feel(const rules::CombatRules& combat_rules) {
+void PlayerCharacter::feel(const rules::CombatRules& combat_rules) {
     if (character == nullptr || dead() || casting_.is_steady()) {
         return;
     }
@@ -285,7 +285,7 @@ void PartyMember::feel(const rules::CombatRules& combat_rules) {
 }
 
 // 1.5C `0041b760`: a light stagger only delays the next attack, and its animation plays over the current one.
-void PartyMember::stagger(const rules::Stagger& stagger) {
+void PlayerCharacter::stagger(const rules::Stagger& stagger) {
     using Severity = rules::Stagger::Severity;
     coming_.clear();
     combo_state_if_held_ = 0;
@@ -304,7 +304,7 @@ void PartyMember::stagger(const rules::Stagger& stagger) {
 }
 
 // 1.5C `00443af0` handles the click, and `0048ed70` decides who is able to attack.
-bool PartyMember::gets_ready_to_strike() {
+bool PlayerCharacter::gets_ready_to_strike() {
     if (!can_act() || until_recovered_ > 0.0F || !on_its_feet() || (guards_ && !guard_.while_held)) {
         return false;
     }
@@ -315,8 +315,8 @@ bool PartyMember::gets_ready_to_strike() {
     return until_ready_ <= 0.0F;
 }
 
-rules::Footing PartyMember::footing() const {
-    using Motion = PartyMovement::Motion;
+rules::Footing PlayerCharacter::footing() const {
+    using Motion = PlayerMovement::Motion;
     switch (movement.motion()) {
     case Motion::StepsLeft: return rules::Footing::Left;
     case Motion::StepsRight: return rules::Footing::Right;
@@ -327,7 +327,7 @@ rules::Footing PartyMember::footing() const {
 
 // Combo timings: 1.5C `0049a4a0`. The Steam release takes no click while the time of a held button runs
 // (`0044bd70`), and starts the move of a held button whatever is left of the attack delay (`0044be60`).
-void PartyMember::strike(float wait, float attack_speed, rules::MemberAttacker who, const InArc& in_arc) {
+void PlayerCharacter::strike(float wait, float attack_speed, rules::PlayerAttacker who, const InArc& in_arc) {
     const bool held = who.combo_state != 0;
     if (combo_state_if_held_ != 0) {
         return;
@@ -355,7 +355,7 @@ void PartyMember::strike(float wait, float attack_speed, rules::MemberAttacker w
     until_free_ = move.busy;
     until_ready_ = std::max({wait, until_swung_, until_free_});
     for (const auto& hit : move.hits) {
-        MemberLanding landing{move.bonus, move.style, hit.second, move.pushes_less(hit)};
+        PlayerLanding landing{move.bonus, move.style, hit.second, move.pushes_less(hit)};
         if (!hit.sweep) {
             coming_.push_back({hit.after / attack_speed, landing});
         } else if (in_arc) {
@@ -367,7 +367,7 @@ void PartyMember::strike(float wait, float attack_speed, rules::MemberAttacker w
     }
 }
 
-std::optional<MemberLanding> PartyMember::take_hit() {
+std::optional<PlayerLanding> PlayerCharacter::take_hit() {
     if (landed_.empty()) {
         return std::nullopt;
     }
@@ -376,12 +376,12 @@ std::optional<MemberLanding> PartyMember::take_hit() {
     return landing;
 }
 
-int PartyMember::iron_will(const rules::CombatRules& combat_rules) const {
+int PlayerCharacter::iron_will(const rules::CombatRules& combat_rules) const {
     return rules::skill_of(*character, combat_rules.skills().iron_will);
 }
 
 // 1.5C `0042a640`, Steam `004363b0`.
-void PartyMember::strike_at(std::uint32_t prop) {
+void PlayerCharacter::strike_at(std::uint32_t prop) {
     constexpr float takes = 0.5F;
     constexpr float lands_after = 0.35F;
     if (!gets_ready_to_strike()) {
@@ -395,7 +395,7 @@ void PartyMember::strike_at(std::uint32_t prop) {
 }
 
 // A stagger does not stop a missile that is about to leave, as for a creature.
-void PartyMember::shoot(const rules::Shot& shot, float wait) {
+void PlayerCharacter::shoot(const rules::Shot& shot, float wait) {
     if (!gets_ready_to_strike()) {
         return;
     }
@@ -406,14 +406,14 @@ void PartyMember::shoot(const rules::Shot& shot, float wait) {
     until_shot_ = shot.leaves;
 }
 
-void PartyMember::use_item(float seconds) {
+void PlayerCharacter::use_item(float seconds) {
     starts_action_ = Start{action::use_item};
     swings_ = false;
     combo_state_ = 0;
     until_ready_ = seconds;
 }
 
-void PartyMember::cast(const rules::Cast& cast) {
+void PlayerCharacter::cast(const rules::Cast& cast) {
     if (cast.action) {
         starts_action_ = Start{*cast.action, cast.rate};
     }
@@ -424,14 +424,14 @@ void PartyMember::cast(const rules::Cast& cast) {
     casting_.begin(cast);
 }
 
-void PartyMember::hold_guard(bool held, const rules::Guard& rules) {
+void PlayerCharacter::hold_guard(bool held, const rules::Guard& rules) {
     guard_ = rules;
     raises_guard_ = held && (raises_guard_ || rules.while_held || !held_guard_);
     guards_ = guards_ && held;
     held_guard_ = held;
 }
 
-void PartyMember::update(float seconds, double now, const Steering& steering, const Paths& paths) {
+void PlayerCharacter::update(float seconds, double now, const Steering& steering, const Paths& paths) {
     crushing.update(seconds);
     until_steady_ -= seconds;
     until_recovered_ -= seconds;
@@ -475,7 +475,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         playback_.wait(seconds);
     }
     const bool is_staggered = (until_recovered_ > 0.0F || held_) && !dead();
-    // 1.5C `00424d70` raises the guard. The game calls it only once the member can act (`0048ed70`), and only for a
+    // 1.5C `00424d70` raises the guard. The game calls it only once the player can act (`0048ed70`), and only for a
     // press on the ground (`00443a40`). `00497f80` lowers the guard when its time is over.
     const bool was_up = guards_;
     const bool can_raise = raises_guard_ && can_act() && on_its_feet() && until_ready_ <= 0.0F;
@@ -488,7 +488,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         guards_ = false;
     }
     auto steered = dead() || is_staggered ? Steering{} : steering;
-    // 1.5C `00442420`: a move that roots the member stops its walk and leaves it free to turn.
+    // 1.5C `00442420`: a move that roots the player stops its walk and leaves it free to turn.
     if (until_free_ > 0.0F) {
         steered.forward = steered.back = steered.left = steered.right = steered.jumps = false;
     }
@@ -551,7 +551,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     simulation::update(playback_, *animations_, *actions_, performer, now);
 }
 
-level::Creature PartyMember::drawn() const {
+level::Creature PlayerCharacter::drawn() const {
     level::Creature creature;
     creature.body_type = body_type_;
     // The tilt turns the body about its feet. Moving it back and up keeps its head in place (1.5C `00490760`).

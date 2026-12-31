@@ -1,9 +1,9 @@
-# What a member wears, holds and uses
+# What a player wears, holds and uses
 
-How a member of the party puts an item on, takes it off, changes the weapon in its hand and
+How a player character puts an item on, takes it off, changes the weapon in its hand and
 drinks a potion. Read from the executables of both releases. What the worn items then do is in
-[combat.md](combat.md), and how they look on the member in
-[monsters-and-items.md](monsters-and-items.md#what-a-member-wears-and-holds).
+[combat.md](combat.md), and how they look on the player in
+[monsters-and-items.md](monsters-and-items.md#what-a-player-wears-and-holds).
 
 | Routine | 1.5C | Steam |
 |---|---|---|
@@ -11,10 +11,10 @@ drinks a potion. Read from the executables of both releases. What the worn items
 | The same for a weapon | `004df580` | `00509580` |
 | Takes the item off a place | `004df510` | |
 | Puts the hands in order | `004df250`, `004df1f0` | |
-| Whether a member may put an item on | | `004f9a00`, `004f99c0` |
+| Whether a player may put an item on | | `004f9a00`, `004f99c0` |
 | The places an item can go to | | `004f9ba0` |
 | Changes between the melee and the ranged weapon | `00419060` | in `00453d80` |
-| Whether a member is free to act | `0048ed70` | |
+| Whether a player is free to act | `0048ed70` | |
 | Uses an item | `00424070` | `00435460` |
 | Takes what is used off the stack | `00422c30` | `00424840` |
 | The bonuses of what is worn | `004defe0` | `004fae80` |
@@ -36,7 +36,7 @@ The Collector's Edition asks nothing of who puts an item on. One that asks for m
 skill than its wearer has is worn all the same, and [takes something off its
 strike and its parry](character-growth.md#what-the-attributes-give) (`004def50`).
 
-The Steam release refuses an item when the member
+The Steam release refuses an item when the player
 
 - is a man and the item has the flag `0x2000000`;
 - has no level in the skill that armour, a melee weapon, a belt or bracers name;
@@ -64,18 +64,19 @@ record is not stackable, so it is one item whatever its count says.
 
 **Steam release.** The player picks the hand:
 
-- The second hand needs a weapon in the main one. It takes a weapon of kind 0 that has the flag for it
-  (`0x20`) and is not for two hands, from a member with Dual Weapon (8), or any of kind 0 from one with
-  Dual Two-Hand Weapon (49). The skill of the weapon itself is not asked for. The shield comes off.
+- The second hand needs a weapon in the main one. It takes a weapon of kind 0 that has the flag for
+  it (`0x20`) and is not for two hands, from a player with Dual Weapon (8), or any of kind 0 from
+  one with Dual Two-Hand Weapon (49). The skill of the weapon itself is not asked for. The shield
+  comes off.
 - A weapon for two hands in the main hand takes the second weapon and the shield off.
 - A ranged weapon has a place of its own, and takes nothing off.
 
 ### The melee and the ranged weapon
 
 One key changes between the two (Q, [`attack_mode` and
-`swap_weapon`](../formats/configuration.md#commands)), once the member is done with what it does. The
-Collector's Edition changes from a ranged weapon to bare hands as well. The Steam release changes only
-to a weapon that is there.
+`swap_weapon`](../formats/configuration.md#commands)), once the player is done with what it does.
+The Collector's Edition changes from a ranged weapon to bare hands as well. The Steam release
+changes only to a weapon that is there.
 
 In the Collector's Edition a weapon that is put on is in the hand at once, but for a ranged one beside a
 melee weapon. In the Steam release the ranged weapon is in the hand, or is not, until the key is
@@ -83,11 +84,11 @@ pressed or it comes off.
 
 The weapon stance, which picks the [combo](combat.md#an-attack) and the animations, is that of the
 melee weapon that is worn, whichever is in the hand (`004825a0`, Steam `00498fb0`). Before a foe, a
-member with a bow in its hand stands in animation 62 and any other in 9.
+player with a bow in its hand stands in animation 62 and any other in 9.
 
 ## Using an item
 
-A member uses an item once it is on its feet, its guard is down and it is done with the attack or
+A player uses an item once it is on its feet, its guard is down and it is done with the attack or
 the drink before. Action 52 shows it, and it is busy for 1.8 seconds. With a crystal it is 1.5 in
 the Steam release and 2.75 in the Collector's Edition.
 
@@ -98,7 +99,7 @@ the Steam release and 2.75 in the Collector's Edition.
 | 9, magic | Charges the other crystals | All the mana |
 
 - An item that names no points gives all.
-- A member with the heraldry of the alchemist (10) gets a tenth more, and one point besides half the
+- A player with the heraldry of the alchemist (10) gets a tenth more, and one point besides half the
   time.
 - One of the stack is gone then. A crystal is not used up, and neither is a spell, a rune or an ability
   of a class. [What a spell takes](spells.md#what-a-cast-takes) is another matter.
@@ -109,26 +110,26 @@ the Steam release and 2.75 in the Collector's Edition.
 ## What the code here does
 
 `odl::rules::Inventory` (`engine/rules/inventory.h`) has the rules of either release: `can_put_on`,
-`put_on`, `take_off`, `swap_weapons`, `can_use` and `use`. A member has no slots: the melee weapon that comes
-first in what it carries is in the main hand, the next one in the second, and
-`Character::ranged_in_hand` says whether it holds the ranged one instead. `CombatRules` counts [what the worn
-items add](combat.md#what-the-code-here-does), the bonuses of a find among them.
+`put_on`, `take_off`, `swap_weapons`, `can_use` and `use`. A player has no slots: the melee weapon
+that comes first in what it carries is in the main hand, the next one in the second, and
+`Character::ranged_in_hand` says whether it holds the ranged one instead. `CombatRules` counts [what
+the worn items add](combat.md#what-the-code-here-does), the bonuses of a find among them.
 
-`Simulation::use_item` has the leader use an item, and `LevelScene::dress_leader` and
-`OverworldScene::dress_leader` show what it wears and holds now, and have the member [stand
-anew](creature-animation.md#a-member-that-is-dressed). They keep the models they have loaded.
-The game program asks for that every frame, so that a piece that breaks goes off the body too. The list
-of what the member carries ([the windows](party-movement.md#the-windows)) has the buttons.
+`Simulation::use_item` has the player use an item, and `LevelScene::dress_player` and
+`OverworldScene::dress_player` show what it wears and holds now, and have the player [stand
+anew](creature-animation.md#a-player-that-is-dressed). They keep the models they have loaded. The
+game program asks for that every frame, so that a piece that breaks goes off the body too. The list
+of what the character carries ([the windows](player-movement.md#the-windows)) has the buttons.
 
 Not as in the game:
 
 - Ammunition cannot be put on, which the Steam release has a place for; a bow [shoots the arrow that it
-  names](combat.md#how-a-member-shoots-and-throws) in either release.
+  names](combat.md#how-a-player-shoots-and-throws) in either release.
 - `Inventory` has what restores health, mana and the crystals and what cures, and
   [`SpellBook`](spells.md#what-the-code-here-does) what casts a spell. Nothing brings the dead back.
 - In the Steam release a second weapon whose main one breaks or comes off counts as the main one.
-- The ranged weapon of a member whom an original saved game brings is not in the hand until the key is
-  pressed.
+- The ranged weapon of a player whom an original saved game brings is not in the hand until the key
+  is pressed.
 
 ## Oddities of the original
 
@@ -139,6 +140,6 @@ Not as in the game:
 
 - Nothing here was compared with the running game.
 - Whether the routine that takes a weapon in hand (`004df580`, Steam `00509580`) breaks off the
-  swing of the member. The dresser that it calls [does
-  not](creature-animation.md#a-member-that-is-dressed). The code here drops the attack that is on
+  swing of the player. The dresser that it calls [does
+  not](creature-animation.md#a-player-that-is-dressed). The code here drops the attack that is on
   its way and starts the combo again when the weapon stance changes.

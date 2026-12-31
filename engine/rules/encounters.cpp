@@ -16,9 +16,9 @@ constexpr std::int16_t body_type_of_the_rat = 21;
 
 bool one_in(std::minstd_rand& random, int chances) { return below(random, chances) == 0; }
 
-// The member's level is below the one at which the overworld stops sparing it.
-bool is_spared(std::uint8_t segment, const Party& party) {
-    return segment == data::EncounterTable::overworld_segment && party.level < 3;
+// The player's level is below the one at which the overworld stops sparing it.
+bool is_spared(std::uint8_t segment, const Players& players) {
+    return segment == data::EncounterTable::overworld_segment && players.level < 3;
 }
 
 } // namespace
@@ -36,15 +36,15 @@ data::SegmentEncounters Encounters::timing(data::SegmentEncounters of_segment) c
     return of_segment;
 }
 
-bool Encounters::starts(std::uint8_t segment, bool with_terrain, const Party& party, int about, int fighting,
+bool Encounters::starts(std::uint8_t segment, bool with_terrain, const Players& players, int about, int fighting,
                         float since_rest, std::minstd_rand& random) const {
-    if (about >= max_active || (is_spared(segment, party) && fighting > party.level)) {
+    if (about >= max_active || (is_spared(segment, players) && fighting > players.level)) {
         return false;
     }
-    if (fighting > 0 && !one_in(random, (8 - party.members) * fighting)) {
+    if (fighting > 0 && !one_in(random, (8 - players.count) * fighting)) {
         return false;
     }
-    return static_cast<int>(since_rest) >= below(random, with_terrain ? (15 - party.members) * 4 : 35);
+    return static_cast<int>(since_rest) >= below(random, with_terrain ? (15 - players.count) * 4 : 35);
 }
 
 bool Encounters::distinguishes_water(std::uint8_t segment) const {
@@ -70,15 +70,15 @@ std::uint16_t Encounters::monster(const data::EncounterTable& tables, std::uint8
     return rows[static_cast<std::size_t>(below(random, static_cast<int>(rows.size())))][column];
 }
 
-Encounters::Plan Encounters::plan(std::uint8_t segment, const Party& party, const formats::MonsterRecord& first,
+Encounters::Plan Encounters::plan(std::uint8_t segment, const Players& players, const formats::MonsterRecord& first,
                                   bool for_an_event, int count, std::minstd_rand& random) const {
     Plan plan;
     plan.strength = one_in(random, 3) ? 0 : 1;
     if (one_in(random, 10) || (for_an_event && below(random, 100) > 90)) {
         ++plan.strength;
     }
-    const int more = steam_version_ ? (party.level > 4 && one_in(random, 5) ? 1 : 0) : party.summoned / 3;
-    const int size = party.members + more;
+    const int more = steam_version_ ? (players.level > 4 && one_in(random, 5) ? 1 : 0) : players.summoned / 3;
+    const int size = players.count + more;
     if (size > 1) {
         plan.strength += below(random, 2);
     }
@@ -97,9 +97,9 @@ Encounters::Plan Encounters::plan(std::uint8_t segment, const Party& party, cons
         plan.counted = true;
         return plan;
     }
-    if (is_spared(segment, party)) {
-        const int max_count = party.level + below(random, 2) + std::max(party.experience / 500, 0) +
-                              below(random, party.members) + (difficulty_ >= hard ? 1 : 0);
+    if (is_spared(segment, players)) {
+        const int max_count = players.level + below(random, 2) + std::max(players.experience / 500, 0) +
+                              below(random, players.count) + (difficulty_ >= hard ? 1 : 0);
         plan.limit = std::clamp(max_count, 1, max_per_encounter);
     }
     if (first.body_type == body_type_of_the_rat && plan.limit < max_per_encounter) {
@@ -108,12 +108,12 @@ Encounters::Plan Encounters::plan(std::uint8_t segment, const Party& party, cons
     return plan;
 }
 
-int Encounters::group(const formats::MonsterRecord& kind, int strength, int members, std::minstd_rand& random) const {
+int Encounters::group(const formats::MonsterRecord& kind, int strength, int players, std::minstd_rand& random) const {
     int size = roll(kind.group, random);
     if (kind.group.count * kind.group.sides + kind.group.base > 1 && strength > 1) {
         size += 1 + below(random, strength);
         if (strength > 2) {
-            size += below(random, members + strength);
+            size += below(random, players + strength);
         }
     }
     return size;

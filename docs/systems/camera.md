@@ -1,10 +1,10 @@
-# How the game's camera sees, and how it follows the party
+# How the game's camera sees, and how it follows the player
 
 Read in the executable of the Collector's Edition (1.5C); addresses are its own. The Steam
 release does the same with another number: [the two releases](#the-two-releases).
 
 `odl::camera` follows this page; [the viewer](../viewer.md#the-camera) and
-[the game](party-movement.md#the-game-program) look through it.
+[the game](player-movement.md#the-game-program) look through it.
 
 ## The perspective
 
@@ -49,17 +49,17 @@ zoom does not change in play.
 | 16 to 10 | 77.3° | 53.1° |
 | 16 to 9 | 77.3° | 48.5° |
 
-## Following the party
+## Following the player
 
-While the party walks the camera stays behind the member that the player leads and over it
-(`0051c1c0`). Lengths are in world units and angles in units of 1024 to the full turn. The
-Steam release's was not compared.
+While the player walks the camera stays behind the player and over them (`0051c1c0`).
+Lengths are in world units and angles in units of 1024 to the full turn. The Steam
+release's was not compared.
 
-It goes round a **focus**, 1580 over the member's feet, at the distance the player has set:
+It goes round a **focus**, 1580 over the player's feet, at the distance the player has set:
 2432 at first, and from 1024 to 8192, by 256 for a press of Delete or End or a notch of the
-wheel (`0049c910`). It is behind the member by the member's heading and over the focus by
-its pitch. When the member looks up, the camera goes down by half of that angle only, so
-that it does not end in the ground. It looks at the member, at 0.825 of its height.
+wheel (`0049c910`). It is behind the player by the player's heading and over the focus by
+its pitch. When the player looks up, the camera goes down by half of that angle only, so
+that it does not end in the ground. It looks at the player, at 0.825 of its height.
 
 Nothing of that happens at once. Each part closes in on where it is to be, and the difference
 shrinks by a factor of e in this many seconds:
@@ -73,7 +73,7 @@ shrinks by a factor of e in this many seconds:
 | Its place | 0.07; 0.036 on a lift |
 | How far up or down it looks | 0.04; 0.25 on the overworld's ground |
 
-On its first frame, and when the member is more than 16,384 from where it was, it is where it
+On its first frame, and when the player is more than 16,384 from where it was, it is where it
 is to be at once.
 
 The times are those of the option [camera smoothing](../formats/configuration.md#options) at
@@ -81,18 +81,17 @@ The times are those of the option [camera smoothing](../formats/configuration.md
 divided by (1 + `s`) / 2 from 50 up, and by `s`⁵ below 50: twice as long at 100, and next to
 nothing at 0. Below 50 the last row is divided by 1 + 4 × (50 − smoothing) / 50 as well.
 
-- **Something in the way.** The game goes along five lines from the focus to the camera's
-  place, one to the middle and one to each corner of what it sees, 200 off. The lines go 200 past
-  that place (`0050c4d0`). Walls, doors and props stop them, and the camera stays 200 in front
-  of the nearest hit. The nearer it is than it
-  is to be, the higher it and its focus go, by 768 at most, so that it looks over the
-  member's shoulder and not into its back.
-- **A ceiling** over the member lowers the focus: the way up to it is looked at from 512 over
+- **Something in the way.** The game goes along five lines from the focus to the camera's place,
+  one to the middle and one to each corner of what it sees, 200 off. The lines go 200 past that
+  place (`0050c4d0`). Walls, doors and props stop them, and the camera stays 200 in front of the
+  nearest hit. The nearer it is than it is to be, the higher it and its focus go, by 768 at most,
+  so that it looks over the player's shoulder and not into its back.
+- **A ceiling** over the player lowers the focus: the way up to it is looked at from 512 over
   the feet.
 - **The ground** of the overworld keeps it 256 above.
-- **Water.** It and its focus stay 200 from the surface: under it once the whole member is, and
+- **Water.** It and its focus stay 200 from the surface: under it once the whole player is, and
   over it until then.
-- **Swinging.** The mouse with Control held turns it round the member. Once Control is let
+- **Swinging.** The mouse with Control held turns it round the player. Once Control is let
   go it swings back, by a tenth a frame. While it swings it is farther away, by 1024 at
   most.
 
@@ -122,9 +121,9 @@ Nothing here widens the field of view on a wide screen. A setting that keeps the
 field of view of a 4 to 3 screen and shows more at the sides is for
 [later](../roadmap.md#phase-4-beyond-parity).
 
-`odl::camera::FollowCamera` follows a member of the party. What it does goes by the time,
-where some of the game's goes by the frame, so it moves alike at any frame rate. It does not
-yet know that a member is on a lift.
+`odl::camera::FollowCamera` follows a player character. What it does goes by the time, where
+some of the game's goes by the frame, so it moves alike at any frame rate. It does not yet
+know that a player is on a lift.
 
 How far it is raised goes by the room that it would have without being raised, where the game goes
 by the distance that it has. By that distance the camera jumps to and fro at a wall that it sees
@@ -136,13 +135,13 @@ Two of the fixes in [`settings.json`](../formats/configuration.md#what-the-code-
 camera that of a present-day game. Each is off unless the player turns it on, goes for either
 release, and works without the other.
 
-- **`orbit_camera`.** The mouse turns the camera round a leader who stands still, and the leader
+- **`orbit_camera`.** The mouse turns the camera round a player who stands still, and the player
   keeps its heading. The camera stays where it was turned to, at the same distance. Once the
-  leader moves or jumps, it faces away from the camera at once, and from then on the mouse turns
+  player moves or jumps, it faces away from the camera at once, and from then on the mouse turns
   both. The keys to the side and back do what they always do from that heading. An attack, a
-  raised guard, a cast and the key that uses things turn the leader the same way, as each of
+  raised guard, a cast and the key that uses things turn the player the same way, as each of
   them goes by its heading. One that cannot turn, as in a jump or while it staggers, turns when
-  it can. With Control held the camera goes round a leader who moves without turning it.
+  it can. With Control held the camera goes round a player who moves without turning it.
 - **`stiff_camera`.** The direction the camera stands in, how high it stands, its place and how far
   up or down it looks are where they are to be at once. The distance that the player sets, the way
   back from an obstacle and the raise over it are eased as before. The game's own option of the

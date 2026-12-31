@@ -97,7 +97,7 @@ int resistance(DamageType type, const StatusEffects& on, const Being& victim, co
     }
     const auto ward = [&] {
         int min_percent = 90 + below(random, 20);
-        if (by != nullptr && by->member) {
+        if (by != nullptr && by->is_player) {
             min_percent -= below(random, 10 * by->spellfire);
         }
         percent = std::max(percent, min_percent);
@@ -111,8 +111,8 @@ int resistance(DamageType type, const StatusEffects& on, const Being& victim, co
     return type == DamageType::Fire && on.has(Status::FireProof) ? 100 : percent;
 }
 
-// Two creatures and all of one body type get through the resistances of a party member.
-bool gets_through(const Being& by) { return !by.member && (by.body_type == 83 || by.kind == 733 || by.kind == 735); }
+// Two creatures and all of one body type get through the resistances of a player character.
+bool gets_through(const Being& by) { return !by.is_player && (by.body_type == 83 || by.kind == 733 || by.kind == 735); }
 
 StrikeEffect claws_of(std::size_t body_type) {
     switch (body_type) {
@@ -134,9 +134,9 @@ StrikeEffect claws_of(std::size_t body_type) {
 
 StrikeEffect strike_effect_of(const data::ItemRecord& item, const Fighter& attacker, const StrikeEffect& enchantment) {
     using data::ItemRecord;
-    const bool can_use_it = !attacker.member || item.level == 0 || attacker.magic_weaponry >= item.level;
+    const bool can_use_it = !attacker.is_player || item.level == 0 || attacker.magic_weaponry >= item.level;
     if (item.has(ItemRecord::HasStrikeEffect) && can_use_it) {
-        const int level = !attacker.member || item.level == 0 ? 4 : item.level;
+        const int level = !attacker.is_player || item.level == 0 ? 4 : item.level;
         switch (item.strike_effect) {
         case 50: return {7, 95};
         case 57: return {2, 116};
@@ -146,7 +146,7 @@ StrikeEffect strike_effect_of(const data::ItemRecord& item, const Fighter& attac
         default: return {};
         }
     }
-    if (!attacker.member && item.has(ItemRecord::Claw)) {
+    if (!attacker.is_player && item.has(ItemRecord::Claw)) {
         if (const auto claws = claws_of(attacker.body_type); claws != StrikeEffect{}) {
             return claws;
         }
@@ -209,9 +209,9 @@ int StatusRules::past_the_aura(StatusEffects& on, int amount) const {
 }
 
 bool StatusRules::is_untouchable(const StatusEffects& on, const Being& victim, const Being* by) const {
-    constexpr std::size_t spared_by_members = 659;
+    constexpr std::size_t spared_by_players = 659;
     return victim.untouchable || on.has(Status::Untouchable) ||
-           (!victim.member && victim.kind == spared_by_members && by != nullptr && by->member);
+           (!victim.is_player && victim.kind == spared_by_players && by != nullptr && by->is_player);
 }
 
 int StatusRules::resisted(int amount, DamageType type, StatusEffects& on, const Being& victim, const Being* by,
@@ -225,7 +225,7 @@ int StatusRules::resisted(int amount, DamageType type, StatusEffects& on, const 
     }
     constexpr int max_percent = 95;
     int percent = resistance(type, on, victim, by, random);
-    if (by != nullptr && victim.member && gets_through(*by)) {
+    if (by != nullptr && victim.is_player && gets_through(*by)) {
         percent = std::min(percent, max_percent) - below(random, 20);
         if (percent < 1) {
             return amount;
@@ -341,7 +341,7 @@ float StatusRules::repeated(StatusEffects::Repeated& earlier, const Being& victi
     constexpr int max_times = 3;
     constexpr float max_seconds = 8;
     constexpr float forgotten_after = 20;
-    if (!steam_version_ || !victim.member) {
+    if (!steam_version_ || !victim.is_player) {
         return seconds;
     }
     if (earlier.count >= max_times) {
@@ -434,7 +434,7 @@ bool StatusRules::turn_to_stone(StatusEffects& on, const Being& victim, const Be
 
 bool StatusRules::possess(StatusEffects& on, const Being& victim, std::size_t owner, float seconds, const Being& by,
                           std::minstd_rand& random) const {
-    if (!steam_version_ || victim.member || on.owner || !is_alive(on, victim) || is_untouchable(on, victim, &by)) {
+    if (!steam_version_ || victim.is_player || on.owner || !is_alive(on, victim) || is_untouchable(on, victim, &by)) {
         return false;
     }
     const int chance = 5 * (17 + by.level - victim.level);
@@ -661,7 +661,7 @@ HitTaken StatusRules::hit(StatusEffects& on, const Being& victim, StatusEffects&
     if (is_alive(on, victim) && !is_untouchable(on, victim, &attacker)) {
         float holds_for = 0;
         auto pose = action::paralysed;
-        switch (attacker.member ? 0 : attacker.body_type) {
+        switch (attacker.is_player ? 0 : attacker.body_type) {
         case 8:
         case 35: holds_for = chance(25) ? 3.0F : 0.0F; break;
         case 69:
@@ -939,11 +939,11 @@ float StatusRules::time_of_a_cast(const StatusEffects& on, float seconds) const 
     return on.has(Status::Quickened) ? 0.5F * seconds : seconds;
 }
 
-float StatusRules::pace(const StatusEffects& on, bool member) const {
+float StatusRules::pace(const StatusEffects& on, bool is_player) const {
     if (!steam_version_) {
         return 1;
     }
-    return member ? (on.has(Status::Quickened) ? 1.35F : 1.0F) : (on.has(Status::Slowed) ? 0.5F : 1.0F);
+    return is_player ? (on.has(Status::Quickened) ? 1.35F : 1.0F) : (on.has(Status::Slowed) ? 0.5F : 1.0F);
 }
 
 int StatusRules::transparency(const StatusEffects& on) const {

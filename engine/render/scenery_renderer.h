@@ -181,7 +181,7 @@ private:
         float ground = 0;
         bool without_highlight = false;
         // See `terrain::SceneryProp`.
-        bool leads = false;
+        bool is_player = false;
         // The prop's own pose. Null if it has none.
         const model::Pose* pose = nullptr;
     };

@@ -111,7 +111,7 @@ struct ArrivalGlobals {
 };
 
 FormatError unknown_arrival_code() {
-    return FormatError("segment table: the loader does not place the party in a way the importer knows");
+    return FormatError("segment table: the loader does not place the player in a way the importer knows");
 }
 
 struct FogCall {
@@ -169,8 +169,7 @@ public:
 
     LoaderRun run(std::uint32_t segment) {
         X86Machine machine(image_);
-        // The terrain segments store the party's position through an uninitialized pointer, so page 0 is
-        // mapped.
+        // The terrain segments store the player's position through an uninitialized pointer, so page 0 is mapped.
         machine.map(0, page_size);
         machine.write_u32(segment_variable_, segment);
 
@@ -657,8 +656,8 @@ std::optional<SegmentArrival> arrival_from(const Stored& stored, const ArrivalGl
                           static_cast<std::uint16_t>(stored.at(globals.heading))};
 }
 
-// The three globals that move with the origin of a level are the party's position, in the
-// order of the origin's axes. The heading is the other global that is ever set to anything.
+// The three globals that move with the origin of a level are the player's position, in the order of the origin's axes.
+// The heading is the other global that is ever set to anything.
 ArrivalGlobals find_arrival_globals(const Stored& with_markers, const std::vector<ArrivalRuns>& runs) {
     ArrivalGlobals globals;
     for (std::size_t axis = 0; axis < 3; ++axis) {
@@ -698,7 +697,7 @@ ArrivalGlobals find_arrival_globals(const Stored& with_markers, const std::vecto
 void add_arrivals(const PeImage& image, const ArrivalCode& code, SegmentTable& table) {
     const auto unknown = [](std::size_t number, const FormatError& cause) {
         return FormatError("segment table: segment " + std::to_string(number) +
-                           " places the party in a way the importer does not know (" + cause.what() + ")");
+                           " places the player in a way the importer does not know (" + cause.what() + ")");
     };
     // A segment without terrain or levels has no place to arrive at.
     const auto has_a_place = [](const Segment& segment) {

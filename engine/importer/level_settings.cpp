@@ -83,14 +83,14 @@ public:
     }
 
     // Every call is replaced by a stub that returns the level, which is what the routine that
-    // looks up the level under the party would return. The run ends where the colour routine
-    // is called, which is after the settings were changed.
+    // looks up the level under the player would return. The run ends where the colour routine is called, which is after
+    // the settings were changed.
     FrameRun run(std::uint32_t segment, std::uint32_t level) { return run_from(entry_, site_, segment, level); }
 
 private:
     FrameRun run_from(std::uint32_t entry, std::uint32_t site, std::uint32_t segment, std::uint32_t level) {
         X86Machine machine(image_);
-        // The routine reads the party's position through an uninitialized pointer, so page 0 is mapped.
+        // The routine reads the player's position through an uninitialized pointer, so page 0 is mapped.
         machine.map(0, page_size);
         machine.write_u32(code_.segment_variable, segment);
         FrameRun run;

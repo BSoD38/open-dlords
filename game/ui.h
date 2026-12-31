@@ -6,7 +6,7 @@
 #include "engine/render/sprite_renderer.h"
 #include "engine/ui/art.h"
 #include "engine/ui/custom/breath_meter.h"
-#include "engine/ui/member_frame.h"
+#include "engine/ui/player_frame.h"
 #include "engine/ui/status_bar.h"
 
 #include <SDL3/SDL.h>
@@ -22,9 +22,9 @@
 #include <utility>
 #include <vector>
 
-// The player-facing UI: new member creation, saved games, conversations, quests, the inventory, the spells, recently
-// received loot, a corpse's loot, hit points, the character page, and the text over characters' heads. Each is a role
-// of docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn with Dear ImGui
+// The player-facing UI: character creation, saved games, conversations, quests, the inventory, the spells, recently
+// received loot, a corpse's loot, hit points, the character page, and the text over NPCs' heads. Each is a role of
+// docs/systems/ui.md, shown by the part that `ui_skin_of` picks for it. The plain parts are drawn with Dear ImGui
 // between `begin_frame` and `draw` of an `odl::platform::Overlay`, the others as sprites by `draw`.
 // shortcut: nearly every part is a plain one, an English stand-in with nothing of the game's own interface; the UI
 // layer of docs/roadmap.md takes their place.
@@ -41,8 +41,8 @@ public:
         std::string label;
     };
 
-    // Opens the window where the player creates the starting member of a new game, or goes on with one of `saves`.
-    void make_a_member(std::vector<SavedGame> saves) { open(Role::NewMember, std::move(saves)); }
+    // Opens the window where the player creates the character of a new game, or goes on with one of `saves`.
+    void create_character(std::vector<SavedGame> saves) { open(Role::NewCharacter, std::move(saves)); }
     void choose_a_save(std::vector<SavedGame> saves) { open(Role::SavedGames, std::move(saves)); }
     // The file of the saved game that the player has chosen since the last call.
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
@@ -52,7 +52,7 @@ public:
     void advance(float seconds, const Play& play);
     // Lays out the UI for this frame and performs what the player asks for.
     void show(Play& play);
-    // Takes the images of the play that the parts show and that are stale: the portrait of the leader, for a screen of
+    // Takes the images of the play that the parts show and that are stale: the portrait of the player, for a screen of
     // `screen` pixels. To be called once a frame, before its render pass.
     void prepare(Play& play, VkExtent2D screen);
     // Draws the parts that are not plain. To be called inside the render pass, after the scene and before the
@@ -87,11 +87,11 @@ private:
         window_ = window;
         saves_ = std::move(saves);
     }
-    void show_new_member(Play& play);
+    void show_character_creation(Play& play);
     void show_saves();
     void list_saves();
     void show_talk(const Play::Talk& talk, Play& play);
-    void show_quests(const odl::data::Character& member);
+    void show_quests(const odl::data::Character& character);
     void show_items(Play& play);
     void show_spells(Play& play);
     void show_character(Play& play);
@@ -127,12 +127,12 @@ private:
     // There when the Collector's Edition's part shows the vitals.
     std::optional<odl::ui::StatusBar> status_bar_;
     // There when Steam's part shows the vitals.
-    std::optional<odl::ui::MemberFrame> member_frame_;
-    // For the portrait of the member frame: what the play draws the leader into, the image of the frame's texture,
+    std::optional<odl::ui::PlayerFrame> player_frame_;
+    // For the portrait of the player frame: what the play draws the player into, the image of the frame's texture,
     // which has the mask, and what the portrait was last taken of and for which screen.
     odl::render::OffscreenTarget portrait_target_;
     odl::formats::Image frame_art_;
-    std::optional<odl::level::MembersDress> portrayed_;
+    std::optional<odl::level::PlayerOutfit> portrayed_;
     VkExtent2D portrayed_on_{};
     // There when the custom part shows the breath.
     std::optional<odl::ui::custom::BreathMeter> breath_meter_;

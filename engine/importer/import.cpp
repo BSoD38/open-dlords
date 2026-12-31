@@ -140,7 +140,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     if (!is_a_kit(character_rules.kit) ||
         !std::all_of(character_rules.classes.begin(), character_rules.classes.end(),
                      [&](const data::CharacterClass& each) { return is_a_kit(each.kit); })) {
-        throw FormatError("import: a new member is given an item that the game does not have");
+        throw FormatError("import: a new character is given an item that the game does not have");
     }
     auto spells = extract_spells(image);
     auto fonts = extract_fonts(image);

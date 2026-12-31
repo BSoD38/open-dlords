@@ -43,7 +43,7 @@ names a model by a creature's body type instead.
 | `--yaw <degrees>`, `--pitch <degrees>`, `--zoom <factor>` | Where the camera starts |
 | `--body <number>` | Shows the model of a creature's [body type](#body-types), with the animations the game gives it |
 | `--style <0-6>` | Gives the body type the animations of a weapon stance |
-| `--skin <0-2>`, `--hair-style <0-6>`, `--hair-colour <0-3>` | Give the body type the [looks](#body-types) that the player picks for a member of the party |
+| `--skin <0-2>`, `--hair-style <0-6>`, `--hair-colour <0-3>` | Give the body type the [looks](#body-types) that the player picks for their character |
 | `--action <number>` | Has the body do an [action](#actions) of the game |
 | `--animation <file>` | Plays the animation of another file of `grn_model` on the model |
 | `--once` | Plays the animation once and holds its last pose, instead of looping |
@@ -114,8 +114,8 @@ another, as the opening of a chest does, only looks right played once.
 
 ## Body types
 
-A creature or a character is drawn as a body type: a model with the animations the game keeps
-for it, each under a number ([formats/body-table.md](formats/body-table.md)).
+A creature or an NPC is drawn as a body type: a model with the animations the game keeps for
+it, each under a number ([formats/body-table.md](formats/body-table.md)).
 
 ```sh
 dlview "/path/to/Dungeon Lords" --body 41
@@ -135,15 +135,12 @@ dlview "/path/to/Dungeon Lords" --body 30 --skin 1 --hair-style 3 --hair-colour 
   another: the style's animations take the place of those under the same numbers, and the
   viewer starts the one with the number 9, the stance with the weapon in hand. The styles
   are those of people. On an animal they are animations with nothing for its model.
-- `--skin`, `--hair-style` and `--hair-colour` give a body type the looks that the player
-  picks for a member of the party
-  ([systems/monsters-and-items.md](systems/monsters-and-items.md#the-looks-of-a-member-of-the-party)).
-  Each that is left out is 0. The body gets the textures of a member that wears no
-  armour: its skin on every part, and its head by the skin and the colour of the hair.
-  It gets the hair of the look as well, in the pose of the body. The viewer prints how
-  many textures were replaced and which item the hair is. A body type that no member has
-  keeps its looks. The viewer takes each of the seven ways to wear the hair for every
-  body type, where the game offers most body types three.
+- `--skin`, `--hair-style` and `--hair-colour` give a body type the looks that the player picks for their character ([systems/monsters-and-items.md](systems/monsters-and-items.md#the-looks-of-a-player-character)).
+  Each that is left out is 0. The body gets the textures of a player that wears no armour: its skin
+  on every part, and its head by the skin and the colour of the hair. It gets the hair of the look
+  as well, in the pose of the body. The viewer prints how many textures were replaced and which item
+  the hair is. A body type that no player has keeps its looks. The viewer takes each of the seven
+  ways to wear the hair for every body type, where the game offers most body types three.
 - Four numbers are no body type, and three body types name a model that the game has no file for.
   For those `--body` ends with a message.
 
@@ -153,8 +150,8 @@ The viewer shows what the files hold, not what the game makes of them:
   pose of the skeleton. The game plays it over the animation the body is in
   ([systems/creature-animation.md](systems/creature-animation.md#four-playback-modes)).
 - The model is not drawn at the body type's scale: the camera frames every model the same.
-- The models of the party's body types are shown without what a character wears, and with
-  the textures inside the model unless a look is asked for.
+- The models of the player's body types are shown without what an NPC wears, and with the
+  textures inside the model unless a look is asked for.
 
 ### Actions
 
@@ -228,8 +225,8 @@ what is under it. Which segment a level is in comes from [the import](#the-impor
 `--no-props`, which imports nothing, the water reflects the sky image the game starts with.
 If an image cannot be read the viewer says so and shows the level without its water.
 
-The camera carries the light that a member of the party carries
-([systems/level-drawing.md](systems/level-drawing.md#the-light-the-party-carries)), as if it
+The camera carries the light that a player character carries
+([systems/level-drawing.md](systems/level-drawing.md#the-light-the-player-carries)), as if it
 were the eyes of one who looks where the camera looks: a warm light on the walls and the
 water a little ahead, which a wall stops, and one over the head for the props. It flickers
 as the game's does, sixty times a second. The level lies in its fog
@@ -256,26 +253,25 @@ with a `--shot` after the same `--seconds`. The items lie at their stored positi
 the model of its item. Both are lit by the level's lights as a prop without light factors of
 its own is. A monster that the game spawns unseen is skipped until it comes out.
 
-The creatures take the camera for a member of the party who stands under it, with the camera
-144 level units over the feet. A monster that
-[notices](systems/creature-behaviour.md#noticing) the camera comes after it, stops where it
-could strike, and stays with it. It does nothing else: there is no fighting yet. The camera
-can fly and go through walls, so a monster may have no way to it. Dormant ones [wake as in
-the game](systems/creature-behaviour.md#waking): by the events that the camera sets off as it
-enters an area or uses a prop, out of the ground as it comes near, or by their scripts.
-Characters greet it as far as they do without words, and U speaks to the one ahead, which
-turns a chest that is a mimic into what it is. 0, or `--unnoticed`, has all of them go about
-as if nobody were there.
+The creatures take the camera for a player character who stands under it, with the camera 144
+level units over the feet. A monster that [notices](systems/creature-behaviour.md#noticing)
+the camera comes after it, stops where it could strike, and stays with it. It does nothing
+else: there is no fighting yet. The camera can fly and go through walls, so a monster may
+have no way to it. Dormant ones [wake as in the game](systems/creature-behaviour.md#waking):
+by the events that the camera sets off as it enters an area or uses a prop, out of the ground
+as it comes near, or by their scripts. Characters greet it as far as they do without words,
+and U speaks to the one ahead, which turns a chest that is a mimic into what it is. 0, or
+`--unnoticed`, has all of them go about as if nobody were there.
 
 A monster has what it wears and holds
 ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-monster-wears-and-holds)):
 the pieces that the gear of its record gives it, each at the bone of its body that the game
-attaches it to, and a head piece worn in place of hair on the body's own skeleton. A body
-that the game dresses as the party has the hair of its body type, and the textures of the armour
-it wears in place of its own; an ogre in hair has a head with hair, and a marked man his
-scar. Every second monster is drawn mirrored, as the game draws it. The game rolls for each
-piece of gear; the viewer's rolls are its own and the same each time, so a monster may wear
-another of the items its record allows than it does in a given game.
+attaches it to, and a head piece worn in place of hair on the body's own skeleton. A body that
+the game dresses as the player has the hair of its body type, and the textures of the armour it
+wears in place of its own; an ogre in hair has a head with hair, and a marked man his scar.
+Every second monster is drawn mirrored, as the game draws it. The game rolls for each piece of
+gear; the viewer's rolls are its own and the same each time, so a monster may wear another of
+the items its record allows than it does in a given game.
 
 | Option | Does |
 |---|---|
@@ -293,7 +289,7 @@ another of the items its record allows than it does in a given game.
 | `--doors <0-1>` | Shows every level with its doors that far open: 0 for shut, 1 for open |
 | `--props-on` | Shows every level with the props that can be turned on turned on as it is shown: chests open, levers go down, crates break |
 | `--no-water` | Shows every level without its water |
-| `--no-party-light` | Shows every level without the light the party carries |
+| `--no-player-light` | Shows every level without the light the player carries |
 | `--launch <effect>` | Launches an [effect](#effects) from the camera as the level is shown: `fire`, `bolt`, `shadow`, `orb` or `swirl`, or the game's number of a kind. Not with `--no-props`: an effect needs [the import](#the-import) |
 | `--emit <kind>` | Makes a [particle emitter](#effects) of a kind of the effect table ahead of the camera as the level is shown. Not with `--no-props` |
 | `--no-fog` | Shows every level without its fog, on the viewer's own background |
@@ -322,10 +318,10 @@ another of the items its record allows than it does in a given game.
 | I | The items, shown and hidden |
 | F | Opens the level's doors, or shuts them |
 | 0 | The creatures no longer notice the camera, and notice it again |
-| U, Enter | Uses the nearest prop that the camera looks at from within 640 level units, which turns it on or off, or speaks to a character that is nearer |
+| U, Enter | Uses the nearest prop that the camera looks at from within 640 level units, which turns it on or off, or speaks to an NPC that is nearer |
 | K | Turns on every prop that can be, or turns them all off once they are all on |
 | H | The water, hidden and shown |
-| T | The light the party carries, off and on |
+| T | The light the player carries, off and on |
 | 1, 2, 3, 4, 5 | Launches an [effect](#effects) from the camera: a fire missile, a bolt, a shadow missile, an orb, a swirl |
 | G | The fog, off and on |
 | Y | The sky of a level under it, hidden and shown |
@@ -337,13 +333,13 @@ light when that is not the game's, how many of the props were visible in the las
 many of those that can be are turned on, the number of monsters and of items and whether they
 are hidden, how many monsters have noticed the camera or that none does, whether the monsters
 are without their gear, the number of doors and whether they are open, whether the level has
-water, whether the party's light or the fog is off, how many effects are alight and how many
+water, whether the player's light or the fog is off, how many effects are alight and how many
 particles there are, whether the level is under the sky and, with the Steam release, in which
 weather, and the camera position, which `--at` takes.
 
 What is not there yet:
 
-- The gamma that the game sets on the display. Away from the party's light a level is as
+- The gamma that the game sets on the display. Away from the player's light a level is as
   dark as its lightmaps make it.
 - The lights of the objects that the game's events set circling.
 - What is in a door's way: the viewer's doors go through anything.
@@ -352,8 +348,8 @@ What is not there yet:
   doors](systems/scene-logic.md#what-the-code-here-does).
 - The sprites that go with a prop. Its flame is drawn, as the [emitter](#effects) it
   carries, and so are the leaves of a tree in a pot.
-- What a monster does once it has reached somebody, what a character has to say, and
-  creatures that notice each other.
+- What a monster does once it has reached somebody, what an NPC has to say, and creatures
+  that notice each other.
 
 Props the game makes without drawing them, or switched off, are not drawn, but for the
 emitter of one that is switched off. An [event](systems/carried-emitters.md#an-event-changes-a-prop)
@@ -373,11 +369,11 @@ dlview "/path/to/Dungeon Lords" --overworld
 `--overworld` shows the land between the levels: its ground with the textures, the shade
 and the roads of its tiles, in the light of the hour, and its water, both in the fog, as
 the game draws them ([systems/terrain-drawing.md](systems/terrain-drawing.md)). The camera
-flies over it. It starts where the party arrives by the first of the game's
-[entries to the overworld](formats/segment-table.md#where-the-party-arrives), a little
-above the ground, and looks along the entry's heading, the way a member of the party
-faces by its own in a level
-([systems/level-drawing.md](systems/level-drawing.md#the-light-the-party-carries)).
+flies over it. It starts where the player arrives by the first of the game's [entries to
+the overworld](formats/segment-table.md#where-the-player-arrives), a little above the
+ground, and looks along the entry's heading, the way a player character faces by its own
+in a level
+([systems/level-drawing.md](systems/level-drawing.md#the-light-the-player-carries)).
 
 On the ground are the props of its scenery: the trees and the bushes with their leaves, which
 sway in the wind, the boulders and the rocks. Each is lit by the day as the game lights an
@@ -397,13 +393,13 @@ The monsters and the items that the same list places are there as well
 ([systems/monsters-and-items.md](systems/monsters-and-items.md)): a monster on the ground or
 at the height its record keeps it at, an item where it is stored. They are lit, fogged and
 culled by distance as the props are. A monster is animated as in a level, wears and holds
-what one in a level does, and every second one is mirrored. The characters go about there too
+what one in a level does, and every second one is mirrored. The NPCs go about there too
 ([systems/creature-behaviour.md](systems/creature-behaviour.md#on-the-overworld)): patrols
 walk their rounds, and people walk about in their houses. They go around each other and
-around what stands there, and stop at water. All of them do so from the start,
-near the camera or not. They take the camera for a member of the party as those of a level
-do: a few come after it from the start, and Enter speaks to the one ahead. The events of the
-overworld run as well, but its switches cannot be used.
+around what stands there, and stop at water. All of them do so from the start, near the
+camera or not. They take the camera for a player character as those of a level do: a few come
+after it from the start, and Enter speaks to the one ahead. The events of the overworld run
+as well, but its switches cannot be used.
 
 Between them grow the grass, the scrub and the flowers
 ([systems/terrain-drawing.md](systems/terrain-drawing.md#the-ground-cover)): vertical
@@ -435,9 +431,9 @@ from the texture's edge are those of the release shown, which the viewer tells b
 the fog is that of the game's red sky. The fog, the hours and the arrival points come from
 [the import](#the-import). Over the land is [the sky](#the-sky).
 
-The camera carries the light that a member of the party carries where there is terrain
-([systems/terrain-drawing.md](systems/terrain-drawing.md#the-light-the-party-carries)), as if
-the member stood as far under it as the camera starts over the ground, facing the way the
+The camera carries the light that a player character carries where there is terrain
+([systems/terrain-drawing.md](systems/terrain-drawing.md#the-light-the-player-carries)), as if
+the player stood as far under it as the camera starts over the ground, facing the way the
 camera looks: one light on the ground, the ground cover and, in the Collector's Edition, the
 water, and one on the props, the monsters and the items. It shows by night: in the
 Collector's Edition it lifts what is near out of the dark, in the Steam release it tints the
@@ -446,7 +442,7 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 
 | Option | Does |
 |---|---|
-| `--arrival <number>` | Places the camera where the party arrives by that entry to the overworld. Without it, by the first |
+| `--arrival <number>` | Places the camera where the player arrives by that entry to the overworld. Without it, by the first |
 | `--at <x>,<y>,<z>` | Places the camera at that position, in world units: 1,024 to a cell of the terrain. The camera then looks along the world's Z, horizontally, until `--yaw` and `--pitch` rotate it |
 | `--yaw <degrees>`, `--pitch <degrees>` | Looks that way: from the world's Z towards its X, and above the horizon |
 | `--fov <degrees>` | The vertical field of view of [the camera](#the-camera), from 1 to 179. Without it, the game's |
@@ -464,7 +460,7 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 | `--no-monsters`, `--no-items` | Hides the monsters, the items, until their key shows them |
 | `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
 | `--unnoticed` | Has the creatures go about as if nobody were there |
-| `--no-party-light` | Shows the overworld without the light the party carries |
+| `--no-player-light` | Shows the overworld without the light the player carries |
 | `--launch <effect>` | Launches an [effect](#effects) from the camera: `fire`, `bolt`, `shadow`, `orb` or `swirl`, or the game's number of a kind |
 | `--emit <kind>` | Makes a [particle emitter](#effects) of a kind of the effect table ahead of the camera |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
@@ -490,11 +486,11 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 | U | The ground cover, hidden and shown |
 | B | The placed props, hidden and shown |
 | 0 | The creatures no longer notice the camera, and notice it again |
-| Enter | Speaks to the nearest character that the camera looks at, who hears it from within 4,096 world units |
+| Enter | Speaks to the nearest NPC that the camera looks at, who hears it from within 4,096 world units |
 | X | The monsters, hidden and shown |
 | J | What the monsters wear and hold, with the texture swaps on their bodies, hidden and shown |
 | I | The items, hidden and shown |
-| T | The light the party carries, off and on |
+| T | The light the player carries, off and on |
 | 1, 2, 3, 4, 5 | Launches an [effect](#effects) from the camera: a fire missile, a bolt, a shadow missile, an orb, a swirl |
 | G | The fog, off and on |
 | Y | The sky, hidden and shown |
@@ -505,10 +501,9 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 The window's title has how many of the blocks held were visible in the last frame, how many
 of their props, of their monsters and of their items, how many sprites of ground cover the
 visible blocks hold, the view distance in cells, the hour, what is hidden, whether the
-party's light is off, how many effects are alight and how many particles there are, the
-weather with the Steam release,
-whether the camera is under the red sky, the camera position, which `--at` takes, and the
-frame rate over the last half second.
+player's light is off, how many effects are alight and how many particles there are, the
+weather with the Steam release, whether the camera is under the red sky, the camera
+position, which `--at` takes, and the frame rate over the last half second.
 
 What is not there yet:
 
@@ -598,7 +593,7 @@ stops the way there, with the textures of its kind. It emits for as long as its 
 and the key 6 makes it again where the camera then looks. It is there to look at the kinds
 that little or nothing in the viewer makes yet: those whose particles circle their emitter,
 the one drawn as rings, which sends its rings to the right of the camera, and those that are
-lit. A lit particle takes the lights of the level around its emitter, the party's among
+lit. A lit particle takes the lights of the level around its emitter, the player's among
 them, and over the overworld the light of the hour.
 
 The textures, the kinds of particle emitter and the models are those of the imported
@@ -634,7 +629,7 @@ water, around a creature that is in it or around that place.
 
 A level's walls take a moving light only where it is brighter than their lightmap, so an
 effect shows little in a room that is lit and much in a dark one. On the overworld it shows
-by night, `--hour 0`. Both show it best with the party's light off.
+by night, `--hour 0`. Both show it best with the player's light off.
 
 What is not there yet:
 
@@ -692,7 +687,7 @@ executable is another one or the formats have changed.
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
 | `odl::model::AnimationSet`, `Playback`, `pose_at` | The animations that a model has by the game's numbers, those it plays at once with their weights and their easing, and the pose they blend to at a time |
 | `odl::simulation::act`, `update` | Have a creature do one of the game's actions, or a prop one of its own |
-| `odl::simulation::ActingCreature`, `CharacterScript` | What a creature does while nobody is near, and the script of a character as far as it bears on that |
+| `odl::simulation::ActingCreature`, `NpcScript` | What a creature does while nobody is near, and the script of an NPC as far as it bears on that |
 | `odl::simulation::Paths`, `Walk` | The waypoints of a level as creatures use them, or the open ground of the overworld, and a creature that turns and walks there |
 | `odl::simulation::Obstacles`, `solid_prop`, `body_of` | What the creatures collide with: each other and the props of a level or of the overworld |
 | `odl::level::solid_triangles`, `surface_at` | The triangles of a prop that creatures collide with, and the highest surface among them at a point |
@@ -700,11 +695,11 @@ executable is another one or the formats have changed.
 | `odl::model::wind_at`, `leaf_sway_at` | The wind in the leaves at a time: how far they roll and the phase of their sway |
 | `odl::formats::alpha_tested_mip_levels` | The mip levels of an alpha-tested texture, each passing the alpha test over as large a share as the base level |
 | `odl::render::Device`, `OffscreenTarget`, `WindowTarget` | Vulkan: a device, an offscreen render target, a window's swapchain. GPU memory is sub-allocated from large blocks by the Vulkan Memory Allocator. Uploads are recorded and submitted with the next frame, without a wait, and a buffer or an image that is released lives until the GPU has finished with it. Depth is reversed: 1 at the near plane and 0 at the far one, so that a float depth buffer stays precise far away. The projection of `ModelRenderer::perspective` has it so |
-| `odl::platform::Overlay` | Dear ImGui over what a window shows: its context, fed with SDL's events and drawn in the render pass of a frame. For debug windows, and for [what the game shows the player](systems/party-movement.md#the-windows) until it has an interface |
+| `odl::platform::Overlay` | Dear ImGui over what a window shows: its context, fed with SDL's events and drawn in the render pass of a frame. For debug windows, and for [what the game shows the player](systems/player-movement.md#the-windows) until it has an interface |
 | `odl::render::ModelRenderer` | Draws one `Drawable` or many, any number of instances of each with their world transforms, with the game's passes and states, and each in its own lights or in the view's sun, summed as the game's shaders sum them. Skins on the GPU, each instance in a pose of its own. Culls the instances outside a `Frustum`, draws the others front to back by their `DepthSlices`, and instances the rigid meshes and the leaves of a model |
 | `odl::assets::Install`, `Tables` | The files of an installed game, found without regard to case, and its tables, those that the importer writes and those of its own files |
-| `odl::assets::ModelLibrary`, `LevelLibrary`, `EffectTextures` | The models of a game with their textures and animations, its levels as a segment has them or by name, and the textures of its effects. `ModelLibrary::load_resident` keeps in memory what the game needs at once or often: the body types of party members, the models of effects, and the props and body types that `frequent_models` counts in five or more levels or blocks of the overworld, each with its animations. The game calls it when it starts; the viewer does not |
-| `odl::assets::scene_logic`, `character_script`, `scenery_source` | What happens in a segment and what a character does, by the game's files, and all that the overworld's scenery is made by |
+| `odl::assets::ModelLibrary`, `LevelLibrary`, `EffectTextures` | The models of a game with their textures and animations, its levels as a segment has them or by name, and the textures of its effects. `ModelLibrary::load_resident` keeps in memory what the game needs at once or often: the body types of player characters, the models of effects, and the props and body types that `frequent_models` counts in five or more levels or blocks of the overworld, each with its animations. The game calls it when it starts; the viewer does not |
+| `odl::assets::scene_logic`, `npc_script`, `scenery_source` | What happens in a segment and what an NPC does, by the game's files, and all that the overworld's scenery is made by |
 | `odl::model::world_transform` | The world transform the game gives an object of a model, from the object's position, angles and scale |
 | `odl::level::placed_props`, `in_open_space` | The props of a level's object file, each with its model and its world transform, set down on the floor where the game sets it down |
 | `odl::level::placed_creatures`, `placed_items`, `resting_position` | The monsters and the items of a level's object file, each with what it is drawn as and where the game puts it, and where an object that the game sets down comes to rest |
@@ -737,7 +732,7 @@ executable is another one or the formats have changed.
 | `odl::effects::light_of`, `ActiveEffects` | The light of an effect that is lit, and the effects alive: how each flies, ends and what it leaves |
 | `odl::effects::Emitters`, `EffectSystem` | The particle emitters and their particles as the game runs them, and the effects with what they show: the models of a frame, and its billboards in the order to draw them |
 | `odl::render::BillboardRenderer` | Draws billboards on the view plane with a frame of a texture array each, blended by alpha, added or multiplied, depth-tested without writing depth |
-| `odl::scene::LevelScene` | A level with all that is in it: has it go on, places and poses what moves, lights it by the level, the party and the effects, and draws it with its water, its fog and its sky |
+| `odl::scene::LevelScene` | A level with all that is in it: has it go on, places and poses what moves, lights it by the level, the player and the effects, and draws it with its water, its fog and its sky |
 | `odl::scene::OverworldScene` | The overworld likewise, with the blocks around the camera loaded and dropped as it goes |
 | `odl::scene::Effects`, `Sky` | What a scene shows of its effects and the lights they give, and of the sky at a place and an hour |
 | `odl::camera::vertical_field_of_view` | The vertical field of view of the game's camera, by the zoom of a release and the frame's aspect ratio |
@@ -776,9 +771,8 @@ model on the GPU, and a pose for each instance.
 - A model shown by itself is lit by one distant light of the viewer's own.
 - An instance of a model in a pose of its own is drawn even when it is outside
   the view frustum.
-- Each file is shown by itself: not in a level, no attachments, none of the texture
-  swaps on a character. A body with the looks of a member of the party is the
-  exception.
+- Each file is shown by itself: not in a level, no attachments, none of the texture swaps
+  on an NPC. A body with the looks of a player character is the exception.
 - What a level is shown without is listed [above](#levels), and what the overworld is
   shown without [there](#the-overworld).
 - The rest is listed in [systems/model-drawing.md](systems/model-drawing.md#what-the-code-here-does-not-do).

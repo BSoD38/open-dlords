@@ -22,7 +22,7 @@ struct Side {
     formats::Vec3 chest() const { return feet + formats::Vec3{0.0F, 0.75F * height, 0.0F}; }
 };
 Side side_of(const Actor& actor);
-Side side_of(const PartyMember& member);
+Side side_of(const PlayerCharacter& player);
 
 // 1.5C `00426d60`: a guard blocks an attack that comes from within an eighth of a turn to either side of where it
 // faces.

@@ -14,17 +14,17 @@ a few small tables in the executable.
 | Picks the socket of a body type's shield | `00425f00` | `00425a70` |
 | Gives a creature the hair of its body type | `00482500` | `00498f30` |
 | Picks the hair of a body type | `00482050` | `00498ab0` |
-| Picks the helm of a member's people | `00510860` | `00532560` |
-| Picks the right and the left shoulder piece of a member's people | `005108a0`, `005108e0` | `005325a0`, `005325e0` |
+| Picks the helm of a player's people | `00510860` | `00532560` |
+| Picks the right and the left shoulder piece of a player's people | `005108a0`, `005108e0` | `005325a0`, `005325e0` |
 | Table of sockets | `00610748` | `007557c0` |
 | Sockets | 28 | 28 |
 | Body types | 162 | 162 |
 | Body types that are never mirrored | 51 | 51 |
 | Body types with hair of their own | 7 | 7 |
-| Body types whose hair goes by the looks of a member | 7 | 7 |
+| Body types whose hair goes by the looks of a player | 7 | 7 |
 | Models shown in place of an item's | 15 | 15 |
 | Pairs of shoulder pieces | 7 | 7 |
-| Helms with models for the peoples of the party | 24 | 24 |
+| Helms with models for the peoples of the player | 24 | 24 |
 | Pairs of shoulder pieces with such models | 16 | 16 |
 
 Both releases have the same sockets, the same rules for every body type and the same tables of
@@ -70,21 +70,20 @@ A body type is an entry of the [body table](body-table.md).
   right one. 94 body types have `ShoulderLeftBase` and `ShoulderRightBase`, sockets 12 and 11,
   as a body type past the table does, and 68 have `ShoulderLBase` and `ShoulderRBase`, sockets
   17 and 16.
-- **The hair.** A fourth routine gives the item that is the hair of a creature, by its
-  body type and by what its helm leaves of the hair: a number from 0 to 5 that the helm's item
-  keeps in its field `stance`, 0 for a bare head. It takes three more numbers, the looks
-  that a member of the party picked: its skin, the way it wears its hair and the colour
-  of its hair. They are 0 for any other creature. With
-  those at 0, seven body types have hair: an item for a bare head, most of them another
-  under a helm of kind 1, and none under a helm of kind 4. The game gives this hair to
-  the creatures that it [dresses as the
-  party](../systems/monsters-and-items.md#the-hair-of-a-body-type).
+- **The hair.** A fourth routine gives the item that is the hair of a creature, by its body
+  type and by what its helm leaves of the hair: a number from 0 to 5 that the helm's item
+  keeps in its field `stance`, 0 for a bare head. It takes three more numbers, the looks that
+  a player character picked: its skin, the way it wears its hair and the colour of its hair.
+  They are 0 for any other creature. With those at 0, seven body types have hair: an item for
+  a bare head, most of them another under a helm of kind 1, and none under a helm of kind 4.
+  The game gives this hair to the creatures that it [dresses as the
+  player](../systems/monsters-and-items.md#the-hair-of-a-body-type).
 
 ## The hair of a look
 
-The player picks the skin of a member of the party, one of seven or three ways to wear
-its hair, and one of four colours
-([monsters-and-items.md](../systems/monsters-and-items.md#the-looks-of-a-member-of-the-party)).
+The player picks the skin of a player character, one of seven or three ways to wear its hair,
+and one of four colours
+([monsters-and-items.md](../systems/monsters-and-items.md#the-looks-of-a-player-character)).
 The routine that picks the hair gives other items for them on seven body types:
 
 | Body type | Hair |
@@ -93,12 +92,12 @@ The routine that picks the hair gives other items for them on seven body types:
 | 32, 66: their women; 49: the dwarf | An item for each of three ways and each colour |
 | 64: the wylvan; 81: the monsters' wylvan | A mane by the skin, the same whatever else is picked |
 
-Each of those is an item for a bare head and for the helms of kinds 3 and 5, and
-another under a helm of kind 1. The dwarf has a third under a helm of kind 2. The first
-way of the women and of the dwarf has cases of their own in the code: one of its four
-colours has items from elsewhere in the item table, and the woman of the
-humans has four more items for it under a helm of kind 5. That colour is the one that a
-new member of the body type starts with.
+Each of those is an item for a bare head and for the helms of kinds 3 and 5, and another
+under a helm of kind 1. The dwarf has a third under a helm of kind 2. The first way of the
+women and of the dwarf has cases of their own in the code: one of its four colours has
+items from elsewhere in the item table, and the woman of the humans has four more items
+for it under a helm of kind 5. That colour is the one that a new character of the body
+type starts with.
 
 The urgoth and the zaur have no hair, and the thrall has the hair of its body type whatever
 is picked. For a way past those that the player is offered, the routine's arithmetic
@@ -121,13 +120,13 @@ looks that model up for the creature's body type before it loads it.
   The item of a pair names one model for both pieces, and a body type that is not in the table
   shows that one on both shoulders.
 
-## The models of a member of the party
+## The models of a player character
 
-For a member of the party the attaching routine looks up neither of those tables. It
-asks three routines of its own for the model of a helm and for those of the two pieces
-of a pair of shoulder pieces, each with the model that the item names, the member's
-people and its sex
-([monsters-and-items.md](../systems/monsters-and-items.md#what-a-member-wears-and-holds)).
+For a player character the attaching routine looks up neither of those tables. It asks
+three routines of its own for the model of a helm and for those of the two pieces of a
+pair of shoulder pieces, each with the model that the item names, the player's people and
+its sex
+([monsters-and-items.md](../systems/monsters-and-items.md#what-a-player-wears-and-holds)).
 
 - A list of 24 models of helms, each with the number of a row, and a table of rows: 16
   peoples to the row, and for each a male and a female model.
@@ -136,10 +135,10 @@ people and its sex
   left.
 
 The first record of a list that has the model counts, and a model that is in neither list
-is shown as it is. The seven peoples that the player can pick have models of their own
-for most helms and pairs, and the women of the humans and the elves others than the men.
-No member is of a people of the nine other places of a row, which hold models of the
-humans. Both releases have the same lists and rows.
+is shown as it is. The seven peoples that the player can pick have models of their own for
+most helms and pairs, and the women of the humans and the elves others than the men. No
+player is of a people of the nine other places of a row, which hold models of the humans.
+Both releases have the same lists and rows.
 
 ## Getting the table
 
@@ -148,7 +147,7 @@ The running engine never opens the executable. The import step that writes the
 
 ```sh
 dltool import <game-dir> <out-dir>              # writes <out-dir>/attachments.odl among others
-dltool attachments <out-dir>/attachments.odl    # the sockets, each body type's rules, the models, the hair of the looks, a member's models
+dltool attachments <out-dir>/attachments.odl    # the sockets, each body type's rules, the models, the hair of the looks, a player's models
 ```
 
 The importer (`extract_attachments`) works without fixed addresses:
@@ -212,9 +211,9 @@ The importer (`extract_attachments`) works without fixed addresses:
 | Models shown in place of an item's | u32 count, then three i32 each: body type, model, model shown |
 | Pairs of shoulder pieces | u32 count, then four i32 each: body type, model, right piece, left piece |
 | Hair of the looks | u32 count, then for each body type an i32 number and 84 looks of 6 × u16: the item by the kind of helm, as in the rules of a body type. A look's place is (skin × 7 + way) × 4 + colour |
-| Helms of a member | u32 count, then for each an i32 model and 16 peoples of two i32: the model that a male and a female of the people show |
-| Right shoulder pieces of a member | The same |
-| Left shoulder pieces of a member | The same |
+| Helms of a player | u32 count, then for each an i32 model and 16 peoples of two i32: the model that a male and a female of the people show |
+| Right shoulder pieces of a player | The same |
+| Left shoulder pieces of a player | The same |
 
 The rules of a body type:
 

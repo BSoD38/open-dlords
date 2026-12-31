@@ -46,7 +46,7 @@ constexpr float seconds_to_leave = 0.6F;
 constexpr float seconds_to_refill = 0.35F;
 constexpr float seconds_to_grow = 0.25F;
 constexpr float seconds_to_burst = 0.35F;
-// The meter warns from this much breath on, or from half of the breath of a member that has less than twice that.
+// The meter warns from this much breath on, or from half of the breath of a player that has less than twice that.
 constexpr float low_seconds = 10.0F;
 constexpr float pulses_a_second_when_low = 1.5F;
 constexpr float pulses_a_second_when_spent = 3.0F;

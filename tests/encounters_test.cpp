@@ -84,18 +84,18 @@ TEST_CASE("the encounter option adds to each number of a segment's timing") {
     CHECK(Encounters(true, 2).timing(usual) == data::SegmentEncounters{true, 3000, 2048, 0, -30000});
 }
 
-TEST_CASE("a check starts an encounter by the time since the rest, the creatures about and the member's level") {
+TEST_CASE("a check starts an encounter by the time since the rest, the creatures about and the player's level") {
     const Encounters rules(false);
     std::minstd_rand random(1);
-    const auto starts = [&](std::uint8_t segment, bool with_terrain, const rules::Party& party, int about,
+    const auto starts = [&](std::uint8_t segment, bool with_terrain, const rules::Players& players, int about,
                             int fighting, float since_rest) {
         int times = 0;
         for (int i = 0; i < 5600; ++i) {
-            times += rules.starts(segment, with_terrain, party, about, fighting, since_rest, random) ? 1 : 0;
+            times += rules.starts(segment, with_terrain, players, about, fighting, since_rest, random) ? 1 : 0;
         }
         return times;
     };
-    const rules::Party seasoned{1, 5, 0};
+    const rules::Players seasoned{1, 5, 0};
     CHECK(starts(a_dungeon, false, seasoned, 0, 0, 34.5F) == 5600);
     CHECK(starts(overworld, true, seasoned, 0, 0, 55.0F) == 5600);
     CHECK(starts(overworld, true, seasoned, 0, 0, 54.9F) < 5600);
@@ -106,7 +106,7 @@ TEST_CASE("a check starts an encounter by the time since the rest, the creatures
     const int during_a_fight = starts(overworld, true, seasoned, 2, 2, 60.0F);
     CHECK(during_a_fight > 300);
     CHECK(during_a_fight < 500);
-    // The overworld spares a member of level 1 or 2 while more creatures fight than it has levels.
+    // The overworld spares a player of level 1 or 2 while more creatures fight than it has levels.
     CHECK(starts(overworld, true, {1, 2, 0}, 3, 3, 60.0F) == 0);
     CHECK(starts(a_dungeon, false, {1, 2, 0}, 3, 3, 60.0F) > 0);
     CHECK(starts(overworld, true, {1, 2, 0}, 3, 0, 60.0F) == 5600);
@@ -144,10 +144,10 @@ TEST_CASE("an encounter draws its monster from the table of the place, or from o
     CHECK_FALSE(rules.brings_nearer(overworld, monster_of({})));
 }
 
-TEST_CASE("the strength and the size of an encounter follow the party, the difficulty and the event") {
+TEST_CASE("the strength and the size of an encounter follow the player, the difficulty and the event") {
     const auto wolf = monster_of({});
     const auto rat = monster_of({.body_type = 21});
-    const rules::Party seasoned{1, 5, 0};
+    const rules::Players seasoned{1, 5, 0};
     const auto strength = [&](const Encounters& rules, bool for_an_event) {
         return range_of([&](std::minstd_rand& random) {
             return rules.plan(a_dungeon, seasoned, wolf, for_an_event, 0, random).strength;
@@ -158,9 +158,9 @@ TEST_CASE("the strength and the size of an encounter follow the party, the diffi
     CHECK(strength(Encounters(false, 1, 2), false) == std::pair(1, 3));
     CHECK(strength(Encounters(true, 1, 3), false) == std::pair(2, 5));
 
-    const auto limit = [&](std::uint8_t segment, const rules::Party& party, const MonsterRecord& first, int count) {
+    const auto limit = [&](std::uint8_t segment, const rules::Players& players, const MonsterRecord& first, int count) {
         return range_of([&](std::minstd_rand& random) {
-            return Encounters(false).plan(segment, party, first, count > 0, count, random).limit;
+            return Encounters(false).plan(segment, players, first, count > 0, count, random).limit;
         });
     };
     CHECK(limit(a_dungeon, {1, 1, 0}, wolf, 0) == std::pair(12, 12));
@@ -268,7 +268,7 @@ formats::SceneTriggers::Trigger when(std::int16_t flag, std::string event, std::
     return trigger;
 }
 
-// An overworld of flat ground, with water wherever `wet` says, and a leader who looks along z.
+// An overworld of flat ground, with water wherever `wet` says, and a player who looks along z.
 struct Open {
     data::EncounterTable places = places_of_monster_1();
     formats::RecordTable monsters;
@@ -298,8 +298,8 @@ struct Open {
         simulation.set_combat_rules(rules::CombatRules(false), items);
         simulation.set_spawning({&places, &monsters, Encounters(false), segment, true, timing});
         simulation.pause_encounters(false);
-        simulation.set_leader({30, start, 0.0F, actions});
-        simulation.leader()->character = &character;
+        simulation.set_player({30, start, 0.0F, actions});
+        simulation.player()->character = &character;
     }
 
     std::vector<level::Spawn> met_within(float seconds) { return ::met_within(simulation, now, seconds); }
@@ -318,7 +318,7 @@ struct Open {
 
 } // namespace
 
-TEST_CASE("a random encounter of the overworld stands ahead of the leader, faces it and has it as its target") {
+TEST_CASE("a random encounter of the overworld stands ahead of the player, faces it and has it as its target") {
     Open world({{.group = {0, 0, 3}}});
     const auto spawns = world.met_within(61.0F);
     REQUIRE(spawns.size() >= 3);
@@ -367,7 +367,7 @@ TEST_CASE("no encounter starts where the segment has them off, in a box that kee
     CHECK(without_a_table.met_within(120.0F).empty());
 }
 
-TEST_CASE("a monster that hides in the ground comes up near the leader, and one of the water is put in water") {
+TEST_CASE("a monster that hides in the ground comes up near the player, and one of the water is put in water") {
     Open world({{.flags = MonsterRecord::HidesInTheGround}});
     const auto near = world.met_within(61.0F);
     REQUIRE_FALSE(near.empty());
@@ -384,7 +384,7 @@ TEST_CASE("a monster that hides in the ground comes up near the leader, and one 
     }
 }
 
-TEST_CASE("a creature spawned in mid-play is taken away far from the leader, unless its kind stays, and is saved") {
+TEST_CASE("a creature spawned in mid-play is taken away far from the player, unless its kind stays, and is saved") {
     Open world({{.group = {0, 0, 3}}, {.flags = MonsterRecord::Stays}});
     auto spawns = world.met_within(61.0F);
     REQUIRE(spawns.size() >= 3);
@@ -421,7 +421,7 @@ TEST_CASE("a creature spawned in mid-play is taken away far from the leader, unl
 
 namespace {
 
-// The walled level with the leader west of its wall, in a segment without terrain: see `walled_level`.
+// The walled level with the player west of its wall, in a segment without terrain: see `walled_level`.
 struct Indoors {
     formats::LevelBsp bsp = walled_level();
     formats::LevelNavigation waypoints;
@@ -442,15 +442,15 @@ struct Indoors {
         simulation->set_combat_rules(rules::CombatRules(false), items);
         simulation->set_spawning({&places, &monsters, Encounters(false), a_dungeon, false, usual});
         simulation->pause_encounters(false);
-        simulation->set_leader({30, {-3200.0F, 0.0F, 0.0F}, 0.0F, actions});
-        simulation->leader()->character = &character;
+        simulation->set_player({30, {-3200.0F, 0.0F, 0.0F}, 0.0F, actions});
+        simulation->player()->character = &character;
     }
 };
 
 } // namespace
 
-TEST_CASE("a random encounter of a level stands at a waypoint that the leader does not see, and faces the leader") {
-    // Four waypoints lead round the end of the wall in the leader's sight, and two more go on behind the wall.
+TEST_CASE("a random encounter of a level stands at a waypoint that the player does not see, and faces the player") {
+    // Four waypoints lead round the end of the wall in the player's sight, and two more go on behind the wall.
     const std::vector<WaypointAt> in_sight{
         {{-200, 64, 0}, {1}}, {{-200, 64, 300}, {0, 2}}, {{0, 64, 300}, {1, 3}}, {{200, 64, 300}, {2}}};
     auto with_two_behind = in_sight;
@@ -493,7 +493,7 @@ TEST_CASE("an event spawns the creatures that it asks for around its spot, while
         CHECK(spawn.monster == 2);
         CHECK(std::abs(spawn.position.x - 520000.0F) <= 2.0F * cell);
         CHECK(std::abs(spawn.position.z - 500000.0F) <= 2.0F * cell);
-        // They look the other way than the leader.
+        // They look the other way than the player.
         CHECK(spawn.angles.y == 512.0F);
         CHECK(spawn.flags == (level::HidesIndoors | level::Hides));
     }
@@ -551,7 +551,7 @@ TEST_CASE("the monster of an ambush is spawned at the prop of its trap, as high 
     const auto level_with_the_prop = world.simulation.take_spawns();
     REQUIRE(level_with_the_prop.size() == 1);
     CHECK(level_with_the_prop[0].position == place);
-    // It has the leader as its target, as a creature of an encounter has.
+    // It has the player as its target, as a creature of an encounter has.
     CHECK(world.add(level_with_the_prop[0]).life.behaviour().has_target);
 
     // The table of monsters has two.
@@ -805,7 +805,7 @@ TEST_CASE("the time to the next random encounter goes on from one scene to the n
     CHECK_FALSE(next.met_within(5.1F).empty());
 }
 
-TEST_CASE("no random encounter starts while a character talks with the leader") {
+TEST_CASE("no random encounter starts while a character talks with the player") {
     constexpr std::uint8_t talk = 0x48;
     constexpr std::uint8_t delay = 0x21;
     constexpr std::uint8_t end = formats::npc_opcode_end;
@@ -813,13 +813,13 @@ TEST_CASE("no random encounter starts while a character talks with the leader") 
     level::Creature creature;
     creature.position = start + Vec3{0.0F, 0.0F, 1000.0F};
     creature.number = 7;
-    // The character talks for 200 seconds from when the leader is there.
+    // The character talks for 200 seconds from when the player is there.
     std::vector<formats::NpcInstruction> script{{0, 10, talk, {{formats::NpcOperand::Kind::Word, 1, 0, {}}}},
                                                 {10, 10, delay, {{formats::NpcOperand::Kind::Word, 200000, 0, {}}}},
                                                 {20, 10, talk, {{formats::NpcOperand::Kind::Word, 0, 0, {}}}},
                                                 {30, 10, end, {}}};
-    const auto added = world.simulation.add_creature(creature, monster_of(Kind{}),
-                                                     simulation::CharacterScript(script, 0, 0), world.actions);
+    const auto added =
+        world.simulation.add_creature(creature, monster_of(Kind{}), simulation::NpcScript(script, 0, 0), world.actions);
     REQUIRE(added);
     CHECK(world.met_within(190.0F).empty());
     CHECK(world.simulation.actors()[*added].life.script()->talks());

@@ -14,7 +14,7 @@ Steam Edition.
 The goals are better performance, native Windows, macOS and Linux builds, the ability to mix
 parts of the two releases (rules, UI, content), and eventually better graphics and modding.
 
-**Status: early.** One member of the party can walk about in the game's world, with its
+**Status: early.** One player character can walk about in the game's world, with its
 creatures, doors and effects around it. There is no fighting, no dialogue and no sound yet.
 See [docs/roadmap.md](docs/roadmap.md).
 
@@ -63,7 +63,7 @@ build/dev/game/open-dlords "/path/to/Dungeon Lords"
 ```
 
 The keys and the options are in
-[docs/systems/party-movement.md](docs/systems/party-movement.md#the-game-program).
+[docs/systems/player-movement.md](docs/systems/player-movement.md#the-game-program).
 
 ## Layout
 
@@ -75,11 +75,11 @@ The keys and the options are in
 | `engine/rules` | The rules of growth, combat and spells that are written so far, a set for each release (`odl::rules`) |
 | `engine/model` | What the game draws of a model file, and the rules it draws by (`odl::model`) |
 | `engine/level` | What the game draws of a level's files, with the props, items and monsters placed in it, its lights, its floors and its doors (`odl::level`) |
-| `engine/simulation` | What goes on in a level or on the overworld: the party and the creatures, how they move and collide, the props that turn, the scripts of characters and the scene logic (`odl::simulation`) |
+| `engine/simulation` | What goes on in a level or on the overworld: the player and the creatures, how they move and collide, the props that turn, the scripts of characters and the scene logic (`odl::simulation`) |
 | `engine/terrain` | What the game draws of the overworld's files, and its ground for those that walk on it (`odl::terrain`) |
 | `engine/sky` | The stars, the moon and the clouds as the game makes them, and the rules of the Steam release's sky of models (`odl::sky`) |
 | `engine/assets` | Loading an installed game: its files, tables, models with their animations, levels as its segments place them, textures and scene logic (`odl::assets`) |
-| `engine/camera` | The game's camera: its field of view, and how it follows the party (`odl::camera`) |
+| `engine/camera` | The game's camera: its field of view, and how it follows the player (`odl::camera`) |
 | `engine/ui` | What the UI draws, before a graphics device: the art of the interface and its sprites (`odl::ui`) |
 | `engine/render` | Drawing with Vulkan (`odl::render`) |
 | `engine/platform` | The window that is drawn in, by SDL (`odl::platform`) |
@@ -108,9 +108,9 @@ module includes a header of a module it does not use.
 - [How the game draws a level](docs/systems/level-drawing.md)
 - [How the game draws the overworld](docs/systems/terrain-drawing.md)
 - [How the game draws the sky](docs/systems/sky-drawing.md)
-- [How the party gets about, and how to play](docs/systems/party-movement.md)
+- [How the player gets about, and how to play](docs/systems/player-movement.md)
 - [The UI: its parts and their skins](docs/systems/ui.md)
-- [How the game's camera sees, and how it follows the party](docs/systems/camera.md)
+- [How the game's camera sees, and how it follows the player](docs/systems/camera.md)
 - [How the game animates a creature](docs/systems/creature-animation.md)
 - [What a creature does by itself](docs/systems/creature-behaviour.md)
 - [How the game animates a prop](docs/systems/prop-animation.md)
@@ -121,13 +121,14 @@ module includes a header of a module it does not use.
 - [Monsters and items: where the game puts them, and what a monster wears](docs/systems/monsters-and-items.md)
 - [NPC script behaviour](docs/systems/npc-scripts.md)
 - [Treasure and shop stock](docs/systems/treasure.md)
-- [What a member wears, holds and uses](docs/systems/inventory.md)
+- [What a player wears, holds and uses](docs/systems/inventory.md)
 - [How a character grows: attributes, skills, classes, heraldries and levels](docs/systems/character-growth.md)
 - [Combat: who hits, and what an attack does](docs/systems/combat.md)
 - [Spells](docs/systems/spells.md)
 - [Statuses, poison, healing, falls, death, and the strength of monsters](docs/systems/statuses.md)
 - [What the instructions of an event do](docs/systems/event-instructions.md)
-- [Random encounters: which creatures the game spawns around the party, how many and where](docs/systems/random-encounters.md)
+- [Random encounters: which creatures the game spawns around the player, how many and
+  where](docs/systems/random-encounters.md)
 - [Collector's Edition vs Steam inventory](docs/inventory.md)
 - [Reverse-engineering guide](docs/reverse-engineering.md)
 

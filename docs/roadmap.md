@@ -52,7 +52,7 @@
       ([formats/segment-table.md](formats/segment-table.md))
 - [x] Segment settings that the loader passes to routines: water texture, view distance
       and fog of each segment, which differ between the releases, imported with the levels
-- [x] Where the party arrives in each segment, and on the overworld by entry number,
+- [x] Where the player arrives in each segment, and on the overworld by entry number,
       imported by running the game's arrival routine
 - [x] The colours of the fog for each colour rule and the daylight of each hour, imported
       by running the game's colour routine
@@ -76,10 +76,10 @@
       [systems/level-drawing.md](systems/level-drawing.md#doors))
 - [x] Level files: the faces of water and lava, and how the game's shaders draw them
       ([systems/level-drawing.md](systems/level-drawing.md#water))
-- [x] The moving lights of a level, the light the party carries, and the fog
+- [x] The moving lights of a level, the light the player carries, and the fog
       ([systems/level-drawing.md](systems/level-drawing.md#moving-lights),
       [systems/level-drawing.md](systems/level-drawing.md#fog))
-- [x] The moving lights that the party does not carry. Those of the effects that are lit:
+- [x] The moving lights that the player does not carry. Those of the effects that are lit:
       the eight kinds, the light each gives the walls, the ground and the models, how long
       each lives and what it leaves ([systems/effect-lights.md](systems/effect-lights.md)).
       Those of the objects that events set circling
@@ -147,11 +147,11 @@
       ([systems/sky-drawing.md](systems/sky-drawing.md#the-steam-releases-sky-of-models))
 - [x] The game's camera: its perspective projection and the zoom of each release
       ([systems/camera.md](systems/camera.md))
-- [x] Where the game's camera is placed and how it follows the party
-      ([systems/camera.md](systems/camera.md#following-the-party))
+- [x] Where the game's camera is placed and how it follows the player
+      ([systems/camera.md](systems/camera.md#following-the-player))
 - [x] How the game draws the light of light sources on the overworld: on its ground, its
-      water, its ground cover and what stands on it, and the light the party carries there
-      ([systems/terrain-drawing.md](systems/terrain-drawing.md#lights),
+      water, its ground cover and what stands on it, and the light the player carries
+      there ([systems/terrain-drawing.md](systems/terrain-drawing.md#lights),
       [systems/model-drawing.md](systems/model-drawing.md#the-sun))
 - [x] The table of models inside the executables, imported: the file, scale, animations
       and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
@@ -162,7 +162,7 @@
       range of each ([formats/prop-lights.md](formats/prop-lights.md))
 - [x] The lights that props paint on the walls of a level, imported with those they carry
       ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint))
-- [x] The body types of creatures and characters, which the executables set up in code,
+- [x] The body types of creatures and NPCs, which the executables set up in code,
       imported: the model, scale and animations of each, and the animations of each weapon
       stance ([formats/body-table.md](formats/body-table.md))
 - [x] Granny GR2 models and animations: the container, both compression schemes, meshes,
@@ -189,20 +189,20 @@
       ([systems/creature-animation.md](systems/creature-animation.md#blending))
 - [x] Standalone viewer: a body doing the game's actions ([viewer.md](viewer.md#actions))
 - [x] What the creatures of a level do while nobody is near: they wander by the waypoints,
-      and characters go where their scripts send them, on the levels of the standalone viewer
+      and NPCs go where their scripts send them, on the levels of the standalone viewer
       ([systems/creature-behaviour.md](systems/creature-behaviour.md))
-- [x] The same for the characters of the overworld, on its ground and on the floors of what
-      is built there
+- [x] The same for the NPCs of the overworld, on its ground and on the floors of what is
+      built there
 - [x] Creatures colliding with each other and with the props, and finding their way around
       them on a thread of its own
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#collisions))
 - [x] Dormant creatures waking as in the game: by events, out of the ground, by their scripts
       and by being spoken to
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#waking))
-- [x] Creatures noticing the party and going after it, with the camera of the standalone
-      viewer for the party
+- [x] Creatures noticing the player and going after it, with the camera of the standalone
+      viewer for the player
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#noticing))
-- [x] A character with what it wears, each piece a model of its own attached to the body's
+- [x] An NPC with what it wears, each piece a model of its own attached to the body's
       bones ([systems/monsters-and-items.md](systems/monsters-and-items.md#dressing))
 - [x] Standalone viewer: the walls of a level with their textures
       ([viewer.md](viewer.md#levels))
@@ -219,7 +219,7 @@
       ([systems/prop-animation.md](systems/prop-animation.md))
 - [x] Standalone viewer: the animations and states of props: what loops, what turns on
       and off, and the second model of what breaks ([viewer.md](viewer.md#levels))
-- [x] Standalone viewer: the light the party carries and a level's fog
+- [x] Standalone viewer: the light the player carries and a level's fog
 - [x] Standalone viewer: a level's doors, opening and shutting
 - [x] Standalone viewer: a level's water and lava
 - [x] Standalone viewer: the overworld's ground, roads and water, in the light of the hour
@@ -241,18 +241,18 @@
       and the mirroring of every second monster
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-monster-wears-and-holds),
       [formats/attachment-table.md](formats/attachment-table.md))
-- [x] Standalone viewer: the texture swaps on a monster's body by what it wears, and the
-      hair of a body type that the game dresses as the party
+- [x] Standalone viewer: the texture swaps on a monster's body by what it wears, and the hair
+      of a body type that the game dresses as the player
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#texture-swaps-on-a-body),
       [formats/body-texture-table.md](formats/body-texture-table.md))
-- [x] Standalone viewer: the light the party carries over the overworld, on the ground, the
-      water, the ground cover and what stands there, and the lights that the placed props
-      carry ([viewer.md](viewer.md#the-overworld))
-- [x] The skins, the faces and the hair that the player picks for a member of the party:
-      the textures and the hair of every look imported, the rules of the two, and the
-      viewer's body type view with a look
-      ([systems/monsters-and-items.md](systems/monsters-and-items.md#the-looks-of-a-member-of-the-party),
-      [formats/body-texture-table.md](formats/body-texture-table.md#the-textures-of-a-member-of-the-party),
+- [x] Standalone viewer: the light the player carries over the overworld, on the ground,
+      the water, the ground cover and what stands there, and the lights that the placed
+      props carry ([viewer.md](viewer.md#the-overworld))
+- [x] The skins, the faces and the hair that the player picks for their character: the textures
+      and the hair of every look imported, the rules of the two, and the viewer's body type view
+      with a look
+      ([systems/monsters-and-items.md](systems/monsters-and-items.md#the-looks-of-a-player-character),
+      [formats/body-texture-table.md](formats/body-texture-table.md#the-textures-of-a-player-character),
       [formats/attachment-table.md](formats/attachment-table.md#the-hair-of-a-look))
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
       lie in GPU memory, where those of the terrain and of a level's walls are, and each
@@ -265,7 +265,7 @@
       the rigid meshes of a model's instances drawn instanced
 - [x] Renderer: reversed depth, from far to near, which stays precise far away
       ([viewer.md](viewer.md#parts))
-- [x] Resident memory: the body types of party members, the models of effects, and the props and
+- [x] Resident memory: the body types of player characters, the models of effects, and the props and
       body types that five or more levels or blocks of the overworld have, each with its animations,
       loaded when the game starts and kept until it ends
 
@@ -306,71 +306,71 @@ is built in this phase at the latest.
       one now, which is written again each time the other release is started
 - [x] Terrain and BSP rendering, animation, and the collision and pathfinding of creatures
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#what-the-code-here-does))
-- [x] The game's own program, `open-dlords`, in which the player leads one member of the
-      party ([systems/party-movement.md](systems/party-movement.md#the-game-program))
-- [x] Movement and collision of the party, the camera that follows it, and doors that push,
-      crush or wait for who is in their way
-      ([systems/party-movement.md](systems/party-movement.md))
-- [ ] Ladders, ledges, and the moves of the party that take a skill
-- [ ] The Steam release's own numbers for the party's movement, which the engine moves by the
-      Collector's Edition's ([systems/party-movement.md](systems/party-movement.md#the-steam-release)),
-      for the models of the statuses on a creature
-      ([systems/effect-drawing.md](systems/effect-drawing.md#models)) and for the fog after a
-      change of its view distance ([formats/segment-table.md](formats/segment-table.md#open-points))
+- [x] The game's own program, `open-dlords`, in which one plays a single character
+      ([systems/player-movement.md](systems/player-movement.md#the-game-program))
+- [x] Movement and collision of the player, the camera that follows it, and doors that
+      push, crush or wait for who is in their way
+      ([systems/player-movement.md](systems/player-movement.md))
+- [ ] Ladders, ledges, and the moves of the player that take a skill
+- [ ] The Steam release's own numbers for the player's movement, which the engine moves by the
+      Collector's Edition's
+      ([systems/player-movement.md](systems/player-movement.md#the-steam-release)), for the models
+      of the statuses on a creature ([systems/effect-drawing.md](systems/effect-drawing.md#models))
+      and for the fog after a change of its view distance
+      ([formats/segment-table.md](formats/segment-table.md#open-points))
 - [x] Going from level to level and to the overworld as the events have it, events that
       move doors one by one, and events that send a prop of the overworld on a walk
       ([systems/scene-logic.md](systems/scene-logic.md#doors),
       [systems/scene-logic.md](systems/scene-logic.md#what-the-code-here-does),
-      [systems/party-movement.md](systems/party-movement.md#the-game-program))
+      [systems/player-movement.md](systems/player-movement.md#the-game-program))
 - [x] Seamless overworld: stream terrain segments on a background thread, so crossing a
       segment boundary never pauses play the way the original's "Loading" stall does
-- [x] Saving and loading the place of the party, the hour and the state flags, in the
+- [x] Saving and loading the place of the player, the hour and the state flags, in the
       engine's own format, and loading a saved game of either release into it
       ([formats/engine-saves.md](formats/engine-saves.md))
-- [x] What became of each segment that the party has been in, kept while the party is away and in
-      a saved game: who is dead, which doors, gates and containers are open, what is broken, which
-      triggers have fired, how far each script has come
+- [x] What became of each segment that the player has been in, kept while the player is away and
+      in a saved game: who is dead, which doors, gates and containers are open, what is broken,
+      which triggers have fired, how far each script has come
       ([formats/engine-saves.md](formats/engine-saves.md#what-became-of-a-segment))
-- [ ] The rest of a saved game, as the engine comes to have it: the characters and what they
-      carry, a list of saved games. The member that is played is
-      in it with what it is, has and knows
-      ([formats/engine-saves.md](formats/engine-saves.md#the-character-of-a-member))
-- [ ] Script VM, dialogue, quests, inventory. The characters talk with the member that is
-      played: messages, questions and their replies, topics, items and gold given and taken,
-      quest values, and what a script asks about another creature, without the notice of the gold
+- [ ] The rest of a saved game, as the engine comes to have it: the NPCs and what they
+      carry, a list of saved games. The player that is played is in it with what it is, has
+      and knows
+      ([formats/engine-saves.md](formats/engine-saves.md#the-character-of-a-player))
+- [ ] Script VM, dialogue, quests, inventory. The NPCs talk with the player that is played:
+      messages, questions and their replies, topics, items and gold given and taken, quest values,
+      and what a script asks about another creature, without the notice of the gold
       ([systems/npc-scripts.md](systems/npc-scripts.md#what-the-code-here-does)). With that the
-      opening runs from the messenger to the sewer under Fargrove. A new member has the kit
-      of its class ([systems/character-growth.md](systems/character-growth.md#the-kit)). The
-      goblins on the way strike it, less for what it wears of that kit and not at all
-      through the shield that it holds up, and it dies of that or strikes them dead with the
-      weapon of it
-      ([systems/combat.md](systems/combat.md#what-the-code-here-does)). It is
-      drawn in what it wears and holds
-      ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))
-- [ ] The rest of a fight hand to hand: the attack of a member in a jump, and the skills
+      opening runs from the messenger to the sewer under Fargrove. A new character has the kit of
+      its class ([systems/character-growth.md](systems/character-growth.md#the-kit)). The goblins on
+      the way strike it, less for what it wears of that kit and not at all through the shield that
+      it holds up, and it dies of that or strikes them dead with the weapon of it
+      ([systems/combat.md](systems/combat.md#what-the-code-here-does)). It is drawn in what it wears
+      and holds
+      ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-player-wears-and-holds))
+- [ ] The rest of a fight hand to hand: the attack of a player in a jump, and the skills
       that add to an attack as a status does (Sneak, Backstab, Critical Strike, Inflict
-      Wounds, Crushing Blow). A member has its combos by the direction it steps in, their
+      Wounds, Crushing Blow). A player has its combos by the direction it steps in, their
       finishers, its second weapon, and the skills of its weapons, Kung Fu, Parry and Iron
       Will, and every body type has its own attacks, with its second weapon and in a leap
       as well ([systems/combat.md](systems/combat.md#the-moves-of-each-body-type)). What is
       there and what is not is in
       [systems/combat.md](systems/combat.md#what-the-code-here-does)
-- [ ] Shooting and throwing, by members and by creatures: the
+- [ ] Shooting and throwing, by players and by creatures: the
       [missiles](systems/combat.md#a-missile), [area damage](systems/combat.md#area-damage).
-      Creatures and the member that the player leads shoot and throw, magic weapons among
-      them, and a missile lands on whom it meets. Left: the arrow in a member's hand, a
-      missile that stays in whom it hit, and the sounds
+      Creatures and the player character shoot and throw, magic weapons among them, and a
+      missile lands on whom it meets. Left: the arrow in a player's hand, a missile that
+      stays in whom it hit, and the sounds
       ([systems/combat.md](systems/combat.md#what-the-code-here-does))
 - [ ] What creatures do besides striking, holding up a shield and [stepping aside and
       back](systems/creature-behaviour.md#steps-aside-and-back). They
       [leap](systems/creature-behaviour.md#leaping) and strike in the air, [stay
       with](systems/creature-behaviour.md#staying-with-another-creature) the creature or the
-      member that a script names, and [steal gold](systems/creature-behaviour.md#stealing) and
+      player that a script names, and [steal gold](systems/creature-behaviour.md#stealing) and
       run off with it. They [fall](systems/creature-behaviour.md#falling), also off a ledge
       that a hit pushes them over, [fly](systems/creature-behaviour.md#flying) and
       [swim](systems/creature-behaviour.md#swimming). Left: the steps on their way, the line
       of text and the fade of a theft, and going after and fighting other creatures and not
-      the party alone
+      the player alone
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#what-the-code-here-does))
 - [x] Loot: the [treasure](systems/treasure.md#what-the-code-here-does) that a container, a broken
       prop and the dead hold, and picking up what lies in the world
@@ -383,13 +383,13 @@ is built in this phase at the latest.
 - [ ] What picking an item up brings besides the item: its text, and items that fly to where they fall
       ([systems/treasure.md](systems/treasure.md#what-the-code-here-does))
 - [x] The [make of a find](systems/treasure.md#how-a-find-is-made) in the Steam release, and the
-      [wear](systems/combat.md#wear) of shields, of the armour of a member and there of weapons,
+      [wear](systems/combat.md#wear) of shields, of the armour of a player and there of weapons,
       with what a worn one still does
 - [ ] The rest of the condition and the quality of an item: repairs, and what gear adds to the
       critical hits, the power and the influence
 - [ ] Buying, selling and training, with the [stock of the shops](systems/treasure.md#shop-stock)
       ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
-- [ ] The growth of a member by the rules of each release. The member that is played earns by its
+- [ ] The growth of a player by the rules of each release. The player that is played earns by its
       kills, levels up, spends its points on attributes and skills on a page of its own, and
       gains experience in the skill of its weapon. Left: further classes, skill experience from
       other deeds, the awards and the heraldries got in play
@@ -398,32 +398,31 @@ is built in this phase at the latest.
       and drowning ([systems/statuses.md](systems/statuses.md#what-the-code-here-does))
 - [ ] What goes with them: healing by itself, resting, falls, coming back from death, and the flames,
       the frost and the stone that show on a body
-- [x] Spells, cast by members and by creatures, with what they summon
+- [x] Spells, cast by players and by creatures, with what they summon
       ([systems/spells.md](systems/spells.md#what-the-code-here-does))
 - [ ] The spells that wait for something else: Time Warp for a clock that goes on in play, and
       Resurrection for the dead that can be brought back
 - [ ] Props of the overworld that turn, open and break, as those of a level do
       ([systems/prop-animation.md](systems/prop-animation.md#what-the-code-here-does))
-- [ ] Random encounters: the overworld and the levels have them, an event or one of two
-      items turns them on and off, a talk holds them off, and each creature is made stronger
-      by the difficulty and by its encounter. Still to do: the creatures that an event asks for
-      on a level where the party is not
+- [ ] Random encounters: the overworld and the levels have them, an event or one of two items
+      turns them on and off, a talk holds them off, and each creature is made stronger by the
+      difficulty and by its encounter. Still to do: the creatures that an event asks for on a
+      level where the player is not
       ([systems/random-encounters.md](systems/random-encounters.md#what-the-code-here-does))
 - [ ] The rest of what events do: their sounds, and the film at the end
       ([systems/event-instructions.md](systems/event-instructions.md#what-the-code-here-does)),
       and the screen of a lock or a trap ([systems/scene-logic.md](systems/scene-logic.md#traps))
-- [ ] A party of more than one member
-- [ ] The map that uncovers itself as the party goes
+- [ ] More than one player character
+- [ ] The map that uncovers itself as the player goes
       ([formats/saved-games.md](formats/saved-games.md#the-maps))
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe), each part
       of it in the skin that the player asks for ([systems/ui.md](systems/ui.md)). The roles,
       the setting, the choice of a part, the reading of the art and the drawing of sprites
       and of text are there, and the first parts: the status bar of the Collector's Edition,
-      the member frame of Steam with its portrait and Steam's breath meter on it, and a
-      breath meter of this engine's own.
-      Until the other parts of the two skins are, the game program has
-      [plain windows](systems/party-movement.md#the-windows) for a new member, a
-      conversation, the quests, what is carried and the spells
+      the player frame of Steam with its portrait and Steam's breath meter on it, and a
+      breath meter of this engine's own. Until the other parts of the two skins are, the game
+      program has [plain windows](systems/player-movement.md#the-windows) for a new
+      character, a conversation, the quests, what is carried and the spells
 - [ ] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in
       that UI layer: until then every lock opens and every trap is disarmed at the first use
 - [ ] Audio and video playback, with the sounds of attacks, casts, doors, props and events
@@ -431,11 +430,11 @@ is built in this phase at the latest.
       optional Steamworks backend. Interoperating with the original clients is a non-goal.
       The host's saved game has everything of every player, what each has seen of the maps
       and has on its quick keys included, so a player can join from any computer and an older
-      saved game takes the whole party back. The maps must stay cheap to send: one bit a
-      cell, packed, once when a player joins or enters a segment, and after that only the
-      cells newly uncovered, gathered over a few seconds. The overworld is 1.2 MB as the
-      Steam release stores it, 140 KB at a bit a cell as the Collector's Edition does, and
-      less than 1 KB packed in the saved games at hand
+      saved game takes every player back. The maps must stay cheap to send: one bit a cell,
+      packed, once when a player joins or enters a segment, and after that only the cells
+      newly uncovered, gathered over a few seconds. The overworld is 1.2 MB as the Steam
+      release stores it, 140 KB at a bit a cell as the Collector's Edition does, and less
+      than 1 KB packed in the saved games at hand
 
       The host can load a saved game in the middle of a session, and every player goes into
       it without being asked:
@@ -452,88 +451,83 @@ is built in this phase at the latest.
         long does not hold up the others, and comes in when ready, as one who joins does
       - The host alone decides what happens in the world, dice included. The players'
         computers never have to roll the same numbers
-      - A player takes the member that has the [`id`](formats/engine-saves.md) of their
-        character. A member whose player is away stays in the file and not in the world. A
-        player whose character is not in the file comes in as one who joins for the first time
+      - A player takes the character that has the [`id`](formats/engine-saves.md) of theirs. A
+        character whose player is away stays in the file and not in the world. A player whose
+        character is not in the file comes in as one who joins for the first time
       - Only the host saves and loads
 
 ## Phase 4: beyond parity
 
 - [ ] Per-feature switches between Collector's Edition and Steam rules, UI, levelling and
       content
-- [ ] Fixes for what is broken, janky or awkward to play in the original, each a setting of
-      its own that is off unless the player turns it on. Of two kinds. The first is what
-      the Collector's Edition has wrong and the Steam release put right: the fix is the
-      Steam release's rule, read from its routines, which a player of the Collector's
-      Edition can then turn on by itself. The second is what both releases have wrong: the
-      fix is our own, and its page says what the original does and what the setting does
-      in its place. A candidate is written down here as the reading comes across it. Of
-      the first kind so far, and built: running at 45 degrees with the body turned that
-      way while forward and a sideways key are held, where the Collector's Edition goes
-      all but straight ahead and slides to the side; the setting is `run_diagonally`
-      ([systems/party-movement.md](systems/party-movement.md#what-the-code-here-does)). Of
-      the second kind, and built: a body that leans to where the member looks also while it
-      hovers and fights under water; the setting is `tilt_under_water`
-      ([systems/party-movement.md](systems/party-movement.md#what-the-code-here-does)). And a
-      camera that orbits a leader who stands still, and one that is not eased; the settings are
-      `orbit_camera` and `stiff_camera` ([systems/camera.md](systems/camera.md#the-two-settings)). Two
-      more of the Steam release's ways with the sideways keys are kept apart from it, each
-      to be a setting of its own if it is wanted: running to the side with the body turned
-      a quarter of a turn where the Collector's Edition steps aside, and going back at an
-      angle ([systems/party-movement.md](systems/party-movement.md#the-steam-release)). To
-      weigh among what else the Steam release does otherwise, as it was not settled which
-      of it is a fix: turning by the keys at once and not eased, and a lift that looks for
-      its rider from 1 level unit above the feet to 32 below, not 4 below
-      ([systems/scene-logic.md](systems/scene-logic.md#the-steam-release)). Another to
-      weigh, read from the code and still to be seen in the running game: a random
-      encounter in a level takes the width of its cells and its limit on bystanders from
-      the first monster's record only once a creature of the kind was spawned, where the Steam
-      release has loaded the monsters of the place ahead
-      ([systems/random-encounters.md](systems/random-encounters.md#the-cells)). And one
-      that the Steam release put right: a trap that the member opens by the automatic
-      attempt still goes off in the Collector's Edition, where the Steam release's forced
-      trap does not ([systems/scene-logic.md](systems/scene-logic.md#the-steam-release)).
-      On the same screen, read from the code and still to be seen in the running game: an
-      item that is no lockpick, chosen after a lockpick, leaves the chance with what the
-      lockpick added, where the Steam release takes it off
-      ([systems/scene-logic.md](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap)).
-      And another: a creature of the Collector's Edition that changes weapons while it throws
-      sends its blade flying, where the Steam release lets only ammunition and weapons to
-      throw leave a hand ([systems/combat.md](systems/combat.md#oddities-of-the-original)).
-      From the formulas, all read from the code and still to be seen in the running game:
-      an attacker much stronger than the armour hits less and less often, and one number
-      decides both the parry and the armour, and five body types strike with an action that
-      they have no animation for
-      ([systems/combat.md](systems/combat.md#oddities-of-the-original)); from the missiles,
-      on the same page: one has no weight and sinks at a flat rate once it has missed, an
-      arrow flies on through the armour that stopped it, monsters shoot each other, nothing
-      calls a shot off, neither a creature nor a member ever runs out of arrows or of weapons
-      to throw, and the goblin ballista stands unloaded until its target is in range; a level waits for
-      the character page to be opened
-      ([systems/character-growth.md](systems/character-growth.md#oddities-of-the-original));
-      healing saves up while nothing is missing, and blindness never ends by itself
-      ([systems/statuses.md](systems/statuses.md#oddities-of-the-original)); 33 spells take
-      their charge and do nothing, and Unpetrify does not cure stone
-      ([systems/spells.md](systems/spells.md#oddities-of-the-original)); a creature leaps
-      lower while the player who leads does not hold the key that walks forward
-      ([systems/creature-behaviour.md](systems/creature-behaviour.md#leaping)), and a thief
-      that takes 501 to 1,000 pieces of gold carries a scroll and not a pile
+- [ ] Fixes for what is broken, janky or awkward to play in the original, each a setting of its own
+      that is off unless the player turns it on. Of two kinds. The first is what the Collector's
+      Edition has wrong and the Steam release put right: the fix is the Steam release's rule, read
+      from its routines, which a player of the Collector's Edition can then turn on by itself. The
+      second is what both releases have wrong: the fix is our own, and its page says what the
+      original does and what the setting does in its place. A candidate is written down here as the
+      reading comes across it. Of the first kind so far, and built: running at 45 degrees with the
+      body turned that way while forward and a sideways key are held, where the Collector's Edition
+      goes all but straight ahead and slides to the side; the setting is `run_diagonally`
+      ([systems/player-movement.md](systems/player-movement.md#what-the-code-here-does)). Of the
+      second kind, and built: a body that leans to where the player looks also while it hovers and
+      fights under water; the setting is `tilt_under_water`
+      ([systems/player-movement.md](systems/player-movement.md#what-the-code-here-does)). And a
+      camera that orbits a player who stands still, and one that is not eased; the settings are
+      `orbit_camera` and `stiff_camera` ([systems/camera.md](systems/camera.md#the-two-settings)).
+      Two more of the Steam release's ways with the sideways keys are kept apart from it, each to be
+      a setting of its own if it is wanted: running to the side with the body turned a quarter of a
+      turn where the Collector's Edition steps aside, and going back at an angle
+      ([systems/player-movement.md](systems/player-movement.md#the-steam-release)). To weigh among
+      what else the Steam release does otherwise, as it was not settled which of it is a fix:
+      turning by the keys at once and not eased, and a lift that looks for its rider from 1 level
+      unit above the feet to 32 below, not 4 below
+      ([systems/scene-logic.md](systems/scene-logic.md#the-steam-release)). Another to weigh, read
+      from the code and still to be seen in the running game: a random encounter in a level takes
+      the width of its cells and its limit on bystanders from the first monster's record only once a
+      creature of the kind was spawned, where the Steam release has loaded the monsters of the place
+      ahead ([systems/random-encounters.md](systems/random-encounters.md#the-cells)). And one that
+      the Steam release put right: a trap that the player opens by the automatic attempt still goes
+      off in the Collector's Edition, where the Steam release's forced trap does not
+      ([systems/scene-logic.md](systems/scene-logic.md#the-steam-release)). On the same screen, read
+      from the code and still to be seen in the running game: an item that is no lockpick, chosen
+      after a lockpick, leaves the chance with what the lockpick added, where the Steam release
+      takes it off
+      ([systems/scene-logic.md](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap)). And
+      another: a creature of the Collector's Edition that changes weapons while it throws sends its
+      blade flying, where the Steam release lets only ammunition and weapons to throw leave a hand
+      ([systems/combat.md](systems/combat.md#oddities-of-the-original)). From the formulas, all read
+      from the code and still to be seen in the running game: an attacker much stronger than the
+      armour hits less and less often, and one number decides both the parry and the armour, and
+      five body types strike with an action that they have no animation for
+      ([systems/combat.md](systems/combat.md#oddities-of-the-original)); from the missiles, on the
+      same page: one has no weight and sinks at a flat rate once it has missed, an arrow flies on
+      through the armour that stopped it, monsters shoot each other, nothing calls a shot off,
+      neither a creature nor a player ever runs out of arrows or of weapons to throw, and the goblin
+      ballista stands unloaded until its target is in range; a level waits for the character page to
+      be opened
+      ([systems/character-growth.md](systems/character-growth.md#oddities-of-the-original)); healing
+      saves up while nothing is missing, and blindness never ends by itself
+      ([systems/statuses.md](systems/statuses.md#oddities-of-the-original)); 33 spells take their
+      charge and do nothing, and Unpetrify does not cure stone
+      ([systems/spells.md](systems/spells.md#oddities-of-the-original)); a creature leaps lower
+      while the player who leads does not hold the key that walks forward
+      ([systems/creature-behaviour.md](systems/creature-behaviour.md#leaping)), and a thief that
+      takes 501 to 1,000 pieces of gold carries a scroll and not a pile
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#stealing)). One that is no
-      setting but simply how this engine does it: in a network game the original loses what
-      the other players have seen of the maps, and the Collector's Edition their quick keys
-      as well, at each new session
+      setting but simply how this engine does it: in a network game the original loses what the
+      other players have seen of the maps, and the Collector's Edition their quick keys as well, at
+      each new session
       ([formats/saved-games.md](formats/saved-games.md#what-the-other-players-of-a-network-game-lose)).
-      Here the host keeps both for every player.
-      Of the second kind so far: the door that crushes again and again, below. To weigh of
-      that kind, read from the code and still to be seen in the running game: a blast that
-      pushes less far at a higher frame rate
-      ([systems/event-instructions.md](systems/event-instructions.md#a-blast)), and the Totem
-      of the Tree, which its event may no longer find once the party was away
-      ([systems/event-instructions.md](systems/event-instructions.md#items)). What the Steam
-      release alone has wrong goes with these: Divine Aura used up by a single slowness or
-      fire, mana and healing that come back faster at a low rate than at a higher one, two
-      bonuses of gear that it shows and never reads, and a bonus to the attack delay that
-      slows its wielder down
+      Here the host keeps both for every player. Of the second kind so far: the door that crushes
+      again and again, below. To weigh of that kind, read from the code and still to be seen in the
+      running game: a blast that pushes less far at a higher frame rate
+      ([systems/event-instructions.md](systems/event-instructions.md#a-blast)), and the Totem of the
+      Tree, which its event may no longer find once the player was away
+      ([systems/event-instructions.md](systems/event-instructions.md#items)). What the Steam release
+      alone has wrong goes with these: Divine Aura used up by a single slowness or fire, mana and
+      healing that come back faster at a low rate than at a higher one, two bonuses of gear that it
+      shows and never reads, and a bonus to the attack delay that slows its wielder down
       ([systems/statuses.md](systems/statuses.md#oddities-of-the-original),
       [systems/combat.md](systems/combat.md#oddities-of-the-original),
       [systems/inventory.md](systems/inventory.md#oddities-of-the-original))
@@ -563,7 +557,7 @@ is built in this phase at the latest.
 - [ ] A setting that has a door that crushed somebody go back and stay there. In the original
       it comes again and again, so a creature that is stuck in a doorway can be crushed to
       death. The game's program can already do it, with the option `--doors-give-up`
-      ([systems/party-movement.md](systems/party-movement.md#doors))
+      ([systems/player-movement.md](systems/player-movement.md#doors))
 - [ ] A setting that has a model or a particle lit by the two strongest lights alone, chosen
       anew each frame, as the original does. Here every light in reach lights it
       ([systems/model-drawing.md](systems/model-drawing.md#what-the-code-here-does))
@@ -576,7 +570,7 @@ is built in this phase at the latest.
 - [ ] The lights of props on the ground of the overworld, off unless the player turns it
       on. Neither release lights the ground with them: a camp fire or a lantern lights the
       props and the creatures beside it and not the ground it stands on, which takes the
-      party's light and the light of effects alone
+      player's light and the light of effects alone
       ([systems/terrain-drawing.md](systems/terrain-drawing.md#lights)). To weigh: how far
       such a light reaches on the ground and how bright it is there, which the game has no
       numbers for, and how many the ground takes in a frame, where the game takes 16

@@ -8,7 +8,7 @@
 #include <array>
 #include <utility>
 
-// What attacks, spells and time do to the leader and to the creatures (docs/systems/statuses.md).
+// What attacks, spells and time do to the player and to the creatures (docs/systems/statuses.md).
 namespace odl::simulation {
 
 using data::Condition;
@@ -19,41 +19,41 @@ std::optional<Simulation::Combatant> Simulation::find_combatant(std::optional<st
     if (!number) {
         return std::nullopt;
     }
-    if (*number == level::first_party_member) {
-        return leader_ && leader_->character != nullptr ? std::optional(Combatant{}) : std::nullopt;
+    if (*number == level::player_number) {
+        return player_ && player_->character != nullptr ? std::optional(Combatant{}) : std::nullopt;
     }
     auto* actor = actor_with(*number);
     return actor != nullptr ? std::optional(Combatant{actor}) : std::nullopt;
 }
 
 data::StatusEffects& Simulation::statuses_of(Combatant who) {
-    return who.actor != nullptr ? who.actor->life.status_effects : leader_->character->status_effects;
+    return who.actor != nullptr ? who.actor->life.status_effects : player_->character->status_effects;
 }
 
 bool Simulation::lives(Combatant who) const {
-    return who.actor != nullptr ? who.actor->is_seen() && !who.actor->life.dead() : !leader_->dead();
+    return who.actor != nullptr ? who.actor->is_seen() && !who.actor->life.dead() : !player_->dead();
 }
 
 std::int32_t Simulation::max_hit_points_of(Combatant who) const {
-    return who.actor != nullptr ? who.actor->max_hit_points() : combat_rules_->max_hit_points(*leader_->character);
+    return who.actor != nullptr ? who.actor->max_hit_points() : combat_rules_->max_hit_points(*player_->character);
 }
 
 Side Simulation::side(Combatant who) const {
-    return who.actor != nullptr ? simulation::side_of(*who.actor) : simulation::side_of(*leader_);
+    return who.actor != nullptr ? simulation::side_of(*who.actor) : simulation::side_of(*player_);
 }
 
 rules::Being Simulation::being_of(Combatant who) const {
     // Monsters of these types are not made of flesh.
     constexpr std::array bloodless{2, 3, 4, 15};
     if (who.actor == nullptr) {
-        const auto& character = *leader_->character;
-        const auto& body = leader_->movement.body();
-        return {.member = true,
+        const auto& character = *player_->character;
+        const auto& body = player_->movement.body();
+        return {.is_player = true,
                 .level = character.level,
                 .hit_points = character.hit_points,
                 .resistances = combat_rules_->resistances(character, *items_, characters_->races.at(character.race)),
                 .spellfire = spell_book_->power(character, {}).spellfire,
-                .body_type = leader_->body_type(),
+                .body_type = player_->body_type(),
                 .radius = body.radius,
                 .height = body.height};
     }
@@ -72,8 +72,9 @@ rules::Being Simulation::being_of(Combatant who) const {
 }
 
 rules::Fighter Simulation::fighter_of(Combatant who, const Vec3& struck_from, float half_the_arc) const {
-    auto fighter = who.actor != nullptr ? who.actor->fighter() : combat_rules_->member(*leader_->character, *items_);
-    fighter.guards = (who.actor != nullptr ? who.actor->life.guards() : leader_->guards()) &&
+    auto fighter =
+        who.actor != nullptr ? who.actor->fighter() : combat_rules_->player_fighter(*player_->character, *items_);
+    fighter.guards = (who.actor != nullptr ? who.actor->life.guards() : player_->guards()) &&
                      is_at_the_guard_of(side(who), struck_from, half_the_arc);
     return fighter;
 }
@@ -123,7 +124,7 @@ void Simulation::apply_side_effects(const Attack& attack, const rules::AttackRes
         attack.item, attack.attacker,
         attack.missile ? rules::StrikeEffect{} : status_rules_->weapon_spell(of_attacker.enchantment.spell).effect);
     if (result.damage > 0) {
-        const bool heals = combat_rules_->is_steam_version() && attack.attacker.member && !attack.missile &&
+        const bool heals = combat_rules_->is_steam_version() && attack.attacker.is_player && !attack.missile &&
                            of_attacker.has(Status::Bloodlust);
         const auto taken = status_rules_->hit(
             of_target, being_of(attack.on), of_attacker, being_of(attack.by),
@@ -175,7 +176,7 @@ int Simulation::hurt(Combatant on, std::int32_t damage, std::optional<Combatant>
     if (on.actor != nullptr) {
         lost = on.actor->be_hurt(damage, by && by->actor == nullptr, felt, bleeds);
     } else if (damage > 0) {
-        lost = leader_->lose(damage, *combat_rules_, felt);
+        lost = player_->lose(damage, *combat_rules_, felt);
         if (lost > 0 && bleeds) {
             effect_launches_.push_back(blood_of(side(on), kinds_of_blood.front()));
         }
@@ -192,8 +193,8 @@ void Simulation::heal(Combatant who, std::int32_t hit_points) {
     }
     if (who.actor != nullptr) {
         who.actor->heal(hit_points);
-    } else if (!leader_->dead()) {
-        auto& left = leader_->character->hit_points;
+    } else if (!player_->dead()) {
+        auto& left = player_->character->hit_points;
         left = std::max(left, std::min(left + hit_points, max_hit_points_of(who)));
     }
 }
@@ -202,7 +203,7 @@ void Simulation::push(Combatant who, const Vec3& velocity) {
     if (who.actor != nullptr) {
         who.actor->life.push(velocity);
     } else {
-        leader_->movement.push(velocity);
+        player_->movement.push(velocity);
     }
 }
 
@@ -236,7 +237,7 @@ void Simulation::update_statuses(Combatant who, float seconds) {
     }
     if (who.actor == nullptr) {
         if (result.poisoned) {
-            leader_->take_poison_damage();
+            player_->take_poison_damage();
         }
         return;
     }
@@ -245,7 +246,7 @@ void Simulation::update_statuses(Combatant who, float seconds) {
         actor.take_poison_damage();
     }
     if (was_owned && !on.owner) {
-        actor.life.side_with_party(false);
+        actor.life.side_with_player(false);
     }
     actor.life.set_disposition({!rules::fights(on), on.has(Condition::Insane), on.has(Status::Hated)});
 }
@@ -254,7 +255,7 @@ void Simulation::update_all_statuses(float seconds) {
     if (!status_rules_) {
         return;
     }
-    if (leader_ && leader_->character != nullptr && !leader_->dead()) {
+    if (player_ && player_->character != nullptr && !player_->dead()) {
         update_statuses({}, seconds);
     }
     const bool pools_fill = (until_pools_fill_ -= seconds) <= 0.0F;

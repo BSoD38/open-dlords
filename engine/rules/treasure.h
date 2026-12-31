@@ -26,10 +26,10 @@ struct Treasure {
     std::int32_t experience = 0;
 };
 
-// Rolls a record. The result is empty for a record that the table does not have. `lucky` is whether the member has
-// the heraldry that keeps the better of two rolls.
+// Rolls a record. The result is empty for a record that the table does not have. `lucky` is whether the player has the
+// heraldry that keeps the better of two rolls.
 Treasure rolled_treasure(std::size_t record, const TreasureTables& tables, bool lucky, std::minstd_rand& random);
-bool finds_better_treasure(const data::Character& member);
+bool finds_better_treasure(const data::Character& character);
 
 // The treasure record of a prop that breaks (1.5C `0042a6f0`, Steam `00436490`).
 std::size_t treasure_of_a_broken_prop(std::size_t kind, std::size_t segment, std::minstd_rand& random);
@@ -47,7 +47,7 @@ struct LootSource {
 // Where the items go when the creature dies.
 struct LootDrop {
     std::vector<std::uint16_t> dropped;
-    // The Steam release leaves most items on the corpse, for a member to loot.
+    // The Steam release leaves most items on the corpse, for a player to loot.
     std::vector<std::uint16_t> on_corpse;
 };
 // 1.5C `0053dd80`, Steam `00571230`.
@@ -69,12 +69,12 @@ struct PickupFlag {
     bool operator==(const PickupFlag&) const = default;
 };
 std::optional<PickupFlag> flag_of_a_pickup(const data::ItemRecord& item, std::int32_t segment, std::uint32_t object);
-// Whether picking the item up turns on the random encounters of the segment that the party is in.
+// Whether picking the item up turns on the random encounters of the segment that the player is in.
 bool turns_encounters_on(const data::ItemRecord& item);
 
-// How many of an item, or how much gold, a member gets by picking it up (1.5C `0044be20`, Steam `0045ed20`).
+// How many of an item, or how much gold, a player gets by picking it up (1.5C `0044be20`, Steam `0045ed20`).
 
-std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& member, bool steam_version,
+std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& character, bool steam_version,
                               std::minstd_rand& random);
 
 } // namespace odl::rules

@@ -58,8 +58,8 @@ struct SceneryProp {
     float widening = 1.0F;
     // See `level::PlacedProp::second_model`.
     std::optional<std::size_t> second_model;
-    // It is the member that the player controls: see `level::share_of_special_light`.
-    bool leads = false;
+    // It is the player character: see `level::share_of_special_light`.
+    bool is_player = false;
 
     bool operator==(const SceneryProp&) const = default;
 };
@@ -187,9 +187,9 @@ struct MonsterTables {
 // the ground under it. False when its body cannot be loaded.
 bool add_monster(Monsters& monsters, const level::Creature& creature, const MonsterTables& tables);
 
-// The game numbers overworld monsters as it creates them, so the numbers depend on what the party
-// has met. Here the monsters among `placements` are numbered in their order, starting from the
-// first number that the game gives a placed monster.
+// The game numbers overworld monsters as it creates them, so the numbers depend on what the player has met. Here the
+// monsters among `placements` are numbered in their order, starting from the first number that the game gives a placed
+// monster.
 Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                             const formats::TerrainGrid& grid, const MonsterTables& tables, const ShadeAt& shade_at);
 

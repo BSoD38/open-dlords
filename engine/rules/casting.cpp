@@ -84,7 +84,7 @@ std::optional<Breath> breath_of(std::uint16_t spell, const Caster& caster) {
     case 138: return body({0x3F, 0x95, 0x96}) ? std::optional(Breath{0x7E, 0.83F, 2.2F, 2.2F}) : std::nullopt;
     case 35:
     case 119:
-        if (caster.member) {
+        if (caster.is_player) {
             return std::nullopt;
         }
         return body({0x55, 0x9C, 0x9D})         ? Breath{breathes_in_the_air, 0.93F, 2.2F}
@@ -94,7 +94,7 @@ std::optional<Breath> breath_of(std::uint16_t spell, const Caster& caster) {
                                                 : Breath{breathes_in_the_air, 1.0F, 2.0F};
     case 37:
     case 134:
-        if (caster.member) {
+        if (caster.is_player) {
             return std::nullopt;
         }
         return body({0x4F})   ? Breath{breathes, 0.93F, 2.2F}
@@ -111,12 +111,12 @@ std::optional<Breath> breath_of(std::uint16_t spell, const Caster& caster) {
     }
 }
 
-bool casts_like_a_member(std::size_t body_type) {
+bool casts_like_a_player(std::size_t body_type) {
     return is_one_of(body_type, {0x3E, 0x47, 0x4E, 0x50, 0x51, 0x52, 0x54, 0x9E, 0xA0, 0xA1}) ||
            (body_type >= 0x5B && body_type <= 0x90);
 }
 
-Motion motion_of_a_member(std::size_t action, bool steam_version) {
+Motion motion_of_a_player(std::size_t action, bool steam_version) {
     if (steam_version) {
         switch (action) {
         case 0x28: return {action, 0.4F, 0.5F};
@@ -197,12 +197,12 @@ Motion motion_of(const Spell& spell, const Caster& caster) {
     if (caster.steam_version && action < 0) {
         return {};
     }
-    if (!caster.member && !casts_like_a_member(caster.body_type)) {
+    if (!caster.is_player && !casts_like_a_player(caster.body_type)) {
         return motion_of_a_creature(caster.body_type, action);
     }
-    const bool can_play_it = caster.member || is_one_of(action, {0x2D, 0x2F, 0x32, 0x3A, 0x3B}) ||
+    const bool can_play_it = caster.is_player || is_one_of(action, {0x2D, 0x2F, 0x32, 0x3A, 0x3B}) ||
                              (caster.steam_version && action == 0x31);
-    return motion_of_a_member(can_play_it ? static_cast<std::size_t>(action) : stand_and_cast, caster.steam_version);
+    return motion_of_a_player(can_play_it ? static_cast<std::size_t>(action) : stand_and_cast, caster.steam_version);
 }
 
 struct Hands {
@@ -303,12 +303,12 @@ std::optional<int> mouth_of(std::uint16_t spell, const Caster& caster) {
         return body({0x34, 0x3F, 0x95, 0x96}) ? mouth : body({0x39}) ? other_mouth : hand;
     }
     if (spell == 37 || spell == 134) {
-        return caster.member                                                 ? std::nullopt
-               : body({0x2C, 0x4F})                                          ? std::optional(mouth)
-               : spell == 37 && body({0x28})                                 ? std::optional(other_mouth)
-                                                                             : std::nullopt;
+        return caster.is_player              ? std::nullopt
+               : body({0x2C, 0x4F})          ? std::optional(mouth)
+               : spell == 37 && body({0x28}) ? std::optional(other_mouth)
+                                             : std::nullopt;
     }
-    if (caster.member) {
+    if (caster.is_player) {
         return hand;
     }
     switch (spell) {
@@ -499,7 +499,7 @@ bool can_be_put_off(std::uint16_t spell) {
 // The seconds that a caster takes over a spell, without what its action asks for.
 float time_of(const Spell& spell, const Caster& caster) {
     int time_ms = caster.time_ms;
-    if (!caster.member) {
+    if (!caster.is_player) {
         if (caster.body_type == 0x53) {
             time_ms /= 2;
         } else if (is_one_of(caster.body_type, {0x43, 0x74})) {
@@ -536,26 +536,26 @@ Cast cast_of(const Spell& spell, const Caster& caster, std::minstd_rand& random)
     if (breath) {
         seconds = breath->seconds;
         motion.busy = breath->busy;
-        if (!caster.member) {
+        if (!caster.is_player) {
             motion = {breath->action, breath->first, 0, breath->first, 0, breath->busy};
         }
     }
     Cast cast{.action = motion.action};
-    if (steam && motion.action && seconds > 0.0F && (caster.member || !breath)) {
+    if (steam && motion.action && seconds > 0.0F && (caster.is_player || !breath)) {
         cast.rate = motion.first / seconds;
         motion.first = seconds;
         motion.emitters_until /= cast.rate;
         motion.second /= cast.rate;
         motion.second_until /= cast.rate;
-        if (!breath && (caster.member || casts_like_a_member(caster.body_type))) {
+        if (!breath && (caster.is_player || casts_like_a_player(caster.body_type))) {
             motion.busy /= cast.rate;
         }
     }
     cast.busy = motion.busy;
-    cast.ready_after = in_passing || (steam && caster.member && spell.number == 109)
+    cast.ready_after = in_passing || (steam && caster.is_player && spell.number == 109)
                            ? 0.0F
                            : std::max(seconds, min_time_of(motion.action));
-    if (caster.silenced && !breath && !in_passing && !(steam && caster.member && spell.number == 109)) {
+    if (caster.silenced && !breath && !in_passing && !(steam && caster.is_player && spell.number == 109)) {
         return cast;
     }
     if (motion.action) {
@@ -571,16 +571,16 @@ Cast cast_of(const Spell& spell, const Caster& caster, std::minstd_rand& random)
         if (can_be_put_off(spell.number)) {
             cast.held_for = cast.launches.front().after;
             for (auto& launch : cast.launches) {
-                launch.held = cast.held_for > 0.0F && (caster.member || launch.effect == 0);
+                launch.held = cast.held_for > 0.0F && (caster.is_player || launch.effect == 0);
             }
         }
     }
     return cast;
 }
 
-std::optional<Cast> invoked_cast_of(const Spell& spell, const Caster& member) {
+std::optional<Cast> invoked_cast_of(const Spell& spell, const Caster& player) {
     const auto number = spell.number;
-    const float seconds = in_seconds(member.time_ms);
+    const float seconds = in_seconds(player.time_ms);
     if (is_one_of(number, {4, 85, 86, 90, 95, 97})) {
         const auto missile = missile_of(number, false);
         return Cast{.launches = {{.effect = missile ? missile->effect : 0, .spell = number, .at = At::Caster}},
@@ -596,8 +596,8 @@ std::optional<Cast> invoked_cast_of(const Spell& spell, const Caster& member) {
     if (is_one_of(number, {36, 65, 71, 83, 129, 136})) {
         const Motion motion{stream_from_both_hands, 0.53F, 0.63F};
         std::minstd_rand unused;
-        return Cast{.launches = launches_of(number, member, motion, unused),
-                    .emitters = emitters_of(number, member, motion),
+        return Cast{.launches = launches_of(number, player, motion, unused),
+                    .emitters = emitters_of(number, player, motion),
                     .action = motion.action,
                     .ready_after = std::max(seconds, min_time_of(motion.action))};
     }
@@ -640,7 +640,7 @@ std::optional<Cast> cast_of_a_weapon(int number, const Caster& caster) {
     if (!shot) {
         return std::nullopt;
     }
-    const bool points = number != 5 && (caster.member || is_one_of(caster.body_type, {7, 0x54, 0x6B, 0x74}));
+    const bool points = number != 5 && (caster.is_player || is_one_of(caster.body_type, {7, 0x54, 0x6B, 0x74}));
     Cast cast{.action = points ? std::optional<std::size_t>(0x33) : std::nullopt,
               .ready_after = in_seconds(caster.time_ms),
               .steady_for = caster.steam_version ? steady_after_a_launch : 0.0F};
@@ -790,7 +790,7 @@ float need_of_healing(int hit_points, int max_hit_points) {
                      static_cast<float>(100 / hit_points);
 }
 
-std::set<std::size_t> cast_actions_of_a_member() {
+std::set<std::size_t> cast_actions_of_a_player() {
     return {0x28, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x35, 0x36, 0x37, 0x3A, 0x3B, 0x44, 0x7E, 0xA1};
 }
 

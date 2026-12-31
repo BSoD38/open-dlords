@@ -475,7 +475,7 @@ TEST_CASE("Gr2File") {
     }
 }
 
-TEST_CASE("Gr2Object reads members of every kind by their names") {
+TEST_CASE("Gr2Object reads fields of every kind by their names") {
     Gr2Builder b;
     const Location pair = b.type({{Kind::Int16, "First"}, {Kind::UInt16, "Second"}});
     const Location leaf = b.type({{Kind::String, "Name"}, {Kind::Real32, "Size"}});
@@ -530,21 +530,21 @@ TEST_CASE("Gr2Object reads members of every kind by their names") {
     const auto file = Gr2File::parse(b.build());
     const auto object = Gr2Object::root(file);
 
-    SUBCASE("a structure's members lie one after another") {
+    SUBCASE("a structure's fields lie one after another") {
         const auto& type = object.type();
-        REQUIRE(type.members.size() == 14);
-        CHECK(type.members[0].name == "Numbers");
-        CHECK(type.members[0].kind == Kind::Inline);
-        CHECK(type.members[0].size == 38);
-        CHECK(type.members[1].offset == 38);
-        CHECK(type.members[3].size == Gr2Transform::serialized_size);
-        CHECK(type.members[4].count == 2);
-        CHECK(type.members[4].size == 4);
-        CHECK(type.members[4].offset == 114);
-        CHECK(type.members[5].type == leaf);
-        CHECK(!type.members[7].type);
+        REQUIRE(type.fields.size() == 14);
+        CHECK(type.fields[0].name == "Numbers");
+        CHECK(type.fields[0].kind == Kind::Inline);
+        CHECK(type.fields[0].size == 38);
+        CHECK(type.fields[1].offset == 38);
+        CHECK(type.fields[3].size == Gr2Transform::serialized_size);
+        CHECK(type.fields[4].count == 2);
+        CHECK(type.fields[4].size == 4);
+        CHECK(type.fields[4].offset == 114);
+        CHECK(type.fields[5].type == leaf);
+        CHECK(!type.fields[7].type);
         CHECK(type.size == 38 + 4 + 4 + 68 + 8 + 4 + 4 + 8 + 8 + 8 + 8 + 12 + 8 + 4);
-        CHECK(type.find("Chosen") == &type.members[10]);
+        CHECK(type.find("Chosen") == &type.fields[10]);
         CHECK(type.find("chosen") == nullptr);
         CHECK(object.has("Table"));
         CHECK(!object.has("Tables"));
@@ -616,30 +616,30 @@ TEST_CASE("Gr2Object reads members of every kind by their names") {
 
         const auto rows = object.array("Table");
         REQUIRE(rows.size() == 3);
-        CHECK(rows.type().members[1].name == "Second");
+        CHECK(rows.type().fields[1].name == "Second");
         CHECK(rows[2].integer("First") == -9);
 
         const auto none = object.array("NoLeaves");
         CHECK(none.empty());
         CHECK(!none.location());
-        CHECK(none.type().members.size() == 2);
+        CHECK(none.type().fields.size() == 2);
         CHECK_THROWS_AS(all[3], FormatError);
         CHECK_THROWS_AS(none[0], FormatError);
     }
 
-    SUBCASE("a member asked for as what it is not is refused") {
-        CHECK_THROWS_WITH_AS(object.text("Title"), "gr2: no member Title", FormatError);
-        CHECK_THROWS_WITH_AS(object.integer("Name"), "gr2: member Name is no integer", FormatError);
-        CHECK_THROWS_WITH_AS(object.real("Name"), "gr2: member Name is no number", FormatError);
-        CHECK_THROWS_WITH_AS(object.text("Placement"), "gr2: member Placement is no text", FormatError);
-        CHECK_THROWS_WITH_AS(object.transform("Name"), "gr2: member Name is no transform", FormatError);
-        CHECK_THROWS_WITH_AS(object.part("Leaf"), "gr2: member Leaf is no structure held in this one", FormatError);
-        CHECK_THROWS_WITH_AS(object.target("Leaves"), "gr2: member Leaves is no reference", FormatError);
-        CHECK_THROWS_WITH_AS(object.target("Unknown"), "gr2: member Unknown is no reference", FormatError);
-        CHECK_THROWS_WITH_AS(object.array("Leaf"), "gr2: member Leaf is no array", FormatError);
-        CHECK_THROWS_WITH_AS(object.part("Pairs", 2), "gr2: no such element in member Pairs", FormatError);
-        CHECK_THROWS_WITH_AS(object.part("Numbers").real("Real", 2), "gr2: no such element in member Real", FormatError);
-        CHECK_THROWS_WITH_AS(object.part("Numbers").integer("Real"), "gr2: member Real is no integer", FormatError);
+    SUBCASE("a field asked for as what it is not is refused") {
+        CHECK_THROWS_WITH_AS(object.text("Title"), "gr2: no field Title", FormatError);
+        CHECK_THROWS_WITH_AS(object.integer("Name"), "gr2: field Name is no integer", FormatError);
+        CHECK_THROWS_WITH_AS(object.real("Name"), "gr2: field Name is no number", FormatError);
+        CHECK_THROWS_WITH_AS(object.text("Placement"), "gr2: field Placement is no text", FormatError);
+        CHECK_THROWS_WITH_AS(object.transform("Name"), "gr2: field Name is no transform", FormatError);
+        CHECK_THROWS_WITH_AS(object.part("Leaf"), "gr2: field Leaf is no structure held in this one", FormatError);
+        CHECK_THROWS_WITH_AS(object.target("Leaves"), "gr2: field Leaves is no reference", FormatError);
+        CHECK_THROWS_WITH_AS(object.target("Unknown"), "gr2: field Unknown is no reference", FormatError);
+        CHECK_THROWS_WITH_AS(object.array("Leaf"), "gr2: field Leaf is no array", FormatError);
+        CHECK_THROWS_WITH_AS(object.part("Pairs", 2), "gr2: no such element in field Pairs", FormatError);
+        CHECK_THROWS_WITH_AS(object.part("Numbers").real("Real", 2), "gr2: no such element in field Real", FormatError);
+        CHECK_THROWS_WITH_AS(object.part("Numbers").integer("Real"), "gr2: field Real is no integer", FormatError);
     }
 }
 
@@ -666,8 +666,8 @@ TEST_CASE("Gr2Object refuses structures that do not fit the file") {
         const auto file = Gr2File::parse(b.build());
         const auto object = Gr2Object::root(file);
         CHECK_THROWS_WITH_AS(object.array("Leaves"), "gr2: data outside its section", FormatError);
-        CHECK_THROWS_WITH_AS(object.array("Lost"), "gr2: member Lost counts elements that are not there", FormatError);
-        CHECK_THROWS_WITH_AS(object.array("Plain"), "gr2: member Plain counts elements that are not there", FormatError);
+        CHECK_THROWS_WITH_AS(object.array("Lost"), "gr2: field Lost counts elements that are not there", FormatError);
+        CHECK_THROWS_WITH_AS(object.array("Plain"), "gr2: field Plain counts elements that are not there", FormatError);
         const auto picked = object.array("Chosen");
         CHECK(picked[0].text("Name") == "oak");
         CHECK_THROWS_WITH_AS(picked[1], "gr2: an array with an element that is not there", FormatError);
@@ -687,23 +687,24 @@ TEST_CASE("Gr2Object refuses structures that do not fit the file") {
         b.in(0).u32(0);
         const auto file = Gr2File::parse(b.build());
         CHECK_THROWS_WITH_AS(Gr2Type::read(file, endless), "gr2: data outside its section", FormatError);
-        CHECK_THROWS_WITH_AS(Gr2Type::read(file, unknown), "gr2: a member of a kind the reader does not know", FormatError);
+        CHECK_THROWS_WITH_AS(Gr2Type::read(file, unknown), "gr2: a field of a kind the reader does not know",
+                             FormatError);
         CHECK_THROWS_WITH_AS(Gr2Type::read(file, nameless), "gr2: a structure held in another without a description",
                              FormatError);
         CHECK_THROWS_WITH_AS(Gr2Type::read(file, itself), "gr2: structures held in one another too deep", FormatError);
         CHECK_THROWS_WITH_AS(Gr2Type::read(file, vast), "gr2: a structure larger than the reader takes", FormatError);
     }
 
-    SUBCASE("a structure with too many members") {
+    SUBCASE("a structure with too many fields") {
         const Location crowded = b.end(Gr2Builder::types);
-        for (std::size_t i = 0; i <= Gr2Type::max_members; ++i) {
+        for (std::size_t i = 0; i <= Gr2Type::max_fields; ++i) {
             b.in(Gr2Builder::types).u32(static_cast<std::uint32_t>(Kind::UInt8)).text("B").pointer({}).u32(0);
             b.in(Gr2Builder::types).u32(0).u32(0).u32(0).u32(0);
         }
         b.in(Gr2Builder::types).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0);
         b.in(0).u32(0);
         const auto file = Gr2File::parse(b.build());
-        CHECK_THROWS_WITH_AS(Gr2Type::read(file, crowded), "gr2: a structure with more members than the reader takes",
+        CHECK_THROWS_WITH_AS(Gr2Type::read(file, crowded), "gr2: a structure with more fields than the reader takes",
                              FormatError);
     }
 }

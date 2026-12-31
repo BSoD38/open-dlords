@@ -126,7 +126,7 @@ RELEASE_TEST_CASE("game data: every level loads as each segment has it, with the
                 for (const auto& creature : level.creatures.creatures) {
                     wearing_something += creature.gear.empty() ? 0 : 1;
                     const auto kind = MonsterRecord::parse(game.tables.monsters->record(creature.kind));
-                    const auto script = odl::assets::character_script(game.install, game.tables, creature, kind);
+                    const auto script = odl::assets::npc_script(game.install, game.tables, creature, kind);
                     CHECK(script.has_value() == (kind.npc != 0 && odl::simulation::acts(creature)));
                 }
                 with_other_objects += lower(placed.objects) != lower(placed.name) ? 1 : 0;
@@ -259,7 +259,7 @@ RELEASE_TEST_CASE("game data: the models that many parts of the world have are c
     }
 }
 
-RELEASE_TEST_CASE("game data: the body types of party members stay in memory with all their animations") {
+RELEASE_TEST_CASE("game data: the body types of player characters stay in memory with all their animations") {
     for (const auto& root : install_dirs<Release>()) {
         const LoadedGame game(root);
         const odl::assets::ModelLibrary from_files(game.install, game.tables);
@@ -272,7 +272,7 @@ RELEASE_TEST_CASE("game data: the body types of party members stay in memory wit
         const auto& bodies = game.tables.bodies;
         for (std::size_t race = 0; race <= 7; ++race) {
             for (const bool is_female : {false, true}) {
-                const auto number = odl::data::party_body_type(race, is_female);
+                const auto number = odl::data::player_body_type(race, is_female);
                 CAPTURE(number);
                 const auto& body_type = bodies.body_type(number);
                 CHECK(resident.is_resident(resident.file_of(body_type.model.file).value()));

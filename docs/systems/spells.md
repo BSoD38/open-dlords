@@ -20,13 +20,13 @@ the code and nothing was tried in the running games.
 | Learns a spell, learns those of a new level | none | `0052cb50`, `004fd460` |
 | Fires a magic weapon | `0042bd10` | `00437a40` |
 | Summons | `00421410`, `00465740` | `00424670`, `0047bb20` |
-| Boons for the party | `0041e400` | `00421b00` |
+| Boons for the player | `0041e400` | `00421b00` |
 | A creature decides what to do; picks a spell | `00429dc0`, `004194a0` | `00435ac0`, `00426b00` |
 | Counts the creatures that one has summoned | `00429ad0` | `004264c0` |
 | Finds who needs healing | `00495390` | `004aac80` |
 | Gives creatures some of their magic back | `00497f80`, `0049b520` | `004b1470`, `004b4580` |
 | Damage stops a cast, or puts it off | `0041b760` | `00427b00` |
-| Brings a member back to life | `00419890` | `00426de0` |
+| Brings a player back to life | `00419890` | `00426de0` |
 
 "XdY + Z" is the sum of X rolls from 1 to Y, and Z. Distances are in world units. A spell's
 number means the same spell in both releases for the most part, but some have another name or
@@ -81,8 +81,9 @@ a limit, which starts at c and halves each time. Cheap reagents come in greater 
   Resurrection (91).
 - A spell for a weapon (use effect 5) asks for a melee weapon with a blade in the hand. Without one
   nothing is taken.
-- No spell asks for a target. 14, 34, 67, 77 and 80 go to the creature that the member aims at, else to
-  the nearest enemy ahead (`00422df0`); with neither they are cast at nobody, and the charge is gone.
+- No spell asks for a target. 14, 34, 67, 77 and 80 go to the creature that the player aims at, else
+  to the nearest enemy ahead (`00422df0`); with neither they are cast at nobody, and the charge is
+  gone.
 - Silenced: scrolls, potions and rings alone. A scroll or ring with an attack spell is spent
   and nothing comes of it. A silenced caster still goes through the motions and takes the time. A
   breath leaves all the same: 8 to 10, 18, 20, 21, 26, 128, 129, 135 and 137, and of a creature 35,
@@ -132,9 +133,9 @@ So the heraldries and Spellfire add nothing to the damage of a spell at its own 
 
 Everybody within the radius is rolled for apart, whole within three quarters of it and then
 straight down to 0. The distance is that between the centres + 512, less twice the radius of the
-target's cylinder. The caster is spared, and members are by members. A Dispel spares every member
-and the types that it does not name. What is hurt is [pushed](combat.md#the-push) away from the
-caster, or from the centre when nobody cast it.
+target's cylinder. The caster is spared, and players spare each other. A Dispel spares every
+player and the types that it does not name. What is hurt is [pushed](combat.md#the-push) away
+from the caster, or from the centre when nobody cast it.
 
 | Spell | Damage | Radius: base, step, most | Type | More |
 |---|---|---|---|---|
@@ -174,11 +175,11 @@ tenths) and falling to its edge, with no highest radius. The resistance to petri
 | 49 Soften | 3072, 3072 | 2d10 + 10 | Status 10 |
 | 80 Pacify | One | 1d10 + 10 | Charmed |
 | 77 Freeze | One | 2d10 + 20 | Frozen, by the resistance to ice |
-| 34 Gripping Vines | One | 4d5 + 20, on a member 3d5 + 15 | In vines |
+| 34 Gripping Vines | One | 4d5 + 20, on a player 3d5 + 15 | In vines |
 
-The first six never work on the caster. A member's work on creatures and a creature's on members. When
-the caster is possessed, which a summoned creature always is, they work on its own side instead,
-and when it is insane on both. Without a caster they work on everybody.
+The first six never work on the caster. A player's work on creatures and a creature's on players.
+When the caster is possessed, which a summoned creature always is, they work on its own side
+instead, and when it is insane on both. Without a caster they work on everybody.
 
 ### Statuses
 
@@ -198,7 +199,7 @@ already takes the new time, a shorter one too.
 | 81 Mystic Vision | 20 | 60, step 300 |
 | 140 Shadowlord | 30 and 17 | 30, step 60; a creature 10 |
 
-**Boons** give every member within a radius of 8,192, step 16,384, and 2,048 more, a status for
+**Boons** give every player within a radius of 8,192, step 16,384, and 2,048 more, a status for
 60 seconds: 110 status 1, 111 status 9, 113 status 7 and 114 status 27. 117 Boon Blades
 enchants the weapon in hand of each.
 
@@ -222,8 +223,8 @@ The Healer adds a fifth and random below 2 to an amount.
 | Spell | What it does |
 |---|---|
 | 4 Heal | 5d5 + 15 |
-| 90 Radiant Heal | One roll of 5d5 + 15 for every member in the radius of a party-wide spell |
-| 86 Restoration | 1d1 + all hit points, a roll that grows: less for a member below its level |
+| 90 Radiant Heal | One roll of 5d5 + 15 for every player in the radius of a party-wide spell |
+| 86 Restoration | 1d1 + all hit points, a roll that grows: less for a player below its level |
 | 97 Divine Cure | All hit points, ends every status and the holds, poison, fear, charm, silence and illness. Nothing at all when 1d1 + 9, grown and with what the Healer adds, is below 10 |
 | 85 Unpetrify | 3d10 + 30 seconds off sleep, paralysis, frost and vines. Not stone. When that ends one, all four end |
 | 95 Purify | 1d6 + 4 off the level of poison, 3d5 + 15 off illness |
@@ -269,9 +270,9 @@ A stream is not held on one target. It is aimed at whomever [the caster fights a
 moment](effect-drawing.md#where-a-beam-or-a-stream-is), and its sprites land on whoever is in
 their way.
 
-20, 21 and 38 poison and make ill, 35 freezes, 129 paralyses, 9, 18, 73 and 129 burn,
-43 pushes. 65 gives the caster what it takes, and 136 random below that. 19 hurts only members and
-types 0, 1, 8, 9 and 11. 8, 10, 20, 21, 37, 38 and 134 are gas, which no shield stops.
+20, 21 and 38 poison and make ill, 35 freezes, 129 paralyses, 9, 18, 73 and 129 burn, 43 pushes.
+65 gives the caster what it takes, and 136 random below that. 19 hurts only players and types 0,
+1, 8, 9 and 11. 8, 10, 20, 21, 37, 38 and 134 are gas, which no shield stops.
 
 An illness lasts 1d3 + 3 seconds and the paralysis (1d5 + 1) / 2. Both, and the 2 of which the level
 of the poison is 1 less, grow by the caster's level as above.
@@ -279,10 +280,10 @@ of the poison is 1 less, grow by the caster's level as above.
 ### Summoning
 
 n is a value that grows, of a first number and random below a second, with a step. Below 1
-nobody comes, so a member below the level of a spell for one creature gets none. A roll of the
+nobody comes, so a player below the level of a spell for one creature gets none. A roll of the
 monster's own number in a group is the most, but one comes in any case. A caster who has more
 than 8 already gets one, and none with 12; the same goes for more than 14 and for 18 of all
-members together (`00463900`). Once 17 are there, whoever summoned them, no more come
+players together (`00463900`). Once 17 are there, whoever summoned them, no more come
 (`004637e0`).
 
 They come at a spot half the caster's height + 1,536 ahead (`00465740`): the first with room of
@@ -315,7 +316,7 @@ second.
 
 Each level above adds 60 × m seconds to the stay and 75 × m to the loyalty, and each level below
 takes a tenth off. Once the loyalty is over the creature has one chance in ten to break free every
-10 seconds that it has no target. It then belongs to nobody and goes for the party, but still
+10 seconds that it has no target. It then belongs to nobody and goes for the player, but still
 leaves at the end of its stay.
 
 A creature that casts one of these counts a third of its level, never less than the spell's.
@@ -324,8 +325,8 @@ Nothing but the number grows then, and what comes never breaks free.
 **The end** (`00497340`, Steam `004b1110`). One whose time is over fades in half a second, and so
 does one that dies. It leaves no body and no treasure, and nobody gains experience by it.
 
-What a member has summoned [goes with it and fights for
-it](creature-behaviour.md#on-the-side-of-the-party).
+What a player has summoned [goes with it and fights for
+it](creature-behaviour.md#on-the-side-of-the-player).
 
 ### A creature's choice
 
@@ -339,16 +340,17 @@ percent. Both releases do so, but for the last point below.
 - **The others** are for a target between 3,072 and 32,768 units away: from 2,048 for body types 37,
   52, 69, 74, 83 and 124, and between 1,536 and 5,192 for body type 67. Record 744 casts at any
   distance, but nearer than 2,048 one time in two. Record 736 only ever casts Heal, on the living
-  member that has lost the most hit points, and strikes when none has lost any.
+  player that has lost the most hit points, and strikes when none has lost any.
 - **The pick.** It draws as many times as it has spells. A spell counts that its pool pays for, that
   has a clear line if it asks for one, and whose purpose has somebody to go to: the enemy, or for a
   spell that heals who needs it most. With a spell in hand it stops one time in three before each
   further draw, and takes what it draws one time in three.
-- **A clear line** has no wall on the line to the target, and nobody but the target and members of
-  the party within 512 units of the line.
-- **Who needs healing** the most has the highest most / left + 100 / left, by the hit points, within 8,192
-  units and in sight. Those within 101 degrees to either side of where the creature looks come first, and
-  it counts itself. Creatures heal creatures, and one that a member has summoned heals the party.
+- **A clear line** has no wall on the line to the target, and nobody but the target and player
+  characters within 512 units of the line.
+- **Who needs healing** the most has the highest most / left + 100 / left, by the hit points, within
+  8,192 units and in sight. Those within 101 degrees to either side of where the creature looks come
+  first, and it counts itself. Creatures heal creatures, and one that a player has summoned heals
+  the player.
 - **Summoning.** One above level 12 has at most two of its own at a time, any other one.
 - **Steam alone:** once it has cast 31, 33, 34, 35, 39, 51, 77 or 122 it picks none of the eight for 20
   seconds.
@@ -360,15 +362,15 @@ One clock runs for all creatures.
 
 ### Learning, mana and cooldowns
 
-- **Learning.** A page, crystal, mixture or rune goes into the member's book when it has the skill of
-  the school and the level that the spell asks for, and does not know the spell. That is asked when it
-  picks the item up, when it gets its kit, and when the player clicks the item in the pack. Else it
-  stays an item, and a click casts nothing. The abilities of a class always go into the book. The book is
-  the places 140 to 339 of the pack: 40 for each school, in the order Arcane, Celestial, Nether and Rune,
-  and 40 for abilities.
+- **Learning.** A page, crystal, mixture or rune goes into the player's book when it has the skill
+  of the school and the level that the spell asks for, and does not know the spell. That is asked
+  when it picks the item up, when it gets its kit, and when the player clicks the item in the pack.
+  Else it stays an item, and a click casts nothing. The abilities of a class always go into the
+  book. The book is the places 140 to 339 of the pack: 40 for each school, in the order Arcane,
+  Celestial, Nether and Rune, and 40 for abilities.
 - **A new level** teaches every spell of the first class's school up to that level (`004fd460`): Rune for a
   Fighter, Arcane for a Mage, Celestial for an Adept and Nether for a Rogue.
-- **Mana.** c is the item's cost, L the member's level and s the spell's level. A cast costs
+- **Mana.** c is the item's cost, L the player's level and s the spell's level. A cast costs
   0.7 × c + 0.5, and a tenth more for each level that L is above s, rounded. The skill does not
   enter. The most mana is with [the levels](character-growth.md#the-steam-release).
 - **Cooldown.** The item's own time, for each spell apart. Nothing shortens it.
@@ -381,8 +383,8 @@ One clock runs for all creatures.
 **What the caster lacks** is found out after the cast has taken its cost, and before it begins:
 
 - 7, 96 and 107 want a melee weapon with a blade in the main hand.
-- 11, 12, 14, 34, 45, 63, 67, 77, 80, 84, 115 and 122 want a target, the one that the member aims at or
-  else the enemy ahead (`00422460`). 45, 115 and 122 want it within touch.
+- 11, 12, 14, 34, 45, 63, 67, 77, 80, 84, 115 and 122 want a target, the one that the player aims at
+  or else the enemy ahead (`00422460`). 45, 115 and 122 want it within touch.
 
 Mana, reagent and cooldown come back then. A scroll does not.
 
@@ -393,7 +395,7 @@ Mana, reagent and cooldown come back then. A scroll does not.
 - Silenced: no spell of the book. A scroll, a ring or an ability is spent for nothing, but for 129,
   142, 143 and 145. A potion works.
 - Sneak (145) cannot begin for 5 seconds after a hit dealt or taken. Its cooldown stands still while
-  the member sneaks.
+  the player sneaks.
 
 **Mana comes back** at (Intellect + L) / 5 a second: five times as fast in camp, a fifth for
 5 seconds after a hit dealt or taken, a twentieth faster a level of Channel, and faster with
@@ -405,11 +407,11 @@ The use time of the item, or the time of the creature's record and its delay. Th
 it; Flash makes it 500 ms at the most. The spell leaves at the end of that time, and the
 action is slowed down or sped up to fit. The caster is ready a tenth of a second later.
 
-- **A breath** takes the time that it has in the Collector's Edition. That of a creature leaves as early
-  as there too, and spell 9 leaves at 0.65 seconds from a member as well.
+- **A breath** takes the time that it has in the Collector's Edition. That of a creature leaves as
+  early as there too, and spell 9 leaves at 0.65 seconds from a player as well.
 - **At the start** of the cast work the spells without a missile 5, 27, 29, 39, 40, 46, 53, 82, 92, 105,
   111, 113, 114, 117, 140 and 142 to 145. The others work at its end.
-- **A potion**, a member's Rune Charge (109) and the abilities Charge, Flash and Sneak (142, 143 and
+- **A potion**, a player's Rune Charge (109) and the abilities Charge, Flash and Sneak (142, 143 and
   145) work at the start and take no action and no time.
 - Actions 49 and 50 have the same least times.
 
@@ -430,22 +432,22 @@ no item (`00435460`). A weapon that shoots magic still shoots (`00437a40`).
 
 ### How a spell scales in Steam
 
-d is never below 0, and a member's gear does not count. The multiplier m counts at the spell's
+d is never below 0, and a player's gear does not count. The multiplier m counts at the spell's
 own level too: a roll gains m − 1 of its highest result, and d tenths of that. Only the damage,
 the healing and what the summoned get grow; times and most radii do not.
 
 ### What spells do in Steam
 
 A target that a Dispel is not meant for takes a quarter + 1 + random below half + 1, and is not
-spared. Dispel Undead spares a member that it is aimed at.
+spared. Dispel Undead spares a player that it is aimed at.
 
 Only 2, 16, 41, 109 and 112 fall off, from three quarters of the radius on. The others hit everybody
-whole, up to 2,048 beyond the radius. What a creature does to a member is multiplied by the
+whole, up to 2,048 beyond the radius. What a creature does to a player is multiplied by the
 [difficulty](statuses.md#the-strength-of-a-creature), or on easy loses random below a quarter + 2.
 Armour then takes its part [as of an attack](combat.md#the-damage-of-an-attack). A creature that is
-possessed or was summoned by a member spares members.
+possessed or was summoned by a player spares players.
 
-A frost lasts 8 seconds. On a member it is half as long after each other in the last 20 seconds, and
+A frost lasts 8 seconds. On a player it is half as long after each other in the last 20 seconds, and
 fails after three. Vines and Stun do the same, with a count of their own.
 
 | Spell | Damage | Radius | Type | More |
@@ -472,17 +474,18 @@ fails after three. Vines and Stun do the same, with a count of their own.
 - **Healing.** 4 Heal 4d3 + 22, 86 Greater Heal 4d5 + 60, 90 Radiant Heal 4d4 + 32, 100
   Regeneration half of all hit points. 97 Divine Cure always works, and ends blindness too. 85
   Unbind ends the holds, 95 Unpoison poison, illness and blindness.
-- **Conditions**, in seconds: 11 Fear 10, 12 Slow 15, 34 Vines 10, 122 Stun 10 and 80 Pacify 20 on one
-  target; 51 Sleep 1d3 + 12, 44 Weaken 61 and 49 Soften 61 within 3,840 of the caster; 84 Silence
-  2d2 + 8 within 2,560 of the target. 45 is a poison of level 4, which grows. Weaken and Soften of a member
-  spare a possessed creature, and those of a creature work on a possessed or insane one.
+- **Conditions**, in seconds: 11 Fear 10, 12 Slow 15, 34 Vines 10, 122 Stun 10 and 80 Pacify 20 on
+  one target; 51 Sleep 1d3 + 12, 44 Weaken 61 and 49 Soften 61 within 3,840 of the caster; 84
+  Silence 2d2 + 8 within 2,560 of the target. 45 is a poison of level 4, which grows. Weaken and
+  Soften of a player spare a possessed creature, and those of a creature work on a possessed or
+  insane one.
 - **63 Possession** makes a creature fight for the caster for 30 seconds, with a chance of
   5 × (17 + the caster's level − its level) percent less its resistance (`00437400`).
 - **Statuses** have times of their own, in [the table](statuses.md#the-statuses). New are 125
   Vengeance, 143 Flash, 144 Divine Aura and 145 Sneak.
-- **142 Charge** (`00406ba0`) has the member run at the target, 24,576 units a second and straight
+- **142 Charge** (`00406ba0`) has the player run at the target, 24,576 units a second and straight
   through whatever its own keys say. It ends within 256 units of where the two bodies touch: the
-  target is then the one that the member fights, and the member is free to act. Nobody is damaged by
+  target is then the one that the player fights, and the player is free to act. Nobody is damaged by
   it.
 - **Strikes** (29, 39, 40, 46 and 82) are one hit. In place of the weapon's roll it does 8, 7,
   10, 7 or 9 and random below 6, 6, 9, 6 or 7, grown by the skill.
@@ -505,13 +508,13 @@ fails after three. Vines and Stun do the same, with a count of their own.
   121 to 124, 126 and 127, and a cast takes their charge.
 - Collector's Edition: Unpetrify does not cure stone, and Purify takes a few milliseconds off
   an illness.
-- Collector's Edition: Divine Cure does nothing for a member below its level, and ends the
+- Collector's Edition: Divine Cure does nothing for a player below its level, and ends the
   good statuses of the one it cures.
 - Collector's Edition: Fire Burst is not fire.
 - Collector's Edition: a creature that picks Unpetrify, Purify or Divine Cure casts it at its enemy.
 - A creature can draw a spell for its enemy and then one that heals, find nobody who needs it, and do
   nothing.
-- Steam: the four later blasts of Cataclysm wait for the countdown too. When a member's cast is
+- Steam: the four later blasts of Cataclysm wait for the countdown too. When a player's cast is
   put off for long enough they all come at once.
 - The fire or frost of a stream also counts for every stream that does its damage after it in the
   same frame, whoever cast it. After Ice Shards, and in the Steam release after Solar Ray, no stream
@@ -519,13 +522,13 @@ fails after three. Vines and Stun do the same, with a count of their own.
 - Collector's Edition: the damage of 35, 70, 73 and 119 depends on the frame rate, since a
   sprite gives its damage times the length of the frame that it lands in.
 - Steam: the clock of the mana takes off n × the rate where n / the rate is due. At less than one
-  point a second a member gets more than it should: 1.7 a second for a rate of 0.6.
+  point a second a player gets more than it should: 1.7 a second for a rate of 0.6.
 - Steam: 134 has no radius and does nothing. Boon Blades lasts 20 seconds and is shown with
   30.
 - Steam: faster charges for the Shadow Lord's gift are asked for in a branch that the item
   never reaches.
-- Steam: a member whose Charge is stopped by something in its way runs on the spot, until the target is
-  gone or the member casts again.
+- Steam: a player whose Charge is stopped by something in its way runs on the spot, until the target
+  is gone or the player casts again.
 
 ## Open points
 
@@ -537,11 +540,11 @@ fails after three. Vines and Stun do the same, with a count of their own.
 `odl::rules::steam::mana_cost` is the cost above. The numbers of the tables on this page are
 constants in the code of the game, so nothing imports them.
 
-`odl::rules::SpellBook` has what a member can cast (`entries`) and why it cannot, takes the cost (`cast`),
-lets charges, mana and cooldowns come back (`pass_time`), mixes and learns. `power` gives what the member
-brings to the growth of a spell. A spell that is learned is an item of `Character::carried` with
-`learned` set. Charges are counted as `Carried::spent`, the ones that are gone, so that another page or
-crystal adds a full one.
+`odl::rules::SpellBook` has what a player can cast (`entries`) and why it cannot, takes the cost
+(`cast`), lets charges, mana and cooldowns come back (`pass_time`), mixes and learns. `power` gives
+what the player brings to the growth of a spell. A spell that is learned is an item of
+`Character::carried` with `learned` set. Charges are counted as `Carried::spent`, the ones that are
+gone, so that another page or crystal adds a full one.
 
 `engine/rules/casting.h` has the rules of a cast for both releases: `cast_of` gives what is launched and
 when, with the times by action and body type, `invoked_cast_of` the same for the other spells of the
@@ -556,14 +559,14 @@ stream and deals it in ticks.
 `odl::simulation::Simulation::summon` puts it round its caster. How long each stays and whom it
 belongs to is [saved](../formats/engine-saves.md#what-became-of-a-segment).
 
-`odl::simulation::Simulation` has the member that the player leads and the creatures cast, in
-`engine/simulation/spells.cpp`: `cast` for an item of the member, `choose_a_spell` for a creature
+`odl::simulation::Simulation` has the player character and the creatures cast, in
+`engine/simulation/spells.cpp`: `cast` for an item of the player, `choose_a_spell` for a creature
 that is ready to attack, and `work` for what a spell does where it arrives.
 `odl::simulation::Casting` is a cast under way, which a hold, death and in the Collector's Edition a
 stagger end, and which damage puts off in the Steam release. `odl::simulation::SpellFlights` has the
 missiles, the beams, the streams and the clouds fly, by the rules of [their
 effects](effect-drawing.md#what-the-code-here-does), and says whom each meets. The [window of the
-spells](party-movement.md#the-windows) is a stand-in, as the others are.
+spells](player-movement.md#the-windows) is a stand-in, as the others are.
 
 Not as in the game:
 
@@ -572,8 +575,9 @@ Not as in the game:
 - A Charge (142) that something stops is over at once.
 - A creature whose pool does not pay for its spell for close quarters goes on to strike in the same tick,
   where the game's waits for the next.
-- The party has one member, so a party-wide spell goes to that one and to the creatures on its side.
+- There is one player character, so a party-wide spell goes to that one and to the creatures on its
+  side.
 - The trap of a chest does not go off in play. Its missile is there, but no
   [screen of a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap) yet at which a player could fail.
-- A spell that is under way or in the air is not saved with the game, and ends when the party goes to
-  another level.
+- A spell that is under way or in the air is not saved with the game, and ends when the player goes
+  to another level.

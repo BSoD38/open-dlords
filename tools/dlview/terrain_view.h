@@ -14,7 +14,7 @@ struct TerrainOptions {
     std::optional<std::filesystem::path> shot;
     VkExtent2D size{1280, 720};
     // The camera position in world units; the camera then looks along the world's z. Without it, the camera is placed
-    // where the party arrives, facing as the party does.
+    // where the player arrives, facing as the player does.
     std::optional<glm::dvec3> position;
     // One of the game's arrival entries for the overworld.
     std::optional<std::uint8_t> arrival;
@@ -38,11 +38,11 @@ struct TerrainOptions {
     bool gear = true;
     // Hand-placed items. Not shown when `props` is off.
     bool items = true;
-    // Whether creatures treat the camera as a party member.
+    // Whether creatures treat the camera as a player character.
     bool noticed = true;
     bool fog = true;
-    // The light that a party member carries. Here the camera carries it.
-    bool party_light = true;
+    // The light that a player character carries. Here the camera carries it.
+    bool player_light = true;
     // An effect to launch from the camera as the overworld is shown.
     std::optional<odl::effects::EffectKind> launch;
     // A particle emitter kind to create ahead of the camera as the overworld is shown.

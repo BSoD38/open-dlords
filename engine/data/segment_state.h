@@ -15,7 +15,7 @@
 
 namespace odl::data {
 
-// A creature's behaviour mode and targeting. A character's script reads and changes it.
+// A creature's behaviour mode and targeting. An NPC's script reads and changes it.
 struct Behaviour {
     // Values of `mode`. Scripts can set other values; a creature then stays where it is.
     static constexpr std::int32_t goes_about = 0;
@@ -26,31 +26,31 @@ struct Behaviour {
     std::int32_t mode = goes_about;
     // Whether it stays where it is once it has woken.
     bool stays_awake_in_place = false;
-    // Whether it targets the party member. It chases and faces its target.
+    // Whether it targets the player character. It chases and faces its target.
     bool has_target = false;
-    // A character targets nobody, except as its script tells it to, until something provokes it.
+    // An NPC targets nobody, except as its script tells it to, until something provokes it.
     bool provoked = false;
     // Takes no target by itself.
     bool ignores = false;
-    // The number of the creature that it targets in place of the party member. `has_target` is false while this is
+    // The number of the creature that it targets in place of the player character. `has_target` is false while this is
     // set.
     std::optional<std::uint32_t> target{};
-    // Sides with the party: it takes no member for its target by itself, and no ally takes it for a foe.
+    // Sides with the player: it takes no player for its target by itself, and no ally takes it for a foe.
     bool ally = false;
-    // The number of whom it stays with while it has no target: `level::first_party_member`, or a creature.
+    // The number of whom it stays with while it has no target: `level::player_number`, or a creature.
     std::optional<std::uint32_t> follows{};
 
     bool operator==(const Behaviour&) const = default;
 };
 
-// The execution state of a character's script: see `simulation::CharacterScript`.
+// The execution state of an NPC's script: see `simulation::NpcScript`.
 struct ScriptState {
     // A point where the script resumes by itself after `seconds`.
     struct Wait {
         // The index of an instruction.
         std::size_t next = 0;
         float seconds = 0;
-        // A greeting. It runs only if the member is still `linked`.
+        // A greeting. It runs only if the player is still `linked`.
         bool greets = false;
 
         bool operator==(const Wait&) const = default;
@@ -66,9 +66,9 @@ struct ScriptState {
         bool operator==(const Destination&) const = default;
     };
 
-    // Orders that the script has given its character, other than its behaviour.
+    // Orders that the script has given its NPC, other than its behaviour.
     struct Orders {
-        // Where the character goes and then stays. Without one it wanders.
+        // Where the NPC goes and then stays. Without one it wanders.
         std::optional<Destination> destination;
         // The heading that it turns to while it stands.
         std::optional<float> facing;
@@ -76,14 +76,14 @@ struct ScriptState {
         bool flees = false;
         bool gone = false;
         bool cannot_be_hurt = false;
-        // shortcut: the character vanishes and reappears instantly; fade it over time once the renderer can blend the
-        // meshes of creatures.
+        // shortcut: the NPC vanishes and reappears instantly; fade it over time once the renderer can blend the meshes
+        // of creatures.
         bool unseen = false;
 
         bool operator==(const Orders&) const = default;
     };
 
-    // A line that the character says to the party member, with the topic markers removed.
+    // A line that the NPC says to the player character, with the topic markers removed.
     struct Line {
         std::string text;
         // A short line shown over its head, outside a conversation.
@@ -97,7 +97,7 @@ struct ScriptState {
     std::array<std::optional<std::size_t>, 17> handlers{};
     float greets_within = 4096.0F;
     float lets_go_beyond = 10240.0F;
-    // `linked`: the member is engaged with the character. `left`: the member has since gone beyond `lets_go_beyond`.
+    // `linked`: the player is engaged with the NPC. `left`: the player has since gone beyond `lets_go_beyond`.
     bool linked = false;
     bool left = false;
     // Pending events, which the next update handles at its start, or the current update at its end.
@@ -107,7 +107,7 @@ struct ScriptState {
     bool attacked = false;
     bool said_goodbye = false;
     std::array<std::int32_t, 32> flags{};
-    std::array<std::int32_t, 8> member_flags{};
+    std::array<std::int32_t, 8> player_flags{};
     std::uint32_t bits = 0;
     std::array<float, 4> timers{};
     Orders orders;
@@ -118,21 +118,21 @@ struct ScriptState {
     bool holds_topics = false;
     // The topics that it offers to everyone.
     std::vector<std::string> offered;
-    // Where the script continues once the member has read what the character said.
+    // Where the script continues once the player has read what the NPC said.
     std::optional<std::size_t> awaits;
     bool read = false;
     bool done = false;
     std::optional<std::string> asked;
-    // What the member asked about last.
+    // What the player asked about last.
     std::string keyword;
     // The message being built from parts.
     std::string in_parts;
-    // The replies to the question that the member has been asked. `awaits` is where its script continues with one.
+    // The replies to the question that the player has been asked. `awaits` is where its script continues with one.
     std::vector<std::string> replies;
-    // The index of the reply that the member has picked, pending, and of the last one that a script continued with.
+    // The index of the reply that the player has picked, pending, and of the last one that a script continued with.
     std::optional<std::size_t> answered;
     std::size_t reply = 0;
-    // What the character has to give and has been given.
+    // What the NPC has to give and has been given.
     std::int32_t gold = 0;
     std::vector<Line> lines;
     std::optional<std::int32_t> shown_quest;
@@ -210,8 +210,7 @@ struct LevelState {
 
     // What is known of a creature that a spell has summoned.
     struct Summoned {
-        // The number of whom it belongs to: `level::first_party_member`, or a creature. Nobody once it has broken
-        // free.
+        // The number of whom it belongs to: `level::player_number`, or a creature. Nobody once it has broken free.
         std::optional<std::uint32_t> owner;
         // The seconds until it leaves.
         float seconds_left = 0;
@@ -221,7 +220,7 @@ struct LevelState {
         bool operator==(const Summoned&) const = default;
     };
 
-    // A living creature that was spawned around the party in mid-play: see `simulation::Simulation::set_spawning`.
+    // A living creature that was spawned around the player in mid-play: see `simulation::Simulation::set_spawning`.
     struct Spawned {
         // Its record in D6MONS.DAT.
         std::uint16_t monster = 0;
@@ -254,7 +253,7 @@ struct LevelState {
     bool operator==(const LevelState&) const = default;
 };
 
-// The saved changes of a segment that the party has been in, other than its state flags: what differs from the game's
+// The saved changes of a segment that the player has been in, other than its state flags: what differs from the game's
 // scene tables. Records are numbered from 1, traps from 0.
 struct SegmentState {
     struct Trigger {
@@ -357,7 +356,7 @@ struct SegmentState {
     struct Occupant {
         // At half the actor's height, in world units from the origin of the level.
         formats::Vec3 position;
-        // Empty for the party member.
+        // Empty for the player character.
         std::optional<formats::SceneObjectId> creature;
 
         bool operator==(const Occupant&) const = default;
@@ -492,9 +491,9 @@ struct SegmentState {
     std::optional<bool> encounters_on;
     std::vector<GivenEncounterTable> encounter_tables;
     std::vector<Spawner> spawners;
-    // Nothing gives hit points back, and no cure works on a party member.
+    // Nothing gives hit points back, and no cure works on a player character.
     bool stops_healing = false;
-    // The levels that the party has visited.
+    // The levels that the player has visited.
     std::vector<LevelState> levels;
 
     bool operator==(const SegmentState&) const = default;

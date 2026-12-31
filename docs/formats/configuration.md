@@ -31,12 +31,12 @@ A slider goes from 0 to 100. "In the settings" is the name of the option in the 
 | 1 | RANDOM ENCOUNTERS: 0 less, 1 normal, 2 more | `random_encounters` | 1 | Sets four numbers (`006a3384` to `006a3390`, `004349c0`): 5120, 120000, 5000 and 120000 for less, 0 for normal, −3072, −60000, −2000 and −60000 for more. The game adds each to one of the four numbers of [a segment's random encounters](segment-table.md#the-random-encounters) |
 | 2 | TARGET CONE | `target_cone` | 0 | Asked for by way of `00434a40` |
 | 3 | COMPASS | `compass` | 1 | Kept at `00601ddc` |
-| 4 | MOUSE X SENSITIVITY | `mouse_x_sensitivity` | 50 | Times 0.030003, kept between 0.1 and 3 (`00434ad0`): how far the [mouse](#the-mouse) turns the member |
+| 4 | MOUSE X SENSITIVITY | `mouse_x_sensitivity` | 50 | Times 0.030003, kept between 0.1 and 3 (`00434ad0`): how far the [mouse](#the-mouse) turns the player |
 | 5 | MOUSE Y SENSITIVITY | `mouse_y_sensitivity` | 25 | The same for its pitch |
-| 6 | MOUSE X INVERT | `mouse_x_inverted` | 0 | The mouse turns the member the other way |
+| 6 | MOUSE X INVERT | `mouse_x_inverted` | 0 | The mouse turns the player the other way |
 | 7 | MOUSE Y INVERT | `mouse_y_inverted` | 0 | The same for its pitch |
 | 8 | MOUSE Y AXIS LOCK | `mouse_y_locked` | 0 | The mouse does not change the pitch, unless the key of the camera is held |
-| 9 | CAMERA SMOOTHING | `camera_smoothing` | 50 | How fast the [follow camera](../systems/camera.md#following-the-party) closes in |
+| 9 | CAMERA SMOOTHING | `camera_smoothing` | 50 | How fast the [follow camera](../systems/camera.md#following-the-player) closes in |
 | 10 | The size of the screen | `width`, `height` | 2 | 1 to 7: 640×480, 800×600, 1024×768, 1280×960, 1280×1024, 1600×1200, 2048×1536. The screen offers 2, 3, 5, 6 and 7 |
 | 11 | GAMMA | `gamma` | 25 | Passed on as v × 0.015 + v² × 0.0002 + 0.5, which is 1 for 25 (`00434ce0`, to `00413190`) |
 | 12 | SHADOWS | `shadows` | 1 | Kept at `006166b4` |
@@ -87,10 +87,10 @@ The Collector's Edition takes the mouse's counts in one routine (`0049d6a0`). A 
 side is turned round if the option says so and multiplied by the sensitivity. The routine
 keeps seven numbers for each axis: each frame it halves all seven (`0049d630`), puts the new
 one in the next place, and gives a seventh of their sum times 0.8 (`0049d660`). A count so
-turns the member for seven frames, by half as much in each as in the one before, and in all
+turns the player for seven frames, by half as much in each as in the one before, and in all
 by 0.8 × (2 − 1/64) ÷ 7 = 0.227 of itself: 0.34 units at a sensitivity of 50, and the pitch
 by 0.17 at one of 25. One up or down goes likewise, unless the lock drops it. The frame's
-number is added to what the keys turn the member by in that frame (`00404830`).
+number is added to what the keys turn the player by in that frame (`00404830`).
 
 The Steam release's routine (`004b5b00`) keeps three numbers for each axis, halves them the
 same way and gives a third of their sum, times 1: 0.58 of a count, which is 0.58 units on
@@ -98,7 +98,7 @@ either axis at its sensitivity of 50. It has no lock of the Y axis. In point-and
 the counts move a pointer and turn nothing, unless the right button is held with the pointer
 off the regions of the screen (`004b5aa0`), or the left button has been held for 150 ms
 while two numbers are −1 (`00754930`, `00754934`), which were not read. In both releases a
-member with bit 2 of its flag byte set gets no turn.
+player with bit 2 of its flag byte set gets no turn.
 
 ## The console
 
@@ -190,10 +190,10 @@ uses what is ahead, and `+cam_swingleft` brings the camera nearer.
 
 | Command | Label | Keys | Does |
 |---|---|---|---|
-| `+forward` | FORWARD | W, Up | Goes forward, and [runs](../systems/party-movement.md#the-commands) (`004152f0`) |
+| `+forward` | FORWARD | W, Up | Goes forward, and [runs](../systems/player-movement.md#the-commands) (`004152f0`) |
 | `+back` | BACKSTEP | S, Down | Goes back |
 | `+moveleft`, `+moveright` | STRAFE LEFT, RIGHT | A, Left; D, Right | Goes sideways |
-| `+lookleft`, `+lookright` | LOOK LEFT, RIGHT | Numpad 4; Numpad 6 | Turns the member |
+| `+lookleft`, `+lookright` | LOOK LEFT, RIGHT | Numpad 4; Numpad 6 | Turns the player |
 | `+lookup`, `+lookdown` | LOOK UP, DOWN | Page Up; Page Down | Changes its pitch |
 | `jump` | JUMP | Space, Numpad 0 | |
 | `+actionbutton` | ACTION BUTTON | Numpad 1 | [Swings at what is ahead](../systems/combat.md#an-attack) (`00443af0`). The left button of the mouse does the same |
@@ -210,7 +210,7 @@ uses what is ahead, and `+cam_swingleft` brings the camera nearer.
 | `devstats` | HELP DISPLAY | ? | |
 | `mouse_menu` | AUTOMAP TOGGLE | M | |
 | `cam_toggle` | MOUSE MENU | V | |
-| `+safemode_override` | CAMERA CONTROL | Left and right Control | While held, the mouse [swings the camera](../systems/camera.md#following-the-party) |
+| `+safemode_override` | CAMERA CONTROL | Left and right Control | While held, the mouse [swings the camera](../systems/camera.md#following-the-player) |
 | `+cam_swingleft`, `+cam_swingright` | ZOOM IN, OUT | Delete; End | Camera nearer, farther |
 | `centerview` | CENTER VIEW | The key left of 1 | |
 | `cam_move` | Y-AXIS LOCK | Z | Turns the lock of option 8 on or off, and says so (`00415910`) |
@@ -225,8 +225,8 @@ uses what is ahead, and `+cam_swingleft` brings the camera nearer.
 |---|---|---|---|
 | `+forward` | FORWARD | W, Up | |
 | `+back` | BACKSTEP | S, Down | |
-| `+moveleft`, `+moveright` | MOVE/TURN LEFT, RIGHT | A, Left; D, Right | Goes sideways, or turns the member in point-and-click mode |
-| `+lookleft`, `+lookright` | | | Turns the member |
+| `+moveleft`, `+moveright` | MOVE/TURN LEFT, RIGHT | A, Left; D, Right | Goes sideways, or turns the player in point-and-click mode |
+| `+lookleft`, `+lookright` | | | Turns the player |
 | `+lookup`, `+lookdown` | LOOK UP, DOWN | Page Up; Page Down | |
 | `jump` | JUMP | Space, Numpad 0 | |
 | `combat_mode` | POINT&CLICK MODE TOGGLE | Left and right Control | |
@@ -333,21 +333,20 @@ and `saves`. `odl::data::Settings` reads and writes it:
 - `display` has how the game is shown: the size of its window, or with `fullscreen` the display
   mode, of which the closest one that the display has is taken. A size of 0 or one that is too
   large to draw is an error.
-- `fixes` has what the player has put right of the original, each by itself and each off
-  until it is set to `true`. `run_diagonally` has forward and a sideways key together run at
-  45 degrees with the body turned that way, [as the Steam release
-  does](../systems/party-movement.md#what-the-code-here-does); stepping aside and going back
-  stay as the Collector's Edition has them. `tilt_under_water` has the body lean to where the
-  member looks also while it hovers and fights under water, where both releases do so only while
-  it swims forward. `orbit_camera` and `stiff_camera` change
-  [how the camera is handled](../systems/camera.md#the-two-settings): the first has the mouse turn
-  it round a leader who stands still, the second has it follow without easing. A file that was
-  written before a fix was there
-  has no line for it until the window of the settings writes one.
+- `fixes` has what the player has put right of the original, each by itself and each off until it
+  is set to `true`. `run_diagonally` has forward and a sideways key together run at 45 degrees
+  with the body turned that way, [as the Steam release
+  does](../systems/player-movement.md#what-the-code-here-does); stepping aside and going back stay
+  as the Collector's Edition has them. `tilt_under_water` has the body lean to where the player
+  looks also while it hovers and fights under water, where both releases do so only while it swims
+  forward. `orbit_camera` and `stiff_camera` change [how the camera is
+  handled](../systems/camera.md#the-two-settings): the first has the mouse turn it round a player
+  who stands still, the second has it follow without easing. A file that was written before a fix
+  was there has no line for it until the window of the settings writes one.
 - `ui` has the skins that the player asks for the [parts of the UI](../systems/ui.md): `skin`
   for all of them, and under `parts` one for a role by itself. A skin is `plain`,
   `collectors`, `steam` or `custom`, the last for a part of this engine's own. The roles are
-  `vitals`, `notices`, `overhead_texts`, `conversation`, `loot`, `new_member`, `saved_games`,
+  `vitals`, `notices`, `overhead_texts`, `conversation`, `loot`, `new_character`, `saved_games`,
   `quests`, `inventory`, `spells`, `character` and `breath`.
   Without `skin` the parts have the skin of the version in play. A skin that has no part
   for a role, or none that can show the game in play, gives way to
@@ -367,7 +366,7 @@ otherwise, and a key that has another action as well does that one.
 The game program writes the file when there is none (`odl::importer::settings_in`): the
 options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`
 binds to the command of that release. After that the file is the player's. F1 opens a plain
-[window of the settings](../systems/party-movement.md#the-windows) in the game, which changes
+[window of the settings](../systems/player-movement.md#the-windows) in the game, which changes
 `display`, `fixes` and `ui` at once and writes those three to the file. The rest of what the
 engine reads from the file is kept as it is there.
 A `settings.json` in the folder `imported` is moved to its place when there is none there yet.
@@ -378,7 +377,7 @@ A `settings.json` in the folder `imported` is moved to its place when there is n
   the guard up, so `block` keeps Numpad 3;
 - the buttons of the mouse.
 
-The [game program](../systems/party-movement.md#the-game-program) takes its keys and its
+The [game program](../systems/player-movement.md#the-game-program) takes its keys and its
 fixes, its display and its skins from the file. Of the options it takes `random_encounters` and
 `monster_difficulty`, when it starts, and does nothing with the others yet.
 

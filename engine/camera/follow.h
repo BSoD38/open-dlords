@@ -7,11 +7,11 @@
 
 namespace odl::camera {
 
-// The party member that a camera follows. Angles are in the game's units, 1024 to a full turn.
+// The player character that a camera follows. Angles are in the game's units, 1024 to a full turn.
 struct Followed {
     formats::Vec3 feet;
     float height = 0;
-    // The member faces along (sin heading, 0, cos heading).
+    // The player faces along (sin heading, 0, cos heading).
     float heading = 0;
     // A positive value looks down.
     float pitch = 0;
@@ -35,7 +35,7 @@ struct Handling {
     bool stiff = false;
 };
 
-// The game's camera behind a party member (1.5C `0051c1c0`), in world units. Where the game updates per frame, this
+// The game's camera behind a player character (1.5C `0051c1c0`), in world units. Where the game updates per frame, this
 // camera updates by elapsed time. How it moves is described in docs/systems/camera.md.
 class FollowCamera {
 public:
@@ -44,7 +44,7 @@ public:
 
     // Changes the distance the camera keeps when nothing is in the way. Positive `steps` move it closer.
     void zoom(float steps);
-    // Rotates the camera around the member, relative to the member's heading. `by` is in units of angle.
+    // Rotates the camera around the player, relative to the player's heading. `by` is in units of angle.
     void swing(float by) { swing_ += by; }
     float swung() const { return swing_; }
     void set_handling(const Handling& handling) { handling_ = handling; }
@@ -52,7 +52,7 @@ public:
 
     // The swing eases back to 0 unless `holds` is true or the camera orbits.
     void update(float seconds, const Followed& whom, const Barriers& barriers, bool holds = false);
-    // Makes the next update move the camera straight to its place behind the member, however far that is.
+    // Makes the next update move the camera straight to its place behind the player, however far that is.
     void jump() {
         placed_ = false;
         swing_ = 0.0F;
@@ -67,7 +67,7 @@ private:
     bool placed_ = false;
     formats::Vec3 position_;
     formats::Vec3 feet_;
-    // The camera's angles around the member, in units of angle.
+    // The camera's angles around the player, in units of angle.
     float yaw_ = 0;
     float pitch_ = 0;
     float swing_ = 0;

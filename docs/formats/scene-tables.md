@@ -54,8 +54,8 @@ and the like).
   [terrain](terrain.md#placed-objects-terrdatalst) in segment 0, and one of the first level in any
   other, where one event of segment 49 names four creatures so.
 - **Repeat mode.** 0 keeps the record active, 1 switches it off after it has acted once, 2
-  lets it act once for each party member. For mode 2 the `active` byte is a mask with one
-  bit per party member, set to `0x3F` when the segment loads.
+  lets it act once for each player character. For mode 2 the `active` byte is a mask with
+  one bit per player character, set to `0x3F` when the segment loads.
 
 ## Areas: `D6BOUNnn.DAT`
 
@@ -65,7 +65,7 @@ and the like).
 | 2 | i16 | level | Level slot, or −1 for terrain |
 | 4 | i16 | trigger | Above 0: trigger run for the creatures inside. −1 for none |
 | 6 | u8 | active | The game skips the area while this is 0 |
-| 7 | u8 | | 0 in the files; at run time, the party members already inside |
+| 7 | u8 | | 0 in the files; at run time, the player characters already inside |
 | 8 | u8 | repeat | Repeat mode |
 | 9 | u8 | watch | Who counts, see below |
 | 10 | f32 × 3 | min | Low corner of the box |
@@ -79,13 +79,13 @@ never be occupied.
 
 | Watch | Who counts |
 |---|---|
-| 0 | A member of the party. In segment 6 of the Steam release, only those of the player at this machine |
-| 1 | A creature in slots 0 to 7, which are the members of the party [as well](../systems/scene-logic.md#areas) |
+| 0 | A player character. In segment 6 of the Steam release, only those of the player at this machine |
+| 1 | A creature in slots 0 to 7, which are the player characters [as well](../systems/scene-logic.md#areas) |
 | 2 | Any creature |
 | 3 | A creature in slot 8 or above |
 | 4 | The one creature named by the object id |
 | 5 | Any creature, including those flagged `0x10000000`, which the other modes skip |
-| 6 | The whole party: occupied only while every member of the party list is inside |
+| 6 | The whole party: occupied only while every player character is inside |
 
 170 areas have neither trigger nor flag and are inactive. They exist to be tested by events
 that take an area number.
@@ -107,7 +107,7 @@ that take an area number.
 |---|---|
 | 1 | The game clock is between `values[0]` and `values[1]`; the window may wrap round |
 | 2 | Every creature named by an object id in `values` is dead or absent |
-| 3 | A party member carries item `values[0]` |
+| 3 | A player character carries item `values[0]` |
 
 All 20 specials in the files are of kind 2.
 
@@ -193,7 +193,7 @@ inactive triggers exist.
 | Condition | Run by an area | Following a flag |
 |---|---|---|
 | 0 | For every creature inside, every frame | On every change |
-| 1 | For a party member who has just entered, and for any other creature every frame | Only when the flag becomes set |
+| 1 | For a player character who has just entered, and for any other creature every frame | Only when the flag becomes set |
 | 2 | As 0 | Only when the flag becomes clear |
 
 The door instructions use the last four argument slots as working space, so an event with

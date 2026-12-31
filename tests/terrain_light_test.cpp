@@ -2,7 +2,7 @@
 #include "engine/terrain/ground.h"
 #include "engine/terrain/ground_light.h"
 #include "engine/terrain/object_light.h"
-#include "engine/terrain/party_light.h"
+#include "engine/terrain/player_light.h"
 #include "engine/terrain/rules.h"
 
 #include <doctest/doctest.h>
@@ -151,34 +151,34 @@ TEST_CASE("an hour has nothing of the day at midnight and half of it at noon") {
     CHECK(terrain::share_of_the_day(30.0F) == 0.0F);
 }
 
-TEST_CASE("the party's light on the ground of the overworld is ahead of the member and over the ground") {
+TEST_CASE("the player's light on the ground of the overworld is ahead of the player and over the ground") {
     const formats::Vec3 feet{1000.0F, 200.0F, 3000.0F};
-    const auto light = terrain::collectors_party_light.on_ground(feet, 0.0F, 3.0F);
+    const auto light = terrain::collectors_player_light.on_ground(feet, 0.0F, 3.0F);
     CHECK(light == GroundLight{{1000.0F, 1224.0F, 4280.0F}, 10432.0F, {255.0F, 224.0F, 180.0F}});
 
-    SUBCASE("along the member's heading") {
-        const auto east = terrain::collectors_party_light.on_ground(feet, std::numbers::pi_v<float> / 2.0F, 3.0F);
+    SUBCASE("along the player's heading") {
+        const auto east = terrain::collectors_player_light.on_ground(feet, std::numbers::pi_v<float> / 2.0F, 3.0F);
         CHECK(east.position.x == doctest::Approx(2280.0F));
         CHECK(east.position.y == 1224.0F);
         CHECK(east.position.z == doctest::Approx(3000.0F).epsilon(0.0001));
     }
     SUBCASE("the Steam release's is wider, and its colour goes by the hour") {
-        const auto midnight = terrain::steam_party_light.on_ground(feet, 0.0F, 0.0F);
+        const auto midnight = terrain::steam_player_light.on_ground(feet, 0.0F, 0.0F);
         CHECK(midnight.position == light.position);
         CHECK(midnight.radius == 12288.0F);
         CHECK(midnight.colour == Rgb{81.0F, 91.8F, 191.25F});
-        const auto noon = terrain::steam_party_light.on_ground(feet, 0.0F, 12.0F);
+        const auto noon = terrain::steam_player_light.on_ground(feet, 0.0F, 12.0F);
         CHECK(noon.colour == Rgb{168.0F, 157.9F, 207.625F});
     }
 }
 
-TEST_CASE("the party's light on the objects of the overworld is over the member's head, a step to the side of the "
+TEST_CASE("the player's light on the objects of the overworld is over the player's head, a step to the side of the "
           "camera") {
     const formats::Vec3 feet{1000.0F, 200.0F, 3000.0F};
     const float step_x = 512.0F * std::sin(std::numbers::pi_v<float> / 8.0F);
     const float step_z = 512.0F * std::cos(std::numbers::pi_v<float> / 8.0F);
 
-    const auto light = terrain::collectors_party_light.on_objects(feet, {1000.0F, 5000.0F, 3800.0F}, 3.0F);
+    const auto light = terrain::collectors_player_light.on_objects(feet, {1000.0F, 5000.0F, 3800.0F}, 3.0F);
     CHECK(light.position.x == doctest::Approx(1000.0F + step_x));
     CHECK(light.position.y == 1966.0F);
     CHECK(light.position.z == doctest::Approx(3000.0F + step_z));
@@ -187,21 +187,21 @@ TEST_CASE("the party's light on the objects of the overworld is over the member'
     check_colour(light.colour, {1.0F, 224.0F / 255.0F, 180.0F / 255.0F});
 
     SUBCASE("clockwise of the direction to the camera, seen from above") {
-        const auto from_the_east = terrain::collectors_party_light.on_objects(feet, {9000.0F, 0.0F, 3000.0F}, 3.0F);
+        const auto from_the_east = terrain::collectors_player_light.on_objects(feet, {9000.0F, 0.0F, 3000.0F}, 3.0F);
         CHECK(from_the_east.position.x == doctest::Approx(1000.0F + step_z));
         CHECK(from_the_east.position.z == doctest::Approx(3000.0F - step_x));
     }
     SUBCASE("a camera straight overhead counts as one to the north") {
-        const auto overhead = terrain::collectors_party_light.on_objects(feet, {1000.0F, 9000.0F, 3000.0F}, 3.0F);
+        const auto overhead = terrain::collectors_player_light.on_objects(feet, {1000.0F, 9000.0F, 3000.0F}, 3.0F);
         CHECK(overhead.position == light.position);
     }
     SUBCASE("the Steam release's reaches less far, and the objects take half of its colour at the hour") {
-        const auto midnight = terrain::steam_party_light.on_objects(feet, {1000.0F, 5000.0F, 3800.0F}, 0.0F);
+        const auto midnight = terrain::steam_player_light.on_objects(feet, {1000.0F, 5000.0F, 3800.0F}, 0.0F);
         CHECK(midnight.position == light.position);
         CHECK(midnight.range == 9216.0F);
         CHECK(midnight.special);
         check_colour(midnight.colour, {40.0F / 255.0F, 45.0F / 255.0F, 95.0F / 255.0F});
-        const auto noon = terrain::steam_party_light.on_objects(feet, {1000.0F, 5000.0F, 3800.0F}, 12.0F);
+        const auto noon = terrain::steam_player_light.on_objects(feet, {1000.0F, 5000.0F, 3800.0F}, 12.0F);
         check_colour(noon.colour, {84.0F / 255.0F, 78.0F / 255.0F, 103.0F / 255.0F});
     }
 }
@@ -243,7 +243,7 @@ TEST_CASE("an object of the overworld takes every light that reaches it besides 
         check_colour(lit.ambient, {0.8F * 0.1155F, 0.64F * 0.1155F, 0.48F * 0.1155F});
         check_colour(lit.specular, {0.4F, 0.32F, 0.24F});
 
-        // The member that the player controls takes 0.7 of the light itself, and its ambient light without the 0.7.
+        // The player character takes 0.7 of the light itself, and its ambient light without the 0.7.
         const auto leading = terrain::lights_beside_the_sun(with_it, {}, 0.0F, usual, true);
         REQUIRE(leading.lights.size() == 4);
         CHECK(leading.lights[0].source == 1);

@@ -38,7 +38,7 @@ constexpr float far_plane = 65536.0F;
 // The larger of the head's width and height takes this much of the portrait's width: about what the game has for the
 // head of a human on a screen 1,280 pixels wide.
 constexpr float head_fills = 0.5F;
-// The member frame shows 67 of the portrait's 128 pixels from 46 down, so the middle of what it shows is this much of
+// The player frame shows 67 of the portrait's 128 pixels from 46 down, so the middle of what it shows is this much of
 // the portrait's height under its middle.
 constexpr float shown_under_the_middle = (46.0F + 67.0F / 2.0F - 64.0F) / 128.0F;
 
@@ -170,8 +170,8 @@ Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodi
                            subject.centre);
     const level::PointLight light{shot.light, range_per_radius * subject.radius, light_colour, false, true};
     const level::InReach reaches{0, 1.0F};
-    const auto lighting = level::lighting_by({&reaches, 1}, {&light, 1}, {centre.x, centre.y, centre.z},
-                                             subject.radius, subject.factors, subject.leads);
+    const auto lighting = level::lighting_by({&reaches, 1}, {&light, 1}, {centre.x, centre.y, centre.z}, subject.radius,
+                                             subject.factors, subject.is_player);
     portrait.light = {as_glm(shot.light * units), 1.0F, glm::vec3(0.0F)};
     if (!lighting.lights.empty()) {
         portrait.light.range = lighting.lights.front().range * units;

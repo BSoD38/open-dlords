@@ -11,7 +11,7 @@
 #include <vector>
 
 // Scene logic whose events each carry out one instruction, once the flag of their trigger changes or for as long as
-// the party member is there.
+// the player character is there.
 struct FlaggedEvents {
     odl::formats::EventScripts scripts;
     odl::simulation::SceneTables tables;
@@ -32,7 +32,7 @@ struct FlaggedEvents {
         tables.triggers.triggers.push_back(trigger);
         return static_cast<std::int16_t>(tables.triggers.triggers.size());
     }
-    // In every frame, for each member within `reach` world units of `centre` along each axis.
+    // In every frame, for each player within `reach` world units of `centre` along each axis.
     void while_near(const odl::formats::Vec3& centre, float reach, odl::formats::EventScripts::Opcode opcode,
                     const std::vector<std::int32_t>& arguments) {
         using odl::formats::SceneBounds;
@@ -42,7 +42,7 @@ struct FlaggedEvents {
         area.trigger = on_change(0, opcode, arguments);
         area.active = true;
         area.repeat = odl::formats::SceneRepeat::Always;
-        area.watch = SceneBounds::Watch::PartyMember;
+        area.watch = SceneBounds::Watch::Player;
         area.min = centre - corner;
         area.max = centre + corner;
         tables.triggers.triggers.back().repeat = odl::formats::SceneRepeat::Always;

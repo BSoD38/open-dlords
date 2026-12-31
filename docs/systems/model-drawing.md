@@ -255,8 +255,8 @@ one (`00412500`). The two brightest are kept, the brighter as the main light. A 
 registered as a special one; such a light is kept besides the two however dim it is at the
 centre, and is then the main light. Of several special lights the brightest at the centre is
 the one so kept, and the others are ranked with the lights that are not special. None of a
-level's files is special: [the light the party
-carries](level-drawing.md#the-light-the-party-carries) is, and the light of an
+level's files is special: [the light the player
+carries](level-drawing.md#the-light-the-player-carries) is, and the light of an
 [effect](effect-lights.md#what-it-lights). That makes three lights at most.
 
 The lights are chosen anew for each frame and nothing is kept of the last one, so the light
@@ -380,7 +380,7 @@ the special light's own would be, as [the sums](#the-sums) have it for any objec
 Outdoors the object's three factors are the usual ones whatever its model, but for nine kinds
 of prop, pieces of Fargrove's wall and its gates, which take those of their models. A list of
 kinds, the trees among them, has `b` set to 0: the sun gives no specular highlight, and the
-[light the party carries](terrain-drawing.md#the-light-the-party-carries) then gives them
+[light the player carries](terrain-drawing.md#the-light-the-player-carries) then gives them
 none either. For one of the nine, a gate, the light is then dimmed by the player's distance
 from the gate, while the player is at a lower z than it.
 
@@ -415,8 +415,8 @@ sum them with the sun's light as above: the sun as the main light, or after a sp
 
 `odl::level::share_of_special_light` has what an object takes of a special main light, and
 what the player's own character takes of it. A level and the overworld ask for the second
-for the member that the player controls, and so does
-[the portrait](ui.md#the-portrait-on-the-member-frame).
+for the player character, and so does [the
+portrait](ui.md#the-portrait-on-the-player-frame).
 
 - All of it is computed per pixel, with `N`, `L` and `V` normalised there. A surface of few
   triangles is lit more evenly than in the game. [Leaves](#leaves) are lit per vertex.
@@ -437,7 +437,8 @@ for the member that the player controls, and so does
 - A light at a bone that the model does not have is skipped. The game's files
   have no such prop.
 - The lights of a level that reach an object are found once, and anew when it or a door
-  moves. Those of a frame, the party's and the effects', join them as each frame is drawn.
+  moves. Those of a frame, the player's and the effects', join them as each frame is
+  drawn.
 - Outdoors a light is searched for among those whose range reaches the bounding box of a
   block's props, and no count limits the lights of a frame or of the props.
 - The fog is computed per pixel, and for a leaf per vertex.
@@ -502,7 +503,7 @@ object as they come:
   lighting and draw calls for each prop.
 - An instance in the sun that a light reaches besides is a draw call of its own, with the
   index of what is beside the sun in its push constants. They are the few props near a
-  lantern or near the party.
+  lantern or near the player.
 - A skinned mesh is drawn instance by instance, with its world transform and the offset of
   its skinning matrices in the push constants of the draw call. Fetched per instance
   instead, they cost that GPU a fifth more time for a crowd, and a draw call that covered
@@ -663,10 +664,9 @@ of its file, and the colour key of a masked texture is exact black. No swap of a
 monster replaces a masked texture, so the key shows nowhere yet. The viewer loads a body
 with its swaps as a model of its own.
 
-The substitutes of a member of the party go into the model's textures another way
-([monsters-and-items.md](monsters-and-items.md#the-textures-of-a-member)). For those
-`swap_textures` takes the colours alone of a substitute and leaves the texture its
-alpha.
+The substitutes of a player character go into the model's textures another way
+([monsters-and-items.md](monsters-and-items.md#the-textures-of-a-player)). For those
+`swap_textures` takes the colours alone of a substitute and leaves the texture its alpha.
 
 ## Textures drawn by an alpha they do not have
 

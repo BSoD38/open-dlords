@@ -45,7 +45,7 @@ constexpr std::int32_t has_moved = 40;
 constexpr std::int32_t is_free = 44;
 constexpr std::int32_t no_more_moves = 48;
 constexpr std::int32_t somebody_is_free = 49;
-// One for each square, row by row: a member stands on it.
+// One for each square, row by row: a player stands on it.
 constexpr std::int32_t is_taken = 50;
 // Has the scripts of the men put them on the board.
 constexpr std::int32_t to_the_board = 67;
@@ -69,7 +69,7 @@ bool contains(const SceneBounds::Area& area, const Vec3& place) {
 bool watches(const SceneBounds::Area& area, const SceneEvents::Occupant& occupant) {
     using Watch = SceneBounds::Watch;
     switch (area.watch) {
-    case Watch::PartyMember:
+    case Watch::Player:
     case Watch::PlayerSlot:
     case Watch::WholeParty: return !occupant.creature;
     case Watch::OtherCreature: return occupant.creature.has_value();
@@ -302,18 +302,18 @@ void SceneEvents::resume(const data::SegmentState& state) {
     chessmen_ = state.chessmen;
 }
 
-void SceneEvents::begin(data::Character* member) {
-    character_ = member;
+void SceneEvents::begin(data::Character* character) {
+    character_ = character;
     steps_left_ = max_steps;
 }
 
 void SceneEvents::update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
-                         const std::function<bool(SceneObjectId)>& gone, data::Character* member) {
-    begin(member);
+                         const std::function<bool(SceneObjectId)>& gone, data::Character* character) {
+    begin(character);
     seconds_ = seconds;
     level_ = level;
     const auto found = std::ranges::find_if(occupants, [](const Occupant& occupant) { return !occupant.creature; });
-    member_ = found != occupants.end() ? std::optional(*found) : std::nullopt;
+    player_ = found != occupants.end() ? std::optional(*found) : std::nullopt;
     walk_props(seconds);
     pass_time(seconds);
     test_areas(occupants);
@@ -507,7 +507,7 @@ std::set<std::uint32_t> SceneEvents::objects_that_move() const {
     return objects;
 }
 
-void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end, data::Character* member) {
+void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end, data::Character* character) {
     const auto found = std::ranges::find(waiting_, std::optional(door), &Waiting::door);
     if (found == waiting_.end()) {
         return;
@@ -524,7 +524,7 @@ void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end, d
         // A door that has reached an end moves the other way next time.
         *direction = open == at_the_end ? 1 : 0;
     }
-    begin(member);
+    begin(character);
     run(trigger, waited.actor, waited.at + 1);
 }
 
@@ -627,11 +627,11 @@ bool SceneEvents::operate_switch(SceneObjectId prop, bool forced) {
     return true;
 }
 
-bool SceneEvents::operate(SceneObjectId prop, data::Character* member) {
+bool SceneEvents::operate(SceneObjectId prop, data::Character* character) {
     if (!usable(prop).value_or(true)) {
         return false;
     }
-    begin(member);
+    begin(character);
     const auto trap = std::ranges::find(tables_.traps.traps, prop, &formats::SceneTraps::Trap::object);
     const bool armed = trap != tables_.traps.traps.end() && trap->armed;
     const auto behind = switch_on(prop);
@@ -652,9 +652,9 @@ bool SceneEvents::operate(SceneObjectId prop, data::Character* member) {
 }
 
 bool SceneEvents::conclude(SceneObjectId prop, rules::LockAttempt::Outcome outcome, bool steam_version,
-                         data::Character* member) {
+                           data::Character* character) {
     using Result = rules::LockAttempt::Outcome;
-    begin(member);
+    begin(character);
     const auto trap = std::ranges::find(tables_.traps.traps, prop, &formats::SceneTraps::Trap::object);
     if (trap == tables_.traps.traps.end() || !trap->armed) {
         return false;
@@ -979,13 +979,13 @@ void SceneEvents::join_with_beam(Trigger& trigger, const EventScripts::Instructi
 }
 
 // Opcode 23 (1.5C `00457816`, Steam `0046f660`).
-// shortcut: a change of the maximum hit points, which no trigger asks for, is left out; add it once a member has some
+// shortcut: a change of the maximum hit points, which no trigger asks for, is left out; add it once a player has some
 // that do not come from its Vitality.
 void SceneEvents::give(Trigger& trigger, const EventScripts::Instruction& instruction, const Actor& actor) {
     enum Gift : std::int32_t { Healing = 0, OfAttribute = 2, OfHeraldry = 3, OfSkill = 4 };
     constexpr std::int32_t first_heraldry = 100;
-    auto* member = character_of(actor);
-    if (member == nullptr || member->hit_points <= 0 || member->status_effects.stone) {
+    auto* character = character_of(actor);
+    if (character == nullptr || character->hit_points <= 0 || character->status_effects.stone) {
         return;
     }
     auto gift = operand_of(trigger, instruction, 0);
@@ -1000,19 +1000,19 @@ void SceneEvents::give(Trigger& trigger, const EventScripts::Instruction& instru
         if (rules::below(random_, 2) == 0) {
             gift = OfAttribute;
             which = data::Honor;
-        } else if (is_below(data::Character::heraldry_count) && (member->heraldries >> which & 1U) != 0) {
+        } else if (is_below(data::Character::heraldry_count) && (character->heraldries >> which & 1U) != 0) {
             gift = Healing;
         }
     }
     if (gift == Healing) {
-        heals_member_ = true;
+        heals_player_ = true;
     } else if (gift == OfAttribute) {
         which = is_below(data::attribute_count) ? which : rules::below(random_, data::attribute_count);
-        ++member->attributes[static_cast<std::size_t>(which)];
+        ++character->attributes[static_cast<std::size_t>(which)];
     } else if (gift == OfHeraldry && is_below(data::Character::heraldry_count)) {
-        member->heraldries |= std::uint64_t{1} << which;
+        character->heraldries |= std::uint64_t{1} << which;
     } else if (gift == OfSkill && is_below(data::CharacterRules::max_skills)) {
-        ++member->skills[static_cast<std::uint8_t>(which)];
+        ++character->skills[static_cast<std::uint8_t>(which)];
     }
     if (given != nullptr && *given == 0) {
         *given = 1;
@@ -1252,7 +1252,7 @@ SceneEvents::Trigger* SceneEvents::run_until_call(Trigger& trigger, const Actor&
         case EventScripts::JumpIfState: jump_if(flag(operand(0)) != 0); break;
         case EventScripts::JumpIfPartyInArea: {
             const auto* area = record_of(tables_.bounds.areas, operand(0));
-            jump_if(area != nullptr && member_ && area->level == level_ && contains(*area, member_->position));
+            jump_if(area != nullptr && player_ && area->level == level_ && contains(*area, player_->position));
             break;
         }
         case EventScripts::JumpIfSwitch: {
@@ -1388,7 +1388,7 @@ SceneEvents::Trigger* SceneEvents::run_until_call(Trigger& trigger, const Actor&
                                       static_cast<float>(operand(2)), place(3)});
             }
             break;
-        case EventScripts::GiveToMember: give(trigger, instruction, actor); break;
+        case EventScripts::GiveToPlayer: give(trigger, instruction, actor); break;
         case EventScripts::SetGameStatus: set_game_status(trigger, instruction); break;
         case EventScripts::EndGame: game_is_over_ = true; break;
         case EventScripts::WalkProp:
@@ -1418,11 +1418,11 @@ SceneEvents::Trigger* SceneEvents::run_until_call(Trigger& trigger, const Actor&
             if (actor && actor->creature) {
                 outcome_.teleports.push_back({actor->creature, operand(3), place(0), operand(4) != 0});
             } else if (actor) {
-                party_teleport_ = Teleport{std::nullopt, operand(3), place(0), operand(4) != 0};
+                player_teleport_ = Teleport{std::nullopt, operand(3), place(0), operand(4) != 0};
             }
             break;
         case EventScripts::MoveParty:
-            party_teleport_ = Teleport{std::nullopt, operand(3), place(0), operand(4) != 0};
+            player_teleport_ = Teleport{std::nullopt, operand(3), place(0), operand(4) != 0};
             break;
         case EventScripts::ChangeSegment:
             segment_change_ =

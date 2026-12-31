@@ -286,7 +286,7 @@ void fade(std::vector<InReach>& now, std::span<const InReach> before, float seco
 }
 
 ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const PointLight> lights, const Vec3& centre,
-                           float radius, const data::LightFactors& factors, bool leads) {
+                           float radius, const data::LightFactors& factors, bool is_player) {
     struct Reaching {
         std::size_t source = 0;
         Colour colour{};
@@ -320,7 +320,7 @@ ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const Po
     // lights, each channel takes the maximum over them, not the value of the strongest light, so that nothing jumps
     // when another light becomes the strongest.
     const auto& first = reaching.front();
-    const auto of_special = share_of_special_light(leads);
+    const auto of_special = share_of_special_light(is_player);
     if (first.special) {
         for (auto& channel : lighting.lights.front().colour) {
             channel *= of_special.of_the_light;

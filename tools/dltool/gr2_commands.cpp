@@ -48,25 +48,25 @@ struct Dump {
 
     static std::string indent(std::size_t depth) { return std::string(depth * 2, ' '); }
 
-    void numbers(const Gr2Object& object, const Gr2Member& member) {
-        const bool integral = member.kind != Gr2Kind::Real32 && member.kind != Gr2Kind::Real16;
-        for (std::uint32_t i = 0; i < member.count; ++i) {
+    void numbers(const Gr2Object& object, const Gr2Field& field) {
+        const bool integral = field.kind != Gr2Kind::Real32 && field.kind != Gr2Kind::Real16;
+        for (std::uint32_t i = 0; i < field.count; ++i) {
             std::cout << ' ';
             if (integral) {
-                std::cout << object.integer(member.name, i);
+                std::cout << object.integer(field.name, i);
             } else {
-                std::cout << object.real(member.name, i);
+                std::cout << object.real(field.name, i);
             }
         }
     }
 
     bool all_numbers(const Gr2Type& type) {
-        return std::all_of(type.members.begin(), type.members.end(), [](const Gr2Member& m) { return is_number(m.kind); });
+        return std::all_of(type.fields.begin(), type.fields.end(), [](const Gr2Field& m) { return is_number(m.kind); });
     }
 
     void row(const Gr2Object& object) {
-        for (const auto& member : object.type().members) {
-            numbers(object, member);
+        for (const auto& field : object.type().fields) {
+            numbers(object, field);
         }
     }
 
@@ -95,14 +95,12 @@ struct Dump {
         if (depth > depth_limit) {
             return;
         }
-        for (const auto& member : object.type().members) {
-            std::cout << indent(depth) << member.name;
-            switch (member.kind) {
-            case Gr2Kind::String:
-                std::cout << " = \"" << object.text(member.name) << "\"\n";
-                break;
+        for (const auto& field : object.type().fields) {
+            std::cout << indent(depth) << field.name;
+            switch (field.kind) {
+            case Gr2Kind::String: std::cout << " = \"" << object.text(field.name) << "\"\n"; break;
             case Gr2Kind::Transform: {
-                const auto t = object.transform(member.name);
+                const auto t = object.transform(field.name);
                 std::cout << " = flags " << t.flags << ", at " << t.position[0] << ' ' << t.position[1] << ' '
                           << t.position[2] << ", orientation " << t.orientation[0] << ' ' << t.orientation[1] << ' '
                           << t.orientation[2] << ' ' << t.orientation[3] << ", scale";
@@ -114,14 +112,14 @@ struct Dump {
             }
             case Gr2Kind::Inline:
                 std::cout << ":\n";
-                for (std::uint32_t i = 0; i < member.count; ++i) {
-                    this->object(object.part(member.name, i), depth + 1);
+                for (std::uint32_t i = 0; i < field.count; ++i) {
+                    this->object(object.part(field.name, i), depth + 1);
                 }
                 break;
             case Gr2Kind::Reference:
             case Gr2Kind::VariantReference: {
-                const bool described = member.kind == Gr2Kind::VariantReference || member.type.has_value();
-                const auto target = described ? object.target(member.name) : std::nullopt;
+                const bool described = field.kind == Gr2Kind::VariantReference || field.type.has_value();
+                const auto target = described ? object.target(field.name) : std::nullopt;
                 if (!target) {
                     std::cout << " -> nothing\n";
                 } else if (!shown.insert(target->location()).second) {
@@ -140,11 +138,11 @@ struct Dump {
             case Gr2Kind::ReferenceToArray:
             case Gr2Kind::ArrayOfReferences:
             case Gr2Kind::ReferenceToVariantArray: {
-                const auto items = object.array(member.name);
+                const auto items = object.array(field.name);
                 std::cout << ": " << items.size() << (items.size() == 1 ? " element" : " elements");
-                if (member.kind == Gr2Kind::ReferenceToVariantArray && !items.empty()) {
+                if (field.kind == Gr2Kind::ReferenceToVariantArray && !items.empty()) {
                     std::cout << " of";
-                    for (const auto& part : items.type().members) {
+                    for (const auto& part : items.type().fields) {
                         std::cout << ' ' << part.name << '[' << part.count << "] " << name_of(part.kind) << ',';
                     }
                 }
@@ -154,7 +152,7 @@ struct Dump {
             }
             default:
                 std::cout << " =";
-                numbers(object, member);
+                numbers(object, field);
                 std::cout << '\n';
                 break;
             }
@@ -185,9 +183,9 @@ private:
     }
 
     void visit(std::optional<Location> type, const Gr2Array& items) {
-        const auto& members = items.type().members;
+        const auto& fields = items.type().fields;
         const bool plain =
-            std::all_of(members.begin(), members.end(), [](const Gr2Member& m) { return is_number(m.kind); });
+            std::all_of(fields.begin(), fields.end(), [](const Gr2Field& m) { return is_number(m.kind); });
         if (plain && items.contiguous()) {
             objects_ += items.size();
             return;
@@ -199,36 +197,28 @@ private:
 
     void read(const Gr2Object& object) {
         ++objects_;
-        for (const auto& member : object.type().members) {
-            // A variant member starts with a pointer to the type of what it points to.
-            const auto variant_type = [&] { return object.file().pointer(object.location() + member.offset); };
-            switch (member.kind) {
-            case Gr2Kind::String:
-                object.text(member.name);
-                break;
-            case Gr2Kind::Transform:
-                object.transform(member.name);
-                break;
+        for (const auto& field : object.type().fields) {
+            // A variant field starts with a pointer to the type of what it points to.
+            const auto variant_type = [&] { return object.file().pointer(object.location() + field.offset); };
+            switch (field.kind) {
+            case Gr2Kind::String: object.text(field.name); break;
+            case Gr2Kind::Transform: object.transform(field.name); break;
             case Gr2Kind::Inline:
-                for (std::uint32_t i = 0; i < member.count; ++i) {
-                    read(object.part(member.name, i));
+                for (std::uint32_t i = 0; i < field.count; ++i) {
+                    read(object.part(field.name, i));
                 }
                 break;
             case Gr2Kind::Reference:
             case Gr2Kind::VariantReference: {
-                const auto type = member.kind == Gr2Kind::Reference ? member.type : variant_type();
-                if (const auto target = type ? object.target(member.name) : std::nullopt) {
+                const auto type = field.kind == Gr2Kind::Reference ? field.type : variant_type();
+                if (const auto target = type ? object.target(field.name) : std::nullopt) {
                     visit(type, *target);
                 }
                 break;
             }
             case Gr2Kind::ReferenceToArray:
-            case Gr2Kind::ArrayOfReferences:
-                visit(member.type, object.array(member.name));
-                break;
-            case Gr2Kind::ReferenceToVariantArray:
-                visit(variant_type(), object.array(member.name));
-                break;
+            case Gr2Kind::ArrayOfReferences: visit(field.type, object.array(field.name)); break;
+            case Gr2Kind::ReferenceToVariantArray: visit(variant_type(), object.array(field.name)); break;
             default:
                 break;
             }

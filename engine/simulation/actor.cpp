@@ -35,7 +35,7 @@ std::int32_t hit_points_of(const formats::MonsterRecord& kind, std::minstd_rand&
 }
 
 std::set<std::uint8_t> animations_of(const level::Creature& creature, bool lands_and_flies,
-                                     const std::optional<CharacterScript>& script, const data::ActionTable& table) {
+                                     const std::optional<NpcScript>& script, const data::ActionTable& table) {
     namespace action = level::creature_action;
     std::set<std::size_t> actions{action::stand,       action::walk,      action::run,
                                   action::combat_walk, action::step_back, action::stagger_medium,
@@ -58,12 +58,10 @@ std::set<std::uint8_t> animations_of(const level::Creature& creature, bool lands
 
 bool acts(const level::Creature& creature) { return !creature.unseen && !creature.dead; }
 
-Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, std::optional<CharacterScript> script,
+Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, std::optional<NpcScript> script,
              const data::ActionTable& actions)
-    : creature(which), life(creature, kind, 0.0F, script), actions_(&actions), animations_(&no_animations),
-      kind_(kind),
-      numbers_(
-          animations_of(creature, (kind.flags & formats::MonsterRecord::LandsAndFlies) != 0, script, actions)),
+    : creature(which), life(creature, kind, 0.0F, script), actions_(&actions), animations_(&no_animations), kind_(kind),
+      numbers_(animations_of(creature, (kind.flags & formats::MonsterRecord::LandsAndFlies) != 0, script, actions)),
       action_(which.action), random_(which.number) {
     creature.position = life.position();
     treasure_ = kind.treasures[0];
@@ -317,9 +315,10 @@ std::optional<rules::AttackResult> Actor::be_struck(const rules::CombatRules& co
     if (!beyond || combat_rules.is_steam_version()) {
         wear_shield(result);
     }
-    const bool from_a_big_body_type = !attacker.member && !beyond && rules::is_felt_though_stopped(attacker.body_type);
+    const bool from_a_big_body_type =
+        !attacker.is_player && !beyond && rules::is_felt_though_stopped(attacker.body_type);
     if (result.damage > 0) {
-        hurt_by_a_member_ = hurt_by_a_member_ || attacker.member;
+        hurt_by_a_player_ = hurt_by_a_player_ || attacker.is_player;
         lose(result.damage, from_a_big_body_type);
     } else if (from_a_big_body_type && result.throws_sparks()) {
         if (const auto stagger =
@@ -379,11 +378,11 @@ int Actor::lose(std::int32_t hit_points, bool from_a_big_body_type) {
     return hit_points;
 }
 
-int Actor::be_hurt(std::int32_t damage, bool by_a_member, bool felt, bool bleeds) {
+int Actor::be_hurt(std::int32_t damage, bool by_a_player, bool felt, bool bleeds) {
     if (damage <= 0 || !life.can_be_hurt()) {
         return 0;
     }
-    hurt_by_a_member_ = hurt_by_a_member_ || by_a_member;
+    hurt_by_a_player_ = hurt_by_a_player_ || by_a_player;
     const bool bled = hurt_;
     const int lost = lose(damage, felt);
     hurt_ = bled || (bleeds && lost > 0);
@@ -457,7 +456,7 @@ Target Actor::as_a_target() const {
 
 void Actor::update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
                    const std::optional<Target>& target, std::span<const Fellow> others,
-                   const std::optional<Target>& leader) {
+                   const std::optional<Target>& untargeted_player) {
     const bool was_seen = is_seen();
     crushing_.update(seconds);
     until_steady_ -= seconds;
@@ -465,7 +464,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
     if (life.dead() && !holds.empty()) {
         life.set_corpse_time(rules_.corpse_duration());
     }
-    life.update(seconds, {paths, level, flags, random_, target, others, leader});
+    life.update(seconds, {paths, level, flags, random_, target, others, untargeted_player});
     if ((missile_ != 0 || magic_weapon_ != 0) && !life.dead()) {
         hold();
     }

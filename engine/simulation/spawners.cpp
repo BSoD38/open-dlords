@@ -25,7 +25,7 @@ bool Simulation::is_alive(std::uint32_t spawned_creature) const {
 
 void Simulation::update_spawners(float seconds, std::span<const SceneEvents::Occupant> occupants) {
     if (spawning_) {
-        // shortcut: a spawner rests while the party is on another level; run it there once several levels run at a
+        // shortcut: a spawner rests while the player is on another level; run it there once several levels run at a
         // time.
         std::erase_if(events_->spawners(), [&](Spawner& spawner) {
             return spawner.next.level == level_ && !update_spawner(spawner, seconds, occupants);

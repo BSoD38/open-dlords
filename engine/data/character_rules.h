@@ -74,7 +74,7 @@ struct CharacterClass {
     bool operator==(const CharacterClass&) const = default;
 };
 
-// The rules for creating and levelling up a member, which the importer takes from the game executable. The Steam
+// The rules for creating and levelling up a player, which the importer takes from the game executable. The Steam
 // release has the affinities but does not read them, and it has no per-skill prices and no class requirements.
 struct CharacterRules {
     static constexpr std::string_view file_name = "character_rules.odl";
@@ -90,7 +90,7 @@ struct CharacterRules {
     // Skill numbers in the order the game lists them.
     std::vector<std::uint8_t> skill_order;
     std::vector<CharacterClass> classes;
-    // The items that every new member is given.
+    // The items that every new character is given.
     std::vector<KitItem> kit;
 
     static CharacterRules parse(std::span<const std::byte> file);

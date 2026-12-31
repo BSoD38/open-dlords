@@ -1444,7 +1444,7 @@ TEST_CASE("bubbles rise from under the top of the creature they are from to the 
         dry.advance(0.6F, {}, camera, around);
         CHECK(dry.alive().empty());
     }
-    SUBCASE("a member of the party breathes them out at the socket of its helm") {
+    SUBCASE("a player character breathes them out at the socket of its helm") {
         EffectSystem led(table(), frames());
         auto with_a_helm = around;
         with_a_helm.body_of = [](std::uint32_t) { return std::optional(standing); };

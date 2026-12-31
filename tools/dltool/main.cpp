@@ -579,7 +579,7 @@ int cmd_scene_rules(std::span<const std::string> args) {
                   << '\n';
     }
     print_places("chessmen, where they start:", rules.chess.men_start);
-    print_places("the party before the board:", rules.chess.party_start);
+    print_places("the player before the board:", rules.chess.party_start);
     for (const auto& row : rules.chess.squares) {
         print_places("squares of a man:", row);
     }
@@ -764,7 +764,7 @@ int cmd_encounters(std::span<const std::string> args) {
     for (const auto cell : table.cell_order) {
         std::cout << ' ' << int{cell};
     }
-    print_boxes("\nno encounter starts while the party is in, cells from the level's origin:", table.quiet_boxes);
+    print_boxes("\nno encounter starts while the player is in, cells from the level's origin:", table.quiet_boxes);
     print_boxes("no encounter is put in:", table.empty_boxes);
     std::cout << "tables of the overworld's blocks, from the highest z down:\n";
     for (std::size_t block = 0; block < table.overworld.size(); ++block) {
@@ -1027,19 +1027,19 @@ int cmd_attachments(std::span<const std::string> args) {
             std::cout << '\n';
         }
     }
-    // For each model, what the male and female members of each race show in its place.
-    const auto list = [](const char* what, const std::vector<odl::data::AttachmentTable::MembersModel>& models) {
+    // For each model, what the male and female players of each race show in its place.
+    const auto list = [](const char* what, const std::vector<odl::data::AttachmentTable::PlayerItemModel>& models) {
         for (const auto& of_a_model : models) {
-            std::cout << "member's " << what << ' ' << of_a_model.model << "\tshown as";
+            std::cout << "player's " << what << ' ' << of_a_model.model << "\tshown as";
             for (const auto& [male, female] : of_a_model.shown_as) {
                 std::cout << ' ' << male << '/' << female;
             }
             std::cout << '\n';
         }
     };
-    list("helm", table.members_helms);
-    list("right shoulder", table.members_right_shoulders);
-    list("left shoulder", table.members_left_shoulders);
+    list("helm", table.player_helms);
+    list("right shoulder", table.player_right_shoulders);
+    list("left shoulder", table.player_left_shoulders);
     return 0;
 }
 
@@ -1076,22 +1076,22 @@ int cmd_bodytextures(std::span<const std::string> args) {
             std::cout << '\n';
         }
     }
-    // A member's textures by skin. For armour, only kind 0 and the textures that differ from skin 0 are printed.
-    for (const auto& member : table.members) {
-        for (std::size_t skin = 0; skin < member.armour.size(); ++skin) {
-            for (std::size_t kind = 0; kind < member.armour[skin].size(); ++kind) {
-                for (std::size_t part = 0; part < member.armour[skin][kind].size(); ++part) {
-                    const auto& swap = member.armour[skin][kind][part];
-                    if (kind == 0 || swap != member.armour[0][kind][part]) {
-                        std::cout << "member of body type " << member.body_type << "\tskin " << skin << "\tkind "
+    // A player's textures by skin. For armour, only kind 0 and the textures that differ from skin 0 are printed.
+    for (const auto& player_body : table.player_bodies) {
+        for (std::size_t skin = 0; skin < player_body.armour.size(); ++skin) {
+            for (std::size_t kind = 0; kind < player_body.armour[skin].size(); ++kind) {
+                for (std::size_t part = 0; part < player_body.armour[skin][kind].size(); ++part) {
+                    const auto& swap = player_body.armour[skin][kind][part];
+                    if (kind == 0 || swap != player_body.armour[0][kind][part]) {
+                        std::cout << "player of body type " << player_body.body_type << "\tskin " << skin << "\tkind "
                                   << kind << "\tpart " << part << '\t' << swap.original << '\t' << swap.folder
                                   << swap.substitute << '\n';
                     }
                 }
             }
-            for (std::size_t colour = 0; colour < member.head[skin].size(); ++colour) {
-                for (const auto& swap : member.head[skin][colour]) {
-                    std::cout << "head of body type " << member.body_type << "\tskin " << skin << "\thair colour "
+            for (std::size_t colour = 0; colour < player_body.head[skin].size(); ++colour) {
+                for (const auto& swap : player_body.head[skin][colour]) {
+                    std::cout << "head of body type " << player_body.body_type << "\tskin " << skin << "\thair colour "
                               << colour << '\t' << swap.original << '\t' << swap.folder << swap.substitute << '\n';
                 }
             }
@@ -1201,11 +1201,11 @@ int cmd_save(std::span<const std::string> args) {
               << game.date << "\nscreenshot " << game.screenshot.width << 'x' << game.screenshot.height
               << "\nin segment " << game.segment << " at " << game.position.x << ' ' << game.position.y << ' '
               << game.position.z << "\nday " << game.clock / 86400 << ", " << game.clock / 3600 % 24 << ':'
-              << std::setw(2) << std::setfill('0') << game.clock / 60 % 60 << "\nmember " << game.played
+              << std::setw(2) << std::setfill('0') << game.clock / 60 % 60 << "\nplayer " << game.played
               << " is played\n";
 
     for (const auto& member : game.members) {
-        std::cout << "member " << member.slot << ": " << member.name << "\trace " << member.race << ", gender "
+        std::cout << "player " << member.slot << ": " << member.name << "\trace " << member.race << ", gender "
                   << member.gender << ", classes";
         for (const auto number : member.classes) {
             std::cout << ' ' << int{number};
@@ -1308,7 +1308,7 @@ constexpr Command commands[] = {
      "otherwise",
      cmd_font},
     {"save", "<file.sav|file.svg> [screenshot.tga]",
-     "Show the party, the segments and the flags of a saved game, optionally writing its screenshot out", cmd_save},
+     "Show the player, the segments and the flags of a saved game, optionally writing its screenshot out", cmd_save},
     {"config", "<file>", "List the options of gameopt.dat or config.dat, or what the lines of a .kbd file bind and run",
      cmd_config},
     {"import", "<game-dir> <out-dir>", "Import what the game keeps inside its executable into the engine's own files",
@@ -1368,7 +1368,7 @@ constexpr Command commands[] = {
      "List the event scripts of EVENTS.DCL and EVENTS.COD, or show one with its instructions", cmd_events},
     {"scene", "<folder> <segment>", "List the areas, specials, switches, traps and triggers of one segment", cmd_scene},
     {"gr2", "<file.gr2> [bones|tracks]", "Summarise the models and animations of a Granny file", cmd_gr2},
-    {"gr2tree", "<file.gr2> [depth] [elements]", "Show every structure of a Granny file by its members' names",
+    {"gr2tree", "<file.gr2> [depth] [elements]", "Show every structure of a Granny file by its players' names",
      cmd_gr2tree},
     {"gr2texture", "<file.gr2> <texture> <out.tga>", "Decompress a texture of a Granny file into an image",
      cmd_gr2texture},

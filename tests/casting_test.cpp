@@ -46,7 +46,7 @@ std::vector<float> times_of(const Cast& cast) {
 
 TEST_CASE("a cast launches the missile of the spell from the hand, lit by an emitter until just after") {
     SUBCASE("Collector's Edition: when the action comes to it") {
-        const auto fire = cast(spell_of(2), {.member = true, .body_type = man, .time_ms = 2000});
+        const auto fire = cast(spell_of(2), {.is_player = true, .body_type = man, .time_ms = 2000});
         CHECK(fire.launches == std::vector<Launch>{{.effect = 115, .spell = 2, .after = 0.6F, .socket = 0}});
         CHECK(fire.emitters == std::vector<HandEmitter>{{60, {115, -1}, 0, 0.7F}});
         CHECK(fire.action == 0x3B);
@@ -55,7 +55,8 @@ TEST_CASE("a cast launches the missile of the spell from the hand, lit by an emi
         CHECK(fire.held_for == 0.0F);
     }
     SUBCASE("Steam: at the end of the cast, which the action is slowed down to") {
-        const auto fire = cast(spell_of(2), {.steam_version = true, .member = true, .body_type = man, .time_ms = 2000});
+        const auto fire =
+            cast(spell_of(2), {.steam_version = true, .is_player = true, .body_type = man, .time_ms = 2000});
         CHECK(fire.launches ==
               std::vector<Launch>{{.effect = 115, .spell = 2, .after = 2.0F, .socket = 0, .held = true}});
         CHECK(fire.rate == doctest::Approx(0.3F));
@@ -74,7 +75,7 @@ TEST_CASE("a spell without a missile works when the cast starts, in the Steam ve
     summons.caster_action = with_both_arms;
     const auto of_the_cast = [&](const Spell& spell, bool steam) {
         const auto launches =
-            cast(spell, {.steam_version = steam, .member = true, .body_type = man, .time_ms = 3000}).launches;
+            cast(spell, {.steam_version = steam, .is_player = true, .body_type = man, .time_ms = 3000}).launches;
         REQUIRE(launches.size() == 1);
         CHECK(launches.front().effect == 0);
         CHECK(launches.front().spell == spell.number);
@@ -86,7 +87,7 @@ TEST_CASE("a spell without a missile works when the cast starts, in the Steam ve
     CHECK(of_the_cast(spell_of(14), false) == std::pair(0.0F, At::Target));
     CHECK(of_the_cast(spell_of(14), true) == std::pair(3.0F, At::Enemy));
     CHECK(of_the_cast(spell_of(92), true) == std::pair(0.0F, At::Friend));
-    CHECK(cast(spell_of(22), {.member = true, .body_type = man, .time_ms = 3000}).launches.empty());
+    CHECK(cast(spell_of(22), {.is_player = true, .body_type = man, .time_ms = 3000}).launches.empty());
 }
 
 TEST_CASE("a volley follows a breath with missiles of another spell to either side") {
@@ -109,7 +110,7 @@ TEST_CASE("a volley follows a breath with missiles of another spell to either si
     CHECK(two[1].effect == 32);
     CHECK(two[1].spell == 37);
     CHECK(cast(spell_of(79), {.body_type = man, .time_ms = 3000}).launches.size() == 5);
-    const auto of_two_hands = cast(spell_of(16), {.member = true, .body_type = man, .time_ms = 3000}).launches;
+    const auto of_two_hands = cast(spell_of(16), {.is_player = true, .body_type = man, .time_ms = 3000}).launches;
     REQUIRE(of_two_hands.size() == 2);
     CHECK(of_two_hands[0].socket == 0);
     CHECK(of_two_hands[1].socket == 1);
@@ -131,19 +132,20 @@ TEST_CASE("how long a cast takes") {
         return cast(spell_of(2, school), caster).ready_after;
     };
     SUBCASE("Collector's Edition: skill and Quickened shorten it, to a quarter at the least") {
-        CHECK(ready_after({.member = true, .time_ms = 4000}) == 4.0F);
-        CHECK(ready_after({.member = true, .time_ms = 4000, .levels_above = 5}) == 3.5F);
-        CHECK(ready_after({.member = true, .time_ms = 4000, .levels_above = 5, .quick = true}) == 1.75F);
-        CHECK(ready_after({.member = true, .time_ms = 4000, .levels_above = 50}) == 1.0F);
-        CHECK(ready_after({.member = true, .time_ms = 4000, .levels_above = 5}, SpellSchool::Creatures) == 4.0F);
-        CHECK_MESSAGE(ready_after({.member = true, .body_type = man, .time_ms = 100}) == doctest::Approx(0.7F),
+        CHECK(ready_after({.is_player = true, .time_ms = 4000}) == 4.0F);
+        CHECK(ready_after({.is_player = true, .time_ms = 4000, .levels_above = 5}) == 3.5F);
+        CHECK(ready_after({.is_player = true, .time_ms = 4000, .levels_above = 5, .quick = true}) == 1.75F);
+        CHECK(ready_after({.is_player = true, .time_ms = 4000, .levels_above = 50}) == 1.0F);
+        CHECK(ready_after({.is_player = true, .time_ms = 4000, .levels_above = 5}, SpellSchool::Creatures) == 4.0F);
+        CHECK_MESSAGE(ready_after({.is_player = true, .body_type = man, .time_ms = 100}) == doctest::Approx(0.7F),
                       "not before the missile has left");
     }
     SUBCASE("Steam: Flash leaves half a second") {
-        CHECK(ready_after({.steam_version = true, .member = true, .time_ms = 4000}) == doctest::Approx(4.1F));
-        CHECK(ready_after({.steam_version = true, .member = true, .time_ms = 4000, .quick = true}) ==
+        CHECK(ready_after({.steam_version = true, .is_player = true, .time_ms = 4000}) == doctest::Approx(4.1F));
+        CHECK(ready_after({.steam_version = true, .is_player = true, .time_ms = 4000, .quick = true}) ==
               doctest::Approx(0.6F));
-        CHECK(ready_after({.steam_version = true, .member = true, .drinks_a_potion = true, .time_ms = 4000}) == 0.0F);
+        CHECK(ready_after({.steam_version = true, .is_player = true, .drinks_a_potion = true, .time_ms = 4000}) ==
+              0.0F);
     }
     SUBCASE("a few body types are quicker or slower") {
         CHECK(ready_after({.body_type = 0x53, .time_ms = 4000}) == 2.0F);
@@ -152,7 +154,7 @@ TEST_CASE("how long a cast takes") {
     SUBCASE("the stream from both hands plays to its end") {
         auto stream = spell_of(36);
         stream.caster_action = 0x32;
-        CHECK(cast(stream, {.member = true, .time_ms = 1000}).ready_after == 3.3F);
+        CHECK(cast(stream, {.is_player = true, .time_ms = 1000}).ready_after == 3.3F);
     }
 }
 
@@ -166,27 +168,27 @@ TEST_CASE("a silenced caster goes through the motions and launches nothing but a
     CHECK(cast(spell_of(8), silenced).launches.size() == 1);
 }
 
-TEST_CASE("a member of the Collector's Edition invokes a spell from an item") {
-    const Caster member{.member = true, .body_type = man, .time_ms = 1000};
-    const auto heals = invoked_cast_of(spell_of(4), member);
+TEST_CASE("a player of the Collector's Edition invokes a spell from an item") {
+    const Caster player{.is_player = true, .body_type = man, .time_ms = 1000};
+    const auto heals = invoked_cast_of(spell_of(4), player);
     REQUIRE(heals);
     CHECK(heals->launches == std::vector<Launch>{{.effect = 62, .spell = 4, .at = At::Caster}});
     CHECK(heals->action == 0x36);
     CHECK(heals->ready_after == 2.75F);
-    const auto streams = invoked_cast_of(spell_of(71), member);
+    const auto streams = invoked_cast_of(spell_of(71), player);
     REQUIRE(streams);
     CHECK(times_of(*streams) == std::vector<float>{0.53F, 0.53F});
     CHECK(streams->emitters.size() == 2);
-    const auto summons = invoked_cast_of(spell_of(6), member);
+    const auto summons = invoked_cast_of(spell_of(6), player);
     REQUIRE(summons);
     CHECK(summons->busy == 1.6F);
     CHECK(summons->ready_after == 1.0F);
-    CHECK_MESSAGE(!invoked_cast_of(spell_of(2), member), "only a wand casts it");
+    CHECK_MESSAGE(!invoked_cast_of(spell_of(2), player), "only a wand casts it");
 }
 
 TEST_CASE("a weapon that shoots magic sends the missiles of its number") {
-    const Caster member{.steam_version = true, .member = true, .body_type = man, .time_ms = 1500};
-    const auto five = cast_of_a_weapon(10, member);
+    const Caster player{.steam_version = true, .is_player = true, .body_type = man, .time_ms = 1500};
+    const auto five = cast_of_a_weapon(10, player);
     REQUIRE(five);
     CHECK(times_of(*five) == std::vector<float>{0.5F, 0.625F, 0.75F, 0.875F, 1.0F});
     CHECK(five->launches.front() == Launch{.effect = 126, .spell = 15, .after = 0.5F, .turn = -18.0F});
@@ -194,11 +196,11 @@ TEST_CASE("a weapon that shoots magic sends the missiles of its number") {
     CHECK(five->action == 0x33);
     CHECK(five->ready_after == 1.5F);
     CHECK(five->steady_for == 1.0F);
-    CHECK(!cast_of_a_weapon(5, member)->action);
+    CHECK(!cast_of_a_weapon(5, player)->action);
     CHECK(!cast_of_a_weapon(4, {.body_type = man})->action);
     CHECK(cast_of_a_weapon(4, {.body_type = 7})->action == 0x33);
-    CHECK(!cast_of_a_weapon(3, member));
-    CHECK(!cast_of_a_weapon(13, member));
+    CHECK(!cast_of_a_weapon(3, player));
+    CHECK(!cast_of_a_weapon(13, player));
 }
 
 TEST_CASE("damage delays a cast, less each time") {
@@ -319,7 +321,7 @@ TEST_CASE("a creature chooses its spell by its distance, its pool and who needs 
         situation.kind = 736;
         kind.spells = {2};
         situation.distance = 0;
-        CHECK_MESSAGE((chosen() == Chosen{{4, true}}), "this creature heals the party");
+        CHECK_MESSAGE((chosen() == Chosen{{4, true}}), "this creature heals the player");
     }
     SUBCASE("summoning while it has not enough summoned creatures") {
         kind.spells = {6};

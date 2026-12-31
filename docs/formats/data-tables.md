@@ -89,7 +89,7 @@ two columns name the routines that read the field in the record.
 | 0x94 | u32 | How near the target has to be for the spell at 0x90, in world units. 0 stands for 32768 | `00429dc0` | `00435ac0` |
 | 0x98 | i32 | Radius of the creature, in world units, for the same two as the height. 0 stands for 512 and a height of 1648, and a creature with one below 0 collides with nothing | `0047dff0`, `00464540` | `00495510`, `0047a870` |
 | 0x9C | u32 | Experience given when it dies | set-up | set-up |
-| 0xA0 | u16 | A quest, 0 for none. The creature takes for a target only a member of the party whose [progress](../systems/npc-scripts.md#state-a-script-can-read-and-write) in that quest is 1. 53 records have one, the outlaws that the game sets a bounty on among them | `004957e0` | `004ab0f0` |
+| 0xA0 | u16 | A quest, 0 for none. The creature takes for a target only a player character whose [progress](../systems/npc-scripts.md#state-a-script-can-read-and-write) in that quest is 1. 53 records have one, the outlaws that the game sets a bounty on among them | `004957e0` | `004ab0f0` |
 | 0xA2 | 2 × i16 | Treasure records in `D6TREAS.DAT`, 0 for none | `0049b9b0` | `004ad9e0` |
 | 0xA8 | 2 × u32 | 0 in the file; pointers to the loaded treasure records at run time |  |  |
 | 0xB0 | i16 | Body type: what the creature is drawn as, an entry of the [body table](body-table.md) | `00493540`, `00464540`, `00417e90`, `004181f0` | `004a8d00`, `0047a870`, `0041dc40`, `0041e000` |
@@ -186,7 +186,7 @@ A creature with a target and nothing under way picks what it does next (`00429dc
 | 0x11A | [Leaps](../systems/creature-behaviour.md#leaping) at a target that is neither too near nor too far, when it walks or runs (`00497f80`, Steam `004b1470`): wolves, rats, spiders, scorpions, hounds | 38 |
 | 0x11B | Casts the spell at 0x90, where the target is within the reach at 0x94 | 72 |
 | 0x11C | Casts the spell at 0x92, where the target is within the reach at 0x12C | 14 |
-| 0x11D | [Steals](../systems/creature-behaviour.md#stealing) from a target within 1,664 units (`0042ac30`). What comes of it is settled when the animation is that far (`0042ad90`): from a member of the party the creature takes gold by its level, and may then run off. The nine thieves | 9 |
+| 0x11D | [Steals](../systems/creature-behaviour.md#stealing) from a target within 1,664 units (`0042ac30`). What comes of it is settled when the animation is that far (`0042ad90`): from a player character the creature takes gold by its level, and may then run off. The nine thieves | 9 |
 | 0x11E | Raises its shield, when it carries one | 276 |
 | 0x11F | [Steps to one side](../systems/creature-behaviour.md#steps-aside-and-back) while it waits after an attack, three times in four that it thinks of a step (`00429b80`, Steam `00426570`) | 351 |
 | 0x120 | Steps back, the fourth time (the same) | 330 |
@@ -199,8 +199,8 @@ Some creatures have rules of their own in that routine, two by the number of the
 and the others by their body type. The Steam routine has the same tests with the same numbers.
 
 - **Record 736, the Blessed Spirit**, picks no spell when its roll for one passes, and no
-  distance counts. It goes through the members of the party, takes the one that is alive
-  and well with the most hit points missing, makes that member its target and casts spell 4,
+  distance counts. It goes through the player characters, takes the one that is alive and
+  well with the most hit points missing, makes that player its target and casts spell 4,
   which heals. When nobody is hurt it casts nothing.
 - **Record 744, the Demonic Entity**, casts a spell of its sixteen at any distance within
   32768, but at a target nearer than 2,048 units only one time in two.
@@ -209,14 +209,14 @@ and the others by their body type. The Steam routine has the same tests with the
 - **Body type 40**, the Swamp Fiend and Malokan, with a thrown weapon in its hand: nine times in
   ten it leaves out the test of its reach and the attack, and always while a wait of its own
   still runs (creature `+0x448`). One more test goes with it (`00511040`), which was not read.
-- A creature of NPC number 104 whose target is no member of the party and nearer than 7,168
+- A creature of NPC number 104 whose target is no player character and nearer than 7,168
   units, and that picked nothing, steps aside (`00429b80`) and does not close in.
 
 #### The resistances
 
 The six at 0x4C are percentages against magic, fire, petrification, poison, ice and gas,
-types 0 to 5. The set-up copies them to the creature (`00492b60`, to `+0x36e`), and a member
-of the party gets its six from what it wears: the six of each [item](item-table.md) worn are
+types 0 to 5. The set-up copies them to the creature (`00492b60`, to `+0x36e`), and a player
+character gets its six from what it wears: the six of each [item](item-table.md) worn are
 added type by type, each up to 100, shields left out (`004defe0`, `00492190`, `004922f0`).
 The routine that is asked how much damage of a type a creature takes (`00418a10`, Steam
 `0041ec60`) reads both the same way, which is what gives the order.
@@ -224,14 +224,14 @@ The routine that is asked how much damage of a type a creature takes (`00418a10`
 What passes it a type agrees: a weapon's hit effects (`00425250`) roll sleep, stun,
 paralysis, fear, blindness and vines against type 2, and stone too (`0042b900`), poison and
 disease against type 3, and freezing against type 4. A spell hurts by the type at the start
-of its record (`0041cf30`). A member also gets 10 for a heraldry, by the type that the
+of its record (`0041cf30`). A player also gets 10 for a heraldry, by the type that the
 heraldry's own line of text names (`00418900`, Steam `0041eb50`). So type 2 is what anything
 that holds a creature is rolled against, and not stone alone.
 
 The same routine does [more with the number](../systems/combat.md#area-damage): statuses add to it
 or raise it, a caster's level takes from it, 100 or more leaves no damage, and the damage loses half
 the percentage and a random share of the other half, the percentage counted as 95 at most. Record
-659 takes no damage from a member of the party.
+659 takes no damage from a player character.
 
 ### The flags of a creature
 
@@ -245,14 +245,14 @@ the percentage and a random share of the other half, the percentage counted as 9
 | `0x800` | It stays in the water | `00494400`, `00496ac0`, `00497f80` | `004a99b0`, `004ac530`, `004b1470` | 8 |
 | `0x2000` | It goes in the water and out of it | `00494400`, `00497f80` | `004a99b0`, `004b1470` | 5 |
 | `0x4000` | Its own attacks push nobody | `00426890` | `00425d20` | 24 |
-| `0x8000` | It [hunts](../systems/creature-behaviour.md#noticing) the party wherever that is | `004957e0`, `00497f80` | `004ab0f0`, `004b1470` | 74 |
+| `0x8000` | It [hunts](../systems/creature-behaviour.md#noticing) the player wherever that is | `004957e0`, `00497f80` | `004ab0f0`, `004b1470` | 74 |
 | `0x10000` | A raft: ridden as with `0x200`, and whoever boards it is not set on its back. One record, below 385 | `0042b2d0`, `0042b390`, `0042b560`, `00495e70`, `0050a750` | `00437110`, `004371c0`, `00437370`, `004ab840` | 0 |
 | `0x20000` | It both walks and flies, and changes by the chance at 0x121 | set-up | set-up | 23 |
 | `0x40000` | A flyer that keeps its flying height over the ground while it has a target. Without the flag it keeps that height only while it has none | set-up | set-up | 58 |
 | `0x80000` | It can [hide in the ground](../systems/monsters-and-items.md#a-monster) | `0049c220`, `00464540` | `004ae200`, `0047a870` | 4 |
 | `0x100000` | It is exempt from the scaling with the difficulty setting, and gets the creature flags `0x10000001`. Ten records, all below 385 | set-up | set-up | 0 |
-| `0x400000` | It stays: one that the overworld spawned is not taken away when the party is far, and its entry in the [list of the overworld](terrain.md) keeps flag `0x20` | set-up, `00530350` | set-up, `00562150` | 160 |
-| `0x800000` | A bystander: no creature takes it for a target, and an encounter counts it apart from those that fight. In the Steam release a member of the party that was sent to a creature also drops that order once it is near a bystander (`0052d5a0`, `0052d4d0`); nothing was found there that gives a member such an order but a message of the network | `00494f20`, `004637e0`, `00464540` | `004aa800`, `004799e0`, `0047a870` | 7 |
+| `0x400000` | It stays: one that the overworld spawned is not taken away when the player is far, and its entry in the [list of the overworld](terrain.md) keeps flag `0x20` | set-up, `00530350` | set-up, `00562150` | 160 |
+| `0x800000` | A bystander: no creature takes it for a target, and an encounter counts it apart from those that fight. In the Steam release a player character that was sent to a creature also drops that order once it is near a bystander (`0052d5a0`, `0052d4d0`); nothing was found there that gives a player such an order but a message of the network | `00494f20`, `004637e0`, `00464540` | `004aa800`, `004799e0`, `0047a870` | 7 |
 
 Set-up turns `0x20000` into the creature flag `0x200`, `0x40000` into `0x400` and `0x400000`
 into `0x10000`, and those are what the frame routine tests.
@@ -410,7 +410,7 @@ and they are 0 in every record of both releases.
 | `0x200` | Where its path map is computed, the cells that are blocked are widened | `00511790` | `00533420` | 15 |
 | `0x800` | Creatures [collide](../systems/creature-behaviour.md#collisions) with a cylinder around the prop instead of with its triangles | `004d1a50` | `004edc20` | 78 |
 | `0x1000` | A ladder | `00461500` | `00477e00` | 3 |
-| `0x4000` | The prop [breaks](../systems/prop-animation.md#a-prop-that-breaks) when the party strikes it or uses it. Two crates and two barrels | `00417b50`, `0042a640`, `0042a6f0`, `00443aa0`, `00461500` | `0041d900`, `004363b0`, `00436490`, `0044bde0`, `00477e00`, `005306e0` | 4 |
+| `0x4000` | The prop [breaks](../systems/prop-animation.md#a-prop-that-breaks) when the player strikes it or uses it. Two crates and two barrels | `00417b50`, `0042a640`, `0042a6f0`, `00443aa0`, `00461500` | `0041d900`, `004363b0`, `00436490`, `0044bde0`, `00477e00`, `005306e0` | 4 |
 | `0x8000` | A fountain: using it gives one of up to twelve changes. The Fountain of the Naga | `00460840` | `00476b30` | 1 |
 | `0x10000` | Tested by one routine; on no record | `005419f0` | `00575b10` | 0 |
 | `0x40000` | The prop [starts switched off](level.md#props) and is not drawn until something switches it on | the maker | the maker | 13 |
@@ -427,10 +427,10 @@ The routine that draws the map (`00461500`, Steam `00477e00`) marks only the pro
 for a prop to work, and one for a ladder.
 
 Two more are read by the routine that uses a prop (`00443640`, Steam `00453920`), and are
-not imported. `0x4000000`, on the Fireplace, the Campfire and the Firestone, has the party
-[rest](segment-table.md#the-random-encounters) there. `0x1000000`, on the Moon Bridge, has
-the routine call two more or show a message (`0044c3a0`, `004ad150`), which were not
-followed. No other bit is set in either release.
+not imported. `0x4000000`, on the Fireplace, the Campfire and the Firestone, has the
+player [rest](segment-table.md#the-random-encounters) there. `0x1000000`, on the Moon
+Bridge, has the routine call two more or show a message (`0044c3a0`, `004ad150`), which
+were not followed. No other bit is set in either release.
 
 The 11 records the Steam release adds are placeholders, named `DLII MON TEST`: their models
 are creatures the release has no files for.

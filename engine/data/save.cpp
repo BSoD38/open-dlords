@@ -8,12 +8,14 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <iterator>
 #include <limits>
 #include <optional>
 #include <ranges>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -68,7 +70,7 @@ bool is_a_place(const formats::Vec3& position, float heading) {
     return near_enough(position.x) && near_enough(position.y) && near_enough(position.z) && near_enough(heading);
 }
 
-bool is_somewhere(const Save::Member& member) { return is_a_place(member.position, member.heading); }
+bool is_somewhere(const Save::Player& player) { return is_a_place(player.position, player.heading); }
 
 bool are_somewhere(const SegmentState& segment) {
     return std::ranges::all_of(segment.spawners, [](const SegmentState::Spawner& spawner) {
@@ -233,7 +235,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Orders, destination, facing, run
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Line, text, overhead)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, greets_within, lets_go_beyond, linked,
                                                 left, goes, alone, spoken_to, attacked, said_goodbye, flags,
-                                                member_flags, bits, timers, orders, action, talks, holds_topics,
+                                                player_flags, bits, timers, orders, action, talks, holds_topics,
                                                 offered, awaits, read, done, asked, keyword, in_parts, replies,
                                                 answered, reply, gold, lines, shown_quest)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CreatureState, object, position, heading, hit_points, action, lies_for,
@@ -400,20 +402,20 @@ void from_json(const Json& json, Character& character) {
     }
 }
 
-void to_json(Json& json, const Save::Member& member) {
-    json["position"] = member.position;
-    json["heading"] = member.heading;
-    if (member.character) {
-        json["character"] = *member.character;
+void to_json(Json& json, const Save::Player& player) {
+    json["position"] = player.position;
+    json["heading"] = player.heading;
+    if (player.character) {
+        json["character"] = *player.character;
     }
 }
 
-void from_json(const Json& json, Save::Member& member) {
-    json.at("position").get_to(member.position);
-    json.at("heading").get_to(member.heading);
-    member.character.reset();
+void from_json(const Json& json, Save::Player& player) {
+    json.at("position").get_to(player.position);
+    json.at("heading").get_to(player.heading);
+    player.character.reset();
     if (const auto character = json.find("character"); character != json.end()) {
-        member.character = character->get<Character>();
+        player.character = character->get<Character>();
     }
 }
 
@@ -486,8 +488,8 @@ void set_charges(Character::Carried& carried, const formats::SavedGame::Item& it
     carried.recharging = item.clock > 0.0F && item.clock < record.recharge_seconds ? item.clock : 0.0F;
 }
 
-// shortcut: heraldries, quests and what characters know of the member are left out, because the reader of the
-// original's saved games skips them; read them there once a loaded original game must continue where it was.
+// shortcut: heraldries, quests and what NPCs know of the player are left out, because the reader of the original's
+// saved games skips them; read them there once a loaded original game must continue where it was.
 Character character_of(const formats::SavedGame::Member& member, const ItemTable& items, bool steam_version) {
     Character character;
     character.name = formats::utf8_of(member.name);
@@ -549,11 +551,11 @@ Character character_of(const formats::SavedGame::Member& member, const ItemTable
 }
 
 void count_the_crystals(Save& save, const ItemTable& items) {
-    for (auto& member : save.members) {
-        if (!member.character) {
+    for (auto& player : save.players) {
+        if (!player.character) {
             continue;
         }
-        for (auto& carried : member.character->carried) {
+        for (auto& carried : player.character->carried) {
             const auto number = static_cast<std::size_t>(std::max(carried.item, 0));
             const auto* record = number > 0 && number <= items.count() ? &items.item(number) : nullptr;
             if (record != nullptr &&
@@ -565,20 +567,31 @@ void count_the_crystals(Save& save, const ItemTable& items) {
     }
 }
 
-// Older saved games have the spawned creatures of a level as `made`.
-void read_made_as_spawned(Json& file) {
-    if (!file.contains("segments")) {
-        return;
-    }
-    for (auto& segment : file["segments"]) {
-        if (!segment.contains("levels")) {
-            continue;
-        }
-        for (auto& level : segment["levels"]) {
-            if (level.contains("made")) {
-                auto creatures = std::move(level["made"]);
-                level["spawned"] = std::move(creatures);
+// The keys of older files that have another name now.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 8> renamed_keys{{
+    {"acquaintances", "dialogue_states"},
+    {"afflictions", "status_effects"},
+    {"made", "spawned"},
+    {"member_flags", "player_flags"},
+    {"members", "players"},
+    {"practice", "skill_experience"},
+    {"whole", "total_seconds"},
+    {"woman", "is_female"},
+}};
+
+void rename_old_keys(Json& json) {
+    if (json.is_object()) {
+        for (const auto& [old_key, key] : renamed_keys) {
+            if (const auto found = json.find(old_key); found != json.end()) {
+                auto value = std::move(*found);
+                json.erase(found);
+                json[key] = std::move(value);
             }
+        }
+    }
+    if (json.is_structured()) {
+        for (auto& part : json) {
+            rename_old_keys(part);
         }
     }
 }
@@ -588,6 +601,7 @@ void read_made_as_spawned(Json& file) {
 Save Save::parse(std::span<const std::byte> json, const ItemTable* items) {
     try {
         auto file = Json::parse(std::string_view(reinterpret_cast<const char*>(json.data()), json.size()));
+        rename_old_keys(file);
         const auto of_the_file = file.at("version").get<std::int32_t>();
         if (of_the_file < version_without_characters || of_the_file > version) {
             throw formats::FormatError("saved game: version " + std::to_string(of_the_file) +
@@ -602,12 +616,11 @@ Save Save::parse(std::span<const std::byte> json, const ItemTable* items) {
         save.segment = file.at("segment").get<std::size_t>();
         save.level = file.at("level").get<std::size_t>();
         save.hour = file.at("hour").get<float>();
-        save.members = file.at("members").get<std::vector<Member>>();
+        save.players = file.at("players").get<std::vector<Player>>();
         save.flags = file.at("flags").get<std::vector<Flag>>();
-        read_made_as_spawned(file);
         save.segments = file.value("segments", std::vector<SegmentState>());
-        if (save.members.empty() || !std::ranges::all_of(save.members, is_somewhere)) {
-            throw formats::FormatError("saved game: its members are nowhere");
+        if (save.players.empty() || !std::ranges::all_of(save.players, is_somewhere)) {
+            throw formats::FormatError("saved game: its players are nowhere");
         }
         if (!std::ranges::all_of(save.segments, are_somewhere)) {
             throw formats::FormatError("saved game: a creature or an item is nowhere");
@@ -627,7 +640,7 @@ Save Save::parse(std::span<const std::byte> json, const ItemTable* items) {
 Save Save::from_original(const formats::SavedGame& game, const SegmentTable& segments, const ItemTable& items) {
     const auto member = std::ranges::find(game.members, game.played, &formats::SavedGame::Member::slot);
     if (member == game.members.end()) {
-        throw formats::FormatError("saved game: the member that is played is not in it");
+        throw formats::FormatError("saved game: the player that is played is not in it");
     }
     Save save;
     save.steam_version = game.release == formats::SavedGame::Release::Steam;
@@ -645,16 +658,16 @@ Save Save::from_original(const formats::SavedGame& game, const SegmentTable& seg
         });
         if (on == levels.end()) {
             throw formats::FormatError("saved game: no level of segment " + std::to_string(game.segment) +
-                                       " is where the party is");
+                                       " is where the player is");
         }
         save.level = static_cast<std::size_t>(on - levels.begin()) + 1;
         position.x -= static_cast<float>(on->x) * SegmentLevel::cell_size;
         position.z -= static_cast<float>(on->z) * SegmentLevel::cell_size;
     }
-    save.members = {{position, std::fmod(member->heading, float{SegmentArrival::heading_units_per_turn}),
+    save.players = {{position, std::fmod(member->heading, float{SegmentArrival::heading_units_per_turn}),
                      character_of(*member, items, save.steam_version)}};
-    if (!is_somewhere(save.members.front())) {
-        throw formats::FormatError("saved game: its members are nowhere");
+    if (!is_somewhere(save.players.front())) {
+        throw formats::FormatError("saved game: its players are nowhere");
     }
     constexpr auto day = seconds_per_hour * hours_per_day;
     save.hour = static_cast<float>((game.clock % day + day) % day) / static_cast<float>(seconds_per_hour);
@@ -680,7 +693,7 @@ std::string Save::serialize() const {
     file["segment"] = segment;
     file["level"] = level;
     file["hour"] = hour;
-    file["members"] = members;
+    file["players"] = players;
     file["flags"] = flags;
     file["segments"] = json_of(segments);
     return file.dump(2) + '\n';

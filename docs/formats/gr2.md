@@ -7,7 +7,7 @@ this project and needs no `granny2.dll`.
 | Reader | Gives |
 |---|---|
 | `Gr2File` | The sections of a file, decompressed, and the targets of their pointers |
-| `Gr2Object`, `Gr2Array`, `Gr2Type` | Any structure of a file, read by the names of its members |
+| `Gr2Object`, `Gr2Array`, `Gr2Type` | Any structure of a file, read by the names of its fields |
 | `Gr2Scene` | The models of a file: textures, materials, skeletons, meshes, models and animations |
 | `Gr2Scene::Texture::rgba()` | The pixels of a texture, [compressed](#compressed-textures) or not |
 
@@ -116,18 +116,18 @@ A pointer without a fixup record is null.
 
 ## Structures
 
-The type definition of a structure is an array of 32-byte member records, terminated by a
+The type definition of a structure is an array of 32-byte field records, terminated by a
 record of kind 0:
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0 | u32 | Kind |
 | 4 | pointer | Name, a null-terminated string |
-| 8 | pointer | Type definition of the structure the member holds or points to, for the kinds that have one |
-| 12 | u32 | Array length: how many values the member holds; 0 stands for 1 |
+| 8 | pointer | Type definition of the structure the field holds or points to, for the kinds that have one |
+| 12 | u32 | Array length: how many values the field holds; 0 stands for 1 |
 | 16 | 16 bytes | Not read |
 
-The members of a structure follow one another without padding.
+The fields of a structure follow one another without padding.
 
 | Kind | Name in the reader | Bytes | Holds |
 |---|---|---|---|
@@ -321,10 +321,10 @@ A distance is read low part, high part, middle part, and is
 
 ## What a file holds
 
-The file's root structure lists what the file has. `Gr2Scene` reads these members of it and
+The file's root structure lists what the file has. `Gr2Scene` reads these fields of it and
 leaves the rest:
 
-| Member | Holds | Members read |
+| Field | Holds | Fields read |
 |---|---|---|
 | `ArtToolInfo` | The art tool the model was made in, and its coordinate system | `FromArtToolName`, `UnitsPerMeter`, `Origin`, `RightVector`, `UpVector`, `BackVector` |
 | `Textures` | Textures | `FromFileName`, `Width`, `Height`, `Encoding`, `SubFormat`, `Layout` (`BytesPerPixel`, `ShiftForComponent`, `BitsForComponent`), `Images` → `MIPLevels` → `Pixels` |
@@ -448,9 +448,9 @@ duration, up to 13.3 seconds, and a time step, 1/30 second in nine files out of 
 names track groups, one for each model it animates. A track group has a transform track for
 each bone it animates, by the bone's name, and a track has three curves.
 
-In the files of the two older tags a curve is three members:
+In the files of the two older tags a curve is three fields:
 
-| Member | Holds |
+| Field | Holds |
 |---|---|
 | `Degree` | 0 to 3 |
 | `Knots` | Times in seconds, ascending |
@@ -475,11 +475,11 @@ group.
 #### The curves of the newest tag
 
 The nine sky domes of the Steam release, of the newest tag, keep a curve another way. A
-curve there has one member, `CurveData`, a reference to a structure of whichever of Granny's
+curve there has one field, `CurveData`, a reference to a structure of whichever of Granny's
 forms of curve the exporter chose, 19 in that library (granny-steam `5006f3a0`). Every form
 starts with a header of two bytes, `Format` and `Degree`. The game's files use two:
 
-| `Format` | Granny's name | Further members | Holds |
+| `Format` | Granny's name | Further fields | Holds |
 |---|---|---|---|
 | 2 | `DaIdentity` | `Dimension`, i16 | Nothing: a curve without knots |
 | 9 | `D4nK8uC7u` | `ScaleOffsetTableEntries`, u16; `OneOverKnotScale`, f32; `KnotsControls`, bytes | Quaternions, each knot in one byte and each quaternion in three |
@@ -726,7 +726,7 @@ the range 0 to 255:
 - `dltool gr2 <file.gr2> [bones|tracks]` lists the textures, materials, skeletons, meshes,
   models and animations of a file, with every bone or every track if asked.
 - `dltool gr2tree <file.gr2> [depth] [elements]` prints every structure of a file with the
-  names of its members.
+  names of its fields.
 - `dltool gr2texture <file.gr2> <texture> <out.tga>` decodes one texture of a file into an
   image file.
 - `dltool gr2check <folder>` reads every Granny file under a folder, decodes its textures
@@ -776,7 +776,7 @@ and was left unread.
   ([model-drawing.md](../systems/model-drawing.md)).
 - `InverseWorldTransform` of a root bone is not always the identity though the bone's own
   transform is; what else goes into it is not known.
-- Members that `Gr2Scene` does not read: `ExtendedData`, the light and camera of a bone,
+- Fields that `Gr2Scene` does not read: `ExtendedData`, the light and camera of a bone,
   the vector tracks of the newest tag, the text tracks and the `_GrannyFileStringTable` of
   the oldest tag.
 - A comparison of the decompressed bytes with those of `granny2.dll`.

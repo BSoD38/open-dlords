@@ -13,8 +13,8 @@
 
 namespace odl::rules {
 
-// The attempt of a member at a lock or a trap, which the screen of either version plays
-// (docs/systems/scene-logic.md; 1.5C `0043f9c0`, Steam `004530d0`). Leaving has no outcome.
+// The attempt of a player at a lock or a trap, which the screen of either version plays (docs/systems/scene-logic.md;
+// 1.5C `0043f9c0`, Steam `004530d0`). Leaving has no outcome.
 class LockAttempt {
 public:
     static constexpr std::size_t places = 7;
@@ -40,14 +40,14 @@ public:
     }
 
     // `effect` is 0 for a lock, and the effect of a trap otherwise.
-    LockAttempt(bool steam_version, const data::Character& member, int effect, int level, bool jammed,
+    LockAttempt(bool steam_version, const data::Character& character, int effect, int level, bool jammed,
                 const data::SceneRules& rules, std::minstd_rand& random);
 
     // Whether the player may start or bash: not during the countdown or the run, and not at a jammed lock.
     bool can_start() const { return !ended_ && !running_ && countdown_ <= 0 && !(lock_ && jammed_); }
     // Begins the countdown, after which the pointer runs along the ring.
     void start();
-    // The button BASH. Under the rules of the Collector's Edition the member tries by itself from then on. Under
+    // The button BASH. Under the rules of the Collector's Edition the player tries by itself from then on. Under
     // Steam's each press adds to the progress, and a press that fails leaves the attempt open.
     std::optional<Outcome> bash(std::minstd_rand& random);
     // The item that the player chose to help, null for none; it counts until the pointer runs. Under the rules of the
@@ -68,7 +68,7 @@ public:
     bool jammed() const { return jammed_; }
     // In percent.
     int chance() const { return chance_; }
-    // How well the member sees the symbols of the ring before the pointer runs, in percent.
+    // How well the player sees the symbols of the ring before the pointer runs, in percent.
     int inspect_chance() const { return inspect_chance_; }
     int bash_chance() const { return bash_chance_; }
     // Steam's rules: what the presses have added up to. Above 75 a press can succeed.
@@ -95,7 +95,7 @@ private:
     std::size_t count_ = 0;
     float position_ = 0;
     float countdown_ = 0;
-    // How many places of the ring the member has tried by itself.
+    // How many places of the ring the player has tried by itself.
     std::size_t places_tried_ = 0;
     bool running_ = false;
     bool automatic_ = false;

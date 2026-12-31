@@ -146,7 +146,7 @@ struct World {
     model::Drawable drawable = wall();
     model::AnimationSet animations = sliding({animation::off, animation::turning_on, animation::on});
     std::optional<simulation::Simulation> simulation;
-    std::optional<simulation::Target> member;
+    std::optional<simulation::Target> player;
     double now = 0.0;
 
     World() {
@@ -200,8 +200,7 @@ struct World {
         auto kind = monster();
         kind.speed = speed;
         const auto added = simulation->add_creature(
-            creature, kind,
-            script ? std::optional(simulation::CharacterScript(script->code, 0, 0)) : std::nullopt, actions);
+            creature, kind, script ? std::optional(simulation::NpcScript(script->code, 0, 0)) : std::nullopt, actions);
         REQUIRE(added);
         return simulation->actors()[*added];
     }
@@ -215,7 +214,7 @@ struct World {
     void live(float seconds, float at_once = frame) {
         for (float left = seconds; left > at_once / 2; left -= at_once) {
             now += double{at_once};
-            simulation->update(at_once, now, member);
+            simulation->update(at_once, now, player);
         }
     }
 };
@@ -359,7 +358,7 @@ TEST_CASE("a creature plays what it does, once its model is there") {
         actor.start(set, 300.0F, world.now);
         world.live(2.0F);
         CHECK(actor.playing() == nullptr);
-        world.member = simulation::target_at(creature_at(-2000, 100, 0).position);
+        world.player = simulation::target_at(creature_at(-2000, 100, 0).position);
         SUBCASE("in short frames") {
             world.live(1.0F);
             CHECK(played_by(actor.playing()) == 78);
@@ -371,7 +370,7 @@ TEST_CASE("a creature plays what it does, once its model is there") {
     }
 }
 
-TEST_CASE("a character's script finds another creature of its level") {
+TEST_CASE("an NPC's script finds another creature of its level") {
     World world;
     world.start();
     auto captain = creature_at(-1900, 0, 2);
@@ -381,8 +380,8 @@ TEST_CASE("a character's script finds another creature of its level") {
     auto& actor = world.add(creature_at(-2000, 0, 1), ScriptBuilder().then(finds_a_target, {416, 4}));
     world.live(0.1F);
     CHECK(actor.life.behaviour().target == captain.number);
-    // The creature keeps away from no member of the party for that, and takes none for its target.
-    world.member = simulation::target_at(creature_at(-2000, 100, 0).position);
+    // The creature neither keeps away from a player character for that nor takes one for its target.
+    world.player = simulation::target_at(creature_at(-2000, 100, 0).position);
     world.live(1.0F);
     CHECK(!actor.life.behaviour().has_target);
 }
@@ -395,7 +394,7 @@ TEST_CASE("a creature whose body type has no combat walk walks up to its target,
         sleeps.dormant = true;
         auto& actor = world.add(sleeps);
         actor.start(set, 300.0F, world.now);
-        world.member = simulation::target_at(creature_at(-2000, 200, 0).position);
+        world.player = simulation::target_at(creature_at(-2000, 200, 0).position);
         actor.life.wake();
         std::set<std::uint8_t> played;
         for (int i = 0; i < 180; ++i) {
@@ -418,7 +417,7 @@ TEST_CASE("a creature of the Steam release stops 64 units farther from whom it a
         world.start();
         const data::ItemTable no_items;
         world.simulation->set_combat_rules(rules::CombatRules(steam_version), no_items);
-        world.member = simulation::target_at(creature_at(-2000, 200, 0).position);
+        world.player = simulation::target_at(creature_at(-2000, 200, 0).position);
         auto made = creature_at(-2000, 200, 1);
         made.position.z -= 1700.0F;
         made.reach = 1536.0F;
@@ -426,14 +425,14 @@ TEST_CASE("a creature of the Steam release stops 64 units farther from whom it a
         const auto& actor = world.add(made, std::nullopt, slow);
         world.live(5.0F);
         REQUIRE(actor.life.fights());
-        return world.member->feet.z - actor.life.position().z;
+        return world.player->feet.z - actor.life.position().z;
     };
     const float in_collectors = stops_at(false);
     CHECK(in_collectors == doctest::Approx(1536.0F).epsilon(0.005));
     CHECK(stops_at(true) - in_collectors == doctest::Approx(64.0F).epsilon(0.1));
 }
 
-TEST_CASE("the attacks of a creature cost the leader hit points and stagger it, and the last of them kills it") {
+TEST_CASE("the attacks of a creature cost the player hit points and stagger it, and the last of them kills it") {
     using PlaybackMode = data::ActionTable::PlaybackMode;
     constexpr std::uint8_t result = 10;
     World world;
@@ -446,9 +445,9 @@ TEST_CASE("the attacks of a creature cost the leader hit points and stagger it, 
     const data::ItemTable no_items;
     world.simulation->set_combat_rules(rules::CombatRules(false), no_items);
     const auto animations = lasting_a_second({0, 1, 9, result, 12, 139});
-    world.simulation->set_leader({30, creature_at(-2000, 200, 0).position, 0.0F, world.actions});
-    auto& leader = *world.simulation->leader();
-    leader.start(animations, world.now);
+    world.simulation->set_player({30, creature_at(-2000, 200, 0).position, 0.0F, world.actions});
+    auto& player = *world.simulation->player();
+    player.start(animations, world.now);
 
     auto kind = monster();
     kind.attack = 100;
@@ -464,37 +463,38 @@ TEST_CASE("the attacks of a creature cost the leader hit points and stagger it, 
     CHECK(actor.animations().contains(result));
     actor.start(animations, 300.0F, world.now);
 
-    // A leader without a character is attacked, and loses nothing.
+    // A player without a character is attacked, and loses nothing.
     world.live(5.0F);
-    CHECK(!leader.dead());
+    CHECK(!player.dead());
 
     data::Character character;
     character.hit_points = 120;
-    leader.character = &character;
+    player.character = &character;
     std::vector<double> struck;
     std::set<std::uint8_t> played;
-    const auto place = leader.movement.feet();
-    while (!leader.dead()) {
+    const auto place = player.movement.feet();
+    while (!player.dead()) {
         const auto before = character.hit_points;
         world.live(frame);
         REQUIRE(world.now < 30.0);
         const auto blood = world.simulation->effect_launches();
         REQUIRE(blood.size() == (character.hit_points != before ? 1 : 0));
         if (character.hit_points != before) {
-            // The club does 30, and a creature up to 1 less to a member.
-            CHECK((before - character.hit_points >= 29 || leader.dead()));
+            // The club does 30, and a creature up to 1 less to a player.
+            CHECK((before - character.hit_points >= 29 || player.dead()));
             CHECK(before - character.hit_points <= 30);
             struck.push_back(world.now);
             // Three quarters up its body, and 212 units in front of it: it looks along the z axis.
-            const auto up_its_body = leader.movement.feet() + formats::Vec3{0.0F, 0.75F * leader.movement.body().height, 0.0F};
+            const auto up_its_body =
+                player.movement.feet() + formats::Vec3{0.0F, 0.75F * player.movement.body().height, 0.0F};
             CHECK(blood.front().kind == 107);
-            CHECK(blood.front().creature == level::first_party_member);
+            CHECK(blood.front().creature == level::player_number);
             CHECK(blood.front().from == up_its_body);
             CHECK(blood.front().to.x == doctest::Approx(up_its_body.x));
             CHECK(blood.front().to.y == up_its_body.y);
             CHECK(blood.front().to.z == doctest::Approx(up_its_body.z + 212.0F));
         }
-        played.insert(played_by(&leader.playing()));
+        played.insert(played_by(&player.playing()));
     }
     CHECK(character.hit_points == 0);
     REQUIRE(struck.size() >= 4);
@@ -502,28 +502,28 @@ TEST_CASE("the attacks of a creature cost the leader hit points and stagger it, 
         // At least half a second plus the attack delay of its kind.
         CHECK(struck[i] - struck[i - 1] >= 1.0 - double{frame});
     }
-    // Damage that can be divided by 3 four times before it reaches 0 makes the leader stagger.
+    // Damage that can be divided by 3 four times before it reaches 0 makes the player stagger.
     CHECK(played.contains(139));
 
     // Each hit has thrown it back, the last one too.
-    CHECK(leader.movement.feet().x == doctest::Approx(place.x).epsilon(0.001));
-    CHECK(leader.movement.feet().z > place.z + 4000.0F);
+    CHECK(player.movement.feet().x == doctest::Approx(place.x).epsilon(0.001));
+    CHECK(player.movement.feet().z > place.z + 4000.0F);
 
-    // Nobody attacks a dead leader, and steering does not move it.
+    // Nobody attacks a dead player, and steering does not move it.
     simulation::Steering steering;
     steering.forward = true;
     world.simulation->set_steering(steering);
     world.live(frame);
-    CHECK(played_by(&leader.playing()) == 12);
+    CHECK(played_by(&player.playing()) == 12);
     world.live(2.0F);
-    const auto lies_at = leader.movement.feet();
+    const auto lies_at = player.movement.feet();
     world.live(3.0F);
-    CHECK(leader.movement.feet() == lies_at);
+    CHECK(player.movement.feet() == lies_at);
     CHECK(!actor.life.fights());
     CHECK(character.hit_points == 0);
 }
 
-TEST_CASE("a leader with a shield takes no damage from the attacks that its raised guard blocks, and stands as in a "
+TEST_CASE("a player with a shield takes no damage from the attacks that its raised guard blocks, and stands as in a "
           "fight before one who fights it") {
     using PlaybackMode = data::ActionTable::PlaybackMode;
     constexpr std::uint8_t result = 10;
@@ -541,13 +541,13 @@ TEST_CASE("a leader with a shield takes no damage from the attacks that its rais
     // Uses the rules of the Steam release, where the guard stays up while the button is held.
     world.simulation->set_combat_rules(rules::CombatRules(true), items);
     const auto animations = lasting_a_second({0, 1, 9, result, 21, 139});
-    world.simulation->set_leader({30, creature_at(-2000, 200, 0).position, towards_it, world.actions});
-    auto& leader = *world.simulation->leader();
-    leader.start(animations, world.now);
+    world.simulation->set_player({30, creature_at(-2000, 200, 0).position, towards_it, world.actions});
+    auto& player = *world.simulation->player();
+    player.start(animations, world.now);
     data::Character character;
     character.hit_points = 10000;
     character.carried.push_back({1, 1, true});
-    leader.character = &character;
+    player.character = &character;
 
     auto kind = monster();
     kind.attack = 100;
@@ -561,40 +561,40 @@ TEST_CASE("a leader with a shield takes no damage from the attacks that its rais
     REQUIRE(added);
     world.simulation->actors()[*added].start(animations, 300.0F, world.now);
 
-    // Only a creature that the leader faces counts as an enemy.
+    // Only a creature that the player faces counts as an enemy.
     world.live(2.0F * frame);
-    CHECK(played_by(&leader.playing()) == 9);
-    leader.movement.face(0.0F);
+    CHECK(played_by(&player.playing()) == 9);
+    player.movement.face(0.0F);
     world.live(2.0F * frame);
-    CHECK(played_by(&leader.playing()) == 0);
+    CHECK(played_by(&player.playing()) == 0);
 
-    // The guard blocks what comes from within an eighth of a turn of where the leader faces.
+    // The guard blocks what comes from within an eighth of a turn of where the player faces.
     simulation::Steering steering;
     steering.blocks = true;
     world.simulation->set_steering(steering);
     for (const float turned : {0.0F, 100.0F, -100.0F}) {
-        leader.movement.face(towards_it + turned);
+        player.movement.face(towards_it + turned);
         world.live(4.0F);
-        CHECK(leader.guards());
-        CHECK(played_by(&leader.playing()) == 21);
+        CHECK(player.guards());
+        CHECK(played_by(&player.playing()) == 21);
         CHECK(character.hit_points == 10000);
     }
     const auto guard = [&](float arc) {
         const auto& from = world.simulation->actors()[*added].creature.position;
-        return world.simulation->surroundings().guard_of(level::first_party_member, from, arc);
+        return world.simulation->surroundings().guard_of(level::player_number, from, arc);
     };
     CHECK(guard(160.0F) == effects::Guard::Stops);
     CHECK(guard(50.0F) == effects::Guard::None);
     items.items[0].flags = data::ItemRecord::ReflectsProjectiles;
     CHECK(guard(160.0F) == effects::Guard::SendsBack);
     items.items[0].flags = 0;
-    leader.movement.face(towards_it + 200.0F);
+    player.movement.face(towards_it + 200.0F);
     world.live(4.0F);
     CHECK(character.hit_points < 10000);
 
     // Without a shield the guard stops nothing.
     character.carried.clear();
-    leader.movement.face(towards_it);
+    player.movement.face(towards_it);
     world.simulation->set_steering({});
     world.live(3.0F);
     const auto before = character.hit_points;
@@ -603,7 +603,7 @@ TEST_CASE("a leader with a shield takes no damage from the attacks that its rais
     CHECK(character.hit_points < before);
 }
 
-TEST_CASE("a thief takes gold of the member that the player leads, and holds it as a pile") {
+TEST_CASE("a thief takes gold of the player character, and holds it as a pile") {
     using PlaybackMode = data::ActionTable::PlaybackMode;
     constexpr std::uint16_t smallest_pile = 81;
     World world;
@@ -614,13 +614,13 @@ TEST_CASE("a thief takes gold of the member that the player leads, and holds it 
     items.items.resize(smallest_pile);
     world.simulation->set_combat_rules(rules::CombatRules(false), items);
     const auto animations = lasting_a_second({0, 1, 9, 10, 90});
-    world.simulation->set_leader({30, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
-    auto& leader = *world.simulation->leader();
-    leader.start(animations, world.now);
+    world.simulation->set_player({30, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
+    auto& player = *world.simulation->player();
+    player.start(animations, world.now);
     data::Character character;
     character.hit_points = 10000;
     character.gold = 8;
-    leader.character = &character;
+    player.character = &character;
 
     auto kind = monster();
     kind.chances.strike = 100;
@@ -660,12 +660,12 @@ TEST_CASE("the attacks with a creature's second weapon do the damage of that wea
         items.items[0].reach = reach;
         world.simulation->set_combat_rules(rules::CombatRules(false), items);
         const auto animations = lasting_a_second({0, 1, 9, result});
-        world.simulation->set_leader({30, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
-        auto& leader = *world.simulation->leader();
-        leader.start(animations, world.now);
+        world.simulation->set_player({30, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
+        auto& player = *world.simulation->player();
+        player.start(animations, world.now);
         data::Character character;
         character.hit_points = 10000;
-        leader.character = &character;
+        player.character = &character;
 
         auto kind = monster();
         kind.attack = 100;
@@ -685,7 +685,7 @@ TEST_CASE("the attacks with a creature's second weapon do the damage of that wea
 }
 
 TEST_CASE(
-    "a hit that a shield or armour stops throws sparks, and one of a big creature staggers the leader lightly all "
+    "a hit that a shield or armour stops throws sparks, and one of a big creature staggers the player lightly all "
     "the same and lose its guard by the rules of the Collector's Edition") {
     using PlaybackMode = data::ActionTable::PlaybackMode;
     constexpr std::uint8_t result = 10;
@@ -697,7 +697,7 @@ TEST_CASE(
         std::vector<simulation::Simulation::EffectLaunch> effects;
         bool winced = false;
         bool lost_its_guard = false;
-        formats::Vec3 leaders_feet;
+        formats::Vec3 player_feet;
         formats::Vec3 creatures_feet;
         float creatures_height = 0;
         float thrown_back = 0;
@@ -718,13 +718,13 @@ TEST_CASE(
         items.items[1].armour = armour;
         world.simulation->set_combat_rules(rules::CombatRules(steam), items);
         const auto animations = lasting_a_second({0, 1, 9, result, light_staggers});
-        world.simulation->set_leader({man, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
-        auto& leader = *world.simulation->leader();
-        leader.start(animations, world.now);
+        world.simulation->set_player({man, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
+        auto& player = *world.simulation->player();
+        player.start(animations, world.now);
         data::Character character;
         character.hit_points = 10000;
         character.carried = {{1, 1, true}, {2, 1, true}};
-        leader.character = &character;
+        player.character = &character;
         auto kind = monster();
         kind.attack = 100;
         kind.chances.strike = 100;
@@ -747,20 +747,20 @@ TEST_CASE(
         steering.blocks = shield > 0;
         for (int i = 0; i < 300 && fought.effects.empty(); ++i) {
             // After the guard drops by itself, raising it takes a new press.
-            steering.blocks = shield > 0 && (leader.guards() || i % 2 == 0);
+            steering.blocks = shield > 0 && (player.guards() || i % 2 == 0);
             world.simulation->set_steering(steering);
-            const bool guarded = leader.guards();
+            const bool guarded = player.guards();
             world.live(frame);
             const auto effects = world.simulation->effect_launches();
             fought.effects.assign(effects.begin(), effects.end());
-            fought.lost_its_guard = guarded && !leader.guards();
+            fought.lost_its_guard = guarded && !player.guards();
         }
-        fought.leaders_feet = leader.movement.feet();
+        fought.player_feet = player.movement.feet();
         fought.creatures_feet = actor.creature.position;
         fought.creatures_height = actor.life.body_height();
         world.live(frame);
-        fought.winced = leader.playing().find(Playback::Role::Overlay) != nullptr;
-        fought.thrown_back = leader.movement.feet().z - fought.leaders_feet.z;
+        fought.winced = player.playing().find(Playback::Role::Overlay) != nullptr;
+        fought.thrown_back = player.movement.feet().z - fought.player_feet.z;
         CHECK(character.hit_points == 10000);
         return fought;
     };
@@ -774,8 +774,8 @@ TEST_CASE(
             CHECK(at_the_shield.kind == sparks);
             CHECK(!at_the_shield.creature);
             REQUIRE(at_the_shield.shield);
-            CHECK(at_the_shield.shield->creature == level::first_party_member);
-            CHECK(at_the_shield.shield->socket == level::MembersShield);
+            CHECK(at_the_shield.shield->creature == level::player_number);
+            CHECK(at_the_shield.shield->socket == level::PlayerShield);
             CHECK(at_the_shield.shield->struck_from ==
                   blocked.creatures_feet + formats::Vec3{0.0F, 0.75F * blocked.creatures_height, 0.0F});
             CHECK(blocked.winced == (body_type == giant && !steam));
@@ -783,17 +783,17 @@ TEST_CASE(
             CHECK((blocked.thrown_back > 50.0F) == (body_type == giant));
         }
     }
-    // A weapon with a strike effect shows it as well, on the leader and 512 units towards the creature.
+    // A weapon with a strike effect shows it as well, on the player and 512 units towards the creature.
     const auto with_an_effect = fight(false, man, 0, 1000, 58);
     REQUIRE(with_an_effect.effects.size() == 2);
     CHECK(with_an_effect.effects.front().kind == sparks);
-    const auto& on_the_leader = with_an_effect.effects.back();
-    CHECK(on_the_leader.kind == 122);
-    CHECK(on_the_leader.creature == level::first_party_member);
-    const auto chest = with_an_effect.leaders_feet + formats::Vec3{0.0F, 0.75F * 1648.0F, 0.0F};
-    CHECK(on_the_leader.from.y == doctest::Approx(chest.y));
-    CHECK(on_the_leader.to.y == doctest::Approx(chest.y));
-    CHECK(on_the_leader.to.z == doctest::Approx(chest.z - 512.0F));
+    const auto& on_the_player = with_an_effect.effects.back();
+    CHECK(on_the_player.kind == 122);
+    CHECK(on_the_player.creature == level::player_number);
+    const auto chest = with_an_effect.player_feet + formats::Vec3{0.0F, 0.75F * 1648.0F, 0.0F};
+    CHECK(on_the_player.from.y == doctest::Approx(chest.y));
+    CHECK(on_the_player.to.y == doctest::Approx(chest.y));
+    CHECK(on_the_player.to.z == doctest::Approx(chest.z - 512.0F));
     for (const std::size_t body_type : {man, giant}) {
         CAPTURE(body_type);
         const auto stopped = fight(false, body_type, 0, 1000);
@@ -802,8 +802,8 @@ TEST_CASE(
         CHECK(before_it.kind == sparks);
         CHECK(!before_it.shield);
         CHECK(before_it.from == before_it.to);
-        // 380 units from the leader towards the creature, which is down the z axis, and as high as its chest.
-        const auto at = stopped.leaders_feet + formats::Vec3{0.0F, 0.75F * stopped.creatures_height, -380.0F};
+        // 380 units from the player towards the creature, which is down the z axis, and as high as its chest.
+        const auto at = stopped.player_feet + formats::Vec3{0.0F, 0.75F * stopped.creatures_height, -380.0F};
         CHECK(before_it.to.x == doctest::Approx(at.x));
         CHECK(before_it.to.y == doctest::Approx(at.y));
         CHECK(before_it.to.z == doctest::Approx(at.z));
@@ -812,7 +812,7 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("a creature with a shield raises it against a leader that attacks, and takes no damage from the attacks at "
+TEST_CASE("a creature with a shield raises it against a player that attacks, and takes no damage from the attacks at "
           "it") {
     using PlaybackMode = data::ActionTable::PlaybackMode;
     constexpr std::uint8_t raised = 13;
@@ -830,12 +830,12 @@ TEST_CASE("a creature with a shield raises it against a leader that attacks, and
         const auto animations = lasting_a_second({0, 1, 9, 11, raised});
         auto place = creature_at(-2000, 0, 0).position;
         place.z += 1200.0F;
-        world.simulation->set_leader({30, place, 512.0F, world.actions});
-        world.simulation->leader()->start(animations, world.now);
+        world.simulation->set_player({30, place, 512.0F, world.actions});
+        world.simulation->player()->start(animations, world.now);
         data::Character character;
         character.hit_points = 20;
         character.attributes[data::Dexterity] = 60;
-        world.simulation->leader()->character = &character;
+        world.simulation->player()->character = &character;
 
         auto kind = monster();
         kind.speed = 0;
@@ -884,7 +884,7 @@ TEST_CASE("a creature with a shield raises it against a leader that attacks, and
     }
 }
 
-TEST_CASE("the shield of a creature wears from the leader's attacks, and in the Collector's Edition it breaks") {
+TEST_CASE("the shield of a creature wears from the player's attacks, and in the Collector's Edition it breaks") {
     using PlaybackMode = data::ActionTable::PlaybackMode;
     constexpr std::uint8_t raised = 13;
     enum : std::uint16_t { fist = 1, buckler, sword };
@@ -915,9 +915,9 @@ TEST_CASE("the shield of a creature wears from the leader's attacks, and in the 
             }
             auto place = creature_at(-2000, 0, 0).position;
             place.z += 1200.0F;
-            world.simulation->set_leader({30, place, 512.0F, world.actions});
-            world.simulation->leader()->start(animations, world.now);
-            world.simulation->leader()->character = &character;
+            world.simulation->set_player({30, place, 512.0F, world.actions});
+            world.simulation->player()->start(animations, world.now);
+            world.simulation->player()->character = &character;
             auto made = creature_at(-2000, 0, 1);
             made.kind = 500;
             made.shield = 1;
@@ -952,7 +952,7 @@ TEST_CASE("the shield of a creature wears from the leader's attacks, and in the 
         CHECK(actor->creature.worn == (steam ? std::vector<std::uint16_t>{sword, buckler}
                                              : std::vector<std::uint16_t>{sword}));
 
-        // The shield is still worn, or broken, when the party comes back.
+        // The shield is still worn, or broken, when the player comes back.
         const auto broken = world.simulation->state();
         actor = &begin(&worn);
         CHECK(condition() == worn.creatures[0].shield_condition);
@@ -985,10 +985,10 @@ TEST_CASE("the weapons of a creature wear from its attacks in the Steam release,
             if (state != nullptr) {
                 world.simulation->resume(*state);
             }
-            world.simulation->set_leader({30, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
+            world.simulation->set_player({30, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
             character.hit_points = unhurt;
-            world.simulation->leader()->start(animations, world.now);
-            world.simulation->leader()->character = &character;
+            world.simulation->player()->start(animations, world.now);
+            world.simulation->player()->character = &character;
             auto kind = monster();
             kind.attack = 100;
             kind.chances.strike = 100;
@@ -1012,7 +1012,7 @@ TEST_CASE("the weapons of a creature wear from its attacks in the Steam release,
             continue;
         }
 
-        // They are as worn when the party comes back.
+        // They are as worn when the player comes back.
         actor = &begin(&worn);
         CHECK(actor->state().weapon_condition == worn.creatures[0].weapon_condition);
         CHECK(actor->weapon().left < 100.0F);
@@ -1028,7 +1028,7 @@ TEST_CASE("the weapons of a creature wear from its attacks in the Steam release,
     }
 }
 
-TEST_CASE("the shield of the leader wears from the attacks that it blocks, until it breaks") {
+TEST_CASE("the shield of the player wears from the attacks that it blocks, until it breaks") {
     World world;
     world.start();
     data::ItemTable items;
@@ -1041,13 +1041,13 @@ TEST_CASE("the shield of the leader wears from the attacks that it blocks, until
     const auto animations = lasting_a_second({0, 1, 9, 11, 13});
     auto place = creature_at(-2000, 0, 0).position;
     place.z += 1200.0F;
-    world.simulation->set_leader({30, place, 512.0F, world.actions});
-    auto& leader = *world.simulation->leader();
-    leader.start(animations, world.now);
+    world.simulation->set_player({30, place, 512.0F, world.actions});
+    auto& player = *world.simulation->player();
+    player.start(animations, world.now);
     data::Character character;
     character.hit_points = 1'000'000;
     character.carried = {{1, 1, true}};
-    leader.character = &character;
+    player.character = &character;
     auto kind = monster();
     kind.attack = 100;
     kind.chances.strike = 100;
@@ -1061,7 +1061,7 @@ TEST_CASE("the shield of the leader wears from the attacks that it blocks, until
     bool was_worn = false;
     for (int i = 0; i < 20000 && !character.carried.empty(); ++i) {
         simulation::Steering steering;
-        steering.blocks = leader.guards() || i % 2 == 0;
+        steering.blocks = player.guards() || i % 2 == 0;
         world.simulation->set_steering(steering);
         world.live(frame);
         was_worn = was_worn || (!character.carried.empty() && character.carried[0].condition);
@@ -1070,7 +1070,7 @@ TEST_CASE("the shield of the leader wears from the attacks that it blocks, until
     CHECK(character.carried.empty());
 }
 
-TEST_CASE("the leader drinks one potion at a time, and makes no melee attack with a ranged weapon in hand") {
+TEST_CASE("the player drinks one potion at a time, and makes no melee attack with a ranged weapon in hand") {
     enum : std::uint16_t { potion = 1, bow, fist };
     World world;
     world.start();
@@ -1089,15 +1089,15 @@ TEST_CASE("the leader drinks one potion at a time, and makes no melee attack wit
     world.simulation->set_spell_rules(spells, characters);
     CHECK(!world.simulation->use_item(0));
     const auto animations = lasting_a_second({0, 1, 9, 11, 62});
-    world.simulation->set_leader({30, creature_at(-2000, 0, 0).position, 512.0F, world.actions});
-    auto& leader = *world.simulation->leader();
-    leader.start(animations, world.now);
+    world.simulation->set_player({30, creature_at(-2000, 0, 0).position, 512.0F, world.actions});
+    auto& player = *world.simulation->player();
+    player.start(animations, world.now);
     CHECK(!world.simulation->use_item(0));
     data::Character character;
     character.hit_points = 1;
     character.attributes[data::Vitality] = 60;
     character.carried = {{potion, 3, false}, {bow, 1, true}};
-    leader.character = &character;
+    player.character = &character;
     CHECK(!world.simulation->use_item(1));
     CHECK(!world.simulation->use_item(2));
     REQUIRE(world.simulation->use_item(0));
@@ -1106,7 +1106,7 @@ TEST_CASE("the leader drinks one potion at a time, and makes no melee attack wit
     // It is busy for 1.8 seconds, and the potions have to wait for 4.
     CHECK(!world.simulation->use_item(0));
     world.live(3.0F);
-    CHECK(leader.can_use_items());
+    CHECK(player.can_use_items());
     CHECK(!world.simulation->use_item(0));
     world.live(1.1F);
     CHECK(character.carried[0].cooldown == 0.0F);
@@ -1118,14 +1118,14 @@ TEST_CASE("the leader drinks one potion at a time, and makes no melee attack wit
     character.ranged_in_hand = true;
     world.simulation->set_steering(strikes);
     world.live(frame);
-    CHECK(leader.can_use_items());
+    CHECK(player.can_use_items());
     character.ranged_in_hand = false;
     world.simulation->set_steering(strikes);
     world.live(frame);
-    CHECK(!leader.can_use_items());
+    CHECK(!player.can_use_items());
 }
 
-TEST_CASE("a creature that nothing hurts throws sparks from the leader's hits, and one that cannot be hit throws "
+TEST_CASE("a creature that nothing hurts throws sparks from the player's hits, and one that cannot be hit throws "
           "none") {
     constexpr std::uint8_t cannot_be_hurt = 0x45;
     constexpr std::uint8_t set_bit = 0x69;
@@ -1141,10 +1141,10 @@ TEST_CASE("a creature that nothing hurts throws sparks from the leader's hits, a
         world.simulation->set_combat_rules(rules::CombatRules(true), items);
         auto place = creature_at(-2000, 0, 0).position;
         place.z += 1200.0F;
-        world.simulation->set_leader({30, place, 512.0F, world.actions});
+        world.simulation->set_player({30, place, 512.0F, world.actions});
         data::Character character;
         character.hit_points = 20;
-        world.simulation->leader()->character = &character;
+        world.simulation->player()->character = &character;
         auto kind = monster();
         kind.speed = 0;
         kind.hit_points = {0, 0, 1};
@@ -1152,8 +1152,8 @@ TEST_CASE("a creature that nothing hurts throws sparks from the leader's hits, a
         if (!struck) {
             script.then(set_bit, {cannot_be_hit, 1});
         }
-        const auto added = world.simulation->add_creature(
-            creature_at(-2000, 0, 1), kind, simulation::CharacterScript(script.code, 0), world.actions);
+        const auto added = world.simulation->add_creature(creature_at(-2000, 0, 1), kind,
+                                                          simulation::NpcScript(script.code, 0), world.actions);
         REQUIRE(added);
         int thrown = 0;
         for (int i = 0; i < 90; ++i) {
@@ -1171,7 +1171,7 @@ TEST_CASE("a creature that nothing hurts throws sparks from the leader's hits, a
     }
 }
 
-TEST_CASE("the attacks of the leader hit the creature ahead until it is dead, which earns experience") {
+TEST_CASE("the attacks of the player hit the creature ahead until it is dead, which earns experience") {
     using PlaybackMode = data::ActionTable::PlaybackMode;
     World world;
     for (const std::size_t number : {action::stagger_medium, action::die}) {
@@ -1190,9 +1190,9 @@ TEST_CASE("the attacks of the leader hit the creature ahead until it is dead, wh
     auto place = creature_at(-2000, 0, 0).position;
     place.z += 1200.0F;
     // It looks down the z axis.
-    world.simulation->set_leader({30, place, 512.0F, world.actions});
-    auto& leader = *world.simulation->leader();
-    leader.start(animations, world.now);
+    world.simulation->set_player({30, place, 512.0F, world.actions});
+    auto& player = *world.simulation->player();
+    player.start(animations, world.now);
     data::Character character;
     character.hit_points = 20;
     character.attributes[data::Strength] = 25;
@@ -1229,11 +1229,11 @@ TEST_CASE("the attacks of the leader hit the creature ahead until it is dead, wh
             world.live(frame);
         }
     };
-    // A leader without a character hits nobody.
+    // A player without a character hits nobody.
     strike_for(3.0F);
     CHECK(!actors[ahead].life.dead());
 
-    leader.character = &character;
+    player.character = &character;
     const double from = world.now;
     std::set<std::uint8_t> played;
     std::vector<simulation::Simulation::EffectLaunch> bled;
@@ -1248,8 +1248,8 @@ TEST_CASE("the attacks of the leader hit the creature ahead until it is dead, wh
     // seconds for the first swing, 0.61 for one with this Agility, and 0.65 until it lands.
     CHECK(world.now - from >= 2.06 - 2.0 * double{frame});
     CHECK(played.contains(11));
-    // Each hit shows the blood of the creature's kind, between the creature and the leader. By the last hit the
-    // creature has turned to the leader.
+    // Each hit shows the blood of the creature's kind, between the creature and the player. By the last hit the
+    // creature has turned to the player.
     REQUIRE(bled.size() == 3);
     const auto& last = bled.back();
     const auto feet = actors[ahead].creature.position;
@@ -1296,7 +1296,7 @@ TEST_CASE("the attacks of the leader hit the creature ahead until it is dead, wh
     REQUIRE(character.skill_experience.size() == 1);
     CHECK(character.skill_experience.at(2) >= 1);
     CHECK(character.skill_experience.at(2) <= 5);
-    // The killing hit knocks the creature back, away from the leader. The distance is half of the amount by which its
+    // The killing hit knocks the creature back, away from the player. The distance is half of the amount by which its
     // speed of 3072, plus 128 for each hit point, exceeds 480, the speed at which it stops.
     CHECK(world.simulation->actors()[ahead].creature.position == firm.position);
     world.live(2.0F);
@@ -1333,7 +1333,7 @@ TEST_CASE("the second weapon of a pair deals the second hit of a move, a sweep m
     character.attributes[data::Strength] = 25;
     character.attributes[data::Dexterity] = 60;
     character.attributes[data::Agility] = 20;
-    // The leader looks down the z axis.
+    // The player looks down the z axis.
     constexpr float heading = 512.0F;
     auto place = creature_at(-2000, 0, 0).position;
     place.z += 1200.0F;
@@ -1343,7 +1343,7 @@ TEST_CASE("the second weapon of a pair deals the second hit of a move, a sweep m
     auto kind = monster();
     kind.speed = 0;
     kind.hit_points = {0, 0, 10000};
-    // A creature 1000 units from the leader, `aside` units of angle from where the leader looks.
+    // A creature 1000 units from the player, `aside` units of angle from where the player looks.
     const auto add = [&](float aside, std::uint32_t object) {
         const float angle = (heading + aside) / 1024.0F * 2.0F * std::numbers::pi_v<float>;
         auto made = creature_at(-2000, 0, object);
@@ -1381,9 +1381,9 @@ TEST_CASE("the second weapon of a pair deals the second hit of a move, a sweep m
         character.skills[2] = 5;
         const auto stance = rules::weapon_stance(character, items, combat_rules.skills().kung_fu);
         REQUIRE(stance == 3);
-        world.simulation->set_leader({30, place, heading, world.actions, stance});
-        world.simulation->leader()->start(animations, world.now);
-        world.simulation->leader()->character = &character;
+        world.simulation->set_player({30, place, heading, world.actions, stance});
+        world.simulation->player()->start(animations, world.now);
+        world.simulation->player()->character = &character;
         const auto ahead = add(0.0F, 1);
         const auto to_one_side = add(200.0F, 2);
         const auto to_the_other = add(-200.0F, 3);
@@ -1400,9 +1400,9 @@ TEST_CASE("the second weapon of a pair deals the second hit of a move, a sweep m
         character.skills[1] = 1;
         const auto stance = rules::weapon_stance(character, items, combat_rules.skills().kung_fu);
         REQUIRE(stance == 6);
-        world.simulation->set_leader({30, place, heading, world.actions, stance});
-        world.simulation->leader()->start(animations, world.now);
-        world.simulation->leader()->character = &character;
+        world.simulation->set_player({30, place, heading, world.actions, stance});
+        world.simulation->player()->start(animations, world.now);
+        world.simulation->player()->character = &character;
         const auto ahead = add(0.0F, 1);
 
         const auto lost = lost_over(6.0F);
@@ -1454,7 +1454,7 @@ TEST_CASE("a creature has moved until somebody has seen to it, also when it turn
     CHECK(turns.moved);
 }
 
-TEST_CASE("the areas of a level have the member of the party and the creatures that are not gone") {
+TEST_CASE("the areas of a level have the player character and the creatures that are not gone") {
     using formats::SceneBounds;
     World world;
     const auto feet = creature_at(-200, 0, 0).position;
@@ -1468,7 +1468,7 @@ TEST_CASE("the areas of a level have the member of the party and the creatures t
     area.watch = SceneBounds::Watch::NamedCreature;
     area.creature = {this_level * 100000 + 7};
     world.tables.bounds.areas.push_back(area);
-    area.watch = SceneBounds::Watch::PartyMember;
+    area.watch = SceneBounds::Watch::Player;
     area.state = 4;
     world.tables.bounds.areas.push_back(area);
     formats::SceneSpecials::Special special;
@@ -1485,7 +1485,7 @@ TEST_CASE("the areas of a level have the member of the party and the creatures t
     CHECK(flag(3) == 1);
     CHECK(flag(4) == 0);
     CHECK(flag(5) == 0);
-    world.member = simulation::target_at(feet);
+    world.player = simulation::target_at(feet);
     world.live(1.5F);
     CHECK(flag(3) == 0);
     CHECK(flag(4) == 1);
@@ -1786,7 +1786,7 @@ TEST_CASE("a prop that events move is in the way where it is now, and goes there
     CHECK(wall_begins(world.simulation->obstacles()) == doctest::Approx(*at_first + 1600.0F));
 }
 
-TEST_CASE("an isle of shadow that goes round a point carries the leader who stands on it") {
+TEST_CASE("an isle of shadow that goes round a point carries the player who stands on it") {
     constexpr std::int32_t first = this_level * 100000;
     constexpr Vec3 centre{-4000, 160, 0};
     const auto is_carried = [&](std::uint16_t kind) {
@@ -1802,15 +1802,15 @@ TEST_CASE("an isle of shadow that goes round a point carries the leader who stan
         isle.prop.position = centre + Vec3{0, 0, 500};
         isle.prop.transform = model::world_transform(isle.prop.position, {}, 1.0F);
         world.simulation->add_props(std::vector{isle});
-        world.simulation->set_leader({30, isle.prop.position + Vec3{50, 0, 30}, 0.0F, world.actions});
+        world.simulation->set_player({30, isle.prop.position + Vec3{50, 0, 30}, 0.0F, world.actions});
         world.live(0.5F);
-        CHECK(world.simulation->leader()->movement.feet().y == doctest::Approx(160.0F));
+        CHECK(world.simulation->player()->movement.feet().y == doctest::Approx(160.0F));
         world.flags.set(segment, 9, 1);
         world.live(1.0F);
         const auto& prop = world.simulation->props()[0].prop();
         CHECK(length(prop.position - (centre + Vec3{500, 0, 0})) < 30.0F);
         CHECK(prop.angles.x == (kind == 285 ? 0.0F : prop.angles.y));
-        return length(world.simulation->leader()->movement.feet() - (prop.position + Vec3{50, 0, 30})) < 1.0F;
+        return length(world.simulation->player()->movement.feet() - (prop.position + Vec3{50, 0, 30})) < 1.0F;
     };
     CHECK(is_carried(285));
     CHECK(!is_carried(284));
@@ -1839,13 +1839,13 @@ TEST_CASE("a doorway whose door moves is cleared of everybody, and a wall holds 
     by_the_wall.dormant = true;
     world.add(stands);
     world.add(by_the_wall);
-    world.simulation->set_leader({30, creature_at(-90, 200, 0).position, 0.0F, world.actions});
+    world.simulation->set_player({30, creature_at(-90, 200, 0).position, 0.0F, world.actions});
     world.live(2.0F * frame);
     CHECK(world.simulation->actors()[0].creature.position.x == -1600.0F);
     world.flags.set(segment, 9, 1);
     world.live(3.0F * frame);
     CHECK(world.simulation->actors()[0].creature.position.x == doctest::Approx(-2400.0F));
-    CHECK(world.simulation->leader()->movement.feet().x == doctest::Approx(-2400.0F));
+    CHECK(world.simulation->player()->movement.feet().x == doctest::Approx(-2400.0F));
     CHECK(world.simulation->actors()[1].creature.position.x > -480.0F);
     CHECK(world.simulation->actors()[1].creature.position.x < -160.0F);
 }
@@ -2010,7 +2010,7 @@ TEST_CASE("creatures collide with a prop that moves where it is now, and with no
     }
 }
 
-TEST_CASE("the leader breaks a prop with one swing, whose hit may be broken off, and it stays in pieces") {
+TEST_CASE("the player breaks a prop with one swing, whose hit may be broken off, and it stays in pieces") {
     constexpr std::uint32_t crate = 1;
     constexpr std::uint32_t chest = 2;
     World world;
@@ -2026,32 +2026,32 @@ TEST_CASE("the leader breaks a prop with one swing, whose hit may be broken off,
     world.simulation->add_props(given);
     const auto in_pieces = [&] { return world.simulation->props()[0].shows_second_model(); };
 
-    // There is no leader to swing at it.
+    // There is no player to swing at it.
     CHECK(world.simulation->can_break(crate));
     CHECK(!world.simulation->can_break(chest));
     CHECK(!world.simulation->use(crate, world.now));
 
     const auto animations = lasting_a_second({0, 1, 10});
-    world.simulation->set_leader({30, creature_at(-2000, 0, 0).position, 512.0F, world.actions});
-    auto& leader = *world.simulation->leader();
-    leader.start(animations, world.now);
+    world.simulation->set_player({30, creature_at(-2000, 0, 0).position, 512.0F, world.actions});
+    auto& player = *world.simulation->player();
+    player.start(animations, world.now);
     data::Character character;
     character.hit_points = 20;
-    leader.character = &character;
-    CHECK(leader.animations().contains(10));
+    player.character = &character;
+    CHECK(player.animations().contains(10));
     CHECK(!world.simulation->use(chest, world.now));
 
     // Damage interrupts the swing, but its attack delay goes on.
     CHECK(world.simulation->use(crate, world.now));
     world.live(0.1F);
-    CHECK(!leader.as_a_target().strikes);
-    leader.lose(5, rules::CombatRules(false));
+    CHECK(!player.as_a_target().strikes);
+    player.lose(5, rules::CombatRules(false));
     world.live(3.0F);
     CHECK(!in_pieces());
 
     CHECK(world.simulation->use(crate, world.now));
     world.live(0.3F);
-    const auto* swing = leader.playing().find(Playback::Role::Overlay);
+    const auto* swing = player.playing().find(Playback::Role::Overlay);
     REQUIRE(swing != nullptr);
     CHECK(swing->number == 10);
     CHECK(!in_pieces());
@@ -2131,9 +2131,9 @@ struct WorldWithTreasure : World {
         simulation->resume(state != nullptr ? *state : data::LevelState{});
         auto place = chest_at;
         place.z -= 1500.0F;
-        simulation->set_leader({30, place, 0.0F, actions});
-        simulation->leader()->start(moves, now);
-        simulation->leader()->character = &character;
+        simulation->set_player({30, place, 0.0F, actions});
+        simulation->player()->start(moves, now);
+        simulation->player()->character = &character;
     }
     std::vector<std::uint16_t> ground_items() const {
         std::vector<std::uint16_t> numbers;
@@ -2159,7 +2159,7 @@ struct WorldWithTreasure : World {
 
 } // namespace
 
-TEST_CASE("a container drops its treasure before it as it opens, where the leader picks it up") {
+TEST_CASE("a container drops its treasure before it as it opens, where the player picks it up") {
     WorldWithTreasure world;
     world.add_trap(1, 7);
     world.tables.traps.traps.back().treasure = 1;
@@ -2182,7 +2182,7 @@ TEST_CASE("a container drops its treasure before it as it opens, where the leade
     }
     world.live(1.0F);
 
-    // The drop is permanent, also when the party leaves and comes back.
+    // The drop is permanent, also when the player leaves and comes back.
     const auto left = world.simulation->state();
     CHECK(left.dropped.size() == 2);
     world.begin(false, &left);
@@ -2209,7 +2209,7 @@ TEST_CASE("a container drops its treasure before it as it opens, where the leade
     CHECK(world.simulation->state().dropped.empty());
 }
 
-TEST_CASE("a character whose script drops an item has it lie beside them, where the leader can take it") {
+TEST_CASE("an NPC whose script drops an item has it lie beside them, where the player can take it") {
     constexpr std::uint8_t drops_an_item = 0x70;
     constexpr std::uint8_t waits = 0x21;
     WorldWithTreasure world;
@@ -2217,8 +2217,7 @@ TEST_CASE("a character whose script drops an item has it lie beside them, where 
     const auto script =
         ScriptBuilder().then(drops_an_item, {0}).then(drops_an_item, {WorldWithTreasure::key}).then(waits, {30000});
     const auto character = creature_at(-2000, 0, 1);
-    REQUIRE(world.simulation->add_creature(character, monster(),
-                                           simulation::CharacterScript(script.code, 0), world.actions));
+    REQUIRE(world.simulation->add_creature(character, monster(), simulation::NpcScript(script.code, 0), world.actions));
     world.live(1.0F);
     REQUIRE(world.ground_items() == std::vector<std::uint16_t>{WorldWithTreasure::key});
     const auto& item = world.simulation->items().all()[0];
@@ -2229,7 +2228,7 @@ TEST_CASE("a character whose script drops an item has it lie beside them, where 
     CHECK(world.character.carries(WorldWithTreasure::key));
 }
 
-TEST_CASE("an item that is attached to a prop lies at its bone, turned as the bone is, where the leader can take it") {
+TEST_CASE("an item that is attached to a prop lies at its bone, turned as the bone is, where the player can take it") {
     WorldWithTreasure world;
     formats::SceneTriggers::Trigger attaches;
     attaches.event = "attach";
@@ -2302,7 +2301,7 @@ TEST_CASE("a prop that breaks drops what it held with stars over it") {
     }
 }
 
-TEST_CASE("what the leader finds in the Steam release is made by the level of its lock or of whom it was on") {
+TEST_CASE("what the player finds in the Steam release is made by the level of its lock or of whom it was on") {
     const auto make_it_rolled = [](WorldWithTreasure& world) {
         for (auto& item : world.items.items) {
             item.quality = data::ItemRecord::rolled_quality;
@@ -2379,7 +2378,7 @@ TEST_CASE("the dead of the Collector's Edition let fall what they held, and what
         CHECK(item.seconds_left == doctest::Approx(60.0).epsilon(0.01));
     }
 
-    // The corpse is still there when the party comes back.
+    // The corpse is still there when the player comes back.
     world.live(2.0F);
     const auto left = world.simulation->state();
     world.begin(false, &left);
@@ -2414,7 +2413,7 @@ TEST_CASE("what a creature carried of its thefts falls with its treasure when it
     CHECK(thief->holds == std::vector<std::uint16_t>{world.key, world.sword, world.potion, world.gold, world.bomb});
 }
 
-TEST_CASE("the dead of the Steam Edition keep what they had on them until a member has taken all of it") {
+TEST_CASE("the dead of the Steam Edition keep what they had on them until a player has taken all of it") {
     WorldWithTreasure world;
     world.begin(true);
     world.add_a_victim().crush(true);
@@ -2502,7 +2501,7 @@ TEST_CASE("an item that the level has is taken once, with what its trap and its 
     CHECK(world.simulation->state() == left);
 
     world.character.hit_points = 0;
-    world.simulation->leader()->lose(1, rules::CombatRules(false));
+    world.simulation->player()->lose(1, rules::CombatRules(false));
     CHECK(!world.simulation->pick_up(id_of(world.altar)));
 }
 
@@ -2532,7 +2531,7 @@ TEST_CASE("an event moves an item that lies in the level, and keeps everybody fr
     CHECK(!world.simulation->can_be_picked_up(item));
 }
 
-TEST_CASE("what lies there for a time goes once nobody is near, or at once when the party is far away") {
+TEST_CASE("what lies there for a time goes once nobody is near, or at once when the player is far away") {
     data::ItemTable items;
     items.items.resize(2);
     items.items[1].flags = data::ItemRecord::CannotBePickedUp;
@@ -2795,7 +2794,8 @@ TEST_CASE("a level that is come back to shows what was opened and turned on ther
     CHECK(!props[1].on());
 }
 
-TEST_CASE("a member sends up bubbles while it holds its breath under water, drowns without any, and draws it again above") {
+TEST_CASE(
+    "a player sends up bubbles while it holds its breath under water, drowns without any, and draws it again above") {
     const auto actions = table_of_actions();
     const data::ItemTable no_items;
     simulation::WorldFlags flags;
@@ -2803,11 +2803,11 @@ TEST_CASE("a member sends up bubbles while it holds its breath under water, drow
     simulation::Simulation simulation([](const Vec3&, const simulation::Obstacles&) { return 0.0F; },
                                       [&](const Vec3& place) { return place.y < surface; }, flags, nullptr);
     simulation.set_combat_rules(rules::CombatRules(false), no_items);
-    simulation.set_leader({30, {}, 0.0F, actions});
-    auto& leader = *simulation.leader();
+    simulation.set_player({30, {}, 0.0F, actions});
+    auto& player = *simulation.player();
     data::Character character;
     character.hit_points = 9;
-    leader.character = &character;
+    player.character = &character;
     double now = 0.0;
     std::vector<simulation::Simulation::EffectLaunch> shown;
     const auto live = [&](float seconds) {
@@ -2822,14 +2822,14 @@ TEST_CASE("a member sends up bubbles while it holds its breath under water, drow
 
     live(3.9F);
     CHECK(shown.empty());
-    CHECK(leader.breath_spent() == 0);
+    CHECK(player.breath_spent() == 0);
     live(0.2F);
     REQUIRE(shown.size() == 1);
     CHECK(shown[0].kind == 43);
-    CHECK(shown[0].source == level::first_party_member);
-    CHECK(shown[0].from.y > leader.movement.body().height / 2.0F);
-    CHECK(shown[0].from.y < leader.movement.body().height);
-    CHECK(leader.breath_spent() == 4);
+    CHECK(shown[0].source == level::player_number);
+    CHECK(shown[0].from.y > player.movement.body().height / 2.0F);
+    CHECK(shown[0].from.y < player.movement.body().height);
+    CHECK(player.breath_spent() == 4);
 
     SUBCASE("without Vitality it has 10 seconds, and loses hit points every four after them") {
         live(4.0F);
@@ -2837,28 +2837,28 @@ TEST_CASE("a member sends up bubbles while it holds its breath under water, drow
         CHECK(character.hit_points == 9);
         live(4.0F);
         CHECK(shown.empty());
-        CHECK(leader.breath_spent() == 12);
+        CHECK(player.breath_spent() == 12);
         CHECK(character.hit_points >= 5);
         CHECK(character.hit_points <= 6);
         live(12.0F);
         CHECK(shown.empty());
-        CHECK(leader.dead());
+        CHECK(player.dead());
     }
     SUBCASE("it has no more of it on another level") {
         live(3.0F);
         simulation::Simulation elsewhere([](const Vec3&, const simulation::Obstacles&) { return 0.0F; },
                                          [&](const Vec3& place) { return place.y < surface; }, flags, nullptr);
         elsewhere.set_combat_rules(rules::CombatRules(false), no_items);
-        elsewhere.set_leader({30, {}, 0.0F, actions});
-        elsewhere.leader()->character = &character;
-        CHECK(elsewhere.leader()->breath_spent() == 4);
+        elsewhere.set_player({30, {}, 0.0F, actions});
+        elsewhere.player()->character = &character;
+        CHECK(elsewhere.player()->breath_spent() == 4);
         elsewhere.update(1.0F, now + 1.0, std::nullopt);
-        CHECK(elsewhere.leader()->breath_spent() == 8);
+        CHECK(elsewhere.player()->breath_spent() == 8);
     }
     SUBCASE("it has all its breath again as soon as its head is out") {
         surface = 1000.0F;
         live(0.1F);
-        CHECK(leader.breath_spent() == 0);
+        CHECK(player.breath_spent() == 0);
         live(20.0F);
         CHECK(shown.empty());
         CHECK(character.hit_points == 9);
@@ -2869,19 +2869,19 @@ TEST_CASE("a member sends up bubbles while it holds its breath under water, drow
         CHECK(shown.size() == 1);
     }
     SUBCASE("it breathes while it floats at the surface, also when it looks down") {
-        surface = 0.81F * leader.movement.body().height;
+        surface = 0.81F * player.movement.body().height;
         simulation::Steering looks_down;
         looks_down.pitch = 500.0F;
         simulation.set_steering(looks_down);
         live(8.0F);
-        CHECK(leader.movement.swims());
-        CHECK(leader.movement.pitch() == simulation::PartyMovement::max_pitch);
+        CHECK(player.movement.swims());
+        CHECK(player.movement.pitch() == simulation::PlayerMovement::max_pitch);
         CHECK(shown.empty());
-        CHECK(leader.breath_spent() == 0);
+        CHECK(player.breath_spent() == 0);
     }
 }
 
-TEST_CASE("the arrow of a creature flies to the leader and hurts it, and the creature shows what it has in its hands") {
+TEST_CASE("the arrow of a creature flies to the player and hurts it, and the creature shows what it has in its hands") {
     constexpr std::size_t bow_model = 2;
     constexpr std::size_t arrow_model = 3;
     for (const bool steam : {false, true}) {
@@ -2904,7 +2904,7 @@ TEST_CASE("the arrow of a creature flies to the leader and hurts it, and the cre
         flies.world_model = arrow_model;
         world.character.hit_points = 1000;
         world.begin(steam);
-        const auto at = world.simulation->leader()->movement.feet();
+        const auto at = world.simulation->player()->movement.feet();
 
         auto made = creature_at(-2000, 0, 1);
         made.position.z = at.z + 2500.0F;
@@ -2930,7 +2930,7 @@ TEST_CASE("the arrow of a creature flies to the leader and hurts it, and the cre
             for (const auto& missile : world.simulation->missiles()) {
                 CHECK(missile.ground_item.item == arrow);
                 CHECK(missile.ground_item.model == arrow_model);
-                // It flies level and straight at the leader, pointing along its direction of flight.
+                // It flies level and straight at the player, pointing along its direction of flight.
                 CHECK(missile.ground_item.position.x == doctest::Approx(at.x));
                 CHECK(missile.ground_item.angles.y == doctest::Approx(512.0F));
                 nearest = std::min(nearest, missile.ground_item.position.z - at.z);
@@ -2971,12 +2971,12 @@ TEST_CASE("an arrow wears the shield that blocks it in the Steam release, and no
         world.character.hit_points = 1'000'000;
         world.character.carried = {{shield, 1, true}};
         world.begin(steam);
-        auto& leader = *world.simulation->leader();
+        auto& player = *world.simulation->player();
         const auto animations = lasting_a_second({0, 1, 9, 11, 13});
-        leader.start(animations, world.now);
+        player.start(animations, world.now);
 
         auto made = creature_at(-2000, 0, 1);
-        made.position.z = leader.movement.feet().z + 2500.0F;
+        made.position.z = player.movement.feet().z + 2500.0F;
         made.ranged_weapon = bow;
         made.put_away = {{bow, 1, std::uint8_t{0}}, {arrow, 1, std::uint8_t{1}}};
         auto kind = monster();
@@ -2991,7 +2991,7 @@ TEST_CASE("an arrow wears the shield that blocks it in the Steam release, and no
         bool in_the_air = false;
         for (int i = 0; i < 6000; ++i) {
             simulation::Steering steering;
-            steering.blocks = leader.guards() || i % 2 == 0;
+            steering.blocks = player.guards() || i % 2 == 0;
             world.simulation->set_steering(steering);
             world.live(frame);
             arrows += !in_the_air && !world.simulation->missiles().empty();
@@ -3003,7 +3003,7 @@ TEST_CASE("an arrow wears the shield that blocks it in the Steam release, and no
     }
 }
 
-TEST_CASE("the leader shoots the arrow of its bow at the foe ahead until that is dead, and uses no arrow up") {
+TEST_CASE("the player shoots the arrow of its bow at the foe ahead until that is dead, and uses no arrow up") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         WorldWithTreasure world;
@@ -3023,8 +3023,8 @@ TEST_CASE("the leader shoots the arrow of its bow at the foe ahead until that is
         world.character.ranged_in_hand = true;
         world.moves = lasting_a_second({0, 1, 9, 11, 12, 61, 62});
         world.begin(steam);
-        const auto& leader = *world.simulation->leader();
-        const auto at = leader.movement.feet();
+        const auto& player = *world.simulation->player();
+        const auto at = player.movement.feet();
 
         // Within 2,048 units no aim strays, whatever the skill.
         auto made = creature_at(-2000, 0, 1);
@@ -3049,7 +3049,7 @@ TEST_CASE("the leader shoots the arrow of its bow at the foe ahead until that is
             REQUIRE(world.now - from < 60.0);
             for (const auto& missile : world.simulation->missiles()) {
                 CHECK(missile.ground_item.item == arrow);
-                // Straight at the creature, which is as tall as the leader.
+                // Straight at the creature, which is as tall as the player.
                 CHECK(missile.ground_item.position.x == doctest::Approx(at.x));
                 CHECK(missile.direction.z == doctest::Approx(1.0F));
             }
@@ -3071,7 +3071,7 @@ TEST_CASE("the leader shoots the arrow of its bow at the foe ahead until that is
     }
 }
 
-TEST_CASE("without a foe the leader throws where it looks, keeps its weapons, and cannot pick up what it threw") {
+TEST_CASE("without a foe the player throws where it looks, keeps its weapons, and cannot pick up what it threw") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         WorldWithTreasure world;
@@ -3083,16 +3083,16 @@ TEST_CASE("without a foe the leader throws where it looks, keeps its weapons, an
         world.moves = lasting_a_second({0, 1, 9, 11, 12, 60});
         world.begin(steam);
         // It faces the wall that begins at x = -10, in level units.
-        world.simulation->set_leader({30, creature_at(-500, 50, 0).position, 256.0F, world.actions});
-        auto& leader = *world.simulation->leader();
-        leader.start(world.moves, world.now);
-        leader.character = &world.character;
+        world.simulation->set_player({30, creature_at(-500, 50, 0).position, 256.0F, world.actions});
+        auto& player = *world.simulation->player();
+        player.start(world.moves, world.now);
+        player.character = &world.character;
 
         // A pitch of 32 units downwards throws level, and each unit below that one unit upwards.
         constexpr float level_pitch = 32.0F;
         simulation::Steering steering;
         steering.strikes = true;
-        steering.pitch = level_pitch - leader.movement.pitch();
+        steering.pitch = level_pitch - player.movement.pitch();
         world.simulation->set_steering(steering);
         std::optional<Vec3> direction;
         for (int i = 0; i < 300 && world.ground_items().empty(); ++i) {
@@ -3121,7 +3121,7 @@ TEST_CASE("without a foe the leader throws where it looks, keeps its weapons, an
         REQUIRE(!world.simulation->missiles().empty());
         CHECK(world.simulation->missiles().front().direction.y ==
               doctest::Approx(std::sin(64.0F / 1024.0F * 2.0F * std::numbers::pi_v<float>)).epsilon(0.001));
-        // What has flown is gone after its five seconds, though the leader stands near it.
+        // What has flown is gone after its five seconds, though the player stands near it.
         world.live(8.0F);
         CHECK(world.ground_items().empty());
     }
@@ -3142,7 +3142,7 @@ TEST_CASE("the arrow of a creature hurts another creature that comes into its wa
     flies.range = 12288;
     world.character.hit_points = 1'000'000;
     world.begin(false);
-    const auto at = world.simulation->leader()->movement.feet();
+    const auto at = world.simulation->player()->movement.feet();
 
     auto kind = monster();
     kind.speed = 0;
@@ -3185,8 +3185,8 @@ TEST_CASE("a thrown weapon flies on past where its target stood, and lies for fi
     world.start();
     world.simulation->set_combat_rules(rules::CombatRules(false), world.items);
     world.simulation->set_loot_rules({world.treasures, world.lists, world.items}, world.item_models);
-    // Nothing can hit a member that is not the leader.
-    world.member = simulation::target_at(creature_at(-320, 50, 0).position);
+    // Nothing can hit a player that has no `PlayerCharacter`.
+    world.player = simulation::target_at(creature_at(-320, 50, 0).position);
     auto made = creature_at(-500, 50, 1);
     made.heading = 256.0F;
     made.ranged_weapon = knife;

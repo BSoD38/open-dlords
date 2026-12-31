@@ -113,7 +113,7 @@ stands idle.
   body, such as kicks, jumps, bites and the finisher of a combo, eased in over 0.2
   seconds.
 - **Over the body, held**: three actions. They hold a gun at the ready, hold a block and
-  show the cough of a member that is [ill](statuses.md#the-conditions).
+  show the cough of a player that is [ill](statuses.md#the-conditions).
 
 Some body types have no animations for the upper body alone. For lists of body types in the code,
 the monsters with combos among them, the actions that are played over the body for everyone else
@@ -124,7 +124,7 @@ animation the body is in (`0044aae0`, `0044abe0`):
 
 - From the stance of a fight, also one that is to follow, from looking around and from
   turning on the spot, the creature first goes back to standing as it does out of a fight. A
-  member of the party can be marked to skip this.
+  player character can be marked to skip this.
 - From the steps of a fight it goes over to walking.
 
 When the action has ended and the body still stands, the creature goes back into the stance
@@ -139,26 +139,26 @@ asks a routine which animation that is:
 |---|---|
 | 0 | As a rule |
 | 9 | In a fight |
-| 62 | In a fight, a member of the party with a bow in hand |
+| 62 | In a fight, a player character with a bow in hand |
 | 152 | Hovering |
-| 170 | A member of the party in water |
+| 170 | A player character in water |
 
 One kind of creature has two more, by what the single creature is. The Steam release has one
 more: in one state a creature stands in 21, an animation of blocking.
 
-### A member that is dressed
+### A player that is dressed
 
-The routine that builds the model of a member of the party from what it wears (`004825a0`;
-Steam `00498fb0`) runs [whenever that changes](monsters-and-items.md#the-textures-of-a-member).
-It does this to what the member plays, whatever changed:
+The routine that builds the model of a player character from what it wears (`004825a0`; Steam
+`00498fb0`) runs [whenever that changes](monsters-and-items.md#the-textures-of-a-player). It
+does this to what the player plays, whatever changed:
 
 - **It stops everything that the model plays**, at once and without easing (`0046fc10`): the
   animation of the body, what is played over it and what is held over it.
-- **It removes the member's delayed actions of type 60**, which show an item in a socket
+- **It removes the player's delayed actions of type 60**, which show an item in a socket
   ([effect-launching.md](effect-launching.md#delayed-actions)). The others stay, so an
   attack that is on its way still lands.
-- **It ends by putting the member in the state of standing**, with a flag set (`006aaeb8`;
-  Steam `007e36ec`) that makes the idle animation 0 whatever the member is in. The animation
+- **It ends by putting the player in the state of standing**, with a flag set (`006aaeb8`;
+  Steam `007e36ec`) that makes the idle animation 0 whatever the player is in. The animation
   eases in over 0.3 seconds from nothing, so the body goes from the pose of its skeleton
   into standing.
 
@@ -191,13 +191,13 @@ such a piece the animation that its body is in.
 - `odl::simulation::act` has a creature do an action by its body type, whether it is mirrored and
   the stance it is in, with what the game does before an action over the body, and at a speed
   for what the whole body is in; `update` takes it back into its stance afterwards.
-- `PartyMember::dress_again` is for [a member that is dressed](#a-member-that-is-dressed): the
-  scenes call it when what the leader wears or its weapon stance changes, and the `start` that
-  follows eases the member into standing at ease.
+- `PlayerCharacter::dress_again` is for [a player that is dressed](#a-player-that-is-dressed): the
+  scenes call it when what the player wears or its weapon stance changes, and the `start` that
+  follows eases the player into standing at ease.
 - The [viewer](../viewer.md#actions) has a body do the actions one after another.
 
 Not as in the game: Granny keeps the four values of a curve as bytes, the code here as they
-are; and all animations play at their own speed, but for the steps behind a member's
+are; and all animations play at their own speed, but for the steps behind a player's
 [guard](combat.md#other-rules-in-steam) in the Steam release.
 
 It does not do:

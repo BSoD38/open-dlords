@@ -8,7 +8,7 @@
 #include "engine/rules/casting.h"
 #include "engine/rules/combat.h"
 #include "engine/simulation/acting_creature.h"
-#include "engine/simulation/character_script.h"
+#include "engine/simulation/npc_script.h"
 #include "engine/simulation/crushing.h"
 #include "engine/simulation/obstacles.h"
 
@@ -27,7 +27,7 @@ namespace odl::simulation {
 // Whether the creature is ever active: awake, or able to be woken.
 bool acts(const level::Creature& creature);
 
-// Blood effect kinds, indexed by the number in the creature's record. A party member uses the first (1.5C
+// Blood effect kinds, indexed by the number in the creature's record. A player character uses the first (1.5C
 // `0041ba50`).
 inline constexpr std::array<std::uint8_t, 3> kinds_of_blood{107, 108, 112};
 
@@ -35,17 +35,17 @@ inline constexpr std::array<std::uint8_t, 3> kinds_of_blood{107, 108, 112};
 class Actor {
 public:
     // The table has to outlive it.
-    Actor(const level::Creature& creature, const formats::MonsterRecord& kind, std::optional<CharacterScript> script,
+    Actor(const level::Creature& creature, const formats::MonsterRecord& kind, std::optional<NpcScript> script,
           const data::ActionTable& actions);
 
     // Starts the animation of its current action, once its model is loaded. The animations have to outlive it.
     // `radius` is that of its bounding sphere, in world units.
     void start(const model::AnimationSet& animations, float radius, double now);
     bool is_started() const;
-    // Advances it by `seconds`, up to `now`. `target`, `others` and `leader`: see `Surroundings`.
+    // Advances it by `seconds`, up to `now`. `target`, `others` and `untargeted_player`: see `Surroundings`.
     void update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
                 const std::optional<Target>& target, std::span<const Fellow> others = {},
-                const std::optional<Target>& leader = std::nullopt);
+                const std::optional<Target>& untargeted_player = std::nullopt);
     Fellow as_others_see_it() const;
     // As the target of another creature.
     Target as_a_target() const;
@@ -63,16 +63,16 @@ public:
     // once.
     std::uint16_t missile() const { return missile_; }
     bool take_shot() { return life.take_shot(); }
-    // An attack hits it: that of a member, which provokes it, or of the creature with the number `by`. `as_it_is`: its
+    // An attack hits it: that of a player, which provokes it, or of the creature with the number `by`. `as_it_is`: its
     // `fighter()` with its guard and what its status effects change. `beyond`: the attack is a missile, which met it
     // this far past its range, in world units. Nothing when it cannot be hit.
     std::optional<rules::AttackResult> be_struck(const rules::CombatRules& combat_rules, const rules::Fighter& attacker,
                                                  const rules::Weapon& weapon, const rules::Fighter& as_it_is,
                                                  const std::optional<float>& beyond = std::nullopt,
-                                                 std::uint32_t by = level::first_party_member);
+                                                 std::uint32_t by = level::player_number);
     // Takes damage that a guard cannot block, as from a spell or a fire. Returns the hit points lost. `felt`: it
     // staggers as if nothing had hurt it a moment ago.
-    int be_hurt(std::int32_t damage, bool by_a_member, bool felt = false, bool bleeds = true);
+    int be_hurt(std::int32_t damage, bool by_a_player, bool felt = false, bool bleeds = true);
     // Wears its shield, if it has one that wears.
     void wear_shield(const rules::AttackResult& result);
     // Wears the weapon of this attack, by the rule of `rules::CombatRules::weapon_after`.
@@ -96,11 +96,11 @@ public:
     // What it shoots or throws.
     const rules::Weapon& missile_weapon() const { return missile_weapon_; }
     int level() const { return fighter_.level; }
-    // The experience that a member gains by its death, whoever kills it. Returned once, and 0 when no member has hurt
+    // The experience that a player gains by its death, whoever kills it. Returned once, and 0 when no player has hurt
     // it (1.5C `0041ba50`, Steam `00427eb0`).
-    // shortcut: whether a member has hurt it is not saved; save it once allies finish off what a member has struck
+    // shortcut: whether a player has hurt it is not saved; save it once allies finish off what a player has struck
     // before it saved the game.
-    std::int32_t take_worth() { return life.dead() && hurt_by_a_member_ ? std::exchange(worth_, 0) : 0; }
+    std::int32_t take_worth() { return life.dead() && hurt_by_a_player_ ? std::exchange(worth_, 0) : 0; }
     // Whether no creature takes it for its target.
     bool is_bystander() const { return bystander_; }
     // The first record of its treasure.
@@ -138,7 +138,7 @@ public:
     bool moved = false;
 
 private:
-    // `from_a_big_body_type`: see `PartyMember::lose`. Returns what it lost.
+    // `from_a_big_body_type`: see `PlayerCharacter::lose`. Returns what it lost.
     int lose(std::int32_t hit_points, bool from_a_big_body_type = false);
     void die();
     void learn_to_cast(const rules::CombatRules& combat_rules, const data::SpellTable& spells, float strength);
@@ -172,7 +172,7 @@ private:
     std::optional<std::uint8_t> blood_;
     bool hurt_ = false;
     std::int32_t worth_ = 0;
-    bool hurt_by_a_member_ = false;
+    bool hurt_by_a_player_ = false;
     bool bystander_ = false;
     std::int16_t treasure_ = 0;
     bool died_ = false;

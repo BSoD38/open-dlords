@@ -194,9 +194,9 @@ likewise on the left for a weapon in the other hand.
 | 74 | 9 and 10 |
 | 85 | 126 |
 
-A weapon whose record has a level (offset 0xA4) shows the emitter in the hand of a party
-member only when the member's Magic Weaponry skill is above 0 and above that level less 4.
-A monster's weapon always shows it.
+A weapon whose record has a level (offset 0xA4) shows the emitter in the hand of a player
+character only when the player's Magic Weaponry skill is above 0 and above that level less
+4. A monster's weapon always shows it.
 
 ## The changes
 
@@ -302,9 +302,9 @@ None uses another change.
 
 Segment 45, the shadow ruins, shows what change 1 is for. Its level has gates of shadow,
 props of a kind that is an [emitter without a model](../formats/level.md#props). An area
-where the party arrives sets state flag 2, and nine triggers that follow that flag stop the
-emitters of nine gates, once. Other flags, set as the party gets on, start them again one by
-one: the gates are the way the level opens up.
+where the player arrives sets state flag 2, and nine triggers that follow that flag stop the
+emitters of nine gates, once. Other flags, set as the player gets on, start them again one
+by one: the gates are the way the level opens up.
 
 ## What the code here does
 

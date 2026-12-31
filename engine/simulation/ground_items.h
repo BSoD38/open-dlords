@@ -45,8 +45,8 @@ public:
     // Moves an item that the level or the overworld has from the start, by its object number, and turns it if it goes
     // round in a circle. False when no such item lies there.
     bool put(std::uint32_t object, const formats::Vec3& position, const data::SegmentState::Circle* circle);
-    // Removes the items that disappear. `member` is the position of the party.
-    void pass_time(float seconds, const std::optional<formats::Vec3>& member, const data::ItemTable& items);
+    // Removes the items that disappear. `player` is the position of the player.
+    void pass_time(float seconds, const std::optional<formats::Vec3>& player, const data::ItemTable& items);
 
     std::span<const Item> all() const { return items_; }
     const Item* find(std::uint32_t id) const;

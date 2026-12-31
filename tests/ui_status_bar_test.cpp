@@ -9,7 +9,7 @@
 namespace ui = odl::ui;
 using ui::Filter;
 using ui::Sprite;
-using Member = ui::StatusBar::Member;
+using Player = ui::StatusBar::Player;
 
 namespace {
 
@@ -35,21 +35,21 @@ ui::StatusBar status_bar() {
     return bar;
 }
 
-std::vector<Sprite> sprites_of(const Member& member, double seconds = 0.0, float screen_height = 600.0F) {
+std::vector<Sprite> sprites_of(const Player& player, double seconds = 0.0, float screen_height = 600.0F) {
     std::vector<Sprite> sprites;
-    status_bar().add(sprites, member, seconds, screen_height);
+    status_bar().add(sprites, player, seconds, screen_height);
     return sprites;
 }
 
-// A member of a body type that has no portrait, with nothing but its hit points.
+// A player of a body type that has no portrait, with nothing but its hit points.
 std::vector<Sprite> sprites_of(int points, int max_points, double seconds = 0.0, float screen_height = 600.0F) {
-    return sprites_of(Member{.hit_points = points, .max_hit_points = max_points}, seconds, screen_height);
+    return sprites_of(Player{.hit_points = points, .max_hit_points = max_points}, seconds, screen_height);
 }
 
 } // namespace
 
 TEST_CASE("the status bar of the Collector's Edition is its background and, over it, as much of the bar of the hit "
-          "points as the member has of them") {
+          "points as the player has of them") {
     const Sprite background{3, {0, 0, 200, 80}, {0, 0, 200, 80}, Filter::Nearest};
     SUBCASE("a full bar is 126 pixels long, and one of half the hit points 64") {
         CHECK(sprites_of(40, 40) ==
@@ -85,18 +85,17 @@ TEST_CASE("the status bar of the Collector's Edition is its background and, over
     }
 }
 
-TEST_CASE("the status bar has a second bar under the first for how far the experience of the member is from the "
+TEST_CASE("the status bar has a second bar under the first for how far the experience of the player is from the "
           "total of its level to that of the next") {
     const auto experience = [](int had, int of_level, int of_next_level, double seconds = 0.0) {
-        return sprites_of(Member{.experience = had,
-                                 .experience_of_level = of_level,
-                                 .experience_of_next_level = of_next_level},
-                          seconds);
+        return sprites_of(
+            Player{.experience = had, .experience_of_level = of_level, .experience_of_next_level = of_next_level},
+            seconds);
     };
     // Half of the way from 2,000 to 6,000.
     CHECK(experience(4000, 2000, 6000).back() == Sprite{60, {0, 0, 64, 8}, {47, 39, 64, 8}, Filter::Nearest});
     CHECK(experience(6000, 2000, 6000).back().source.width == 126.0F);
-    SUBCASE("it is full for a member that has yet to level up, and not there at the start of a level") {
+    SUBCASE("it is full for a player that has yet to level up, and not there at the start of a level") {
         CHECK(experience(50000, 2000, 6000).back().source.width == 126.0F);
         CHECK(experience(2000, 2000, 6000).size() == 1);
         CHECK(experience(2032, 2000, 6000).size() == 1);
@@ -117,9 +116,9 @@ TEST_CASE("the status bar has a second bar under the first for how far the exper
     }
 }
 
-TEST_CASE("the status bar has the name of the member, centred on 114 pixels from its left and cut to 122 pixels") {
+TEST_CASE("the status bar has the name of the player, centred on 114 pixels from its left and cut to 122 pixels") {
     const auto name = [](std::string_view text, float screen_height = 600.0F) {
-        auto sprites = sprites_of(Member{.name = text}, 0.0, screen_height);
+        auto sprites = sprites_of(Player{.name = text}, 0.0, screen_height);
         // Without the background.
         sprites.erase(sprites.begin());
         return sprites;
@@ -156,8 +155,8 @@ TEST_CASE("the status bar has the name of the member, centred on 114 pixels from
     }
 }
 
-TEST_CASE("the status bar has the portrait of the body type of the member, and a drop while it is poisoned") {
-    const Member member{.name = "A",
+TEST_CASE("the status bar has the portrait of the body type of the player, and a drop while it is poisoned") {
+    const Player player{.name = "A",
                         .hit_points = 40,
                         .max_hit_points = 40,
                         .experience = 4000,
@@ -166,16 +165,16 @@ TEST_CASE("the status bar has the portrait of the body type of the member, and a
                         .poisoned = true,
                         .body_type = 32};
     // In the order in which they are drawn.
-    CHECK(sprites_of(member, 0.0, 1200.0F) ==
+    CHECK(sprites_of(player, 0.0, 1200.0F) ==
           std::vector<Sprite>{{3, {0, 0, 200, 80}, {0, 0, 400, 160}, Filter::Nearest},
                               {6, {0, 0, 35, 48}, {12, 12, 70, 96}, Filter::Nearest},
                               {8, {0, 0, 10, 12}, {218, 12, 20, 24}, Filter::Nearest},
                               {10, {0, 0, 126, 8}, {94, 52, 252, 16}, Filter::Nearest},
                               {60, {0, 0, 64, 8}, {94, 78, 128, 16}, Filter::Nearest},
                               {4, {0, 0, 15, 15}, {314, 60, 30, 30}, Filter::Nearest}});
-    CHECK(sprites_of(Member{.body_type = 30}).back().texture == 5);
-    CHECK(sprites_of(Member{.body_type = 49}).size() == 1);
-    CHECK(sprites_of(Member{.poisoned = true}).back() == Sprite{4, {0, 0, 15, 15}, {157, 30, 15, 15}, Filter::Nearest});
+    CHECK(sprites_of(Player{.body_type = 30}).back().texture == 5);
+    CHECK(sprites_of(Player{.body_type = 49}).size() == 1);
+    CHECK(sprites_of(Player{.poisoned = true}).back() == Sprite{4, {0, 0, 15, 15}, {157, 30, 15, 15}, Filter::Nearest});
     CHECK(ui::StatusBar::experience_frame_file(16) == "interface/Bar_XPAnim_v2/Bar_XPAnim0016.bmp");
     CHECK(ui::StatusBar::portrait_file(30) == "interface/Portrait/Port_PC30.bmp");
     CHECK(ui::StatusBar::portrait_file(5) == "interface/Portrait/Port_PC05.bmp");

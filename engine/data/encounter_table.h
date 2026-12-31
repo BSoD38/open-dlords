@@ -48,7 +48,7 @@ struct GivenEncounterTable {
     bool operator==(const GivenEncounterTable&) const = default;
 };
 
-// The data that the game's random encounters around the party are drawn from (1.5C `00464540`). The importer takes it
+// The data that the game's random encounters around the player are drawn from (1.5C `00464540`). The importer takes it
 // from the game executable.
 struct EncounterTable {
     static constexpr std::string_view file_name = "encounters.odl";
@@ -74,7 +74,7 @@ struct EncounterTable {
     // The order in which an encounter's creatures fill the cells of a 5 x 5 square. A cell's number is its column
     // plus five times its row.
     std::array<std::uint8_t, cell_count> cell_order{};
-    // No encounter starts while the party is in one of these.
+    // No encounter starts while the player is in one of these.
     std::vector<EncounterBox> quiet_boxes;
     // No encounter is spawned in one of these.
     std::vector<EncounterBox> empty_boxes;

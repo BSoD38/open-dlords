@@ -25,20 +25,20 @@ struct TestShoulderPair {
     std::int32_t left = 0;
 };
 
-// A model that looks different on a party member, and its row in the table of replacement models.
-struct TestMembersModel {
+// A model that looks different on a player character, and its row in the table of replacement models.
+struct TestPlayerItemModel {
     std::int32_t model = 0;
     std::uint32_t row = 0;
 };
 
 inline constexpr std::size_t test_peoples = 16;
 
-// The invented model number that a member of a race and sex shows for the helm, or for the right or left shoulder
+// The invented model number that a player of a race and sex shows for the helm, or for the right or left shoulder
 // piece, of a table row.
-inline std::uint32_t test_members_helm(std::uint32_t row, std::size_t people, std::size_t sex) {
+inline std::uint32_t test_player_helm(std::uint32_t row, std::size_t people, std::size_t sex) {
     return static_cast<std::uint32_t>(100 + row * 40 + people * 2 + sex);
 }
-inline std::uint32_t test_members_shoulder(bool left, std::uint32_t row, std::size_t people, std::size_t sex) {
+inline std::uint32_t test_player_shoulder(bool left, std::uint32_t row, std::size_t people, std::size_t sex) {
     return static_cast<std::uint32_t>((left ? 600 : 300) + row * 64 + people * 2 + sex);
 }
 
@@ -95,17 +95,17 @@ struct TestAttachments {
     // The last entry is never reached: the first has the same body type and model.
     std::vector<TestReplacement> replacements = {{1, 40, 41}, {3, 40, 43}, {3, 12, 13}, {1, 40, 99}};
     std::vector<TestShoulderPair> pairs = {{0, 20, 21, 22}, {3, 20, 23, 24}};
-    // The helms and the pairs of shoulder pieces that depend on a party member's race and sex. The last helm is never
-    // reached: the first has the same model.
-    std::vector<TestMembersModel> members_helms = {{50, 0}, {52, 1}, {50, 1}};
-    std::vector<TestMembersModel> members_shoulders = {{20, 1}, {60, 0}};
+    // The helms and the pairs of shoulder pieces that depend on a player character's race and sex. The last helm is
+    // never reached: the first has the same model.
+    std::vector<TestPlayerItemModel> player_helms = {{50, 0}, {52, 1}, {50, 1}};
+    std::vector<TestPlayerItemModel> player_shoulders = {{20, 1}, {60, 0}};
     // The hair of each body type that has hair, for a creature that has not picked its looks.
     std::vector<TestHair> hair = {{1, {30, 31, 0, 30, 0, 30}}, {4, {32, 0, 0, 33, 0, 0}}, {5, {4, 0, 9, 0, 0, 0}}};
     // The body type whose hair depends on the looks its creature picked: the skin, twice the hair style and three times
     // the hair colour are added to each item.
     std::uint32_t hair_by_the_looks = 5;
-    // The body types that a party member can have, and their head textures by skin and by hair colour.
-    std::vector<std::uint32_t> members = {1, 5};
+    // The body types that a player character can have, and their head textures by skin and by hair colour.
+    std::vector<std::uint32_t> players = {1, 5};
     std::array<std::string_view, 3> faces = {"FaceFair", "FaceTan", "FaceGrey"};
     std::array<std::string_view, 4> scalps = {"ScalpBlack", "ScalpBlond", "ScalpBrown", "ScalpRed"};
     std::string_view bare_torso = "?K00Torso";
@@ -129,25 +129,24 @@ struct TestAttachmentCode {
     // The attaching routine looks a model up in the table of shoulder pieces for the left
     // side too.
     bool looks_up_left_shoulders = true;
-    // The attaching routine looks the model of a helm and of each shoulder piece up for a member of the
-    // party.
-    bool members_have_models_of_their_own = true;
-    bool looks_up_members_left_shoulders = true;
+    // The attaching routine looks the model of a helm and of each shoulder piece up for a player character.
+    bool players_have_models_of_their_own = true;
+    bool looks_up_player_left_shoulders = true;
     bool dresser_picks_hair = true;
     bool dresser_names_armour = true;
     // The dresser calls a second routine that names the textures as the first does.
     bool armour_named_twice = false;
     bool dresser_reads_variants = true;
     std::string_view variant_folder = "grn_texture/monster/";
-    // The two routines that dress a member of the party call the one that names the textures of
-    // its head, and a second that names them as the first does.
-    bool members_name_heads = true;
+    // The two routines that dress a player character call the one that names the textures of its head, and a second
+    // that names them as the first does.
+    bool names_player_heads = true;
     bool heads_named_twice = false;
 };
 
 inline constexpr std::uint32_t attachment_replacements_at = 0x80;
 inline constexpr std::uint32_t attachment_pairs_at = 0x140;
-// The skin and hair colour that the member's head was last textured with, then the face substitutes by skin and the
+// The skin and hair colour that the player's head was last textured with, then the face substitutes by skin and the
 // scalp substitutes by hair colour.
 inline constexpr std::uint32_t head_named_last_at = 0x180;
 inline constexpr std::uint32_t head_faces_at = 0x188;
@@ -182,7 +181,7 @@ inline constexpr std::uint32_t mirrored_mark_at = 0x64;
 // What `build_attachment_code` reads: the table of the bones that items are attached to, the
 // two tables of the models shown in place of an item's, the message of the routine that
 // attaches, the names of the bones, the hair of the body types, and the names of the textures that
-// a body shows by what its creature wears and by the looks of a member of the party.
+// a body shows by what its creature wears and by the looks of a player character.
 inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const TestAttachments& attachments,
                                                     const TestAttachmentCode& shape = {}) {
     Assembler data(address);
@@ -291,10 +290,9 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
 // attaches an item to it, each shaped like the game's, with the routines they call: those that
 // pick the sockets of a body type's shoulders and of its shield, those that look up the model shown
 // in place of an item's, the one that picks a body type's hair and the one that names the texture
-// of a kind of armour. Two more routines dress a member of the party, and call the one that
-// names the textures of its head. `data` is the address of `build_attachment_data`'s bytes,
-// `set_up` that of the routine that sets up the model of a body type, and `creatures` that of the
-// creature records.
+// of a kind of armour. Two more routines dress a player character, and call the one that names the textures of its
+// head. `data` is the address of `build_attachment_data`'s bytes, `set_up` that of the routine that sets up the model
+// of a body type, and `creatures` that of the creature records.
 inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::uint32_t data, std::uint32_t set_up,
                                                     std::uint32_t creatures, const TestAttachments& attachments,
                                                     const TestAttachmentCode& shape = {}) {
@@ -327,9 +325,9 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         code.label(name + "_missed").hex("8B C2  C3");
     };
 
-    code.call("make").call("dress").call("dress_member").call("dress_figure").hex("C3");
+    code.call("make").call("dress").call("dress_player").call("dress_figure").hex("C3");
 
-    // ESI = creature, EDI = body type. A member of the party is never marked.
+    // ESI = creature, EDI = body type. A player character is never marked.
     code.label("make").hex("56 57  8B F1  8B FA  83 FE 08  0F 8D").relative("monster");
     set_the_body_up();
     code.jump("made");
@@ -377,7 +375,7 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     }
     code.hex("5E  C3");
 
-    // ECX = body type, EDX = the kind of helm, and on the stack what a creature of the party picked:
+    // ECX = body type, EDX = the kind of helm, and on the stack what a creature of the player picked:
     // its skin, the way it wears its hair and the colour of its hair
     code.label("wear_hair").hex("6A 00  6A 00  6A 00").call("pick_hair").hex("C3");
     code.label("pick_hair");
@@ -397,11 +395,11 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         code.hex("C2 0C 00");
     }
 
-    // ECX = member. Each names the textures of the armour and of the head, and picks the hair.
-    for (const auto* dresser : {"dress_member", "dress_figure"}) {
+    // ECX = player. Each names the textures of the armour and of the head, and picks the hair.
+    for (const auto* dresser : {"dress_player", "dress_figure"}) {
         code.label(dresser).hex("56  8B F1");
         code.hex("6A 00  6A 00  6A 00  6A 00  6A 00  33 D2  8B CE").call("name_armour");
-        if (shape.members_name_heads) {
+        if (shape.names_player_heads) {
             code.hex("6A 00  6A 00  6A 00  33 D2  8B CE").call("name_head");
         }
         if (shape.heads_named_twice) {
@@ -411,16 +409,16 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         code.hex("5E  C3");
     }
 
-    // ECX = member, EDX = its object, and on the stack the body type, the skin and the colour of the hair. It
-    // replaces the face when the skin differs from the last call, and the scalp when the hair colour does.
+    // ECX = player, EDX = its object, and on the stack the body type, the skin and the colour of the hair. It replaces
+    // the face when the skin differs from the last call, and the scalp when the hair colour does.
     const auto name_head = [&](const std::string& label) {
         // MOV EAX, [ESP + 4]
         code.label(label).hex("8B 44 24 04");
-        for (const auto body_type : attachments.members) {
-            code.hex("3D").u32(body_type).hex("0F 84").relative(label + "_of_a_member");
+        for (const auto body_type : attachments.players) {
+            code.hex("3D").u32(body_type).hex("0F 84").relative(label + "_of_a_player");
         }
         code.hex("C2 0C 00");
-        code.label(label + "_of_a_member").hex("56");
+        code.label(label + "_of_a_player").hex("56");
         // MOV ESI, [ESP + pick] / CMP ESI, [last] / JE / MOV [last], ESI /
         // PUSH [ESI * 4 + substitutes] / PUSH folder / PUSH format / PUSH path / CALL format /
         // ADD ESP, 16 / CALL load / PUSH texture / CALL replace / CALL free
@@ -504,10 +502,10 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     if (shape.looks_up_left_shoulders) {
         code.hex("8B D0  8B CE").call("left_shoulder");
     }
-    if (shape.members_have_models_of_their_own) {
+    if (shape.players_have_models_of_their_own) {
         // PUSH 0 / XOR EDX, EDX / MOV ECX, EAX / CALL
-        for (const auto* routine : {"members_helm", "members_right_shoulder", "members_left_shoulder"}) {
-            if (shape.looks_up_members_left_shoulders || std::string_view(routine) != "members_left_shoulder") {
+        for (const auto* routine : {"player_helm", "player_right_shoulder", "player_left_shoulder"}) {
+            if (shape.looks_up_player_left_shoulders || std::string_view(routine) != "player_left_shoulder") {
                 code.hex("6A 00  33 D2  8B C8").call(routine);
             }
         }
@@ -516,9 +514,9 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
 
     // A loop over the models of a table. It returns a field of the row for the model in ECX, the race in EDX and the
     // sex on the stack, or the model when none matches.
-    const auto members_lookup = [&code](const std::string& name, const std::string& models, std::size_t count,
-                                        std::string_view load_the_field, const std::string& rows,
-                                        std::uint32_t given_at) {
+    const auto player_model_lookup = [&code](const std::string& name, const std::string& models, std::size_t count,
+                                             std::string_view load_the_field, const std::string& rows,
+                                             std::uint32_t given_at) {
         code.label(name).hex("33 C0");
         code.label(name + "_next").hex("81 F8").u32(static_cast<std::uint32_t>(count * 8));
         code.hex("0F 8D").relative(name + "_missed");
@@ -530,44 +528,44 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         code.label(name + "_missed").hex("8B C1  C2 04 00");
     };
     // MOV EAX, [EAX * 4 + rows], and MOV EAX, [EAX * 8 + rows]
-    members_lookup("members_helm", "members_helm_models", attachments.members_helms.size(), "8B 04 85",
-                   "members_helm_rows", 0);
-    members_lookup("members_right_shoulder", "members_shoulder_models", attachments.members_shoulders.size(),
-                   "8B 04 C5", "members_shoulder_rows", 0);
-    members_lookup("members_left_shoulder", "members_shoulder_models", attachments.members_shoulders.size(),
-                   "8B 04 C5", "members_shoulder_rows", 4);
+    player_model_lookup("player_helm", "player_helm_models", attachments.player_helms.size(), "8B 04 85",
+                        "player_helm_rows", 0);
+    player_model_lookup("player_right_shoulder", "player_shoulder_models", attachments.player_shoulders.size(),
+                        "8B 04 C5", "player_shoulder_rows", 0);
+    player_model_lookup("player_left_shoulder", "player_shoulder_models", attachments.player_shoulders.size(),
+                        "8B 04 C5", "player_shoulder_rows", 4);
 
     lookup("shown_as", data + attachment_replacements_at, 12, attachments.replacements.size(), 8);
     lookup("right_shoulder", data + attachment_pairs_at, 16, attachments.pairs.size(), 8);
     lookup("left_shoulder", data + attachment_pairs_at, 16, attachments.pairs.size(), 12);
     code.label("complain").hex("C3");
 
-    const auto rows_of = [](const std::vector<TestMembersModel>& models) {
+    const auto rows_of = [](const std::vector<TestPlayerItemModel>& models) {
         std::uint32_t rows = 0;
         for (const auto& model : models) {
             rows = std::max(rows, model.row + 1);
         }
         return rows;
     };
-    const auto models_of = [&code](const std::string& name, const std::vector<TestMembersModel>& models) {
+    const auto models_of = [&code](const std::string& name, const std::vector<TestPlayerItemModel>& models) {
         code.label(name);
         for (const auto& model : models) {
             code.u32(static_cast<std::uint32_t>(model.model)).u32(model.row);
         }
     };
-    models_of("members_helm_models", attachments.members_helms);
-    code.label("members_helm_rows");
-    for (std::uint32_t row = 0; row < rows_of(attachments.members_helms); ++row) {
+    models_of("player_helm_models", attachments.player_helms);
+    code.label("player_helm_rows");
+    for (std::uint32_t row = 0; row < rows_of(attachments.player_helms); ++row) {
         for (std::size_t i = 0; i < test_peoples * 2; ++i) {
-            code.u32(test_members_helm(row, i / 2, i % 2));
+            code.u32(test_player_helm(row, i / 2, i % 2));
         }
     }
-    models_of("members_shoulder_models", attachments.members_shoulders);
-    code.label("members_shoulder_rows");
-    for (std::uint32_t row = 0; row < rows_of(attachments.members_shoulders); ++row) {
+    models_of("player_shoulder_models", attachments.player_shoulders);
+    code.label("player_shoulder_rows");
+    for (std::uint32_t row = 0; row < rows_of(attachments.player_shoulders); ++row) {
         for (std::size_t i = 0; i < test_peoples * 2; ++i) {
-            code.u32(test_members_shoulder(false, row, i / 2, i % 2));
-            code.u32(test_members_shoulder(true, row, i / 2, i % 2));
+            code.u32(test_player_shoulder(false, row, i / 2, i % 2));
+            code.u32(test_player_shoulder(true, row, i / 2, i % 2));
         }
     }
     return code.build();

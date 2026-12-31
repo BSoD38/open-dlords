@@ -1,9 +1,9 @@
 # What a creature does by itself
 
 What a creature of a level or of the overworld does, up to the first hit. A monster wanders
-about, a character does what its script has it do, and both stand and walk by the actions of
+about, an NPC does what its script has it do, and both stand and walk by the actions of
 [creature-animation.md](creature-animation.md). Some are dormant until [something wakes
-them](#waking), and one that [notices](#noticing) a member of the party [goes after
+them](#waking), and one that [notices](#noticing) a player character [goes after
 them](#going-after-somebody). Where a monster is placed and what it is drawn as is in
 [monsters-and-items.md](monsters-and-items.md).
 
@@ -11,34 +11,34 @@ Read from `dlords.exe` 1.5C; addresses are of that file. The Steam executable ha
 speeds, the same reach when it wanders and the same tests of a waypoint's flags (`004f2110`,
 `004b1d43`), notices by the same ranges and angles (`004ab0f0`), and has the same rules for
 who can be spoken to (`004aa4a0`) and for one that has got up (`004ad3b0`). It adds two
-exceptions to whom a creature notices, about allies and about members that are unseen, which
+exceptions to whom a creature notices, about allies and about players that are unseen, which
 were not followed. The rest of it was not compared.
 
 ## Who does anything
 
-The main loop (`0049b520`) goes through the creatures. A member of the party gets a routine
-of its own (`0049a4a0`), any other creature `00497f80`, by the
+The main loop (`0049b520`) goes through the creatures. A player character gets a routine of
+its own (`0049a4a0`), any other creature `00497f80`, by the
 [mode](#the-modes-of-a-creature) it is in:
 
 - **Dormant**, state 13: a creature placed with [spawn flag](monsters-and-items.md#a-monster)
   `0x01`, and one that hides. It stands until something [wakes](#waking) it. More than half
   of the monsters that the levels place are dormant: 143 in each release, of which eight
   hide.
-- State 17: it is passed over. Only a script puts a character in it.
+- State 17: it is passed over. Only a script puts an NPC in it.
 - Otherwise it is awake: 111 creatures of the Collector's Edition and 113 of the Steam
-  release, 93 and 94 of them characters with a script.
+  release, 93 and 94 of them NPCs with a script.
 
 A creature whose record has a speed of 0 stays where it is, 19 of those that are awake.
 
-While a member talks with a character, `00497f80` counts a creature's timers and statuses
-and does nothing more for it (`00497230`, Steam `004acd20`): it neither notices, nor moves,
-nor strikes. The main loop takes it for a talk when the member's activity is `0x21` (10 in
-the Steam release) or the mode of the talk is not 0. Two kinds of character go on: one that
-no member is [linked](npc-scripts.md#who-is-greeted) to, and one with `bflag` 1 set. The
-scripts run all the same. What a creature that is held shows was not read.
+While a player talks with an NPC, `00497f80` counts a creature's timers and statuses and
+does nothing more for it (`00497230`, Steam `004acd20`): it neither notices, nor moves, nor
+strikes. The main loop takes it for a talk when the player's activity is `0x21` (10 in the
+Steam release) or the mode of the talk is not 0. Two kinds of NPC go on: one that no player
+is [linked](npc-scripts.md#who-is-greeted) to, and one with `bflag` 1 set. The scripts run
+all the same. What a creature that is held shows was not read.
 
 The overworld shows 92 monsters in each release. Of these 23 are dormant, and the other 69
-are all characters with a script, seven of them with a speed of 0.
+are all NPCs with a script, seven of them with a speed of 0.
 
 The small movements of somebody waiting, looking around and shifting the weight (actions 32
 to 39), are those of the player's own character (`00490760`). No monster has them.
@@ -72,7 +72,7 @@ milliseconds (`+0x13c`, `+0x140`).
 | 8, 9 | Stays where it is, as below |
 | 12 | Is held, or was just struck (`0041d8d0`). When the timer has run out it is free again, or stays where it is if it has flag `0x20` |
 | 13 | Is dormant |
-| 16 | Is a party member with [the screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap) open (`0053c350`, called from `0053c3a0`) |
+| 16 | Is a player character with [the screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap) open (`0053c350`, called from `0053c3a0`) |
 | 17 | Is passed over |
 
 `setmode` of a script (`004c8f70`, Steam `004e4280`) takes −1, 0, 8, 9 and 17, and only for a
@@ -98,28 +98,27 @@ What wakes the 143 dormant creatures of the levels and the 23 of the overworld:
 | 10 | | Nothing that was found. All have a script, and five one that goes by dialogue and items |
 
 **An event** wakes up to four creatures that it names (instruction 37, `004575d0`). Each that
-is dormant is awake at once, with a member of the party picked at random for its target. The
-triggers of the game name 121 creatures. A party that enters
-every area, operates every switch, opens every chest and kills what comes wakes 114. The
-other seven wait for a flag that only a character sets, in the course of a conversation.
+is dormant is awake at once, with a player character picked at random for its target. The
+triggers of the game name 121 creatures. A group of players that enters every area, operates
+every switch, opens every chest and kills what comes wakes 114. The other seven wait for a
+flag that only an NPC sets, in the course of a conversation.
 
-**One that hides** is under the ground and unseen. It comes out once a member of the party is
+**One that hides** is under the ground and unseen. It comes out once a player character is
 within 4,096 world units of it, or 8,192 on the overworld, seen from above. Spawn flag `0x20`
 leaves that out: such a one waits for an event. It rises by 768 units a second from as deep
-as it is high and 512 more, faces the member and goes after them once it is out, a second
+as it is high and 512 more, faces the player and goes after them once it is out, a second
 later at the earliest.
 
-**Its script** runs while a character is dormant as well. `setmode` does not wake it, but
-action 78, getting up, does: when it has ended (`00449fb0`) the character is awake a tenth of
-a second later, and stays where it is if the last `setmode` asked for −1. The code has two
-exceptions: a mimic (script 139) goes about at once, and the character of script 93 stays
-where it is.
+**Its script** runs while an NPC is dormant as well. `setmode` does not wake it, but action
+78, getting up, does: when it has ended (`00449fb0`) the NPC is awake a tenth of a second
+later, and stays where it is if the last `setmode` asked for −1. The code has two exceptions:
+a mimic (script 139) goes about at once, and the NPC of script 93 stays where it is.
 
-- Three characters of the levels lie or sit until a flag of their segment is set. Events set
-  two of these flags, and an attack to the third character sets its own.
+- Three NPCs of the levels lie or sit until a flag of their segment is set. Events set two
+  of these flags, and an attack to the third character sets its own.
 - On the overworld 13 walking trees stand rooted like any other tree (action 77). The eldest
-  gets up once somebody is within 4,096 units. The others and one more character wait for
-  flags that conversations set.
+  gets up once somebody is within 4,096 units. The others and one more NPC wait for flags
+  that conversations set.
 - A mimic lies in wait in the form of a chest. Its script does nothing until somebody
   [speaks to it](npc-scripts.md#who-can-be-spoken-to), which is what using the chest comes
   to. It then turns on them and gets up.
@@ -130,16 +129,16 @@ was followed.
 ## Noticing
 
 A creature that is awake, in mode 0 and out for a fight looks for a target again and again
-(`004957e0`). A monster always is. A character minds nobody until something **provokes**
-it: its script (`attack`, `findtarget(-2)`), or an attack, unless its script lets [none
-strike it](npc-scripts.md#who-is-told-of-an-attack).
+(`004957e0`). A monster always is. An NPC minds nobody until something **provokes** it:
+its script (`attack`, `findtarget(-2)`), or an attack, unless its script lets [none strike
+it](npc-scripts.md#who-is-told-of-an-attack).
 
 - It notices whoever is in front of it, up to 101 degrees to either side, within 49,152 world
   units, in a clear line. Distances are between the middles of the two.
 - Behind it, it notices somebody within 4,096 units, in a clear line too.
 - One it has already it keeps, in sight or not, within 49,152 units.
-- One with flag `0x8000` in its record **hunts**: it goes for the nearest member of the party
-  however far away, seen or not. A number in its record can leave some members out, which was
+- One with flag `0x8000` in its record **hunts**: it goes for the nearest player character
+  however far away, seen or not. A number in its record can leave some players out, which was
   not followed.
 
 A line is clear (`0044e3a0`) when it meets no solid of the level, doors among them, either
@@ -149,7 +148,7 @@ only the line between the middles counts.
 
 ### Among creatures
 
-By the same rule a creature goes for another one that fights for a member, and one time in two for
+By the same rule a creature goes for another one that fights for a player, and one time in two for
 one with the [status](statuses.md#the-statuses) Hate (`004957e0`, Steam `004ab0f0`). It takes the
 nearest of all, and leaves the target that it has only for one that is nearer by more than 256
 units. Characters with the scripts 46, 76, 78, 100 and 103 are spared, but not by one with script
@@ -157,7 +156,7 @@ units. Characters with the scripts 46, 76, 78, 100 and 103 are spared, but not b
 monsters 600 and 695.
 
 One that is [charmed](statuses.md#the-conditions) goes for nobody. One that is insane chooses one
-time in two as if it were on the side of the party.
+time in two as if it were on the side of the player.
 
 **Whom an attack hits** (`00417e90`, Steam `0041dc40`) does not depend on the target: it is the
 one in reach, up to 50 degrees to either side, with the lowest sum of the distance and twice the
@@ -166,23 +165,23 @@ they are hated. A [sweep](combat.md#the-moves-of-each-body-type) spares the same
 (`004181f0`, Steam `0041e000`), and a missile meets whoever is in its way.
 
 One that is struck keeps its target, and takes the one who struck it when it has none
-(`0041ba50`, Steam `00427eb0`). Only the attack of a member tells a script and provokes a
-character. The experience goes to the members who have hurt the creature, whoever kills it.
+(`0041ba50`, Steam `00427eb0`). Only the attack of a player tells a script and provokes an
+NPC. The experience goes to the players who have hurt the creature, whoever kills it.
 
-### On the side of the party
+### On the side of the player
 
-A creature that a member has [summoned](spells.md#summoning), or possesses, never goes for a member.
+A creature that a player has [summoned](spells.md#summoning), or possesses, never goes for a player.
 Its targets (`00494f20`, Steam `004aa800`) are the monsters within 10,240 units and up to 146
 degrees to either side, or within 4,096 behind it: none that is on the same side, no bystander (flag
-`0x800000` of the record) and no character that nobody has provoked. In the Collector's Edition its
-attacks and missiles hurt a member who is in the way, in the Steam release they do not (`0042b0d0`,
-`0042d9b0`). The member can hurt it as well, but does not get it as the foe ahead (`00494910`, Steam
+`0x800000` of the record) and no NPC that nobody has provoked. In the Collector's Edition its
+attacks and missiles hurt a player who is in the way, in the Steam release they do not (`0042b0d0`,
+`0042d9b0`). The player can hurt it as well, but does not get it as the foe ahead (`00494910`, Steam
 `004a9e60`).
 
 An oddity of the Steam release: with no other foe about, it keeps the target that it has, even one that
 has just been possessed and stands on its own side.
 
-Without a target it goes to its member (`00495e70`, Steam `004ab840`), up to 1,536 units and the
+Without a target it goes to its player (`00495e70`, Steam `004ab840`), up to 1,536 units and the
 radii of the two, and runs from 6,144. One that is possessed does not follow. The Blessed Spirit,
 monster 736, takes no target and always follows. What a monster has summoned is on no side: it is a
 monster like any other, for a time.
@@ -191,11 +190,11 @@ monster like any other, for a time.
 
 A creature with a target goes to it by the [same way](#the-way-there) that it goes anywhere,
 and thinks again once a second. If it has no way to a target more than 24,576 units off, it
-forgets them; if they are nearer, it looks for a way again half a second later. A character
-that its script sends somewhere goes there first, unless it is provoked.
+forgets them; if they are nearer, it looks for a way again half a second later. An NPC that
+its script sends somewhere goes there first, unless it is provoked.
 
 **Pace.** From 4,096 units away it runs. Within 1,536 it walks, and does not run again for four
-seconds; one that has nobody to go after any more walks again by the same rule. A character that its
+seconds; one that has nobody to go after any more walks again by the same rule. An NPC that its
 script has sent somewhere does not start to run because its target is far away, not even when it is
 provoked and goes after them; it runs when its script says so alone (`00497f80`, Steam `004b1470`).
 As a creature walks up to its target it changes to its combat walk: its movement is of kind 17, for
@@ -209,11 +208,10 @@ body type 73.
 less than its radius and 0.75 of the other's, each taken as 512 at least, and the reach of
 its weapon, less 1,024; and the heights of the two are no farther apart than that reach. The
 Steam release takes 960 off, not 1,024 (`0056dd80`), so a creature stops and attacks from 64
-units farther there. The
-reach is a field of the weapon, for one that shoots or is thrown the range (`0053ad20`), and
-[which of its weapons a creature holds](combat.md#which-weapon-a-creature-holds) is settled
-just before. It
-also has to have a clear line. A character that is not provoked stops within 2,560 units.
+units farther there. The reach is a field of the weapon, for one that shoots or is thrown
+the range (`0053ad20`), and [which of its weapons a creature
+holds](combat.md#which-weapon-a-creature-holds) is settled just before. It also has to have
+a clear line. An NPC that is not provoked stops within 2,560 units.
 
 **Standing**, whatever it stands for, it turns to its target. One that stays where it is does
 so too: the ten statues of one level turn with whoever they were woken for. A creature that
@@ -286,9 +284,9 @@ when the body bumps into a creature or a prop, and the creature [falls](#falling
 strike and near enough, it starts [the move that its body type has for a
 leap](combat.md#the-moves-of-each-body-type), and it casts no spell.
 
-The rise is 2,560 and not 3,200 whenever the player who leads does not hold the key that walks
-forward: the routine of a jump reads the keys of that player for a creature as well. The leap
-then lasts 0.48 seconds and tops at 477 units in the Collector's Edition.
+The rise is 2,560 and not 3,200 whenever the player does not hold the key that walks forward:
+the routine of a jump reads the keys of that player for a creature as well. The leap then
+lasts 0.48 seconds and tops at 477 units in the Collector's Edition.
 
 Not settled: whether the two distances are seen from above, and what stops a creature from
 taking a step in the air.
@@ -312,7 +310,7 @@ second. The dead and the petrified fall as well. In the air it is set down on wh
 than 384 units over its feet, half of what it steps over on foot.
 
 A fall damages no creature, however deep it is, and has no animation: the actions of a fall and of
-a landing are the [member's](party-movement.md#jumps-and-falls).
+a landing are the [player's](player-movement.md#jumps-and-falls).
 
 ## Flying
 
@@ -356,11 +354,11 @@ under water:
 
 ## Staying with another creature
 
-A creature can follow somebody (`00495e70`): the member of the party that it sides with, or
+A creature can follow somebody (`00495e70`): the player character that it sides with, or
 another creature. It has a field for whom, creature `+0x3c0`, and one of two flags at `+0x10`
-says that the field counts: `0x2000000` for one that [its
-script](npc-scripts.md#instructions) has follow somebody, by `pcally` with a kind of creature,
-and `0x8000000` for one that was summoned, which counts only when a member summoned it.
+says that the field counts: `0x2000000` for one that [its script](npc-scripts.md#instructions)
+has follow somebody, by `pcally` with a kind of creature, and `0x8000000` for one that was
+summoned, which counts only when a player summoned it.
 
 It follows while it has no target, its mode is not −1 and its script does not send it
 somewhere. Each time that it thinks about where to go, it goes to a place on its own side of
@@ -371,8 +369,7 @@ the two. Where the straight way there is blocked it goes to where the other stan
 without a target does by the [rule of a target](#going-after-somebody), and does not run for
 four seconds.
 
-A creature that a script has follow another forgets it once that one is gone, and then notices
-the party as if it had seen a member. A summoned one keeps its field.
+A creature that a script has follow another forgets it once that one is gone, and then notices the player as if it had just seen them. A summoned one keeps its field.
 
 ## Stealing
 
@@ -387,11 +384,11 @@ record before it does anything else, half a second longer than after an attack. 
 hold or its death in between drops the theft.
 
 **What it gets** (`0042ad90`, Steam `00436b90`). The one that it finds within 1,664 units has to
-be a member of the party that is alive and well. With c = 5 × (the thief's level + 10) − the
-member's level, 90 at the most, the theft works when random below 100 is no more than c, and
-nothing happens when it does not. The thief is after g = 10 × the member's level, 10 at least,
-and random below half of g more, and gets no more than the member has. The member reads
-text 5192, "%s STEALS GOLD", with the name of the thief.
+be a player character that is alive and well. With c = 5 × (the thief's level + 10) − the
+player's level, 90 at the most, the theft works when random below 100 is no more than c, and
+nothing happens when it does not. The thief is after g = 10 × the player's level, 10 at least,
+and random below half of g more, and gets no more than the player has. The player reads text
+5192, "%s STEALS GOLD", with the name of the thief.
 
 The thief then carries a pile of gold, in the last of its ten slots that is empty, which
 [falls when it dies](treasure.md#what-the-dead-leave) like anything it carries. The item goes by
@@ -408,10 +405,10 @@ Item 720 is a scroll, in both releases: the pile for 501 to 1,000 is item 730.
 random below 100 is below 75 − 2 × its level, 20 at the least. For 60 seconds it has no target,
 picks nothing to do and runs; its first way goes 480 units straight back from where it faces,
 and after that it wanders. One with NPC number 0 or 157 is taken out of the level, gold and
-all, once no member is within 8,192 units of it (`004965c0`), which the game shows as a fade.
+all, once no player is within 8,192 units of it (`004965c0`), which the game shows as a fade.
 An attack aimed at one with NPC number 0 ends its flight before the attack is rolled
 (`00426d60`). When the 60 seconds are over, in the Collector's Edition it may have a target
-again and still runs wherever it goes; in the Steam release it walks again and has a member
+again and still runs wherever it goes; in the Steam release it walks again and has a player
 picked at random for its target.
 
 Not settled: how fast it fades (`0048f250`), and whether a missile or a spell ends its flight.
@@ -516,8 +513,8 @@ another creature only steps away from it.
 A creature starts with the hit points that its record of [the monster
 table](../formats/data-tables.md) has rolled (`00492b60`). A roll of 32,500 or more counts as
 32,000 and up to 499: such a creature is as good as unkillable. A
-[door](party-movement.md#doors) and [the attacks of the
-member](combat.md#what-the-code-here-does) that the player leads take some away here.
+[door](player-movement.md#doors) and [the attacks of the
+player](combat.md#what-the-code-here-does) take some away here.
 
 One that is hurt [staggers](combat.md#stagger) (`0041ba50`, `0041b760`), which is action 11,
 and stands still for as long as it staggers. The attack that it had on its way does not
@@ -526,10 +523,10 @@ land. A few body types are knocked down instead, which is action 76. The hit
 
 One without hit points dies, with action 12, and lets go of what it holds over its body. It is
 gone five seconds later in the Collector's Edition, and in the Steam release 15 seconds after
-[nothing is left on its body](treasure.md#what-the-dead-leave). Nothing collides
-with a dead one. The script instruction `vulnerable` with an operand other than 0 has a
-character lose none (`004cd452`), the other way round from its name, and so has [an
-instruction of an event](event-instructions.md#what-cannot-be-hurt).
+[nothing is left on its body](treasure.md#what-the-dead-leave). Nothing collides with a dead
+one. The script instruction `vulnerable` with an operand other than 0 has an NPC lose none
+(`004cd452`), the other way round from its name, and so has [an instruction of an
+event](event-instructions.md#what-cannot-be-hurt).
 
 ## On the overworld
 
@@ -541,19 +538,19 @@ the game holds at a time. A creature outside them stays where it is (`004944b0`)
 of its body is under water waits two seconds in front of it. One with flag `0x800` in its
 record does so where the water ends, and one with `0x2000` goes through both.
 
-No creature of the game's list wanders: every script sends its character somewhere or holds
-it in place. Of the 69 characters 25 walk to and fro between places that their scripts give
-as positions, the farthest 228,000 world units from where it is placed, which is 1.7 blocks.
+No creature of the game's list wanders: every script sends its NPC somewhere or holds it in
+place. Of the 69 characters 25 walk to and fro between places that their scripts give as
+positions, the farthest 228,000 world units from where it is placed, which is 1.7 blocks.
 Four animals take a few steps, and the others stay. None of the routes touches water. Five
-characters walk inside houses, up to 11,000 units over the ground.
+NPCs walk inside houses, up to 11,000 units over the ground.
 
 ## Characters
 
-A character has a [script](npc-scripts.md), which starts when the character is made and
-goes on after each `delay`. It also goes on when somebody [comes near or goes
-away](npc-scripts.md#who-is-greeted). What bears on where the character goes:
+An NPC has a [script](npc-scripts.md), which starts when the NPC is made and goes on after
+each `delay`. It also goes on when somebody [comes near or goes
+away](npc-scripts.md#who-is-greeted). What bears on where the NPC goes:
 
-- `setmode` sets the [mode](#the-modes-of-a-creature) (`004c8f70`). In mode 0 the character
+- `setmode` sets the [mode](#the-modes-of-a-creature) (`004c8f70`). In mode 0 the NPC
   wanders like a monster. In modes −1, 8 and 9 it stays where it is.
 - `destnav` and `setdest` send it somewhere. It goes there and stays, whatever its mode is.
   Clearing the destination sets it free again.
@@ -563,8 +560,8 @@ away](npc-scripts.md#who-is-greeted). What bears on where the character goes:
   away.
 
 The level that `destnav` names is a number in the segment, counted from 1, and −1 is the
-overworld, where `setdest` gives a position. Every script names the level that its character
-is in, and a waypoint that the level has, but for one waypoint of one character.
+overworld, where `setdest` gives a position. Every script names the level that its NPC is
+in, and a waypoint that the level has, but for one waypoint of one NPC.
 
 Those who keep a shop are sent from one post to another: the script waits, asks `atdest`,
 draws a number and names the next waypoint.
@@ -579,32 +576,30 @@ draws a number and names the next waypoint.
   doors, each where it is at the moment.
 - `odl::simulation::Walk` turns and moves a creature along a route, and [around what is in
   the way](#a-way-around).
-- `odl::simulation::CharacterScript` runs a character's script. It knows the instructions
-  above, the flags of the character, of the member and of the world, and the timers. It
-  greets the member, hears them speak and [talks with
+- `odl::simulation::NpcScript` runs an NPC's script. It knows the instructions
+  above, the flags of the NPC, of the player and of the world, and the timers. It greets
+  the player, hears them speak and [talks with
   them](npc-scripts.md#what-the-code-here-does).
 - `odl::simulation::SceneEvents` runs the [scene
   logic](scene-logic.md#what-the-code-here-does) of a segment, whose events wake creatures.
 - `odl::simulation::ActingCreature` puts them together: it wakes, notices, goes after its target,
   takes its bow or its blade by how far the target is, holds back and steps aside or back while it
-  waits after an attack, and says which action starts when. It does none of this while a character
-  [talks with the member](#who-does-anything), and keeps the action it was in. It [leaps](#leaping)
-  by `odl::rules::Leap`, [stays with](#staying-with-another-creature) the member or the creature
+  waits after an attack, and says which action starts when. It does none of this while an NPC
+  [talks with the player](#who-does-anything), and keeps the action it was in. It [leaps](#leaping)
+  by `odl::rules::Leap`, [stays with](#staying-with-another-creature) the player or the creature
   that its script names or a spell gave it, and [steals](#stealing) and runs off;
   `odl::simulation::Simulation::rob` settles a theft by `odl::rules::theft`, takes the gold of the
-  member that the player leads and gives the thief its pile. The thief carries it in `Actor::holds`
-  for as long as it lives, and [leaves it with its treasure](treasure.md#what-the-dead-leave) when
-  it dies.
-- `ActingCreature` also has a creature [fall](#falling), [fly](#flying) and [swim](#swimming), in the
-  levels and on the overworld alike. `Walk::floats` moves one that flies or swims through the open
-  space of a level, off its floors, and the [search](#a-way-around) and the waypoints serve it as they
-  do on foot. The step of a body in the air, `odl::simulation::climbed`, is the one of the
-  [member](party-movement.md#jumps-and-falls). Whether a creature that both walks and flies is in the
-  air goes into a saved game.
-- `odl::simulation::Simulation` chooses the target of each creature among the member and the
-  [other creatures](#among-creatures), in `engine/simulation/sides.cpp`. While nobody is on the side
-  of the party, charmed, insane, hated or the target of another creature, that is always the
-  member.
+  player character and gives the thief its pile. The thief carries it in `Actor::holds` for as long
+  as it lives, and [leaves it with its treasure](treasure.md#what-the-dead-leave) when it dies.
+- `ActingCreature` also has a creature [fall](#falling), [fly](#flying) and [swim](#swimming), in
+  the levels and on the overworld alike. `Walk::floats` moves one that flies or swims through the
+  open space of a level, off its floors, and the [search](#a-way-around) and the waypoints serve it
+  as they do on foot. The step of a body in the air, `odl::simulation::climbed`, is the one of the
+  [player](player-movement.md#jumps-and-falls). Whether a creature that both walks and flies is in
+  the air goes into a saved game.
+- `odl::simulation::Simulation` chooses the target of each creature among the player and the [other
+  creatures](#among-creatures), in `engine/simulation/sides.cpp`. While nobody is on the side of the
+  player, charmed, insane, hated or the target of another creature, that is always the player.
 - `odl::simulation::Actor` is a creature with that and the animations it plays, and
   `odl::simulation::Simulation` has all those of a level or of the overworld, with the props,
   the doors and the scene logic.
@@ -615,9 +610,9 @@ draws a number and names the next waypoint.
 - `odl::level::solid_triangles` gives the triangles of a prop that creatures collide with,
   and `surface_at` the highest surface among them at a point.
 
-The [game](party-movement.md#the-game-program) has the creatures of a level and of the
+The [game](player-movement.md#the-game-program) has the creatures of a level and of the
 overworld do all this, and so does the [viewer](../viewer.md#levels), with the camera for the
-one member of the party. On the overworld:
+one player character. On the overworld:
 
 - All 69 characters act from the start, wherever the camera is, so each is where its script
   has brought it by the time the camera comes there. The game moves only those of the blocks
@@ -656,10 +651,11 @@ Not as in the game:
   has it take on its way are left out: the way around is this engine's own, and they would go
   by its corners. A step is dropped where the straight line to its end cannot be walked.
 - Where a prop that moves is, creatures learn ten times a second, and as often they look
-  whether anything is between them and the member of the party.
+  whether anything is between them and the player character.
 - A leap always rises at 3,200, whatever keys the player holds.
-- A fall goes by the `C` of the Collector's Edition in both versions, as the member's does, and also
-  for a creature that is held. Status 30 does not slow it. A creature does nothing else while it falls.
+- A fall goes by the `C` of the Collector's Edition in both versions, as the player's does, and also
+  for a creature that is held. Status 30 does not slow it. A creature does nothing else while it
+  falls.
 - A creature that falls out of a level is put back where it left the floor. One that an attack
   pushes to where there is no floor at all, however deep, stops at the edge.
 - A flyer lower than half its flying height rises to it and is not put there at once. One that stands
@@ -668,13 +664,13 @@ Not as in the game:
   spawned. In the game one clock serves all of them.
 - A swimmer that stops next to its target goes on up or down to the target's height, at its own speed.
 - Water stops no creature that walks in a level.
-- A thief steals from the member that the player leads alone, and nobody is told: there is no
-  line of text for it yet. Its pile holds what the item's range gives when [the dead are
-  searched](treasure.md#what-the-dead-leave). One that runs off is gone at once when the party
-  is far, without a fade. A missile of the member that meets it ends its flight as an attack
-  does, which was not read for the game. It gets item 720 for 501 to 1,000 pieces of gold, as
-  in the game. It has room for ten piles whatever it wears: in the game what it wears takes up
-  its ten slots too, and a thief with no slot empty runs off without the gold.
+- A thief steals from the player character alone, and nobody is told: there is no line of text
+  for it yet. Its pile holds what the item's range gives when [the dead are
+  searched](treasure.md#what-the-dead-leave). One that runs off is gone at once when the
+  player is far, without a fade. A missile of the player that meets it ends its flight as an
+  attack does, which was not read for the game. It gets item 720 for 501 to 1,000 pieces of
+  gold, as in the game. It has room for ten piles whatever it wears: in the game what it wears
+  takes up its ten slots too, and a thief with no slot empty runs off without the gold.
 - A creature that follows another one forgets it when that one is dead or gone. It follows in
   mode 0 alone; the game
   rules out mode −1, and what it does in the other modes was not read.
@@ -682,7 +678,7 @@ Not as in the game:
 It does not do:
 
 - Strike another monster by mistake: an attack or a sweep meets another creature only when one of
-  the two is on the side of the party, insane or hated, or is the target of the other. A monster
+  the two is on the side of the player, insane or hated, or is the target of the other. A monster
   that the missile of another one hits does not turn on it.
 - Wandering on the overworld, which nothing there needs. A creature free to wander stands.
 - Using the switches of the overworld.

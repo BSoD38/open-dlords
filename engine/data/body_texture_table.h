@@ -60,8 +60,8 @@ struct BodyTextureTable {
         bool operator==(const Variants&) const = default;
     };
 
-    // The textures of a body type that a member of the party can have (1.5C `004825a0`).
-    struct Member {
+    // The textures of a body type that a player character can have (1.5C `004825a0`).
+    struct PlayerBody {
         std::int32_t body_type = 0;
         // Indexed by skin, armour kind and part. Kind 0 is a part without armour.
         std::array<std::array<std::array<TextureSwap, armour_parts>, armour_kinds + 1>, Look::skins> armour;
@@ -69,7 +69,7 @@ struct BodyTextureTable {
         // hair colour (1.5C `00481390`).
         std::array<std::array<std::vector<TextureSwap>, Look::hair_colours>, Look::skins> head;
 
-        bool operator==(const Member&) const = default;
+        bool operator==(const PlayerBody&) const = default;
     };
     static constexpr std::size_t max_head_swaps = 16;
 
@@ -81,10 +81,10 @@ struct BodyTextureTable {
     // The folder of the variant substitutes of all body types.
     std::string variant_folder;
     std::vector<Variants> variants;
-    std::vector<Member> members;
+    std::vector<PlayerBody> player_bodies;
 
-    // Null for a body type that no party member has.
-    const Member* member(std::int32_t body_type) const;
+    // Null for a body type that no player character has.
+    const PlayerBody* player_body(std::int32_t body_type) const;
     // Null for an armour kind that the table does not have, or one without a substitute.
     const TextureSwap* armour(std::int32_t body_type, std::size_t kind, ArmourPart part) const;
     // Empty for a body type without variants, or for a variant without a substitute.

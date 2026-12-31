@@ -12,11 +12,13 @@
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
+#include <initializer_list>
 #include <iterator>
 #include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 using odl::data::Character;
@@ -163,6 +165,7 @@ SegmentState some_segment() {
     script.greets_within = 1000;
     script.linked = true;
     script.flags[31] = -1;
+    script.player_flags[7] = 3;
     script.bits = 0x80000001;
     script.timers[2] = 2.5F;
     script.orders.destination = {{-1, 33, {4, 5, 6}}};
@@ -187,7 +190,7 @@ Save some_save() {
     save.segment = 7;
     save.level = 2;
     save.hour = 21.25F;
-    save.members = {{{1.5F, -200.125F, 3000}, 700.5F, some_character()}, {{4, 5, 6}, 0, Character()}};
+    save.players = {{{1.5F, -200.125F, 3000}, 700.5F, some_character()}, {{4, 5, 6}, 0, Character()}};
     save.flags = {{0, 3, 1}, {63, 255, -2}};
     save.segments = {some_segment(), {}};
     return save;
@@ -264,14 +267,14 @@ TEST_CASE("a saved game of this engine comes back from its JSON as it was") {
     CHECK(parsed(json) == save);
 }
 
-TEST_CASE("a saved game from before there were characters has members without one") {
+TEST_CASE("a saved game from before there were characters has players without one") {
     const auto save = parsed(R"({"version": 1, "release": "collectors", "segment": 0, "level": 0, "hour": 9.5,
-        "members": [{"position": {"x": 1.0, "y": 2.0, "z": 3.0}, "heading": 512.0}], "flags": []})");
+        "players": [{"position": {"x": 1.0, "y": 2.0, "z": 3.0}, "heading": 512.0}], "flags": []})");
     CHECK(save.hour == 9.5F);
-    CHECK(save.members == std::vector<Save::Member>{{{1, 2, 3}, 512, std::nullopt}});
+    CHECK(save.players == std::vector<Save::Player>{{{1, 2, 3}, 512, std::nullopt}});
 }
 
-TEST_CASE("a member of a saved game from before its breath was kept has all of it, and none has more") {
+TEST_CASE("a player of a saved game from before its breath was kept has all of it, and none has more") {
     auto save = some_save();
     const auto json = save.serialize();
     const auto with = [&](std::string_view fresh) {
@@ -281,19 +284,42 @@ TEST_CASE("a member of a saved game from before its breath was kept has all of i
         REQUIRE(at != std::string::npos);
         return changed.replace(at, kept.size(), fresh);
     };
-    save.members.front().character->under_water_for = 0.0F;
+    save.players.front().character->under_water_for = 0.0F;
     CHECK(parsed(with(R"("other": 1)")) == save);
     CHECK(parsed(with(R"("under_water_for": -100.0)")) == save);
 }
 
-TEST_CASE("a member of a saved game from before it could swap weapons has its melee weapon in hand") {
+TEST_CASE("a player of a saved game from before it could swap weapons has its melee weapon in hand") {
     auto save = some_save();
     auto json = save.serialize();
     constexpr std::string_view kept = R"("ranged_in_hand": true)";
     const auto at = json.find(kept);
     REQUIRE(at != std::string::npos);
-    save.members.front().character->ranged_in_hand = false;
+    save.players.front().character->ranged_in_hand = false;
     CHECK(parsed(json.replace(at, kept.size(), R"("other": 1)")) == save);
+}
+
+TEST_CASE("a saved game from before some keys were renamed is read by their old names") {
+    const auto save = some_save();
+    auto json = save.serialize();
+    for (const auto& [key, old_key] : std::initializer_list<std::pair<std::string, std::string>>{
+             {R"("dialogue_states":)", R"("acquaintances":)"},
+             {R"("status_effects":)", R"("afflictions":)"},
+             {R"("spawned":)", R"("made":)"},
+             {R"("player_flags":)", R"("member_flags":)"},
+             {R"("players":)", R"("members":)"},
+             {R"("skill_experience":)", R"("practice":)"},
+             {R"("total_seconds":)", R"("whole":)"},
+             {R"("is_female":)", R"("woman":)"},
+         }) {
+        CAPTURE(key);
+        auto at = json.find(key);
+        CHECK(at != std::string::npos);
+        for (; at != std::string::npos; at = json.find(key, at)) {
+            json.replace(at, key.size(), old_key);
+        }
+    }
+    CHECK(parsed(json) == save);
 }
 
 TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {
@@ -308,10 +334,6 @@ TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {
     REQUIRE(stronger != std::string::npos);
     before.replace(stronger, 10, "\"strongly\"");
     CHECK(parsed(before).segments[0].levels[0].spawned[0].stronger == 0);
-    // An older saved game with another name for its spawned creatures.
-    auto with_the_old_name = json;
-    with_the_old_name.replace(with_the_old_name.find("\"spawned\": ["), 9, "\"made\"");
-    CHECK(parsed(with_the_old_name).segments[0].levels[0].spawned == save.segments[0].levels[0].spawned);
     // An older saved game without whom its creature stays with, and without the gold of its character.
     auto older_creature = json;
     older_creature.replace(older_creature.find("\"follows\""), 9, "\"fellows\"");
@@ -335,7 +357,7 @@ TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {
 TEST_CASE("a saved game with numbers beyond what play gives is brought back to what the rules can reckon with") {
     auto save = some_save();
     auto json = save.serialize();
-    auto& character = *save.members.front().character;
+    auto& character = *save.players.front().character;
     const auto change = [&](std::string_view old, std::string_view fresh) {
         const auto at = json.find(old);
         REQUIRE(at != std::string::npos);
@@ -365,7 +387,7 @@ TEST_CASE("a saved game that counts the charges of its crystals has as many crys
     items.items[2].category = ItemRecord::Potion;
     items.items[0].quantity = items.items[1].quantity = items.items[2].quantity = 100;
     Save save;
-    auto& carried = save.members.front().character.emplace().carried;
+    auto& carried = save.players.front().character.emplace().carried;
     carried = {{1, 200, false}, {2, 30, false}, {3, 200, false}};
     auto json = save.serialize();
     const auto read = [&] { return Save::read(std::as_bytes(std::span(json)), {}, items); };
@@ -425,13 +447,13 @@ TEST_CASE("a saved game that this engine did not make, or of another version, is
     for (const auto& wrong :
          {std::string(), std::string("{"), std::string("[]"), std::string("{}"), json.substr(0, json.size() / 2),
           with(R"("steam")", R"("other")"), with("21.25", "24.5"), with("21.25", "-1"), with("21.25", R"("late")"),
-          with(R"("members")", R"("people")"), with("3000", "1e30"), with("3000", "null"),
+          with(R"("players")", R"("people")"), with("3000", "1e30"), with("3000", "null"),
           with(R"("segment": 7)", R"("segment": "7")")}) {
         CAPTURE(wrong);
         CHECK_THROWS_AS(parsed(wrong), FormatError);
     }
     auto nobody = some_save();
-    nobody.members.clear();
+    nobody.players.clear();
     CHECK_THROWS_AS(parsed(nobody.serialize()), FormatError);
 }
 
@@ -442,12 +464,12 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     CHECK(save.segment == 0);
     CHECK(save.level == 0);
     CHECK(save.hour == 21.25F);
-    REQUIRE(save.members.size() == 1);
-    CHECK(save.members[0].position == Vec3{500000, 0, 600000});
-    CHECK(save.members[0].heading == 256.0F);
+    REQUIRE(save.players.size() == 1);
+    CHECK(save.players[0].position == Vec3{500000, 0, 600000});
+    CHECK(save.players[0].heading == 256.0F);
     CHECK(save.flags == std::vector<Save::Flag>{{7, 12, -1}});
 
-    // The member has its sheet values without the gear bonuses, and its texts are UTF-8.
+    // The player has its sheet values without the gear bonuses, and its texts are UTF-8.
     Character character;
     character.name = "Gr\xC3\xBCn";
     character.race = 1;
@@ -465,7 +487,7 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     character.mana = 44;
     character.gold = 250;
     character.carried = {{120, 1, false, 0}, {165, 1, true}, {60, 3, false}};
-    CHECK(save.members[0].character == character);
+    CHECK(save.players[0].character == character);
 
     // The Steam release also stores how an item is made, unless that has not been rolled yet (quality 6).
     auto steams = original(0, {500000, 0, 600000});
@@ -474,7 +496,7 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
                                 .bonuses = {{{7, 25}, {3, 5}}}},
                                {.number = 401, .condition = 200, .quality = 6, .grade = 3},
                                {.number = 60, .count = 3}};
-    CHECK(Save::from_original(steams, table, {}).members[0].character->carried ==
+    CHECK(Save::from_original(steams, table, {}).players[0].character->carried ==
           std::vector<Character::Carried>{{191, 1, false, 125, odl::data::ItemMake{3, 5, {{7, 25}, {3, 5}}}},
                                           {401, 1, false, 200},
                                           {60, 3, false}});
@@ -500,7 +522,7 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
                                      {.number = 4, .condition = 60, .count = 50},
                                      {.number = 5, .count = 4}};
     using Carried = Character::Carried;
-    CHECK(Save::from_original(with_charges, table, items).members[0].character->carried ==
+    CHECK(Save::from_original(with_charges, table, items).players[0].character->carried ==
           std::vector<Carried>{{.item = 1, .amount = 2, .spent = 70, .recharging = 1.5F},
                                {.item = 2, .condition = 0, .spent = 2},
                                {.item = 3, .amount = 0},
@@ -511,25 +533,25 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     with_charges.members[1].items = {{.place = 140, .number = 1, .condition = 100, .count = 1, .cooldown_ms = 2500},
                                      {.place = 139, .number = 3, .count = 1},
                                      {.place = 340, .number = 5, .count = 4}};
-    CHECK(Save::from_original(with_charges, table, items).members[0].character->carried ==
+    CHECK(Save::from_original(with_charges, table, items).players[0].character->carried ==
           std::vector<Carried>{{.item = 1, .cooldown = 2.5F, .learned = true}, {.item = 3}, {.item = 5, .amount = 4}});
 
     // Levels 1 and 2 have their origin where the footprint of level 0 ends, and their footprints begin one cell
     // before it.
     save = Save::from_original(original(7, {13.5F * 1024, -300, 21 * 1024}), table, {});
     CHECK(save.level == 1);
-    CHECK(save.members[0].position == Vec3{3.5F * 1024, -300, 1024});
+    CHECK(save.players[0].position == Vec3{3.5F * 1024, -300, 1024});
     save = Save::from_original(original(7, {14 * 1024, -300, 21 * 1024}), table, {});
     CHECK(save.level == 2);
-    CHECK(save.members[0].position == Vec3{0, -300, 1024});
+    CHECK(save.players[0].position == Vec3{0, -300, 1024});
 
     CHECK_THROWS_AS(Save::from_original(original(7, {18 * 1024, 0, 21 * 1024}), table, {}), FormatError);
     CHECK_THROWS_AS(Save::from_original(original(8, {}), table, {}), FormatError);
     CHECK_THROWS_AS(Save::from_original(original(-1, {}), table, {}), FormatError);
     CHECK_THROWS_AS(Save::from_original(original(0, {1e30F, 0, 0}), table, {}), FormatError);
-    auto without_its_member = original(0, {});
-    without_its_member.played = 5;
-    CHECK_THROWS_AS(Save::from_original(without_its_member, table, {}), FormatError);
+    auto without_its_player = original(0, {});
+    without_its_player.played = 5;
+    CHECK_THROWS_AS(Save::from_original(without_its_player, table, {}), FormatError);
 }
 
 TEST_CASE("every character gets an id of its own, which is a UUID") {
@@ -599,7 +621,7 @@ RELEASE_TEST_CASE("game data: the saved games of the original become ones of thi
             CHECK(save.flags.size() == flags.size() - static_cast<std::size_t>(std::ranges::count(flags, std::byte{0})));
             const auto json = save.serialize();
             CHECK(Save::read(std::as_bytes(std::span(json)), table, {}) == save);
-            for (const auto& carried : save.members[0].character->carried) {
+            for (const auto& carried : save.players[0].character->carried) {
                 CAPTURE(carried.item);
                 const auto& item = items.item(static_cast<std::size_t>(carried.item));
                 CHECK(carried.spent <= carried.amount * static_cast<int>(item.quantity));

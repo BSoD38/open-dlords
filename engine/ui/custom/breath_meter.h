@@ -14,13 +14,13 @@ namespace odl::ui::custom {
 
 // A breath meter, which neither version of the game has in this look: a plate of the Collector's Edition
 // crowded with bubbles that float about, at the top of the screen in its middle. As the breath is spent the bubbles
-// burst, each time the one farthest to the right. It comes when the member goes under water and leaves when the
-// breath is back: docs/systems/ui.md.
+// burst, each time the one farthest to the right. It comes when the player goes under water and leaves when the breath
+// is back: docs/systems/ui.md.
 class BreathMeter {
 public:
     static constexpr std::size_t max_bubbles = 200;
     // The files of the art, from the folder of the game: a plate whose pixels of pure green show nothing, and the
-    // texture of the bubbles that a member lets out under water.
+    // texture of the bubbles that a player lets out under water.
     static constexpr const char* plate_file = "interface/HitDamageBarV2.bmp";
     static constexpr const char* bubble_file = "efxgfx/bubble.al8";
 
@@ -44,7 +44,7 @@ public:
     Texture bubble;
 
     // To be called once a frame, with the seconds since the last call. `left` and `max_seconds` are seconds of breath.
-    // The meter is there while `under_water`, which is whether the member holds its breath, and leaves after that.
+    // The meter is there while `under_water`, which is whether the player holds its breath, and leaves after that.
     void advance(float seconds, float left, float max_seconds, bool under_water);
     // Adds its sprites for a screen of this size in pixels: none while it is away.
     void add(std::vector<Sprite>& sprites, float screen_width, float screen_height) const;

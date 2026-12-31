@@ -113,7 +113,7 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   loads at unmapped addresses: the address of the read that fails tells which object it
   wanted and which field. Put the value there and run it again. To learn which global a
   result goes to, feed in numbers that cannot be mistaken for each other. The importer finds
-  where the party arrives this way; see steps 8 to 12 in
+  where the player arrives this way; see steps 8 to 12 in
   [formats/segment-table.md](formats/segment-table.md#getting-the-table).
 - What a routine hands to Direct3D can be read without a device. Leave the device's pointer
   at zero and map the first page of memory: the pointers the routine follows all read as

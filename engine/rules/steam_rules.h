@@ -12,7 +12,7 @@ namespace odl::rules::steam {
 inline constexpr int skill_points_per_level = 3;
 inline constexpr int attribute_points_per_level = 3;
 
-// The total experience that a member needs to reach a level.
+// The total experience that a player needs to reach a level.
 int experience_of_level(int level);
 // The same total as the game's screens show it, which is higher than what is actually required.
 int shown_experience_of_level(int level);

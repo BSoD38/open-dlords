@@ -2,7 +2,7 @@
 
 #include "engine/camera/follow.h"
 #include "engine/data/settings.h"
-#include "engine/simulation/party_movement.h"
+#include "engine/simulation/player_movement.h"
 
 #include <SDL3/SDL.h>
 
@@ -10,8 +10,8 @@
 #include <cstdint>
 #include <optional>
 
-// Turns keyboard and mouse input into commands for the party leader and the camera. The settings give the
-// keys, by their physical position on the keyboard: docs/systems/party-movement.md.
+// Turns keyboard and mouse input into commands for the player and the camera. The settings give the keys, by their
+// physical position on the keyboard: docs/systems/player-movement.md.
 class Controls {
 public:
     enum class Command { None, Use, Doors, SwapWeapon, Cast, Save, Load, Leave };
@@ -24,7 +24,7 @@ public:
 
     struct Input {
         odl::simulation::Steering steering;
-        // Camera rotation around the leader, 1024 to a full turn.
+        // Camera rotation around the player, 1024 to a full turn.
         float swing = 0;
         bool holds_the_swing = false;
         // In mouse wheel steps. Positive moves the camera closer.

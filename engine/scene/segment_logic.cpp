@@ -30,7 +30,7 @@ std::optional<std::size_t> Cast::add(simulation::Simulation& simulation, const l
     const auto kind = formats::MonsterRecord::parse(tables_->monsters->record(creature.kind));
     const auto& items = tables_->items;
     const auto actor = simulation.add_creature(
-        creature, kind, assets::character_script(*install_, *tables_, creature, kind), tables_->actions,
+        creature, kind, assets::npc_script(*install_, *tables_, creature, kind), tables_->actions,
         creature.weapon != 0 && creature.weapon <= items.count() ? &items.item(creature.weapon) : nullptr);
     if (actor) {
         const auto& numbers = simulation.actors()[*actor].animations();
@@ -39,10 +39,10 @@ std::optional<std::size_t> Cast::add(simulation::Simulation& simulation, const l
     return actor;
 }
 
-void Cast::add(const simulation::PartyMember& member) {
-    const auto numbers = member.animations();
-    played_[member.body_type()].insert(numbers.begin(), numbers.end());
-    styles_[member.body_type()] = member.style();
+void Cast::add(const simulation::PlayerCharacter& player) {
+    const auto numbers = player.animations();
+    played_[player.body_type()].insert(numbers.begin(), numbers.end());
+    styles_[player.body_type()] = player.style();
 }
 
 model::AnimationSet Cast::animations(std::size_t body_type, const model::Model& model) const {
@@ -104,11 +104,10 @@ model::AnimationSet Cast::bound(std::size_t body_type, const model::Model& model
                                 const std::set<std::uint8_t>& numbers) const {
     try {
         const auto& bodies = tables_->bodies;
-        const auto of_a_member = styles_.find(body_type);
+        const auto of_a_player = styles_.find(body_type);
         const bool has_styles = bodies.body_type(body_type).style_set < bodies.style_sets.size();
-        const auto style =
-            of_a_member != styles_.end() && has_styles ? std::optional(of_a_member->second)
-                                                        : bodies.body_type(body_type).style;
+        const auto style = of_a_player != styles_.end() && has_styles ? std::optional(of_a_player->second)
+                                                                      : bodies.body_type(body_type).style;
         return models_->body_animations(body_type, style, model, numbers);
     } catch (const std::exception& error) {
         install_->report("the animations of body type " + std::to_string(body_type) + ": " + error.what());

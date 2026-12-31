@@ -115,9 +115,9 @@ LootDrop steam_loot(const LootSource& had, std::span<const std::uint16_t> pack, 
 
 } // namespace
 
-bool finds_better_treasure(const data::Character& member) {
+bool finds_better_treasure(const data::Character& character) {
     constexpr int fool_of_fortune = 4;
-    return (member.heraldries >> fool_of_fortune & 1U) != 0;
+    return (character.heraldries >> fool_of_fortune & 1U) != 0;
 }
 
 Treasure rolled_treasure(std::size_t record, const TreasureTables& tables, bool lucky, std::minstd_rand& random) {
@@ -221,7 +221,7 @@ bool turns_encounters_on(const data::ItemRecord& item) {
     return triggers_something(item) && (item.pickup_trigger & 0xFFU) == 2;
 }
 
-std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& member, bool steam_version,
+std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& character, bool steam_version,
                               std::minstd_rand& random) {
     constexpr std::uint8_t alchemy = 37;
     constexpr std::uint32_t max_value = 1'000'000;
@@ -229,15 +229,15 @@ std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Characte
     const auto quantity = static_cast<int>(std::min(item.quantity, max_value));
     if (item.category == ItemRecord::Gold) {
         const int gold = value + below(random, quantity - value);
-        return std::max(gold + (finds_better_treasure(member) ? below(random, gold / 4) : 0), 1);
+        return std::max(gold + (finds_better_treasure(character) ? below(random, gold / 4) : 0), 1);
     }
     // The quantity of a crystal and of a stone is what each can hold.
     if (!item.has(ItemRecord::Stackable) || item.category == ItemRecord::Crystal || item.category == ItemRecord::Rune) {
         return 1;
     }
     int amount = std::max(quantity, 1);
-    const auto skill = member.skills.find(alchemy);
-    if (!steam_version && item.category == ItemRecord::Reagent && skill != member.skills.end()) {
+    const auto skill = character.skills.find(alchemy);
+    if (!steam_version && item.category == ItemRecord::Reagent && skill != character.skills.end()) {
         const int more = 5 * std::clamp(skill->second, 0, 1000);
         for (int limit = more; below(random, more + value) < limit; limit /= 2) {
             ++amount;

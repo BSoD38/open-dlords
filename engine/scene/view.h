@@ -17,11 +17,11 @@ struct Camera {
     glm::dvec3 position{0.0};
 };
 
-// A party member, as needed for the light that the game gives each one.
+// A player character, as needed for the light that the game gives each one.
 struct LightBearer {
     // In the units of the scene.
     formats::Vec3 feet;
-    // The member faces along (sin heading, 0, cos heading).
+    // The player faces along (sin heading, 0, cos heading).
     float heading = 0;
 };
 

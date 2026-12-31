@@ -16,7 +16,7 @@
 #include "engine/rules/making.h"
 #include "engine/scene/level_scene.h"
 #include "engine/scene/overworld_scene.h"
-#include "engine/simulation/party_member.h"
+#include "engine/simulation/player_character.h"
 #include "engine/simulation/scene_events.h"
 #include "engine/simulation/world_flags.h"
 
@@ -59,24 +59,24 @@ struct Start {
     bool no_random_encounters = false;
 };
 
-// A running game: the party leader in a level or on the overworld, the event-driven moves between them, and the
-// follow camera. Everything passed to the constructor must outlive it.
-// shortcut: only the party's current level is simulated; advance every loaded level of the segment.
+// A running game: the player in a level or on the overworld, the event-driven moves between them, and the follow
+// camera. Everything passed to the constructor must outlive it.
+// shortcut: only the player's current level is simulated; advance every loaded level of the segment.
 class Play {
 public:
-    // A conversation between the leader and a character.
+    // A conversation between the player and a character.
     struct Talk {
         // The character's creature kind.
         std::uint16_t kind = 0;
         // What the character has said, oldest first.
         std::vector<std::string> said;
-        // Topics that the leader can ask about. Empty while there is more to read.
-        std::vector<odl::simulation::CharacterScript::Topic> topics;
+        // Topics that the player can ask about. Empty while there is more to read.
+        std::vector<odl::simulation::NpcScript::Topic> topics;
         // The replies to pick from, when what was said last is a question.
         std::vector<std::string> replies;
         bool more_to_read = false;
     };
-    // Text shown over a character's head for a while, and the head position in world units.
+    // Text shown over an NPC's head for a while, and the head position in world units.
     struct OverheadText {
         odl::formats::Vec3 above;
         std::string text;
@@ -85,25 +85,25 @@ public:
     Play(const odl::render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start);
 
     void advance(float seconds, const Controls::Input& input);
-    // Makes the leader pick up the item at its feet, or else use the nearest thing in front of it: a prop, an item, a
+    // Makes the player pick up the item at its feet, or else use the nearest thing in front of it: a prop, an item, a
     // character to speak to, or a corpse to search. Using the corpse again while searching it takes everything.
     void use_what_is_ahead();
     // Opens or closes every door of the level.
     void move_doors();
     const Talk* talk() const { return talk_ ? &*talk_ : nullptr; }
-    // `read_on`: the leader has read what was said. `ask`: asks about a topic. `answer`: picks one of `Talk::replies`.
+    // `read_on`: the player has read what was said. `ask`: asks about a topic. `answer`: picks one of `Talk::replies`.
     // `end_talk`: ends the conversation.
     void read_on();
     void ask(const std::string& topic);
     void answer(std::size_t reply);
     void end_talk();
     std::vector<OverheadText> overhead_texts() const;
-    // The corpse that the leader is searching. Null when there is none.
+    // The corpse that the player is searching. Null when there is none.
     const odl::simulation::Actor* searched() const;
     // `which` is an index into `Actor::holds`.
     void take_from_the_body(std::size_t which);
     void end_search() { searched_.reset(); }
-    // What the leader received recently, oldest first.
+    // What the player received recently, oldest first.
     struct Gain {
         odl::simulation::Simulation::Got got;
         float seconds_left = 0;
@@ -112,30 +112,30 @@ public:
     // Projects a world position to screen coordinates, from 0 (left, top) to 1, for a screen of aspect ratio `aspect`
     // (width over height). Nothing when the position is off screen.
     std::optional<glm::vec2> on_screen(const odl::formats::Vec3& place, float aspect) const;
-    // The quest that a character has shown the leader since the last call.
+    // The quest that an NPC has shown the player since the last call.
     std::optional<std::int32_t> take_shown_quest() { return std::exchange(shown_quest_, std::nullopt); }
-    // Gives the member an id if it has none. Throws when the leader is dead, or when the current level belongs to no
+    // Gives the character an id if it has none. Throws when the player is dead, or when the current level belongs to no
     // segment.
     odl::data::Save save();
     // Throws for a save from the other release, or in a level that cannot be read, and leaves the game unchanged. A
-    // saved member without a character gets a new game's starting character.
+    // saved player without a character gets a new game's starting character.
     void load(const odl::data::Save& save);
-    // The member that the player controls, and its maximum hit points and mana.
+    // The player character, and its maximum hit points and mana.
     const odl::data::Character& character() const { return character_; }
     std::int32_t max_hit_points() const;
     std::int32_t max_mana() const;
-    // How long the leader can still hold its breath, and the maximum, in seconds.
+    // How long the player can still hold its breath, and the maximum, in seconds.
     std::int32_t breath() const;
     std::int32_t max_breath() const;
     // An event has ended the game.
     bool is_over() { return events() != nullptr && events()->game_is_over(); }
-    // What the leader can put on and use. A dead leader does nothing of what follows. `place` is an index into
+    // What the player can put on and use. A dead player does nothing of what follows. `place` is an index into
     // `Character::carried`.
     const odl::rules::Inventory& inventory() const { return inventory_; }
     void put_on(std::size_t place, odl::rules::Inventory::Hand hand);
     void take_off(std::size_t place);
     void use_item(std::size_t place);
-    // What the leader can cast, mix and learn. `cast_again` repeats the spell of the last `cast`.
+    // What the player can cast, mix and learn. `cast_again` repeats the spell of the last `cast`.
     const odl::rules::SpellBook& spell_book() const { return spell_book_; }
     std::vector<odl::rules::SpellBook::Entry> spells() const {
         return spell_book_.entries(character_, simulation().state_of_the_caster());
@@ -144,92 +144,91 @@ public:
     void cast_again();
     void mix(const odl::data::SpellRecipe& recipe);
     void learn(std::size_t place);
-    // Swaps the melee weapon in hand for the ranged weapon, or back, once the leader is done with what it is doing.
+    // Swaps the melee weapon in hand for the ranged weapon, or back, once the player is done with what it is doing.
     void swap_weapons();
-    // How the leader grows. `open_character_page` is when the Collector's Edition works out the leader's level.
+    // How the player grows. `open_character_page` is when the Collector's Edition works out the player's level.
     const odl::rules::Growth& growth() const { return growth_; }
     void open_character_page() { level_up(); }
     void raise(odl::data::Attribute attribute) { growth_.raise(character_, attribute); }
-    // A member that learns Kung Fu holds its fists another way.
+    // A player that learns Kung Fu holds its fists another way.
     void raise_skill(std::size_t skill) {
         if (growth_.raise_skill(character_, skill)) {
-            dress_leader();
+            dress_player();
         }
     }
-    // Replaces the member with `character` at the same position. Every segment is reset.
+    // Replaces the player with `character` at the same position. Every segment is reset.
     void play_as(odl::data::Character character);
     // The same, with a character created as for a new game. Throws std::out_of_range for a race that does not exist.
     void play_as(const odl::rules::Choice& choice);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent);
-    // Draws the leader alone, as the Steam version takes its portrait: see `scene::portrait_of`. To be called inside
-    // a render pass of its own, while no frame of `draw` is in flight.
+    // Draws the player alone, as the Steam version takes its portrait: see `scene::portrait_of`. To be called inside a
+    // render pass of its own, while no frame of `draw` is in flight.
     void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view);
-    // What the scene draws the leader dressed by: what it wore at the end of the last `advance`. Null without a
-    // leader.
-    const odl::level::MembersDress* shown_dress() const;
+    // What the scene draws the player dressed by: what it wore at the end of the last `advance`. Null without a player.
+    const odl::level::PlayerOutfit* shown_dress() const;
     odl::render::Colour clear_colour() const;
 
-    const odl::simulation::PartyMember& leader() const { return *simulation().leader(); }
+    const odl::simulation::PlayerCharacter& player() const { return *simulation().player(); }
     const odl::camera::FollowCamera& camera() const { return camera_; }
     const odl::simulation::Simulation& simulation() const {
         return level_ != nullptr ? level_->simulation() : *overworld_->simulation();
     }
-    // The launched effects where the party is. Null on a level that shows no effects.
+    // The launched effects where the player is. Null on a level that shows no effects.
     const odl::scene::Effects* effects() const {
         return level_ != nullptr ? level_->effects() : &overworld_->effects();
     }
-    // The level that the party is on. Null on the overworld.
+    // The level that the player is on. Null on the overworld.
     const odl::assets::Level* level() const { return level_ != nullptr ? &level_->level() : nullptr; }
 
 private:
     struct Spot {
         odl::formats::Vec3 feet;
         float heading = 0;
-        // The leader stays at `feet` and is not moved down to the ground.
+        // The player stays at `feet` and is not moved down to the ground.
         bool swims = false;
     };
 
     odl::simulation::Simulation& simulation() {
         return level_ != nullptr ? level_->simulation() : *overworld_->simulation();
     }
-    odl::data::Character new_member(const odl::rules::Choice& choice);
+    odl::data::Character new_character(const odl::rules::Choice& choice);
     void level_up();
     // Null when there are no scene events here.
     odl::simulation::SceneEvents* events();
-    // Null for a segment that the party has not visited.
+    // Null for a segment that the player has not visited.
     const odl::data::SegmentState* state_of(std::size_t segment) const;
     const odl::data::LevelState* state_of(const odl::assets::LevelPlace& place) const;
-    std::optional<odl::assets::LevelPlace> party_place() const;
+    std::optional<odl::assets::LevelPlace> player_place() const;
     // The states of the visited segments, with the current segment's state up to date.
     std::vector<odl::data::SegmentState> segments_now() const;
-    // Enters a level that the party has not visited since it came to the segment.
+    // Enters a level that the player has not visited since it came to the segment.
     void enter(odl::assets::Level level);
     void enter_the_overworld();
-    // Places the leader at `spot` in the current level or on the overworld.
+    // Places the player at `spot` in the current level or on the overworld.
     void stand(Spot spot, bool onto_the_ground);
-    // In the Collector's Edition the statuses of a member end when it changes level (`004922f0`), and its conditions
-    // do not. The Steam version keeps both.
+    // In the Collector's Edition the statuses of a player end when it changes level (`004922f0`), and its conditions do
+    // not. The Steam version keeps both.
     void leave_statuses_behind();
     std::uint8_t weapon_stance() const;
-    // Shows on the leader what its character wears and holds now.
-    void dress_leader();
-    void teleport_party(const odl::simulation::SceneEvents::Teleport& teleport);
+    // Shows on the player what its character wears and holds now.
+    void dress_player();
+    void teleport_player(const odl::simulation::SceneEvents::Teleport& teleport);
     void travel(const odl::simulation::SceneEvents::SegmentChange& change);
     // Unloads the current segment and enters `level`, or the overworld without one.
     void change_segment(std::optional<odl::assets::Level> level);
-    // Starts the level or the overworld that the party is in again, from `segments_`.
+    // Starts the level or the overworld that the player is in again, from `segments_`.
     void restart();
     void follow(float seconds, bool holds_the_swing);
-    // Turns the leader to face away from a camera that orbits it. Does nothing with the game's own camera.
+    // Turns the player to face away from a camera that orbits it. Does nothing with the game's own camera.
     void face_the_view();
     // Takes what the characters have said since the last update.
     void listen(float seconds);
-    // Null when the leader is not in a conversation.
-    odl::simulation::CharacterScript* talking();
-    // The distance to a sphere that the leader can reach, in world units. Nothing when it is out of reach.
+    // Null when the player is not in a conversation.
+    odl::simulation::NpcScript* talking();
+    // The distance to a sphere that the player can reach, in world units. Nothing when it is out of reach.
     std::optional<float> in_reach(const odl::formats::Vec3& centre, float radius) const;
-    // The nearest thing that the leader can use. At most one field is set.
+    // The nearest thing that the player can use. At most one field is set.
     struct Ahead {
         std::optional<std::uint32_t> prop{};
         // The id of an item on the ground.
@@ -267,13 +266,13 @@ private:
     std::minstd_rand random_{std::random_device{}()};
     odl::data::Character character_;
     odl::simulation::WorldFlags flags_;
-    // The states of the segments that the party has visited, as it left them.
+    // The states of the segments that the player has visited, as it left them.
     std::vector<odl::data::SegmentState> segments_;
     // The logic of the current segment. Empty on the overworld.
     std::unique_ptr<odl::scene::SegmentLogic> logic_;
     // The visited levels of the current segment, keyed by level number.
     std::map<std::size_t, std::unique_ptr<odl::scene::LevelScene>> levels_;
-    // The party's current level. Null on the overworld.
+    // The player's current level. Null on the overworld.
     odl::scene::LevelScene* level_ = nullptr;
     std::optional<odl::scene::OverworldScene> overworld_;
     odl::camera::FollowCamera camera_;
@@ -283,11 +282,11 @@ private:
         std::string text;
         float seconds_left = 0;
     };
-    // The simulation actor index of the character that the leader is talking with.
+    // The simulation actor index of the NPC that the player is talking with.
     std::optional<std::size_t> talking_;
     std::optional<Talk> talk_;
     std::vector<Said> overhead_texts_;
-    // The simulation actor index of the corpse that the leader is searching.
+    // The simulation actor index of the corpse that the player is searching.
     std::optional<std::size_t> searched_;
     std::vector<Gain> gains_;
     std::optional<std::int32_t> shown_quest_;

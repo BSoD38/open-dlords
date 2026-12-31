@@ -72,7 +72,7 @@ bool GroundItems::put(std::uint32_t object, const formats::Vec3& position, const
 }
 
 // 1.5C `0053cda0`, Steam `00570170`.
-void GroundItems::pass_time(float seconds, const std::optional<formats::Vec3>& member, const data::ItemTable& items) {
+void GroundItems::pass_time(float seconds, const std::optional<formats::Vec3>& player, const data::ItemTable& items) {
     constexpr float nearby = 2048.0F;
     constexpr float far_away = 18432.0F;
     const auto gone = std::erase_if(items_, [&](Item& item) {
@@ -80,7 +80,7 @@ void GroundItems::pass_time(float seconds, const std::optional<formats::Vec3>& m
             return false;
         }
         *item.seconds_left = std::max(*item.seconds_left - seconds, 0.0F);
-        const float apart = member ? length(item.ground_item.position - *member) : far_away;
+        const float apart = player ? length(item.ground_item.position - *player) : far_away;
         const bool waits =
             apart <= nearby && !item.flew && !items.item(item.ground_item.item).has(data::ItemRecord::CannotBePickedUp);
         return apart >= far_away || (*item.seconds_left <= 0.0F && !waits);

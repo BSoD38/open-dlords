@@ -4,7 +4,7 @@
 
 #include "engine/data/spell_table.h"
 #include "engine/model/world_transform.h"
-#include "engine/simulation/character_script.h"
+#include "engine/simulation/npc_script.h"
 
 #include <doctest/doctest.h>
 
@@ -81,7 +81,7 @@ struct Battle : Field {
         return number == me ? character.status_effects : actor(number).life.status_effects;
     }
     void apply_spell(std::uint16_t number, std::uint32_t caster, std::uint32_t target) {
-        const auto at = target == me ? simulation->leader()->movement.feet() : actor(target).creature.position;
+        const auto at = target == me ? simulation->player()->movement.feet() : actor(target).creature.position;
         simulation->apply_spell(number, caster, at + Vec3{0.0F, 800.0F, 0.0F}, target);
     }
     // Whether `happens` within so many seconds.
@@ -99,7 +99,7 @@ struct Battle : Field {
 
 } // namespace
 
-TEST_CASE("a creature casts a missile that flies to the leader and damages it, and what it casts takes from its pool") {
+TEST_CASE("a creature casts a missile that flies to the player and damages it, and what it casts takes from its pool") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         Battle battle(steam);
@@ -125,7 +125,7 @@ TEST_CASE("a blast damages those near the point where it arrives, but neither it
     CHECK(battle.character.hit_points == 100000);
 }
 
-TEST_CASE("a missile of a summoned creature flies at its foe, and not at the leader") {
+TEST_CASE("a missile of a summoned creature flies at its foe, and not at the player") {
     Battle battle;
     const auto foe = battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
     const auto ally = battle.summon_one(beast, {.body_type = 2, .speed = 0, .spell = spell::magic_missile, .strike = 0});
@@ -193,7 +193,7 @@ TEST_CASE("fire burns on for some time, and frost puts it out") {
     CHECK(battle.on(first).burn.left == 0.0F);
 }
 
-TEST_CASE("vines hold a creature, a charmed one lets the leader be, and a silenced one casts nothing") {
+TEST_CASE("vines hold a creature, a charmed one lets the player be, and a silenced one casts nothing") {
     Battle battle;
     battle.add(start + ahead, first, monster, {.strike = 0});
     battle.live(1.0F);
@@ -221,7 +221,7 @@ TEST_CASE("vines hold a creature, a charmed one lets the leader be, and a silenc
     CHECK(battle.comes_true(5.0F, [&] { return !battle.simulation->spell_flights().empty(); }));
 }
 
-TEST_CASE("a trap that goes off sends the missile of its effect from above its prop at the member") {
+TEST_CASE("a trap that goes off sends the missile of its effect from above its prop at the player") {
     using Result = rules::LockAttempt::Outcome;
     struct Missile {
         int effect;
@@ -332,10 +332,10 @@ TEST_CASE("a trap that is disarmed gives experience in Disarm Trap and Inspect, 
         simulation::SceneEvents events(0, tables, scripts, flags);
         Battle battle(steam, &events);
         battle.character_rules.skills.resize(data::CharacterRules::max_skills);
-        auto& member = battle.character;
-        member.skills = {{disarm_trap, 1}, {inspect, 4}, {pick_locks, 1}, {bash, 1}};
+        auto& character = battle.character;
+        character.skills = {{disarm_trap, 1}, {inspect, 4}, {pick_locks, 1}, {bash, 1}};
         const auto comes_to = [&](std::uint32_t chest, Result result) {
-            member.skill_experience.clear();
+            character.skill_experience.clear();
             battle.simulation->use(chest, battle.now);
             const auto attempt = battle.simulation->take_attempt();
             REQUIRE(attempt);
@@ -344,20 +344,20 @@ TEST_CASE("a trap that is disarmed gives experience in Disarm Trap and Inspect, 
         };
 
         comes_to(1, Result::Missed);
-        CHECK(member.skill_experience.empty());
+        CHECK(character.skill_experience.empty());
         // 7 to 13 points for a trap of level 2, and none for a skill that is two levels above it.
         comes_to(1, Result::Solved);
-        CHECK(member.skill_experience[disarm_trap] >= 7);
-        CHECK(member.skill_experience[disarm_trap] <= 13);
-        CHECK(member.skill_experience.size() == 1);
+        CHECK(character.skill_experience[disarm_trap] >= 7);
+        CHECK(character.skill_experience[disarm_trap] <= 13);
+        CHECK(character.skill_experience.size() == 1);
 
         comes_to(2, Result::Bashed);
-        CHECK(member.skill_experience[bash] >= (steam ? 4 : 0));
-        CHECK(member.skill_experience[bash] <= (steam ? 7 : 0));
-        CHECK(member.skill_experience.size() == 1);
+        CHECK(character.skill_experience[bash] >= (steam ? 4 : 0));
+        CHECK(character.skill_experience[bash] <= (steam ? 7 : 0));
+        CHECK(character.skill_experience.size() == 1);
 
         comes_to(4, Result::Solved);
-        CHECK(member.skill_experience.empty());
+        CHECK(character.skill_experience.empty());
     }
 }
 
@@ -382,7 +382,7 @@ TEST_CASE("a stream does damage for as long as it touches, and one that drains h
     CHECK(battle.character.hit_points <= 5 + burnt - battle.hit_points_of(first));
 }
 
-TEST_CASE("the leader casts from a scroll, which is used up, and heals itself") {
+TEST_CASE("the player casts from a scroll, which is used up, and heals itself") {
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         Battle battle(steam);
@@ -411,7 +411,7 @@ TEST_CASE("the leader casts from a scroll, which is used up, and heals itself") 
     }
 }
 
-TEST_CASE("a magic weapon shoots its spell in the hand of the leader and of a creature") {
+TEST_CASE("a magic weapon shoots its spell in the hand of the player and of a creature") {
     Battle battle;
     battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
     battle.character.carried = {{.item = Battle::wand, .worn = true}};
@@ -441,7 +441,7 @@ TEST_CASE("a magic weapon shoots at the foe of a creature that has just healed a
     }
 }
 
-TEST_CASE("no creature begins a cast while a character talks with the leader") {
+TEST_CASE("no creature begins a cast while an NPC talks with the player") {
     constexpr std::uint8_t talk = 0x48;
     constexpr std::uint8_t delay = 0x21;
     Battle battle;
@@ -455,10 +455,9 @@ TEST_CASE("no creature begins a cast while a character talks with the leader") {
     creature.number = second;
     formats::MonsterRecord kind;
     kind.hit_points = {0, 0, 100};
-    // The character greets the leader too, and so says all of it twice.
+    // The NPC greets the player too, and so says all of it twice.
     const auto script = ScriptBuilder().then(talk, {1}).then(delay, {8000}).then(talk, {0});
-    REQUIRE(battle.simulation->add_creature(creature, kind, simulation::CharacterScript(script.code, 0, 0),
-                                            battle.actions));
+    REQUIRE(battle.simulation->add_creature(creature, kind, simulation::NpcScript(script.code, 0, 0), battle.actions));
     battle.live(1.0F);
     REQUIRE(battle.actor(second).life.script()->talks());
     auto& caster = battle.actor(first);
@@ -467,7 +466,7 @@ TEST_CASE("no creature begins a cast while a character talks with the leader") {
     CHECK(battle.comes_true(20.0F, [&] { return caster.pool[0] < 1000; }));
 }
 
-TEST_CASE("the leader drinks nothing while damage delays its cast in the Steam version") {
+TEST_CASE("the player drinks nothing while damage delays its cast in the Steam version") {
     Battle battle(true);
     const auto number = static_cast<std::uint16_t>(battle.items.items.size() + 1);
     ItemRecord potion;
@@ -480,19 +479,19 @@ TEST_CASE("the leader drinks nothing while damage delays its cast in the Steam v
     battle.live(0.5F);
     REQUIRE(battle.simulation->cast(0) == Refusal::None);
     REQUIRE(battle.character.carried.size() == 1);
-    const auto& leader = *battle.simulation->leader();
-    for (int n = 0; n < 60 && !leader.can_use_items(); ++n) {
+    const auto& player = *battle.simulation->player();
+    for (int n = 0; n < 60 && !player.can_use_items(); ++n) {
         battle.apply_spell(spell::magic_missile, first, me);
         battle.live(frame);
     }
-    REQUIRE(leader.can_use_items());
-    REQUIRE(leader.casting().is_held());
+    REQUIRE(player.can_use_items());
+    REQUIRE(player.casting().is_held());
     CHECK(!battle.simulation->use_item(0));
     CHECK(battle.comes_true(1.0F, [&] { return battle.simulation->use_item(0); }));
-    CHECK(!leader.casting().is_held());
+    CHECK(!player.casting().is_held());
 }
 
-TEST_CASE("a leader that goes to another level leaves its casts, its charge and the flying spells behind") {
+TEST_CASE("a player that goes to another level leaves its casts, its charge and the flying spells behind") {
     Battle battle(true);
     const auto foe = battle.add(start + ahead, first, monster, {.speed = 0, .strike = 0});
     battle.character.carried = {{.item = Battle::scroll, .amount = 2}};
@@ -509,7 +508,7 @@ TEST_CASE("a leader that goes to another level leaves its casts, its charge and 
     CHECK(battle.simulation->spell_flights().empty());
     battle.live(3.0F);
     CHECK(battle.hit_points_of(foe) >= 1000);
-    CHECK(battle.simulation->leader()->movement.feet() == start);
+    CHECK(battle.simulation->player()->movement.feet() == start);
 }
 
 TEST_CASE("a creature with the Anti-Magic Shield sends a missile back while its guard is up") {
@@ -538,7 +537,7 @@ TEST_CASE("vengeance reflects a part of the damage of a spell and of an attack")
     CHECK(battle.comes_true(10.0F, [&] { return battle.hit_points_of(second) < 100000; }));
 }
 
-TEST_CASE("a creature that the leader possesses fights for it for half a minute") {
+TEST_CASE("a creature that the player possesses fights for it for half a minute") {
     Battle battle(true);
     battle.character.level = 60;
     battle.add(start + ahead, first, monster, {.speed = 0});
@@ -556,30 +555,30 @@ TEST_CASE("a creature that the leader possesses fights for it for half a minute"
     CHECK(!battle.actor(first).life.behaviour().ally);
 }
 
-TEST_CASE("a leader that charges runs at its target until the two touch, and no further than what is in the way") {
+TEST_CASE("a player that charges runs at its target until the two touch, and no further than what is in the way") {
     Battle battle(true);
     const auto foe = battle.add(start + Vec3{7000.0F, 0.0F, 7000.0F}, first, monster, {.speed = 0, .strike = 0});
-    const auto& leader = battle.simulation->leader()->movement;
+    const auto& player = battle.simulation->player()->movement;
     battle.simulation->apply_spell(spell::charge, me, battle.actor(foe).creature.position, foe);
     battle.live(0.2F);
-    CHECK(battle.from_the_leader(foe) == doctest::Approx(9899.0F - 0.2F * 24576.0F).epsilon(0.05));
-    CHECK(leader.heading() == doctest::Approx(128.0F));
+    CHECK(battle.from_the_player(foe) == doctest::Approx(9899.0F - 0.2F * 24576.0F).epsilon(0.05));
+    CHECK(player.heading() == doctest::Approx(128.0F));
     battle.live(0.5F);
-    const float apart = battle.from_the_leader(foe) - leader.body().radius - battle.actor(foe).life.record_radius();
+    const float apart = battle.from_the_player(foe) - player.body().radius - battle.actor(foe).life.record_radius();
     CHECK(apart >= -1.0F);
     CHECK(apart < 256.0F);
-    const auto at = leader.feet();
+    const auto at = player.feet();
     battle.live(0.5F);
-    CHECK(leader.feet() == at);
+    CHECK(player.feet() == at);
 
     battle.add(start + Vec3{7000.0F, 0.0F, -7000.0F}, second, monster, {.speed = 0, .strike = 0});
     battle.simulation->apply_spell(spell::charge, me, {}, second);
     battle.actor(second).be_hurt(100000, false);
     battle.live(1.0F);
-    CHECK(leader.feet() == at);
+    CHECK(player.feet() == at);
 }
 
-TEST_CASE("the Blessed Spirit heals the leader, and the pool of a creature fills again") {
+TEST_CASE("the Blessed Spirit heals the player, and the pool of a creature fills again") {
     Battle battle;
     battle.character.hit_points = 1;
     battle.character.attributes.fill(30);
@@ -595,7 +594,7 @@ TEST_CASE("the Blessed Spirit heals the leader, and the pool of a creature fills
     kind.magic.fill(1);
     kind.chances.cast = 100;
     REQUIRE(battle.simulation->add_creature(creature, kind, std::nullopt, battle.actions));
-    battle.actor(first).life.side_with_party(true);
+    battle.actor(first).life.side_with_player(true);
     CHECK(battle.comes_true(5.0F, [&] { return battle.character.hit_points > 1; }));
     const auto left = battle.actor(first).pool;
     CHECK(std::ranges::count(left, 0) == 1);
@@ -604,7 +603,7 @@ TEST_CASE("the Blessed Spirit heals the leader, and the pool of a creature fills
     CHECK(std::ranges::count(battle.actor(first).pool, 0) == 0);
 }
 
-TEST_CASE("a character casts the spell that its script says at its target") {
+TEST_CASE("an NPC casts the spell that its script says at its target") {
     constexpr std::uint8_t casts_a_spell = 0x2A;
     constexpr std::uint8_t fights_the_foe = 0x2B;
     Battle battle;
@@ -617,8 +616,7 @@ TEST_CASE("a character casts the spell that its script says at its target") {
     kind.hit_points = {0, 0, 100};
     kind.magic.fill(1);
     const auto script = ScriptBuilder().then(fights_the_foe).then(casts_a_spell, {spell::magic_missile});
-    REQUIRE(battle.simulation->add_creature(creature, kind, simulation::CharacterScript(script.code, 0, 0),
-                                            battle.actions));
+    REQUIRE(battle.simulation->add_creature(creature, kind, simulation::NpcScript(script.code, 0, 0), battle.actions));
     const auto held = [&](float seconds) {
         auto& on = battle.on(first);
         on.conditions[static_cast<std::size_t>(Condition::Paralysed)] = on.held = seconds;
@@ -654,7 +652,7 @@ TEST_CASE("an item that is consumed when it is picked up burns all who are near"
     CHECK(battle.hit_points_of(second) == 1000);
 }
 
-TEST_CASE("the statuses and the casts of the leader show") {
+TEST_CASE("the statuses and the casts of the player show") {
     Battle battle;
     CHECK(battle.simulation->status_visuals().empty());
     CHECK(battle.simulation->hand_emitters().empty());
@@ -672,12 +670,12 @@ TEST_CASE("the lit claws of a creature show on its hands until its attack is ove
         CAPTURE(steam);
         Battle battle(steam);
         battle.items.items[Battle::club - 1U].attack_flags = ItemRecord::Claw;
-        const Vec3 beside_the_leader{0.0F, 0.0F, 1000.0F};
+        const Vec3 beside_the_player{0.0F, 0.0F, 1000.0F};
         const auto shown = [&] { return battle.simulation->hand_emitters(); };
         const auto lit = [&] { return !shown().empty(); };
         const auto dark = [&] { return shown().empty(); };
 
-        battle.add(start + beside_the_leader, first, monster, {.body_type = 12});
+        battle.add(start + beside_the_player, first, monster, {.body_type = 12});
         REQUIRE(battle.comes_true(10.0F, lit));
         CHECK(shown() == std::vector<simulation::HandEmitter>{{first, level::RightHand, 50, {95}}});
         CHECK(battle.comes_true(10.0F, dark));
@@ -685,7 +683,7 @@ TEST_CASE("the lit claws of a creature show on its hands until its attack is ove
         battle.actor(first).be_hurt(100000, false);
         CHECK(shown().empty());
 
-        battle.add(start - beside_the_leader, second, monster, {.body_type = 85}, 0.0F);
+        battle.add(start - beside_the_player, second, monster, {.body_type = 85}, 0.0F);
         REQUIRE(battle.comes_true(10.0F, lit));
         CHECK(shown() == std::vector<simulation::HandEmitter>{{second, level::RightHand, 74, {9, 10, 11}},
                                                               {second, level::LeftHand, 74, {9, 10, 11}}});

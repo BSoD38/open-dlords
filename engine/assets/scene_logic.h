@@ -5,7 +5,7 @@
 #include "engine/formats/data_tables.h"
 #include "engine/formats/event_scripts.h"
 #include "engine/level/creatures.h"
-#include "engine/simulation/character_script.h"
+#include "engine/simulation/npc_script.h"
 #include "engine/simulation/scene_events.h"
 
 #include <cstddef>
@@ -22,8 +22,7 @@ struct SceneLogic {
 std::optional<SceneLogic> scene_logic(const Install& install, std::size_t segment);
 
 // The script of a creature that acts. Empty when it has none or it cannot be read.
-std::optional<simulation::CharacterScript> character_script(const Install& install, const Tables& tables,
-                                                            const level::Creature& creature,
-                                                            const formats::MonsterRecord& kind);
+std::optional<simulation::NpcScript> npc_script(const Install& install, const Tables& tables,
+                                                const level::Creature& creature, const formats::MonsterRecord& kind);
 
 } // namespace odl::assets

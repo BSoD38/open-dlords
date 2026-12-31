@@ -70,30 +70,30 @@ std::optional<Summoning> summoning(bool steam_version, std::size_t spell, const 
         return std::nullopt;
     }
     auto who = by;
-    who.above = steam_version || !by.member ? std::max(by.above, 0) : by.above;
-    who.factor = by.member ? by.factor : 1.0F;
+    who.above = steam_version || !by.is_player ? std::max(by.above, 0) : by.above;
+    who.factor = by.is_player ? by.factor : 1.0F;
 
     Summoning made{.monster = kind->monster};
     const int more = spell == spell_that_minds_the_body && by.body_type == body_type_that_summons_one ? 1 : kind->more;
     const int drawn = kind->count + below(random, more);
     made.count = steam_version ? drawn : static_cast<int>(scaled(drawn, kind->step / 10.0, who));
-    if (by.own > own_before_one_comes || by.of_members > all_before_one_comes) {
+    if (by.own > own_before_one_comes || by.of_players > all_before_one_comes) {
         made.count = 1;
     }
-    if (made.count < 1 || by.own > own_before_none_comes || by.of_members > all_before_none_comes) {
+    if (made.count < 1 || by.own > own_before_none_comes || by.of_players > all_before_none_comes) {
         return std::nullopt;
     }
     const double seconds = steam_version ? kind->steam_seconds : kind->seconds;
     made.seconds = static_cast<float>(
-        by.member ? scaled(seconds, steam_version ? steam_stay_for_a_level : stay_for_a_level, who) : seconds);
-    if (!steam_version && by.member && kind->loyal_for > 0) {
+        by.is_player ? scaled(seconds, steam_version ? steam_stay_for_a_level : stay_for_a_level, who) : seconds);
+    if (!steam_version && by.is_player && kind->loyal_for > 0) {
         made.loyal_for = static_cast<float>(scaled(kind->loyal_for, loyalty_for_a_level, who));
     }
     if (steam_version) {
         // shortcut: rounded to a whole tenth, which is how the strength of a creature is saved; save the exact value
         // once a twentieth of a creature's strength matters.
-        made.stronger = static_cast<int>(std::lround(who.factor * static_cast<float>(who.above) *
-                                                     (by.member ? 1.0F : 0.5F)));
+        made.stronger =
+            static_cast<int>(std::lround(who.factor * static_cast<float>(who.above) * (by.is_player ? 1.0F : 0.5F)));
     }
     return made;
 }

@@ -52,7 +52,7 @@ struct Level {
     // The level's origin in world units.
     double x = 0;
     double z = 0;
-    // The segment's settings while the party is on the level.
+    // The segment's settings while the player is on the level.
     std::optional<data::SegmentSettings> settings;
 };
 

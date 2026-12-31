@@ -22,7 +22,7 @@ struct Launch {
         Caster,
         // The target if it is on the caster's side, else the caster.
         Friend,
-        // The target, or for a party member without one the nearest enemy ahead of it.
+        // The target, or for a player character without one the nearest enemy ahead of it.
         Enemy,
     };
 
@@ -75,31 +75,31 @@ struct Cast {
 
 struct Caster {
     bool steam_version = false;
-    bool member = false;
+    bool is_player = false;
     std::size_t body_type = 0;
     // The caster is a creature with `MonsterRecord::LandsAndFlies` that is in the air now.
     bool flies = false;
     // A silenced caster launches nothing but a breath.
     bool silenced = false;
-    // Steam: the member casts with an item of `ItemRecord::Potion`.
+    // Steam: the player casts with an item of `ItemRecord::Potion`.
     bool drinks_a_potion = false;
-    // For a member, `ItemRecord::use_time_ms` of the item that holds the spell. For a creature, `Spell::cast_time_ms`
+    // For a player, `ItemRecord::use_time_ms` of the item that holds the spell. For a creature, `Spell::cast_time_ms`
     // plus the delay of its record by its strength (`CombatRules::attack_delay` less the 500 ms of an attack).
     int time_ms = 0;
-    // Collector's Edition: the levels that the skill of a member, or a third of the level of a creature, is above
-    // the level of the spell, times the multiplier of the school (docs/systems/spells.md, "How a spell scales").
+    // Collector's Edition: the levels that the skill of a player, or a third of the level of a creature, is above the
+    // level of the spell, times the multiplier of the school (docs/systems/spells.md, "How a spell scales").
     float levels_above = 0;
-    // The member has status Quickened (Collector's Edition) or status Flash (Steam).
+    // The player has status Quickened (Collector's Edition) or status Flash (Steam).
     bool quick = false;
 };
 
-// The cast of a creature, or of a party member with an item of `ItemRecord::AttackSpell` (1.5C `00422e30` and
+// The cast of a creature, or of a player character with an item of `ItemRecord::AttackSpell` (1.5C `00422e30` and
 // `00421550`, Steam `00433a50` and `00431e40`).
 Cast cast_of(const data::Spell& spell, const Caster& caster, std::minstd_rand& random);
-// The cast of a party member with an item of `ItemRecord::OtherSpell`, which only the Collector's Edition has
-// (`00424070`). Its time is the use time of the item, whatever the skill and the statuses of the member. Nothing for a
+// The cast of a player character with an item of `ItemRecord::OtherSpell`, which only the Collector's Edition has
+// (`00424070`). Its time is the use time of the item, whatever the skill and the statuses of the player. Nothing for a
 // spell that such an item cannot cast: the item still loses its charge.
-std::optional<Cast> invoked_cast_of(const data::Spell& spell, const Caster& member);
+std::optional<Cast> invoked_cast_of(const data::Spell& spell, const Caster& player);
 // The shot of a weapon that shoots magic (1.5C `0042bd10`, Steam `00437a40`). `number`: 4 to 12, the
 // `ItemRecord::charge_type` of the weapon. Nothing for another number. `Caster::time_ms` is the use time of the weapon,
 // or 200 for a weapon without a kind of ammunition, plus the delay between the attacks of the caster.
@@ -114,21 +114,21 @@ float put_off(float held_for, int damage, int max_hit_points, int times);
 struct SpellAim {
     // The aim starts this far in front of the caster. The missile itself starts at `Launch::socket`.
     float starts_ahead = 0;
-    // Without a target, a creature aims this far along its heading, and a member this far along its view direction.
+    // Without a target, a creature aims this far along its heading, and a player this far along its view direction.
     float without_a_target = 0;
     // The place that is aimed at is moved this much nearer, after the turn and the stray.
     float nearer = 0;
     bool strays = false;
 };
-constexpr SpellAim aim_of_a_spell(bool member, bool steam_version) {
-    return member ? SpellAim{.without_a_target = steam_version ? 65536.0F : 49152.0F, .nearer = 512.0F}
-                  : SpellAim{.starts_ahead = 128.0F, .without_a_target = 16384.0F, .strays = true};
+constexpr SpellAim aim_of_a_spell(bool is_player, bool steam_version) {
+    return is_player ? SpellAim{.without_a_target = steam_version ? 65536.0F : 49152.0F, .nearer = 512.0F}
+                     : SpellAim{.starts_ahead = 128.0F, .without_a_target = 16384.0F, .strays = true};
 }
 // How far the aim of a creature misses a target at this distance, along each of the two axes of the ground.
 std::array<float, 2> stray_of_a_spell(float distance, std::minstd_rand& random);
 
-// The actions that a party member can cast with, whatever the spell.
-std::set<std::size_t> cast_actions_of_a_member();
+// The actions that a player character can cast with, whatever the spell.
+std::set<std::size_t> cast_actions_of_a_player();
 // The same for the spells of a creature.
 std::set<std::size_t> cast_actions_of(const formats::MonsterRecord& kind, const data::SpellTable& spells,
                                       Caster creature);
@@ -152,10 +152,10 @@ struct SpellSituation {
     std::size_t kind = 0;
     // The distance to its target in world units.
     float distance = 0;
-    // No wall crosses the line to its target, and nothing but the target and the party is within 512 world units of
+    // No wall crosses the line to its target, and nothing but the target and the player is within 512 world units of
     // the line.
     bool clear_line = false;
-    // Someone on its side has a `need_of_healing`. For `blessed_spirit`: a party member has lost hit points.
+    // Someone on its side has a `need_of_healing`. For `blessed_spirit`: a player character has lost hit points.
     bool someone_is_hurt = false;
     // How many of the creatures that it has summoned are alive.
     int summoned = 0;
@@ -164,13 +164,13 @@ struct SpellSituation {
     bool on_shared_cooldown = false;
 };
 
-// The record of a creature that heals the party member that summoned it, and fights nobody.
+// The record of a creature that heals the player character that summoned it, and fights nobody.
 inline constexpr std::uint16_t blessed_spirit = 736;
 
 struct ChosenSpell {
     std::uint16_t spell = 0;
     // It casts the spell on who is hurt: the one with the highest `need_of_healing`, or for `blessed_spirit` the
-    // party member that has lost the most hit points. Otherwise on its target.
+    // player character that has lost the most hit points. Otherwise on its target.
     bool on_who_is_hurt = false;
 
     bool operator==(const ChosenSpell&) const = default;

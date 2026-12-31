@@ -15,11 +15,11 @@ namespace {
 
 constexpr int experience_of_a_skill_point = 100;
 
-bool is_dead(const data::Character& member) { return member.hit_points <= 0; }
+bool is_dead(const data::Character& character) { return character.hit_points <= 0; }
 
-std::vector<std::uint8_t> classes_of(const data::Character& member) {
+std::vector<std::uint8_t> classes_of(const data::Character& character) {
     std::vector<std::uint8_t> classes;
-    for (const auto taken : member.classes) {
+    for (const auto taken : character.classes) {
         if (taken > 0) {
             classes.push_back(static_cast<std::uint8_t>(taken));
         }
@@ -29,47 +29,47 @@ std::vector<std::uint8_t> classes_of(const data::Character& member) {
 
 } // namespace
 
-void Growth::earn(data::Character& member, std::int32_t worth) const {
-    if (is_dead(member)) {
+void Growth::earn(data::Character& character, std::int32_t worth) const {
+    if (is_dead(character)) {
         return;
     }
     if (!steam_version_) {
-        member.experience += worth;
-        member.points += worth;
+        character.experience += worth;
+        character.points += worth;
         return;
     }
-    const double for_honor = std::clamp(1.0 + (attribute_in_use(member, data::Honor) - 20) / 100.0, 1.0, 1.5);
+    const double for_honor = std::clamp(1.0 + (attribute_in_use(character, data::Honor) - 20) / 100.0, 1.0, 1.5);
     const auto paid = static_cast<std::int32_t>(worth * for_honor);
-    member.experience += paid;
-    member.bank += paid;
+    character.experience += paid;
+    character.bank += paid;
 }
 
-int Growth::level_up(data::Character& member) const {
-    if (is_dead(member)) {
+int Growth::level_up(data::Character& character) const {
+    if (is_dead(character)) {
         return 0;
     }
-    const int was = member.level;
+    const int was = character.level;
     if (!steam_version_) {
-        member.level = collectors::level_of(member.experience);
-        for (int reached = was + 1; reached <= member.level; ++reached) {
-            member.points += collectors::bonus_points_for_reaching(reached);
+        character.level = collectors::level_of(character.experience);
+        for (int reached = was + 1; reached <= character.level; ++reached) {
+            character.points += collectors::bonus_points_for_reaching(reached);
         }
-        return std::max(member.level - was, 0);
+        return std::max(character.level - was, 0);
     }
-    member.level = steam::level_of(member.experience);
-    const int price_of_a_point = 1000 * member.level;
-    const int bought = member.bank / price_of_a_point;
-    member.points += bought;
-    member.bank -= bought * price_of_a_point;
-    const int gained = member.level - was;
+    character.level = steam::level_of(character.experience);
+    const int price_of_a_point = 1000 * character.level;
+    const int bought = character.bank / price_of_a_point;
+    character.points += bought;
+    character.bank -= bought * price_of_a_point;
+    const int gained = character.level - was;
     if (gained <= 0) {
         return 0;
     }
-    member.points += gained * steam::skill_points_per_level;
-    member.attribute_points += gained * steam::attribute_points_per_level;
+    character.points += gained * steam::skill_points_per_level;
+    character.attribute_points += gained * steam::attribute_points_per_level;
     const CombatRules combat_rules(true);
-    member.hit_points = combat_rules.max_hit_points(member);
-    member.mana = combat_rules.max_mana(member);
+    character.hit_points = combat_rules.max_hit_points(character);
+    character.mana = combat_rules.max_mana(character);
     return gained;
 }
 
@@ -81,57 +81,57 @@ Growth::LevelExperience Growth::experience_of_level(int level) const {
     return {steam::experience_of_level(level), steam::shown_experience_of_level(level)};
 }
 
-int Growth::price(const data::Character& member, data::Attribute attribute) const {
+int Growth::price(const data::Character& character, data::Attribute attribute) const {
     return steam_version_ ? 1
-                          : collectors::attribute_price(*rules_, {member.race, member.is_female}, attribute,
-                                                        attribute_in_use(member, attribute));
+                          : collectors::attribute_price(*rules_, {character.race, character.is_female}, attribute,
+                                                        attribute_in_use(character, attribute));
 }
 
-bool Growth::raise(data::Character& member, data::Attribute attribute) const {
-    auto& points = steam_version_ ? member.attribute_points : member.points;
-    const int asked = price(member, attribute);
-    if (is_dead(member) || asked > points) {
+bool Growth::raise(data::Character& character, data::Attribute attribute) const {
+    auto& points = steam_version_ ? character.attribute_points : character.points;
+    const int asked = price(character, attribute);
+    if (is_dead(character) || asked > points) {
         return false;
     }
     points -= asked;
-    ++member.attributes[attribute];
+    ++character.attributes[attribute];
     return true;
 }
 
-bool Growth::may_have(const data::Character& member, std::size_t skill) const {
+bool Growth::may_have(const data::Character& character, std::size_t skill) const {
     const auto lists_it = [&](std::uint8_t of_class) {
         return of_class < rules_->classes.size() && std::ranges::count(rules_->classes[of_class].skills, skill) != 0;
     };
-    const bool of_a_class = std::ranges::any_of(classes_of(member), lists_it);
+    const bool of_a_class = std::ranges::any_of(classes_of(character), lists_it);
     const bool for_classes = rules_->skills[skill].of_classes;
-    // The Steam release offers no skill that is open to every class: a member has those from the start or never.
+    // The Steam release offers no skill that is open to every class: a player has those from the start or never.
     return steam_version_ ? for_classes && of_a_class : !for_classes || of_a_class;
 }
 
-std::optional<int> Growth::price_of_skill(const data::Character& member, std::size_t skill) const {
+std::optional<int> Growth::price_of_skill(const data::Character& character, std::size_t skill) const {
     if (skill >= rules_->skills.size() || rules_->skills[skill].group == data::SkillGroup::Hidden) {
         return std::nullopt;
     }
     const auto& asked = rules_->skills[skill];
-    const int level = skill_of(member, static_cast<int>(skill));
+    const int level = skill_of(character, static_cast<int>(skill));
     const bool builds_on_another = asked.required_level > 0;
-    const int of_the_other = builds_on_another ? skill_of(member, asked.required_skill) : 0;
-    if (level < 1 ? !may_have(member, skill) || of_the_other < asked.required_level
+    const int of_the_other = builds_on_another ? skill_of(character, asked.required_skill) : 0;
+    if (level < 1 ? !may_have(character, skill) || of_the_other < asked.required_level
                   : builds_on_another && of_the_other <= level) {
         return std::nullopt;
     }
     if (steam_version_) {
-        return level < member.level ? std::optional(1) : std::nullopt;
+        return level < character.level ? std::optional(1) : std::nullopt;
     }
-    const auto gained_experience = member.skill_experience.find(static_cast<std::uint8_t>(skill));
-    return skill_experience_for_next_level(member, skill) -
-           (gained_experience != member.skill_experience.end() ? gained_experience->second : 0);
+    const auto gained_experience = character.skill_experience.find(static_cast<std::uint8_t>(skill));
+    return skill_experience_for_next_level(character, skill) -
+           (gained_experience != character.skill_experience.end() ? gained_experience->second : 0);
 }
 
-int Growth::skill_experience_for_next_level(const data::Character& member, std::size_t skill) const {
-    const int level = skill_of(member, static_cast<int>(skill));
-    const int intellect = attribute_in_use(member, data::Intellect);
-    const auto classes = classes_of(member);
+int Growth::skill_experience_for_next_level(const data::Character& character, std::size_t skill) const {
+    const int level = skill_of(character, static_cast<int>(skill));
+    const int intellect = attribute_in_use(character, data::Intellect);
+    const auto classes = classes_of(character);
     if (!steam_version_) {
         return collectors::skill_price(*rules_, classes, skill, level, intellect);
     }
@@ -140,42 +140,42 @@ int Growth::skill_experience_for_next_level(const data::Character& member, std::
     return steam::skill_price(*rules_, first_two, skill, level, intellect);
 }
 
-bool Growth::raise_skill(data::Character& member, std::size_t skill) const {
-    const auto asked = price_of_skill(member, skill);
-    if (is_dead(member) || !asked || *asked > member.points) {
+bool Growth::raise_skill(data::Character& character, std::size_t skill) const {
+    const auto asked = price_of_skill(character, skill);
+    if (is_dead(character) || !asked || *asked > character.points) {
         return false;
     }
     const auto number = static_cast<std::uint8_t>(skill);
-    if (!steam_version_ || skill_of(member, number) < 1) {
-        member.points -= *asked;
-        ++member.skills[number];
-        member.skill_experience.erase(number);
+    if (!steam_version_ || skill_of(character, number) < 1) {
+        character.points -= *asked;
+        ++character.skills[number];
+        character.skill_experience.erase(number);
         return true;
     }
-    if (!add_skill_experience(member, skill, experience_of_a_skill_point, member.level + 1)) {
+    if (!add_skill_experience(character, skill, experience_of_a_skill_point, character.level + 1)) {
         return false;
     }
-    member.points -= *asked;
+    character.points -= *asked;
     return true;
 }
 
-bool Growth::add_skill_experience(data::Character& member, std::size_t skill, int points, int limit) const {
+bool Growth::add_skill_experience(data::Character& character, std::size_t skill, int points, int limit) const {
     const auto number = static_cast<std::uint8_t>(skill);
-    const auto has = member.skills.find(number);
-    if (points < 1 || has == member.skills.end() || has->second < 1 || has->second >= limit) {
+    const auto has = character.skills.find(number);
+    if (points < 1 || has == character.skills.end() || has->second < 1 || has->second >= limit) {
         return false;
     }
     auto& level = has->second;
-    int experience = member.skill_experience[number] + points;
+    int experience = character.skill_experience[number] + points;
     if (!steam_version_) {
-        if (const int asked = skill_experience_for_next_level(member, skill); experience >= asked) {
+        if (const int asked = skill_experience_for_next_level(character, skill); experience >= asked) {
             ++level;
             experience -= asked;
         }
     } else {
         // A skill can rise more than one level at once, and experience beyond `limit` is lost.
-        for (int asked = skill_experience_for_next_level(member, skill); experience >= asked;
-             asked = skill_experience_for_next_level(member, skill)) {
+        for (int asked = skill_experience_for_next_level(character, skill); experience >= asked;
+             asked = skill_experience_for_next_level(character, skill)) {
             experience = level < limit ? experience - asked : 0;
             level += level < limit ? 1 : 0;
             if (level >= limit) {
@@ -184,23 +184,23 @@ bool Growth::add_skill_experience(data::Character& member, std::size_t skill, in
         }
     }
     if (experience > 0) {
-        member.skill_experience[number] = experience;
+        character.skill_experience[number] = experience;
     } else {
-        member.skill_experience.erase(number);
+        character.skill_experience.erase(number);
     }
     return true;
 }
 
-void Growth::add_attack_experience(data::Character& member, std::size_t skill, int target_level,
+void Growth::add_attack_experience(data::Character& character, std::size_t skill, int target_level,
                                    std::minstd_rand& random) const {
     constexpr int levels_too_far_below = 10;
     if (skill == 0) {
         return;
     }
     if (!steam_version_) {
-        add_skill_experience(member, skill, 1 + below(random, 5), target_level + 2);
-    } else if (member.level - target_level < levels_too_far_below) {
-        add_skill_experience(member, skill, 1 + below(random, 4), member.level + 1);
+        add_skill_experience(character, skill, 1 + below(random, 5), target_level + 2);
+    } else if (character.level - target_level < levels_too_far_below) {
+        add_skill_experience(character, skill, 1 + below(random, 4), character.level + 1);
     }
 }
 

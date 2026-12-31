@@ -34,7 +34,7 @@ constexpr std::uint32_t first_class = 1400;
 constexpr std::uint32_t first_sex = 1500;
 constexpr std::uint32_t first_skill = 1800;
 constexpr std::uint32_t first_heraldry = 2400;
-// How many of each a new member can choose from: docs/systems/character-growth.md.
+// How many of each a new character can choose from: docs/systems/character-growth.md.
 constexpr std::uint8_t races_offered = 7;
 constexpr std::uint8_t classes_offered = 4;
 constexpr std::uint8_t heraldries_offered = 5;
@@ -199,7 +199,7 @@ std::optional<data::UiRole> window_of(SDL_Scancode key) {
     }
 }
 
-bool has_female(std::uint8_t race) { return data::party_body_type(race, true) != data::party_body_type(race, false); }
+bool has_female(std::uint8_t race) { return data::player_body_type(race, true) != data::player_body_type(race, false); }
 
 } // namespace
 
@@ -219,7 +219,7 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
 void Ui::set_skins(const Game& game, data::UiChoice skins) {
     skins_ = std::move(skins);
     status_bar_.reset();
-    member_frame_.reset();
+    player_frame_.reset();
     breath_meter_.reset();
     portrayed_.reset();
     textures_ = 0;
@@ -238,7 +238,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
         bar.name_font = bitmap_font(game, StatusBar::name_font_slot);
         for (std::size_t race = 0; race < data::CharacterRules::race_count; ++race) {
             for (const bool is_female : {false, true}) {
-                const auto body_type = data::party_body_type(race, is_female);
+                const auto body_type = data::player_body_type(race, is_female);
                 if (!bar.portraits.contains(body_type)) {
                     bar.portraits[body_type] = art(game, StatusBar::portrait_file(body_type), Transparency::GreenKey);
                 }
@@ -247,14 +247,14 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
         status_bar_ = std::move(bar);
     }
     if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Steam) {
-        using ui::MemberFrame;
-        frame_art_ = ui::read_art(game.install.read(MemberFrame::texture_file), ui::Transparency::Alpha);
-        member_frame_ = MemberFrame{.texture = texture(frame_art_),
+        using ui::PlayerFrame;
+        frame_art_ = ui::read_art(game.install.read(PlayerFrame::texture_file), ui::Transparency::Alpha);
+        player_frame_ = PlayerFrame{.texture = texture(frame_art_),
                                     .portrait = {},
-                                    .class_icons = art(game, MemberFrame::class_icons_file, ui::Transparency::Alpha),
+                                    .class_icons = art(game, PlayerFrame::class_icons_file, ui::Transparency::Alpha),
                                     .white = texture({1, 1, false, std::vector(4, std::byte{255})}),
-                                    .name_font = atlas_font(game, MemberFrame::name_font_number, true),
-                                    .level_font = atlas_font(game, MemberFrame::level_font_number, false)};
+                                    .name_font = atlas_font(game, PlayerFrame::name_font_number, true),
+                                    .level_font = atlas_font(game, PlayerFrame::level_font_number, false)};
     }
     if (ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Custom) {
         using ui::custom::BreathMeter;
@@ -311,19 +311,19 @@ ui::Texture Ui::texture(const formats::Image& image) {
 
 void Ui::advance(float seconds, const Play& play) {
     if (breath_meter_) {
-        const auto& member = play.character();
+        const auto& character = play.character();
         const auto max_breath = static_cast<float>(play.max_breath());
-        breath_meter_->advance(seconds, max_breath - member.under_water_for, max_breath,
-                               member.under_water_for > 0.0F && !play.leader().dead());
+        breath_meter_->advance(seconds, max_breath - character.under_water_for, max_breath,
+                               character.under_water_for > 0.0F && !play.player().dead());
     }
 }
 
 void Ui::prepare(Play& play, VkExtent2D screen) {
-    if (!member_frame_ || screen.width == 0 || screen.height == 0) {
+    if (!player_frame_ || screen.width == 0 || screen.height == 0) {
         return;
     }
-    // shortcut: the portrait is stale by what the scene dresses the leader by alone; when its model can change
-    // otherwise (another leader, another shape), have the scenes say when they rebuild it.
+    // shortcut: the portrait is stale by what the scene dresses the player by alone; when its model can change
+    // otherwise (another player, another shape), have the scenes say when they rebuild it.
     const auto* dress = play.shown_dress();
     if (dress == nullptr ||
         (portrayed_ == *dress && portrayed_on_.width == screen.width && portrayed_on_.height == screen.height)) {
@@ -334,11 +334,11 @@ void Ui::prepare(Play& play, VkExtent2D screen) {
     const auto portrait_image = portrait_target_.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw_portrait(commands, extent, field_of_view); },
         {0.0F, 0.0F, 0.0F, 1.0F});
-    const auto shown = ui::MemberFrame::shown_portrait(portrait_image, frame_art_);
-    if (member_frame_->portrait.width > 0.0F) {
-        renderer_.set_texture(member_frame_->portrait.number, shown);
+    const auto shown = ui::PlayerFrame::shown_portrait(portrait_image, frame_art_);
+    if (player_frame_->portrait.width > 0.0F) {
+        renderer_.set_texture(player_frame_->portrait.number, shown);
     } else {
-        member_frame_->portrait = texture(shown);
+        player_frame_->portrait = texture(shown);
     }
     portrayed_ = *dress;
     portrayed_on_ = screen;
@@ -347,37 +347,36 @@ void Ui::prepare(Play& play, VkExtent2D screen) {
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     sprites_.clear();
     if (status_bar_) {
-        const auto& member = play.character();
-        // Of what Steam asks for and what it shows, the bar goes by what it asks for: it is full when the member
-        // rises.
+        const auto& character = play.character();
+        // Of what Steam asks for and what it shows, the bar goes by what it asks for: it is full when the player rises.
         status_bar_->add(sprites_,
-                         {.name = member.name,
-                          .hit_points = member.hit_points,
+                         {.name = character.name,
+                          .hit_points = character.hit_points,
                           .max_hit_points = play.max_hit_points(),
-                          .experience = member.experience,
-                          .experience_of_level = play.growth().experience_of_level(member.level).asked,
-                          .experience_of_next_level = play.growth().next_level(member).asked,
-                          .poisoned = member.status_effects.poison > 0,
-                          .body_type = data::party_body_type(member.race, member.is_female)},
+                          .experience = character.experience,
+                          .experience_of_level = play.growth().experience_of_level(character.level).asked,
+                          .experience_of_next_level = play.growth().next_level(character).asked,
+                          .poisoned = character.status_effects.poison > 0,
+                          .body_type = data::player_body_type(character.race, character.is_female)},
                          static_cast<double>(SDL_GetTicksNS()) * 1e-9, static_cast<float>(extent.height));
     }
-    if (member_frame_) {
-        const auto& member = play.character();
+    if (player_frame_) {
+        const auto& character = play.character();
         // Steam's part for the breath is on the frame.
         const bool with_breath = ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Steam;
-        member_frame_->add(sprites_,
-                           {.name = member.name,
-                            .level = member.level,
-                            .classes = member.classes,
-                            .hit_points = member.hit_points,
+        player_frame_->add(sprites_,
+                           {.name = character.name,
+                            .level = character.level,
+                            .classes = character.classes,
+                            .hit_points = character.hit_points,
                             .max_hit_points = play.max_hit_points(),
-                            .mana = member.mana,
+                            .mana = character.mana,
                             .max_mana = play.max_mana(),
-                            .experience = member.experience,
-                            .experience_of_level = play.growth().experience_of_level(member.level).shown,
-                            .experience_of_next_level = play.growth().next_level(member).shown,
-                            .poisoned = member.status_effects.has(data::Condition::Poisoned),
-                            .afraid = member.status_effects.has(data::Condition::Afraid),
+                            .experience = character.experience,
+                            .experience_of_level = play.growth().experience_of_level(character.level).shown,
+                            .experience_of_next_level = play.growth().next_level(character).shown,
+                            .poisoned = character.status_effects.has(data::Condition::Poisoned),
+                            .afraid = character.status_effects.has(data::Condition::Afraid),
                             .breath = play.breath(),
                             .max_breath = with_breath ? play.max_breath() : 0},
                            static_cast<float>(extent.width), static_cast<float>(extent.height));
@@ -405,7 +404,7 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             return true;
         } else if (key == SDL_SCANCODE_ESCAPE) {
             play.end_talk();
-        } else if (asked_for && window_ != Role::NewMember) {
+        } else if (asked_for && window_ != Role::NewCharacter) {
             window_ = window_ == asked_for ? std::nullopt : asked_for;
             if (window_ == Role::Character) {
                 play.open_character_page();
@@ -454,7 +453,7 @@ void Ui::show(Play& play) {
         return;
     }
     switch (*window_) {
-    case Role::NewMember: show_new_member(play); break;
+    case Role::NewCharacter: show_character_creation(play); break;
     case Role::SavedGames: show_saves(); break;
     case Role::Quests: show_quests(play.character()); break;
     case Role::Inventory: show_items(play); break;
@@ -479,7 +478,7 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     ImGui::Checkbox("run_diagonally: run at 45 degrees with the body turned", &edited.fixes.run_diagonally);
     ImGui::Checkbox("tilt_under_water: lean to the pitch also while hovering and fighting",
                     &edited.fixes.tilt_under_water);
-    ImGui::Checkbox("orbit_camera: turn round a leader who stands still", &edited.fixes.orbit_camera);
+    ImGui::Checkbox("orbit_camera: turn round a player who stands still", &edited.fixes.orbit_camera);
     ImGui::Checkbox("stiff_camera: follow the mouse without easing", &edited.fixes.stiff_camera);
     ImGui::SeparatorText("ui");
     auto& [skin, parts] = edited.ui;
@@ -509,10 +508,10 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     return edited != settings ? std::optional(std::move(edited)) : std::nullopt;
 }
 
-void Ui::show_new_member(Play& play) {
+void Ui::show_character_creation(Play& play) {
     const auto& display = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos({display.x / 2.0F, display.y / 2.0F}, ImGuiCond_Always, {0.5F, 0.5F});
-    ImGui::Begin("A new member of the party", nullptr, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::Begin("A new character", nullptr, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::PushItemWidth(240.0F);
     ImGui::InputText("Name", name_.data(), name_.size());
     choose("Race", choice_.race, 0, races_offered, strings_, first_race);
@@ -631,13 +630,13 @@ void Ui::show_talk(const Play::Talk& talk, Play& play) {
     ImGui::End();
 }
 
-void Ui::show_quests(const data::Character& member) {
+void Ui::show_quests(const data::Character& character) {
     bool open = true;
     ImGui::SetNextWindowSize({520.0F, 360.0F}, ImGuiCond_Appearing);
     ImGui::Begin("Quests", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
     bool any = false;
-    for (std::uint32_t quest = 0; quest < member.quests.size(); ++quest) {
-        const auto value = member.quests[quest];
+    for (std::uint32_t quest = 0; quest < character.quests.size(); ++quest) {
+        const auto value = character.quests[quest];
         if (value == 0) {
             continue;
         }
@@ -665,18 +664,18 @@ void Ui::show_quests(const data::Character& member) {
 
 void Ui::show_items(Play& play) {
     using Hand = rules::Inventory::Hand;
-    const auto& member = play.character();
+    const auto& character = play.character();
     const auto& inventory = play.inventory();
-    const auto* in_hand = rules::carried_in_hand(member, *item_table_);
+    const auto* in_hand = rules::carried_in_hand(character, *item_table_);
     // Performed after the list is shown, because it can change the list.
     std::function<void()> asked_for;
     bool open = true;
     ImGui::SetNextWindowSize({480.0F, 420.0F}, ImGuiCond_Appearing);
-    ImGui::Begin((member.name + " carries###items").c_str(), &open,
+    ImGui::Begin((character.name + " carries###items").c_str(), &open,
                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
-    ImGui::BeginDisabled(play.leader().dead());
-    for (std::size_t i = 0; i < member.carried.size(); ++i) {
-        const auto& carried = member.carried[i];
+    ImGui::BeginDisabled(play.player().dead());
+    for (std::size_t i = 0; i < character.carried.size(); ++i) {
+        const auto& carried = character.carried[i];
         if (carried.learned) {
             continue;
         }
@@ -692,19 +691,19 @@ void Ui::show_items(Play& play) {
         if (carried.worn) {
             offer("Take off", [&play, i] { play.take_off(i); });
         }
-        if (inventory.can_put_on(member, i)) {
+        if (inventory.can_put_on(character, i)) {
             offer("Put on", [&play, i] { play.put_on(i, Hand::Main); });
         }
-        if (inventory.can_put_on(member, i, Hand::Second)) {
+        if (inventory.can_put_on(character, i, Hand::Second)) {
             offer("Second hand", [&play, i] { play.put_on(i, Hand::Second); });
         }
         if (carried.cooldown > 0.0F) {
             ImGui::SameLine();
             ImGui::TextDisabled("%.0f s", std::ceil(carried.cooldown));
-        } else if (inventory.can_use(member, i)) {
+        } else if (inventory.can_use(character, i)) {
             offer("Use", [&play, i] { play.use_item(i); });
         }
-        if (play.spell_book().can_learn(member, carried.item)) {
+        if (play.spell_book().can_learn(character, carried.item)) {
             offer("Learn", [&play, i] { play.learn(i); });
         }
         ImGui::PopID();
@@ -712,12 +711,12 @@ void Ui::show_items(Play& play) {
             ImGui::TextDisabled("    %s", more.c_str());
         }
     }
-    if (member.carried.empty()) {
+    if (character.carried.empty()) {
         ImGui::TextDisabled("Nothing.");
     }
     ImGui::EndDisabled();
     ImGui::Separator();
-    ImGui::Text("Gold: %d", member.gold);
+    ImGui::Text("Gold: %d", character.gold);
     ImGui::End();
     if (!open) {
         window_.reset();
@@ -728,20 +727,20 @@ void Ui::show_items(Play& play) {
 }
 
 void Ui::show_spells(Play& play) {
-    const auto& member = play.character();
+    const auto& character = play.character();
     // Performed after the list is shown, because it can change the list.
     std::function<void()> asked_for;
     bool open = true;
     ImGui::SetNextWindowSize({480.0F, 420.0F}, ImGuiCond_Appearing);
-    ImGui::Begin((member.name + " casts###spells").c_str(), &open,
+    ImGui::Begin((character.name + " casts###spells").c_str(), &open,
                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
     if (steam_version_) {
-        ImGui::Text("Mana: %d", member.mana);
+        ImGui::Text("Mana: %d", character.mana);
         ImGui::Separator();
     }
     const auto entries = play.spells();
     for (const auto& entry : entries) {
-        const auto& carried = member.carried[entry.place];
+        const auto& carried = character.carried[entry.place];
         ImGui::PushID(static_cast<int>(entry.place));
         ImGui::BeginDisabled(entry.refusal != rules::Refusal::None);
         if (ImGui::SmallButton("Cast")) {
@@ -773,7 +772,7 @@ void Ui::show_spells(Play& play) {
     }
     bool can_mix = false;
     for (const auto& recipe : spells_->reagents) {
-        const int max_count = play.spell_book().max_mixtures(member, recipe);
+        const int max_count = play.spell_book().max_mixtures(character, recipe);
         if (max_count < 1) {
             continue;
         }
@@ -798,7 +797,7 @@ void Ui::show_spells(Play& play) {
 }
 
 void Ui::show_character(Play& play) {
-    const auto& member = play.character();
+    const auto& character = play.character();
     const auto& growth = play.growth();
     // Performed after the page is shown, because it changes what the page lists.
     std::function<void()> asked_for;
@@ -816,42 +815,43 @@ void Ui::show_character(Play& play) {
     };
     bool open = true;
     ImGui::SetNextWindowSize({460.0F, 560.0F}, ImGuiCond_Appearing);
-    ImGui::Begin((member.name + "###character").c_str(), &open,
+    ImGui::Begin((character.name + "###character").c_str(), &open,
                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
-    ImGui::Text("Level %d, experience %d of %d", member.level, member.experience, growth.next_level(member).shown);
+    ImGui::Text("Level %d, experience %d of %d", character.level, character.experience,
+                growth.next_level(character).shown);
     if (steam_version_) {
-        ImGui::Text("Points: %d for attributes, %d for skills", member.attribute_points, member.points);
+        ImGui::Text("Points: %d for attributes, %d for skills", character.attribute_points, character.points);
     } else {
-        ImGui::Text("Points: %d", member.points);
+        ImGui::Text("Points: %d", character.points);
     }
-    ImGui::BeginDisabled(play.leader().dead());
+    ImGui::BeginDisabled(play.player().dead());
     ImGui::SeparatorText("Attributes");
     for (std::uint8_t i = 0; i < data::attribute_count; ++i) {
         const auto attribute = static_cast<data::Attribute>(i);
         ImGui::PushID(i);
         ImGui::Text("%s: %d", name_of(strings_, first_attribute + i).c_str(),
-                    rules::attribute_in_use(member, attribute));
-        offer(growth.price(member, attribute), steam_version_ ? member.attribute_points : member.points,
+                    rules::attribute_in_use(character, attribute));
+        offer(growth.price(character, attribute), steam_version_ ? character.attribute_points : character.points,
               [&play, attribute] { play.raise(attribute); });
         ImGui::PopID();
     }
     ImGui::SeparatorText("Skills");
     for (const auto skill : character_rules_->skill_order) {
-        const int level = rules::skill_of(member, skill);
-        const auto price = growth.price_of_skill(member, skill);
+        const int level = rules::skill_of(character, skill);
+        const auto price = growth.price_of_skill(character, skill);
         if (level < 1 && !price) {
             continue;
         }
         ImGui::PushID(data::attribute_count + skill);
         ImGui::Text("%s: %d", name_of(strings_, first_skill + skill).c_str(), level);
-        if (const auto gained_experience = member.skill_experience.find(skill);
-            gained_experience != member.skill_experience.end()) {
+        if (const auto gained_experience = character.skill_experience.find(skill);
+            gained_experience != character.skill_experience.end()) {
             ImGui::SameLine();
             ImGui::TextDisabled("experience %d of %d", gained_experience->second,
-                                growth.skill_experience_for_next_level(member, skill));
+                                growth.skill_experience_for_next_level(character, skill));
         }
         if (price) {
-            offer(*price, member.points, [&play, skill] { play.raise_skill(skill); });
+            offer(*price, character.points, [&play, skill] { play.raise_skill(skill); });
         }
         ImGui::PopID();
     }
@@ -907,17 +907,17 @@ void Ui::show_gains(const Play& play) const {
 
 void Ui::show_vitals(const Play& play) const {
     const auto& display = ImGui::GetIO().DisplaySize;
-    const auto& member = play.character();
+    const auto& character = play.character();
     std::string text;
     if (plain(Role::Vitals)) {
-        text = member.name + ": " + std::to_string(member.hit_points) + " of " + std::to_string(play.max_hit_points()) +
-               " hit points";
+        text = character.name + ": " + std::to_string(character.hit_points) + " of " +
+               std::to_string(play.max_hit_points()) + " hit points";
     }
     if (plain(Role::Breath) && play.breath() < play.max_breath()) {
         text += (text.empty() ? "Breath " : ", breath ") + std::to_string(play.breath()) + " of " +
                 std::to_string(play.max_breath());
     }
-    if (plain(Role::Vitals) && play.leader().dead()) {
+    if (plain(Role::Vitals) && play.player().dead()) {
         text += ". Dead: F9 goes back to the saved game.";
     }
     if (text.empty()) {
@@ -929,7 +929,7 @@ void Ui::show_vitals(const Play& play) const {
     behind->AddRectFilled({corner.x - text_padding, corner.y - text_padding},
                           {corner.x + size.x + text_padding, corner.y + size.y + text_padding}, IM_COL32(0, 0, 0, 170),
                           4.0F);
-    behind->AddText(corner, play.leader().dead() ? IM_COL32(255, 96, 96, 255) : IM_COL32_WHITE, text.c_str());
+    behind->AddText(corner, play.player().dead() ? IM_COL32(255, 96, 96, 255) : IM_COL32_WHITE, text.c_str());
 }
 
 void Ui::show_overhead_texts(const Play& play) const {

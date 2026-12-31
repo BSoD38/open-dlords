@@ -17,7 +17,7 @@ constexpr float distance_of_a_step = 256.0F;
 constexpr float height_of_the_focus = 1580.0F;
 constexpr float height_under_a_ceiling = 512.0F;
 constexpr float max_raise = 768.0F;
-// The height the camera looks at, as a fraction of the member's height.
+// The height the camera looks at, as a fraction of the player's height.
 constexpr float looked_at = 0.825F;
 constexpr float too_far_to_move = 16384.0F;
 constexpr float margin = 200.0F;
@@ -44,7 +44,7 @@ float eased(float value, float target, float ease, float seconds) {
 
 float radians(float units) { return units * 2.0F * std::numbers::pi_v<float> / units_per_turn; }
 
-// The camera's offset from its focus point: behind the member and above. Looking up lowers the camera more slowly.
+// The camera's offset from its focus point: behind the player and above. Looking up lowers the camera more slowly.
 Vec3 behind(float yaw, float pitch, float distance) {
     const float along = std::cos(radians(pitch < 0.0F ? pitch * 0.75F : pitch)) * distance;
     const float up = std::sin(radians(pitch < 0.0F ? pitch * 0.5F : pitch)) * distance;
@@ -75,7 +75,7 @@ float room_on_path(const Vec3& focus, const Vec3& place, const Barriers& barrier
     return std::max(room - margin, 0.0F) / distance;
 }
 
-// Moves a position away from the water surface, to the side that the member's head is on.
+// Moves a position away from the water surface, to the side that the player's head is on.
 void keep_off_the_surface(Vec3& place, const Vec3& head, const Barriers& barriers) {
     if (!barriers.under_water) {
         return;

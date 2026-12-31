@@ -85,18 +85,18 @@ odl::data::ItemTable table() {
     return items;
 }
 
-Character member_with(std::initializer_list<std::int32_t> items) {
-    Character member;
-    member.hit_points = 1;
+Character character_with(std::initializer_list<std::int32_t> items) {
+    Character character;
+    character.hit_points = 1;
     for (const auto item : items) {
-        member.carried.push_back({item, 1, false});
+        character.carried.push_back({item, 1, false});
     }
-    return member;
+    return character;
 }
 
-Numbers worn_by(const Character& member) {
+Numbers worn_by(const Character& character) {
     Numbers worn;
-    for (const auto& carried : member.carried) {
+    for (const auto& carried : character.carried) {
         if (carried.worn) {
             worn.push_back(carried.item);
         }
@@ -105,11 +105,11 @@ Numbers worn_by(const Character& member) {
 }
 
 // Puts on the items with these numbers, one after the other.
-void put_on(const Inventory& rules, Character& member, std::initializer_list<std::int32_t> items) {
+void put_on(const Inventory& rules, Character& character, std::initializer_list<std::int32_t> items) {
     for (const auto item : items) {
-        for (std::size_t place = 0; place < member.carried.size(); ++place) {
-            if (member.carried[place].item == item && !member.carried[place].worn) {
-                rules.put_on(member, place);
+        for (std::size_t place = 0; place < character.carried.size(); ++place) {
+            if (character.carried[place].item == item && !character.carried[place].worn) {
+                rules.put_on(character, place);
                 break;
             }
         }
@@ -118,255 +118,255 @@ void put_on(const Inventory& rules, Character& member, std::initializer_list<std
 
 } // namespace
 
-TEST_CASE("what a member puts on replaces what it wears on the same part of the body") {
+TEST_CASE("what a player puts on replaces what it wears on the same part of the body") {
     const auto items = table();
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         const Inventory rules(steam, items);
-        auto member = member_with({jacket, second_jacket, robe, buckler, belt, trinket, letter});
-        member.skills = {{11, 1}, {12, 1}, {16, 1}};
-        put_on(rules, member, {jacket, buckler, belt});
-        CHECK(worn_by(member) == Numbers{jacket, buckler, belt});
-        put_on(rules, member, {second_jacket});
-        CHECK(worn_by(member) == Numbers{second_jacket, buckler, belt});
+        auto character = character_with({jacket, second_jacket, robe, buckler, belt, trinket, letter});
+        character.skills = {{11, 1}, {12, 1}, {16, 1}};
+        put_on(rules, character, {jacket, buckler, belt});
+        CHECK(worn_by(character) == Numbers{jacket, buckler, belt});
+        put_on(rules, character, {second_jacket});
+        CHECK(worn_by(character) == Numbers{second_jacket, buckler, belt});
         // Only in the Steam release are robes worn on the torso.
-        put_on(rules, member, {robe});
-        CHECK(worn_by(member) ==
+        put_on(rules, character, {robe});
+        CHECK(worn_by(character) ==
               (steam ? Numbers{robe, buckler, belt} : Numbers{second_jacket, robe, buckler, belt}));
 
         // Only the Collector's Edition has room for trinkets. A letter cannot be worn, and neither can what is not
         // there.
-        CHECK(rules.can_put_on(member, 5) == !steam);
-        CHECK(!rules.can_put_on(member, 6));
-        CHECK(!rules.can_put_on(member, 7));
-        CHECK(!rules.can_put_on(member, 3));
-        rules.take_off(member, 3);
-        CHECK(!member.carried[3].worn);
-        CHECK(rules.can_put_on(member, 3));
-        rules.take_off(member, 7);
+        CHECK(rules.can_put_on(character, 5) == !steam);
+        CHECK(!rules.can_put_on(character, 6));
+        CHECK(!rules.can_put_on(character, 7));
+        CHECK(!rules.can_put_on(character, 3));
+        rules.take_off(character, 3);
+        CHECK(!character.carried[3].worn);
+        CHECK(rules.can_put_on(character, 3));
+        rules.take_off(character, 7);
     }
 }
 
-TEST_CASE("a member wears four rings in the Collector's Edition and two in the Steam release") {
+TEST_CASE("a player wears four rings in the Collector's Edition and two in the Steam release") {
     const auto items = table();
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         const Inventory rules(steam, items);
-        auto member = member_with({ring, ring, ring, ring, ring});
+        auto character = character_with({ring, ring, ring, ring, ring});
         const std::size_t room = steam ? 2 : 4;
         for (std::size_t i = 0; i < room; ++i) {
-            rules.put_on(member, i);
+            rules.put_on(character, i);
         }
-        CHECK(worn_by(member).size() == room);
+        CHECK(worn_by(character).size() == room);
         // One more takes the place of the last.
-        rules.put_on(member, 4);
-        CHECK(worn_by(member).size() == room);
-        CHECK(member.carried[0].worn);
-        CHECK(!member.carried[room - 1].worn);
-        CHECK(member.carried[4].worn);
+        rules.put_on(character, 4);
+        CHECK(worn_by(character).size() == room);
+        CHECK(character.carried[0].worn);
+        CHECK(!character.carried[room - 1].worn);
+        CHECK(character.carried[4].worn);
     }
 }
 
-TEST_CASE("a member takes one item off a stack to wear it, and a whole stack of thrown weapons") {
+TEST_CASE("a player takes one item off a stack to wear it, and a whole stack of thrown weapons") {
     const auto items = table();
     const Inventory rules(false, items);
-    auto member = member_with({ring, knives});
-    member.carried[0].amount = 3;
-    member.carried[1].amount = 50;
-    rules.put_on(member, 0);
-    CHECK(member.carried == std::vector<Character::Carried>{{ring, 2, false}, {ring, 1, true}, {knives, 50, false}});
-    rules.put_on(member, 2);
-    CHECK(member.carried[2] == Character::Carried{knives, 50, true});
-    CHECK(member.carried.size() == 3);
+    auto character = character_with({ring, knives});
+    character.carried[0].amount = 3;
+    character.carried[1].amount = 50;
+    rules.put_on(character, 0);
+    CHECK(character.carried == std::vector<Character::Carried>{{ring, 2, false}, {ring, 1, true}, {knives, 50, false}});
+    rules.put_on(character, 2);
+    CHECK(character.carried[2] == Character::Carried{knives, 50, true});
+    CHECK(character.carried.size() == 3);
 }
 
-TEST_CASE("the Steam release lets a member put on only what it has the skill or the sex for") {
+TEST_CASE("the Steam release lets a player put on only what it has the skill or the sex for") {
     auto items = table();
     const Inventory steam(true, items);
     const Inventory collectors(false, items);
-    auto member = member_with({sword, claymore, bow, knives, staff, buckler, jacket, belt, ring});
+    auto character = character_with({sword, claymore, bow, knives, staff, buckler, jacket, belt, ring});
     const auto allowed = [&](const Inventory& rules) {
         Numbers numbers;
-        for (std::size_t place = 0; place < member.carried.size(); ++place) {
-            if (rules.can_put_on(member, place)) {
-                numbers.push_back(member.carried[place].item);
+        for (std::size_t place = 0; place < character.carried.size(); ++place) {
+            if (rules.can_put_on(character, place)) {
+                numbers.push_back(character.carried[place].item);
             }
         }
         return numbers;
     };
-    CHECK(allowed(collectors).size() == member.carried.size());
+    CHECK(allowed(collectors).size() == character.carried.size());
     CHECK(allowed(steam) == Numbers{staff, ring});
-    steam.put_on(member, 0);
-    CHECK(worn_by(member).empty());
-    member.skills = {{3, 1}, {9, 1}, {16, 1}, {12, 1}};
+    steam.put_on(character, 0);
+    CHECK(worn_by(character).empty());
+    character.skills = {{3, 1}, {9, 1}, {16, 1}, {12, 1}};
     CHECK(allowed(steam) == Numbers{sword, knives, staff, buckler, belt, ring});
-    member.skills = {{3, 1}, {7, 1}, {10, 1}, {11, 1}};
+    character.skills = {{3, 1}, {7, 1}, {10, 1}, {11, 1}};
     CHECK(allowed(steam) == Numbers{sword, claymore, bow, staff, jacket, ring});
 
     items.items[staff - 1].flags |= ItemRecord::FemaleOnly;
-    CHECK(!steam.can_put_on(member, 4));
-    CHECK(collectors.can_put_on(member, 4));
-    member.is_female = true;
-    CHECK(steam.can_put_on(member, 4));
+    CHECK(!steam.can_put_on(character, 4));
+    CHECK(collectors.can_put_on(character, 4));
+    character.is_female = true;
+    CHECK(steam.can_put_on(character, 4));
 }
 
-TEST_CASE("the weapons of a member in the Collector's Edition") {
+TEST_CASE("the weapons of a player in the Collector's Edition") {
     const auto items = table();
     const Inventory rules(false, items);
-    const auto in_hand = [&](const Character& member) {
-        const auto* held = odl::rules::carried_in_hand(member, items);
+    const auto in_hand = [&](const Character& character) {
+        const auto* held = odl::rules::carried_in_hand(character, items);
         return held != nullptr ? held->item : 0;
     };
 
     SUBCASE("one replaces another, and a weapon for two hands leaves the shield on") {
-        auto member = member_with({sword, buckler, mace, claymore});
-        put_on(rules, member, {sword, buckler, mace});
-        CHECK(worn_by(member) == Numbers{buckler, mace});
-        CHECK(odl::rules::weapon_stance(member, items, kung_fu) == 4);
-        put_on(rules, member, {claymore});
-        CHECK(worn_by(member) == Numbers{buckler, claymore});
-        put_on(rules, member, {sword});
-        CHECK(worn_by(member) == Numbers{sword, buckler});
+        auto character = character_with({sword, buckler, mace, claymore});
+        put_on(rules, character, {sword, buckler, mace});
+        CHECK(worn_by(character) == Numbers{buckler, mace});
+        CHECK(odl::rules::weapon_stance(character, items, kung_fu) == 4);
+        put_on(rules, character, {claymore});
+        CHECK(worn_by(character) == Numbers{buckler, claymore});
+        put_on(rules, character, {sword});
+        CHECK(worn_by(character) == Numbers{sword, buckler});
     }
     SUBCASE("light ones are held in pairs with a skill, and medium ones with another") {
-        auto member = member_with({sword, dagger, second_sword, claymore});
-        put_on(rules, member, {sword, dagger});
-        CHECK(worn_by(member) == Numbers{dagger});
-        member.skills[7] = 1;
-        put_on(rules, member, {sword});
+        auto character = character_with({sword, dagger, second_sword, claymore});
+        put_on(rules, character, {sword, dagger});
+        CHECK(worn_by(character) == Numbers{dagger});
+        character.skills[7] = 1;
+        put_on(rules, character, {sword});
         // The dagger goes to the other hand, for a sword cannot be there.
-        CHECK(worn_by(member) == Numbers{sword, dagger});
-        CHECK(in_hand(member) == sword);
-        CHECK(odl::rules::weapon_stance(member, items, kung_fu) == 3);
-        put_on(rules, member, {second_sword});
-        CHECK(worn_by(member) == Numbers{second_sword, dagger});
-        CHECK(in_hand(member) == second_sword);
-        member.skills[8] = 1;
-        put_on(rules, member, {sword});
-        CHECK(worn_by(member) == Numbers{second_sword, sword});
-        CHECK(in_hand(member) == second_sword);
+        CHECK(worn_by(character) == Numbers{sword, dagger});
+        CHECK(in_hand(character) == sword);
+        CHECK(odl::rules::weapon_stance(character, items, kung_fu) == 3);
+        put_on(rules, character, {second_sword});
+        CHECK(worn_by(character) == Numbers{second_sword, dagger});
+        CHECK(in_hand(character) == second_sword);
+        character.skills[8] = 1;
+        put_on(rules, character, {sword});
+        CHECK(worn_by(character) == Numbers{second_sword, sword});
+        CHECK(in_hand(character) == second_sword);
         // A weapon for two hands replaces both.
-        put_on(rules, member, {claymore});
-        CHECK(worn_by(member) == Numbers{claymore});
-        put_on(rules, member, {dagger});
-        CHECK(worn_by(member) == Numbers{dagger});
+        put_on(rules, character, {claymore});
+        CHECK(worn_by(character) == Numbers{claymore});
+        put_on(rules, character, {dagger});
+        CHECK(worn_by(character) == Numbers{dagger});
     }
     SUBCASE("a ranged one is worn beside a melee weapon, and is swapped with it or with the bare hands") {
-        auto member = member_with({knives, bow, sword});
-        rules.swap_weapons(member);
-        CHECK(!member.ranged_in_hand);
-        put_on(rules, member, {knives, bow});
-        CHECK(worn_by(member) == Numbers{bow});
-        CHECK(in_hand(member) == bow);
-        CHECK(odl::rules::holds_ranged_weapon(member, items));
-        CHECK(odl::rules::weapon_stance(member, items, kung_fu) == 0);
-        rules.swap_weapons(member);
-        CHECK(in_hand(member) == 0);
-        rules.swap_weapons(member);
-        put_on(rules, member, {sword});
-        CHECK(worn_by(member) == Numbers{bow, sword});
-        CHECK(in_hand(member) == sword);
-        rules.swap_weapons(member);
-        CHECK(in_hand(member) == bow);
-        CHECK(odl::rules::weapon_stance(member, items, kung_fu) == 1);
-        rules.take_off(member, 1);
-        CHECK(in_hand(member) == sword);
-        CHECK(!member.ranged_in_hand);
+        auto character = character_with({knives, bow, sword});
+        rules.swap_weapons(character);
+        CHECK(!character.ranged_in_hand);
+        put_on(rules, character, {knives, bow});
+        CHECK(worn_by(character) == Numbers{bow});
+        CHECK(in_hand(character) == bow);
+        CHECK(odl::rules::holds_ranged_weapon(character, items));
+        CHECK(odl::rules::weapon_stance(character, items, kung_fu) == 0);
+        rules.swap_weapons(character);
+        CHECK(in_hand(character) == 0);
+        rules.swap_weapons(character);
+        put_on(rules, character, {sword});
+        CHECK(worn_by(character) == Numbers{bow, sword});
+        CHECK(in_hand(character) == sword);
+        rules.swap_weapons(character);
+        CHECK(in_hand(character) == bow);
+        CHECK(odl::rules::weapon_stance(character, items, kung_fu) == 1);
+        rules.take_off(character, 1);
+        CHECK(in_hand(character) == sword);
+        CHECK(!character.ranged_in_hand);
     }
 }
 
-TEST_CASE("the weapons of a member in the Steam release") {
+TEST_CASE("the weapons of a player in the Steam release") {
     const auto items = table();
     const Inventory rules(true, items);
-    auto member = member_with({sword, dagger, second_sword, claymore, buckler, bow});
-    member.skills = {{2, 1}, {3, 1}, {7, 1}, {10, 1}, {16, 1}};
+    auto character = character_with({sword, dagger, second_sword, claymore, buckler, bow});
+    character.skills = {{2, 1}, {3, 1}, {7, 1}, {10, 1}, {16, 1}};
     const auto in_hand = [&] {
-        const auto* held = odl::rules::carried_in_hand(member, items);
+        const auto* held = odl::rules::carried_in_hand(character, items);
         return held != nullptr ? held->item : 0;
     };
 
-    SUBCASE("a second one is held when the player says so, by a member with the skill, and not with a shield") {
-        CHECK(!rules.can_put_on(member, 1, Hand::Second));
-        put_on(rules, member, {buckler, sword});
-        CHECK(!rules.can_put_on(member, 1, Hand::Second));
-        member.skills[8] = 1;
-        CHECK(rules.can_put_on(member, 1, Hand::Second));
-        CHECK(!rules.can_put_on(member, 2, Hand::Second));
-        CHECK(!rules.can_put_on(member, 4, Hand::Second));
-        rules.put_on(member, 1, Hand::Second);
-        CHECK(worn_by(member) == Numbers{sword, dagger});
+    SUBCASE("a second one is held when the player says so, by a player with the skill, and not with a shield") {
+        CHECK(!rules.can_put_on(character, 1, Hand::Second));
+        put_on(rules, character, {buckler, sword});
+        CHECK(!rules.can_put_on(character, 1, Hand::Second));
+        character.skills[8] = 1;
+        CHECK(rules.can_put_on(character, 1, Hand::Second));
+        CHECK(!rules.can_put_on(character, 2, Hand::Second));
+        CHECK(!rules.can_put_on(character, 4, Hand::Second));
+        rules.put_on(character, 1, Hand::Second);
+        CHECK(worn_by(character) == Numbers{sword, dagger});
         CHECK(in_hand() == sword);
-        put_on(rules, member, {buckler});
-        CHECK(worn_by(member) == Numbers{sword, buckler});
-        put_on(rules, member, {dagger});
-        CHECK(worn_by(member) == Numbers{dagger, buckler});
+        put_on(rules, character, {buckler});
+        CHECK(worn_by(character) == Numbers{sword, buckler});
+        put_on(rules, character, {dagger});
+        CHECK(worn_by(character) == Numbers{dagger, buckler});
     }
     SUBCASE("one for two hands leaves no room for a shield or a second one, unless a skill allows it") {
-        member.skills[8] = 1;
-        put_on(rules, member, {buckler, claymore});
-        CHECK(worn_by(member) == Numbers{claymore});
-        CHECK(!rules.can_put_on(member, 1, Hand::Second));
-        member.skills[49] = 1;
-        CHECK(!rules.can_put_on(member, 1, Hand::Second));
-        put_on(rules, member, {sword});
-        CHECK(rules.can_put_on(member, 3, Hand::Second));
-        rules.put_on(member, 3, Hand::Second);
-        CHECK(worn_by(member) == Numbers{sword, claymore});
-        put_on(rules, member, {buckler});
-        CHECK(worn_by(member) == Numbers{sword, buckler});
+        character.skills[8] = 1;
+        put_on(rules, character, {buckler, claymore});
+        CHECK(worn_by(character) == Numbers{claymore});
+        CHECK(!rules.can_put_on(character, 1, Hand::Second));
+        character.skills[49] = 1;
+        CHECK(!rules.can_put_on(character, 1, Hand::Second));
+        put_on(rules, character, {sword});
+        CHECK(rules.can_put_on(character, 3, Hand::Second));
+        rules.put_on(character, 3, Hand::Second);
+        CHECK(worn_by(character) == Numbers{sword, claymore});
+        put_on(rules, character, {buckler});
+        CHECK(worn_by(character) == Numbers{sword, buckler});
     }
     SUBCASE("a ranged one is only taken in hand by a swap, and is never swapped for the bare hands") {
-        put_on(rules, member, {bow});
+        put_on(rules, character, {bow});
         CHECK(in_hand() == 0);
-        rules.swap_weapons(member);
+        rules.swap_weapons(character);
         CHECK(in_hand() == bow);
-        rules.swap_weapons(member);
+        rules.swap_weapons(character);
         CHECK(in_hand() == bow);
-        put_on(rules, member, {sword});
+        put_on(rules, character, {sword});
         CHECK(in_hand() == bow);
-        rules.swap_weapons(member);
+        rules.swap_weapons(character);
         CHECK(in_hand() == sword);
-        rules.swap_weapons(member);
-        rules.take_off(member, 5);
+        rules.swap_weapons(character);
+        rules.take_off(character, 5);
         CHECK(in_hand() == sword);
-        CHECK(!member.ranged_in_hand);
+        CHECK(!character.ranged_in_hand);
     }
 }
 
-TEST_CASE("what flies from a member's hand is the arrow that its bow names, or the weapon that it throws") {
+TEST_CASE("what flies from a player's hand is the arrow that its bow names, or the weapon that it throws") {
     auto items = table();
     auto& arrow_of_the_bow = items.items[bow - 1].projectile_item;
     arrow_of_the_bow = letter;
-    Character member;
-    member.carried = {{sword, 1, true}, {bow, 1, true}};
-    CHECK(odl::rules::missile_in_hand(member, items) == 0);
-    member.ranged_in_hand = true;
-    CHECK(odl::rules::missile_in_hand(member, items) == letter);
+    Character character;
+    character.carried = {{sword, 1, true}, {bow, 1, true}};
+    CHECK(odl::rules::missile_in_hand(character, items) == 0);
+    character.ranged_in_hand = true;
+    CHECK(odl::rules::missile_in_hand(character, items) == letter);
     arrow_of_the_bow = letter + 1;
-    CHECK(odl::rules::missile_in_hand(member, items) == 0);
+    CHECK(odl::rules::missile_in_hand(character, items) == 0);
     arrow_of_the_bow = 0;
-    CHECK(odl::rules::missile_in_hand(member, items) == 0);
-    member.carried[1].item = knives;
-    CHECK(odl::rules::missile_in_hand(member, items) == knives);
+    CHECK(odl::rules::missile_in_hand(character, items) == 0);
+    character.carried[1].item = knives;
+    CHECK(odl::rules::missile_in_hand(character, items) == knives);
 }
 
-TEST_CASE("the bonuses of what a member wears count in its attributes, its strike, its damage and its delay") {
+TEST_CASE("the bonuses of what a player wears count in its attributes, its strike, its damage and its delay") {
     const auto items = table();
-    Character member = member_with({jacket, sword});
-    member.attributes = {30, 30, 30, 30, 30, 30};
-    member.carried[0].make = odl::data::ItemMake{0, 0, {{Attribute::Strength + 1, 5}, {Attribute::Strength + 1, 2}}};
+    Character character = character_with({jacket, sword});
+    character.attributes = {30, 30, 30, 30, 30, 30};
+    character.carried[0].make = odl::data::ItemMake{0, 0, {{Attribute::Strength + 1, 5}, {Attribute::Strength + 1, 2}}};
     // Kinds 7 to 12: armour, dodge or parry, strike, critical hits, attack delay and damage.
-    member.carried[1].make = odl::data::ItemMake{0, 0, {{7, 3}, {8, 4}, {9, 6}, {11, 50}, {12, 9}}};
+    character.carried[1].make = odl::data::ItemMake{0, 0, {{7, 3}, {8, 4}, {9, 6}, {11, 50}, {12, 9}}};
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         const odl::rules::CombatRules combat_rules(steam);
-        const auto bare = combat_rules.member(member, items);
-        const auto waits = combat_rules.attack_delay(member, items);
-        auto dressed = member;
+        const auto bare = combat_rules.player_fighter(character, items);
+        const auto waits = combat_rules.attack_delay(character, items);
+        auto dressed = character;
         dressed.carried[0].worn = dressed.carried[1].worn = true;
         CHECK(odl::rules::attribute_in_use(dressed, Attribute::Strength) == 37);
         CHECK(odl::rules::attribute_in_use(dressed, Attribute::Intellect) == 30);
-        const auto with = combat_rules.member(dressed, items);
+        const auto with = combat_rules.player_fighter(dressed, items);
         CHECK(with.strength == bare.strength + 7);
         CHECK(with.armour == bare.armour + 3);
         CHECK(with.parry == bare.parry + (steam ? 0 : 4));
@@ -379,65 +379,66 @@ TEST_CASE("the bonuses of what a member wears count in its attributes, its strik
     }
 }
 
-TEST_CASE("a member that takes off what adds to its Vitality keeps no more hit points than it can have") {
+TEST_CASE("a player that takes off what adds to its Vitality keeps no more hit points than it can have") {
     const auto items = table();
     const Inventory rules(true, items);
     const odl::rules::CombatRules combat_rules(true);
-    auto member = member_with({ring});
-    member.attributes = {30, 30, 30, 30, 30, 30};
-    member.skills[40] = 1;
-    member.carried[0].make = odl::data::ItemMake{0, 0, {{Attribute::Vitality + 1, 40}, {Attribute::Intellect + 1, 40}}};
-    rules.put_on(member, 0);
-    member.hit_points = combat_rules.max_hit_points(member);
-    member.mana = combat_rules.max_mana(member);
-    const auto before = member;
-    rules.take_off(member, 0);
-    CHECK(member.hit_points == combat_rules.max_hit_points(member));
-    CHECK(member.mana == combat_rules.max_mana(member));
-    CHECK(member.hit_points < before.hit_points);
-    CHECK(member.mana < before.mana);
+    auto character = character_with({ring});
+    character.attributes = {30, 30, 30, 30, 30, 30};
+    character.skills[40] = 1;
+    character.carried[0].make =
+        odl::data::ItemMake{0, 0, {{Attribute::Vitality + 1, 40}, {Attribute::Intellect + 1, 40}}};
+    rules.put_on(character, 0);
+    character.hit_points = combat_rules.max_hit_points(character);
+    character.mana = combat_rules.max_mana(character);
+    const auto before = character;
+    rules.take_off(character, 0);
+    CHECK(character.hit_points == combat_rules.max_hit_points(character));
+    CHECK(character.mana == combat_rules.max_mana(character));
+    CHECK(character.hit_points < before.hit_points);
+    CHECK(character.mana < before.mana);
 }
 
-TEST_CASE("a potion gives health back, by its record or by a part of the most that the member can have") {
+TEST_CASE("a potion gives health back, by its record or by a part of the most that the player can have") {
     const auto items = table();
     std::minstd_rand random(1);
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
         const Inventory rules(steam, items);
         const odl::rules::CombatRules combat_rules(steam);
-        auto member = member_with({potion, large_potion, letter});
-        member.level = 30;
-        member.attributes = {60, 60, 60, 60, 200, 60};
-        member.carried[0].amount = 2;
-        const int max_points = combat_rules.max_hit_points(member);
+        auto character = character_with({potion, large_potion, letter});
+        character.level = 30;
+        character.attributes = {60, 60, 60, 60, 200, 60};
+        character.carried[0].amount = 2;
+        const int max_points = combat_rules.max_hit_points(character);
         REQUIRE(max_points > 300);
-        CHECK(rules.can_use(member, 0));
-        CHECK(!rules.can_use(member, 2));
-        CHECK(!rules.can_use(member, 3));
-        CHECK(rules.use(member, 0, random) == doctest::Approx(1.8F));
-        CHECK(member.hit_points == 1 + (steam ? std::max(40, max_points * 15 / 100) : 40));
-        CHECK(member.carried[0].amount == 1);
-        CHECK(member.carried[0].cooldown == 15.0F);
-        CHECK(!rules.can_use(member, 0));
-        member.carried[0].cooldown = 0.0F;
+        CHECK(rules.can_use(character, 0));
+        CHECK(!rules.can_use(character, 2));
+        CHECK(!rules.can_use(character, 3));
+        CHECK(rules.use(character, 0, random) == doctest::Approx(1.8F));
+        CHECK(character.hit_points == 1 + (steam ? std::max(40, max_points * 15 / 100) : 40));
+        CHECK(character.carried[0].amount == 1);
+        CHECK(character.carried[0].cooldown == 15.0F);
+        CHECK(!rules.can_use(character, 0));
+        character.carried[0].cooldown = 0.0F;
 
         // The last one leaves the list, and nothing heals past the most.
-        rules.use(member, 0, random);
-        CHECK(member.carried.size() == 2);
-        member.hit_points = max_points - 5;
-        rules.use(member, 0, random);
-        CHECK(member.hit_points == max_points);
+        rules.use(character, 0, random);
+        CHECK(character.carried.size() == 2);
+        character.hit_points = max_points - 5;
+        rules.use(character, 0, random);
+        CHECK(character.hit_points == max_points);
     }
     // An alchemist gets a tenth more, and sometimes one point besides.
     const Inventory rules(false, items);
     bool with_a_point_more = false;
     for (int i = 0; i < 50; ++i) {
-        auto member = member_with({potion});
-        member.attributes[Attribute::Vitality] = 60;
-        member.heraldries = 1U << 10U;
-        rules.use(member, 0, random);
-        CHECK((member.hit_points == 45 || member.hit_points == 46));
-        with_a_point_more = with_a_point_more || member.hit_points == 46;
+        auto character = character_with({potion});
+        character.attributes[Attribute::Vitality] = 60;
+        character.heraldries = 1U << 10U;
+        rules.use(character, 0, random);
+        CHECK((character.hit_points == 45 || character.hit_points == 46));
+        with_a_point_more = with_a_point_more || character.hit_points == 46;
     }
     CHECK(with_a_point_more);
 }
@@ -451,15 +452,15 @@ TEST_CASE("a crystal of the Collector's Edition takes its charges and fills ever
     other.quantity = 100;
     const Inventory rules(false, items);
     std::minstd_rand random(1);
-    auto member = member_with({crystal, letter, crystal});
-    member.carried[1].spent = 90;
-    member.carried[2].spent = 40;
-    REQUIRE(rules.can_use(member, 0));
-    CHECK(rules.use(member, 0, random) == doctest::Approx(2.75F));
-    CHECK(member.carried[0].spent == 100);
-    CHECK(member.carried[1].spent == 0);
-    CHECK(member.carried[2].spent == 40);
-    CHECK(!rules.can_use(member, 0));
+    auto character = character_with({crystal, letter, crystal});
+    character.carried[1].spent = 90;
+    character.carried[2].spent = 40;
+    REQUIRE(rules.can_use(character, 0));
+    CHECK(rules.use(character, 0, random) == doctest::Approx(2.75F));
+    CHECK(character.carried[0].spent == 100);
+    CHECK(character.carried[1].spent == 0);
+    CHECK(character.carried[2].spent == 40);
+    CHECK(!rules.can_use(character, 0));
 }
 
 TEST_CASE("a ring of the Collector's Edition that cures takes a charge and stays") {
@@ -472,36 +473,36 @@ TEST_CASE("a ring of the Collector's Edition that cures takes a charge and stays
     cures.quantity = 2;
     const Inventory rules(false, items);
     std::minstd_rand random(1);
-    auto member = member_with({letter});
+    auto character = character_with({letter});
     for (const int spent : {1, 2}) {
-        REQUIRE(rules.can_use(member, 0));
-        rules.use(member, 0, random);
-        REQUIRE(member.carried.size() == 1);
-        CHECK(member.carried[0].spent == spent);
-        member.carried[0].cooldown = 0;
+        REQUIRE(rules.can_use(character, 0));
+        rules.use(character, 0, random);
+        REQUIRE(character.carried.size() == 1);
+        CHECK(character.carried[0].spent == spent);
+        character.carried[0].cooldown = 0;
     }
-    CHECK(!rules.can_use(member, 0));
+    CHECK(!rules.can_use(character, 0));
 }
 
 TEST_CASE("only the Steam release has mana, which its potions and crystals give back") {
     const auto items = table();
     std::minstd_rand random(1);
     const Inventory rules(true, items);
-    auto member = member_with({mana_potion, crystal});
-    member.level = 30;
-    member.attributes = {60, 200, 60, 60, 60, 60};
-    CHECK(!Inventory(false, items).can_use(member, 0));
-    CHECK(!Inventory(false, items).can_use(member, 1));
-    const int max_points = odl::rules::CombatRules(true).max_mana(member);
+    auto character = character_with({mana_potion, crystal});
+    character.level = 30;
+    character.attributes = {60, 200, 60, 60, 60, 60};
+    CHECK(!Inventory(false, items).can_use(character, 0));
+    CHECK(!Inventory(false, items).can_use(character, 1));
+    const int max_points = odl::rules::CombatRules(true).max_mana(character);
     REQUIRE(max_points > 100);
-    CHECK(rules.use(member, 1, random) == doctest::Approx(1.5F));
+    CHECK(rules.use(character, 1, random) == doctest::Approx(1.5F));
     // A crystal is not used up.
-    REQUIRE(member.carried.size() == 2);
-    CHECK(member.carried[1].amount == 1);
-    CHECK(member.mana == max_points);
-    CHECK(member.carried[1].cooldown == 600.0F);
-    CHECK(!rules.can_use(member, 1));
-    member.mana = 0;
-    CHECK(rules.use(member, 0, random) == doctest::Approx(1.8F));
-    CHECK(member.mana == std::min(max_points, std::max(100, max_points * 35 / 100)));
+    REQUIRE(character.carried.size() == 2);
+    CHECK(character.carried[1].amount == 1);
+    CHECK(character.mana == max_points);
+    CHECK(character.carried[1].cooldown == 600.0F);
+    CHECK(!rules.can_use(character, 1));
+    character.mana = 0;
+    CHECK(rules.use(character, 0, random) == doctest::Approx(1.8F));
+    CHECK(character.mana == std::min(max_points, std::max(100, max_points * 35 / 100)));
 }

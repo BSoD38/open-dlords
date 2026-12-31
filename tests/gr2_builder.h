@@ -35,7 +35,7 @@ struct Gr2Builder {
         std::optional<std::uint32_t> said_size;
     };
 
-    struct Member {
+    struct Field {
         Kind kind;
         std::string_view name;
         std::optional<Location> type = std::nullopt;
@@ -115,11 +115,11 @@ struct Gr2Builder {
         return location;
     }
 
-    Location type(std::initializer_list<Member> members) {
+    Location type(std::initializer_list<Field> fields) {
         const Location location = end(types);
         auto writer = in(types);
-        for (const auto& member : members) {
-            writer.u32(static_cast<std::uint32_t>(member.kind)).text(member.name).pointer(member.type).u32(member.count);
+        for (const auto& field : fields) {
+            writer.u32(static_cast<std::uint32_t>(field.kind)).text(field.name).pointer(field.type).u32(field.count);
             writer.u32(0).u32(0).u32(0).u32(0);
         }
         writer.u32(0).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0);

@@ -65,40 +65,40 @@ T load(const std::byte* at) {
     return value;
 }
 
-// One member of every element of a contiguous array.
+// One field of every element of a contiguous array.
 class Column {
 public:
-    Column(const Gr2Array& items, std::string_view name) : member_(items.type().find(name)), size_(items.size()) {
-        if (member_ == nullptr || items.empty()) {
+    Column(const Gr2Array& items, std::string_view name) : field_(items.type().find(name)), size_(items.size()) {
+        if (field_ == nullptr || items.empty()) {
             return;
         }
         if (!items.contiguous()) {
             throw FormatError("gr2: numbers that do not lie one after another");
         }
         stride_ = items.type().size;
-        first_ = items.file().bytes(*items.location(), size_ * stride_).data() + member_->offset;
+        first_ = items.file().bytes(*items.location(), size_ * stride_).data() + field_->offset;
     }
 
     bool present() const { return first_ != nullptr; }
 
-    bool is(Gr2Kind kind, std::uint32_t width) const { return member_->kind == kind && member_->count == width; }
+    bool is(Gr2Kind kind, std::uint32_t width) const { return field_->kind == kind && field_->count == width; }
 
     template <typename T>
     T at(std::size_t element, std::size_t index) const {
-        return load<T>(first_ + element * stride_ + index * member_->size);
+        return load<T>(first_ + element * stride_ + index * field_->size);
     }
 
     std::size_t size() const { return size_; }
 
 private:
-    const Gr2Member* member_;
+    const Gr2Field* field_;
     std::size_t size_;
     std::size_t stride_ = 0;
     const std::byte* first_ = nullptr;
 };
 
-[[noreturn]] void unknown_layout(std::string_view member) {
-    throw FormatError("gr2: " + std::string(member) + " in a layout the reader does not know");
+[[noreturn]] void unknown_layout(std::string_view field) {
+    throw FormatError("gr2: " + std::string(field) + " in a layout the reader does not know");
 }
 
 std::vector<Vec3> vectors(const Gr2Array& items, std::string_view name) {
@@ -156,11 +156,11 @@ std::vector<float> reals(const Gr2Array& items) {
     if (items.empty()) {
         return values;
     }
-    const auto& members = items.type().members;
-    if (members.size() != 1 || members[0].kind != Gr2Kind::Real32 || members[0].count != 1) {
+    const auto& fields = items.type().fields;
+    if (fields.size() != 1 || fields[0].kind != Gr2Kind::Real32 || fields[0].count != 1) {
         unknown_layout("a list of numbers");
     }
-    const Column column(items, members[0].name);
+    const Column column(items, fields[0].name);
     values.reserve(column.size());
     for (std::size_t i = 0; i < column.size(); ++i) {
         values.push_back(column.at<float>(i, 0));
@@ -168,14 +168,14 @@ std::vector<float> reals(const Gr2Array& items) {
     return values;
 }
 
-Vec3 vec3(const Gr2Object& object, std::string_view member) {
-    return {object.real(member, 0), object.real(member, 1), object.real(member, 2)};
+Vec3 vec3(const Gr2Object& object, std::string_view field) {
+    return {object.real(field, 0), object.real(field, 1), object.real(field, 2)};
 }
 
-std::uint32_t count_of(const Gr2Object& object, std::string_view member) {
-    const auto value = object.integer(member);
+std::uint32_t count_of(const Gr2Object& object, std::string_view field) {
+    const auto value = object.integer(field);
     if (value < 0) {
-        throw FormatError("gr2: member " + std::string(member) + " is below nothing");
+        throw FormatError("gr2: field " + std::string(field) + " is below nothing");
     }
     return static_cast<std::uint32_t>(value);
 }
@@ -207,7 +207,7 @@ Gr2Scene::Texture read_texture(const Gr2Object& object) {
     if (const auto images = object.array("Images"); !images.empty()) {
         const auto levels = images[0].array("MIPLevels");
         for (std::size_t i = 0; i < levels.size(); ++i) {
-            // Later revisions of Granny's structures name the member PixelBytes.
+            // Later revisions of Granny's structures name the field PixelBytes.
             const auto pixels = levels[i].array(levels[i].has("Pixels") ? "Pixels" : "PixelBytes");
             auto& level = texture.mip_levels.emplace_back();
             level.stride = count_of(levels[i], "Stride");
@@ -348,7 +348,7 @@ Gr2Scene::Mesh read_mesh(const Gr2Object& object, Catalogue& materials) {
     return mesh;
 }
 
-// Curve formats by the number in a curve's `Format` member, as in Granny's table of formats.
+// Curve formats by the number in a curve's `Format` field, as in Granny's table of formats.
 constexpr std::int64_t identity_form = 2;             // DaIdentity
 constexpr std::int64_t quantised_quaternion_form = 9; // D4nK8uC7u
 
@@ -422,10 +422,10 @@ Gr2Scene::Curve read_curve(const Gr2Object& object) {
     }
     // Later revisions keep a curve as a structure of one of several forms, each starting with a header.
     const auto data = object.target("CurveData");
-    if (!data || data->type().members.empty() || data->type().members[0].kind != Gr2Kind::Inline) {
+    if (!data || data->type().fields.empty() || data->type().fields[0].kind != Gr2Kind::Inline) {
         unknown_layout("CurveData");
     }
-    const auto& header_name = data->type().members[0].name;
+    const auto& header_name = data->type().fields[0].name;
     const auto header = data->part(header_name);
     const auto degree = static_cast<std::int32_t>(header.integer("Degree"));
     switch (header.integer("Format")) {

@@ -76,9 +76,9 @@ public:
 
         bool operator==(const DoorWaypoint&) const = default;
     };
-    // A creature or the party, moved elsewhere in the segment.
+    // A creature or the player, moved elsewhere in the segment.
     struct Teleport {
-        // None for the party.
+        // None for the player.
         std::optional<formats::SceneObjectId> creature;
         // A level of the segment, or `SceneBounds::terrain`.
         std::int32_t level = formats::SceneBounds::terrain;
@@ -106,18 +106,18 @@ public:
 
         bool operator==(const SpawnRequest&) const = default;
     };
-    // The party goes to another segment.
+    // The player goes to another segment.
     struct SegmentChange {
         std::int32_t segment = 0;
         std::int32_t level = formats::SceneBounds::terrain;
         formats::Vec3 position;
-        // A switch of that segment, and the position that it takes when the party arrives.
+        // A switch of that segment, and the position that it takes when the player arrives.
         std::optional<std::int32_t> turned;
         bool on = false;
 
         bool operator==(const SegmentChange&) const = default;
     };
-    // The treasure in a prop that a party member has opened: a record of D6TREAS.DAT, and the level of the prop's
+    // The treasure in a prop that a player character has opened: a record of D6TREAS.DAT, and the level of the prop's
     // lock or trap.
     struct Treasure {
         formats::SceneObjectId prop;
@@ -126,7 +126,7 @@ public:
 
         bool operator==(const Treasure&) const = default;
     };
-    // A lock or a trap that a party member has come to, for `rules::LockAttempt`.
+    // A lock or a trap that a player character has come to, for `rules::LockAttempt`.
     struct Attempt {
         formats::SceneObjectId prop;
         // 0 for a lock, otherwise the one effect that the trap has kept of those of its record.
@@ -136,7 +136,7 @@ public:
 
         bool operator==(const Attempt&) const = default;
     };
-    // A trap that has gone off at the member who tried it.
+    // A trap that has gone off at the player who tried it.
     struct Sprung {
         formats::SceneObjectId prop;
         int effect = 0;
@@ -155,7 +155,7 @@ public:
     };
     // Someone in the doorway of a door that moves is moved out of it.
     struct Push {
-        // None for the party member.
+        // None for the player character.
         std::optional<formats::SceneObjectId> creature;
         // In world units.
         formats::Vec3 by;
@@ -194,7 +194,7 @@ public:
 
         bool operator==(const Blast&) const = default;
     };
-    // The party member stands in a pool or in a fire.
+    // The player character stands in a pool or in a fire.
     struct Exposure {
         bool to_fire = false;
         // The row of `data::SceneRules::pools` or `fires`.
@@ -238,7 +238,7 @@ public:
         std::vector<ShownProp> shown;
         // The props and the items that have moved: `prop_position` says where they are.
         std::vector<formats::SceneObjectId> walked;
-        // shortcut: what an event spawns on a level that the party is not on waits until the party is there, and is
+        // shortcut: what an event spawns on a level that the player is not on waits until the player is there, and is
         // not saved; spawn it at once when several levels run at a time.
         std::vector<SpawnRequest> spawn_requests;
         std::vector<NewCreature> new_creatures;
@@ -259,21 +259,21 @@ public:
     std::int32_t segment() const { return segment_; }
 
     // Advances by `seconds`. `level` is the number of the level that the occupants are on, or `SceneBounds::terrain`.
-    // `gone` tells whether a creature is dead or no longer there. `member`, here and below, is the character of the
-    // party member, whose quests events ask for and set. Without it, they do neither.
+    // `gone` tells whether a creature is dead or no longer there. `character`, here and below, is that of the player,
+    // whose quests events ask for and set. Without it, they do neither.
     void update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
-                const std::function<bool(formats::SceneObjectId)>& gone, data::Character* member = nullptr);
-    // The party member uses a prop. The first use rolls the record that the trap table has for the prop (1.5C
-    // `0053be80`, Steam `0056f0b0`): one that is left without an effect is dealt with at once, as is any for a member
+                const std::function<bool(formats::SceneObjectId)>& gone, data::Character* character = nullptr);
+    // The player character uses a prop. The first use rolls the record that the trap table has for the prop (1.5C
+    // `0053be80`, Steam `0056f0b0`): one that is left without an effect is dealt with at once, as is any for a player
     // with the key of the prop's switch. Otherwise a lock or a trap waits in `take_attempt` at each use until
-    // `conclude` deals with it. A switch whose key the member lacks stays as it is. False when the prop has no armed
+    // `conclude` deals with it. A switch whose key the player lacks stays as it is. False when the prop has no armed
     // trap and is no switch.
-    bool operate(formats::SceneObjectId prop, data::Character* member = nullptr);
+    bool operate(formats::SceneObjectId prop, data::Character* character = nullptr);
     std::optional<Attempt> take_attempt() { return std::exchange(attempt_, std::nullopt); }
     // What an attempt at the lock or the trap of a prop has come to (1.5C `0053c650` and `0053c7a0`, Steam
     // `0056f8b0` and `0056f9f0`). False when no lock or trap waits at the prop.
     bool conclude(formats::SceneObjectId prop, rules::LockAttempt::Outcome outcome, bool steam_version,
-                data::Character* member = nullptr);
+                  data::Character* character = nullptr);
     // Whether the prop is a switch or has a trap that is still armed.
     bool can_operate(formats::SceneObjectId prop) const;
     // What an event has said last: whether anybody can use the prop, or pick up the item. Empty while it is as placed.
@@ -282,11 +282,11 @@ public:
     // has been dealt with, which opens a container. For a prop that is made after the outcome that told of it.
     bool has_turned_on(formats::SceneObjectId prop, bool is_container) const;
     // A door has finished the move of its `SentDoor`: see `level::MovingDoors::Arrival`.
-    void door_arrived(formats::SceneObjectId door, bool open, bool at_the_end, data::Character* member = nullptr);
+    void door_arrived(formats::SceneObjectId door, bool open, bool at_the_end, data::Character* character = nullptr);
     // The door moves that events wait for in a level, with their original parameters. They are removed from the
     // outcome.
     std::vector<SentDoor> take_doors_under_way(std::uint32_t level);
-    // Sets a switch as an event does. Used for the switch that the party's arrival in the segment sets.
+    // Sets a switch as an event does. Used for the switch that the player's arrival in the segment sets.
     void turn_switch(std::int32_t number, bool on) { turn_by_event(number, on); }
     // Sets the position where a prop or an item was placed, in world units from the origin of its level, for events
     // that depend on it. A prop without a known position can still walk relative to where it is.
@@ -312,15 +312,15 @@ public:
     // Those on the level of the last update.
     std::vector<Push> take_pushes() { return std::exchange(pushes_, {}); }
     std::vector<Exposure> take_exposures() { return std::exchange(exposures_, {}); }
-    // Whether an event has fully healed the party member since the last call.
-    bool take_healing() { return std::exchange(heals_member_, false); }
+    // Whether an event has fully healed the player character since the last call.
+    bool take_healing() { return std::exchange(heals_player_, false); }
     // See `data::SegmentState::stops_healing`.
     bool stops_healing() const { return stops_healing_; }
     // An event has ended the game.
     bool game_is_over() const { return game_is_over_; }
-    // Moves the party as an event does.
-    void move_party(const Teleport& teleport) { party_teleport_ = teleport; }
-    std::optional<Teleport> take_party_teleport() { return std::exchange(party_teleport_, std::nullopt); }
+    // Moves the player as an event does.
+    void move_player(const Teleport& teleport) { player_teleport_ = teleport; }
+    std::optional<Teleport> take_player_teleport() { return std::exchange(player_teleport_, std::nullopt); }
     // Whether the game makes random encounters in the segment, as an event or a pick-up has set it. Empty while the
     // setting of the segment holds.
     std::optional<bool> encounters_on() const { return encounters_on_; }
@@ -353,7 +353,7 @@ private:
 
     void resume(const data::SegmentState& state);
     // Before anything that runs triggers.
-    void begin(data::Character* member);
+    void begin(data::Character* character);
     void pass_time(float seconds);
     void walk_props(float seconds);
     Prop& prop_with(formats::SceneObjectId id) { return props_.try_emplace(id.value, Prop{{}, {id}}).first->second; }
@@ -367,9 +367,9 @@ private:
     void run(Trigger& trigger, const Actor& actor, std::size_t from = 0);
     // Runs a trigger from the instruction `at` until it calls another one, which is returned, or is over.
     Trigger* run_until_call(Trigger& trigger, const Actor& actor, std::size_t& at);
-    // Null for an actor that is not the party member.
+    // Null for an actor that is not the player character.
     data::Character* character_of(const Actor& actor) const;
-    // The value of a quest of the actor. Null for an actor that is not the party member.
+    // The value of a quest of the actor. Null for an actor that is not the player character.
     std::int8_t* quest_of(const Actor& actor, std::int32_t number) const;
     bool quest_holds(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor) const;
     void set_quest(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor);
@@ -441,14 +441,14 @@ private:
     WorldFlags* flags_;
     // For each trigger, the value of its flag at the last check.
     std::vector<std::int32_t> last_seen_;
-    // Of every area, whether the member of the party was in it.
+    // Of every area, whether the player character was in it.
     std::vector<bool> was_inside_;
     // Of every record of the trap table: nothing until its first use, and for one that it left without an effect.
     std::vector<std::optional<Roll>> rolls_;
     std::optional<Attempt> attempt_;
     std::minstd_rand random_{std::random_device{}()};
     std::int32_t level_ = formats::SceneBounds::terrain;
-    std::optional<Occupant> member_;
+    std::optional<Occupant> player_;
     // Only valid during the call that `begin` starts.
     data::Character* character_ = nullptr;
     int steps_left_ = 0;
@@ -458,7 +458,7 @@ private:
     Outcome outcome_;
     std::vector<Push> pushes_;
     std::vector<Exposure> exposures_;
-    bool heals_member_ = false;
+    bool heals_player_ = false;
     bool stops_healing_ = false;
     bool game_is_over_ = false;
     std::vector<data::SegmentState::Beam> beams_;
@@ -466,7 +466,7 @@ private:
     std::array<data::SegmentState::Chessman, data::ChessPuzzle::men> chessmen_{};
     // Of the update under way.
     float seconds_ = 0;
-    std::optional<Teleport> party_teleport_;
+    std::optional<Teleport> player_teleport_;
     std::optional<SegmentChange> segment_change_;
     std::optional<bool> encounters_on_;
     std::vector<data::GivenEncounterTable> encounter_tables_;

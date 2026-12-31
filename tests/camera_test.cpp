@@ -92,10 +92,10 @@ void run(camera::FollowCamera& follower, const camera::Followed& whom, const cam
 
 } // namespace
 
-TEST_CASE("the camera is behind the member it follows, and looks over its shoulders at it") {
+TEST_CASE("the camera is behind the player it follows, and looks over its shoulders at it") {
     camera::FollowCamera follower;
-    camera::Followed member{{1000, 500, 2000}, 1648.0F, 256.0F};
-    follower.update(frame, member, {});
+    camera::Followed player{{1000, 500, 2000}, 1648.0F, 256.0F};
+    follower.update(frame, player, {});
     CHECK(follower.position().x == doctest::Approx(1000.0F - 2432.0F));
     CHECK(follower.position().y == doctest::Approx(500.0F + 1580.0F));
     CHECK(follower.position().z == doctest::Approx(2000.0F));
@@ -103,145 +103,145 @@ TEST_CASE("the camera is behind the member it follows, and looks over its should
     CHECK(follower.ahead().y < 0.0F);
     CHECK(length(follower.ahead()) == doctest::Approx(1.0F));
 
-    member.pitch = 128.0F;
-    run(follower, member, {}, 3.0F);
+    player.pitch = 128.0F;
+    run(follower, player, {}, 3.0F);
     CHECK(follower.position().y == doctest::Approx(500.0F + 1580.0F + 2432.0F * std::sqrt(0.5F)).epsilon(0.001));
-    member.pitch = -128.0F;
-    run(follower, member, {}, 3.0F);
+    player.pitch = -128.0F;
+    run(follower, player, {}, 3.0F);
     CHECK(follower.position().y < 500.0F + 1580.0F);
     CHECK(follower.ahead().y > 0.0F);
 }
 
-TEST_CASE("the camera comes round the shorter way as the member turns, whatever the frame rate") {
+TEST_CASE("the camera comes round the shorter way as the player turns, whatever the frame rate") {
     std::vector<Vec3> places;
     for (const float each : {1.0F / 30.0F, frame, 1.0F / 240.0F}) {
         camera::FollowCamera follower;
-        camera::Followed member{{}, 1648.0F, 1000.0F};
-        follower.update(each, member, {});
-        member.heading = 24.0F;
-        run(follower, member, {}, 0.1F, each);
+        camera::Followed player{{}, 1648.0F, 1000.0F};
+        follower.update(each, player, {});
+        player.heading = 24.0F;
+        run(follower, player, {}, 0.1F, each);
         places.push_back(follower.position());
-        // Behind a member who faces along z.
+        // Behind a player who faces along z.
         CHECK(follower.position().z < -2300.0F);
-        run(follower, member, {}, 3.0F, each);
+        run(follower, player, {}, 3.0F, each);
         CHECK(follower.position().x == doctest::Approx(-2432.0F * std::sin(24.0F * 6.2831853F / 1024.0F)));
     }
     CHECK(length(places[0] - places[1]) < 60.0F);
     CHECK(length(places[2] - places[1]) < 60.0F);
 }
 
-TEST_CASE("the camera stays off the wall behind the member, and goes back when there is room") {
+TEST_CASE("the camera stays off the wall behind the player, and goes back when there is room") {
     camera::FollowCamera follower;
-    const camera::Followed member{{0, 0, 0}, 1648.0F};
-    run(follower, member, wall_at(-1000.0F), 2.0F);
+    const camera::Followed player{{0, 0, 0}, 1648.0F};
+    run(follower, player, wall_at(-1000.0F), 2.0F);
     CHECK(follower.position().z > -900.0F);
     CHECK(follower.position().z < -500.0F);
-    // The camera is raised, and looks down on the member.
+    // The camera is raised, and looks down on the player.
     CHECK(follower.position().y > 1580.0F + 300.0F);
-    run(follower, member, {}, 5.0F);
+    run(follower, player, {}, 5.0F);
     CHECK(follower.position().z == doctest::Approx(-2432.0F).epsilon(0.001));
     CHECK(follower.position().y == doctest::Approx(1580.0F).epsilon(0.001));
 }
 
 TEST_CASE("the wheel sets how far off the camera is, within limits, and a swing turns it for a while") {
     camera::FollowCamera follower;
-    const camera::Followed member{{0, 0, 0}, 1648.0F};
+    const camera::Followed player{{0, 0, 0}, 1648.0F};
     follower.zoom(100.0F);
-    run(follower, member, {}, 4.0F);
+    run(follower, player, {}, 4.0F);
     CHECK(follower.position().z == doctest::Approx(-1024.0F).epsilon(0.001));
     follower.zoom(-100.0F);
-    run(follower, member, {}, 6.0F);
+    run(follower, player, {}, 6.0F);
     CHECK(follower.position().z == doctest::Approx(-8192.0F).epsilon(0.001));
 
     follower.swing(256.0F);
     for (int i = 0; i < 120; ++i) {
-        follower.update(frame, member, {}, true);
+        follower.update(frame, player, {}, true);
     }
     CHECK(follower.position().x < -8192.0F);
-    run(follower, member, {}, 5.0F);
+    run(follower, player, {}, 5.0F);
     CHECK(std::abs(follower.position().x) < 1.0F);
 }
 
 TEST_CASE("an orbiting camera stays where it is swung to at the same distance, until it jumps") {
     camera::FollowCamera follower;
     follower.set_handling({.orbits = true});
-    const camera::Followed member{{0, 0, 0}, 1648.0F};
-    run(follower, member, {}, 1.0F);
+    const camera::Followed player{{0, 0, 0}, 1648.0F};
+    run(follower, player, {}, 1.0F);
     follower.swing(256.0F);
-    run(follower, member, {}, 5.0F);
+    run(follower, player, {}, 5.0F);
     CHECK(follower.position().x == doctest::Approx(-2432.0F).epsilon(0.001));
     CHECK(std::abs(follower.position().z) < 1.0F);
     CHECK(follower.swung() == 256.0F);
     follower.jump();
-    follower.update(frame, member, {});
+    follower.update(frame, player, {});
     CHECK(follower.position().z == doctest::Approx(-2432.0F));
-    // Back to the game's camera, which goes behind the member.
+    // Back to the game's camera, which goes behind the player.
     follower.swing(256.0F);
-    run(follower, member, {}, 1.0F);
+    run(follower, player, {}, 1.0F);
     follower.set_handling({});
-    run(follower, member, {}, 5.0F);
+    run(follower, player, {}, 5.0F);
     CHECK(follower.position().z == doctest::Approx(-2432.0F).epsilon(0.001));
 }
 
-TEST_CASE("a stiff camera turns, tilts and goes with the member in the same frame") {
+TEST_CASE("a stiff camera turns, tilts and goes with the player in the same frame") {
     camera::Barriers barriers;
     barriers.ground = [](const Vec3&) { return -10000.0F; };
-    camera::Followed member{{0, 0, 0}, 1648.0F};
+    camera::Followed player{{0, 0, 0}, 1648.0F};
     camera::FollowCamera stiff;
     stiff.set_handling({.stiff = true});
-    stiff.update(frame, member, barriers);
-    member = {{500, 0, 0}, 1648.0F, 256.0F, 60.0F};
-    stiff.update(frame, member, barriers);
+    stiff.update(frame, player, barriers);
+    player = {{500, 0, 0}, 1648.0F, 256.0F, 60.0F};
+    stiff.update(frame, player, barriers);
     // A camera that starts there is where it is to be at once.
     camera::FollowCamera at_rest;
-    at_rest.update(frame, member, barriers);
+    at_rest.update(frame, player, barriers);
     CHECK(length(stiff.position() - at_rest.position()) < 0.01F);
     CHECK(length(stiff.ahead() - at_rest.ahead()) < 0.0001F);
 
     // It is never in a wall, and goes back from one little by little.
-    member = {{0, 0, 0}, 1648.0F};
-    stiff.update(frame, member, wall_at(-1000.0F));
+    player = {{0, 0, 0}, 1648.0F};
+    stiff.update(frame, player, wall_at(-1000.0F));
     CHECK(stiff.position().z > -1000.0F);
-    stiff.update(frame, member, {});
+    stiff.update(frame, player, {});
     CHECK(stiff.position().z > -1200.0F);
 }
 
-TEST_CASE("the camera stays over the ground, and on the member's side of the water") {
+TEST_CASE("the camera stays over the ground, and on the player's side of the water") {
     camera::FollowCamera follower;
-    camera::Followed member{{0, 0, 0}, 1648.0F, 0.0F, -192.0F};
+    camera::Followed player{{0, 0, 0}, 1648.0F, 0.0F, -192.0F};
     camera::Barriers barriers;
     barriers.ground = [](const Vec3& place) { return place.z < -1000.0F ? 1500.0F : 0.0F; };
-    run(follower, member, barriers, 3.0F);
+    run(follower, player, barriers, 3.0F);
     CHECK(follower.position().y == 1756.0F);
 
     barriers.ground = {};
     barriers.under_water = [](const Vec3& place) { return place.y < 1500.0F; };
-    run(follower, member, barriers, 3.0F);
+    run(follower, player, barriers, 3.0F);
     CHECK(follower.position().y == doctest::Approx(1700.0F).epsilon(0.01));
-    member.feet.y = -1000.0F;
-    member.pitch = 224.0F;
-    run(follower, member, barriers, 3.0F);
+    player.feet.y = -1000.0F;
+    player.pitch = 224.0F;
+    run(follower, player, barriers, 3.0F);
     CHECK(follower.position().y == doctest::Approx(1300.0F).epsilon(0.01));
 }
 
 TEST_CASE("the camera comes to rest against what is in its way") {
-    const auto comes_to_rest = [](const camera::Followed& member, const camera::Barriers& barriers) {
+    const auto comes_to_rest = [](const camera::Followed& player, const camera::Barriers& barriers) {
         camera::FollowCamera follower;
-        run(follower, member, barriers, 6.0F);
+        run(follower, player, barriers, 6.0F);
         const auto rest = follower.position();
         float farthest = 0.0F;
         for (int i = 0; i < 120; ++i) {
-            follower.update(frame, member, barriers);
+            follower.update(frame, player, barriers);
             farthest = std::max(farthest, length(follower.position() - rest));
         }
         CHECK(farthest < 2.0F);
     };
-    camera::Followed member{{0, 0, 0}, 1648.0F};
+    camera::Followed player{{0, 0, 0}, 1648.0F};
 
-    SUBCASE("a wall behind the member") {
+    SUBCASE("a wall behind the player") {
         for (float z = -300.0F; z > -2800.0F; z -= 100.0F) {
             CAPTURE(z);
-            comes_to_rest(member, wall_at(z));
+            comes_to_rest(player, wall_at(z));
         }
     }
     SUBCASE("a wall that it sees over once it is raised") {
@@ -254,8 +254,8 @@ TEST_CASE("the camera comes to rest against what is in its way") {
                     const auto hit = behind(from, to);
                     return hit && hit->y < height ? hit : std::nullopt;
                 };
-                comes_to_rest(member, low);
-                auto looks_down = member;
+                comes_to_rest(player, low);
+                auto looks_down = player;
                 looks_down.pitch = 60.0F;
                 comes_to_rest(looks_down, low);
             }
@@ -271,8 +271,8 @@ TEST_CASE("the camera comes to rest against what is in its way") {
                 }
                 return from + (to - from) * ((height - from.y) / (to.y - from.y));
             };
-            member.pitch = 128.0F;
-            comes_to_rest(member, barriers);
+            player.pitch = 128.0F;
+            comes_to_rest(player, barriers);
         }
     }
     SUBCASE("the surface of the water, from above and from below") {
@@ -282,18 +282,18 @@ TEST_CASE("the camera comes to rest against what is in its way") {
                 CAPTURE(pitch);
                 auto barriers = wall_at(-1000.0F);
                 barriers.under_water = [surface](const Vec3& place) { return place.y < surface; };
-                member.pitch = pitch;
-                comes_to_rest(member, barriers);
+                player.pitch = pitch;
+                comes_to_rest(player, barriers);
                 barriers.obstacle = {};
-                comes_to_rest(member, barriers);
+                comes_to_rest(player, barriers);
             }
         }
     }
 }
 
-TEST_CASE("the camera stays under a ceiling, never goes through a wall, and is at once where the member goes far") {
+TEST_CASE("the camera stays under a ceiling, never goes through a wall, and is at once where the player goes far") {
     camera::FollowCamera follower;
-    camera::Followed member{{0, 0, 0}, 1648.0F};
+    camera::Followed player{{0, 0, 0}, 1648.0F};
     camera::Barriers barriers;
     barriers.obstacle = [](const Vec3& from, const Vec3& to) -> std::optional<Vec3> {
         if (from.y >= 1200.0F || to.y <= 1200.0F) {
@@ -301,18 +301,18 @@ TEST_CASE("the camera stays under a ceiling, never goes through a wall, and is a
         }
         return from + (to - from) * ((1200.0F - from.y) / (to.y - from.y));
     };
-    run(follower, member, barriers, 3.0F);
+    run(follower, player, barriers, 3.0F);
     CHECK(follower.position().y == doctest::Approx(1000.0F));
 
-    // A wall appears between the camera and the member from one frame to the next.
+    // A wall appears between the camera and the player from one frame to the next.
     camera::FollowCamera cut_off;
-    run(cut_off, member, {}, 1.0F);
+    run(cut_off, player, {}, 1.0F);
     CHECK(cut_off.position().z < -2000.0F);
-    cut_off.update(frame, member, wall_at(-1000.0F));
+    cut_off.update(frame, player, wall_at(-1000.0F));
     CHECK(cut_off.position().z > -1000.0F);
 
-    member.feet = {40000, 0, 0};
-    follower.update(frame, member, {});
+    player.feet = {40000, 0, 0};
+    follower.update(frame, player, {});
     CHECK(follower.position().x == doctest::Approx(40000.0F));
     CHECK(follower.position().z == doctest::Approx(-2432.0F).epsilon(0.01));
 }

@@ -9,17 +9,17 @@
 namespace odl::rules {
 
 struct Summoner {
-    bool member = true;
-    // How far a member's level with the spell is above the level of the spell: negative below it. A creature counts a
+    bool is_player = true;
+    // How far a player's level with the spell is above the level of the spell: negative below it. A creature counts a
     // third of its own level.
     int above = 0;
-    // What the heraldries of a member multiply the spell by.
+    // What the heraldries of a player multiply the spell by.
     float factor = 1.0F;
     // The index in the body table.
     std::size_t body_type = 0;
-    // The summoned creatures that are there: those of this summoner, and those of all members.
+    // The summoned creatures that are there: those of this summoner, and those of all players.
     int own = 0;
-    int of_members = 0;
+    int of_players = 0;
 };
 
 struct Summoning {

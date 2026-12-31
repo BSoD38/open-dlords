@@ -6,7 +6,7 @@ which a creature gets from:
 
 - the field at 0xB0 of its [`D6MONS.DAT`](data-tables.md#d6monsdat) record, for a monster or an
   NPC;
-- its race and sex, for a member of the party, whose character keeps the number.
+- its race and sex, for a player character, whose character keeps the number.
 
 No data file holds the body types. Each executable sets one up in code, in a routine with a
 case for every number. The table is the same in both releases: 162 numbers, of which four
@@ -25,7 +25,7 @@ have no body type.
 | Makes the object | `0046d100` | `00489700` |
 | The records of the slots | `00b33920` | `00d5a700` |
 | The body type of a creature, from its monster record | `00493540` | not looked up |
-| The body type of a member of the party | `00493520` | not looked up |
+| The body type of a player character | `00493520` | not looked up |
 
 How the game plays the animations is in
 [systems/creature-animation.md](../systems/creature-animation.md).
@@ -67,8 +67,7 @@ has its last character replaced by `2`.
   animations without a model.
 - **3 to 6** cannot be shown: neither release has their animation files, and for 3, 4 and
   5 not the models either.
-- **30, 32, 33, 49, 64, 65, 66, 75 and 76** are the body types of the party, one for each race
-  and sex of a player's character. No monster record uses them.
+- **30, 32, 33, 49, 64, 65, 66, 75 and 76** are the body types of the player, one for each race and sex. No monster record uses them.
 - **64 more are people** who move as one of those body types does, each with a model of its
   own: named NPCs, guards, armed enemies. They take their animations from the files of
   that race and sex.
@@ -87,9 +86,9 @@ another puts them over the first four characters of a template name before the f
 kept. So the same lines of code give `PCHM_move_runloop.grn` to one body type and the same name
 with other letters to another.
 
-There are seven sets of letters. The two elven body types of the party use those of the human
-man and woman. A body type that is not a person gets the letters of the first set from the
-routine, but its set-up does not use them.
+There are seven sets of letters. The two elven body types of the player use those of the
+human man and woman. A body type that is not a person gets the letters of the first set from
+the routine, but its set-up does not use them.
 
 ### Scale
 
@@ -158,7 +157,7 @@ keeps between 6 and 14 files: the stance under 9 and the style's attacks, most o
 under 10 to 13, 175 to 183, 195 and 196. Taking away forgets exactly the numbers that
 giving keeps. A third routine swaps: it takes the old style away and gives the new one.
 
-- The set-up gives 42 body types a style. All of them are people, none is a body type of the party.
+- The set-up gives 42 body types a style. All of them are people, none is a body type of the player.
 - The game swaps the style when the weapon in a creature's hand changes (1.5C `004825a0`).
 
 The names come from the templates and the four letters of the body type, so there are seven sets
@@ -242,8 +241,8 @@ Then the body types: a u32 with their number, between 1 and 1,024, and for each 
 
 ## Open points
 
-- One routine (1.5C `004e2c60`) sets a flag (`0077b4a0`) around its call of the set-up,
-  and the set-up then leaves out most animations of a body type of the party. What the object
+- One routine (1.5C `004e2c60`) sets a flag (`0077b4a0`) around its call of the set-up, and
+  the set-up then leaves out most animations of a body type of the player. What the object
   made there is for was not read. The importer runs the set-up with the flag clear.
 - What the game passes as the old style the first time it swaps a creature's style.
 - Whether the game ever swaps the style of a body type that is not a person. The style routine

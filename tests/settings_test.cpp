@@ -79,9 +79,9 @@ TEST_CASE("Settings") {
         CHECK(parsed(R"({"fixes": {}})") == Settings());
         CHECK(parsed(R"({"ui": {}})") == Settings());
         CHECK(parsed(R"({"display": {"fullscreen": true}})").display.width == Settings().display.width);
-        const auto ui = parsed(R"({"ui": {"parts": {"new_member": "collectors"}}})").ui;
+        const auto ui = parsed(R"({"ui": {"parts": {"new_character": "collectors"}}})").ui;
         CHECK(!ui.skin);
-        CHECK(ui.parts == std::map<UiRole, UiSkin>{{UiRole::NewMember, UiSkin::Collectors}});
+        CHECK(ui.parts == std::map<UiRole, UiSkin>{{UiRole::NewCharacter, UiSkin::Collectors}});
         CHECK(parsed(R"({"ui": {"skin": "plain"}})").ui.skin == UiSkin::Plain);
     }
     SUBCASE("refuse a file that is not theirs") {

@@ -63,7 +63,7 @@ constexpr float time_between_looks = 0.1F;
 constexpr std::uint32_t looks_at_once = 8;
 constexpr float max_sight_distance = 49152.0F;
 constexpr float half_the_view = 288.0F;
-// That of a creature on the side of the party (1.5C `00494f20`).
+// That of a creature on the side of the player (1.5C `00494f20`).
 constexpr float half_the_view_of_an_ally = 416.0F;
 constexpr float noticed_from_behind = 4096.0F;
 // When it finds no path, it gives up a target that is farther away than this and that it no longer notices.
@@ -88,7 +88,8 @@ constexpr float time_of_a_quick_theft = 0.4F;
 constexpr std::size_t body_type_of_a_quick_thief = 22;
 constexpr float more_wait_after_a_theft = 0.5F;
 // It runs off for `time_of_a_flight`, at first to a place `start_of_a_flight` behind it. One without a script, or
-// with the script `script_that_vanishes`, is gone once the party is `vanishes_from` away (1.5C `0042ad90`, `004965c0`).
+// with the script `script_that_vanishes`, is gone once the player is `vanishes_from` away (1.5C `0042ad90`,
+// `004965c0`).
 constexpr float time_of_a_flight = 60.0F;
 constexpr float start_of_a_flight = 480.0F;
 constexpr float vanishes_from = 8192.0F;
@@ -135,8 +136,8 @@ constexpr float hears_steps_on_the_overworld_within = 8192.0F;
 constexpr float time_to_come_to = 0.1F;
 // How long a corpse stays (1.5C `0041ba50`).
 constexpr float time_to_lie = 5.0F;
-// Scripts that the game's code treats specially (1.5C `00449fb0`). After the character gets up, the mimic script
-// makes it roam at once, and the other script makes it stay where it is.
+// Scripts that the game's code treats specially (1.5C `00449fb0`). After the NPC gets up, the mimic script makes it
+// roam at once, and the other script makes it stay where it is.
 constexpr std::int32_t script_of_mimics = 139;
 constexpr std::int32_t script_that_stays = 93;
 
@@ -150,7 +151,7 @@ Medium medium_of(const MonsterRecord& kind) {
 } // namespace
 
 ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRecord& kind, float radius,
-                               std::optional<CharacterScript> script)
+                               std::optional<NpcScript> script)
     : script_(std::move(script)), body_height_(height_of(kind)),
       record_radius_(kind.radius > 0 ? static_cast<float>(kind.radius) : min_radius), reach_(creature.reach),
       melee_reach_(creature.reach), can_run_((kind.flags & MonsterRecord::NeverRuns) == 0),
@@ -258,13 +259,13 @@ void ActingCreature::arrive(float seconds) {
     until_awake_ = seconds;
 }
 
-void ActingCreature::side_with_party(bool ally) {
+void ActingCreature::side_with_player(bool ally) {
     behaviour_.ally = ally;
     drop_target();
 }
 
 void ActingCreature::set_target(std::uint32_t whom) {
-    behaviour_.has_target = whom == level::first_party_member;
+    behaviour_.has_target = whom == level::player_number;
     behaviour_.target = behaviour_.has_target ? std::nullopt : std::optional(whom);
 }
 
@@ -290,8 +291,8 @@ void ActingCreature::die() {
     start(level::creature_action::die);
 }
 
-bool ActingCreature::stands_for_a_talk(const std::optional<Target>& party_member) const {
-    return party_member && party_member->talks && (!script_ || script_->stands_during_a_talk());
+bool ActingCreature::stands_for_a_talk(const std::optional<Target>& player) const {
+    return player && player->talks && (!script_ || script_->stands_during_a_talk());
 }
 
 bool ActingCreature::is_ready() const {
@@ -409,8 +410,8 @@ bool ActingCreature::speak() {
     if (dead()) {
         return false;
     }
-    const float beside_it = party_member_.distance - std::max(record_radius_ - min_radius, 0.0F);
-    return script_ && script_->speak({beside_it, party_member_.in_sight});
+    const float beside_it = player_seen_.distance - std::max(record_radius_ - min_radius, 0.0F);
+    return script_ && script_->speak({beside_it, player_seen_.in_sight});
 }
 
 void ActingCreature::finish(std::size_t action) {
@@ -464,10 +465,10 @@ void ActingCreature::look(float seconds, const Surroundings& around) {
     if (!around.target) {
         behaviour_.has_target = false;
     }
-    if (!around.leader) {
-        party_member_ = seen;
+    if (!around.untargeted_player) {
+        player_seen_ = seen;
     } else if (script_) {
-        party_member_ = look_at(*around.leader, around.paths, known(party_member_.in_sight));
+        player_seen_ = look_at(*around.untargeted_player, around.paths, known(player_seen_.in_sight));
     }
 }
 
@@ -500,15 +501,14 @@ void ActingCreature::follow_script(float seconds, const Surroundings& around, co
     const auto at_destination = [&](float range) {
         return !sent_away && (sent_to ? walk_.distance_to(*sent_to) : walk_.left_to_go()) <= range;
     };
-    const auto& party_member = around.party_member();
-    const auto member =
-        party_member ? std::optional(CharacterScript::Member{party_member_.distance, party_member_.in_sight,
-                                                             notices(party_member_), party_member->character})
-                     : std::nullopt;
+    const auto& player = around.player();
+    const auto player_in_script = player ? std::optional(NpcScript::Player{player_seen_.distance, player_seen_.in_sight,
+                                                                           notices(player_seen_), player->character})
+                                         : std::nullopt;
     const auto sees = [&](const Fellow& other) {
         return around.paths.sees(position(), body_height_, other.feet, other.height);
     };
-    script_->update(seconds, {behaviour_, around.flags, around.random, at_destination, member, around.others,
+    script_->update(seconds, {behaviour_, around.flags, around.random, at_destination, player_in_script, around.others,
                               walk_.number, sees});
     flies_ = script_->take_flight().value_or(flies_);
     if (!gait_) {
@@ -521,9 +521,9 @@ void ActingCreature::follow_script(float seconds, const Surroundings& around, co
 void ActingCreature::recover(float seconds, const Surroundings& around) {
     const float hears_within =
         around.level == overworld_level ? hears_steps_on_the_overworld_within : hears_steps_within;
-    const auto& party_member = around.party_member();
-    if (behaviour_.mode == Behaviour::dormant && comes_out_by_itself_ && party_member &&
-        walk_.distance_to(party_member->feet) <= hears_within) {
+    const auto& player = around.player();
+    if (behaviour_.mode == Behaviour::dormant && comes_out_by_itself_ && player &&
+        walk_.distance_to(player->feet) <= hears_within) {
         wake();
         until_awake_ = time_to_come_out;
     }
@@ -645,8 +645,8 @@ void ActingCreature::attack(const Target& target, const Surroundings& around) {
             }
         };
         sweep_over(target, in_sight_);
-        if (around.leader) {
-            sweep_over(*around.leader, std::nullopt);
+        if (around.untargeted_player) {
+            sweep_over(*around.untargeted_player, std::nullopt);
         }
         // shortcut: the sweep reaches a big creature as late as one of the usual radius; have `Fellow` tell the radius
         // of its record once a sweep is seen to stop short.
@@ -822,45 +822,43 @@ void ActingCreature::take_step(float seconds, const Surroundings& around) {
     }
 }
 
-std::optional<float> ActingCreature::hit_score_from(const Target& member, float heading, float reach,
+std::optional<float> ActingCreature::hit_score_from(const Target& player, float heading, float reach,
                                                     const Paths& paths) const {
     const Vec3 feet = position();
-    const float within = reach + std::max(member.body.radius - min_radius, 0.0F);
+    const float within = reach + std::max(player.body.radius - min_radius, 0.0F);
     const bool as_high =
-        member.feet.y - within <= feet.y + body_height_ && feet.y <= member.feet.y + member.body.height + within;
-    const float aside =
-        std::abs(std::remainder(heading_towards(member.feet, feet) - heading, heading_units_per_turn));
-    const float away = std::max(walk_.distance_to(member.feet) - record_radius_, 0.0F);
+        player.feet.y - within <= feet.y + body_height_ && feet.y <= player.feet.y + player.body.height + within;
+    const float aside = std::abs(std::remainder(heading_towards(player.feet, feet) - heading, heading_units_per_turn));
+    const float away = std::max(walk_.distance_to(player.feet) - record_radius_, 0.0F);
     if (dead() || gone() || hidden() || !as_high || aside >= half_the_arc_of_an_attack || away > within ||
-        !paths.sees(member.feet, member.body.height, feet, body_height_)) {
+        !paths.sees(player.feet, player.body.height, feet, body_height_)) {
         return std::nullopt;
     }
     return 2.0F * aside + away;
 }
 
-std::optional<float> ActingCreature::away_as_a_foe(const Target& member, float heading, float reach, float arc,
+std::optional<float> ActingCreature::away_as_a_foe(const Target& player, float heading, float reach, float arc,
                                                    const Paths& paths) const {
     const Vec3 feet = position();
-    const float aside =
-        std::abs(std::remainder(heading_towards(member.feet, feet) - heading, heading_units_per_turn));
-    const float away = walk_.distance_to(member.feet);
+    const float aside = std::abs(std::remainder(heading_towards(player.feet, feet) - heading, heading_units_per_turn));
+    const float away = walk_.distance_to(player.feet);
     const bool is_one = !dead() && !gone() && !hidden() && behaviour_.provoked && !behaviour_.ally &&
                         (!script_ || script_->can_be_struck()) && aside <= arc && away <= reach &&
-                        paths.sees(member.feet, member.body.height, feet, body_height_);
+                        paths.sees(player.feet, player.body.height, feet, body_height_);
     return is_one ? std::optional(away + aside) : std::nullopt;
 }
 
 bool ActingCreature::be_struck(std::uint32_t by) {
-    const bool by_a_member = by == level::first_party_member;
+    const bool by_a_player = by == level::player_number;
     const bool struck = !script_ || script_->can_be_struck();
     // The script is told of every attack when the creature cannot be hit, and of the attack that provokes it.
-    if (by_a_member && script_ && !(struck && behaviour_.provoked)) {
+    if (by_a_player && script_ && !(struck && behaviour_.provoked)) {
         script_->be_attacked();
     }
     if (!struck) {
         return false;
     }
-    if (by_a_member) {
+    if (by_a_player) {
         behaviour_.provoked = true;
         behaviour_.has_target = !behaviour_.ally && !behaviour_.target;
     }
@@ -875,11 +873,11 @@ bool ActingCreature::be_struck(std::uint32_t by) {
     return true;
 }
 
-bool ActingCreature::reaches_to_rob(const Target& member) const { return reaches(member, reach_of_a_theft - reach_); }
+bool ActingCreature::reaches_to_rob(const Target& player) const { return reaches(player, reach_of_a_theft - reach_); }
 
 bool ActingCreature::tries_to_steal(const Surroundings& around) {
-    if (steal_chance_ <= 0 || !melee_attack_ || target() != level::first_party_member || !around.target ||
-        runs_off_for_ || until_theft_ || !is_ready_for(*around.target)) {
+    if (steal_chance_ <= 0 || !melee_attack_ || target() != level::player_number || !around.target || runs_off_for_ ||
+        until_theft_ || !is_ready_for(*around.target)) {
         return false;
     }
     const auto& target = *around.target;
@@ -931,8 +929,8 @@ void ActingCreature::go_on_running_off(float seconds, const Surroundings& around
         return;
     }
     const bool vanishes = !script_ || script_->number() == script_that_vanishes;
-    const auto& party_member = around.party_member();
-    if (vanishes && (!party_member || walk_.distance_to(party_member->feet) > vanishes_from)) {
+    const auto& player = around.player();
+    if (vanishes && (!player || walk_.distance_to(player->feet) > vanishes_from)) {
         leave();
     }
 }
@@ -1082,12 +1080,12 @@ std::optional<Vec3> ActingCreature::stay_with_the_followed(const Surroundings& a
         return std::nullopt;
     }
     std::optional<std::pair<Vec3, float>> followed;
-    if (*whom == level::first_party_member) {
-        const auto& party_member = around.party_member();
-        if (!party_member) {
+    if (*whom == level::player_number) {
+        const auto& player = around.player();
+        if (!player) {
             return std::nullopt;
         }
-        followed = {party_member->feet, party_member->body.radius};
+        followed = {player->feet, player->body.radius};
     } else {
         const auto found = std::ranges::find(around.others, *whom, &Fellow::number);
         if (found == around.others.end() || found->gone) {
@@ -1141,11 +1139,11 @@ void ActingCreature::choose_path(const Surroundings& around, const std::optional
     }
     const auto from = paths.nearest(walk_.eyes(), walk_.medium);
     auto to = from ? paths.wander_destination(*from, walk_.medium, around.random) : std::nullopt;
-    // shortcut: one that flees goes by the waypoint of a few that is the farthest from the party; read where the
+    // shortcut: one that flees goes by the waypoint of a few that is the farthest from the player; read where the
     // Steam version sends it (`00436b30`) once it is seen to run another way there.
-    if (to && status_effects.flees > 0.0F && around.party_member()) {
+    if (to && status_effects.flees > 0.0F && around.player()) {
         const auto away = [&](std::size_t waypoint) {
-            return length(paths.position(waypoint) - around.party_member()->feet);
+            return length(paths.position(waypoint) - around.player()->feet);
         };
         for (int tried = 0; tried < 3; ++tried) {
             const auto other = paths.wander_destination(*from, walk_.medium, around.random);
@@ -1165,7 +1163,7 @@ void ActingCreature::choose_pace() {
     if (!can_run_) {
         return;
     }
-    // A character that its script has sent somewhere never starts to run because its target is far away.
+    // An NPC that its script has sent somewhere never starts to run because its target is far away.
     const bool sent = script_ && script_->orders().destination;
     if (keeps_running_ || (script_ && (script_->orders().runs || script_->orders().flees))) {
         walk_.runs = true;
@@ -1281,7 +1279,7 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         follow_script(seconds, around, destination(around));
     }
     recover(seconds, around);
-    if (stands_for_a_talk(around.party_member())) {
+    if (stands_for_a_talk(around.player())) {
         return;
     }
     if (behaviour_.mode == Behaviour::dormant || behaviour_.mode == Behaviour::waking) {
@@ -1359,7 +1357,7 @@ bool ActingCreature::raises_shield(const Surroundings& around) {
     if (thinks_of_it || !melee_attack_ || !reaches(target)) {
         until_shield_ = time_between_thoughts_of_a_shield;
     }
-    // It never raises its shield against a member that has another foe and is not attacking.
+    // It never raises its shield against a player that has another foe and is not attacking.
     const std::size_t strikes = target.strikes ? 1 : 0;
     const std::size_t minds_it = target.foe == walk_.number ? 2 + strikes : 0;
     return thinks_of_it && random_below(around.random, 1 + strikes + minds_it) != 0;

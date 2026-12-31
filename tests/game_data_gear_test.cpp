@@ -169,14 +169,14 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
             }
             return found->second;
         };
-        // For each people that the player can pick, the helm and shoulder models that a member shows exist, and its
+        // For each people that the player can pick, the helm and shoulder models that a player shows exist, and its
         // body has the bones for all that it can show.
         constexpr std::size_t peoples_to_pick = 7;
-        CHECK(attachments.members_helms.size() == 24);
-        CHECK(attachments.members_right_shoulders.size() == 16);
-        CHECK(attachments.members_left_shoulders.size() == 16);
-        for (const auto* models : {&attachments.members_helms, &attachments.members_right_shoulders,
-                                   &attachments.members_left_shoulders}) {
+        CHECK(attachments.player_helms.size() == 24);
+        CHECK(attachments.player_right_shoulders.size() == 16);
+        CHECK(attachments.player_left_shoulders.size() == 16);
+        for (const auto* models :
+             {&attachments.player_helms, &attachments.player_right_shoulders, &attachments.player_left_shoulders}) {
             for (const auto& of_a_model : *models) {
                 for (std::size_t people = 0; people < peoples_to_pick; ++people) {
                     for (const auto model : of_a_model.shown_as[people]) {
@@ -187,11 +187,10 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         }
         for (std::size_t people = 0; people < peoples_to_pick; ++people) {
             for (const bool is_female : {false, true}) {
-                const auto& body = body_of(odl::data::party_body_type(people, is_female));
-                for (const auto socket :
-                     {odl::level::RightHand, odl::level::LeftHand, odl::level::Helm, odl::level::MembersShield,
-                      odl::level::RightShoulder, odl::level::LeftShoulder, odl::level::RightUpperArm,
-                      odl::level::LeftUpperArm}) {
+                const auto& body = body_of(odl::data::player_body_type(people, is_female));
+                for (const auto socket : {odl::level::RightHand, odl::level::LeftHand, odl::level::Helm,
+                                          odl::level::PlayerShield, odl::level::RightShoulder, odl::level::LeftShoulder,
+                                          odl::level::RightUpperArm, odl::level::LeftUpperArm}) {
                     CAPTURE(people);
                     CAPTURE(socket);
                     CHECK(body.bone_of(attachments.sockets[socket]));
@@ -436,14 +435,14 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         // Bows, their arrows and weapons to throw, not drawn until a creature takes them in its hand.
         CHECK(on_the_overworld.put_away == 68);
         CHECK(on_the_overworld.on_their_own_skeleton == 0);
-        // Those in armour among the ones that the game dresses as the party.
+        // Those in armour among the ones that the game dresses as the player.
         CHECK(on_the_overworld.with_other_textures == 6);
         CHECK(std::all_of(looks.begin(), looks.end(), [](const auto& look) { return look.second; }));
         CHECK(looks.size() == 8);
     }
 }
 
-RELEASE_TEST_CASE("game data: every look that a member of the party picks has its textures on the body, and its hair "
+RELEASE_TEST_CASE("game data: every look that a player character picks has its textures on the body, and its hair "
                   "a model") {
     using odl::data::AttachmentTable;
     using odl::data::BodyTable;
@@ -479,10 +478,10 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
         };
 
         // The nine body types that the player picks from, and the four of the monsters that the game
-        // dresses as the party.
+        // dresses as the player.
         std::vector<std::int32_t> with_looks;
-        for (const auto& member : textures.members) {
-            with_looks.push_back(member.body_type);
+        for (const auto& player_body : textures.player_bodies) {
+            with_looks.push_back(player_body.body_type);
         }
         CHECK(with_looks == std::vector<std::int32_t>{30, 32, 33, 49, 64, 65, 66, 75, 76, 78, 80, 81, 82});
 
@@ -494,14 +493,14 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
             }
             return found->second;
         };
-        // The thrall guard is named like a thrall of the party, but of those textures its model has only the boots
-        // and the belt.
+        // The thrall guard is named like a thrall of the player, but of those textures its model has only the boots and
+        // the belt.
         constexpr std::int32_t thrall_guard = 78;
         // The (armour kind, part) pairs that items texture, according to what a monster shows of them if its body type
-        // is one that the game dresses as the party.
+        // is one that the game dresses as the player.
         std::set<std::pair<std::size_t, std::size_t>> worn_as;
-        const auto* dressed_as_the_party = textures.member(80);
-        REQUIRE(dressed_as_the_party != nullptr);
+        const auto* dressed_as_a_player = textures.player_body(80);
+        REQUIRE(dressed_as_a_player != nullptr);
         MonsterRecord wearer;
         wearer.body_type = 80;
         for (std::size_t item = 1; item <= items.count(); ++item) {
@@ -509,7 +508,7 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
             for (const auto& swap : odl::level::texture_swaps_of(wearer, 0, worn, gear)) {
                 for (std::size_t kind = 1; kind <= BodyTextureTable::armour_kinds; ++kind) {
                     for (std::size_t part = 0; part < BodyTextureTable::armour_parts; ++part) {
-                        if (dressed_as_the_party->armour[0][kind][part] == swap) {
+                        if (dressed_as_a_player->armour[0][kind][part] == swap) {
                             worn_as.insert({kind, part});
                         }
                     }
@@ -519,10 +518,10 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
         std::size_t looks = 0;
         std::set<int> kinds_without_a_file;
         std::set<std::pair<std::size_t, std::size_t>> worn_without_a_file;
-        for (const auto& member : textures.members) {
-            CAPTURE(member.body_type);
+        for (const auto& player_body : textures.player_bodies) {
+            CAPTURE(player_body.body_type);
             auto drawable = Drawable::build(
-                scene_of(bodies.body_type(static_cast<std::size_t>(member.body_type)).model.file), rules, cached);
+                scene_of(bodies.body_type(static_cast<std::size_t>(player_body.body_type)).model.file), rules, cached);
             const auto before = drawable.textures;
             // The game puts the colours alone of a substitute in two masks, and in nothing else
             // that is not opaque all over.
@@ -548,8 +547,8 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
             const auto has_a_file = [&](const TextureSwap& swap) { return substitute_of(swap).has_value(); };
             const auto to_replace = [&](std::span<const TextureSwap> swaps) {
                 return static_cast<std::size_t>(std::count_if(swaps.begin(), swaps.end(), [&](const TextureSwap& swap) {
-                    return has_a_file(swap) && (member.body_type != thrall_guard || swap.original.ends_with("_BOOTS") ||
-                                                swap.original.ends_with("_BELT"));
+                    return has_a_file(swap) && (player_body.body_type != thrall_guard ||
+                                                swap.original.ends_with("_BOOTS") || swap.original.ends_with("_BELT"));
                 }));
             };
             for (std::uint8_t skin = 0; skin < Look::skins; ++skin) {
@@ -557,13 +556,13 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
                 for (std::uint8_t colour = 0; colour < Look::hair_colours; ++colour) {
                     CAPTURE(int{colour});
                     const auto bare =
-                        odl::level::texture_swaps_of_member(member.body_type, {skin, 0, colour}, {}, textures);
+                        odl::level::texture_swaps_of_player(player_body.body_type, {skin, 0, colour}, {}, textures);
                     CHECK(std::all_of(bare.begin(), bare.end(), has_a_file));
                     CHECK(dressed_with(bare) == to_replace(bare));
                 }
                 for (std::uint8_t kind = 1; kind <= BodyTextureTable::armour_kinds; ++kind) {
                     CAPTURE(int{kind});
-                    const auto swaps = odl::level::texture_swaps_of_member(member.body_type, {skin, 0, 0},
+                    const auto swaps = odl::level::texture_swaps_of_player(player_body.body_type, {skin, 0, 0},
                                                                            {kind, kind, kind, kind, kind}, textures);
                     const auto armour = std::span(swaps).last(BodyTextureTable::armour_parts);
                     for (std::size_t i = 0; i < armour.size(); ++i) {
@@ -649,9 +648,9 @@ TEST_CASE("game data: the two releases dress their creatures alike") {
     CHECK(attachments.replacements == other_attachments.replacements);
     CHECK(attachments.shoulder_pairs == other_attachments.shoulder_pairs);
     CHECK(attachments.picked_hair == other_attachments.picked_hair);
-    CHECK(attachments.members_helms == other_attachments.members_helms);
-    CHECK(attachments.members_right_shoulders == other_attachments.members_right_shoulders);
-    CHECK(attachments.members_left_shoulders == other_attachments.members_left_shoulders);
+    CHECK(attachments.player_helms == other_attachments.player_helms);
+    CHECK(attachments.player_right_shoulders == other_attachments.player_right_shoulders);
+    CHECK(attachments.player_left_shoulders == other_attachments.player_left_shoulders);
 
     const auto textures = BodyTextureTable::parse(read_file(imported / BodyTextureTable::file_name));
     const auto other_textures = BodyTextureTable::parse(read_file(other / BodyTextureTable::file_name));
@@ -660,5 +659,5 @@ TEST_CASE("game data: the two releases dress their creatures alike") {
     CHECK(textures.armour_set_of_other_body_types == other_textures.armour_set_of_other_body_types);
     CHECK(textures.variant_folder == other_textures.variant_folder);
     CHECK(textures.variants == other_textures.variants);
-    CHECK(textures.members == other_textures.members);
+    CHECK(textures.player_bodies == other_textures.player_bodies);
 }

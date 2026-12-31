@@ -22,9 +22,9 @@ constexpr Ring collectors_ring{28, 195};
 constexpr Ring steam_ring{39, 272};
 
 // 1.5C `0043f970`, Steam `0044cf00`.
-int heraldry_bonus(const data::Character& member) {
-    return (has_heraldry(member, 17) ? 10 : 0) + (has_heraldry(member, 27) ? 10 : 0) +
-           (has_heraldry(member, 39) ? 5 : 0);
+int heraldry_bonus(const data::Character& character) {
+    return (has_heraldry(character, 17) ? 10 : 0) + (has_heraldry(character, 27) ? 10 : 0) +
+           (has_heraldry(character, 39) ? 5 : 0);
 }
 
 std::size_t count_to_find(int level) {
@@ -48,20 +48,20 @@ std::array<std::uint8_t, size> shuffled(std::minstd_rand& random) {
 } // namespace
 
 // 1.5C `0043eda0`, Steam `0044cb80`.
-LockAttempt::LockAttempt(bool steam_version, const data::Character& member, int effect, int level, bool jammed,
+LockAttempt::LockAttempt(bool steam_version, const data::Character& character, int effect, int level, bool jammed,
                          const SceneRules& rules, std::minstd_rand& random)
     : steam_version_(steam_version), lock_(effect == 0), level_(level), jammed_(jammed) {
     const auto skills = LockAttempt::skills(steam_version);
-    const auto from_skill = [&, bonus = heraldry_bonus(member)](int skill) {
-        return 25 * (skill_of(member, skill) - level + 2) + bonus;
+    const auto from_skill = [&, bonus = heraldry_bonus(character)](int skill) {
+        return 25 * (skill_of(character, skill) - level + 2) + bonus;
     };
     base_ = from_skill(lock_ ? skills.pick_locks : skills.disarm_trap);
     choose(nullptr);
     inspect_chance_ = std::clamp(from_skill(skills.inspect), 0, 100);
-    // Of a member's attributes, the Collector's Edition takes the numbers without what it wears.
-    bash_chance_ = steam_version ? std::clamp(25 + 15 * (skill_of(member, skills.bash) - level), 5, 95)
-                                 : std::clamp(member.attributes[data::Intellect] + 5 +
-                                                  2 * (member.attributes[data::Strength] - 5 * level),
+    // Of a player's attributes, the Collector's Edition takes the numbers without what it wears.
+    bash_chance_ = steam_version ? std::clamp(25 + 15 * (skill_of(character, skills.bash) - level), 5, 95)
+                                 : std::clamp(character.attributes[data::Intellect] + 5 +
+                                                  2 * (character.attributes[data::Strength] - 5 * level),
                                               1, 90);
 
     const auto symbols = shuffled<SceneRules::symbols>(random);

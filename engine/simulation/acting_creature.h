@@ -7,7 +7,7 @@
 #include "engine/rules/combat.h"
 #include "engine/rules/creature_moves.h"
 #include "engine/simulation/casting.h"
-#include "engine/simulation/character_script.h"
+#include "engine/simulation/npc_script.h"
 #include "engine/simulation/push.h"
 #include "engine/simulation/walking.h"
 #include "engine/simulation/world_flags.h"
@@ -27,19 +27,19 @@ namespace odl::simulation {
 // The level number that scripts use for the overworld.
 inline constexpr std::int32_t overworld_level = -1;
 
-// A party member as the creatures see it, or a creature that another one has as its target. In world units.
+// A player character as the creatures see it, or a creature that another one has as its target. In world units.
 struct Target {
     formats::Vec3 feet;
     Body body;
-    // See `CharacterScript::Member`.
+    // See `NpcScript::Player`.
     data::Character* character = nullptr;
     // Whether it is swinging, and the number of the creature ahead that it has as its foe.
     bool strikes = false;
     std::optional<std::uint32_t> foe{};
-    // Whether a character talks with it. The game holds the creatures still then (1.5C `00497230`, Steam `004acd20`).
+    // Whether an NPC talks with it. The game holds the creatures still then (1.5C `00497230`, Steam `004acd20`).
     bool talks = false;
     // The number of the creature.
-    std::uint32_t number = level::first_party_member;
+    std::uint32_t number = level::player_number;
     // The radius in its record. That of `body` is smaller, and 0 for one that nothing collides with.
     float record_radius = 512.0F;
 
@@ -48,8 +48,8 @@ struct Target {
     formats::Vec3 middle() const { return {feet.x, feet.y + body.height / 2.0F, feet.z}; }
 };
 
-// A member of the usual size who stands at `feet`.
-// shortcut: members of one race are half as wide again; ask for the race once there is a party.
+// A player of the usual size who stands at `feet`.
+// shortcut: players of one race are half as wide again; ask for the race.
 inline Target target_at(const formats::Vec3& feet) { return {feet, body_of(formats::MonsterRecord{})}; }
 
 // The world around a creature during an update.
@@ -59,22 +59,22 @@ struct Surroundings {
     std::int32_t level = overworld_level;
     WorldFlags& flags;
     std::minstd_rand& random;
-    // Whom it has as its target or may take for it: the party member or another creature.
-    // shortcut: the party has one member; choose among all of them once there are more.
+    // Whom it has as its target or may take for it: the player character or another creature.
+    // shortcut: there is one player character; choose among all of them once there are more.
     std::optional<Target> target;
     // Every creature of the scene, the creature itself among them.
     std::span<const Fellow> others{};
-    // The party member, while `target` is another creature or nobody.
-    std::optional<Target> leader{};
+    // The player character, while `target` is another creature or nobody.
+    std::optional<Target> untargeted_player{};
 
-    const std::optional<Target>& party_member() const { return leader ? leader : target; }
+    const std::optional<Target>& player() const { return untargeted_player ? untargeted_player : target; }
 };
 
 // What status effects change in who goes for whom (docs/systems/statuses.md).
 struct Disposition {
     // It takes nobody for its target.
     bool charmed = false;
-    // One time in two it goes for the foes of the party, whatever its side.
+    // One time in two it goes for the foes of the player, whatever its side.
     bool insane = false;
     // One time in two the others take it for a foe, whatever its side.
     bool hated = false;
@@ -111,22 +111,22 @@ struct RangedAttack {
 // A hit of a creature's attack that lands.
 struct Landing {
     rules::StyleBonus bonus;
-    // A hit of a sweep meets the creature or member with the number `on` wherever that now stands. Any other hit only
+    // A hit of a sweep meets the creature or player with the number `on` wherever that now stands. Any other hit only
     // meets somebody in reach.
     bool sweeps = false;
-    std::uint32_t on = level::first_party_member;
+    std::uint32_t on = level::player_number;
     // `rules::Move::pushes_less`.
     bool pushes_less = false;
     // The hit is one of the weapon of its second hand.
     bool second_weapon = false;
 };
-// A creature and its AI. It wanders along the waypoints of its level or follows its script, wakes, notices the party,
+// A creature and its AI. It wanders along the waypoints of its level or follows its script, wakes, notices the player,
 // chases it and attacks it. See docs/systems/creature-behaviour.md.
 class ActingCreature {
 public:
     // `radius` is that of its bounding sphere, in world units.
     ActingCreature(const level::Creature& creature, const formats::MonsterRecord& kind, float radius,
-                   std::optional<CharacterScript> script = std::nullopt);
+                   std::optional<NpcScript> script = std::nullopt);
     void set_radius(float radius) { walk_.radius = radius; }
     void set_melee_attack(const MeleeAttack& attack) { melee_attack_ = attack; }
     // Gives it a ranged weapon, which it takes in its hand for a target that it can shoot and cannot strike (1.5C
@@ -141,7 +141,7 @@ public:
     // The chance that it raises its shield, from its record, in percent.
     void set_shield_chance(int chance) { shield_chance_ = chance; }
     // The chance that it tries to steal gold from its target, from its record, in percent. `turns_back`: it goes for
-    // the party again once its flight is over, as in the Steam version.
+    // the player again once its flight is over, as in the Steam version.
     void set_steal_chance(int chance, bool turns_back) {
         steal_chance_ = chance;
         turns_back_ = turns_back;
@@ -164,22 +164,22 @@ public:
     void resume(const data::CreatureState& was);
 
     void update(float seconds, const Surroundings& around);
-    // The party member speaks to it. False when it does not listen.
+    // The player character speaks to it. False when it does not listen.
     bool speak();
     // Wakes it, if it is dormant. Called for an event.
     void wake();
     // Called for an event.
     void set_can_be_hurt(bool can);
-    // Takes the party member as its target at once, as a creature spawned around the party does (1.5C `0048f0d0`).
+    // Takes the player character as its target at once, as a creature spawned around the player does (1.5C `0048f0d0`).
     void notice() { behaviour_.has_target = true; }
     // Holds it where it appears for `seconds`, as a creature that a spell has summoned.
     void arrive(float seconds);
-    // Has it side with the party or no longer do so, as one that a member summoned or possesses. It drops its target.
-    void side_with_party(bool ally);
-    // Has it stay with the party member (`level::first_party_member`) or with a creature while it has no target, or
-    // with nobody.
+    // Has it side with the player or no longer do so, as one that a player summoned or possesses. It drops its target.
+    void side_with_player(bool ally);
+    // Has it stay with the player character (`level::player_number`) or with a creature while it has no target, or with
+    // nobody.
     void follow(std::optional<std::uint32_t> whom) { behaviour_.follows = whom; }
-    // Has it go for another creature, or for the party member.
+    // Has it go for another creature, or for the player character.
     void set_target(std::uint32_t whom);
     void drop_target();
     // Set by whoever counts the time of the status effects. It is not saved.
@@ -196,8 +196,8 @@ public:
     void step_back() { steps_back_ = true; }
     // It has avoided an attack and counters: it lowers its guard and need not wait to attack.
     void counter();
-    // Whether it does nothing now because a character talks with the member.
-    bool stands_for_a_talk(const std::optional<Target>& party_member) const;
+    // Whether it does nothing now because an NPC talks with the player.
+    bool stands_for_a_talk(const std::optional<Target>& player) const;
     // Whether it chooses in this update what to do to its target.
     bool is_ready_for(const Target& target) const;
     // Whether nothing keeps it from an attack or a cast. In a leap it can only strike.
@@ -238,8 +238,8 @@ public:
     // Whether it is invisible, because it hides in the ground or its script hides it.
     bool hidden() const { return hides_ || (script_ && script_->orders().unseen); }
     // Null for a creature without a script.
-    CharacterScript* script() { return script_ ? &*script_ : nullptr; }
-    const CharacterScript* script() const { return script_ ? &*script_ : nullptr; }
+    NpcScript* script() { return script_ ? &*script_ : nullptr; }
+    const NpcScript* script() const { return script_ ? &*script_ : nullptr; }
     bool dead() const { return until_gone_.has_value(); }
     bool bystander() const { return bystander_; }
     // Whether it has left, its script has removed it, or its corpse has disappeared.
@@ -250,9 +250,9 @@ public:
         return !dead() && !gone() && !(script_ ? script_->orders().cannot_be_hurt : cannot_be_hurt_);
     }
     bool guards() const { return until_guard_falls_ > 0.0F; }
-    // The number of the creature or member that it has as its target.
+    // The number of the creature or player that it has as its target.
     std::optional<std::uint32_t> target() const {
-        return behaviour_.has_target ? std::optional(level::first_party_member) : behaviour_.target;
+        return behaviour_.has_target ? std::optional(level::player_number) : behaviour_.target;
     }
     // Whether it takes a target by itself now.
     bool looks_for_a_target() const {
@@ -283,10 +283,10 @@ public:
     std::optional<Landing> take_hit();
     // Whether its hand gets to the gold of its target in this update. Returned once.
     bool take_theft() { return std::exchange(robs_, false); }
-    // Whether it is near enough to the member to rob it (1.5C `00417e90`).
-    bool reaches_to_rob(const Target& member) const;
+    // Whether it is near enough to the player to rob it (1.5C `00417e90`).
+    bool reaches_to_rob(const Target& player) const;
     // Runs off with what it stole, for a minute: it has no target, wanders at a run, and one without a script is gone
-    // once the party is far away (1.5C `0042ad90`).
+    // once the player is far away (1.5C `0042ad90`).
     // shortcut: it is gone at once, where the game fades it; fade it with the dead that fade.
     void run_off(const Paths& paths);
     // Whether its ranged weapon is in its hand, and whether the missile is: an arrow, or the weapon that it throws.
@@ -299,17 +299,17 @@ public:
     // A score for its attack, which hits whoever has the lowest score. Nothing when it does not reach them. `second`:
     // with the weapon of its second hand.
     std::optional<float> hit_score_on(const Target& struck, float more_reach, bool second, const Paths& paths) const;
-    // A score for a member's attack with this `reach`, which hits the creature with the lowest score. Nothing when the
+    // A score for a player's attack with this `reach`, which hits the creature with the lowest score. Nothing when the
     // attack cannot reach it.
-    std::optional<float> hit_score_from(const Target& member, float heading, float reach, const Paths& paths) const;
-    // A score for choosing the foe of a member that faces along `heading`: the lowest score wins (1.5C `00494910`).
+    std::optional<float> hit_score_from(const Target& player, float heading, float reach, const Paths& paths) const;
+    // A score for choosing the foe of a player that faces along `heading`: the lowest score wins (1.5C `00494910`).
     // Empty when the creature is farther than `reach`, is more than `arc` units of angle to either side, sides with
-    // the party, or has a script and has not been provoked.
-    std::optional<float> away_as_a_foe(const Target& member, float heading, float reach, float arc,
+    // the player, or has a script and has not been provoked.
+    std::optional<float> away_as_a_foe(const Target& player, float heading, float reach, float arc,
                                        const Paths& paths) const;
-    // An attack of the creature or member with this number hits it. A hit by a member is reported to its script and
-    // turns it hostile to the party, unless it cannot be hit (1.5C `0041cdc0`). False when the hit does no damage.
-    bool be_struck(std::uint32_t by = level::first_party_member);
+    // An attack of the creature or player with this number hits it. A hit by a player is reported to its script and
+    // turns it hostile to the player, unless it cannot be hit (1.5C `0041cdc0`). False when the hit does no damage.
+    bool be_struck(std::uint32_t by = level::player_number);
 
     // Whoever counts their time changes them.
     data::StatusEffects status_effects;
@@ -375,7 +375,7 @@ private:
     void choose_pace();
     // The place where it stays with the one of `Behaviour::follows` (1.5C `00495e70`): on its own side of that one,
     // or where that one stands when it cannot walk straight there. Nothing while it has a target, is sent somewhere
-    // or follows nobody. It turns on the party when the creature that it follows is gone.
+    // or follows nobody. It turns on the player when the creature that it follows is gone.
     std::optional<formats::Vec3> stay_with_the_followed(const Surroundings& around);
     std::size_t gait() const;
     void start(std::size_t action, float rate = 1.0F);
@@ -386,7 +386,7 @@ private:
     Push push_;
     // Follows the height of its feet smoothly, as floors have steps.
     float height_ = 0;
-    std::optional<CharacterScript> script_;
+    std::optional<NpcScript> script_;
     Behaviour behaviour_;
     // The height of its body, even if it does not collide.
     float body_height_ = 0;
@@ -490,12 +490,12 @@ private:
     // Whether it has stopped closing in on its target until it can attack again.
     bool holds_back_ = false;
     bool steps_back_ = false;
-    // See `Seen`: of its target, or of whom it may take for it, and of the party member.
+    // See `Seen`: of its target, or of whom it may take for it, and of the player character.
     float distance_ = std::numeric_limits<float>::infinity();
     bool in_sight_ = false;
     bool in_front_ = false;
     std::optional<std::uint32_t> looks_at_;
-    Seen party_member_;
+    Seen player_seen_;
     float until_look_ = 0;
     Disposition disposition_;
     rules::StatusRules status_rules_{false};

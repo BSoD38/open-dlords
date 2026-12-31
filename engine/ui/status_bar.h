@@ -13,7 +13,7 @@
 namespace odl::ui {
 
 // The status bar of the Collector's Edition, at the top left of the screen: the portrait, the name, the hit points,
-// the experience and the poison of a member (1.5C `00438ba0`).
+// the experience and the poison of a player (1.5C `00438ba0`).
 struct StatusBar {
     // Each bar is an animation: one of these frames after the other.
     static constexpr std::size_t hit_point_frames = 41;
@@ -28,13 +28,13 @@ struct StatusBar {
     static std::string experience_frame_file(std::size_t frame);
     static std::string portrait_file(std::size_t body_type);
 
-    struct Member {
+    struct Player {
         // Each byte is a character code of the game.
         std::string_view name{};
         int hit_points = 0;
         int max_hit_points = 0;
         int experience = 0;
-        // The total experience of the level that the member has, and of the next level.
+        // The total experience of the level that the player has, and of the next level.
         int experience_of_level = 0;
         int experience_of_next_level = 0;
         bool poisoned = false;
@@ -51,7 +51,7 @@ struct StatusBar {
 
     // Adds its sprites for a screen that is `screen_height` pixels high. `seconds` is the time that the animations
     // run by.
-    void add(std::vector<Sprite>& sprites, const Member& member, double seconds, float screen_height) const;
+    void add(std::vector<Sprite>& sprites, const Player& player, double seconds, float screen_height) const;
 };
 
 } // namespace odl::ui

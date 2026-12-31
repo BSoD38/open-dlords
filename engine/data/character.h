@@ -18,8 +18,8 @@
 
 namespace odl::data {
 
-// A member of the party: who it is, what it has and what it has done
-// (docs/systems/character-growth.md). Its texts are UTF-8.
+// A player character: who it is, what it has and what it has done (docs/systems/character-growth.md). Its texts are
+// UTF-8.
 struct Character {
     static constexpr std::size_t class_slots = 5;
     static constexpr std::size_t quest_count = 256;
@@ -40,9 +40,9 @@ struct Character {
         float cooldown = 0;
         // The charges that are used and have not come back, out of `amount` times the quantity of the record.
         std::int32_t spent = 0;
-        // How long the next charge has been coming back, in seconds, at the rate of a member without skills.
+        // How long the next charge has been coming back, in seconds, at the rate of a player without skills.
         float recharging = 0;
-        // Steam release only: a spell or an ability in the member's book, which is not in the pack.
+        // Steam release only: a spell or an ability in the player's book, which is not in the pack.
         bool learned = false;
 
         bool operator==(const Carried&) const = default;
@@ -55,11 +55,11 @@ struct Character {
         bool operator==(const Topic&) const = default;
     };
 
-    // A member's history with the characters that run one script.
+    // A player's history with the NPCs that run one script.
     struct DialogueState {
-        // The 32 bits that their script stores about the member.
+        // The 32 bits that their script stores about the player.
         std::uint32_t flags = 0;
-        // What the member can ask them about, in the order learned.
+        // What the player can ask them about, in the order learned.
         std::vector<Topic> topics;
 
         bool operator==(const DialogueState&) const = default;
@@ -75,7 +75,7 @@ struct Character {
     // One bit for each.
     std::uint64_t heraldries = 0;
     std::array<std::int16_t, attribute_count> attributes{};
-    // The level of each skill that the member has, by skill number.
+    // The level of each skill that the player has, by skill number.
     std::map<std::uint8_t, std::int32_t> skills;
     // The experience gained towards the next level of a skill, by skill number.
     std::map<std::uint8_t, std::int32_t> skill_experience;
@@ -92,7 +92,7 @@ struct Character {
     // How long the next point of mana has been coming back, in seconds.
     float mana_clock = 0;
     std::int32_t gold = 0;
-    // How long the member has held its breath, in seconds.
+    // How long the player has held its breath, in seconds.
     float under_water_for = 0;
     StatusEffects status_effects;
     std::vector<Carried> carried;
@@ -121,7 +121,7 @@ struct Character {
             carried.push_back(given);
         }
     }
-    // Removes one of the item, if the member has it.
+    // Removes one of the item, if the player has it.
     void take(std::int32_t item) {
         const auto same = std::ranges::find(carried, item, &Carried::item);
         if (same != carried.end() && --same->amount <= 0) {
@@ -140,8 +140,8 @@ struct Character {
     bool operator==(const Character&) const = default;
 };
 
-// The index in the body table of a party member of this race and sex (1.5C `004d7e90`).
-constexpr std::size_t party_body_type(std::size_t race, bool is_female) {
+// The index in the body table of a player character of this race and sex (1.5C `004d7e90`).
+constexpr std::size_t player_body_type(std::size_t race, bool is_female) {
     switch (race) {
     case 1:
     case 7: return is_female ? 66 : 65;

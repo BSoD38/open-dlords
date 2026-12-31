@@ -258,11 +258,11 @@ The Steam Edition has no item with 5, 6 or 8.
 
 ### Regeneration
 
-In the Collector's Edition items shorten the time in which a member
-[heals by itself](../systems/statuses.md#healing-by-itself): an interval of *a* seconds
-combined with one of *b* gives *a* × *b* / (*a* + *b*), first among the items worn and then
-with the natural interval. The combined interval of the items is never less than 50 ms. The
-Steam release takes the number for a factor instead.
+In the Collector's Edition items shorten the time in which a player [heals by
+itself](../systems/statuses.md#healing-by-itself): an interval of *a* seconds combined with
+one of *b* gives *a* × *b* / (*a* + *b*), first among the items worn and then with the
+natural interval. The combined interval of the items is never less than 50 ms. The Steam
+release takes the number for a factor instead.
 
 ### Fields only the Steam record has
 
@@ -379,7 +379,7 @@ differently, so a skill number has to be read with the strings of its own releas
 ## Item instances
 
 An item in an inventory is a small record that starts from the table (Steam `0045e6f0`): 20
-bytes in the Collector's Edition, 48 in the Steam release. A member's pack has 256 or 405
+bytes in the Collector's Edition, 48 in the Steam release. A player's pack has 256 or 405
 places for them, and [a saved game](saved-games.md) holds them as they are.
 
 | Offset | Type | Meaning |

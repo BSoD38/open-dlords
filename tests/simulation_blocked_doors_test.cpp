@@ -162,7 +162,7 @@ TEST_CASE("a door that is blocked again and again crushes a creature to death, u
     }
 }
 
-TEST_CASE("a door that is blocked by the leader takes hit points from it, twice a second at most, and shuts once it is "
+TEST_CASE("a door that is blocked by the player takes hit points from it, twice a second at most, and shuts once it is "
           "dead") {
     const data::ItemTable items;
     for (const bool heavy : {false, true}) {
@@ -173,8 +173,8 @@ TEST_CASE("a door that is blocked by the leader takes hit points from it, twice 
         data::Character character;
         character.hit_points = 40;
         doorway.simulation.set_combat_rules(rules::CombatRules(false), items);
-        doorway.simulation.set_leader({30, {0, rest, 60 * units}, 0.0F, doorway.actions});
-        doorway.simulation.leader()->character = &character;
+        doorway.simulation.set_player({30, {0, rest, 60 * units}, 0.0F, doorway.actions});
+        doorway.simulation.player()->character = &character;
         doorway.simulation.open_doors(false);
         double hurt_at = -1.0;
         int times = 0;
@@ -190,7 +190,7 @@ TEST_CASE("a door that is blocked by the leader takes hit points from it, twice 
                 CHECK(!doorway.simulation.effect_launches().empty());
             }
         }
-        CHECK(doorway.simulation.leader()->dead());
+        CHECK(doorway.simulation.player()->dead());
         CHECK(times >= (heavy ? 2 : 7));
         doorway.run(10.0F);
         CHECK(doorway.door_at() == 0.0F);
@@ -226,34 +226,34 @@ TEST_CASE("a heavy door kills at once, and nobody collides with who is dead") {
     CHECK(!doors[3].heavy);
 }
 
-TEST_CASE("a door pushes the leader too, who does what the player asked for once") {
+TEST_CASE("a door pushes the player too, who does what the player asked for once") {
     Doorway doorway(slides, {ground});
-    doorway.simulation.set_leader({30, {0, rest, 0}, 960.0F, doorway.actions});
-    const auto& leader = doorway.simulation.leader()->movement;
+    doorway.simulation.set_player({30, {0, rest, 0}, 960.0F, doorway.actions});
+    const auto& player = doorway.simulation.player()->movement;
     simulation::Steering steering;
     steering.turn = 64.0F;
     steering.jumps = true;
     doorway.simulation.set_steering(steering);
     doorway.run(frame);
-    CHECK(leader.in_the_air());
+    CHECK(player.in_the_air());
     doorway.run(1.0F);
-    CHECK(leader.heading() == 0.0F);
-    CHECK(leader.feet().z > 500.0F);
-    CHECK(!leader.in_the_air());
+    CHECK(player.heading() == 0.0F);
+    CHECK(player.feet().z > 500.0F);
+    CHECK(!player.in_the_air());
     doorway.simulation.open_doors(false);
     doorway.run(4.0F);
     CHECK(doorway.door_at() == 0.0F);
-    CHECK(leader.feet().z <= -40.0F * units);
+    CHECK(player.feet().z <= -40.0F * units);
 }
 
-TEST_CASE("a creature goes after the leader") {
+TEST_CASE("a creature goes after the player") {
     Doorway doorway(slides, {ground});
     level::Creature creature;
     creature.position = {3000, rest, 5000};
     formats::MonsterRecord kind;
     kind.speed = 64;
     REQUIRE(doorway.simulation.add_creature(creature, kind, std::nullopt, doorway.actions));
-    doorway.simulation.set_leader({30, {3000, rest, 9000}, 0.0F, doorway.actions});
+    doorway.simulation.set_player({30, {3000, rest, 9000}, 0.0F, doorway.actions});
     doorway.run(3.0F);
     CHECK(doorway.creature().creature.position.z > 6000.0F);
 }
@@ -281,8 +281,7 @@ TEST_CASE("a door hurts a creature twice a second at most and staggers it, unles
     for (const bool can_be_hurt : {true, false}) {
         CAPTURE(can_be_hurt);
         simulation::Actor actor(creature, kind,
-                                can_be_hurt ? std::nullopt
-                                            : std::optional(simulation::CharacterScript(unhurt.code, 0, 0)),
+                                can_be_hurt ? std::nullopt : std::optional(simulation::NpcScript(unhurt.code, 0, 0)),
                                 actions);
         actor.start(animations, 0.0F, now);
         const auto live = [&](float seconds) {
@@ -327,8 +326,8 @@ TEST_CASE("a door hurts a creature twice a second at most and staggers it, unles
 TEST_CASE("a door that rotates waits until nobody is in its way") {
     Door rotates{1, 0, Door::Kind::Rotating, 1, 256.0F, {0, 0, -40}};
     Doorway doorway(rotates, {ground});
-    simulation::PartyMember leader(30, {0, rest, 0}, 0.0F, doorway.actions);
-    doorway.simulation.set_leader(leader);
+    simulation::PlayerCharacter player(30, {0, rest, 0}, 0.0F, doorway.actions);
+    doorway.simulation.set_player(player);
     const auto open = doorway.simulation.doors().placements()[1];
     doorway.simulation.open_doors(false);
     doorway.run(5.0F);
@@ -340,8 +339,8 @@ TEST_CASE("a door that rotates waits until nobody is in its way") {
         CHECK(doorway.simulation.doors().placements()[1] == waits);
     }
     CHECK(doorway.simulation.doors().moving());
-    CHECK(std::hypot(doorway.simulation.leader()->movement.feet().x,
-                     doorway.simulation.leader()->movement.feet().z) < 1.0F);
+    CHECK(std::hypot(doorway.simulation.player()->movement.feet().x, doorway.simulation.player()->movement.feet().z) <
+          1.0F);
     simulation::Steering away;
     away.forward = true;
     doorway.simulation.set_steering(away);
@@ -357,8 +356,8 @@ TEST_CASE("a lift carries whoever stands on it, up to the ceiling") {
             solids.push_back(box({-400, 200, -400}, {400, 300, 400}));
         }
         Doorway doorway(lift, solids);
-        doorway.simulation.set_leader({30, {0, rest, 0}, 0.0F, doorway.actions});
-        const auto feet = [&] { return doorway.simulation.leader()->movement.feet(); };
+        doorway.simulation.set_player({30, {0, rest, 0}, 0.0F, doorway.actions});
+        const auto feet = [&] { return doorway.simulation.player()->movement.feet(); };
         doorway.run(0.5F);
         CHECK(feet().y == doctest::Approx(rest));
         doorway.simulation.open_doors(false);

@@ -144,8 +144,8 @@ struct Drawable {
     std::size_t swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& substitutes) {
         return swap_textures(swaps, substitutes, SubstituteGives::All);
     }
-    // Which parts of a substitute are used: all of it, or, for a party member, only its colours, so
-    // that the texture keeps its own alpha (1.5C `00472ae0`, Steam `004866f0`).
+    // Which parts of a substitute are used: all of it, or, for a player character, only its colours, so that the
+    // texture keeps its own alpha (1.5C `00472ae0`, Steam `004866f0`).
     enum class SubstituteGives { All, Colours };
     std::size_t swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& substitutes,
                               SubstituteGives gives);

@@ -386,7 +386,7 @@ TEST_CASE("a simulation moves the flights that are launched in it, and shows an 
     simulation::WorldFlags flags;
     simulation::Simulation simulation([](const Vec3&, const simulation::Obstacles&) { return 0.0F; }, {}, flags,
                                       nullptr);
-    simulation.set_leader({30, {}, 0.0F, actions});
+    simulation.set_player({30, {}, 0.0F, actions});
     level::Creature in_between;
     in_between.number = level::first_placed_creature + 1;
     in_between.position = {0.0F, 0.0F, 2500.0F};
@@ -398,7 +398,7 @@ TEST_CASE("a simulation moves the flights that are launched in it, and shows an 
     REQUIRE(simulation.add_creature(in_between, kind, std::nullopt, actions));
     auto launch = from_the_caster(111, 3);
     launch.caster = foe;
-    launch.target = level::first_party_member;
+    launch.target = level::player_number;
     launch.from = {0.0F, 1000.0F, 5000.0F};
     launch.to = {0.0F, 1000.0F, 0.0F};
     const auto number = simulation.spell_flights().launch(launch);
@@ -418,7 +418,7 @@ TEST_CASE("a simulation moves the flights that are launched in it, and shows an 
         arrivals = simulation.spell_flights().take_arrivals();
     }
     REQUIRE(arrivals.size() == 1);
-    CHECK(arrivals[0].on == (kind.flags != 0 ? level::first_party_member : in_between.number));
+    CHECK(arrivals[0].on == (kind.flags != 0 ? level::player_number : in_between.number));
     simulation.update(step, now, std::nullopt);
     CHECK(simulation.spell_flights().empty());
 }

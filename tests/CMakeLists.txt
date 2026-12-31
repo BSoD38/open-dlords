@@ -42,13 +42,13 @@ add_executable(odl_tests
     simulation_acting_creature_test.cpp
     simulation_blocked_doors_test.cpp
     simulation_casting_test.cpp
-    simulation_character_script_test.cpp
+    simulation_npc_script_test.cpp
     simulation_collision_test.cpp
     simulation_creature_animation_test.cpp
     simulation_event_damage_test.cpp
     simulation_event_puzzles_test.cpp
     simulation_obstacles_test.cpp
-    simulation_party_member_test.cpp
+    simulation_player_character_test.cpp
     simulation_prop_animation_test.cpp
     simulation_scene_events_test.cpp
     simulation_spell_flights_test.cpp
@@ -80,7 +80,7 @@ add_executable(odl_tests
     ui_parts_test.cpp
     ui_custom_breath_meter_test.cpp
     ui_fallback_font_test.cpp
-    ui_member_frame_test.cpp
+    ui_player_frame_test.cpp
     ui_status_bar_test.cpp
     ui_text_test.cpp
     game_data_creature_test.cpp
