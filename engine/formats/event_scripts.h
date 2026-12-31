@@ -48,6 +48,7 @@ struct EventScripts {
         JumpIfSwitch = 67,
         SetQuest = 83,
         WalkProp = 86,
+        SetCanBeHurt = 93,
         MoveAreaToProp = 95,
         CheckRunes = 96,
         AdvancePlace = 101,

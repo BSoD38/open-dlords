@@ -96,6 +96,7 @@ EventScripts events() {
     add("match", {instruction(EventScripts::MatchFlags, {0, 1, 2, 3, 4, 5, 6})});
     add("runes", {instruction(EventScripts::CheckRunes, {0, 1, 2, 3, 4, 5, 6, 7})});
     add("place", {instruction(EventScripts::AdvancePlace, {0, 1, 2, 3, 4, 5})});
+    add("hurt", {instruction(EventScripts::SetCanBeHurt, {0, 1})});
     add("quest later", {waits(EventScripts::Wait, {3}), instruction(EventScripts::SetQuest, {0, 1, 2})});
     return scripts;
 }
@@ -532,7 +533,7 @@ TEST_CASE("scene logic that is broken or runs in circles comes to an end") {
     scene.area(300, 0);
     scene.trigger("no such event", {}, 0);
     for (const auto* event : {"switch", "turn", "trigger on", "area off", "switch off", "run", "jump if inside", "walk",
-                              "area to prop", "jump if switch", "match", "runes", "place"}) {
+                              "area to prop", "jump if switch", "match", "runes", "place", "hurt"}) {
         scene.area(0, scene.trigger(event, {-5, 1, 1, 1}));
         scene.area(0, scene.trigger(event, {5000, 1, 1, 1}));
     }
@@ -1099,4 +1100,19 @@ TEST_CASE("five places are stepped on in turn, and a wrong one starts them again
     }
     CHECK(step(4) == Places{4});
     CHECK(step(-1) == Places{4});
+}
+
+TEST_CASE("an event says whether a creature can be hurt, also on a level where nobody has been since") {
+    using Set = std::vector<SceneEvents::Vulnerability>;
+    Scene scene;
+    scene.trigger("hurt", {200007, 1}, 9);
+    scene.trigger("hurt", {300007, 1}, 9);
+    scene.trigger("hurt", {0, 1}, 9);
+    scene.trigger("hurt", {300007, 0}, 8);
+    scene.change(9);
+    CHECK(scene.running->take_outcome(this_level).vulnerabilities == Set{{{200007}, false}});
+    CHECK(scene.running->take_outcome(this_level).vulnerabilities.empty());
+    scene.change(8);
+    scene.start_again();
+    CHECK(scene.running->take_outcome(3).vulnerabilities == Set{{{300007}, false}, {{300007}, true}});
 }

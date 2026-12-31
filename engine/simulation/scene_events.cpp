@@ -177,6 +177,7 @@ data::SegmentState SceneEvents::state() const {
     }
     state.waiting = waiting_;
     state.woken = outcome_.woken;
+    state.vulnerabilities = outcome_.vulnerabilities;
     state.encounters_on = encounters_on_;
     state.encounter_tables = encounter_tables_;
     return state;
@@ -234,6 +235,7 @@ void SceneEvents::resume(const data::SegmentState& state) {
         return event != nullptr && waiting.at < event->instructions.size() && (waiting.door || !waiting.while_set);
     });
     outcome_.woken = state.woken;
+    outcome_.vulnerabilities = state.vulnerabilities;
     encounters_on_ = state.encounters_on;
     encounter_tables_ = state.encounter_tables;
 }
@@ -397,6 +399,7 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
     std::vector<MadeCreatures> made(outcome_.made.begin(), made_elsewhere);
     outcome_.made.erase(outcome_.made.begin(), made_elsewhere);
     return {on_level(outcome_.woken, level, std::identity{}),
+            on_level(outcome_.vulnerabilities, level, &Vulnerability::creature),
             on_level(outcome_.switched, level, &SwitchedProp::prop),
             on_level(outcome_.opened, level, std::identity{}),
             on_level(outcome_.treasures, level, &Treasure::prop),
@@ -583,7 +586,7 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
     }
 }
 
-// Opcodes 58, 96 and 101 (1.5C `004575d0`, Steam `0046f3f0`). Kept out of `run` as `ask_for_creatures` is.
+// Opcodes 58, 96, 101 and 93 (1.5C `004575d0`, Steam `0046f3f0`). Kept out of `run` as `ask_for_creatures` is.
 [[gnu::noinline]] void SceneEvents::match_flags(Trigger& trigger, const EventScripts::Instruction& instruction) {
     std::int32_t number = 0;
     for (std::size_t digit = 0; digit < 4; ++digit) {
@@ -622,6 +625,13 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
     }
     for (std::size_t each = 0; each <= last; ++each) {
         set_flag(flag_of(each), each == 0 ? 1 : 0);
+    }
+}
+
+[[gnu::noinline]] void SceneEvents::set_can_be_hurt(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    if (const auto creature = operand_of(trigger, instruction, 0); creature > 0) {
+        outcome_.vulnerabilities.push_back({SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(creature)),
+                                            operand_of(trigger, instruction, 1) == 0});
     }
 }
 
@@ -709,6 +719,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
                 }
             }
             break;
+        case EventScripts::SetCanBeHurt: set_can_be_hurt(trigger, instruction); break;
         case EventScripts::MakeCreatures: ask_for_creatures(outcome_.made, trigger, instruction); break;
         case EventScripts::SetEncounters:
             change_encounters(encounters_on_, encounter_tables_, trigger, instruction);

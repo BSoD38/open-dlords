@@ -105,6 +105,8 @@ public:
     // Whether a blow can hit it. The script of one that cannot be hit is still told of each blow (1.5C `00418600`).
     bool can_be_struck() const;
     void be_attacked() { state_.attacked = true; }
+    // Overrides what the script last said about it, until the script says it again.
+    void set_can_be_hurt(bool can) { state_.orders.cannot_be_hurt = !can; }
     // The member has read its last message, and the script continues. A question waits for `answer`.
     void read_on() { state_.read = waits_to_be_read() && state_.replies.empty(); }
     // The member picks one of `replies`, by its index.

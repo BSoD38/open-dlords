@@ -1372,11 +1372,18 @@ void Simulation::run_events(float seconds, const std::optional<Member>& member) 
 // Applies what the events of the segment did in this level.
 void Simulation::see_to_the_outcome(double now) {
     const auto outcome = events_->take_outcome(id_of(0).level());
+    const auto creature_with = [&](formats::SceneObjectId id) {
+        return std::ranges::find_if(actors_, [&](const Actor& actor) { return id_of(actor.creature.object) == id; });
+    };
     for (const auto id : outcome.woken) {
-        const auto found =
-            std::ranges::find_if(actors_, [&](const Actor& actor) { return id_of(actor.creature.object) == id; });
-        if (found != actors_.end()) {
+        if (const auto found = creature_with(id); found != actors_.end()) {
             found->life.wake();
+        }
+    }
+    for (const auto& [id, can_be_hurt] : outcome.vulnerabilities) {
+        const auto found = creature_with(id);
+        if (found != actors_.end() && !found->life.dead() && !found->life.afflictions.stone) {
+            found->life.set_can_be_hurt(can_be_hurt);
         }
     }
     for (const auto& [id, on, at_rest] : outcome.switched) {
@@ -1411,8 +1418,7 @@ void Simulation::see_to_the_outcome(double now) {
         paths_.shut_door_at(waypoint, shut);
     }
     for (const auto& moved : outcome.moved) {
-        const auto found = std::ranges::find_if(
-            actors_, [&](const Actor& actor) { return id_of(actor.creature.object) == moved.creature; });
+        const auto found = creature_with(*moved.creature);
         // shortcut: a creature stays where it is when an event sends it to another level of the segment; move it
         // there once several levels run at a time.
         if (found == actors_.end() || moved.level != level_) {

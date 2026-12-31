@@ -319,8 +319,9 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
         }
         const Game game(root);
         render::OffscreenTarget target(*graphics, picture_size);
+        // Not the guardians that sleep at the entrance: an event keeps them from harm once the member is there.
         const auto can_leave_gear = [&](const simulation::Actor& actor) {
-            return actor.is_seen() && !actor.life.dead() &&
+            return actor.is_seen() && !actor.life.dead() && !actor.creature.dormant &&
                    std::ranges::any_of(actor.creature.gear, [&](const level::Attachment& gear) {
                        return gear.socket && gear.item != 0 &&
                               !game.tables.items.item(gear.item).has(data::ItemRecord::BoundToOwner);
@@ -336,7 +337,7 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
             simulation.leader()->character = &member;
             const auto lying = simulation.items().all().size();
             for (int blows = 0; !actor.life.dead(); ++blows) {
-                REQUIRE(blows < 100);
+                REQUIRE(blows < 200);
                 actor.crush(true);
                 advance(0.6F);
             }

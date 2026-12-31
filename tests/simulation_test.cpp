@@ -1581,6 +1581,56 @@ TEST_CASE("an event puts the creature that set it off elsewhere on its level") {
     CHECK(actor.creature.position == creature_at(200, 100, 1).position);
 }
 
+TEST_CASE("an event has a creature lose no hit points, with a script or without, until another has it lose them") {
+    constexpr std::int32_t id = this_level * 100000 + 9;
+    const auto start = [](World& world, const data::SegmentState* events) {
+        world.events.emplace(segment, world.tables, world.scripts, world.flags, events);
+        world.simulation.emplace(world.bsp, world.waypoints, level::MovingDoors(), this_level, world.flags,
+                                 &*world.events);
+    };
+    for (const bool scripted : {false, true}) {
+        CAPTURE(scripted);
+        World world;
+        world.scripts.events.push_back({"hurt", {}, {}, {{EventScripts::SetCanBeHurt, false, {0, 1}, std::nullopt}}});
+        for (const auto state : std::initializer_list<std::int16_t>{5, 6}) {
+            world.waking(state, id);
+            auto& trigger = world.tables.triggers.triggers.back();
+            trigger.event = "hurt";
+            trigger.arguments[1] = state == 5 ? 1 : 0;
+        }
+        const auto add = [&]() -> simulation::Actor& {
+            return world.add(creature_at(-200, 0, 9), scripted ? std::optional(ScriptBuilder()) : std::nullopt);
+        };
+        start(world, nullptr);
+        auto* actor = &add();
+        CHECK(actor->life.can_be_hurt());
+
+        SUBCASE("one that is well") {
+            world.flags.set(segment, 5, 1);
+            world.live(frame);
+            CHECK(!actor->life.can_be_hurt());
+            CHECK(actor->be_hurt(1000, true, false, false) == 0);
+
+            const auto events = world.events->state();
+            const auto level = world.simulation->state();
+            start(world, &events);
+            world.simulation->resume(level);
+            actor = &add();
+            CHECK(!actor->life.can_be_hurt());
+
+            world.flags.set(segment, 6, 1);
+            world.live(frame);
+            CHECK(actor->life.can_be_hurt());
+        }
+        SUBCASE("one of stone stays as it is") {
+            actor->life.afflictions.stone = true;
+            world.flags.set(segment, 5, 1);
+            world.live(frame);
+            CHECK(actor->life.can_be_hurt());
+        }
+    }
+}
+
 TEST_CASE("a creature that has died in another level is not the one of that number here") {
     World world;
     formats::SceneSpecials::Special special;

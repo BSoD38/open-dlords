@@ -163,6 +163,7 @@ data::CreatureState ActingCreature::state() const {
         state.lies_for = std::max(*until_gone_, 0.0F);
     }
     state.hides = hides_;
+    state.cannot_be_hurt = cannot_be_hurt_;
     state.behaviour = behaviour_;
     if (script_) {
         state.script = script_->state();
@@ -178,6 +179,7 @@ void ActingCreature::resume(const data::CreatureState& was) {
     walk_.heading = was.heading;
     until_gone_ = was.lies_for;
     hides_ = was.hides;
+    cannot_be_hurt_ = was.cannot_be_hurt;
     depth_ = hides_ ? depth_ : 0.0F;
     behaviour_ = was.behaviour;
     afflictions = was.afflictions.value_or(data::Afflictions{});
@@ -199,6 +201,14 @@ void ActingCreature::wake() {
     behaviour_.mode = depth_ > 0.0F ? Behaviour::waking : Behaviour::goes_about;
     behaviour_.stays_awake_in_place = false;
     behaviour_.has_target = !behaviour_.ally && !behaviour_.target;
+}
+
+void ActingCreature::set_can_be_hurt(bool can) {
+    if (script_) {
+        script_->set_can_be_hurt(can);
+    } else {
+        cannot_be_hurt_ = !can;
+    }
 }
 
 void ActingCreature::arrive(float seconds) {

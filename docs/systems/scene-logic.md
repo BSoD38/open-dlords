@@ -356,8 +356,8 @@ opcodes 5, 6, 35, 36, 47 and 105, the moves of opcodes 42, 59 and 111, the
 [creatures](random-encounters.md#who-asks-for-creatures) of opcode 27, the
 [switch of the random encounters](../formats/segment-table.md#the-random-encounters) of
 opcode 104, the [quest values](event-instructions.md#quests) of opcodes 83 and 106, the
-[tests of flags](event-instructions.md#tests-of-flags) of opcodes 58, 67, 96 and 101,
-and of opcode 41
+[tests of flags](event-instructions.md#tests-of-flags) of opcodes 58, 67, 96 and 101, [who
+cannot be hurt](event-instructions.md#what-cannot-be-hurt) by opcode 93, and of opcode 41
 the [change](carried-emitters.md#an-event-changes-a-prop) that shows and hides a prop or
 starts and stops its emitter. Opcode 105 is there for the sake of the whole, as no trigger
 uses it. It passes over every other instruction. What waits is on a queue as in the game,

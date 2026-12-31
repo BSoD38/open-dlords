@@ -104,6 +104,7 @@ SegmentState some_segment() {
     segment.waiting = {{2, 1, SegmentState::Occupant{{1, 2, 3}, odl::formats::SceneObjectId{200007}}, 0.5F, {}, {}},
                        {3, 0, {}, 0, odl::formats::SceneObjectId{200004}, 9}};
     segment.woken = {{100003}};
+    segment.vulnerabilities = {{{100004}, false}, {{100004}, true}};
     segment.encounters_on = false;
     segment.encounter_tables = {{std::nullopt, 13}, {2, 7}};
     auto& level = segment.levels.emplace_back();
@@ -127,6 +128,7 @@ SegmentState some_segment() {
     creature.second_weapon_condition = 0;
     creature.afflictions = some_afflictions();
     creature.hides = true;
+    creature.cannot_be_hurt = true;
     creature.behaviour = {12, true, true, true, true, 31, true, 8};
     auto& script = creature.script.emplace();
     script.waits = {{7, 1.5F, true}};

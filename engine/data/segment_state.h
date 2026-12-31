@@ -159,6 +159,8 @@ struct CreatureState {
     std::optional<std::int32_t> second_weapon_condition;
     // Hidden underground until it wakes.
     bool hides = false;
+    // Set by an event. For a creature with a script, `ScriptState::Orders` has it instead.
+    bool cannot_be_hurt = false;
     Behaviour behaviour;
     std::optional<ScriptState> script;
     // Empty when it has none.
@@ -296,6 +298,13 @@ struct SegmentState {
 
         bool operator==(const Occupant&) const = default;
     };
+    // Whether a creature can be hurt from now on, as an event has set it.
+    struct Vulnerability {
+        formats::SceneObjectId creature;
+        bool can_be_hurt = true;
+
+        bool operator==(const Vulnerability&) const = default;
+    };
     // An event that resumes once time has passed or a door has finished moving.
     struct Waiting {
         // The index of its trigger, and the index in its event of the instruction it waits at.
@@ -323,6 +332,8 @@ struct SegmentState {
     std::vector<Waiting> waiting;
     // Creatures that events have woken on levels that nobody has visited since.
     std::vector<formats::SceneObjectId> woken;
+    // The same for creatures that events have made invulnerable, or vulnerable again, in order.
+    std::vector<Vulnerability> vulnerabilities;
     // Whether the game makes random encounters in the segment. Empty while the setting of the segment holds.
     std::optional<bool> encounters_on;
     std::vector<GivenEncounterTable> encounter_tables;

@@ -466,8 +466,9 @@ release calls. What they do, for those not named above:
 ## What the code here does
 
 `odl::simulation::SceneEvents` passes over all of these but the [tests of
-flags](#tests-of-flags) (58, 67, 96 and 101), opcodes 41, 83 and 106 and those that
-[scene-logic.md](scene-logic.md#what-the-code-here-does) names.
+flags](#tests-of-flags) (58, 67, 96 and 101), opcodes 41, 83, 93 and 106 and those that
+[scene-logic.md](scene-logic.md#what-the-code-here-does) names. What opcode 93 says of a
+creature on a level where the party is not is kept, and done when the party comes there.
 What the death of a monster settles is in `odl::rules::kill_quests_of`, and
 `odl::simulation::Simulation` does it as the creature dies. The tables of the pools, the
 fires, the beams and the chessmen are

@@ -29,12 +29,13 @@ struct SceneTables {
 };
 
 // Runs the scene logic of a segment: docs/systems/scene-logic.md.
-// shortcut: events only do what concerns flags, records of the scene tables, dormant creatures, doors, walking props,
-// quests and the party's position. Specials about the clock and about items never hold, and a switch needs no key. Add
-// each with what it needs.
+// shortcut: events only do what concerns flags, records of the scene tables, dormant creatures, which creatures can be
+// hurt, doors, walking props, quests and the party's position. Specials about the clock and about items never hold, and
+// a switch needs no key. Add each with what it needs.
 class SceneEvents {
 public:
     using Occupant = data::SegmentState::Occupant;
+    using Vulnerability = data::SegmentState::Vulnerability;
     struct SwitchedProp {
         formats::SceneObjectId prop;
         bool on = false;
@@ -121,6 +122,7 @@ public:
     // What the events have done to the objects of one level of the segment.
     struct Outcome {
         std::vector<formats::SceneObjectId> woken;
+        std::vector<Vulnerability> vulnerabilities;
         // The props that turn on or off with their switches.
         std::vector<SwitchedProp> switched;
         // The props whose traps or locks have been dealt with. A container among them opens.
@@ -224,6 +226,7 @@ private:
     // Of five places, one has its flag set. Stepping on that one sets the flag of the next instead, and stepping on
     // any other starts again from the first.
     void advance_place(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    void set_can_be_hurt(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     // Runs a trigger, then disables it unless its record says that it repeats.
     void fire(Trigger& trigger, const Actor& actor);
     // False when the event has nothing to wait for.

@@ -171,6 +171,8 @@ public:
     bool speak();
     // Wakes it, if it is dormant. Called for an event.
     void wake();
+    // Called for an event.
+    void set_can_be_hurt(bool can);
     // Takes the party member as its target at once, as a creature made around the party does (1.5C `0048f0d0`).
     void notice() { behaviour_.has_target = true; }
     // Holds it where it appears for `seconds`, as a creature that a spell has summoned.
@@ -236,7 +238,9 @@ public:
     bool gone() const {
         return left_ || (script_ && script_->orders().gone) || (until_gone_ && *until_gone_ <= 0.0F);
     }
-    bool can_be_hurt() const { return !dead() && !gone() && !(script_ && script_->orders().cannot_be_hurt); }
+    bool can_be_hurt() const {
+        return !dead() && !gone() && !(script_ ? script_->orders().cannot_be_hurt : cannot_be_hurt_);
+    }
     bool guards() const { return until_guard_falls_ > 0.0F; }
     // The number of the creature or member that it has as its target.
     std::optional<std::uint32_t> target() const {
@@ -384,6 +388,8 @@ private:
     bool hunts_ = false;
     bool bystander_ = false;
     bool hides_ = false;
+    // For a creature with a script, the orders of the script have it.
+    bool cannot_be_hurt_ = false;
     bool left_ = false;
     bool comes_out_by_itself_ = false;
     // How far below the ground it is.
