@@ -330,6 +330,31 @@ std::vector<Carried> Inventory::put_in_slots(Character& character) const {
     return left_over;
 }
 
+bool Inventory::move(Character& character, std::uint16_t from, std::uint16_t to) const {
+    const auto place = character.place_in(from);
+    // Only the bags and what is worn show items that can be moved (`004fec20`, `00500640`).
+    if (!steam_version_ || !place || from == to || std::max(from, to) >= PackSlot::ArcaneSpells) {
+        return false;
+    }
+    if (PackSlot::is_worn(to)) {
+        const auto slot = slot_to_wear(character, *place, to);
+        return slot && slot != from && wear(character, *place, *slot);
+    }
+    const auto there = character.place_in(to);
+    if (PackSlot::is_worn(from)) {
+        if (there) {
+            return slot_to_wear(character, *there, std::nullopt) == from && wear(character, *there, from);
+        }
+        come_off(character, *place, to);
+        return true;
+    }
+    character.carried[*place].slot = to;
+    if (there) {
+        character.carried[*there].slot = from;
+    }
+    return true;
+}
+
 // Steam `004f9d50` and `004f9a00`.
 std::optional<std::uint16_t> Inventory::slot_to_wear(const Character& character, std::size_t place,
                                                      std::optional<std::uint16_t> wanted) const {

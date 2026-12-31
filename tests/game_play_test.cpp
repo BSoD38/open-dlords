@@ -2275,6 +2275,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
             const auto its_slot = carried.at(potions).slot;
             constexpr bool is_steam = std::is_same_v<Release, SteamEdition>;
             CHECK(its_slot.has_value() == is_steam);
+            CHECK(play->move_item(its_slot.value_or(0), data::PackSlot::Junk) == is_steam);
             CHECK(!play->player().can_use_items());
             // The swap waits until it has drunk.
             play->swap_weapons();

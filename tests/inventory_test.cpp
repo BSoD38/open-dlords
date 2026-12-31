@@ -380,7 +380,7 @@ TEST_CASE("a bag of the Steam version that is full sends a new item to the junk 
     CHECK(character.carried == std::vector<Character::Carried>{{.item = potion, .amount = 2, .slot = 60},
                                                                {.item = sword, .slot = 0}});
     // A stack grows wherever it is, and an item that does not stack takes a slot for each.
-    character.carried[0].slot = 119;
+    REQUIRE(rules.move(character, 60, 119));
     character.give(potion, 3);
     character.give(sword, 2);
     CHECK(rules.put_in_slots(character).empty());
@@ -434,10 +434,147 @@ TEST_CASE("the pack of the Collector's Edition has no slots") {
     character.carried[1].amount = 200;
     const auto before = character;
     CHECK(rules.put_in_slots(character).empty());
+    CHECK(!rules.move(character, 0, 1));
     CHECK(character == before);
     REQUIRE(rules.put_on(character, 0));
     REQUIRE(rules.take_off(character, 0));
     CHECK(character == before);
+}
+
+TEST_CASE("a player of the Steam version moves an item to another slot") {
+    const auto items = table();
+    const Inventory rules(true, items);
+    auto character = character_with({sword, dagger, claymore, buckler, jacket, robe, ring, ring, ring, potion, mace});
+    character.skills = {{2, 1}, {3, 1}, {7, 1}, {8, 1}, {11, 1}, {16, 1}};
+    REQUIRE(rules.put_in_slots(character).empty());
+    const auto in = [&](std::uint16_t slot) {
+        const auto place = character.place_in(slot);
+        return place ? character.carried[*place].item : 0;
+    };
+    const auto stays = [&](std::uint16_t from, std::uint16_t to) {
+        const auto before = character;
+        return !rules.move(character, from, to) && character == before;
+    };
+
+    SUBCASE("from bag to bag, where the two change places") {
+        CHECK(rules.move(character, 0, 60));
+        CHECK(in(60) == sword);
+        CHECK(in(0) == potion);
+        CHECK(rules.move(character, 60, 99));
+        CHECK(in(99) == sword);
+        CHECK(in(60) == 0);
+        CHECK(stays(98, 0));
+        CHECK(stays(0, 0));
+        CHECK(stays(0, 140));
+        CHECK(stays(0, 405));
+    }
+    SUBCASE("onto the body, to the place that is its own whichever is meant") {
+        CHECK(rules.move(character, 21, PackSlot::Helmet));
+        CHECK(in(PackSlot::Torso) == jacket);
+        CHECK(character.carried[character.place_in(PackSlot::Torso).value()].worn);
+        CHECK(rules.move(character, 22, PackSlot::Torso));
+        CHECK(in(PackSlot::Torso) == robe);
+        CHECK(in(22) == jacket);
+        CHECK(!character.carried[character.place_in(22).value()].worn);
+        CHECK(stays(PackSlot::Torso, PackSlot::Boots));
+        // It has no place on the body, and the mace asks for a skill.
+        CHECK(stays(60, PackSlot::MainHand));
+        CHECK(stays(3, PackSlot::MainHand));
+    }
+    SUBCASE("off the body, where only what can be worn there comes back for it") {
+        REQUIRE(rules.move(character, 21, PackSlot::Torso));
+        CHECK(stays(PackSlot::Torso, 0));
+        CHECK(rules.move(character, PackSlot::Torso, 22));
+        CHECK(in(PackSlot::Torso) == robe);
+        CHECK(in(22) == jacket);
+        CHECK(rules.move(character, PackSlot::Torso, 110));
+        CHECK(in(PackSlot::Torso) == 0);
+        CHECK(in(110) == robe);
+        CHECK(worn_by(character).empty());
+    }
+    SUBCASE("the rings, to the place that is meant") {
+        character.carried[character.place_in(40).value()].spent = 1;
+        character.carried[character.place_in(41).value()].spent = 2;
+        const auto spent_in = [&](std::uint16_t slot) {
+            return character.carried[character.place_in(slot).value()].spent;
+        };
+        CHECK(rules.move(character, 40, PackSlot::SecondRing));
+        CHECK(spent_in(PackSlot::SecondRing) == 1);
+        CHECK(!character.place_in(PackSlot::FirstRing));
+        CHECK(rules.move(character, 41, PackSlot::Belt));
+        CHECK(spent_in(PackSlot::FirstRing) == 2);
+        CHECK(rules.move(character, PackSlot::FirstRing, PackSlot::SecondRing));
+        CHECK(spent_in(PackSlot::FirstRing) == 1);
+        CHECK(spent_in(PackSlot::SecondRing) == 2);
+        // The second one does not change places with a ring of a bag, but comes off.
+        CHECK(stays(PackSlot::SecondRing, 42));
+        CHECK(rules.move(character, PackSlot::FirstRing, 42));
+        CHECK(spent_in(42) == 1);
+        CHECK(rules.move(character, PackSlot::SecondRing, 41));
+        // Without a place that is meant, the third takes that of the last.
+        REQUIRE(rules.put_on(character, character.place_in(41).value()));
+        REQUIRE(rules.put_on(character, character.place_in(42).value()));
+        CHECK(spent_in(PackSlot::FirstRing) == 0);
+        CHECK(spent_in(PackSlot::SecondRing) == 1);
+        CHECK(spent_in(42) == 2);
+        CHECK(!rules.put_on(character, character.place_in(PackSlot::SecondRing).value()));
+    }
+    SUBCASE("the weapons, each in the hand that is meant if it can be there") {
+        CHECK(rules.move(character, 0, PackSlot::SecondHand));
+        CHECK(in(PackSlot::MainHand) == sword);
+        CHECK(rules.move(character, 1, PackSlot::SecondHand));
+        CHECK(in(PackSlot::SecondHand) == dagger);
+        CHECK(odl::rules::carried_in_hand(character, items)->item == sword);
+        CHECK(odl::rules::carried_in_second_hand(character, items)->item == dagger);
+        // The sword cannot be in the second hand.
+        CHECK(stays(PackSlot::SecondHand, PackSlot::MainHand));
+        CHECK(stays(PackSlot::MainHand, PackSlot::SecondHand));
+        CHECK(rules.move(character, PackSlot::MainHand, 0));
+        CHECK(odl::rules::carried_in_hand(character, items) == nullptr);
+        CHECK(odl::rules::carried_in_second_hand(character, items)->item == dagger);
+        CHECK(rules.move(character, PackSlot::SecondHand, PackSlot::MainHand));
+        CHECK(in(PackSlot::MainHand) == dagger);
+        CHECK(in(PackSlot::SecondHand) == 0);
+        character.skills[49] = 1;
+        CHECK(rules.move(character, 0, PackSlot::SecondHand));
+        CHECK(rules.move(character, PackSlot::MainHand, PackSlot::SecondHand));
+        CHECK(in(PackSlot::MainHand) == sword);
+        CHECK(in(PackSlot::SecondHand) == dagger);
+    }
+    SUBCASE("a weapon for two hands, which sends the shield to a bag, and the other way round") {
+        CHECK(rules.move(character, 20, PackSlot::SecondHand));
+        CHECK(rules.move(character, 2, PackSlot::MainHand));
+        CHECK(in(PackSlot::MainHand) == claymore);
+        CHECK(in(PackSlot::SecondHand) == 0);
+        CHECK(in(20) == buckler);
+        CHECK(rules.move(character, 20, PackSlot::SecondHand));
+        CHECK(in(PackSlot::SecondHand) == buckler);
+        CHECK(in(PackSlot::MainHand) == 0);
+        CHECK(in(2) == claymore);
+        // With both hands full it takes the slot of neither.
+        CHECK(rules.move(character, 0, PackSlot::MainHand));
+        CHECK(rules.move(character, 2, PackSlot::MainHand));
+        CHECK(in(2) == sword);
+        CHECK(in(20) == buckler);
+    }
+    SUBCASE("only when there is a slot for what comes off besides") {
+        REQUIRE(rules.move(character, 20, PackSlot::SecondHand));
+        REQUIRE(rules.move(character, 0, PackSlot::MainHand));
+        character.give(trinket, 200);
+        CHECK(rules.put_in_slots(character).size() == 1);
+        CHECK(stays(2, PackSlot::MainHand));
+        CHECK(!rules.put_on(character, character.place_in(2).value()));
+        CHECK(!rules.take_off(character, character.place_in(PackSlot::SecondHand).value()));
+        CHECK(in(PackSlot::SecondHand) == buckler);
+        // What changes places with it needs none.
+        character.skills[2] = 1;
+        CHECK(rules.move(character, 1, PackSlot::MainHand));
+        CHECK(in(1) == sword);
+        const auto in_the_way = static_cast<std::ptrdiff_t>(character.place_in(50).value());
+        character.carried.erase(character.carried.begin() + in_the_way);
+        CHECK(rules.take_off(character, character.place_in(PackSlot::SecondHand).value()));
+        CHECK(in(50) == buckler);
+    }
 }
 
 TEST_CASE("what flies from a player's hand is the arrow that its bow names, or the weapon that it throws") {

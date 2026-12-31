@@ -207,10 +207,13 @@ release the player sees the slots, so an item stays where it is put. Of the 405 
   and the abilities, also when the pack is full. Every other item takes a slot of its own.
 
 **Moving an item to another slot** exchanges the two, whatever is in them; stacks are not
-joined. On a worn slot the item goes to the place that is its own, whichever of them was
-meant, but for the two rings and the hand of a weapon. One that does not go there gives a
-sound and stays. An item that is moved from a worn slot to a bag exchanges with what is there
-only when that can be worn in its place.
+joined. Only the slots of the bags and those of what is worn can be moved from and to. On a worn
+slot the item goes to the place that is its own, whichever of them was meant, but for the two rings
+and the hand of a weapon. A weapon that cannot be in the second hand goes to the main one. One that
+the player cannot wear gives a sound and stays, and two weapons that would change hands both stay
+unless each can be in the second. An item that is moved from a worn slot to a bag exchanges with
+what is there only when that goes to the same place. For this rings go to the first of their two and
+weapons to the main hand, so that the second ring and the second weapon exchange with nothing.
 
 ## What the code here does
 
@@ -227,7 +230,8 @@ is in the main hand, the next one in the second.
 Whatever gives an item adds it without a slot (`Character::give`). `Simulation` then puts it into the
 book or into its slot, with `Inventory::put_in_slots`, at the end of every update and as the
 player picks something up, and lays what does not fit on the ground beside the player. The kit of a new
-character and an older saved game get their slots in the same way.
+character and an older saved game get their slots in the same way. `Inventory::move` moves an item
+from slot to slot, and `Play::move_item` has the player do it.
 
 `Simulation::use_item` has the player use an item, and `LevelScene::dress_player` and
 `OverworldScene::dress_player` show what it wears and holds now, and have the player [stand
@@ -247,6 +251,11 @@ Not as in the game:
 
 - Steam: the bonus to the attack delay that a find rolls lengthens that delay, so it slows its
   wielder down.
+- Steam: a weapon for two hands that is moved from the second hand to an empty main one lands in a
+  bag (`00509580`). Here it goes to the main hand.
+- Steam: a weapon that is moved from the second hand to the main one sends the main weapon to the second
+  hand even when that cannot be there, and it is then in the slot without being worn (`00509480`).
+  Here both stay.
 
 ## Open points
 

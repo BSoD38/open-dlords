@@ -324,6 +324,10 @@ void Play::take_off(std::size_t place) {
     }
 }
 
+bool Play::move_item(std::uint16_t from, std::uint16_t to) {
+    return !player().dead() && inventory_.move(character_, from, to);
+}
+
 void Play::use_item(std::size_t place) { simulation().use_item(place); }
 
 void Play::cast(std::size_t place) {

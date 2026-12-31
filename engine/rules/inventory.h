@@ -50,6 +50,9 @@ public:
     // Steam version: gives each item without a slot the stack or the slot that a new item goes to (`0045ed20`,
     // `0052cb50`). Removes what the pack has no room for, and returns it. The Collector's Edition has no slots.
     std::vector<data::Character::Carried> put_in_slots(data::Character& character) const;
+    // Steam version: the player moves the item of one slot to another, onto its body and off it as well
+    // (`0044c1a0`). Returns false when the item stays where it is.
+    bool move(data::Character& character, std::uint16_t from, std::uint16_t to) const;
 
     // Whether the player can put on an item that it does not wear yet. Only the Steam release lets the player choose
     // the second hand.

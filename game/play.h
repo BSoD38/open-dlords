@@ -164,6 +164,8 @@ public:
     const odl::rules::Inventory& inventory() const { return inventory_; }
     void put_on(std::size_t place, odl::rules::Inventory::Hand hand);
     void take_off(std::size_t place);
+    // Steam version: moves the item of one `data::PackSlot` to another. False when it stays where it is.
+    bool move_item(std::uint16_t from, std::uint16_t to);
     void use_item(std::size_t place);
     // What the player can cast, mix and learn. `cast_again` repeats the spell of the last `cast`.
     const odl::rules::SpellBook& spell_book() const { return spell_book_; }
