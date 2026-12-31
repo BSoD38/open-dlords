@@ -72,7 +72,7 @@ milliseconds (`+0x13c`, `+0x140`).
 | 8, 9 | Stays where it is, as below |
 | 12 | Is held, or was just struck (`0041d8d0`). When the timer has run out it is free again, or stays where it is if it has flag `0x20` |
 | 13 | Is dormant |
-| 16 | Is a player character with [the screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap) open (`0053c350`, called from `0053c3a0`) |
+| 16 | Is a player character with [the screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap) open (`0053c350`, called from `0053c3a0`). It plays action 57 and stays where it is |
 | 17 | Is passed over |
 
 `setmode` of a script (`004c8f70`, Steam `004e4280`) takes −1, 0, 8, 9 and 17, and only for a

@@ -737,6 +737,14 @@ void Play::use(std::uint32_t prop) {
     if (const auto at = simulation().take_attempt()) {
         lock_.emplace(*at, odl::rules::LockAttempt(steam_version_, character_, at->effect, at->level, at->jammed,
                                                    game_.tables.scene_rules, random_));
+        simulation().player()->work_at_a_prop(true);
+    }
+}
+
+void Play::leave_lock() {
+    lock_.reset();
+    if (auto* player = simulation().player()) {
+        player->work_at_a_prop(false);
     }
 }
 

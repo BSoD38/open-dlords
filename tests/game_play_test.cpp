@@ -1373,15 +1373,24 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         CHECK(dropped().empty());
         CHECK(!lid_is_up());
 
-        // The chest is trapped. While the player is at the trap, and after it left, the lid stays down.
+        // The chest is trapped. While the player is at the trap, and after it left, the lid stays down. The player
+        // bends over the chest for as long as it is at the trap.
+        const auto plays = [&] {
+            const auto* base = play->player().playing().find(model::Playback::Role::Base);
+            return base != nullptr ? static_cast<int>(base->number) : -1;
+        };
         play->use_what_is_ahead();
         REQUIRE(play->lock() != nullptr);
         const auto effect = play->lock()->at.effect;
         CHECK(effect != 0);
         wait(30);
         CHECK(play->lock() != nullptr);
+        CHECK(play->player().works_at_a_prop());
+        CHECK(plays() == 115);
         play->leave_lock();
         wait(30);
+        CHECK(!play->player().works_at_a_prop());
+        CHECK(plays() != 115);
         CHECK(!lid_is_up());
         CHECK(dropped().empty());
 

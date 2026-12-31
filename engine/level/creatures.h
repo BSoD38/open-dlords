@@ -61,6 +61,8 @@ inline constexpr std::size_t statue = 81;
 inline constexpr std::size_t second_statue = 83;
 // Drinks a potion or uses a crystal.
 inline constexpr std::size_t use_item = 52;
+// A player character bends over a prop and works at its lock or its trap.
+inline constexpr std::size_t work_at_a_prop = 57;
 // Goes through the air. Only the kinds that both walk and fly have it.
 inline constexpr std::size_t fly = 88;
 inline constexpr std::size_t swim = 99;

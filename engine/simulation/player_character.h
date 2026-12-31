@@ -104,12 +104,17 @@ public:
     bool can_use_items() const { return can_act() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_; }
     // Alive, on its own feet and not in a jump. `update` ignores the steering of any other player.
     bool can_turn() const {
-        return !dead() && until_recovered_ <= 0.0F && rules::can_walk(status_effects()) && movement.can_turn();
+        return !dead() && !works_at_a_prop_ && until_recovered_ <= 0.0F && rules::can_walk(status_effects()) &&
+               movement.can_turn();
     }
     // The attack that a spell makes at once need not wait for the end of the cast.
     void get_ready() { until_ready_ = 0.0F; }
     // Plays the animation of using an item, which keeps it busy for `seconds`.
     void use_item(float seconds);
+    // While it works at the lock or the trap of a prop it bends over the prop, and neither walks nor acts (1.5C
+    // `0053c350`). A medium or heavy stagger, a hold and its death end the work as well.
+    void work_at_a_prop(bool works) { works_at_a_prop_ = works; }
+    bool works_at_a_prop() const { return works_at_a_prop_; }
     // Begins a cast, whose item has been paid for.
     void cast(const rules::Cast& cast);
     // Ends its attack, shot or cast at once.
@@ -146,8 +151,8 @@ private:
 
     // None for a player without a character.
     const data::StatusEffects& status_effects() const;
-    // Alive, and neither held nor ill.
-    bool can_act() const { return !dead() && rules::can_act(status_effects()); }
+    // Alive, not at work at a prop, and neither held nor ill.
+    bool can_act() const { return !dead() && !works_at_a_prop_ && rules::can_act(status_effects()); }
 
     std::size_t action_now() const;
     bool on_its_feet() const;
@@ -224,6 +229,7 @@ private:
     std::optional<std::size_t> guard_step_;
     std::optional<std::uint32_t> foe_;
     bool holds_bow_ = false;
+    bool works_at_a_prop_ = false;
 };
 
 } // namespace odl::simulation

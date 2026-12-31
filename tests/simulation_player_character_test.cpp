@@ -1122,6 +1122,48 @@ TEST_CASE("a player holds its guard up by the rule of each release, goes slowly 
         CHECK(!player.can_use_items());
     }
 
+    SUBCASE("at work at a prop it bends over the prop and does nothing else, until it is let go or a hit stops it") {
+        loops(action::work_at_a_prop, 115);
+        table.actions[action::stagger_heavy].plays = {{PlaybackMode::Once, 43, 43, std::uint8_t{0}, 0.0F, 0.0F}};
+        Fighting fighting(table, world);
+        auto& player = fighting.player;
+        CHECK(player.animations().contains(115));
+        fighting.live(1.0F, collectors.guard());
+        player.work_at_a_prop(true);
+        fighting.live(frame, collectors.guard());
+        CHECK(fighting.plays() == 115);
+        const auto from = player.movement.feet();
+        auto walks = forward();
+        walks.turn = 100.0F;
+        fighting.live(1.0F, collectors.guard(), walks);
+        CHECK(length(player.movement.feet() - from) < 1.0F);
+        CHECK(player.movement.heading() == 0.0F);
+        CHECK(!player.can_turn());
+        CHECK(!player.can_use_items());
+        player.strike(wait, 1.0F);
+        CHECK(!fighting.live(1.0F, collectors.guard(), blocks));
+        CHECK(!player.guards());
+        CHECK(fighting.plays() == 115);
+
+        player.work_at_a_prop(false);
+        fighting.live(frame, collectors.guard());
+        CHECK(fighting.plays() == 0);
+        fighting.live(0.5F, collectors.guard(), forward());
+        CHECK(fighting.plays() == 1);
+        CHECK(length(player.movement.feet() - from) > 10.0F);
+
+        // A heavy stagger ends the work: the player stands when it has recovered.
+        player.work_at_a_prop(true);
+        fighting.live(0.5F, collectors.guard());
+        CHECK(fighting.plays() == 115);
+        player.lose(27, collectors);
+        fighting.live(frame, collectors.guard());
+        CHECK(!player.works_at_a_prop());
+        CHECK(fighting.plays() == 43);
+        fighting.live(1.5F, collectors.guard());
+        CHECK(fighting.plays() == 0);
+    }
+
     SUBCASE("dressed again, it stops what its model plays and eases into standing, and its attack still lands") {
         table.actions[action::stand].plays.front().ease = 0.3F;
         Fighting fighting(table, world);

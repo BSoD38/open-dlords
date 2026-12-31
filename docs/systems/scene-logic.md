@@ -239,6 +239,14 @@ different, and the symbols to find among them. How each version draws it is in
   with outcome 3; for a lock it is outcome 2 unless a number drawn below the chance is
   above the level and 5 more.
 - Leaving the screen has no outcome, and the record stays as it is.
+- **The player at the prop.** As the screen opens, the player character goes into a
+  [mode](creature-behaviour.md) of its own, 16, and starts action 57 (`0053c350`, Steam
+  `0056f5d0`): it bends over the prop in a looping animation of the whole body,
+  `…_idle_disarm_trap`, eased in over 0.3 seconds. In that mode it does not walk, and it
+  can neither attack, raise its guard nor use an item, which the game allows in the modes 0
+  and 1 alone (`0048ed70`). A hit that staggers it puts it into mode 12 as at any other
+  time, and it stands when that is over, with the screen still open. Leaving the screen
+  sets the mode to 0, and the player stands again.
 
 The numbers of the skills and the heraldries are those of [their names in
 `D6STRING.DAT`](event-instructions.md#a-gift).
@@ -409,7 +417,10 @@ Steam's outcome 4, and a trap that goes off sends its missile at the player from
 prop. The game program makes the attempt at the use of the prop (`Play::use`), steps it
 every frame, gives it the item that the player chooses (`Play::choose_for_lock`) and gives
 each outcome to `conclude`. The attempt is over with an outcome that
-ends it, when the player leaves, when it dies and when it is put elsewhere.
+ends it, when the player leaves, when it dies and when it is put elsewhere. For as long
+as it lasts the player bends over the prop (`PlayerCharacter::work_at_a_prop`): it plays
+action 57 and neither walks, turns nor acts. A medium or heavy stagger and a hold end
+that, and the attempt goes on.
 [The lock screen](ui.md#the-lock-screen) of the Collector's Edition plays it, or
 [a plain window](player-movement.md#the-windows). The viewer answers every attempt
 with outcome 0. A player with the key of the switch on the prop passes the lock or the trap.
@@ -424,8 +435,7 @@ the player why: the game shows a line of text. A key that a switch holds is one 
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 
-Not there: specials about the clock and about items, the action of a player that is at a lock
-or a trap (1.5C `0053c350`), the sounds
+Not there: specials about the clock and about items, the sounds
 of doors and of props, messages and everything else that events do. A door of opcode 47
 goes as far as it does in the game at 35 ms a frame, at any frame rate. A creature that an
 event sends to another level stays where it is.

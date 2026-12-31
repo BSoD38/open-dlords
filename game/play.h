@@ -120,7 +120,7 @@ public:
     void start_lock();
     void bash_lock();
     void pick_symbol(std::size_t index);
-    void leave_lock() { lock_.reset(); }
+    void leave_lock();
     // What the player received recently, oldest first.
     struct Gain {
         odl::simulation::Simulation::Got got;

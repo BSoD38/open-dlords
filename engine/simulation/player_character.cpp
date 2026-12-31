@@ -79,6 +79,7 @@ std::set<std::uint8_t> PlayerCharacter::animations() const {
                                action::guard_back,
                                action::guard_forward,
                                action::use_item,
+                               action::work_at_a_prop,
                                rules::action::frozen,
                                rules::action::coughing,
                                rules::action::paralysed,
@@ -162,6 +163,9 @@ std::optional<std::size_t> PlayerCharacter::step_behind_the_guard(const Steering
 
 std::size_t PlayerCharacter::action_now() const {
     using Motion = PlayerMovement::Motion;
+    if (works_at_a_prop_) {
+        return action::work_at_a_prop;
+    }
     if (guards_) {
         // When the player still moves but no movement key is held, keep the step that matches the movement.
         switch (movement.motion()) {
@@ -475,6 +479,7 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
         playback_.wait(seconds);
     }
     const bool is_staggered = (until_recovered_ > 0.0F || held_) && !dead();
+    works_at_a_prop_ = works_at_a_prop_ && !dead() && !is_staggered;
     // 1.5C `00424d70` raises the guard. The game calls it only once the player can act (`0048ed70`), and only for a
     // press on the ground (`00443a40`). `00497f80` lowers the guard when its time is over.
     const bool was_up = guards_;
@@ -487,7 +492,7 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
     } else if (guards_ && guard_.seconds > 0.0F && (until_guard_falls_ -= seconds) <= 0.0F) {
         guards_ = false;
     }
-    auto steered = dead() || is_staggered ? Steering{} : steering;
+    auto steered = dead() || is_staggered || works_at_a_prop_ ? Steering{} : steering;
     // 1.5C `00442420`: a move that roots the player stops its walk and leaves it free to turn.
     if (until_free_ > 0.0F) {
         steered.forward = steered.back = steered.left = steered.right = steered.jumps = false;
