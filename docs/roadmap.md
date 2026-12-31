@@ -5,7 +5,7 @@
 - **Clean-room.** The engine is new code that loads the user's own game files. No game
   assets, proprietary DLLs or decompiled original code enter the repository.
 - **C++20**, CMake, SDL3 for windowing and input, Vulkan for rendering (MoltenVK on macOS),
-  OpenAL Soft or miniaudio for sound.
+  miniaudio for sound.
 - **Established libraries** for low-level work, such as the Vulkan Memory Allocator for GPU
   memory, in place of code of our own. Dear ImGui draws the windows of developers' tools.
 - **Platforms.** Windows, macOS and Linux are first-class. Console homebrew and other
@@ -449,7 +449,9 @@ is built in this phase at the latest.
       leaving a game and after its end. Without one the program opens the window for a new character,
       and it takes a restart to make another, or to load another's saved game once the player has
       a quick save ([systems/ui.md](systems/ui.md#not-there-yet))
-- [ ] Audio and video playback, with the sounds of attacks, casts, doors, props and events
+- [ ] Audio, with the sounds of attacks, casts, doors, props and events, speech and music. Planned
+      in nine steps ([systems/audio.md](systems/audio.md#the-plan))
+- [ ] Video playback
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an
       optional Steamworks backend. Interoperating with the original clients is a non-goal.
       The host's saved game has everything of every player, what each has seen of the maps

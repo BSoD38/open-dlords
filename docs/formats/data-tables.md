@@ -350,10 +350,11 @@ The sounds of one kind of creature.
 | 0x04 | char[20] | Name |
 | 0x18 | 16 × 10 bytes | Sound groups |
 
-A group is a u8 count from 0 to 3, a u8 parameter, a u16 that is always 0, and three u16
-sound numbers, of which the first `count` are set. The numbers refer to `MONSOUND.DAT`.
-Which group belongs to which event is not decoded; groups 0 to 4 and 8 are the ones in
-common use.
+A group is a u8 count from 0 to 3, a u8 cooldown in seconds, a u16 that is 0 in the file and
+holds the running cooldown in the game, and three u16 sound numbers, of which the first
+`count` are set. The numbers refer to `MONSOUND.DAT`. [Audio](../systems/audio.md#creatures)
+says when each group is played. Groups 0 to 4 and 8 are the ones in common use, and what
+plays group 8 is not decoded.
 
 ## MONSOUND.DAT
 

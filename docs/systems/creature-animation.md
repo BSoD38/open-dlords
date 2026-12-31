@@ -208,11 +208,12 @@ It does not do:
 - The gear of a creature: `act` is for one model, and the head piece worn in place of hair
   has to be given the same `Playback`, as the viewer does.
 
+The sounds and the shakes of the camera at moments of an animation (`004491b0`) are with
+[the audio](audio.md#animations).
+
 ## Open points
 
 - What calls for each action. The names of the files say what most of them show.
-- A call in both routines that takes the action and a number by the body type, and seems to set
-  off steps or other sounds at moments of the animation (`004491b0`).
 - When the game is run with others, a creature's action is passed on before it is played;
   how was not read.
 - What gives the speed that the Steam release's routines take (`0045bb60`), besides the steps

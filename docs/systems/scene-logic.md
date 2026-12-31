@@ -330,7 +330,8 @@ of the sound that plays, whether that has started, and whether the door is on it
 - **Open or shut** (opcodes 5 and 6): once the door is at its end, the waypoint named is
   opened or shut and the event goes on.
 - **The sound** (`0045acf0`). With the first move the game plays the movement sound of the
-  instruction's [row](../formats/scene-tables.md#the-sounds-of-doors) and keeps its handle.
+  instruction's [row](../formats/scene-tables.md#the-sounds-of-doors), once and without a
+  loop, and keeps its handle.
   On arrival, a row with a sound for the arrival stops the first and plays that one; a row
   without one lets the first play out. A sound is played at the middle of the door's box
   (`00452320`), and not at all when that is more than 24,576 units from the creature that
@@ -510,4 +511,3 @@ same but for the first two of these points. What differs:
 ## Not yet known
 
 - Whether the loader of a segment (`0043a630`) draws anything while it loads.
-- Whether the movement sound of a door loops.
