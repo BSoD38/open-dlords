@@ -50,41 +50,40 @@ bool bounding_boxes_overlap(const LevelBsp::Model& model, const Stretch& stretch
 // Traces the line segment down the BSP tree, split at every node plane it crosses, the start side first. Returns the
 // fraction of the whole segment that lies before the first solid leaf. `starts` and `ends` are the fractions of the
 // whole at which this piece starts and ends.
-std::optional<float> first_solid(const LevelBsp& bsp, std::int32_t node, const Stretch& stretch, float starts,
-                                 float ends) {
-    if (node < 0) {
-        const auto leaf = static_cast<std::size_t>(-(static_cast<std::int64_t>(node) + 1));
-        const bool solid = leaf < bsp.leaves.size() && bsp.leaves[leaf].contents == LevelBsp::ClipNode::solid;
-        return solid ? std::optional(starts) : std::nullopt;
+std::optional<float> first_solid(const LevelBsp& bsp, std::int32_t node, Stretch stretch, float starts, float ends) {
+    while (node >= 0) {
+        const auto index = static_cast<std::size_t>(node);
+        if (index >= bsp.nodes.size()) {
+            return std::nullopt;
+        }
+        const auto& split = bsp.nodes[index];
+        if (split.plane < 0 || static_cast<std::size_t>(split.plane) >= bsp.planes.size()) {
+            return std::nullopt;
+        }
+        const auto& plane = bsp.planes[static_cast<std::size_t>(split.plane)];
+        const float from = dot(stretch.from, plane.normal) - plane.distance;
+        const float to = dot(stretch.to, plane.normal) - plane.distance;
+        const int in_front = (from > plane_epsilon ? 1 : 0) + (to > plane_epsilon ? 1 : 0);
+        const int behind = (from < -plane_epsilon ? 1 : 0) + (to < -plane_epsilon ? 1 : 0);
+        if (behind == 0 || in_front == 0) {
+            node = split.children[behind == 0 ? 0 : 1];
+            continue;
+        }
+        const float share = from / (from - to);
+        const Vec3 crossing = stretch.from + (stretch.to - stretch.from) * share;
+        const float crosses = starts + (ends - starts) * share;
+        const bool starts_behind = from < -plane_epsilon;
+        if (const auto found = first_solid(bsp, split.children[starts_behind ? 1 : 0], {stretch.from, crossing}, starts,
+                                           crosses)) {
+            return found;
+        }
+        node = split.children[starts_behind ? 0 : 1];
+        stretch.from = crossing;
+        starts = crosses;
     }
-    const auto index = static_cast<std::size_t>(node);
-    if (index >= bsp.nodes.size()) {
-        return std::nullopt;
-    }
-    const auto& split = bsp.nodes[index];
-    if (split.plane < 0 || static_cast<std::size_t>(split.plane) >= bsp.planes.size()) {
-        return std::nullopt;
-    }
-    const auto& plane = bsp.planes[static_cast<std::size_t>(split.plane)];
-    const float from = dot(stretch.from, plane.normal) - plane.distance;
-    const float to = dot(stretch.to, plane.normal) - plane.distance;
-    const int in_front = (from > plane_epsilon ? 1 : 0) + (to > plane_epsilon ? 1 : 0);
-    const int behind = (from < -plane_epsilon ? 1 : 0) + (to < -plane_epsilon ? 1 : 0);
-    if (behind == 0) {
-        return first_solid(bsp, split.children[0], stretch, starts, ends);
-    }
-    if (in_front == 0) {
-        return first_solid(bsp, split.children[1], stretch, starts, ends);
-    }
-    const float share = from / (from - to);
-    const Vec3 crossing = stretch.from + (stretch.to - stretch.from) * share;
-    const float crosses = starts + (ends - starts) * share;
-    const bool starts_behind = from < -plane_epsilon;
-    if (const auto found = first_solid(bsp, split.children[starts_behind ? 1 : 0], {stretch.from, crossing}, starts,
-                                       crosses)) {
-        return found;
-    }
-    return first_solid(bsp, split.children[starts_behind ? 0 : 1], {crossing, stretch.to}, crosses, ends);
+    const auto leaf = static_cast<std::size_t>(-(static_cast<std::int64_t>(node) + 1));
+    const bool solid = leaf < bsp.leaves.size() && bsp.leaves[leaf].contents == LevelBsp::ClipNode::solid;
+    return solid ? std::optional(starts) : std::nullopt;
 }
 
 // The same for one model of the level. For a model that has moved, the two points are transformed into the space of

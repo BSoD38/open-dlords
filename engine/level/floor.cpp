@@ -79,33 +79,34 @@ struct Met {
 
 // Traces a line segment down the hull's tree, the start side first, and returns the last plane it crossed before it
 // entered the solid.
-std::optional<Met> first_solid(const LevelBsp& bsp, std::int32_t node, const Vec3& from, const Vec3& to,
+std::optional<Met> first_solid(const LevelBsp& bsp, std::int32_t node, Vec3 from, const Vec3& to,
                                std::optional<Crossed> crossed) {
-    if (node < 0) {
-        return node == LevelBsp::ClipNode::solid ? std::optional(Met{crossed}) : std::nullopt;
+    while (node >= 0) {
+        if (static_cast<std::size_t>(node) >= bsp.clip_nodes.size()) {
+            return std::nullopt;
+        }
+        const auto& split = bsp.clip_nodes[static_cast<std::size_t>(node)];
+        const auto* plane = plane_of(bsp, split);
+        if (plane == nullptr) {
+            return std::nullopt;
+        }
+        const float at_start = dot(from, plane->normal) - plane->distance;
+        const float at_end = dot(to, plane->normal) - plane->distance;
+        const bool from_the_front = at_start >= 0.0F;
+        // Neither comparison holds for a NaN.
+        if ((at_start >= 0.0F && at_end >= 0.0F) || (at_start < 0.0F && at_end < 0.0F)) {
+            node = split.children[from_the_front ? 0 : 1];
+            continue;
+        }
+        const Vec3 crossing = between(from, to, at_start / (at_start - at_end));
+        if (const auto met = first_solid(bsp, split.children[from_the_front ? 0 : 1], from, crossing, crossed)) {
+            return met;
+        }
+        node = split.children[from_the_front ? 1 : 0];
+        from = crossing;
+        crossed = Crossed{plane, from_the_front};
     }
-    if (static_cast<std::size_t>(node) >= bsp.clip_nodes.size()) {
-        return std::nullopt;
-    }
-    const auto& split = bsp.clip_nodes[static_cast<std::size_t>(node)];
-    const auto* plane = plane_of(bsp, split);
-    if (plane == nullptr) {
-        return std::nullopt;
-    }
-    const float at_start = dot(from, plane->normal) - plane->distance;
-    const float at_end = dot(to, plane->normal) - plane->distance;
-    if (at_start >= 0.0F && at_end >= 0.0F) {
-        return first_solid(bsp, split.children[0], from, to, crossed);
-    }
-    if (at_start < 0.0F && at_end < 0.0F) {
-        return first_solid(bsp, split.children[1], from, to, crossed);
-    }
-    const Vec3 crossing = between(from, to, at_start / (at_start - at_end));
-    const bool from_the_front = at_start >= 0.0F;
-    if (const auto met = first_solid(bsp, split.children[from_the_front ? 0 : 1], from, crossing, crossed)) {
-        return met;
-    }
-    return first_solid(bsp, split.children[from_the_front ? 1 : 0], crossing, to, Crossed{plane, from_the_front});
+    return node == LevelBsp::ClipNode::solid ? std::optional(Met{crossed}) : std::nullopt;
 }
 
 } // namespace

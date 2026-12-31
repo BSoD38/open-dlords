@@ -289,6 +289,9 @@ void merge(std::span<const std::int16_t> averages, std::span<const std::int16_t>
         return static_cast<std::uint32_t>(std::int32_t{averages[mirrored]});
     };
     const auto difference = [&](std::ptrdiff_t i) -> std::uint32_t {
+        if (differences.empty()) {
+            return 0;
+        }
         const std::ptrdiff_t mirrored = i < 0 ? -i - 1 : i >= count ? 2 * count - 2 - i : i;
         return static_cast<std::uint32_t>(std::int32_t{differences[mirrored]});
     };
@@ -296,18 +299,19 @@ void merge(std::span<const std::int16_t> averages, std::span<const std::int16_t>
         return value * static_cast<std::uint32_t>(factor);
     };
 
+    // The coefficients around i, from i - 1 or i - 2 up to i + 2.
+    std::uint32_t a0 = average(-1), a1 = average(0), a2 = average(1);
+    std::uint32_t d0 = difference(-2), d1 = difference(-1), d2 = difference(0), d3 = difference(1);
     for (std::ptrdiff_t i = 0; i < count; ++i) {
-        std::uint32_t even = times(average(i), average_0) + times(average(i - 1) + average(i + 1), average_1);
-        std::uint32_t odd = times(average(i) + average(i + 1), average_to_odd_0) +
-                            times(average(i - 1) + average(i + 2), average_to_odd_1);
-        if (!differences.empty()) {
-            even += times(difference(i - 1) + difference(i), difference_to_even_0) +
-                    times(difference(i - 2) + difference(i + 1), difference_to_even_1);
-            odd += times(difference(i), difference_0) + times(difference(i - 1) + difference(i + 1), difference_1) +
-                   times(difference(i - 2) + difference(i + 2), difference_2);
-        }
-        out[2 * i] = in_65536ths(even);
-        out[2 * i + 1] = in_65536ths(odd);
+        const std::uint32_t a3 = average(i + 2);
+        const std::uint32_t d4 = difference(i + 2);
+        out[2 * i] = in_65536ths(times(a1, average_0) + times(a0 + a2, average_1) +
+                                 times(d1 + d2, difference_to_even_0) + times(d0 + d3, difference_to_even_1));
+        out[2 * i + 1] = in_65536ths(times(a1 + a2, average_to_odd_0) + times(a0 + a3, average_to_odd_1) +
+                                     times(d2, difference_0) + times(d1 + d3, difference_1) +
+                                     times(d0 + d4, difference_2));
+        a0 = a1, a1 = a2, a2 = a3;
+        d0 = d1, d1 = d2, d2 = d3, d3 = d4;
     }
 }
 

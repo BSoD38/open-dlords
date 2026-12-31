@@ -43,22 +43,26 @@ std::uint32_t ArithmeticDecoder::point(std::uint32_t scale) const {
 
 void ArithmeticDecoder::take(std::uint32_t start, std::uint32_t weight, std::uint32_t scale) {
     const std::uint64_t current_width = width();
-    high_ = low_ + static_cast<std::uint32_t>(current_width * (start + weight) / scale) - 1;
-    low_ = low_ + static_cast<std::uint32_t>(current_width * start / scale);
+    std::uint32_t high = low_ + static_cast<std::uint32_t>(current_width * (start + weight) / scale) - 1;
+    std::uint32_t low = low_ + static_cast<std::uint32_t>(current_width * start / scale);
+    std::uint32_t code = code_;
     for (;;) {
-        if (((low_ ^ high_) & top_bit) == 0) {
-            low_ = (low_ << 1) & code_mask;
-            high_ = ((high_ << 1) | 1) & code_mask;
-            code_ = ((code_ << 1) | bits_.bit()) & code_mask;
-        } else if ((low_ & second_bit) != 0 && (high_ & second_bit) == 0) {
-            // Underflow: low_ starts 01 and high_ 10, so the second bit is dropped and the first kept.
-            low_ = (low_ & (second_bit - 1)) << 1;
-            high_ = ((high_ << 1) | top_bit | 1) & code_mask;
-            code_ = (((code_ ^ second_bit) << 1) | bits_.bit()) & code_mask;
+        if (((low ^ high) & top_bit) == 0) {
+            low = (low << 1) & code_mask;
+            high = ((high << 1) | 1) & code_mask;
+            code = ((code << 1) | bits_.bit()) & code_mask;
+        } else if ((low & second_bit) != 0 && (high & second_bit) == 0) {
+            // Underflow: low starts 01 and high 10, so the second bit is dropped and the first kept.
+            low = (low & (second_bit - 1)) << 1;
+            high = ((high << 1) | top_bit | 1) & code_mask;
+            code = (((code ^ second_bit) << 1) | bits_.bit()) & code_mask;
         } else {
-            return;
+            break;
         }
     }
+    low_ = low;
+    high_ = high;
+    code_ = code;
 }
 
 std::uint32_t ArithmeticDecoder::plain(std::uint32_t limit) {
@@ -84,15 +88,20 @@ std::uint32_t Oodle0Table::total() {
 Oodle0Table::Entry Oodle0Table::entry_at(std::uint32_t point) const {
     std::uint32_t start = 0;
     std::uint32_t bin = 0;
-    while (bin + 1 < bin_count && point >= start + bins_[bin]) {
-        start += bins_[bin];
-        ++bin;
-    }
-    for (std::uint32_t index = bin + 1 < bin_count ? bin << bin_shift_ : last_bin_start_; index <= used_; ++index) {
-        if (point < start + weights_[index]) {
-            return {index, start, weights_[index]};
+    for (; bin + 1 < bin_count; ++bin) {
+        const std::uint32_t end = start + bins_[bin];
+        if (point < end) {
+            break;
         }
-        start += weights_[index];
+        start = end;
+    }
+    const std::span weights = this->weights();
+    for (std::size_t index = bin + 1 < bin_count ? bin << bin_shift_ : last_bin_start_; index < weights.size(); ++index) {
+        const std::uint32_t weight = weights[index];
+        if (point < start + weight) {
+            return {static_cast<std::uint32_t>(index), start, weight};
+        }
+        start += weight;
     }
     throw FormatError("gr2: an Oodle0 stream with a value outside its table");
 }

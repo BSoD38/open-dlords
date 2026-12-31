@@ -103,8 +103,8 @@ void Oodle1Table::settle_if_due() {
 }
 
 std::uint32_t Oodle1Table::entry_at(std::uint32_t point) const {
-    const auto after = std::upper_bound(starts_.begin(), starts_.end() - 1, point);
-    return static_cast<std::uint32_t>(after - starts_.begin()) - 1;
+    const auto* first = starts_.data();
+    return static_cast<std::uint32_t>(std::upper_bound(first, first + starts_.size() - 1, point) - first) - 1;
 }
 
 void Oodle1Table::count(std::uint32_t index) {
