@@ -13,7 +13,7 @@ endif()
 
 add_executable(odl_tests
     main.cpp
-    afflictions_test.cpp
+    status_effects_test.cpp
     assets_test.cpp
     camera_test.cpp
     casting_test.cpp

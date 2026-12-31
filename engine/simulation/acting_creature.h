@@ -3,7 +3,7 @@
 #include "engine/data/segment_state.h"
 #include "engine/formats/data_tables.h"
 #include "engine/level/creatures.h"
-#include "engine/rules/afflictions.h"
+#include "engine/rules/status_effects.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/creature_moves.h"
 #include "engine/simulation/casting.h"
@@ -70,7 +70,7 @@ struct Surroundings {
     const std::optional<Member>& party_member() const { return leader ? leader : member; }
 };
 
-// What afflictions change in who goes for whom (docs/systems/statuses.md).
+// What status effects change in who goes for whom (docs/systems/statuses.md).
 struct Disposition {
     // It takes nobody for its target.
     bool charmed = false;
@@ -132,8 +132,8 @@ public:
     // Gives it a ranged weapon, which it takes in its hand for a target that it can shoot and cannot strike (1.5C
     // `00419360`, Steam `0041f6c0`).
     void set_ranged_attack(const RangedAttack& attack) { ranged_attack_ = attack; }
-    // Sets the version whose rules say how its afflictions bear on it.
-    void set_affliction_rules(const rules::AfflictionRules& rules) { affliction_rules_ = rules; }
+    // Sets the version whose rules say how its status effects affect it.
+    void set_status_rules(const rules::StatusRules& rules) { status_rules_ = rules; }
     // Sets `rules::CombatRules::hit_depth` of the game version.
     void set_hit_depth(float depth) { hit_depth_ = depth; }
     // Sets its speed, in the unit of its record: see `rules::CombatRules::speed`.
@@ -182,7 +182,7 @@ public:
     // Has it go for another creature, or for the party member.
     void set_target(std::uint32_t whom);
     void drop_target();
-    // Set by whoever counts the time of the afflictions. It is not saved.
+    // Set by whoever counts the time of the status effects. It is not saved.
     void set_disposition(const Disposition& disposition) { disposition_ = disposition; }
     const Disposition& disposition() const { return disposition_; }
     // Takes it out of the world, with no corpse.
@@ -226,7 +226,7 @@ public:
     bool leaps() const { return walk_.leaps; }
     bool falls() const { return in_the_air_for_ && !leaps(); }
     // Whether its wings, or what else it is held up by, keep it in the air. One that is held or dead falls.
-    bool flies() const { return flies_ && !dead() && rules::can_walk(afflictions); }
+    bool flies() const { return flies_ && !dead() && rules::can_walk(status_effects); }
     // Whether it flies and is of a kind that also walks, which has animations of its own for the air.
     bool hovers() const { return lands_and_flies_ && flies(); }
     float heading() const { return walk_.heading; }
@@ -311,8 +311,8 @@ public:
     // turns it hostile to the party, unless it cannot be hit (1.5C `0041cdc0`). False when the hit does no damage.
     bool be_struck(std::uint32_t by = level::first_party_member);
 
-    // What it suffers from. Whoever counts their time changes them.
-    data::Afflictions afflictions;
+    // Whoever counts their time changes them.
+    data::StatusEffects status_effects;
 
 private:
     void stand_held();
@@ -381,7 +381,7 @@ private:
     void start(std::size_t action, float rate = 1.0F);
 
     Walk walk_;
-    // `walk_.speed` without its afflictions.
+    // `walk_.speed` without its status effects.
     float speed_ = 0;
     Push push_;
     // Follows the height of its feet smoothly, as floors have steps.
@@ -498,7 +498,7 @@ private:
     Seen party_member_;
     float until_look_ = 0;
     Disposition disposition_;
-    rules::AfflictionRules affliction_rules_{false};
+    rules::StatusRules status_rules_{false};
     Casting casting_;
     // Whether it could not walk at the last update and for how many seconds more, and whether it dares to attack in
     // this one.

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/data/afflictions.h"
+#include "engine/data/status_effects.h"
 #include "engine/data/encounter_table.h"
 #include "engine/data/item_make.h"
 #include "engine/formats/scene_tables.h"
@@ -166,7 +166,7 @@ struct CreatureState {
     Behaviour behaviour;
     std::optional<ScriptState> script;
     // Empty when it has none.
-    std::optional<Afflictions> afflictions{};
+    std::optional<StatusEffects> status_effects{};
 
     bool operator==(const CreatureState&) const = default;
 };

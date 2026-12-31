@@ -1,10 +1,10 @@
 # Statuses, conditions and what else hurts
 
-What can be wrong or right with a creature for a time, how it burns, bleeds and is poisoned,
-how it heals, what a fall and the water cost, how a member dies and comes back, and what the
-difficulty does to a monster. The spells that give all this are in [spells.md](spells.md),
-and what it changes in an attack is in [combat.md](combat.md). Everything here was read from
-the code and nothing was tried in the running games.
+The status effects of a creature, how it burns, bleeds and is poisoned, how it heals, what a
+fall and the water cost, how a member dies and comes back, and what the difficulty does to a
+monster. The spells that give all this are in [spells.md](spells.md), and what it changes in
+an attack is in [combat.md](combat.md). Everything here was read from the code and nothing
+was tried in the running games.
 
 | Routine | 1.5C | Steam |
 |---|---|---|
@@ -26,8 +26,8 @@ the code and nothing was tried in the running games.
 
 A creature has two separate sets of these. A **status** is the work of a spell and mostly
 good; it has a number from 1 to 31 and a time, and a creature has 16 at the most, a new one
-taking the place of that with the least time left. A **condition** is an ailment; it has a
-number from 0 to 13 and a value, a time for most.
+taking the place of that with the least time left. A **condition** is a harmful status
+effect; it has a number from 0 to 13 and a value, a time for most.
 
 ## The statuses
 
@@ -397,11 +397,11 @@ The arithmetic is in 32-bit floats and in the games' order.
 
 [The statuses](#the-statuses), [the conditions](#the-conditions), [fire and
 wounds](#fire-and-wounds) and [poison](#poison), as rules for either release
-(`rules::AfflictionRules`) over the state of one creature (`data::Afflictions`): giving and ending
+(`rules::StatusRules`) over the state of one creature (`data::StatusEffects`): giving and ending
 them, what a time does, what they change in an attack, a missile, a wait and a walk, what [a hit may
 add](combat.md#what-a-hit-may-add), and what shows of them. `odl::simulation::Simulation` applies
 them to the member that the player leads and to the creatures, in
-`engine/simulation/afflictions.cpp`: attacks, missiles, [spells](spells.md#what-the-code-here-does),
+`engine/simulation/status_effects.cpp`: attacks, missiles, [spells](spells.md#what-the-code-here-does),
 time and the cures among the [items](inventory.md#what-the-code-here-does). What insanity, charm and
 hate change in [whom a creature goes for](creature-behaviour.md#among-creatures) comes with them.
 They are [saved](../formats/engine-saves.md#the-character-of-a-member). A member that changes level

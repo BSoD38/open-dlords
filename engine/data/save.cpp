@@ -157,27 +157,27 @@ void from_json(const Json& json, Character::Carried& carried) {
     carried.learned = json.value("learned", false);
 }
 
-void to_json(Json& json, const Afflictions::Given& given) {
+void to_json(Json& json, const StatusEffects::Given& given) {
     json["status"] = given.status;
     json["left"] = given.left;
 }
 
-void from_json(const Json& json, Afflictions::Given& given) {
+void from_json(const Json& json, StatusEffects::Given& given) {
     given.status = static_cast<Status>(one_of(json.at("status"), status_count, "status"));
     given.left = time_in(json, "left");
 }
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(Afflictions::Burn, left, whole, next, strength, sprite, place, size,
-                                                  growth)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(Afflictions::Enchantment, spell, left)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(Afflictions::Repeated, count, forgotten_in)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(Afflictions, statuses, conditions, held, rooted, hold_action, poison,
-                                                  next_poison, poison_wanes, diseased, stone, owner, owned_for, flees,
-                                                  aura, burn, enchantment, holds, frosts)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(StatusEffects::Burn, left, total_seconds, next, strength, sprite,
+                                                  place, size, growth)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(StatusEffects::Enchantment, spell, left)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(StatusEffects::Repeated, count, forgotten_in)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(StatusEffects, statuses, conditions, held, rooted, hold_action,
+                                                  poison, next_poison, poison_wanes, diseased, stone, owner, owned_for,
+                                                  flees, aura, burn, enchantment, holds, frosts)
 
-void from_json(const Json& json, Afflictions::Burn& burn) {
+void from_json(const Json& json, StatusEffects::Burn& burn) {
     burn = {.left = time_in(json, "left"),
-            .whole = time_in(json, "whole"),
+            .total_seconds = time_in(json, "total_seconds"),
             .next = time_in(json, "next"),
             .strength = number_in(json, "strength"),
             .sprite = json.at("sprite").get<std::uint8_t>(),
@@ -189,16 +189,16 @@ void from_json(const Json& json, Afflictions::Burn& burn) {
     }
 }
 
-void from_json(const Json& json, Afflictions::Enchantment& enchantment) {
+void from_json(const Json& json, StatusEffects::Enchantment& enchantment) {
     enchantment = {.spell = json.at("spell").get<std::uint8_t>(), .left = time_in(json, "left")};
 }
 
-void from_json(const Json& json, Afflictions::Repeated& repeated) {
+void from_json(const Json& json, StatusEffects::Repeated& repeated) {
     constexpr std::int32_t most_times = 3;
     repeated = {.count = number_in(json, "count", most_times), .forgotten_in = time_in(json, "forgotten_in")};
 }
 
-void from_json(const Json& json, Afflictions& on) {
+void from_json(const Json& json, StatusEffects& on) {
     constexpr std::int32_t highest_poison = 16;
     on = {};
     on.statuses = json.value("statuses", on.statuses);
@@ -239,7 +239,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, gr
                                                 answered, reply, gold, lines, shown_quest)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CreatureState, object, position, heading, hit_points, action, lies_for,
                                                 holds, shield_condition, weapon_condition, second_weapon_condition,
-                                                hides, cannot_be_hurt, flies, behaviour, script, afflictions)
+                                                hides, cannot_be_hurt, flies, behaviour, script, status_effects)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Door, door, position, left)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Waypoint, id, shut)
 
@@ -338,8 +338,8 @@ void to_json(Json& json, const Character& character) {
         json["mana_clock"] = character.mana_clock;
     }
     json["gold"] = character.gold;
-    if (character.afflictions != Afflictions{}) {
-        json["afflictions"] = character.afflictions;
+    if (character.status_effects != StatusEffects{}) {
+        json["status_effects"] = character.status_effects;
     }
     json["under_water_for"] = character.under_water_for;
     json["carried"] = character.carried;
@@ -388,7 +388,7 @@ void from_json(const Json& json, Character& character) {
     character.mana_clock = time_in(json, "mana_clock");
     json.at("gold").get_to(character.gold);
     character.under_water_for = time_in(json, "under_water_for");
-    character.afflictions = json.value("afflictions", Afflictions{});
+    character.status_effects = json.value("status_effects", StatusEffects{});
     json.at("carried").get_to(character.carried);
     character.ranged_in_hand = json.value("ranged_in_hand", false);
     for (const auto& quest : json.at("quests")) {

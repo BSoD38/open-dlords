@@ -1,4 +1,4 @@
-#include "engine/rules/afflictions.h"
+#include "engine/rules/status_effects.h"
 
 #include "engine/rules/dice.h"
 
@@ -10,10 +10,10 @@ namespace odl::rules {
 
 namespace {
 
-using data::Afflictions;
 using data::Condition;
 using data::DamageType;
 using data::Status;
+using data::StatusEffects;
 
 constexpr std::array hold_conditions{Condition::Asleep, Condition::Paralysed, Condition::Frozen, Condition::InVines};
 // How often a poison may lose a level. In the game all creatures share the clock.
@@ -22,42 +22,42 @@ constexpr float poison_wanes_every = 150;
 constexpr std::uint8_t helm_socket = 10;
 constexpr std::uint8_t body_socket = 24;
 
-float& left_of(Afflictions& on, Condition condition) { return on.conditions[static_cast<std::size_t>(condition)]; }
+float& left_of(StatusEffects& on, Condition condition) { return on.conditions[static_cast<std::size_t>(condition)]; }
 
-void raise(Afflictions& on, Condition condition, float seconds) {
+void raise(StatusEffects& on, Condition condition, float seconds) {
     left_of(on, condition) = std::max(left_of(on, condition), seconds);
 }
 
-bool is_held(const Afflictions& on) {
+bool is_held(const StatusEffects& on) {
     return std::ranges::any_of(hold_conditions, [&](Condition each) { return on.has(each); });
 }
 
-void end_holds(Afflictions& on) {
+void end_holds(StatusEffects& on) {
     for (const auto each : hold_conditions) {
         left_of(on, each) = 0;
     }
 }
 
-bool is_alive(const Afflictions& on, const Being& victim) { return victim.hit_points > 0 && !on.stone; }
+bool is_alive(const StatusEffects& on, const Being& victim) { return victim.hit_points > 0 && !on.stone; }
 
-Afflictions::Given* find(Afflictions& on, Status status) {
-    const auto given = std::ranges::find(on.statuses, status, &Afflictions::Given::status);
+StatusEffects::Given* find(StatusEffects& on, Status status) {
+    const auto given = std::ranges::find(on.statuses, status, &StatusEffects::Given::status);
     return given != on.statuses.end() ? &*given : nullptr;
 }
 
-void give_status(Afflictions& on, Status status, float seconds) {
+void give_status(StatusEffects& on, Status status, float seconds) {
     constexpr std::size_t most = 16;
     if (auto* had = find(on, status); had != nullptr) {
         had->left = seconds;
     } else if (on.statuses.size() < most) {
         on.statuses.push_back({status, seconds});
     } else {
-        *std::ranges::min_element(on.statuses, {}, &Afflictions::Given::left) = {status, seconds};
+        *std::ranges::min_element(on.statuses, {}, &StatusEffects::Given::left) = {status, seconds};
     }
 }
 
 // Adds a fire or a wound to what burns already.
-void kindle(Afflictions& on, Afflictions::Burn fire) {
+void kindle(StatusEffects& on, StatusEffects::Burn fire) {
     constexpr float thawed_within = 1;
     if (fire.sprite != 0 && (on.has(Condition::Frozen) || on.has(Condition::InVines))) {
         left_of(on, Condition::Frozen) = 0;
@@ -65,14 +65,14 @@ void kindle(Afflictions& on, Afflictions::Burn fire) {
         on.rooted = std::min(on.rooted, thawed_within);
         on.held = std::max(std::min(on.held, thawed_within), on.rooted);
     }
-    fire.whole = fire.left;
+    fire.total_seconds = fire.left;
     auto& burns = on.burn;
     if (burns.left <= 0) {
         burns = fire;
         return;
     }
     burns.left = std::max(burns.left, fire.left);
-    burns.whole = std::max(burns.whole, fire.whole);
+    burns.total_seconds = std::max(burns.total_seconds, fire.total_seconds);
     burns.size = std::max(burns.size, fire.size);
     burns.growth = std::max(burns.growth, fire.growth);
     burns.strength = std::max(burns.strength, fire.strength);
@@ -89,7 +89,8 @@ std::optional<Status> ward_against(DamageType type) {
 }
 
 // The resistance in percent, before the levels count.
-int resistance(DamageType type, const Afflictions& on, const Being& victim, const Being* by, std::minstd_rand& random) {
+int resistance(DamageType type, const StatusEffects& on, const Being& victim, const Being* by,
+               std::minstd_rand& random) {
     int percent = std::min(victim.resistances[static_cast<std::size_t>(type)], 100);
     if (on.has(Status::RuneWarrior)) {
         percent += 30;
@@ -158,11 +159,11 @@ std::optional<std::uint8_t> effect_kind_of(const StrikeEffect& effect) {
     return effect.number > 0 ? std::optional(kinds.at(effect.number - 1U)) : std::nullopt;
 }
 
-bool is_helpless(const Afflictions& on) { return on.stone || is_held(on) || on.has(Condition::Charmed); }
+bool is_helpless(const StatusEffects& on) { return on.stone || is_held(on) || on.has(Condition::Charmed); }
 
-bool can_act(const Afflictions& on) { return !on.stone && on.held <= 0; }
+bool can_act(const StatusEffects& on) { return !on.stone && on.held <= 0; }
 
-bool can_walk(const Afflictions& on) { return !on.stone && on.rooted <= 0; }
+bool can_walk(const StatusEffects& on) { return !on.stone && on.rooted <= 0; }
 
 std::optional<std::uint16_t> getting_up(std::uint16_t hold_action, float seconds_left) {
     if (hold_action == action::paralysed && seconds_left < 1.0F) {
@@ -174,31 +175,31 @@ std::optional<std::uint16_t> getting_up(std::uint16_t hold_action, float seconds
     return std::nullopt;
 }
 
-bool can_cast(const Afflictions& on) { return can_act(on) && !on.has(Condition::Silenced); }
+bool can_cast(const StatusEffects& on) { return can_act(on) && !on.has(Condition::Silenced); }
 
-bool fights(const Afflictions& on) { return !on.has(Condition::Charmed) && on.flees <= 0; }
+bool fights(const StatusEffects& on) { return !on.has(Condition::Charmed) && on.flees <= 0; }
 
-bool dares(const Afflictions& on, std::minstd_rand& random) {
+bool dares(const StatusEffects& on, std::minstd_rand& random) {
     return !on.has(Condition::Afraid) || below(random, 20) == 0;
 }
 
-bool turns_on_creatures(const Afflictions& on, std::minstd_rand& random) {
+bool turns_on_creatures(const StatusEffects& on, std::minstd_rand& random) {
     return on.has(Condition::Possessed) || (on.has(Condition::Insane) && below(random, 2) == 0);
 }
 
-bool is_hated(const Afflictions& on, std::minstd_rand& random) {
+bool is_hated(const StatusEffects& on, std::minstd_rand& random) {
     return on.has(Status::Hated) && below(random, 2) == 0;
 }
 
-bool breaks_off_combo(const Afflictions& on, std::minstd_rand& random) {
+bool breaks_off_combo(const StatusEffects& on, std::minstd_rand& random) {
     return on.has(Status::Slowed) && below(random, 4) != 0;
 }
 
-bool has_magic_shield(const Afflictions& on) {
+bool has_magic_shield(const StatusEffects& on) {
     return on.has(Status::RuneShield) || on.has(Status::SpittingShield) || on.has(Status::AntiMagicShield);
 }
 
-int AfflictionRules::past_the_aura(Afflictions& on, int amount) const {
+int StatusRules::past_the_aura(StatusEffects& on, int amount) const {
     if (!steam_version_ || !on.has(Status::DivineAura)) {
         return amount;
     }
@@ -207,14 +208,14 @@ int AfflictionRules::past_the_aura(Afflictions& on, int amount) const {
     return amount - spent;
 }
 
-bool AfflictionRules::is_untouchable(const Afflictions& on, const Being& victim, const Being* by) const {
+bool StatusRules::is_untouchable(const StatusEffects& on, const Being& victim, const Being* by) const {
     constexpr std::size_t spared_by_members = 659;
     return victim.untouchable || on.has(Status::Untouchable) ||
            (!victim.member && victim.kind == spared_by_members && by != nullptr && by->member);
 }
 
-int AfflictionRules::resisted(int amount, DamageType type, Afflictions& on, const Being& victim, const Being* by,
-                              bool contest, std::minstd_rand& random) const {
+int StatusRules::resisted(int amount, DamageType type, StatusEffects& on, const Being& victim, const Being* by,
+                          bool contest, std::minstd_rand& random) const {
     if (is_untouchable(on, victim, by)) {
         return 0;
     }
@@ -250,24 +251,24 @@ int AfflictionRules::resisted(int amount, DamageType type, Afflictions& on, cons
     return left < 1 ? below(random, 2) : left;
 }
 
-float AfflictionRules::resisted_time(float seconds, DamageType type, Afflictions& on, const Being& victim,
-                                     const Being* by, bool contest, std::minstd_rand& random) const {
+float StatusRules::resisted_time(float seconds, DamageType type, StatusEffects& on, const Being& victim,
+                                 const Being* by, bool contest, std::minstd_rand& random) const {
     const auto ms = static_cast<int>(std::lround(seconds * 1000.0F));
     return static_cast<float>(resisted(ms, type, on, victim, by, contest, random)) / 1000.0F;
 }
 
-bool AfflictionRules::stands_in_flames(const Afflictions& on) const {
+bool StatusRules::stands_in_flames(const StatusEffects& on) const {
     return on.has(Status::RuneWarrior) || (steam_version_ && on.has(Status::Vengeance));
 }
 
-bool AfflictionRules::give(Afflictions& on, const Being& victim, Status status, float seconds) const {
+bool StatusRules::apply_status(StatusEffects& on, const Being& victim, Status status, float seconds) const {
     if (!is_alive(on, victim)) {
         return false;
     }
     const bool is_new = !on.has(status);
     give_status(on, status, seconds);
     if (status == Status::RuneWarrior || (steam_version_ && status == Status::Vengeance)) {
-        Afflictions::Burn flames;
+        StatusEffects::Burn flames;
         flames.left = seconds;
         flames.sprite = status == Status::RuneWarrior ? 131 : 119;
         flames.size = 0.65F * victim.radius;
@@ -279,14 +280,14 @@ bool AfflictionRules::give(Afflictions& on, const Being& victim, Status status, 
     return is_new;
 }
 
-void AfflictionRules::spend(Afflictions& on, Status status, float seconds) const {
+void StatusRules::spend(StatusEffects& on, Status status, float seconds) const {
     if (auto* had = find(on, status); had != nullptr) {
         had->left = std::max(had->left - seconds, 0.0F);
     }
 }
 
-bool AfflictionRules::afflict(Afflictions& on, const Being& victim, Condition condition, float seconds,
-                              const Being* by, std::minstd_rand& random) const {
+bool StatusRules::apply_condition(StatusEffects& on, const Being& victim, Condition condition, float seconds,
+                                  const Being* by, std::minstd_rand& random) const {
     if (!is_alive(on, victim) || is_untouchable(on, victim, by)) {
         return false;
     }
@@ -327,7 +328,7 @@ bool AfflictionRules::afflict(Afflictions& on, const Being& victim, Condition co
     return true;
 }
 
-void AfflictionRules::hold(Afflictions& on, const Being& victim, float seconds, std::uint16_t action) const {
+void StatusRules::hold(StatusEffects& on, const Being& victim, float seconds, std::uint16_t action) const {
     if (!is_alive(on, victim)) {
         return;
     }
@@ -336,7 +337,7 @@ void AfflictionRules::hold(Afflictions& on, const Being& victim, float seconds, 
     on.hold_action = action;
 }
 
-float AfflictionRules::repeated(Afflictions::Repeated& earlier, const Being& victim, float seconds) const {
+float StatusRules::repeated(StatusEffects::Repeated& earlier, const Being& victim, float seconds) const {
     constexpr int most_times = 3;
     constexpr float longest = 8;
     constexpr float forgotten_after = 20;
@@ -352,8 +353,8 @@ float AfflictionRules::repeated(Afflictions::Repeated& earlier, const Being& vic
     return shortened;
 }
 
-bool AfflictionRules::freeze(Afflictions& on, const Being& victim, float seconds, bool resistible,
-                             std::minstd_rand& random) const {
+bool StatusRules::freeze(StatusEffects& on, const Being& victim, float seconds, bool resistible,
+                         std::minstd_rand& random) const {
     if (resistible) {
         seconds = resisted_time(seconds, DamageType::Ice, on, victim, nullptr, false, random);
         const int chance = resisted(150, DamageType::Ice, on, victim, nullptr, false, random);
@@ -371,8 +372,8 @@ bool AfflictionRules::freeze(Afflictions& on, const Being& victim, float seconds
     return true;
 }
 
-bool AfflictionRules::burn(Afflictions& on, const Being& victim, Afflictions::Burn fire, std::optional<DamageType> type,
-                           std::minstd_rand& random) const {
+bool StatusRules::burn(StatusEffects& on, const Being& victim, StatusEffects::Burn fire, std::optional<DamageType> type,
+                       std::minstd_rand& random) const {
     const bool is_harmless = stands_in_flames(on);
     if (type) {
         fire.left = resisted_time(fire.left, *type, on, victim, nullptr, false, random);
@@ -394,8 +395,8 @@ bool AfflictionRules::burn(Afflictions& on, const Being& victim, Afflictions::Bu
     return true;
 }
 
-bool AfflictionRules::poison(Afflictions& on, const Being& victim, int level, const Being* by, bool by_a_hit,
-                             std::minstd_rand& random) const {
+bool StatusRules::poison(StatusEffects& on, const Being& victim, int level, const Being* by, bool by_a_hit,
+                         std::minstd_rand& random) const {
     const auto drawn = [&] { return resisted(100 * level, DamageType::Poison, on, victim, by, false, random); };
     int left = drawn();
     if (left > 0 && !by_a_hit) {
@@ -404,7 +405,7 @@ bool AfflictionRules::poison(Afflictions& on, const Being& victim, int level, co
     return left >= 1 && take_poison(on, std::min(left / 100 + 1, level), random);
 }
 
-bool AfflictionRules::take_poison(Afflictions& on, int level, std::minstd_rand& random) const {
+bool StatusRules::take_poison(StatusEffects& on, int level, std::minstd_rand& random) const {
     on.next_poison = 0;
     if (level <= on.poison) {
         return false;
@@ -416,8 +417,8 @@ bool AfflictionRules::take_poison(Afflictions& on, int level, std::minstd_rand& 
     return true;
 }
 
-bool AfflictionRules::turn_to_stone(Afflictions& on, const Being& victim, const Being* by,
-                                    std::minstd_rand& random) const {
+bool StatusRules::turn_to_stone(StatusEffects& on, const Being& victim, const Being* by,
+                                std::minstd_rand& random) const {
     if (!is_alive(on, victim) || is_untouchable(on, victim, by)) {
         return false;
     }
@@ -431,8 +432,8 @@ bool AfflictionRules::turn_to_stone(Afflictions& on, const Being& victim, const 
     return true;
 }
 
-bool AfflictionRules::possess(Afflictions& on, const Being& victim, std::size_t owner, float seconds, const Being& by,
-                              std::minstd_rand& random) const {
+bool StatusRules::possess(StatusEffects& on, const Being& victim, std::size_t owner, float seconds, const Being& by,
+                          std::minstd_rand& random) const {
     if (!steam_version_ || victim.member || on.owner || !is_alive(on, victim) || is_untouchable(on, victim, &by)) {
         return false;
     }
@@ -445,7 +446,7 @@ bool AfflictionRules::possess(Afflictions& on, const Being& victim, std::size_t 
     return true;
 }
 
-bool AfflictionRules::cure(Afflictions& on, const Being& victim, Cure what) const {
+bool StatusRules::cure(StatusEffects& on, const Being& victim, Cure what) const {
     if (!is_alive(on, victim)) {
         return false;
     }
@@ -487,7 +488,7 @@ bool AfflictionRules::cure(Afflictions& on, const Being& victim, Cure what) cons
     return false;
 }
 
-void AfflictionRules::loosen(Afflictions& on, const Being& victim, float seconds) const {
+void StatusRules::loosen(StatusEffects& on, const Being& victim, float seconds) const {
     if (!is_held(on)) {
         return;
     }
@@ -498,18 +499,18 @@ void AfflictionRules::loosen(Afflictions& on, const Being& victim, float seconds
     }
 }
 
-void AfflictionRules::release(Afflictions& on, const Being& victim) const {
+void StatusRules::release(StatusEffects& on, const Being& victim) const {
     if (cure(on, victim, Cure::Holds)) {
         on.held = 0;
         on.rooted = 0;
     }
 }
 
-int AfflictionRules::healed(const Afflictions& on, int amount, std::minstd_rand& random) const {
+int StatusRules::healed(const StatusEffects& on, int amount, std::minstd_rand& random) const {
     return on.diseased ? amount / 4 + below(random, amount / 2) : amount;
 }
 
-void AfflictionRules::wake(Afflictions& on) const {
+void StatusRules::wake(StatusEffects& on) const {
     constexpr float woken_within = 0.5F;
     const bool is_bound =
         on.has(Condition::Frozen) || on.has(Condition::InVines) || on.has(Condition::Paralysed);
@@ -522,7 +523,7 @@ void AfflictionRules::wake(Afflictions& on) const {
     on.rooted = std::min(on.rooted, woken_within);
 }
 
-void AfflictionRules::die(Afflictions& on) const {
+void StatusRules::die(StatusEffects& on) const {
     for (const auto each :
          {Condition::Asleep, Condition::Paralysed, Condition::InVines, Condition::Ill, Condition::Charmed}) {
         left_of(on, each) = 0;
@@ -535,8 +536,8 @@ void AfflictionRules::die(Afflictions& on) const {
     on.flees = 0;
 }
 
-void AfflictionRules::come_back(Afflictions& on) const {
-    Afflictions back;
+void StatusRules::come_back(StatusEffects& on) const {
+    StatusEffects back;
     back.statuses = std::move(on.statuses);
     back.held = 1;
     back.rooted = 1;
@@ -544,8 +545,9 @@ void AfflictionRules::come_back(Afflictions& on) const {
     on = std::move(back);
 }
 
-Passed AfflictionRules::pass(Afflictions& on, const Being& victim, float seconds, std::minstd_rand& random) const {
-    Passed passed;
+StatusUpdate StatusRules::update(StatusEffects& on, const Being& victim, float seconds,
+                                 std::minstd_rand& random) const {
+    StatusUpdate result;
     const bool alive = is_alive(on, victim);
     const auto count_down = [&](float& left) { left = std::max(left - seconds, 0.0F); };
 
@@ -555,11 +557,11 @@ Passed AfflictionRules::pass(Afflictions& on, const Being& victim, float seconds
         }
         count_down(given.left);
         if (given.left <= 0 || (steam_version_ && given.status == Status::DivineAura && on.aura < 1)) {
-            passed.ended.push_back(given.status);
+            result.ended.push_back(given.status);
         }
     }
-    std::erase_if(on.statuses, [&](const Afflictions::Given& given) {
-        return std::ranges::find(passed.ended, given.status) != passed.ended.end();
+    std::erase_if(on.statuses, [&](const StatusEffects::Given& given) {
+        return std::ranges::find(result.ended, given.status) != result.ended.end();
     });
     if (on.enchantment.spell != 0) {
         count_down(on.enchantment.left);
@@ -572,7 +574,7 @@ Passed AfflictionRules::pass(Afflictions& on, const Being& victim, float seconds
     if (burns.left > 0) {
         const bool is_wound = burns.sprite == 0;
         count_down(burns.left);
-        const float third = burns.whole / 3.0F;
+        const float third = burns.total_seconds / 3.0F;
         if (burns.left > 2.0F * third) {
             burns.size += burns.growth * seconds;
         } else if (burns.left < third && !stands_in_flames(on)) {
@@ -589,7 +591,7 @@ Passed AfflictionRules::pass(Afflictions& on, const Being& victim, float seconds
                 const int damage = 1 + below(random, burns.strength);
                 burns.strength = std::max(static_cast<int>(static_cast<float>(burns.strength) * 0.9F), 1);
                 if (alive) {
-                    passed.damage = resisted(damage, is_wound ? DamageType::Petrification : DamageType::Fire, on,
+                    result.damage = resisted(damage, is_wound ? DamageType::Petrification : DamageType::Fire, on,
                                              victim, nullptr, false, random);
                 }
             }
@@ -603,7 +605,7 @@ Passed AfflictionRules::pass(Afflictions& on, const Being& victim, float seconds
     on.held = std::max(on.held - (on.has(Status::Slowed) ? 0.5F * seconds : seconds), 0.0F);
     if (on.held <= 0 && victim.hit_points > 0 && is_held(on)) {
         end_holds(on);
-        passed.freed = true;
+        result.freed = true;
     }
     for (const auto each : {Condition::Ill, Condition::Afraid, Condition::Charmed, Condition::Silenced}) {
         count_down(left_of(on, each));
@@ -637,19 +639,19 @@ Passed AfflictionRules::pass(Afflictions& on, const Being& victim, float seconds
         } else if (on.poison > 0) {
             const float every = 60.0F * std::pow(0.6F, static_cast<float>(on.poison - 1));
             on.next_poison = every * (1.0F + static_cast<float>(resistance) / 50.0F);
-            passed.poisoned = true;
+            result.poisoned = true;
         }
     }
-    return passed;
+    return result;
 }
 
-HitTaken AfflictionRules::hit(Afflictions& on, const Being& victim, Afflictions& of_attacker, const Being& attacker,
-                              const HitDealt& dealt, std::minstd_rand& random) const {
+HitTaken StatusRules::hit(StatusEffects& on, const Being& victim, StatusEffects& of_attacker, const Being& attacker,
+                          const HitDealt& dealt, std::minstd_rand& random) const {
     const auto chance = [&](int percent) { return below(random, 100) < percent; };
     const auto type = DamageType::Petrification;
     HitTaken taken{false, dealt.effect};
     const int half = std::max(dealt.force / 2, 1);
-    Afflictions::Burn fire;
+    StatusEffects::Burn fire;
     fire.place = {0, victim.height / 2.0F, 0};
     fire.size = 512;
     fire.growth = 128;
@@ -712,7 +714,7 @@ HitTaken AfflictionRules::hit(Afflictions& on, const Being& victim, Afflictions&
                     const float once =
                         repeated(on.holds, victim, resisted_time(time, type, on, victim, &attacker, false, random));
                     if (const float left = resisted_time(once, type, on, victim, &attacker, true, random); left > 0) {
-                        afflict(on, victim, Condition::InVines, left, &attacker, random);
+                        apply_condition(on, victim, Condition::InVines, left, &attacker, random);
                     }
                 }
                 break;
@@ -790,7 +792,7 @@ HitTaken AfflictionRules::hit(Afflictions& on, const Being& victim, Afflictions&
     return taken;
 }
 
-WeaponSpell AfflictionRules::weapon_spell(std::uint8_t spell) const {
+WeaponSpell StatusRules::weapon_spell(std::uint8_t spell) const {
     const auto seconds = [&](float in_steam) { return steam_version_ ? in_steam : 0.0F; };
     switch (spell) {
     case 7: return {10, 50, {1, 95}, seconds(60)};
@@ -803,8 +805,8 @@ WeaponSpell AfflictionRules::weapon_spell(std::uint8_t spell) const {
     }
 }
 
-void AfflictionRules::weigh(Fighter& attacker, const Afflictions& of_attacker, Fighter& target,
-                            const Afflictions& of_target, bool missile, std::minstd_rand& random) const {
+void StatusRules::weigh(Fighter& attacker, const StatusEffects& of_attacker, Fighter& target,
+                        const StatusEffects& of_target, bool missile, std::minstd_rand& random) const {
     const auto& by = of_attacker;
     const auto& on = of_target;
     const auto spell = missile ? WeaponSpell{} : weapon_spell(by.enchantment.spell);
@@ -890,7 +892,7 @@ void AfflictionRules::weigh(Fighter& attacker, const Afflictions& of_attacker, F
     target.armour += on.has(Status::RuneArmour) ? 5 : 0;
 }
 
-std::optional<TouchWeapon> AfflictionRules::touch_weapon(const Afflictions& of_attacker) const {
+std::optional<TouchWeapon> StatusRules::touch_weapon(const StatusEffects& of_attacker) const {
     if (!steam_version_) {
         return std::nullopt;
     }
@@ -907,20 +909,20 @@ std::optional<TouchWeapon> AfflictionRules::touch_weapon(const Afflictions& of_a
     return std::nullopt;
 }
 
-formats::Dice AfflictionRules::spitting_shield_damage() const {
+formats::Dice StatusRules::spitting_shield_damage() const {
     return steam_version_ ? formats::Dice{1, 7, 5} : formats::Dice{1, 4, 2};
 }
 
-int AfflictionRules::vengeance_damage(int damage, std::minstd_rand& random) const {
+int StatusRules::vengeance_damage(int damage, std::minstd_rand& random) const {
     return damage / 3 + 1 + below(random, damage / 6);
 }
 
-int AfflictionRules::healing_of_bloodlust(int damage, std::minstd_rand& random) const {
+int StatusRules::healing_of_bloodlust(int damage, std::minstd_rand& random) const {
     const int fifth = damage / 5;
     return 1 + 2 * fifth + below(random, fifth + 1);
 }
 
-float AfflictionRules::wait_after_an_attack(const Afflictions& on, float seconds, bool melee) const {
+float StatusRules::wait_after_an_attack(const StatusEffects& on, float seconds, bool melee) const {
     if (melee && on.has(Status::RuneWarrior)) {
         seconds *= 0.75F;
     }
@@ -930,21 +932,21 @@ float AfflictionRules::wait_after_an_attack(const Afflictions& on, float seconds
     return seconds;
 }
 
-float AfflictionRules::time_of_a_cast(const Afflictions& on, float seconds) const {
+float StatusRules::time_of_a_cast(const StatusEffects& on, float seconds) const {
     if (steam_version_) {
         return on.has(Status::Flash) ? std::min(seconds, 0.5F) : seconds;
     }
     return on.has(Status::Quickened) ? 0.5F * seconds : seconds;
 }
 
-float AfflictionRules::pace(const Afflictions& on, bool member) const {
+float StatusRules::pace(const StatusEffects& on, bool member) const {
     if (!steam_version_) {
         return 1;
     }
     return member ? (on.has(Status::Quickened) ? 1.35F : 1.0F) : (on.has(Status::Slowed) ? 0.5F : 1.0F);
 }
 
-int AfflictionRules::transparency(const Afflictions& on) const {
+int StatusRules::transparency(const StatusEffects& on) const {
     if (on.has(Status::Unseen)) {
         return 192;
     }
@@ -954,7 +956,7 @@ int AfflictionRules::transparency(const Afflictions& on) const {
     return on.has(Status::Faint) ? 124 : 0;
 }
 
-std::vector<ShownEffect> AfflictionRules::effects_of(Status status, std::optional<std::uint8_t> shield) const {
+std::vector<ShownEffect> StatusRules::effects_of(Status status, std::optional<std::uint8_t> shield) const {
     constexpr std::uint8_t right_hand = 0;
     constexpr std::uint8_t left_hand = 1;
     using Effects = std::vector<ShownEffect>;
@@ -989,7 +991,7 @@ std::vector<ShownEffect> AfflictionRules::effects_of(Status status, std::optiona
     }
 }
 
-std::optional<ShownEffect> AfflictionRules::effect_of(Condition condition) const {
+std::optional<ShownEffect> StatusRules::effect_of(Condition condition) const {
     switch (condition) {
     case Condition::Asleep: return ShownEffect{12, helm_socket};
     case Condition::Afraid: return ShownEffect{16, helm_socket};
@@ -1002,7 +1004,7 @@ std::optional<ShownEffect> AfflictionRules::effect_of(Condition condition) const
     }
 }
 
-std::optional<std::uint8_t> AfflictionRules::emitter_of(Status status) const {
+std::optional<std::uint8_t> StatusRules::emitter_of(Status status) const {
     switch (status) {
     case Status::FreezingTouch: return 74;
     case Status::BurningHands: return 58;

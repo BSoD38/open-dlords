@@ -2,7 +2,7 @@ odl_module(rules
     USES data
     SOURCES
         casting.cpp
-        afflictions.cpp
+        status_effects.cpp
         collectors_rules.cpp
         combat.cpp
         creature_moves.cpp

@@ -32,27 +32,27 @@ namespace {
 
 Save parsed(std::string_view json) { return Save::parse(std::as_bytes(std::span(json))); }
 
-odl::data::Afflictions some_afflictions() {
-    odl::data::Afflictions afflictions;
-    afflictions.statuses = {{odl::data::Status::Flash, 2.5F}};
-    afflictions.conditions[4] = 1.5F;
-    afflictions.held = 3;
-    afflictions.rooted = 2;
-    afflictions.hold_action = 143;
-    afflictions.poison = 5;
-    afflictions.next_poison = 1;
-    afflictions.poison_wanes = 100;
-    afflictions.diseased = true;
-    afflictions.stone = true;
-    afflictions.owner = 1;
-    afflictions.owned_for = 9;
-    afflictions.flees = 4;
-    afflictions.aura = 30;
-    afflictions.burn = {4, 5, 0.5F, 6, 107, {1, 2, 3}, 256, 32};
-    afflictions.enchantment = {96, 60};
-    afflictions.holds = {2, 10};
-    afflictions.frosts = {1, 5};
-    return afflictions;
+odl::data::StatusEffects some_status_effects() {
+    odl::data::StatusEffects status_effects;
+    status_effects.statuses = {{odl::data::Status::Flash, 2.5F}};
+    status_effects.conditions[4] = 1.5F;
+    status_effects.held = 3;
+    status_effects.rooted = 2;
+    status_effects.hold_action = 143;
+    status_effects.poison = 5;
+    status_effects.next_poison = 1;
+    status_effects.poison_wanes = 100;
+    status_effects.diseased = true;
+    status_effects.stone = true;
+    status_effects.owner = 1;
+    status_effects.owned_for = 9;
+    status_effects.flees = 4;
+    status_effects.aura = 30;
+    status_effects.burn = {4, 5, 0.5F, 6, 107, {1, 2, 3}, 256, 32};
+    status_effects.enchantment = {96, 60};
+    status_effects.holds = {2, 10};
+    status_effects.frosts = {1, 5};
+    return status_effects;
 }
 
 Character some_character() {
@@ -74,7 +74,7 @@ Character some_character() {
     character.hit_points = 31;
     character.mana = 55;
     character.gold = 12;
-    character.afflictions = some_afflictions();
+    character.status_effects = some_status_effects();
     character.under_water_for = 13.5F;
     character.carried = {{120, 1, false}, {60, 3, false}, {165, 1, true},
                          {401, 1, true, 17, odl::data::ItemMake{4, 6, {{12, 14}, {2, 12}}}}};
@@ -153,7 +153,7 @@ SegmentState some_segment() {
     creature.shield_condition = 0;
     creature.weapon_condition = 7;
     creature.second_weapon_condition = 0;
-    creature.afflictions = some_afflictions();
+    creature.status_effects = some_status_effects();
     creature.hides = true;
     creature.cannot_be_hurt = true;
     creature.behaviour = {12, true, true, true, true, 31, true, 8};
@@ -342,13 +342,13 @@ TEST_CASE("a saved game with numbers beyond what play gives is brought back to w
         json.replace(at, old.size(), fresh);
     };
     change(R"("poison": 5)", R"("poison": 2147483647)");
-    character.afflictions.poison = 16;
+    character.status_effects.poison = 16;
     change(R"("count": 2)", R"("count": -1)");
-    character.afflictions.holds.count = 0;
+    character.status_effects.holds.count = 0;
     change(R"("count": 1)", R"("count": 40)");
-    character.afflictions.frosts.count = 3;
+    character.status_effects.frosts.count = 3;
     change(R"("held": 3.0)", R"("held": 1e39)");
-    character.afflictions.held = 1e6F;
+    character.status_effects.held = 1e6F;
     change(R"("mana_clock": 0.25)", R"("mana_clock": 1e30)");
     character.mana_clock = 1e6F;
     change(R"("amount": 3)", R"("amount": 2147483647)");

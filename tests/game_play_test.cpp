@@ -2345,15 +2345,15 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 // Without a name and a class, with the experience of the next level, poisoned and afraid: the
                 // plate of the name is darker, the icon of the class is gone, and the frame has the small bar,
                 // the drop and the skull.
-                auto ailing = at_the_start;
-                auto& member = ailing.members.front().character.value();
+                auto affected = at_the_start;
+                auto& member = affected.members.front().character.value();
                 member.name.clear();
                 member.classes = {};
                 member.experience = play->growth().next_level(member).shown;
-                member.afflictions.poison = 1;
-                member.afflictions.conditions[static_cast<std::size_t>(data::Condition::Afraid)] = 5.0F;
-                play->load(ailing);
-                const auto ailing_sprites = sprites_of(ui);
+                member.status_effects.poison = 1;
+                member.status_effects.conditions[static_cast<std::size_t>(data::Condition::Afraid)] = 5.0F;
+                play->load(affected);
+                const auto affected_sprites = sprites_of(ui);
                 const auto light_of_the_name = [&](const auto& image) {
                     int light = 0;
                     for (std::size_t y = 7; y < 12; ++y) {
@@ -2363,17 +2363,17 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                     }
                     return light;
                 };
-                CHECK(light_of_the_name(sprites) > light_of_the_name(ailing_sprites) + 1000);
+                CHECK(light_of_the_name(sprites) > light_of_the_name(affected_sprites) + 1000);
                 // The icon of the first class of a new member is a blue shield.
                 CHECK(shade(sprites, 17, 19, 2) > 100);
-                CHECK(shade(ailing_sprites, 17, 19, 2) < 30);
+                CHECK(shade(affected_sprites, 17, 19, 2) < 30);
                 // The blue of the small bar, the green of the drop and the red of the violet skull.
                 CHECK(shade(sprites, 13, 21, 2) < 60);
-                CHECK(shade(ailing_sprites, 13, 21, 2) > 150);
+                CHECK(shade(affected_sprites, 13, 21, 2) > 150);
                 CHECK(shade(sprites, 46, 14, 1) < 120);
-                CHECK(shade(ailing_sprites, 46, 14, 1) > 180);
+                CHECK(shade(affected_sprites, 46, 14, 1) > 180);
                 CHECK(shade(sprites, 43, 14, 0) < 120);
-                CHECK(shade(ailing_sprites, 43, 14, 0) > 180);
+                CHECK(shade(affected_sprites, 43, 14, 0) > 180);
                 play->load(at_the_start);
                 Ui asked(game, *graphics, target.render_pass(),
                          {.skin = {}, .parts = {{data::UiRole::Vitals, data::UiSkin::Collectors}}});

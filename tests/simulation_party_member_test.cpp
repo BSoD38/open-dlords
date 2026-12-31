@@ -1191,7 +1191,7 @@ TEST_CASE("a member coughs without a break for as long as it is ill, and no long
         const auto& layers = member.playing().layers;
         return std::any_of(layers.begin(), layers.end(), [](const auto& layer) { return layer.number == 81; });
     };
-    auto& ill_for = character.afflictions.conditions[static_cast<std::size_t>(data::Condition::Ill)];
+    auto& ill_for = character.status_effects.conditions[static_cast<std::size_t>(data::Condition::Ill)];
 
     ill_for = 5.0F;
     pass(frame);
@@ -1244,7 +1244,7 @@ TEST_CASE("a member gets up before a hold ends, falls again when it is held anew
     set.animations[232].duration = 1.25F;
     double now = 0.0;
     member.start(set, now);
-    auto& on = character.afflictions;
+    auto& on = character.status_effects;
     const auto plays_after = [&](float seconds) {
         for (float left = seconds; left > frame / 2.0F; left -= frame) {
             now += frame;

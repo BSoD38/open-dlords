@@ -1,6 +1,6 @@
 #include "engine/rules/combat.h"
 
-#include "engine/rules/afflictions.h"
+#include "engine/rules/status_effects.h"
 #include "engine/rules/collectors_rules.h"
 #include "engine/rules/dice.h"
 #include "engine/rules/inventory.h"

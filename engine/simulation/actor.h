@@ -64,8 +64,8 @@ public:
     std::uint16_t missile() const { return missile_; }
     bool take_shot() { return life.take_shot(); }
     // An attack hits it: that of a member, which provokes it, or of the creature with the number `by`. `as_it_is`: its
-    // `fighter()` with its guard and what its afflictions change. `beyond`: the attack is a missile, which met it this
-    // far past its range, in world units. Nothing when it cannot be hit.
+    // `fighter()` with its guard and what its status effects change. `beyond`: the attack is a missile, which met it
+    // this far past its range, in world units. Nothing when it cannot be hit.
     std::optional<rules::AttackResult> be_struck(const rules::CombatRules& combat_rules, const rules::Fighter& attacker,
                                                  const rules::Weapon& weapon, const rules::Fighter& as_it_is,
                                                  const std::optional<float>& beyond = std::nullopt,
@@ -179,7 +179,7 @@ private:
     // The seconds until its corpse can be searched.
     float until_searched_ = 0;
     rules::CombatRules rules_{false};
-    rules::AfflictionRules affliction_rules_{false};
+    rules::StatusRules status_rules_{false};
     rules::Fighter fighter_;
     rules::Weapon weapon_;
     const data::ItemRecord* second_weapon_item_ = nullptr;

@@ -571,7 +571,7 @@ TEST_CASE("spells: the doses of a stream") {
     CHECK(harmless.pass(20) == Due{{}, true, false});
 }
 
-TEST_CASE("spells: the damage and the ailments of a stream") {
+TEST_CASE("spells: the damage and the status effects of a stream") {
     std::minstd_rand random;
     const auto collectors = spells_of(false);
     const auto steam = spells_of(true);
@@ -598,15 +598,15 @@ TEST_CASE("spells: the damage and the ailments of a stream") {
     CHECK_FALSE(after_ice.pushes);
     CHECK(after_ice.seconds_frozen > 0.0F);
 
-    const auto ailments = [&](std::size_t number, const SpellCaster& caster) {
-        return collectors.ailments_of_a_stream(collectors.effect(number), caster, one, random);
+    const auto statuses = [&](std::size_t number, const SpellCaster& caster) {
+        return collectors.statuses_of_a_stream(collectors.effect(number), caster, one, random);
     };
-    CHECK(ailments(20, creature(1)).poison == 1);
-    CHECK(ailments(20, creature(30)).poison == 2);
-    CHECK(range_of([&] { return static_cast<int>(ailments(8, nobody).seconds_ill); }) == Range{4, 6});
-    CHECK(range_of([&] { return static_cast<int>(2 * ailments(129, nobody).seconds_paralysed); }) == Range{2, 6});
-    CHECK(range_of([&] { return ailments(43, nobody).push; }) == Range{1, 3});
-    CHECK(ailments(138, nobody).seconds_paralysed == 0.0F);
+    CHECK(statuses(20, creature(1)).poison == 1);
+    CHECK(statuses(20, creature(30)).poison == 2);
+    CHECK(range_of([&] { return static_cast<int>(statuses(8, nobody).seconds_ill); }) == Range{4, 6});
+    CHECK(range_of([&] { return static_cast<int>(2 * statuses(129, nobody).seconds_paralysed); }) == Range{2, 6});
+    CHECK(range_of([&] { return statuses(43, nobody).push; }) == Range{1, 3});
+    CHECK(statuses(138, nobody).seconds_paralysed == 0.0F);
 }
 
 TEST_CASE("fights: what a member resists") {

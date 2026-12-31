@@ -1,6 +1,6 @@
 #include <doctest/doctest.h>
 
-#include "engine/rules/afflictions.h"
+#include "engine/rules/status_effects.h"
 
 #include <algorithm>
 #include <array>
@@ -11,23 +11,23 @@
 #include <utility>
 #include <vector>
 
-using odl::data::Afflictions;
 using odl::data::Condition;
 using odl::data::DamageType;
 using odl::data::ItemRecord;
 using odl::data::Status;
-using odl::rules::AfflictionRules;
+using odl::data::StatusEffects;
 using odl::rules::Being;
 using odl::rules::Cure;
 using odl::rules::Fighter;
 using odl::rules::ShownEffect;
+using odl::rules::StatusRules;
 using odl::rules::StrikeEffect;
 namespace rules = odl::rules;
 
 namespace {
 
-const AfflictionRules collectors(false);
-const AfflictionRules steam(true);
+const StatusRules collectors(false);
+const StatusRules steam(true);
 
 Being creature() {
     Being being;
@@ -50,12 +50,12 @@ Being resisting(DamageType type, int percent) {
     return being;
 }
 
-float left_of(const Afflictions& on, Condition condition) {
+float left_of(const StatusEffects& on, Condition condition) {
     return on.conditions[static_cast<std::size_t>(condition)];
 }
 
-Afflictions::Burn fire(float seconds, int strength) {
-    Afflictions::Burn burn;
+StatusEffects::Burn fire(float seconds, int strength) {
+    StatusEffects::Burn burn;
     burn.left = seconds;
     burn.strength = strength;
     burn.sprite = 110;
@@ -70,11 +70,11 @@ struct Course {
     int poisoned = 0;
 };
 
-Course run(const AfflictionRules& in, Afflictions& on, const Being& victim, float seconds, std::minstd_rand& random) {
+Course run(const StatusRules& in, StatusEffects& on, const Being& victim, float seconds, std::minstd_rand& random) {
     constexpr float frame = 0.0625F;
     Course course;
     for (float passed = 0; passed < seconds; passed += frame) {
-        const auto now = in.pass(on, victim, frame, random);
+        const auto now = in.update(on, victim, frame, random);
         course.damage += now.damage;
         course.times += now.damage > 0 ? 1 : 0;
         course.poisoned += now.poisoned ? 1 : 0;
@@ -90,52 +90,53 @@ ItemRecord weapon_with(std::uint16_t effect, std::uint16_t strength) {
 
 } // namespace
 
-TEST_CASE("afflictions: sixteen statuses at most, and the one with the least time left makes room") {
-    Afflictions on;
+TEST_CASE("status effects: sixteen statuses at most, and the one with the least time left makes room") {
+    StatusEffects on;
     for (int i = 1; i <= 16; ++i) {
-        CHECK(collectors.give(on, creature(), static_cast<Status>(i), i == 7 ? 3.0F : 10.0F + static_cast<float>(i)));
+        CHECK(collectors.apply_status(on, creature(), static_cast<Status>(i),
+                                      i == 7 ? 3.0F : 10.0F + static_cast<float>(i)));
     }
-    CHECK(!collectors.give(on, creature(), Status::Slowed, 4));
-    CHECK(collectors.give(on, creature(), Status::Hated, 20));
+    CHECK(!collectors.apply_status(on, creature(), Status::Slowed, 4));
+    CHECK(collectors.apply_status(on, creature(), Status::Hated, 20));
     CHECK(on.statuses.size() == 16);
     CHECK(!on.has(Status::Quickened));
     CHECK(on.has(Status::Hated));
 
     std::minstd_rand random(1);
-    CHECK(collectors.pass(on, creature(), 3.5F, random).ended.empty());
-    CHECK(collectors.pass(on, creature(), 0.5F, random).ended == std::vector{Status::Slowed});
+    CHECK(collectors.update(on, creature(), 3.5F, random).ended.empty());
+    CHECK(collectors.update(on, creature(), 0.5F, random).ended == std::vector{Status::Slowed});
     CHECK(on.statuses.size() == 15);
 
     Being dead = creature();
     dead.hit_points = 0;
-    CHECK(!collectors.give(on, dead, Status::Slowed, 4));
+    CHECK(!collectors.apply_status(on, dead, Status::Slowed, 4));
 }
 
-TEST_CASE("afflictions: in the Steam version sneaking has no end, and the Divine Aura ends with its points") {
+TEST_CASE("status effects: in the Steam version sneaking has no end, and the Divine Aura ends with its points") {
     std::minstd_rand random(1);
     for (const auto* in : {&collectors, &steam}) {
         const bool is_steam = in == &steam;
         CAPTURE(is_steam);
-        Afflictions on;
-        in->give(on, member(), Status::Sneaking, 1);
-        in->give(on, member(), Status::DivineAura, 20);
+        StatusEffects on;
+        in->apply_status(on, member(), Status::Sneaking, 1);
+        in->apply_status(on, member(), Status::DivineAura, 20);
         on.aura = 15;
-        in->pass(on, member(), 2, random);
+        in->update(on, member(), 2, random);
         CHECK(on.has(Status::Sneaking) == is_steam);
         CHECK(on.has(Status::DivineAura));
         CHECK(in->past_the_aura(on, 10) == (is_steam ? 0 : 10));
         CHECK(in->past_the_aura(on, 10) == (is_steam ? 5 : 10));
-        in->pass(on, member(), 1, random);
+        in->update(on, member(), 1, random);
         CHECK(on.has(Status::DivineAura) == !is_steam);
     }
 }
 
-TEST_CASE("afflictions: a condition adds up, its hold does not, and all holds end together") {
+TEST_CASE("status effects: a condition adds up, its hold does not, and all holds end together") {
     std::minstd_rand random(1);
-    Afflictions on;
-    CHECK(collectors.afflict(on, creature(), Condition::Asleep, 4, nullptr, random));
-    CHECK(collectors.afflict(on, creature(), Condition::Asleep, 3, nullptr, random));
-    CHECK(collectors.afflict(on, creature(), Condition::Silenced, 6, nullptr, random));
+    StatusEffects on;
+    CHECK(collectors.apply_condition(on, creature(), Condition::Asleep, 4, nullptr, random));
+    CHECK(collectors.apply_condition(on, creature(), Condition::Asleep, 3, nullptr, random));
+    CHECK(collectors.apply_condition(on, creature(), Condition::Silenced, 6, nullptr, random));
     CHECK(left_of(on, Condition::Asleep) == 7.0F);
     CHECK(on.held == 4.0F);
     CHECK(on.hold_action == rules::action::asleep);
@@ -143,51 +144,51 @@ TEST_CASE("afflictions: a condition adds up, its hold does not, and all holds en
     CHECK(!rules::can_walk(on));
     CHECK(rules::is_helpless(on));
 
-    CHECK(!collectors.pass(on, creature(), 3, random).freed);
-    CHECK(collectors.pass(on, creature(), 1, random).freed);
+    CHECK(!collectors.update(on, creature(), 3, random).freed);
+    CHECK(collectors.update(on, creature(), 1, random).freed);
     CHECK(!on.has(Condition::Asleep));
     CHECK(on.hold_action == 0);
     CHECK(rules::can_act(on));
     CHECK(!rules::can_cast(on));
-    collectors.pass(on, creature(), 2, random);
+    collectors.update(on, creature(), 2, random);
     CHECK(rules::can_cast(on));
 }
 
-TEST_CASE("afflictions: who is slow can walk before it can act again") {
+TEST_CASE("status effects: who is slow can walk before it can act again") {
     std::minstd_rand random(1);
-    Afflictions on;
-    collectors.give(on, creature(), Status::Slowed, 60);
-    collectors.afflict(on, creature(), Condition::Paralysed, 4, nullptr, random);
-    collectors.pass(on, creature(), 4, random);
+    StatusEffects on;
+    collectors.apply_status(on, creature(), Status::Slowed, 60);
+    collectors.apply_condition(on, creature(), Condition::Paralysed, 4, nullptr, random);
+    collectors.update(on, creature(), 4, random);
     CHECK(rules::can_walk(on));
     CHECK(!rules::can_act(on));
     CHECK(on.has(Condition::Paralysed));
-    CHECK(collectors.pass(on, creature(), 4, random).freed);
+    CHECK(collectors.update(on, creature(), 4, random).freed);
 }
 
-TEST_CASE("afflictions: a new illness adds a quarter of the old one, and the ill can walk") {
+TEST_CASE("status effects: a new illness adds a quarter of the old one, and the ill can walk") {
     std::minstd_rand random(1);
-    Afflictions on;
-    collectors.afflict(on, member(), Condition::Ill, 8, nullptr, random);
-    collectors.afflict(on, member(), Condition::Ill, 4, nullptr, random);
+    StatusEffects on;
+    collectors.apply_condition(on, member(), Condition::Ill, 8, nullptr, random);
+    collectors.apply_condition(on, member(), Condition::Ill, 4, nullptr, random);
     CHECK(left_of(on, Condition::Ill) == 8.0F);
-    collectors.afflict(on, member(), Condition::Ill, 10, nullptr, random);
+    collectors.apply_condition(on, member(), Condition::Ill, 10, nullptr, random);
     CHECK(left_of(on, Condition::Ill) == 12.0F);
     CHECK(!rules::can_act(on));
     CHECK(rules::can_walk(on));
     CHECK(!rules::is_helpless(on));
-    collectors.pass(on, member(), 12, random);
+    collectors.update(on, member(), 12, random);
     CHECK(rules::can_act(on));
     CHECK(!on.has(Condition::Ill));
 }
 
-TEST_CASE("afflictions: blindness ends by itself in the Steam version alone, and insanity in neither") {
+TEST_CASE("status effects: blindness ends by itself in the Steam version alone, and insanity in neither") {
     std::minstd_rand random(1);
     for (const auto* in : {&collectors, &steam}) {
-        Afflictions on;
-        in->afflict(on, creature(), Condition::Blind, 5, nullptr, random);
-        in->afflict(on, creature(), Condition::Insane, 5, nullptr, random);
-        in->pass(on, creature(), 6, random);
+        StatusEffects on;
+        in->apply_condition(on, creature(), Condition::Blind, 5, nullptr, random);
+        in->apply_condition(on, creature(), Condition::Insane, 5, nullptr, random);
+        in->update(on, creature(), 6, random);
         CHECK(on.has(Condition::Blind) == (in == &collectors));
         CHECK(on.has(Condition::Insane));
         CHECK(in->cure(on, creature(), Cure::Insanity));
@@ -195,27 +196,27 @@ TEST_CASE("afflictions: blindness ends by itself in the Steam version alone, and
     }
 }
 
-TEST_CASE("afflictions: a frightened creature of the Steam version runs away, though it was held") {
+TEST_CASE("status effects: a frightened creature of the Steam version runs away, though it was held") {
     std::minstd_rand random(1);
     for (const auto* in : {&collectors, &steam}) {
         const bool is_steam = in == &steam;
         CAPTURE(is_steam);
-        Afflictions on;
-        in->afflict(on, creature(), Condition::Paralysed, 5, nullptr, random);
-        in->afflict(on, creature(), Condition::Afraid, 5, nullptr, random);
+        StatusEffects on;
+        in->apply_condition(on, creature(), Condition::Paralysed, 5, nullptr, random);
+        in->apply_condition(on, creature(), Condition::Afraid, 5, nullptr, random);
         CHECK(rules::fights(on) == !is_steam);
         CHECK(rules::can_walk(on) == is_steam);
-        in->pass(on, creature(), 5, random);
+        in->update(on, creature(), 5, random);
         CHECK(rules::fights(on));
     }
 }
 
-TEST_CASE("afflictions: damage ends sleep and charm within half a second, unless something else holds") {
+TEST_CASE("status effects: damage ends sleep and charm within half a second, unless something else holds") {
     std::minstd_rand random(1);
-    Afflictions on;
-    collectors.afflict(on, creature(), Condition::Asleep, 20, nullptr, random);
-    collectors.afflict(on, creature(), Condition::Charmed, 20, nullptr, random);
-    Afflictions frozen = on;
+    StatusEffects on;
+    collectors.apply_condition(on, creature(), Condition::Asleep, 20, nullptr, random);
+    collectors.apply_condition(on, creature(), Condition::Charmed, 20, nullptr, random);
+    StatusEffects frozen = on;
     collectors.wake(on);
     CHECK(!rules::is_helpless(on));
     CHECK(on.held == 0.5F);
@@ -228,15 +229,15 @@ TEST_CASE("afflictions: damage ends sleep and charm within half a second, unless
     CHECK(frozen.held == 20.0F);
 }
 
-TEST_CASE("afflictions: frost puts out a fire, and a fire thaws frost within a second") {
+TEST_CASE("status effects: frost puts out a fire, and a fire thaws frost within a second") {
     std::minstd_rand random(1);
-    Afflictions on;
+    StatusEffects on;
     CHECK(collectors.burn(on, creature(), fire(8, 10), DamageType::Fire, random));
     CHECK(collectors.freeze(on, creature(), 6, false, random));
-    CHECK(on.burn == Afflictions::Burn{});
+    CHECK(on.burn == StatusEffects::Burn{});
     CHECK(on.hold_action == rules::action::frozen);
 
-    Afflictions wounded = on;
+    StatusEffects wounded = on;
     auto wound = fire(8, 10);
     wound.sprite = 0;
     CHECK(collectors.burn(wounded, creature(), wound, std::nullopt, random));
@@ -248,14 +249,14 @@ TEST_CASE("afflictions: frost puts out a fire, and a fire thaws frost within a s
     CHECK(on.rooted == 1.0F);
 }
 
-TEST_CASE("afflictions: Rune Warrior keeps frost and fire off, and so does Vengeance") {
+TEST_CASE("status effects: Rune Warrior keeps frost and fire off, and so does Vengeance") {
     std::minstd_rand random(1);
     for (const auto status : {Status::RuneWarrior, Status::Vengeance}) {
         for (const auto* in : {&collectors, &steam}) {
             const bool shows = status == Status::RuneWarrior || in == &steam;
             CAPTURE(shows);
-            Afflictions on;
-            in->give(on, creature(), status, 15);
+            StatusEffects on;
+            in->apply_status(on, creature(), status, 15);
             CHECK(on.burn.left == (shows ? 15.0F : 0.0F));
             CHECK(on.burn.size == doctest::Approx(shows ? 130.0F : 0.0F));
             CHECK(run(*in, on, creature(), 5, random).damage == 0);
@@ -268,10 +269,10 @@ TEST_CASE("afflictions: Rune Warrior keeps frost and fire off, and so does Venge
     }
 }
 
-TEST_CASE("afflictions: a fire burns every one to one and a half seconds, and a wound twice as often") {
+TEST_CASE("status effects: a fire burns every one to one and a half seconds, and a wound twice as often") {
     std::minstd_rand random(5);
     for (int tried = 0; tried < 50; ++tried) {
-        Afflictions on;
+        StatusEffects on;
         collectors.burn(on, creature(), fire(12, 10), DamageType::Fire, random);
         CHECK(on.burn.next >= 0.5F);
         CHECK(on.burn.next < 0.75F);
@@ -290,15 +291,15 @@ TEST_CASE("afflictions: a fire burns every one to one and a half seconds, and a 
         CHECK(bled.times >= 7);
         CHECK(bled.times <= 12);
     }
-    Afflictions on;
+    StatusEffects on;
     CHECK(!collectors.burn(on, resisting(DamageType::Fire, 100), fire(12, 10), DamageType::Fire, random));
     CHECK(collectors.burn(on, resisting(DamageType::Fire, 100), fire(12, 10), std::nullopt, random));
     CHECK(run(collectors, on, resisting(DamageType::Fire, 100), 12, random).damage == 0);
 }
 
-TEST_CASE("afflictions: a second fire keeps the larger of each") {
+TEST_CASE("status effects: a second fire keeps the larger of each") {
     std::minstd_rand random(1);
-    Afflictions on;
+    StatusEffects on;
     collectors.burn(on, creature(), fire(8, 10), std::nullopt, random);
     auto second = fire(5, 20);
     second.sprite = 95;
@@ -312,9 +313,9 @@ TEST_CASE("afflictions: a second fire keeps the larger of each") {
     CHECK(on.burn.place == odl::formats::Vec3{});
 }
 
-TEST_CASE("afflictions: poison takes a point at once and then by its level") {
+TEST_CASE("status effects: poison takes a point at once and then by its level") {
     std::minstd_rand random(1);
-    Afflictions on;
+    StatusEffects on;
     CHECK(collectors.poison(on, creature(), 3, nullptr, false, random));
     CHECK(on.poison == 3);
     // 60 seconds × 3/5 × 3/5.
@@ -344,11 +345,11 @@ TEST_CASE("afflictions: poison takes a point at once and then by its level") {
     CHECK(!on.has(Condition::Poisoned));
 }
 
-TEST_CASE("afflictions: stone holds for good, and only the living turn to it") {
+TEST_CASE("status effects: stone holds for good, and only the living turn to it") {
     std::minstd_rand random(3);
     int turned = 0;
     for (int i = 0; i < 1000; ++i) {
-        Afflictions on;
+        StatusEffects on;
         turned += collectors.turn_to_stone(on, creature(), nullptr, random) ? 1 : 0;
         CHECK(!collectors.turn_to_stone(on, resisting(DamageType::Petrification, 100), nullptr, random));
     }
@@ -356,24 +357,24 @@ TEST_CASE("afflictions: stone holds for good, and only the living turn to it") {
     CHECK(turned > 750);
     CHECK(turned < 850);
 
-    Afflictions on;
+    StatusEffects on;
     while (!collectors.turn_to_stone(on, creature(), nullptr, random)) {
     }
     CHECK(on.hold_action == rules::action::asleep);
-    collectors.pass(on, creature(), 1000, random);
+    collectors.update(on, creature(), 1000, random);
     CHECK(!rules::can_act(on));
     CHECK(!rules::can_walk(on));
-    CHECK(!collectors.give(on, creature(), Status::Quickened, 5));
-    CHECK(!collectors.afflict(on, creature(), Condition::Asleep, 5, nullptr, random));
+    CHECK(!collectors.apply_status(on, creature(), Status::Quickened, 5));
+    CHECK(!collectors.apply_condition(on, creature(), Condition::Asleep, 5, nullptr, random));
     CHECK(!collectors.cure(on, creature(), Cure::Holds));
 }
 
-TEST_CASE("afflictions: a cure takes its group") {
+TEST_CASE("status effects: a cure takes its group") {
     std::minstd_rand random(1);
-    Afflictions on;
+    StatusEffects on;
     for (const auto each : {Condition::Afraid, Condition::Charmed, Condition::Ill, Condition::Diseased,
                             Condition::Silenced, Condition::InVines}) {
-        CHECK(collectors.afflict(on, member(), each, 9, nullptr, random));
+        CHECK(collectors.apply_condition(on, member(), each, 9, nullptr, random));
     }
     CHECK(collectors.cure(on, member(), Cure::Fear));
     CHECK(!on.has(Condition::Afraid));
@@ -381,7 +382,7 @@ TEST_CASE("afflictions: a cure takes its group") {
     CHECK(collectors.cure(on, member(), Cure::Disease));
     CHECK(!on.has(Condition::Ill));
     CHECK(!on.has(Condition::Diseased));
-    collectors.afflict(on, member(), Condition::Ill, 9, nullptr, random);
+    collectors.apply_condition(on, member(), Condition::Ill, 9, nullptr, random);
     CHECK(!collectors.cure(on, member(), Cure::Disease));
     CHECK(on.has(Condition::Ill));
     CHECK(on.has(Condition::Silenced));
@@ -392,15 +393,15 @@ TEST_CASE("afflictions: a cure takes its group") {
     collectors.loosen(on, member(), 5);
     CHECK(!on.has(Condition::InVines));
     CHECK(rules::can_act(on));
-    collectors.afflict(on, member(), Condition::Paralysed, 9, nullptr, random);
+    collectors.apply_condition(on, member(), Condition::Paralysed, 9, nullptr, random);
     collectors.release(on, member());
     CHECK(rules::can_act(on));
     CHECK(!on.has(Condition::Paralysed));
 }
 
-TEST_CASE("afflictions: the diseased heal by a quarter to three quarters") {
+TEST_CASE("status effects: the diseased heal by a quarter to three quarters") {
     std::minstd_rand random(1);
-    Afflictions on;
+    StatusEffects on;
     CHECK(collectors.healed(on, 20, random) == 20);
     on.diseased = true;
     for (int i = 0; i < 100; ++i) {
@@ -410,12 +411,12 @@ TEST_CASE("afflictions: the diseased heal by a quarter to three quarters") {
     }
 }
 
-TEST_CASE("afflictions: death ends the statuses and the holds but frost, and coming back ends the rest") {
+TEST_CASE("status effects: death ends the statuses and the holds but frost, and coming back ends the rest") {
     std::minstd_rand random(1);
-    Afflictions on;
-    collectors.give(on, member(), Status::Berserk, 60);
-    collectors.afflict(on, member(), Condition::Asleep, 5, nullptr, random);
-    collectors.afflict(on, member(), Condition::Blind, 5, nullptr, random);
+    StatusEffects on;
+    collectors.apply_status(on, member(), Status::Berserk, 60);
+    collectors.apply_condition(on, member(), Condition::Asleep, 5, nullptr, random);
+    collectors.apply_condition(on, member(), Condition::Blind, 5, nullptr, random);
     collectors.freeze(on, member(), 5, false, random);
     on.enchantment = {7, 60};
     collectors.die(on);
@@ -426,7 +427,7 @@ TEST_CASE("afflictions: death ends the statuses and the holds but frost, and com
     CHECK(on.has(Condition::Blind));
     Being dead = member();
     dead.hit_points = 0;
-    collectors.pass(on, dead, 60, random);
+    collectors.update(on, dead, 60, random);
     CHECK(on.has(Condition::Frozen));
 
     on.stone = true;
@@ -436,15 +437,15 @@ TEST_CASE("afflictions: death ends the statuses and the holds but frost, and com
     CHECK(!on.has(Condition::Blind));
     CHECK(on.held == 1.0F);
     CHECK(collectors.is_untouchable(on, member(), nullptr));
-    collectors.pass(on, member(), 3, random);
+    collectors.update(on, member(), 3, random);
     CHECK(!collectors.is_untouchable(on, member(), nullptr));
 }
 
-TEST_CASE("afflictions: resistance takes half to all of its percentage off") {
+TEST_CASE("status effects: resistance takes half to all of its percentage off") {
     std::minstd_rand random(1);
     for (const auto* in : {&collectors, &steam}) {
         for (int i = 0; i < 200; ++i) {
-            Afflictions on;
+            StatusEffects on;
             const int left =
                 in->resisted(1000, DamageType::Ice, on, resisting(DamageType::Ice, 60), nullptr, false, random);
             CHECK(left <= 700);
@@ -453,32 +454,32 @@ TEST_CASE("afflictions: resistance takes half to all of its percentage off") {
                   1000);
             CHECK(in->resisted(1000, DamageType::Ice, on, resisting(DamageType::Ice, 100), nullptr, false, random) ==
                   0);
-            in->give(on, creature(), Status::WardOfIce, 5);
+            in->apply_status(on, creature(), Status::WardOfIce, 5);
             CHECK(in->resisted(1000, DamageType::Ice, on, creature(), nullptr, false, random) <= 550);
             CHECK(in->resisted(1000, DamageType::Fire, on, creature(), nullptr, false, random) == 1000);
-            in->give(on, creature(), Status::FireProof, 5);
+            in->apply_status(on, creature(), Status::FireProof, 5);
             CHECK(in->resisted(1000, DamageType::Fire, on, creature(), nullptr, false, random) == 0);
-            in->give(on, creature(), Status::Untouchable, 5);
+            in->apply_status(on, creature(), Status::Untouchable, 5);
             CHECK(in->resisted(1000, DamageType::Gas, on, creature(), nullptr, false, random) == 0);
         }
     }
     Being spared = creature();
     spared.kind = 659;
-    Afflictions on;
+    StatusEffects on;
     const Being by = member();
     CHECK(collectors.resisted(10, DamageType::Magic, on, spared, &by, false, random) == 0);
     CHECK(collectors.resisted(10, DamageType::Magic, on, spared, nullptr, false, random) == 10);
-    CHECK(!collectors.afflict(on, spared, Condition::Blind, 5, &by, random));
+    CHECK(!collectors.apply_condition(on, spared, Condition::Blind, 5, &by, random));
 }
 
-TEST_CASE("afflictions: in the Steam version each level apart is a tenth of the resistance") {
+TEST_CASE("status effects: in the Steam version each level apart is a tenth of the resistance") {
     std::minstd_rand random(1);
     Being target = resisting(DamageType::Magic, 40);
     Being by = member();
     target.level = 5;
     by.level = 15;
     for (int i = 0; i < 100; ++i) {
-        Afflictions on;
+        StatusEffects on;
         CHECK(steam.resisted(1000, DamageType::Magic, on, target, &by, true, random) == 1000);
         // 80 percent: 400 to 790 come off.
         by.level = 1;
@@ -491,34 +492,34 @@ TEST_CASE("afflictions: in the Steam version each level apart is a tenth of the 
     }
 }
 
-TEST_CASE("afflictions: in the Steam version a member is held half as long each time, and three times at most") {
+TEST_CASE("status effects: in the Steam version a member is held half as long each time, and three times at most") {
     std::minstd_rand random(1);
     const auto weapon = weapon_with(2, 20);
     const Being attacker = creature();
     for (const bool is_member : {false, true}) {
         CAPTURE(is_member);
         Being target = is_member ? member() : creature();
-        Afflictions on;
-        Afflictions of_attacker;
+        StatusEffects on;
+        StatusEffects of_attacker;
         for (const float times : {1.0F, 0.5F, 0.25F, 0.0F}) {
             on.held = 0;
             on.rooted = 0;
             steam.hit(on, target, of_attacker, attacker, {weapon, {}, 1}, random);
             CHECK(on.held == (is_member ? 8.0F * times : 20.0F));
         }
-        steam.pass(on, target, 20, random);
+        steam.update(on, target, 20, random);
         on.held = 0;
         steam.hit(on, target, of_attacker, attacker, {weapon, {}, 1}, random);
         CHECK(on.held == (is_member ? 8.0F : 20.0F));
     }
 }
 
-TEST_CASE("afflictions: the effects of a weapon take hold on who is hit") {
+TEST_CASE("status effects: the effects of a weapon take hold on who is hit") {
     std::minstd_rand random(1);
     const Being attacker = member();
     const auto after = [&](std::uint16_t effect, std::uint16_t strength, const Being& target) {
-        Afflictions on;
-        Afflictions of_attacker;
+        StatusEffects on;
+        StatusEffects of_attacker;
         collectors.hit(on, target, of_attacker, attacker, {weapon_with(effect, strength), {}, 20}, random);
         return on;
     };
@@ -533,10 +534,10 @@ TEST_CASE("afflictions: the effects of a weapon take hold on who is hit") {
     CHECK(after(7, 6, creature()).poison == 6);
     CHECK(left_of(after(9, 6, creature()), Condition::Frozen) == 6.0F);
     CHECK(left_of(after(11, 6, creature()), Condition::InVines) == 6.0F);
-    CHECK(after(10, 6, creature()) == Afflictions{});
-    CHECK(after(14, 6, creature()) == Afflictions{});
+    CHECK(after(10, 6, creature()) == StatusEffects{});
+    CHECK(after(14, 6, creature()) == StatusEffects{});
     for (const std::uint16_t effect : std::array<std::uint16_t, 8>{1, 2, 3, 4, 5, 6, 11, 12}) {
-        CHECK(after(effect, 6, resisting(DamageType::Petrification, 100)) == Afflictions{});
+        CHECK(after(effect, 6, resisting(DamageType::Petrification, 100)) == StatusEffects{});
     }
 
     // Half of 20 as the strength, for 250 × (10 + 6) ms, whatever the resistance.
@@ -547,10 +548,10 @@ TEST_CASE("afflictions: the effects of a weapon take hold on who is hit") {
     CHECK(bled.burn.place.y == 400.0F);
     Being bloodless = creature();
     bloodless.bleeds = false;
-    CHECK(after(15, 1, bloodless) == Afflictions{});
+    CHECK(after(15, 1, bloodless) == StatusEffects{});
 }
 
-TEST_CASE("afflictions: a killing blow needs a weak target") {
+TEST_CASE("status effects: a killing blow needs a weak target") {
     std::minstd_rand random(2);
     const auto weapon = weapon_with(13, 0);
     const auto killed = [&](int hit_points, int level) {
@@ -559,8 +560,8 @@ TEST_CASE("afflictions: a killing blow needs a weak target") {
         target.level = level;
         int times = 0;
         for (int i = 0; i < 1000; ++i) {
-            Afflictions on;
-            Afflictions of_attacker;
+            StatusEffects on;
+            StatusEffects of_attacker;
             times += collectors.hit(on, target, of_attacker, member(), {weapon, {}, 5}, random).kills ? 1 : 0;
         }
         return times;
@@ -572,7 +573,7 @@ TEST_CASE("afflictions: a killing blow needs a weak target") {
     CHECK(killed(40, 5) < 550);
 }
 
-TEST_CASE("afflictions: the strike effect of a weapon burns or chills") {
+TEST_CASE("status effects: the strike effect of a weapon burns or chills") {
     std::minstd_rand random(1);
     Fighter attacker;
     ItemRecord blade;
@@ -597,8 +598,8 @@ TEST_CASE("afflictions: the strike effect of a weapon burns or chills") {
     beast.body_type = 85;
     CHECK(rules::strike_effect_of(claw, beast) == StrikeEffect{0, 0, 3.0F});
 
-    Afflictions on;
-    Afflictions of_attacker;
+    StatusEffects on;
+    StatusEffects of_attacker;
     CHECK(!collectors.hit(on, creature(), of_attacker, member(), {blade, {8, 126}, 7}, random).kills);
     // Half of 7 as the strength, for 250 × (3 + 6) ms.
     CHECK(on.burn.sprite == 126);
@@ -606,14 +607,14 @@ TEST_CASE("afflictions: the strike effect of a weapon burns or chills") {
     CHECK(on.burn.left == 2.25F);
 }
 
-TEST_CASE("afflictions: the touches add to a hit and are spent on it") {
+TEST_CASE("status effects: the touches add to a hit and are spent on it") {
     std::minstd_rand random(1);
     for (const auto* in : {&collectors, &steam}) {
         const bool is_steam = in == &steam;
         CAPTURE(is_steam);
-        Afflictions of_attacker;
-        in->give(of_attacker, member(), Status::BurningHands, 60);
-        Afflictions on;
+        StatusEffects of_attacker;
+        in->apply_status(of_attacker, member(), Status::BurningHands, 60);
+        StatusEffects on;
         auto taken = in->hit(on, creature(), of_attacker, member(), {{}, {}, 40}, random);
         CHECK(taken.shown.number == 5);
         CHECK(on.burn.sprite == 110);
@@ -623,10 +624,10 @@ TEST_CASE("afflictions: the touches add to a hit and are spent on it") {
         CHECK(of_attacker.statuses[0].left == (is_steam ? 57.0F : 57.5F));
 
         of_attacker = {};
-        in->give(of_attacker, member(), Status::FreezingTouch, 60);
+        in->apply_status(of_attacker, member(), Status::FreezingTouch, 60);
         on = {};
         in->hit(on, creature(), of_attacker, member(), {{}, {}, 40, true}, random);
-        CHECK(on == Afflictions{});
+        CHECK(on == StatusEffects{});
         CHECK(of_attacker.statuses[0].left == 60.0F);
         in->hit(on, creature(), of_attacker, member(), {{}, {}, 40, false, {7.9F}}, random);
         CHECK(left_of(on, Condition::Frozen) == 7.0F);
@@ -634,9 +635,9 @@ TEST_CASE("afflictions: the touches add to a hit and are spent on it") {
     }
 }
 
-TEST_CASE("afflictions: a creature that fights for a member does so for a time") {
+TEST_CASE("status effects: a creature that fights for a member does so for a time") {
     std::minstd_rand random(1);
-    Afflictions on;
+    StatusEffects on;
     Being by = member();
     by.level = 20;
     CHECK(!collectors.possess(on, creature(), 2, 15, by, random));
@@ -646,11 +647,11 @@ TEST_CASE("afflictions: a creature that fights for a member does so for a time")
     CHECK(on.owner == 2);
     CHECK(rules::turns_on_creatures(on, random));
     CHECK(!steam.possess(on, creature(), 1, 15, by, random));
-    steam.pass(on, creature(), 15, random);
+    steam.update(on, creature(), 15, random);
     CHECK(!on.owner);
 
     on.owner = 1;
-    steam.pass(on, creature(), 1000, random);
+    steam.update(on, creature(), 1000, random);
     CHECK(on.owner == 1);
 
     by.level = 1;
@@ -659,7 +660,7 @@ TEST_CASE("afflictions: a creature that fights for a member does so for a time")
         victim.level = level;
         int often = 0;
         for (int i = 0; i < 10'000; ++i) {
-            Afflictions fresh;
+            StatusEffects fresh;
             often += steam.possess(fresh, victim, 2, 15, by, random) ? 1 : 0;
         }
         return often;
@@ -668,10 +669,10 @@ TEST_CASE("afflictions: a creature that fights for a member does so for a time")
     CHECK(taken(18) == 0);
 }
 
-TEST_CASE("afflictions: what a hit of the Collector's Edition does to them") {
+TEST_CASE("status effects: what a hit of the Collector's Edition does to them") {
     std::minstd_rand random(1);
-    Afflictions of_attacker;
-    Afflictions on;
+    StatusEffects of_attacker;
+    StatusEffects on;
     const auto weighed = [&](bool missile) {
         Fighter attacker;
         attacker.strike = 40;
@@ -718,8 +719,8 @@ TEST_CASE("afflictions: what a hit of the Collector's Edition does to them") {
 
     of_attacker = {};
     on = {};
-    collectors.afflict(of_attacker, creature(), Condition::Blind, 5, nullptr, random);
-    collectors.afflict(on, creature(), Condition::InVines, 1, nullptr, random);
+    collectors.apply_condition(of_attacker, creature(), Condition::Blind, 5, nullptr, random);
+    collectors.apply_condition(on, creature(), Condition::InVines, 1, nullptr, random);
     std::tie(attacker, target) = weighed(false);
     // 2 × (−10 + 10 + 4 quarters of a second + 4).
     CHECK(attacker.strike == 56);
@@ -728,7 +729,7 @@ TEST_CASE("afflictions: what a hit of the Collector's Edition does to them") {
     CHECK(attacker.strike == 46);
 }
 
-TEST_CASE("afflictions: what a hit of the Steam version does to them") {
+TEST_CASE("status effects: what a hit of the Steam version does to them") {
     std::minstd_rand random(1);
     const rules::CombatRules combat_rules(true);
     Fighter attacker;
@@ -739,7 +740,7 @@ TEST_CASE("afflictions: what a hit of the Steam version does to them") {
     target.level = 60;
     target.agility = 100;
     const rules::Weapon weapon{{0, 0, 40}};
-    const auto hits = [&](const Afflictions& of_attacker, const Afflictions& on) {
+    const auto hits = [&](const StatusEffects& of_attacker, const StatusEffects& on) {
         Fighter by = attacker;
         Fighter whom = target;
         steam.weigh(by, of_attacker, whom, on, false, random);
@@ -754,9 +755,9 @@ TEST_CASE("afflictions: what a hit of the Steam version does to them") {
     };
     // The levels leave a chance of 5 percent, and the dodge most of the rest.
     CHECK(hits({}, {}).first < 30);
-    Afflictions of_attacker;
+    StatusEffects of_attacker;
     of_attacker.statuses = {{Status::RuneStrike, 5}};
-    Afflictions on;
+    StatusEffects on;
     on.stone = true;
     CHECK(hits(of_attacker, on).first == 500);
     CHECK(hits(of_attacker, on).second == 78);
@@ -780,8 +781,8 @@ TEST_CASE("afflictions: what a hit of the Steam version does to them") {
     CHECK(whom.armour_percent == -5);
 }
 
-TEST_CASE("afflictions: a status of the Steam version strikes in place of the weapon") {
-    Afflictions on;
+TEST_CASE("status effects: a status of the Steam version strikes in place of the weapon") {
+    StatusEffects on;
     on.statuses = {{Status::Bloodlust, 5}, {Status::FreezingTouch, 5}};
     CHECK(!collectors.touch_weapon(on));
     CHECK(steam.touch_weapon(on)->spell == 39);
@@ -797,8 +798,8 @@ TEST_CASE("afflictions: a status of the Steam version strikes in place of the we
     CHECK(healed <= 13);
 }
 
-TEST_CASE("afflictions: waits, casts and walks") {
-    Afflictions on;
+TEST_CASE("status effects: waits, casts and walks") {
+    StatusEffects on;
     on.statuses = {{Status::RuneWarrior, 5}, {Status::Quickened, 5}, {Status::Flash, 5}, {Status::Slowed, 5}};
     CHECK(collectors.wait_after_an_attack(on, 4, true) == 1.5F);
     CHECK(collectors.wait_after_an_attack(on, 4, false) == 2.0F);
@@ -819,7 +820,7 @@ TEST_CASE("afflictions: waits, casts and walks") {
     CHECK(broken < 800);
 }
 
-TEST_CASE("afflictions: what shows of them") {
+TEST_CASE("status effects: what shows of them") {
     CHECK(collectors.effects_of(Status::SpittingShield, 3) == std::vector<ShownEffect>{{40, 3}, {38, 3}});
     CHECK(steam.effects_of(Status::SpittingShield, 3) == std::vector<ShownEffect>{{40, 3}});
     CHECK(steam.effects_of(Status::SpittingShield, std::nullopt).empty());
@@ -831,7 +832,7 @@ TEST_CASE("afflictions: what shows of them") {
     CHECK(!collectors.emitter_of(Status::RuneStrike));
     CHECK(steam.emitter_of(Status::RuneStrike) == 50);
     CHECK(collectors.emitter_of(Status::BurningHands) == 58);
-    Afflictions on;
+    StatusEffects on;
     on.statuses = {{Status::Faint, 5}, {Status::Sneaking, 5}};
     CHECK(collectors.transparency(on) == 124);
     CHECK(steam.transparency(on) == 160);

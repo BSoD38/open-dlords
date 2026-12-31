@@ -24,12 +24,12 @@ struct HandEmitter {
 
 // The effect that a status keeps on a creature, at a socket of its body. The kind is one that is held
 // (`effects::Life::held`).
-struct StatusEffect {
+struct StatusVisual {
     std::uint32_t creature = 0;
     std::uint8_t socket = 0;
     std::uint8_t kind = 0;
 
-    auto operator<=>(const StatusEffect&) const = default;
+    auto operator<=>(const StatusVisual&) const = default;
 };
 
 } // namespace odl::simulation

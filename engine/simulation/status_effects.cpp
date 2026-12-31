@@ -26,8 +26,8 @@ std::optional<Simulation::Somebody> Simulation::somebody(std::optional<std::uint
     return actor != nullptr ? std::optional(Somebody{actor}) : std::nullopt;
 }
 
-data::Afflictions& Simulation::afflictions_of(Somebody who) {
-    return who.actor != nullptr ? who.actor->life.afflictions : leader_->character->afflictions;
+data::StatusEffects& Simulation::statuses_of(Somebody who) {
+    return who.actor != nullptr ? who.actor->life.status_effects : leader_->character->status_effects;
 }
 
 bool Simulation::lives(Somebody who) const {
@@ -79,14 +79,14 @@ rules::Fighter Simulation::fighter_of(Somebody who, const Vec3& struck_from, flo
 }
 
 Simulation::Attack Simulation::adjusted_by_statuses(Attack attack) {
-    if (!affliction_rules_) {
+    if (!status_rules_) {
         return attack;
     }
-    const auto& of_attacker = afflictions_of(attack.by);
-    const auto& of_target = afflictions_of(attack.on);
-    affliction_rules_->weigh(attack.attacker, of_attacker, attack.target, of_target, attack.missile, random_);
+    const auto& of_attacker = statuses_of(attack.by);
+    const auto& of_target = statuses_of(attack.on);
+    status_rules_->weigh(attack.attacker, of_attacker, attack.target, of_target, attack.missile, random_);
     attack.avenged = of_target.has(Status::Vengeance);
-    if (const auto touch = attack.missile ? std::nullopt : affliction_rules_->touch_weapon(of_attacker)) {
+    if (const auto touch = attack.missile ? std::nullopt : status_rules_->touch_weapon(of_attacker)) {
         auto effect = spell_rules_->effect(touch->spell);
         effect.grows = true;
         attack.weapon.damage = spell_rules_->grown(touch->damage, effect, spell_caster(attack.by, effect));
@@ -111,27 +111,27 @@ void Simulation::apply_side_effects(const Attack& attack, const rules::AttackRes
     if (result.throws_sparks()) {
         effect_launches_.push_back(sparks_between(by, on, result.meets_shield()));
     }
-    if (!affliction_rules_) {
+    if (!status_rules_) {
         if (const auto kind = rules::hit_effect_of(attack.item, attack.attacker); kind && result.shows_hit_effect()) {
             effect_launches_.push_back(hit_effect_between(by, on, *kind));
         }
         return;
     }
-    auto& of_attacker = afflictions_of(attack.by);
-    auto& of_target = afflictions_of(attack.on);
+    auto& of_attacker = statuses_of(attack.by);
+    auto& of_target = statuses_of(attack.on);
     auto effect = rules::strike_effect_of(
         attack.item, attack.attacker,
-        attack.missile ? rules::StrikeEffect{} : affliction_rules_->weapon_spell(of_attacker.enchantment.spell).effect);
+        attack.missile ? rules::StrikeEffect{} : status_rules_->weapon_spell(of_attacker.enchantment.spell).effect);
     if (result.damage > 0) {
         const bool heals = combat_rules_->is_steam_version() && attack.attacker.member && !attack.missile &&
                            of_attacker.has(Status::Bloodlust);
-        const auto taken = affliction_rules_->hit(
+        const auto taken = status_rules_->hit(
             of_target, being_of(attack.on), of_attacker, being_of(attack.by),
             {attack.item, effect, result.force, attack.missile, attack.missile ? rules::Touch{} : touch_of(attack.by)},
             random_);
         effect = taken.shown;
         if (heals) {
-            heal(attack.by, affliction_rules_->healing_of_bloodlust(result.damage, random_));
+            heal(attack.by, status_rules_->healing_of_bloodlust(result.damage, random_));
         }
         if (taken.kills) {
             hurt(attack.on, most_hit_points_of(attack.on), attack.by);
@@ -147,7 +147,7 @@ void Simulation::apply_side_effects(const Attack& attack, const rules::AttackRes
         spit_at(attack);
     }
     if (attack.avenged && result.damage > 0) {
-        hurt(attack.by, affliction_rules_->vengeance_damage(result.damage, random_), std::nullopt);
+        hurt(attack.by, status_rules_->vengeance_damage(result.damage, random_), std::nullopt);
     }
 }
 
@@ -158,8 +158,7 @@ void Simulation::spit_at(const Attack& attack) {
     effect.level = 5;
     effect.grows = combat_rules_->is_steam_version();
     const int damage = rules::roll(
-        spell_rules_->grown(affliction_rules_->spitting_shield_damage(), effect, spell_caster(attack.on, effect)),
-        random_);
+        spell_rules_->grown(status_rules_->spitting_shield_damage(), effect, spell_caster(attack.on, effect)), random_);
     const auto from = side(attack.on);
     const auto to = side(attack.by);
     hurt(attack.by, damage, attack.on);
@@ -170,7 +169,7 @@ void Simulation::spit_at(const Attack& attack) {
 }
 
 int Simulation::hurt(Somebody on, std::int32_t damage, std::optional<Somebody> by, bool felt, bool bleeds) {
-    const bool avenged = by && affliction_rules_ && afflictions_of(on).has(Status::Vengeance);
+    const bool avenged = by && status_rules_ && statuses_of(on).has(Status::Vengeance);
     int lost = 0;
     if (on.actor != nullptr) {
         lost = on.actor->be_hurt(damage, by && by->actor == nullptr, felt, bleeds);
@@ -181,7 +180,7 @@ int Simulation::hurt(Somebody on, std::int32_t damage, std::optional<Somebody> b
         }
     }
     if (avenged && lost > 0) {
-        hurt(*by, affliction_rules_->vengeance_damage(lost, random_), std::nullopt);
+        hurt(*by, status_rules_->vengeance_damage(lost, random_), std::nullopt);
     }
     return lost;
 }
@@ -220,28 +219,28 @@ void Simulation::provoke(Somebody who, std::optional<Somebody> by) {
 }
 
 void Simulation::stop_hiding(Somebody who) {
-    if (affliction_rules_ && combat_rules_->is_steam_version()) {
-        std::erase_if(afflictions_of(who).statuses, [](const data::Afflictions::Given& given) {
+    if (status_rules_ && combat_rules_->is_steam_version()) {
+        std::erase_if(statuses_of(who).statuses, [](const data::StatusEffects::Given& given) {
             return given.status == Status::Sneaking || given.status == Status::Unseen;
         });
     }
 }
 
-void Simulation::suffer(Somebody who, float seconds) {
-    auto& on = afflictions_of(who);
+void Simulation::update_statuses(Somebody who, float seconds) {
+    auto& on = statuses_of(who);
     const bool was_owned = on.owner.has_value();
-    const auto passed = affliction_rules_->pass(on, being_of(who), seconds, random_);
-    if (passed.damage > 0) {
-        hurt(who, passed.damage, std::nullopt, true);
+    const auto result = status_rules_->update(on, being_of(who), seconds, random_);
+    if (result.damage > 0) {
+        hurt(who, result.damage, std::nullopt, true);
     }
     if (who.actor == nullptr) {
-        if (passed.poisoned) {
+        if (result.poisoned) {
             leader_->suffer_poison();
         }
         return;
     }
     auto& actor = *who.actor;
-    if (passed.poisoned) {
+    if (result.poisoned) {
         actor.suffer_poison();
     }
     if (was_owned && !on.owner) {
@@ -250,12 +249,12 @@ void Simulation::suffer(Somebody who, float seconds) {
     actor.life.set_disposition({!rules::fights(on), on.has(Condition::Insane), on.has(Status::Hated)});
 }
 
-void Simulation::pass_the_time_of_afflictions(float seconds) {
-    if (!affliction_rules_) {
+void Simulation::update_all_statuses(float seconds) {
+    if (!status_rules_) {
         return;
     }
     if (leader_ && leader_->character != nullptr && !leader_->dead()) {
-        suffer({}, seconds);
+        update_statuses({}, seconds);
     }
     const bool pools_fill = (until_pools_fill_ -= seconds) <= 0.0F;
     until_pools_fill_ += pools_fill ? rules::seconds_to_give_back : 0.0F;
@@ -267,7 +266,7 @@ void Simulation::pass_the_time_of_afflictions(float seconds) {
         if (pools_fill) {
             rules::give_back(actor.pool, actor.kind());
         }
-        suffer({&actor}, seconds);
+        update_statuses({&actor}, seconds);
     }
 }
 

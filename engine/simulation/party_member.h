@@ -3,7 +3,7 @@
 #include "engine/data/action_table.h"
 #include "engine/level/creatures.h"
 #include "engine/model/playback.h"
-#include "engine/rules/afflictions.h"
+#include "engine/rules/status_effects.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/creature_moves.h"
 #include "engine/simulation/acting_creature.h"
@@ -103,7 +103,7 @@ public:
     bool can_use_items() const { return is_well() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_; }
     // Alive, on its own feet and not in a jump. `update` ignores the steering of any other member.
     bool can_turn() const {
-        return !dead() && until_recovered_ <= 0.0F && rules::can_walk(afflictions()) && movement.can_turn();
+        return !dead() && until_recovered_ <= 0.0F && rules::can_walk(status_effects()) && movement.can_turn();
     }
     // The attack that a spell makes at once need not wait for the end of the cast.
     void get_ready() { until_ready_ = 0.0F; }
@@ -144,9 +144,9 @@ private:
     static constexpr float seconds_of_a_fight = 5.0F;
 
     // None for a member without a character.
-    const data::Afflictions& afflictions() const;
+    const data::StatusEffects& status_effects() const;
     // Alive, and neither held nor ill.
-    bool is_well() const { return !dead() && rules::can_act(afflictions()); }
+    bool is_well() const { return !dead() && rules::can_act(status_effects()); }
 
     std::size_t action_now() const;
     bool on_its_feet() const;

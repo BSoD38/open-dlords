@@ -357,7 +357,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                           .experience = member.experience,
                           .experience_of_level = play.growth().experience_of_level(member.level).asked,
                           .experience_of_next_level = play.growth().next_level(member).asked,
-                          .poisoned = member.afflictions.poison > 0,
+                          .poisoned = member.status_effects.poison > 0,
                           .body_type = data::party_body_type(member.race, member.woman)},
                          static_cast<double>(SDL_GetTicksNS()) * 1e-9, static_cast<float>(extent.height));
     }
@@ -376,8 +376,8 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                             .experience = member.experience,
                             .experience_of_level = play.growth().experience_of_level(member.level).shown,
                             .experience_of_next_level = play.growth().next_level(member).shown,
-                            .poisoned = member.afflictions.has(data::Condition::Poisoned),
-                            .afraid = member.afflictions.has(data::Condition::Afraid),
+                            .poisoned = member.status_effects.has(data::Condition::Poisoned),
+                            .afraid = member.status_effects.has(data::Condition::Afraid),
                             .breath = play.breath(),
                             .most_breath = with_breath ? play.most_breath() : 0},
                            static_cast<float>(extent.width), static_cast<float>(extent.height));

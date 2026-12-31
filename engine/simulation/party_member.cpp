@@ -191,17 +191,17 @@ std::size_t PartyMember::action_now() const {
     return action::stand;
 }
 
-const data::Afflictions& PartyMember::afflictions() const {
-    static const data::Afflictions none;
-    return character != nullptr ? character->afflictions : none;
+const data::StatusEffects& PartyMember::status_effects() const {
+    static const data::StatusEffects none;
+    return character != nullptr ? character->status_effects : none;
 }
 
 int PartyMember::lose(std::int32_t hit_points, const rules::CombatRules& combat_rules, bool from_a_big_body_type) {
     if (character == nullptr || dead()) {
         return 0;
     }
-    const rules::AfflictionRules suffering(combat_rules.is_steam_version());
-    hit_points = suffering.past_the_aura(character->afflictions, hit_points);
+    const rules::StatusRules status_rules(combat_rules.is_steam_version());
+    hit_points = status_rules.past_the_aura(character->status_effects, hit_points);
     if (hit_points <= 0) {
         return 0;
     }
@@ -210,10 +210,10 @@ int PartyMember::lose(std::int32_t hit_points, const rules::CombatRules& combat_
     if (dead()) {
         coming_.clear();
         casting_.stop();
-        suffering.die(character->afflictions);
+        status_rules.die(character->status_effects);
         return hit_points;
     }
-    suffering.wake(character->afflictions);
+    status_rules.wake(character->status_effects);
     if (casting_.bears(hit_points, combat_rules.most_hit_points(*character))) {
         until_steady_ = combat_rules.seconds_recently_hurt();
         return hit_points;
@@ -234,7 +234,7 @@ int PartyMember::lose(std::int32_t hit_points, const rules::CombatRules& combat_
 void PartyMember::suffer_poison() {
     if (character != nullptr && !dead() && --character->hit_points == 0) {
         break_off();
-        rules::AfflictionRules(false).die(character->afflictions);
+        rules::StatusRules(false).die(character->status_effects);
     }
 }
 
@@ -458,19 +458,19 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         until_shot_.reset();
         shot_leaves_ = !dead();
     }
-    const auto& suffers = afflictions();
-    const bool was_held = std::exchange(held_, !dead() && !rules::can_walk(suffers));
-    const bool held_anew = std::exchange(held_for_, suffers.rooted) < suffers.rooted;
+    const auto& statuses = status_effects();
+    const bool was_held = std::exchange(held_, !dead() && !rules::can_walk(statuses));
+    const bool held_anew = std::exchange(held_for_, statuses.rooted) < statuses.rooted;
     std::optional<std::uint16_t> gets_up;
     if (held_ && (!was_held || held_anew)) {
         break_off();
-        lies_by_ = suffers.hold_action;
+        lies_by_ = statuses.hold_action;
         stagger_action_ = lies_by_ != 0 ? lies_by_ : action::stand;
-    } else if (held_ && (gets_up = rules::getting_up(lies_by_, suffers.rooted))) {
+    } else if (held_ && (gets_up = rules::getting_up(lies_by_, statuses.rooted))) {
         lies_by_ = 0;
         stagger_action_ = *gets_up;
     }
-    if (!dead() && (suffers.has(data::Condition::Frozen) || suffers.has(data::Condition::InVines))) {
+    if (!dead() && (statuses.has(data::Condition::Frozen) || statuses.has(data::Condition::InVines))) {
         playback_.wait(seconds);
     }
     const bool is_staggered = (until_recovered_ > 0.0F || held_) && !dead();
@@ -530,7 +530,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         action_ = next;
         until_idle_ = least_time_until_idle;
     }
-    const bool is_ill = !dead() && suffers.has(data::Condition::Ill);
+    const bool is_ill = !dead() && statuses.has(data::Condition::Ill);
     const bool coughs = playback_.find(model::Playback::Role::Held) != nullptr;
     if (is_ill && !coughs) {
         does(rules::action::coughing);

@@ -9,7 +9,7 @@
 #include <optional>
 #include <vector>
 
-// What is wrong or right with a creature or a party member for a time (docs/systems/statuses.md).
+// The status effects of a creature or a party member (docs/systems/statuses.md).
 namespace odl::data {
 
 // The work of a spell. The numbers are the game's.
@@ -48,7 +48,7 @@ enum class Status : std::uint8_t {
 };
 inline constexpr std::size_t status_count = 32;
 
-// An ailment. The numbers are the game's.
+// A harmful status effect. The numbers are the game's.
 enum class Condition : std::uint8_t {
     Asleep = 0,
     Afraid = 1,
@@ -71,7 +71,7 @@ inline constexpr std::size_t condition_count = 14;
 enum class DamageType : std::uint8_t { Magic = 0, Fire = 1, Petrification = 2, Poison = 3, Ice = 4, Gas = 5 };
 
 // The saved state of one creature or party member. All times are in seconds.
-struct Afflictions {
+struct StatusEffects {
     struct Given {
         Status status{};
         float left = 0;
@@ -82,7 +82,7 @@ struct Afflictions {
     // The fire that it burns with, or its wound.
     struct Burn {
         float left = 0;
-        float whole = 0;
+        float total_seconds = 0;
         // Until the next damage.
         float next = 0;
         // 0 for flames that do no damage.
@@ -157,7 +157,7 @@ struct Afflictions {
         }
     }
 
-    bool operator==(const Afflictions&) const = default;
+    bool operator==(const StatusEffects&) const = default;
 };
 
 } // namespace odl::data

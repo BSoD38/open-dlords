@@ -53,7 +53,7 @@ rules::CasterState Simulation::state_of_the_caster() const {
     if (!leader_ || leader_->character == nullptr) {
         return {.busy = true};
     }
-    const auto& on = leader_->character->afflictions;
+    const auto& on = leader_->character->status_effects;
     const auto member = leader_->as_member();
     const auto target =
         std::ranges::find(actors_, member.foe, [](const Actor& actor) { return std::optional(actor.creature.number); });
@@ -84,7 +84,7 @@ rules::Refusal Simulation::cast(std::size_t place) {
     if (const auto refusal = spell_book_->cast(character, place, now, random_); refusal != rules::Refusal::None) {
         return refusal;
     }
-    const auto& on = character.afflictions;
+    const auto& on = character.status_effects;
     const bool steam = combat_rules_->is_steam_version();
     const auto& effect = spell_rules_->effect(spell->number);
     const auto power = spell_caster(Somebody{}, effect);
@@ -129,7 +129,7 @@ rules::SpellCaster Simulation::spell_caster(std::optional<Somebody> who, const r
     if (!who) {
         return {.nobody = true};
     }
-    const auto& on = afflictions_of(*who);
+    const auto& on = statuses_of(*who);
     if (who->actor == nullptr) {
         const auto& character = *leader_->character;
         const auto* spell = spells_->find(effect.spell);
@@ -154,7 +154,7 @@ rules::SpellCaster Simulation::spell_caster(std::optional<Somebody> who, const r
 
 rules::SpellTarget Simulation::spell_target(Somebody who, const Vec3& from) {
     const auto being = being_of(who);
-    const auto& on = afflictions_of(who);
+    const auto& on = statuses_of(who);
     rules::SpellTarget target{.fighter = fighter_of(who, from, rules::Spells::arc_of_a_shield),
                               .radius = being.radius,
                               .resistances = being.resistances,
@@ -162,7 +162,7 @@ rules::SpellTarget Simulation::spell_target(Somebody who, const Vec3& from) {
                               .divine_aura = on.aura,
                               .recent_holds = on.holds.count};
     rules::Fighter nobody;
-    affliction_rules_->weigh(nobody, {}, target.fighter, on, true, random_);
+    status_rules_->weigh(nobody, {}, target.fighter, on, true, random_);
     for (const auto& given : on.statuses) {
         target.statuses |= 1U << static_cast<unsigned>(given.status);
     }
@@ -242,7 +242,7 @@ void Simulation::choose_a_spell(Actor& actor, const std::optional<Member>& targe
                                           .clear_way = target && has_a_clear_way(actor, *target),
                                           .someone_is_hurt = hurt.has_value(),
                                           .summoned = static_cast<int>(own),
-                                          .silenced = actor.life.afflictions.has(Condition::Silenced),
+                                          .silenced = actor.life.status_effects.has(Condition::Silenced),
                                           .rationed = actor.until_unrationed > 0.0F};
     if (const auto chosen = rules::next_spell(kind, *spells_, actor.pool, situation, random_)) {
         start_cast(actor, chosen->spell, chosen->on_who_is_hurt ? hurt : std::nullopt);
@@ -252,7 +252,7 @@ void Simulation::choose_a_spell(Actor& actor, const std::optional<Member>& targe
 void Simulation::start_cast(Actor& actor, std::uint16_t number, std::optional<std::uint32_t> on_who_is_hurt) {
     const auto* spell = spells_ != nullptr ? spells_->find(number) : nullptr;
     if (spell == nullptr || !rules::can_pay(actor.pool, *spell) || actor.life.dead() ||
-        !rules::can_act(actor.life.afflictions)) {
+        !rules::can_act(actor.life.status_effects)) {
         return;
     }
     rules::pay(actor.pool, *spell);
@@ -268,7 +268,7 @@ void Simulation::start_cast(Actor& actor, std::uint16_t number, std::optional<st
         {.steam_version = combat_rules_->is_steam_version(),
          .body_type = actor.creature.body_type,
          .flies = actor.life.hovers(),
-         .silenced = actor.life.afflictions.has(Condition::Silenced),
+         .silenced = actor.life.status_effects.has(Condition::Silenced),
          .time_ms = static_cast<int>(spell->cast_time_ms) + static_cast<int>(1000.0F * actor.delay_of_a_cast()),
          .levels_above = static_cast<float>(spell_rules_->surplus(effect, power)) * rules::Spells::multiplier(power)},
         random_));
@@ -395,29 +395,29 @@ void Simulation::update_spell_streams(float seconds) {
         if (due.points) {
             auto target = spell_target(*on, from);
             const auto done = spell_rules_->stream_damage(effect, spell.caster, target, *due.points, flags, random_);
-            afflictions_of(*on).aura = target.divine_aura;
+            statuses_of(*on).aura = target.divine_aura;
             const int lost = deal_damage(spell, *on, target, done);
             provoke(*on, by);
             if (by && lost > 0) {
                 heal(*by, rules::Spells::given_back(effect, lost, random_));
             }
         }
-        if (due.ails && lives(*on)) {
+        if (due.applies_statuses && lives(*on)) {
             auto target = spell_target(*on, from);
-            const auto ails = spell_rules_->ailments_of_a_stream(effect, spell.caster, target, random_);
-            if (ails.seconds_ill > 0.0F) {
-                apply_condition(spell, *on, Condition::Ill, ails.seconds_ill);
+            const auto applied = spell_rules_->statuses_of_a_stream(effect, spell.caster, target, random_);
+            if (applied.seconds_ill > 0.0F) {
+                apply_condition(spell, *on, Condition::Ill, applied.seconds_ill);
             }
-            if (ails.seconds_paralysed > 0.0F) {
-                apply_condition(spell, *on, Condition::Paralysed, ails.seconds_paralysed);
+            if (applied.seconds_paralysed > 0.0F) {
+                apply_condition(spell, *on, Condition::Paralysed, applied.seconds_paralysed);
             }
-            if (ails.poison > 0) {
-                affliction_rules_->take_poison(afflictions_of(*on), ails.poison, random_);
+            if (applied.poison > 0) {
+                status_rules_->take_poison(statuses_of(*on), applied.poison, random_);
             }
-            if (ails.push > 0) {
-                push(*on,
-                     way_towards(from, side(*on).feet) *
-                         rules::push_of({rules::AttackResult::Outcome::Hit, ails.push, ails.push}, {}, target.fighter));
+            if (applied.push > 0) {
+                push(*on, way_towards(from, side(*on).feet) *
+                              rules::push_of({rules::AttackResult::Outcome::Hit, applied.push, applied.push}, {},
+                                             target.fighter));
             }
         }
         return due.over;
@@ -499,7 +499,7 @@ void Simulation::charge(Steering& steering) {
     }
     const auto foe = somebody(charge_->at);
     const auto& movement = leader_->movement;
-    if (foe && lives(*foe) && !leader_->dead() && rules::can_walk(leader_->character->afflictions) &&
+    if (foe && lives(*foe) && !leader_->dead() && rules::can_walk(leader_->character->status_effects) &&
         !movement.in_the_air()) {
         const auto way = side(*foe).feet - movement.feet();
         const float away = std::hypot(way.x, way.z);
@@ -524,12 +524,12 @@ void Simulation::apply_spell_to(const ArrivedSpell& spell, Somebody on, float ap
         !spell_rules_->reaches(effect, caster, target, apart)) {
         return;
     }
-    auto& suffers = afflictions_of(on);
+    auto& statuses = statuses_of(on);
     const auto keep = [&] {
-        suffers.aura = target.divine_aura;
-        if (target.recent_holds != suffers.holds.count) {
+        statuses.aura = target.divine_aura;
+        if (target.recent_holds != statuses.holds.count) {
             constexpr float forgotten_after = 20.0F;
-            suffers.holds = {target.recent_holds, forgotten_after};
+            statuses.holds = {target.recent_holds, forgotten_after};
         }
     };
     switch (effect.work) {
@@ -552,7 +552,7 @@ void Simulation::apply_spell_to(const ArrivedSpell& spell, Somebody on, float ap
         if (effect.condition) {
             apply_condition(spell, on, *effect.condition, seconds);
         } else {
-            affliction_rules_->give(suffers, being_of(on), effect.statuses.front().value(), seconds);
+            status_rules_->apply_status(statuses, being_of(on), effect.statuses.front().value(), seconds);
         }
         if (are_foes_of(effect.whom) || effect.one_target) {
             provoke(on, spell.by);
@@ -565,7 +565,7 @@ void Simulation::apply_spell_to(const ArrivedSpell& spell, Somebody on, float ap
         break;
     case Work::Poison:
         if (const int level = spell_rules_->poison(effect, caster, target, random_); level > 0) {
-            affliction_rules_->take_poison(suffers, level, random_);
+            status_rules_->take_poison(statuses, level, random_);
             provoke(on, spell.by);
         }
         keep();
@@ -574,8 +574,8 @@ void Simulation::apply_spell_to(const ArrivedSpell& spell, Somebody on, float ap
         if (on.actor == nullptr || !spell.by || spell.by->actor != nullptr || on.actor->life.behaviour().ally) {
             return;
         }
-        if (affliction_rules_->possess(suffers, being_of(on), level::first_party_member, effect.seconds.base,
-                                       being_of(*spell.by), random_)) {
+        if (status_rules_->possess(statuses, being_of(on), level::first_party_member, effect.seconds.base,
+                                   being_of(*spell.by), random_)) {
             on.actor->life.side_with_party(true);
         } else {
             provoke(on, spell.by);
@@ -587,8 +587,8 @@ void Simulation::apply_spell_to(const ArrivedSpell& spell, Somebody on, float ap
         if (weapon == nullptr || weapon->kind != 0) {
             return;
         }
-        suffers.enchantment = {static_cast<std::uint8_t>(effect.spell),
-                               spell_rules_->enchantment(effect, caster).seconds};
+        statuses.enchantment = {static_cast<std::uint8_t>(effect.spell),
+                                spell_rules_->enchantment(effect, caster).seconds};
         break;
     }
     default: return;
@@ -612,23 +612,23 @@ int Simulation::deal_damage(const ArrivedSpell& spell, Somebody on, const rules:
         effect_launches_.push_back(sparks_between(side(*spell.by), body, result.meets_shield()));
     }
     const int lost = hurt(on, result.damage, spell.by, false, spell.effect.damage_traits.draws_blood);
-    auto& suffers = afflictions_of(on);
+    auto& statuses = statuses_of(on);
     const auto being = being_of(on);
     if (done.burning) {
-        affliction_rules_->burn(suffers, being,
-                                {.left = done.burning->seconds,
-                                 .strength = done.burning->strength,
-                                 .sprite = 1,
-                                 .place = {0.0F, being.height / 2.0F, 0.0F},
-                                 .size = 512.0F,
-                                 .growth = 256.0F},
-                                std::nullopt, random_);
+        status_rules_->burn(statuses, being,
+                            {.left = done.burning->seconds,
+                             .strength = done.burning->strength,
+                             .sprite = 1,
+                             .place = {0.0F, being.height / 2.0F, 0.0F},
+                             .size = 512.0F,
+                             .growth = 256.0F},
+                            std::nullopt, random_);
     }
     if (done.seconds_frozen > 0.0F) {
         apply_condition(spell, on, Condition::Frozen, done.seconds_frozen);
     }
     if (done.seconds_slowed > 0.0F) {
-        affliction_rules_->give(suffers, being, Status::Slowed, done.seconds_slowed);
+        status_rules_->apply_status(statuses, being, Status::Slowed, done.seconds_slowed);
     }
     if (done.seconds_paralysed > 0.0F) {
         apply_condition(spell, on, Condition::Paralysed, done.seconds_paralysed);
@@ -649,7 +649,7 @@ int Simulation::deal_damage(const ArrivedSpell& spell, Somebody on, const rules:
 
 void Simulation::apply_condition(const ArrivedSpell& spell, Somebody on, Condition condition, float seconds) {
     const auto by = spell.by ? std::optional(being_of(*spell.by)) : std::nullopt;
-    affliction_rules_->afflict(afflictions_of(on), being_of(on), condition, seconds, by ? &*by : nullptr, random_);
+    status_rules_->apply_condition(statuses_of(on), being_of(on), condition, seconds, by ? &*by : nullptr, random_);
 }
 
 void Simulation::apply_statuses(const ArrivedSpell& spell, Somebody on, const rules::SpellTarget& target) {
@@ -658,14 +658,14 @@ void Simulation::apply_statuses(const ArrivedSpell& spell, Somebody on, const ru
     if (!seconds) {
         return;
     }
-    auto& suffers = afflictions_of(on);
+    auto& statuses = statuses_of(on);
     for (const auto status : effect.statuses) {
         if (status) {
-            affliction_rules_->give(suffers, being_of(on), *status, *seconds);
+            status_rules_->apply_status(statuses, being_of(on), *status, *seconds);
         }
     }
     if (effect.statuses.front() == Status::DivineAura) {
-        suffers.aura = std::max(suffers.aura, spell_rules_->aura(effect, spell.caster));
+        statuses.aura = std::max(statuses.aura, spell_rules_->aura(effect, spell.caster));
     }
     if (!effect.strikes) {
         return;
@@ -680,23 +680,23 @@ void Simulation::apply_statuses(const ArrivedSpell& spell, Somebody on, const ru
 
 void Simulation::cure(Somebody who, const rules::SpellCure& what) {
     using rules::Cure;
-    auto& on = afflictions_of(who);
+    auto& on = statuses_of(who);
     const auto being = being_of(who);
     if (what.points > 0) {
-        heal(who, affliction_rules_->healed(on, what.points, random_));
+        heal(who, status_rules_->healed(on, what.points, random_));
     }
     if (who.actor == nullptr && events_ != nullptr && events_->stops_healing()) {
         return;
     }
     if (what.seconds_off_holds > 0.0F) {
-        affliction_rules_->loosen(on, being, what.seconds_off_holds);
+        status_rules_->loosen(on, being, what.seconds_off_holds);
     }
     on.poison = std::max(on.poison - what.levels_off_poison, 0);
     auto& ill_for = on.conditions[static_cast<std::size_t>(Condition::Ill)];
     ill_for = std::max(ill_for - what.seconds_off_illness, 0.0F);
     const auto ends = [&](Condition condition) { return (what.ends >> static_cast<unsigned>(condition) & 1U) != 0; };
     if (ends(Condition::Paralysed)) {
-        affliction_rules_->release(on, being);
+        status_rules_->release(on, being);
     }
     for (const auto& [condition, by] : {std::pair{Condition::Poisoned, Cure::Poison},
                                         {Condition::Ill, Cure::Illness},
@@ -704,7 +704,7 @@ void Simulation::cure(Somebody who, const rules::SpellCure& what) {
                                         {Condition::Afraid, Cure::Fear},
                                         {Condition::Silenced, Cure::Silence}}) {
         if (ends(condition)) {
-            affliction_rules_->cure(on, being, by);
+            status_rules_->cure(on, being, by);
         }
     }
     if (what.ends_statuses) {
@@ -714,10 +714,10 @@ void Simulation::cure(Somebody who, const rules::SpellCure& what) {
 
 std::vector<HandEmitter> Simulation::hand_emitters() const {
     std::vector<HandEmitter> emitters;
-    if (!affliction_rules_) {
+    if (!status_rules_) {
         return emitters;
     }
-    const auto list = [&](std::uint32_t number, const Casting& casting, const data::Afflictions& on) {
+    const auto list = [&](std::uint32_t number, const Casting& casting, const data::StatusEffects& on) {
         for (const auto& emitter : casting.emitters()) {
             HandEmitter shown{number, static_cast<std::uint8_t>(emitter.socket), static_cast<std::uint8_t>(emitter.kind)};
             for (std::size_t i = 0; i < emitter.textures.size(); ++i) {
@@ -728,17 +728,17 @@ std::vector<HandEmitter> Simulation::hand_emitters() const {
             emitters.push_back(shown);
         }
         for (const auto& given : on.statuses) {
-            if (const auto kind = affliction_rules_->emitter_of(given.status)) {
+            if (const auto kind = status_rules_->emitter_of(given.status)) {
                 emitters.push_back({number, level::RightHand, *kind, textures_of(*kind)});
             }
         }
     };
     if (leader_ && leader_->character != nullptr && !leader_->dead()) {
-        list(level::first_party_member, leader_->casting(), leader_->character->afflictions);
+        list(level::first_party_member, leader_->casting(), leader_->character->status_effects);
     }
     for (const auto& actor : actors_) {
         if (actor.is_seen() && !actor.life.dead()) {
-            list(actor.creature.number, actor.life.casting(), actor.life.afflictions);
+            list(actor.creature.number, actor.life.casting(), actor.life.status_effects);
             for (std::uint8_t hand = 0; hand < actor.life.claws_lit().size(); ++hand) {
                 if (const auto kind = actor.life.claws_lit().at(hand)) {
                     emitters.push_back({actor.creature.number, hand, *kind, textures_of(*kind)});
@@ -749,30 +749,30 @@ std::vector<HandEmitter> Simulation::hand_emitters() const {
     return emitters;
 }
 
-std::vector<StatusEffect> Simulation::status_effects() const {
-    std::vector<StatusEffect> effects;
-    if (!affliction_rules_) {
+std::vector<StatusVisual> Simulation::status_visuals() const {
+    std::vector<StatusVisual> effects;
+    if (!status_rules_) {
         return effects;
     }
-    const auto list = [&](const Side& body, const data::Afflictions& on) {
+    const auto list = [&](const Side& body, const data::StatusEffects& on) {
         for (const auto& given : on.statuses) {
-            for (const auto& shown : affliction_rules_->effects_of(given.status, body.shield_socket)) {
+            for (const auto& shown : status_rules_->effects_of(given.status, body.shield_socket)) {
                 effects.push_back({body.number, shown.socket, shown.kind});
             }
         }
         for (std::size_t i = 0; i < data::condition_count; ++i) {
             const auto condition = static_cast<Condition>(i);
-            if (const auto shown = on.has(condition) ? affliction_rules_->effect_of(condition) : std::nullopt) {
+            if (const auto shown = on.has(condition) ? status_rules_->effect_of(condition) : std::nullopt) {
                 effects.push_back({body.number, shown->socket, shown->kind});
             }
         }
     };
     if (leader_ && leader_->character != nullptr && !leader_->dead()) {
-        list(side_of(*leader_), leader_->character->afflictions);
+        list(side_of(*leader_), leader_->character->status_effects);
     }
     for (const auto& actor : actors_) {
         if (actor.is_seen() && !actor.life.dead()) {
-            list(side_of(actor), actor.life.afflictions);
+            list(side_of(actor), actor.life.status_effects);
         }
     }
     return effects;

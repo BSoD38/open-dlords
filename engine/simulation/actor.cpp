@@ -167,8 +167,8 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
 void Actor::learn_to_cast(const rules::CombatRules& combat_rules, const data::SpellTable& spells, float strength) {
     constexpr float attack_base_delay = 0.5F;
     casts_ = true;
-    affliction_rules_ = rules::AfflictionRules(combat_rules.is_steam_version());
-    life.set_affliction_rules(affliction_rules_);
+    status_rules_ = rules::StatusRules(combat_rules.is_steam_version());
+    life.set_status_rules(status_rules_);
     pool = kind_.magic;
     delay_of_a_cast_ = combat_rules.attack_delay(kind_, strength) - attack_base_delay;
     auto shown = rules::cast_actions_of(
@@ -341,7 +341,7 @@ void Actor::crush(bool heavy) {
 
 void Actor::perish() {
     life.die();
-    affliction_rules_.die(life.afflictions);
+    status_rules_.die(life.status_effects);
     life.set_corpse_time(rules_.corpse_duration());
     until_searched_ = time_until_searched;
     died_ = true;
@@ -349,7 +349,7 @@ void Actor::perish() {
 }
 
 int Actor::lose(std::int32_t hit_points, bool from_a_big_body_type) {
-    hit_points = affliction_rules_.past_the_aura(life.afflictions, hit_points);
+    hit_points = status_rules_.past_the_aura(life.status_effects, hit_points);
     if (hit_points <= 0) {
         return 0;
     }
@@ -359,7 +359,7 @@ int Actor::lose(std::int32_t hit_points, bool from_a_big_body_type) {
         perish();
         return hit_points;
     }
-    affliction_rules_.wake(life.afflictions);
+    status_rules_.wake(life.status_effects);
     if (life.casting().bears(hit_points, most_hit_points_)) {
         until_steady_ = rules_.seconds_recently_hurt();
         return hit_points;
@@ -391,7 +391,7 @@ int Actor::be_hurt(std::int32_t damage, bool by_a_member, bool felt, bool bleeds
 }
 
 void Actor::wear_shield(const rules::AttackResult& result) {
-    if (shield_ != nullptr && result.meets_shield() && !rules::has_magic_shield(life.afflictions)) {
+    if (shield_ != nullptr && result.meets_shield() && !rules::has_magic_shield(life.status_effects)) {
         wear_shield(
             rules_.condition_after(result, {*shield_, rules::condition_of(*shield_, shield_condition_)}, random_));
     }
@@ -470,7 +470,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
         hold();
     }
     if (!life.dead() &&
-        (life.afflictions.has(data::Condition::Frozen) || life.afflictions.has(data::Condition::InVines))) {
+        (life.status_effects.has(data::Condition::Frozen) || life.status_effects.has(data::Condition::InVines))) {
         playback_.wait(seconds);
     }
     const Performer performer{creature.body_type, creature.mirrored,

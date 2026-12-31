@@ -1283,10 +1283,10 @@ TEST_CASE("a flyer keeps its height over the ground, goes where no floor is, and
     CHECK(living.creature.position().y == doctest::Approx(floor + flying_height));
     CHECK(std::ranges::count(living.started(), action::fly) == 0);
 
-    living.creature.afflictions.rooted = 1.0F;
+    living.creature.status_effects.rooted = 1.0F;
     living.live(0.6F);
     CHECK(living.creature.position().y == doctest::Approx(floor));
-    living.creature.afflictions.rooted = 0.0F;
+    living.creature.status_effects.rooted = 0.0F;
     living.live(1.5F);
     CHECK(living.creature.position().y == doctest::Approx(floor + flying_height));
     living.creature.die();

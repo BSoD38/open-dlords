@@ -332,7 +332,7 @@ TEST_CASE("a creature plays what it does, once its model is there") {
         const auto poses = lasting_a_second({0, 50, 54, 55, 230});
         auto& actor = world.add(creature_at(-2000, 0, 1), std::nullopt, 0);
         actor.start(poses, 300.0F, world.now);
-        auto& on = actor.life.afflictions;
+        auto& on = actor.life.status_effects;
         on.rooted = 5.0F;
         on.hold_action = rules::action::paralysed;
         world.live(0.5F);
@@ -1651,7 +1651,7 @@ TEST_CASE("an event has a creature lose no hit points, with a script or without,
             CHECK(actor->life.can_be_hurt());
         }
         SUBCASE("one of stone stays as it is") {
-            actor->life.afflictions.stone = true;
+            actor->life.status_effects.stone = true;
             world.flags.set(segment, 5, 1);
             world.live(frame);
             CHECK(actor->life.can_be_hurt());

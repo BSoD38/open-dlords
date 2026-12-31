@@ -186,11 +186,11 @@ private:
 // The effects that statuses keep on creatures, as long as the simulation lists them. Each then fades out.
 class EffectsOfStatuses {
 public:
-    void follow(Effects& effects, std::span<const simulation::StatusEffect> wanted,
+    void follow(Effects& effects, std::span<const simulation::StatusVisual> wanted,
                 const effects::Surroundings& around);
 
 private:
-    std::map<simulation::StatusEffect, std::optional<std::uint32_t>> held_;
+    std::map<simulation::StatusVisual, std::optional<std::uint32_t>> held_;
 };
 
 } // namespace odl::scene

@@ -77,8 +77,8 @@ struct Battle : Field {
         simulation->set_spell_rules(spells, character_rules);
     }
 
-    data::Afflictions& on(std::uint32_t number) {
-        return number == me ? character.afflictions : actor(number).life.afflictions;
+    data::StatusEffects& on(std::uint32_t number) {
+        return number == me ? character.status_effects : actor(number).life.status_effects;
     }
     void apply_spell(std::uint16_t number, std::uint32_t caster, std::uint32_t target) {
         const auto at = target == me ? simulation->leader()->movement.feet() : actor(target).creature.position;
@@ -402,8 +402,8 @@ TEST_CASE("the leader casts from a scroll, which is used up, and heals itself") 
         battle.apply_spell(spell::heal, me, me);
         CHECK(battle.character.hit_points > 1);
         CHECK(battle.character.hit_points <= rules::CombatRules(steam).most_hit_points(battle.character));
-        battle.character.afflictions.conditions[static_cast<std::size_t>(Condition::Paralysed)] = 2.0F;
-        battle.character.afflictions.held = 2.0F;
+        battle.character.status_effects.conditions[static_cast<std::size_t>(Condition::Paralysed)] = 2.0F;
+        battle.character.status_effects.held = 2.0F;
         CHECK(battle.simulation->state_of_the_caster().held);
         CHECK(battle.simulation->cast(0) == Refusal::Held);
         battle.live(2.5F);
@@ -515,7 +515,7 @@ TEST_CASE("a leader that goes to another level leaves its casts, its charge and 
 TEST_CASE("a creature with the Anti-Magic Shield sends a missile back while its guard is up") {
     Battle battle;
     battle.apply_spell(spell::anti_magic, me, me);
-    REQUIRE(battle.character.afflictions.has(Status::AntiMagicShield));
+    REQUIRE(battle.character.status_effects.has(Status::AntiMagicShield));
     battle.add(start + ahead, first, monster,
                {.hit_points = 100000, .speed = 0, .spell = spell::magic_missile, .strike = 0});
     battle.character.carried = {{.item = Battle::shield, .worn = true}};
@@ -528,7 +528,7 @@ TEST_CASE("vengeance reflects a part of the damage of a spell and of an attack")
     Battle battle(true);
     battle.add(start + ahead, first, monster, {.hit_points = 100000, .speed = 0, .strike = 0});
     battle.apply_spell(spell::vengeance, me, me);
-    REQUIRE(battle.character.afflictions.has(Status::Vengeance));
+    REQUIRE(battle.character.status_effects.has(Status::Vengeance));
     battle.apply_spell(spell::magic_missile, first, me);
     CHECK(battle.character.hit_points < 100000);
     const auto after_a_spell = battle.hit_points_of(first);
@@ -656,15 +656,15 @@ TEST_CASE("an item that is consumed when it is picked up burns all who are near"
 
 TEST_CASE("the statuses and the casts of the leader show") {
     Battle battle;
-    CHECK(battle.simulation->status_effects().empty());
+    CHECK(battle.simulation->status_visuals().empty());
     CHECK(battle.simulation->hand_emitters().empty());
     battle.apply_spell(spell::rune_shield, me, me);
-    REQUIRE(battle.character.afflictions.has(Status::RuneShield));
-    const auto effects = battle.simulation->status_effects();
+    REQUIRE(battle.character.status_effects.has(Status::RuneShield));
+    const auto effects = battle.simulation->status_visuals();
     REQUIRE(!effects.empty());
     CHECK(effects.front().creature == me);
     battle.live(120.0F);
-    CHECK(battle.simulation->status_effects().empty());
+    CHECK(battle.simulation->status_visuals().empty());
 }
 
 TEST_CASE("the lit claws of a creature show on its hands until its attack is over or it dies") {

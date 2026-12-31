@@ -985,7 +985,7 @@ void SceneEvents::give(Trigger& trigger, const EventScripts::Instruction& instru
     enum Gift : std::int32_t { Healing = 0, OfAttribute = 2, OfHeraldry = 3, OfSkill = 4 };
     constexpr std::int32_t first_heraldry = 100;
     auto* member = character_of(actor);
-    if (member == nullptr || member->hit_points <= 0 || member->afflictions.stone) {
+    if (member == nullptr || member->hit_points <= 0 || member->status_effects.stone) {
         return;
     }
     auto gift = operand_of(trigger, instruction, 0);

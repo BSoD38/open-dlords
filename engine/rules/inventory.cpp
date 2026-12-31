@@ -1,6 +1,6 @@
 #include "engine/rules/inventory.h"
 
-#include "engine/rules/afflictions.h"
+#include "engine/rules/status_effects.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/dice.h"
 
@@ -399,10 +399,10 @@ float Inventory::use(Character& member, std::size_t place, std::minstd_rand& ran
         fill_other_crystals(member, place);
         return busy_with_the_crystals;
     }
-    const AfflictionRules suffering(steam_version_);
+    const StatusRules status_rules(steam_version_);
     if (item.use_effect == ItemRecord::Cure) {
-        suffering.cure(member.afflictions, {.member = true, .hit_points = member.hit_points},
-                       static_cast<Cure>(item.use_parameter));
+        status_rules.cure(member.status_effects, {.member = true, .hit_points = member.hit_points},
+                          static_cast<Cure>(item.use_parameter));
     } else {
         const CombatRules rules(steam_version_);
         const bool heals = item.use_effect == ItemRecord::RestoreHealth;
@@ -417,7 +417,7 @@ float Inventory::use(Character& member, std::size_t place, std::minstd_rand& ran
         if ((member.heraldries >> alchemist & 1U) != 0) {
             amount += amount / 10 + below(random, 2);
         }
-        amount = heals ? suffering.healed(member.afflictions, amount, random) : amount;
+        amount = heals ? status_rules.healed(member.status_effects, amount, random) : amount;
         auto& restored = heals ? member.hit_points : member.mana;
         restored = std::min(restored + amount, std::max(most, restored));
     }

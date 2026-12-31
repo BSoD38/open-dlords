@@ -424,11 +424,11 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
             spell_book_->pass_time(*leader_->character, seconds,
                                    {.in_a_fight = leader_->in_a_fight(),
                                     .casting = leader_->casting().under_way(),
-                                    .sneaking = leader_->character->afflictions.has(data::Status::Sneaking)});
+                                    .sneaking = leader_->character->status_effects.has(data::Status::Sneaking)});
         }
         auto steered = steering_;
-        if (affliction_rules_ && leader_->character != nullptr) {
-            steered.pace *= affliction_rules_->pace(leader_->character->afflictions, true);
+        if (status_rules_ && leader_->character != nullptr) {
+            steered.pace *= status_rules_->pace(leader_->character->status_effects, true);
             charge(steered);
         }
         leader_->update(seconds, now, steered, paths_);
@@ -457,7 +457,7 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         see_to_the_member(seconds);
     }
     update_summoned(seconds);
-    pass_the_time_of_afflictions(seconds);
+    update_all_statuses(seconds);
     fellows_.clear();
     for (const auto& actor : actors_) {
         fellows_.push_back(actor.as_others_see_it());
@@ -614,8 +614,8 @@ void Simulation::shoot_magic_with_the_leader() {
 }
 
 float Simulation::leader_attack_delay(float seconds, bool melee) const {
-    return affliction_rules_ ? affliction_rules_->wait_after_an_attack(leader_->character->afflictions, seconds, melee)
-                             : seconds;
+    return status_rules_ ? status_rules_->wait_after_an_attack(leader_->character->status_effects, seconds, melee)
+                         : seconds;
 }
 
 Vec3 Simulation::way_of_the_look(float above_it) const {
@@ -787,7 +787,7 @@ effects::Surroundings Simulation::surroundings() const {
 
 effects::Guard Simulation::guard_of(std::uint32_t creature, const Vec3& from, float arc) const {
     using effects::Guard;
-    const auto of_magic = [](const data::Afflictions& on) -> std::optional<Guard> {
+    const auto of_magic = [](const data::StatusEffects& on) -> std::optional<Guard> {
         if (!rules::has_magic_shield(on)) {
             return std::nullopt;
         }
@@ -804,7 +804,7 @@ effects::Guard Simulation::guard_of(std::uint32_t creature, const Vec3& from, fl
             !is_at_the_guard_of(side_of(*leader_), from, arc)) {
             return Guard::None;
         }
-        if (const auto guard = of_magic(leader_->character->afflictions)) {
+        if (const auto guard = of_magic(leader_->character->status_effects)) {
             return *guard;
         }
         for (const auto& carried : leader_->character->carried) {
@@ -823,7 +823,7 @@ effects::Guard Simulation::guard_of(std::uint32_t creature, const Vec3& from, fl
     if (actor == actors_.end() || !actor->life.guards() || !is_at_the_guard_of(side_of(*actor), from, arc)) {
         return Guard::None;
     }
-    if (const auto guard = of_magic(actor->life.afflictions)) {
+    if (const auto guard = of_magic(actor->life.status_effects)) {
         return *guard;
     }
     const auto body_type = actor->creature.body_type;
@@ -1011,7 +1011,7 @@ void Simulation::strike_the_leader(Actor& actor, const Landing& landing) {
 // A shield of magic does not wear.
 int Simulation::wear_leader_equipment(const rules::AttackResult& result) {
     auto& character = *leader_->character;
-    if (!rules::has_magic_shield(character.afflictions)) {
+    if (!rules::has_magic_shield(character.status_effects)) {
         combat_rules_->wear_shield(character, *items_, result, random_);
     }
     return combat_rules_->wear_armour(character, *items_, result, random_);
@@ -1183,7 +1183,7 @@ void Simulation::update_breath(float seconds) {
     const float most_tilt = combat_rules_->is_steam_version() ? 248.0F : 256.0F;
     const float bent = height / 2.0F * std::max(movement.tilt(), 0.0F) / most_tilt;
     const auto mouth = raised(head, -bent);
-    const bool breathes_water = leader_->character->afflictions.has(data::Status::BreathOfAir);
+    const bool breathes_water = leader_->character->status_effects.has(data::Status::BreathOfAir);
     switch (leader_->breathe(seconds, !breathes_water && paths_.liquid_at(head) == Liquid::Water,
                              combat_rules_->most_breath(*leader_->character))) {
     case PartyMember::Breath::Lasts: break;
@@ -1483,7 +1483,7 @@ void Simulation::apply_event_outcome(double now) {
     }
     for (const auto& [id, can_be_hurt] : outcome.vulnerabilities) {
         auto* found = creature_with(id);
-        if (found != nullptr && !found->life.dead() && !found->life.afflictions.stone) {
+        if (found != nullptr && !found->life.dead() && !found->life.status_effects.stone) {
             found->life.set_can_be_hurt(can_be_hurt);
         }
     }

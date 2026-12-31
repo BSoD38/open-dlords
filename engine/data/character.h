@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/data/afflictions.h"
+#include "engine/data/status_effects.h"
 #include "engine/data/character_rules.h"
 #include "engine/data/item_make.h"
 #include "engine/formats/text.h"
@@ -94,7 +94,7 @@ struct Character {
     std::int32_t gold = 0;
     // How long the member has held its breath, in seconds.
     float under_water_for = 0;
-    Afflictions afflictions;
+    StatusEffects status_effects;
     std::vector<Carried> carried;
     // Whether the worn ranged weapon is in hand instead of the melee weapon.
     bool ranged_in_hand = false;

@@ -402,7 +402,7 @@ RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a memb
             visit.movement().set_position({0.0F, area_of(45, 2, 497).max.y - 4096.0F, 0.0F});
             visit.pass_time(0.1F);
             CHECK(visit.character.hit_points == 8);
-            CHECK(visit.character.afflictions.burn.left > 7.0F);
+            CHECK(visit.character.status_effects.burn.left > 7.0F);
             visit.pass_time(0.4F);
             CHECK(visit.scene.simulation().leader()->dead());
             const auto moved = visit.logic.events()->take_party_move();

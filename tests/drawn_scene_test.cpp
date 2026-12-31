@@ -218,7 +218,7 @@ TEST_CASE("an emitter on a hand and the effect of a status stay with their creat
     scene::EffectsOfStatuses statuses;
     std::vector<simulation::HandEmitter> hands{{.creature = 9, .socket = 0, .emitter = 0}};
     // Kind 12 is the model of a hold.
-    std::vector<simulation::StatusEffect> held{{.creature = 9, .socket = 0, .kind = 12}};
+    std::vector<simulation::StatusVisual> held{{.creature = 9, .socket = 0, .kind = 12}};
     const auto pass = [&](float seconds) {
         emitters.follow(effects, hands, around);
         statuses.follow(effects, held, around);

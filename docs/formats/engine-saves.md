@@ -103,16 +103,16 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `under_water_for` | The seconds for which it has [held its breath](../systems/statuses.md#under-water). 0 in a file without the key |
 | `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn. One that has worn has `condition`, what is left of its durability, and one that is not made as its record says has `make`: its `quality`, its `grade` and its `bonuses`, each with its [kind](item-table.md#item-instances) and its amount. One that was [used](../systems/inventory.md#using-an-item) has `cooldown`, the seconds until it can be used again. One that has lost [charges](../systems/spells.md#what-a-cast-takes) has `spent`, how many of them, and one that gets charges back has `recharging`, the seconds that count towards the next. `learned` is `true` for a spell or an ability in the book of a member of the Steam release |
 | `ranged_in_hand` | Whether it holds [its ranged weapon](../systems/inventory.md#the-melee-and-the-ranged-weapon) and not the melee one. `false` in a file without the key |
-| `afflictions` | [What is wrong or right with it](#afflictions) for a time. Nothing in a file without the key |
+| `status_effects` | [Its status effects](#status-effects). Nothing in a file without the key |
 | `quests` | The values that are not 0, of 256 |
 | `acquaintances` | For the characters of each [script](../systems/npc-scripts.md) that had to do with the member: the 32 bits that the script keeps of it (`pflag`), and what the member can ask them about, in the order learned, with whether it has asked |
 
 A race, a heraldry, a skill, a quest or a status that the game has no number for is refused, and so is an
 `id` that is no UUID: it becomes the name of a folder.
 
-### Afflictions
+### Status effects
 
-`odl::data::Afflictions`, of a member and of a creature. All times are in seconds, and what a file leaves
+`odl::data::StatusEffects`, of a member and of a creature. All times are in seconds, and what a file leaves
 out is 0 or none. A time or a number beyond what play gives becomes the nearest that the rules can reckon
 with: 0 to 1,000,000, 16 for the level of a poison and 3 for a `count`.
 
@@ -126,7 +126,7 @@ with: 0 to 1,000,000, 16 for the level of a poison and 3 for a `count`.
 | `diseased`, `stone` | |
 | `owner`, `owned_for` | The member that it fights for, and for how long, 0 for good |
 | `flees`, `aura` | Of the Steam release: how long it runs away in fear, and the points left of Divine Aura |
-| `burn` | [Its fire or wound](../systems/statuses.md#fire-and-wounds): the time `left` of the `whole`, the time to the `next` damage, the `strength`, the `sprite` of the flames with their `place` from its feet, `size` and `growth` a second |
+| `burn` | [Its fire or wound](../systems/statuses.md#fire-and-wounds): the time `left` of the `total_seconds`, the time to the `next` damage, the `strength`, the `sprite` of the flames with their `place` from its feet, `size` and `growth` a second |
 | `enchantment` | The `spell` on its melee weapon, and the time `left` |
 | `holds`, `frosts` | Of the Steam release: how often a member was held or frozen lately (`count`), and when that is `forgotten_in` |
 
@@ -163,7 +163,7 @@ not as the tables have them are there.
 |---|---|
 | `doors` | Those that are not shut: how far each is open, and how far it still goes if it stops before its end |
 | `waypoints` | Those at a door that are not as with every door shut |
-| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone, and `holds`, the numbers of the [items on its body](../systems/treasure.md#what-the-dead-leave). One whose shield has worn has `shield_condition`, 0 for one that broke, and one whose weapons have worn has `weapon_condition` and `second_weapon_condition`. One without a script that an event has made impossible to hurt has `cannot_be_hurt`; for one with a script, the `orders` of the script say so. One of a kind that both walks and [flies](../systems/creature-behaviour.md#flying) has `flies`, whether it is in the air. `afflictions` are [as those of a member](#afflictions) |
+| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone, and `holds`, the numbers of the [items on its body](../systems/treasure.md#what-the-dead-leave). One whose shield has worn has `shield_condition`, 0 for one that broke, and one whose weapons have worn has `weapon_condition` and `second_weapon_condition`. One without a script that an event has made impossible to hurt has `cannot_be_hurt`; for one with a script, the `orders` of the script say so. One of a kind that both walks and [flies](../systems/creature-behaviour.md#flying) has `flies`, whether it is in the air. `status_effects` is [as that of a member](#status-effects) |
 | `broken` | The [props in pieces](../systems/prop-animation.md#a-prop-that-breaks), by their numbers among the objects |
 | `spawned` | (`made` in an older file.) The living creatures that [an encounter spawned](../systems/random-encounters.md#what-the-code-here-does): the monster, its [spawn flags](../systems/monsters-and-items.md#a-monster), its number among the objects, what one of `creatures` has, and `stronger`, the tenths that the encounter or the spell added to its [strength](../systems/statuses.md#the-strength-of-a-creature). One that a [spell has summoned](../systems/spells.md#summoning) has `summoned`: its `owner`, 0 for the member and none once it has broken free, the `seconds_left` until it leaves, and `loyal_for`, the seconds until it may break free |
 | `taken` | The items placed there that somebody has picked up, likewise |

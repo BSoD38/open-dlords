@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/data/afflictions.h"
+#include "engine/data/status_effects.h"
 #include "engine/data/spell_table.h"
 #include "engine/formats/data_tables.h"
 #include "engine/rules/combat.h"
@@ -45,7 +45,7 @@ struct SpellEffect {
         Heal,
         // `Spells::poison`.
         Poison,
-        // `AfflictionRules::possess`, for `seconds`.
+        // `StatusRules::possess`, for `seconds`.
         Possession,
         // `Spells::enchantment`.
         EnchantWeapon,
@@ -202,7 +202,7 @@ struct SpellDamage {
 
 // What a healing spell does to one target.
 struct SpellCure {
-    // For `AfflictionRules::healed`.
+    // For `StatusRules::healed`.
     int points = 0;
     // Off sleep, paralysis, frost and vines. When it ends one that has a time of its own, all four end.
     float seconds_off_holds = 0;
@@ -238,8 +238,8 @@ public:
     struct Due {
         // For `Spells::stream_damage`, when damage is due.
         std::optional<int> points{};
-        // `Spells::ailments_of_a_stream` are due.
-        bool ails = false;
+        // `Spells::statuses_of_a_stream` are due.
+        bool applies_statuses = false;
         // The stream has left the target: these doses are done with.
         bool over = false;
 
@@ -264,7 +264,7 @@ struct StreamFlags {
     bool pushes_nobody = false;
 };
 
-struct StreamAilments {
+struct StreamStatuses {
     float seconds_ill = 0;
     float seconds_paralysed = 0;
     int poison = 0;
@@ -328,7 +328,7 @@ public:
     // `flags` starts anew in each frame.
     SpellDamage stream_damage(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target, int points,
                               StreamFlags& flags, std::minstd_rand& random) const;
-    StreamAilments ailments_of_a_stream(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
+    StreamStatuses statuses_of_a_stream(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
                                         std::minstd_rand& random) const;
     // The hit points that the caster of a stream gets of those that it took.
     static int given_back(const SpellEffect& effect, int lost, std::minstd_rand& random);

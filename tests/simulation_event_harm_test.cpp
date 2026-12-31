@@ -62,7 +62,7 @@ struct Haunted {
         field->live(frame);
     }
     std::int32_t lost() const { return 100000 - field->character.hit_points; }
-    data::Afflictions& on() { return field->character.afflictions; }
+    data::StatusEffects& on() { return field->character.status_effects; }
 };
 
 } // namespace

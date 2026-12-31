@@ -9,7 +9,7 @@
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_navigation.h"
 #include "engine/level/doors.h"
-#include "engine/rules/afflictions.h"
+#include "engine/rules/status_effects.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/encounters.h"
 #include "engine/rules/growth.h"
@@ -124,14 +124,14 @@ public:
         spell_flights_ = SpellFlights(rules.is_steam_version());
     }
     // Sets the spells of the game and what the races of the members resist, which have to outlive this object. This
-    // needs combat rules, and comes before the creatures are added. Without this call nobody casts or suffers from an
-    // affliction, and no charge, mana or cooldown of the leader comes back.
+    // needs combat rules, and comes before the creatures are added. Without this call nobody casts or gets a status
+    // effect, and no charge, mana or cooldown of the leader comes back.
     void set_spell_rules(const data::SpellTable& spells, const data::CharacterRules& characters) {
         spells_ = &spells;
         characters_ = &characters;
         spell_book_.emplace(combat_rules_->is_steam_version(), *items_, spells);
         spell_rules_.emplace(*combat_rules_, spells);
-        affliction_rules_.emplace(combat_rules_->is_steam_version());
+        status_rules_.emplace(combat_rules_->is_steam_version());
     }
     // Sets how the leader is paid for a kill and practises its skills. Without this call it gains nothing.
     void set_growth_rules(const rules::Growth& growth) { growth_ = growth; }
@@ -245,7 +245,7 @@ public:
                      std::optional<std::uint32_t> on);
     // The emitters on the hands of the leader and the creatures, and the effects of their statuses and conditions.
     std::vector<HandEmitter> hand_emitters() const;
-    std::vector<StatusEffect> status_effects() const;
+    std::vector<StatusVisual> status_visuals() const;
     const LyingItems& items() const { return lying_; }
     std::span<const Missile> missiles() const { return missiles_; }
     bool can_be_picked_up(const LyingItems::Item& item) const;
@@ -324,14 +324,14 @@ private:
     void step(float seconds, double now, const std::optional<Member>& member);
     // Nothing for a number that nobody has, and for a leader without a character.
     std::optional<Somebody> somebody(std::optional<std::uint32_t> number);
-    data::Afflictions& afflictions_of(Somebody who);
+    data::StatusEffects& statuses_of(Somebody who);
     bool lives(Somebody who) const;
     std::int32_t most_hit_points_of(Somebody who) const;
     Side side(Somebody who) const;
     rules::Being being_of(Somebody who) const;
     // As a target, with its guard if that faces `struck_from`.
     rules::Fighter fighter_of(Somebody who, const formats::Vec3& struck_from, float half_the_arc = 128.0F) const;
-    // The attack as the afflictions of both change it.
+    // The attack as the status effects of both change it.
     Attack adjusted_by_statuses(Attack attack);
     // What an attack does besides its damage and its push, and its visual effects.
     void apply_side_effects(const Attack& attack, const rules::AttackResult& result);
@@ -345,8 +345,8 @@ private:
     void provoke(Somebody who, std::optional<Somebody> by);
     // In the Steam version an attack and a cast end that.
     void stop_hiding(Somebody who);
-    void suffer(Somebody who, float seconds);
-    void pass_the_time_of_afflictions(float seconds);
+    void update_statuses(Somebody who, float seconds);
+    void update_all_statuses(float seconds);
 
     // The leader practises the skill of a spell that it casts.
     void practise(const data::Spell& spell, const rules::Cast& cast);
@@ -596,7 +596,7 @@ private:
     float until_fire_acts_ = 0;
     std::optional<rules::SpellBook> spell_book_;
     std::optional<rules::Spells> spell_rules_;
-    std::optional<rules::AfflictionRules> affliction_rules_;
+    std::optional<rules::StatusRules> status_rules_;
     // What the streams have given: by who casts, who is touched and the spell.
     std::map<std::tuple<std::optional<std::uint32_t>, std::uint32_t, std::uint16_t>, rules::StreamDoses> doses_;
     // In seconds. The pools of all creatures fill at once.

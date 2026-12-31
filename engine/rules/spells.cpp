@@ -498,7 +498,7 @@ StreamDoses::Due StreamDoses::pass(int ms) {
         due.points = whole(left_ + 0.5F);
         left_ = std::max(left_ - static_cast<float>(*due.points), 0.0F);
     }
-    due.ails = touched_;
+    due.applies_statuses = touched_;
     touched_ = false;
     return due;
 }
@@ -967,27 +967,27 @@ SpellDamage Spells::stream_damage(const SpellEffect& effect, const SpellCaster& 
     return strike(now, caster, target, by_difficulty(damage, caster, target, random), random);
 }
 
-StreamAilments Spells::ailments_of_a_stream(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
+StreamStatuses Spells::statuses_of_a_stream(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
                                             std::minstd_rand& random) const {
     const auto seconds_left = [&](int ms, DamageType type) {
         const int left = left_after_resistance(grown_by_level(ms, caster), type, caster, target, true, random);
         return static_cast<float>(left) / 1000.0F;
     };
-    StreamAilments ailments;
+    StreamStatuses statuses;
     if (effect.paralyses_by_touch) {
-        ailments.seconds_paralysed = seconds_left(500 * roll({1, 5, 1}, random), DamageType::Petrification);
+        statuses.seconds_paralysed = seconds_left(500 * roll({1, 5, 1}, random), DamageType::Petrification);
     }
     if (effect.poisons) {
         const int level = grown_by_level(2, caster) - 1;
-        ailments.poison = poison_of_level(level, DamageType::Gas, caster, target, random);
+        statuses.poison = poison_of_level(level, DamageType::Gas, caster, target, random);
     }
     if (effect.ills) {
-        ailments.seconds_ill = seconds_left(1000 * roll({1, 3, 3}, random), DamageType::Gas);
+        statuses.seconds_ill = seconds_left(1000 * roll({1, 3, 3}, random), DamageType::Gas);
     }
     if (effect.pushes_by_touch) {
-        ailments.push = grown_by_level(roll({1, 3, 0}, random), caster);
+        statuses.push = grown_by_level(roll({1, 3, 0}, random), caster);
     }
-    return ailments;
+    return statuses;
 }
 
 int Spells::given_back(const SpellEffect& effect, int lost, std::minstd_rand& random) {

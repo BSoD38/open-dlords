@@ -209,8 +209,8 @@ data::CreatureState ActingCreature::state() const {
     if (script_) {
         state.script = script_->state();
     }
-    if (afflictions != data::Afflictions{}) {
-        state.afflictions = afflictions;
+    if (status_effects != data::StatusEffects{}) {
+        state.status_effects = status_effects;
     }
     return state;
 }
@@ -224,7 +224,7 @@ void ActingCreature::resume(const data::CreatureState& was) {
     flies_ = was.flies.value_or(flies_);
     depth_ = hides_ ? depth_ : 0.0F;
     behaviour_ = was.behaviour;
-    afflictions = was.afflictions.value_or(data::Afflictions{});
+    status_effects = was.status_effects.value_or(data::StatusEffects{});
     if (script_ && was.script) {
         script_->resume(*was.script);
     }
@@ -297,7 +297,7 @@ bool ActingCreature::stands_for_a_talk(const std::optional<Member>& party_member
 
 bool ActingCreature::is_ready() const {
     return !dead() && !gone() && !hidden() && behaviour_.mode == Behaviour::goes_about && dares_ &&
-           rules::can_act(afflictions) && until_ready_ <= 0.0F && until_free_ <= 0.0F && until_recovered_ <= 0.0F &&
+           rules::can_act(status_effects) && until_ready_ <= 0.0F && until_free_ <= 0.0F && until_recovered_ <= 0.0F &&
            combo_state_ == 0 && !guards() && !in_the_air_for_ && !casting_.under_way() && !casting_.is_steady();
 }
 
@@ -330,7 +330,7 @@ void ActingCreature::stand_held() {
     step_.reset();
     walk_.stay();
     gait_.reset();
-    start(afflictions.hold_action != 0 ? afflictions.hold_action : level::creature_action::stand);
+    start(status_effects.hold_action != 0 ? status_effects.hold_action : level::creature_action::stand);
 }
 
 void ActingCreature::counter() {
@@ -624,7 +624,7 @@ void ActingCreature::attack(const Member& target, const Surroundings& around) {
     combo_state_ = move.combo_state;
     until_next_ = move.takes + move.takes_more * static_cast<float>(random_below(random, 100)) / 100.0F;
     until_free_ = move.busy;
-    until_ready_ = std::max({affliction_rules_.wait_after_an_attack(afflictions, melee_attack_->wait, true),
+    until_ready_ = std::max({status_rules_.wait_after_an_attack(status_effects, melee_attack_->wait, true),
                              move.least_wait, move.busy, until_next_});
     holds_back_ = !never_holds_back_;
     step_.reset();
@@ -695,7 +695,7 @@ void ActingCreature::shoot_at(const Member& target, const Paths& paths) {
     }
     const auto& shot = ranged_attack_->shot;
     until_ready_ =
-        std::max(affliction_rules_.wait_after_an_attack(afflictions, ranged_attack_->wait, false), shot.leaves);
+        std::max(status_rules_.wait_after_an_attack(status_effects, ranged_attack_->wait, false), shot.leaves);
     until_free_ = std::max(shot.busy, shot.leaves);
     holds_back_ = !never_holds_back_;
     step_.reset();
@@ -970,7 +970,7 @@ void ActingCreature::take_to_its_medium(const Paths& paths) {
         // On its way it only comes down. What lifts it is `keep_its_height`.
         walk_.floats = {std::min(keeps_at_, feet.y), feet.y, highest_step_in_flight};
         walk_.medium = Medium::Both;
-    } else if (medium_ != Medium::Land && !dead() && rules::can_walk(afflictions)) {
+    } else if (medium_ != Medium::Land && !dead() && rules::can_walk(status_effects)) {
         const float depth = depth_in(Liquid::Water, paths, {walk_.body.radius, tall_}, feet);
         const float least = rides_at_.value_or(swims_from * tall_);
         const float slack = floated ? std::min(slack_of_a_swimmer, least / 2.0F) : 0.0F;
@@ -1144,7 +1144,7 @@ void ActingCreature::choose_way(const Surroundings& around, const std::optional<
     auto to = from ? paths.stroll(*from, walk_.medium, around.random) : std::nullopt;
     // shortcut: one that flees goes by the waypoint of a few that is the farthest from the party; read where the
     // Steam version sends it (`00436b30`) once it is seen to run another way there.
-    if (to && afflictions.flees > 0.0F && around.party_member()) {
+    if (to && status_effects.flees > 0.0F && around.party_member()) {
         const auto away = [&](std::size_t waypoint) {
             return length(paths.position(waypoint) - around.party_member()->feet);
         };
@@ -1159,7 +1159,7 @@ void ActingCreature::choose_way(const Surroundings& around, const std::optional<
 }
 
 void ActingCreature::choose_pace() {
-    if (afflictions.flees > 0.0F) {
+    if (status_effects.flees > 0.0F) {
         walk_.runs = can_run_;
         return;
     }
@@ -1241,9 +1241,9 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
     if (gone() || (behaviour_.mode == Behaviour::dormant && !script_ && !comes_out_by_itself_)) {
         return;
     }
-    walk_.speed = speed_ * affliction_rules_.pace(afflictions, false);
-    dares_ = rules::dares(afflictions, around.random);
-    until_ready_ -= afflictions.has(data::Status::Slowed) ? 0.5F * seconds : seconds;
+    walk_.speed = speed_ * status_rules_.pace(status_effects, false);
+    dares_ = rules::dares(status_effects, around.random);
+    until_ready_ -= status_effects.has(data::Status::Slowed) ? 0.5F * seconds : seconds;
     until_free_ -= seconds;
     until_step_ = std::max(until_step_ - seconds, 0.0F);
     stands_for_ -= seconds;
@@ -1251,7 +1251,7 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         combo_state_ = 0;
     } else if (combo_state_ != 0 && (until_next_ -= seconds) <= 0.0F) {
         // Two times in three the next move of the combo follows at once, if its target is then in reach.
-        if (random_below(around.random, 3) != 0 && !rules::breaks_off_combo(afflictions, around.random)) {
+        if (random_below(around.random, 3) != 0 && !rules::breaks_off_combo(status_effects, around.random)) {
             until_ready_ = 0.0F;
             until_free_ = 0.0F;
         } else {
@@ -1288,8 +1288,8 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
     if (behaviour_.mode == Behaviour::dormant || behaviour_.mode == Behaviour::waking) {
         return;
     }
-    const bool was_held = std::exchange(held_, !rules::can_walk(afflictions));
-    const bool held_anew = std::exchange(held_for_, afflictions.rooted) < afflictions.rooted;
+    const bool was_held = std::exchange(held_, !rules::can_walk(status_effects));
+    const bool held_anew = std::exchange(held_for_, status_effects.rooted) < status_effects.rooted;
     if (held_) {
         if (!was_held || held_anew) {
             stand_held();
@@ -1401,7 +1401,7 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
     if (leaps()) {
         // In the air it strikes as soon as it is free to and reaches its target.
         const bool can_attack = fights() && around.member && melee_attack_ && !ranged_in_hand_ &&
-                                until_ready_ <= 0.0F && dares_ && rules::can_act(afflictions);
+                                until_ready_ <= 0.0F && dares_ && rules::can_act(status_effects);
         if (can_attack && reaches(*around.member)) {
             attack(*around.member, around);
         }
@@ -1427,8 +1427,7 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
     }
     if (target() && around.member) {
         walk_.turn_to(heading_towards(walk_.position, around.member->feet), seconds);
-        const bool can_attack =
-            fights() && !gait_ && until_ready_ <= 0.0F && dares_ && rules::can_act(afflictions);
+        const bool can_attack = fights() && !gait_ && until_ready_ <= 0.0F && dares_ && rules::can_act(status_effects);
         if (can_attack && ranged_in_hand_) {
             shoot_at(*around.member, around.paths);
         } else if (can_attack && melee_attack_ && reaches(*around.member)) {

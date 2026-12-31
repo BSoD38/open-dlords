@@ -57,7 +57,7 @@ struct Fighter {
     int kung_fu = 0;
     std::size_t kind = 0;
     std::size_t body_type = 0;
-    // Steam version only, from the afflictions of both (`AfflictionRules::weigh`). `dodges` is `Half` for one that is
+    // Steam version only, from the status effects of both (`StatusRules::weigh`). `dodges` is `Half` for one that is
     // afraid. `weakened` lessens the damage and rules out a critical hit. `armour_percent` adds to the armour.
     enum class Dodges : std::uint8_t { None, Half, Whole };
     Dodges dodges = Dodges::Whole;
@@ -206,7 +206,7 @@ struct Skills {
 // the Steam version.
 // shortcut: heraldries are ignored, and so are the skills that only add to a hit what a status would (Sneak, Backstab,
 // Critical Strike and the like); add each once fighters can have it. Statuses count once the caller has passed the
-// fighters through `AfflictionRules::weigh`.
+// fighters through `StatusRules::weigh`.
 class CombatRules {
 public:
     explicit CombatRules(bool steam_version, int difficulty = 1);

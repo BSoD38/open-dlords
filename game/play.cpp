@@ -264,7 +264,7 @@ void Play::stand(Spot spot, bool onto_the_ground) {
 
 void Play::leave_statuses_behind() {
     if (!steam_version_) {
-        character_.afflictions.statuses.clear();
+        character_.status_effects.statuses.clear();
     }
 }
 

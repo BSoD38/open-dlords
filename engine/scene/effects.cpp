@@ -408,16 +408,16 @@ void EmittersOfCreatures::follow(Effects& effects, std::span<const simulation::H
     }
 }
 
-void EffectsOfStatuses::follow(Effects& effects, std::span<const simulation::StatusEffect> wanted,
+void EffectsOfStatuses::follow(Effects& effects, std::span<const simulation::StatusVisual> wanted,
                                const effects::Surroundings& around) {
-    std::vector<simulation::StatusEffect> there;
-    std::ranges::copy_if(wanted, std::back_inserter(there), [&](const simulation::StatusEffect& effect) {
+    std::vector<simulation::StatusVisual> there;
+    std::ranges::copy_if(wanted, std::back_inserter(there), [&](const simulation::StatusVisual& effect) {
         const auto body = around.body_of(effect.creature);
         return body && body->alive;
     });
     keep(
-        held_, std::span<const simulation::StatusEffect>(there),
-        [&](const simulation::StatusEffect& effect) {
+        held_, std::span<const simulation::StatusVisual>(there),
+        [&](const simulation::StatusVisual& effect) {
             const auto feet = around.body_of(effect.creature)->position;
             return effects.launch(effects::EffectKind{effect.kind}, feet, feet,
                                   {.target = effect.creature, .socket = effect.socket});

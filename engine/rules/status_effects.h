@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/data/afflictions.h"
+#include "engine/data/status_effects.h"
 #include "engine/data/item_table.h"
 #include "engine/formats/data_tables.h"
 #include "engine/rules/combat.h"
@@ -12,11 +12,11 @@
 #include <random>
 #include <vector>
 
-// What is wrong or right with a creature or a party member for a time, and what that changes
-// (docs/systems/statuses.md). All times are in seconds.
+// The status effects of a creature or a party member, and what they change (docs/systems/statuses.md). All times are in
+// seconds.
 namespace odl::rules {
 
-// Whom an affliction falls on, or who deals it.
+// Who a status effect is on, or who deals it.
 struct Being {
     bool member = false;
     int level = 1;
@@ -66,7 +66,7 @@ enum class Cure : std::uint8_t {
 };
 
 // What time did to a creature.
-struct Passed {
+struct StatusUpdate {
     // Hit points that fire or a wound takes, after resistance. It wakes, and makes the creature stagger as if it had
     // not been hurt before.
     int damage = 0;
@@ -76,7 +76,7 @@ struct Passed {
     // The hold is over.
     bool freed = false;
 
-    bool operator==(const Passed&) const = default;
+    bool operator==(const StatusUpdate&) const = default;
 };
 
 // What a weapon, a claw or an enchantment does with each hit, beside the `hit_effects` of the item.
@@ -146,105 +146,105 @@ struct ShownEffect {
     bool operator==(const ShownEffect&) const = default;
 };
 
-bool is_helpless(const data::Afflictions& on);
-bool can_act(const data::Afflictions& on);
-bool can_walk(const data::Afflictions& on);
-bool can_cast(const data::Afflictions& on);
+bool is_helpless(const data::StatusEffects& on);
+bool can_act(const data::StatusEffects& on);
+bool can_walk(const data::StatusEffects& on);
+bool can_cast(const data::StatusEffects& on);
 // Whether it has targets and attacks at all: one that is charmed or runs away does not.
-bool fights(const data::Afflictions& on);
+bool fights(const data::StatusEffects& on);
 // Whether a frightened creature decides on its next step in this frame, or holds back (1.5C `00429b80`, Steam
 // `00426570`).
-bool dares(const data::Afflictions& on, std::minstd_rand& random);
+bool dares(const data::StatusEffects& on, std::minstd_rand& random);
 // Whether it looks for its target among the creatures this time (1.5C `00494f20`, Steam `004aa800`).
-bool turns_on_creatures(const data::Afflictions& on, std::minstd_rand& random);
+bool turns_on_creatures(const data::StatusEffects& on, std::minstd_rand& random);
 // Whether the other creatures take it for an enemy this time (1.5C `004957e0`, Steam `004ab0f0`).
-bool is_hated(const data::Afflictions& on, std::minstd_rand& random);
+bool is_hated(const data::StatusEffects& on, std::minstd_rand& random);
 // The action with which a member gets up from a hold of `hold_action`, once only `seconds_left` of it are left (1.5C
 // `00496db0`, Steam `004ac850`).
 std::optional<std::uint16_t> getting_up(std::uint16_t hold_action, float seconds_left);
 // Whether a creature breaks off its combo (1.5C `00497f80`, Steam `004b1470`).
-bool breaks_off_combo(const data::Afflictions& on, std::minstd_rand& random);
+bool breaks_off_combo(const data::StatusEffects& on, std::minstd_rand& random);
 // Whether a status blocks attacks like a worn shield while the guard is up (1.5C `00418690`, Steam `00426910`). Such a
 // shield does not wear.
-bool has_magic_shield(const data::Afflictions& on);
+bool has_magic_shield(const data::StatusEffects& on);
 
 // The rules of one version.
 // shortcut: what the skills and heraldries of the attacker add to a hit is left out (Inflict Wounds, Crushing Blow,
 // Terror, Cripple and the like); add it with the skills of a fight.
-class AfflictionRules {
+class StatusRules {
 public:
-    using Afflictions = data::Afflictions;
+    using StatusEffects = data::StatusEffects;
     using Status = data::Status;
     using Condition = data::Condition;
     using DamageType = data::DamageType;
 
-    explicit AfflictionRules(bool steam_version) : steam_version_(steam_version) {}
+    explicit StatusRules(bool steam_version) : steam_version_(steam_version) {}
 
     // What is left of `amount` when the points of the Divine Aura are spent on it. For the damage of attacks and falls
     // too: `resisted` does it by itself (Steam `0041ec10`).
-    int past_the_aura(Afflictions& on, int amount) const;
+    int past_the_aura(StatusEffects& on, int amount) const;
     // What is left of an amount of damage (1.5C `00418a10`, Steam `0041ec60`). With `contest` the levels of both count.
-    int resisted(int amount, DamageType type, Afflictions& on, const Being& victim, const Being* by, bool contest,
+    int resisted(int amount, DamageType type, StatusEffects& on, const Being& victim, const Being* by, bool contest,
                  std::minstd_rand& random) const;
     // True as well for one that nothing hurts for a time.
-    bool is_untouchable(const Afflictions& on, const Being& victim, const Being* by) const;
+    bool is_untouchable(const StatusEffects& on, const Being& victim, const Being* by) const;
 
     // Returns whether it did not have the status yet, and so shows its effects (1.5C `00451d60`, Steam `004667c0`).
-    bool give(Afflictions& on, const Being& victim, Status status, float seconds) const;
+    bool apply_status(StatusEffects& on, const Being& victim, Status status, float seconds) const;
     // Shortens a status (1.5C `00452110`, Steam `00466cd0`).
-    void spend(Afflictions& on, Status status, float seconds) const;
+    void spend(StatusEffects& on, Status status, float seconds) const;
     // What a spell does. Returns whether it took: the victim is then provoked by the one who did it, and shows the
     // effect of the condition. A party member that turns insane loses its target. `Frozen` is not resisted
     // (1.5C `0041dae0`, Steam `00429c70`).
-    bool afflict(Afflictions& on, const Being& victim, Condition condition, float seconds, const Being* by,
-                 std::minstd_rand& random) const;
+    bool apply_condition(StatusEffects& on, const Being& victim, Condition condition, float seconds, const Being* by,
+                         std::minstd_rand& random) const;
     // Ends a cast and a raised guard too, which is up to the caller (1.5C `0041d8d0`, Steam `00428d80`).
-    void hold(Afflictions& on, const Being& victim, float seconds, std::uint16_t action) const;
+    void hold(StatusEffects& on, const Being& victim, float seconds, std::uint16_t action) const;
     // 1.5C `0041a230`, Steam `00429870`.
-    bool freeze(Afflictions& on, const Being& victim, float seconds, bool resistible, std::minstd_rand& random) const;
+    bool freeze(StatusEffects& on, const Being& victim, float seconds, bool resistible, std::minstd_rand& random) const;
     // Sets on fire, or wounds with a `sprite` of 0. `fire.left` is how long it lasts at most, and nothing lessens it
     // without a type (1.5C `0041a580`, Steam `00427480`).
-    bool burn(Afflictions& on, const Being& victim, Afflictions::Burn fire, std::optional<DamageType> type,
+    bool burn(StatusEffects& on, const Being& victim, StatusEffects::Burn fire, std::optional<DamageType> type,
               std::minstd_rand& random) const;
     // Returns whether the poison is stronger now (1.5C `00425170`, Steam `004252b0`).
-    bool poison(Afflictions& on, const Being& victim, int level, const Being* by, bool by_a_hit,
+    bool poison(StatusEffects& on, const Being& victim, int level, const Being* by, bool by_a_hit,
                 std::minstd_rand& random) const;
     // The same for the level that the resistance has left of a poison.
-    bool take_poison(Afflictions& on, int level, std::minstd_rand& random) const;
+    bool take_poison(StatusEffects& on, int level, std::minstd_rand& random) const;
     // 1.5C `0042b900`, Steam `00437640`.
-    bool turn_to_stone(Afflictions& on, const Being& victim, const Being* by, std::minstd_rand& random) const;
+    bool turn_to_stone(StatusEffects& on, const Being& victim, const Being* by, std::minstd_rand& random) const;
     // Steam version only: a creature fights for the party member `owner` for a time (`00437400`).
-    bool possess(Afflictions& on, const Being& victim, std::size_t owner, float seconds, const Being& by,
+    bool possess(StatusEffects& on, const Being& victim, std::size_t owner, float seconds, const Being& by,
                  std::minstd_rand& random) const;
 
     // Returns whether there was something to cure (1.5C `00419c70`, Steam `004271f0`).
-    bool cure(Afflictions& on, const Being& victim, Cure what) const;
+    bool cure(StatusEffects& on, const Being& victim, Cure what) const;
     // Shortens the hold, and ends it when nothing is left of it (spell 85).
-    void loosen(Afflictions& on, const Being& victim, float seconds) const;
+    void loosen(StatusEffects& on, const Being& victim, float seconds) const;
     // Ends the hold at once (spell 97).
-    void release(Afflictions& on, const Being& victim) const;
+    void release(StatusEffects& on, const Being& victim) const;
     // What healing of an amount gives (1.5C `00419f20`, Steam `0041f950`).
-    int healed(const Afflictions& on, int amount, std::minstd_rand& random) const;
+    int healed(const StatusEffects& on, int amount, std::minstd_rand& random) const;
 
     // Damage ends sleep and charm (1.5C `0041ba50`, Steam `00427eb0`).
-    void wake(Afflictions& on) const;
-    void die(Afflictions& on) const;
+    void wake(StatusEffects& on) const;
+    void die(StatusEffects& on) const;
     // 1.5C `00419890`, Steam `00426de0`.
-    void come_back(Afflictions& on) const;
+    void come_back(StatusEffects& on) const;
     // Call it once a frame. A fire and a poison do damage once a call at most.
-    Passed pass(Afflictions& on, const Being& victim, float seconds, std::minstd_rand& random) const;
+    StatusUpdate update(StatusEffects& on, const Being& victim, float seconds, std::minstd_rand& random) const;
 
     // What a hit that did damage adds, with `victim` as it is after that damage (1.5C `00425250` and `00426d60`, Steam
     // `0042a2a0` and `0042b0d0`). Takes time off the touches of the attacker.
-    HitTaken hit(Afflictions& on, const Being& victim, Afflictions& of_attacker, const Being& attacker,
+    HitTaken hit(StatusEffects& on, const Being& victim, StatusEffects& of_attacker, const Being& attacker,
                  const HitDealt& dealt, std::minstd_rand& random) const;
     WeaponSpell weapon_spell(std::uint8_t spell) const;
-    // Changes both as their afflictions do, before `CombatRules::resolve_attack` or `resolve_missile`. Call it last,
+    // Changes both as their status effects do, before `CombatRules::resolve_attack` or `resolve_missile`. Call it last,
     // after `with_style`.
     // shortcut: an attack from hiding adds nothing in the Steam version; add it with the skill Sneak.
-    void weigh(Fighter& attacker, const Afflictions& of_attacker, Fighter& target, const Afflictions& of_target,
+    void weigh(Fighter& attacker, const StatusEffects& of_attacker, Fighter& target, const StatusEffects& of_target,
                bool missile, std::minstd_rand& random) const;
-    std::optional<TouchWeapon> touch_weapon(const Afflictions& of_attacker) const;
+    std::optional<TouchWeapon> touch_weapon(const StatusEffects& of_attacker) const;
     // The damage that the Spitting Shield does to an attacker whose attack it blocks. In the Steam version it grows as
     // spell level 5 does.
     formats::Dice spitting_shield_damage() const;
@@ -254,13 +254,13 @@ public:
     int healing_of_bloodlust(int damage, std::minstd_rand& random) const;
 
     // The wait after an attack. `melee` is not a shot or a throw (1.5C `0042bb10`, Steam `00437860`).
-    float wait_after_an_attack(const Afflictions& on, float seconds, bool melee) const;
+    float wait_after_an_attack(const StatusEffects& on, float seconds, bool melee) const;
     // The time that a member takes for a cast (1.5C `00422e30`, Steam `00433a50`).
-    float time_of_a_cast(const Afflictions& on, float seconds) const;
+    float time_of_a_cast(const StatusEffects& on, float seconds) const;
     // Multiplies the speed of a walk (Steam `004af370`, `004b1470`).
-    float pace(const Afflictions& on, bool member) const;
+    float pace(const StatusEffects& on, bool member) const;
     // Of 255, which it takes on within half a second.
-    int transparency(const Afflictions& on) const;
+    int transparency(const StatusEffects& on) const;
 
     // What shows when a status is new. `shield` is `data::AttachmentTable::BodyTypeRules::shield`.
     std::vector<ShownEffect> effects_of(Status status, std::optional<std::uint8_t> shield) const;
@@ -269,12 +269,12 @@ public:
     std::optional<std::uint8_t> emitter_of(Status status) const;
 
 private:
-    float resisted_time(float seconds, DamageType type, Afflictions& on, const Being& victim, const Being* by,
+    float resisted_time(float seconds, DamageType type, StatusEffects& on, const Being& victim, const Being* by,
                         bool contest, std::minstd_rand& random) const;
     // Rune Warrior and Vengeance show flames that do no damage, and keep fire and frost off.
-    bool stands_in_flames(const Afflictions& on) const;
+    bool stands_in_flames(const StatusEffects& on) const;
     // The time of a hold on a party member, or 0.
-    float repeated(Afflictions::Repeated& earlier, const Being& victim, float seconds) const;
+    float repeated(StatusEffects::Repeated& earlier, const Being& victim, float seconds) const;
 
     bool steam_version_;
 };

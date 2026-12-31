@@ -865,7 +865,7 @@ off, which `odl::scene::Effects` plays with the model's animations as it does a 
 A kind that the game holds on a creature, the model or the rings of a status, stays until
 `EffectSystem::end` is called for it or its creature is dead or gone, and fades out over its
 two seconds then. `odl::scene::EffectsOfStatuses` launches and ends those of a list of
-`odl::simulation::StatusEffect`.
+`odl::simulation::StatusVisual`.
 
 **What carries a spell flies in the simulation.** `odl::simulation::SpellFlights` launches the
 effect of a spell, moves it with each step of the simulation, and says where its spell arrives

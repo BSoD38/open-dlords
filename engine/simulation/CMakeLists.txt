@@ -4,7 +4,7 @@ odl_module(simulation
         acting_creature.cpp
         active_prop.cpp
         actor.cpp
-        afflictions.cpp
+        status_effects.cpp
         casting.cpp
         character_script.cpp
         collision.cpp

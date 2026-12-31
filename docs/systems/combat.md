@@ -1327,7 +1327,7 @@ What counts so far:
 - **The weapons that shoot magic** (`odl::rules::cast_of_a_weapon`), of members and of creatures:
   the attack launches [the missiles of the weapon](effect-launching.md#weapons-and-items), which do
   the damage of a spell and not that of an attack.
-- **The statuses and conditions** of the two (`odl::rules::AfflictionRules::weigh`), and [what a hit
+- **The statuses and conditions** of the two (`odl::rules::StatusRules::weigh`), and [what a hit
   may add](#what-a-hit-may-add) (`hit`), of attacks and of missiles.
 - **[Area damage](#area-damage)**, for [spells](spells.md#what-the-code-here-does), traps and an
   item that blows up as it is picked up, with the shields and the resistances of both releases

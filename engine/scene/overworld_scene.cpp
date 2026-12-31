@@ -719,7 +719,7 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
     const auto around = surroundings();
     if (simulation_) {
         emitters_of_creatures_.follow(effects_, simulation_->hand_emitters(), around);
-        effects_of_statuses_.follow(effects_, simulation_->status_effects(), around);
+        effects_of_statuses_.follow(effects_, simulation_->status_visuals(), around);
     }
     effects_.advance(seconds, obstacle(), vec3(camera), around);
     scenery_.advance(seconds);
