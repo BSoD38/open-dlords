@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/formats/image.h"
 #include "engine/ui/sprite.h"
 
 #include <cstddef>
@@ -35,6 +36,9 @@ struct SteamItemIcons {
                 {static_cast<float>(cell % icons_in_a_row) * step + inset,
                  static_cast<float>(cell / icons_in_a_row) * step + inset, side, side}};
     }
+    // A page with its icons in grey, for an item that is on the pointer. The edge of an icon keeps its colours (steam
+    // `004195d0`).
+    static formats::Image greyed(formats::Image page);
 };
 
 } // namespace odl::ui

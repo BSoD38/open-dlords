@@ -5,6 +5,7 @@
 #include "engine/ui/atlas.h"
 #include "engine/ui/item_icons.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -99,4 +100,29 @@ TEST_CASE("a texture that adds its light has each colour multiplied by its alpha
         bytes.push_back(std::to_integer<int>(byte));
     }
     CHECK(bytes == std::vector{100, 50, 25, 0, 0, 0, 0, 0});
+}
+
+TEST_CASE("an icon in grey is three quarters as bright, and its edge of 4 texels keeps its colours") {
+    auto page = filled(110, 56, 0);
+    for (std::size_t at = 0; at < page.rgba.size(); at += 4) {
+        page.rgba[at] = std::byte{200};
+        page.rgba[at + 1] = std::byte{100};
+        page.rgba[at + 2] = std::byte{0};
+        page.rgba[at + 3] = std::byte{255};
+    }
+    const auto grey = odl::ui::SteamItemIcons::greyed(page);
+    const auto colour = [&](std::size_t x, std::size_t y) {
+        const std::size_t at = (y * grey.width + x) * 4;
+        return std::array{std::to_integer<int>(grey.rgba[at]), std::to_integer<int>(grey.rgba[at + 1]),
+                          std::to_integer<int>(grey.rgba[at + 2]), std::to_integer<int>(grey.rgba[at + 3])};
+    };
+    constexpr std::array as_it_was{200, 100, 0, 255};
+    constexpr std::array in_grey{75, 75, 75, 255};
+    CHECK(colour(5, 20) == as_it_was);
+    CHECK(colour(6, 5) == as_it_was);
+    CHECK(colour(6, 6) == in_grey);
+    CHECK(colour(49, 49) == in_grey);
+    CHECK(colour(50, 49) == as_it_was);
+    CHECK(colour(59, 20) == as_it_was);
+    CHECK(colour(60, 20) == in_grey);
 }

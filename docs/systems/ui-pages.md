@@ -599,6 +599,12 @@ in [the lock screen](ui.md#in-steam).
 | Right press on any other item with a text | Shows the text in a window, or closes it |
 | Right press on any other item | Nothing. Gear is put on by moving it |
 
+- **On the pointer** the icon is 52 × 52 with its upper left corner there (`004fe300`), over all
+  else. A pointer that mends has record 162 of the texture 15
+  (`interface_DL2012/ShopPage_DL2012_GUI_V03_RM.bmp`), 44 × 41 from 124, 707, in the same place.
+- **In grey** an icon has the mean of its three colours at 0.75 of it, but for 4 pixels along its
+  edges, which keep their colours (`004195d0`).
+
 ### The equipment window
 
 Record 28, 500 × 598, at 16, 152. The slots are places of the layout, 52 × 52, 349 down and
