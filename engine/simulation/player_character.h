@@ -63,7 +63,9 @@ public:
     // Advances it by `seconds`, up to `now`.
     void update(float seconds, double now, const Steering& steering, const Paths& paths);
 
-    std::set<std::uint8_t> animations() const;
+    std::set<std::uint8_t> animations() const { return animations(style_); }
+    // Those that it would play in another weapon stance.
+    std::set<std::uint8_t> animations(std::uint8_t style) const;
     const model::Playback& playing() const { return playback_; }
     // The player as a `level::Creature`, for drawing.
     level::Creature drawn() const;

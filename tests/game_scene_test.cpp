@@ -23,6 +23,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -33,6 +34,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -879,19 +881,31 @@ RELEASE_TEST_CASE("game data: the player is dressed again in a level and on the 
             return dress;
         };
         const auto check = [&](auto& scene, const auto& advance, const auto& draw) {
+            const auto is_shown = [&](const level::PlayerOutfit& dress) { return *scene.player_outfit() == dress; };
             const auto drawn = [&](std::uint8_t style, const level::PlayerOutfit& dress) {
-                scene.dress_player(style, dress);
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+                for (scene.dress_player(style, dress); !is_shown(dress); scene.dress_player(style, dress)) {
+                    REQUIRE(std::chrono::steady_clock::now() < deadline);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                }
                 advance();
                 return target.render(draw, blue).rgba;
             };
+            // Another thread loads what it wears for the first time, and it keeps its look and its stance until then.
+            const auto drawn_the_first_time = [&](std::uint8_t style, const level::PlayerOutfit& dress) {
+                const auto before = *scene.player_outfit();
+                scene.dress_player(style, dress);
+                CHECK(is_shown(before));
+                return drawn(style, dress);
+            };
             const auto bare = drawn(0, {});
             CHECK(drawn(0, {}) == bare);
-            const auto with_a_shield = drawn(0, wearing({shield}));
+            const auto with_a_shield = drawn_the_first_time(0, wearing({shield}));
             CHECK(with_a_shield != bare);
-            const auto with_a_jacket = drawn(0, wearing({jacket}));
+            const auto with_a_jacket = drawn_the_first_time(0, wearing({jacket}));
             CHECK(with_a_jacket != bare);
             CHECK(with_a_jacket != with_a_shield);
-            const auto with_a_sword = drawn(1, wearing({sword}));
+            const auto with_a_sword = drawn_the_first_time(1, wearing({sword}));
             CHECK(with_a_sword != bare);
             CHECK(drawn(0, wearing({shield})) == with_a_shield);
             CHECK(drawn(0, wearing({jacket})) == with_a_jacket);

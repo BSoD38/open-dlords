@@ -734,6 +734,7 @@ executable is another one or the formats have changed.
 | `odl::render::BillboardRenderer` | Draws billboards on the view plane with a frame of a texture array each, blended by alpha, added or multiplied, depth-tested without writing depth |
 | `odl::scene::LevelScene` | A level with all that is in it: has it go on, places and poses what moves, lights it by the level, the player and the effects, and draws it with its water, its fog and its sky |
 | `odl::scene::OverworldScene` | The overworld likewise, with the blocks around the camera loaded and dropped as it goes |
+| `odl::scene::Fitting` | The outfit that the player changes into in mid-play, whose models another thread loads. The player keeps its look and its weapon stance until they are there |
 | `odl::scene::ItemModels` | The models of items that a scene has added to its renderer. Those of a level or a saved game are read as it loads. During play other threads read the model of an item that is dropped, and the item is drawn a few frames later, once its model is there |
 | `odl::scene::Effects`, `Sky` | What a scene shows of its effects and the lights they give, and of the sky at a place and an hour |
 | `odl::camera::vertical_field_of_view` | The vertical field of view of the game's camera, by the zoom of a release and the frame's aspect ratio |

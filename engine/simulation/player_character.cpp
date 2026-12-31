@@ -55,7 +55,7 @@ PlayerCharacter::PlayerCharacter(std::size_t body_type, const formats::Vec3& fee
     : movement(feet, heading, target_at(feet).body), body_type_(body_type), style_(style), actions_(&actions),
       animations_(&no_animations), until_idle_(min_time_until_idle) {}
 
-std::set<std::uint8_t> PlayerCharacter::animations() const {
+std::set<std::uint8_t> PlayerCharacter::animations(std::uint8_t style) const {
     std::set<std::size_t> does{action::stand,
                                action::walk,
                                action::run,
@@ -92,7 +92,7 @@ std::set<std::uint8_t> PlayerCharacter::animations() const {
     }
     for (const bool steam_version : {false, true}) {
         does.merge(
-            rules::attack_actions(rules::PlayerAttacker{.steam_version = steam_version, .weapon_stance = style_}));
+            rules::attack_actions(rules::PlayerAttacker{.steam_version = steam_version, .weapon_stance = style}));
     }
     for (const bool thrown : {false, true}) {
         does.insert(rules::shot_of_a_player(thrown).action);

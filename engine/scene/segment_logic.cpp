@@ -2,6 +2,7 @@
 
 #include "engine/formats/data_tables.h"
 
+#include <chrono>
 #include <exception>
 #include <string>
 #include <utility>
@@ -39,10 +40,10 @@ std::optional<std::size_t> Cast::add(simulation::Simulation& simulation, const l
     return actor;
 }
 
-void Cast::add(const simulation::PlayerCharacter& player) {
-    const auto numbers = player.animations();
+void Cast::add(const simulation::PlayerCharacter& player, std::uint8_t style) {
+    const auto numbers = player.animations(style);
     played_[player.body_type()].insert(numbers.begin(), numbers.end());
-    styles_[player.body_type()] = player.style();
+    styles_[player.body_type()] = style;
 }
 
 model::AnimationSet Cast::animations(std::size_t body_type, const model::Model& model) const {
@@ -113,6 +114,34 @@ model::AnimationSet Cast::bound(std::size_t body_type, const model::Model& model
         install_->report("the animations of body type " + std::to_string(body_type) + ": " + error.what());
         return {};
     }
+}
+
+std::future<SpawnedCreatureModels> bring_on_another_thread(Cast cast, SpawnedCreatureModels wanted) {
+    return std::async(std::launch::async, [cast = std::move(cast), wanted = std::move(wanted)]() mutable {
+        return cast.bring(std::move(wanted));
+    });
+}
+
+bool Fitting::is_done(std::uint8_t style, const level::PlayerOutfit& outfit, const Cast& cast,
+                      const std::function<SpawnedCreatureModels()>& lacking,
+                      const std::function<void(std::uint8_t style, SpawnedCreatureModels)>& take) {
+    if (models_.valid()) {
+        if (models_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            return false;
+        }
+        take(style_, models_.get());
+        if (style_ == style && outfit_ == outfit) {
+            return true;
+        }
+    }
+    auto wanted = lacking();
+    if (wanted.empty()) {
+        return true;
+    }
+    style_ = style;
+    outfit_ = outfit;
+    models_ = bring_on_another_thread(cast, std::move(wanted));
+    return false;
 }
 
 } // namespace odl::scene

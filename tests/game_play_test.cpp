@@ -109,6 +109,15 @@ void strike_at_the_nearest(Play& play, std::size_t body_type) {
     play.advance(frame, input);
 }
 
+// Waits until the player is no longer shown in `before`: another thread loads the models of what it changes into.
+void change_from(const level::PlayerOutfit& before, Play& play) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    for (play.advance(0.0F, {}); *play.shown_dress() == before; play.advance(0.0F, {})) {
+        REQUIRE(std::chrono::steady_clock::now() < deadline);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
+
 } // namespace
 
 TEST_CASE("the keys of the game steer the player for as long as they are held") {
@@ -1975,6 +1984,11 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
                 const auto* held = rules::carried_in_hand(play->character(), items);
                 return held != nullptr ? held->item : 0;
             };
+            const auto change = [&](const auto& gear) {
+                const auto before = *play->shown_dress();
+                gear();
+                change_from(before, *play);
+            };
             run(1.0F);
             const auto sword = in_hand();
             const auto with_the_sword = drawn();
@@ -1986,18 +2000,19 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
                 return each.worn && items.item(static_cast<std::size_t>(each.item)).category == data::ItemRecord::Armour;
             });
             REQUIRE(armour != carried.end());
-            play->take_off(static_cast<std::size_t>(armour - carried.begin()));
-            play->advance(frame, {});
+            change([&] { play->take_off(static_cast<std::size_t>(armour - carried.begin())); });
             CHECK(play->player().style() == 1);
             const auto& playing = play->player().playing().layers;
             REQUIRE(playing.size() == 1);
             REQUIRE(playing.front().in);
             CHECK(playing.front().in->to - playing.front().in->from == doctest::Approx(0.3));
 
-            play->put_on(place, rules::Inventory::Hand::Main);
-            if (in_hand() != bow) {
-                play->swap_weapons();
-            }
+            change([&] {
+                play->put_on(place, rules::Inventory::Hand::Main);
+                if (in_hand() != bow) {
+                    play->swap_weapons();
+                }
+            });
             const auto with_the_bow = drawn();
             CHECK(in_hand() == bow);
             CHECK(with_the_bow != with_the_sword);
@@ -2017,7 +2032,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
             run(frame * 2.0F);
             CHECK(in_hand() == sword);
 
-            play->put_on(place + 1, rules::Inventory::Hand::Main);
+            change([&] { play->put_on(place + 1, rules::Inventory::Hand::Main); });
             CHECK(in_hand() == claymore);
             CHECK(drawn() != with_the_sword);
             CHECK(play->player().style() != 1);
@@ -2388,7 +2403,8 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 CHECK(light_of_the_ring(sprites_of(unprepared)) < 81 * 10);
                 CHECK(light_of_the_ring(sprites) > 81 * 60);
                 // The portrait is of the player as the scene shows it: when the player takes what it wears off in a
-                // window, the portrait is taken again in the frame after, once the scene has dressed the player.
+                // window, the portrait is taken again once the scene has dressed the player.
+                const auto worn = *play->shown_dress();
                 for (std::size_t place = play->character().carried.size(); place-- > 0;) {
                     if (play->character().carried[place].worn) {
                         play->take_off(place);
@@ -2396,7 +2412,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 }
                 ui.prepare(*play, target.extent());
                 CHECK(light_of_the_ring(sprites_of(ui)) == light_of_the_ring(sprites));
-                play->advance(frame, {});
+                change_from(worn, *play);
                 ui.prepare(*play, target.extent());
                 const int light_when_bare = light_of_the_ring(sprites_of(ui));
                 CHECK(light_when_bare != light_of_the_ring(sprites));

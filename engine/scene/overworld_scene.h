@@ -74,7 +74,9 @@ public:
     // `simulation::Simulation::set_player`. To be called once, and only when there is a simulation.
     void set_player(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
                     const level::PlayerOutfit& dress = {});
-    // Dresses the player again. Does nothing when `style` and `dress` are what it has.
+    // Dresses the player again. Does nothing when `style` and `dress` are what it has. A player that is drawn already
+    // keeps both what it wears and its stance until another thread has loaded the models of `dress`: to be called once
+    // per frame.
     void dress_player(std::uint8_t style, const level::PlayerOutfit& dress);
     // What the player is drawn dressed by. Null without a player.
     const level::PlayerOutfit* player_outfit() const { return drawn_player_ ? &drawn_player_->dress : nullptr; }
@@ -223,6 +225,9 @@ private:
     void show_arrived();
     void show_spawned(const level::Creature& creature, std::size_t actor);
     void show_inhabitants(const glm::dvec3& camera);
+    // The same as `lacking` and `take`, for the player in an outfit and a weapon stance.
+    SpawnedCreatureModels lacking_for_player(std::uint8_t style, const level::PlayerOutfit& dress) const;
+    void take_for_player(std::uint8_t style, SpawnedCreatureModels brought);
     void show_player();
     // Puts one where it is now, with the ground's shade there. `centre` is that of its bounding
     // sphere, in model space.
@@ -273,6 +278,7 @@ private:
     std::optional<DrawnPlayer> drawn_player_;
     // By weapon stance.
     std::map<std::uint8_t, model::AnimationSet> player_animations_;
+    Fitting fitting_;
     // The monsters of the loaded blocks that inhabitants are placed on.
     std::map<std::uint32_t, terrain::Monsters> inhabited_;
     std::map<std::size_t, model::AnimationSet> body_animations_;

@@ -324,6 +324,8 @@ void OverworldScene::restart(const data::SegmentState* state) {
     effects_of_statuses_ = {};
     block_emitters_.clear();
     drawn_player_.reset();
+    // The next player may have another body type.
+    fitting_.clear();
     inhabited_.clear();
     inhabitants_.clear();
     arriving_.clear();
@@ -619,9 +621,7 @@ void OverworldScene::show_arrived() {
         const auto& oldest = arriving_.front();
         if (!brought_.valid()) {
             if (auto wanted = lacking(oldest.creature); !wanted.empty()) {
-                brought_ = std::async(std::launch::async, [cast = *cast_, wanted = std::move(wanted)]() mutable {
-                    return cast.bring(std::move(wanted));
-                });
+                brought_ = bring_on_another_thread(*cast_, std::move(wanted));
             }
         }
         if (brought_.valid()) {
@@ -770,6 +770,40 @@ void OverworldScene::set_player(std::size_t body_type, const formats::Vec3& feet
     dress_player(style, dress);
 }
 
+SpawnedCreatureModels OverworldScene::lacking_for_player(std::uint8_t style, const level::PlayerOutfit& dress) const {
+    const auto body_type = simulation_->player()->body_type();
+    const auto number = static_cast<std::int32_t>(body_type);
+    const auto gear = tables_.gear();
+    SpawnedCreatureModels wanted;
+    wanted.body_type = body_type;
+    if (!player_animations_.contains(style)) {
+        wanted.body.numbers = simulation_->player()->animations(style);
+        wanted.body.model = scenery_.body(player_scenery_body).models.front();
+    }
+    auto swaps = level::texture_swaps_of_player(number, dress.look, level::armour_of_player(dress.worn, gear),
+                                                tables_.body_textures);
+    if (!swaps.empty() && !scenery_.has_dressed_body(player_scenery_body, swaps)) {
+        wanted.swaps = std::move(swaps);
+    }
+    for (const auto& attachment : level::attachments_of_player(number, dress, gear)) {
+        if (attachment.socket && !item_models_.contains(attachment.model)) {
+            wanted.held[attachment.model];
+        }
+    }
+    return wanted;
+}
+
+void OverworldScene::take_for_player(std::uint8_t style, SpawnedCreatureModels brought) {
+    player_animations_.try_emplace(style, std::move(brought.body.animations));
+    if (brought.swaps && brought.dressed && !brought.dressed->models.empty() &&
+        !scenery_.has_dressed_body(player_scenery_body, *brought.swaps)) {
+        scenery_.set_dressed_body(player_scenery_body, std::move(*brought.swaps), std::move(*brought.dressed));
+    }
+    for (auto& [item_model, drawable] : brought.held) {
+        item_models_.add(item_model, [&held = drawable] { return std::move(held); });
+    }
+}
+
 // shortcut: what the player wears in place of its hair is left out, because it needs a pose of its own; add it once a
 // player has looks.
 void OverworldScene::dress_player(std::uint8_t style, const level::PlayerOutfit& dress) {
@@ -777,7 +811,6 @@ void OverworldScene::dress_player(std::uint8_t style, const level::PlayerOutfit&
     if (drawn_player_ && drawn_player_->dress == dress && player.style() == style) {
         return;
     }
-    player.dress_again(style);
     const auto body_type = player.body_type();
     const auto number = static_cast<std::int32_t>(body_type);
     const auto gear = tables_.gear();
@@ -788,19 +821,24 @@ void OverworldScene::dress_player(std::uint8_t style, const level::PlayerOutfit&
         }
         scenery_.set_body(player_scenery_body, std::move(*bare));
     }
+    Cast cast(install_, tables_, *models_);
+    cast.add(player, style);
+    if (!drawn_player_) {
+        take_for_player(style, cast.bring(lacking_for_player(style, dress)));
+    } else if (!fitting_.is_done(
+                   style, dress, cast, [&] { return lacking_for_player(style, dress); },
+                   [&](std::uint8_t of_style, SpawnedCreatureModels brought) {
+                       take_for_player(of_style, std::move(brought));
+                   })) {
+        return;
+    }
+    player.dress_again(style);
     auto& drawn = drawn_player_.emplace();
     drawn.dress = dress;
     if (auto swaps = level::texture_swaps_of_player(number, dress.look, level::armour_of_player(dress.worn, gear),
                                                     tables_.body_textures);
-        !swaps.empty()) {
-        if (!scenery_.has_dressed_body(player_scenery_body, swaps)) {
-            if (auto dressed = models_->load_dressed_body(body_type, swaps)) {
-                scenery_.set_dressed_body(player_scenery_body, swaps, std::move(*dressed));
-            }
-        }
-        if (scenery_.has_dressed_body(player_scenery_body, swaps)) {
-            drawn.dressed.push_back({0, std::move(swaps)});
-        }
+        scenery_.has_dressed_body(player_scenery_body, swaps)) {
+        drawn.dressed.push_back({0, std::move(swaps)});
     }
     for (const auto& attachment : level::attachments_of_player(number, dress, gear)) {
         const auto bone =
@@ -817,13 +855,7 @@ void OverworldScene::dress_player(std::uint8_t style, const level::PlayerOutfit&
                                                          tables_.bodies.body_type(body_type).model.scale)});
     }
     const auto& drawable = scenery_.body(player_scenery_body);
-    const auto [animations, is_new] = player_animations_.try_emplace(style);
-    if (is_new) {
-        Cast cast(install_, tables_, *models_);
-        cast.add(player);
-        animations->second = cast.animations(body_type, drawable.models.front());
-    }
-    drawn.animations = &animations->second;
+    drawn.animations = &player_animations_.at(style);
     const auto transform = level::transform_of(player.drawn(), tables_.bodies);
     if (const auto sphere = level::bounding_sphere_of(drawable, drawable.initial_pose(), transform)) {
         const auto centre = sphere->centre * level::world_units_per_level_unit;

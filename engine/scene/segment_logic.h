@@ -7,6 +7,7 @@
 #include "engine/data/segment_state.h"
 #include "engine/effects/active_effects.h"
 #include "engine/level/creatures.h"
+#include "engine/level/gear.h"
 #include "engine/model/animation.h"
 #include "engine/model/playback.h"
 #include "engine/simulation/obstacles.h"
@@ -17,6 +18,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <future>
 #include <map>
 #include <optional>
 #include <set>
@@ -50,8 +53,8 @@ private:
 // outlive it.
 effects::Obstacle nearest_of(effects::Obstacle obstacle, const simulation::Obstacles& obstacles);
 
-// What a creature that appears in mid-play still lacks to be drawn. The scene says what it wants, and `Cast::bring`
-// loads it on another thread, so that play does not pause.
+// What a creature that appears in mid-play, or a player that changes its gear, still lacks to be drawn. The scene says
+// what it wants, and `Cast::bring` loads it on another thread, so that play does not pause.
 struct SpawnedCreatureModels {
     // A model that the creature's animations pose: its body, or something that it wears.
     struct Animated {
@@ -87,7 +90,8 @@ public:
 
     // Returns the actor index of an acting creature in the simulation.
     std::optional<std::size_t> add(simulation::Simulation& simulation, const level::Creature& creature);
-    void add(const simulation::PlayerCharacter& player);
+    // `style` is the weapon stance that the player is to have.
+    void add(const simulation::PlayerCharacter& player, std::uint8_t style);
     // The animations played by the added creatures and players of this body type, bound to a model on the body type's
     // skeleton.
     model::AnimationSet animations(std::size_t body_type, const model::Model& model) const;
@@ -112,6 +116,25 @@ private:
     std::map<std::size_t, std::uint8_t> styles_;
     // The numbers that `missing_from` has returned, by the set.
     std::map<const model::AnimationSet*, std::set<std::uint8_t>> completed_;
+};
+
+std::future<SpawnedCreatureModels> bring_on_another_thread(Cast cast, SpawnedCreatureModels wanted);
+
+// The outfit that a player changes into while its models load on another thread.
+class Fitting {
+public:
+    // Whether the scene has the models of `outfit` in the weapon stance `style`, but for those that cannot be loaded.
+    // Until it has, this is to be called once per frame. `lacking` returns the models that the scene lacks for the
+    // outfit, which a copy of `cast` then loads, and `take` gives the scene those that have been loaded for a stance.
+    bool is_done(std::uint8_t style, const level::PlayerOutfit& outfit, const Cast& cast,
+                 const std::function<SpawnedCreatureModels()>& lacking,
+                 const std::function<void(std::uint8_t style, SpawnedCreatureModels)>& take);
+    void clear() { models_ = {}; }
+
+private:
+    std::uint8_t style_ = 0;
+    level::PlayerOutfit outfit_;
+    std::future<SpawnedCreatureModels> models_;
 };
 
 } // namespace odl::scene

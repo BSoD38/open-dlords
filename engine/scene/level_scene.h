@@ -66,7 +66,9 @@ public:
     // models.
     void set_player(std::size_t body_type, const formats::Vec3& feet, float heading, std::uint8_t style,
                     const level::PlayerOutfit& dress = {});
-    // Dresses the player again. Does nothing when `style` and `dress` are what it has.
+    // Dresses the player again. Does nothing when `style` and `dress` are what it has. A player that is drawn already
+    // keeps both what it wears and its stance until another thread has loaded the models of `dress`: to be called once
+    // per frame.
     void dress_player(std::uint8_t style, const level::PlayerOutfit& dress);
     // What the player is drawn dressed by. Null without a player.
     const level::PlayerOutfit* player_outfit() const { return player_outfit_ ? &*player_outfit_ : nullptr; }
@@ -198,6 +200,8 @@ private:
     // Removes the player and the items, which follow the monsters in `objects_`, and puts them there again.
     void drop_after_the_monsters();
     void show_after_the_monsters();
+    // The models of the player in a weapon stance.
+    Loading& models_of_player(std::uint8_t style);
     // Adds a creature that the simulation has spawned in mid-play. It is drawn once its models are loaded.
     void add_spawned(const level::Spawn& spawn);
     // Draws the spawned creatures whose models have come.
@@ -316,6 +320,7 @@ private:
     bool walls_painted_ = false;
     // The models that the player has been drawn with, by the weapon stance that their animations are for.
     std::map<std::uint8_t, std::unique_ptr<Loading>> player_models_;
+    Fitting fitting_;
 
     // Every light of the level and of its props, followed by the per-frame lights.
     std::vector<level::PointLight> lights_;

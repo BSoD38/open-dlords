@@ -268,8 +268,8 @@
 - [x] Resident memory: the body types of player characters, the models and the textures of effects,
       and the props and body types that five or more levels or blocks of the overworld have, each with
       its animations, loaded when the game starts and kept until it ends
-- [x] The model of an item that is dropped in mid-play read on another thread, so that opening a chest
-      or breaking a crate never pauses play
+- [x] The model of an item that is dropped in mid-play, and those of what the player puts on, read on
+      another thread, so that opening a chest, breaking a crate or changing gear never pauses play
 
 ## Phase 2: reverse-engineer the logic
 

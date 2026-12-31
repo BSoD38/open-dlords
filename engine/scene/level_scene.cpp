@@ -258,13 +258,8 @@ public:
     }
 
     void add_player(const level::PlayerOutfit& dress) {
-        const auto& player = *scene_.simulation_->player();
-        cast_.add(player);
-        const auto gear = tables_.gear();
-        auto creature = player.drawn();
-        const auto number = static_cast<std::int32_t>(creature.body_type);
-        creature.swaps = level::texture_swaps_of_player(number, dress.look, level::armour_of_player(dress.worn, gear),
-                                                        tables_.body_textures);
+        cast_.add(*scene_.simulation_->player(), scene_.simulation_->player()->style());
+        const auto creature = player_in(dress);
         auto* body = creature.swaps.empty() ? nullptr : dressed_body_of(creature);
         body = body != nullptr ? body : body_of(creature.body_type);
         if (body == nullptr) {
@@ -274,13 +269,29 @@ public:
         const std::size_t monster = scene_.objects_.size() - 1;
         start(std::nullopt, monster);
         std::size_t pieces_skipped = 0;
-        for (const auto& attachment : level::attachments_of_player(number, dress, gear)) {
+        for (const auto& attachment : creature.gear) {
             pieces_skipped += add_piece(attachment, creature, *body, monster, true) ? 0 : 1;
         }
         report(pieces_skipped, "pieces of what the player wears left out");
     }
 
+    // The models and animations of the player in this outfit and weapon stance that are not loaded.
+    SpawnedCreatureModels lacking_for_player(std::uint8_t style, const level::PlayerOutfit& dress) {
+        cast_.add(*scene_.simulation_->player(), style);
+        return lacking(player_in(dress));
+    }
+
 private:
+    level::Creature player_in(const level::PlayerOutfit& dress) const {
+        const auto gear = tables_.gear();
+        auto creature = scene_.simulation_->player()->drawn();
+        const auto number = static_cast<std::int32_t>(creature.body_type);
+        creature.swaps = level::texture_swaps_of_player(number, dress.look, level::armour_of_player(dress.worn, gear),
+                                                        tables_.body_textures);
+        creature.gear = level::attachments_of_player(number, dress, gear);
+        return creature;
+    }
+
     struct Loaded {
         // Until it is moved into the renderer.
         model::Drawable drawable;
@@ -501,6 +512,7 @@ void LevelScene::load(assets::Level level, float doors, SegmentLogic* logic, con
     }
     object_renderer_.clear();
     models_of_objects_.reset();
+    fitting_.clear();
     player_models_.clear();
     item_models_.clear();
     moving_props_.clear();
@@ -647,9 +659,27 @@ void LevelScene::dress_player(std::uint8_t style, const level::PlayerOutfit& dre
     if (player.style() == style && player_outfit_ == dress) {
         return;
     }
+    if (player_outfit_) {
+        auto& models = models_of_player(style);
+        if (!fitting_.is_done(
+                style, dress, models.cast(), [&] { return models.lacking_for_player(style, dress); },
+                [&](std::uint8_t of_style, SpawnedCreatureModels brought) {
+                    models_of_player(of_style).take(std::move(brought));
+                })) {
+            return;
+        }
+    }
     player.dress_again(style);
     player_outfit_ = dress;
     show_after_the_monsters();
+}
+
+LevelScene::Loading& LevelScene::models_of_player(std::uint8_t style) {
+    auto& models = player_models_[style];
+    if (!models) {
+        models = std::make_unique<Loading>(*this);
+    }
+    return *models;
 }
 
 void LevelScene::drop_after_the_monsters() {
@@ -664,11 +694,7 @@ void LevelScene::drop_after_the_monsters() {
 void LevelScene::show_after_the_monsters() {
     drop_after_the_monsters();
     if (player_outfit_) {
-        auto& models = player_models_[simulation_->player()->style()];
-        if (!models) {
-            models = std::make_unique<Loading>(*this);
-        }
-        models->add_player(*player_outfit_);
+        models_of_player(simulation_->player()->style()).add_player(*player_outfit_);
     }
     first_item_ = objects_.size();
     show_items();
@@ -699,9 +725,7 @@ void LevelScene::show_arrived() {
         auto& models = *models_of_objects_;
         if (!brought_.valid()) {
             if (auto wanted = models.lacking(oldest.creature); !wanted.empty()) {
-                brought_ = std::async(std::launch::async, [cast = models.cast(), wanted = std::move(wanted)]() mutable {
-                    return cast.bring(std::move(wanted));
-                });
+                brought_ = bring_on_another_thread(models.cast(), std::move(wanted));
             }
         }
         if (brought_.valid()) {
