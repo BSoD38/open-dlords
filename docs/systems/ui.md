@@ -633,8 +633,8 @@ its places to press while it draws it (1.5C `0049d5e0`): a button that is drawn,
 plays, over the 37 × 37 of the gold frame. `Ui::handle` asks it at a press of the left mouse
 button, with the place of the mouse in pixels of the screen, and does to the attempt what
 the answer says. INVENTORY opens [the plain window](player-movement.md#the-windows) of what
-the player carries, where a lockpick has a button to choose it for the lock or the trap, and
-one to put it back. Esc leaves, as LEAVE does.
+the player carries, where each item has a button to choose it for the lock or the trap, and
+the one that was chosen a button to put it back. Esc leaves, as LEAVE does.
 
 In a game of Steam the word for the odds is the one of that install, Difficulty, which is
 wider than the 40 pixels that the frame has for it. A word that is too wide for that place
@@ -816,8 +816,6 @@ its sprites.
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
   frame, the two lock screens and the custom breath meter.
-- Of [the lock screen](#the-lock-screen) of the Collector's Edition: the choice of an item
-  that is no lockpick.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the

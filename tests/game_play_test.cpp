@@ -2690,6 +2690,14 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->lock()->helper == 0);
         CHECK(play->lock()->attempt.chance() == chance);
         CHECK(light_of_the_icon() == without_the_icon);
+        // An item that is no lockpick can be chosen as well. It has its icon there and leaves the chance as it is.
+        const auto first_carried = play->character().carried.front().item;
+        REQUIRE(first_carried != 198);
+        play->choose_for_lock(0);
+        CHECK(play->lock()->helper == first_carried);
+        CHECK(play->lock()->attempt.chance() == chance);
+        CHECK(light_of_the_icon() != without_the_icon);
+        play->choose_for_lock({});
         shown_after(1);
         CHECK(pressed_at(287, 165));
         CHECK(shown_after(2) > 0);

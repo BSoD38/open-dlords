@@ -982,9 +982,8 @@ void Ui::show_items(Play& play) {
         if (play.spell_book().can_learn(character, carried.item)) {
             offer("Learn", [&play, i] { play.learn(i); });
         }
-        const bool known = carried.item > 0 && static_cast<std::size_t>(carried.item) <= item_table_->count();
-        if (lock != nullptr && known &&
-            rules::LockAttempt::is_lockpick(item_table_->item(static_cast<std::size_t>(carried.item)))) {
+        // 1.5C `0043f9c0`: an item of any kind can be chosen.
+        if (lock != nullptr) {
             if (lock->helper == carried.item) {
                 offer("Put back", [&play] { play.choose_for_lock({}); });
             } else {

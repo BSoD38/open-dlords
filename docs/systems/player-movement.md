@@ -311,7 +311,7 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
 - **What the player carries**, with what is left of each thing, how it is made, and its gold. Each
   has the buttons that [apply to it](inventory.md): *Put on*, *Second hand*, *Take off* and *Use*,
   or the seconds until it can be used again. While the player is at a lock or a trap and has not
-  started, a lockpick has *For the lock* or *For the trap*, which shuts the window, and the one
+  started, each thing has *For the lock* or *For the trap*, which shuts the window, and the one
   that was chosen has *Put back*.
 - **The spells** that the player can [cast](spells.md#what-a-cast-takes): from its book, its
   scrolls, crystals and runes, and the gear that holds one. Each has *Cast* with what it takes, or

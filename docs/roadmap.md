@@ -426,10 +426,9 @@ is built in this phase at the latest.
       the other parts of the two skins are, the game
       program has [plain windows](systems/player-movement.md#the-windows) for a new
       character, a conversation, the quests, what is carried and the spells
-- [ ] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in
-      that UI layer. Both versions' screens are there, played with the mouse
-      ([systems/ui.md](systems/ui.md#the-lock-screen)). Still to do: the choice of an item that
-      is no lockpick on the screen of the Collector's Edition
+- [x] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in
+      that UI layer: both versions' screens, played with the mouse
+      ([systems/ui.md](systems/ui.md#the-lock-screen))
 - [ ] Audio and video playback, with the sounds of attacks, casts, doors, props and events
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an
       optional Steamworks backend. Interoperating with the original clients is a non-goal.
