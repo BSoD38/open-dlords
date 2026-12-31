@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <optional>
 #include <random>
 #include <utility>
@@ -842,6 +843,102 @@ TEST_CASE("only spellbooks with their charge are dropped") {
     CHECK(character.carried == std::vector<Carried>{{.item = letter, .amount = 3, .spent = 2}});
     CHECK(rules.drop(character, 0, 1) == Carried{letter, 1});
     CHECK(rules.max_drop(character, 0) == 0);
+}
+
+TEST_CASE("a second one of a weapon, a piece of armour, a shield, jewellery or a key is set aside") {
+    auto items = table();
+    items.items[letter - 1].category = ItemRecord::Key;
+    items.items[potion - 1].flags = ItemRecord::Stackable;
+    items.items[trinket - 1].flags = ItemRecord::ExemptFromDuplicateCheck;
+    const Inventory rules(false, items);
+    auto character = character_with({sword, jacket, potion, ring, letter, trinket, trinket, buckler, sword, ring});
+    character.carried[1].amount = 3;
+    character.carried[2].amount = 5;
+    character.carried[9].worn = true;
+    CHECK(rules.set_duplicates_aside(character));
+    const std::vector<Carried> expected{{sword, 1, false},
+                                        {jacket, 1, false},
+                                        {.item = jacket, .duplicate = true},
+                                        {.item = jacket, .duplicate = true},
+                                        {potion, 5, false},
+                                        {.item = ring, .duplicate = true},
+                                        {letter, 1, false},
+                                        {trinket, 1, false},
+                                        {trinket, 1, false},
+                                        {buckler, 1, false},
+                                        {.item = sword, .duplicate = true},
+                                        {ring, 1, true}};
+    CHECK(character.carried == expected);
+    CHECK(!rules.set_duplicates_aside(character));
+    CHECK(character.carried == expected);
+    CHECK(!rules.can_put_on(character, 2));
+
+    // One that is worn stays, and one that is given is not added to those set aside.
+    character.carried = {{ring, 1, true}, {ring, 1, true}, {.item = sword, .duplicate = true}};
+    CHECK(!rules.set_duplicates_aside(character));
+    character.give(sword);
+    CHECK(character.carried.back() == Carried{sword, 1, false});
+    CHECK(!rules.set_duplicates_aside(character));
+
+    CHECK(!rules.keep_duplicate(character, 2));
+    CHECK(!rules.keep_duplicate(character, 3));
+    CHECK(rules.drop(character, 2, 1) == Carried{sword, 1, false});
+    character.carried[2].duplicate = true;
+    CHECK(rules.keep_duplicate(character, 2));
+    CHECK(character.carried[2] == Carried{sword, 1, false});
+
+    character = character_with({sword, sword});
+    CHECK(!Inventory(true, items).set_duplicates_aside(character));
+    CHECK(character == character_with({sword, sword}));
+}
+
+TEST_CASE("a player keeps eighteen items that it set aside, and loses the cheapest when there is one more") {
+    auto items = table();
+    items.items[sword - 1].value = 20;
+    items.items[jacket - 1].value = 10;
+    const Inventory rules(false, items);
+    auto character = character_with({potion, sword, jacket});
+    for (int i = 0; i < 18; ++i) {
+        character.carried.push_back({.item = i == 5 || i == 7 ? jacket : sword, .duplicate = true});
+    }
+    CHECK(!rules.discard_a_duplicate(character));
+    character.carried.push_back({.item = sword, .duplicate = true});
+    CHECK(rules.discard_a_duplicate(character) == Carried{.item = jacket, .duplicate = true});
+    CHECK(character.carried.size() == 21);
+    CHECK(character.carried[8].item == sword);
+    CHECK(character.carried[9].item == jacket);
+    CHECK(!rules.discard_a_duplicate(character));
+}
+
+TEST_CASE("the price of an item goes by its condition, and that of a stack by how much of it is meant") {
+    auto items = table();
+    const auto number = std::numeric_limits<std::uint32_t>::max();
+    items.items[sword - 1].value = 1000;
+    items.items[sword - 1].durability = 40;
+    items.items[letter - 1].value = number;
+    auto& stack = items.items[potion - 1];
+    stack.value = 30;
+    stack.flags = ItemRecord::Stackable;
+    const Inventory rules(false, items);
+    auto character = character_with({sword, potion, letter});
+    character.carried[1].amount = 7;
+    CHECK(rules.price_of(character, 0, 1) == 1000);
+    character.carried[0].condition = 13;
+    CHECK(rules.price_of(character, 0, 1) == 325);
+    CHECK(rules.price_of(character, 2, 1) == std::numeric_limits<std::int32_t>::max());
+    CHECK(rules.price_of(character, 3, 1) == 0);
+
+    CHECK(rules.price_of(character, 1, 2) == 60);
+    stack.quantity = 20;
+    CHECK(rules.price_of(character, 1, 2) == 3);
+    stack.category = ItemRecord::RuneSpell;
+    CHECK(rules.price_of(character, 1, 2) == 30);
+    // The price of crystals and runes is that of all of them.
+    for (const auto category : {ItemRecord::Crystal, ItemRecord::Rune}) {
+        stack.category = category;
+        stack.durability = 100;
+        CHECK(rules.price_of(character, 1, 1) == 210);
+    }
 }
 
 TEST_CASE("the chance to identify an item goes by the skill, the level of the item and how tired the player is") {

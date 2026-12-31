@@ -61,6 +61,15 @@ public:
     // (`0044c1a0`). Returns false when the item stays where it is.
     bool move(data::Character& character, std::uint16_t from, std::uint16_t to) const;
 
+    // Collector's Edition: gives everything that is no stack a place of its own, and sets aside each weapon, piece of
+    // armour, shield, piece of jewellery and key that the player has another of (`0044be20`, `0044bdb0`). Returns
+    // whether it set any aside.
+    bool set_duplicates_aside(data::Character& character) const;
+    // Takes a duplicate back out. False when the player carries another one of the item that is not set aside (`004dd550`).
+    bool keep_duplicate(data::Character& character, std::size_t place) const;
+    // Removes the cheapest duplicate when there are more than the player can keep, and returns it (`0044c3c0`).
+    std::optional<data::Character::Carried> discard_a_duplicate(data::Character& character) const;
+
     // Whether the player can put on an item that it does not wear yet. Only the Steam release lets the player choose
     // the second hand.
     bool can_put_on(const data::Character& character, std::size_t place, Hand hand = Hand::Main) const;
@@ -85,6 +94,9 @@ public:
     int max_drop(const data::Character& character, std::size_t place) const;
     // Takes what the player drops out of `carried`, and returns it. Nothing unless `amount` is from 1 to `max_drop`.
     std::optional<data::Character::Carried> drop(data::Character& character, std::size_t place, int amount) const;
+
+    // What the shops of the Collector's Edition count the item as worth, for this much of a stack (`004cf890`).
+    int price_of(const data::Character& character, std::size_t place, int amount) const;
 
     // The chance of the player to identify the item, in percent. 0 in the Steam release, where only a shop does it.
     int identify_chance(const data::Character& character, std::size_t place) const;

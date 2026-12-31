@@ -150,6 +150,9 @@ void to_json(Json& json, const Character::Carried& carried) {
     if (!carried.identified) {
         json["identified"] = false;
     }
+    if (carried.duplicate) {
+        json["duplicate"] = true;
+    }
 }
 
 void from_json(const Json& json, Character::Carried& carried) {
@@ -164,6 +167,7 @@ void from_json(const Json& json, Character::Carried& carried) {
     carried.learned = json.value("learned", false);
     read_if_any(json, "slot", carried.slot);
     carried.identified = json.value("identified", true);
+    carried.duplicate = json.value("duplicate", false);
 }
 
 void to_json(Json& json, const Character::Fatigue& fatigue) {
@@ -552,6 +556,7 @@ Character character_of(const formats::SavedGame::Member& member, const ItemTable
             carried.slot = static_cast<std::uint16_t>(item.place);
             carried.learned = PackSlot::is_learned(*carried.slot);
         }
+        carried.duplicate = !steam_version && (item.flags & formats::SavedGame::Item::duplicate) != 0;
         carried.cooldown = static_cast<float>(std::max(item.cooldown_ms, 0)) / 1000.0F;
         const auto number = static_cast<std::size_t>(std::max<std::int16_t>(item.number, 0));
         const auto* record = number > 0 && number <= items.count() ? &items.item(number) : nullptr;

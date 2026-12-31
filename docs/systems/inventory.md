@@ -23,6 +23,7 @@ drinks a potion. Read from the executables of both releases. What the worn items
 | Mends an item | `004dd460` | `00509890` |
 | Identifies an item | `004dd300` | |
 | Whether a new item is identified | `0044c320` | `0045e900`, `0045eb50` |
+| Marks a second one of an item, and throws the cheapest away | `0044bdb0`, `0044c3c0` | |
 | The slot that a new item gets | | `0052cb50`, `0045ed20`, `0045f010` |
 | Moves an item to another slot | | `0044c1a0` |
 
@@ -124,6 +125,17 @@ the Steam release and 2.75 in the Collector's Edition.
 - In the Steam release the item has a cooldown before it can be used again: 15 seconds for healing, 30
   for mana and 600 for the crystal. It counts for that place in the pack. The Collector's Edition has
   none.
+
+## A second one of an item
+
+In the Collector's Edition every item that does not stack has a place of its own in the pack. A
+weapon, a piece of armour, a shield, a piece of jewellery or a key that the player already has one of
+is marked as a duplicate as it is received (`0044be20`, `0044bdb0`), unless its record has the flag
+0x200000. Those are [the junk](ui-pages.md#the-pack): no other tab but ALL lists them, and they cannot be
+put on (`004df810`). A click there takes the mark off when no other one of the item is without it.
+
+A player keeps 18 of them. One more takes the place of the one with the lowest `value`, or is lost
+itself when its own is lower still (`0044c3c0`). Either way the game says "%s DISCARDED" (5006).
 
 ## Dropping an item
 
@@ -244,6 +256,11 @@ it up. `Carried::identified` is false only for a find that has to be identified.
 `mend_with_kit`, which [Steam's bags](ui-pages.md#what-the-code-here-does) call, and `identify` and
 `mend`, which nothing calls yet.
 
+`Carried::duplicate` marks what a player of the Collector's Edition has already. `Simulation` has
+`Inventory::set_duplicates_aside` do that at the end of every update and as the player picks something
+up, and only then `discard_a_duplicate` throws one away: an older saved game loses nothing.
+`keep_duplicate` takes the mark off.
+
 In the Steam release every item has its slot in `Carried::slot`, what is worn and what is learned as
 well, and `Character::place_in` finds what is in one; `odl::data::PackSlot` names them. In the
 Collector's Edition no item has one, and the melee weapon that comes first in what a player carries
@@ -263,7 +280,9 @@ list of what the character carries ([the windows](player-movement.md#the-windows
 
 Not as in the game:
 
-- Nothing tells the player that the pack is full.
+- Nothing tells the player that the pack is full, or that a duplicate was thrown away.
+- The mark goes on whatever gives the item, also on the second of two equal rings that an older saved
+  game has on the player, once one of them comes off.
 - No shop identifies or mends anything. So in the Steam release an unidentified item stays so.
 - An item without a model for the ground cannot be dropped.
 - `Inventory` has what restores health, mana and the crystals and what cures, and

@@ -1525,6 +1525,11 @@ Simulation::Got Simulation::give_to_the_player(data::Character::Carried given) {
     } else {
         given.identified = given.identified || rules::recognises(character, *items_, given.item);
         character.give(std::move(given));
+        const bool steam_version = !combat_rules_ || combat_rules_->is_steam_version();
+        if (const rules::Inventory inventory(steam_version, *items_); inventory.set_duplicates_aside(character)) {
+            // shortcut: nothing says which one is gone; show string 5006 once the UI has the game's messages.
+            inventory.discard_a_duplicate(character);
+        }
         got.dropped = !store_new_items();
     }
     return got;
@@ -1532,10 +1537,16 @@ Simulation::Got Simulation::give_to_the_player(data::Character::Carried given) {
 
 // Steam `0045ed20` and `0045f010`.
 bool Simulation::store_new_items() {
-    if (!combat_rules_ || !combat_rules_->is_steam_version() || !player_ || player_->character == nullptr) {
+    if (!combat_rules_ || !player_ || player_->character == nullptr) {
         return true;
     }
     auto& character = *player_->character;
+    if (!combat_rules_->is_steam_version()) {
+        if (items_ != nullptr) {
+            rules::Inventory(false, *items_).set_duplicates_aside(character);
+        }
+        return true;
+    }
     for (std::size_t place = 0; spell_book_ && place < character.carried.size();) {
         const auto& carried = character.carried[place];
         const bool goes_to_the_book = !carried.slot && !carried.learned && spell_book_->learn_from(character, place);

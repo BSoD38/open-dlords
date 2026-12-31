@@ -89,6 +89,7 @@ Character some_character() {
     character.carried[2].slot = 140;
     character.carried[3].slot = 133;
     character.carried[3].identified = false;
+    character.carried[0].duplicate = true;
     character.identify_fatigue = {4, 12.5F};
     character.repair_fatigue = {30, 1.25F};
     character.mana_clock = 0.25F;
@@ -304,7 +305,7 @@ TEST_CASE("a player of a saved game from before items were identified knows all 
     character.carried = {{120, 1, false}};
     save.segments.emplace_back().levels.emplace_back().dropped = {{81, {1, 2, 3}, {}, 59.5F, false}};
     const auto json = save.serialize();
-    for (const std::string_view key : {"identified", "fatigue", "\"carried\": {"}) {
+    for (const std::string_view key : {"identified", "duplicate", "fatigue", "\"carried\": {"}) {
         CAPTURE(key);
         CHECK(json.find(key) == std::string::npos);
     }
@@ -519,6 +520,21 @@ TEST_CASE("a saved game of the original says which items are identified, and how
         identified.push_back(carried.identified);
     }
     CHECK(identified == std::vector{false, true, false, true, true, true});
+}
+
+TEST_CASE("a saved game of the Collector's Edition says what the player set aside as junk") {
+    odl::data::ItemTable items;
+    items.items.resize(1);
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        auto game = original(0, {500000, 0, 600000});
+        game.release = steam ? SavedGame::Release::Steam : SavedGame::Release::Collectors;
+        game.members[1].items = {{.number = 1}, {.number = 1, .flags = SavedGame::Item::duplicate}};
+        const auto character = *Save::from_original(game, two_levels(), items).players[0].character;
+        REQUIRE(character.carried.size() == 2);
+        CHECK(!character.carried[0].duplicate);
+        CHECK(character.carried[1].duplicate == !steam);
+    }
 }
 
 TEST_CASE("a saved game of the original becomes one of this engine") {

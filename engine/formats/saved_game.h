@@ -39,6 +39,7 @@ struct SavedGame {
     struct Item {
         static constexpr std::uint16_t worn = 1;
         static constexpr std::uint16_t identified = 4;
+        static constexpr std::uint16_t duplicate = 0x100;
 
         std::size_t place = 0; // index in the pack
         std::int16_t number = 0;

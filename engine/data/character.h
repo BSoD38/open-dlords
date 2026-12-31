@@ -89,6 +89,8 @@ struct Character {
         std::optional<std::uint16_t> slot{};
         // False for a find while the player does not see what it does: see `ItemRecord::needs_identifying`.
         bool identified = true;
+        // Collector's Edition only: a second one of what the player already carried, which is in the junk.
+        bool duplicate = false;
 
         bool operator==(const Carried&) const = default;
     };
@@ -179,7 +181,8 @@ struct Character {
         given.slot.reset();
         const auto same = std::ranges::find_if(carried, [&](const Carried& each) {
             return each.item == given.item && !each.worn && !each.learned && !each.condition && !given.condition &&
-                   !each.slot && each.make == given.make && each.identified == given.identified;
+                   !each.slot && each.make == given.make && each.identified == given.identified &&
+                   each.duplicate == given.duplicate;
         });
         if (same != carried.end()) {
             same->amount += given.amount;

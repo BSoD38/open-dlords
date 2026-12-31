@@ -404,8 +404,9 @@ turned to stone and gas. No record of the table has any: the items roll them.
 When a player character receives a weapon, armour, shield, jewellery or key of which they
 already hold a copy, the new one is marked as a duplicate (`1.5C` `0044bdb0`). Duplicates are
 left out of the ordinary inventory lists, and a character keeps at most 18: one more replaces
-the cheapest of them, or is refused when it is cheaper still. What duplicates are for was
-not read.
+the cheapest of them, or is refused when it is cheaper still. They are what the tab JUNK of
+[the pack](../systems/ui-pages.md#the-pack) lists, and cannot be put on. Dropping one takes the
+mark off.
 
 ## Changes in the Steam release
 
@@ -435,6 +436,6 @@ item quality are all new in this release.
   the tests of the flags were read and agree; the rest relies on the two builders storing
   the same fields.
 - Not decoded: what the middle distance at 0x52 and the flags 0x1000 and 0x2000 were meant
-  for, since nothing reads them; and what a duplicate item instance is for.
+  for, since nothing reads them.
 - A record in `items.odl` has a fixed set of fields. Mods will need a way to override single
   fields of single items without replacing the file.

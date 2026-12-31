@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -181,6 +183,12 @@ std::optional<std::uint16_t> first_free(const Character& character, const SlotRa
     return std::nullopt;
 }
 
+// A weapon to throw is one item, whatever its amount says.
+bool is_a_pile(const Carried& carried, const ItemRecord& item) {
+    const bool is_thrown = item.category == ItemRecord::Weapon && item.kind == thrown_weapon;
+    return carried.amount > 1 && !item.has(ItemRecord::Stackable) && !is_thrown;
+}
+
 Carried taken_off_the_stack(Carried& stack, const ItemRecord& item) {
     auto one = stack;
     one.amount = 1;
@@ -352,9 +360,7 @@ std::vector<Carried> Inventory::put_in_slots(Character& character) const {
             all.erase(at_own_place);
             continue;
         }
-        // A weapon to throw is one item, whatever its amount says.
-        const bool is_thrown = item != nullptr && item->category == ItemRecord::Weapon && item->kind == thrown_weapon;
-        if (!stacks && !is_thrown && own.amount > 1) {
+        if (item != nullptr && is_a_pile(own, *item)) {
             auto one = taken_off_the_stack(own, *item);
             own.slot.reset();
             own.worn = false;
@@ -363,6 +369,67 @@ std::vector<Carried> Inventory::put_in_slots(Character& character) const {
         ++place;
     }
     return left_over;
+}
+
+bool Inventory::set_duplicates_aside(Character& character) const {
+    const auto needs_only_one = [](const ItemRecord& item) {
+        const bool in_a_category = item.category == ItemRecord::Weapon || item.category == ItemRecord::Armour ||
+                                   item.category == ItemRecord::Shield || item.category == ItemRecord::Jewellery ||
+                                   item.category == ItemRecord::Key;
+        return in_a_category && !item.has(ItemRecord::Stackable) && !item.has(ItemRecord::ExemptFromDuplicateCheck);
+    };
+    bool any = false;
+    auto& all = character.carried;
+    for (std::size_t place = 0; !steam_version_ && place < all.size(); ++place) {
+        const auto* item = record_of(all[place], *items_);
+        if (item == nullptr || item->has(ItemRecord::Stackable)) {
+            continue;
+        }
+        if (is_a_pile(all[place], *item)) {
+            auto rest = all[place];
+            all[place] = taken_off_the_stack(rest, *item);
+            rest.worn = false;
+            all.insert(all.begin() + static_cast<std::ptrdiff_t>(place) + 1, std::move(rest));
+        }
+        auto& own = all[place];
+        if (own.worn || own.duplicate || !needs_only_one(*item)) {
+            continue;
+        }
+        for (std::size_t other = 0; other < all.size() && !own.duplicate; ++other) {
+            const auto& each = all[other];
+            own.duplicate = each.item == own.item && !each.duplicate && (each.worn || other < place);
+        }
+        any = any || own.duplicate;
+    }
+    return any;
+}
+
+bool Inventory::keep_duplicate(Character& character, std::size_t place) const {
+    auto& own = character.carried.at(place);
+    const bool has_another = std::ranges::any_of(
+        character.carried, [&](const Carried& each) { return each.item == own.item && !each.duplicate; });
+    if (!own.duplicate || has_another) {
+        return false;
+    }
+    own.duplicate = false;
+    return true;
+}
+
+std::optional<Carried> Inventory::discard_a_duplicate(Character& character) const {
+    constexpr std::ptrdiff_t max_duplicates = 18;
+    auto& all = character.carried;
+    if (std::ranges::count(all, true, &Carried::duplicate) <= max_duplicates) {
+        return std::nullopt;
+    }
+    const auto value_of = [&](const Carried& each) {
+        const auto* item = each.duplicate ? record_of(each, *items_) : nullptr;
+        return item != nullptr ? std::optional(item->value) : std::nullopt;
+    };
+    const auto cheapest = std::ranges::min_element(
+        all, [](const auto& a, const auto& b) { return a && (!b || *a < *b); }, value_of);
+    auto discarded = std::make_optional(std::move(*cheapest));
+    all.erase(cheapest);
+    return discarded;
 }
 
 bool Inventory::move(Character& character, std::uint16_t from, std::uint16_t to) const {
@@ -427,7 +494,7 @@ std::optional<std::uint16_t> Inventory::slot_to_wear(const Character& character,
 
 bool Inventory::can_put_on(const Character& character, std::size_t place, Hand hand) const {
     const auto* item = item_at(character, place);
-    if (item == nullptr || character.carried[place].worn) {
+    if (item == nullptr || character.carried[place].worn || character.carried[place].duplicate) {
         return false;
     }
     const bool is_weapon = item->category == ItemRecord::Weapon;
@@ -715,6 +782,7 @@ std::optional<Carried> Inventory::drop(Character& character, std::size_t place, 
     auto& stack = character.carried[place];
     auto dropped = std::make_optional(stack);
     dropped->slot.reset();
+    dropped->duplicate = false;
     if (!drops_as_a_whole(item)) {
         dropped->amount = amount;
         dropped->spent = item.has(ItemRecord::Stackable) ? 0 : std::min(stack.spent, static_cast<int>(item.quantity));
@@ -725,6 +793,25 @@ std::optional<Carried> Inventory::drop(Character& character, std::size_t place, 
         character.carried.erase(character.carried.begin() + static_cast<std::ptrdiff_t>(place));
     }
     return dropped;
+}
+
+int Inventory::price_of(const Character& character, std::size_t place, int amount) const {
+    const auto* item = item_at(character, place);
+    if (item == nullptr) {
+        return 0;
+    }
+    const auto& carried = character.carried[place];
+    std::int64_t price = item->value;
+    const bool holds_charges = item->category == ItemRecord::Crystal || item->category == ItemRecord::Rune;
+    if (holds_charges) {
+        price *= carried.amount;
+    } else if (item->has(ItemRecord::Stackable) && item->category != ItemRecord::RuneSpell) {
+        price = price * amount / std::max(item->quantity, 1U);
+    }
+    if (!holds_charges && item->category != ItemRecord::ArcaneSpell && item->durability > 0) {
+        price = price * carried.condition.value_or(item->durability) / item->durability;
+    }
+    return static_cast<int>(std::clamp<std::int64_t>(price, 0, std::numeric_limits<int>::max()));
 }
 
 int Inventory::identify_chance(const Character& character, std::size_t place) const {

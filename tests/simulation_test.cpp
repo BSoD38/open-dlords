@@ -2705,6 +2705,37 @@ TEST_CASE("what the player drops lies beside it, and is the same item when it is
     }
 }
 
+TEST_CASE("a second sword that the player finds is set aside, and one too many of those is lost") {
+    using Carried = data::Character::Carried;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        WorldWithTreasure world;
+        world.begin(steam);
+        world.character.carried = {{world.sword, 1, false}};
+        const auto find_one = [&] {
+            world.character.carried.push_back({world.sword, 1, false});
+            REQUIRE(world.simulation->drop_carried(world.character.carried.size() - 1, 1));
+            return world.simulation->pick_up(world.simulation->items().all()[0].id).has_value();
+        };
+        REQUIRE(find_one());
+        REQUIRE(world.character.carried.size() == 2);
+        CHECK(world.character.carried[1].duplicate == !steam);
+        if (!steam) {
+            world.character.carried.resize(19, Carried{.item = world.sword, .duplicate = true});
+            REQUIRE(find_one());
+            CHECK(world.character.carried.size() == 19);
+        }
+    }
+
+    // What a script gives is set aside with the next update.
+    WorldWithTreasure world;
+    world.begin(false);
+    world.character.carried = {{world.sword, 2, false}};
+    world.simulation->update(0.01F, 0.01, std::nullopt);
+    CHECK(world.character.carried ==
+          std::vector<Carried>{{world.sword, 1, false}, {.item = world.sword, .duplicate = true}});
+}
+
 TEST_CASE("the player drops nothing that would be lost, and nothing once it is dead") {
     WorldWithTreasure world;
     world.items.items[world.sword - 1].world_model = 0;
