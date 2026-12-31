@@ -189,38 +189,38 @@ bool Simulation::has_a_clear_way(const Actor& actor, const Target& target) const
 
 // 1.5C `00495390`, Steam `004aac80`.
 std::optional<std::uint32_t> Simulation::who_is_hurt(const Actor& healer) const {
-    constexpr float farthest = 8192.0F;
+    constexpr float max_distance = 8192.0F;
     constexpr float before_it = 288.0F;
     const auto& life = healer.life;
     const bool ally = life.behaviour().ally;
     std::optional<std::uint32_t> hurt;
     std::optional<std::uint32_t> hurt_before_it;
-    float most = 0.0F;
-    float most_before_it = 0.0F;
+    float max_need = 0.0F;
+    float max_need_before_it = 0.0F;
     const auto consider = [&](std::uint32_t number, const Vec3& feet, float tall, float need) {
-        if (need <= most_before_it || length(feet - life.position()) > farthest ||
+        if (need <= max_need_before_it || length(feet - life.position()) > max_distance ||
             !paths_.sees(life.position(), life.tall(), feet, tall)) {
             return;
         }
         const float aside = heading_towards(life.position(), feet) - life.heading();
         if (number == healer.creature.number ||
             std::abs(std::remainder(aside, heading_units_per_turn)) < before_it) {
-            most_before_it = need;
+            max_need_before_it = need;
             hurt_before_it = number;
-        } else if (need > most) {
-            most = need;
+        } else if (need > max_need) {
+            max_need = need;
             hurt = number;
         }
     };
     if (ally && leader_ && leader_->character != nullptr) {
         consider(level::first_party_member, leader_->movement.feet(), leader_->movement.body().height,
-                 rules::need_of_healing(leader_->character->hit_points, most_hit_points_of({})));
+                 rules::need_of_healing(leader_->character->hit_points, max_hit_points_of({})));
     }
     for (const auto& actor : actors_) {
         if (healer.creature.kind != rules::blessed_spirit && actor.is_seen() && !actor.life.dead() &&
             actor.life.behaviour().ally == ally) {
             consider(actor.creature.number, actor.life.position(), actor.life.tall(),
-                     rules::need_of_healing(actor.hit_points(), actor.most_hit_points()));
+                     rules::need_of_healing(actor.hit_points(), actor.max_hit_points()));
         }
     }
     return hurt_before_it ? hurt_before_it : hurt;
@@ -561,7 +561,7 @@ void Simulation::apply_spell_to(const ArrivedSpell& spell, Somebody on, float ap
     }
     case Work::Status: apply_statuses(spell, on, target); break;
     case Work::Heal:
-        cure(on, spell.cure ? *spell.cure : spell_rules_->cure(effect, caster, most_hit_points_of(on), random_));
+        cure(on, spell.cure ? *spell.cure : spell_rules_->cure(effect, caster, max_hit_points_of(on), random_));
         break;
     case Work::Poison:
         if (const int level = spell_rules_->poison(effect, caster, target, random_); level > 0) {

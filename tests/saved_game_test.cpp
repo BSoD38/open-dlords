@@ -301,9 +301,9 @@ TEST_CASE("a saved game of either release is read to its last byte") {
         CHECK(member.attributes[4].in_use == 24);
         CHECK(member.attributes[4].without_gear == 14);
         CHECK(member.hit_points == 41);
-        CHECK(member.most_hit_points == 42);
+        CHECK(member.max_hit_points == 42);
         CHECK(member.mana == (is_steam ? 51 : 0));
-        CHECK(member.most_mana == (is_steam ? 52 : 0));
+        CHECK(member.max_mana == (is_steam ? 52 : 0));
         CHECK(member.gold == 700);
         CHECK(member.experience == 8125);
         CHECK(member.banked_experience == (is_steam ? 9 : 0));
@@ -404,11 +404,10 @@ RELEASE_TEST_CASE("game data: the saved games hold numbers that the rules come t
                     };
                     const rules::Classes classes{.first = class_at(0), .second = class_at(1)};
                     CHECK(rules::level_of(member->experience) == member->level);
-                    CHECK(rules::most_hit_points(classes, member->level, vitality) == member->most_hit_points);
-                    CHECK(rules::most_mana(classes, member->level, member->attributes[1].in_use) ==
-                          member->most_mana);
+                    CHECK(rules::max_hit_points(classes, member->level, vitality) == member->max_hit_points);
+                    CHECK(rules::max_mana(classes, member->level, member->attributes[1].in_use) == member->max_mana);
                 } else {
-                    CHECK(odl::rules::collectors::most_hit_points(vitality) == member->most_hit_points);
+                    CHECK(odl::rules::collectors::max_hit_points(vitality) == member->max_hit_points);
                 }
                 for (const auto& item : member->items) {
                     CAPTURE(item.place);

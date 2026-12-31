@@ -91,12 +91,12 @@ AtlasFont atlas_font(std::uint32_t height_of_h = 12) {
     return font;
 }
 
-// The first and the last row of a glyph, from the pen down, that has a texel with an alpha of `least` or more.
-std::array<int, 2> rows_of(const std::vector<Rgba>& texels, const ui::Font::Glyph& glyph, int least) {
+// The first and the last row of a glyph, from the pen down, that has a texel with an alpha of `min_alpha` or more.
+std::array<int, 2> rows_of(const std::vector<Rgba>& texels, const ui::Font::Glyph& glyph, int min_alpha) {
     const auto width = static_cast<std::size_t>(glyph.source.width);
     std::array rows{1000, -1000};
     for (std::size_t at = 0; at < texels.size(); ++at) {
-        if (texels[at][3] >= least) {
+        if (texels[at][3] >= min_alpha) {
             const int row = static_cast<int>(glyph.drop) + static_cast<int>(at / width);
             rows = {std::min(rows[0], row), std::max(rows[1], row)};
         }

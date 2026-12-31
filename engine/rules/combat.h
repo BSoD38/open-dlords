@@ -125,7 +125,7 @@ struct Stagger {
 struct DamageTaken {
     std::int32_t lost = 0;
     std::int32_t left = 0;
-    std::int32_t most = 0;
+    std::int32_t max_hit_points = 0;
 };
 
 // What damage does to the bearing of its target.
@@ -239,11 +239,11 @@ public:
                      std::uint8_t style, bool second) const;
     // How far the member falls short of what all that it wears requires. 0 in the Steam release (1.5C `004defe0`).
     int shortfall_of_gear(const data::Character& member, const data::ItemTable& items) const;
-    std::int32_t most_hit_points(const data::Character& member) const;
+    std::int32_t max_hit_points(const data::Character& member) const;
     // 0 in the Collector's Edition.
-    std::int32_t most_mana(const data::Character& member) const;
+    std::int32_t max_mana(const data::Character& member) const;
     // How long a member can hold its breath, in seconds (1.5C `004d7380`, Steam `004f31a0`).
-    std::int32_t most_breath(const data::Character& member) const;
+    std::int32_t max_breath(const data::Character& member) const;
     // The damage a member takes each time it is hurt by drowning (1.5C `00496ac0`, Steam `004ac530`).
     std::int32_t drowning_damage(const data::Character& member, std::minstd_rand& random) const;
     Weapon weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make = std::nullopt,

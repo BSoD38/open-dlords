@@ -63,7 +63,7 @@ public:
         std::optional<formats::SceneObjectId> with;
         bool open = false;
         float speed = 0;
-        std::optional<float> at_most;
+        std::optional<float> max_distance;
         bool on_and_on = false;
 
         bool operator==(const SentDoor&) const = default;

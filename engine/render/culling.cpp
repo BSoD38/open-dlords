@@ -49,8 +49,8 @@ DepthSlices::DepthSlices(std::span<const float> depths) {
     }
     const auto [nearest, farthest] = std::minmax_element(depths.begin(), depths.end());
     // Anything nearer than this fraction of the farthest depth falls in the first slice.
-    constexpr float least_share = 1.0F / 4096.0F;
-    nearest_ = std::max(*nearest, *farthest * least_share);
+    constexpr float min_share = 1.0F / 4096.0F;
+    nearest_ = std::max(*nearest, *farthest * min_share);
     if (nearest_ > 0.0F && *farthest > nearest_) {
         slices_per_doubling_ = static_cast<float>(count) / std::log2(*farthest / nearest_);
     }

@@ -39,8 +39,8 @@ struct Stretch {
 };
 
 bool bounding_boxes_overlap(const LevelBsp::Model& model, const Stretch& stretch) {
-    const auto apart = [](float a, float b, float lowest, float highest) {
-        return std::min(a, b) - box_margin > highest || std::max(a, b) + box_margin < lowest;
+    const auto apart = [](float a, float b, float min, float max) {
+        return std::min(a, b) - box_margin > max || std::max(a, b) + box_margin < min;
     };
     return !apart(stretch.from.x, stretch.to.x, model.mins.x + model.origin.x, model.maxs.x + model.origin.x) &&
            !apart(stretch.from.y, stretch.to.y, model.mins.y + model.origin.y, model.maxs.y + model.origin.y) &&
@@ -326,15 +326,15 @@ ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const Po
             channel *= of_special.of_the_light;
         }
     }
-    Colour most{};
+    Colour max_colour{};
     for (const auto& light : reaching | std::views::drop(first.special ? 1 : 0)) {
         for (std::size_t channel = 0; channel < 3; ++channel) {
-            most[channel] = std::max(most[channel], light.at_centre.colour[channel]);
+            max_colour[channel] = std::max(max_colour[channel], light.at_centre.colour[channel]);
         }
     }
     const float share = main_light_in_ambient * factors.ambient;
     for (std::size_t channel = 0; channel < 3; ++channel) {
-        lighting.ambient[channel] = most[channel] * share;
+        lighting.ambient[channel] = max_colour[channel] * share;
         if (first.special) {
             lighting.ambient[channel] += first.at_centre.colour[channel] * share * of_special.of_its_ambient;
             lighting.specular[channel] = first.at_centre.colour[channel] * factors.specular;

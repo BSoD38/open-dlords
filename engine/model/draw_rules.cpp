@@ -9,14 +9,14 @@ namespace odl::model {
 namespace {
 
 // The game scrolls back by one whole texture once the first vertex's coordinate exceeds this.
-constexpr float farthest_coordinate = 2.0F;
+constexpr float max_coordinate = 2.0F;
 
 float step(int amount, float coordinate, float seconds) {
     float moved = std::fmod(static_cast<float>(amount) * seconds * data::TextureTraits::scroll_rate, 1.0F);
     if (moved < 0.0F) {
         moved += 1.0F;
     }
-    if (coordinate > farthest_coordinate) {
+    if (coordinate > max_coordinate) {
         moved -= 1.0F;
     }
     return moved;

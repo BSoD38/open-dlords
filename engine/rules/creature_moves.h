@@ -63,7 +63,7 @@ struct Move {
     // The attacker's `Attacker::combo_state` for its next move. 0 after a move that nothing follows.
     std::uint8_t combo_state = 0;
     // The delay until the attacker's next attack is at least this, in seconds.
-    float least_wait = 0;
+    float min_wait = 0;
     StyleBonus bonus{};
     // Steam release, party members only. If the attack button is still held `held_for` seconds after this move
     // starts, and that hold began with a double click, the member starts the move of `combo_state_if_held`. Both are 0
@@ -177,10 +177,10 @@ int chance_to_run_off(int thief_level);
 
 // A creature's leap at its target (1.5C `00497f80` and `005419f0`, Steam `004b1470` and `00575b10`).
 struct Leap {
-    // It rolls for a leap every `between_rolls` seconds while its target is farther than `nearest` and nearer than
-    // `farthest`, in world units.
-    static constexpr float nearest = 2048.0F;
-    static constexpr float farthest = 6000.0F;
+    // It rolls for a leap every `between_rolls` seconds while its target is farther than `min_distance` and nearer than
+    // `max_distance`, in world units.
+    static constexpr float min_distance = 2048.0F;
+    static constexpr float max_distance = 6000.0F;
     static constexpr float between_rolls = 0.25F;
     // Its speed in the air, as a multiple of its walking speed.
     float pace = 4.0F;

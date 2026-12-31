@@ -141,7 +141,7 @@ TEST_CASE("decode_item_record") {
         CHECK(item.use_time_ms == 70000);
         CHECK(item.cooldown_ms == 1'800'000);
         CHECK(item.quality == ItemRecord::rolled_quality);
-        CHECK(item.lowest_rolled_quality == 3);
+        CHECK(item.min_rolled_quality == 3);
         CHECK(item.mana_cost == 45);
         CHECK(item.critical_bonus == 2);
         CHECK(item.power_bonus == -1);

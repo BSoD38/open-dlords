@@ -14,7 +14,7 @@ namespace {
 
 // Four times the largest dimension Granny's exporters gave the game's textures; keeps a corrupt size from
 // allocating all the memory there is.
-constexpr std::uint32_t largest_side = 4096;
+constexpr std::uint32_t max_side = 4096;
 
 constexpr unsigned value_run_bits = 6;
 constexpr std::uint32_t value_run_symbols = 1u << value_run_bits;
@@ -30,13 +30,13 @@ constexpr std::uint32_t zero_run_base = 2;
 struct ArithmeticCoding {
     using Table = Oodle0Table;
     using Decoder = ArithmeticDecoder;
-    static Table table(std::uint32_t largest_value) { return Table(largest_value + 1); }
+    static Table table(std::uint32_t max_value) { return Table(max_value + 1); }
 };
 
 struct RangeCoding {
     using Table = Oodle1Table;
     using Decoder = RangeDecoder;
-    static Table table(std::uint32_t largest_value) { return Table(largest_value, largest_value + 1); }
+    static Table table(std::uint32_t max_value) { return Table(max_value, max_value + 1); }
 };
 
 std::uint32_t magnitude(std::int32_t value) {
@@ -241,8 +241,8 @@ private:
 
 // The two filters of the 9/7 wavelet, in 16.16 fixed point. A row or column shorter than the limit for its direction
 // is reconstructed from sums and differences alone.
-constexpr std::uint32_t shortest_filtered_row = 12;
-constexpr std::uint32_t shortest_filtered_column = 10;
+constexpr std::uint32_t min_filtered_row = 12;
+constexpr std::uint32_t min_filtered_column = 10;
 
 constexpr std::int32_t average_0 = 0xC9DA;
 constexpr std::int32_t average_1 = -0x0A6B;
@@ -270,9 +270,9 @@ std::int16_t halved(std::int32_t sum) {
 // Reconstructs a row or column from its low-pass and its high-pass coefficients; the latter are empty when
 // it has none. Past either end both are mirrored the way the samples themselves would be.
 void merge(std::span<const std::int16_t> averages, std::span<const std::int16_t> differences,
-           std::span<std::int16_t> out, std::uint32_t shortest_filtered) {
+           std::span<std::int16_t> out, std::uint32_t min_filtered) {
     const auto count = static_cast<std::ptrdiff_t>(averages.size());
-    if (out.size() < shortest_filtered) {
+    if (out.size() < min_filtered) {
         for (std::ptrdiff_t i = 0; i < count; ++i) {
             if (differences.empty()) {
                 out[2 * i] = out[2 * i + 1] = averages[i];
@@ -372,7 +372,7 @@ void inverse_bink_wavelet(BinkPlane& plane) {
             const std::span<const std::int16_t> row(plane.samples.data() + y * pitch, width);
             const bool detail = !last || plane.rows_with_detail[y] != 0;
             merge(row.first(width / 2), detail ? row.last(width / 2) : std::span<const std::int16_t>{},
-                  std::span(rows.data() + std::size_t{y} * width, width), shortest_filtered_row);
+                  std::span(rows.data() + std::size_t{y} * width, width), min_filtered_row);
         }
 
         column.resize(height);
@@ -383,7 +383,7 @@ void inverse_bink_wavelet(BinkPlane& plane) {
                 column[y / 2 + (y % 2) * (height / 2)] = rows[std::size_t{y} * width + x];
             }
             const std::span<const std::int16_t> halves(column);
-            merge(halves.first(height / 2), halves.last(height / 2), merged, shortest_filtered_column);
+            merge(halves.first(height / 2), halves.last(height / 2), merged, min_filtered_column);
             for (std::uint32_t y = 0; y < height; ++y) {
                 plane.samples[y * pitch + x] = merged[y];
             }
@@ -393,7 +393,7 @@ void inverse_bink_wavelet(BinkPlane& plane) {
 
 std::vector<std::byte> decompress_bink_image(std::span<const std::byte> compressed, std::uint32_t width,
                                              std::uint32_t height, std::uint32_t flags) {
-    if (width == 0 || height == 0 || width > largest_side || height > largest_side) {
+    if (width == 0 || height == 0 || width > max_side || height > max_side) {
         throw FormatError("gr2: a compressed texture with a size that it cannot have");
     }
     const bool has_alpha = (flags & bink_flags::alpha) != 0;

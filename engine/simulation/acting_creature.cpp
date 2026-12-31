@@ -32,7 +32,7 @@ constexpr float time_between_flight_rolls = 15.0F;
 constexpr float too_high_to_land = 1024.0F;
 constexpr float rising_speed_in_flight = 2048.0F;
 constexpr float sinking_speed_in_flight = 1024.0F;
-constexpr float highest_step_in_flight = 64.0F;
+constexpr float max_step_height_in_flight = 64.0F;
 // What flies or swims goes for a point this far under the top of its target.
 constexpr float under_the_top = 128.0F;
 // The fall of a body that is still being pushed: see `drop_in_a_fall`.
@@ -61,7 +61,7 @@ std::optional<float> riding_depth_of(std::size_t body_type) {
 // Sight (1.5C `004957e0`). Angles are in units of angle to either side.
 constexpr float time_between_looks = 0.1F;
 constexpr std::uint32_t looks_at_once = 8;
-constexpr float farthest_seen = 49152.0F;
+constexpr float max_sight_distance = 49152.0F;
 constexpr float half_the_view = 288.0F;
 // That of a creature on the side of the party (1.5C `00494f20`).
 constexpr float half_the_view_of_an_ally = 416.0F;
@@ -100,7 +100,7 @@ constexpr float stalks_from = 4096.0F;
 constexpr std::array<std::size_t, 14> big_body_types{8, 16, 25, 35, 36, 40, 44, 63, 69, 72, 73, 74, 79, 83};
 
 // How close it approaches (1.5C `0053ae90`, and `0049a0b6` for one that only wants to talk).
-constexpr float least_radius = 512.0F;
+constexpr float min_radius = 512.0F;
 constexpr float talking_distance = 2560.0F;
 constexpr float next_to_it = 64.0F;
 // An attack hits only within this angle to either side of where the creature faces (1.5C `00417e90`).
@@ -152,15 +152,14 @@ Medium medium_of(const MonsterRecord& kind) {
 ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRecord& kind, float radius,
                                std::optional<CharacterScript> script)
     : script_(std::move(script)), tall_(height_of(kind)),
-      record_radius_(kind.radius > 0 ? static_cast<float>(kind.radius) : least_radius), reach_(creature.reach),
-      melee_reach_(creature.reach),
-      can_run_((kind.flags & MonsterRecord::NeverRuns) == 0),
+      record_radius_(kind.radius > 0 ? static_cast<float>(kind.radius) : min_radius), reach_(creature.reach),
+      melee_reach_(creature.reach), can_run_((kind.flags & MonsterRecord::NeverRuns) == 0),
       stalks_from_afar_(std::ranges::find(big_body_types, creature.body_type) != big_body_types.end()),
       never_holds_back_(creature.body_type == body_type_that_never_holds_back),
-      hunts_((kind.flags & MonsterRecord::Hunts) != 0),
-      bystander_((kind.flags & MonsterRecord::Bystander) != 0), hides_(creature.hides),
-      comes_out_by_itself_(creature.comes_out_by_itself), depth_(creature.hides ? tall_ + deep_enough : 0.0F),
-      medium_(medium_of(kind)), lands_and_flies_((kind.flags & MonsterRecord::LandsAndFlies) != 0),
+      hunts_((kind.flags & MonsterRecord::Hunts) != 0), bystander_((kind.flags & MonsterRecord::Bystander) != 0),
+      hides_(creature.hides), comes_out_by_itself_(creature.comes_out_by_itself),
+      depth_(creature.hides ? tall_ + deep_enough : 0.0F), medium_(medium_of(kind)),
+      lands_and_flies_((kind.flags & MonsterRecord::LandsAndFlies) != 0),
       flies_((kind.flags & MonsterRecord::StartsInTheAir) != 0), fly_chance_(kind.chances.fly),
       flying_height_(kind.flying_height > 0 ? static_cast<float>(kind.flying_height) : usual_flying_height),
       until_flight_roll_(time_between_flight_rolls), rides_at_(riding_depth_of(creature.body_type)),
@@ -410,7 +409,7 @@ bool ActingCreature::speak() {
     if (dead()) {
         return false;
     }
-    const float beside_it = party_member_.distance - std::max(record_radius_ - least_radius, 0.0F);
+    const float beside_it = party_member_.distance - std::max(record_radius_ - min_radius, 0.0F);
     return script_ && script_->speak({beside_it, party_member_.in_sight});
 }
 
@@ -441,8 +440,9 @@ ActingCreature::Seen ActingCreature::look_at(const Target& somebody, const Paths
     const float distance = away_from(somebody);
     const float aside = heading_towards(feet, somebody.feet) - walk_.heading;
     return {distance,
-            known_in_sight ? *known_in_sight
-                           : distance <= farthest_seen && paths.sees(feet, tall_, somebody.feet, somebody.body.height),
+            known_in_sight
+                ? *known_in_sight
+                : distance <= max_sight_distance && paths.sees(feet, tall_, somebody.feet, somebody.body.height),
             std::abs(std::remainder(aside, heading_units_per_turn)) <
                 (behaviour_.ally ? half_the_view_of_an_ally : half_the_view)};
 }
@@ -557,12 +557,12 @@ bool ActingCreature::gets_to(const Target& target, float reach, float through) c
     const bool as_high =
         height_ - reach <= target.feet.y + target.body.height && target.feet.y <= height_ + tall_ + reach;
     const float strikes_within =
-        std::max(record_radius_, least_radius) + std::max(target.record_radius, least_radius) + reach - through;
+        std::max(record_radius_, min_radius) + std::max(target.record_radius, min_radius) + reach - through;
     return (as_high && away < strikes_within) || away <= walk_.body.radius + target.body.radius + next_to_it;
 }
 
 bool ActingCreature::is_within(const Target& target, float reach) const {
-    reach += std::max(record_radius_ - least_radius, 0.0F);
+    reach += std::max(record_radius_ - min_radius, 0.0F);
     const bool as_high =
         height_ - reach <= target.feet.y + target.body.height && target.feet.y <= height_ + tall_ + reach;
     return as_high && walk_.distance_to(target.feet) - target.record_radius <= reach;
@@ -625,7 +625,7 @@ void ActingCreature::attack(const Target& target, const Surroundings& around) {
     until_next_ = move.takes + move.takes_more * static_cast<float>(random_below(random, 100)) / 100.0F;
     until_free_ = move.busy;
     until_ready_ = std::max({status_rules_.wait_after_an_attack(status_effects, melee_attack_->wait, true),
-                             move.least_wait, move.busy, until_next_});
+                             move.min_wait, move.busy, until_next_});
     holds_back_ = !never_holds_back_;
     step_.reset();
     for (const auto& hit : move.hits) {
@@ -663,14 +663,14 @@ void ActingCreature::attack(const Target& target, const Surroundings& around) {
 
 void ActingCreature::choose_weapon(const Target& target) {
     const bool can_strike = melee_attack_ && gets_to(target, melee_reach_, hit_through_for_a_choice);
-    const bool can_shoot = distance_ >= ranged_attack_->least && distance_ <= ranged_attack_->range;
+    const bool can_shoot = distance_ >= ranged_attack_->min_range && distance_ <= ranged_attack_->max_range;
     // A creature without a melee weapon keeps its ranged weapon once it has taken it.
     const bool ranged = can_shoot ? !can_strike : ranged_in_hand_ && !melee_attack_;
     if (ranged == ranged_in_hand_) {
         return;
     }
     ranged_in_hand_ = ranged;
-    reach_ = ranged ? ranged_attack_->range : melee_reach_;
+    reach_ = ranged ? ranged_attack_->max_range : melee_reach_;
     until_loaded_.reset();
     if (ranged) {
         loaded_ = ranged_attack_->shot.ready;
@@ -795,12 +795,13 @@ void ActingCreature::take_step(float seconds, const Surroundings& around) {
     const float left = walk_.distance_to(step_->to);
     const float stride = std::min(walk_.speed * Walk::speed_unit * step_->pace * seconds, left);
     const Vec3 by{(step_->to.x - from.x) * stride / left, 0.0F, (step_->to.z - from.z) * stride / left};
-    const auto beside = out_of_the_way(paths, walk_.number, walk_.body, from,
-                                       slide(paths, walk_.body, from, by, Walk::highest_step), Walk::highest_step);
+    const auto beside =
+        out_of_the_way(paths, walk_.number, walk_.body, from, slide(paths, walk_.body, from, by, Walk::max_step_height),
+                       Walk::max_step_height);
     const auto stands = beside ? paths.footing(*beside) : std::nullopt;
-    constexpr float least_share_of_a_stride = 0.5F;
+    constexpr float min_share_of_a_stride = 0.5F;
     if (!stands || !paths.allows(from, *stands, walk_.depth(), walk_.medium) ||
-        walk_.distance_to(*stands) < least_share_of_a_stride * stride) {
+        walk_.distance_to(*stands) < min_share_of_a_stride * stride) {
         step_.reset();
         until_step_ = time_between_steps;
         return;
@@ -823,7 +824,7 @@ void ActingCreature::take_step(float seconds, const Surroundings& around) {
 std::optional<float> ActingCreature::hit_score_from(const Target& member, float heading, float reach,
                                                     const Paths& paths) const {
     const Vec3 feet = position();
-    const float within = reach + std::max(member.body.radius - least_radius, 0.0F);
+    const float within = reach + std::max(member.body.radius - min_radius, 0.0F);
     const bool as_high =
         member.feet.y - within <= feet.y + tall_ && feet.y <= member.feet.y + member.body.height + within;
     const float aside =
@@ -940,10 +941,9 @@ void ActingCreature::think_of_a_leap(float seconds, const Surroundings& around, 
     until_leap_roll_ = std::max(until_leap_roll_ - seconds, 0.0F);
     const bool on_foot = gait_ == action::walk || gait_ == action::run;
     const bool sent = script_ && script_->orders().destination;
-    if (leap_chance_ <= 0 || !pursues || in_the_air_for_ || walk_.floats || walk_.held() ||
-        until_leap_roll_ > 0.0F || !on_foot || step_ || sent || runs_off_for_ ||
-        walk_.left_to_go() <= Walk::arrival || distance_ <= rules::Leap::nearest ||
-        distance_ >= rules::Leap::farthest) {
+    if (leap_chance_ <= 0 || !pursues || in_the_air_for_ || walk_.floats || walk_.held() || until_leap_roll_ > 0.0F ||
+        !on_foot || step_ || sent || runs_off_for_ || walk_.left_to_go() <= Walk::arrival ||
+        distance_ <= rules::Leap::min_distance || distance_ >= rules::Leap::max_distance) {
         return;
     }
     until_leap_roll_ = rules::Leap::between_rolls;
@@ -963,20 +963,20 @@ void ActingCreature::take_to_its_medium(const Paths& paths) {
     walk_.floats.reset();
     walk_.medium = medium_;
     if (flies()) {
-        const auto ground = ground_below(paths, feet, highest_step_in_flight);
+        const auto ground = ground_below(paths, feet, max_step_height_in_flight);
         keeps_at_ = ground ? *ground + flying_height_ : feet.y;
         // On its way it only comes down. What lifts it is `keep_its_height`.
-        walk_.floats = {std::min(keeps_at_, feet.y), feet.y, highest_step_in_flight};
+        walk_.floats = {std::min(keeps_at_, feet.y), feet.y, max_step_height_in_flight};
         walk_.medium = Medium::Both;
     } else if (medium_ != Medium::Land && !dead() && rules::can_walk(status_effects)) {
         const float depth = depth_in(Liquid::Water, paths, {walk_.body.radius, tall_}, feet);
-        const float least = rides_at_.value_or(swims_from * tall_);
-        const float slack = floated ? std::min(slack_of_a_swimmer, least / 2.0F) : 0.0F;
-        if (depth > 0.0F && depth >= least - slack) {
+        const float min_depth = rides_at_.value_or(swims_from * tall_);
+        const float slack = floated ? std::min(slack_of_a_swimmer, min_depth / 2.0F) : 0.0F;
+        if (depth > 0.0F && depth >= min_depth - slack) {
             constexpr float anywhere = std::numeric_limits<float>::infinity();
             submerged_ = depth >= tall_ && !rides_at_;
             keeps_at_ = feet.y + depth - rides_at_.value_or(under_at_the_surface * tall_);
-            walk_.floats = {-anywhere, submerged_ ? anywhere : keeps_at_, Walk::highest_step};
+            walk_.floats = {-anywhere, submerged_ ? anywhere : keeps_at_, Walk::max_step_height};
         }
     }
     if (walk_.floats && !floated) {
@@ -1032,7 +1032,7 @@ void ActingCreature::go_on_in_the_air(float seconds, const Paths& paths) {
         climb = -sinking_speed_in_water * seconds;
         in_the_air_for_ = 0.0F;
     }
-    const auto moved = climbed(paths, walk_.body, feet, climb, highest_step_in_the_air);
+    const auto moved = climbed(paths, walk_.body, feet, climb, max_step_height_in_the_air);
     feet = moved.feet;
     if (moved.hits_its_head) {
         fall();
@@ -1063,9 +1063,10 @@ void ActingCreature::keep_its_height(float seconds, const Surroundings& around) 
         const float rises = rides_at_ ? rising_speed_of_one_that_rides : rising_speed_in_water;
         climb = std::clamp(left, -sinking_speed_in_water * seconds, rises * seconds);
     } else if (!walk_.on_its_way()) {
-        const float most = walk_.speed * Walk::speed_unit * seconds;
-        climb = target() && around.target ? std::clamp(point_of(*around.target).y - tall_ / 2.0F - feet.y, -most, most)
-                                          : -sinking_speed_in_water * seconds;
+        const float max_step = walk_.speed * Walk::speed_unit * seconds;
+        climb = target() && around.target
+                    ? std::clamp(point_of(*around.target).y - tall_ / 2.0F - feet.y, -max_step, max_step)
+                    : -sinking_speed_in_water * seconds;
     }
     if (climb != 0.0F) {
         feet = climbed(around.paths, walk_.body, feet, climb, 0.0F).feet;
@@ -1207,17 +1208,17 @@ void ActingCreature::update(float seconds, const Surroundings& around) {
         keep_its_height(seconds, around);
     }
     const float moved = was_off_the_ground || off_the_ground() ? std::abs(walk_.position.y - was_at) : 0.0F;
-    const float most = climbing_speed * seconds + moved;
-    height_ += std::clamp(walk_.position.y - height_, -most, most);
+    const float max_step = climbing_speed * seconds + moved;
+    height_ += std::clamp(walk_.position.y - height_, -max_step, max_step);
 }
 
 void ActingCreature::be_thrown_back(float seconds, const Paths& paths) {
     constexpr float in_water = 0.5F;
     const auto& from = walk_.position;
     const auto way = push_.step(seconds) * (paths.liquid_at(from) == Liquid::Water ? in_water : 1.0F);
-    const float highest_step = falls() ? highest_step_in_the_air : walk_.steps_over();
-    const auto along = slide(paths, walk_.body, from, way, highest_step);
-    const auto beside = out_of_the_way(paths, walk_.number, walk_.body, from, along, highest_step);
+    const float max_step_height = falls() ? max_step_height_in_the_air : walk_.steps_over();
+    const auto along = slide(paths, walk_.body, from, way, max_step_height);
+    const auto beside = out_of_the_way(paths, walk_.number, walk_.body, from, along, max_step_height);
     const bool off_the_ground = in_the_air_for_ || walk_.floats;
     const auto to = !beside || off_the_ground ? beside : paths.footing(*beside);
     if (to) {
@@ -1307,7 +1308,7 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
     }
     if (behaviour_.mode == Behaviour::goes_about && behaviour_.provoked && !behaviour_.ignores && !behaviour_.ally &&
         !behaviour_.target && !runs_off_for_ && around.target) {
-        const bool keeps_it = behaviour_.has_target && distance_ <= farthest_seen;
+        const bool keeps_it = behaviour_.has_target && distance_ <= max_sight_distance;
         behaviour_.has_target = hunts_ || keeps_it || notices();
     }
     if (guards()) {

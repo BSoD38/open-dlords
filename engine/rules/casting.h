@@ -107,7 +107,7 @@ std::optional<Cast> cast_of_a_weapon(int number, const Caster& caster);
 
 // Steam: how much longer `Cast::held_for` runs after damage (`00427b00`). `times`: how many times damage has already
 // delayed this cast.
-float put_off(float held_for, int damage, int most_hit_points, int times);
+float put_off(float held_for, int damage, int max_hit_points, int times);
 
 // How the missile of a spell is aimed (1.5C `0044ae80`, Steam `0045d0a0`): from 0.75 of the caster's height at 0.75 of
 // the target's height, when the missile leaves. Distances are in world units.
@@ -185,6 +185,6 @@ std::optional<ChosenSpell> next_spell(const formats::MonsterRecord& kind, const 
 
 // How much one with these hit points needs healing (1.5C `00495390`, Steam `004aac80`). 0 for the dead and the unhurt.
 // A creature heals within 8,192 world units and looks first within 288 units of angle of its heading, itself included.
-float need_of_healing(int hit_points, int most);
+float need_of_healing(int hit_points, int max_hit_points);
 
 } // namespace odl::rules

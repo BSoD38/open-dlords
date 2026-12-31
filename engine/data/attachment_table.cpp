@@ -72,9 +72,9 @@ AttachmentTable::BodyTypeRules read_rules(ByteReader& reader) {
     return rules;
 }
 
-std::uint32_t read_count(ByteReader& reader, std::size_t most) {
+std::uint32_t read_count(ByteReader& reader, std::size_t max_count) {
     const auto count = reader.read<std::uint32_t>();
-    if (count > most) {
+    if (count > max_count) {
         throw FormatError("attachment table: more than the table takes");
     }
     return count;

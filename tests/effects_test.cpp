@@ -23,8 +23,8 @@ using formats::Vec3;
 namespace {
 
 constexpr unsigned burst_frames = 10;
-constexpr Flicker least{};
-constexpr Flicker most{0.999F, 0.999F, 0.999F, 0.999F};
+constexpr Flicker min_flicker{};
+constexpr Flicker max_flicker{0.999F, 0.999F, 0.999F, 0.999F};
 
 // Stops what flies past the plane where z is `at`.
 effects::Obstacle wall_at(float at) {
@@ -60,31 +60,32 @@ TEST_CASE("the light of an effect is warm, with a green, a blue, a radius and an
     for (const auto kind :
          {LitKind::Burst, LitKind::FireMissile, LitKind::Bolt, LitKind::Flare, LitKind::Orb, LitKind::Swirl}) {
         CAPTURE(static_cast<unsigned>(kind));
-        CHECK(effects::light_of(kind, 1.0F, least) == effects::Light{{255.0F, 180.0F, 0.0F}, 160.0F, 16.0F});
-        CHECK(effects::light_of(kind, 1.0F, most) == effects::Light{{255.0F, 211.0F, 127.0F}, 191.0F, 31.0F});
+        CHECK(effects::light_of(kind, 1.0F, min_flicker) == effects::Light{{255.0F, 180.0F, 0.0F}, 160.0F, 16.0F});
+        CHECK(effects::light_of(kind, 1.0F, max_flicker) == effects::Light{{255.0F, 211.0F, 127.0F}, 191.0F, 31.0F});
     }
     CHECK(effects::light_of(LitKind::Bolt, 1.0F, {0.5F, 0.25F, 0.75F, 0.125F}) ==
           effects::Light{{255.0F, 196.0F, 32.0F}, 184.0F, 18.0F});
 
     SUBCASE("and violet for the two shadow kinds, with a red drawn") {
         for (const auto kind : {LitKind::ShadowMissile, LitKind::ShadowFlare}) {
-            CHECK(effects::light_of(kind, 1.0F, least) == effects::Light{{128.0F, 0.0F, 255.0F}, 160.0F, 16.0F});
-            CHECK(effects::light_of(kind, 1.0F, most) == effects::Light{{255.0F, 0.0F, 255.0F}, 191.0F, 31.0F});
+            CHECK(effects::light_of(kind, 1.0F, min_flicker) == effects::Light{{128.0F, 0.0F, 255.0F}, 160.0F, 16.0F});
+            CHECK(effects::light_of(kind, 1.0F, max_flicker) == effects::Light{{255.0F, 0.0F, 255.0F}, 191.0F, 31.0F});
         }
     }
     SUBCASE("a draw of one counts as the greatest") {
         CHECK(effects::light_of(LitKind::Flare, 1.0F, {1.0F, 1.0F, 1.0F, 1.0F}) ==
-              effects::light_of(LitKind::Flare, 1.0F, most));
+              effects::light_of(LitKind::Flare, 1.0F, max_flicker));
     }
     SUBCASE("its brightness scales the colour, the radius and the extra alike") {
-        const auto half = effects::light_of(LitKind::Flare, 0.5F, least);
+        const auto half = effects::light_of(LitKind::Flare, 0.5F, min_flicker);
         REQUIRE(half);
         CHECK(*half == effects::Light{{127.5F, 90.0F, 0.0F}, 80.0F, 8.0F});
-        CHECK(effects::light_of(LitKind::Flare, 2.0F, least) == effects::light_of(LitKind::Flare, 1.0F, least));
+        CHECK(effects::light_of(LitKind::Flare, 2.0F, min_flicker) ==
+              effects::light_of(LitKind::Flare, 1.0F, min_flicker));
     }
     SUBCASE("and at no brightness there is no light") {
-        CHECK_FALSE(effects::light_of(LitKind::Flare, 0.0F, least));
-        CHECK_FALSE(effects::light_of(LitKind::Flare, -1.0F, least));
+        CHECK_FALSE(effects::light_of(LitKind::Flare, 0.0F, min_flicker));
+        CHECK_FALSE(effects::light_of(LitKind::Flare, -1.0F, min_flicker));
     }
 }
 

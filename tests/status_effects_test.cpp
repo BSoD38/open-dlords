@@ -745,13 +745,13 @@ TEST_CASE("status effects: what a hit of the Steam version does to them") {
         Fighter whom = target;
         steam.weigh(by, of_attacker, whom, on, false, random);
         int times = 0;
-        int most = 0;
+        int max_force = 0;
         for (int i = 0; i < 500; ++i) {
             const auto result = combat_rules.resolve_attack(by, weapon, whom, random);
             times += result.outcome == rules::AttackResult::Outcome::Hit ? 1 : 0;
-            most = std::max(most, result.force);
+            max_force = std::max(max_force, result.force);
         }
-        return std::pair(times, most);
+        return std::pair(times, max_force);
     };
     // The levels leave a chance of 5 percent, and the dodge most of the rest.
     CHECK(hits({}, {}).first < 30);

@@ -68,9 +68,9 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
     const int count = std::clamp(rules::roll(kind.group, random_), 1, what->count);
     int come = 0;
     for (int tried = 0; tried < static_cast<int>(data::EncounterTable::cell_count) && come < count &&
-                        there + come <= rules::most_summoned_before_the_last;
+                        there + come <= rules::max_summoned_before_the_last;
          ++tried) {
-        const auto place = place_in_a_cell(*spot, tried, least_cell, true);
+        const auto place = place_in_a_cell(*spot, tried, min_cell_width, true);
         if (!place || in_water(*place) ||
             (come > 0 && paths_.level() != nullptr && !paths_.sees(*place, tall, *spot, tall))) {
             continue;

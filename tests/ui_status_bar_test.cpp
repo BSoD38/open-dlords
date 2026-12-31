@@ -42,8 +42,8 @@ std::vector<Sprite> sprites_of(const Member& member, double seconds = 0.0, float
 }
 
 // A member of a body type that has no portrait, with nothing but its hit points.
-std::vector<Sprite> sprites_of(int points, int most_points, double seconds = 0.0, float screen_height = 600.0F) {
-    return sprites_of(Member{.hit_points = points, .most_hit_points = most_points}, seconds, screen_height);
+std::vector<Sprite> sprites_of(int points, int max_points, double seconds = 0.0, float screen_height = 600.0F) {
+    return sprites_of(Member{.hit_points = points, .max_hit_points = max_points}, seconds, screen_height);
 }
 
 } // namespace
@@ -159,7 +159,7 @@ TEST_CASE("the status bar has the name of the member, centred on 114 pixels from
 TEST_CASE("the status bar has the portrait of the body type of the member, and a drop while it is poisoned") {
     const Member member{.name = "A",
                         .hit_points = 40,
-                        .most_hit_points = 40,
+                        .max_hit_points = 40,
                         .experience = 4000,
                         .experience_of_level = 2000,
                         .experience_of_next_level = 6000,

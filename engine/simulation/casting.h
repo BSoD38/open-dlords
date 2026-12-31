@@ -15,9 +15,9 @@ public:
     void update(float seconds);
     // What has not left yet never does: after a hold or death, and in the Collector's Edition a stagger.
     void stop();
-    // The caster, who has `most_hit_points`, takes damage. True when that does not stagger the caster. In the Steam
+    // The caster, who has `max_hit_points`, takes damage. True when that does not stagger the caster. In the Steam
     // version it can delay the cast.
-    bool bears(int damage, int most_hit_points);
+    bool bears(int damage, int max_hit_points);
 
     // What left since the last call.
     std::vector<rules::Launch> take_launches() { return std::exchange(left_, {}); }

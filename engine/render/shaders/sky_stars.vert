@@ -16,7 +16,7 @@ layout(location = 0) flat out vec3 out_colour;
 
 const float max_channel = 255.0;
 // sky::star_twinkle
-const float least_twinkle = -16.0;
+const float min_twinkle = -16.0;
 const float twinkle_step = 6.0;
 
 // sky::scrambled
@@ -47,6 +47,6 @@ void main() {
     uint own = scrambled(uint(gl_InstanceIndex));
     uint twinkle = (frame.clock + (own & 255u)) >> 8;
     float chance = float(scrambled(own + twinkle) >> 29);
-    float grey = clamp(star.w + least_twinkle + twinkle_step * chance, 0.0, max_channel);
+    float grey = clamp(star.w + min_twinkle + twinkle_step * chance, 0.0, max_channel);
     out_colour = floor((grey - frame.fog.rgb) * frame.fog.a + frame.fog.rgb) / max_channel;
 }

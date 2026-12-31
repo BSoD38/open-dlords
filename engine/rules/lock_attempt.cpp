@@ -32,7 +32,7 @@ std::size_t count_to_find(int level) {
     for (int rest = level - 1; rest > 0; rest -= count) {
         ++count;
     }
-    return std::min(static_cast<std::size_t>(count), LockAttempt::most_to_find);
+    return std::min(static_cast<std::size_t>(count), LockAttempt::max_to_find);
 }
 
 template <std::size_t size>

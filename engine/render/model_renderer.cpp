@@ -145,11 +145,11 @@ constexpr float culling_margin = 1.001F;
 // An upper bound on the factor by which the matrix scales any vector.
 float max_scale(const glm::mat3& matrix) {
     const glm::mat3 squared = glm::transpose(matrix) * matrix;
-    float most = 0;
+    float max_sum = 0;
     for (glm::length_t row = 0; row < 3; ++row) {
-        most = std::max(most, std::abs(squared[0][row]) + std::abs(squared[1][row]) + std::abs(squared[2][row]));
+        max_sum = std::max(max_sum, std::abs(squared[0][row]) + std::abs(squared[1][row]) + std::abs(squared[2][row]));
     }
-    return std::sqrt(most);
+    return std::sqrt(max_sum);
 }
 
 // Which instances of a model one draw call of a rigid mesh may cover.
@@ -761,11 +761,11 @@ void ModelRenderer::set_pose(Loaded& loaded, model::Pose pose) {
     loaded.pose = std::move(pose);
     loaded.skinned_positions.assign(drawable.meshes.size(), {});
 
-    std::vector<glm::vec3> lowest(loaded.models.size(), glm::vec3(std::numeric_limits<float>::max()));
-    std::vector<glm::vec3> highest(loaded.models.size(), glm::vec3(std::numeric_limits<float>::lowest()));
+    std::vector<glm::vec3> min_corners(loaded.models.size(), glm::vec3(std::numeric_limits<float>::max()));
+    std::vector<glm::vec3> max_corners(loaded.models.size(), glm::vec3(std::numeric_limits<float>::lowest()));
     const auto measure = [&](const model::Mesh& mesh, const glm::vec3& position) {
-        lowest[mesh.model] = glm::min(lowest[mesh.model], position);
-        highest[mesh.model] = glm::max(highest[mesh.model], position);
+        min_corners[mesh.model] = glm::min(min_corners[mesh.model], position);
+        max_corners[mesh.model] = glm::max(max_corners[mesh.model], position);
     };
     const auto bounding_sphere_around = [](const glm::vec3& low, const glm::vec3& high) {
         return low.x > high.x ? BoundingSphere{} : BoundingSphere{(low + high) * 0.5F, glm::length(high - low) * 0.5F};
@@ -787,22 +787,22 @@ void ModelRenderer::set_pose(Loaded& loaded, model::Pose pose) {
             loaded.skinned_positions[i] = std::move(places);
         }
     }
-    glm::vec3 lowest_of_all(std::numeric_limits<float>::max());
-    glm::vec3 highest_of_all(std::numeric_limits<float>::lowest());
+    glm::vec3 scene_min(std::numeric_limits<float>::max());
+    glm::vec3 scene_max(std::numeric_limits<float>::lowest());
     for (std::size_t i = 0; i < loaded.models.size(); ++i) {
-        loaded.models[i] = bounding_sphere_around(lowest[i], highest[i]);
-        lowest_of_all = glm::min(lowest_of_all, lowest[i]);
-        highest_of_all = glm::max(highest_of_all, highest[i]);
+        loaded.models[i] = bounding_sphere_around(min_corners[i], max_corners[i]);
+        scene_min = glm::min(scene_min, min_corners[i]);
+        scene_max = glm::max(scene_max, max_corners[i]);
     }
     // The game's bounds of a model exclude its leaves. They are included here so that the leaves
     // are not wrongly culled.
     const auto leaf_positions = drawable.leaf_positions(loaded.pose);
     for (std::size_t i = 0; i < drawable.leaves.size(); ++i) {
         const glm::vec3 half_extent(drawable.leaves[i].size * model::Leaf::extent);
-        lowest_of_all = glm::min(lowest_of_all, to_glm(leaf_positions[i]) - half_extent);
-        highest_of_all = glm::max(highest_of_all, to_glm(leaf_positions[i]) + half_extent);
+        scene_min = glm::min(scene_min, to_glm(leaf_positions[i]) - half_extent);
+        scene_max = glm::max(scene_max, to_glm(leaf_positions[i]) + half_extent);
     }
-    loaded.bounds = bounding_sphere_around(lowest_of_all, highest_of_all);
+    loaded.bounds = bounding_sphere_around(scene_min, scene_max);
 }
 
 const model::Pose& ModelRenderer::pose(std::size_t model) const {
@@ -1110,10 +1110,10 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             group.together == InstancingGroup::OwnPoses || group.together == InstancingGroup::OwnPosesSunlit;
         const bool one_by_one =
             group.together == InstancingGroup::None || group.together == InstancingGroup::NoneSunlit;
-        const std::uint32_t most = one_by_one ? 1 : own_poses ? max_own_poses : group.count;
-        for (std::uint32_t done = 0; done < group.count; done += most) {
-            draw_meshes(loaded, true, group.first + done, std::min(most, group.count - done));
-            draw_leaves(loaded, group.first + done, std::min(most, group.count - done));
+        const std::uint32_t max_instances = one_by_one ? 1 : own_poses ? max_own_poses : group.count;
+        for (std::uint32_t done = 0; done < group.count; done += max_instances) {
+            draw_meshes(loaded, true, group.first + done, std::min(max_instances, group.count - done));
+            draw_leaves(loaded, group.first + done, std::min(max_instances, group.count - done));
         }
         // Skinned meshes are drawn one instance per draw call. This keeps the skinning matrices that
         // an instance's vertices read close together, and instancing would cost the GPU more here

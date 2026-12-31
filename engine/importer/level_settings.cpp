@@ -23,7 +23,7 @@ namespace {
 constexpr std::uint64_t step_limit = 100'000;
 constexpr std::uint32_t page_size = 4096;
 // The largest distance assumed from the frame routine's entry to its call of the colour routine.
-constexpr std::uint32_t farthest_entry = 0x2000;
+constexpr std::uint32_t max_entry_distance = 0x2000;
 constexpr std::size_t fog_numbers = 5;
 constexpr std::uint32_t full_opacity = 255;
 
@@ -60,7 +60,7 @@ public:
                 }
                 std::optional<std::uint32_t> entry;
                 for (const auto candidate : call_targets_up_to(image_, section, site)) {
-                    if (site - candidate > farthest_entry) {
+                    if (site - candidate > max_entry_distance) {
                         break;
                     }
                     if (loads_the_segment_number(candidate) && comes_to(candidate, site, segment_with_levels)) {

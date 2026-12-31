@@ -39,9 +39,9 @@ Wind wind_at(const WindPace& pace, double seconds) {
 }
 
 LeafSway leaf_sway_at(double seconds) {
-    constexpr float strongest_roll = 32.0F;
+    constexpr float max_roll = 32.0F;
     const auto wind = wind_at(leaf_wind, seconds);
-    return {strongest_roll * wind.gust, wind.phase};
+    return {max_roll * wind.gust, wind.phase};
 }
 
 } // namespace odl::model

@@ -56,11 +56,11 @@ Simulation::SpawnCounts Simulation::count_spawned() const {
 
 std::optional<Vec3> Simulation::on_the_ground(const Vec3& place) const {
     constexpr float under_everything = -1.0e6F;
-    constexpr float farthest_ground = 4096.0F;
+    constexpr float max_ground_distance = 4096.0F;
     if (paths_.level() == nullptr) {
         return Vec3{place.x, paths_.ground({place.x, under_everything, place.z}), place.z};
     }
-    const auto floor = floor_near(paths_, place, 0.0F, farthest_ground);
+    const auto floor = floor_near(paths_, place, 0.0F, max_ground_distance);
     return floor ? std::optional(Vec3{place.x, floor->height, place.z}) : std::nullopt;
 }
 
@@ -287,12 +287,12 @@ void Simulation::spawn(const EncounterRequest& request) {
         }
     }
     const auto counts = count_spawned();
-    if ((kind.flags & MonsterRecord::Bystander) != 0 && counts.bystanders > rules::Encounters::most_bystanders) {
+    if ((kind.flags & MonsterRecord::Bystander) != 0 && counts.bystanders > rules::Encounters::max_bystanders) {
         return;
     }
-    const float width = static_cast<float>(kind.radius) > least_cell
+    const float width = static_cast<float>(kind.radius) > min_cell_width
                             ? static_cast<float>(kind.radius) + beside_a_wide_monster
-                            : least_cell;
+                            : min_cell_width;
     const auto members = party();
     auto plan = by.rules.plan(by.segment, members, kind, !at_random, std::clamp(request.count, 0, cell_count), random_);
     const int cells = request.cells < 1 || request.cells > cell_count ? cell_count : request.cells;
@@ -327,7 +327,7 @@ void Simulation::spawn(const EncounterRequest& request) {
             if (!place || (!in_the_open && !paths_.sees(*place, tall, spot, tall))) {
                 continue;
             }
-            if (counts.all + spawned >= rules::Encounters::most_about) {
+            if (counts.all + spawned >= rules::Encounters::max_active) {
                 return;
             }
             spawn_at(monster, *place, heading, flags, rules::below(random_, plan.strength + 1));

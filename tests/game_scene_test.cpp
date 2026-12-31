@@ -804,13 +804,13 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
         const auto there = walker->creature.position;
         in_a_level.set_leader(30, there, 0.0F, 0, {});
         const auto items = in_a_level.item_count();
-        std::size_t most_items = 0;
+        std::size_t max_items = 0;
         CHECK(takes_all(
                   in_a_level.simulation(), static_cast<std::size_t>(walker - actors.begin()),
                   [&](float seconds) { in_a_level.advance(seconds, {}, std::nullopt); },
                   [&] {
                       constexpr double unit = level::world_units_per_level_unit;
-                      most_items = std::max(most_items, in_a_level.item_count());
+                      max_items = std::max(max_items, in_a_level.item_count());
                       target.render(
                           [&](VkCommandBuffer commands, VkExtent2D extent) {
                               in_a_level.draw(commands, extent,
@@ -819,7 +819,7 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
                           },
                           blue);
                   }) != 0);
-        CHECK((most_items == items) == game.install.is_steam_version());
+        CHECK((max_items == items) == game.install.is_steam_version());
         CHECK(in_a_level.item_count() == items);
 
         scene::OverworldScene outside(*graphics, target.render_pass(), game.install, game.tables, &game.models);

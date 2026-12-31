@@ -25,7 +25,7 @@ vec3 axis(uint number) {
 // The brightest light, per channel, that any moving light gives `point` on a face with this `normal` and lightmap
 // axes `along_s` and `along_t`.
 vec3 moving_light(vec3 point, vec3 normal, vec3 along_s, vec3 along_t) {
-    vec3 most = vec3(0.0);
+    vec3 max_colour = vec3(0.0);
     for (uint i = 0u; i < frame.light_count; ++i) {
         MovingLight light = frame.lights[i];
         float full_range = max(light.position.w, 1.0);
@@ -37,10 +37,10 @@ vec3 moving_light(vec3 point, vec3 normal, vec3 along_s, vec3 along_t) {
         float t = abs(dot(to_foot, along_t));
         float from_foot = max(s, t) + 0.5 * min(s, t);
         if (range >= 1.0 && from_foot < range) {
-            most = max(most, light.colour.rgb * ((range - from_foot) / full_range));
+            max_colour = max(max_colour, light.colour.rgb * ((range - from_foot) / full_range));
         }
     }
-    return most;
+    return max_colour;
 }
 
 vec3 in_fog(vec3 colour, float left) {

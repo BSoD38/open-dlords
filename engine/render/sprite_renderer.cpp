@@ -20,7 +20,7 @@ constexpr std::uint32_t fragment_code[] = {
 #include "sprite.frag.inc"
 };
 
-constexpr std::size_t fewest_instances = 256;
+constexpr std::size_t min_instances = 256;
 
 // sprite.vert
 struct FrameData {
@@ -87,7 +87,7 @@ SpriteRenderer::SpriteRenderer(const Device& device, VkRenderPass render_pass) :
             check(vkCreateSampler(device_.handle(), &sampler, nullptr, &samplers_[static_cast<std::size_t>(filter)]),
                   "make a sampler");
         }
-        instances_ = Buffer(device, fewest_instances * sizeof(InstanceData), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        instances_ = Buffer(device, min_instances * sizeof(InstanceData), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
     } catch (...) {
         destroy();
         throw;

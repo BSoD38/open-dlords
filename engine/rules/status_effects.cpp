@@ -46,10 +46,10 @@ StatusEffects::Given* find(StatusEffects& on, Status status) {
 }
 
 void give_status(StatusEffects& on, Status status, float seconds) {
-    constexpr std::size_t most = 16;
+    constexpr std::size_t max_statuses = 16;
     if (auto* had = find(on, status); had != nullptr) {
         had->left = seconds;
-    } else if (on.statuses.size() < most) {
+    } else if (on.statuses.size() < max_statuses) {
         on.statuses.push_back({status, seconds});
     } else {
         *std::ranges::min_element(on.statuses, {}, &StatusEffects::Given::left) = {status, seconds};
@@ -96,11 +96,11 @@ int resistance(DamageType type, const StatusEffects& on, const Being& victim, co
         percent += 30;
     }
     const auto ward = [&] {
-        int least = 90 + below(random, 20);
+        int min_percent = 90 + below(random, 20);
         if (by != nullptr && by->member) {
-            least -= below(random, 10 * by->spellfire);
+            min_percent -= below(random, 10 * by->spellfire);
         }
-        percent = std::max(percent, least);
+        percent = std::max(percent, min_percent);
     };
     if (type != DamageType::Poison && type != DamageType::Gas && on.has(Status::Sanctuary)) {
         ward();
@@ -223,10 +223,10 @@ int StatusRules::resisted(int amount, DamageType type, StatusEffects& on, const 
     if (amount < 1) {
         return 0;
     }
-    constexpr int most = 95;
+    constexpr int max_percent = 95;
     int percent = resistance(type, on, victim, by, random);
     if (by != nullptr && victim.member && gets_through(*by)) {
-        percent = std::min(percent, most) - below(random, 20);
+        percent = std::min(percent, max_percent) - below(random, 20);
         if (percent < 1) {
             return amount;
         }
@@ -242,7 +242,7 @@ int StatusRules::resisted(int amount, DamageType type, StatusEffects& on, const 
             percent += below(random, victim.level);
         }
     }
-    percent = std::min(percent, most);
+    percent = std::min(percent, max_percent);
     if (percent < 1) {
         return amount;
     }
@@ -338,16 +338,16 @@ void StatusRules::hold(StatusEffects& on, const Being& victim, float seconds, st
 }
 
 float StatusRules::repeated(StatusEffects::Repeated& earlier, const Being& victim, float seconds) const {
-    constexpr int most_times = 3;
-    constexpr float longest = 8;
+    constexpr int max_times = 3;
+    constexpr float max_seconds = 8;
     constexpr float forgotten_after = 20;
     if (!steam_version_ || !victim.member) {
         return seconds;
     }
-    if (earlier.count >= most_times) {
+    if (earlier.count >= max_times) {
         return 0;
     }
-    const float shortened = std::min(seconds, longest) / static_cast<float>(1 << earlier.count);
+    const float shortened = std::min(seconds, max_seconds) / static_cast<float>(1 << earlier.count);
     ++earlier.count;
     earlier.forgotten_in = forgotten_after;
     return shortened;

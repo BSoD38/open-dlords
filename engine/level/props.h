@@ -90,8 +90,8 @@ std::vector<formats::Vec3> bounds_vertices(const model::Drawable& drawable, cons
 // `transform`, in world units. They come from the same meshes as the bounds.
 std::vector<formats::Vec3> solid_triangles(const model::Drawable& drawable, const model::Pose& pose,
                                            const model::Matrix& transform);
-// The height of the highest of `triangles` at a point, among those no higher than `most` there.
-std::optional<float> surface_at(std::span<const formats::Vec3> triangles, float x, float z, float most);
+// The height of the highest of `triangles` at a point, among those no higher than `max_height` there.
+std::optional<float> surface_at(std::span<const formats::Vec3> triangles, float x, float z, float max_height);
 
 // The bounding sphere of a model with world transform `transform`, as the game computes it when it places the object
 // (`004691e0`): around the world-space bounding box of the vertices from `bounds_vertices`. A model without such

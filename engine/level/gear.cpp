@@ -96,11 +96,11 @@ bool is_one_of(const std::array<std::uint8_t, 3>& sockets, std::uint8_t socket) 
     return std::find(sockets.begin(), sockets.end(), socket) != sockets.end();
 }
 
-// Visits, in order, the first `most` worn items that are in the item table.
+// Visits, in order, the first `max_count` worn items that are in the item table.
 template <typename Visit>
 void each_worn(std::span<const std::uint16_t> worn, const GearTables& tables, Visit&& visit,
-               std::size_t most = max_worn) {
-    for (const auto number : worn.first(std::min(worn.size(), most))) {
+               std::size_t max_count = max_worn) {
+    for (const auto number : worn.first(std::min(worn.size(), max_count))) {
         if (number != 0 && number <= tables.items.count()) {
             visit(number, tables.items.item(number));
         }

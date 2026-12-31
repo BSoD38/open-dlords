@@ -749,7 +749,7 @@ TEST_CASE("lightning grows from over its start to where it ends in 0.3 s, bends 
         auto before = lightning_of(effects).at(0);
         const float spread = 0.2F * length(way);
         // What the tangent turns by in a step, from one end of its spread to the other in 0.19 s.
-        const float most_turned = 2.0F * spread * step / 0.19F * 1.01F;
+        const float max_turned = 2.0F * spread * step / 0.19F * 1.01F;
         int changes = 0;
         float widest = 0.0F;
         for (int i = 0; i < 114; ++i) {
@@ -762,7 +762,7 @@ TEST_CASE("lightning grows from over its start to where it ends in 0.3 s, bends 
             for (const auto axis : {&Vec3::x, &Vec3::y, &Vec3::z}) {
                 CHECK(std::abs(at_start.*axis) <= spread * 1.001F);
                 CHECK(std::abs(at_end.*axis) <= spread * 1.001F);
-                CHECK(std::abs(turned.*axis) <= most_turned);
+                CHECK(std::abs(turned.*axis) <= max_turned);
                 widest = std::max(widest, std::abs(at_end.*axis));
             }
             changes += bolt.end_tangent == before.end_tangent ? 0 : 1;

@@ -15,19 +15,19 @@ namespace {
 
 using formats::Gr2Scene;
 
-constexpr std::size_t highest_degree = 3;
+constexpr std::size_t max_degree = 3;
 constexpr std::size_t widest_curve = 9;
 // A track group flag: its tracks are sorted by name.
 constexpr std::int32_t sorted_tracks = 2;
 // The minimum total weight on a bone. The bone's own transform makes up the difference.
-constexpr float least_total_weight = 0.2F;
+constexpr float min_total_weight = 0.2F;
 
 // The knots and control points around one time that evaluating a curve reads: twice the degree in knots,
 // with the time between the two central ones, and a control point index for each knot. The first degree +
 // 1 indices are used.
 struct Window {
-    std::array<float, 2 * highest_degree> knots{};
-    std::array<std::size_t, 2 * highest_degree> control_points{};
+    std::array<float, 2 * max_degree> knots{};
+    std::array<std::size_t, 2 * max_degree> control_points{};
     // Whether the window reaches past an end of the curve.
     bool gathered = false;
 };
@@ -69,7 +69,7 @@ float along(float from, float to, float t) {
 }
 
 // The weight of each control of a curve at a time: the B-spline's basis functions.
-std::array<float, highest_degree + 1> weights(std::size_t degree, const std::array<float, 2 * highest_degree>& k, float t) {
+std::array<float, max_degree + 1> weights(std::size_t degree, const std::array<float, 2 * max_degree>& k, float t) {
     switch (degree) {
     case 1: {
         const float a = along(k[0], k[1], t);
@@ -171,7 +171,7 @@ void sample(const Gr2Scene::Curve& curve, float seconds, Wrap wrap, std::span<fl
     const auto control = [&](std::size_t index) {
         return std::span(curve.control_points).subspan(index * dimension, dimension);
     };
-    if (count == 1 || curve.degree < 0 || static_cast<std::size_t>(curve.degree) > highest_degree) {
+    if (count == 1 || curve.degree < 0 || static_cast<std::size_t>(curve.degree) > max_degree) {
         std::ranges::copy(control(0), value.begin());
         return;
     }
@@ -182,7 +182,7 @@ void sample(const Gr2Scene::Curve& curve, float seconds, Wrap wrap, std::span<fl
     const std::size_t span = std::min(static_cast<std::size_t>(reached - knots.begin()), count - 1);
     const Window around = window(knots, degree, span, wrap);
 
-    std::array<std::array<float, widest_curve>, highest_degree + 1> control_points{};
+    std::array<std::array<float, widest_curve>, max_degree + 1> control_points{};
     for (std::size_t i = 0; i <= degree; ++i) {
         std::ranges::copy(control(around.control_points[i]), control_points[i].begin());
     }
@@ -271,7 +271,7 @@ std::vector<formats::Gr2Transform> Animation::local_pose(const Model& model, flo
 }
 
 std::vector<formats::Gr2Transform> blended_pose(const Model& model, std::span<const Weighted> playing) {
-    if (playing.size() == 1 && playing.front().weight >= least_total_weight) {
+    if (playing.size() == 1 && playing.front().weight >= min_total_weight) {
         const auto& alone = playing.front();
         return alone.animation->local_pose(model, alone.seconds, alone.loops);
     }
@@ -305,8 +305,8 @@ std::vector<formats::Gr2Transform> blended_pose(const Model& model, std::span<co
             sums[i] = rest;
             continue;
         }
-        if (totals[i] < least_total_weight) {
-            add(i, rest, least_total_weight - totals[i]);
+        if (totals[i] < min_total_weight) {
+            add(i, rest, min_total_weight - totals[i]);
         }
         sums[i].flags = rest.flags;
         for (auto& part : sums[i].position) {

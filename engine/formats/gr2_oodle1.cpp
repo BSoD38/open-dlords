@@ -23,10 +23,10 @@ struct RunTables {
           high_distances(settings.max_distance >> high_distance_shift,
                          (settings.distinct_distances >> high_distance_shift) + 1),
           middle_distances((settings.max_distance >> high_distance_shift) + 1) {
-        const std::uint32_t largest_literal = settings.literal_limit == 0 ? 0 : settings.literal_limit - 1;
+        const std::uint32_t max_literal = settings.literal_limit == 0 ? 0 : settings.literal_limit - 1;
         literals.reserve(4);
         for (int i = 0; i < 4; ++i) {
-            literals.emplace_back(largest_literal, settings.distinct_literals);
+            literals.emplace_back(max_literal, settings.distinct_literals);
         }
         lengths.reserve(length_symbols);
         for (std::uint32_t before = 0; before < length_symbols; ++before) {
@@ -88,9 +88,9 @@ std::uint32_t RangeDecoder::next_byte() {
     return position_ < bytes_.size() ? std::to_integer<std::uint32_t>(bytes_[position_++]) : 0;
 }
 
-Oodle1Table::Oodle1Table(std::uint32_t largest_value, std::uint32_t distinct_values)
-    : distinct_(distinct_values), halve_at_(std::clamp(largest_value * 32, 256u, 15160u)),
-      step_limit_(largest_value > 64 ? std::min(largest_value * 2, halve_at_ / 2 - 32) : 128) {}
+Oodle1Table::Oodle1Table(std::uint32_t max_value, std::uint32_t distinct_values)
+    : distinct_(distinct_values), halve_at_(std::clamp(max_value * 32, 256u, 15160u)),
+      step_limit_(max_value > 64 ? std::min(max_value * 2, halve_at_ / 2 - 32) : 128) {}
 
 void Oodle1Table::settle_if_due() {
     if (total_ < settle_at_) {

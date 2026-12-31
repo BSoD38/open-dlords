@@ -53,18 +53,18 @@ using Json = nlohmann::ordered_json;
 constexpr std::int32_t seconds_per_hour = 3600;
 constexpr std::int32_t hours_per_day = 24;
 // Larger than any coordinate in the game world, and small enough that every sum made with it stays in range.
-constexpr float farthest_place = 16'777'216.0F;
+constexpr float max_coordinate = 16'777'216.0F;
 constexpr std::int32_t version_without_characters = 1;
 // Before it, `amount` of a crystal and of a rune stone was the number of charges.
 constexpr std::int32_t version_with_counted_crystals = 3;
 // More than play gives anything, and small enough that the rules can reckon with it.
-constexpr double longest_time = 1e6;
-constexpr std::int32_t largest_number = 1'000'000;
+constexpr double max_time = 1e6;
+constexpr std::int32_t max_number = 1'000'000;
 
 const char* release_name(bool steam) { return steam ? "steam" : "collectors"; }
 
 bool is_a_place(const formats::Vec3& position, float heading) {
-    const auto near_enough = [](float value) { return std::abs(value) <= farthest_place; };
+    const auto near_enough = [](float value) { return std::abs(value) <= max_coordinate; };
     return near_enough(position.x) && near_enough(position.y) && near_enough(position.z) && near_enough(heading);
 }
 
@@ -95,11 +95,11 @@ std::size_t one_of(const Json& number, std::size_t count, const char* what) {
 }
 
 float time_in(const Json& json, const char* key) {
-    return static_cast<float>(std::clamp(json.value(key, 0.0), 0.0, longest_time));
+    return static_cast<float>(std::clamp(json.value(key, 0.0), 0.0, max_time));
 }
 
-std::int32_t number_in(const Json& json, const char* key, std::int32_t most = largest_number) {
-    return static_cast<std::int32_t>(std::clamp<std::int64_t>(json.value(key, std::int64_t{0}), 0, most));
+std::int32_t number_in(const Json& json, const char* key, std::int32_t max_value = max_number) {
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(json.value(key, std::int64_t{0}), 0, max_value));
 }
 
 } // namespace
@@ -147,7 +147,7 @@ void to_json(Json& json, const Character::Carried& carried) {
 
 void from_json(const Json& json, Character::Carried& carried) {
     json.at("item").get_to(carried.item);
-    carried.amount = std::clamp(json.at("amount").get<std::int32_t>(), 0, largest_number);
+    carried.amount = std::clamp(json.at("amount").get<std::int32_t>(), 0, max_number);
     json.at("worn").get_to(carried.worn);
     read_if_any(json, "condition", carried.condition);
     read_if_any(json, "make", carried.make);
@@ -194,22 +194,21 @@ void from_json(const Json& json, StatusEffects::Enchantment& enchantment) {
 }
 
 void from_json(const Json& json, StatusEffects::Repeated& repeated) {
-    constexpr std::int32_t most_times = 3;
-    repeated = {.count = number_in(json, "count", most_times), .forgotten_in = time_in(json, "forgotten_in")};
+    constexpr std::int32_t max_times = 3;
+    repeated = {.count = number_in(json, "count", max_times), .forgotten_in = time_in(json, "forgotten_in")};
 }
 
 void from_json(const Json& json, StatusEffects& on) {
-    constexpr std::int32_t highest_poison = 16;
+    constexpr std::int32_t max_poison = 16;
     on = {};
     on.statuses = json.value("statuses", on.statuses);
     const auto conditions = json.value("conditions", std::array<double, condition_count>{});
-    std::ranges::transform(conditions, on.conditions.begin(), [](double left) {
-        return static_cast<float>(std::clamp(left, 0.0, longest_time));
-    });
+    std::ranges::transform(conditions, on.conditions.begin(),
+                           [](double left) { return static_cast<float>(std::clamp(left, 0.0, max_time)); });
     on.held = time_in(json, "held");
     on.rooted = time_in(json, "rooted");
     on.hold_action = json.value("hold_action", on.hold_action);
-    on.poison = number_in(json, "poison", highest_poison);
+    on.poison = number_in(json, "poison", max_poison);
     on.next_poison = time_in(json, "next_poison");
     on.poison_wanes = time_in(json, "poison_wanes");
     on.diseased = json.value("diseased", false);
@@ -529,7 +528,7 @@ Character character_of(const formats::SavedGame::Member& member, const ItemTable
             // An exhausted Nether mixture stays in the pack.
             const bool can_be_empty =
                 !steam_version && record != nullptr && record->category == ItemRecord::NetherSpell;
-            carried.amount = std::clamp(item.count, can_be_empty ? 0 : 1, largest_number);
+            carried.amount = std::clamp(item.count, can_be_empty ? 0 : 1, max_number);
         }
         // The original keeps the number of casts that the stones pay for there (`004386c0`).
         if (!steam_version && record != nullptr && record->category == ItemRecord::RuneSpell) {

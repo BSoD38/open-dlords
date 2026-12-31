@@ -94,9 +94,9 @@ void SkyModels::advance(float seconds, std::size_t sky, std::size_t weather) {
 Dome dome_of(const model::Drawable& drawable) {
     const auto pose = drawable.initial_pose();
     const auto placed = model::world_transform({0.0F, -Dome::depth, 0.0F}, {}, Dome::scale);
-    constexpr float most = std::numeric_limits<float>::max();
-    formats::Vec3 least{most, most, most};
-    formats::Vec3 greatest{-most, -most, -most};
+    constexpr float max_float = std::numeric_limits<float>::max();
+    formats::Vec3 min_corner{max_float, max_float, max_float};
+    formats::Vec3 max_corner{-max_float, -max_float, -max_float};
 
     Dome dome;
     for (std::size_t index = 0; index < drawable.meshes.size(); ++index) {
@@ -106,10 +106,10 @@ Dome dome_of(const model::Drawable& drawable) {
         for (auto vertex : drawable.skinned_vertices(pose, index)) {
             vertex.position = to_world_axes(model::transform_point(placed, vertex.position));
             vertex.normal = unit(to_world_axes(model::transform_direction(placed, vertex.normal)));
-            least = {std::min(least.x, vertex.position.x), std::min(least.y, vertex.position.y),
-                     std::min(least.z, vertex.position.z)};
-            greatest = {std::max(greatest.x, vertex.position.x), std::max(greatest.y, vertex.position.y),
-                        std::max(greatest.z, vertex.position.z)};
+            min_corner = {std::min(min_corner.x, vertex.position.x), std::min(min_corner.y, vertex.position.y),
+                          std::min(min_corner.z, vertex.position.z)};
+            max_corner = {std::max(max_corner.x, vertex.position.x), std::max(max_corner.y, vertex.position.y),
+                          std::max(max_corner.z, vertex.position.z)};
             dome.vertices.push_back(vertex);
         }
         for (const auto vertex : mesh.indices) {
@@ -120,7 +120,7 @@ Dome dome_of(const model::Drawable& drawable) {
         }
     }
     if (!dome.vertices.empty()) {
-        dome.radius = length(greatest - least) / 2.0F;
+        dome.radius = length(max_corner - min_corner) / 2.0F;
     }
     return dome;
 }

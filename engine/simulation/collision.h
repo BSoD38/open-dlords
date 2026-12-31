@@ -18,9 +18,9 @@ struct Floor {
 };
 
 // The position reached by a body at `feet` that moves `by` over the ground (1.5C `00416170` and `00406e90`). It
-// slides along walls, and climbs steps no higher than `highest_step`.
+// slides along walls, and climbs steps no higher than `max_step_height`.
 formats::Vec3 slide(const Paths& paths, const Body& body, const formats::Vec3& feet, const formats::Vec3& by,
-                    float highest_step);
+                    float max_step_height);
 // How far it can move straight up, at most `rise`.
 float headroom(const Paths& paths, const Body& body, const formats::Vec3& feet, float rise);
 // The floor or the top of a prop under a place, at most `below` under it. A prop top may also be at most `above` over
@@ -36,7 +36,7 @@ bool has_a_drop_under(const Paths& paths, const formats::Vec3& feet);
 float depth_in(Liquid liquid, const Paths& paths, const Body& body, const formats::Vec3& feet);
 
 // The highest step that a body gets onto while it falls or jumps.
-inline constexpr float highest_step_in_the_air = 384.0F;
+inline constexpr float max_step_height_in_the_air = 384.0F;
 // `drop_between` for a body that falls without having jumped.
 inline constexpr float drop_in_a_fall = 12288.0F;
 // The distance fallen between two moments of a fall, in seconds since its start. The fall speed is `drop` times the
@@ -49,11 +49,11 @@ struct Climbed {
     std::optional<Floor> floor{};
     bool hits_its_head = false;
 };
-Climbed climbed(const Paths& paths, const Body& body, const formats::Vec3& feet, float climb, float highest_step);
+Climbed climbed(const Paths& paths, const Body& body, const formats::Vec3& feet, float climb, float max_step_height);
 // Moves a body that went from `from` to `to` out of the props and creatures that it overlaps. Nothing when there is
 // no room beside them. `number` is the body's own obstacle number.
 std::optional<formats::Vec3> out_of_the_way(const Paths& paths, std::uint32_t number, const Body& body,
-                                            const formats::Vec3& from, const formats::Vec3& to, float highest_step);
+                                            const formats::Vec3& from, const formats::Vec3& to, float max_step_height);
 // The position to which a door that moves `by` pushes or carries a body. Nothing when the body cannot move that far.
 std::optional<formats::Vec3> pushed(const Paths& paths, const Body& body, const formats::Vec3& feet,
                                     const formats::Vec3& by);

@@ -25,9 +25,9 @@ namespace {
 
 // The layouts that the importer knows, the same in both releases.
 constexpr std::size_t hazard_rows = 32;
-constexpr std::uint32_t shortest_interval = 100;
-constexpr std::uint32_t longest_interval = 60'000;
-constexpr std::uint32_t most_damage = 1000;
+constexpr std::uint32_t min_interval = 100;
+constexpr std::uint32_t max_interval = 60'000;
+constexpr std::uint32_t max_damage = 1000;
 constexpr std::uint32_t end_of_beams = 0xFFFFFFFF;
 // The number of door rows, after the silent first row, that have both sounds.
 constexpr std::size_t rows_with_both_sounds = 5;
@@ -49,9 +49,9 @@ std::optional<std::vector<Hazard>> read_hazards(ByteReader& reader, std::uint8_t
             ended = true;
             continue;
         }
-        if (ended || kind >= kinds || level > 0xFF || hazard.interval < shortest_interval ||
-            hazard.interval > longest_interval ||
-            std::max({hazard.damage.count, hazard.damage.sides, hazard.damage.base}) > most_damage) {
+        if (ended || kind >= kinds || level > 0xFF || hazard.interval < min_interval ||
+            hazard.interval > max_interval ||
+            std::max({hazard.damage.count, hazard.damage.sides, hazard.damage.base}) > max_damage) {
             return std::nullopt;
         }
         hazard.kind = static_cast<std::uint8_t>(kind);
@@ -93,8 +93,8 @@ std::optional<decltype(SceneRules::trap_symbols)> read_symbols(ByteReader& reade
 
 std::optional<std::vector<BeamKind>> read_beams(ByteReader& reader) {
     std::vector<BeamKind> beams;
-    const auto is_whole = [](float number, float most) {
-        return number >= 0 && number <= most && number == std::floor(number);
+    const auto is_whole = [](float number, float max) {
+        return number >= 0 && number <= max && number == std::floor(number);
     };
     while (beams.size() < SceneRules::max_rows) {
         const auto first = reader.read<std::uint32_t>();

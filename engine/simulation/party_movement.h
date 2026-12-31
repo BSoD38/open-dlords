@@ -91,7 +91,7 @@ private:
     void leave_the_ground();
     void land(const Floor& floor);
     // Moves along the ground and stays out of obstacles.
-    formats::Vec3 across(const formats::Vec3& by, float highest_step, const Paths& paths) const;
+    formats::Vec3 across(const formats::Vec3& by, float max_step_height, const Paths& paths) const;
     formats::Vec3 velocity() const;
     // Nobody runs in water (1.5C `00490760`, Steam `004af370`).
     bool can_run(const Steering& steering) const { return steering.runs && !in_water_; }

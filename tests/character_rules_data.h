@@ -52,8 +52,8 @@ inline odl::data::CharacterRules test_character_rules(bool steam = false) {
         }
         each.favoured_skills = {{number, 0.5F}, {static_cast<std::uint8_t>(number + 3), 0.8F}};
         if (number >= 5) {
-            each.least_attributes = {20, 5, static_cast<std::uint8_t>(5 * number), 0, 15, 45};
-            each.least_skills = {{1, 3}, {2, number}, {4, 7}, {number, 2}};
+            each.min_attributes = {20, 5, static_cast<std::uint8_t>(5 * number), 0, 15, 45};
+            each.min_skills = {{1, 3}, {2, number}, {4, 7}, {number, 2}};
         }
     }
     const auto placed = [&](std::int16_t placement) { return steam ? placement : std::int16_t{0}; };
@@ -179,11 +179,11 @@ inline TestTables build_character_rules(std::uint32_t data_address, const odl::d
 
         start_table();
         for (const auto& each : rules.classes) {
-            numbers(each.least_attributes);
+            numbers(each.min_attributes);
         }
         for (std::size_t number = 0; number < rules.classes.size(); ++number) {
-            for (const auto& least : rules.classes[number].least_skills) {
-                data.i32(static_cast<std::int32_t>(number)).i32(least.skill).i32(least.level);
+            for (const auto& required : rules.classes[number].min_skills) {
+                data.i32(static_cast<std::int32_t>(number)).i32(required.skill).i32(required.level);
             }
         }
         data.fill(12, 0);

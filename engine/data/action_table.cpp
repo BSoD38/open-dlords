@@ -16,14 +16,13 @@ constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::b
 // Raise whenever the layout or the meaning of a field changes.
 constexpr std::uint32_t format_version = 1;
 constexpr std::uint16_t standing = 0xFFFF;
-constexpr float longest_ease = 60.0F;
+constexpr float max_ease_seconds = 60.0F;
 
-constexpr std::size_t most = std::numeric_limits<std::uint8_t>::max();
+constexpr std::size_t max_byte = std::numeric_limits<std::uint8_t>::max();
 
 bool valid(const ActionTable::Plays& plays) {
-    return plays.size() <= most &&
-           std::all_of(plays.begin(), plays.end(), [](const ActionTable::Play& play) {
-               const auto valid_ease = [](float seconds) { return seconds >= 0.0F && seconds <= longest_ease; };
+    return plays.size() <= max_byte && std::all_of(plays.begin(), plays.end(), [](const ActionTable::Play& play) {
+               const auto valid_ease = [](float seconds) { return seconds >= 0.0F && seconds <= max_ease_seconds; };
                return play.way <= ActionTable::Way::Held && valid_ease(play.ease) && valid_ease(play.next_ease);
            });
 }
@@ -37,7 +36,7 @@ void require_valid(const ActionTable& table) {
             return !exception.body_types.empty() && !exception.plays.empty() && valid(exception.plays);
         };
         if (!valid(action.plays) || (action.plays.empty() && !action.exceptions.empty()) ||
-            action.exceptions.size() > most ||
+            action.exceptions.size() > max_byte ||
             !std::all_of(action.exceptions.begin(), action.exceptions.end(), valid_exception)) {
             throw FormatError("actions: an action that makes no sense");
         }
@@ -49,7 +48,7 @@ std::optional<std::uint8_t> read_animation(ByteReader& reader) {
     if (number == standing) {
         return std::nullopt;
     }
-    if (number > most) {
+    if (number > max_byte) {
         throw FormatError("actions: an animation's number that is too large");
     }
     return static_cast<std::uint8_t>(number);

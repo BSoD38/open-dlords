@@ -18,7 +18,7 @@ namespace {
 constexpr float layout_height = 600.0F;
 constexpr float seconds_of_a_bubble = 0.5F;
 // The two ends of the plate need this many between them.
-constexpr std::size_t fewest_bubbles = 10;
+constexpr std::size_t min_bubbles = 10;
 // How much longer each bubble makes the plate. The bubbles are larger than that, so they crowd.
 constexpr float cell = 1.5F;
 // How far above or below the middle of the hollow of the plate a bubble can rest.
@@ -36,8 +36,8 @@ constexpr float hollow_height = 11.0F;
 constexpr float top = 14.0F;
 // How far above its place it starts to come down.
 constexpr float slide = 8.0F;
-constexpr float smallest_bubble = 6.0F;
-constexpr float largest_bubble = 8.6F;
+constexpr float min_bubble_size = 6.0F;
+constexpr float max_bubble_size = 8.6F;
 // The radius of the ring in a bubble's texture, as a share of the width of the texture.
 constexpr float ring = 0.32F;
 
@@ -69,13 +69,13 @@ float own(std::size_t bubble, std::uint32_t use) {
     return static_cast<float>(bits >> 8) / 16777216.0F;
 }
 
-// From -1 to 1, back and forth at a pace of the bubble's own between `slowest` and `fastest` radians a second.
-float swing(std::size_t bubble, Use use, float clock, float slowest, float fastest) {
-    const float pace = slowest + (fastest - slowest) * own(bubble, use);
+// From -1 to 1, back and forth at a pace of the bubble's own between `min_pace` and `max_pace` radians a second.
+float swing(std::size_t bubble, Use use, float clock, float min_pace, float max_pace) {
+    const float pace = min_pace + (max_pace - min_pace) * own(bubble, use);
     return std::sin(clock * pace + 2.0F * std::numbers::pi_v<float> * own(bubble, use + 1));
 }
 
-float size_of(std::size_t bubble) { return smallest_bubble + (largest_bubble - smallest_bubble) * own(bubble, Size); }
+float size_of(std::size_t bubble) { return min_bubble_size + (max_bubble_size - min_bubble_size) * own(bubble, Size); }
 
 float hollow_length_of(std::size_t bubbles) { return std::ceil(static_cast<float>(bubbles) * cell); }
 
@@ -90,14 +90,14 @@ Colour mixed(const Colour& from, const Colour& to, float share) {
 } // namespace
 
 formats::Image BreathMeter::bubble_of(const formats::Image& effect) {
-    std::uint8_t most = 1;
+    std::uint8_t max_alpha = 1;
     for (std::size_t at = 3; at < effect.rgba.size(); at += 4) {
-        most = std::max(most, std::to_integer<std::uint8_t>(effect.rgba[at]));
+        max_alpha = std::max(max_alpha, std::to_integer<std::uint8_t>(effect.rgba[at]));
     }
     formats::Image made{effect.width, effect.height, true, {}};
     made.rgba.reserve(effect.rgba.size());
     for (std::size_t at = 3; at < effect.rgba.size(); at += 4) {
-        const auto alpha = std::to_integer<unsigned>(effect.rgba[at]) * 255U / most;
+        const auto alpha = std::to_integer<unsigned>(effect.rgba[at]) * 255U / max_alpha;
         made.rgba.insert(made.rgba.end(), 4, static_cast<std::byte>(alpha));
     }
     return made;
@@ -111,9 +111,9 @@ BreathMeter BreathMeter::loaded(std::span<const std::byte> plate_bitmap, std::sp
     return made;
 }
 
-std::size_t BreathMeter::bubble_count(float most_seconds) {
-    const float count = std::ceil(std::max(most_seconds, 0.0F) / seconds_of_a_bubble);
-    return static_cast<std::size_t>(std::clamp(count, float{fewest_bubbles}, float{most_bubbles}));
+std::size_t BreathMeter::bubble_count(float max_seconds) {
+    const float count = std::ceil(std::max(max_seconds, 0.0F) / seconds_of_a_bubble);
+    return static_cast<std::size_t>(std::clamp(count, float{min_bubbles}, float{max_bubbles}));
 }
 
 std::size_t BreathMeter::bubbles_left(float share, std::size_t count) {
@@ -133,15 +133,15 @@ float BreathMeter::along(std::size_t number) const {
                       radius, length - radius);
 }
 
-void BreathMeter::advance(float seconds, float left, float most, bool under_water) {
+void BreathMeter::advance(float seconds, float left, float max_seconds, bool under_water) {
     clock_ += seconds;
-    bubbles_ = bubble_count(most);
-    const float share = most > 0.0F ? std::clamp(left / most, 0.0F, 1.0F) : 0.0F;
+    bubbles_ = bubble_count(max_seconds);
+    const float share = max_seconds > 0.0F ? std::clamp(left / max_seconds, 0.0F, 1.0F) : 0.0F;
     // The bubbles go with the breath and come back in their own time.
     level_ = share < level_ ? share : std::min(share, level_ + seconds / seconds_to_refill);
     shown_ = under_water ? std::min(shown_ + seconds / seconds_to_come, 1.0F)
                          : std::max(shown_ - seconds / seconds_to_leave, 0.0F);
-    low_ = under_water && left <= std::min(low_seconds, most / 2.0F);
+    low_ = under_water && left <= std::min(low_seconds, max_seconds / 2.0F);
     spent_ = left <= 0.0F;
 
     const auto bubbles = std::span(states_).first(bubbles_);
@@ -207,10 +207,10 @@ void BreathMeter::add(std::vector<Sprite>& sprites, float screen_width, float sc
     // needed, more than once over where the bitmap is too short.
     const Colour plate_colour{1.0F, 1.0F - 0.6F * pulse, 1.0F - 0.7F * pulse, 1.0F};
     const float middle = length - 2.0F * cap;
-    const float longest_piece = plate.width - 2.0F * cap;
+    const float max_piece_width = plate.width - 2.0F * cap;
     put(plate, {0.0F, 0.0F, cap, plate_height}, {left, y, cap, plate_height}, crisp, plate_colour);
-    for (float done = 0.0F; done < middle; done += longest_piece) {
-        const float piece = std::min(longest_piece, middle - done);
+    for (float done = 0.0F; done < middle; done += max_piece_width) {
+        const float piece = std::min(max_piece_width, middle - done);
         put(plate, {cap, 0.0F, piece, plate_height}, {left + cap + done, y, piece, plate_height}, crisp,
             plate_colour);
     }

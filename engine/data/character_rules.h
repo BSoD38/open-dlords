@@ -49,11 +49,11 @@ struct KitItem {
 };
 
 struct CharacterClass {
-    struct LeastSkill {
+    struct MinSkill {
         std::uint8_t skill = 0;
         std::uint8_t level = 0;
 
-        bool operator==(const LeastSkill&) const = default;
+        bool operator==(const MinSkill&) const = default;
     };
     // A skill that the class learns for a fraction of its price.
     struct FavouredSkill {
@@ -63,8 +63,8 @@ struct CharacterClass {
         bool operator==(const FavouredSkill&) const = default;
     };
 
-    std::array<std::uint8_t, attribute_count> least_attributes{};
-    std::vector<LeastSkill> least_skills;
+    std::array<std::uint8_t, attribute_count> min_attributes{};
+    std::vector<MinSkill> min_skills;
     std::vector<FavouredSkill> favoured_skills;
     std::vector<std::uint8_t> skills;
     // The class's starting items, added to the common `kit` after the items in `takes_off` are removed from it.

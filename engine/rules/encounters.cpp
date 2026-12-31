@@ -38,7 +38,7 @@ data::SegmentEncounters Encounters::timing(data::SegmentEncounters of_segment) c
 
 bool Encounters::starts(std::uint8_t segment, bool with_terrain, const Party& party, int about, int fighting,
                         float since_rest, std::minstd_rand& random) const {
-    if (about >= most_about || (is_spared(segment, party) && fighting > party.level)) {
+    if (about >= max_active || (is_spared(segment, party) && fighting > party.level)) {
         return false;
     }
     if (fighting > 0 && !one_in(random, (8 - party.members) * fighting)) {
@@ -98,11 +98,11 @@ Encounters::Plan Encounters::plan(std::uint8_t segment, const Party& party, cons
         return plan;
     }
     if (is_spared(segment, party)) {
-        const int most = party.level + below(random, 2) + std::max(party.experience / 500, 0) +
-                         below(random, party.members) + (difficulty_ >= hard ? 1 : 0);
-        plan.limit = std::clamp(most, 1, most_at_once);
+        const int max_count = party.level + below(random, 2) + std::max(party.experience / 500, 0) +
+                              below(random, party.members) + (difficulty_ >= hard ? 1 : 0);
+        plan.limit = std::clamp(max_count, 1, max_per_encounter);
     }
-    if (first.body_type == body_type_of_the_rat && plan.limit < most_at_once) {
+    if (first.body_type == body_type_of_the_rat && plan.limit < max_per_encounter) {
         ++plan.limit;
     }
     return plan;

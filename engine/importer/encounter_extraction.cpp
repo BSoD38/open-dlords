@@ -21,7 +21,7 @@ using formats::FormatError;
 
 namespace {
 
-constexpr std::uint32_t farthest_cell_from_entry = 0x1000;
+constexpr std::uint32_t max_cell_from_entry = 0x1000;
 // The layouts that the importer knows, the same in both releases. A list ends at a record whose segment is
 // −1. The level of a place outside every level is −1 too.
 constexpr std::uint32_t none = 0xFFFFFFFF;
@@ -242,7 +242,7 @@ EncounterTable extract_encounters(const PeImage& image) {
     Code code(image);
     for (const auto order : cell_orders(image)) {
         // The game also addresses the order from its second cell (`order + 4`).
-        for (const auto& mention : routines_mentioning(image, {order, order + 4}, farthest_cell_from_entry)) {
+        for (const auto& mention : routines_mentioning(image, {order, order + 4}, max_cell_from_entry)) {
             if (auto table = table_made_by(code, mention.entry, order)) {
                 return std::move(*table);
             }

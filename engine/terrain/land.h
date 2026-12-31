@@ -34,9 +34,8 @@ public:
     // Same contract as `ShadeAt`.
     std::optional<std::uint8_t> shade_at(std::int32_t x, std::int32_t z) const;
     // The floor height for a creature that steps to `feet`. In a block whose props are not loaded, a
-    // creature more than `highest_step` above the ground is taken to stand on a prop and keeps its
-    // height.
-    float floor_under(const formats::Vec3& feet, float highest_step, bool has_props) const;
+    // creature more than `max_step_height` above the ground is taken to stand on a prop and keeps its height.
+    float floor_under(const formats::Vec3& feet, float max_step_height, bool has_props) const;
 
 private:
     struct Loaded {

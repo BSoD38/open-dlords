@@ -401,7 +401,7 @@ TEST_CASE("the leader casts from a scroll, which is used up, and heals itself") 
         battle.character.hit_points = 1;
         battle.apply_spell(spell::heal, me, me);
         CHECK(battle.character.hit_points > 1);
-        CHECK(battle.character.hit_points <= rules::CombatRules(steam).most_hit_points(battle.character));
+        CHECK(battle.character.hit_points <= rules::CombatRules(steam).max_hit_points(battle.character));
         battle.character.status_effects.conditions[static_cast<std::size_t>(Condition::Paralysed)] = 2.0F;
         battle.character.status_effects.held = 2.0F;
         CHECK(battle.simulation->state_of_the_caster().held);
@@ -599,7 +599,7 @@ TEST_CASE("the Blessed Spirit heals the leader, and the pool of a creature fills
     CHECK(battle.comes_true(5.0F, [&] { return battle.character.hit_points > 1; }));
     const auto left = battle.actor(first).pool;
     CHECK(std::ranges::count(left, 0) == 1);
-    battle.character.hit_points = rules::CombatRules(false).most_hit_points(battle.character);
+    battle.character.hit_points = rules::CombatRules(false).max_hit_points(battle.character);
     battle.live(16.0F);
     CHECK(std::ranges::count(battle.actor(first).pool, 0) == 0);
 }

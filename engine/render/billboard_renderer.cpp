@@ -25,7 +25,7 @@ constexpr std::uint32_t lightning_fragment_code[] = {
 #include "lightning.frag.inc"
 };
 
-constexpr std::size_t fewest_instances = 1024;
+constexpr std::size_t min_instances = 1024;
 // Per bolt: two vertices for each of the 24 points of its curve, plus its two tips.
 constexpr std::uint32_t lightning_vertices = 50;
 
@@ -106,7 +106,7 @@ BillboardRenderer::BillboardRenderer(const Device& device, VkRenderPass render_p
         sampler.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         check(vkCreateSampler(device_.handle(), &sampler, nullptr, &repeating_sampler_), "make a sampler");
         frame_data_ = Buffer(device, sizeof(FrameData), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        instances_ = Buffer(device, fewest_instances * sizeof(InstanceData), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        instances_ = Buffer(device, min_instances * sizeof(InstanceData), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         set_texture(0, std::vector{formats::Image{1, 1, false, std::vector<std::byte>(4, std::byte{255})}});
     } catch (...) {
         destroy();
@@ -245,12 +245,12 @@ void BillboardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const 
         const bool along_its_axes = across != glm::vec3(0.0F) || up != glm::vec3(0.0F);
         // shortcut: a quad along its own axes is clipped only by the view frustum, not at the game's
         // two depths; give the pixel shader the view depth if a beam or a ring shows too near.
-        if (!along_its_axes && (depth < nearest || depth > farthest)) {
+        if (!along_its_axes && (depth < min_depth || depth > max_depth)) {
             continue;
         }
         float opacity = billboard.opacity;
-        if (billboard.fades_far_away && depth > farthest * fading_from) {
-            opacity *= (farthest - depth) / (farthest * (1.0F - fading_from));
+        if (billboard.fades_far_away && depth > max_depth * fading_from) {
+            opacity *= (max_depth - depth) / (max_depth * (1.0F - fading_from));
         }
         const VkDescriptorSet set = texture->second.set;
         if (batches.empty() || batches.back().set != set || batches.back().blend != billboard.blend) {

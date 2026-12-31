@@ -74,9 +74,9 @@ std::optional<std::uint8_t> Land::shade_at(std::int32_t x, std::int32_t z) const
         .shade;
 }
 
-float Land::floor_under(const formats::Vec3& feet, float highest_step, bool has_props) const {
+float Land::floor_under(const formats::Vec3& feet, float max_step_height, bool has_props) const {
     const auto ground = static_cast<float>(height_at(feet.x, feet.z));
-    return !has_props && feet.y - ground > highest_step ? feet.y : ground;
+    return !has_props && feet.y - ground > max_step_height ? feet.y : ground;
 }
 
 } // namespace odl::terrain

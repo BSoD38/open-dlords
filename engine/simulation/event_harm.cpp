@@ -37,8 +37,8 @@ void Simulation::make_the_leader_whole() {
         return;
     }
     auto& member = *leader_->character;
-    member.hit_points = std::max(member.hit_points, combat_rules_->most_hit_points(member));
-    member.mana = std::max(member.mana, combat_rules_->most_mana(member));
+    member.hit_points = std::max(member.hit_points, combat_rules_->max_hit_points(member));
+    member.mana = std::max(member.mana, combat_rules_->max_mana(member));
     if (!status_rules_ || events_->stops_healing()) {
         return;
     }
@@ -83,7 +83,7 @@ void Simulation::expose_the_leader(const SceneEvents::Exposure& exposure, float 
     if (!exposure.to_fire) {
         switch (hazard.kind) {
         case data::PoolHeals:
-            leader_->character->hit_points = most_hit_points_of({});
+            leader_->character->hit_points = max_hit_points_of({});
             on.stone = false;
             break;
         case data::PoolHurts: hurt({}, scaled(rolled), std::nullopt, false, false); break;

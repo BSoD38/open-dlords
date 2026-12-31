@@ -25,7 +25,7 @@ namespace {
 
 // The message both routines log when a slot exceeds the game's model capacity.
 constexpr std::string_view out_of_room_message = "DAKGRANNY_MAX_MODELINFO EXCEEDED";
-constexpr std::uint32_t farthest_message_from_entry = 0x40;
+constexpr std::uint32_t max_message_from_entry = 0x40;
 constexpr std::uint64_t step_limit = 1'000'000;
 constexpr std::uint32_t animation_numbers = 0x100;
 // Both routines take a slot and a body type in registers and two more arguments on the stack.
@@ -253,7 +253,7 @@ private:
 };
 
 std::vector<Mention> routines_that_complain(const PeImage& image) {
-    return routines_mentioning(image, find_text(image, out_of_room_message), farthest_message_from_entry);
+    return routines_mentioning(image, find_text(image, out_of_room_message), max_message_from_entry);
 }
 
 std::vector<BodyType> body_types_set_up_by(Routines& routines) {

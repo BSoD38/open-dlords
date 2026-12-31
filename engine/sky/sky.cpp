@@ -27,7 +27,7 @@ constexpr double moon_at_midnight = 256.0;
 
 constexpr std::uint32_t cloud_field_steps = 0x1800;
 constexpr std::uint32_t cloud_height_steps = 0x400;
-constexpr float lowest_cloud = 1024.0F;
+constexpr float min_cloud_height = 1024.0F;
 constexpr double cloud_units_a_pixel = 2048.0 / 256.0;
 // How far a cloud's far edge sags, for each texel of its texture's height, at the edge of the cloud field.
 constexpr double cloud_sag_a_pixel = 128.0 / 256.0;
@@ -132,7 +132,7 @@ Clouds::Clouds(Random random, const std::array<CloudTexture, 2>& textures)
     for (auto& cloud : clouds_) {
         cloud.x = static_cast<float>(random_.below(cloud_field_steps)) - field;
         cloud.z = static_cast<float>(random_.below(cloud_field_steps)) - field;
-        cloud.y = static_cast<float>(random_.below(cloud_height_steps)) + lowest_cloud;
+        cloud.y = static_cast<float>(random_.below(cloud_height_steps)) + min_cloud_height;
         cloud.texture = random_.below(2);
         size(cloud);
     }
@@ -147,7 +147,7 @@ void Clouds::size(Cloud& cloud) const {
 
 void Clouds::respawn(Cloud& cloud) {
     cloud.x = static_cast<float>(random_.below(cloud_field_steps)) - field;
-    cloud.y = static_cast<float>(random_.below(cloud_height_steps)) + lowest_cloud;
+    cloud.y = static_cast<float>(random_.below(cloud_height_steps)) + min_cloud_height;
     cloud.texture = random_.below(2);
     size(cloud);
     cloud.z = -field - cloud.depth;

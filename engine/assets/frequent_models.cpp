@@ -147,11 +147,11 @@ void count_overworld(const Install& install, Tally& tally) {
 
 } // namespace
 
-FrequentModels frequent_models(const Install& install, const Tables& tables, std::size_t least_parts) {
+FrequentModels frequent_models(const Install& install, const Tables& tables, std::size_t min_parts) {
     Tally tally(tables);
     count_levels(install, tables, tally);
     if_readable([&] { count_overworld(install, tally); });
-    return tally.in_at_least(least_parts);
+    return tally.in_at_least(min_parts);
 }
 
 } // namespace odl::assets

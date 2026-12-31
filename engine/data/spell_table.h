@@ -46,7 +46,7 @@ struct SpellRecipe {
 
         bool operator==(const Part&) const = default;
     };
-    static constexpr std::size_t most_parts = 8;
+    static constexpr std::size_t max_parts = 8;
 
     std::uint16_t spell = 0;
     std::uint16_t item = 0;

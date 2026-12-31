@@ -20,8 +20,8 @@ constexpr auto sample_step = static_cast<float>(formats::LevelLightmaps::luxel_s
 
 // The game computes in integers, truncating the fraction.
 std::int64_t truncated(float number) {
-    constexpr float farthest = 1.0e9F;
-    return static_cast<std::int64_t>(std::clamp(number, -farthest, farthest));
+    constexpr float max_value = 1.0e9F;
+    return static_cast<std::int64_t>(std::clamp(number, -max_value, max_value));
 }
 
 std::size_t paint_face(LevelMesh& mesh, const LevelBsp& bsp, const LightmapPatch& patch, const WallLight& light) {

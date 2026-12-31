@@ -122,11 +122,11 @@ public:
     void load(const odl::data::Save& save);
     // The member that the player controls, and its maximum hit points and mana.
     const odl::data::Character& character() const { return character_; }
-    std::int32_t most_hit_points() const;
-    std::int32_t most_mana() const;
+    std::int32_t max_hit_points() const;
+    std::int32_t max_mana() const;
     // How long the leader can still hold its breath, and the maximum, in seconds.
     std::int32_t breath() const;
-    std::int32_t most_breath() const;
+    std::int32_t max_breath() const;
     // An event has ended the game.
     bool is_over() { return events() != nullptr && events()->game_is_over(); }
     // What the leader can put on and use. A dead leader does nothing of what follows. `place` is an index into

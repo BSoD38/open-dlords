@@ -16,7 +16,7 @@ namespace odl::importer {
 // The call graph of an image. Each routine is decoded only once.
 class Code {
 public:
-    static constexpr std::uint32_t longest_routine = 0x4000;
+    static constexpr std::uint32_t max_routine_size = 0x4000;
 
     explicit Code(const PeImage& image) : image_(image) {}
 

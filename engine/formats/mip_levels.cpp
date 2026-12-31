@@ -79,7 +79,7 @@ std::size_t drawn_pixels(const Image& image, double scale, unsigned reference) {
 } // namespace
 
 std::vector<Image> alpha_tested_mip_levels(const Image& image, std::uint8_t reference) {
-    constexpr double most = 256.0;
+    constexpr double max_scale = 256.0;
     std::vector<Image> levels{image};
     if (image.rgba.empty()) {
         return levels;
@@ -92,7 +92,7 @@ std::vector<Image> alpha_tested_mip_levels(const Image& image, std::uint8_t refe
         const auto wanted = static_cast<std::size_t>(cover * static_cast<double>(plain.rgba.size() / 4) + 0.5);
         // The smallest alpha scale between `from` and `to` at which at least `count` pixels pass the test, to one
         // part in a thousand.
-        const auto least_drawing = [&](std::size_t count, double from, double to) {
+        const auto min_scale_drawing = [&](std::size_t count, double from, double to) {
             for (int step = 0; step < 18; ++step) {
                 const double middle = (from + to) / 2.0;
                 (drawn_pixels(plain, middle, reference) >= count ? to : from) = middle;
@@ -101,17 +101,17 @@ std::vector<Image> alpha_tested_mip_levels(const Image& image, std::uint8_t refe
         };
         double scale = 0.0;
         if (wanted != 0) {
-            const double least = least_drawing(wanted, 0.0, most);
-            const std::size_t reached = drawn_pixels(plain, least, reference);
+            const double min_scale = min_scale_drawing(wanted, 0.0, max_scale);
+            const std::size_t reached = drawn_pixels(plain, min_scale, reference);
             if (reached == drawn_pixels(plain, 1.0, reference)) {
                 scale = 1.0;
-            } else if (drawn_pixels(plain, most, reference) > reached) {
+            } else if (drawn_pixels(plain, max_scale, reference) > reached) {
                 // Filtering interpolates alpha between texels, so the alpha-test edge lies half way
                 // between a texel that passes and one that fails when the scale is midway between
                 // those that pass as many.
-                scale = (least + least_drawing(reached + 1, least, most)) / 2.0;
+                scale = (min_scale + min_scale_drawing(reached + 1, min_scale, max_scale)) / 2.0;
             } else {
-                scale = least * 2.0;
+                scale = min_scale * 2.0;
             }
         }
         Image level = plain;

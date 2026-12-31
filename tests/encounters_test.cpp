@@ -102,7 +102,7 @@ TEST_CASE("a check starts an encounter by the time since the rest, the creatures
     const int at_once = starts(overworld, true, seasoned, 0, 0, 0.0F);
     CHECK(at_once > 50);
     CHECK(at_once < 160);
-    CHECK(starts(overworld, true, seasoned, Encounters::most_about, 0, 60.0F) == 0);
+    CHECK(starts(overworld, true, seasoned, Encounters::max_active, 0, 60.0F) == 0);
     const int during_a_fight = starts(overworld, true, seasoned, 2, 2, 60.0F);
     CHECK(during_a_fight > 300);
     CHECK(during_a_fight < 500);

@@ -395,26 +395,26 @@ void SpellBook::pass_time(Character& member, float seconds, const Rest& rest) co
     if (const int points = static_cast<int>(rate * member.mana_clock); points > 0) {
         // The original takes points × rate off the clock, not points / rate.
         member.mana_clock = std::max(member.mana_clock - static_cast<float>(points) * rate, 0.0F);
-        member.mana = std::min(member.mana + points, std::max(member.mana, CombatRules(true).most_mana(member)));
+        member.mana = std::min(member.mana + points, std::max(member.mana, CombatRules(true).max_mana(member)));
     }
 }
 
-int SpellBook::most_mixtures(const Character& member, const data::SpellRecipe& recipe) const {
+int SpellBook::max_mixtures(const Character& member, const data::SpellRecipe& recipe) const {
     if (steam_version_ || recipe.parts.empty()) {
         return 0;
     }
-    std::optional<int> most;
+    std::optional<int> max_count;
     for (const auto& part : recipe.parts) {
         const auto place = reagent_of(member, *items_, part.kind);
         const auto asked = std::ranges::count(recipe.parts, part.kind, &data::SpellRecipe::Part::kind);
         const int enough_for = place ? member.carried[*place].amount / static_cast<int>(asked) : 0;
-        most = std::min(most.value_or(enough_for), enough_for);
+        max_count = std::min(max_count.value_or(enough_for), enough_for);
     }
-    return *most;
+    return *max_count;
 }
 
 void SpellBook::mix(Character& member, const data::SpellRecipe& recipe) const {
-    const int mixtures = most_mixtures(member, recipe);
+    const int mixtures = max_mixtures(member, recipe);
     if (mixtures < 1) {
         return;
     }

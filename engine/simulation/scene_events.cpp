@@ -27,7 +27,7 @@ using formats::Vec3;
 namespace {
 
 // The maximum number of instructions per update or per use of a prop: triggers can call each other in a circle.
-constexpr int most_steps = 4096;
+constexpr int max_steps = 4096;
 
 // A level operand of a prop walk: the target is relative to where the prop is.
 constexpr std::int32_t from_where_it_is = -2;
@@ -304,7 +304,7 @@ void SceneEvents::resume(const data::SegmentState& state) {
 
 void SceneEvents::begin(data::Character* member) {
     character_ = member;
-    steps_left_ = most_steps;
+    steps_left_ = max_steps;
 }
 
 void SceneEvents::update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
@@ -795,7 +795,7 @@ SceneEvents::SentDoor SceneEvents::order_of(Trigger& trigger, const EventScripts
         sent.open = operand(5) == 0;
         // The game adds the speed once per frame until it reaches the limit, so the door moves a whole number of such
         // steps. A speed is the distance per 35 ms frame.
-        sent.at_most = sent.speed > 0.0F ? std::ceil(limit / sent.speed) * sent.speed : limit;
+        sent.max_distance = sent.speed > 0.0F ? std::ceil(limit / sent.speed) * sent.speed : limit;
     }
     if (opcode == EventScripts::RotateDoor) {
         sent.open = operand(3) == 0;
@@ -964,7 +964,7 @@ void SceneEvents::add_light(Trigger& trigger, const EventScripts::Instruction& i
 
 // Opcode 103 (1.5C `0045a438`, Steam `00472526`).
 void SceneEvents::join_with_beam(Trigger& trigger, const EventScripts::Instruction& instruction) {
-    constexpr std::size_t most_beams = 32;
+    constexpr std::size_t max_beams = 32;
     constexpr std::int32_t ends_one = -1;
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
     if (operand(0) == ends_one) {
@@ -972,7 +972,7 @@ void SceneEvents::join_with_beam(Trigger& trigger, const EventScripts::Instructi
         if (found != beams_.end()) {
             beams_.erase(found);
         }
-    } else if (operand(2) > 0 && operand(4) > 0 && beams_.size() < most_beams) {
+    } else if (operand(2) > 0 && operand(4) > 0 && beams_.size() < max_beams) {
         beams_.push_back({operand(0), operand(1), object_of(operand(2)), operand(3), object_of(operand(4)), operand(5),
                           static_cast<float>(operand(6))});
     }
@@ -1179,7 +1179,7 @@ void SceneEvents::spawn_creature(Trigger& trigger, const EventScripts::Instructi
 // Opcode 94 (1.5C `0045ca10`, Steam `0046bca0`).
 // shortcut: the sounds of a spawner and of its effect are left out; play them with the audio.
 void SceneEvents::start_spawner(Trigger& trigger, const EventScripts::Instruction& instruction) {
-    constexpr std::int32_t most_living = 25;
+    constexpr std::int32_t max_living = 25;
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
     const auto number = [&](std::size_t i) { return static_cast<float>(operand(i)); };
     const auto seconds = [&](std::size_t i) { return number(i) / 1000.0F; };
@@ -1195,7 +1195,7 @@ void SceneEvents::start_spawner(Trigger& trigger, const EventScripts::Instructio
     spawner.delay = seconds(14);
     spawner.pause = seconds(15);
     spawner.flag = operand(16);
-    spawner.limit = operand(17) < 0 || operand(17) > most_living ? most_living : operand(17);
+    spawner.limit = operand(17) < 0 || operand(17) > max_living ? max_living : operand(17);
     spawner.counts = operand(18) != 0;
     spawners_.push_back(std::move(spawner));
 }
@@ -1205,7 +1205,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
         Trigger* trigger;
         std::size_t at;
     };
-    // Not on the stack: a trigger that calls itself goes `most_steps` deep.
+    // Not on the stack: a trigger that calls itself goes `max_steps` deep.
     std::vector<Call> calls{{&trigger, from}};
     while (true) {
         auto& last = calls.back();

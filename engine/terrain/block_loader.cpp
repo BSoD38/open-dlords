@@ -76,11 +76,11 @@ void BlockLoader::request(std::span<const std::uint32_t> blocks) {
     changed_.notify_all();
 }
 
-std::vector<LoadedBlock> BlockLoader::take(std::size_t most) {
+std::vector<LoadedBlock> BlockLoader::take(std::size_t max_count) {
     std::vector<LoadedBlock> taken;
     {
         const std::lock_guard lock(mutex_);
-        while (taken.size() < most && !ready_.empty()) {
+        while (taken.size() < max_count && !ready_.empty()) {
             taken.push_back(std::move(ready_.front()));
             ready_.pop_front();
         }

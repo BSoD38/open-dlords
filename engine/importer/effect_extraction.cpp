@@ -25,7 +25,7 @@ using formats::FormatError;
 namespace {
 
 constexpr std::string_view unloaded_message = "ERROR: EFXCACHE GetItemData( %d ) == NULL";
-constexpr std::uint32_t farthest_mention_from_entry = 0x400;
+constexpr std::uint32_t max_mention_from_entry = 0x400;
 constexpr std::uint64_t naming_step_limit = 10'000;
 constexpr std::uint32_t text_at = 0x7E000000;
 constexpr std::uint32_t text_room = 0x200;
@@ -36,9 +36,9 @@ constexpr std::uint32_t numbers_to_name = 8;
 
 // A kind's record in the game's memory.
 constexpr std::uint32_t record_size = 0x60;
-constexpr std::size_t fewest_instructions = 2 * record_size / 4;
+constexpr std::size_t min_instructions = 2 * record_size / 4;
 constexpr std::uint64_t set_up_step_limit = 1'000'000;
-constexpr std::uint32_t fewest_kinds = 2;
+constexpr std::uint32_t min_kinds = 2;
 
 // A routine that names the file of an effect texture, and the registers it takes the number of
 // the texture and the buffer for the path in: they differ between the releases.
@@ -92,8 +92,7 @@ std::optional<Naming> naming_at(const PeImage& image, std::uint32_t entry) {
 }
 
 std::optional<Naming> naming_routine(const PeImage& image) {
-    for (const auto& mention :
-         routines_mentioning(image, find_text(image, unloaded_message), farthest_mention_from_entry)) {
+    for (const auto& mention : routines_mentioning(image, find_text(image, unloaded_message), max_mention_from_entry)) {
         const auto keeper = x86_follow_routine(image, mention.entry);
         for (const auto called : keeper.call_targets) {
             if (const auto naming = naming_at(image, called)) {
@@ -184,7 +183,7 @@ std::vector<EmitterKind> kinds_set_up_by(const PeImage& image, std::uint32_t ent
                 count = run;
             }
         }
-        if (count < fewest_kinds || count > EffectTable::max_emitters) {
+        if (count < min_kinds || count > EffectTable::max_emitters) {
             return {};
         }
         std::vector<EmitterKind> kinds;
@@ -208,7 +207,7 @@ std::vector<EmitterKind> emitter_kinds(const PeImage& image) {
         for (const auto entry : call_targets_in(image, section)) {
             const auto flow = x86_follow_routine(image, entry);
             if (!flow.complete || !flow.call_targets.empty() || !flow.compared_numbers.empty() ||
-                flow.instructions < fewest_instructions) {
+                flow.instructions < min_instructions) {
                 continue;
             }
             if (auto kinds = kinds_set_up_by(image, entry); kinds.size() > longest.size()) {

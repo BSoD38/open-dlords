@@ -68,8 +68,8 @@ int Growth::level_up(data::Character& member) const {
     member.points += gained * steam::skill_points_per_level;
     member.attribute_points += gained * steam::attribute_points_per_level;
     const CombatRules combat_rules(true);
-    member.hit_points = combat_rules.most_hit_points(member);
-    member.mana = combat_rules.most_mana(member);
+    member.hit_points = combat_rules.max_hit_points(member);
+    member.mana = combat_rules.max_mana(member);
     return gained;
 }
 

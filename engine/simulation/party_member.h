@@ -79,10 +79,10 @@ public:
     void suffer_poison();
     // A hit that does no damage still staggers it, like a hit of 0 damage.
     void feel(const rules::CombatRules& combat_rules);
-    // Advances its breathing by `seconds`. `most` is how long it can hold its breath, in seconds. Out of the water
-    // the breath refills at once. Requires a character.
+    // Advances its breathing by `seconds`. `max_breath` is how long it can hold its breath, in seconds. Out of the
+    // water the breath refills at once. Requires a character.
     enum class Breath : std::uint8_t { Lasts, Bubbles, Drowns };
-    Breath breathe(float seconds, bool under_water, std::int32_t most);
+    Breath breathe(float seconds, bool under_water, std::int32_t max_breath);
     // The breath used up, in seconds. It reaches the maximum or more when the member drowns.
     std::int32_t breath_spent() const;
     bool dead() const { return character != nullptr && character->hit_points <= 0; }

@@ -99,8 +99,8 @@ TEST_CASE("TreasureRecord") {
     const auto of_experience = [](std::uint32_t count) {
         return ByteBuilder().u16(TreasureRecord::Experience).u16(100).u32(count).u32(6).u32(0).pad_to(200).bytes;
     };
-    CHECK(TreasureRecord::parse(of_experience(Dice::most)).entries[0].roll.count == Dice::most);
-    CHECK_THROWS_AS(TreasureRecord::parse(of_experience(Dice::most + 1)), FormatError);
+    CHECK(TreasureRecord::parse(of_experience(Dice::max_value)).entries[0].roll.count == Dice::max_value);
+    CHECK_THROWS_AS(TreasureRecord::parse(of_experience(Dice::max_value + 1)), FormatError);
 }
 
 namespace {
@@ -177,10 +177,10 @@ TEST_CASE("MonsterRecord") {
 }
 
 TEST_CASE("MonsterRecord refuses hit points whose roll would take too long or overflow") {
-    const Dice largest{Dice::most, Dice::most, Dice::most};
+    const Dice largest{Dice::max_value, Dice::max_value, Dice::max_value};
     CHECK(MonsterRecord::parse(monster_record(largest)).hit_points == largest);
-    for (const auto& dice : {Dice{Dice::most + 1, 8, 640}, Dice{24, Dice::most + 1, 640}, Dice{24, 8, Dice::most + 1},
-                             Dice{0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF}}) {
+    for (const auto& dice : {Dice{Dice::max_value + 1, 8, 640}, Dice{24, Dice::max_value + 1, 640},
+                             Dice{24, 8, Dice::max_value + 1}, Dice{0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF}}) {
         CHECK_THROWS_AS(MonsterRecord::parse(monster_record(dice)), FormatError);
     }
 }

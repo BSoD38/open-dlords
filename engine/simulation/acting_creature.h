@@ -102,9 +102,9 @@ struct MeleeAttack {
 // How a creature shoots a bow or throws a weapon.
 struct RangedAttack {
     rules::Shot shot;
-    // It shoots at a target that is no nearer than `least` and no farther than `range`, in world units.
-    float least = 0;
-    float range = 0;
+    // It shoots at a target that is no nearer than `min_range` and no farther than `max_range`, in world units.
+    float min_range = 0;
+    float max_range = 0;
     // The delay between a shot and its next attack, in seconds.
     float wait = 0;
 };

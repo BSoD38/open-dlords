@@ -34,8 +34,8 @@ bool Simulation::lives(Somebody who) const {
     return who.actor != nullptr ? who.actor->is_seen() && !who.actor->life.dead() : !leader_->dead();
 }
 
-std::int32_t Simulation::most_hit_points_of(Somebody who) const {
-    return who.actor != nullptr ? who.actor->most_hit_points() : combat_rules_->most_hit_points(*leader_->character);
+std::int32_t Simulation::max_hit_points_of(Somebody who) const {
+    return who.actor != nullptr ? who.actor->max_hit_points() : combat_rules_->max_hit_points(*leader_->character);
 }
 
 Side Simulation::side(Somebody who) const {
@@ -134,7 +134,7 @@ void Simulation::apply_side_effects(const Attack& attack, const rules::AttackRes
             heal(attack.by, status_rules_->healing_of_bloodlust(result.damage, random_));
         }
         if (taken.kills) {
-            hurt(attack.on, most_hit_points_of(attack.on), attack.by);
+            hurt(attack.on, max_hit_points_of(attack.on), attack.by);
         }
     }
     if (const auto kind = rules::effect_kind_of(effect); kind && result.shows_hit_effect()) {
@@ -193,7 +193,7 @@ void Simulation::heal(Somebody who, std::int32_t hit_points) {
         who.actor->heal(hit_points);
     } else if (!leader_->dead()) {
         auto& left = leader_->character->hit_points;
-        left = std::max(left, std::min(left + hit_points, most_hit_points_of(who)));
+        left = std::max(left, std::min(left + hit_points, max_hit_points_of(who)));
     }
 }
 

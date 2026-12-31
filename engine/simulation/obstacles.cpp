@@ -200,8 +200,8 @@ Vec3 Obstacle::nearest_to(const Vec3& place) const {
 float Obstacle::distance_to(const Vec3& place) const { return flat_distance(place, nearest_to(place)); }
 
 void Obstacles::set_props(std::uint32_t block, std::vector<SolidProp> props) {
-    constexpr float most = std::numeric_limits<float>::max();
-    Block made{std::move(props), {most, 0.0F, most}, {-most, 0.0F, -most}};
+    constexpr float max_float = std::numeric_limits<float>::max();
+    Block made{std::move(props), {max_float, 0.0F, max_float}, {-max_float, 0.0F, -max_float}};
     for (const auto& prop : made.props) {
         made.low = {std::min(made.low.x, prop.centre.x - prop.radius), 0.0F,
                     std::min(made.low.z, prop.centre.z - prop.radius)};
@@ -217,7 +217,7 @@ void Obstacles::set_creature(std::uint32_t number, const Body& body, const Vec3&
     }
 }
 
-std::optional<float> Obstacles::surface_at(float x, float z, float most) const {
+std::optional<float> Obstacles::surface_at(float x, float z, float max_height) const {
     std::optional<float> highest;
     for (const auto& [number, block] : blocks_) {
         if (x < block->low.x || x > block->high.x || z < block->low.z || z > block->high.z) {
@@ -227,7 +227,7 @@ std::optional<float> Obstacles::surface_at(float x, float z, float most) const {
             if (flat_distance(prop.centre, {x, 0.0F, z}) > prop.radius) {
                 continue;
             }
-            const auto surface = level::surface_at(prop.triangles, x, z, most);
+            const auto surface = level::surface_at(prop.triangles, x, z, max_height);
             if (surface && (!highest || *surface > *highest)) {
                 highest = surface;
             }
@@ -325,7 +325,7 @@ bool Obstacles::has_room(const Vec3& feet, float radius) const {
             return true;
         }
         std::vector<Obstacle> sides;
-        add_outlines(sides, prop.triangles, feet, feet.y + Walk::highest_step, feet.y + over_the_feet, radius);
+        add_outlines(sides, prop.triangles, feet, feet.y + Walk::max_step_height, feet.y + over_the_feet, radius);
         return !sides.empty();
     };
     return std::ranges::none_of(creatures_, [&](const auto& creature) {
@@ -337,7 +337,7 @@ bool Obstacles::has_room(const Vec3& feet, float radius) const {
            });
 }
 
-std::vector<Obstacle> Obstacles::around(std::uint32_t number, const Body& body, const Vec3& feet, float highest_step,
+std::vector<Obstacle> Obstacles::around(std::uint32_t number, const Body& body, const Vec3& feet, float max_step_height,
                                         float reach) const {
     std::vector<Obstacle> obstacles;
     if (body.radius <= 0.0F) {
@@ -355,7 +355,7 @@ std::vector<Obstacle> Obstacles::around(std::uint32_t number, const Body& body, 
             add(creature.body, creature.position, true);
         }
     }
-    const float low = feet.y + std::max(highest_step, body.radius * step_for_its_width);
+    const float low = feet.y + std::max(max_step_height, body.radius * step_for_its_width);
     const float high = std::max(feet.y + body.height, low + 1.0F);
     for (const auto& [name, block] : blocks_) {
         if (feet.x < block->low.x - far || feet.x > block->high.x + far || feet.z < block->low.z - far ||

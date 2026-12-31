@@ -259,10 +259,10 @@ TEST_CASE("reagents make as many mixtures as there are enough for, and a mixture
     // The recipe takes two of the first reagent.
     auto member = member_with({{reagent, 5}, {second_reagent, 2}});
     const auto& recipe = spells.reagents.front();
-    CHECK(book.most_mixtures(member, recipe) == 2);
+    CHECK(book.max_mixtures(member, recipe) == 2);
     book.mix(member, recipe);
     CHECK(member.carried == std::vector<Character::Carried>{{reagent, 1}, {mixture, 2}});
-    CHECK(book.most_mixtures(member, recipe) == 0);
+    CHECK(book.max_mixtures(member, recipe) == 0);
     book.mix(member, recipe);
     CHECK(member.carried.size() == 2);
     CHECK(book.cast(member, 1, {}, random) == Refusal::None);
@@ -274,7 +274,7 @@ TEST_CASE("reagents make as many mixtures as there are enough for, and a mixture
 
     const auto of_steam = tables(true);
     CHECK(SpellBook(true, of_steam.items, of_steam.spells)
-              .most_mixtures(member_with({{reagent, 5}}), of_steam.spells.reagents.front()) == 0);
+              .max_mixtures(member_with({{reagent, 5}}), of_steam.spells.reagents.front()) == 0);
 }
 
 TEST_CASE("what a member of the Collector's Edition can cast while something is wrong with it") {
@@ -490,7 +490,7 @@ TEST_CASE("mana comes back by the Intellect and the level, faster in camp and sl
     CHECK(after(5, {.casting = true}) == 0);
     member.skills[channel] = 20;
     CHECK(after(1, {}) == 20);
-    CHECK(after(1000, {}) == odl::rules::CombatRules(true).most_mana(member));
+    CHECK(after(1000, {}) == odl::rules::CombatRules(true).max_mana(member));
     member.hit_points = 0;
     CHECK(after(1, {}) == 0);
 

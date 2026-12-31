@@ -24,8 +24,8 @@ namespace {
 constexpr std::string_view out_of_room_message = "DAKGRANNY_MAX_PROPMODELS EXCEEDED";
 constexpr std::string_view item_out_of_room_message = "DAKGRANNY_MAX_ITEMMODELS EXCEEDED";
 constexpr std::string_view effect_out_of_room_message = "DAKGRANNY_MAX_EFXMODELS EXCEEDED";
-constexpr std::uint32_t farthest_message_from_entry = 0x40;
-constexpr std::uint32_t farthest_bound_from_call = 0x200;
+constexpr std::uint32_t max_message_from_entry = 0x40;
+constexpr std::uint32_t max_bound_from_call = 0x200;
 constexpr std::uint64_t step_limit = 10'000;
 constexpr std::uint32_t animation_numbers = 0x100;
 // The loader takes a scale and two settings on the stack.
@@ -153,7 +153,7 @@ bool callers_stop_at(const PeImage& image, std::uint32_t loader, std::size_t cou
         const auto bounds = mentions_of(image, section, static_cast<std::uint32_t>(count));
         for (const auto call : calls_to(image, section, loader)) {
             if (std::any_of(bounds.begin(), bounds.end(), [call](std::uint32_t bound) {
-                    return bound < call && call - bound <= farthest_bound_from_call;
+                    return bound < call && call - bound <= max_bound_from_call;
                 })) {
                 return true;
             }
@@ -250,7 +250,7 @@ std::vector<Model> models_with_scales(const PeImage& image, Loader& loader, cons
 
 // The routine that references `said` close to its entry and passes on a file for number 1.
 std::optional<Loader> loader_saying(const PeImage& image, std::string_view said) {
-    for (const auto& mention : routines_mentioning(image, find_text(image, said), farthest_message_from_entry)) {
+    for (const auto& mention : routines_mentioning(image, find_text(image, said), max_message_from_entry)) {
         Loader loader(image, mention.entry, mention.value);
         if (const auto first = loader.load(1); first.happened && !first.model.file.empty()) {
             return loader;

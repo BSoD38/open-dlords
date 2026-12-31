@@ -73,7 +73,7 @@ void SpellTable::require_sense() const {
     for (const auto* recipes : {&reagents, &stones}) {
         if (!std::all_of(recipes->begin(), recipes->end(), [&](const SpellRecipe& recipe) {
                 return numbers.contains(recipe.spell) && recipe.item != 0 && !recipe.parts.empty() &&
-                       recipe.parts.size() <= SpellRecipe::most_parts;
+                       recipe.parts.size() <= SpellRecipe::max_parts;
             })) {
             throw FormatError("spells: what a spell is made of makes no sense");
         }

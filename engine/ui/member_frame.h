@@ -41,9 +41,9 @@ struct MemberFrame {
         // In the order taken, 0 for none.
         std::span<const std::int8_t> classes{};
         int hit_points = 0;
-        int most_hit_points = 0;
+        int max_hit_points = 0;
         int mana = 0;
-        int most_mana = 0;
+        int max_mana = 0;
         int experience = 0;
         // The total experience of the level that the member has, and of the next level.
         int experience_of_level = 0;
@@ -53,7 +53,7 @@ struct MemberFrame {
         // What it has left of its breath. The frame shows nothing of a breath that is whole, or of one whose most
         // is 0.
         int breath = 0;
-        int most_breath = 0;
+        int max_breath = 0;
     };
 
     Texture texture;

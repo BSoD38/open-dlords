@@ -170,9 +170,9 @@ void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float 
         put_of(portrait, {0.0F, 0.0F, portrait_place.width, portrait_place.height}, portrait_place.x,
                portrait_place.y);
     }
-    if (member.most_breath > 0) {
+    if (member.max_breath > 0) {
         const auto rows = static_cast<std::int64_t>(portrait_place.height);
-        const auto spent = static_cast<float>(std::min(rows - rows * member.breath / member.most_breath, rows));
+        const auto spent = static_cast<float>(std::min(rows - rows * member.breath / member.max_breath, rows));
         if (spent > 0.0F) {
             const float top = portrait_place.y + portrait_place.height - spent;
             const float side_top = std::max(top, portrait_place.y + breath_inset);
@@ -187,8 +187,8 @@ void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float 
         }
     }
     put(frame.source, frame.x, frame.y);
-    bar(hit_point_bar, member.hit_points, member.most_hit_points);
-    bar(mana_bar, member.mana, member.most_mana);
+    bar(hit_point_bar, member.hit_points, member.max_hit_points);
+    bar(mana_bar, member.mana, member.max_mana);
     bar(experience_bar, std::int64_t{member.experience} - member.experience_of_level,
         std::int64_t{member.experience_of_next_level} - member.experience_of_level);
     if (member.poisoned) {

@@ -93,9 +93,9 @@ TextureSwap read_swap(ByteReader& reader) {
     return swap;
 }
 
-std::uint32_t read_count(ByteReader& reader, std::size_t most) {
+std::uint32_t read_count(ByteReader& reader, std::size_t max_count) {
     const auto count = reader.read<std::uint32_t>();
-    if (count > most) {
+    if (count > max_count) {
         throw FormatError("body texture table: more than the table takes");
     }
     return count;

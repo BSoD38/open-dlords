@@ -26,7 +26,7 @@ int attribute_price(const data::CharacterRules& rules, Origin origin, data::Attr
 int skill_price(const data::CharacterRules& rules, std::span<const std::uint8_t> classes, std::size_t skill,
                 int level, int intellect);
 
-int most_hit_points(int vitality);
+int max_hit_points(int vitality);
 int parry(int dexterity, int agility);
 int attack_interval_ms(int agility);
 // The chance to hit, in percent. A roll from 0 to 99 hits when it is not above this value.

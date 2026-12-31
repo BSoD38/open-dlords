@@ -215,7 +215,7 @@ TEST_CASE("a creature has in its way the others and the round props that are at 
     obstacles.set_creature(2, {200, 1000}, {0, 0, 900});
     obstacles.set_creature(3, {}, {100, 0, 0});
     const auto around = [&](std::uint32_t number, const Vec3& feet, float reach) {
-        return obstacles.around(number, person, feet, Walk::highest_step, reach);
+        return obstacles.around(number, person, feet, Walk::max_step_height, reach);
     };
     // The prop and the other creature are each 300 away.
     CHECK(around(1, {0, 0, 0}, 299).empty());
@@ -231,7 +231,7 @@ TEST_CASE("a creature has in its way the others and the round props that are at 
     CHECK(around(1, {0, 1001, 0}, 301).empty());
     CHECK(around(1, {0, -1601, 0}, 301).empty());
     CHECK(around(1, {0, -1599, 0}, 301).size() == 2);
-    CHECK(obstacles.around(1, {}, {1000, 100, 0}, Walk::highest_step, 301).empty());
+    CHECK(obstacles.around(1, {}, {1000, 100, 0}, Walk::max_step_height, 301).empty());
 
     // A creature that has moved is no longer found at its old place.
     obstacles.set_creature(2, {200, 1000}, {0, 0, 5000});
@@ -243,7 +243,7 @@ TEST_CASE("a creature has in its way the others and the round props that are at 
 
 TEST_CASE("a creature has in its way what of a prop's triangles is between what it steps onto and its head") {
     const auto count = [](const SolidProp& prop, float feet) {
-        return with({prop}).around(1, person, {0, feet, 0}, Walk::highest_step, 0.0F).size();
+        return with({prop}).around(1, person, {0, feet, 0}, Walk::max_step_height, 0.0F).size();
     };
     const auto high = box({300, 0, -100}, {2000, 3000, 100});
     CHECK(count(high, 0) > 0);
@@ -263,7 +263,7 @@ TEST_CASE("a creature has in its way what of a prop's triangles is between what 
     const auto width_of = [](const SolidProp& prop) {
         float left = 0.0F;
         float right = 0.0F;
-        for (const auto& side : with({prop}).around(1, person, {0, 0, 0}, Walk::highest_step, 5000.0F)) {
+        for (const auto& side : with({prop}).around(1, person, {0, 0, 0}, Walk::max_step_height, 5000.0F)) {
             for (const auto& end : {side.from, side.to}) {
                 CHECK(end.y >= doctest::Approx(768.0F));
                 CHECK(end.y <= doctest::Approx(1600.0F));
@@ -318,7 +318,7 @@ TEST_CASE("a creature steps over what is no higher than half its radius") {
     constexpr Body dragon{3000.0F, 2500.0F};
     const auto count = [&](float height) {
         const auto obstacles = with({box({300, 0, -100}, {2000, height, 100})});
-        return obstacles.around(1, dragon, {0, 0, 0}, Walk::highest_step, 0.0F).size();
+        return obstacles.around(1, dragon, {0, 0, 0}, Walk::max_step_height, 0.0F).size();
     };
     CHECK(count(1500) == 0);
     CHECK(count(1510) > 0);
@@ -339,7 +339,7 @@ TEST_CASE("a creature steps over what is no higher than half its radius") {
     const auto obstacles = with({solid(std::move(nest))});
     const simulation::Paths paths(
         [](const Vec3& at, const Obstacles& props) {
-            return props.surface_at(at.x, at.z, at.y + Walk::highest_step).value_or(0.0F);
+            return props.surface_at(at.x, at.z, at.y + Walk::max_step_height).value_or(0.0F);
         },
         {}, obstacles);
     auto walk = walker_at({0, 0, 0});
@@ -379,7 +379,7 @@ TEST_CASE("a copy of the obstacles stays as it was") {
     obstacles.drop_props(0);
     obstacles.set_creature(2, person, {9000, 0, 0});
     CHECK(copy.surface_at(0, 0, 5000) == 300.0F);
-    CHECK(copy.around(1, person, {0, 0, 0}, Walk::highest_step, 0.0F).size() == 1);
+    CHECK(copy.around(1, person, {0, 0, 0}, Walk::max_step_height, 0.0F).size() == 1);
 }
 
 TEST_CASE("a creature goes round what is in its way, not much further than it must") {

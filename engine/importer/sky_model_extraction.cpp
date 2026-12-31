@@ -21,7 +21,7 @@ namespace {
 
 // The times, as hours times 100 plus minutes, at which the sky changes to that of day, dusk and night.
 constexpr std::array<std::uint32_t, 3> changes_of_sky = {600, 1800, 2000};
-constexpr std::uint32_t farthest_compare_from_entry = 0x400;
+constexpr std::uint32_t max_compare_from_entry = 0x400;
 
 std::vector<std::string> files_at(const PeImage& image, std::uint32_t table) {
     const X86Machine memory(image);
@@ -57,7 +57,7 @@ std::vector<std::string> files_chosen_by(const PeImage& image, std::uint32_t ent
 
 SkyModelTable extract_sky_models(const PeImage& image) {
     SkyModelTable table;
-    for (const auto& mention : routines_mentioning(image, {changes_of_sky[1]}, farthest_compare_from_entry)) {
+    for (const auto& mention : routines_mentioning(image, {changes_of_sky[1]}, max_compare_from_entry)) {
         table.files = files_chosen_by(image, mention.entry);
         if (table.files.empty()) {
             continue;

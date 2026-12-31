@@ -93,7 +93,7 @@ public:
     void pass_time(data::Character& member, float seconds, const Rest& rest) const;
 
     // How many of the recipe's mixture the member's reagents make. 0 in the Steam release, which mixes nothing.
-    int most_mixtures(const data::Character& member, const data::SpellRecipe& recipe) const;
+    int max_mixtures(const data::Character& member, const data::SpellRecipe& recipe) const;
     // Makes as many as it can (1.5C `004dc9e0` and `004dc8d0`).
     void mix(data::Character& member, const data::SpellRecipe& recipe) const;
 

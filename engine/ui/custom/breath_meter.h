@@ -18,7 +18,7 @@ namespace odl::ui::custom {
 // breath is back: docs/systems/ui.md.
 class BreathMeter {
 public:
-    static constexpr std::size_t most_bubbles = 200;
+    static constexpr std::size_t max_bubbles = 200;
     // The files of the art, from the folder of the game: a plate whose pixels of pure green show nothing, and the
     // texture of the bubbles that a member lets out under water.
     static constexpr const char* plate_file = "interface/HitDamageBarV2.bmp";
@@ -32,9 +32,9 @@ public:
     static BreathMeter loaded(std::span<const std::byte> plate_bitmap, std::span<const std::byte> bubble_effect,
                               const std::function<Texture(const formats::Image&)>& texture);
 
-    // One bubble for every half second of breath, and `most_bubbles` at the most: with more breath than that, each
+    // One bubble for every half second of breath, and `max_bubbles` at the most: with more breath than that, each
     // bubble lasts longer.
-    static std::size_t bubble_count(float most_seconds);
+    static std::size_t bubble_count(float max_seconds);
 
     // How many of `count` bubbles are intact with this share of the breath left, from 0 to 1. One bursts for each share
     // of 1 in `count`, at a moment of its own within that share, and the last with the last of the breath.
@@ -43,9 +43,9 @@ public:
     Texture plate;
     Texture bubble;
 
-    // To be called once a frame, with the seconds since the last call. `left` and `most` are seconds of breath. The
-    // meter is there while `under_water`, which is whether the member holds its breath, and leaves after that.
-    void advance(float seconds, float left, float most, bool under_water);
+    // To be called once a frame, with the seconds since the last call. `left` and `max_seconds` are seconds of breath.
+    // The meter is there while `under_water`, which is whether the member holds its breath, and leaves after that.
+    void advance(float seconds, float left, float max_seconds, bool under_water);
     // Adds its sprites for a screen of this size in pixels: none while it is away.
     void add(std::vector<Sprite>& sprites, float screen_width, float screen_height) const;
 
@@ -70,7 +70,7 @@ private:
     bool spent_ = false;
     // Seconds, for the drift of the bubbles and the pulse.
     float clock_ = 0;
-    std::array<Bubble, most_bubbles> states_{};
+    std::array<Bubble, max_bubbles> states_{};
 };
 
 } // namespace odl::ui::custom

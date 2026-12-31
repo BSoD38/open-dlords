@@ -32,8 +32,8 @@ constexpr float turned_from_the_camera = 60.0F;
 constexpr float height_looked_at = 0.925F;
 constexpr level::Colour light_colour{1.0F, 240.0F / 255.0F, 224.0F / 255.0F};
 constexpr float range_per_radius = 32.0F;
-constexpr float nearest = 64.0F;
-constexpr float farthest = 65536.0F;
+constexpr float near_plane = 64.0F;
+constexpr float far_plane = 65536.0F;
 
 // The larger of the head's width and height takes this much of the portrait's width: about what the game has for the
 // head of a human on a screen 1,280 pixels wide.
@@ -101,17 +101,17 @@ std::optional<Head> head_seen_from(const Vec3& camera, const model::Drawable& bo
     auto right = cross({0.0F, 1.0F, 0.0F}, ahead);
     right = right * (1.0F / length(right));
     const auto up = cross(ahead, right);
-    constexpr float most = std::numeric_limits<float>::max();
-    Vec3 least{most, most, most};
-    Vec3 greatest{-most, -most, -most};
+    constexpr float max_float = std::numeric_limits<float>::max();
+    Vec3 min_corner{max_float, max_float, max_float};
+    Vec3 max_corner{-max_float, -max_float, -max_float};
     for (const auto& vertex : vertices) {
         const Vec3 seen{dot(vertex - camera, right), dot(vertex - camera, up), dot(vertex - camera, ahead)};
-        least = {std::min(least.x, seen.x), std::min(least.y, seen.y), std::min(least.z, seen.z)};
-        greatest = {std::max(greatest.x, seen.x), std::max(greatest.y, seen.y), std::max(greatest.z, seen.z)};
+        min_corner = {std::min(min_corner.x, seen.x), std::min(min_corner.y, seen.y), std::min(min_corner.z, seen.z)};
+        max_corner = {std::max(max_corner.x, seen.x), std::max(max_corner.y, seen.y), std::max(max_corner.z, seen.z)};
     }
-    const auto middle = (least + greatest) * 0.5F;
+    const auto middle = (min_corner + max_corner) * 0.5F;
     return Head{camera + right * middle.x + up * middle.y + ahead * middle.z,
-                std::max(greatest.x - least.x, greatest.y - least.y)};
+                std::max(max_corner.x - min_corner.x, max_corner.y - min_corner.y)};
 }
 
 } // namespace
@@ -163,7 +163,7 @@ Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodi
         }
         looks_at = bone.value_or(feet + Vec3{0.0F, subject.height * height_looked_at, 0.0F});
     }
-    portrait.camera = {render::ModelRenderer::perspective(field_of_view, 1.0F, nearest * units, farthest * units) *
+    portrait.camera = {render::ModelRenderer::perspective(field_of_view, 1.0F, near_plane * units, far_plane * units) *
                            glm::lookAtLH(glm::vec3(0.0F), as_glm(looks_at - camera), glm::vec3(0.0F, 1.0F, 0.0F)),
                        glm::dvec3(as_glm(camera * units))};
     const glm::vec3 centre(render::ModelRenderer::axis_conversion() * glm::make_mat4(transform.data()) *

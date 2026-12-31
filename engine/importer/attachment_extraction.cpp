@@ -29,7 +29,7 @@ constexpr std::string_view attach_message = "DAK: INVALID ATTACHITEM RECORD FOR 
 constexpr std::uint64_t step_limit = 100'000;
 constexpr std::uint32_t page_size = 4096;
 // The routine that dresses a creature has at least this many call sites of the attach routine.
-constexpr std::size_t fewest_attachments_of_the_dresser = 4;
+constexpr std::size_t min_attachments_of_the_dresser = 4;
 // Two consecutive monster creature numbers, one odd and one even.
 constexpr std::uint32_t odd_creature = 9;
 constexpr std::uint32_t even_creature = 10;
@@ -589,11 +589,11 @@ struct Dressing {
 // dresses a creature calls it once for each slot.
 Dressing dressing_routines(Code& code) {
     const auto& image = code.image();
-    for (const auto& mention : routines_mentioning(image, find_text(image, attach_message), Code::longest_routine)) {
+    for (const auto& mention : routines_mentioning(image, find_text(image, attach_message), Code::max_routine_size)) {
         const auto callers = code.callers_of(mention.entry);
         const auto busiest = std::max_element(callers.begin(), callers.end(),
                                               [](const auto& a, const auto& b) { return a.second < b.second; });
-        if (busiest != callers.end() && busiest->second >= fewest_attachments_of_the_dresser) {
+        if (busiest != callers.end() && busiest->second >= min_attachments_of_the_dresser) {
             return {mention.entry, busiest->first};
         }
     }

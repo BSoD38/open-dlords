@@ -30,8 +30,8 @@ void for_each_place(Puzzle& chess, Use use) {
 
 bool makes_sense(const std::vector<Hazard>& hazards, std::uint8_t kinds) {
     return std::all_of(hazards.begin(), hazards.end(), [&](const Hazard& hazard) {
-        return hazard.kind < kinds && hazard.interval > 0 && hazard.damage.count <= Dice::most &&
-               hazard.damage.sides <= Dice::most && hazard.damage.base <= Dice::most;
+        return hazard.kind < kinds && hazard.interval > 0 && hazard.damage.count <= Dice::max_value &&
+               hazard.damage.sides <= Dice::max_value && hazard.damage.base <= Dice::max_value;
     });
 }
 

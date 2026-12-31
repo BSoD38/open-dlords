@@ -106,11 +106,11 @@ std::vector<std::byte> X86Machine::read(std::uint32_t address, std::size_t size)
     return bytes;
 }
 
-std::optional<std::string> X86Machine::text(std::uint32_t address, std::size_t most) const {
+std::optional<std::string> X86Machine::text(std::uint32_t address, std::size_t max_length) const {
     std::string found;
     try {
         while (const auto c = read8(address++)) {
-            if (found.size() == most) {
+            if (found.size() == max_length) {
                 return std::nullopt;
             }
             found.push_back(static_cast<char>(c));
@@ -121,9 +121,9 @@ std::optional<std::string> X86Machine::text(std::uint32_t address, std::size_t m
     return found;
 }
 
-std::optional<std::string> X86Machine::pointed_text(std::uint32_t address, std::size_t most) const {
+std::optional<std::string> X86Machine::pointed_text(std::uint32_t address, std::size_t max_length) const {
     try {
-        return text(read_u32(address), most);
+        return text(read_u32(address), max_length);
     } catch (const X86MissingMemory&) {
         return std::nullopt;
     }

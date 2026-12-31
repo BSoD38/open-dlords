@@ -18,7 +18,7 @@ using formats::FormatError;
 namespace {
 
 constexpr std::string_view path_pattern = "sprites/%s";
-constexpr std::uint32_t farthest_pattern_from_entry = 0x100;
+constexpr std::uint32_t max_pattern_from_entry = 0x100;
 constexpr std::uint64_t step_limit = 1'000;
 
 // The one layout of a record that the importer knows, the same in both releases.
@@ -110,8 +110,7 @@ SpriteKindTable table_at(const PeImage& image, std::uint32_t address) {
 } // namespace
 
 SpriteKindTable extract_sprite_kinds(const PeImage& image) {
-    for (const auto& mention :
-         routines_mentioning(image, find_text(image, path_pattern), farthest_pattern_from_entry)) {
+    for (const auto& mention : routines_mentioning(image, find_text(image, path_pattern), max_pattern_from_entry)) {
         if (const auto table = table_named_by(image, mention.entry, mention.value)) {
             return table_at(image, *table);
         }

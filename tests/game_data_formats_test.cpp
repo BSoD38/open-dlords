@@ -802,7 +802,7 @@ RELEASE_TEST_CASE("game data: the imported item table covers every item the data
                 ++spells_with_mana_cost;
             }
             if (steam) {
-                steam_fields_fit_version &= item.quality <= ItemRecord::rolled_quality && item.lowest_rolled_quality <= 5;
+                steam_fields_fit_version &= item.quality <= ItemRecord::rolled_quality && item.min_rolled_quality <= 5;
             } else {
                 steam_fields_fit_version &= item.weight == 0 && item.cooldown_ms == 0 && item.quality == 0;
             }
@@ -866,9 +866,8 @@ RELEASE_TEST_CASE("game data: the imported skills and spells are the ones that i
         CHECK(spells.reagents.size() == (steam ? 27 : 36));
         CHECK(spells.stones.size() == (steam ? 0 : 24));
 
-        const auto asks = std::count_if(rules.classes.begin(), rules.classes.end(), [](const auto& each) {
-            return !each.least_skills.empty();
-        });
+        const auto asks = std::count_if(rules.classes.begin(), rules.classes.end(),
+                                        [](const auto& each) { return !each.min_skills.empty(); });
         CHECK(asks == (steam ? 0 : 30));
 
         // The kit of a new member: every item of it exists in the game, and each of the four classes that a member
@@ -1042,7 +1041,7 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
             CHECK(fighter.level == 2);
             CHECK(fighter.points == 3);
             CHECK(fighter.attribute_points == rolled + 3);
-            CHECK(fighter.hit_points == combat_rules.most_hit_points(fighter));
+            CHECK(fighter.hit_points == combat_rules.max_hit_points(fighter));
             // Sword is a skill of the Fighter, which starts at 1. Polearm is a Knight's, and Athletics is open to all,
             // so no points open it.
             constexpr std::size_t sword = 2;
@@ -1056,7 +1055,7 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
             CHECK(!growth.price_of_skill(fighter, polearm));
             CHECK(!growth.price_of_skill(fighter, athletics));
             CHECK(growth.raise(fighter, Attribute::Vitality));
-            CHECK(combat_rules.most_hit_points(fighter) == fighter.hit_points + 2);
+            CHECK(combat_rules.max_hit_points(fighter) == fighter.hit_points + 2);
             continue;
         }
         // The kit asks for more skill than a new member has, which costs strike and parry until the skills are bought.

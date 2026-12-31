@@ -68,8 +68,8 @@ constexpr char32_t take_code_point(std::string_view& utf8) {
         point = point << 6 | (byte & 0x3F);
     }
     // The least code point that takes each number of bytes: a lower one in as many bytes is not well-formed.
-    constexpr char32_t least[] = {0, 0, 0x80, 0x800, 0x10000};
-    well_formed = well_formed && point >= least[length] && point <= 0x10FFFF && (point < 0xD800 || point > 0xDFFF);
+    constexpr char32_t min_point[] = {0, 0, 0x80, 0x800, 0x10000};
+    well_formed = well_formed && point >= min_point[length] && point <= 0x10FFFF && (point < 0xD800 || point > 0xDFFF);
     utf8.remove_prefix(well_formed ? length : 1);
     return well_formed ? point : char32_t{0xFFFD};
 }

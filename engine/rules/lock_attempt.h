@@ -18,7 +18,7 @@ namespace odl::rules {
 class LockAttempt {
 public:
     static constexpr std::size_t places = 7;
-    static constexpr std::size_t most_to_find = 5;
+    static constexpr std::size_t max_to_find = 5;
     static constexpr float countdown_seconds = 3;
 
     // By the numbers that the game gives them. `Missed` and a `BashFailed` at a lock change nothing.
@@ -91,7 +91,7 @@ private:
     int bash_chance_ = 0;
     int bash_progress_ = 0;
     std::array<std::uint8_t, places> ring_{};
-    std::array<ToFind, most_to_find> to_find_{};
+    std::array<ToFind, max_to_find> to_find_{};
     std::size_t count_ = 0;
     float position_ = 0;
     float countdown_ = 0;

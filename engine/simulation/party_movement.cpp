@@ -13,7 +13,7 @@ namespace {
 
 using formats::Vec3;
 
-constexpr float longest_step = 1.0F / 60.0F;
+constexpr float max_time_step = 1.0F / 60.0F;
 
 // World units a second (1.5C `00490ad0`).
 constexpr float forward_speed = 2688.0F;
@@ -36,9 +36,9 @@ constexpr float body_turn_ease_on_a_diagonal = 8.0F;
 // The swimming animation climbs, so the body leans forward by this much more than the look (1.5C `00490760`, Steam
 // `004af370`). The tilt changes at `body_turn_rate`.
 constexpr float tilt_at_a_level_look = 64.0F;
-constexpr float most_tilt = 256.0F;
+constexpr float max_tilt = 256.0F;
 // The minimum speed when it starts to move: 16 units per frame at 30 frames per second.
-constexpr float least_speed = 480.0F;
+constexpr float min_speed = 480.0F;
 constexpr float next_to_nothing = 1.0F;
 // With no movement key held, it still counts as walking while faster than this, or twice this after a run.
 constexpr float stands_below = 150.0F;
@@ -64,7 +64,7 @@ constexpr float jumps_from = 256.0F;
 // It slides on ground that is steeper than 45 degrees.
 constexpr float steepest = 0.7071F;
 constexpr float slide_speed = 8192.0F;
-constexpr float longest_slide = 0.5F;
+constexpr float max_slide_seconds = 0.5F;
 
 // It swims when the water surface is higher than this share of its height.
 constexpr float swims_from = 0.8F;
@@ -79,8 +79,8 @@ constexpr float slack_of_a_swimmer = 128.0F;
 constexpr float over_lava = 16.0F;
 
 // After a step up, it is drawn at most this far below its feet, and this is how fast it catches up.
-constexpr float most_behind = 192.0F;
-constexpr float least_to_catch_up_by = 1556.0F;
+constexpr float max_behind = 192.0F;
+constexpr float min_catch_up_distance = 1556.0F;
 constexpr float catching_up = 1.5F;
 
 constexpr float recognised_as_a_fall = 512.0F;
@@ -141,9 +141,9 @@ void PartyMovement::ease_speeds(float seconds, const Steering& steering) {
     }
     const auto ease_one = [&](float& speed, float target) {
         speed = eased(speed, target, ease, seconds);
-        const float least = std::min(least_speed, std::abs(target));
-        if (speed * target >= 0.0F && std::abs(speed) < least) {
-            speed = std::copysign(least, target);
+        const float min = std::min(min_speed, std::abs(target));
+        if (speed * target >= 0.0F && std::abs(speed) < min) {
+            speed = std::copysign(min, target);
         } else if (std::abs(speed) < next_to_nothing) {
             speed = 0.0F;
         }
@@ -162,24 +162,24 @@ void PartyMovement::turn_the_body(float seconds, const Steering& steering) {
     }
     const float left = wanted - body_turn_;
     const float ease = diagonal ? body_turn_ease_on_a_diagonal * std::abs(left) : 0.0F;
-    const float most = std::max(body_turn_rate, ease) * seconds;
-    body_turn_ += std::clamp(left, -most, most);
+    const float max_step = std::max(body_turn_rate, ease) * seconds;
+    body_turn_ += std::clamp(left, -max_step, max_step);
 }
 
 void PartyMovement::tilt_the_body(float seconds, const Steering& steering) {
     float wanted = 0.0F;
     if (submerged_ && steering.forward) {
-        wanted = std::clamp(look_ + tilt_at_a_level_look, 0.0F, most_tilt);
+        wanted = std::clamp(look_ + tilt_at_a_level_look, 0.0F, max_tilt);
     } else if (submerged_ && steering.tilts_under_water) {
         wanted = look_;
     }
-    const float most = body_turn_rate * seconds;
-    tilt_ += std::clamp(wanted - tilt_, -most, most);
+    const float max_step = body_turn_rate * seconds;
+    tilt_ += std::clamp(wanted - tilt_, -max_step, max_step);
 }
 
-Vec3 PartyMovement::across(const Vec3& by, float highest_step, const Paths& paths) const {
-    const auto to = slide(paths, body_, feet_, by, highest_step);
-    return out_of_the_way(paths, level::first_party_member, body_, feet_, to, highest_step).value_or(feet_);
+Vec3 PartyMovement::across(const Vec3& by, float max_step_height, const Paths& paths) const {
+    const auto to = slide(paths, body_, feet_, by, max_step_height);
+    return out_of_the_way(paths, level::first_party_member, body_, feet_, to, max_step_height).value_or(feet_);
 }
 
 void PartyMovement::leave_the_ground() {
@@ -222,7 +222,7 @@ void PartyMovement::walk(float seconds, const Paths& paths) {
         by = by * (length / std::hypot(length, rise));
     }
     if (up.y <= steepest) {
-        sliding_ = std::min(sliding_ + seconds, longest_slide);
+        sliding_ = std::min(sliding_ + seconds, max_slide_seconds);
         const float slid = slide_speed * 2.0F * sliding_ * steepest * seconds;
         const float slope = std::hypot(up.x, up.z);
         by = by + Vec3{up.x, 0.0F, up.z} * (slid / slope);
@@ -230,10 +230,10 @@ void PartyMovement::walk(float seconds, const Paths& paths) {
         sliding_ = 0.0F;
     }
     const auto from = feet_;
-    feet_ = across(by, Walk::highest_step, paths);
+    feet_ = across(by, Walk::max_step_height, paths);
     const float below = std::max(std::hypot(feet_.x - from.x, feet_.z - from.z) / std::max(up.y, steepest / 2.0F),
                                  keeps_to_the_floor);
-    const auto floor = floor_near(paths, feet_, Walk::highest_step, below);
+    const auto floor = floor_near(paths, feet_, Walk::max_step_height, below);
     if (!floor) {
         leave_the_ground();
         return;
@@ -249,10 +249,10 @@ void PartyMovement::walk(float seconds, const Paths& paths) {
 void PartyMovement::fly(float seconds, const Paths& paths) {
     const float from = in_the_air_for_;
     in_the_air_for_ += seconds;
-    feet_ = across(velocity() * seconds + push_.step(seconds), highest_step_in_the_air, paths);
+    feet_ = across(velocity() * seconds + push_.step(seconds), max_step_height_in_the_air, paths);
     const float climb = jump_ ? jump_->rise * seconds - drop_between(jump_->drag, from, in_the_air_for_)
                               : -drop_between(drop_in_a_fall, from, in_the_air_for_);
-    const auto moved = climbed(paths, body_, feet_, climb, highest_step_in_the_air);
+    const auto moved = climbed(paths, body_, feet_, climb, max_step_height_in_the_air);
     if (moved.floor) {
         land(*moved.floor);
         return;
@@ -274,7 +274,7 @@ void PartyMovement::swim(float seconds, float depth, const Paths& paths) {
     const float float_at = feet_.y + depth - body_.height * swims_from;
     // shortcut: a jump takes it out of the water onto a bank as high as the jump goes; have it pull itself up once it
     // can climb ledges.
-    const float reaches = buoyed_up_ > 0.0F ? jump_in_water / ease_of_a_jump_in_water : Walk::highest_step;
+    const float reaches = buoyed_up_ > 0.0F ? jump_in_water / ease_of_a_jump_in_water : Walk::max_step_height;
     feet_ = across(velocity() * (in_water * seconds) + push_.step(seconds) * push_in_water, reaches, paths);
     float climb = -look_ * forward_speed_ / 256.0F * seconds;
     if (!submerged_) {
@@ -359,16 +359,16 @@ void PartyMovement::update(float seconds, const Steering& steering, const Paths&
         }
     }
     for (float left = seconds; left > 0.0F;) {
-        const float taken = std::min(left, longest_step);
+        const float taken = std::min(left, max_time_step);
         left -= taken;
         const float height = feet_.y;
         step(taken, steering, paths);
         turn_the_body(taken, steering);
         tilt_the_body(taken, steering);
         if (grounded_) {
-            behind_ = std::clamp(behind_ + feet_.y - height, 0.0F, most_behind);
+            behind_ = std::clamp(behind_ + feet_.y - height, 0.0F, max_behind);
         }
-        behind_ = std::max(behind_ - std::max(behind_, least_to_catch_up_by) * catching_up * taken, 0.0F);
+        behind_ = std::max(behind_ - std::max(behind_, min_catch_up_distance) * catching_up * taken, 0.0F);
     }
     motion_ = motion_now(steering);
 }

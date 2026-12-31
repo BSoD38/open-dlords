@@ -104,8 +104,8 @@ struct Living {
 
 using Started = std::vector<std::size_t>;
 
-bool is_near(float value, float expected, float most) {
-    const bool near = std::abs(value - expected) <= most;
+bool is_near(float value, float expected, float tolerance) {
+    const bool near = std::abs(value - expected) <= tolerance;
     if (!near) {
         MESSAGE(value << " instead of " << expected);
     }

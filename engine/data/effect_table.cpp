@@ -28,10 +28,10 @@ bool is_name(std::string_view text) {
 
 bool within_limits(const EmitterKind& kind) {
     const std::array numbers{kind.spread, kind.jitter, kind.speed, kind.speed_range, kind.size, kind.size_range};
-    return kind.max_particles <= EmitterKind::most_particles && kind.interval >= EmitterKind::shortest_interval &&
-           kind.interval <= EmitterKind::longest_interval &&
+    return kind.max_particles <= EmitterKind::max_particle_limit && kind.interval >= EmitterKind::min_interval &&
+           kind.interval <= EmitterKind::max_interval &&
            std::all_of(numbers.begin(), numbers.end(), [](std::int32_t number) {
-               return number >= -EmitterKind::largest_number && number <= EmitterKind::largest_number;
+               return number >= -EmitterKind::max_number && number <= EmitterKind::max_number;
            });
 }
 

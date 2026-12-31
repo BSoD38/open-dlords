@@ -23,9 +23,9 @@ namespace {
 
 // A tag that only this routine compares names with.
 constexpr std::string_view sought_tag = "GSRT";
-constexpr std::uint32_t farthest_tag_from_entry = 0x200;
+constexpr std::uint32_t max_tag_from_entry = 0x200;
 constexpr std::uint64_t step_limit = 100'000;
-constexpr std::size_t longest_text = 0x100;
+constexpr std::size_t max_text_length = 0x100;
 
 // The routine takes a name and output pointers for a word of flags, the number of a pixel
 // format and two scroll amounts.
@@ -151,7 +151,7 @@ private:
     };
 
     std::optional<Run> run_on(std::string_view name, bool nothing_equals) const {
-        if (name.size() > longest_text) {
+        if (name.size() > max_text_length) {
             return std::nullopt;
         }
         Run run;
@@ -180,7 +180,7 @@ private:
                     m.set_reg(X86Machine::EAX, character >= 'a' && character <= 'z' ? first - ('a' - 'A') : first);
                     return true;
                 }
-                const auto current = m.text(name_at, longest_text);
+                const auto current = m.text(name_at, max_text_length);
                 const auto second = m.read_u32(stack + 4);
                 if (!current) {
                     return lost();
@@ -191,7 +191,7 @@ private:
                               dot == std::string::npos ? 0 : name_at + static_cast<std::uint32_t>(dot));
                     return true;
                 }
-                const auto text = m.text(second, longest_text);
+                const auto text = m.text(second, max_text_length);
                 if (!text || text->empty()) {
                     return lost();
                 }
@@ -296,7 +296,7 @@ TextureRules rules_read_by(const NameRoutine& routine) {
 } // namespace
 
 TextureRules extract_texture_rules(const PeImage& image) {
-    for (const auto& mention : routines_mentioning(image, find_text(image, sought_tag), farthest_tag_from_entry)) {
+    for (const auto& mention : routines_mentioning(image, find_text(image, sought_tag), max_tag_from_entry)) {
         NameRoutine routine(image, mention.entry);
         if (routine.learn()) {
             return rules_read_by(routine);

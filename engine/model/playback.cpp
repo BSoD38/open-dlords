@@ -17,7 +17,7 @@ constexpr std::array<float, 4> smooth_fall{1.0F, 1.0F, 0.0F, 0.0F};
 constexpr std::array<float, 4> sharp_rise{0.0F, 0.0F, sharp_tangent, 1.0F};
 constexpr std::array<float, 4> sharp_fall{1.0F, sharp_tangent, 0.0F, 0.0F};
 // Granny ignores an animation whose weight is at most this.
-constexpr float least_weight = 0.001F;
+constexpr float min_weight = 0.001F;
 
 std::optional<Playback::Ease> easing(double from, double to, const std::array<float, 4>& values) {
     return to > from ? std::optional(Playback::Ease{from, to, values}) : std::nullopt;
@@ -190,7 +190,7 @@ Pose pose_at(const Drawable& drawable, const AnimationSet& set, const Playback& 
     for (const auto& layer : playback.layers) {
         const auto* animation = set.find(layer.number);
         const float weight = layer.weight_at(now);
-        if (animation != nullptr && weight > least_weight) {
+        if (animation != nullptr && weight > min_weight) {
             playing.push_back({animation, static_cast<float>(now - layer.started) * layer.speed, layer.loops, weight});
         }
     }

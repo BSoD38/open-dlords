@@ -28,22 +28,22 @@ namespace {
 
 const std::string file = "character rules";
 
-constexpr std::int32_t most_attribute = 30;
-constexpr std::int32_t most_affinity = 9;
-constexpr std::int32_t most_level = 20;
+constexpr std::int32_t max_attribute = 30;
+constexpr std::int32_t max_affinity = 9;
+constexpr std::int32_t max_level = 20;
 constexpr std::int32_t attribute_step = 5;
-constexpr float most_price_factor = 8;
-constexpr std::size_t fewest_skills = 16;
-constexpr std::size_t fewest_rows = 16;
+constexpr float max_price_factor = 8;
+constexpr std::size_t min_skills = 16;
+constexpr std::size_t min_rows = 16;
 constexpr std::size_t classes_without_requirements = 5;
 
 // Each of these reads a table and reports failure if the data is not such a table.
 
 template <typename Numbers>
-bool read_numbers(ByteReader& reader, Numbers& numbers, std::int32_t least, std::int32_t most) {
+bool read_numbers(ByteReader& reader, Numbers& numbers, std::int32_t min, std::int32_t max) {
     for (auto& number : numbers) {
         const auto value = reader.read<std::int32_t>();
-        if (value < least || value > most) {
+        if (value < min || value > max) {
             return false;
         }
         number = static_cast<typename Numbers::value_type>(value);
@@ -58,13 +58,13 @@ struct Races {
 
 std::optional<Races> read_races(ByteReader& reader) {
     Races found;
-    const auto read_all = [&](auto field, std::int32_t least, std::int32_t most) {
+    const auto read_all = [&](auto field, std::int32_t min, std::int32_t max) {
         return std::all_of(found.races.begin(), found.races.end(),
-                           [&](Race& race) { return read_numbers(reader, race.*field, least, most); });
+                           [&](Race& race) { return read_numbers(reader, race.*field, min, max); });
     };
-    const bool fits = read_all(&Race::attributes, 1, most_attribute) &&
-                      read_all(&Race::affinities, -most_affinity, most_affinity) &&
-                      read_numbers(reader, found.woman_affinities, -most_affinity, most_affinity) &&
+    const bool fits = read_all(&Race::attributes, 1, max_attribute) &&
+                      read_all(&Race::affinities, -max_affinity, max_affinity) &&
+                      read_numbers(reader, found.woman_affinities, -max_affinity, max_affinity) &&
                       read_all(&Race::resistances, 0, 100);
     return fits ? std::optional(found) : std::nullopt;
 }
@@ -82,10 +82,10 @@ std::optional<std::vector<SkillPrice>> read_prices(ByteReader& reader) {
         const auto skill = reader.read<std::int32_t>();
         const auto level = reader.read<std::int32_t>();
         if (factor == 0) {
-            return prices.size() < fewest_skills ? std::nullopt : std::optional(prices);
+            return prices.size() < min_skills ? std::nullopt : std::optional(prices);
         }
-        if (!(factor >= 0.25F && factor <= most_price_factor) || skill < 0 ||
-            skill >= static_cast<std::int32_t>(CharacterRules::max_skills) || level < 0 || level > most_level) {
+        if (!(factor >= 0.25F && factor <= max_price_factor) || skill < 0 ||
+            skill >= static_cast<std::int32_t>(CharacterRules::max_skills) || level < 0 || level > max_level) {
             return std::nullopt;
         }
         prices.push_back({factor, static_cast<std::uint8_t>(skill), static_cast<std::uint8_t>(level)});
@@ -135,7 +135,7 @@ std::optional<std::vector<ListedSkill>> read_listed_skills(ByteReader& reader, R
     // The list has no end marker. The skill numbers have no gaps.
     const bool complete = std::all_of(listed.begin(), listed.begin() + static_cast<std::ptrdiff_t>(skills.size()),
                                       [](bool is) { return is; });
-    return skills.size() < fewest_skills || !complete ? std::nullopt : std::optional(skills);
+    return skills.size() < min_skills || !complete ? std::nullopt : std::optional(skills);
 }
 
 std::optional<SkillList> read_skill_list(ByteReader& reader) {
@@ -167,12 +167,12 @@ struct ClassRow {
 template <typename Value, typename Accept>
 std::optional<std::vector<ClassRow<Value>>> read_class_rows(ByteReader& reader, Accept accept) {
     std::vector<ClassRow<Value>> rows;
-    constexpr std::size_t most_rows = CharacterRules::max_classes * CharacterRules::max_skills;
+    constexpr std::size_t max_rows = CharacterRules::max_classes * CharacterRules::max_skills;
     std::array<bool, CharacterRules::max_classes> seen{};
-    while (rows.size() < most_rows) {
+    while (rows.size() < max_rows) {
         const auto of_class = reader.read<std::int32_t>();
         if (of_class == 0) {
-            return rows.size() < fewest_rows ? std::nullopt : std::optional(rows);
+            return rows.size() < min_rows ? std::nullopt : std::optional(rows);
         }
         const auto skill = reader.read<std::int32_t>();
         const auto value = accept(reader);
@@ -211,12 +211,13 @@ std::optional<Requirements> read_requirements(ByteReader& reader) {
     Requirements found;
     while (found.attributes.size() < CharacterRules::max_classes) {
         const auto start = reader.position();
-        std::array<std::uint8_t, attribute_count> least{};
-        const bool is_a_row = read_numbers(reader, least, 0, 100) &&
-                              std::all_of(least.begin(), least.end(), [](auto of) { return of % attribute_step == 0; });
-        const bool asks = least != decltype(least){};
+        std::array<std::uint8_t, attribute_count> min_values{};
+        const bool is_a_row =
+            read_numbers(reader, min_values, 0, 100) &&
+            std::all_of(min_values.begin(), min_values.end(), [](auto of) { return of % attribute_step == 0; });
+        const bool asks = min_values != decltype(min_values){};
         if (is_a_row && asks != (found.attributes.size() < classes_without_requirements)) {
-            found.attributes.push_back(least);
+            found.attributes.push_back(min_values);
             continue;
         }
         reader.seek(start);
@@ -227,7 +228,7 @@ std::optional<Requirements> read_requirements(ByteReader& reader) {
     }
     auto skills = read_class_rows<std::uint8_t>(reader, [](ByteReader& row) {
         const auto level = row.read<std::int32_t>();
-        return level > 0 && level <= most_level ? std::optional(static_cast<std::uint8_t>(level)) : std::nullopt;
+        return level > 0 && level <= max_level ? std::optional(static_cast<std::uint8_t>(level)) : std::nullopt;
     });
     if (!skills) {
         return std::nullopt;
@@ -240,7 +241,7 @@ std::optional<Requirements> read_requirements(ByteReader& reader) {
 constexpr std::uint32_t member_at = 0x70000000;
 constexpr std::uint32_t member_size = 0x2000;
 constexpr std::uint64_t kit_step_limit = 4096;
-constexpr std::uint32_t most_item = 0xFFFF;
+constexpr std::uint32_t max_item = 0xFFFF;
 // A value, not an item, that tells the routine to give the starting items of the member's class.
 constexpr std::uint32_t of_its_class = 0x80000000;
 
@@ -273,7 +274,7 @@ std::optional<Kit> kit_given_by(Code& code, std::uint32_t entry, std::uint8_t of
         const auto item = m.reg(X86Machine::EDX);
         const auto stack = m.reg(X86Machine::ESP);
         const auto release = code.stack_release_of(target);
-        const bool names_an_item = m.reg(X86Machine::ECX) == member_at && item != 0 && item <= most_item;
+        const bool names_an_item = m.reg(X86Machine::ECX) == member_at && item != 0 && item <= max_item;
         const auto is_it = [&](const KitItem& given) { return given.item == item; };
         if (names_an_item && release >= 4 && (kit.giver == 0 || kit.giver == target)) {
             kit.giver = target;
@@ -400,10 +401,10 @@ CharacterRules extract_character_rules(const PeImage& image) {
         }
         const auto requirements = find_table(image, file, "what a class asks for", read_requirements);
         for (std::size_t number = 0; number < requirements.attributes.size(); ++number) {
-            class_at(number).least_attributes = requirements.attributes[number];
+            class_at(number).min_attributes = requirements.attributes[number];
         }
         for (const auto& row : requirements.skills) {
-            class_at(row.of_class).least_skills.push_back({row.skill, row.value});
+            class_at(row.of_class).min_skills.push_back({row.skill, row.value});
         }
     }
     const auto kit = find_starting_kit(image);

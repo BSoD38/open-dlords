@@ -30,7 +30,7 @@ using namespace odl;
 namespace {
 
 // In seconds. Caps a frame's time step, so that the leader does not walk on through a longer stall.
-constexpr float longest_frame = 0.1F;
+constexpr float max_frame_seconds = 0.1F;
 
 struct Options {
     std::filesystem::path game_dir;
@@ -277,7 +277,7 @@ int play(const Options& options) {
             }
         }
         const Uint64 now = SDL_GetTicksNS();
-        const float passed = std::min(static_cast<float>(now - last) * 1e-9F, longest_frame);
+        const float passed = std::min(static_cast<float>(now - last) * 1e-9F, max_frame_seconds);
         last = now;
         play.advance(passed, controls.take(passed));
         // shortcut: the film and the credits are left out; play them once the engine plays films, and go back to a

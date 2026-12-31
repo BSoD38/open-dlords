@@ -10,7 +10,7 @@ namespace odl::importer {
 namespace {
 
 // The maximum distance from the push of a message to the CALL that takes it as an argument.
-constexpr std::uint32_t farthest_call_from_message = 16;
+constexpr std::uint32_t max_call_from_message = 16;
 constexpr std::uint32_t routine_alignment = 16;
 
 void sort_uniquely(std::vector<std::uint32_t>& addresses) {
@@ -36,7 +36,7 @@ std::optional<std::uint32_t> Code::routine_calling_at(const PeImage::Section& se
     std::stable_partition(entries.begin(), entries.end(),
                           [](std::uint32_t entry) { return entry % routine_alignment == 0; });
     for (const auto entry : entries) {
-        if (site - entry > longest_routine) {
+        if (site - entry > max_routine_size) {
             continue;
         }
         const auto& sites = flow(entry).call_sites;
@@ -77,7 +77,7 @@ std::vector<std::uint32_t> Code::routines_saying(std::string_view text) {
                 continue;
             }
             for (const auto mention : mentions_of(image_, section, address)) {
-                if (const auto routine = routine_calling_at(section, mention, farthest_call_from_message)) {
+                if (const auto routine = routine_calling_at(section, mention, max_call_from_message)) {
                     routines.push_back(*routine);
                 }
             }

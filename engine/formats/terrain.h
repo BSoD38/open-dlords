@@ -30,8 +30,8 @@ struct TerrainGridHeader {
     static constexpr std::size_t block_bytes = Terrain::points_per_side * Terrain::points_per_side * 10;
 
     std::uint32_t first_block = 0; // offset of block 0
-    float lowest = 0;
-    float highest = 0;
+    float min_height = 0;
+    float max_height = 0;
 
     static TerrainGridHeader parse(std::span<const std::byte> start_of_file);
 
@@ -80,7 +80,7 @@ struct TerrainQuadtree {
         // The larger this value, the farther from the camera the game still draws the node's four children.
         float roughness = 0;
         // The highest ground among the node's corners, edge midpoints and centre.
-        float highest = 0;
+        float max_height = 0;
 
         bool operator==(const Node&) const = default;
     };

@@ -593,7 +593,7 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
         const auto in_the_gateway = [&] {
             const auto& leader = play->leader().movement;
             const auto all = there().obstacles().around(0, leader.body(), {gate.x, leader.feet().y, gate.z},
-                                                        simulation::Walk::highest_step, 0.0F);
+                                                        simulation::Walk::max_step_height, 0.0F);
             return std::ranges::count(all, false, &simulation::Obstacle::alive);
         };
 
@@ -761,7 +761,7 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
-        const int full_health = play->most_hit_points();
+        const int full_health = play->max_hit_points();
         CHECK(full_health > 20);
         CHECK(play->character().hit_points == full_health);
         const auto wait = [&](float seconds, const Controls::Input& input = {}) {
@@ -1491,8 +1491,8 @@ RELEASE_TEST_CASE("game data: in the play scene a member at the bottom of the se
                 return effect.kind.number == 43 && effect.bound.source == level::first_party_member;
             });
         };
-        const auto most = static_cast<float>(play->most_breath());
-        CHECK(most >= 10.0F);
+        const auto max_breath = static_cast<float>(play->max_breath());
+        CHECK(max_breath >= 10.0F);
         wait(3.5F);
         CHECK(bubbles() == 0);
         wait(1.0F);
@@ -1538,9 +1538,9 @@ RELEASE_TEST_CASE("game data: in the play scene a member at the bottom of the se
         const auto json = up_in_the_water.serialize();
         play->load(data::Save::parse(std::as_bytes(std::span(json))));
         CHECK(play->leader().movement.feet().y == up_in_the_water.members.front().position.y);
-        CHECK(play->breath() == play->most_breath() - 4);
+        CHECK(play->breath() == play->max_breath() - 4);
 
-        wait(most - 5.5F);
+        wait(max_breath - 5.5F);
         CHECK(!play->leader().dead());
         wait(5.0F);
         CHECK(play->leader().dead());

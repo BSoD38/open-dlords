@@ -81,7 +81,7 @@ public:
     void suffer_poison();
     void heal(std::int32_t hit_points);
     std::int32_t hit_points() const { return hit_points_; }
-    std::int32_t most_hit_points() const { return most_hit_points_; }
+    std::int32_t max_hit_points() const { return max_hit_points_; }
     const rules::Fighter& fighter() const { return fighter_; }
     const formats::MonsterRecord& kind() const { return kind_; }
     // Seconds that its record and its strength add to the time of a cast.
@@ -168,7 +168,7 @@ private:
     model::Playback as_made_;
     std::minstd_rand random_;
     std::int32_t hit_points_ = 1;
-    std::int32_t most_hit_points_ = 1;
+    std::int32_t max_hit_points_ = 1;
     std::optional<std::uint8_t> blood_;
     bool hurt_ = false;
     std::int32_t worth_ = 0;

@@ -53,7 +53,7 @@ std::optional<ItemMake> rolled_make(const ItemRecord& item, int level, float dif
     int grade = std::clamp(level, 1, 10);
     const int quality = rolled_quality(grade, difficulty, random);
     if (quality == 1) {
-        return ItemMake{static_cast<std::int16_t>(std::max<int>(item.lowest_rolled_quality, 1)), 0, {}};
+        return ItemMake{static_cast<std::int16_t>(std::max<int>(item.min_rolled_quality, 1)), 0, {}};
     }
     ItemMake make{static_cast<std::int16_t>(quality), static_cast<std::int16_t>(grade), {}};
     const auto add = [&](int kind, int amount) {
@@ -105,17 +105,17 @@ std::optional<ItemMake> make_in_a_kit(const ItemRecord& item) {
     if (item.quality != ItemRecord::rolled_quality) {
         return std::nullopt;
     }
-    const auto lowest = static_cast<std::int16_t>(item.lowest_rolled_quality);
-    return ItemMake{lowest, static_cast<std::int16_t>(lowest > 2 ? 2 : 1), {}};
+    const auto min_quality = static_cast<std::int16_t>(item.min_rolled_quality);
+    return ItemMake{min_quality, static_cast<std::int16_t>(min_quality > 2 ? 2 : 1), {}};
 }
 
 int grade_of(const ItemRecord& item, const std::optional<ItemMake>& make) {
-    return std::max<int>(make ? make->grade : item.lowest_rolled_quality, 1);
+    return std::max<int>(make ? make->grade : item.min_rolled_quality, 1);
 }
 
 std::int32_t condition_of(const ItemRecord& item, const std::optional<std::int32_t>& condition) {
-    const std::int32_t most = item.durability;
-    return std::clamp(condition.value_or(most), 0, most);
+    const std::int32_t max_condition = item.durability;
+    return std::clamp(condition.value_or(max_condition), 0, max_condition);
 }
 
 bool can_wear(const ItemRecord& item) { return item.durability > 0 && !item.has(ItemRecord::NeverWears); }

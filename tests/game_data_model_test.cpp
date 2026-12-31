@@ -1012,7 +1012,7 @@ RELEASE_TEST_CASE("game data: the models build into drawables") {
         // its mesh's extent; with one pose, between its skinned and its bind-pose position.
         const auto apart = [](const Drawable& drawable, const odl::model::Pose& pose,
                               const odl::model::Pose* other = nullptr) {
-            float most = 0;
+            float max_error = 0;
             for (std::size_t mesh = 0; mesh < drawable.meshes.size(); ++mesh) {
                 const auto& stored = drawable.meshes[mesh].vertices;
                 const auto there = drawable.skinned_vertices(pose, mesh);
@@ -1025,11 +1025,11 @@ RELEASE_TEST_CASE("game data: the models build into drawables") {
                 for (std::size_t i = 0; i < stored.size(); ++i) {
                     const auto& a = here[i].position;
                     const auto& b = there[i].position;
-                    most = std::max({most, std::abs(a.x - b.x) / size, std::abs(a.y - b.y) / size,
-                                     std::abs(a.z - b.z) / size});
+                    max_error = std::max({max_error, std::abs(a.x - b.x) / size, std::abs(a.y - b.y) / size,
+                                          std::abs(a.z - b.z) / size});
                 }
             }
-            return most;
+            return max_error;
         };
 
         SUBCASE("a building whose rest pose differs from its bind pose is in bind pose as its animation starts") {

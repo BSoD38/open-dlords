@@ -38,7 +38,7 @@ struct Summoning {
 
 // No more are put anywhere once more summoned creatures than this are there, whoever they belong to (1.5C `00465740`,
 // Steam `0047bb20`).
-inline constexpr int most_summoned_before_the_last = 16;
+inline constexpr int max_summoned_before_the_last = 16;
 
 // Nothing for a spell that summons nobody, and when nobody comes (1.5C `00421410`, Steam `00424670`).
 std::optional<Summoning> summoning(bool steam_version, std::size_t spell, const Summoner& by,

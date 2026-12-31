@@ -57,7 +57,7 @@ constexpr int cells_to_the_edge = 24;
 constexpr int cells_across = 2 * cells_to_the_edge + 1;
 constexpr float to_the_edge = cell_size * static_cast<float>(cells_to_the_edge);
 // The number of routes that may fail, at a wall, at a gap in the floor or at water, before the search gives up.
-constexpr int most_ways_tried = 12;
+constexpr int max_ways_tried = 12;
 // When a route fails, the obstacles within this distance of the failure point are added to the grid.
 constexpr float looked_at_again = 1024.0F;
 // The time from the start of a search to the use of its result.
@@ -120,9 +120,9 @@ bool clear_of(const std::vector<Obstacle>& obstacles, const Vec3& from, const Ve
 
 // Whether a step brings a creature nearer to an obstacle than it was, and closer than `clearance`.
 bool bumps(const Obstacles& obstacles, std::uint32_t number, const Body& body, const Vec3& from, const Vec3& to,
-           float highest_step, float clearance) {
+           float max_step_height, float clearance) {
     const float slack = clearance > 0.0F ? 0.0F : slack_of_a_step;
-    return touches(as_wide_as_the_way(obstacles.around(number, body, to, highest_step, clearance), from,
+    return touches(as_wide_as_the_way(obstacles.around(number, body, to, max_step_height, clearance), from,
                                       body.radius + clearance, slack),
                    to);
 }
@@ -163,7 +163,7 @@ struct Search {
     Medium medium = Medium::Land;
     float depth = 0;
     bool floats = false;
-    float highest_step = Walk::highest_step;
+    float max_step_height = Walk::max_step_height;
     Vec3 from;
     Vec3 to;
     const Paths& paths;
@@ -249,11 +249,11 @@ bool walk(const Search& search, Vec3& feet, const Vec3& place) {
         along = std::min(along + between_footings, length);
         auto next = towards(start, place, along);
         next.y = feet.y;
-        const auto stands = search.floats ? search.paths.floated(feet, next, search.body.height, search.highest_step,
+        const auto stands = search.floats ? search.paths.floated(feet, next, search.body.height, search.max_step_height,
                                                                  search.obstacles)
                                           : search.paths.footing(next, search.obstacles);
         if (!stands || !search.paths.allows(*stands, search.depth, search.medium) ||
-            bumps(search.obstacles, search.number, search.body, feet, *stands, search.highest_step, margin)) {
+            bumps(search.obstacles, search.number, search.body, feet, *stands, search.max_step_height, margin)) {
             return false;
         }
         feet = *stands;
@@ -272,13 +272,14 @@ WayOn way_on(const Search& search) {
     std::vector<Cell> cells(static_cast<std::size_t>(cells_across * cells_across));
     const auto take_round = [&](const Vec3& place, float reach) {
         take(cells,
-             as_wide_as_the_way(search.obstacles.around(search.number, search.body, place, search.highest_step, reach),
-                                place, search.body.radius + margin, 0.0F),
+             as_wide_as_the_way(
+                 search.obstacles.around(search.number, search.body, place, search.max_step_height, reach), place,
+                 search.body.radius + margin, 0.0F),
              from);
     };
     take_round(from, to_the_edge);
     const auto place = [&](int cell) { return place_of(from, cell % cells_across, cell / cells_across); };
-    for (int tried = 0; tried < most_ways_tried; ++tried) {
+    for (int tried = 0; tried < max_ways_tried; ++tried) {
         auto way = shortest_way(cells, search);
         std::ranges::reverse(way);
         feet = from;
@@ -484,7 +485,7 @@ std::optional<std::vector<std::size_t>> Paths::route(std::size_t from, std::size
 std::optional<std::size_t> Paths::place_for_an_encounter(std::size_t from,
                                                          const std::function<bool(const Vec3&)>& is_good,
                                                          std::minstd_rand& random) const {
-    constexpr std::size_t most = 10;
+    constexpr std::size_t max_found = 10;
     std::vector<std::optional<bool>> known(waypoints_.size());
     const auto good = [&](std::size_t waypoint) {
         auto& answer = known[waypoint];
@@ -514,8 +515,8 @@ std::optional<std::size_t> Paths::place_for_an_encounter(std::size_t from,
             }
             if (from_a_good_one && good(link)) {
                 found.push_back(link);
-                if (found.size() == most) {
-                    return found[random_below(random, most)];
+                if (found.size() == max_found) {
+                    return found[random_below(random, max_found)];
                 }
             }
             const float along = so_far + distance(position(here), next.position);
@@ -611,35 +612,35 @@ float Paths::standing_height(const Vec3& waypoint) const {
 }
 
 std::optional<Vec3> Paths::footing(const Vec3& feet, const Obstacles& obstacles) const {
-    const auto surface = obstacles.surface_at(feet.x, feet.z, feet.y + Walk::highest_step);
+    const auto surface = obstacles.surface_at(feet.x, feet.z, feet.y + Walk::max_step_height);
     if (ground_) {
         const float ground = ground_(feet, obstacles);
         return Vec3{feet.x, std::max(ground, surface.value_or(ground)), feet.z};
     }
     constexpr float units = 1.0F / level::world_units_per_level_unit;
     // From inside a step the shortest way out may be sideways, so search from above too.
-    for (const float lift : {0.0F, Walk::highest_step}) {
+    for (const float lift : {0.0F, Walk::max_step_height}) {
         const Vec3 from = Vec3{feet.x, feet.y + lift, feet.z} * units;
         const auto rest = level::resting_position(*bsp_, from, obstacles.doors());
         if (!rest || rest->x != from.x || rest->z != from.z) {
             continue;
         }
         const float floor = rest->y * level::world_units_per_level_unit;
-        if (std::abs(floor - feet.y) <= Walk::highest_step) {
+        if (std::abs(floor - feet.y) <= Walk::max_step_height) {
             return Vec3{feet.x, std::max(floor, surface.value_or(floor)), feet.z};
         }
     }
-    return surface && feet.y - *surface <= Walk::highest_step ? std::optional(Vec3{feet.x, *surface, feet.z})
-                                                              : std::nullopt;
+    return surface && feet.y - *surface <= Walk::max_step_height ? std::optional(Vec3{feet.x, *surface, feet.z})
+                                                                 : std::nullopt;
 }
 
-std::optional<Vec3> Paths::floated(const Vec3& from, const Vec3& to, float height, float highest_step,
+std::optional<Vec3> Paths::floated(const Vec3& from, const Vec3& to, float height, float max_step_height,
                                    const Obstacles& obstacles) const {
     if (ground_) {
         return Vec3{to.x, std::max(to.y, ground_(to, obstacles)), to.z};
     }
     constexpr float units = 1.0F / level::world_units_per_level_unit;
-    for (const float lift : {std::min(highest_step, height / 2.0F), height}) {
+    for (const float lift : {std::min(max_step_height, height / 2.0F), height}) {
         const Vec3 up{0.0F, lift, 0.0F};
         if (level::sweep(*bsp_, (from + up) * units, (to + up) * units, obstacles.doors()).normal) {
             return std::nullopt;
@@ -657,7 +658,7 @@ bool Paths::allows(const Vec3& feet, float depth, Medium medium) const {
 bool Paths::in_the_open(const Vec3& feet, float depth, Medium medium, const Obstacles& obstacles) const {
     constexpr float units = 1.0F / level::world_units_per_level_unit;
     if (bsp_ != nullptr) {
-        return level::in_open_space(*bsp_, Vec3{feet.x, feet.y + Walk::highest_step, feet.z} * units);
+        return level::in_open_space(*bsp_, Vec3{feet.x, feet.y + Walk::max_step_height, feet.z} * units);
     }
     return !under_water_ || medium == Medium::Both || allows(*footing(feet, obstacles), depth, medium);
 }
@@ -711,7 +712,7 @@ float Walk::turn_to(float wanted, float seconds) {
 }
 
 float Walk::steps_over() const {
-    return floats ? floats->highest_step : leaps ? highest_step_in_the_air : highest_step;
+    return floats ? floats->max_step_height : leaps ? max_step_height_in_the_air : max_step_height;
 }
 
 float Walk::reach_in(float seconds) const {
@@ -721,7 +722,7 @@ float Walk::reach_in(float seconds) const {
 Vec3 Walk::through_the_air(const Vec3& aim, const Vec3& next, float step, const Paths& paths) const {
     // The middle of the body goes to the point.
     const float climb =
-        floats ? std::clamp(next.y - body.height / 2.0F, floats->lowest, floats->highest) - position.y : 0.0F;
+        floats ? std::clamp(next.y - body.height / 2.0F, floats->min_y, floats->max_y) - position.y : 0.0F;
     const float share = std::min(step / std::hypot(distance_to(next), climb), 1.0F);
     const auto ahead = towards(position, aim, distance_to(next) * share);
     const auto beside = slide(paths, body, position, ahead - position, steps_over());
@@ -754,7 +755,7 @@ void Walk::look_ahead(const Vec3& next, const Paths& paths) {
                                                .medium = medium,
                                                .depth = depth(),
                                                .floats = floats.has_value(),
-                                               .highest_step = steps_over(),
+                                               .max_step_height = steps_over(),
                                                .from = from,
                                                .to = next,
                                                .paths = paths,

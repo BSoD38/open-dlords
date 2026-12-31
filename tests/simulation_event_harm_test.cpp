@@ -229,7 +229,7 @@ TEST_CASE("an event makes a member whole and cures it, unless healing has been s
         world.begin(segment, steam);
         auto& member = world.field->character;
         const auto most =
-            world.field->simulation->leader() != nullptr ? rules::CombatRules(steam).most_hit_points(member) : 0;
+            world.field->simulation->leader() != nullptr ? rules::CombatRules(steam).max_hit_points(member) : 0;
         const auto hurt_and_step_in = [&] {
             member.hit_points = 1;
             member.mana = 0;
@@ -244,7 +244,7 @@ TEST_CASE("an event makes a member whole and cures it, unless healing has been s
         };
         hurt_and_step_in();
         CHECK(member.hit_points == most);
-        CHECK(member.mana == rules::CombatRules(steam).most_mana(member));
+        CHECK(member.mana == rules::CombatRules(steam).max_mana(member));
         CHECK(world.on().poison == 0);
         CHECK(!world.on().has(Condition::Blind));
 

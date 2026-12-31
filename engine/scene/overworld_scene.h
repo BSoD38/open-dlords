@@ -65,8 +65,8 @@ public:
     void restart(const data::SegmentState* state);
 
     // Requests the unloaded blocks within the view distance, the nearest first, unloads those out of range, and takes
-    // at most `most` of those that are ready.
-    void stream(const glm::dvec3& camera, std::size_t most);
+    // at most `max_count` of those that are ready.
+    void stream(const glm::dvec3& camera, std::size_t max_count);
     // Like `stream`, but takes every block in view and waits for them.
     void load_whole_view(const glm::dvec3& camera);
     // Adds the member that the player controls. `style` is its weapon stance and `dress` is what it is dressed by: see

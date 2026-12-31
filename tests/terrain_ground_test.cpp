@@ -648,12 +648,12 @@ TEST_CASE("the land has each block's ground where the block is, read once") {
     CHECK(read == std::vector<std::size_t>{second_of_the_third_row, 0});
 
     SUBCASE("a creature high over the ground is on a prop as long as the props are not there") {
-        constexpr float highest_step = 512.0F;
+        constexpr float max_step_height = 512.0F;
         const formats::Vec3 high{side + 1024.0F, 5000.0F, 2 * side + 1024.0F};
         const formats::Vec3 low{high.x, 500.0F, high.z};
         const auto ground = static_cast<float>(land.height_at(high.x, high.z));
-        CHECK(land.floor_under(high, highest_step, false) == 5000.0F);
-        CHECK(land.floor_under(low, highest_step, false) == ground);
-        CHECK(land.floor_under(high, highest_step, true) == ground);
+        CHECK(land.floor_under(high, max_step_height, false) == 5000.0F);
+        CHECK(land.floor_under(low, max_step_height, false) == ground);
+        CHECK(land.floor_under(high, max_step_height, true) == ground);
     }
 }

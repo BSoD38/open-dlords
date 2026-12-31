@@ -15,7 +15,7 @@ public:
     static constexpr std::uint32_t scale = 0x4000;
     static constexpr std::uint32_t max_entries = 0x10000;
 
-    Oodle1Table(std::uint32_t largest_value, std::uint32_t distinct_values);
+    Oodle1Table(std::uint32_t max_value, std::uint32_t distinct_values);
 
     // Recomputes the shares when enough values have been decoded since the last time.
     void settle_if_due();

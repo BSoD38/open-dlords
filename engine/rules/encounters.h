@@ -24,15 +24,15 @@ struct Party {
 class Encounters {
 public:
     // The most creatures spawned this way that are about at a time, and the most that a random encounter spawns.
-    static constexpr int most_about = 25;
-    static constexpr int most_at_once = 12;
+    static constexpr int max_active = 25;
+    static constexpr int max_per_encounter = 12;
     // A bystander starts no encounter while more bystanders than this are about.
-    static constexpr int most_bystanders = 2;
+    static constexpr int max_bystanders = 2;
 
     struct Plan {
         int strength = 0;
         // The number of creatures at which the encounter ends.
-        int limit = most_at_once;
+        int limit = max_per_encounter;
         // Whether `limit` is the count that an event asks for. Such an encounter goes on until that many are spawned.
         bool counted = false;
     };

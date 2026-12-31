@@ -76,15 +76,15 @@ glm::vec3 on_the_portrait(const scene::Portrait& portrait, const formats::Vec3& 
 
 // In the axes of a model.
 struct Box {
-    formats::Vec3 least;
-    formats::Vec3 greatest;
+    formats::Vec3 min_corner;
+    formats::Vec3 max_corner;
 };
 
 model::Mesh box_on(std::size_t bone, const Box& box) {
     model::Mesh mesh;
-    for (const float x : {box.least.x, box.greatest.x}) {
-        for (const float y : {box.least.y, box.greatest.y}) {
-            for (const float z : {box.least.z, box.greatest.z}) {
+    for (const float x : {box.min_corner.x, box.max_corner.x}) {
+        for (const float y : {box.min_corner.y, box.max_corner.y}) {
+            for (const float z : {box.min_corner.z, box.max_corner.z}) {
                 mesh.vertices.push_back({{x, y, z}, {}, {}});
             }
         }
@@ -109,15 +109,15 @@ struct Headed : Standing {
 // Where the portrait has a box of the turned creature: its middle, and the larger of its width and its height. The
 // portrait is 2 wide and 2 high, with y down.
 std::pair<glm::vec2, float> seen(const scene::Portrait& portrait, const Box& box) {
-    glm::vec2 least(2.0F);
-    glm::vec2 greatest(-2.0F);
+    glm::vec2 min_corner(2.0F);
+    glm::vec2 max_corner(-2.0F);
     for (const auto& vertex : box_on(0, box).vertices) {
         const auto at =
             on_the_portrait(portrait, level::world_position(portrait.turned.transform, vertex.position), 1.0F);
-        least = glm::min(least, glm::vec2(at));
-        greatest = glm::max(greatest, glm::vec2(at));
+        min_corner = glm::min(min_corner, glm::vec2(at));
+        max_corner = glm::max(max_corner, glm::vec2(at));
     }
-    return {(least + greatest) / 2.0F, std::max(greatest.x - least.x, greatest.y - least.y)};
+    return {(min_corner + max_corner) / 2.0F, std::max(max_corner.x - min_corner.x, max_corner.y - min_corner.y)};
 }
 
 } // namespace

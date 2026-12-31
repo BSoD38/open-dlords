@@ -10,8 +10,8 @@
 
 namespace {
 
-constexpr float nearest = 2.0F;
-constexpr float farthest = 60000.0F;
+constexpr float near_plane = 2.0F;
+constexpr float far_plane = 60000.0F;
 constexpr float steepest = 1.5F;
 constexpr glm::vec3 up{0.0F, 1.0F, 0.0F};
 
@@ -29,7 +29,7 @@ glm::vec3 Fly::ahead() const {
 }
 
 glm::mat4 Fly::view_projection(const Lens& lens, float aspect) const {
-    return odl::render::ModelRenderer::perspective(lens.vertical_field_of_view(aspect), aspect, nearest, farthest) *
+    return odl::render::ModelRenderer::perspective(lens.vertical_field_of_view(aspect), aspect, near_plane, far_plane) *
            glm::lookAtLH(glm::vec3(0.0F), ahead(), up);
 }
 

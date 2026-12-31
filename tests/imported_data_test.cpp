@@ -110,7 +110,7 @@ ItemRecord item_with_every_field_set() {
     item.resistances = {31, 32, 33, 34, 35, 36};
     item.regeneration_seconds = 2.0F;
     item.quality = ItemRecord::rolled_quality;
-    item.lowest_rolled_quality = 37;
+    item.min_rolled_quality = 37;
     return item;
 }
 
@@ -731,8 +731,8 @@ TEST_CASE("ModelTable file") {
         refused({"oak.gr2", 2.0F, {}, {}, {}, {0.6F, std::numeric_limits<float>::infinity(), 0.5F}});
         refused({"oak.gr2", 2.0F, {}, {}, {}, {0.6F, 0.0F, std::numeric_limits<float>::quiet_NaN()}});
         CHECK(ModelTable::valid_model({std::string(75, 'o') + ".gr2", 2.0F, {}, {}, {}, {}}));
-        const std::vector<Model::Animation> most(255, {100, "sway.gr2"});
-        CHECK(ModelTable::valid_model({"oak.gr2", 2.0F, most, 0, 0, {}}));
+        const std::vector<Model::Animation> max_animations(255, {100, "sway.gr2"});
+        CHECK(ModelTable::valid_model({"oak.gr2", 2.0F, max_animations, 0, 0, {}}));
     }
     SUBCASE("refuses more models than a file may hold") {
         table.models.assign(ModelTable::max_models + 1, {"oak.gr2", 2.0F, {}, {}, {}, {}});
@@ -1534,18 +1534,18 @@ TEST_CASE("EffectTable file") {
             refused(with(&EmitterKind::interval, interval));
         }
         refused(with(&EmitterKind::max_particles, 0xFFFFFFFFU));
-        refused(with(&EmitterKind::max_particles, EmitterKind::most_particles + 1));
+        refused(with(&EmitterKind::max_particles, EmitterKind::max_particle_limit + 1));
         for (const auto member : {&EmitterKind::spread, &EmitterKind::jitter, &EmitterKind::speed,
                                   &EmitterKind::speed_range, &EmitterKind::size, &EmitterKind::size_range}) {
-            for (const auto number : {1 << 30, std::numeric_limits<std::int32_t>::min(),
-                                      EmitterKind::largest_number + 1, -EmitterKind::largest_number - 1}) {
+            for (const auto number : {1 << 30, std::numeric_limits<std::int32_t>::min(), EmitterKind::max_number + 1,
+                                      -EmitterKind::max_number - 1}) {
                 CAPTURE(number);
                 refused(with(member, number));
             }
-            CHECK_NOTHROW(with(member, EmitterKind::largest_number).serialize());
+            CHECK_NOTHROW(with(member, EmitterKind::max_number).serialize());
         }
-        CHECK_NOTHROW(with(&EmitterKind::max_particles, EmitterKind::most_particles).serialize());
-        CHECK_NOTHROW(with(&EmitterKind::interval, EmitterKind::shortest_interval).serialize());
+        CHECK_NOTHROW(with(&EmitterKind::max_particles, EmitterKind::max_particle_limit).serialize());
+        CHECK_NOTHROW(with(&EmitterKind::interval, EmitterKind::min_interval).serialize());
         auto endless = file;
         std::fill_n(endless.begin() + first_emitter + 4, 4, std::byte{0xFF});
         CHECK_THROWS_WITH_AS(EffectTable::parse(endless), "effects: a kind of emitter with a number past the limits",

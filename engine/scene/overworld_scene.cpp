@@ -122,7 +122,7 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
     logic_.emplace(install_, segment, flags_, state);
     simulation_.emplace(
         [this](const formats::Vec3& feet, const simulation::Obstacles& obstacles) {
-            return land_.floor_under(feet, simulation::Walk::highest_step,
+            return land_.floor_under(feet, simulation::Walk::max_step_height,
                                      obstacles.has_props(terrain::Land::block_at(feet.x, feet.z)));
         },
         [this](const formats::Vec3& feet) { return land_.under_water(feet); }, logic_->flags(), logic_->events());
@@ -155,7 +155,7 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
     return cast;
 }
 
-void OverworldScene::stream(const glm::dvec3& camera, std::size_t most) {
+void OverworldScene::stream(const glm::dvec3& camera, std::size_t max_count) {
     // The distance of a block is the shorter one, to the block or to a monster that has left it.
     std::array<double, Terrain::block_count> distances{};
     for (std::uint32_t block = 0; block < Terrain::block_count; ++block) {
@@ -184,7 +184,7 @@ void OverworldScene::stream(const glm::dvec3& camera, std::size_t most) {
         wanted.push_back(nearest_first.second);
     }
     loader_.request(wanted);
-    for (auto& block : loader_.take(most)) {
+    for (auto& block : loader_.take(max_count)) {
         const bool in_range = distances[block.number] <= view_distance + unload_margin;
         take(std::move(block), in_range);
     }

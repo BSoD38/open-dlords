@@ -16,7 +16,7 @@ ByteReader reader_for(std::span<const std::byte> record, std::size_t size, const
 }
 
 Dice checked(const Dice& dice, const char* error) {
-    if (std::max({dice.count, dice.sides, dice.base}) > Dice::most) {
+    if (std::max({dice.count, dice.sides, dice.base}) > Dice::max_value) {
         throw FormatError(error);
     }
     return dice;

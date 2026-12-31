@@ -21,10 +21,10 @@ struct EmitterKind {
 
     static constexpr std::size_t max_textures = 3;
     // Large enough for the game's kinds, and small enough to compute with without overflow.
-    static constexpr std::uint32_t most_particles = 16384;
-    static constexpr float shortest_interval = 0.0002F;
-    static constexpr float longest_interval = 60.0F;
-    static constexpr std::int32_t largest_number = 65536;
+    static constexpr std::uint32_t max_particle_limit = 16384;
+    static constexpr float min_interval = 0.0002F;
+    static constexpr float max_interval = 60.0F;
+    static constexpr std::int32_t max_number = 65536;
 
     std::uint32_t flags = 0;
     std::uint32_t max_particles = 0;

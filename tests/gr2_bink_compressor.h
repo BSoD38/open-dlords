@@ -159,9 +159,9 @@ private:
 
     static constexpr std::array<std::uint32_t, 4> long_value_runs{128, 256, 512, 1024};
     static constexpr std::array<std::uint32_t, 4> long_zero_runs{514, 1026, 2050, 3074};
-    static constexpr std::uint32_t longest_plain_value_run = 59;
-    static constexpr std::uint32_t shortest_zero_run = 3;
-    static constexpr std::uint32_t longest_plain_zero_run = 253;
+    static constexpr std::uint32_t max_plain_value_run = 59;
+    static constexpr std::uint32_t min_zero_run = 3;
+    static constexpr std::uint32_t max_plain_zero_run = 253;
 
     struct Run {
         std::uint32_t symbol = 0;
@@ -171,23 +171,23 @@ private:
     static Run value_run_within(std::size_t length) {
         for (std::size_t i = long_value_runs.size(); i-- > 0;) {
             if (length >= long_value_runs[i]) {
-                return {longest_plain_value_run + 1 + static_cast<std::uint32_t>(i), long_value_runs[i]};
+                return {max_plain_value_run + 1 + static_cast<std::uint32_t>(i), long_value_runs[i]};
             }
         }
-        const auto plain = static_cast<std::uint32_t>(std::min<std::size_t>(length, longest_plain_value_run));
+        const auto plain = static_cast<std::uint32_t>(std::min<std::size_t>(length, max_plain_value_run));
         return {plain, plain};
     }
 
     static Run zero_run_within(std::size_t length) {
         for (std::size_t i = long_zero_runs.size(); i-- > 0;) {
             if (length >= long_zero_runs[i]) {
-                return {longest_plain_zero_run - 1 + static_cast<std::uint32_t>(i), long_zero_runs[i]};
+                return {max_plain_zero_run - 1 + static_cast<std::uint32_t>(i), long_zero_runs[i]};
             }
         }
-        if (length < shortest_zero_run) {
+        if (length < min_zero_run) {
             return {};
         }
-        const auto plain = static_cast<std::uint32_t>(std::min<std::size_t>(length, longest_plain_zero_run));
+        const auto plain = static_cast<std::uint32_t>(std::min<std::size_t>(length, max_plain_zero_run));
         return {plain - 2, plain};
     }
 
@@ -234,7 +234,7 @@ private:
         sign_of(value(0));
         for (std::size_t index = 1; index < count;) {
             std::size_t values = 0;
-            while (index + values < count && zeros_from(index + values) < shortest_zero_run) {
+            while (index + values < count && zeros_from(index + values) < min_zero_run) {
                 ++values;
             }
             const Run value_run = value_run_within(values);
@@ -278,7 +278,7 @@ std::vector<std::byte> compress_bink_plane(const BinkPlane& plane, std::uint32_t
 
 // A row or column split into its averages, which come first, and its differences: the 9/7 wavelet in
 // lifting steps, or sums and differences alone where the row or column is too short.
-inline void split(std::vector<double>& samples, std::size_t shortest_filtered) {
+inline void split(std::vector<double>& samples, std::size_t min_filtered) {
     const std::size_t half = samples.size() / 2;
     std::vector<double> averages(half);
     std::vector<double> differences(half);
@@ -286,7 +286,7 @@ inline void split(std::vector<double>& samples, std::size_t shortest_filtered) {
         averages[i] = samples[2 * i];
         differences[i] = samples[2 * i + 1];
     }
-    if (samples.size() < shortest_filtered) {
+    if (samples.size() < min_filtered) {
         for (std::size_t i = 0; i < half; ++i) {
             samples[i] = (averages[i] + differences[i]) / 2;
             samples[half + i] = averages[i] - differences[i];
@@ -313,8 +313,8 @@ inline void split(std::vector<double>& samples, std::size_t shortest_filtered) {
     }
 }
 
-inline constexpr std::size_t shortest_filtered_row = 12;
-inline constexpr std::size_t shortest_filtered_column = 10;
+inline constexpr std::size_t min_filtered_row = 12;
+inline constexpr std::size_t min_filtered_column = 10;
 
 // The coefficients of a plane of samples, with the differences rounded to multiples of `scale`.
 inline BinkPlane coefficients_of(std::span<const double> samples, std::uint32_t width, std::uint32_t height,
@@ -333,7 +333,7 @@ inline BinkPlane coefficients_of(std::span<const double> samples, std::uint32_t 
             for (std::uint32_t y = 0; y < level_height; ++y) {
                 line[y] = at(x, y);
             }
-            split(line, shortest_filtered_column);
+            split(line, min_filtered_column);
             for (std::uint32_t y = 0; y < level_height / 2; ++y) {
                 at(x, 2 * y) = line[y];
                 at(x, 2 * y + 1) = line[level_height / 2 + y];
@@ -341,7 +341,7 @@ inline BinkPlane coefficients_of(std::span<const double> samples, std::uint32_t 
         }
         for (std::uint32_t y = 0; y < level_height; ++y) {
             line.assign(&at(0, y), &at(0, y) + level_width);
-            split(line, shortest_filtered_row);
+            split(line, min_filtered_row);
             std::copy(line.begin(), line.end(), &at(0, y));
         }
     }

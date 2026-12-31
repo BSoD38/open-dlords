@@ -24,11 +24,11 @@ struct DamageTraits {
     bool draws_blood = true;
 };
 
-// `base` at the level of the spell, and `step` more for ten levels of skill above it. 0 for `most` is no limit.
+// `base` at the level of the spell, and `step` more for ten levels of skill above it. 0 for `max` is no limit.
 struct Growing {
     float base = 0;
     float step = 0;
-    float most = 0;
+    float max = 0;
 };
 
 // What a spell does (1.5C `0041f7a0`, Steam `00430270`). What a `Work` does not name stays at its default.
@@ -312,7 +312,7 @@ public:
                                            const SpellTarget& target) const;
     int aura(const SpellEffect& effect, const SpellCaster& caster) const;
     // Radiant Heal rolls once for all that it heals.
-    SpellCure cure(const SpellEffect& effect, const SpellCaster& caster, int most_hit_points,
+    SpellCure cure(const SpellEffect& effect, const SpellCaster& caster, int max_hit_points,
                    std::minstd_rand& random) const;
     // The level of the poison, 0 for none. A stronger one stays.
     int poison(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,

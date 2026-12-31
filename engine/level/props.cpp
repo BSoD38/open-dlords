@@ -106,7 +106,7 @@ std::vector<formats::Vec3> solid_triangles(const model::Drawable& drawable, cons
     return corners;
 }
 
-std::optional<float> surface_at(std::span<const formats::Vec3> triangles, float x, float z, float most) {
+std::optional<float> surface_at(std::span<const formats::Vec3> triangles, float x, float z, float max_height) {
     std::optional<float> highest;
     for (std::size_t i = 0; i + 2 < triangles.size(); i += 3) {
         const auto& a = triangles[i];
@@ -120,7 +120,7 @@ std::optional<float> surface_at(std::span<const formats::Vec3> triangles, float 
             continue;
         }
         const float height = a.y + of_b * (b.y - a.y) + of_c * (c.y - a.y);
-        if (height <= most && (!highest || height > *highest)) {
+        if (height <= max_height && (!highest || height > *highest)) {
             highest = height;
         }
     }
@@ -137,19 +137,20 @@ std::optional<BoundingSphere> bounding_sphere_of(std::span<const formats::Vec3> 
     if (bounds_vertices.empty()) {
         return std::nullopt;
     }
-    constexpr float most = std::numeric_limits<float>::max();
-    formats::Vec3 least{most, most, most};
-    formats::Vec3 greatest{-most, -most, -most};
+    constexpr float max_float = std::numeric_limits<float>::max();
+    formats::Vec3 min_corner{max_float, max_float, max_float};
+    formats::Vec3 max_corner{-max_float, -max_float, -max_float};
     for (const auto& vertex : bounds_vertices) {
         const auto at = model::transform_point(transform, vertex);
-        least = {std::min(least.x, at.x), std::min(least.y, at.y), std::min(least.z, at.z)};
-        greatest = {std::max(greatest.x, at.x), std::max(greatest.y, at.y), std::max(greatest.z, at.z)};
+        min_corner = {std::min(min_corner.x, at.x), std::min(min_corner.y, at.y), std::min(min_corner.z, at.z)};
+        max_corner = {std::max(max_corner.x, at.x), std::max(max_corner.y, at.y), std::max(max_corner.z, at.z)};
     }
-    const auto centre = formats::to_world_axes(
-        {(least.x + greatest.x) / 2.0F, (least.y + greatest.y) / 2.0F, (least.z + greatest.z) / 2.0F});
+    const auto centre =
+        formats::to_world_axes({(min_corner.x + max_corner.x) / 2.0F, (min_corner.y + max_corner.y) / 2.0F,
+                                (min_corner.z + max_corner.z) / 2.0F});
     return BoundingSphere{{centre.x / world_units_per_level_unit, centre.y / world_units_per_level_unit,
                            centre.z / world_units_per_level_unit},
-                          length(greatest - least) / 2.0F / world_units_per_level_unit};
+                          length(max_corner - min_corner) / 2.0F / world_units_per_level_unit};
 }
 
 std::optional<formats::Vec3> bone_world_position(const model::Drawable& drawable, const model::Pose& pose,

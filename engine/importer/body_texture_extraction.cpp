@@ -28,7 +28,7 @@ constexpr std::string_view variant_folder = "grn_texture/monster/";
 constexpr std::int32_t first_body_type_with_variants = 24;
 constexpr std::uint32_t names_of_a_slot = 1 + BodyTextureTable::variants_of_a_slot;
 constexpr std::uint32_t variant_table_size = 4 * names_of_a_slot * BodyTextureTable::variant_slots;
-constexpr std::uint32_t longest_routine = 0x4000;
+constexpr std::uint32_t max_routine_size = 0x4000;
 constexpr std::uint64_t step_limit = 100'000;
 // A body type that is in none of the game's tables.
 constexpr std::uint32_t other_body_type = 0x7FF0;
@@ -291,7 +291,7 @@ bool mentioned_by(const PeImage& image, std::uint32_t routine, std::string_view 
             }
             const auto mentions = mentions_of(image, section, address);
             if (std::any_of(mentions.begin(), mentions.end(), [routine](std::uint32_t mention) {
-                    return mention >= routine && mention - routine < longest_routine;
+                    return mention >= routine && mention - routine < max_routine_size;
                 })) {
                 return true;
             }

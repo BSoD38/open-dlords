@@ -102,7 +102,7 @@ std::vector<std::uint32_t> call_targets_in(const PeImage& image, const PeImage::
 }
 
 std::vector<Mention> routines_mentioning(const PeImage& image, const std::vector<std::uint32_t>& values,
-                                         std::uint32_t farthest) {
+                                         std::uint32_t max_distance) {
     std::vector<Mention> found;
     for (const auto& section : image.sections()) {
         if (!section.executable) {
@@ -112,7 +112,7 @@ std::vector<Mention> routines_mentioning(const PeImage& image, const std::vector
         for (const auto value : values) {
             for (const auto address : mentions_of(image, section, value)) {
                 auto entry = std::upper_bound(entries.begin(), entries.end(), address);
-                while (entry != entries.begin() && address - *--entry <= farthest) {
+                while (entry != entries.begin() && address - *--entry <= max_distance) {
                     found.push_back({value, address, *entry});
                 }
             }

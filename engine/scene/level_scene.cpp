@@ -998,7 +998,7 @@ void LevelScene::draw_effects(VkCommandBuffer commands, VkExtent2D extent, const
 effects::ParticleLighting LevelScene::lighting_of_particles(const formats::Vec3& emitter) const {
     effects::ParticleLighting lighting;
     if (!lit) {
-        lighting.least = {255.0F, 255.0F, 255.0F};
+        lighting.min_colour = {255.0F, 255.0F, 255.0F};
         return lighting;
     }
     // shortcut: a door blocks or unblocks a light instantly; fade it as for the objects when a lit emitter stands

@@ -16,7 +16,7 @@ struct FrequentModels {
     std::set<std::size_t> body_types;
 };
 
-// Those in at least `least_parts` parts, by the game's object files. A file that cannot be read counts as empty.
-FrequentModels frequent_models(const Install& install, const Tables& tables, std::size_t least_parts);
+// Those in at least `min_parts` parts, by the game's object files. A file that cannot be read counts as empty.
+FrequentModels frequent_models(const Install& install, const Tables& tables, std::size_t min_parts);
 
 } // namespace odl::assets

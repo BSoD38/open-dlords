@@ -8,9 +8,9 @@ namespace {
 
 enum FirstClass : std::uint8_t { Fighter = 1, Mage, Adept, Rogue };
 
-constexpr int longest_step = 1'022'000;
+constexpr int max_step = 1'022'000;
 constexpr int last_level_at_full_growth = 5;
-constexpr int most_points = 0xFFFF;
+constexpr int max_points = 0xFFFF;
 
 class Steps {
 public:
@@ -20,7 +20,7 @@ public:
 
     void advance() {
         ++level_;
-        length_ = std::min(static_cast<int>(length_ * static_cast<double>(factor_)), longest_step);
+        length_ = std::min(static_cast<int>(length_ * static_cast<double>(factor_)), max_step);
         if (level_ > last_level_at_full_growth) {
             const double slower = growth_ - 0.02 * (level_ - last_level_at_full_growth);
             factor_ = std::max(static_cast<float>(slower), 1.0F);
@@ -80,7 +80,7 @@ int level_of(int experience) {
     return level;
 }
 
-int most_hit_points(Classes classes, int level, int vitality) {
+int max_hit_points(Classes classes, int level, int vitality) {
     const bool is_mage = classes.first == Mage;
     int per_level = is_mage ? 8 : classes.first == Adept || classes.first == Rogue ? 9 : 10;
     if (classes.second == Fighter) {
@@ -88,10 +88,10 @@ int most_hit_points(Classes classes, int level, int vitality) {
     } else if (is_mage && (classes.second == Adept || classes.second == Rogue)) {
         per_level = 9;
     }
-    return std::clamp(10 + 2 * vitality + per_level * level + late_growth(level, vitality), 0, most_points);
+    return std::clamp(10 + 2 * vitality + per_level * level + late_growth(level, vitality), 0, max_points);
 }
 
-int most_mana(Classes classes, int level, int intellect) {
+int max_mana(Classes classes, int level, int intellect) {
     const bool strong = !(classes.first == Fighter || classes.first == Rogue);
     int per_level = strong ? 10 : 5;
     int base = strong ? 40 : 30;
@@ -104,7 +104,7 @@ int most_mana(Classes classes, int level, int intellect) {
         base += strong ? 5 : 10;
     }
     return std::clamp(per_intellect * intellect - 2 + (per_level + 2) * level + base + late_growth(level, intellect), 0,
-                      most_points);
+                      max_points);
 }
 
 int skill_price(const data::CharacterRules& rules, Classes classes, std::size_t skill, int level, int intellect) {

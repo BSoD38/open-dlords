@@ -21,7 +21,7 @@ const model::AnimationSet no_animations;
 
 constexpr float hard_landing = 2048.0F;
 // An idle animation plays after two to four seconds of doing nothing.
-constexpr float least_time_until_idle = 2.0F;
+constexpr float min_time_until_idle = 2.0F;
 constexpr std::size_t more_milliseconds_until_idle = 2000;
 // The idle actions, played in the order of a sequence. After a sequence, either of the two follows at random (1.5C
 // `00490760`).
@@ -34,8 +34,8 @@ constexpr bool needs_a_full_hand(std::size_t idle) {
 constexpr std::int32_t seconds_between_breaths = 4;
 
 std::int32_t breaths_in(float seconds) {
-    constexpr float longest = 3600.0F;
-    return static_cast<std::int32_t>(std::min(seconds, longest)) / seconds_between_breaths;
+    constexpr float max_seconds = 3600.0F;
+    return static_cast<std::int32_t>(std::min(seconds, max_seconds)) / seconds_between_breaths;
 }
 
 const rules::Guard::Step* step_of(const rules::Guard& guard, std::size_t step) {
@@ -53,7 +53,7 @@ const rules::Guard::Step* step_of(const rules::Guard& guard, std::size_t step) {
 PartyMember::PartyMember(std::size_t body_type, const formats::Vec3& feet, float heading,
                          const data::ActionTable& actions, std::uint8_t style)
     : movement(feet, heading, target_at(feet).body), body_type_(body_type), style_(style), actions_(&actions),
-      animations_(&no_animations), until_idle_(least_time_until_idle) {}
+      animations_(&no_animations), until_idle_(min_time_until_idle) {}
 
 std::set<std::uint8_t> PartyMember::animations() const {
     std::set<std::size_t> does{action::stand,
@@ -215,14 +215,14 @@ int PartyMember::lose(std::int32_t hit_points, const rules::CombatRules& combat_
         return hit_points;
     }
     status_rules.wake(character->status_effects);
-    if (casting_.bears(hit_points, combat_rules.most_hit_points(*character))) {
+    if (casting_.bears(hit_points, combat_rules.max_hit_points(*character))) {
         until_steady_ = combat_rules.seconds_recently_hurt();
         return hit_points;
     }
     const bool recently_hurt =
         std::exchange(until_steady_, combat_rules.seconds_recently_hurt()) > 0.0F && !from_a_big_body_type;
     if (const auto reaction =
-            combat_rules.stagger({hit_points, character->hit_points, combat_rules.most_hit_points(*character)},
+            combat_rules.stagger({hit_points, character->hit_points, combat_rules.max_hit_points(*character)},
                                  recently_hurt, body_type_, random_, iron_will(combat_rules))) {
         if (!combat_rules.is_steam_version()) {
             casting_.stop();
@@ -257,7 +257,7 @@ std::int32_t PartyMember::breath_spent() const {
 }
 
 // 1.5C `00496ac0`, Steam `004ac530`.
-PartyMember::Breath PartyMember::breathe(float seconds, bool under_water, std::int32_t most) {
+PartyMember::Breath PartyMember::breathe(float seconds, bool under_water, std::int32_t max_breath) {
     auto& held_for = character->under_water_for;
     if (!under_water) {
         held_for = 0.0F;
@@ -268,14 +268,14 @@ PartyMember::Breath PartyMember::breathe(float seconds, bool under_water, std::i
     if (breath_spent() == before) {
         return Breath::Lasts;
     }
-    return breath_spent() < most ? Breath::Bubbles : Breath::Drowns;
+    return breath_spent() < max_breath ? Breath::Bubbles : Breath::Drowns;
 }
 
 void PartyMember::feel(const rules::CombatRules& combat_rules) {
     if (character == nullptr || dead() || casting_.is_steady()) {
         return;
     }
-    if (const auto reaction = combat_rules.stagger({0, character->hit_points, combat_rules.most_hit_points(*character)},
+    if (const auto reaction = combat_rules.stagger({0, character->hit_points, combat_rules.max_hit_points(*character)},
                                                    false, body_type_, random_, iron_will(combat_rules))) {
         if (!combat_rules.is_steam_version()) {
             casting_.stop();
@@ -515,7 +515,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     const auto landed_after = movement.landed_after();
     if (const auto started = std::exchange(starts_action_, std::nullopt)) {
         does(started->action, started->rate);
-        until_idle_ = least_time_until_idle;
+        until_idle_ = min_time_until_idle;
     }
     const auto stagger_action = std::exchange(stagger_action_, std::nullopt);
     const bool shows_it = stagger_action && does(*stagger_action);
@@ -529,13 +529,13 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
             does(action::stand);
         }
         action_ = next;
-        until_idle_ = least_time_until_idle;
+        until_idle_ = min_time_until_idle;
     }
     const bool is_ill = !dead() && statuses.has(data::Condition::Ill);
     const bool coughs = playback_.find(model::Playback::Role::Held) != nullptr;
     if (is_ill && !coughs) {
         does(rules::action::coughing);
-        until_idle_ = least_time_until_idle;
+        until_idle_ = min_time_until_idle;
     } else if (!is_ill && coughs) {
         playback_.let_go(now, ease_of_letting_go);
     }
@@ -545,8 +545,8 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     }
     if (until_idle_ <= 0.0F) {
         does(next_idle());
-        until_idle_ = least_time_until_idle +
-                      static_cast<float>(random_below(random_, more_milliseconds_until_idle)) / 1000.0F;
+        until_idle_ =
+            min_time_until_idle + static_cast<float>(random_below(random_, more_milliseconds_until_idle)) / 1000.0F;
     }
     simulation::update(playback_, *animations_, *actions_, performer, now);
 }

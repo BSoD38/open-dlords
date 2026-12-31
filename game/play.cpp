@@ -26,10 +26,10 @@ using simulation::SceneEvents;
 namespace {
 
 constexpr float level_units_per_world_unit = 1.0F / level::world_units_per_level_unit;
-constexpr float nearest = 32.0F;
-constexpr float farthest_in_a_level = 960000.0F;
+constexpr float near_plane = 32.0F;
+constexpr float level_far_plane = 960000.0F;
 // The maximum distance to search for a floor below a waypoint or an arrival.
-constexpr float farthest_floor = 4096.0F;
+constexpr float max_floor_distance = 4096.0F;
 constexpr std::size_t blocks_taken_a_frame = 4;
 constexpr float reach = 2048.0F;
 // The cosine of the angle to either side of where the leader faces.
@@ -134,13 +134,13 @@ void Play::level_up() {
     }
 }
 
-std::int32_t Play::most_hit_points() const { return rules::CombatRules(steam_version_).most_hit_points(character_); }
+std::int32_t Play::max_hit_points() const { return rules::CombatRules(steam_version_).max_hit_points(character_); }
 
-std::int32_t Play::most_mana() const { return rules::CombatRules(steam_version_).most_mana(character_); }
+std::int32_t Play::max_mana() const { return rules::CombatRules(steam_version_).max_mana(character_); }
 
-std::int32_t Play::most_breath() const { return rules::CombatRules(steam_version_).most_breath(character_); }
+std::int32_t Play::max_breath() const { return rules::CombatRules(steam_version_).max_breath(character_); }
 
-std::int32_t Play::breath() const { return std::max(most_breath() - leader().breath_spent(), 0); }
+std::int32_t Play::breath() const { return std::max(max_breath() - leader().breath_spent(), 0); }
 
 SceneEvents* Play::events() {
     if (level_ == nullptr) {
@@ -234,7 +234,7 @@ void Play::stand(Spot spot, bool onto_the_ground) {
         overworld_->load_whole_view({spot.feet.x, spot.feet.y, spot.feet.z});
     }
     if (const auto floor = !spot.swims && (onto_the_ground || level_ == nullptr)
-                               ? simulation::floor_near(simulation().paths(), spot.feet, 0.0F, farthest_floor)
+                               ? simulation::floor_near(simulation().paths(), spot.feet, 0.0F, max_floor_distance)
                                : std::nullopt) {
         spot.feet.y = floor->height;
     } else if (level_ == nullptr && !spot.swims) {
@@ -775,11 +775,11 @@ void Play::gain(const std::optional<simulation::Simulation::Got>& got) {
 void Play::move_doors() { simulation().open_doors(!simulation().doors().are_open()); }
 
 scene::Camera Play::view(float aspect) const {
-    const float farthest = level_ != nullptr ? farthest_in_a_level : static_cast<float>(overworld_->view_distance);
+    const float far_plane = level_ != nullptr ? level_far_plane : static_cast<float>(overworld_->view_distance);
     const auto ahead = camera_.ahead();
     return {render::ModelRenderer::perspective(
                 camera::vertical_field_of_view(steam_version_ ? camera::steam_zoom : camera::collectors_zoom, aspect),
-                aspect, nearest * scene_units(), farthest * scene_units()) *
+                aspect, near_plane * scene_units(), far_plane * scene_units()) *
                 glm::lookAtLH(glm::vec3(0.0F), glm::vec3(ahead.x, ahead.y, ahead.z), glm::vec3(0.0F, 1.0F, 0.0F)),
             camera_position()};
 }

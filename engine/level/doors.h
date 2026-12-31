@@ -91,7 +91,7 @@ public:
         // How far it moves in `seconds_per_door_speed`.
         float speed = usual_speed;
         // The maximum distance to move. When blocked, the door reverses and keeps the new direction.
-        std::optional<float> at_most = {};
+        std::optional<float> max_distance = {};
         // The door never arrives: once open it starts again from shut, and when blocked it waits. It moves until
         // `stop` or a new order.
         bool on_and_on = false;
@@ -128,7 +128,7 @@ public:
     // The arrivals, since the last call, of doors moved with `send`.
     std::vector<Arrival> take_arrivals() { return std::exchange(arrivals_, {}); }
 
-    // The doors to save: those not shut, and those with an `at_most` distance left to move.
+    // The doors to save: those not shut, and those with some `max_distance` left to move.
     std::vector<data::LevelState::Door> state() const;
     // Moves one of the level's doors to a given state and stops it there.
     void put(const data::LevelState::Door& where);
@@ -150,7 +150,7 @@ private:
         float speed = usual_speed;
         // Moved with `send` and not yet arrived.
         bool sent = false;
-        // The distance left to move, for an order with `at_most`.
+        // The distance left to move, for an order with `max_distance`.
         std::optional<float> left = {};
         std::optional<std::size_t> partner = {};
         bool on_and_on = false;

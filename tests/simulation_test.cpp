@@ -2303,7 +2303,7 @@ TEST_CASE("what the leader finds in the Steam release is made by the level of it
     const auto make_it_rolled = [](WorldWithTreasure& world) {
         for (auto& item : world.items.items) {
             item.quality = data::ItemRecord::rolled_quality;
-            item.lowest_rolled_quality = 3;
+            item.min_rolled_quality = 3;
         }
     };
     for (const bool steam : {false, true}) {

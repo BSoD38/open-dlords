@@ -41,7 +41,7 @@ namespace odl::simulation {
 
 // The radius that the game tests the place of a spawned creature with, and the least width of a cell for one.
 inline constexpr float room_of_a_creature = 544.0F;
-inline constexpr float least_cell = 1280.0F;
+inline constexpr float min_cell_width = 1280.0F;
 
 struct Side;
 
@@ -326,7 +326,7 @@ private:
     std::optional<Somebody> somebody(std::optional<std::uint32_t> number);
     data::StatusEffects& statuses_of(Somebody who);
     bool lives(Somebody who) const;
-    std::int32_t most_hit_points_of(Somebody who) const;
+    std::int32_t max_hit_points_of(Somebody who) const;
     Side side(Somebody who) const;
     rules::Being being_of(Somebody who) const;
     // As a target, with its guard if that faces `struck_from`.
@@ -497,7 +497,7 @@ private:
     void drop_corpse_items(const Actor& actor);
     void drop_beside(const Actor& actor, std::span<const std::uint16_t> items);
     Got give_to_the_leader(std::uint16_t item, std::optional<data::ItemMake> make);
-    formats::Vec3 random_offset(float least, float most);
+    formats::Vec3 random_offset(float min, float max);
     void move_doors(float seconds);
     level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                    const formats::Vec3& by);

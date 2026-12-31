@@ -88,7 +88,7 @@ void each_field(Record& item, Field&& field) {
     field(item.regeneration_seconds);
 
     field(item.quality);
-    field(item.lowest_rolled_quality);
+    field(item.min_rolled_quality);
 }
 
 struct FieldWriter {

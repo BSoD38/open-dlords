@@ -27,7 +27,7 @@ constexpr int cloud_thickness = 200;
 // frames a second.
 constexpr float frame_seconds = 1.0F / 60.0F;
 // A part touches creatures within this distance of the stream, or as far as the stream's target is.
-constexpr float least_range = 8191.0F;
+constexpr float min_range = 8191.0F;
 constexpr float radius_for_a_part = 0.75F;
 // In 1,024ths of a turn, to either side of where the creature faces.
 constexpr float guards_within = 280.0F;
@@ -255,7 +255,7 @@ std::vector<StreamTouch> Flow::advance(const Stream& stream, const Effect& effec
     Creatures creatures;
     if (!stream.cloud && !parts.empty() && around.creatures) {
         creatures = around.creatures();
-        const float range = std::max(away, least_range);
+        const float range = std::max(away, min_range);
         std::erase_if(creatures, [&](const auto& creature) {
             return length(creature.second.position - effect.position) > range + creature.second.radius;
         });

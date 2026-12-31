@@ -90,7 +90,7 @@ data::Character new_character(const data::CharacterRules& rules, const data::Ite
     const int vitality = character.attributes[data::Vitality];
     if (!steam_version) {
         character.points = points_of_the_collectors_edition;
-        character.hit_points = collectors::most_hit_points(vitality);
+        character.hit_points = collectors::max_hit_points(vitality);
         return character;
     }
     character.attribute_points = rolled_attribute_points(random);
@@ -100,8 +100,8 @@ data::Character new_character(const data::CharacterRules& rules, const data::Ite
         }
     }
     const steam::Classes classes{choice.first_class, 0};
-    character.hit_points = steam::most_hit_points(classes, character.level, vitality);
-    character.mana = steam::most_mana(classes, character.level, character.attributes[data::Intellect]);
+    character.hit_points = steam::max_hit_points(classes, character.level, vitality);
+    character.mana = steam::max_mana(classes, character.level, character.attributes[data::Intellect]);
     character.quests[messenger_quest] = 1;
     return character;
 }

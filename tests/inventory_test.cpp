@@ -388,12 +388,12 @@ TEST_CASE("a member that takes off what adds to its Vitality keeps no more hit p
     member.skills[40] = 1;
     member.carried[0].make = odl::data::ItemMake{0, 0, {{Attribute::Vitality + 1, 40}, {Attribute::Intellect + 1, 40}}};
     rules.put_on(member, 0);
-    member.hit_points = combat_rules.most_hit_points(member);
-    member.mana = combat_rules.most_mana(member);
+    member.hit_points = combat_rules.max_hit_points(member);
+    member.mana = combat_rules.max_mana(member);
     const auto before = member;
     rules.take_off(member, 0);
-    CHECK(member.hit_points == combat_rules.most_hit_points(member));
-    CHECK(member.mana == combat_rules.most_mana(member));
+    CHECK(member.hit_points == combat_rules.max_hit_points(member));
+    CHECK(member.mana == combat_rules.max_mana(member));
     CHECK(member.hit_points < before.hit_points);
     CHECK(member.mana < before.mana);
 }
@@ -409,13 +409,13 @@ TEST_CASE("a potion gives health back, by its record or by a part of the most th
         member.level = 30;
         member.attributes = {60, 60, 60, 60, 200, 60};
         member.carried[0].amount = 2;
-        const int most = combat_rules.most_hit_points(member);
-        REQUIRE(most > 300);
+        const int max_points = combat_rules.max_hit_points(member);
+        REQUIRE(max_points > 300);
         CHECK(rules.can_use(member, 0));
         CHECK(!rules.can_use(member, 2));
         CHECK(!rules.can_use(member, 3));
         CHECK(rules.use(member, 0, random) == doctest::Approx(1.8F));
-        CHECK(member.hit_points == 1 + (steam ? std::max(40, most * 15 / 100) : 40));
+        CHECK(member.hit_points == 1 + (steam ? std::max(40, max_points * 15 / 100) : 40));
         CHECK(member.carried[0].amount == 1);
         CHECK(member.carried[0].cooldown == 15.0F);
         CHECK(!rules.can_use(member, 0));
@@ -424,9 +424,9 @@ TEST_CASE("a potion gives health back, by its record or by a part of the most th
         // The last one leaves the list, and nothing heals past the most.
         rules.use(member, 0, random);
         CHECK(member.carried.size() == 2);
-        member.hit_points = most - 5;
+        member.hit_points = max_points - 5;
         rules.use(member, 0, random);
-        CHECK(member.hit_points == most);
+        CHECK(member.hit_points == max_points);
     }
     // An alchemist gets a tenth more, and sometimes one point besides.
     const Inventory rules(false, items);
@@ -492,16 +492,16 @@ TEST_CASE("only the Steam release has mana, which its potions and crystals give 
     member.attributes = {60, 200, 60, 60, 60, 60};
     CHECK(!Inventory(false, items).can_use(member, 0));
     CHECK(!Inventory(false, items).can_use(member, 1));
-    const int most = odl::rules::CombatRules(true).most_mana(member);
-    REQUIRE(most > 100);
+    const int max_points = odl::rules::CombatRules(true).max_mana(member);
+    REQUIRE(max_points > 100);
     CHECK(rules.use(member, 1, random) == doctest::Approx(1.5F));
     // A crystal is not used up.
     REQUIRE(member.carried.size() == 2);
     CHECK(member.carried[1].amount == 1);
-    CHECK(member.mana == most);
+    CHECK(member.mana == max_points);
     CHECK(member.carried[1].cooldown == 600.0F);
     CHECK(!rules.can_use(member, 1));
     member.mana = 0;
     CHECK(rules.use(member, 0, random) == doctest::Approx(1.8F));
-    CHECK(member.mana == std::min(most, std::max(100, most * 35 / 100)));
+    CHECK(member.mana == std::min(max_points, std::max(100, max_points * 35 / 100)));
 }

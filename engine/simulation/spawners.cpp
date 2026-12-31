@@ -10,7 +10,7 @@ namespace {
 // `D6PROP.DAT`: a creature that comes out of this prop appears high up on it.
 constexpr std::size_t demon_gate_wall = 506;
 
-std::int32_t largest_group(const formats::MonsterRecord& kind) {
+std::int32_t max_group_size(const formats::MonsterRecord& kind) {
     return static_cast<std::int32_t>(kind.group.count * kind.group.sides + kind.group.base);
 }
 
@@ -52,7 +52,7 @@ bool Simulation::update_spawner(Spawner& spawner, float seconds, std::span<const
         return true;
     }
     if (!spawner.left_in_group) {
-        spawner.left_in_group = largest_group(kind_of_the_next());
+        spawner.left_in_group = max_group_size(kind_of_the_next());
         if (prop != nullptr && prop->kind == demon_gate_wall) {
             next.position.y = prop->position.y + spawner.effect_height;
             spawner.prop = {};

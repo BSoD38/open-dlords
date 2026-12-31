@@ -51,7 +51,7 @@ ByteBuilder quad_header(std::uint32_t nodes = 5461, const Shape& shape = {}) {
 
 struct TestNode {
     float roughness = 0;
-    float highest = 0;
+    float max_height = 0;
     std::array<std::uint8_t, 4> ground{};
     std::uint16_t texture = 0;
     std::uint16_t texture_flags = 0;
@@ -63,7 +63,7 @@ std::vector<TestNode> quad_nodes() {
     std::vector<TestNode> nodes(TerrainQuadtree::node_count);
     for (std::size_t i = 0; i < nodes.size(); ++i) {
         nodes[i].roughness = static_cast<float>(i);
-        nodes[i].highest = static_cast<float>(i) + 0.5F;
+        nodes[i].max_height = static_cast<float>(i) + 0.5F;
     }
     return nodes;
 }
@@ -71,7 +71,7 @@ std::vector<TestNode> quad_nodes() {
 ByteBuilder quad_block(const std::vector<TestNode>& nodes) {
     ByteBuilder block;
     for (const auto& node : nodes) {
-        block.f32(node.roughness).f32(node.highest);
+        block.f32(node.roughness).f32(node.max_height);
         for (const auto ground : node.ground) {
             block.u8(ground);
         }
@@ -137,8 +137,8 @@ TEST_CASE("terrain grid") {
     SUBCASE("the header tells where the blocks start and the range of the heights") {
         const auto header = TerrainGridHeader::parse(grid_header().bytes);
         CHECK(header.first_block == 24);
-        CHECK(header.lowest == -512.5F);
-        CHECK(header.highest == 4096.25F);
+        CHECK(header.min_height == -512.5F);
+        CHECK(header.max_height == 4096.25F);
         CHECK(header.block_offset(0) == 24);
         CHECK(header.block_offset(3) == 24 + 3 * 129 * 129 * 10);
     }
@@ -190,7 +190,7 @@ TEST_CASE("terrain quadtree") {
         }
         CHECK(tree.node(0, 3, 0).roughness == 3.0F);
         CHECK(tree.node(0, 3, 2).roughness == 131.0F);
-        CHECK(tree.node(0, 3, 2).highest == 131.5F);
+        CHECK(tree.node(0, 3, 2).max_height == 131.5F);
         CHECK(tree.node(1, 1, 1).roughness == 4096.0F + 33.0F);
         CHECK(tree.node(6, 0, 0).roughness == 5460.0F);
         CHECK(tree.tiles.size() == 4096);
@@ -414,7 +414,7 @@ TEST_CASE("terrain files are read a block at a time") {
     }
     SUBCASE("reads the headers up front and each block on demand") {
         const TerrainFiles files(spoke);
-        CHECK(files.grid_header().highest == 4096.25F);
+        CHECK(files.grid_header().max_height == 4096.25F);
         CHECK(files.textures().textures.size() == 2);
         CHECK(files.grid(0).at(2, 1).height == 1002.0F);
         CHECK(files.grid(1).at(2, 1).height == 1.0e6F + 1002.0F);

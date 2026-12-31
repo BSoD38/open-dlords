@@ -104,9 +104,9 @@ public:
     // The same, with a copy of the obstacles.
     std::optional<formats::Vec3> footing(const formats::Vec3& feet, const Obstacles& obstacles) const;
     // Where a creature of this height that floats from `from` to `to` gets, with a copy of the obstacles. It gets over
-    // what is no higher than `highest_step`. Nothing when a wall is in the way.
+    // what is no higher than `max_step_height`. Nothing when a wall is in the way.
     std::optional<formats::Vec3> floated(const formats::Vec3& from, const formats::Vec3& to, float height,
-                                         float highest_step, const Obstacles& obstacles) const;
+                                         float max_step_height, const Obstacles& obstacles) const;
     // Whether water of `depth` over the feet of a creature suits it. On the overworld, land creatures go no deeper
     // into water than that. Swimmers stay at least that deep, in a level too.
     bool allows(const formats::Vec3& feet, float depth, Medium medium) const;
@@ -155,7 +155,7 @@ struct Walk {
     // A creature closer than this has arrived.
     static constexpr float arrival = 32.0F;
     // The highest step that it climbs.
-    static constexpr float highest_step = 768.0F;
+    static constexpr float max_step_height = 768.0F;
     // World units a second for each unit of a record's speed.
     static constexpr float speed_unit = 28.0F;
 
@@ -184,12 +184,12 @@ struct Walk {
     // The depth of water over its feet that it goes no deeper than, or that a swimmer stays in: see `Paths::allows`.
     float depth() const { return own_depth.value_or(body.height / 2.0F); }
     // Set while it flies or swims. It then goes up or down towards the next point of its way, but its feet stay
-    // between `lowest` and `highest`.
+    // between `min_y` and `max_y`.
     struct Floating {
-        float lowest = 0;
-        float highest = 0;
+        float min_y = 0;
+        float max_y = 0;
         // The highest step that it gets over without a way around.
-        float highest_step = 0;
+        float max_step_height = 0;
     };
     std::optional<Floating> floats;
     // The highest step that it gets over now.

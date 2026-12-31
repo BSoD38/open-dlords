@@ -37,7 +37,7 @@ constexpr std::uint32_t object_size = 0x1000;
 // The part of the record that both routines read before they ask for the creature's idle animation.
 constexpr std::uint32_t record_reach = 0x10;
 // The whole record lies within this distance of the address the routines read first.
-constexpr std::uint32_t farthest_in_record = 0x1000;
+constexpr std::uint32_t max_record_distance = 0x1000;
 // A body type that the game does not have, and the value that the stub for the idle animation picker
 // returns.
 constexpr std::uint32_t other_body_type = byte_of_record & 0xFFFF;
@@ -168,8 +168,9 @@ private:
     }
 
     void on_store(std::uint32_t address) {
-        const bool of_the_creature = address / object_size == byte_of_object / object_size ||
-                                     (address + farthest_in_record > record_ && address < record_ + farthest_in_record);
+        const bool of_the_creature =
+            address / object_size == byte_of_object / object_size ||
+            (address + max_record_distance > record_ && address < record_ + max_record_distance);
         if (!of_the_creature && !contains(stores_, address)) {
             stores_.push_back(address);
         }

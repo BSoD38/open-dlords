@@ -111,7 +111,7 @@ struct EmitterSetup {
 // (docs/systems/effect-drawing.md#emitters-and-particles).
 struct ParticleLighting {
     // The colour of a particle that no light reaches, out of 255. Over terrain, the colour of the daylight.
-    std::array<float, 3> least{64.0F, 64.0F, 64.0F};
+    std::array<float, 3> min_colour{64.0F, 64.0F, 64.0F};
     // The lights that reach the emitter. In each colour channel, a particle takes the highest value that
     // any of them gives it.
     std::vector<level::PointLight> lights;

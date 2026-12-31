@@ -108,7 +108,7 @@ TEST_CASE("one escape in ten succeeds, and a possession is likelier for a weaker
 }
 
 TEST_CASE("three summoned creatures make the party of an encounter one larger in the Collector's Edition") {
-    const auto most = [](bool steam, int summoned) {
+    const auto max_summoned = [](bool steam, int summoned) {
         const rules::Encounters encounters(steam);
         std::minstd_rand random(5);
         int limit = 0;
@@ -117,10 +117,10 @@ TEST_CASE("three summoned creatures make the party of an encounter one larger in
         }
         return limit;
     };
-    CHECK(most(false, 2) == 4);
-    CHECK(most(false, 3) == 5);
-    CHECK(most(false, 6) == 6);
-    CHECK(most(true, 6) == 4);
+    CHECK(max_summoned(false, 2) == 4);
+    CHECK(max_summoned(false, 3) == 5);
+    CHECK(max_summoned(false, 6) == 6);
+    CHECK(max_summoned(true, 6) == 4);
 }
 
 TEST_CASE("a spell puts what it summons ahead of its caster, at the most a group of its kind, with an effect at each") {

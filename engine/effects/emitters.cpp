@@ -93,7 +93,7 @@ float ring_radius(const Emitter& emitter, const Particle& particle) {
 
 // The colour of a lit particle (1.5C `00412be0`).
 std::array<float, 3> lit(const ParticleLighting& lighting, const Vec3& position) {
-    auto colour = lighting.least;
+    auto colour = lighting.min_colour;
     for (const auto& light : lighting.lights) {
         const float range = std::max(light.range * level::world_units_per_level_unit, 1.0F);
         const float left = range - formats::length(position - light.position * level::world_units_per_level_unit);

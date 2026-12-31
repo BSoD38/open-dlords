@@ -59,27 +59,27 @@ const Sprite frame{7, {9, 5, 275, 121}, {12, 16, 275, 121}, Filter::Linear};
 TEST_CASE("the member frame of Steam is its frame and, over it, as much of the bars of the hit points and of the "
           "mana as the member has of each") {
     SUBCASE("a full bar is 152 pixels long") {
-        CHECK(sprites_of({.hit_points = 40, .most_hit_points = 40, .mana = 9, .most_mana = 9}) ==
+        CHECK(sprites_of({.hit_points = 40, .max_hit_points = 40, .mana = 9, .max_mana = 9}) ==
               std::vector<Sprite>{frame,
                                   {7, {328, 41, 152, 10}, {113, 70, 152, 10}, Filter::Linear},
                                   {7, {328, 55, 152, 10}, {113, 84, 152, 10}, Filter::Linear}});
     }
     SUBCASE("a bar is cut on the right, to a whole number of pixels") {
-        const auto sprites = sprites_of({.hit_points = 20, .most_hit_points = 40, .mana = 1, .most_mana = 3});
+        const auto sprites = sprites_of({.hit_points = 20, .max_hit_points = 40, .mana = 1, .max_mana = 3});
         REQUIRE(sprites.size() == 3);
         CHECK(sprites[1] == Sprite{7, {328, 41, 76, 10}, {113, 70, 76, 10}, Filter::Linear});
         // 152 times 1 over 3 is 50 and two thirds.
         CHECK(sprites[2] == Sprite{7, {328, 55, 50, 10}, {113, 84, 50, 10}, Filter::Linear});
     }
     SUBCASE("a bar is no longer for more than the most, and is not there for less than a pixel of it") {
-        CHECK(sprites_of({.hit_points = 90, .most_hit_points = 40, .mana = 30, .most_mana = 9}) ==
-              sprites_of({.hit_points = 40, .most_hit_points = 40, .mana = 9, .most_mana = 9}));
-        CHECK(sprites_of({.hit_points = 1, .most_hit_points = 153, .mana = -4, .most_mana = 9}) ==
+        CHECK(sprites_of({.hit_points = 90, .max_hit_points = 40, .mana = 30, .max_mana = 9}) ==
+              sprites_of({.hit_points = 40, .max_hit_points = 40, .mana = 9, .max_mana = 9}));
+        CHECK(sprites_of({.hit_points = 1, .max_hit_points = 153, .mana = -4, .max_mana = 9}) ==
               std::vector<Sprite>{frame});
-        CHECK(sprites_of({.hit_points = 1, .most_hit_points = 152}).size() == 2);
+        CHECK(sprites_of({.hit_points = 1, .max_hit_points = 152}).size() == 2);
     }
     SUBCASE("a member of the rules of the Collector's Edition, where the most mana is 0, has no bar of the mana") {
-        CHECK(sprites_of({.hit_points = 5, .most_hit_points = 5, .mana = 3}).size() == 2);
+        CHECK(sprites_of({.hit_points = 5, .max_hit_points = 5, .mana = 3}).size() == 2);
         CHECK(sprites_of({}) == std::vector<Sprite>{frame});
     }
 }
@@ -105,8 +105,12 @@ TEST_CASE("the member frame of Steam has a small bar of how far the member is fr
               std::vector<Sprite>{frame});
     }
     SUBCASE("it comes after the bars of the hit points and of the mana") {
-        const auto sprites = sprites_of({.hit_points = 5, .most_hit_points = 5, .mana = 2, .most_mana = 2,
-                                         .experience = 5, .experience_of_next_level = 10});
+        const auto sprites = sprites_of({.hit_points = 5,
+                                         .max_hit_points = 5,
+                                         .mana = 2,
+                                         .max_mana = 2,
+                                         .experience = 5,
+                                         .experience_of_next_level = 10});
         REQUIRE(sprites.size() == 4);
         CHECK(sprites[3].source == ui::Rect{328, 158, 19, 11});
     }
@@ -220,7 +224,9 @@ TEST_CASE("the member frame of Steam has, under its frame, the breath that the m
     // Half of what is under it shows through.
     const ui::Colour blue{0.0F, 128.0F / 255.0F, 1.0F, 128.0F / 255.0F};
     const auto water = [&](ui::Rect target) { return Sprite{5, {0, 0, 1, 1}, target, Filter::Nearest, blue}; };
-    const auto with = [](int breath, int most = 67) { return sprites_of({.breath = breath, .most_breath = most}); };
+    const auto with = [](int breath, int max_breath = 67) {
+        return sprites_of({.breath = breath, .max_breath = max_breath});
+    };
     SUBCASE("a breath that is whole shows nothing, and neither does one that the frame is not given") {
         CHECK(with(67) == std::vector<Sprite>{frame});
         CHECK(with(80) == std::vector<Sprite>{frame});
@@ -250,8 +256,10 @@ TEST_CASE("the member frame of Steam has, under its frame, the breath that the m
     }
     SUBCASE("each side of a rectangle is scaled and rounded by itself") {
         // 0.625 across and 0.75 down.
-        CHECK(sprites_of({.breath = 47, .most_breath = 67}, 800.0F, 768.0F) ==
-              std::vector<Sprite>{water({14, 70, 5, 9}), water({19, 70, 32, 15}), water({51, 70, 5, 9}),
+        CHECK(sprites_of({.breath = 47, .max_breath = 67}, 800.0F, 768.0F) ==
+              std::vector<Sprite>{water({14, 70, 5, 9}),
+                                  water({19, 70, 32, 15}),
+                                  water({51, 70, 5, 9}),
                                   {7, {9, 5, 275, 121}, {8, 12, 172, 91}, Filter::Linear}});
     }
 }
@@ -260,7 +268,7 @@ TEST_CASE("the member frame of Steam has, under all else, the portrait of the me
     auto with_portrait = member_frame();
     with_portrait.portrait = {4, 67.0F, 67.0F};
     std::vector<Sprite> sprites;
-    with_portrait.add(sprites, {.breath = 0, .most_breath = 12}, 1280.0F, 1024.0F);
+    with_portrait.add(sprites, {.breath = 0, .max_breath = 12}, 1280.0F, 1024.0F);
     REQUIRE(sprites.size() == 6);
     CHECK(sprites[0] == Sprite{4, {0, 0, 67, 67}, {23, 46, 67, 67}, Filter::Linear});
     // The breath, then the frame.
@@ -319,7 +327,7 @@ TEST_CASE("the portrait of the member frame is what its ring shows of the image 
 }
 
 TEST_CASE("the member frame of Steam is laid out on a screen of 1280 by 1024 pixels") {
-    const Member half{.hit_points = 20, .most_hit_points = 40};
+    const Member half{.hit_points = 20, .max_hit_points = 40};
     SUBCASE("a screen of 4:3 or narrower scales it across by its width and down by its height") {
         // Twice as large.
         CHECK(sprites_of(half, 2560.0F, 2048.0F) ==

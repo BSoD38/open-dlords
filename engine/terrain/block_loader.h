@@ -104,7 +104,8 @@ struct SceneryModel {
     // The index in the game's model table, body table or item model table.
     std::size_t number = 0;
     model::Drawable drawable;
-    // Of a prop's model or of a body type: see `ScenerySource::animations` and `ScenerySource::Inhabitants::animations`.
+    // Of a prop's model or of a body type: see `ScenerySource::animations` and
+    // `ScenerySource::Inhabitants::animations`.
     model::AnimationSet animations{};
 };
 
@@ -175,8 +176,8 @@ public:
     // started are dropped. A block that is being loaded, is waiting to be taken or could not be
     // loaded is not loaded again.
     void request(std::span<const std::uint32_t> blocks);
-    // Returns at most `most` of the loaded blocks, in the order they were loaded.
-    std::vector<LoadedBlock> take(std::size_t most);
+    // Returns at most `max_count` of the loaded blocks, in the order they were loaded.
+    std::vector<LoadedBlock> take(std::size_t max_count);
     // Waits until a block is ready or nothing is left to load. Returns false when no block is
     // ready.
     bool wait();

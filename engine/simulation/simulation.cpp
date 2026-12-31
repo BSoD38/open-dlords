@@ -23,11 +23,11 @@ namespace {
 
 using formats::Vec3;
 
-constexpr float longest_step = 1.0F / 30.0F;
+constexpr float max_time_step = 1.0F / 30.0F;
 // The time between updates of the collision shapes of moving props.
 constexpr float time_between_moves_of_props = 0.1F;
 // How far below a position the ground is searched for.
-constexpr float farthest_ground = 4096.0F;
+constexpr float max_ground_distance = 4096.0F;
 
 // Kinds of weapon.
 constexpr std::uint16_t thrown_weapon = 1;
@@ -79,7 +79,7 @@ void Simulation::resume(data::LevelState state) {
         for (auto& sent : events_->take_doors_under_way(id_of(0).level())) {
             const auto was = std::ranges::find(state.doors, sent.door.record(), &data::LevelState::Door::door);
             if (was != state.doors.end() && was->left) {
-                sent.at_most = was->left;
+                sent.max_distance = was->left;
             }
             send(sent);
         }
@@ -279,7 +279,7 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
     effect_launches_ = std::exchange(effects_to_come_, {});
     spell_flights_.drop_what_is_over();
     for (float left = seconds; left > 0.0F;) {
-        const float taken = std::min(left, longest_step);
+        const float taken = std::min(left, max_time_step);
         left -= taken;
         // Creatures ignore a dead leader.
         auto alive = leader_ && !leader_->dead() ? std::optional(leader_->as_a_target()) : std::nullopt;
@@ -660,7 +660,7 @@ void Simulation::fire_leader_missile() {
 void Simulation::launch(Missile missile, bool thrown, const Vec3& from, Vec3 to, int steadiness) {
     constexpr float sure_within = 2048.0F;
     constexpr float sure_for_a_level = 512.0F;
-    constexpr float longest_flight = 10.0F;
+    constexpr float max_flight_seconds = 10.0F;
     constexpr float quarter_turn = heading_units_per_turn / 4.0F;
     // The world models of the thrown weapons that fly upright, and of the one that flies sideways (1.5C `0048c550`).
     constexpr std::array<std::size_t, 9> upright{19, 793, 825, 826, 891, 892, 893, 894, 895};
@@ -690,7 +690,7 @@ void Simulation::launch(Missile missile, bool thrown, const Vec3& from, Vec3 to,
     }
     missile.ground_item = *made;
     missile.way = way_towards(from, to);
-    missile.seconds_left = longest_flight;
+    missile.seconds_left = max_flight_seconds;
     missiles_.push_back(std::move(missile));
 }
 
@@ -1183,12 +1183,12 @@ void Simulation::update_breath(float seconds) {
     const auto& movement = leader_->movement;
     const float height = movement.body().height;
     const auto head = raised(movement.feet(), height - under_its_top);
-    const float most_tilt = combat_rules_->is_steam_version() ? 248.0F : 256.0F;
-    const float bent = height / 2.0F * std::max(movement.tilt(), 0.0F) / most_tilt;
+    const float max_tilt = combat_rules_->is_steam_version() ? 248.0F : 256.0F;
+    const float bent = height / 2.0F * std::max(movement.tilt(), 0.0F) / max_tilt;
     const auto mouth = raised(head, -bent);
     const bool breathes_water = leader_->character->status_effects.has(data::Status::BreathOfAir);
     switch (leader_->breathe(seconds, !breathes_water && paths_.liquid_at(head) == Liquid::Water,
-                             combat_rules_->most_breath(*leader_->character))) {
+                             combat_rules_->max_breath(*leader_->character))) {
     case PartyMember::Breath::Lasts: break;
     case PartyMember::Breath::Bubbles:
         effect_launches_.push_back({bubbles, mouth, mouth, std::nullopt, std::nullopt, level::first_party_member});
@@ -1226,10 +1226,10 @@ void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, co
     constexpr float over_a_floor = 1.0F;
     const auto from = raised(place, headroom(paths_, {}, place, raised_by));
     auto at = slide(paths_, {}, from, by, 0.0F);
-    auto floor = floor_near(paths_, at, 0.0F, farthest_ground);
+    auto floor = floor_near(paths_, at, 0.0F, max_ground_distance);
     if (!floor) {
         at = place;
-        floor = floor_near(paths_, from, 0.0F, farthest_ground);
+        floor = floor_near(paths_, from, 0.0F, max_ground_distance);
     }
     if (floor) {
         at.y = floor->height + (level_ == the_open ? level::item_over_the_ground : over_a_floor);
@@ -1267,11 +1267,11 @@ std::optional<data::ItemMake> Simulation::make_of_a_find(std::uint16_t item, int
                : std::nullopt;
 }
 
-Vec3 Simulation::random_offset(float least, float most) {
+Vec3 Simulation::random_offset(float min, float max) {
     const auto random = [&](float below) {
         return static_cast<float>(random_below(random_, static_cast<std::size_t>(below)));
     };
-    return way_of(random(heading_units_per_turn)) * (least + random(most - least + 1.0F));
+    return way_of(random(heading_units_per_turn)) * (min + random(max - min + 1.0F));
 }
 
 void Simulation::drop_from_a_broken_prop(const ActiveProp& prop) {
@@ -1472,7 +1472,7 @@ void Simulation::put_elsewhere(Actor& actor, std::int32_t level, const Vec3& pla
     if (level != level_) {
         return;
     }
-    const auto ground = onto_the_ground ? floor_near(paths_, place, 0.0F, farthest_ground) : std::nullopt;
+    const auto ground = onto_the_ground ? floor_near(paths_, place, 0.0F, max_ground_distance) : std::nullopt;
     actor.life.set_position({place.x, ground ? ground->height : place.y, place.z});
     actor.moved = true;
 }
@@ -1576,7 +1576,7 @@ void Simulation::launch_for_an_event(const SceneEvents::Launched& launched) {
         }
         from = launched.from_its_bone ? *prop->emit_base : prop->position;
     } else if (launched.onto_the_ground) {
-        const auto ground = floor_near(paths_, from, 0.0F, farthest_ground);
+        const auto ground = floor_near(paths_, from, 0.0F, max_ground_distance);
         from.y = ground ? ground->height : from.y;
     }
     const auto to = from + launched.way;
@@ -1617,7 +1617,7 @@ std::vector<Simulation::Beam> Simulation::beams() const {
 
 void Simulation::send(const SceneEvents::SentDoor& sent) {
     if (const auto door = doors_.with_id(sent.door.record())) {
-        doors_.send(*door, {sent.open, sent.speed, sent.at_most, sent.on_and_on},
+        doors_.send(*door, {sent.open, sent.speed, sent.max_distance, sent.on_and_on},
                     sent.with ? doors_.with_id(sent.with->record()) : std::nullopt);
     } else if (!sent.on_and_on) {
         // The game treats a door that the level does not have as already arrived.
@@ -1679,7 +1679,7 @@ bool Simulation::leader_stands_on(const SolidProp& prop) const {
 
 void Simulation::push(const SceneEvents::Push& push) {
     const auto goes_to = [&](const Body& body, const Vec3& feet) {
-        return slide(paths_, body, feet, push.by, Walk::highest_step);
+        return slide(paths_, body, feet, push.by, Walk::max_step_height);
     };
     if (!push.creature) {
         if (leader_) {
@@ -1735,8 +1735,8 @@ void Simulation::conclude(const SceneEvents::Attempt& attempt, rules::LockAttemp
     }
     // 1.5C `0053c650`; Steam `0056f8b0`, and `004530d0` for its Bash.
     const auto skills = rules::LockAttempt::skills(steam);
-    const auto practise = [&](int skill, int least) {
-        const int points = least + static_cast<int>(random_below(random_, static_cast<std::size_t>(least)));
+    const auto practise = [&](int skill, int min_points) {
+        const int points = min_points + static_cast<int>(random_below(random_, static_cast<std::size_t>(min_points)));
         growth_->practise(*member, static_cast<std::size_t>(skill), points, attempt.level + 2);
     };
     if (outcome == Result::Solved && attempt.effect > 0) {

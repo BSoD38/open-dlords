@@ -160,7 +160,7 @@ struct ItemRecord {
     float regeneration_seconds = 0;
 
     std::uint16_t quality = 0;
-    std::uint16_t lowest_rolled_quality = 0;
+    std::uint16_t min_rolled_quality = 0;
 
     static constexpr std::uint16_t rolled_quality = 6;
 

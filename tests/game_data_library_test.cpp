@@ -225,8 +225,8 @@ RELEASE_TEST_CASE("game data: the scene tables load, and the textures of the sky
 RELEASE_TEST_CASE("game data: the models that many parts of the world have are counted") {
     for (const auto& root : install_dirs<Release>()) {
         const LoadedGame game(root);
-        const auto in_parts = [&](std::size_t least) {
-            return odl::assets::frequent_models(game.install, game.tables, least);
+        const auto in_parts = [&](std::size_t min_parts) {
+            return odl::assets::frequent_models(game.install, game.tables, min_parts);
         };
         const auto [every_prop, every_body_type] = in_parts(1);
         const odl::assets::LevelLibrary levels(game.install, &game.tables);

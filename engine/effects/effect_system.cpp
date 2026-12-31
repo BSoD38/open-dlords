@@ -144,7 +144,7 @@ constexpr float turn = 1024.0F;
 constexpr float turned_per_second = 1536.0F;
 constexpr float swirl_radius = 1024.0F;
 constexpr float swirl_height = 6144.0F;
-constexpr int most_rise_shares = 100;
+constexpr int max_rise_shares = 100;
 constexpr float max_channel = 255.0F;
 
 constexpr int ring_count = 3;
@@ -155,7 +155,7 @@ constexpr float first_ring_radius = 512.0F;
 constexpr float first_ring_speed = 32768.0F;
 // A ring loses this share of its speed a second.
 constexpr float ring_slowing = 3.0F;
-constexpr float lowest_ring = -512.0F;
+constexpr float min_ring_height = -512.0F;
 constexpr float between_rings = 256.0F;
 constexpr float ring_nearer_the_camera = 320.0F;
 
@@ -174,12 +174,12 @@ constexpr float ring_fading_per_second = 85.0F;
 constexpr std::uint16_t bubble_texture = 136;
 constexpr float bubble_opacity = 80.0F / max_channel;
 constexpr int first_bubbles = 3;
-constexpr int most_bubbles = 32;
+constexpr int max_bubbles = 32;
 constexpr float bubbles_per_second = 32.0F;
 constexpr float bubble_speed = 1024.0F;
 constexpr int bubble_spread = 128;
 constexpr float bubbles_start_under = 128.0F;
-constexpr float least_water_over_a_bubble = 1.0F;
+constexpr float min_water_over_a_bubble = 1.0F;
 constexpr std::uint32_t party_members = 8;
 
 constexpr float beam_opacity = 145.0F / max_channel;
@@ -196,7 +196,7 @@ constexpr float lightning_first_reach = 0.2F;
 constexpr float seconds_between_tangents = 0.19F;
 constexpr float tangent_spread = 0.2F;
 constexpr float end_tangent_length = 0.9F;
-constexpr float shortest_texture_length = 1.61217F;
+constexpr float min_texture_length = 1.61217F;
 constexpr float texture_length_per_unit = 0.43953F;
 constexpr float scrolling = 49.2921F;
 constexpr float scrolling_exponent = 0.5169F;
@@ -602,7 +602,7 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
     for (const auto& shown : shown_) {
         const Look look = look_of(shown.kind);
         const bool stream_over = look.stream && shown.flow.is_over(*look.stream);
-        const bool bubbles_over = look.bubbles && shown.bubbles.empty() && shown.bubbles_sent >= most_bubbles;
+        const bool bubbles_over = look.bubbles && shown.bubbles.empty() && shown.bubbles_sent >= max_bubbles;
         const bool spray_over = look.sprays_back && std::ranges::none_of(shown.followers, emits);
         if (stream_over || bubbles_over || spray_over) {
             effects_.end(shown.id);
@@ -624,7 +624,7 @@ void EffectSystem::bubble(Shown& shown, const Effect& effect, float seconds, con
     }
     std::erase_if(shown.bubbles, [](const Bubble& bubble) { return !(bubble.under > 0.0F); });
     // `shown.seconds` does not include this time slice yet.
-    const int due = std::min(first_bubbles + static_cast<int>(bubbles_per_second * shown.seconds), most_bubbles);
+    const int due = std::min(first_bubbles + static_cast<int>(bubbles_per_second * shown.seconds), max_bubbles);
     if (shown.bubbles_sent >= due) {
         return;
     }
@@ -643,7 +643,7 @@ void EffectSystem::bubble(Shown& shown, const Effect& effect, float seconds, con
         bubble.half_size = 24.0F + std::trunc(static_cast<float>(random_.below(100) - 50) * 0.2F);
         const auto surface = around.water_over ? around.water_over(bubble.position) : std::nullopt;
         bubble.under = surface.value_or(bubble.position.y) - bubble.position.y;
-        if (bubble.under > least_water_over_a_bubble) {
+        if (bubble.under > min_water_over_a_bubble) {
             shown.bubbles.push_back(bubble);
         }
     }
@@ -725,8 +725,8 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
         if (shown.seconds_turning >= seconds_between_tangents) {
             shown.seconds_turning -= seconds_between_tangents;
             const Vec3 way = effect.end - (effect.position + over_its_start);
-            const float farthest = length(way) * tangent_spread;
-            const auto spread = [&] { return static_cast<float>(random_.below(2049) - 1024) / 1024.0F * farthest; };
+            const float max_spread = length(way) * tangent_spread;
+            const auto spread = [&] { return static_cast<float>(random_.below(2049) - 1024) / 1024.0F * max_spread; };
             shown.start_tangents = {shown.start_tangents[1], way + Vec3{spread(), spread(), spread()}};
             shown.end_tangent = way * end_tangent_length + Vec3{spread(), spread(), spread()};
         }
@@ -794,7 +794,7 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
             puff.position = {std::lerp(tail.x, shown.last_position.x, back),
                              std::lerp(tail.y, shown.last_position.y, back),
                              std::lerp(tail.z, shown.last_position.z, back)};
-            puff.rise = static_cast<float>(random_.below(most_rise_shares)) * trail.rise * 0.01F;
+            puff.rise = static_cast<float>(random_.below(max_rise_shares)) * trail.rise * 0.01F;
             puff.growth = (static_cast<float>(random_.below(20)) * 0.025F + 0.5F) * trail.growth;
             puff.seconds_left = trail.seconds;
             puff.frame = static_cast<std::uint16_t>(random_.below(frames));
@@ -838,7 +838,7 @@ void EffectSystem::lightning(std::vector<Lightning>& to) const {
         // The start tangent only begins to change once the bolt is fully grown.
         const float turned_to = grown < 1.0F ? 0.0F : shown.seconds_turning / seconds_between_tangents;
         const auto& [tangent, next_tangent] = shown.start_tangents;
-        const float texture_length = shortest_texture_length + length(way) * texture_length_per_unit;
+        const float texture_length = min_texture_length + length(way) * texture_length_per_unit;
         const float left = effects_.behaviour_of(shown.kind).seconds.value_or(0.0F) - shown.seconds;
         to.push_back({.start = start,
                       .end = start + way,
@@ -891,7 +891,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
                 first_ring_radius + first_ring_speed / ring_slowing * (1.0F - std::exp(-ring_slowing * age));
             const float fading = std::max(age - (ring_seconds - ring_fading_seconds), 0.0F);
             const float alpha = max_channel - std::trunc(fading * max_channel / ring_fading_seconds);
-            const float height = lowest_ring + between_rings * static_cast<float>(ring);
+            const float height = min_ring_height + between_rings * static_cast<float>(ring);
             const Vec3 centre{shown.position.x, shown.position.y + height, shown.position.z};
             const Vec3 up = along_the_ground(static_cast<float>(ring) * turn / static_cast<float>(ring_count));
             to.push_back({moved_towards(camera, centre, ring_nearer_the_camera),

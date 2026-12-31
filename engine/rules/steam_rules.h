@@ -24,8 +24,8 @@ struct Classes {
     std::uint8_t second = 0;
 };
 
-int most_hit_points(Classes classes, int level, int vitality);
-int most_mana(Classes classes, int level, int intellect);
+int max_hit_points(Classes classes, int level, int vitality);
+int max_mana(Classes classes, int level, int intellect);
 
 // The practice needed for the next level of a skill. One skill point is worth 100 practice.
 int skill_price(const data::CharacterRules& rules, Classes classes, std::size_t skill, int level, int intellect);

@@ -411,18 +411,18 @@ TEST_CASE("the light on an object changes smoothly as it moves among lights that
         return sum;
     };
     auto before = at(-250.0F);
-    float most = 0.0F;
+    float max_change = 0.0F;
     for (float x = -249.0F; x < 700.0F; x += 1.0F) {
         const auto now = at(x);
         for (std::size_t channel = 0; channel < 3; ++channel) {
-            most = std::max(most, std::abs(now[channel] - before[channel]));
+            max_change = std::max(max_change, std::abs(now[channel] - before[channel]));
         }
         before = now;
     }
     // In one step, each of the four lights changes by less than the light factor divided by the light's range, and so
     // does the ambient light.
-    CHECK(most < 0.03F);
-    CHECK(most > 0.0F);
+    CHECK(max_change < 0.03F);
+    CHECK(max_change > 0.0F);
 }
 
 TEST_CASE("carried_lights creates the lights of a prop's kind at the positions the game gives them") {

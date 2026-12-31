@@ -15,13 +15,13 @@ constexpr glm::vec3 up{0.0F, 1.0F, 0.0F};
 
 void Orbit::frame(const odl::model::Drawable& drawable, const odl::model::Pose& pose) {
     const auto world = odl::render::ModelRenderer::axis_conversion();
-    glm::vec3 lowest(std::numeric_limits<float>::max());
-    glm::vec3 highest(std::numeric_limits<float>::lowest());
+    glm::vec3 min_corner(std::numeric_limits<float>::max());
+    glm::vec3 max_corner(std::numeric_limits<float>::lowest());
     for (std::size_t mesh = 0; mesh < drawable.meshes.size(); ++mesh) {
         for (const auto& vertex : drawable.skinned_vertices(pose, mesh)) {
             const auto point = glm::vec3(world * glm::vec4(vertex.position.x, vertex.position.y, vertex.position.z, 1.0F));
-            lowest = glm::min(lowest, point);
-            highest = glm::max(highest, point);
+            min_corner = glm::min(min_corner, point);
+            max_corner = glm::max(max_corner, point);
         }
     }
     const auto leaf_positions = drawable.leaf_positions(pose);
@@ -29,12 +29,12 @@ void Orbit::frame(const odl::model::Drawable& drawable, const odl::model::Pose& 
         const auto& place = leaf_positions[leaf];
         const auto centre = glm::vec3(world * glm::vec4(place.x, place.y, place.z, 1.0F));
         const glm::vec3 half_extent(drawable.leaves[leaf].size * odl::model::Leaf::extent);
-        lowest = glm::min(lowest, centre - half_extent);
-        highest = glm::max(highest, centre + half_extent);
+        min_corner = glm::min(min_corner, centre - half_extent);
+        max_corner = glm::max(max_corner, centre + half_extent);
     }
-    const bool empty = lowest.x > highest.x;
-    centre_ = empty ? glm::vec3(0.0F) : (lowest + highest) * 0.5F;
-    radius_ = empty ? 1.0F : std::max(glm::length(highest - lowest) * 0.5F, 1e-3F);
+    const bool empty = min_corner.x > max_corner.x;
+    centre_ = empty ? glm::vec3(0.0F) : (min_corner + max_corner) * 0.5F;
+    radius_ = empty ? 1.0F : std::max(glm::length(max_corner - min_corner) * 0.5F, 1e-3F);
 }
 
 odl::render::View Orbit::view(float aspect) const {

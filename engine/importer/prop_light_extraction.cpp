@@ -29,7 +29,7 @@ namespace {
 
 // The message that the routine that makes a prop logs when it cannot load the record of the prop's kind.
 constexpr std::string_view failure_message = "DEEP6: Error Loading PROP RECNO# %d";
-constexpr std::uint32_t farthest_message_from_entry = 0x100;
+constexpr std::uint32_t max_message_from_entry = 0x100;
 constexpr std::uint64_t step_limit = 200'000;
 constexpr std::uint32_t max_kinds = 4096;
 
@@ -70,11 +70,11 @@ constexpr std::uint32_t angles_argument = scratch + 0x110;
 
 // A routine with at most this many instructions, whose every path can be followed and that calls only such
 // routines or math functions of the C library, computes something and is run.
-constexpr std::size_t longest_run_routine = 256;
+constexpr std::size_t max_run_routine = 256;
 constexpr int deepest_run_calls = 2;
 // The maximum number of instructions of a C library routine that applies an x87 instruction to a number,
 // itself or through another routine.
-constexpr std::size_t longest_library_routine = 32;
+constexpr std::size_t max_library_routine = 32;
 
 // One field of an object marks it as a prop and holds its slot in the low word.
 constexpr std::uint32_t is_a_prop = 0x08000000;
@@ -82,7 +82,7 @@ constexpr std::uint32_t slot = 5;
 constexpr std::uint32_t thing = scratch;
 constexpr std::uint32_t thing_fields = scratch_size / 4;
 // The largest offset from a routine's entry of a reference to the table of kinds.
-constexpr std::uint32_t farthest_kind_from_entry = 0x1000;
+constexpr std::uint32_t max_kind_from_entry = 0x1000;
 
 constexpr float quarter_turn = 256.0F;
 // The amount by which a probe changes one argument.
@@ -229,7 +229,7 @@ private:
     // which the routine or one it calls holds.
     Part function_of(std::uint32_t target) {
         const auto& flow = flow_of(target);
-        if (flow.stack_release != 0 || flow.instructions > longest_library_routine) {
+        if (flow.stack_release != 0 || flow.instructions > max_library_routine) {
             return Part::Skipped;
         }
         bool sine = flow.sine;
@@ -252,7 +252,7 @@ private:
 
     bool works_something_out(std::uint32_t target, int depth) {
         const auto& flow = flow_of(target);
-        if (!flow.complete || flow.instructions > longest_run_routine) {
+        if (!flow.complete || flow.instructions > max_run_routine) {
             return false;
         }
         const auto targets = flow.call_targets;
@@ -928,7 +928,7 @@ void add_factors(const PeImage& image, PropMaker& maker, PropLightTable& table) 
     FactorSetter setter(image, maker.kinds());
     std::set<std::uint32_t> tried;
     for (const auto kinds_by_slot : maker.notes_of_the_kind()) {
-        for (const auto& mention : routines_mentioning(image, {kinds_by_slot}, farthest_kind_from_entry)) {
+        for (const auto& mention : routines_mentioning(image, {kinds_by_slot}, max_kind_from_entry)) {
             if (tried.insert(mention.entry).second && setter.take(mention.entry, kinds_by_slot)) {
                 setter.fill(table);
                 return;
@@ -942,8 +942,7 @@ void add_factors(const PeImage& image, PropMaker& maker, PropLightTable& table) 
 
 PropLightTable extract_prop_lights(const PeImage& image) {
     PropMaker maker(image);
-    for (const auto& mention :
-         routines_mentioning(image, find_text(image, failure_message), farthest_message_from_entry)) {
+    for (const auto& mention : routines_mentioning(image, find_text(image, failure_message), max_message_from_entry)) {
         if (maker.take(mention.entry)) {
             auto table = maker.table();
             add_factors(image, maker, table);

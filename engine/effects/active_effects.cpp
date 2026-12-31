@@ -45,13 +45,13 @@ constexpr float creeping_speed = 1024.0F;
 constexpr float creeping_speed_in_steam = 1536.0F;
 constexpr float creeping_seconds = 30.0F;
 constexpr float creeps_under_the_ground = 128.0F;
-constexpr float most_rising = 512.0F;
+constexpr float max_rise = 512.0F;
 constexpr float seconds_once_a_swarm_stopped = 2.0F;
 constexpr float whirl_seconds = 3.5F;
 // A homing kind aims at this fraction of the target's height, as long as the cosine of the angle it has to
 // turn by is at least this.
 constexpr float aimed_up_its_target = 0.75F;
-constexpr float least_homing_cosine = 0.83F;
+constexpr float min_homing_cosine = 0.83F;
 // A flight meets a creature that a ball of this radius about it touches, and a beam one that it passes this near.
 constexpr float width_of_a_flight = 256.0F;
 constexpr float width_of_a_beam = 128.0F;
@@ -525,7 +525,7 @@ bool ActiveEffects::advance_homing(Effect& effect, const EffectBehaviour& behavi
     if (body && !effect.astray) {
         const Vec3 aim = body->position + Vec3{0.0F, body->height * aimed_up_its_target, 0.0F} - effect.position;
         const float away = length(aim);
-        if (away > 0.0F && dot(aim, effect.direction) / away >= least_homing_cosine) {
+        if (away > 0.0F && dot(aim, effect.direction) / away >= min_homing_cosine) {
             effect.direction = aim * (1.0F / away);
         } else {
             effect.astray = true;
@@ -543,7 +543,7 @@ bool ActiveEffects::advance_homing(Effect& effect, const EffectBehaviour& behavi
     }
     if (behaviour.creeps_under) {
         if (const auto ground = around.ground_at ? around.ground_at(effect.position) : std::nullopt) {
-            effect.position.y += seconds * std::min(*ground - *behaviour.creeps_under - effect.position.y, most_rising);
+            effect.position.y += seconds * std::min(*ground - *behaviour.creeps_under - effect.position.y, max_rise);
         }
         // A creeping effect that the world stopped no longer homes.
         effect.astray = effect.astray || (step.stopped && !step.met);

@@ -90,7 +90,7 @@ ItemRecord decode_item_record(std::span<const std::byte> record) {
     if (steam) {
         reader.seek(0xCE);
         item.quality = u16();
-        item.lowest_rolled_quality = u16();
+        item.min_rolled_quality = u16();
         reader.seek(0xE6);
         item.mana_cost = u16();
         item.critical_bonus = i16();

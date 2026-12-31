@@ -27,7 +27,7 @@ private:
 // Count, sides and base of a roll: base plus count rolls of 1..sides.
 struct Dice {
     // When count, sides and base are all at most this, a roll is fast and its sum fits in 32 bits.
-    static constexpr std::uint32_t most = 0x7FFF;
+    static constexpr std::uint32_t max_value = 0x7FFF;
 
     std::uint32_t count = 0;
     std::uint32_t sides = 0;

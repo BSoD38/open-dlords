@@ -468,7 +468,7 @@ int cmd_item(std::span<const std::string> args) {
     std::cout << '\n';
     line("regeneration seconds", item.regeneration_seconds);
     line("quality", item.quality);
-    line("lowest rolled quality", item.lowest_rolled_quality);
+    line("min rolled quality", item.min_rolled_quality);
     return 0;
 }
 
@@ -653,9 +653,9 @@ int cmd_character_rules(std::span<const std::string> args) {
     for (std::size_t number = 0; number < rules.classes.size(); ++number) {
         const auto& each = rules.classes[number];
         std::cout << "  " << name(class_names, number);
-        print_numbers("asks for", each.least_attributes);
-        for (const auto& least : each.least_skills) {
-            std::cout << ", " << name(skill_names, least.skill) << " at " << int{least.level};
+        print_numbers("asks for", each.min_attributes);
+        for (const auto& required : each.min_skills) {
+            std::cout << ", " << name(skill_names, required.skill) << " at " << int{required.level};
         }
         std::cout << "\n    has";
         for (const auto skill : each.skills) {
@@ -1216,9 +1216,9 @@ int cmd_save(std::span<const std::string> args) {
             std::cout << " for skills and " << member.attribute_points << " for attributes";
         }
         std::cout << ", gold " << member.gold << "\n  hit points " << member.hit_points << " of "
-                  << member.most_hit_points;
+                  << member.max_hit_points;
         if (steam) {
-            std::cout << ", mana " << member.mana << " of " << member.most_mana;
+            std::cout << ", mana " << member.mana << " of " << member.max_mana;
         }
         std::cout << ", condition " << member.condition << "\n  attributes";
         for (const auto& attribute : member.attributes) {

@@ -16,7 +16,7 @@ namespace {
 
 constexpr float units = formats::world_units_per_level_unit;
 constexpr float rest = level::rest_before_a_plane * units;
-constexpr float step = simulation::Walk::highest_step;
+constexpr float step = simulation::Walk::max_step_height;
 constexpr Body body{358.0F, 1600.0F};
 
 const Planes ground = box({-4000, -64, -4000}, {4000, 0, 4000});

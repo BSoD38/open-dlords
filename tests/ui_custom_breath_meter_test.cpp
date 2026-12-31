@@ -51,9 +51,9 @@ bool in_the_hollow(const Sprite& sprite) {
 }
 
 // A meter that has come, of a member with all of its breath of 20 seconds.
-BreathMeter under_water(float most = 20.0F) {
+BreathMeter under_water(float max_seconds = 20.0F) {
     auto made = meter();
-    made.advance(0.2F, most, most, true);
+    made.advance(0.2F, max_seconds, max_seconds, true);
     return made;
 }
 
@@ -277,9 +277,9 @@ TEST_CASE("the breath meter pulses in red when the breath runs low") {
         ui::Colour plate;
         ui::Colour bubble;
     };
-    const auto colours_after = [](float seconds, float left, float most) {
+    const auto colours_after = [](float seconds, float left, float max_seconds) {
         auto shown = meter();
-        shown.advance(seconds, left, most, true);
+        shown.advance(seconds, left, max_seconds, true);
         const auto sprites = sprites_of(shown);
         return Colours{of_texture(sprites, plate).front().colour, of_texture(sprites, bubble).front().colour};
     };

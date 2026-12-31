@@ -50,8 +50,8 @@ using namespace odl;
 namespace {
 
 constexpr float still_frame = 1.0F / 60.0F;
-constexpr std::size_t largest_crowd = 10000;
-constexpr float longest_seconds = 3600.0F;
+constexpr std::size_t max_crowd = 10000;
+constexpr float max_seconds = 3600.0F;
 
 struct Options {
     fs::path game_dir;
@@ -433,11 +433,10 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         options.field_of_view_degrees &&
         !(*options.field_of_view_degrees >= 1.0 && *options.field_of_view_degrees <= 179.0);
     if (names.empty() || names.size() > 2 || names_a_model_twice || options.orbit.zoom <= 0.0F ||
-        !(options.seconds >= 0.0F && options.seconds <= longest_seconds) ||
-        (options.style && *options.style >= data::BodyTable::style_count) ||
-        not_for_what_is_shown || (options.unlit && options.light_alone) || doors_too_far || no_such_hour ||
-        no_such_field_of_view ||
-        bad_view_distance || (options.crowd && (*options.crowd == 0 || *options.crowd > largest_crowd))) {
+        !(options.seconds >= 0.0F && options.seconds <= max_seconds) ||
+        (options.style && *options.style >= data::BodyTable::style_count) || not_for_what_is_shown ||
+        (options.unlit && options.light_alone) || doors_too_far || no_such_hour || no_such_field_of_view ||
+        bad_view_distance || (options.crowd && (*options.crowd == 0 || *options.crowd > max_crowd))) {
         return std::nullopt;
     }
     if (options.level && options.no_props && (options.launch || options.emit)) {
@@ -946,7 +945,7 @@ int shoot(const Options& options, const Models& models, std::size_t index,
 int show(const Options& options, const Models& models, std::size_t index,
          std::optional<std::size_t> animation) {
     constexpr float turn_per_pixel = 0.008F;
-    constexpr float highest_pitch = 1.5F;
+    constexpr float max_pitch = 1.5F;
     constexpr float zoom_per_notch = 1.1F;
     constexpr std::size_t page = 25;
 
@@ -985,7 +984,7 @@ int show(const Options& options, const Models& models, std::size_t index,
             case SDL_EVENT_MOUSE_MOTION:
                 if ((event.motion.state & SDL_BUTTON_LMASK) != 0) {
                     orbit.yaw += event.motion.xrel * turn_per_pixel;
-                    orbit.pitch = std::clamp(orbit.pitch + event.motion.yrel * turn_per_pixel, -highest_pitch, highest_pitch);
+                    orbit.pitch = std::clamp(orbit.pitch + event.motion.yrel * turn_per_pixel, -max_pitch, max_pitch);
                 }
                 break;
             case SDL_EVENT_MOUSE_WHEEL:

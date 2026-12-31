@@ -65,11 +65,11 @@ public:
     void set_reg(Register index, std::uint32_t value) { regs_[index] = value; }
     std::vector<std::byte> read(std::uint32_t address, std::size_t size) const;
     std::uint32_t read_u32(std::uint32_t address) const { return read_value(address, 4); }
-    // The zero-terminated text at `address`. Returns nothing if it is longer than `most` or runs into
-    // memory that is not there.
-    std::optional<std::string> text(std::uint32_t address, std::size_t most) const;
+    // The zero-terminated text at `address`. Returns nothing if it is longer than `max_length` or runs into memory that
+    // is not there.
+    std::optional<std::string> text(std::uint32_t address, std::size_t max_length) const;
     // Like `text`, for the string that the pointer at `address` points to.
-    std::optional<std::string> pointed_text(std::uint32_t address, std::size_t most) const;
+    std::optional<std::string> pointed_text(std::uint32_t address, std::size_t max_length) const;
     void write_u32(std::uint32_t address, std::uint32_t value);
     // Every REP STOS that ran, in order.
     const std::vector<Fill>& fills() const { return fills_; }

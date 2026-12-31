@@ -575,26 +575,26 @@ int CombatRules::shortfall_of_gear(const data::Character& member, const data::It
     return missing;
 }
 
-std::int32_t CombatRules::most_hit_points(const data::Character& member) const {
+std::int32_t CombatRules::max_hit_points(const data::Character& member) const {
     const int vitality = attribute_in_use(member, data::Vitality);
-    return steam_version_ ? steam::most_hit_points(classes_of(member), member.level, vitality)
-                          : collectors::most_hit_points(vitality);
+    return steam_version_ ? steam::max_hit_points(classes_of(member), member.level, vitality)
+                          : collectors::max_hit_points(vitality);
 }
 
-std::int32_t CombatRules::most_mana(const data::Character& member) const {
+std::int32_t CombatRules::max_mana(const data::Character& member) const {
     const int intellect = attribute_in_use(member, data::Intellect);
-    return steam_version_ ? steam::most_mana(classes_of(member), member.level, intellect) : 0;
+    return steam_version_ ? steam::max_mana(classes_of(member), member.level, intellect) : 0;
 }
 
-std::int32_t CombatRules::most_breath(const data::Character& member) const {
-    constexpr int most_by_skill = 60;
+std::int32_t CombatRules::max_breath(const data::Character& member) const {
+    constexpr int max_by_skill = 60;
     const int unskilled = attribute_in_use(member, data::Vitality) + 10;
-    return unskilled + (steam_version_ ? 10 * (skill_of(member, 32) + 1)
-                                       : std::min(10 * skill_of(member, 18), most_by_skill));
+    return unskilled +
+           (steam_version_ ? 10 * (skill_of(member, 32) + 1) : std::min(10 * skill_of(member, 18), max_by_skill));
 }
 
 std::int32_t CombatRules::drowning_damage(const data::Character& member, std::minstd_rand& random) const {
-    const int tenth = most_hit_points(member) / 10;
+    const int tenth = max_hit_points(member) / 10;
     return std::max(tenth, 1) + 1 + below(random, std::max(tenth, 2));
 }
 
@@ -668,8 +668,8 @@ int CombatRules::delay_ms(const data::Character& member, const data::ItemTable& 
 }
 
 float CombatRules::attack_delay(const data::Character& member, const data::ItemTable& items) const {
-    constexpr int least_ms = 200;
-    return static_cast<float>(std::max(delay_ms(member, items), least_ms)) / 1000.0F;
+    constexpr int min_ms = 200;
+    return static_cast<float>(std::max(delay_ms(member, items), min_ms)) / 1000.0F;
 }
 
 float CombatRules::shot_delay(const data::Character& member, const data::ItemTable& items, bool thrown) const {
@@ -702,7 +702,7 @@ AttackResult CombatRules::resolve_missile(Fighter attacker, const Weapon& missil
 
 std::int32_t CombatRules::condition_after(const AttackResult& result, const HeldShield& shield,
                                           std::minstd_rand& random) const {
-    constexpr int most_skill = 1000;
+    constexpr int max_skill = 1000;
     const auto& [item, condition, skill, grade] = shield;
     if (result.on_shield <= 1 || !can_wear(item)) {
         return condition;
@@ -711,7 +711,7 @@ std::int32_t CombatRules::condition_after(const AttackResult& result, const Held
     if (steam_version_) {
         stands = worn_rating(stands, percent_left(item, condition));
         if (skill) {
-            const int known = std::clamp(*skill, 0, most_skill);
+            const int known = std::clamp(*skill, 0, max_skill);
             stands = std::min(static_cast<int>(((known - grade) * 0.1 + 2.0) * stands), known);
         }
         stands = std::max(stands, 1);
@@ -883,9 +883,9 @@ float push_of(const AttackResult& result, const Fighter& attacker, const Fighter
         return 0.0F;
     }
     const float added = added_push(attacker.body_type);
-    const float least = attacker.member || added > 0.0F ? 3072.0F : 1536.0F;
+    const float min_push = attacker.member || added > 0.0F ? 3072.0F : 1536.0F;
     const auto force = static_cast<float>(less ? result.force / 2 : result.force);
-    const float push = std::min(128.0F * force + least, 5120.0F) + added;
+    const float push = std::min(128.0F * force + min_push, 5120.0F) + added;
     const auto weight = static_cast<float>(std::min(target.weight, 200));
     return push * share_of_a_push(target.body_type) * (1.0F - 0.0008F * weight);
 }
@@ -896,7 +896,7 @@ HitReaction CombatRules::hit_reaction(const DamageTaken& damage, bool recently_h
     if (is_felt_though_stopped(body_type) && damage.lost < 5 + below(random, 5)) {
         return {};
     }
-    const bool slight = steam_version_ ? recently_hurt || std::int64_t{damage.lost} * 20 <= damage.most
+    const bool slight = steam_version_ ? recently_hurt || std::int64_t{damage.lost} * 20 <= damage.max_hit_points
                                        : recently_hurt && damage.lost <= below(random, damage.left) + 2;
     if (slight) {
         return {.slight = true};
@@ -910,7 +910,7 @@ HitReaction CombatRules::hit_reaction(const DamageTaken& damage, bool recently_h
     }
     int hardness = 0;
     if (steam_version_) {
-        hardness = static_cast<int>(felt * 20 / std::max(damage.most, 1));
+        hardness = static_cast<int>(felt * 20 / std::max(damage.max_hit_points, 1));
         if (hardness < 2) {
             return {};
         }

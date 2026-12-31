@@ -32,7 +32,7 @@ struct StatusBar {
         // Each byte is a character code of the game.
         std::string_view name{};
         int hit_points = 0;
-        int most_hit_points = 0;
+        int max_hit_points = 0;
         int experience = 0;
         // The total experience of the level that the member has, and of the next level.
         int experience_of_level = 0;

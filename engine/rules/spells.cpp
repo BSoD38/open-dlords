@@ -190,21 +190,21 @@ void fill_both(Effects& at) {
 }
 
 void fill_collectors(Effects& at) {
-    constexpr float most_of_it = 0.75F;
+    constexpr float falloff_start = 0.75F;
     constexpr Growing small{1536, 512, 3072};
     constexpr Growing middle{2048, 1024, 4096};
     constexpr Growing nova{10240, 4096, 16384};
-    at[2] = blast({2, 4, 4}, magic, small, most_of_it);
-    at[16] = blast({2, 4, 2}, magic, small, most_of_it);
-    at[3] = blast({2, 6, 6}, fire, middle, most_of_it);
-    at[33] = blast({3, 6, 12}, ice, middle, most_of_it);
-    at[15] = blast({3, 3, 3}, magic, {1780, 768, 3072}, most_of_it);
-    at[88] = blast({5, 5, 5}, magic, {4096, 3072, 6048}, most_of_it);
+    at[2] = blast({2, 4, 4}, magic, small, falloff_start);
+    at[16] = blast({2, 4, 2}, magic, small, falloff_start);
+    at[3] = blast({2, 6, 6}, fire, middle, falloff_start);
+    at[33] = blast({3, 6, 12}, ice, middle, falloff_start);
+    at[15] = blast({3, 3, 3}, magic, {1780, 768, 3072}, falloff_start);
+    at[88] = blast({5, 5, 5}, magic, {4096, 3072, 6048}, falloff_start);
     at[88].types = evil;
-    at[32] = blast({4, 6, 20}, magic, nova, most_of_it);
-    at[31] = blast({4, 8, 28}, ice, nova, most_of_it);
-    at[30] = blast({4, 10, 36}, fire, nova, most_of_it);
-    at[79] = blast({6, 8, 38}, untyped, nova, most_of_it);
+    at[32] = blast({4, 6, 20}, magic, nova, falloff_start);
+    at[31] = blast({4, 8, 28}, ice, nova, falloff_start);
+    at[30] = blast({4, 10, 36}, fire, nova, falloff_start);
+    at[79] = blast({6, 8, 38}, untyped, nova, falloff_start);
     at[79].centre = Centre::TargetOrCaster;
     at[3].burns = at[15].burns = at[30].burns = true;
     at[33].freezes = at[31].freezes = true;
@@ -217,14 +217,14 @@ void fill_collectors(Effects& at) {
 
     constexpr Growing wide{4096, 4096};
     constexpr Growing near{3072, 3072};
-    at[11] = condition_round(Centre::Caster, Condition::Afraid, {3, 10, 30}, wide, most_of_it, true);
-    at[51] = condition_round(Centre::Caster, Condition::Asleep, {2, 10, 10}, wide, most_of_it, true);
+    at[11] = condition_round(Centre::Caster, Condition::Afraid, {3, 10, 30}, wide, falloff_start, true);
+    at[51] = condition_round(Centre::Caster, Condition::Asleep, {2, 10, 10}, wide, falloff_start, true);
     at[84] = condition_round(Centre::Caster, Condition::Silenced, {3, 5, 15}, wide, 0.9F, true);
-    at[12] = condition_round(Centre::Caster, {}, {3, 10, 30}, wide, most_of_it, true);
+    at[12] = condition_round(Centre::Caster, {}, {3, 10, 30}, wide, falloff_start, true);
     at[12].statuses = {Status::Slowed};
-    at[44] = condition_round(Centre::Caster, {}, {2, 10, 10}, near, most_of_it, true);
+    at[44] = condition_round(Centre::Caster, {}, {2, 10, 10}, near, falloff_start, true);
     at[44].statuses = {Status::Weakened};
-    at[49] = condition_round(Centre::Caster, {}, {2, 10, 10}, near, most_of_it, true);
+    at[49] = condition_round(Centre::Caster, {}, {2, 10, 10}, near, falloff_start, true);
     at[49].statuses = {Status::Softened};
     at[80] = condition_on_one(Condition::Charmed, {1, 10, 10}, petrification, true);
     at[77] = condition_on_one(Condition::Frozen, {2, 10, 20}, ice, true);
@@ -269,10 +269,10 @@ void fill_collectors(Effects& at) {
 }
 
 void fill_steam(Effects& at) {
-    constexpr float most_of_it = 0.75F;
-    at[2] = blast({2, 4, 6}, magic, {1024}, most_of_it);
-    at[16] = blast({2, 4, 10}, magic, {1024}, most_of_it);
-    at[41] = blast({4, 3, 8}, ice, {1024}, most_of_it);
+    constexpr float falloff_start = 0.75F;
+    at[2] = blast({2, 4, 6}, magic, {1024}, falloff_start);
+    at[16] = blast({2, 4, 10}, magic, {1024}, falloff_start);
+    at[41] = blast({4, 3, 8}, ice, {1024}, falloff_start);
     at[3] = blast({4, 3, 20}, fire, {2560}, 1);
     at[33] = blast({3, 5, 33}, ice, {2048}, 1);
     at[15] = blast({2, 3, 18}, magic, {1536}, 1);
@@ -283,8 +283,8 @@ void fill_steam(Effects& at) {
     at[79].centre = Centre::TargetOrCaster;
     at[88] = blast({7, 6, 30}, magic, {7680}, 1);
     at[88].types = evil;
-    at[112] = blast({4, 3, 6}, petrification, {3840}, most_of_it);
-    at[109] = blast({1, 4, 2}, petrification, {3840}, most_of_it);
+    at[112] = blast({4, 3, 6}, petrification, {3840}, falloff_start);
+    at[109] = blast({1, 4, 2}, petrification, {3840}, falloff_start);
     at[109].skill = 21;
     at[3].burns = at[15].burns = at[30].burns = true;
     at[33].freezes = at[31].freezes = true;
@@ -403,8 +403,8 @@ int grown_by_level(int amount, const SpellCaster& caster) {
 // 1.5C `0041c980` for a caster whose skill is below the level of the spell. The dice shrink once nothing is left of
 // what is added to them.
 Dice shrunk(int count, int sides, int base, int surplus) {
-    const auto highest = static_cast<float>(count * sides + base);
-    float less = highest * static_cast<float>(surplus) * 0.1F - 0.5F;
+    const auto max_roll = static_cast<float>(count * sides + base);
+    float less = max_roll * static_cast<float>(surplus) * 0.1F - 0.5F;
     if (-truncated(less) < base) {
         base += truncated(less);
     } else {
@@ -439,14 +439,14 @@ int points_drained(const SpellEffect& effect, const SpellPower& power, int damag
 
 // Steam `0041ff80` and `00429870`: a hold on a member is half as long after each recent one, and fails after three.
 int held(int ms, bool member, int& recent) {
-    constexpr int longest_ms = 8000;
+    constexpr int max_ms = 8000;
     if (!member) {
         return ms;
     }
     if (recent > 2) {
         return 0;
     }
-    return std::min(ms, longest_ms) >> recent++;
+    return std::min(ms, max_ms) >> recent++;
 }
 
 bool has_a_magic_shield(const SpellTarget& target) {
@@ -568,7 +568,7 @@ float Spells::grown(const Growing& value, const SpellEffect& effect, const Spell
     const float now = effect.grows && value.step > 0
                           ? collectors::grown(value.base, value.step, surplus(effect, caster), multiplier(caster))
                           : value.base;
-    return value.most > 0 ? std::min(now, value.most) : now;
+    return value.max > 0 ? std::min(now, value.max) : now;
 }
 
 // 1.5C `0041c980`, Steam `00421110`.
@@ -853,7 +853,7 @@ int Spells::aura(const SpellEffect& effect, const SpellCaster& caster) const {
     return truncated(grown(effect.aura, effect, caster));
 }
 
-SpellCure Spells::cure(const SpellEffect& effect, const SpellCaster& caster, int most_hit_points,
+SpellCure Spells::cure(const SpellEffect& effect, const SpellCaster& caster, int max_hit_points,
                        std::minstd_rand& random) const {
     constexpr auto of_poison = bits({Condition::Poisoned, Condition::Ill});
     const auto rolled = [&](const Dice& dice) {
@@ -868,7 +868,7 @@ SpellCure Spells::cure(const SpellEffect& effect, const SpellCaster& caster, int
                                    : SpellCure{.seconds_off_holds = static_cast<float>(rolled({3, 10, 30}))};
     case 86:
         if (!steam_version_) {
-            return {.points = rolled({1, 1, static_cast<std::uint32_t>(most_hit_points)})};
+            return {.points = rolled({1, 1, static_cast<std::uint32_t>(max_hit_points)})};
         }
         break;
     case 95:
@@ -882,11 +882,11 @@ SpellCure Spells::cure(const SpellEffect& effect, const SpellCaster& caster, int
         if (!steam_version_ && rolled({1, 1, 9}) < 10) {
             return {};
         }
-        return {.points = most_hit_points,
+        return {.points = max_hit_points,
                 .ends = holds | of_poison | bits({Condition::Afraid, Condition::Charmed, Condition::Silenced}) |
                         (steam_version_ ? bits({Condition::Blind}) : 0U),
                 .ends_statuses = true};
-    case 100: return {.points = most_hit_points / 2};
+    case 100: return {.points = max_hit_points / 2};
     default: break;
     }
     return {.points = rolled(effect.dice)};
@@ -898,11 +898,11 @@ int Spells::poison_of_level(int level, DamageType type, const SpellCaster& caste
     const auto left = [&](DamageType asked) {
         return left_after_resistance(100 * level, asked, caster, target, false, random);
     };
-    int least = left(DamageType::Poison);
-    if (least > 0 && type != DamageType::Poison) {
-        least = std::min(least, left(type));
+    int min_left = left(DamageType::Poison);
+    if (min_left > 0 && type != DamageType::Poison) {
+        min_left = std::min(min_left, left(type));
     }
-    return least < 1 ? 0 : std::min(least / 100 + 1, level);
+    return min_left < 1 ? 0 : std::min(min_left / 100 + 1, level);
 }
 
 // Steam `00420e60`.

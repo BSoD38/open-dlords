@@ -363,7 +363,7 @@ struct Volley {
     int effect = 0;
     std::uint16_t carries = 0;
     int count = 3;
-    std::array<int, 2> least_turns{1, 2};
+    std::array<int, 2> min_turns{1, 2};
 };
 
 std::optional<Volley> volley_of(std::uint16_t spell) {
@@ -384,8 +384,7 @@ std::vector<Launch> launches_of(std::uint16_t spell, const Caster& caster, const
         const auto mouth = mouth_of(spell, caster);
         std::vector<Launch> launches{
             {.effect = volley->breath, .spell = volley->breath_carries, .after = motion.first, .socket = mouth}};
-        const std::array turns{-(volley->least_turns[0] + below(random, 7)), 0,
-                               volley->least_turns[1] + below(random, 7)};
+        const std::array turns{-(volley->min_turns[0] + below(random, 7)), 0, volley->min_turns[1] + below(random, 7)};
         for (std::size_t i = 0; i < static_cast<std::size_t>(volley->count); ++i) {
             launches.push_back({.effect = volley->effect,
                                 .spell = volley->carries,
@@ -508,20 +507,20 @@ float time_of(const Spell& spell, const Caster& caster) {
         }
     }
     if (caster.steam_version) {
-        constexpr int longest_with_flash = 500;
-        return in_seconds(caster.quick ? std::min(time_ms, longest_with_flash) : time_ms);
+        constexpr int max_ms_with_flash = 500;
+        return in_seconds(caster.quick ? std::min(time_ms, max_ms_with_flash) : time_ms);
     }
-    const int least = time_ms / 4;
+    const int min_ms = time_ms / 4;
     if (spell.school != data::SpellSchool::Creatures) {
         time_ms -= static_cast<int>(100.0F * std::max(caster.levels_above, 0.0F));
     }
     if (caster.quick) {
         time_ms -= time_ms / 2;
     }
-    return in_seconds(std::max(time_ms, least));
+    return in_seconds(std::max(time_ms, min_ms));
 }
 
-float least_time_of(const std::optional<std::size_t>& action) {
+float min_time_of(const std::optional<std::size_t>& action) {
     return action == 0x31 ? 2.1F : action == stream_from_both_hands ? 3.3F : 0.0F;
 }
 
@@ -555,7 +554,7 @@ Cast cast_of(const Spell& spell, const Caster& caster, std::minstd_rand& random)
     cast.busy = motion.busy;
     cast.ready_after = in_passing || (steam && caster.member && spell.number == 109)
                            ? 0.0F
-                           : std::max(seconds, least_time_of(motion.action));
+                           : std::max(seconds, min_time_of(motion.action));
     if (caster.silenced && !breath && !in_passing && !(steam && caster.member && spell.number == 109)) {
         return cast;
     }
@@ -600,7 +599,7 @@ std::optional<Cast> invoked_cast_of(const Spell& spell, const Caster& member) {
         return Cast{.launches = launches_of(number, member, motion, unused),
                     .emitters = emitters_of(number, member, motion),
                     .action = motion.action,
-                    .ready_after = std::max(seconds, least_time_of(motion.action))};
+                    .ready_after = std::max(seconds, min_time_of(motion.action))};
     }
     Cast cast{.action = call_with_both_arms, .busy = 1.6F, .ready_after = seconds};
     if (number == 38) {
@@ -654,9 +653,9 @@ std::optional<Cast> cast_of_a_weapon(int number, const Caster& caster) {
     return cast;
 }
 
-float put_off(float held_for, int damage, int most_hit_points, int times) {
+float put_off(float held_for, int damage, int max_hit_points, int times) {
     const float percent =
-        std::min(500.0F * static_cast<float>(damage) / static_cast<float>(std::max(most_hit_points, 1)),
+        std::min(500.0F * static_cast<float>(damage) / static_cast<float>(std::max(max_hit_points, 1)),
                  30.0F - 10.0F * static_cast<float>(times));
     return held_for * std::max(percent, 0.0F) / 100.0F;
 }
@@ -739,9 +738,9 @@ std::optional<ChosenSpell> drawn_spell(const MonsterRecord& kind, const data::Sp
 
 bool casts_from_here(const MonsterRecord& kind, const SpellSituation& situation, std::minstd_rand& random) {
     constexpr std::size_t keeps_away = 744;
-    constexpr float farthest = 32768.0F;
+    constexpr float max_distance = 32768.0F;
     const float distance = situation.distance;
-    if (distance >= farthest) {
+    if (distance >= max_distance) {
         return false;
     }
     if (situation.kind == keeps_away) {
@@ -786,10 +785,11 @@ std::optional<ChosenSpell> next_spell(const MonsterRecord& kind, const data::Spe
     return drawn && !has_enough_summoned(drawn->spell) ? drawn : std::nullopt;
 }
 
-float need_of_healing(int hit_points, int most) {
-    return hit_points <= 0 || hit_points >= most
+float need_of_healing(int hit_points, int max_hit_points) {
+    return hit_points <= 0 || hit_points >= max_hit_points
                ? 0.0F
-               : static_cast<float>(most) / static_cast<float>(hit_points) + static_cast<float>(100 / hit_points);
+               : static_cast<float>(max_hit_points) / static_cast<float>(hit_points) +
+                     static_cast<float>(100 / hit_points);
 }
 
 std::set<std::size_t> cast_actions_of_a_member() {

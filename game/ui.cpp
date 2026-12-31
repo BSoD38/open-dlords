@@ -312,8 +312,8 @@ ui::Texture Ui::texture(const formats::Image& image) {
 void Ui::advance(float seconds, const Play& play) {
     if (breath_meter_) {
         const auto& member = play.character();
-        const auto most = static_cast<float>(play.most_breath());
-        breath_meter_->advance(seconds, most - member.under_water_for, most,
+        const auto max_breath = static_cast<float>(play.max_breath());
+        breath_meter_->advance(seconds, max_breath - member.under_water_for, max_breath,
                                member.under_water_for > 0.0F && !play.leader().dead());
     }
 }
@@ -353,7 +353,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
         status_bar_->add(sprites_,
                          {.name = member.name,
                           .hit_points = member.hit_points,
-                          .most_hit_points = play.most_hit_points(),
+                          .max_hit_points = play.max_hit_points(),
                           .experience = member.experience,
                           .experience_of_level = play.growth().experience_of_level(member.level).asked,
                           .experience_of_next_level = play.growth().next_level(member).asked,
@@ -370,16 +370,16 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                             .level = member.level,
                             .classes = member.classes,
                             .hit_points = member.hit_points,
-                            .most_hit_points = play.most_hit_points(),
+                            .max_hit_points = play.max_hit_points(),
                             .mana = member.mana,
-                            .most_mana = play.most_mana(),
+                            .max_mana = play.max_mana(),
                             .experience = member.experience,
                             .experience_of_level = play.growth().experience_of_level(member.level).shown,
                             .experience_of_next_level = play.growth().next_level(member).shown,
                             .poisoned = member.status_effects.has(data::Condition::Poisoned),
                             .afraid = member.status_effects.has(data::Condition::Afraid),
                             .breath = play.breath(),
-                            .most_breath = with_breath ? play.most_breath() : 0},
+                            .max_breath = with_breath ? play.max_breath() : 0},
                            static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
     if (breath_meter_) {
@@ -773,8 +773,8 @@ void Ui::show_spells(Play& play) {
     }
     bool can_mix = false;
     for (const auto& recipe : spells_->reagents) {
-        const int most = play.spell_book().most_mixtures(member, recipe);
-        if (most < 1) {
+        const int max_count = play.spell_book().max_mixtures(member, recipe);
+        if (max_count < 1) {
             continue;
         }
         if (!std::exchange(can_mix, true)) {
@@ -786,7 +786,7 @@ void Ui::show_spells(Play& play) {
         }
         ImGui::PopID();
         ImGui::SameLine();
-        ImGui::Text("%d x %s", most, name_of(items_, recipe.item).c_str());
+        ImGui::Text("%d x %s", max_count, name_of(items_, recipe.item).c_str());
     }
     ImGui::End();
     if (!open) {
@@ -908,12 +908,12 @@ void Ui::show_vitals(const Play& play) const {
     const auto& member = play.character();
     std::string text;
     if (plain(Role::Vitals)) {
-        text = member.name + ": " + std::to_string(member.hit_points) + " of " +
-               std::to_string(play.most_hit_points()) + " hit points";
+        text = member.name + ": " + std::to_string(member.hit_points) + " of " + std::to_string(play.max_hit_points()) +
+               " hit points";
     }
-    if (plain(Role::Breath) && play.breath() < play.most_breath()) {
+    if (plain(Role::Breath) && play.breath() < play.max_breath()) {
         text += (text.empty() ? "Breath " : ", breath ") + std::to_string(play.breath()) + " of " +
-                std::to_string(play.most_breath());
+                std::to_string(play.max_breath());
     }
     if (plain(Role::Vitals) && play.leader().dead()) {
         text += ". Dead: F9 goes back to the saved game.";

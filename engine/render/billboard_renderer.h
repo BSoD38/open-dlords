@@ -55,9 +55,9 @@ public:
     std::size_t drawn() const { return drawn_; }
 
     // The view depths, in world units, between which the game draws a billboard.
-    static constexpr float nearest = 256.0F;
-    static constexpr float farthest = 49152.0F;
-    // A particle starts to fade out at this fraction of `farthest`.
+    static constexpr float min_depth = 256.0F;
+    static constexpr float max_depth = 49152.0F;
+    // A particle starts to fade out at this fraction of `max_depth`.
     static constexpr float fading_from = 0.8F;
 
 private:

@@ -13,7 +13,7 @@ namespace {
 
 // Where a creature on the side of the party looks for a target, and how much nearer than its target another has to be
 // to take that one's place.
-constexpr float farthest_for_an_ally = 10240.0F;
+constexpr float max_ally_distance = 10240.0F;
 constexpr float nearer_by = 256.0F;
 // The scripts of characters that no creature goes for by itself, but one with the last script.
 constexpr std::array<std::int32_t, 5> spared_scripts{46, 76, 78, 100, 103};
@@ -76,7 +76,7 @@ bool Simulation::look_for_a_target(Actor& actor, const std::optional<Target>& me
     if (for_the_party && life.target() == level::first_party_member) {
         life.drop_target();
     }
-    float within = for_the_party ? farthest_for_an_ally : std::numeric_limits<float>::infinity();
+    float within = for_the_party ? max_ally_distance : std::numeric_limits<float>::infinity();
     if (life.target() == level::first_party_member && member) {
         within = life.away_from(*member) - nearer_by;
     } else if (life.behaviour().target) {

@@ -63,8 +63,8 @@ TerrainGridHeader TerrainGridHeader::parse(std::span<const std::byte> start_of_f
     ByteReader reader(start_of_file);
     TerrainGridHeader header;
     header.first_block = read_shape(reader, size, "terrain grid");
-    header.lowest = reader.read<float>();
-    header.highest = reader.read<float>();
+    header.min_height = reader.read<float>();
+    header.max_height = reader.read<float>();
     return header;
 }
 
@@ -111,7 +111,7 @@ TerrainQuadtree TerrainQuadtree::parse(std::span<const std::byte> block) {
         for (std::size_t i = 0; i < count; ++i) {
             Node node;
             node.roughness = reader.read<float>();
-            node.highest = reader.read<float>();
+            node.max_height = reader.read<float>();
             const auto ground = read_ground(reader);
             const auto texture = reader.read<std::uint16_t>();
             const auto texture_flags = reader.read<std::uint16_t>();

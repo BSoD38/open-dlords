@@ -38,7 +38,7 @@ constexpr std::string_view water_file_pattern = "waterart/%s";
 
 constexpr std::uint64_t step_limit = 1'000'000;
 constexpr std::uint32_t page_size = 4096;
-constexpr std::uint32_t farthest_message_from_entry = 0x200;
+constexpr std::uint32_t max_message_from_entry = 0x200;
 
 // The stack arguments of the level reader, after the name in EDX.
 enum LevelArgument : std::size_t {
@@ -545,8 +545,8 @@ struct EncounterGlobals {
 // adjacent addresses, each a time in milliseconds or a distance.
 EncounterGlobals find_encounter_globals(const std::vector<LoaderRun>& runs) {
     constexpr std::size_t numbers = 4;
-    constexpr std::uint32_t least = 1000;
-    constexpr std::uint32_t most = 1'000'000;
+    constexpr std::uint32_t min_value = 1000;
+    constexpr std::uint32_t max_value = 1'000'000;
     std::set<EncounterGlobals> found;
     for (const auto& run : runs) {
         const auto& stores = run.stores;
@@ -554,7 +554,7 @@ EncounterGlobals find_encounter_globals(const std::vector<LoaderRun>& runs) {
             bool fits = stores[first].second <= 1;
             for (std::size_t i = 1; fits && i <= numbers; ++i) {
                 const auto& [address, value] = stores[first + i];
-                fits = address == stores[first + 1].first + 4 * (i - 1) && value >= least && value <= most;
+                fits = address == stores[first + 1].first + 4 * (i - 1) && value >= min_value && value <= max_value;
             }
             if (fits) {
                 found.insert({stores[first].first, stores[first + 1].first});
@@ -816,8 +816,7 @@ std::optional<SegmentTable> table_from(const PeImage& image, std::uint32_t entry
 } // namespace
 
 SegmentTable extract_segment_table(const PeImage& image) {
-    for (const auto& mention :
-         routines_mentioning(image, find_text(image, loader_message), farthest_message_from_entry)) {
+    for (const auto& mention : routines_mentioning(image, find_text(image, loader_message), max_message_from_entry)) {
         // The address follows the first byte of the PUSH.
         if (auto table = table_from(image, mention.entry, mention.address - 1)) {
             return std::move(*table);

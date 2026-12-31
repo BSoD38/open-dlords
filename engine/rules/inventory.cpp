@@ -350,8 +350,8 @@ void Inventory::swap_weapons(Character& member) const {
 
 void Inventory::limit_health_and_mana(Character& member) const {
     const CombatRules rules(steam_version_);
-    member.hit_points = std::min(member.hit_points, rules.most_hit_points(member));
-    member.mana = std::min(member.mana, rules.most_mana(member));
+    member.hit_points = std::min(member.hit_points, rules.max_hit_points(member));
+    member.mana = std::min(member.mana, rules.max_mana(member));
 }
 
 bool Inventory::can_use(const Character& member, std::size_t place) const {
@@ -406,20 +406,20 @@ float Inventory::use(Character& member, std::size_t place, std::minstd_rand& ran
     } else {
         const CombatRules rules(steam_version_);
         const bool heals = item.use_effect == ItemRecord::RestoreHealth;
-        const int most = heals ? rules.most_hit_points(member) : rules.most_mana(member);
+        const int max_points = heals ? rules.max_hit_points(member) : rules.max_mana(member);
         int amount = item.use_parameter;
         if (amount == 0) {
-            amount = most;
+            amount = max_points;
         } else if (steam_version_) {
-            const int least_percent = !heals ? 35 : amount <= 50 ? 15 : amount <= 250 ? 35 : 50;
-            amount = std::max(amount, most * least_percent / 100);
+            const int min_percent = !heals ? 35 : amount <= 50 ? 15 : amount <= 250 ? 35 : 50;
+            amount = std::max(amount, max_points * min_percent / 100);
         }
         if ((member.heraldries >> alchemist & 1U) != 0) {
             amount += amount / 10 + below(random, 2);
         }
         amount = heals ? status_rules.healed(member.status_effects, amount, random) : amount;
         auto& restored = heals ? member.hit_points : member.mana;
-        restored = std::min(restored + amount, std::max(most, restored));
+        restored = std::min(restored + amount, std::max(max_points, restored));
     }
     auto& carried = member.carried[place];
     carried.cooldown = static_cast<float>(item.cooldown_ms) / 1000.0F;

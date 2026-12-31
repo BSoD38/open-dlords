@@ -71,11 +71,11 @@ void append_chunk(std::vector<std::byte>& png, std::string_view type, std::span<
 
 // A zlib stream of stored blocks.
 std::vector<std::byte> stored(std::span<const std::byte> bytes) {
-    constexpr std::size_t longest_block = 0xFFFF;
+    constexpr std::size_t max_block = 0xFFFF;
     std::vector<std::byte> stream{std::byte{0x78}, std::byte{0x01}};
     std::size_t done = 0;
     do {
-        const auto length = std::min(bytes.size() - done, longest_block);
+        const auto length = std::min(bytes.size() - done, max_block);
         const bool last = done + length == bytes.size();
         stream.push_back(last ? std::byte{1} : std::byte{0});
         stream.push_back(static_cast<std::byte>(length & 0xFF));

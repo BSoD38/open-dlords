@@ -52,7 +52,7 @@ inline TestTables build_spells(std::uint32_t data_address, const odl::data::Spel
     const auto recipes = [&](const std::vector<SpellRecipe>& rows, std::size_t part_size, auto write_part) {
         for (const auto& row : rows) {
             data.i32(row.spell).i32(row.item);
-            for (std::size_t part = 0; part < SpellRecipe::most_parts; ++part) {
+            for (std::size_t part = 0; part < SpellRecipe::max_parts; ++part) {
                 if (part < row.parts.size()) {
                     write_part(row.parts[part]);
                 } else {

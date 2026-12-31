@@ -64,7 +64,7 @@ void StatusBar::add(std::vector<Sprite>& sprites, const Member& member, double s
     const auto name = member.name.substr(0, count_fitting(name_font, member.name, 122.0F));
     const float name_x = 114.0F - std::trunc(width_of(name_font, name) / 2.0F);
     add_text(sprites, name_font, name, name_x * scale, 6.0F * scale, {1.0F, 1.0F, 1.0F, 1.0F}, {scale, scale});
-    bar(member.hit_points, member.most_hit_points, hit_points, 26.0F);
+    bar(member.hit_points, member.max_hit_points, hit_points, 26.0F);
     bar(std::int64_t{member.experience} - member.experience_of_level,
         std::int64_t{member.experience_of_next_level} - member.experience_of_level, experience, 39.0F);
     if (member.poisoned) {

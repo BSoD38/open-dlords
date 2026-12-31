@@ -155,8 +155,8 @@ Controls::Command Controls::handle(const SDL_Event& event) {
 }
 
 Controls::Input Controls::take(float seconds) {
-    const auto rate = [&](float& now, float most, Action more, Action less) {
-        const float wanted = (held(more) ? most : 0.0F) - (held(less) ? most : 0.0F);
+    const auto rate = [&](float& now, float max_rate, Action more, Action less) {
+        const float wanted = (held(more) ? max_rate : 0.0F) - (held(less) ? max_rate : 0.0F);
         now = wanted + (now - wanted) * std::exp(-ease_of_keys * seconds);
         return now * seconds;
     };

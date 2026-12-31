@@ -120,7 +120,7 @@ install the file was imported from.
 | 0xA2 | 6 × u8 | `resistances` | 0xB2 |
 | 0xA8 | float | `regeneration_seconds` | 0xB8 |
 | 0xAC | u16 | `quality` | Steam 0xCE |
-| 0xAE | u16 | `lowest_rolled_quality` | Steam 0xD0 |
+| 0xAE | u16 | `min_rolled_quality` | Steam 0xD0 |
 
 ### How the extraction works
 

@@ -58,9 +58,9 @@ Rgb mixed(const Rgb& colour, const Rgb& with, unsigned share_of_256) {
 int cmd_terrain(std::span<const std::string> args) {
     const auto terrain = open_terrain(args[0]);
     const auto& header = terrain.grid_header();
-    std::cout << Terrain::blocks_per_side << " x " << Terrain::blocks_per_side << " blocks of " << Terrain::cells_per_block
-              << " x " << Terrain::cells_per_block << " cells\n"
-              << "heights " << header.lowest << " to " << header.highest << '\n'
+    std::cout << Terrain::blocks_per_side << " x " << Terrain::blocks_per_side << " blocks of "
+              << Terrain::cells_per_block << " x " << Terrain::cells_per_block << " cells\n"
+              << "heights " << header.min_height << " to " << header.max_height << '\n'
               << terrain.textures().textures.size() << " textures\n";
 
     std::size_t water = 0;

@@ -118,9 +118,9 @@ constexpr std::size_t asked_about = 9;
 constexpr std::size_t nobody_left = 11;
 constexpr std::size_t spoken_to = 12;
 constexpr std::size_t done_talking = 13;
-constexpr std::size_t most_waits = 16;
+constexpr std::size_t max_waits = 16;
 // The maximum number of said lines kept until `take_lines` is called.
-constexpr std::size_t most_lines = 16;
+constexpr std::size_t max_lines = 16;
 constexpr char topic_mark = '~';
 // Operand values that stand for the member that the character deals with, for the character itself and for its
 // target. From 0 to `level::first_placed_creature` - 1 they name a member of the party, and from there on a creature.
@@ -165,7 +165,7 @@ constexpr std::int32_t no_facing = -1;
 // Positions are in tenths of a cell.
 constexpr float position_unit = range_unit / 10.0F;
 // A script that executes this many instructions without a wait continues in the next update.
-constexpr int longest_run = 1000;
+constexpr int max_run_steps = 1000;
 
 std::int32_t wrapped(std::int64_t number) { return static_cast<std::int32_t>(static_cast<std::uint32_t>(number)); }
 
@@ -308,20 +308,20 @@ void CharacterScript::mind_member(const Situation& situation) {
 
 void CharacterScript::greet() {
     state_.linked = true;
-    if (state_.waits.size() < most_waits) {
+    if (state_.waits.size() < max_waits) {
         state_.waits.push_back({0, 0.0F, true});
     }
 }
 
 void CharacterScript::wait(std::size_t next, float seconds) {
-    if (state_.waits.size() < most_waits) {
+    if (state_.waits.size() < max_waits) {
         state_.waits.push_back({next, seconds, false});
     }
 }
 
 void CharacterScript::run(std::size_t from, const Situation& situation) {
     next_ = from;
-    for (int steps = 0; steps < longest_run; ++steps) {
+    for (int steps = 0; steps < max_run_steps; ++steps) {
         if (!next_ || *next_ >= code_.size()) {
             return;
         }
@@ -353,7 +353,7 @@ void CharacterScript::show(std::string_view marked, bool overhead, const Situati
         }
         marked.remove_prefix(std::min(part.size() + 1, marked.size()));
     }
-    if (state_.lines.size() == most_lines) {
+    if (state_.lines.size() == max_lines) {
         state_.lines.erase(state_.lines.begin());
     }
     state_.lines.push_back(std::move(line));

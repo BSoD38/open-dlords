@@ -286,15 +286,15 @@ TEST_CASE("a ceiling ends a jump") {
 TEST_CASE("a member goes up and down steps, and falls off what is higher") {
     const World world({ground, box({20, 0, -4000}, {60, 40, 4000}), box({60, 0, -4000}, {400, 80, 4000})});
     auto member = world.member_at({0, rest, 0}, 256.0F);
-    float most_behind = 0.0F;
+    float max_behind = 0.0F;
     for (int i = 0; i < 60; ++i) {
         member.update(frame, forward(), world.paths);
-        most_behind = std::max(most_behind, member.feet().y - member.drawn_feet().y);
+        max_behind = std::max(max_behind, member.feet().y - member.drawn_feet().y);
     }
     CHECK(member.feet().y == doctest::Approx(80 * units + rest));
     CHECK(member.motion() == Motion::Walks);
-    CHECK(most_behind > 100.0F);
-    CHECK(most_behind <= 192.0F);
+    CHECK(max_behind > 100.0F);
+    CHECK(max_behind <= 192.0F);
     member.update(frame, {}, world.paths);
     run(member, {}, world.paths, 1.0F);
     CHECK(member.drawn_feet() == member.feet());

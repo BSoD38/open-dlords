@@ -8,12 +8,10 @@ namespace odl::rules::collectors {
 namespace {
 
 constexpr int first_step = 2000;
-constexpr int longest_step = 1'022'000;
+constexpr int max_step = 1'022'000;
 constexpr int human_start = 10;
 
-int step_after(int step) {
-    return std::min(step * 2, longest_step);
-}
+int step_after(int step) { return std::min(step * 2, max_step); }
 
 } // namespace
 
@@ -70,9 +68,7 @@ int skill_price(const data::CharacterRules& rules, std::span<const std::uint8_t>
     return static_cast<int>(price - static_cast<double>(price) * (intellect - human_start) * 0.005F);
 }
 
-int most_hit_points(int vitality) {
-    return 20 + 2 * vitality;
-}
+int max_hit_points(int vitality) { return 20 + 2 * vitality; }
 
 int parry(int dexterity, int agility) {
     return static_cast<int>((dexterity + agility) * 0.25 - 5.0);

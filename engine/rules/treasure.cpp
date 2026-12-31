@@ -225,9 +225,9 @@ bool turns_encounters_on(const data::ItemRecord& item) {
 std::int32_t amount_picked_up(const data::ItemRecord& item, const data::Character& member, bool steam_version,
                               std::minstd_rand& random) {
     constexpr std::uint8_t alchemy = 37;
-    constexpr std::uint32_t most = 1'000'000;
-    const auto value = static_cast<int>(std::min(item.value, most));
-    const auto quantity = static_cast<int>(std::min(item.quantity, most));
+    constexpr std::uint32_t max_value = 1'000'000;
+    const auto value = static_cast<int>(std::min(item.value, max_value));
+    const auto quantity = static_cast<int>(std::min(item.quantity, max_value));
     if (item.category == ItemRecord::Gold) {
         const int gold = value + below(random, quantity - value);
         return std::max(gold + (finds_better_treasure(member) ? below(random, gold / 4) : 0), 1);

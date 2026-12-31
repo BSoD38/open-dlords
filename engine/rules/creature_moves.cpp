@@ -391,7 +391,7 @@ Move move_of(const Attacker& who, const Roll& roll) {
         auto move = combo_state == 0x15 ? hit(0xB, 0.45F) : combo(hit(10, 0.6F), 850, 300);
         const auto rests = who.kind == 416 && roll(8) == 0;
         move.busy = rests ? 3.0F : 1.5F;
-        move.least_wait = rests ? 3.0F : 0;
+        move.min_wait = rests ? 3.0F : 0;
         return move;
     }
     case 0x1A:
@@ -789,8 +789,8 @@ namespace theft {
 int chance(int thief_level, int victim_level) { return std::min(5 * (thief_level + 10) - victim_level, 90); }
 
 int gold(int victim_level, const Roll& roll) {
-    const int least = std::max(10 * victim_level, 10);
-    return least + static_cast<int>(roll(static_cast<std::size_t>(least / 2)));
+    const int min_gold = std::max(10 * victim_level, 10);
+    return min_gold + static_cast<int>(roll(static_cast<std::size_t>(min_gold / 2)));
 }
 
 std::uint16_t pile(int gold) {

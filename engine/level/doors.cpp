@@ -218,7 +218,7 @@ void MovingDoors::send(std::size_t door, const Order& order, std::optional<std::
             moving.course = Course::Forth;
             moving.speed = order.speed;
             moving.sent = true;
-            moving.left = order.at_most;
+            moving.left = order.max_distance;
             moving.on_and_on = order.on_and_on;
         }
     }

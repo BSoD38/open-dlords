@@ -76,7 +76,7 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
         std::size_t levels = 0;
         std::size_t in_no_light = 0;
         std::size_t in_more_than_two_lights = 0;
-        std::size_t most_lights = 0;
+        std::size_t max_lights = 0;
         std::size_t lit_at_their_edge_alone = 0;
         std::size_t lit_fire_logs = 0;
         std::size_t carried = 0;
@@ -195,7 +195,7 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
                 const auto lighting = odl::level::lighting_of(lights, bsp, sphere->centre, sphere->radius, factors);
                 in_no_light += lighting.lights.empty();
                 in_more_than_two_lights += lighting.lights.size() > 2;
-                most_lights = std::max(most_lights, lighting.lights.size());
+                max_lights = std::max(max_lights, lighting.lights.size());
                 bool by_a_prop = false;
                 for (const auto& light : lighting.lights) {
                     REQUIRE(light.source < lights.size());
@@ -237,7 +237,7 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
         CHECK(lit_by_a_prop == (steam ? 1107 : 1072));
         CHECK(in_no_light == (steam ? 299 : 298));
         CHECK(in_more_than_two_lights == (steam ? 1567 : 1504));
-        CHECK(most_lights == 30);
+        CHECK(max_lights == 30);
         CHECK(lit_at_their_edge_alone == 235);
         CHECK(painted == (steam ? 325 : 314));
         CHECK(painted_to_no_effect == (steam ? 21 : 16));
@@ -573,7 +573,7 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
         };
         std::set<std::uint16_t> textures_drawn;
         std::set<std::uint16_t> kinds_made;
-        std::size_t most_particles = 0;
+        std::size_t max_particle_count = 0;
         std::vector<odl::effects::Billboard> billboards;
         for (const auto kind :
              {LitKind::FireMissile, LitKind::Bolt, LitKind::ShadowMissile, LitKind::Orb, LitKind::Swirl}) {
@@ -595,14 +595,14 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
             for (const auto& emitter : effects.emitters().alive()) {
                 kinds_made.insert(emitter.kind);
             }
-            most_particles = std::max(most_particles, effects.emitters().particle_count());
+            max_particle_count = std::max(max_particle_count, effects.emitters().particle_count());
         }
         CHECK(effects.alive().empty());
         CHECK(effects.emitters().alive().empty());
         CHECK(kinds_made.size() == 12);
         CHECK(textures_drawn.size() >= 12);
-        CHECK(most_particles > 200);
-        CHECK(most_particles < 4096);
+        CHECK(max_particle_count > 200);
+        CHECK(max_particle_count < 4096);
 
         // Every kind of effect that the code runs, flown into the wall and drawn for five seconds: at a
         // creature under water that stands before the wall, and on the socket of its shield.

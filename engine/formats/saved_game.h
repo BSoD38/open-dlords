@@ -74,9 +74,9 @@ struct SavedGame {
         std::int16_t condition = 0;
         std::array<Attribute, 6> attributes;
         std::int16_t hit_points = 0;
-        std::int16_t most_hit_points = 0;
+        std::int16_t max_hit_points = 0;
         std::int16_t mana = 0; // Steam release only
-        std::int16_t most_mana = 0;
+        std::int16_t max_mana = 0;
         std::int32_t gold = 0;
         std::int32_t experience = 0;
         std::int32_t banked_experience = 0; // Steam release only: not yet turned into skill points

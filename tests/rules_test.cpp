@@ -76,7 +76,7 @@ TEST_CASE("collectors rules: what attributes and skills cost") {
 
 TEST_CASE("collectors rules: the numbers of a fighter") {
     using namespace odl::rules::collectors;
-    CHECK(most_hit_points(14) == 48);
+    CHECK(max_hit_points(14) == 48);
     CHECK(parry(13, 12) == 1);
     CHECK(parry(9, 9) == 0);
     CHECK(parry(30, 30) == 10);
@@ -102,8 +102,8 @@ constexpr int kung_fu = 1;
 // The outcomes of 10,000 attacks, and the minimum and maximum damage of those that do damage.
 struct Tally {
     std::map<odl::rules::AttackResult::Outcome, int> outcomes;
-    int least = 1 << 30;
-    int most = 0;
+    int min = 1 << 30;
+    int max = 0;
 
     int of(odl::rules::AttackResult::Outcome outcome) const {
         return outcomes.contains(outcome) ? outcomes.at(outcome) : 0;
@@ -120,8 +120,8 @@ Tally tally(const odl::rules::CombatRules& combat_rules, const odl::rules::Fight
         CHECK((result.damage == 0 || result.outcome == odl::rules::AttackResult::Outcome::Hit));
         CHECK(result.force >= result.damage);
         if (result.damage > 0) {
-            all.least = std::min(all.least, result.damage);
-            all.most = std::max(all.most, result.damage);
+            all.min = std::min(all.min, result.damage);
+            all.max = std::max(all.max, result.damage);
         }
     }
     return all;
@@ -148,8 +148,8 @@ TEST_CASE("an attack of the Collector's Edition hits by the smaller of its two c
     CHECK(warded.of(Outcome::Absorbed) == 0);
     CHECK(warded.of(Outcome::Missed) + warded.of(Outcome::Dodged) == 0);
     // The roll is from 2 to 5, and a creature does up to 1 less to a member.
-    CHECK(warded.least == 1);
-    CHECK(warded.most == 5);
+    CHECK(warded.min == 1);
+    CHECK(warded.max == 5);
 
     member.parry = 0;
     member.armour = 40;
@@ -309,7 +309,7 @@ TEST_CASE("a shield and armour throw sparks, and a hit that does no damage throw
     member.strike = 100;
     member.damage_bonus_percent = -100;
     const auto weak = tally(odl::rules::CombatRules(false), member, {{0, 0, 1}, 0, 1}, {});
-    CHECK(weak.most == 0);
+    CHECK(weak.max == 0);
     CHECK(weak.of(AttackResult::Outcome::Hit) > 9000);
     CHECK(weak.of(AttackResult::Outcome::Absorbed) == 0);
 
@@ -334,7 +334,7 @@ TEST_CASE("the Strength of a member of the Collector's Edition adds to the damag
     const auto damage_with = [&](int more) {
         member.damage_bonus_percent = more;
         const auto all = tally(combat_rules, member, club, {});
-        return std::pair(all.least, all.most);
+        return std::pair(all.min, all.max);
     };
     CHECK(damage_with(0) == std::pair(3, 3));
     CHECK(damage_with(100) == std::pair(6, 6));
@@ -359,16 +359,16 @@ TEST_CASE("an attack of the Steam release goes by the levels, and a creature doe
     const auto sure = tally(combat_rules, creature, club, member);
     CHECK(sure.of(Outcome::Missed) < 100);
     CHECK(sure.of(Outcome::Dodged) == 0);
-    CHECK(sure.least == 11);
-    CHECK(sure.most == 17);
+    CHECK(sure.min == 11);
+    CHECK(sure.max == 17);
 
     // At the easy difficulty the damage is not multiplied, and a member below level 4 is spared up to 1 more of it.
     const auto easy = tally(odl::rules::CombatRules(true, 0), creature, club, member);
-    CHECK(easy.least == 8);
-    CHECK(easy.most == 10);
+    CHECK(easy.min == 8);
+    CHECK(easy.max == 10);
     const auto hardest = tally(odl::rules::CombatRules(true, 3), creature, club, member);
-    CHECK(hardest.least == 29);
-    CHECK(hardest.most == 35);
+    CHECK(hardest.min == 29);
+    CHECK(hardest.max == 35);
 
     member.agility = 50;
     CHECK(about(tally(combat_rules, creature, club, member).of(Outcome::Dodged), 980));
@@ -391,11 +391,11 @@ TEST_CASE("armour of the Steam release takes up to three quarters off the damage
     armoured.armour = 100;
     // A member's hit does twice the damage now and then.
     const auto blunt = tally(combat_rules, member, {{0, 0, 100}, 0, 1}, armoured);
-    CHECK(blunt.least == 25);
-    CHECK(blunt.most == 50);
+    CHECK(blunt.min == 25);
+    CHECK(blunt.max == 50);
     const auto keen = tally(combat_rules, member, {{0, 0, 100}, 20, 1}, armoured);
-    CHECK(keen.least >= 80);
-    CHECK(keen.least <= 82);
+    CHECK(keen.min >= 80);
+    CHECK(keen.min <= 82);
 }
 
 TEST_CASE("a creature fights with the numbers of its record, which the difficulty and its encounter make stronger") {
@@ -509,8 +509,8 @@ TEST_CASE("a creature fights with the numbers of its record, which the difficult
 
         const odl::rules::CombatRules hardest(true, 3);
         for (int i = 0; i < 100; ++i) {
-            const float most = hardest.strength_of_a_creature(random);
-            CHECK((most == 3.0F || most == 3.25F || most == 3.5F));
+            const float max_strength = hardest.strength_of_a_creature(random);
+            CHECK((max_strength == 3.0F || max_strength == 3.25F || max_strength == 3.5F));
         }
         CHECK(odl::rules::CombatRules(true, 2).strength_of_a_creature(random) >= 2.0F);
     }
@@ -535,12 +535,12 @@ TEST_CASE("a member fights with its attributes, and a creature with the dice of 
     odl::data::ItemRecord sword;
     sword.damage = {1, 4, 1};
     sword.accuracy = 2;
-    sword.lowest_rolled_quality = 3;
+    sword.min_rolled_quality = 3;
     CHECK(odl::rules::CombatRules(false).weapon(sword).damage == sword.damage);
     CHECK(odl::rules::CombatRules(false).weapon(sword).accuracy == 2);
     CHECK(odl::rules::CombatRules(false).weapon(sword).quality == 1);
     CHECK(odl::rules::CombatRules(true).weapon(sword).quality == 3);
-    sword.lowest_rolled_quality = 0;
+    sword.min_rolled_quality = 0;
     CHECK(odl::rules::CombatRules(true).weapon(sword).quality == 1);
 }
 
@@ -573,7 +573,7 @@ TEST_CASE("what a member wears is armour to it and adds to its parry, by the rul
         items.items[i].parry_bonus = made[i].parry_bonus;
     }
     item(1).skill = 12;
-    item(1).lowest_rolled_quality = 2;
+    item(1).min_rolled_quality = 2;
     odl::data::Character character;
     character.attributes[Attribute::Dexterity] = 13;
     character.attributes[Attribute::Agility] = 12;
@@ -621,7 +621,7 @@ TEST_CASE("what a member wears is armour to it and adds to its parry, by the rul
     character.skills[15] = 40;
     CHECK(steam.member(character, items).armour_skill == 1.5);
     character.skills.clear();
-    item(1).lowest_rolled_quality = 20;
+    item(1).min_rolled_quality = 20;
     CHECK(steam.member(character, items).armour_skill == 0.25);
     CHECK(steam.member(character, items).armour_quality == (20 + 1 + 1) / 3);
     CHECK(steam.member({}, items).armour_quality == 0);
@@ -680,12 +680,12 @@ TEST_CASE("a member of the Steam release dodges by what it wears, and its armour
     member.armour = 40;
     const odl::rules::Weapon club{{0, 0, 100}, 0, 1};
     // Armour 40, divided by 1.1 for the level and by 1.1 for the quality, takes a third off.
-    CHECK(tally(combat_rules, attacker, club, member).least == 67);
+    CHECK(tally(combat_rules, attacker, club, member).min == 67);
     member.armour_skill = 0.5;
-    CHECK(tally(combat_rules, attacker, club, member).least == 84);
+    CHECK(tally(combat_rules, attacker, club, member).min == 84);
     // The difficulty takes 1 or 2 off the quality, which counts up to 10. `armour_skill` is still a half.
     member.armour_quality = 12;
-    CHECK(tally(combat_rules, attacker, club, member).least == 91);
+    CHECK(tally(combat_rules, attacker, club, member).min == 91);
     CHECK(tally(combat_rules, attacker, club, member).of(Outcome::Dodged) == 0);
     member.dodge = 10;
     CHECK(about(tally(combat_rules, attacker, club, member).of(Outcome::Dodged), 1000));
@@ -768,13 +768,13 @@ TEST_CASE("a member holds its breath by its Vitality and its Athletics, and wate
     character.attributes[Attribute::Vitality] = 40;
     const odl::rules::CombatRules collectors(false);
     const odl::rules::CombatRules steam(true);
-    CHECK(collectors.most_breath(character) == 50);
-    CHECK(steam.most_breath(character) == 60);
+    CHECK(collectors.max_breath(character) == 50);
+    CHECK(steam.max_breath(character) == 60);
     character.skills = {{18, 3}, {32, 9}};
-    CHECK(collectors.most_breath(character) == 80);
-    CHECK(steam.most_breath(character) == 150);
+    CHECK(collectors.max_breath(character) == 80);
+    CHECK(steam.max_breath(character) == 150);
     character.skills[18] = 9;
-    CHECK(collectors.most_breath(character) == 110);
+    CHECK(collectors.max_breath(character) == 110);
 
     // Drowning damage: a tenth of the 100 hit points plus 1 to 10.
     std::minstd_rand random;
@@ -795,8 +795,8 @@ TEST_CASE("the attack delay of a member goes by its Agility, and it swings quick
     for (const bool steam : {false, true}) {
         const odl::rules::CombatRules combat_rules(steam);
         CHECK(combat_rules.attack_delay(character, {}) == doctest::Approx(0.61F));
-        CHECK(combat_rules.most_hit_points(character) ==
-              (steam ? odl::rules::steam::most_hit_points({0, 0}, 5, 0) : odl::rules::collectors::most_hit_points(0)));
+        CHECK(combat_rules.max_hit_points(character) ==
+              (steam ? odl::rules::steam::max_hit_points({0, 0}, 5, 0) : odl::rules::collectors::max_hit_points(0)));
         CHECK(combat_rules.quickness_of_swings(character, 0) == doctest::Approx(steam ? 1.1F : 1.0F));
         // Two daggers are slower.
         CHECK(combat_rules.quickness_of_swings(character, 3) == doctest::Approx(steam ? 0.88F : 1.0F));
@@ -904,9 +904,9 @@ TEST_CASE("a member of the Steam release gains levels, which bring points, and b
     CHECK(member.level == 2);
     CHECK(member.points == 3);
     CHECK(member.attribute_points == 3);
-    CHECK(member.hit_points == combat_rules.most_hit_points(member));
+    CHECK(member.hit_points == combat_rules.max_hit_points(member));
     CHECK(member.hit_points > 5);
-    CHECK(member.mana == combat_rules.most_mana(member));
+    CHECK(member.mana == combat_rules.max_mana(member));
     CHECK(growth.next_level(member).asked == 2500);
     CHECK(growth.next_level(member).shown == 2600);
     CHECK(growth.experience_of_level(3).shown == 2600);
@@ -1132,29 +1132,29 @@ TEST_CASE("each body type has its own moves: a goblin's two attacks, an ogre's h
     using odl::rules::every_move;
     using odl::rules::next_move;
     using Actions = std::set<std::size_t>;
-    const auto lowest = [](std::size_t) { return std::size_t{0}; };
-    const auto highest = [](std::size_t below) { return below - 1; };
+    const auto min_roll = [](std::size_t) { return std::size_t{0}; };
+    const auto max_roll = [](std::size_t below) { return below - 1; };
 
     SUBCASE("a body type without moves of its own strikes plainly, and two body types show nothing") {
-        const auto plain = next_move({.body_type = 3}, lowest);
+        const auto plain = next_move({.body_type = 3}, min_roll);
         CHECK(plain.action == 10);
         CHECK(plain.hits == std::vector<Hit>{{0.35F}});
         CHECK(plain.combo_state == 0);
         CHECK(plain.bonus == StyleBonus{});
         CHECK(every_move({.body_type = 3}).size() == 1);
-        CHECK(!next_move({.body_type = 4}, lowest).action);
+        CHECK(!next_move({.body_type = 4}, min_roll).action);
         CHECK(odl::rules::attack_actions({.body_type = 4}).empty());
     }
     SUBCASE("a goblin") {
         constexpr std::size_t goblin = 20;
-        const auto first = next_move({.body_type = goblin}, lowest);
+        const auto first = next_move({.body_type = goblin}, min_roll);
         CHECK(first.action == 71);
         CHECK(first.hits == std::vector<Hit>{{0.45F}});
         CHECK(first.takes == doctest::Approx(0.6F));
         CHECK(first.takes_more == doctest::Approx(0.1F));
         CHECK(first.window == doctest::Approx(0.2F));
         CHECK(first.combo_state != 0);
-        const auto second = next_move({.body_type = goblin, .combo_state = first.combo_state}, lowest);
+        const auto second = next_move({.body_type = goblin, .combo_state = first.combo_state}, min_roll);
         CHECK(second.action == 72);
         CHECK(second.hits == std::vector<Hit>{{0.25F}});
         CHECK(second.combo_state == 0);
@@ -1162,7 +1162,7 @@ TEST_CASE("each body type has its own moves: a goblin's two attacks, an ogre's h
     }
     SUBCASE("an ogre") {
         constexpr std::size_t ogre = 25;
-        const auto heavy = next_move({.body_type = ogre}, lowest);
+        const auto heavy = next_move({.body_type = ogre}, min_roll);
         CHECK(heavy.action == 41);
         CHECK(heavy.busy == doctest::Approx(1.6F));
         CHECK(heavy.bonus == StyleBonus{2, 100, 256.0F});
@@ -1172,9 +1172,10 @@ TEST_CASE("each body type has its own moves: a goblin's two attacks, an ogre's h
         CHECK(moves.back().busy == doctest::Approx(1.5F));
         CHECK(odl::rules::attack_actions({.body_type = ogre}) == Actions{41, 71, 72});
         // One kind of ogre rests for three seconds after one swing in eight.
-        const auto rests = next_move({.body_type = ogre, .kind = 416, .combo_state = moves.back().combo_state}, lowest);
+        const auto rests =
+            next_move({.body_type = ogre, .kind = 416, .combo_state = moves.back().combo_state}, min_roll);
         CHECK(rests.action == 72);
-        CHECK(rests.least_wait == doctest::Approx(3.0F));
+        CHECK(rests.min_wait == doctest::Approx(3.0F));
         CHECK(every_move({.body_type = ogre, .kind = 416}).size() == 1 + 4 * 8);
     }
     SUBCASE("a man with a weapon in one hand") {
@@ -1182,7 +1183,7 @@ TEST_CASE("each body type has its own moves: a goblin's two attacks, an ogre's h
         Attacker who{.body_type = man};
         Actions standing;
         for (int i = 0; i < 4; ++i) {
-            const auto move = next_move(who, lowest);
+            const auto move = next_move(who, min_roll);
             REQUIRE(move.action);
             standing.insert(*move.action);
             who.combo_state = move.combo_state;
@@ -1192,7 +1193,7 @@ TEST_CASE("each body type has its own moves: a goblin's two attacks, an ogre's h
         // The swing that ends the other combo sweeps round the man, then strikes ahead.
         Move last;
         for (int i = 0; i < 4; ++i) {
-            last = next_move(who, highest);
+            last = next_move(who, max_roll);
             who.combo_state = last.combo_state;
         }
         CHECK(last.action == 122);
@@ -1226,11 +1227,11 @@ TEST_CASE("each body type has its own moves: a goblin's two attacks, an ogre's h
         CHECK(!met_along(front, 512.0F));
     }
     SUBCASE("what it holds and how far its target is change the moves of some body types") {
-        CHECK(next_move({.body_type = 10}, lowest).action == 10);
-        CHECK(next_move({.body_type = 10, .claws = true}, lowest).action == 28);
-        CHECK(next_move({.body_type = 0x26, .stance = 5}, lowest).action == 41);
-        CHECK(next_move({.body_type = 0x46, .distance = 1000.0F}, lowest).action == 67);
-        CHECK(next_move({.body_type = 0x46, .distance = 3000.0F}, lowest).action == 27);
+        CHECK(next_move({.body_type = 10}, min_roll).action == 10);
+        CHECK(next_move({.body_type = 10, .claws = true}, min_roll).action == 28);
+        CHECK(next_move({.body_type = 0x26, .stance = 5}, min_roll).action == 41);
+        CHECK(next_move({.body_type = 0x46, .distance = 1000.0F}, min_roll).action == 67);
+        CHECK(next_move({.body_type = 0x46, .distance = 3000.0F}, min_roll).action == 27);
         CHECK(odl::rules::attack_actions({.body_type = 0x46}) == Actions{27, 67, 73, 74, 75});
     }
 }
@@ -1244,12 +1245,12 @@ TEST_CASE("a member opens a combo by how it moves, and ends it by its skill or, 
     using odl::rules::next_move;
     using Styles = std::vector<int>;
     using Actions = std::set<std::size_t>;
-    const auto lowest = [](std::size_t) { return std::size_t{0}; };
+    const auto min_roll = [](std::size_t) { return std::size_t{0}; };
     // The styles of the moves that a click after each move gives, up to a move that nothing follows.
     const auto clicked = [&](MemberAttacker who) {
         Styles styles;
         do {
-            const auto move = next_move(who, lowest);
+            const auto move = next_move(who, min_roll);
             styles.push_back(move.style);
             who.combo_state = move.combo_state;
         } while (who.combo_state != 0 && styles.size() < 10);
@@ -1257,22 +1258,22 @@ TEST_CASE("a member opens a combo by how it moves, and ends it by its skill or, 
     };
 
     SUBCASE("it opens by where it steps") {
-        CHECK(next_move({.weapon_stance = 1}, lowest).style == 0x15);
-        CHECK(next_move({.weapon_stance = 1, .footing = Footing::Left}, lowest).style == 0x1B);
-        CHECK(next_move({.weapon_stance = 1, .footing = Footing::Right}, lowest).style == 0x1B);
-        const auto back = next_move({.weapon_stance = 1, .footing = Footing::Back}, lowest);
+        CHECK(next_move({.weapon_stance = 1}, min_roll).style == 0x15);
+        CHECK(next_move({.weapon_stance = 1, .footing = Footing::Left}, min_roll).style == 0x1B);
+        CHECK(next_move({.weapon_stance = 1, .footing = Footing::Right}, min_roll).style == 0x1B);
+        const auto back = next_move({.weapon_stance = 1, .footing = Footing::Back}, min_roll);
         CHECK(back.action == 26);
         CHECK(back.hits == std::vector<Hit>{{0.525F}});
         CHECK(back.combo_state == 0);
         CHECK(back.bonus == StyleBonus{.strike = 1});
         // Of the two stances with a pair, only the first swings both weapons back.
-        CHECK(next_move({.weapon_stance = 3, .footing = Footing::Back}, lowest).hits ==
+        CHECK(next_move({.weapon_stance = 3, .footing = Footing::Back}, min_roll).hits ==
               std::vector<Hit>{{0.4F}, {0.9F, std::nullopt, true}});
-        CHECK(next_move({.weapon_stance = 4, .footing = Footing::Back}, lowest).hits == std::vector<Hit>{{0.525F}});
-        CHECK(next_move({.weapon_stance = 6}, lowest).style == 0x2F);
-        CHECK(next_move({.weapon_stance = 6, .footing = Footing::Left}, lowest).style == 0x37);
-        CHECK(next_move({.weapon_stance = 6, .footing = Footing::Right}, lowest).style == 0x33);
-        CHECK(next_move({.weapon_stance = 6, .footing = Footing::Back}, lowest).hits ==
+        CHECK(next_move({.weapon_stance = 4, .footing = Footing::Back}, min_roll).hits == std::vector<Hit>{{0.525F}});
+        CHECK(next_move({.weapon_stance = 6}, min_roll).style == 0x2F);
+        CHECK(next_move({.weapon_stance = 6, .footing = Footing::Left}, min_roll).style == 0x37);
+        CHECK(next_move({.weapon_stance = 6, .footing = Footing::Right}, min_roll).style == 0x33);
+        CHECK(next_move({.weapon_stance = 6, .footing = Footing::Back}, min_roll).hits ==
               std::vector<Hit>{{0.2F}, {0.53F, std::nullopt, true}});
     }
     SUBCASE("in the Collector's Edition the last move of a combo with a weapon asks for skill") {
@@ -1291,20 +1292,20 @@ TEST_CASE("a member opens a combo by how it moves, and ends it by its skill or, 
         CHECK(clicked({.weapon_stance = 3, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x1A});
 
         // The last move of one weapon: two hits, and no walking for 1.4 seconds.
-        const auto last = next_move({.weapon_stance = 1, .combo_state = 0x3F, .skilled = true}, lowest);
+        const auto last = next_move({.weapon_stance = 1, .combo_state = 0x3F, .skilled = true}, min_roll);
         CHECK(last.action == 121);
         CHECK(last.hits == std::vector<Hit>{{0.33F}, {0.95F, std::nullopt, true}});
         CHECK(last.busy == doctest::Approx(1.4F));
         CHECK(last.bonus == StyleBonus{4, 100, 256.0F});
         // That of a pair: a hit of each weapon, then a sweep of each to its side.
-        const auto of_a_pair = next_move({.weapon_stance = 3, .combo_state = 0x3F, .skilled = true}, lowest);
+        const auto of_a_pair = next_move({.weapon_stance = 3, .combo_state = 0x3F, .skilled = true}, min_roll);
         CHECK(of_a_pair.hits == std::vector<Hit>{{0.73F},
                                                  {0.76F, std::nullopt, true},
                                                  {1.1F, Hit::Sweep{0, 256, 0.16F}},
                                                  {1.1F, Hit::Sweep{1024, 768, 0.16F}, true}});
     }
     SUBCASE("bare hands strike twice, and Kung Fu has combos that ask for no skill in the Collector's Edition") {
-        const auto punch = next_move({.weapon_stance = 0}, lowest);
+        const auto punch = next_move({.weapon_stance = 0}, min_roll);
         CHECK(punch.action == 101);
         CHECK(punch.hits == std::vector<Hit>{{0.65F}});
         CHECK(punch.takes == doctest::Approx(0.8F));
@@ -1316,7 +1317,7 @@ TEST_CASE("a member opens a combo by how it moves, and ends it by its skill or, 
         CHECK(clicked({.weapon_stance = 6}) == Styles{0x2F, 0x30, 0x31, 0x2B});
         CHECK(clicked({.weapon_stance = 6, .footing = Footing::Left}) == Styles{0x37, 0x38, 0x39, 0x2D});
         CHECK(clicked({.weapon_stance = 6, .footing = Footing::Right}) == Styles{0x33, 0x34, 0x35, 0x2C});
-        CHECK(next_move({.weapon_stance = 6, .combo_state = 0x21}, lowest).bonus == StyleBonus{2, 400, 256.0F});
+        CHECK(next_move({.weapon_stance = 6, .combo_state = 0x21}, min_roll).bonus == StyleBonus{2, 400, 256.0F});
         for (const int style : {0x15, 0x16, 0x1A, 0x1B, 0x20, 1}) {
             CHECK(!odl::rules::counts_kung_fu(static_cast<std::uint8_t>(style)));
         }
@@ -1328,7 +1329,7 @@ TEST_CASE("a member opens a combo by how it moves, and ends it by its skill or, 
         CHECK(clicked({.steam_version = true, .weapon_stance = 1, .skilled = true}) == Styles{0x15, 0x16, 0x17});
         CHECK(clicked({.steam_version = true, .weapon_stance = 2, .skilled = true}) == Styles{0x15, 0x16, 0x17, 0x18});
         CHECK(clicked({.steam_version = true, .weapon_stance = 6, .skilled = true}) == Styles{0x2F, 0x30, 0x31});
-        CHECK(next_move({.steam_version = true, .weapon_stance = 1}, lowest).combo_state_if_held == 0);
+        CHECK(next_move({.steam_version = true, .weapon_stance = 1}, min_roll).combo_state_if_held == 0);
 
         struct Held {
             std::uint8_t weapon_stance;
@@ -1345,14 +1346,14 @@ TEST_CASE("a member opens a combo by how it moves, and ends it by its skill or, 
             CAPTURE(held.combo_state);
             const auto move = next_move(
                 {.steam_version = true, .weapon_stance = held.weapon_stance, .footing = held.footing, .skilled = true},
-                lowest);
+                min_roll);
             CHECK(move.combo_state_if_held == held.combo_state);
             CHECK(move.held_for == doctest::Approx(held.seconds));
             const auto last = next_move({.steam_version = true,
                                          .weapon_stance = held.weapon_stance,
                                          .combo_state = held.combo_state,
                                          .skilled = true},
-                                        lowest);
+                                        min_roll);
             CHECK(last.style == held.style);
             CHECK(last.combo_state == 0);
             CHECK(last.combo_state_if_held == 0);
@@ -1441,7 +1442,7 @@ TEST_CASE("the combat skills count in an attack: Parry against it, and the weapo
     using odl::rules::CombatRules;
     using odl::rules::Fighter;
     const auto same = [](const Tally& one, const Tally& other) {
-        return one.outcomes == other.outcomes && one.least == other.least && one.most == other.most;
+        return one.outcomes == other.outcomes && one.min == other.min && one.max == other.max;
     };
 
     SUBCASE("the Collector's Edition") {
@@ -1483,8 +1484,8 @@ TEST_CASE("the combat skills count in an attack: Parry against it, and the weapo
         auto kicks = attacker;
         kicks.kung_fu = 4;
         const auto kicked = tally(combat_rules, kicks, fist, Fighter{});
-        CHECK(kicked.least == 13);
-        CHECK(kicked.most == 17);
+        CHECK(kicked.min == 13);
+        CHECK(kicked.max == 17);
         // Half of it counts as accuracy against the armour, which stops 28 of a hundred hits without it.
         CHECK(about(tally(combat_rules, attacker, fist, armoured).of(Outcome::Absorbed), 2800));
         kicks.kung_fu = 20;
@@ -1515,8 +1516,8 @@ TEST_CASE("the combat skills count in an attack: Parry against it, and the weapo
         kicks.strength = 10;
         kicks.kung_fu = 4;
         const auto kicked = tally(combat_rules, kicks, club, Fighter{});
-        CHECK(kicked.least == 102);
-        CHECK(kicked.most == 214);
+        CHECK(kicked.min == 102);
+        CHECK(kicked.max == 214);
     }
 }
 
@@ -1575,23 +1576,23 @@ TEST_CASE("steam rules: hit points and mana by the first two classes") {
     constexpr std::uint8_t adept = 3;
     constexpr std::uint8_t rogue = 4;
     constexpr std::uint8_t knight = 5;
-    CHECK(most_hit_points({fighter}, 1, 14) == 48);
-    CHECK(most_hit_points({mage}, 1, 14) == 46);
-    CHECK(most_hit_points({mage, fighter}, 1, 14) == 47);
-    CHECK(most_hit_points({mage, rogue}, 1, 14) == 47);
-    CHECK(most_hit_points({rogue, fighter}, 1, 14) == 48);
-    CHECK(most_hit_points({adept, knight}, 1, 14) == 47);
+    CHECK(max_hit_points({fighter}, 1, 14) == 48);
+    CHECK(max_hit_points({mage}, 1, 14) == 46);
+    CHECK(max_hit_points({mage, fighter}, 1, 14) == 47);
+    CHECK(max_hit_points({mage, rogue}, 1, 14) == 47);
+    CHECK(max_hit_points({rogue, fighter}, 1, 14) == 48);
+    CHECK(max_hit_points({adept, knight}, 1, 14) == 47);
     // Levels 6 to 10 add half of the vitality each, level 11 all of it.
-    CHECK(most_hit_points({fighter}, 11, 15) == 10 + 30 + 110 + 5 * 7 + 2 * 7);
-    CHECK(most_hit_points({fighter}, 1000, 500) == 0xFFFF);
+    CHECK(max_hit_points({fighter}, 11, 15) == 10 + 30 + 110 + 5 * 7 + 2 * 7);
+    CHECK(max_hit_points({fighter}, 1000, 500) == 0xFFFF);
 
-    CHECK(most_mana({mage}, 1, 12) == 74);
-    CHECK(most_mana({fighter}, 1, 12) == 47);
-    CHECK(most_mana({mage, adept}, 1, 12) == 111);
-    CHECK(most_mana({fighter, mage}, 1, 12) == 79);
-    CHECK(most_mana({mage, rogue}, 1, 12) == 79);
-    CHECK(most_mana({fighter, rogue}, 1, 12) == 57);
-    CHECK(most_mana({mage}, 6, 13) == 26 - 2 + 72 + 40 + 6);
+    CHECK(max_mana({mage}, 1, 12) == 74);
+    CHECK(max_mana({fighter}, 1, 12) == 47);
+    CHECK(max_mana({mage, adept}, 1, 12) == 111);
+    CHECK(max_mana({fighter, mage}, 1, 12) == 79);
+    CHECK(max_mana({mage, rogue}, 1, 12) == 79);
+    CHECK(max_mana({fighter, rogue}, 1, 12) == 57);
+    CHECK(max_mana({mage}, 6, 13) == 26 - 2 + 72 + 40 + 6);
 }
 
 TEST_CASE("steam rules: what a skill and a spell cost") {
@@ -2008,7 +2009,7 @@ TEST_CASE("a member gets a whole stack or a whole purse, and with Alchemy more o
     item.quantity = 100;
     CHECK(odl::rules::amount_picked_up(item, member, false, random) == 1);
 
-    const auto most_and_least = [&](bool steam) {
+    const auto min_and_max = [&](bool steam) {
         std::pair<int, int> found{1 << 30, 0};
         for (int i = 0; i < 3000; ++i) {
             const int amount = odl::rules::amount_picked_up(item, member, steam, random);
@@ -2019,20 +2020,20 @@ TEST_CASE("a member gets a whole stack or a whole purse, and with Alchemy more o
     item.category = ItemRecord::Gold;
     item.value = 10;
     item.quantity = 20;
-    CHECK(most_and_least(false) == std::pair(10, 19));
+    CHECK(min_and_max(false) == std::pair(10, 19));
     member.heraldries = 0x10;
-    CHECK(most_and_least(false) == std::pair(10, 22));
+    CHECK(min_and_max(false) == std::pair(10, 22));
     item.value = item.quantity = 0;
-    CHECK(most_and_least(false) == std::pair(1, 1));
+    CHECK(min_and_max(false) == std::pair(1, 1));
 
     item.category = ItemRecord::Reagent;
     item.quantity = 1;
     item.value = 5;
-    CHECK(most_and_least(false) == std::pair(1, 1));
+    CHECK(min_and_max(false) == std::pair(1, 1));
     member.skills[37] = 4;
-    CHECK(most_and_least(false).first == 1);
-    CHECK(most_and_least(false).second > 2);
-    CHECK(most_and_least(true) == std::pair(1, 1));
+    CHECK(min_and_max(false).first == 1);
+    CHECK(min_and_max(false).second > 2);
+    CHECK(min_and_max(true) == std::pair(1, 1));
 }
 
 TEST_CASE("an item that somebody finds is made the better the higher the level of what held it") {
@@ -2081,9 +2082,9 @@ TEST_CASE("an item that somebody finds is made the better the higher the level o
     CHECK(better_than_3(0.65F) == doctest::Approx(0.06).epsilon(0.15));
     CHECK(better_than_3(3.0F) == doctest::Approx(0.14).epsilon(0.1));
 
-    item.lowest_rolled_quality = 2;
+    item.min_rolled_quality = 2;
     CHECK(rolled(1).contains(1) == false);
-    item.lowest_rolled_quality = 0;
+    item.min_rolled_quality = 0;
 
     const auto is_attribute = [](const ItemMake::Bonus& bonus) { return bonus.kind >= 1 && bonus.kind <= 5; };
     const auto is_of_gear = [](const ItemMake::Bonus& bonus) {
@@ -2150,9 +2151,9 @@ TEST_CASE("the kit of a member is made as its records say, and the grade of an i
     CHECK(!odl::rules::make_in_a_kit(item));
     item.quality = odl::data::ItemRecord::rolled_quality;
     CHECK(odl::rules::make_in_a_kit(item) == ItemMake{0, 1, {}});
-    item.lowest_rolled_quality = 2;
+    item.min_rolled_quality = 2;
     CHECK(odl::rules::make_in_a_kit(item) == ItemMake{2, 1, {}});
-    item.lowest_rolled_quality = 3;
+    item.min_rolled_quality = 3;
     CHECK(odl::rules::make_in_a_kit(item) == ItemMake{3, 2, {}});
 
     CHECK(odl::rules::grade_of(item, std::nullopt) == 3);
@@ -2188,8 +2189,8 @@ TEST_CASE("a shield wears from the hits on it that are harder than it is, and br
     shield.durability = 100;
     std::minstd_rand random(1);
     struct Left {
-        std::int32_t least = 1000;
-        std::int32_t most = 0;
+        std::int32_t min = 1000;
+        std::int32_t max = 0;
         int untouched = 0;
         int broken = 0;
     };
@@ -2198,8 +2199,8 @@ TEST_CASE("a shield wears from the hits on it that are harder than it is, and br
         for (int i = 0; i < 10000; ++i) {
             const auto now = CombatRules(steam).condition_after({AttackResult::Outcome::Blocked, 0, damage, damage},
                                                                 {shield, condition, skill}, random);
-            left.least = std::min(left.least, now);
-            left.most = std::max(left.most, now);
+            left.min = std::min(left.min, now);
+            left.max = std::max(left.max, now);
             left.untouched += now == condition ? 1 : 0;
             left.broken += now == 0 ? 1 : 0;
         }
@@ -2210,8 +2211,8 @@ TEST_CASE("a shield wears from the hits on it that are harder than it is, and br
     CHECK(after(false, 4, 100).untouched == 10000);
     CHECK(about(after(false, 5, 100).untouched, 4767));
     const auto hard = after(false, 20, 100);
-    CHECK(hard.least == 100 - 19);
-    CHECK(hard.most == 100);
+    CHECK(hard.min == 100 - 19);
+    CHECK(hard.max == 100);
     CHECK(hard.broken == 0);
     // With 20 of 100 points left, a shield that loses points breaks unless a roll below 100 is under 70 minus the
     // loss.
@@ -2223,10 +2224,10 @@ TEST_CASE("a shield wears from the hits on it that are harder than it is, and br
     // Steam release: the shield stays at 0 points instead of breaking, and wears less with a higher Shield skill.
     const auto worn = after(true, 200, 20);
     CHECK(worn.broken > 8000);
-    CHECK(worn.least == 0);
+    CHECK(worn.min == 0);
     CHECK(after(true, 1, 100).untouched == 10000);
     CHECK(after(true, 20, 100, 0).untouched < after(true, 20, 100, 60).untouched);
-    CHECK(after(true, 20, 100).most == 100);
+    CHECK(after(true, 20, 100).max == 100);
 
     CHECK(CombatRules(true).condition_after({AttackResult::Outcome::Hit, 9, 9}, {shield, 50}, random) == 50);
     shield.flags = odl::data::ItemRecord::NeverWears;
@@ -2253,13 +2254,13 @@ TEST_CASE("a worn shield of the Steam release lets a share of some attacks throu
     const auto half = tally(combat_rules, creature, club, member);
     const int met = half.of(Outcome::Hit) + half.of(Outcome::Blocked);
     CHECK(about(half.of(Outcome::Hit), met * 16 / 100));
-    CHECK(half.least >= 400);
-    CHECK(half.most <= 1750 * 7 / 10);
+    CHECK(half.min >= 400);
+    CHECK(half.max <= 1750 * 7 / 10);
     // At condition 0 it still blocks 10% of the attacks completely, and takes no damage off the others.
     member.shield_left = 0.0F;
     const auto none = tally(combat_rules, creature, club, member);
     CHECK(about(none.of(Outcome::Hit), (none.of(Outcome::Hit) + none.of(Outcome::Blocked)) * 9 / 10));
-    CHECK(none.least == static_cast<int>((1000 - 1) * 1.25) - 1);
+    CHECK(none.min == static_cast<int>((1000 - 1) * 1.25) - 1);
     std::minstd_rand random(1);
     for (int i = 0; i < 100; ++i) {
         const auto result = combat_rules.resolve_attack(creature, club, member, random);
@@ -2397,26 +2398,26 @@ TEST_CASE("the weapon of a member wears in the Steam release, and does less dama
     odl::rules::Fighter target;
     target.armour = 40;
     target.shield = 6;
-    const auto most_lost = [&](const CombatRules& combat_rules, const AttackResult& result, int level) {
-        std::int32_t least = 100;
+    const auto max_lost = [&](const CombatRules& combat_rules, const AttackResult& result, int level) {
+        std::int32_t min_condition = 100;
         for (int i = 0; i < 10000; ++i) {
             Character member;
             member.level = level;
             member.carried = {{1, 1, true}};
             combat_rules.wear_weapon(member, items, result, target, random);
-            least = std::min(least, member.carried.front().condition.value_or(100));
+            min_condition = std::min(min_condition, member.carried.front().condition.value_or(100));
         }
-        return 100 - least;
+        return 100 - min_condition;
     };
     // It loses less than half the armour of the target or than the rating of its shield, and at most half the damage.
     const AttackResult hit{AttackResult::Outcome::Hit, 60, 60, 0, 60};
-    CHECK(most_lost(CombatRules(true), hit, 5) == 19);
-    CHECK(most_lost(CombatRules(true), {AttackResult::Outcome::Hit, 9, 9, 0, 9}, 5) == 4);
-    CHECK(most_lost(CombatRules(true), {AttackResult::Outcome::Blocked, 0, 60, 60}, 5) == 5);
-    CHECK(most_lost(CombatRules(true), {AttackResult::Outcome::Hit, 1, 1, 0, 1}, 5) == 0);
-    CHECK(most_lost(CombatRules(true), {AttackResult::Outcome::Missed}, 5) == 0);
-    CHECK(most_lost(CombatRules(true), hit, 4) == 0);
-    CHECK(most_lost(CombatRules(false), hit, 5) == 0);
+    CHECK(max_lost(CombatRules(true), hit, 5) == 19);
+    CHECK(max_lost(CombatRules(true), {AttackResult::Outcome::Hit, 9, 9, 0, 9}, 5) == 4);
+    CHECK(max_lost(CombatRules(true), {AttackResult::Outcome::Blocked, 0, 60, 60}, 5) == 5);
+    CHECK(max_lost(CombatRules(true), {AttackResult::Outcome::Hit, 1, 1, 0, 1}, 5) == 0);
+    CHECK(max_lost(CombatRules(true), {AttackResult::Outcome::Missed}, 5) == 0);
+    CHECK(max_lost(CombatRules(true), hit, 4) == 0);
+    CHECK(max_lost(CombatRules(false), hit, 5) == 0);
 
     const CombatRules combat_rules(true);
     // A hit of the weapon in the second hand wears that one.
@@ -2436,9 +2437,9 @@ TEST_CASE("the weapon of a member wears in the Steam release, and does less dama
     const auto undamaged = tally(combat_rules, attacker, combat_rules.weapon(sword), bare);
     const auto half = tally(combat_rules, attacker, combat_rules.weapon(sword, std::nullopt, 50), bare);
     const auto broken = tally(combat_rules, attacker, combat_rules.weapon(sword, std::nullopt, 0), bare);
-    CHECK(undamaged.most == 2 * (40 - 1));
-    CHECK(half.most == 2 * (21 - 1));
-    CHECK(broken.most == 0);
+    CHECK(undamaged.max == 2 * (40 - 1));
+    CHECK(half.max == 2 * (21 - 1));
+    CHECK(broken.max == 0);
 }
 
 TEST_CASE("a missile is rolled as an attack with the dice of the item that flies, and worse from past its range") {
@@ -2457,8 +2458,8 @@ TEST_CASE("a missile is rolled as an attack with the dice of the item that flies
                 combat_rules.resolve_missile(archer, combat_rules.weapon(arrow), target, beyond, random);
             ++all.outcomes[result.outcome];
             if (result.damage > 0) {
-                all.least = std::min(all.least, result.damage);
-                all.most = std::max(all.most, result.damage);
+                all.min = std::min(all.min, result.damage);
+                all.max = std::max(all.max, result.damage);
             }
         }
         return all;
@@ -2473,8 +2474,8 @@ TEST_CASE("a missile is rolled as an attack with the dice of the item that flies
         target.parry = 10;
         target.armour = 10;
         const auto near = shots(combat_rules, archer, target, 0.0F);
-        CHECK(near.least == 10);
-        CHECK(near.most == 10);
+        CHECK(near.min == 10);
+        CHECK(near.max == 10);
         CHECK(near.of(Outcome::Parried) > 0);
         // Nothing is lost within 3,072 past the range, and two points of the strike value for each 3,072 after.
         CHECK(shots(combat_rules, archer, target, 3071.0F).outcomes == near.outcomes);
@@ -2498,18 +2499,18 @@ TEST_CASE("a missile is rolled as an attack with the dice of the item that flies
         archer.dexterity = 1000;
         archer.strength = 500;
         const Fighter bare;
-        CHECK(shots(combat_rules, archer, bare, 0.0F).most == 15);
+        CHECK(shots(combat_rules, archer, bare, 0.0F).max == 15);
         Fighter member;
         member.member = true;
         member.level = 2;
         const auto on_a_member = shots(combat_rules, archer, member, 0.0F);
-        CHECK(on_a_member.most >= 12);
-        CHECK(on_a_member.most < 15 * 2);
+        CHECK(on_a_member.max >= 12);
+        CHECK(on_a_member.max < 15 * 2);
         // A raised shield that is whole stops all of it.
         member.guards = true;
         member.shield = 5;
         const auto guarded = shots(combat_rules, archer, member, 0.0F);
-        CHECK(guarded.most == 0);
+        CHECK(guarded.max == 0);
         CHECK(guarded.of(Outcome::Blocked) > 9000);
     }
 }

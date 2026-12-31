@@ -16,7 +16,7 @@ constexpr float units_per_turn = 1024.0F;
 constexpr float distance_of_a_step = 256.0F;
 constexpr float height_of_the_focus = 1580.0F;
 constexpr float height_under_a_ceiling = 512.0F;
-constexpr float most_raise = 768.0F;
+constexpr float max_raise = 768.0F;
 // The height the camera looks at, as a fraction of the member's height.
 constexpr float looked_at = 0.825F;
 constexpr float too_far_to_move = 16384.0F;
@@ -98,7 +98,7 @@ void keep_off_the_surface(Vec3& place, const Vec3& head, const Barriers& barrier
 } // namespace
 
 void FollowCamera::zoom(float steps) {
-    wanted_distance_ = std::clamp(wanted_distance_ - steps * distance_of_a_step, nearest, farthest);
+    wanted_distance_ = std::clamp(wanted_distance_ - steps * distance_of_a_step, min_distance, max_distance);
 }
 
 Vec3 FollowCamera::ahead() const {
@@ -141,7 +141,7 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
     // would oscillate without end: rise over a low wall, move back out, come down and be blocked again.
     const auto unraised = focus_raised_by(0.0F);
     const float room = room_on_the_way(unraised, unraised + behind(yaw_, pitch_, zoomed_), barriers);
-    follow(raise_, (1.0F - room) * most_raise, ease_of_raise, at_once);
+    follow(raise_, (1.0F - room) * max_raise, ease_of_raise, at_once);
     const auto focus = focus_raised_by(raise_);
     distance_ *= room_on_the_way(focus, focus + behind(yaw_, pitch_, distance_), barriers);
     const auto place = focus + behind(yaw_, pitch_, distance_);

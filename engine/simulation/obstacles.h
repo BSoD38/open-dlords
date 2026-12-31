@@ -88,8 +88,8 @@ public:
 
     // Empty while every model is where the file puts it.
     std::span<const level::ModelPlacement> doors() const { return *doors_; }
-    // The highest prop surface at a point that is no higher than `most`.
-    std::optional<float> surface_at(float x, float z, float most) const;
+    // The highest prop surface at a point that is no higher than `max_height`.
+    std::optional<float> surface_at(float x, float z, float max_height) const;
     // The first point where the line from `from` to `to` hits a prop.
     std::optional<formats::Vec3> meets_a_prop(const formats::Vec3& from, const formats::Vec3& to) const;
     struct MetCreature {
@@ -110,9 +110,9 @@ public:
     // cylinder, and a prop with a path map as the box around it, or as its triangles if it holds creatures.
     bool has_room(const formats::Vec3& feet, float radius) const;
     // The obstacles within `reach` of the body of a creature at `feet`. The creature steps onto anything no higher
-    // above its feet than `highest_step`, or than half its radius if that is more.
+    // above its feet than `max_step_height`, or than half its radius if that is more.
     std::vector<Obstacle> around(std::uint32_t number, const Body& body, const formats::Vec3& feet,
-                                 float highest_step, float reach) const;
+                                 float max_step_height, float reach) const;
 
 private:
     struct Block {

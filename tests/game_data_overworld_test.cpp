@@ -139,7 +139,7 @@ RELEASE_TEST_CASE("game data: the terrain files parse and agree with each other"
         std::size_t props = 0;
         std::size_t sprites = 0;
         std::set<std::int16_t> sprite_kinds;
-        std::size_t wrong_highest = 0;
+        std::size_t wrong_max_height = 0;
         std::size_t objects_outside_their_block = 0;
         std::size_t odd_objects = 0;
         std::size_t tiles_without_texture = 0;
@@ -170,7 +170,7 @@ RELEASE_TEST_CASE("game data: the terrain files parse and agree with each other"
                                 top = std::max(top, grid.at((2 * x + dx) * half, (2 * z + dz) * half).height);
                             }
                         }
-                        wrong_highest += tree.node(level, x, z).highest == top ? 0 : 1;
+                        wrong_max_height += tree.node(level, x, z).max_height == top ? 0 : 1;
                     }
                 }
             }
@@ -218,8 +218,8 @@ RELEASE_TEST_CASE("game data: the terrain files parse and agree with each other"
             }
         }
 
-        CHECK(lowest == terrain.grid_header().lowest);
-        CHECK(highest == terrain.grid_header().highest);
+        CHECK(lowest == terrain.grid_header().min_height);
+        CHECK(highest == terrain.grid_header().max_height);
         CHECK(lowest == (steam ? -48748.01171875F : -45792.48046875F));
         for (std::size_t block = 0; block < Terrain::block_count; ++block) {
             CAPTURE(block);
@@ -230,7 +230,7 @@ RELEASE_TEST_CASE("game data: the terrain files parse and agree with each other"
                 CHECK(edges[block].north == edges[block + Terrain::blocks_per_side].south);
             }
         }
-        CHECK(wrong_highest == 0);
+        CHECK(wrong_max_height == 0);
         CHECK(water_tiles == 97423);
         CHECK(road_tiles == 12688);
         CHECK(tiles_kept_fine == 30909);
@@ -592,8 +592,8 @@ RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, pla
         std::size_t without_highlight = 0;
         std::size_t widened = 0;
         std::size_t at_half_scale = 0;
-        float least_sunk = std::numeric_limits<float>::max();
-        float least_light = 1.0F;
+        float min_sunk = std::numeric_limits<float>::max();
+        float min_light = 1.0F;
         std::set<std::size_t> kinds_placed;
         for (std::size_t block = 0; block < Terrain::block_count; ++block) {
             CAPTURE(block);
@@ -626,7 +626,7 @@ RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, pla
                     CHECK(prop.position.y == ground);
                 } else {
                     CHECK(prop.position.y == object.position.y);
-                    least_sunk = std::min(least_sunk, ground - object.position.y);
+                    min_sunk = std::min(min_sunk, ground - object.position.y);
                 }
                 CHECK(prop.radius > 0.0F);
                 if (prop.kind == large_bush) {
@@ -645,14 +645,14 @@ RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, pla
                                                         prop.radius, prop.shade, {1.0F, 0.0F, 0.0F});
                 const float away = std::hypot(sun.position.x - prop.centre.x, sun.position.y - prop.centre.y,
                                               sun.position.z - prop.centre.z);
-                least_light = std::min(least_light, 1.0F - away / sun.range);
+                min_light = std::min(min_light, 1.0F - away / sun.range);
             }
         }
         CHECK(props == (steam ? 32040 : 37973));
         CHECK(set_on_the_ground == (steam ? 17652 : 19222));
         // Of kinds that a light with a specular highlight gives none.
         CHECK(without_highlight == (steam ? 10828 : 15906));
-        CHECK(least_sunk == doctest::Approx(128.0F).epsilon(0.001));
+        CHECK(min_sunk == doctest::Approx(128.0F).epsilon(0.001));
         // The Steam release's trees are larger, and so wider. Its one place has a fern and a tree.
         CHECK(widened == (steam ? 5766 : 0));
         CHECK(at_half_scale == (steam ? 2 : 0));
@@ -663,7 +663,7 @@ RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, pla
             return models.models[model.first].animations.empty();
         }));
         // Sunlight reaches the centre of every prop, the small ones least.
-        CHECK(least_light == doctest::Approx(0.46).epsilon(0.03));
+        CHECK(min_light == doctest::Approx(0.46).epsilon(0.03));
     }
 }
 
@@ -1044,8 +1044,8 @@ RELEASE_TEST_CASE("game data: the Steam release's models of the sky are domes th
             float nearest_the_centre = std::numeric_limits<float>::max();
             float farthest_from_the_centre = 0;
             float farthest_from_the_viewer = 0;
-            float least_lit = 1;
-            float most_lit = 0;
+            float min_lit = 1;
+            float max_lit = 0;
             for (const auto& vertex : dome.vertices) {
                 const auto& at = vertex.position;
                 lowest = std::min(lowest, at.y);
@@ -1058,8 +1058,8 @@ RELEASE_TEST_CASE("game data: the Steam release's models of the sky are domes th
                 farthest_from_the_viewer = std::max(farthest_from_the_viewer, from_the_viewer);
                 // The cosine of the angle between the normal and the way to the viewer, where the light is.
                 const float lit = -dot(vertex.normal, at) / from_the_viewer;
-                least_lit = std::min(least_lit, lit);
-                most_lit = std::max(most_lit, lit);
+                min_lit = std::min(min_lit, lit);
+                max_lit = std::max(max_lit, lit);
             }
             // A hemisphere whose rim is as far below the viewer as its centre.
             CHECK(lowest == doctest::Approx(-Dome::depth).epsilon(0.001));
@@ -1069,8 +1069,8 @@ RELEASE_TEST_CASE("game data: the Steam release's models of the sky are domes th
             CHECK(farthest_from_the_centre < 46500.0F);
             // The light's range is 32 times the radius: the whole dome takes nearly all of it.
             CHECK(farthest_from_the_viewer < dome.radius);
-            CHECK(least_lit > 0.65F);
-            CHECK(most_lit > 0.999F);
+            CHECK(min_lit > 0.65F);
+            CHECK(max_lit > 0.999F);
 
             // Every triangle is wound clockwise for the viewer.
             std::size_t facing_away = 0;

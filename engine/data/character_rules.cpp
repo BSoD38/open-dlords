@@ -74,8 +74,8 @@ void CharacterRules::require_sense() const {
     }
     for (const auto& each : classes) {
         if (!std::all_of(each.skills.begin(), each.skills.end(), is_a_skill) ||
-            !std::all_of(each.least_skills.begin(), each.least_skills.end(),
-                         [&](const auto& least) { return is_a_skill(least.skill); }) ||
+            !std::all_of(each.min_skills.begin(), each.min_skills.end(),
+                         [&](const auto& required) { return is_a_skill(required.skill); }) ||
             !std::all_of(each.favoured_skills.begin(), each.favoured_skills.end(), [&](const auto& favoured) {
                 return is_a_skill(favoured.skill) && is_a_factor(favoured.price_factor);
             })) {
@@ -106,11 +106,11 @@ CharacterRules CharacterRules::parse(std::span<const std::byte> file) {
     read_bytes_into(reader, rules.skill_order);
     rules.classes.resize(reader.read<std::uint8_t>());
     for (auto& each : rules.classes) {
-        read_bytes_into(reader, each.least_attributes);
-        each.least_skills.resize(reader.read<std::uint8_t>());
-        for (auto& least : each.least_skills) {
-            least.skill = reader.read<std::uint8_t>();
-            least.level = reader.read<std::uint8_t>();
+        read_bytes_into(reader, each.min_attributes);
+        each.min_skills.resize(reader.read<std::uint8_t>());
+        for (auto& required : each.min_skills) {
+            required.skill = reader.read<std::uint8_t>();
+            required.level = reader.read<std::uint8_t>();
         }
         each.favoured_skills.resize(reader.read<std::uint8_t>());
         for (auto& favoured : each.favoured_skills) {
@@ -167,11 +167,11 @@ std::vector<std::byte> CharacterRules::serialize() const {
         }
     };
     for (const auto& each : classes) {
-        append_bytes(file, each.least_attributes);
-        append_count(each.least_skills.size());
-        for (const auto& least : each.least_skills) {
-            append(file, least.skill, 1);
-            append(file, least.level, 1);
+        append_bytes(file, each.min_attributes);
+        append_count(each.min_skills.size());
+        for (const auto& required : each.min_skills) {
+            append(file, required.skill, 1);
+            append(file, required.level, 1);
         }
         append_count(each.favoured_skills.size());
         for (const auto& favoured : each.favoured_skills) {

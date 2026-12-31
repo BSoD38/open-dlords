@@ -376,10 +376,10 @@ SavedGame::Member read_sheet(std::span<const std::byte> bytes, const Layout& lay
         attribute.without_gear = sheet.read<std::int16_t>();
     }
     member.hit_points = sheet.read<std::int16_t>();
-    member.most_hit_points = sheet.read<std::int16_t>();
+    member.max_hit_points = sheet.read<std::int16_t>();
     if (release == SavedGame::Release::Steam) {
         member.mana = sheet.read<std::int16_t>();
-        member.most_mana = sheet.read<std::int16_t>();
+        member.max_mana = sheet.read<std::int16_t>();
         member.banked_experience = read_at<std::int32_t>(sheet, 0xC3);
         member.attribute_points = read_at<std::int32_t>(sheet, 0xCB);
     }

@@ -63,7 +63,7 @@ namespace {
 // Whether a step took a creature further into a creature or a prop than it was.
 bool steps_into(const odl::simulation::Obstacles& obstacles, std::uint32_t number, const odl::simulation::Body& body,
                 const odl::formats::Vec3& from, const odl::formats::Vec3& to) {
-    const auto near = obstacles.around(number, body, to, odl::simulation::Walk::highest_step, 0.0F);
+    const auto near = obstacles.around(number, body, to, odl::simulation::Walk::max_step_height, 0.0F);
     return std::ranges::any_of(near, [&](const odl::simulation::Obstacle& obstacle) {
         const float distance = obstacle.distance_to(to);
         return distance < obstacle.radius + body.radius - 8.0F && distance < obstacle.distance_to(from) - 1.5F;

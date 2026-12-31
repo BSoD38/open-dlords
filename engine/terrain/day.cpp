@@ -10,7 +10,7 @@ namespace {
 constexpr double red_sky_east = 393216.0;
 constexpr double red_sky_north = 786432.0;
 constexpr std::uint8_t red_sky_fog_colour = 5;
-constexpr float least_light = 32.0F;
+constexpr float min_light = 32.0F;
 constexpr float full = 255.0F;
 // How much the night takes from red and green, and by how much the water's light is lifted.
 constexpr float night_shift = 32.0F;
@@ -26,7 +26,7 @@ bool under_red_sky(double x, double z) {
 DayColours day_colours(const Rules& rules, float daylight, bool red_sky) {
     const float day = std::clamp(daylight, 0.0F, 1.0F);
     const float night = 1.0F - day;
-    const float light = std::clamp(rules.daylight_gain * day + rules.night_light, least_light, full);
+    const float light = std::clamp(rules.daylight_gain * day + rules.night_light, min_light, full);
     DayColours colours;
     if (red_sky) {
         const float others = rules.red_sky_light - night_shift * night;

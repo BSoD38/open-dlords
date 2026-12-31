@@ -68,7 +68,7 @@ Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, s
     creature.position = life.position();
     treasure_ = kind.treasures[0];
     bystander_ = (kind.flags & formats::MonsterRecord::Bystander) != 0;
-    hit_points_ = most_hit_points_ = hit_points_of(kind, random_);
+    hit_points_ = max_hit_points_ = hit_points_of(kind, random_);
     if (kind.blood < kinds_of_blood.size()) {
         blood_ = kinds_of_blood[kind.blood];
     }
@@ -86,7 +86,7 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
     rules_ = combat_rules;
     life.set_hit_depth(combat_rules.hit_depth());
     life.set_speed(combat_rules.speed(kind, strength));
-    hit_points_ = most_hit_points_ = combat_rules.hit_points(kind, hit_points_, strength);
+    hit_points_ = max_hit_points_ = combat_rules.hit_points(kind, hit_points_, strength);
     fighter_.shield = creature.shield;
     if (const auto shield = level::shield_of(creature.worn, items);
         shield != 0 && rules::wears_out_its_shield(creature.body_type)) {
@@ -188,12 +188,12 @@ void Actor::take_magic_weapon(const data::ItemRecord& weapon) {
     magic_weapon_ = weapon.charge_type;
     const float takes =
         weapon.ammunition_kind != 0 ? static_cast<float>(weapon.use_time_ms) / 1000.0F : without_ammunition;
-    const float least =
+    const float min_range =
         weapon.has(data::ItemRecord::MagicWeaponUsableInMelee) ? 0.0F : static_cast<float>(weapon.reach);
     const rules::Shot shot{.action = cast->action.value_or(level::creature_action::stand),
                            .ready = true,
                            .appears_again = 0.0F};
-    life.set_ranged_attack({shot, least, static_cast<float>(weapon.range), takes + delay_of_a_cast_});
+    life.set_ranged_attack({shot, min_range, static_cast<float>(weapon.range), takes + delay_of_a_cast_});
     numbers_.merge(simulation::animations_of({shot.action}, creature.body_type, *actions_));
 }
 
@@ -281,7 +281,7 @@ void Actor::wear_shield(std::int32_t condition) {
 }
 
 void Actor::resume(const data::CreatureState& was) {
-    hit_points_ = std::clamp(was.hit_points, 1, most_hit_points_);
+    hit_points_ = std::clamp(was.hit_points, 1, max_hit_points_);
     if (shield_ != nullptr && was.shield_condition) {
         wear_shield(rules::condition_of(*shield_, was.shield_condition));
     }
@@ -323,7 +323,7 @@ std::optional<rules::AttackResult> Actor::be_struck(const rules::CombatRules& co
         lose(result.damage, from_a_big_body_type);
     } else if (from_a_big_body_type && result.throws_sparks()) {
         if (const auto stagger =
-                combat_rules.stagger({0, hit_points_, most_hit_points_}, false, creature.body_type, random_)) {
+                combat_rules.stagger({0, hit_points_, max_hit_points_}, false, creature.body_type, random_)) {
             life.stagger(stagger->seconds, stagger->severity);
         }
     }
@@ -360,14 +360,14 @@ int Actor::lose(std::int32_t hit_points, bool from_a_big_body_type) {
         return hit_points;
     }
     status_rules_.wake(life.status_effects);
-    if (life.casting().bears(hit_points, most_hit_points_)) {
+    if (life.casting().bears(hit_points, max_hit_points_)) {
         until_steady_ = rules_.seconds_recently_hurt();
         return hit_points;
     }
     const bool recently_hurt =
         std::exchange(until_steady_, rules_.seconds_recently_hurt()) > 0.0F && !from_a_big_body_type;
     const auto reaction =
-        rules_.hit_reaction({hit_points, hit_points_, most_hit_points_}, recently_hurt, creature.body_type, random_);
+        rules_.hit_reaction({hit_points, hit_points_, max_hit_points_}, recently_hurt, creature.body_type, random_);
     if (reaction.stagger) {
         if (!rules_.is_steam_version()) {
             life.casting().stop();
@@ -418,7 +418,7 @@ void Actor::suffer_poison() {
 
 void Actor::heal(std::int32_t hit_points) {
     if (!life.dead()) {
-        hit_points_ = std::min(hit_points_ + hit_points, most_hit_points_);
+        hit_points_ = std::min(hit_points_ + hit_points, max_hit_points_);
     }
 }
 

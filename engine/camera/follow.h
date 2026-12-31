@@ -39,8 +39,8 @@ struct Handling {
 // camera updates by elapsed time. How it moves is described in docs/systems/camera.md.
 class FollowCamera {
 public:
-    static constexpr float nearest = 1024.0F;
-    static constexpr float farthest = 8192.0F;
+    static constexpr float min_distance = 1024.0F;
+    static constexpr float max_distance = 8192.0F;
 
     // Changes the distance the camera keeps when nothing is in the way. Positive `steps` move it closer.
     void zoom(float steps);

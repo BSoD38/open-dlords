@@ -25,7 +25,7 @@ namespace {
 
 // A file that both versions give the loader in the instruction just before the call.
 constexpr std::string_view one_bitmap_font = "DAKFNT11.FNT";
-constexpr std::size_t longest_file = 64;
+constexpr std::size_t max_font_file_name = 64;
 // The loader of an atlas font takes the spacing of the font and whether it is filtered on the stack.
 constexpr std::uint32_t atlas_loader_stack_bytes = 8;
 constexpr std::uint64_t step_limit = 1'000'000;
@@ -177,8 +177,8 @@ std::optional<FontTable> fonts_loaded_by(Code& code, std::uint32_t entry) {
     machine.replace_calls([&](X86Machine& m, std::uint32_t target) {
         const auto stack = m.reg(X86Machine::ESP);
         const auto release = code.stack_release_of(target);
-        const auto first = m.text(m.reg(X86Machine::ECX), longest_file);
-        const auto second = m.text(m.reg(X86Machine::EDX), longest_file);
+        const auto first = m.text(m.reg(X86Machine::ECX), max_font_file_name);
+        const auto second = m.text(m.reg(X86Machine::EDX), max_font_file_name);
         const auto number = first ? number_of(*first) : std::nullopt;
         std::uint32_t result = 0;
         if (number && release == atlas_loader_stack_bytes) {

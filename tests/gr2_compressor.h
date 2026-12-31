@@ -383,8 +383,8 @@ inline std::vector<std::byte> compress_oodle1(std::span<const std::byte> data, c
 
         const std::uint32_t low_limit = std::min(settings.max_distance + 1, 4u);
         const std::uint32_t middle_limit = std::min((settings.max_distance >> 2) + 1, 256u);
-        const std::uint32_t largest_literal = settings.literal_limit == 0 ? 0 : settings.literal_limit - 1;
-        std::vector<Oodle1Table> literals(4, Oodle1Table(largest_literal, settings.distinct_literals));
+        const std::uint32_t max_literal = settings.literal_limit == 0 ? 0 : settings.literal_limit - 1;
+        std::vector<Oodle1Table> literals(4, Oodle1Table(max_literal, settings.distinct_literals));
         std::vector<Oodle1Table> lengths;
         for (std::uint32_t before = 0; before < length_symbols; ++before) {
             lengths.emplace_back(length_symbols - 1, settings.distinct_lengths_after(before));
