@@ -1004,7 +1004,8 @@ TEST_CASE("the shield of the leader wears of the blows that it wards off, until 
     items.items.resize(1);
     items.items[0].category = data::ItemRecord::Shield;
     items.items[0].armour = 1;
-    items.items[0].durability = 30;
+    // Enough that no single blow can break it.
+    items.items[0].durability = 100;
     world.simulation->fight_by(rules::Fights(false), items);
     const auto animations = lasting_a_second({0, 1, 9, 11, 13});
     auto place = creature_at(-2000, 0, 0).position;
