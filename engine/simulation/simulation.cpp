@@ -1405,6 +1405,9 @@ void Simulation::see_to_the_outcome(double now) {
     for (const auto& treasure : outcome.treasures) {
         drop_from_a_container(treasure);
     }
+    for (const auto& sprung : outcome.sprung) {
+        spring(sprung);
+    }
     for (const auto& [id, shown] : outcome.shown) {
         shown_props_.emplace_back(id.record(), shown);
     }
@@ -1453,6 +1456,15 @@ void Simulation::send(const SceneEvents::SentDoor& sent) {
         // The game treats a door that the level does not have as already arrived.
         events_->door_arrived(sent.door, sent.open, true, character_of_the_leader());
     }
+}
+
+std::optional<formats::Vec3> Simulation::place_of_a_prop(formats::SceneObjectId id) const {
+    if (const auto container = containers_.find(id.record()); container != containers_.end()) {
+        return container->second.position;
+    }
+    const auto found =
+        std::ranges::find_if(props_, [&](const ActiveProp& prop) { return id_of(prop.prop().object) == id; });
+    return found != props_.end() ? std::optional(found->prop().position) : std::nullopt;
 }
 
 ActiveProp* Simulation::prop_that_turns(formats::SceneObjectId id) {

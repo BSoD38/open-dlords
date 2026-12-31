@@ -66,7 +66,8 @@ struct Field {
     std::optional<odl::simulation::Simulation> simulation;
     double now = 0.0;
 
-    explicit Field(bool steam = false, std::function<bool(const odl::formats::Vec3&)> wet = {}) {
+    explicit Field(bool steam = false, std::function<bool(const odl::formats::Vec3&)> wet = {},
+                   odl::simulation::SceneEvents* events = nullptr) {
         for (std::size_t i = 0; i < places.cell_order.size(); ++i) {
             places.cell_order[i] = static_cast<std::uint8_t>(i);
         }
@@ -87,7 +88,7 @@ struct Field {
         character.level = 5;
         character.hit_points = 100000;
         simulation.emplace([](const odl::formats::Vec3&, const odl::simulation::Obstacles&) { return 0.0F; },
-                           std::move(wet), flags, nullptr);
+                           std::move(wet), flags, events);
         simulation->fight_by(odl::rules::Fights(steam), items);
         simulation->grow_by(odl::rules::Growth(steam, character_rules));
         simulation->drop_by({odl::formats::RecordTable{}, odl::formats::RecordTable{}, items}, item_models);

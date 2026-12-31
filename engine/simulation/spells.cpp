@@ -327,6 +327,27 @@ void Simulation::let_fly(Somebody by, const rules::Launch& launch) {
     }
 }
 
+void Simulation::spring(const SceneEvents::Sprung& sprung) {
+    struct Sent {
+        std::uint8_t kind = 0;
+        std::uint16_t spell = 0;
+    };
+    // By the effect of the trap.
+    constexpr std::array<Sent, formats::SceneTraps::effect_count> missiles{
+        {{}, {115, 15}, {115, 15}, {25, 9}, {25, 9}, {25, 9}, {25, 9}, {111, 3}, {115, 2}, {115, 2}, {111, 3},
+         {115, 2}, {111, 3}, {115, 15}}};
+    constexpr Vec3 above{0.0F, 512.0F, 0.0F};
+    const auto place = place_of_a_prop(sprung.prop);
+    if (!place || !leader_ || sprung.effect <= 0 || sprung.effect >= formats::SceneTraps::effect_count) {
+        return;
+    }
+    const auto [kind, spell] = missiles[static_cast<std::size_t>(sprung.effect)];
+    const auto at = side(Somebody{});
+    if (!spell_flights_.launch({kind, spell, std::nullopt, at.number, std::nullopt, *place + above, at.chest()})) {
+        work(spell, std::nullopt, middle_of(at), at.number);
+    }
+}
+
 void Simulation::see_to_the_flights() {
     if (!spell_rules_) {
         return;

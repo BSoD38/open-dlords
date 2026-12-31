@@ -569,7 +569,7 @@ Not as in the game:
 - A creature whose pool does not pay for its spell for close quarters goes on to strike in the same tick,
   where the game's waits for the next.
 - The party has one member, so a boon for the party goes to that one and to the creatures on its side.
-- The trap of a chest does not go off: there is no [screen of a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap)
-  at which a player could fail.
+- The trap of a chest does not go off in play. Its missile is there, but no
+  [screen of a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap) yet at which a player could fail.
 - A spell that is under way or in the air is not saved with the game, and ends when the party goes to
   another level.

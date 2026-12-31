@@ -48,7 +48,7 @@ struct Battle : Field {
 
     data::SpellTable spells;
 
-    explicit Battle(bool steam = false) : Field(steam) {
+    explicit Battle(bool steam = false, simulation::SceneEvents* events = nullptr) : Field(steam, {}, events) {
         for (std::uint16_t number = 1; number < 146; ++number) {
             spells.spells.push_back({.number = number,
                                      .level = 1,
@@ -215,6 +215,47 @@ TEST_CASE("vines hold a creature, a charmed one lets the leader be, and a silenc
     battle.on(third).conditions[static_cast<std::size_t>(Condition::Silenced)] = 5.0F;
     CHECK(!battle.comes_true(4.5F, [&] { return !battle.simulation->spell_flights().empty(); }));
     CHECK(battle.comes_true(5.0F, [&] { return !battle.simulation->spell_flights().empty(); }));
+}
+
+TEST_CASE("a trap that goes off sends the missile of its effect from above its prop at the member") {
+    using Result = rules::LockAttempt::Outcome;
+    struct Missile {
+        int effect;
+        std::uint8_t kind;
+    };
+    for (const auto& [effect, kind] :
+         {Missile{1, 115}, Missile{6, 25}, Missile{8, 115}, Missile{12, 111}, Missile{13, 115}}) {
+        CAPTURE(effect);
+        constexpr std::uint32_t chest = 7;
+        simulation::SceneTables tables;
+        tables.traps.traps.push_back({.object = {chest}, .effects = 1U << effect, .armed = true, .level = 2});
+        const formats::EventScripts scripts;
+        simulation::WorldFlags flags;
+        simulation::SceneEvents events(0, tables, scripts, flags);
+        Battle battle(false, &events);
+        const auto place = start + Vec3{0.0F, 0.0F, 2000.0F};
+        battle.simulation->add_container(chest, {0, place, 0.0F});
+
+        REQUIRE(battle.simulation->use(chest, battle.now));
+        const auto attempt = battle.simulation->take_attempt();
+        REQUIRE(attempt);
+        battle.simulation->conclude(*attempt, Result::Missed);
+        battle.live(frame);
+        CHECK(battle.simulation->spell_flights().empty());
+
+        battle.simulation->conclude(*attempt, Result::Failed);
+        battle.live(frame);
+        const auto effects = battle.simulation->blow_effects();
+        REQUIRE(effects.size() == 1);
+        CHECK(effects[0].kind == kind);
+        CHECK_FALSE(effects[0].source);
+        CHECK(effects[0].creature == me);
+        CHECK(effects[0].from == place + Vec3{0.0F, 512.0F, 0.0F});
+        CHECK(effects[0].to.y > start.y);
+        REQUIRE(effects[0].flight);
+        CHECK(battle.simulation->spell_flights().flight(*effects[0].flight) != nullptr);
+        CHECK(battle.comes_true(5.0F, [&] { return battle.character.hit_points < 100000; }));
+    }
 }
 
 TEST_CASE("a stream harms for as long as it touches, and one that drains heals its caster") {

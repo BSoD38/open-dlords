@@ -446,6 +446,10 @@ private:
     std::optional<data::ItemMake> make_of_a_find(std::uint16_t item, int level);
     void drop_from_a_broken_prop(const ActiveProp& prop);
     void drop_from_a_container(const SceneEvents::Treasure& treasure);
+    // A trap sends the missile of its effect at the leader (1.5C `0053bd30`, Steam `0056ef70`).
+    void spring(const SceneEvents::Sprung& sprung);
+    // Of a container, or of a prop that turns or moves.
+    std::optional<formats::Vec3> place_of_a_prop(formats::SceneObjectId id) const;
     // A dead creature drops what it carried, and once its corpse is gone, what was still on it.
     void leave_remains(Actor& actor);
     void leave_the_rest(const Actor& actor);

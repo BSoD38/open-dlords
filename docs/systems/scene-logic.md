@@ -405,13 +405,13 @@ pointer has passed. No screen plays it yet.
 `SceneEvents::operate` rolls the record of a prop at its first use. One that is left without
 an effect is dealt with at once. A lock or a trap waits: each use gives it out
 (`take_attempt`) until an outcome deals with it (`conclude`), which does to the record what
-[the table above](#what-an-attempt-comes-to) says for the version. Until a screen is there
-the game program answers every attempt with outcome 0, so every lock opens and every trap
-is disarmed at the first use. Not there: the missile of a trap that goes off, the practice
-of the skills, the ambush of a record that is left without an effect, the key that passes
-a lock, and the screen for an item that lies, whose lock or trap is dealt with as the item
-is picked up. What a record has rolled is not saved, so one that waits is rolled again
-after a load.
+[the table above](#what-an-attempt-comes-to) says for the version. A trap that goes off
+sends its missile at the leader from above its prop. Until a screen is there the game
+program answers every attempt with outcome 0, so every lock opens and every trap is
+disarmed at the first use. Not there: the practice of the skills, the ambush of a record
+that is left without an effect, the key that passes a lock, and the screen for an item
+that lies, whose lock or trap is dealt with as the item is picked up. What a record has
+rolled is not saved, so one that waits is rolled again after a load.
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 
