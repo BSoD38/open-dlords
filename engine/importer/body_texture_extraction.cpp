@@ -189,7 +189,8 @@ std::optional<std::vector<TextureSwap>> head_named_by(Code& code, std::uint32_t 
             machine.set_reg(X86Machine::EDX, texts_at);
             machine.call(entry, head_step_limit);
         };
-        name((skin + 1) % Look::skins, (colour + 1) % Look::hair_colours);
+        name(static_cast<std::uint32_t>((skin + 1) % Look::skins),
+             static_cast<std::uint32_t>((colour + 1) % Look::hair_colours));
         kept = true;
         name(skin, colour);
         return as_expected ? std::optional(swaps) : std::nullopt;
