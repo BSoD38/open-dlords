@@ -210,13 +210,19 @@ const char* reason_of(rules::Refusal refusal) {
     return "";
 }
 
+struct WindowKey {
+    data::UiRole window;
+    std::size_t page = 0;
+};
+
 // The window that a key opens and shuts.
-std::optional<data::UiRole> window_of(SDL_Scancode key) {
+std::optional<WindowKey> window_of(SDL_Scancode key) {
     switch (key) {
-    case SDL_SCANCODE_L: return data::UiRole::Quests;
-    case SDL_SCANCODE_I: return data::UiRole::Inventory;
-    case SDL_SCANCODE_B: return data::UiRole::Spells;
-    case SDL_SCANCODE_C: return data::UiRole::Character;
+    case SDL_SCANCODE_L: return WindowKey{data::UiRole::Quests};
+    case SDL_SCANCODE_I: return WindowKey{data::UiRole::Inventory};
+    case SDL_SCANCODE_B: return WindowKey{data::UiRole::Spells};
+    case SDL_SCANCODE_C: return WindowKey{data::UiRole::Character};
+    case SDL_SCANCODE_V: return WindowKey{data::UiRole::Character, OpenWindows::classes_and_skills};
     default: return std::nullopt;
     }
 }
@@ -428,8 +434,8 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             settings_open_ = !settings_open_;
             return true;
         }
-        if (key == SDL_SCANCODE_ESCAPE && window_) {
-            window_.reset();
+        if (key == SDL_SCANCODE_ESCAPE && windows_.escape()) {
+            return true;
         } else if (key == SDL_SCANCODE_ESCAPE && at_a_lock_) {
             play.leave_lock();
             return true;
@@ -438,9 +444,8 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             return true;
         } else if (key == SDL_SCANCODE_ESCAPE) {
             play.end_talk();
-        } else if (asked_for && window_ != Role::NewCharacter) {
-            window_ = window_ == asked_for ? std::nullopt : asked_for;
-            if (window_ == Role::Character) {
+        } else if (asked_for && windows_.toggle(asked_for->window, asked_for->page)) {
+            if (asked_for->window == Role::Character && windows_.window() == Role::Character) {
                 play.open_character_page();
             }
             return true;
@@ -463,8 +468,8 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
 }
 
 void Ui::show(Play& play) {
-    if (play.take_shown_quest() && !window_) {
-        window_ = Role::Quests;
+    if (play.take_shown_quest() && !windows_.window()) {
+        windows_.open(Role::Quests);
     }
     const auto* talk = play.talk();
     talks_ = talk != nullptr;
@@ -492,10 +497,11 @@ void Ui::show(Play& play) {
     } else if (plain(Role::Conversation)) {
         show_talk(*talk, play);
     }
-    if (!window_ || !plain(*window_)) {
+    const auto window = windows_.window();
+    if (!window || !plain(*window)) {
         return;
     }
-    switch (*window_) {
+    switch (*window) {
     case Role::NewCharacter: show_character_creation(play); break;
     case Role::SavedGames: show_saves(); break;
     case Role::Quests: show_quests(play.character()); break;
@@ -585,11 +591,11 @@ void Ui::show_character_creation(Play& play) {
         choice.name = name_.front() != '\0' ? name_.data() : play.character().name;
         choice.is_female = choice.is_female && has_female(choice.race);
         play.play_as(choice);
-        window_.reset();
+        windows_.close();
     }
     ImGui::SameLine();
     if (ImGui::Button("Play as a human Fighter")) {
-        window_.reset();
+        windows_.close();
     }
     if (!saves_.empty()) {
         ImGui::SeparatorText("Or go on with");
@@ -607,7 +613,7 @@ void Ui::show_saves() {
         ImGui::TextDisabled("No character has a saved game yet.");
     }
     if (!open) {
-        window_.reset();
+        windows_.close();
     }
     list_saves();
     ImGui::End();
@@ -618,7 +624,7 @@ void Ui::list_saves() {
         ImGui::PushID(&save);
         if (ImGui::Button(save.label.c_str())) {
             chosen_save_ = save.file;
-            window_.reset();
+            windows_.close();
         }
         ImGui::PopID();
     }
@@ -673,7 +679,7 @@ void Ui::show_lock(const Play::Lock& lock, Play& play) {
     const bool bashes = ImGui::Button(("Bash" + progress + "###bash").c_str());
     ImGui::SameLine();
     if (ImGui::Button("Inventory")) {
-        window_ = Role::Inventory;
+        windows_.open(Role::Inventory, OpenWindows::keys_tab);
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -777,7 +783,7 @@ void Ui::show_quests(const data::Character& character) {
     }
     ImGui::End();
     if (!open) {
-        window_.reset();
+        windows_.close();
     }
 }
 
@@ -837,7 +843,7 @@ void Ui::show_items(Play& play) {
             } else {
                 offer(lock->at.effect == 0 ? "For the lock" : "For the trap", [this, &play, i] {
                     play.choose_for_lock(i);
-                    window_.reset();
+                    windows_.close();
                 });
             }
         }
@@ -854,7 +860,7 @@ void Ui::show_items(Play& play) {
     ImGui::Text("Gold: %d", character.gold);
     ImGui::End();
     if (!open) {
-        window_.reset();
+        windows_.close();
     }
     if (asked_for) {
         asked_for();
@@ -924,7 +930,7 @@ void Ui::show_spells(Play& play) {
     }
     ImGui::End();
     if (!open) {
-        window_.reset();
+        windows_.close();
     }
     if (asked_for) {
         asked_for();
@@ -993,7 +999,7 @@ void Ui::show_character(Play& play) {
     ImGui::EndDisabled();
     ImGui::End();
     if (!open) {
-        window_.reset();
+        windows_.close();
     }
     if (asked_for) {
         asked_for();

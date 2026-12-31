@@ -2717,7 +2717,8 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(controls.take(frame).steering.forward);
         CHECK(!taken(SDL_SCANCODE_W, false));
 
-        for (const auto opens : {SDL_SCANCODE_L, SDL_SCANCODE_I}) {
+        ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
+        for (const auto opens : {SDL_SCANCODE_L, SDL_SCANCODE_I, SDL_SCANCODE_B, SDL_SCANCODE_C}) {
             CAPTURE(opens);
             CHECK(taken(opens));
             CHECK(ui.is_open());
@@ -2726,6 +2727,10 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CHECK(!ui.is_open());
             CHECK(shown_after(1) == 0);
         }
+        // The window that V opens is one of Steam's own part alone.
+        CHECK(!taken(SDL_SCANCODE_V));
+        CHECK(!ui.is_open());
+        ui.set_skins(game, {});
 
         // The window of the settings takes the mouse, and the keys still control the player. Escape shuts it.
         const auto settings_shown = [&] {

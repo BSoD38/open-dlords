@@ -61,6 +61,10 @@ std::optional<Pointer> pointer_after(Pointer pointer, const SDL_Event& event, bo
 }
 
 void Ui::load_pages(const Game& game) {
+    const auto by_steam = [this](Role role) {
+        return ui_skin_of(role, skins_, steam_version_) == data::UiSkin::Steam;
+    };
+    windows_.set_steam_parts(by_steam(Role::Inventory), by_steam(Role::Character));
     item_icons_.clear();
     load_lock_screen(game);
     if (lock_screen_ || steam_lock_screen_) {
@@ -159,7 +163,7 @@ void Ui::press_the_lock_screen(float x, float y, Play& play) {
     switch (press->action) {
     case Action::Start: play.start_lock(); break;
     case Action::Bash: play.bash_lock(); break;
-    case Action::Inventory: window_ = Role::Inventory; break;
+    case Action::Inventory: windows_.open(Role::Inventory, OpenWindows::keys_tab); break;
     case Action::Leave:
     case Action::Close: play.leave_lock(); break;
     case Action::Pick: play.pick_symbol(press->index); break;

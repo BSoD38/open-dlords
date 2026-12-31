@@ -467,7 +467,9 @@ A role that no part can show is not shown. A test keeps every role shown in both
 
 `Ui` in `game/ui.cpp` asks for each role and shows its plain window. The windows that open
 one at a time (a new character, the saved games, the quests, what is carried, the spells,
-the character) are kept by their role, whatever skin shows them.
+the character) are kept by their role, whatever skin shows them. `OpenWindows`
+(`game/ui_windows.h`) has which one is open: [what the pages are built
+on](ui-pages.md#what-the-code-here-does).
 
 ### Which parts can be exchanged
 

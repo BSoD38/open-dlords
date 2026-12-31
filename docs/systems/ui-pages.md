@@ -264,7 +264,11 @@ does.
 
 The key of the character on the page of the gear goes to the character, and the key of the
 equipment on that of the character goes to the gear. The key of the page itself, Esc and the
-cross close it.
+cross close it, and so does the key of the equipment on any tab of the pack.
+
+From a lock the pack opens on the tab KEYS and lists nothing but the items of category 20 that
+were not put away. Its tabs do not answer then, and the key of the character only closes it. When
+it closes without a click on an item, the lockpick that was chosen before is put back.
 
 The bitmaps are in `interface/`:
 
@@ -355,8 +359,9 @@ fit when n is above 15, and the skull stands at the row times 311 / r.
 | Right, on an item | Opens [the quantity box](#the-quantity-box). A worn item, and one with a flag of 0x40001, gives a sound and no more | The same |
 | The pointer over it | Its description | The same |
 
-While the quantity box is open, the worn gear and the player are not drawn, and the pack
-answers no click but those of its scroll bar and tabs.
+While the quantity box is open, the worn gear and the player are not drawn, and nothing answers
+a click but the box: the tabs, the scroll bar and the cross of the pack do not. Esc and the key
+of the equipment do nothing either. The key of the character still goes to that page.
 
 ### The worn gear
 
@@ -660,8 +665,17 @@ What they are built on is there, in `game/`:
   `Ui::pointer_` has the place, for what is under it. When the window of the program loses the
   focus the left button is held no more, without a release, so a drag ends and moves nothing.
   A press or the wheel over a plain window is for that window alone.
+- **What is open** is an `OpenWindows` (`ui_windows.h`): one window by its [role](ui.md), with
+  its page, the item that the quantity box is open for, and the bags in the order in which
+  they were opened. The pages of the pack are the tabs of the Collector's Edition, and those of
+  the character are the two windows of Steam. The keys and Esc do what is described above. V and
+  the bags are there only while Steam's own part shows the character and the pack.
 - **`ui_pages.cpp`** reads the art of the pages, adds their sprites and does what a press asks.
-  So far it has [the two lock screens](ui.md#the-lock-screen).
+  So far it has [the two lock screens](ui.md#the-lock-screen). The button INVENTORY opens the
+  pack on the tab KEYS.
+
+Not as in the game: a page takes the wheel, which moves the camera there, and the plain window of
+the pack lists every item for a lock and keeps the choice when it closes.
 
 ## Open points
 

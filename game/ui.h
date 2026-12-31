@@ -3,6 +3,7 @@
 #include "play.h"
 #include "ui_parts.h"
 #include "ui_pointer.h"
+#include "ui_windows.h"
 
 #include "engine/render/sprite_renderer.h"
 #include "engine/ui/art.h"
@@ -84,7 +85,7 @@ private:
     using Role = odl::data::UiRole;
     using Names = std::map<std::uint32_t, std::string>;
 
-    bool takes_keys() const { return window_ || talks_ || at_a_lock_; }
+    bool takes_keys() const { return windows_.any() || talks_ || at_a_lock_; }
     bool plain(Role role) const { return ui_skin_of(role, skins_, steam_version_) == odl::data::UiSkin::Plain; }
     // Reads the bitmap font that the game has in `slot`, in the colours that the game draws it in, and gives its
     // sheet to the renderer, with the glyphs of the fallback font.
@@ -96,7 +97,7 @@ private:
     odl::ui::Texture art(const Game& game, std::string_view file, odl::ui::Transparency transparency);
     odl::ui::Texture texture(const odl::formats::Image& image);
     void open(Role window, std::vector<SavedGame> saves) {
-        window_ = window;
+        windows_.open(window);
         saves_ = std::move(saves);
     }
     void show_character_creation(Play& play);
@@ -147,8 +148,7 @@ private:
     Names items_;
     Names monsters_;
     Names quests_;
-    // The role of the window that is open, one of those that open one at a time.
-    std::optional<Role> window_;
+    OpenWindows windows_;
     std::vector<SavedGame> saves_;
     std::optional<std::filesystem::path> chosen_save_;
     bool talks_ = false;

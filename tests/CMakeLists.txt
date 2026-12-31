@@ -88,6 +88,7 @@ add_executable(odl_tests
     ui_status_bar_test.cpp
     ui_steam_lock_screen_test.cpp
     ui_text_test.cpp
+    ui_windows_test.cpp
     game_data_creature_test.cpp
     game_data_effect_test.cpp
     game_data_formats_test.cpp
