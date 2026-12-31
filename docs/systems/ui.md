@@ -583,6 +583,22 @@ two textures and the two atlas fonts from the install at its start, the fonts wi
 past U+00FF counts as a letter of its word and keeps its case. So do ß and ÿ, of which the
 game makes one the capital of the other: its fonts show ß for both.
 
+### The lock screen
+
+`ui::LockScreen` (`engine/ui/lock_screen.h`) draws
+[the screen of the Collector's Edition](#in-the-collectors-edition) as sprites, scaled by
+the height of the screen over 600, from a plain account of an attempt
+(`LockScreen::Attempt`) that has what `rules::LockAttempt` says of itself. It has every
+piece of the table but the lockpick that was chosen, in the order of the game: the black
+rectangle behind it, the frame, the words, the level and the odds, the buttons, the
+countdown, the ring with its cover and its pointer, the symbols to find and the hint. The
+rectangles of one colour are a white texel that the colour of the sprite multiplies. A
+symbol that the game does not have is left out.
+
+So far it is a part that nothing shows: the game program does not read its art, has no
+role for it and [opens no screen](scene-logic.md#what-the-code-here-does). It answers no
+click either.
+
 ### The portrait
 
 `scene::portrait_of` (`engine/scene/portrait.h`) works out [the
@@ -734,6 +750,8 @@ its sprites.
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
   frame and the custom breath meter.
+- Of [the lock screen](#the-lock-screen): the game program does not show it yet, a click
+  on a part, the icon of the lockpick that was chosen, and the screen of Steam.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
