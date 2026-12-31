@@ -411,7 +411,7 @@ them: [carried-emitters.md](carried-emitters.md#an-item-that-lies-in-the-world).
   their textures.
 - `resting_position` is where an object comes to rest in a level, by the three steps above.
   The props of a level are set down by it as well.
-- `lying` makes an item of its number, with the emitter that the game gives it, and
+- `ground_item` makes an item of its number, with the emitter that the game gives it, and
   `set_down_in_a_level` is the rule of its flags. `placed_items` makes the items of a level,
   each where it is stored.
 

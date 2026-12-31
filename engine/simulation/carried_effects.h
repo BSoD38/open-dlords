@@ -23,7 +23,7 @@ struct HandEmitter {
 };
 
 // The effect that a status keeps on a creature, at a socket of its body. The kind is one that is held
-// (`effects::Life::held`).
+// (`effects::EffectBehaviour::held`).
 struct StatusVisual {
     std::uint32_t creature = 0;
     std::uint8_t socket = 0;

@@ -545,7 +545,7 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             on_level(outcome_.doors, level, &SentDoor::door),
             on_level(outcome_.stopped, level, std::identity{}),
             on_level(outcome_.waypoints, level, &DoorWaypoint::door),
-            on_level(outcome_.moved, level, [](const Moved& moved) { return *moved.creature; }),
+            on_level(outcome_.teleports, level, [](const Teleport& teleport) { return *teleport.creature; }),
             on_level(outcome_.shown, level, &ShownProp::prop),
             on_level(outcome_.walked, level, std::identity{}),
             asked_for_on(outcome_.spawn_requests, level),
@@ -1416,15 +1416,18 @@ SceneEvents::Trigger* SceneEvents::run_to_a_call(Trigger& trigger, const Actor& 
         }
         case EventScripts::MoveActor:
             if (actor && actor->creature) {
-                outcome_.moved.push_back({actor->creature, operand(3), place(0), operand(4) != 0});
+                outcome_.teleports.push_back({actor->creature, operand(3), place(0), operand(4) != 0});
             } else if (actor) {
-                party_move_ = Moved{std::nullopt, operand(3), place(0), operand(4) != 0};
+                party_teleport_ = Teleport{std::nullopt, operand(3), place(0), operand(4) != 0};
             }
             break;
-        case EventScripts::MoveParty: party_move_ = Moved{std::nullopt, operand(3), place(0), operand(4) != 0}; break;
+        case EventScripts::MoveParty:
+            party_teleport_ = Teleport{std::nullopt, operand(3), place(0), operand(4) != 0};
+            break;
         case EventScripts::ChangeSegment:
-            journey_ = Journey{operand(0), operand(1), place(5),
-                               operand(2) >= 0 ? std::optional(operand(2)) : std::nullopt, operand(3) != 0};
+            segment_change_ =
+                SegmentChange{operand(0), operand(1), place(5),
+                              operand(2) >= 0 ? std::optional(operand(2)) : std::nullopt, operand(3) != 0};
             break;
         default: break;
         }

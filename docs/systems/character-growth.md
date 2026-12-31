@@ -8,8 +8,8 @@ its own part:
   member earns go straight into attributes and skills, each with a price that grows. A level
   is worked out beside that and shown, and all it does for the member is to add a bonus of
   points.
-- **In the Steam release a member rises in levels.** A kill brings experience, a level brings
-  a fixed number of points for attributes and for skills, and hit points and mana go by the
+- **In the Steam release a member levels up.** A kill brings experience, a level brings a
+  fixed number of points for attributes and for skills, and hit points and mana go by the
   level and the class.
 
 Who shares in a kill, the races, the heraldries and the awards are the same in both. The

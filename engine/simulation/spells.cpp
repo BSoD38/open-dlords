@@ -54,7 +54,7 @@ rules::CasterState Simulation::state_of_the_caster() const {
         return {.busy = true};
     }
     const auto& on = leader_->character->status_effects;
-    const auto member = leader_->as_member();
+    const auto member = leader_->as_a_target();
     const auto target =
         std::ranges::find(actors_, member.foe, [](const Actor& actor) { return std::optional(actor.creature.number); });
     const bool has_a_target = target != actors_.end();
@@ -117,7 +117,7 @@ void Simulation::practise(const data::Spell& spell, const rules::Cast& cast) {
     auto& character = *leader_->character;
     const bool at_a_foe = !cast.launches.empty() &&
                           (cast.launches.front().at == At::Target || cast.launches.front().at == At::Enemy);
-    const auto* foe = at_a_foe ? actor_with(leader_->as_member().foe.value_or(0)) : nullptr;
+    const auto* foe = at_a_foe ? actor_with(leader_->as_a_target().foe.value_or(0)) : nullptr;
     const int level = foe != nullptr ? foe->level() : at_a_foe ? 0 : character.level;
     if (character.level - level < worthy_within) {
         growth_->practise(character, static_cast<std::size_t>(spell_book_->skill_for(spell)),
@@ -177,7 +177,7 @@ rules::SpellTarget Simulation::spell_target(Somebody who, const Vec3& from) {
     return target;
 }
 
-bool Simulation::has_a_clear_way(const Actor& actor, const Member& target) const {
+bool Simulation::has_a_clear_way(const Actor& actor, const Target& target) const {
     constexpr float width = 512.0F;
     const auto from = side_of(actor).chest();
     const auto to = target.feet + Vec3{0.0F, 0.75F * target.body.height, 0.0F};
@@ -226,7 +226,7 @@ std::optional<std::uint32_t> Simulation::who_is_hurt(const Actor& healer) const 
     return hurt_before_it ? hurt_before_it : hurt;
 }
 
-void Simulation::choose_a_spell(Actor& actor, const std::optional<Member>& target) {
+void Simulation::choose_a_spell(Actor& actor, const std::optional<Target>& target) {
     const auto& kind = actor.kind();
     const bool heals_the_party = actor.creature.kind == rules::blessed_spirit && actor.life.behaviour().ally;
     if (!spell_rules_ || !(heals_the_party ? actor.life.is_ready() : target && actor.life.is_ready_for(*target))) {
@@ -309,7 +309,7 @@ void Simulation::launch_spell(Somebody by, const rules::Launch& launch) {
     if (launch.at == At::Friend) {
         on = friendly ? friendly : on;
     } else if (launch.at != At::Caster) {
-        on = friendly ? friendly : somebody(by.actor != nullptr ? by.actor->life.target() : leader_->as_member().foe);
+        on = friendly ? friendly : somebody(by.actor != nullptr ? by.actor->life.target() : leader_->as_a_target().foe);
     }
     const auto number = on ? std::optional(side(*on).number) : std::nullopt;
     auto [from, to] = launch.at == At::Caster ? std::pair(caster.chest(), caster.chest()) : aim(by, on, launch.turn);

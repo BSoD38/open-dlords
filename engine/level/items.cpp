@@ -26,29 +26,29 @@ std::optional<data::PropEmitterSetup> emitter_of(std::uint16_t item, std::size_t
 
 } // namespace
 
-std::optional<CarriedEmitter> carried_emitter(const LyingItem& item) {
+std::optional<CarriedEmitter> carried_emitter(const GroundItem& item) {
     if (!item.emitter) {
         return std::nullopt;
     }
     return CarriedEmitter{item.position + formats::Vec3{0.0F, item_emitter_height, 0.0F}, *item.emitter};
 }
 
-Lying lying(std::int32_t item, const formats::Vec3& position, const formats::Vec3& angles,
-            const data::ItemTable& items, const data::ItemModelTable& models) {
+GroundItemResult ground_item(std::int32_t item, const formats::Vec3& position, const formats::Vec3& angles,
+                             const data::ItemTable& items, const data::ItemModelTable& models) {
     if (item <= 0 || static_cast<std::size_t>(item) > items.count()) {
-        return {std::nullopt, Lying::Refused::NoSuchItem};
+        return {std::nullopt, GroundItemResult::Refused::NoSuchItem};
     }
     const auto number = static_cast<std::uint16_t>(item);
     const std::size_t model = items.item(number).world_model;
     if (model >= models.models.size()) {
-        return {std::nullopt, Lying::Refused::NoSuchItem};
+        return {std::nullopt, GroundItemResult::Refused::NoSuchItem};
     }
     const auto* entry = models.find(model);
     if (entry == nullptr) {
-        return {std::nullopt, Lying::Refused::NothingToDraw};
+        return {std::nullopt, GroundItemResult::Refused::NothingToDraw};
     }
-    return {LyingItem{number, model, position, angles, model::world_transform(position, angles, entry->scale),
-                      emitter_of(number, model)},
+    return {GroundItem{number, model, position, angles, model::world_transform(position, angles, entry->scale),
+                       emitter_of(number, model)},
             {}};
 }
 
@@ -75,14 +75,14 @@ PlacedItems placed_items(const formats::LevelObjects& objects, const data::ItemT
         if (object.kind != formats::LevelObjects::Kind::Item) {
             continue;
         }
-        const auto made = lying(object.number, object.position, object.angles, items, models);
+        const auto made = ground_item(object.number, object.position, object.angles, items, models);
         if (made.item) {
             placed.items.push_back(*made.item);
             placed.items.back().object = object_number;
             if (auto& emitter = placed.items.back().emitter; !emitter && (object.options[0] & item_smokes) != 0) {
                 emitter = smoke_of_an_item;
             }
-        } else if (made.refused == Lying::Refused::NothingToDraw) {
+        } else if (made.refused == GroundItemResult::Refused::NothingToDraw) {
             ++placed.without_model;
         } else {
             ++placed.refused;

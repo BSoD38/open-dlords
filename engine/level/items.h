@@ -40,7 +40,7 @@ inline constexpr data::PropEmitterSetup smoke_of_an_item{67, 1.0F, {{128}}};
 inline constexpr data::PropEmitterSetup blue_stars{40, 1.0F, {{107}}};
 
 // An item that lies in the world, as the game creates it.
-struct LyingItem {
+struct GroundItem {
     // Its id in the item table and the index of its model in the table of item models.
     std::uint16_t item = 0;
     std::size_t model = 0;
@@ -54,25 +54,25 @@ struct LyingItem {
     // Its object number in its level or the overworld, 0 for an item that is not one of those objects.
     std::uint32_t object = 0;
 
-    bool operator==(const LyingItem&) const = default;
+    bool operator==(const GroundItem&) const = default;
 };
 
-struct Lying {
+struct GroundItemResult {
     enum class Refused {
         // The item is not in the table, or the game has no room for its model.
         NoSuchItem,
         // An item without a model, which the game creates but cannot draw.
         NothingToDraw,
     };
-    std::optional<LyingItem> item;
+    std::optional<GroundItem> item;
     Refused refused = Refused::NoSuchItem;
 };
 
-std::optional<CarriedEmitter> carried_emitter(const LyingItem& item);
+std::optional<CarriedEmitter> carried_emitter(const GroundItem& item);
 
 // The item with this id. `position` is where the game has it once it is put down.
-Lying lying(std::int32_t item, const formats::Vec3& position, const formats::Vec3& angles,
-            const data::ItemTable& items, const data::ItemModelTable& models);
+GroundItemResult ground_item(std::int32_t item, const formats::Vec3& position, const formats::Vec3& angles,
+                             const data::ItemTable& items, const data::ItemModelTable& models);
 
 // The final position of a level item that a record with `flags` places at `position`: an item that is set down rests
 // one world unit above the resting position there.
@@ -80,7 +80,7 @@ formats::Vec3 set_down_in_a_level(const formats::Vec3& position, std::uint32_t f
                                   const RestingPosition& resting_position);
 
 struct PlacedItems {
-    std::vector<LyingItem> items;
+    std::vector<GroundItem> items;
     std::size_t refused = 0;
     std::size_t without_model = 0;
 };

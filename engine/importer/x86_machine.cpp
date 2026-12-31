@@ -767,12 +767,12 @@ void X86Machine::floating_point(std::uint8_t opcode) {
         if (modrm.reg == 5) {
             float_push(static_cast<double>(static_cast<std::int64_t>(eight_bytes())));
         } else if (modrm.reg == 7) {
-            const double whole = rounded(float_pop(), float_control_);
+            const double integral = rounded(float_pop(), float_control_);
             // NaN fails this comparison too.
-            if (!(std::abs(whole) < 0x1p63)) {
+            if (!(std::abs(integral) < 0x1p63)) {
                 throw FormatError("x86: a number that is too large for an integer");
             }
-            const auto bits = static_cast<std::uint64_t>(static_cast<std::int64_t>(whole));
+            const auto bits = static_cast<std::uint64_t>(static_cast<std::int64_t>(integral));
             write_value(address, static_cast<std::uint32_t>(bits), 4);
             write_value(address + 4, static_cast<std::uint32_t>(bits >> 32), 4);
         } else {
@@ -783,12 +783,12 @@ void X86Machine::floating_point(std::uint8_t opcode) {
         if (modrm.reg == 0) {
             float_push(static_cast<std::int32_t>(low));
         } else if (modrm.reg == 2 || modrm.reg == 3) {
-            const double whole = rounded(float_at(0), float_control_);
+            const double integral = rounded(float_at(0), float_control_);
             // NaN fails this comparison too.
-            if (!(std::abs(whole) < 0x1p31)) {
+            if (!(std::abs(integral) < 0x1p31)) {
                 throw FormatError("x86: a number that is too large for an integer");
             }
-            write_value(address, static_cast<std::uint32_t>(static_cast<std::int32_t>(whole)), 4);
+            write_value(address, static_cast<std::uint32_t>(static_cast<std::int32_t>(integral)), 4);
             if (modrm.reg == 3) {
                 float_pop();
             }

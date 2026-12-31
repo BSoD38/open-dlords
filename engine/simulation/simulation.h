@@ -5,7 +5,7 @@
 #include "engine/data/scene_rules.h"
 #include "engine/data/segment_state.h"
 #include "engine/data/segment_table.h"
-#include "engine/effects/effect_lives.h"
+#include "engine/effects/active_effects.h"
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_navigation.h"
 #include "engine/level/doors.h"
@@ -19,7 +19,7 @@
 #include "engine/simulation/active_prop.h"
 #include "engine/simulation/actor.h"
 #include "engine/simulation/carried_effects.h"
-#include "engine/simulation/lying_items.h"
+#include "engine/simulation/ground_items.h"
 #include "engine/simulation/party_member.h"
 #include "engine/simulation/scene_events.h"
 #include "engine/simulation/spell_flights.h"
@@ -88,7 +88,7 @@ public:
         // The index in `actors()` of the creature that shot it. Nothing for the leader.
         std::optional<std::size_t> shooter;
         // The item as it is drawn now.
-        level::LyingItem lying;
+        level::GroundItem ground_item;
         // The direction of its flight, a unit vector.
         formats::Vec3 way;
         float seconds_left = 0;
@@ -198,7 +198,7 @@ public:
     // saved state have left it.
     bool add_prop(const ModelledProp& prop, double now);
 
-    void add_items(std::span<const level::LyingItem> items);
+    void add_items(std::span<const level::GroundItem> items);
 
     // Adds the leader, the party member that the player controls.
     void set_leader(PartyMember leader);
@@ -208,7 +208,7 @@ public:
     const PartyMember* leader() const { return leader_ ? &*leader_ : nullptr; }
 
     // Advances the simulation by `seconds`, up to `now`. `member` is the party member when there is no leader.
-    void update(float seconds, double now, const std::optional<Member>& member);
+    void update(float seconds, double now, const std::optional<Target>& member);
 
     // The party member uses the prop with this number in the level. The leader swings at a breakable prop. False when
     // nothing can happen.
@@ -226,8 +226,8 @@ public:
         std::int32_t amount = 0;
         bool gold = false;
     };
-    // The leader picks up a lying item, by its id in `items()`, or takes one item from the corpse of a creature, by
-    // its index in `Actor::holds`. Nothing when the leader cannot take it.
+    // The leader picks up an item on the ground, by its id in `items()`, or takes one item from the corpse of a
+    // creature, by its index in `Actor::holds`. Nothing when the leader cannot take it.
     std::optional<Got> pick_up(std::uint32_t id);
     std::optional<Got> take_from(Actor& body, std::size_t which);
     // The leader uses one of an item that it carries, by its index in `Character::carried`. False when it cannot now.
@@ -246,9 +246,9 @@ public:
     // The emitters on the hands of the leader and the creatures, and the effects of their statuses and conditions.
     std::vector<HandEmitter> hand_emitters() const;
     std::vector<StatusVisual> status_visuals() const;
-    const LyingItems& items() const { return lying_; }
+    const GroundItems& items() const { return ground_items_; }
     std::span<const Missile> missiles() const { return missiles_; }
-    bool can_be_picked_up(const LyingItems::Item& item) const;
+    bool can_be_picked_up(const GroundItems::Item& item) const;
     // Whether a creature no longer has the item with this item model that was on one of its bones: its shield broke,
     // or it dropped the item when it died.
     bool has_lost(const Actor& actor, std::size_t item_model) const;
@@ -321,7 +321,7 @@ private:
         bool avenged = false;
     };
 
-    void step(float seconds, double now, const std::optional<Member>& member);
+    void step(float seconds, double now, const std::optional<Target>& member);
     // Nothing for a number that nobody has, and for a leader without a character.
     std::optional<Somebody> somebody(std::optional<std::uint32_t> number);
     data::StatusEffects& statuses_of(Somebody who);
@@ -353,10 +353,10 @@ private:
     rules::SpellCaster spell_caster(std::optional<Somebody> who, const rules::SpellEffect& effect);
     rules::SpellTarget spell_target(Somebody who, const formats::Vec3& from);
     // Has a creature that is ready for it cast a spell.
-    void choose_a_spell(Actor& actor, const std::optional<Member>& target);
+    void choose_a_spell(Actor& actor, const std::optional<Target>& target);
     // It casts the spell with this number on its target, or on the creature or member that it heals.
     void start_cast(Actor& actor, std::uint16_t number, std::optional<std::uint32_t> on_who_is_hurt = std::nullopt);
-    bool has_a_clear_way(const Actor& actor, const Member& target) const;
+    bool has_a_clear_way(const Actor& actor, const Target& target) const;
     // The number of the one on its side that most needs healing.
     std::optional<std::uint32_t> who_is_hurt(const Actor& healer) const;
     // The spells of a cast that leave in this update.
@@ -389,9 +389,9 @@ private:
     void update_spell_streams(float seconds);
     // Whom a creature has as its target or may take for it, having looked round for another target when it is time
     // for that. `member` is the party member.
-    std::optional<Member> target_or_candidate(Actor& actor, float seconds, const std::optional<Member>& member);
+    std::optional<Target> target_or_candidate(Actor& actor, float seconds, const std::optional<Target>& member);
     // Returns whether it chose as one on the side of the party, which goes for no member.
-    bool look_for_a_target(Actor& actor, const std::optional<Member>& member);
+    bool look_for_a_target(Actor& actor, const std::optional<Target>& member);
     bool may_go_for(const Actor& actor, const Actor& other, bool for_the_party);
     // Whether any creature may have another one for its target.
     bool sides_matter() const;
@@ -431,7 +431,7 @@ private:
     // The number of the creature that the leader faces as its foe, among those within `reach` world units.
     std::optional<std::uint32_t> foe_ahead(float reach) const;
     // The missile of a creature leaves its hand, towards `target` (1.5C `0044ae80`, Steam `0045d0a0`).
-    void fire_missile(std::size_t shooter, const std::optional<Member>& target);
+    void fire_missile(std::size_t shooter, const std::optional<Target>& target);
     // The same for the leader: at the foe ahead, or without one where the leader looks.
     void fire_leader_missile();
     // A missile starts at `from`, aimed at `to`. Beyond 2,048 world units the aim strays, less for a higher
@@ -501,7 +501,7 @@ private:
     void move_doors(float seconds);
     level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                    const formats::Vec3& by);
-    void run_events(float seconds, const std::optional<Member>& member);
+    void run_events(float seconds, const std::optional<Target>& member);
     void apply_event_outcome(double now);
     void send(const SceneEvents::SentDoor& sent);
     void launch_for_an_event(const SceneEvents::Launched& launched);
@@ -604,7 +604,7 @@ private:
     std::optional<rules::TreasureTables> treasures_;
     const data::ItemModelTable* item_models_ = nullptr;
     std::minstd_rand random_{std::random_device{}()};
-    LyingItems lying_;
+    GroundItems ground_items_;
     std::vector<Missile> missiles_;
     SpellFlights spell_flights_;
     std::optional<effects::Surroundings> effect_surroundings_;
@@ -632,7 +632,7 @@ private:
     std::vector<Fellow> fellows_;
     bool sides_matter_ = false;
     std::vector<data::CreatureState> remembered_;
-    // What `follow_placed_items` has put into `lying_`.
+    // What `follow_placed_items` has put into `ground_items_`.
     std::vector<data::SegmentState::PlacedItem> placed_items_;
     std::vector<std::uint32_t> remembered_broken_;
     std::optional<PartyMember> leader_;

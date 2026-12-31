@@ -643,10 +643,10 @@ TEST_CASE("an item that is consumed when it is picked up burns all who are near"
     battle.items.items.push_back(bomb);
     battle.add(start + Vec3{0.0F, 0.0F, 1000.0F}, first, monster, {.speed = 0, .strike = 0});
     battle.add(start + ahead, second, monster, {.speed = 0, .strike = 0});
-    level::LyingItem lying;
-    lying.item = number;
-    lying.position = start;
-    battle.simulation->add_items(std::array{lying});
+    level::GroundItem dropped;
+    dropped.item = number;
+    dropped.position = start;
+    battle.simulation->add_items(std::array{dropped});
     REQUIRE(battle.simulation->items().all().size() == 1);
     CHECK(!battle.simulation->pick_up(battle.simulation->items().all().front().id));
     CHECK(battle.character.hit_points < 100000);

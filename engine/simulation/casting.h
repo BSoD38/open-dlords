@@ -37,7 +37,7 @@ private:
     float steady_for_ = 0;
     // How long damage can still delay the last cast, and how long it could at first.
     float held_for_ = 0;
-    float whole_ = 0;
+    float duration_ = 0;
     int times_put_off_ = 0;
 };
 

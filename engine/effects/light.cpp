@@ -37,7 +37,7 @@ level::Colour of_one(const std::array<float, 3>& colour) {
 }
 
 // The game passes whole numbers to the ground and object lighting.
-std::array<float, 3> whole(const std::array<float, 3>& colour) {
+std::array<float, 3> truncated(const std::array<float, 3>& colour) {
     return {std::trunc(colour[0]), std::trunc(colour[1]), std::trunc(colour[2])};
 }
 
@@ -73,15 +73,15 @@ level::MovingLight Light::on_walls(const formats::Vec3& position) const {
 }
 
 level::PointLight Light::on_level_objects(const formats::Vec3& position) const {
-    return {in_level_units(position), radius, of_one(whole(colour)), false, true};
+    return {in_level_units(position), radius, of_one(truncated(colour)), false, true};
 }
 
 terrain::GroundLight Light::on_ground(const formats::Vec3& position) const {
-    return {position, radius * level::world_units_per_level_unit, whole(colour)};
+    return {position, radius * level::world_units_per_level_unit, truncated(colour)};
 }
 
 terrain::ObjectLight Light::on_overworld_objects(const formats::Vec3& position) const {
-    return {position, radius * level::world_units_per_level_unit, of_one(whole(colour)), true};
+    return {position, radius * level::world_units_per_level_unit, of_one(truncated(colour)), true};
 }
 
 } // namespace odl::effects

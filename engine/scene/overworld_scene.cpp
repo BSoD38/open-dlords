@@ -388,8 +388,8 @@ void OverworldScene::show_items_of(std::uint32_t block) {
     auto items = blocks_.at(block).items.items;
     if (simulation_) {
         std::erase_if(items, [&](const terrain::SceneryProp& item) {
-            return std::ranges::none_of(simulation_->items().all(), [&](const simulation::LyingItems::Item& one) {
-                return one.lying.object == item.object;
+            return std::ranges::none_of(simulation_->items().all(), [&](const simulation::GroundItems::Item& one) {
+                return one.ground_item.object == item.object;
             });
         });
     }
@@ -412,7 +412,7 @@ std::optional<std::size_t> OverworldScene::item_model(std::size_t number) {
 
 void OverworldScene::show_dropped_items() {
     std::vector<terrain::SceneryProp> dropped;
-    const auto show = [&](const level::LyingItem& item) {
+    const auto show = [&](const level::GroundItem& item) {
         const auto model = item.object == 0 ? item_model(item.model) : std::nullopt;
         if (!model) {
             return;
@@ -431,10 +431,10 @@ void OverworldScene::show_dropped_items() {
         dropped.push_back(shown);
     };
     for (const auto& item : simulation_->items().all()) {
-        show(item.lying);
+        show(item.ground_item);
     }
     for (const auto& missile : simulation_->missiles()) {
-        show(missile.lying);
+        show(missile.ground_item);
     }
     scenery_.set_items(leaders_block, dropped);
     missiles_shown_ = !simulation_->missiles().empty();
@@ -692,7 +692,7 @@ void OverworldScene::show_spawned(const level::Creature& creature, std::size_t a
     settle_monsters(block_of_the_spawned, std::move(monsters));
 }
 
-void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member) {
+void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Target>& member) {
     seconds_ += std::max(seconds, 0.0F);
     if (simulation_) {
         simulation_->set_effect_surroundings(surroundings());

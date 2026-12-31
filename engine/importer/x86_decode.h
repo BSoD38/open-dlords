@@ -44,7 +44,7 @@ private:
 struct X86Flow {
     // False when a path through the routine could not be followed to a RET: it leaves by an indirect JMP,
     // makes an indirect CALL, or contains something that cannot be decoded.
-    bool whole = true;
+    bool complete = true;
     std::size_t instructions = 0;
     // Bytes of arguments that the last visited RET pops off the stack.
     std::uint32_t stack_release = 0;

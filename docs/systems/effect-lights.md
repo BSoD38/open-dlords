@@ -29,7 +29,7 @@ makes the lights was read, and it is the same.
 
 The names are this page's, for what each kind does.
 
-| Kind | | Its light | How it lives | What it leaves |
+| Kind | | Its light | How it behaves | What it leaves |
 |---|---|---|---|---|
 | 102 | Burst | Warm | Stays, for as long as its texture has frames | |
 | 111 | Fire missile | Warm | Flies 8,192 units a second until something stops it | A burst |
@@ -94,7 +94,7 @@ others with the lights that are not special
 its highlight from the flare, not from the light the party carries, for as long as the
 flare is the brighter there.
 
-## How the lit kinds live
+## How the lit kinds behave
 
 An effect is made with a kind, a start and a target. A kind that flies starts at the start
 and flies along the line to the target, at the speed that a table gives its kind
@@ -130,14 +130,14 @@ its brightest for the first half, fading for the second.
 `odl::effects` has the eight kinds as `LitKind`. `light_of` gives the light of a kind at a
 brightness, from the four numbers of a `Flicker`, and a `Light` gives what it puts on the
 walls, on the objects of a level, on the ground and on the objects of the overworld.
-`life_of` has the table of the lives, of the lit kinds and of the others that the code
-runs, by `EffectKind`, and `EffectLives` keeps the effects that are alive: it launches one,
-moves and ends them as time passes, and leaves what each leaves.
+`behaviour_of` has the behaviour of each kind, of the lit kinds and of the others that the
+code runs, by `EffectKind`, and `ActiveEffects` keeps the effects that are alive: it launches
+one, moves and ends them as time passes, and leaves what each leaves.
 
 - Nothing limits the lights to four, and a light is not dropped when its effect leaves the
   frame: a wall in view stays lit by a flare beside the camera. The renderers take 31 moving
   lights in a level and 16 lights on the ground.
-- `EffectLives` holds as many effects as are launched, not 32.
+- `ActiveEffects` holds as many effects as are launched, not 32.
 - What stops a flying effect is what its caller says. Creatures do not, and nothing is sent
   back.
 - A long step gives what many short ones give: an effect that is stopped halfway through a
@@ -147,7 +147,7 @@ moves and ends them as time passes, and leaves what each leaves.
 - `level::lighting_with` ranks the lights of a frame with those that an object has of its
   level, and `terrain::lights_beside_the_sun` does the same outdoors.
 
-`EffectSystem` runs the effects that `EffectLives` keeps together with [what they
+`EffectSystem` runs the effects that `ActiveEffects` keeps together with [what they
 show](effect-drawing.md#what-the-code-here-does). [The viewer](../viewer.md#effects)
 launches them from its camera, in a level and over the overworld, stops them at the level's
 solids or at the ground, and draws a new flicker 60 times a second.

@@ -16,7 +16,7 @@ layout(location = 2) flat out float out_opacity;
 layout(location = 3) out float out_fog_factor;
 
 const float turn = 6.283185307179586 / 1024.0;
-const float whole = 255.0;
+const float max_channel = 255.0;
 const float cell_size = 1024.0;
 // The amplitude of a sprite top's sway along the view direction, relative to the sideways amplitude.
 const float sway_in_depth = 1.5;
@@ -31,8 +31,8 @@ void main() {
     float distance_to_camera = length(centre);
     float fading_over = frame.distances.w - frame.distances.z;
     float past_fade_start = min(distance_to_camera - frame.distances.z, fading_over);
-    float faded = distance_to_camera > frame.distances.z ? floor(past_fade_start * whole / fading_over) : 0.0;
-    out_opacity = (whole - faded) / whole;
+    float faded = distance_to_camera > frame.distances.z ? floor(past_fade_start * max_channel / fading_over) : 0.0;
+    out_opacity = (max_channel - faded) / max_channel;
 
     vec3 position = centre + (first_edge ? shape.x : -shape.x) * frame.width_axis.xyz;
     position.y += top ? shape.y : -shape.y;
@@ -43,7 +43,7 @@ void main() {
         position += frame.sway.x * batch.sway * (aside * frame.right.xyz + deeper * frame.view_direction.xyz);
     }
     // A sprite that has faded out is a degenerate quad, and so rasterises no fragments.
-    gl_Position = faded < whole ? frame.view_projection * vec4(position, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
+    gl_Position = faded < max_channel ? frame.view_projection * vec4(position, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
 
     bool from_the_start = first_edge != (shape.w != 0.0);
     out_coordinates = vec2(from_the_start ? 0.0 : batch.uv_extent.x, top ? 0.0 : batch.uv_extent.y);

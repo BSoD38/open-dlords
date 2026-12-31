@@ -646,8 +646,8 @@ TEST_CASE("a model of the sky is drawn around the viewer with its texture, behin
 
     SUBCASE("a star, the moon and a cloud are over it") {
         const auto sky_textures = textures_of({square_of(1, {60, 70, 80})});
-        const auto whole = wall_over_the_frame();
-        scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&whole, sky_textures}});
+        const auto wall_dome = wall_over_the_frame();
+        scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&wall_dome, sky_textures}});
         sky::Textures images;
         images.moon = square_of(moon_size, {250, 240, 230});
         images.clouds = {square_of(1, red), square_of(1, green)};
@@ -724,8 +724,8 @@ TEST_CASE("a model of the sky is lit by one light at the viewer: by the distance
     }
     SUBCASE("it is modulated by the texture") {
         const auto tinted = textures_of({square_of(1, {100, 200, 50})});
-        const auto whole = wall_over_the_frame();
-        scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&whole, tinted}});
+        const auto wall_dome = wall_over_the_frame();
+        scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&wall_dome, tinted}});
         const std::vector<SkyRenderer::Dome> domes{{0, 1.0F, light_at_the_viewer(colour)}};
         scene.view.domes = domes;
         check_colour(scene.draw(), 0.0F, 0.0F, {80, 80, 10});

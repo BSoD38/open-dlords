@@ -180,8 +180,8 @@ TEST_CASE("the head of a body with the bone Bip01 Head takes half of the portrai
 
         headed.body.meshes.push_back(box_on(1, {{-50.0F, -150.0F, 1400.0F}, {50.0F, -50.0F, 1700.0F}}));
         const Box with_the_jaw{{-50.0F, -150.0F, 1400.0F}, {50.0F, -50.0F, 2000.0F}};
-        const auto whole = seen(scene::portrait_of(headed.subject, headed.bodies, 0.2F, 1.0F), with_the_jaw);
-        CHECK(whole.second == doctest::Approx(1.0F).epsilon(0.04));
+        const auto framed = seen(scene::portrait_of(headed.subject, headed.bodies, 0.2F, 1.0F), with_the_jaw);
+        CHECK(framed.second == doctest::Approx(1.0F).epsilon(0.04));
     }
     SUBCASE("a vertex with weights is of the bone that moves it most") {
         // Two vertices far to the sides, each bound to the head and to the spine.

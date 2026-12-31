@@ -1078,29 +1078,29 @@ TEST_CASE("an event puts whoever set it off elsewhere in the segment, or the who
     const auto to_another_level = scene.trigger("go", {100, 200, 300, 3, 1}, 9);
     scene.area(0, to_another_level, Watch::Creature);
     scene.trigger("all go", {1, 2, 3, -1, 0}, 10);
-    const SceneEvents::Moved there{std::nullopt, 3, {100, 200, 300}, true};
+    const SceneEvents::Teleport there{std::nullopt, 3, {100, 200, 300}, true};
 
     // No party member ran this trigger.
     scene.change(9);
-    CHECK(!scene.running->take_party_move());
-    CHECK(scene.running->take_outcome(this_level).moved.empty());
+    CHECK(!scene.running->take_party_teleport());
+    CHECK(scene.running->take_outcome(this_level).teleports.empty());
 
     scene.member_at(50);
     scene.update();
-    CHECK(scene.running->take_party_move() == there);
-    CHECK(!scene.running->take_party_move());
+    CHECK(scene.running->take_party_teleport() == there);
+    CHECK(!scene.running->take_party_teleport());
 
     scene.occupants = {{{50, 50, 50}, sleeper}};
     scene.update();
-    CHECK(!scene.running->take_party_move());
+    CHECK(!scene.running->take_party_teleport());
     auto of_the_creature = there;
     of_the_creature.creature = sleeper;
-    CHECK(scene.running->take_outcome(this_level).moved == std::vector{of_the_creature});
+    CHECK(scene.running->take_outcome(this_level).teleports == std::vector{of_the_creature});
 
     scene.occupants.clear();
     scene.change(10);
-    CHECK(scene.running->take_party_move() ==
-          SceneEvents::Moved{std::nullopt, SceneBounds::terrain, {1, 2, 3}, false});
+    CHECK(scene.running->take_party_teleport() ==
+          SceneEvents::Teleport{std::nullopt, SceneBounds::terrain, {1, 2, 3}, false});
 }
 
 TEST_CASE("an event shows and hides a prop of its level, and no other change to a prop is carried out") {
@@ -1408,13 +1408,13 @@ TEST_CASE("an event sends the party to another segment, where a switch takes a p
     scene.trigger("leave", {36, 1, 5, 0, 1, -45056, 1024, 4736}, 9);
     scene.trigger("leave", {0, -1, -1, 1, 1, 329216, 0, 1402112}, 10);
     scene.update();
-    CHECK(!scene.running->take_journey());
+    CHECK(!scene.running->take_segment_change());
     scene.change(9);
-    CHECK(scene.running->take_journey() == SceneEvents::Journey{36, 1, {-45056, 1024, 4736}, 5, false});
-    CHECK(!scene.running->take_journey());
+    CHECK(scene.running->take_segment_change() == SceneEvents::SegmentChange{36, 1, {-45056, 1024, 4736}, 5, false});
+    CHECK(!scene.running->take_segment_change());
     scene.change(10);
-    CHECK(scene.running->take_journey() ==
-          SceneEvents::Journey{0, SceneBounds::terrain, {329216, 0, 1402112}, std::nullopt, true});
+    CHECK(scene.running->take_segment_change() ==
+          SceneEvents::SegmentChange{0, SceneBounds::terrain, {329216, 0, 1402112}, std::nullopt, true});
 
     scene.add_switch(prop, 7, 0, true);
     scene.start();

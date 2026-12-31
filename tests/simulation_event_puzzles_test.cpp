@@ -291,7 +291,7 @@ TEST_CASE("a reset takes the men and the party back, and spawns a man anew who c
     CHECK(saved.spawned.empty());
     CHECK(std::ranges::none_of(saved.creatures, [](const auto& creature) { return creature.lies_for.has_value(); }));
 
-    const auto moved = match.board.events->take_party_move();
+    const auto moved = match.board.events->take_party_teleport();
     REQUIRE(moved);
     CHECK(!moved->creature);
     CHECK(moved->position.x == beside_the_board.x);
@@ -328,9 +328,9 @@ TEST_CASE("an item that an event places over a prop is there until somebody take
     field->simulation->place_prop(pylon, start);
     field->live(frame);
     REQUIRE(lying().size() == 1);
-    CHECK(lying()[0].lying.item == arrow);
-    CHECK(lying()[0].lying.position == start + Vec3{10.0F, 1280.0F, -20.0F});
-    CHECK(lying()[0].lying.angles == Vec3{0.0F, 128.0F, 0.0F});
+    CHECK(lying()[0].ground_item.item == arrow);
+    CHECK(lying()[0].ground_item.position == start + Vec3{10.0F, 1280.0F, -20.0F});
+    CHECK(lying()[0].ground_item.angles == Vec3{0.0F, 128.0F, 0.0F});
     CHECK(!field->simulation->can_be_picked_up(lying()[0]));
     CHECK(field->simulation->state().dropped.empty());
 

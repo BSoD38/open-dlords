@@ -97,7 +97,7 @@ void require_whole_arrivals(const Segment& segment) {
     }
 }
 
-void require_whole(const Segment& segment) {
+void require_valid(const Segment& segment) {
     if (segment.levels.size() > SegmentTable::max_levels) {
         throw FormatError("segment table: too many levels in a segment");
     }
@@ -287,7 +287,7 @@ SegmentTable SegmentTable::parse(std::span<const std::byte> file) {
                 entry.arrival = read_arrival(reader);
             }
         }
-        require_whole(segment);
+        require_valid(segment);
     }
     table.fog_colours.resize(reader.read<std::uint8_t>());
     for (auto& colour : table.fog_colours) {
@@ -315,7 +315,7 @@ std::vector<std::byte> SegmentTable::serialize() const {
     auto file = start_imported_file(magic, format_version, source);
     append(file, segment_count, 4);
     for (const auto& segment : segments) {
-        require_whole(segment);
+        require_valid(segment);
         if (const auto& settings = segment.settings) {
             append(file, HasSettings | (settings->terrain ? Terrain : 0) | (segment.arrival ? HasArrival : 0), 1);
             append_text(file, settings->water_texture);

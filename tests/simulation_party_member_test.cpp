@@ -32,7 +32,7 @@ struct World {
         : bsp(solid_level({solids}, water)) {}
 
     PartyMovement member_at(const Vec3& feet, float heading = 0.0F) const {
-        return {feet, heading, simulation::member_at(feet).body};
+        return {feet, heading, simulation::target_at(feet).body};
     }
 
     formats::LevelBsp bsp;
@@ -529,7 +529,7 @@ TEST_CASE("one just over the ground can still jump, and one that falls out of th
 
 TEST_CASE("a member walks round a creature that stands in its way, and is pushed by one that comes") {
     World world({ground});
-    const auto body = simulation::member_at({}).body;
+    const auto body = simulation::target_at({}).body;
     world.obstacles.set_creature(8, body, {2000, rest, 60});
     auto member = world.member_at({0, rest, 0}, 256.0F);
     float nearest = 1.0e9F;
@@ -549,14 +549,14 @@ TEST_CASE("a member walks round a creature that stands in its way, and is pushed
 TEST_CASE("a member gets about on the overworld, and no further than its edge") {
     const simulation::Paths paths([](const Vec3& feet, const simulation::Obstacles&) { return feet.x * 0.5F; },
                                   [](const Vec3& place) { return place.z > 50000.0F && place.y < 40000.0F; });
-    PartyMovement member({20000, 10000, 20000}, 256.0F, simulation::member_at({}).body);
+    PartyMovement member({20000, 10000, 20000}, 256.0F, simulation::target_at({}).body);
     run(member, forward(), paths, 1.0F);
     CHECK(member.feet().y == doctest::Approx(member.feet().x * 0.5F));
     CHECK(member.motion() == Motion::Walks);
-    PartyMovement at_the_edge({1000, 500, 20000}, 768.0F, simulation::member_at({}).body);
+    PartyMovement at_the_edge({1000, 500, 20000}, 768.0F, simulation::target_at({}).body);
     run(at_the_edge, forward(), paths, 2.0F);
     CHECK(at_the_edge.feet().x == 256.0F);
-    PartyMovement in_the_lake({20000, 10000, 60000}, 0.0F, simulation::member_at({}).body);
+    PartyMovement in_the_lake({20000, 10000, 60000}, 0.0F, simulation::target_at({}).body);
     run(in_the_lake, {}, paths, 1.0F);
     CHECK(in_the_lake.swims());
 }

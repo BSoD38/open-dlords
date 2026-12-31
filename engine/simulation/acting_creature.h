@@ -28,7 +28,7 @@ namespace odl::simulation {
 inline constexpr std::int32_t the_open = -1;
 
 // A party member as the creatures see it, or a creature that another one has as its target. In world units.
-struct Member {
+struct Target {
     formats::Vec3 feet;
     Body body;
     // See `CharacterScript::Member`.
@@ -50,7 +50,7 @@ struct Member {
 
 // A member of the usual size who stands at `feet`.
 // shortcut: members of one race are half as wide again; ask for the race once there is a party.
-inline Member member_at(const formats::Vec3& feet) { return {feet, body_of(formats::MonsterRecord{})}; }
+inline Target target_at(const formats::Vec3& feet) { return {feet, body_of(formats::MonsterRecord{})}; }
 
 // The world around a creature during an update.
 struct Surroundings {
@@ -61,13 +61,13 @@ struct Surroundings {
     std::minstd_rand& random;
     // Whom it has as its target or may take for it: the party member or another creature.
     // shortcut: the party has one member; choose among all of them once there are more.
-    std::optional<Member> member;
+    std::optional<Target> target;
     // Every creature of the scene, the creature itself among them.
     std::span<const Fellow> others{};
     // The party member, while `member` is another creature or nobody.
-    std::optional<Member> leader{};
+    std::optional<Target> leader{};
 
-    const std::optional<Member>& party_member() const { return leader ? leader : member; }
+    const std::optional<Target>& party_member() const { return leader ? leader : target; }
 };
 
 // What status effects change in who goes for whom (docs/systems/statuses.md).
@@ -197,9 +197,9 @@ public:
     // It has avoided an attack and counters: it lowers its guard and need not wait to attack.
     void counter();
     // Whether it does nothing now because a character talks with the member.
-    bool stands_for_a_talk(const std::optional<Member>& party_member) const;
+    bool stands_for_a_talk(const std::optional<Target>& party_member) const;
     // Whether it chooses in this update what to do to its target.
-    bool is_ready_for(const Member& target) const;
+    bool is_ready_for(const Target& target) const;
     // Whether nothing keeps it from an attack or a cast. In a leap it can only strike.
     bool is_ready() const;
     // Begins a cast, which has been paid for.
@@ -262,10 +262,10 @@ public:
     // Whether its next look round comes within `seconds`.
     bool looks_within(float seconds) const { return until_look_ <= seconds; }
     // The distance between the middles of the two bodies.
-    float away_from(const Member& somebody) const;
+    float away_from(const Target& somebody) const;
     // How far away somebody is whom it would notice now. Empty when it would not, or when they are no nearer than
     // `within`.
-    std::optional<float> notices(const Member& somebody, float within, const Paths& paths) const;
+    std::optional<float> notices(const Target& somebody, float within, const Paths& paths) const;
     // Whether a hit of its attack is still to land.
     bool strikes() const { return !coming_.empty(); }
     // Whether it is in its fighting stance.
@@ -284,7 +284,7 @@ public:
     // Whether its hand gets to the gold of its target in this update. Returned once.
     bool take_theft() { return std::exchange(robs_, false); }
     // Whether it is near enough to the member to rob it (1.5C `00417e90`).
-    bool reaches_to_rob(const Member& member) const;
+    bool reaches_to_rob(const Target& member) const;
     // Runs off with what it stole, for a minute: it has no target, strolls at a run, and one without a script is gone
     // once the party is far away (1.5C `0042ad90`).
     // shortcut: it is gone at once, where the game fades it; fade it with the dead that fade.
@@ -295,17 +295,17 @@ public:
     // Whether the missile left its hand in this update. Returned once.
     bool take_shot() { return std::exchange(fired_, false); }
     // Whether its attack would hit its target, with a reach longer by `more_reach` (1.5C `00417e90`).
-    bool reaches(const Member& target, float more_reach = 0) const;
+    bool reaches(const Target& target, float more_reach = 0) const;
     // A score for its attack, which hits whoever has the lowest score. Nothing when it does not reach them. `second`:
     // with the weapon of its second hand.
-    std::optional<float> hit_score_on(const Member& struck, float more_reach, bool second, const Paths& paths) const;
+    std::optional<float> hit_score_on(const Target& struck, float more_reach, bool second, const Paths& paths) const;
     // A score for a member's attack with this `reach`, which hits the creature with the lowest score. Nothing when the
     // attack cannot reach it.
-    std::optional<float> hit_score_from(const Member& member, float heading, float reach, const Paths& paths) const;
+    std::optional<float> hit_score_from(const Target& member, float heading, float reach, const Paths& paths) const;
     // A score for choosing the foe of a member that faces along `heading`: the lowest score wins (1.5C `00494910`).
     // Empty when the creature is farther than `reach`, is more than `arc` units of angle to either side, sides with
     // the party, or has a script and has not been provoked.
-    std::optional<float> away_as_a_foe(const Member& member, float heading, float reach, float arc,
+    std::optional<float> away_as_a_foe(const Target& member, float heading, float reach, float arc,
                                        const Paths& paths) const;
     // An attack of the creature or member with this number hits it. A hit by a member is reported to its script and
     // turns it hostile to the party, unless it cannot be hit (1.5C `0041cdc0`). False when the hit does no damage.
@@ -326,7 +326,7 @@ private:
         bool in_front = false;
     };
     void look(float seconds, const Surroundings& around);
-    Seen look_at(const Member& somebody, const Paths& paths, std::optional<bool> known_in_sight) const;
+    Seen look_at(const Target& somebody, const Paths& paths, std::optional<bool> known_in_sight) const;
     static bool notices(const Seen& seen);
     bool notices() const { return notices({distance_, in_sight_, in_front_}); }
     void follow_script(float seconds, const Surroundings& around, const std::optional<formats::Vec3>& sent_to);
@@ -350,19 +350,19 @@ private:
     void move(float seconds, const Surroundings& around, const std::optional<formats::Vec3>& sent_to);
     // The destination that its script sends it to, if that is in this level.
     std::optional<formats::Vec3> destination(const Surroundings& around) const;
-    bool is_near_enough(const Member& member) const;
+    bool is_near_enough(const Target& target) const;
     // The point of its target that it goes for.
-    formats::Vec3 point_of(const Member& target) const;
-    // Whether a weapon of this reach gets to the member. `through`: how far into the two bodies it has to get.
-    bool gets_to(const Member& member, float reach, float through) const;
-    bool is_within(const Member& member, float reach) const;
+    formats::Vec3 point_of(const Target& target) const;
+    // Whether a weapon of this reach gets to the target. `through`: how far into the two bodies it has to get.
+    bool gets_to(const Target& target, float reach, float through) const;
+    bool is_within(const Target& target, float reach) const;
     // The reach of the weapon that it strikes with. `second`: of its second hand.
     float reach_with(bool second) const;
-    void attack(const Member& target, const Surroundings& around);
-    void choose_weapon(const Member& target);
+    void attack(const Target& target, const Surroundings& around);
+    void choose_weapon(const Target& target);
     // Whether nothing is between it and its target (1.5C `004299b0`, Steam `004263b0`).
-    bool has_a_clear_shot(const Member& target, const Paths& paths) const;
-    void shoot_at(const Member& target, const Paths& paths);
+    bool has_a_clear_shot(const Target& target, const Paths& paths) const;
+    void shoot_at(const Target& target, const Paths& paths);
     void handle_the_missile(float seconds);
     // While it cannot attack, it may stop closing in on its target and step aside or back (1.5C `00429b80`).
     void think_of_a_step(const Surroundings& around);

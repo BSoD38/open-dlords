@@ -42,9 +42,9 @@ std::uint32_t ArithmeticDecoder::point(std::uint32_t scale) const {
 }
 
 void ArithmeticDecoder::take(std::uint32_t start, std::uint32_t weight, std::uint32_t scale) {
-    const std::uint64_t whole = width();
-    high_ = low_ + static_cast<std::uint32_t>(whole * (start + weight) / scale) - 1;
-    low_ = low_ + static_cast<std::uint32_t>(whole * start / scale);
+    const std::uint64_t current_width = width();
+    high_ = low_ + static_cast<std::uint32_t>(current_width * (start + weight) / scale) - 1;
+    low_ = low_ + static_cast<std::uint32_t>(current_width * start / scale);
     for (;;) {
         if (((low_ ^ high_) & top_bit) == 0) {
             low_ = (low_ << 1) & code_mask;

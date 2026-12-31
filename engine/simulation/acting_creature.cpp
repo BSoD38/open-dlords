@@ -291,7 +291,7 @@ void ActingCreature::die() {
     start(level::creature_action::die);
 }
 
-bool ActingCreature::stands_for_a_talk(const std::optional<Member>& party_member) const {
+bool ActingCreature::stands_for_a_talk(const std::optional<Target>& party_member) const {
     return party_member && party_member->talks && (!script_ || script_->stands_during_a_talk());
 }
 
@@ -301,7 +301,7 @@ bool ActingCreature::is_ready() const {
            combo_state_ == 0 && !guards() && !in_the_air_for_ && !casting_.under_way() && !casting_.is_steady();
 }
 
-bool ActingCreature::is_ready_for(const Member& target) const {
+bool ActingCreature::is_ready_for(const Target& target) const {
     const float aside = heading_towards(walk_.position, target.feet) - walk_.heading;
     return fights() && is_ready() && looks_at_ == target.number && in_sight_ &&
            std::abs(std::remainder(aside, heading_units_per_turn)) < half_the_arc_of_a_choice;
@@ -431,11 +431,11 @@ void ActingCreature::finish(std::size_t action) {
     }
 }
 
-float ActingCreature::away_from(const Member& somebody) const {
+float ActingCreature::away_from(const Target& somebody) const {
     return length(somebody.middle() - Vec3{walk_.position.x, height_ + tall_ / 2.0F, walk_.position.z});
 }
 
-ActingCreature::Seen ActingCreature::look_at(const Member& somebody, const Paths& paths,
+ActingCreature::Seen ActingCreature::look_at(const Target& somebody, const Paths& paths,
                                              std::optional<bool> known_in_sight) const {
     const Vec3 feet{walk_.position.x, height_, walk_.position.z};
     const float distance = away_from(somebody);
@@ -455,13 +455,13 @@ void ActingCreature::look(float seconds, const Surroundings& around) {
     }
     const auto known = [looks](bool before) { return looks ? std::nullopt : std::optional(before); };
     // A clear line to somebody else tells nothing about this one.
-    const bool in_sight = in_sight_ && around.member && looks_at_ == around.member->number;
-    const auto seen = around.member ? look_at(*around.member, around.paths, known(in_sight)) : Seen{};
+    const bool in_sight = in_sight_ && around.target && looks_at_ == around.target->number;
+    const auto seen = around.target ? look_at(*around.target, around.paths, known(in_sight)) : Seen{};
     distance_ = seen.distance;
     in_sight_ = seen.in_sight;
     in_front_ = seen.in_front;
-    looks_at_ = around.member ? std::optional(around.member->number) : std::nullopt;
-    if (!around.member) {
+    looks_at_ = around.target ? std::optional(around.target->number) : std::nullopt;
+    if (!around.target) {
         behaviour_.has_target = false;
     }
     if (!around.leader) {
@@ -475,7 +475,7 @@ bool ActingCreature::notices(const Seen& seen) {
     return seen.in_sight && (seen.in_front || seen.distance < noticed_from_behind);
 }
 
-std::optional<float> ActingCreature::notices(const Member& somebody, float within, const Paths& paths) const {
+std::optional<float> ActingCreature::notices(const Target& somebody, float within, const Paths& paths) const {
     // The clear line is asked for last, as it costs the most.
     const auto seen = look_at(somebody, paths, true);
     return seen.distance < within && notices(seen) && look_at(somebody, paths, std::nullopt).in_sight
@@ -537,38 +537,38 @@ void ActingCreature::recover(float seconds, const Surroundings& around) {
     }
 }
 
-bool ActingCreature::is_near_enough(const Member& member) const {
-    const float away = walk_.distance_to(member.feet);
+bool ActingCreature::is_near_enough(const Target& target) const {
+    const float away = walk_.distance_to(target.feet);
     if (!behaviour_.provoked) {
         return away < talking_distance;
     }
     if (!in_sight_) {
         return false;
     }
-    return gets_to(member, reach_, hit_depth_);
+    return gets_to(target, reach_, hit_depth_);
 }
 
-Vec3 ActingCreature::point_of(const Member& target) const {
+Vec3 ActingCreature::point_of(const Target& target) const {
     return walk_.floats ? target.feet + Vec3{0.0F, target.body.height - under_the_top, 0.0F} : target.eyes();
 }
 
-bool ActingCreature::gets_to(const Member& member, float reach, float through) const {
-    const float away = walk_.distance_to(member.feet);
-    const bool as_high = height_ - reach <= member.feet.y + member.body.height &&
-                         member.feet.y <= height_ + tall_ + reach;
+bool ActingCreature::gets_to(const Target& target, float reach, float through) const {
+    const float away = walk_.distance_to(target.feet);
+    const bool as_high =
+        height_ - reach <= target.feet.y + target.body.height && target.feet.y <= height_ + tall_ + reach;
     const float strikes_within =
-        std::max(record_radius_, least_radius) + std::max(member.record_radius, least_radius) + reach - through;
-    return (as_high && away < strikes_within) || away <= walk_.body.radius + member.body.radius + next_to_it;
+        std::max(record_radius_, least_radius) + std::max(target.record_radius, least_radius) + reach - through;
+    return (as_high && away < strikes_within) || away <= walk_.body.radius + target.body.radius + next_to_it;
 }
 
-bool ActingCreature::is_within(const Member& member, float reach) const {
+bool ActingCreature::is_within(const Target& target, float reach) const {
     reach += std::max(record_radius_ - least_radius, 0.0F);
-    const bool as_high = height_ - reach <= member.feet.y + member.body.height &&
-                         member.feet.y <= height_ + tall_ + reach;
-    return as_high && walk_.distance_to(member.feet) - member.record_radius <= reach;
+    const bool as_high =
+        height_ - reach <= target.feet.y + target.body.height && target.feet.y <= height_ + tall_ + reach;
+    return as_high && walk_.distance_to(target.feet) - target.record_radius <= reach;
 }
 
-bool ActingCreature::reaches(const Member& target, float more_reach) const {
+bool ActingCreature::reaches(const Target& target, float more_reach) const {
     const float aside =
         std::remainder(heading_towards(walk_.position, target.feet) - walk_.heading, heading_units_per_turn);
     return in_sight_ && std::abs(aside) < half_the_arc_of_an_attack && is_within(target, reach_ + more_reach);
@@ -578,7 +578,7 @@ float ActingCreature::reach_with(bool second) const {
     return second && melee_attack_ && melee_attack_->second ? melee_attack_->second->reach : reach_;
 }
 
-std::optional<float> ActingCreature::hit_score_on(const Member& struck, float more_reach, bool second,
+std::optional<float> ActingCreature::hit_score_on(const Target& struck, float more_reach, bool second,
                                                   const Paths& paths) const {
     const float aside = std::abs(
         std::remainder(heading_towards(walk_.position, struck.feet) - walk_.heading, heading_units_per_turn));
@@ -589,7 +589,7 @@ std::optional<float> ActingCreature::hit_score_on(const Member& struck, float mo
     return 2.0F * aside + walk_.distance_to(struck.feet) - struck.record_radius;
 }
 
-void ActingCreature::attack(const Member& target, const Surroundings& around) {
+void ActingCreature::attack(const Target& target, const Surroundings& around) {
     auto& random = around.random;
     auto who = melee_attack_->who;
     who.combo_state = until_next_ <= 0.0F ? combo_state_ : std::uint8_t{0};
@@ -635,7 +635,7 @@ void ActingCreature::attack(const Member& target, const Surroundings& around) {
             continue;
         }
         landing.sweeps = true;
-        const auto sweep_over = [&](const Member& somebody, std::optional<bool> in_sight) {
+        const auto sweep_over = [&](const Target& somebody, std::optional<bool> in_sight) {
             const auto swept =
                 rules::met_along(*hit.sweep, heading_towards(walk_.position, somebody.feet) - walk_.heading);
             if (swept && is_within(somebody, reach_with(with_second)) &&
@@ -661,7 +661,7 @@ void ActingCreature::attack(const Member& target, const Surroundings& around) {
     }
 }
 
-void ActingCreature::choose_weapon(const Member& target) {
+void ActingCreature::choose_weapon(const Target& target) {
     const bool can_strike = melee_attack_ && gets_to(target, melee_reach_, hit_through_for_a_choice);
     const bool can_shoot = distance_ >= ranged_attack_->least && distance_ <= ranged_attack_->range;
     // A creature without a melee weapon keeps its ranged weapon once it has taken it.
@@ -677,7 +677,7 @@ void ActingCreature::choose_weapon(const Member& target) {
     }
 }
 
-bool ActingCreature::has_a_clear_shot(const Member& target, const Paths& paths) const {
+bool ActingCreature::has_a_clear_shot(const Target& target, const Paths& paths) const {
     const Vec3 from{walk_.position.x, height_ + tall_ * share_of_height_aimed_at, walk_.position.z};
     const Vec3 to{target.feet.x, target.feet.y + target.body.height * share_of_height_aimed_at, target.feet.z};
     if (paths.meets(from, to)) {
@@ -687,7 +687,7 @@ bool ActingCreature::has_a_clear_shot(const Member& target, const Paths& paths) 
     return !met || *met == target.number;
 }
 
-void ActingCreature::shoot_at(const Member& target, const Paths& paths) {
+void ActingCreature::shoot_at(const Target& target, const Paths& paths) {
     const float aside = heading_towards(walk_.position, target.feet) - walk_.heading;
     if (std::abs(std::remainder(aside, heading_units_per_turn)) >= half_the_arc_of_a_choice ||
         !is_near_enough(target) || !has_a_clear_shot(target, paths)) {
@@ -732,7 +732,7 @@ void ActingCreature::think_of_a_step(const Surroundings& around) {
         holds_back_ = false;
     }
     const bool steps_back = std::exchange(steps_back_, false);
-    if (!fights() || !around.member || walk_.speed <= 0.0F) {
+    if (!fights() || !around.target || walk_.speed <= 0.0F) {
         return;
     }
     if (steps_back) {
@@ -745,7 +745,7 @@ void ActingCreature::think_of_a_step(const Surroundings& around) {
         return;
     }
     until_step_ = time_between_steps;
-    const auto& target = *around.member;
+    const auto& target = *around.target;
     const std::size_t minds_it = 1 + (target.strikes ? 1 : 0) + (target.foe == walk_.number ? 2 : 0);
     auto& random = around.random;
     if (random_below(random, minds_it + 1) == 0) {
@@ -777,8 +777,8 @@ void ActingCreature::start_step(Side side, const Surroundings& around) {
                                      : side == Side::Left ? std::tuple{-quarter_turn, action::step_right, pace_aside}
                                                           : std::tuple{quarter_turn, action::step_left, pace_aside};
     const auto& from = walk_.position;
-    const float way = (heading_towards(from, around.member->feet) + turn) * 2.0F * std::numbers::pi_v<float> /
-                      heading_units_per_turn;
+    const float way =
+        (heading_towards(from, around.target->feet) + turn) * 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
     const Vec3 to{from.x + std::sin(way) * length_of_a_step, from.y, from.z + std::cos(way) * length_of_a_step};
     const auto stands = around.paths.walkable(from, to) ? around.paths.footing(to) : std::nullopt;
     if (!stands || !around.paths.allows(from, *stands, walk_.depth(), walk_.medium)) {
@@ -791,7 +791,7 @@ void ActingCreature::start_step(Side side, const Surroundings& around) {
 void ActingCreature::take_step(float seconds, const Surroundings& around) {
     const auto& paths = around.paths;
     const auto& from = walk_.position;
-    walk_.turn_to(heading_towards(from, around.member->feet), seconds);
+    walk_.turn_to(heading_towards(from, around.target->feet), seconds);
     const float left = walk_.distance_to(step_->to);
     const float stride = std::min(walk_.speed * Walk::speed_unit * step_->pace * seconds, left);
     const Vec3 by{(step_->to.x - from.x) * stride / left, 0.0F, (step_->to.z - from.z) * stride / left};
@@ -820,7 +820,7 @@ void ActingCreature::take_step(float seconds, const Surroundings& around) {
     }
 }
 
-std::optional<float> ActingCreature::hit_score_from(const Member& member, float heading, float reach,
+std::optional<float> ActingCreature::hit_score_from(const Target& member, float heading, float reach,
                                                     const Paths& paths) const {
     const Vec3 feet = position();
     const float within = reach + std::max(member.body.radius - least_radius, 0.0F);
@@ -836,7 +836,7 @@ std::optional<float> ActingCreature::hit_score_from(const Member& member, float 
     return 2.0F * aside + away;
 }
 
-std::optional<float> ActingCreature::away_as_a_foe(const Member& member, float heading, float reach, float arc,
+std::optional<float> ActingCreature::away_as_a_foe(const Target& member, float heading, float reach, float arc,
                                                    const Paths& paths) const {
     const Vec3 feet = position();
     const float aside =
@@ -873,16 +873,14 @@ bool ActingCreature::be_struck(std::uint32_t by) {
     return true;
 }
 
-bool ActingCreature::reaches_to_rob(const Member& member) const {
-    return reaches(member, reach_of_a_theft - reach_);
-}
+bool ActingCreature::reaches_to_rob(const Target& member) const { return reaches(member, reach_of_a_theft - reach_); }
 
 bool ActingCreature::tries_to_steal(const Surroundings& around) {
-    if (steal_chance_ <= 0 || !melee_attack_ || target() != level::first_party_member || !around.member ||
-        runs_off_for_ || until_theft_ || !is_ready_for(*around.member)) {
+    if (steal_chance_ <= 0 || !melee_attack_ || target() != level::first_party_member || !around.target ||
+        runs_off_for_ || until_theft_ || !is_ready_for(*around.target)) {
         return false;
     }
-    const auto& target = *around.member;
+    const auto& target = *around.target;
     if (random_below(around.random, 100) >= static_cast<std::size_t>(steal_chance_) ||
         length(target.feet - position()) >= reach_of_a_theft || !reaches_to_rob(target)) {
         return false;
@@ -1066,9 +1064,8 @@ void ActingCreature::keep_its_height(float seconds, const Surroundings& around) 
         climb = std::clamp(left, -sinking_speed_in_water * seconds, rises * seconds);
     } else if (!walk_.on_its_way()) {
         const float most = walk_.speed * Walk::speed_unit * seconds;
-        climb = target() && around.member
-                    ? std::clamp(point_of(*around.member).y - tall_ / 2.0F - feet.y, -most, most)
-                    : -sinking_speed_in_water * seconds;
+        climb = target() && around.target ? std::clamp(point_of(*around.target).y - tall_ / 2.0F - feet.y, -most, most)
+                                          : -sinking_speed_in_water * seconds;
     }
     if (climb != 0.0F) {
         feet = climbed(around.paths, walk_.body, feet, climb, 0.0F).feet;
@@ -1112,9 +1109,9 @@ std::optional<Vec3> ActingCreature::stay_with_the_followed(const Surroundings& a
 void ActingCreature::choose_way(const Surroundings& around, const std::optional<Vec3>& destination,
                                 const std::optional<Vec3>& beside) {
     const auto& paths = around.paths;
-    walk_.goes_after = pursues_ ? std::optional(around.member->number) : behaviour_.follows;
+    walk_.goes_after = pursues_ ? std::optional(around.target->number) : behaviour_.follows;
     if (pursues_) {
-        if (walk_.go_to(point_of(*around.member), paths)) {
+        if (walk_.go_to(point_of(*around.target), paths)) {
             return;
         }
         until_choice_ = time_between_tries;
@@ -1308,14 +1305,14 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
     if (falls()) {
         return;
     }
-    if (behaviour_.mode == Behaviour::goes_about && behaviour_.provoked && !behaviour_.ignores &&
-        !behaviour_.ally && !behaviour_.target && !runs_off_for_ && around.member) {
+    if (behaviour_.mode == Behaviour::goes_about && behaviour_.provoked && !behaviour_.ignores && !behaviour_.ally &&
+        !behaviour_.target && !runs_off_for_ && around.target) {
         const bool keeps_it = behaviour_.has_target && distance_ <= farthest_seen;
         behaviour_.has_target = hunts_ || keeps_it || notices();
     }
     if (guards()) {
-        if (target() && around.member) {
-            walk_.turn_to(heading_towards(walk_.position, around.member->feet), seconds);
+        if (target() && around.target) {
+            walk_.turn_to(heading_towards(walk_.position, around.target->feet), seconds);
         }
         until_guard_falls_ -= seconds;
         step_.reset();
@@ -1338,13 +1335,13 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         start(level::creature_action::guard);
         return;
     }
-    if (ranged_attack_ && fights() && around.member && until_ready_ <= 0.0F && until_free_ <= 0.0F) {
-        choose_weapon(*around.member);
+    if (ranged_attack_ && fights() && around.target && until_ready_ <= 0.0F && until_free_ <= 0.0F) {
+        choose_weapon(*around.target);
     }
     if (!leaps()) {
         think_of_a_step(around);
     }
-    if (step_ && around.member && until_free_ <= 0.0F) {
+    if (step_ && around.target && until_free_ <= 0.0F) {
         take_step(seconds, around);
         return;
     }
@@ -1352,10 +1349,10 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
 }
 
 bool ActingCreature::raises_shield(const Surroundings& around) {
-    if (shield_chance_ <= 0 || !around.member || until_shield_ > 0.0F || !is_ready_for(*around.member)) {
+    if (shield_chance_ <= 0 || !around.target || until_shield_ > 0.0F || !is_ready_for(*around.target)) {
         return false;
     }
-    const auto& target = *around.member;
+    const auto& target = *around.target;
     const bool thinks_of_it = random_below(around.random, 100) < static_cast<std::size_t>(shield_chance_);
     if (thinks_of_it || !melee_attack_ || !reaches(target)) {
         until_shield_ = time_between_thoughts_of_a_shield;
@@ -1367,8 +1364,8 @@ bool ActingCreature::raises_shield(const Surroundings& around) {
 }
 
 void ActingCreature::move(float seconds, const Surroundings& around, const std::optional<Vec3>& sent_to) {
-    const bool pursues = target() && around.member && behaviour_.mode == Behaviour::goes_about &&
-                         (behaviour_.provoked || !sent_to);
+    const bool pursues =
+        target() && around.target && behaviour_.mode == Behaviour::goes_about && (behaviour_.provoked || !sent_to);
     const auto beside = stay_with_the_followed(around);
     if (walk_.speed > 0.0F) {
         until_choice_ -= seconds;
@@ -1380,13 +1377,13 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
             until_choice_ = 0.0F;
         }
         const bool stays = until_free_ > 0.0F || stands_for_ > 0.0F;
-        if (stays || (pursues && (holds_back_ || is_near_enough(*around.member)))) {
+        if (stays || (pursues && (holds_back_ || is_near_enough(*around.target)))) {
             walk_.stay();
         } else if (until_choice_ <= 0.0F) {
             until_choice_ = time_between_choices;
             choose_way(around, sent_to, beside);
         } else if (pursues) {
-            walk_.follow(point_of(*around.member));
+            walk_.follow(point_of(*around.target));
         }
         choose_pace();
         think_of_a_leap(seconds, around, pursues);
@@ -1400,10 +1397,10 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
     }
     if (leaps()) {
         // In the air it strikes as soon as it is free to and reaches its target.
-        const bool can_attack = fights() && around.member && melee_attack_ && !ranged_in_hand_ &&
+        const bool can_attack = fights() && around.target && melee_attack_ && !ranged_in_hand_ &&
                                 until_ready_ <= 0.0F && dares_ && rules::can_act(status_effects);
-        if (can_attack && reaches(*around.member)) {
-            attack(*around.member, around);
+        if (can_attack && reaches(*around.target)) {
+            attack(*around.target, around);
         }
         return;
     }
@@ -1425,13 +1422,13 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
     if (on_its_way) {
         return;
     }
-    if (target() && around.member) {
-        walk_.turn_to(heading_towards(walk_.position, around.member->feet), seconds);
+    if (target() && around.target) {
+        walk_.turn_to(heading_towards(walk_.position, around.target->feet), seconds);
         const bool can_attack = fights() && !gait_ && until_ready_ <= 0.0F && dares_ && rules::can_act(status_effects);
         if (can_attack && ranged_in_hand_) {
-            shoot_at(*around.member, around.paths);
-        } else if (can_attack && melee_attack_ && reaches(*around.member)) {
-            attack(*around.member, around);
+            shoot_at(*around.target, around.paths);
+        } else if (can_attack && melee_attack_ && reaches(*around.target)) {
+            attack(*around.target, around);
         }
     } else if (script_ && script_->orders().facing) {
         walk_.turn_to(*script_->orders().facing, seconds);

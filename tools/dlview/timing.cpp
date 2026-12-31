@@ -45,13 +45,13 @@ void time_frames(odl::render::OffscreenTarget& target, std::uint64_t count, cons
     std::vector<double> moving;
     std::vector<double> recording;
     std::vector<double> drawing;
-    std::vector<double> whole;
+    std::vector<double> totals;
     for (std::uint64_t frame = 0; frame < count; ++frame) {
         const auto start = Clock::now();
         advance(frame_seconds);
         moving.push_back(milliseconds_since(start));
         const auto times = target.draw(draw, background);
-        whole.push_back(milliseconds_since(start));
+        totals.push_back(milliseconds_since(start));
         recording.push_back(times.cpu);
         if (times.gpu) {
             drawing.push_back(*times.gpu);
@@ -61,5 +61,5 @@ void time_frames(odl::render::OffscreenTarget& target, std::uint64_t count, cons
               << "  update           " << summary(moving) << '\n'
               << "  recording        " << summary(recording) << '\n'
               << "  GPU              " << summary(drawing) << '\n'
-              << "  total            " << summary(whole) << '\n';
+              << "  total            " << summary(totals) << '\n';
 }

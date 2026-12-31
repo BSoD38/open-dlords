@@ -389,10 +389,10 @@ is built in this phase at the latest.
       critical hits, the power and the influence
 - [ ] Buying, selling and training, with the [stock of the shops](systems/treasure.md#shop-stock)
       ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
-- [ ] The growth of a member by the rules of each release. The member that is played earns
-      by its kills, rises in levels, spends its points on attributes and skills on a page of
-      its own, and practises the skill of its weapon. Left: further classes, the practice of other
-      deeds, the awards and the heraldries got in play
+- [ ] The growth of a member by the rules of each release. The member that is played earns by its
+      kills, levels up, spends its points on attributes and skills on a page of its own, and
+      practises the skill of its weapon. Left: further classes, the practice of other deeds, the
+      awards and the heraldries got in play
       ([systems/character-growth.md](systems/character-growth.md#what-the-code-here-does))
 - [x] Statuses and conditions, those that shield, poison, and what a burn or a frost does among them,
       and drowning ([systems/statuses.md](systems/statuses.md#what-the-code-here-does))

@@ -59,8 +59,8 @@ struct Fighter {
     std::size_t body_type = 0;
     // Steam version only, from the status effects of both (`StatusRules::weigh`). `dodges` is `Half` for one that is
     // afraid. `weakened` lessens the damage and rules out a critical hit. `armour_percent` adds to the armour.
-    enum class Dodges : std::uint8_t { None, Half, Whole };
-    Dodges dodges = Dodges::Whole;
+    enum class Dodges : std::uint8_t { None, Half, Full };
+    Dodges dodges = Dodges::Full;
     bool never_misses = false;
     bool weakened = false;
     int armour_percent = 0;

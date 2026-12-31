@@ -77,7 +77,7 @@ public:
         bool more_to_read = false;
     };
     // Text shown over a character's head for a while, and the head position in world units.
-    struct Aside {
+    struct OverheadText {
         odl::formats::Vec3 above;
         std::string text;
     };
@@ -97,7 +97,7 @@ public:
     void ask(const std::string& topic);
     void answer(std::size_t reply);
     void end_talk();
-    std::vector<Aside> asides() const;
+    std::vector<OverheadText> overhead_texts() const;
     // The corpse that the leader is searching. Null when there is none.
     const odl::simulation::Actor* searched() const;
     // `which` is an index into `Actor::holds`.
@@ -148,7 +148,7 @@ public:
     void swap_weapons();
     // How the leader grows. `open_character_page` is when the Collector's Edition works out the leader's level.
     const odl::rules::Growth& growth() const { return growth_; }
-    void open_character_page() { rise(); }
+    void open_character_page() { level_up(); }
     void raise(odl::data::Attribute attribute) { growth_.raise(character_, attribute); }
     // A member that learns Kung Fu holds its fists another way.
     void raise_skill(std::size_t skill) {
@@ -194,7 +194,7 @@ private:
         return level_ != nullptr ? level_->simulation() : *overworld_->simulation();
     }
     odl::data::Character new_member(const odl::rules::Choice& choice);
-    void rise();
+    void level_up();
     // Null when there are no scene events here.
     odl::simulation::SceneEvents* events();
     // Null for a segment that the party has not visited.
@@ -214,8 +214,8 @@ private:
     std::uint8_t weapon_stance() const;
     // Shows on the leader what its character wears and holds now.
     void dress_leader();
-    void move(const odl::simulation::SceneEvents::Moved& moved);
-    void travel(const odl::simulation::SceneEvents::Journey& journey);
+    void teleport_party(const odl::simulation::SceneEvents::Teleport& teleport);
+    void travel(const odl::simulation::SceneEvents::SegmentChange& change);
     // Unloads the current segment and enters `level`, or the overworld without one.
     void change_segment(std::optional<odl::assets::Level> level);
     // Starts the level or the overworld that the party is in again, from `segments_`.
@@ -286,7 +286,7 @@ private:
     // The simulation actor index of the character that the leader is talking with.
     std::optional<std::size_t> talking_;
     std::optional<Talk> talk_;
-    std::vector<Said> asides_;
+    std::vector<Said> overhead_texts_;
     // The simulation actor index of the corpse that the leader is searching.
     std::optional<std::size_t> searched_;
     std::vector<Gain> gains_;

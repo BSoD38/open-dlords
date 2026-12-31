@@ -6,7 +6,7 @@
 #include "engine/assets/tables.h"
 #include "engine/camera/follow.h"
 #include "engine/data/model_table.h"
-#include "engine/effects/effect_lives.h"
+#include "engine/effects/active_effects.h"
 #include "engine/level/doors.h"
 #include "engine/level/fog.h"
 #include "engine/level/gear.h"
@@ -70,7 +70,7 @@ public:
     // What the leader is drawn dressed by. Null without a leader.
     const level::MembersDress* leaders_dress() const { return leaders_dress_ ? &*leaders_dress_ : nullptr; }
     // Advances the level by `seconds`, with or without a party member in it.
-    void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
+    void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Target>& member);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
               const std::optional<LightBearer>& bearer);
@@ -272,7 +272,7 @@ private:
     std::size_t first_monster_ = 0;
     std::size_t end_of_monsters_ = 0;
     std::size_t first_item_ = 0;
-    // The ids of the shown items, and the value of `LyingItems::changes` when they were shown.
+    // The ids of the shown items, and the value of `GroundItems::changes` when they were shown.
     std::vector<std::uint32_t> shown_items_;
     std::uint32_t item_changes_ = 0;
     bool missiles_shown_ = false;

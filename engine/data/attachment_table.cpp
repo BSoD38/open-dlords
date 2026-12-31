@@ -21,7 +21,7 @@ bool within(const AttachmentTable& table, const AttachmentTable::BodyTypeRules& 
     return rules.shield.value_or(0) < count && rules.left_shoulder < count && rules.right_shoulder < count;
 }
 
-void require_whole(const AttachmentTable& table) {
+void require_valid(const AttachmentTable& table) {
     if (table.sockets.empty()) {
         throw FormatError("attachment table: no sockets");
     }
@@ -186,12 +186,12 @@ AttachmentTable AttachmentTable::parse(std::span<const std::byte> file) {
     if (!reader.at_end()) {
         throw FormatError("attachment table: more data than the table takes");
     }
-    require_whole(table);
+    require_valid(table);
     return table;
 }
 
 std::vector<std::byte> AttachmentTable::serialize() const {
-    require_whole(*this);
+    require_valid(*this);
     const auto number = [](std::int32_t value) { return static_cast<std::uint32_t>(value); };
     auto file = start_imported_file(magic, format_version, source);
     append(file, sockets.size(), 4);

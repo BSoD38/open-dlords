@@ -446,7 +446,7 @@ Fellow Actor::as_others_see_it() const {
             is_seen() && !life.dead(), behaviour.provoked, behaviour.ally, life.body().radius, life.gone()};
 }
 
-Member Actor::as_a_target() const {
+Target Actor::as_a_target() const {
     return {.feet = life.position(),
             .body = {life.body().radius, life.tall()},
             .strikes = life.strikes(),
@@ -456,8 +456,8 @@ Member Actor::as_a_target() const {
 }
 
 void Actor::update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
-                   const std::optional<Member>& member, std::span<const Fellow> others,
-                   const std::optional<Member>& leader) {
+                   const std::optional<Target>& target, std::span<const Fellow> others,
+                   const std::optional<Target>& leader) {
     const bool was_seen = is_seen();
     crushing_.update(seconds);
     until_steady_ -= seconds;
@@ -465,7 +465,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
     if (life.dead() && !holds.empty()) {
         life.set_corpse_time(rules_.corpse_duration());
     }
-    life.update(seconds, {paths, level, flags, random_, member, others, leader});
+    life.update(seconds, {paths, level, flags, random_, target, others, leader});
     if ((missile_ != 0 || magic_weapon_ != 0) && !life.dead()) {
         hold();
     }

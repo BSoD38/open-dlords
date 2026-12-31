@@ -252,7 +252,7 @@ private:
 
     bool works_something_out(std::uint32_t target, int depth) {
         const auto& flow = flow_of(target);
-        if (!flow.whole || flow.instructions > longest_run_routine) {
+        if (!flow.complete || flow.instructions > longest_run_routine) {
             return false;
         }
         const auto targets = flow.call_targets;

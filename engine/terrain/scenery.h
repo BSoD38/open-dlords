@@ -207,7 +207,7 @@ std::vector<PlacedCreature> placed_creatures_of(std::span<const formats::Terrain
                                                 const level::GearTables* gear, const GroundAt& ground);
 
 // Likewise for items: `kind` is the item's number and `model` the index of its model in the item
-// model table. See `level::lying`.
+// model table. See `level::ground_item`.
 struct Items {
     std::vector<SceneryProp> items;
     // Items that are not in the game's table.
@@ -225,10 +225,10 @@ struct ItemTables {
 Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                       const formats::TerrainGrid& grid, const ItemTables& tables, const ShadeAt& shade_at);
 
-// The same items as lying items, from every block, including those that are not drawn.
-std::vector<level::LyingItem> placed_items_of(std::span<const formats::TerrainPlacement> placements,
-                                              const data::ItemTable& items, const data::ItemModelTable& models,
-                                              const GroundAt& ground);
+// The same items as ground items, from every block, including those that are not drawn.
+std::vector<level::GroundItem> placed_items_of(std::span<const formats::TerrainPlacement> placements,
+                                               const data::ItemTable& items, const data::ItemModelTable& models,
+                                               const GroundAt& ground);
 
 // How far from the camera the game draws objects for a view distance of `view_distance`. It fades
 // them out from `fade_start` to `fade_end` (1.5C `0048df40`).

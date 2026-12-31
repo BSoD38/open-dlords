@@ -734,7 +734,7 @@ executable is another one or the formats have changed.
 | `odl::sky::stars`, `star_colour`, `moon_direction`, `Clouds` | The sky as the game makes it: the directions of its stars and the colour of each, the direction of the moon at an hour, and its clouds as they drift and fade |
 | `odl::sky::under_red_sky`, `over_level` | Where each release leaves out the moon and the stars, and which levels have a sky |
 | `odl::render::SkyRenderer` | Draws the stars as pixels, then the moon and the clouds, camera-relative and without depth, before the rest of a frame |
-| `odl::effects::light_of`, `EffectLives` | The light of an effect that is lit, and the effects alive: how each flies, ends and what it leaves |
+| `odl::effects::light_of`, `ActiveEffects` | The light of an effect that is lit, and the effects alive: how each flies, ends and what it leaves |
 | `odl::effects::Emitters`, `EffectSystem` | The particle emitters and their particles as the game runs them, and the effects with what they show: the models of a frame, and its billboards in the order to draw them |
 | `odl::render::BillboardRenderer` | Draws billboards on the view plane with a frame of a texture array each, blended by alpha, added or multiplied, depth-tested without writing depth |
 | `odl::scene::LevelScene` | A level with all that is in it: has it go on, places and poses what moves, lights it by the level, the party and the effects, and draws it with its water, its fog and its sky |

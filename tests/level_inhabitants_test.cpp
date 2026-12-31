@@ -272,32 +272,32 @@ TEST_CASE("an item lies in the world as the model its record names") {
     const auto items = items_of({2, 0, 1, 7, 3});
     const auto models = item_models_of({{"", 0.0F}, {"cup.gr2", 5.5F}, {"key.gr2", 6.0F}, {"", 0.0F}});
 
-    const auto made = level::lying(1, {10.0F, 20.0F, 30.0F}, {64.0F, 128.0F, 256.0F}, items, models);
+    const auto made = level::ground_item(1, {10.0F, 20.0F, 30.0F}, {64.0F, 128.0F, 256.0F}, items, models);
     REQUIRE(made.item);
     CHECK(made.item->item == 1);
     CHECK(made.item->model == 2);
     CHECK(made.item->position == formats::Vec3{10.0F, 20.0F, 30.0F});
     CHECK(made.item->angles == formats::Vec3{64.0F, 128.0F, 256.0F});
     CHECK(made.item->transform == model::world_transform({10.0F, 20.0F, 30.0F}, {64.0F, 128.0F, 256.0F}, 6.0F));
-    CHECK(level::lying(3, {}, {}, items, models).item->model == 1);
+    CHECK(level::ground_item(3, {}, {}, items, models).item->model == 1);
 
     SUBCASE("there is none of a number that the item table does not have") {
         for (const std::int32_t number : {0, 6, -1, 70000}) {
-            const auto refused = level::lying(number, {}, {}, items, models);
+            const auto refused = level::ground_item(number, {}, {}, items, models);
             CHECK(!refused.item);
-            CHECK(refused.refused == level::Lying::Refused::NoSuchItem);
+            CHECK(refused.refused == level::GroundItemResult::Refused::NoSuchItem);
         }
     }
     SUBCASE("nor of a model that the table of item models does not have") {
-        const auto refused = level::lying(4, {}, {}, items, models);
+        const auto refused = level::ground_item(4, {}, {}, items, models);
         CHECK(!refused.item);
-        CHECK(refused.refused == level::Lying::Refused::NoSuchItem);
+        CHECK(refused.refused == level::GroundItemResult::Refused::NoSuchItem);
     }
     SUBCASE("and an item without a model has nothing to draw") {
         for (const std::int32_t number : {2, 5}) {
-            const auto nothing = level::lying(number, {}, {}, items, models);
+            const auto nothing = level::ground_item(number, {}, {}, items, models);
             CHECK(!nothing.item);
-            CHECK(nothing.refused == level::Lying::Refused::NothingToDraw);
+            CHECK(nothing.refused == level::GroundItemResult::Refused::NothingToDraw);
         }
     }
 }
@@ -309,7 +309,7 @@ TEST_CASE("an item lies with the emitter that the game gives its model or its nu
     models.models.assign(349, {"thing.gr2", 1.0F});
     const auto emitter_of = [&](std::uint16_t item, std::uint16_t model) {
         items.items[item - 1U].world_model = model;
-        return level::lying(item, {}, {}, items, models).item->emitter;
+        return level::ground_item(item, {}, {}, items, models).item->emitter;
     };
     const auto stars = [](std::uint16_t texture) {
         return std::optional(data::PropEmitterSetup{40, 1.0F, {{texture}}});
@@ -325,10 +325,10 @@ TEST_CASE("an item lies with the emitter that the game gives its model or its nu
     CHECK(emitter_of(1, 348) == stars(120));
 
     items.items[0].world_model = 348;
-    const auto vial = *level::lying(1, {10.0F, 20.0F, 30.0F}, {}, items, models).item;
+    const auto vial = *level::ground_item(1, {10.0F, 20.0F, 30.0F}, {}, items, models).item;
     CHECK(level::carried_emitter(vial) == level::CarriedEmitter{{10.0F, 84.0F, 30.0F}, *stars(120)});
     items.items[0].world_model = 11;
-    CHECK(!level::carried_emitter(*level::lying(1, {}, {}, items, models).item));
+    CHECK(!level::carried_emitter(*level::ground_item(1, {}, {}, items, models).item));
 }
 
 TEST_CASE("an item stays where it is stored unless whatever makes it sets it down") {

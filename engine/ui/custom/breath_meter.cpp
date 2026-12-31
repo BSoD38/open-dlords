@@ -152,29 +152,29 @@ void BreathMeter::advance(float seconds, float left, float most, bool under_wate
                 state.burst_for = -1.0F;
             }
         }
-        if (state.whole) {
+        if (state.intact) {
             state.size = std::min(state.size + seconds / seconds_to_grow, 1.0F);
         }
     }
-    auto whole = static_cast<std::size_t>(std::ranges::count(bubbles, true, &Bubble::whole));
+    auto intact = static_cast<std::size_t>(std::ranges::count(bubbles, true, &Bubble::intact));
     const auto wanted = bubbles_left(level_, bubbles_);
     // The bubble that bursts is the one farthest to the right now, wherever it rests.
-    for (; whole > wanted; --whole) {
+    for (; intact > wanted; --intact) {
         std::size_t last = 0;
         float farthest = -1.0F;
         for (std::size_t i = 0; i < bubbles_; ++i) {
-            if (const float at = along(i); states_[i].whole && at > farthest) {
+            if (const float at = along(i); states_[i].intact && at > farthest) {
                 last = i;
                 farthest = at;
             }
         }
-        states_[last].whole = false;
+        states_[last].intact = false;
         states_[last].burst_for = 0.0F;
     }
     // The bubbles come back from the left.
-    for (; whole < wanted; ++whole) {
-        auto& back = *std::ranges::find(bubbles, false, &Bubble::whole);
-        back.whole = true;
+    for (; intact < wanted; ++intact) {
+        auto& back = *std::ranges::find(bubbles, false, &Bubble::intact);
+        back.intact = true;
         back.size = 0.0F;
     }
 }
@@ -217,12 +217,12 @@ void BreathMeter::add(std::vector<Sprite>& sprites, float screen_width, float sc
     put(plate, {plate.width - cap, 0.0F, cap, plate_height}, {left + length - cap, y, cap, plate_height}, crisp,
         plate_colour);
 
-    const Rect whole_bubble{0.0F, 0.0F, bubble.width, bubble.height};
+    const Rect full_bubble{0.0F, 0.0F, bubble.width, bubble.height};
     const float hollow_y = y + hollow_top;
     const float middle_y = hollow_y + hollow_height / 2.0F;
     const auto colour = mixed(calm, alarmed, pulse);
     const auto bubble_at = [&](float x, float bubble_y, float size, float strength) {
-        put(bubble, whole_bubble, {x - size / 2.0F, bubble_y - size / 2.0F, size, size}, Filter::Trilinear,
+        put(bubble, full_bubble, {x - size / 2.0F, bubble_y - size / 2.0F, size, size}, Filter::Trilinear,
             {colour[0], colour[1], colour[2], colour[3] * strength});
     };
     for (std::size_t i = 0; i < bubbles_; ++i) {
@@ -236,7 +236,7 @@ void BreathMeter::add(std::vector<Sprite>& sprites, float screen_width, float sc
         const float bubble_y = std::clamp(rest_y + 1.0F * swing(i, Bob, clock_, 1.3F, 2.1F) +
                                               0.4F * swing(i, Bounce, clock_, 2.9F, 4.1F),
                                           hollow_y + radius, hollow_y + hollow_height - radius);
-        if (state.whole) {
+        if (state.intact) {
             const float grown = state.size * (2.0F - state.size);
             bubble_at(x, bubble_y, size * grown, 1.0F);
         }

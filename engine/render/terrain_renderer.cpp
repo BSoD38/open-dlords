@@ -302,11 +302,11 @@ void TerrainRenderer::set_texture(std::uint32_t number, std::span<const std::uin
 
 void TerrainRenderer::set_block(std::uint32_t number, const glm::dvec3& origin, const GroundMesh& mesh) {
     const bool with_ground = !mesh.points.empty();
-    const bool whole = (!with_ground || mesh.points.size() == points_in_a_block) &&
-                       mesh.water.size() % GroundMesh::vertices_per_water_quad == 0;
+    const bool complete = (!with_ground || mesh.points.size() == points_in_a_block) &&
+                          mesh.water.size() % GroundMesh::vertices_per_water_quad == 0;
     const std::size_t sheets = mesh.water.size() / GroundMesh::vertices_per_water_quad;
     const bool fits = sheets * GroundMesh::indices_per_water_quad * sizeof(std::uint16_t) <= water_indices_.size();
-    if (!whole || !fits ||
+    if (!complete || !fits ||
         (with_ground && !every_tile(mesh, [this](const GroundPoint& tile) { return has_texture(tile.texture); }))) {
         throw RenderError("a block of terrain that does not fit what was loaded");
     }

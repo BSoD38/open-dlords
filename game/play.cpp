@@ -35,7 +35,7 @@ constexpr float reach = 2048.0F;
 // The cosine of the angle to either side of where the leader faces.
 constexpr float in_front = 0.5F;
 constexpr float turn = 2.0F * std::numbers::pi_v<float>;
-constexpr float aside_seconds = 5.0F;
+constexpr float overhead_text_seconds = 5.0F;
 constexpr float gain_seconds = 5.0F;
 // An item on the ground that is nearer than this takes priority over everything else (1.5C `00494bf0`).
 constexpr float at_the_feet = 512.0F;
@@ -128,8 +128,8 @@ data::Character Play::new_member(const rules::Choice& choice) {
     return member;
 }
 
-void Play::rise() {
-    if (growth_.rise(character_) > 0) {
+void Play::level_up() {
+    if (growth_.level_up(character_) > 0) {
         spell_book_.learn_of_the_level(character_);
     }
 }
@@ -257,7 +257,7 @@ void Play::stand(Spot spot, bool onto_the_ground) {
     simulation().leader()->character = &character_;
     talking_.reset();
     talk_.reset();
-    asides_.clear();
+    overhead_texts_.clear();
     camera_.jump();
     follow(0.0F, false);
 }
@@ -331,11 +331,11 @@ void Play::learn(std::size_t place) {
 
 void Play::swap_weapons() { swaps_weapons_ = true; }
 
-void Play::move(const SceneEvents::Moved& moved) {
+void Play::teleport_party(const SceneEvents::Teleport& teleport) {
     const float heading = leader().movement.heading();
     const auto place = level_ != nullptr ? level_->level().place : std::nullopt;
-    if (place && moved.level > 0 && static_cast<std::size_t>(moved.level) != place->number) {
-        const auto number = static_cast<std::size_t>(moved.level);
+    if (place && teleport.level > 0 && static_cast<std::size_t>(teleport.level) != place->number) {
+        const auto number = static_cast<std::size_t>(teleport.level);
         if (const auto been_on = levels_.find(number); been_on != levels_.end()) {
             simulation().end_casts();
             level_ = been_on->second.get();
@@ -351,7 +351,7 @@ void Play::move(const SceneEvents::Moved& moved) {
         }
         leave_statuses_behind();
     }
-    stand({moved.position, heading}, moved.onto_the_ground);
+    stand({teleport.position, heading}, teleport.onto_the_ground);
 }
 
 void Play::change_segment(std::optional<assets::Level> level) {
@@ -382,18 +382,18 @@ void Play::restart() {
     set_up(level_->simulation());
 }
 
-void Play::travel(const SceneEvents::Journey& journey) {
+void Play::travel(const SceneEvents::SegmentChange& change) {
     const auto& segments = game_.tables.segments.segments;
-    const auto segment = static_cast<std::size_t>(journey.segment);
+    const auto segment = static_cast<std::size_t>(change.segment);
     const float heading = leader().movement.heading();
     std::optional<assets::Level> level;
     if (segment != scene::OverworldScene::segment) {
-        const auto levels = journey.segment > 0 && segment < segments.size() ? segments[segment].levels.size() : 0;
-        const auto asked_for = static_cast<std::size_t>(std::max(journey.level, 0));
+        const auto levels = change.segment > 0 && segment < segments.size() ? segments[segment].levels.size() : 0;
+        const auto asked_for = static_cast<std::size_t>(std::max(change.level, 0));
         try {
             level = game_.levels.load(assets::LevelPlace{segment, asked_for >= 1 && asked_for <= levels ? asked_for : 1});
         } catch (const std::exception& error) {
-            game_.install.report("an event leads to segment " + std::to_string(journey.segment) + ": " + error.what());
+            game_.install.report("an event leads to segment " + std::to_string(change.segment) + ": " + error.what());
             return;
         }
     }
@@ -417,9 +417,9 @@ void Play::travel(const SceneEvents::Journey& journey) {
     }
     change_segment(std::move(level));
     leave_statuses_behind();
-    stand({journey.position, heading}, true);
-    if (auto* there = events(); there != nullptr && journey.turned) {
-        there->turn_switch(*journey.turned, journey.on);
+    stand({change.position, heading}, true);
+    if (auto* there = events(); there != nullptr && change.turned) {
+        there->turn_switch(*change.turned, change.on);
     }
 }
 
@@ -540,7 +540,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
         }
     }
     // 1.5C `00443af0`: with no enemy ahead, the attack goes to a breakable prop there.
-    if (steering.strikes && !leader().as_member().foe) {
+    if (steering.strikes && !leader().as_a_target().foe) {
         if (const auto prop = what_is_ahead(false).prop; prop && simulation().can_break(*prop)) {
             use(*prop);
             steering.strikes = false;
@@ -558,7 +558,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
         overworld_->stream(camera_position(), blocks_taken_a_frame);
     }
     if (steam_version_) {
-        rise();
+        level_up();
     }
     dress_leader();
     listen(seconds);
@@ -568,11 +568,11 @@ void Play::advance(float seconds, const Controls::Input& input) {
         end_search();
     }
     if (auto* here = events()) {
-        if (const auto moved = here->take_party_move()) {
-            move(*moved);
+        if (const auto teleport = here->take_party_teleport()) {
+            teleport_party(*teleport);
         }
-        if (const auto journey = here->take_journey()) {
-            travel(*journey);
+        if (const auto change = here->take_segment_change()) {
+            travel(*change);
         }
     }
     camera_.zoom(input.zoom);
@@ -581,7 +581,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
 }
 
 void Play::listen(float seconds) {
-    std::erase_if(asides_, [&](Said& aside) { return (aside.seconds_left -= seconds) <= 0.0F; });
+    std::erase_if(overhead_texts_, [&](Said& said) { return (said.seconds_left -= seconds) <= 0.0F; });
     const auto was_talking = std::exchange(talking_, std::nullopt);
     const auto actors = simulation().actors();
     for (std::size_t i = 0; i < actors.size(); ++i) {
@@ -598,8 +598,8 @@ void Play::listen(float seconds) {
         }
         for (auto& line : script->take_lines()) {
             if (line.overhead) {
-                std::erase_if(asides_, [&](const Said& aside) { return aside.actor == i; });
-                asides_.push_back({i, std::move(line.text), aside_seconds});
+                std::erase_if(overhead_texts_, [&](const Said& said) { return said.actor == i; });
+                overhead_texts_.push_back({i, std::move(line.text), overhead_text_seconds});
             } else if (talks) {
                 talk_->said.push_back(std::move(line.text));
             }
@@ -645,21 +645,21 @@ void Play::end_talk() {
     }
 }
 
-std::vector<Play::Aside> Play::asides() const {
-    std::vector<Aside> asides;
+std::vector<Play::OverheadText> Play::overhead_texts() const {
+    std::vector<OverheadText> texts;
     const auto actors = simulation().actors();
-    for (const auto& said : asides_) {
+    for (const auto& said : overhead_texts_) {
         const auto& actor = actors[said.actor];
         if (actor.is_seen()) {
-            asides.push_back({actor.creature.position + Vec3{0.0F, actor.life.tall(), 0.0F}, said.text});
+            texts.push_back({actor.creature.position + Vec3{0.0F, actor.life.tall(), 0.0F}, said.text});
         }
     }
-    return asides;
+    return texts;
 }
 
 std::optional<float> Play::in_reach(const Vec3& centre, float radius) const {
     const auto& movement = leader().movement;
-    const auto way = centre - simulation::member_at(movement.feet()).middle();
+    const auto way = centre - simulation::target_at(movement.feet()).middle();
     const float flat = std::hypot(way.x, way.z);
     const float away = length(way) - radius;
     const float heading = radians(movement.heading());
@@ -687,12 +687,12 @@ Play::Ahead Play::what_is_ahead(bool items_too) {
             if (!simulation().can_be_picked_up(item)) {
                 continue;
             }
-            const auto way = item.lying.position - movement.feet();
+            const auto way = item.ground_item.position - movement.feet();
             const float flat = std::hypot(way.x, way.z);
             if (flat < nearest_at_the_feet && std::abs(way.y) <= movement.body().height) {
                 nearest_at_the_feet = flat;
                 item_at_the_feet = item.id;
-            } else if (is_nearest(in_reach(item.lying.position, 0.0F))) {
+            } else if (is_nearest(in_reach(item.ground_item.position, 0.0F))) {
                 ahead = {.item = item.id};
             }
         }

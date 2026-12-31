@@ -44,11 +44,11 @@ public:
     bool is_started() const;
     // Advances it by `seconds`, up to `now`. `member`, `others` and `leader`: see `Surroundings`.
     void update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
-                const std::optional<Member>& member, std::span<const Fellow> others = {},
-                const std::optional<Member>& leader = std::nullopt);
+                const std::optional<Target>& target, std::span<const Fellow> others = {},
+                const std::optional<Target>& leader = std::nullopt);
     Fellow as_others_see_it() const;
     // As the target of another creature.
-    Member as_a_target() const;
+    Target as_a_target() const;
 
     // Sets up its combat stats by the rules of a release, and its weapon: null for none. The items must outlive it.
     // `stronger` is what a random encounter adds to the strength of its creature, in tenths. `spells`: null for a

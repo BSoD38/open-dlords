@@ -253,10 +253,10 @@ TEST_CASE("a summoned creature spares bystanders and those of its own side, and 
     field.live(5.0F);
     CHECK(!field.target_of(one));
     CHECK(!field.target_of(other));
-    CHECK(field.simulation->leader()->as_member().foe == bystander);
+    CHECK(field.simulation->leader()->as_a_target().foe == bystander);
     field.actor(bystander).life.leave();
     field.live(1.0F);
-    CHECK(!field.simulation->leader()->as_member().foe);
+    CHECK(!field.simulation->leader()->as_a_target().foe);
 }
 
 TEST_CASE("a summoned creature without a target goes after its owner, and the Blessed Spirit fights nobody") {
@@ -539,8 +539,8 @@ TEST_CASE("the sweep of a creature meets each of those beside it") {
         {second + 2, 0, beside(1000.0F, -700.0F), tall, 0, false, true},
         {second + 3, 0, beside(9000.0F, 0.0F), tall, 10, true, true},
     };
-    const simulation::Member target{.feet = others[1].feet, .body = {300.0F, tall}, .number = second};
-    const auto leader = simulation::member_at(beside(1000.0F, 600.0F));
+    const simulation::Target target{.feet = others[1].feet, .body = {300.0F, tall}, .number = second};
+    const auto leader = simulation::target_at(beside(1000.0F, 600.0F));
     std::minstd_rand random;
     simulation::WorldFlags flags;
     std::map<std::uint32_t, int> met;

@@ -816,13 +816,13 @@ TEST_CASE("a member of the Collector's Edition spends what it earns on attribute
     CHECK(member.points == 6500);
     // The level waits until the character page opens. Levels 2 and 3 add 2,500 and 5,000 points.
     CHECK(member.level == 1);
-    CHECK(growth.rise(member) == 2);
+    CHECK(growth.level_up(member) == 2);
     CHECK(member.level == 3);
     CHECK(member.points == 14000);
     CHECK(growth.next_level(member).asked == 14000);
     CHECK(growth.experience_of_level(3).shown == 6000);
     CHECK(growth.experience_of_level(1).shown == 0);
-    CHECK(growth.rise(member) == 0);
+    CHECK(growth.level_up(member) == 0);
     CHECK(member.points == 14000);
 
     CHECK(growth.price(member, Attribute::Intellect) == 1000);
@@ -886,7 +886,7 @@ TEST_CASE("a member of the Collector's Edition spends what it earns on attribute
     }());
 }
 
-TEST_CASE("a member of the Steam release rises in levels, which bring points, and banks experience for more") {
+TEST_CASE("a member of the Steam release gains levels, which bring points, and banks experience for more") {
     const auto rules = test_character_rules(true);
     const odl::rules::Growth growth(true, rules);
     const odl::rules::CombatRules combat_rules(true);
@@ -900,7 +900,7 @@ TEST_CASE("a member of the Steam release rises in levels, which bring points, an
     growth.earn(member, 1000);
     CHECK(member.experience == 1100);
     CHECK(member.bank == 1100);
-    CHECK(growth.rise(member) == 1);
+    CHECK(growth.level_up(member) == 1);
     CHECK(member.level == 2);
     CHECK(member.points == 3);
     CHECK(member.attribute_points == 3);
@@ -915,7 +915,7 @@ TEST_CASE("a member of the Steam release rises in levels, which bring points, an
     // The bank buys a skill point for each 1,000 times the level.
     CHECK(member.bank == 1100);
     growth.earn(member, 1000);
-    CHECK(growth.rise(member) == 0);
+    CHECK(growth.level_up(member) == 0);
     CHECK(member.points == 4);
     CHECK(member.bank == 200);
     auto honored = member;
@@ -2433,10 +2433,10 @@ TEST_CASE("the weapon of a member wears in the Steam release, and does less dama
     attacker.member = true;
     attacker.dexterity = 1000;
     const odl::rules::Fighter bare;
-    const auto whole = tally(combat_rules, attacker, combat_rules.weapon(sword), bare);
+    const auto undamaged = tally(combat_rules, attacker, combat_rules.weapon(sword), bare);
     const auto half = tally(combat_rules, attacker, combat_rules.weapon(sword, std::nullopt, 50), bare);
     const auto broken = tally(combat_rules, attacker, combat_rules.weapon(sword, std::nullopt, 0), bare);
-    CHECK(whole.most == 2 * (40 - 1));
+    CHECK(undamaged.most == 2 * (40 - 1));
     CHECK(half.most == 2 * (21 - 1));
     CHECK(broken.most == 0);
 }

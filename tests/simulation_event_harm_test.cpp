@@ -174,12 +174,12 @@ TEST_CASE("the fire under the shadow ruins consumes who falls into it and has th
         CHECK(world.lost() == 32);
         CHECK(world.on().burn.strength == 32);
         CHECK(world.on().burn.left > 7.0F);
-        CHECK(!world.events->take_party_move());
+        CHECK(!world.events->take_party_teleport());
         world.field->character.hit_points = 32;
         world.on() = {};
         world.field->live(0.3F);
         CHECK(world.field->simulation->leader()->dead());
-        const auto moved = world.events->take_party_move();
+        const auto moved = world.events->take_party_teleport();
         CHECK(moved.has_value() == (in_segment == the_shadow_ruins));
         if (moved) {
             CHECK(moved->level == 1);

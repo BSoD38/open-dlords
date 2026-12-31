@@ -40,7 +40,7 @@ bool valid_setup(const PropEmitterSetup& setup) {
                         [](const auto& texture) { return texture == no_texture; });
 }
 
-void require_whole(const PropLightTable& table) {
+void require_valid(const PropLightTable& table) {
     if (table.lights.size() > PropLightTable::max_lights) {
         throw FormatError("prop lights: too many lights");
     }
@@ -234,12 +234,12 @@ PropLightTable PropLightTable::parse(std::span<const std::byte> file) {
     if (!reader.at_end()) {
         throw FormatError("prop lights: more data than the lights, the kinds and the emitters take");
     }
-    require_whole(table);
+    require_valid(table);
     return table;
 }
 
 std::vector<std::byte> PropLightTable::serialize() const {
-    require_whole(*this);
+    require_valid(*this);
     auto file = start_imported_file(magic, format_version, source);
     append(file, lights.size(), 4);
     for (const auto& light : lights) {

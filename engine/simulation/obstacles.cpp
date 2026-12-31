@@ -161,7 +161,7 @@ std::optional<SolidProp> solid_prop(const PropRecord& kind, const Vec3& position
     }
     SolidProp prop;
     prop.position = position;
-    prop.whole = {body.radius * widening / touching, body.height};
+    prop.full_body = {body.radius * widening / touching, body.height};
     if ((kind.flags & PropRecord::Round) != 0) {
         body.radius *= widening;
         // The game uses the full height, which for some props reaches through the floor above. Creatures go around a
@@ -297,9 +297,9 @@ bool Obstacles::has_room(const Vec3& feet, float radius) const {
     const auto at_its_height = [&](float bottom, float top) {
         return bottom < feet.y + over_the_feet && feet.y < top + over_its_top;
     };
-    const auto touches = [&](const Body& whole, const Vec3& position) {
-        return flat_distance(feet, position) < radius + whole.radius &&
-               at_its_height(position.y, position.y + whole.height);
+    const auto touches = [&](const Body& full_body, const Vec3& position) {
+        return flat_distance(feet, position) < radius + full_body.radius &&
+               at_its_height(position.y, position.y + full_body.height);
     };
     const auto within_the_box = [&](const SolidProp& prop) {
         if (flat_distance(feet, prop.centre) >= std::numbers::sqrt2_v<float> * radius + prop.radius) {
@@ -316,7 +316,7 @@ bool Obstacles::has_room(const Vec3& feet, float radius) const {
     };
     const auto in_the_way = [&](const SolidProp& prop) {
         if (!prop.has_path_map) {
-            return touches(prop.whole, prop.position);
+            return touches(prop.full_body, prop.position);
         }
         if (!within_the_box(prop)) {
             return false;

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/data/attachment_table.h"
-#include "engine/effects/effect_lives.h"
+#include "engine/effects/active_effects.h"
 #include "engine/effects/light.h"
 #include "engine/formats/vec3.h"
 #include "engine/scene/effects.h"

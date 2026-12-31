@@ -368,13 +368,13 @@ bool made_without_flags(const formats::TerrainPlacement& placement) {
     return (placement.id == 0x158 && placement.number == 0xD4) || (placement.id == 700 && placement.number == 0x395);
 }
 
-level::Lying lying(const formats::TerrainPlacement& placement, const data::ItemTable& items,
-                   const data::ItemModelTable& models, const GroundAt& ground) {
+level::GroundItemResult ground_item_of(const formats::TerrainPlacement& placement, const data::ItemTable& items,
+                                       const data::ItemModelTable& models, const GroundAt& ground) {
     auto position = placement.position;
     if (position.y == 0.0F && !made_without_flags(placement)) {
         position.y = ground(position.x, position.z) + level::item_over_the_ground;
     }
-    auto made = level::lying(placement.number, position, placement.angles, items, models);
+    auto made = level::ground_item(placement.number, position, placement.angles, items, models);
     if (made.item) {
         made.item->object = static_cast<std::uint32_t>(std::max(placement.id, 0));
     }
@@ -383,14 +383,14 @@ level::Lying lying(const formats::TerrainPlacement& placement, const data::ItemT
 
 } // namespace
 
-std::vector<level::LyingItem> placed_items_of(std::span<const formats::TerrainPlacement> placements,
-                                              const data::ItemTable& items, const data::ItemModelTable& models,
-                                              const GroundAt& ground) {
-    std::vector<level::LyingItem> placed;
+std::vector<level::GroundItem> placed_items_of(std::span<const formats::TerrainPlacement> placements,
+                                               const data::ItemTable& items, const data::ItemModelTable& models,
+                                               const GroundAt& ground) {
+    std::vector<level::GroundItem> placed;
     for (const auto& placement : placements) {
         if (placement.kind == formats::TerrainPlacement::Kind::Item && made(placement) &&
             block_at(placement.position)) {
-            if (auto item = lying(placement, items, models, ground).item) {
+            if (auto item = ground_item_of(placement, items, models, ground).item) {
                 placed.push_back(std::move(*item));
             }
         }
@@ -408,13 +408,14 @@ Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std
             !inside(placement.position, corner)) {
             continue;
         }
-        const auto made_item = lying(placement, tables.items, tables.models, [&](float x, float z) {
+        const auto made_item = ground_item_of(placement, tables.items, tables.models, [&](float x, float z) {
             return height_at(grid, x - corner.x, z - corner.z);
         });
         const auto* bounds_vertices = made_item.item ? tables.bounds_vertices(made_item.item->model) : nullptr;
         if (bounds_vertices == nullptr) {
-            ++(made_item.item || made_item.refused == level::Lying::Refused::NothingToDraw ? items.without_model
-                                                                                           : items.refused);
+            ++(made_item.item || made_item.refused == level::GroundItemResult::Refused::NothingToDraw
+                   ? items.without_model
+                   : items.refused);
             continue;
         }
         SceneryProp item;

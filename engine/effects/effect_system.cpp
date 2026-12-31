@@ -145,7 +145,7 @@ constexpr float turned_per_second = 1536.0F;
 constexpr float swirl_radius = 1024.0F;
 constexpr float swirl_height = 6144.0F;
 constexpr int most_rise_shares = 100;
-constexpr float whole = 255.0F;
+constexpr float max_channel = 255.0F;
 
 constexpr int ring_count = 3;
 constexpr float seconds_between_rings = 0.075F;
@@ -172,7 +172,7 @@ constexpr float ring_appearing_seconds = 0.25F;
 constexpr float ring_fading_per_second = 85.0F;
 
 constexpr std::uint16_t bubble_texture = 136;
-constexpr float bubble_opacity = 80.0F / whole;
+constexpr float bubble_opacity = 80.0F / max_channel;
 constexpr int first_bubbles = 3;
 constexpr int most_bubbles = 32;
 constexpr float bubbles_per_second = 32.0F;
@@ -182,7 +182,7 @@ constexpr float bubbles_start_under = 128.0F;
 constexpr float least_water_over_a_bubble = 1.0F;
 constexpr std::uint32_t party_members = 8;
 
-constexpr float beam_opacity = 145.0F / whole;
+constexpr float beam_opacity = 145.0F / max_channel;
 // A beam is split into quads about this many half widths long.
 constexpr float beam_quad_lengths = 128.0F;
 
@@ -229,7 +229,7 @@ Look faint_missile_of(std::uint16_t glow, std::uint16_t sprite, std::uint16_t pa
 }
 
 std::array<float, 3> out_of_whole(const std::array<float, 3>& colour) {
-    return {colour[0] / whole, colour[1] / whole, colour[2] / whole};
+    return {colour[0] / max_channel, colour[1] / max_channel, colour[2] / max_channel};
 }
 
 // A coloured beam for 2.4 seconds, with two emitters at its end.
@@ -423,9 +423,7 @@ Look look_of(EffectKind kind) {
         return beam_of(64.0F, {128.0F, 0.0F, 255.0F}, 92, 131);
     case 105:
         return beam_of(52.0F, {255.0F, 224.0F, 0.0F}, 115, 108);
-    case 104:
-        look.beam = {0, 16.0F, {1.0F, 64.0F / whole, 0.0F}, Blend::Alpha};
-        break;
+    case 104: look.beam = {0, 16.0F, {1.0F, 64.0F / max_channel, 0.0F}, Blend::Alpha}; break;
     case 92:
         return lightning_of({32.0F, 0.0F, 160.0F}, {16.0F, 0.0F, 96.0F}, 126);
     case 93:
@@ -508,9 +506,8 @@ void add_beam(std::vector<Billboard>& to, const Beam& beam, const Vec3& camera) 
 EffectSystem::EffectSystem(const data::EffectTable& table, std::vector<std::uint16_t> frames_of_texture,
                            std::uint32_t seed)
     : frames_of_texture_(std::move(frames_of_texture)),
-      lives_(std::max<unsigned>(frames_of(burst_texture), 1), frames_of(other_burst_texture)),
-      emitters_(table.emitters, frames_of_texture_, seed),
-      random_(seed + 1) {}
+      effects_(std::max<unsigned>(frames_of(burst_texture), 1), frames_of(other_burst_texture)),
+      emitters_(table.emitters, frames_of_texture_, seed), random_(seed + 1) {}
 
 std::uint16_t EffectSystem::frames_of(std::uint16_t texture) const {
     return texture < frames_of_texture_.size() ? frames_of_texture_[texture] : std::uint16_t{0};
@@ -518,11 +515,11 @@ std::uint16_t EffectSystem::frames_of(std::uint16_t texture) const {
 
 std::optional<std::uint32_t> EffectSystem::launch(EffectKind kind, const Vec3& from, const Vec3& to,
                                                   const Bound& bound) {
-    return lives_.launch(kind, from, to, bound);
+    return effects_.launch(kind, from, to, bound);
 }
 
 void EffectSystem::clear() {
-    lives_.clear();
+    effects_.clear();
     emitters_.clear();
     shown_.clear();
     seconds_owed_ = 0.0F;
@@ -554,8 +551,8 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
         static_cast<unsigned>(texture_frames_by(seconds_ + double{seconds}) - texture_frames_by(seconds_));
     seconds_ += double{seconds};
 
-    lives_.advance(seconds, obstacle, camera, around, share_of_the_flight);
-    for (const auto& ending : lives_.endings()) {
+    effects_.advance(seconds, obstacle, camera, around, share_of_the_flight);
+    for (const auto& ending : effects_.endings()) {
         const auto shown =
             std::find_if(shown_.begin(), shown_.end(), [&](const Shown& s) { return s.id == ending.id; });
         if (shown != shown_.end()) {
@@ -568,7 +565,7 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
             }
         }
     }
-    const auto& alive = lives_.alive();
+    const auto& alive = effects_.alive();
     std::erase_if(shown_, [&](const Shown& shown) {
         const bool gone =
             std::none_of(alive.begin(), alive.end(), [&](const Effect& e) { return e.id == shown.id; });
@@ -608,7 +605,7 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
         const bool bubbles_over = look.bubbles && shown.bubbles.empty() && shown.bubbles_sent >= most_bubbles;
         const bool spray_over = look.sprays_back && std::ranges::none_of(shown.followers, emits);
         if (stream_over || bubbles_over || spray_over) {
-            lives_.end(shown.id);
+            effects_.end(shown.id);
         }
     }
 
@@ -668,7 +665,7 @@ EmitterSetup EffectSystem::setup_of(std::size_t follower, const Effect& effect, 
 void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, unsigned texture_frames,
                           const Surroundings& around) {
     const Look look = look_of(effect.kind);
-    const Life life = lives_.life_of(effect.kind);
+    const EffectBehaviour behaviour = effects_.behaviour_of(effect.kind);
     if (look.bubbles) {
         bubble(shown, effect, seconds, around);
     }
@@ -676,8 +673,8 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
     shown.direction = effect.direction;
     shown.end = effect.end;
     shown.heading = effect.heading;
-    shown.seconds_turned = shown.held == (life.held && !effect.ending) ? shown.seconds_turned + seconds : seconds;
-    shown.held = life.held && !effect.ending;
+    shown.seconds_turned = shown.held == (behaviour.held && !effect.ending) ? shown.seconds_turned + seconds : seconds;
+    shown.held = behaviour.held && !effect.ending;
     shown.seconds_left = effect.seconds_left;
     if (look.model && (look.model->on_a_socket || look.model->grips) && effect.bound.target) {
         const auto creature = *effect.bound.target;
@@ -695,7 +692,7 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
         const Sprite& sprite = *look.sprite;
         if (const auto frames = frames_of(sprite.texture); frames != 0) {
             if (sprite.once) {
-                const float shown_for = life.seconds.value_or(0.0F) - effect.seconds_left;
+                const float shown_for = behaviour.seconds.value_or(0.0F) - effect.seconds_left;
                 shown.sprite_frame = static_cast<std::uint16_t>(
                     std::min(static_cast<int>(shown_for / seconds_per_burst_frame), frames - 1));
             } else if (!shown.stopped) {
@@ -708,11 +705,11 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
         }
         if (sprite.fades) {
             shown.sprite_opacity =
-                std::max(std::trunc(effect.brightness(lives_.burst_frames()) * whole), 1.0F) / whole;
+                std::max(std::trunc(effect.brightness(effects_.burst_frames()) * max_channel), 1.0F) / max_channel;
         }
     }
     if (look.model) {
-        shown.model_opacity = effect.brightness(lives_.burst_frames());
+        shown.model_opacity = effect.brightness(effects_.burst_frames());
     }
     if (look.glow) {
         shown.glow_frame = static_cast<std::uint16_t>(random_.below(frames_of(look.glow->texture)));
@@ -752,10 +749,10 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
                 aimed = i == 1 ? Vec3{-round.x, 0.0F, -round.z} : round;
             } else if (look.aim == Aim::Ahead) {
                 aimed = effect.direction;
-            } else if (look.aim == Aim::Behind && (life.speed > 0.0F || life.beam)) {
+            } else if (look.aim == Aim::Behind && (behaviour.speed > 0.0F || behaviour.beam)) {
                 aimed = Vec3{-effect.direction.x, -effect.direction.y, -effect.direction.z};
             }
-            if (life.beam) {
+            if (behaviour.beam) {
                 at = effect.end;
             }
             if (!shown.followers[i]) {
@@ -842,7 +839,7 @@ void EffectSystem::lightning(std::vector<Lightning>& to) const {
         const float turned_to = grown < 1.0F ? 0.0F : shown.seconds_turning / seconds_between_tangents;
         const auto& [tangent, next_tangent] = shown.start_tangents;
         const float texture_length = shortest_texture_length + length(way) * texture_length_per_unit;
-        const float left = lives_.life_of(shown.kind).seconds.value_or(0.0F) - shown.seconds;
+        const float left = effects_.behaviour_of(shown.kind).seconds.value_or(0.0F) - shown.seconds;
         to.push_back({.start = start,
                       .end = start + way,
                       .start_tangent = tangent + (next_tangent - tangent) * turned_to,
@@ -862,7 +859,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
         const Look look = look_of(shown.kind);
         const Vec3 at = shown.position - shown.direction * look.behind;
         float glow_alpha = look.glow ? look.glow->alpha : 0.0F;
-        float sprite_alpha = whole * shown.sprite_opacity;
+        float sprite_alpha = max_channel * shown.sprite_opacity;
         if (look.fades_in_to > 0.0F) {
             glow_alpha = std::trunc(std::min(shown.seconds, 1.0F) * look.fades_in_to);
             sprite_alpha = glow_alpha * 2.0F;
@@ -871,11 +868,11 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
         const bool faded_in = !(look.fades_in_to > 0.0F) || glow_alpha >= 1.0F;
         if (look.glow && faded_in && frames_of(look.glow->texture) != 0) {
             to.push_back({at, look.glow->half_width, look.glow->half_height, look.glow->texture, shown.glow_frame,
-                          glow_alpha / whole, Blend::Alpha, false});
+                          glow_alpha / max_channel, Blend::Alpha, false});
         }
         if (look.sprite && faded_in && frames_of(look.sprite->texture) != 0) {
             to.push_back({at, look.sprite->half_width, look.sprite->half_height, look.sprite->texture,
-                          shown.sprite_frame, sprite_alpha / whole, look.sprite->blend, false});
+                          shown.sprite_frame, sprite_alpha / max_channel, look.sprite->blend, false});
         }
         if (look.row && frames_of(look.row->texture) != 0) {
             for (std::size_t place = 0; place < shown.row_frames.size(); ++place) {
@@ -893,12 +890,21 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             const float radius =
                 first_ring_radius + first_ring_speed / ring_slowing * (1.0F - std::exp(-ring_slowing * age));
             const float fading = std::max(age - (ring_seconds - ring_fading_seconds), 0.0F);
-            const float alpha = whole - std::trunc(fading * whole / ring_fading_seconds);
+            const float alpha = max_channel - std::trunc(fading * max_channel / ring_fading_seconds);
             const float height = lowest_ring + between_rings * static_cast<float>(ring);
             const Vec3 centre{shown.position.x, shown.position.y + height, shown.position.z};
             const Vec3 up = along_the_ground(static_cast<float>(ring) * turn / static_cast<float>(ring_count));
-            to.push_back({moved_towards(camera, centre, ring_nearer_the_camera), radius, radius, look.rings, 0,
-                          alpha / whole, Blend::Alpha, false, {1.0F, 1.0F, 1.0F}, {up.z, 0.0F, -up.x}, up});
+            to.push_back({moved_towards(camera, centre, ring_nearer_the_camera),
+                          radius,
+                          radius,
+                          look.rings,
+                          0,
+                          alpha / max_channel,
+                          Blend::Alpha,
+                          false,
+                          {1.0F, 1.0F, 1.0F},
+                          {up.z, 0.0F, -up.x},
+                          up});
         }
         // 1.5C `00521470` moves the rising rings and `00521800` draws them.
         const auto ring_frames = look.rising_rings != 0 ? frames_of(look.rising_rings) : std::uint16_t{0};
@@ -909,13 +915,13 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             float transparency = ring_fading_per_second * risen_for;
             if (ring == 0) {
                 transparency = since_the_newest < ring_appearing_seconds
-                                   ? whole - whole / ring_appearing_seconds * since_the_newest
+                                   ? max_channel - max_channel / ring_appearing_seconds * since_the_newest
                                    : 106.25F * since_the_newest - 21.25F;
             }
             if (!shown.held) {
-                transparency += whole - shown.seconds_left * 127.5F;
+                transparency += max_channel - shown.seconds_left * 127.5F;
             }
-            const float alpha = std::trunc(std::clamp(whole - transparency, 0.0F, whole));
+            const float alpha = std::trunc(std::clamp(max_channel - transparency, 0.0F, max_channel));
             if (alpha < 1.0F) {
                 continue;
             }
@@ -923,9 +929,17 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
                               shown.position.z};
             const Vec3 up = along_the_ground(rising_rings_turned_per_second * shown.seconds);
             const auto frame = static_cast<int>(shown.seconds / seconds_per_rising_ring_frame) + ring;
-            to.push_back({centre, rising_ring_half_size, rising_ring_half_size, look.rising_rings,
-                          static_cast<std::uint16_t>(frame % ring_frames), alpha / whole, Blend::Alpha, false,
-                          {1.0F, 1.0F, 1.0F}, {up.z, 0.0F, -up.x}, up});
+            to.push_back({centre,
+                          rising_ring_half_size,
+                          rising_ring_half_size,
+                          look.rising_rings,
+                          static_cast<std::uint16_t>(frame % ring_frames),
+                          alpha / max_channel,
+                          Blend::Alpha,
+                          false,
+                          {1.0F, 1.0F, 1.0F},
+                          {up.z, 0.0F, -up.x},
+                          up});
         }
         for (const auto& bubble : shown.bubbles) {
             if (frames_of(bubble_texture) != 0) {
@@ -941,9 +955,9 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             const Trail& trail = *look.trail;
             for (const auto& puff : shown.trail) {
                 const float left = puff.seconds_left / trail.seconds;
-                const float alpha = std::trunc(std::trunc(left * whole) * trail.opacity);
+                const float alpha = std::trunc(std::trunc(left * max_channel) * trail.opacity);
                 const float half_size = std::floor(trail.half_size * (puff.growth - (puff.growth - 1.0F) * left));
-                to.push_back({puff.position, half_size, half_size, trail.texture, puff.frame, alpha / whole,
+                to.push_back({puff.position, half_size, half_size, trail.texture, puff.frame, alpha / max_channel,
                               trail.blend, false});
             }
         }
@@ -966,8 +980,8 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
                 alpha = std::trunc(stream.opacity - stream.opacity * faded);
                 half_size -= (stream.cloud ? half_size - stream.first_half_size : half_size * 0.5F) * faded;
             } else {
-                const float whole_at = stream.cloud ? cloud_appearing_seconds : part.grown_at;
-                const float grown = whole_at > 0.0F ? std::min(part.flown / whole_at, 1.0F) : 1.0F;
+                const float full_size_at = stream.cloud ? cloud_appearing_seconds : part.grown_at;
+                const float grown = full_size_at > 0.0F ? std::min(part.flown / full_size_at, 1.0F) : 1.0F;
                 half_size = std::lerp(stream.first_half_size, stream.last_half_size, grown);
                 alpha = stream.cloud ? std::trunc(stream.opacity * grown) : stream.opacity;
             }
@@ -977,7 +991,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             const int shown_now = ((part.first_frame * frames >> 16) + part.frames_gone_by) % frames;
             const auto frame = static_cast<std::uint16_t>(part.variant == 1 ? frames - 1 - shown_now : shown_now);
             to.push_back({part.position, half_size * stream.scales[place], half_size * stream.scales[place],
-                          stream.textures[place], frame, alpha / whole, stream.blend, false});
+                          stream.textures[place], frame, alpha / max_channel, stream.blend, false});
         }
         if (stream.blend == Blend::Alpha) {
             const auto apart = [&](const Billboard& billboard) {

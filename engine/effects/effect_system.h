@@ -4,7 +4,7 @@
 #include "engine/effects/billboard.h"
 #include "engine/effects/effect_model.h"
 #include "engine/effects/emitters.h"
-#include "engine/effects/effect_lives.h"
+#include "engine/effects/active_effects.h"
 #include "engine/effects/lightning.h"
 #include "engine/effects/random.h"
 #include "engine/effects/stream.h"
@@ -59,18 +59,18 @@ public:
     EffectSystem(const data::EffectTable& table, std::vector<std::uint16_t> frames_of_texture,
                  std::uint32_t seed = 1);
 
-    // Same as in `EffectLives`.
+    // Same as in `ActiveEffects`.
     std::optional<std::uint32_t> launch(EffectKind kind, const formats::Vec3& from, const formats::Vec3& to,
                                         const Bound& bound = {});
-    void end(std::uint32_t id) { lives_.end(id); }
+    void end(std::uint32_t id) { effects_.end(id); }
     // Advances by `seconds`. The effects move in slices of at most `Emitters::step_seconds`. The emitters
     // take one step for each full `Emitters::step_seconds` that has passed.
     void advance(float seconds, const Obstacle& obstacle, const formats::Vec3& camera,
                  const Surroundings& around = {});
     void clear();
 
-    const std::vector<Effect>& alive() const { return lives_.alive(); }
-    unsigned burst_frames() const { return lives_.burst_frames(); }
+    const std::vector<Effect>& alive() const { return effects_.alive(); }
+    unsigned burst_frames() const { return effects_.burst_frames(); }
     const Emitters& emitters() const { return emitters_; }
     Emitters& emitters() { return emitters_; }
     // Appends everything to draw, in draw order. Particles are extrapolated by the time passed since the
@@ -123,7 +123,7 @@ private:
         int bubbles_sent = 0;
     };
 
-    // `share_of_the_flight`: as in `EffectLives::advance`.
+    // `share_of_the_flight`: as in `ActiveEffects::advance`.
     void live(float seconds, const Obstacle& obstacle, const formats::Vec3& camera, const Surroundings& around,
               float share_of_the_flight);
     void follow(Shown& shown, const Effect& effect, float seconds, unsigned texture_frames,
@@ -134,7 +134,7 @@ private:
     std::uint16_t frames_of(std::uint16_t texture) const;
 
     std::vector<std::uint16_t> frames_of_texture_;
-    EffectLives lives_;
+    ActiveEffects effects_;
     Emitters emitters_;
     Random random_;
     std::vector<Shown> shown_;

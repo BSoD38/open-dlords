@@ -68,16 +68,16 @@ CoverDrawDistance cover_draw_distance(float view_distance) {
 }
 
 std::uint8_t cover_opacity(const CoverDrawDistance& draw_distance, float distance) {
-    constexpr float whole = 255.0F;
+    constexpr float max_channel = 255.0F;
     if (!(distance > draw_distance.fade_start)) {
         return 255;
     }
     if (!(distance < draw_distance.fade_end)) {
         return 0;
     }
-    const float gone = std::trunc((distance - draw_distance.fade_start) * whole /
+    const float gone = std::trunc((distance - draw_distance.fade_start) * max_channel /
                                   (draw_distance.fade_end - draw_distance.fade_start));
-    return static_cast<std::uint8_t>(whole - gone);
+    return static_cast<std::uint8_t>(max_channel - gone);
 }
 
 CoverSway cover_sway_at(const Rules& rules, double seconds) {

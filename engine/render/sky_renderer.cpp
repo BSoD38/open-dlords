@@ -36,7 +36,7 @@ constexpr std::uint32_t dome_fragment_code[] = {
 
 constexpr std::uint32_t lines_to_a_star_pixel = 720;
 constexpr double clock_parts_a_twinkle = 256.0;
-constexpr float whole = 255.0F;
+constexpr float max_channel = 255.0F;
 constexpr std::size_t vertices_per_quad = 6;
 constexpr std::uint32_t quad_textures = 3;
 // The moon's texture index, after those of the two cloud textures: sky_quad.frag.
@@ -338,10 +338,10 @@ void SkyRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& 
         add_quad(corners, places, moon_texture, glm::vec4(1.0F));
     }
     // The game truncates the light to integers.
-    const glm::vec3 cloud_light = glm::floor(glm::make_vec3(view.cloud_light.data())) / whole;
+    const glm::vec3 cloud_light = glm::floor(glm::make_vec3(view.cloud_light.data())) / max_channel;
     for (const auto& cloud : view.clouds) {
         add_quad(corners, cloud.corners, static_cast<float>(cloud.texture),
-                 glm::vec4(cloud_light, static_cast<float>(cloud.opacity) / whole));
+                 glm::vec4(cloud_light, static_cast<float>(cloud.opacity) / max_channel));
     }
     const bool domes_show = !view.domes.empty() && !domes_.empty();
     if (!domes_show && !stars_show && corners.empty()) {

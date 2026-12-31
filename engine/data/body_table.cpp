@@ -30,7 +30,7 @@ bool valid_style(const std::vector<Model::Animation>& animations) {
            });
 }
 
-void require_whole(const BodyTable& table) {
+void require_valid(const BodyTable& table) {
     if (table.body_types.empty()) {
         throw FormatError("body table: no body types");
     }
@@ -108,12 +108,12 @@ BodyTable BodyTable::parse(std::span<const std::byte> file) {
     if (!reader.at_end()) {
         throw FormatError("body table: more data than the body types take");
     }
-    require_whole(table);
+    require_valid(table);
     return table;
 }
 
 std::vector<std::byte> BodyTable::serialize() const {
-    require_whole(*this);
+    require_valid(*this);
     auto file = start_imported_file(magic, format_version, source);
     append(file, style_sets.size(), 4);
     for (const auto& set : style_sets) {

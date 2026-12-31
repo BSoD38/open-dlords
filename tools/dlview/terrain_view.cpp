@@ -224,7 +224,7 @@ public:
 
     void advance(float seconds) {
         scene.under_water = scene.barriers().under_water(eye());
-        scene.advance(seconds, camera_position, noticed ? std::optional(simulation::member_at(feet())) : std::nullopt);
+        scene.advance(seconds, camera_position, noticed ? std::optional(simulation::target_at(feet())) : std::nullopt);
     }
 
     // For the last drawn frame: how many of the loaded blocks, and of their props, were visible.
@@ -253,7 +253,7 @@ public:
     }
 
     std::string title() const {
-        const auto whole = [](double number) { return std::to_string(std::llround(number)); };
+        const auto rounded = [](double number) { return std::to_string(std::llround(number)); };
         const auto minutes = std::lround(scene.hour * 60.0F) % (24 * 60);
         std::string shown;
         if (!scene.lit) {
@@ -318,9 +318,9 @@ public:
         const auto two_digits = [](long number) { return (number < 10 ? "0" : "") + std::to_string(number); };
         const std::string rate =
             frames_a_second == 0 ? "" : ", " + std::to_string(frames_a_second) + " frames a second";
-        return "overworld, " + blocks_shown() + ", view distance " + whole(scene.view_distance / Terrain::cell_size) +
+        return "overworld, " + blocks_shown() + ", view distance " + rounded(scene.view_distance / Terrain::cell_size) +
                " cells, " + two_digits(minutes / 60) + ":" + two_digits(minutes % 60) + shown + ", at " +
-               whole(camera_position.x) + "," + whole(camera_position.y) + "," + whole(camera_position.z) + rate +
+               rounded(camera_position.x) + "," + rounded(camera_position.y) + "," + rounded(camera_position.z) + rate +
                " - dlview";
     }
 

@@ -123,29 +123,29 @@ float as_float(std::uint32_t bits) {
 
 EmitterKind kind_at(const X86Machine& memory, std::uint32_t record) {
     const auto number = [&](std::uint32_t offset) { return memory.read_u32(record + offset); };
-    const auto whole = [&](std::uint32_t offset) { return static_cast<std::int32_t>(number(offset)); };
+    const auto integer = [&](std::uint32_t offset) { return static_cast<std::int32_t>(number(offset)); };
     EmitterKind kind;
     kind.flags = number(0x04);
     kind.max_particles = number(0x08);
     kind.direction = {as_float(number(0x0C)), as_float(number(0x10)), as_float(number(0x14))};
-    kind.spread = whole(0x18);
-    kind.jitter = whole(0x1C);
+    kind.spread = integer(0x18);
+    kind.jitter = integer(0x1C);
     kind.seconds = as_float(number(0x20));
     kind.gravity = as_float(number(0x24));
     kind.interval = as_float(number(0x28));
     kind.phase_seconds = {as_float(number(0x2C)), as_float(number(0x30)), as_float(number(0x34))};
-    kind.speed = whole(0x38);
-    kind.speed_range = whole(0x3C);
-    kind.size = whole(0x40);
-    kind.size_range = whole(0x44);
-    if (const auto next = whole(0x48); next != -1) {
+    kind.speed = integer(0x38);
+    kind.speed_range = integer(0x3C);
+    kind.size = integer(0x40);
+    kind.size_range = integer(0x44);
+    if (const auto next = integer(0x48); next != -1) {
         if (next < 0 || next >= 0xFFFF) {
             throw FormatError("effects: a kind of emitter that is followed by one the importer cannot number");
         }
         kind.next = static_cast<std::uint16_t>(next);
     }
     for (std::uint32_t slot = 0; slot < EmitterKind::max_textures; ++slot) {
-        const auto texture = whole(0x50 + 4 * slot);
+        const auto texture = integer(0x50 + 4 * slot);
         if (texture == -1) {
             break;
         }
@@ -207,7 +207,7 @@ std::vector<EmitterKind> emitter_kinds(const PeImage& image) {
         }
         for (const auto entry : call_targets_in(image, section)) {
             const auto flow = x86_follow_routine(image, entry);
-            if (!flow.whole || !flow.call_targets.empty() || !flow.compared_numbers.empty() ||
+            if (!flow.complete || !flow.call_targets.empty() || !flow.compared_numbers.empty() ||
                 flow.instructions < fewest_instructions) {
                 continue;
             }

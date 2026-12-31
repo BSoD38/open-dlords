@@ -52,7 +52,7 @@ const rules::Guard::Step* step_of(const rules::Guard& guard, std::size_t step) {
 
 PartyMember::PartyMember(std::size_t body_type, const formats::Vec3& feet, float heading,
                          const data::ActionTable& actions, std::uint8_t style)
-    : movement(feet, heading, member_at(feet).body), body_type_(body_type), style_(style), actions_(&actions),
+    : movement(feet, heading, target_at(feet).body), body_type_(body_type), style_(style), actions_(&actions),
       animations_(&no_animations), until_idle_(least_time_until_idle) {}
 
 std::set<std::uint8_t> PartyMember::animations() const {

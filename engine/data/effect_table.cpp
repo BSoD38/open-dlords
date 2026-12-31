@@ -35,7 +35,7 @@ bool within_limits(const EmitterKind& kind) {
            });
 }
 
-void require_whole(const EffectTable& table) {
+void require_valid(const EffectTable& table) {
     if (table.textures.size() > EffectTable::max_textures || table.emitters.size() > EffectTable::max_emitters ||
         table.models.size() > EffectTable::max_models) {
         throw FormatError("effects: too many textures, kinds of emitter or models");
@@ -136,12 +136,12 @@ EffectTable EffectTable::parse(std::span<const std::byte> file) {
     if (!reader.at_end()) {
         throw FormatError("effects: more data than the table takes");
     }
-    require_whole(table);
+    require_valid(table);
     return table;
 }
 
 std::vector<std::byte> EffectTable::serialize() const {
-    require_whole(*this);
+    require_valid(*this);
     auto file = start_imported_file(magic, format_version, source);
     append(file, textures.size(), 4);
     append(file, emitters.size(), 4);

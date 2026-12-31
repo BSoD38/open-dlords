@@ -195,8 +195,8 @@ TEST_CASE("a round prop is a cylinder no higher than its model or a creature, an
         CHECK(flat_distance(corner, prop->centre) <= prop->radius * 1.001F);
     }
     CHECK(prop->position == position);
-    CHECK(prop->whole.radius == doctest::Approx(1000.0F));
-    CHECK(prop->whole.height == doctest::Approx(18000.0F));
+    CHECK(prop->full_body.radius == doctest::Approx(1000.0F));
+    CHECK(prop->full_body.height == doctest::Approx(18000.0F));
     CHECK(!prop->has_path_map);
     kind.flags = PropRecord::Sized | PropRecord::HasPathMap | PropRecord::HoldsCreatures;
     const auto building = simulation::solid_prop(kind, position, drawable, drawable.initial_pose(), transform);
@@ -294,7 +294,7 @@ TEST_CASE("there is room for a new creature where no creature, no prop and no bo
 
     // A long wall with a cylinder of 400 units around its place.
     auto wall = box({-3000, 0, -100}, {3000, 5000, 100});
-    wall.whole = {400.0F, 1000.0F};
+    wall.full_body = {400.0F, 1000.0F};
     CHECK_FALSE(with({wall}).has_room({0, 0, 899}, radius));
     CHECK(with({wall}).has_room({0, 0, 901}, radius));
     CHECK(with({wall}).has_room({2000, 0, 0}, radius));

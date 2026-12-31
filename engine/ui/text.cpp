@@ -67,8 +67,8 @@ Font font_of(const formats::AtlasFont& font, std::uint32_t texture, int spacing,
 
 void add_text(std::vector<Sprite>& sprites, const Font& font, std::string_view text, float x, float y,
               const Colour& colour, Scale scale) {
-    const bool whole = scale.x == std::floor(scale.x) && scale.y == std::floor(scale.y);
-    const auto filter = font.filtered || !whole ? Filter::Linear : Filter::Nearest;
+    const bool integer_scale = scale.x == std::floor(scale.x) && scale.y == std::floor(scale.y);
+    const auto filter = font.filtered || !integer_scale ? Filter::Linear : Filter::Nearest;
     const bool in_fallback = is_in_fallback(font, text);
     while (!text.empty()) {
         const auto& glyph = glyph_of(font, in_fallback, formats::take_code_point(text));
@@ -96,7 +96,7 @@ float width_of(const Font& font, std::string_view text) {
 }
 
 std::size_t count_fitting(const Font& font, std::string_view text, float width) {
-    const auto whole = text;
+    const auto full_text = text;
     const auto size = text.size();
     const bool in_fallback = is_in_fallback(font, text);
     float line = 0;
@@ -111,7 +111,7 @@ std::size_t count_fitting(const Font& font, std::string_view text, float width) 
         fitting = size - text.size();
     }
     // Without the characters that do not fit, the text may be one for the font of the game, of other widths.
-    const auto fitted = whole.substr(0, fitting);
+    const auto fitted = full_text.substr(0, fitting);
     return in_fallback && !is_in_fallback(font, fitted) ? count_fitting(font, fitted, width) : fitting;
 }
 

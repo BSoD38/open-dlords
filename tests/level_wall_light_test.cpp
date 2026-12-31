@@ -228,9 +228,9 @@ TEST_CASE("paint terminates on a file whose tree is malformed, and skips what th
     SUBCASE("a level without a tree, or built without lightmaps") {
         room.bsp.nodes.clear();
         CHECK(level::paint(mesh, room.bsp, lamp) == 0);
-        const Room whole;
+        const Room untouched;
         const std::vector<std::uint32_t> sizes{128};
-        auto without_lightmaps = LevelMesh::build(whole.bsp, sizes);
-        CHECK(level::paint(without_lightmaps, whole.bsp, lamp) == 0);
+        auto without_lightmaps = LevelMesh::build(untouched.bsp, sizes);
+        CHECK(level::paint(without_lightmaps, untouched.bsp, lamp) == 0);
     }
 }

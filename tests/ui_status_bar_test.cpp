@@ -96,7 +96,7 @@ TEST_CASE("the status bar has a second bar under the first for how far the exper
     // Half of the way from 2,000 to 6,000.
     CHECK(experience(4000, 2000, 6000).back() == Sprite{60, {0, 0, 64, 8}, {47, 39, 64, 8}, Filter::Nearest});
     CHECK(experience(6000, 2000, 6000).back().source.width == 126.0F);
-    SUBCASE("it is full for a member that has yet to rise, and not there at the start of a level") {
+    SUBCASE("it is full for a member that has yet to level up, and not there at the start of a level") {
         CHECK(experience(50000, 2000, 6000).back().source.width == 126.0F);
         CHECK(experience(2000, 2000, 6000).size() == 1);
         CHECK(experience(2032, 2000, 6000).size() == 1);

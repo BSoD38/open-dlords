@@ -411,7 +411,7 @@ RELEASE_TEST_CASE("game data: the doors of every level are those of its models, 
 
 RELEASE_TEST_CASE("game data: the walls of every level make a mesh, textured and lit as the game draws them") {
     constexpr float close = 0.02F;
-    const auto whole = [](float number) { return std::abs(number - std::round(number)) < close; };
+    const auto is_integer = [](float number) { return std::abs(number - std::round(number)) < close; };
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         std::size_t drawn = 0;
@@ -496,11 +496,11 @@ RELEASE_TEST_CASE("game data: the walls of every level make a mesh, textured and
                     if ((info.texture_flags() & odl::level::stretched_flag) != 0 && extent[0] > 0.5F && extent[1] > 0.5F) {
                         ++windows;
                         windows_fitted += std::abs(extent[0] - 1.0F) < close && std::abs(extent[1] - 1.0F) < close &&
-                                          whole(lowest[0]) && whole(lowest[1]);
+                                          is_integer(lowest[0]) && is_integer(lowest[1]);
                     }
                     if (number != 0 && std::abs(extent[1] - 1.0F) < close && extent[0] >= 0.2F) {
                         ++door_faces;
-                        door_faces_fitted += whole(lowest[1]);
+                        door_faces_fitted += is_integer(lowest[1]);
                     }
                 }
             }
@@ -878,7 +878,7 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
         float farthest_rise = 0.0F;
         float farthest_fall = 0.0F;
         std::set<std::size_t> body_types_made;
-        std::size_t lying = 0;
+        std::size_t ground_count = 0;
         std::set<std::size_t> models_lain_as;
         std::map<std::uint16_t, std::size_t> emitters_of_items;
         std::size_t smoking_by_their_records = 0;
@@ -940,7 +940,7 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
                     continue;
                 }
                 REQUIRE(item != its_items.items.end());
-                ++lying;
+                ++ground_count;
                 models_lain_as.insert(item->model);
                 if (item->emitter) {
                     ++emitters_of_items[item->emitter->textures[0].value_or(0)];
@@ -965,7 +965,7 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
         CHECK(farthest_rise == doctest::Approx(1585.0F).epsilon(0.001));
         CHECK(farthest_fall == doctest::Approx(7358.76F).epsilon(0.001));
         CHECK(body_types_made.size() == 74);
-        CHECK(lying == (steam ? 40 : 33));
+        CHECK(ground_count == (steam ? 40 : 33));
         // By their texture: blue stars over keys, gems and the like, and the smoke of the one
         // crystal whose record asks for it.
         CHECK(emitters_of_items == std::map<std::uint16_t, std::size_t>{{107, 14}, {128, 1}});

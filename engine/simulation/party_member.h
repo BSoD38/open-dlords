@@ -67,7 +67,7 @@ public:
     const model::Playback& playing() const { return playback_; }
     // The member as a `level::Creature`, for drawing.
     level::Creature drawn() const;
-    Member as_member() const {
+    Target as_a_target() const {
         return {movement.feet(), movement.body(), character, swings_ && until_ready_ > 0.0F, foe_};
     }
     // It loses hit points and staggers by the rules of a release, or dies when none are left. A member without a

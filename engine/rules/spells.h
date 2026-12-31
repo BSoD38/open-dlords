@@ -95,10 +95,10 @@ struct SpellEffect {
     formats::Dice dice{};
     // For a member, when `count` is above 0.
     formats::Dice dice_on_a_member{};
-    // Whole within `whole_within` of the radius, then down to 0 at its edge. A radius of 0 means that distance does not
+    // Full within `full_within` of the radius, then down to 0 at its edge. A radius of 0 means that distance does not
     // count.
     Growing radius{};
-    float whole_within = 1;
+    float full_within = 1;
     // Bit n for creatures of `MonsterRecord::type` n, 0 for everybody. Members count only `with_members`. The others
     // are spared, or with `weaker_on_others` take a quarter of the damage and a random part of a half.
     std::uint16_t types = 0;

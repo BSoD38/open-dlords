@@ -23,7 +23,7 @@ bool valid_path(std::string_view path) {
     });
 }
 
-void require_whole(const FontTable& table) {
+void require_valid(const FontTable& table) {
     if (table.atlas_fonts.size() > FontTable::max_atlas_fonts) {
         throw FormatError("fonts: too many atlas fonts");
     }
@@ -106,12 +106,12 @@ FontTable FontTable::parse(std::span<const std::byte> file) {
     if (!reader.at_end()) {
         throw FormatError("fonts: more data than the fonts take");
     }
-    require_whole(table);
+    require_valid(table);
     return table;
 }
 
 std::vector<std::byte> FontTable::serialize() const {
-    require_whole(*this);
+    require_valid(*this);
     auto file = start_imported_file(magic, format_version, source);
     append(file, atlas_fonts.size(), 4);
     for (const auto& font : atlas_fonts) {

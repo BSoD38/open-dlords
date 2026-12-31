@@ -418,7 +418,7 @@ often as before when the party comes back or a game is loaded.
 The keys of [the switches](#switches) follow the rules above, for the member that the party
 is played with. A switch that lacks its key stays as it is, and so far nothing tells the
 player why: the game shows a line of text. A key that a switch holds is one of
-`odl::simulation::LyingItems` that nobody can pick up.
+`odl::simulation::GroundItems` that nobody can pick up.
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 

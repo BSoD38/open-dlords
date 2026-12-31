@@ -18,7 +18,7 @@ constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::b
 // Raise whenever the layout or the meaning of a field changes.
 constexpr std::uint32_t format_version = 2;
 
-void require_whole(const ModelTable& table) {
+void require_valid(const ModelTable& table) {
     if (table.models.size() > ModelTable::max_models) {
         throw FormatError("model table: too many models");
     }
@@ -86,12 +86,12 @@ ModelTable ModelTable::parse(std::span<const std::byte> file) {
     if (!reader.at_end()) {
         throw FormatError("model table: more data than the models take");
     }
-    require_whole(table);
+    require_valid(table);
     return table;
 }
 
 std::vector<std::byte> ModelTable::serialize() const {
-    require_whole(*this);
+    require_valid(*this);
     auto file = start_imported_file(magic, format_version, source);
     append(file, models.size(), 4);
     for (const auto& model : models) {

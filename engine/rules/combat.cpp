@@ -33,7 +33,7 @@ double percent(std::minstd_rand& random) { return below(random, 10000) / 100.0; 
 
 // The games round each step of this arithmetic to a float, which their Direct3D device sets the processor to, and
 // cut the fraction off (1.5C `005af0cc`, Steam `0067ac70`). The steps below are in the games' order.
-int whole(float value) { return static_cast<int>(value); }
+int truncated(float value) { return static_cast<int>(value); }
 
 bool is_scaled(const MonsterRecord& kind) { return (kind.flags & MonsterRecord::Unscaled) == 0; }
 
@@ -398,8 +398,8 @@ Fighter CombatRules::creature(const MonsterRecord& kind, float strength, std::mi
         if (!is_scaled(kind)) {
             return static_cast<int>(value);
         }
-        return steam_version_ ? value + whole(10.0F * (strength - 1.0F) + 0.5F)
-                              : whole((strength - 1.0F) * 10.0F + 0.5F + static_cast<float>(value));
+        return steam_version_ ? value + truncated(10.0F * (strength - 1.0F) + 0.5F)
+                              : truncated((strength - 1.0F) * 10.0F + 0.5F + static_cast<float>(value));
     };
     Fighter fighter;
     fighter.level = static_cast<int>(kind.hit_points.count);
@@ -610,8 +610,8 @@ std::int32_t CombatRules::hit_points(const MonsterRecord& kind, std::int32_t rol
         return rolled;
     }
     const auto points = static_cast<float>(rolled);
-    return steam_version_ ? std::clamp(whole(strength * points), 1, 65535)
-                          : std::min(whole((strength - 1.0F) * points * 0.5F + 0.5F + points), 32500);
+    return steam_version_ ? std::clamp(truncated(strength * points), 1, 65535)
+                          : std::min(truncated((strength - 1.0F) * points * 0.5F + 0.5F + points), 32500);
 }
 
 std::int32_t CombatRules::experience(const MonsterRecord& kind, float strength) const {
@@ -620,8 +620,8 @@ std::int32_t CombatRules::experience(const MonsterRecord& kind, float strength) 
         return worth;
     }
     const auto as_float = static_cast<float>(worth);
-    return steam_version_ ? worth + whole(as_float * (strength - 1.0F) * 0.25F + 0.5F)
-                          : whole((strength - 1.0F) * as_float * 0.25F + 0.5F + as_float);
+    return steam_version_ ? worth + truncated(as_float * (strength - 1.0F) * 0.25F + 0.5F)
+                          : truncated((strength - 1.0F) * as_float * 0.25F + 0.5F + as_float);
 }
 
 float CombatRules::speed(const MonsterRecord& kind, float strength) const {
@@ -633,7 +633,7 @@ float CombatRules::speed(const MonsterRecord& kind, float strength) const {
         return (strength - 1.0F) * speed * 0.25F + 0.5F + speed;
     }
     const bool slower = steam_version_ && strength < 1.0F;
-    return slower ? std::max(static_cast<float>(whole(static_cast<float>(speed * 0.8))), 1.0F) : speed;
+    return slower ? std::max(static_cast<float>(truncated(static_cast<float>(speed * 0.8))), 1.0F) : speed;
 }
 
 float CombatRules::attack_delay(const MonsterRecord& kind, float strength) const {
@@ -648,10 +648,10 @@ float CombatRules::delay_after(double of_the_attack_ms, const MonsterRecord& kin
     const auto delay = static_cast<float>(kind.delay);
     const auto scaled = [&] {
         if (steam_version_) {
-            return whole(delay / strength);
+            return truncated(delay / strength);
         }
-        return strength > 1.0F   ? whole(delay - ((strength - 1.0F) * delay * 0.5F + 0.5F))
-               : strength < 1.0F ? whole((1.0F - strength) * delay * 0.5F + 0.5F + delay)
+        return strength > 1.0F   ? truncated(delay - ((strength - 1.0F) * delay * 0.5F + 0.5F))
+               : strength < 1.0F ? truncated((1.0F - strength) * delay * 0.5F + 0.5F + delay)
                                  : static_cast<int>(kind.delay);
     };
     const int of_its_record = is_scaled(kind) ? scaled() : static_cast<int>(kind.delay);

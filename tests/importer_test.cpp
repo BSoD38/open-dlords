@@ -619,7 +619,7 @@ TEST_CASE("x86 decoding") {
         const auto image = image_with("83 f9 05 74 06 e8 1f 00 00 00 c3 3d 00 01 00 00 0f 84 0c 00 00 00 "
                                       "8b 04 8d 00 20 40 00 d9 fa c2 08 00 ff d0 d9 fe c2 08 00 c3");
         const auto flow = x86_follow_routine(image, code_address);
-        CHECK(!flow.whole);
+        CHECK(!flow.complete);
         CHECK(flow.instructions == 12);
         CHECK(flow.stack_release == 8);
         CHECK(flow.call_targets == std::vector<std::uint32_t>{code_address + 0x29});
@@ -631,7 +631,7 @@ TEST_CASE("x86 decoding") {
         CHECK(flow.square_root);
 
         const auto alone = x86_follow_routine(image, code_address + 0x29);
-        CHECK(alone.whole);
+        CHECK(alone.complete);
         CHECK(alone.instructions == 1);
         CHECK(alone.stack_release == 0);
         CHECK(alone.call_targets.empty());
@@ -639,17 +639,17 @@ TEST_CASE("x86 decoding") {
         // What cannot be decoded ends the path to it: here an address-size prefix after a jump, and
         // an address past the last section.
         const auto cut_short = x86_follow_routine(image_with("75 03 67 8b 07 d9 ff c3"), code_address);
-        CHECK(!cut_short.whole);
+        CHECK(!cut_short.complete);
         CHECK(cut_short.instructions == 3);
         CHECK(cut_short.cosine);
-        CHECK(!x86_follow_routine(image, data_address + 0x1000).whole);
+        CHECK(!x86_follow_routine(image, data_address + 0x1000).complete);
     }
     SUBCASE("follows a jump into a table to every entry that leads into the routine") {
         // jmp [ecx*4+table]; first: ret 4; second: fsqrt; ret 4; and the table: first, second, 0
         const auto image =
             image_with("ff 24 8d 0f 10 40 00 c2 04 00 d9 fa c2 04 00 07 10 40 00 0a 10 40 00 00 00 00 00 d9 fe c3");
         const auto flow = x86_follow_routine(image, code_address);
-        CHECK(!flow.whole);
+        CHECK(!flow.complete);
         CHECK(flow.instructions == 4);
         CHECK(flow.stack_release == 4);
         CHECK(flow.square_root);
@@ -681,7 +681,7 @@ TEST_CASE("x86 decoding") {
                        "8b 0d 00 27 40 00 83 25 00 28 40 00 01 a3 00 29 40 00 66 a1 00 2a 40 00 "
                        "81 3d 00 2b 40 00 00 01 00 00 3b 05 00 2c 40 00 c3"),
             code_address);
-        CHECK(flow.whole);
+        CHECK(flow.complete);
         auto consulted = flow.consulted_globals;
         std::ranges::sort(consulted);
         CHECK(consulted == std::vector<std::uint32_t>{0x402400, 0x402500, 0x402600, 0x402700, 0x402b00});
@@ -692,7 +692,7 @@ TEST_CASE("x86 decoding") {
         const auto flow = x86_follow_routine(
             image_with("0f bf 14 45 00 21 40 00 66 8b 04 4d 00 22 40 00 8b 04 8d 00 23 40 00 0f bf 44 43 10 c3"),
             code_address);
-        CHECK(flow.whole);
+        CHECK(flow.complete);
         CHECK(flow.indexed_word_tables == std::vector<std::uint32_t>{0x402100, 0x402200});
         CHECK(flow.indexed_tables == std::vector<std::uint32_t>{0x402300});
     }

@@ -49,7 +49,7 @@ enum class UiSkin : std::uint8_t { Plain, Collectors, Steam, Custom };
 enum class UiRole : std::uint8_t {
     Vitals,
     Notices,
-    Asides,
+    OverheadTexts,
     Conversation,
     Loot,
     NewMember,

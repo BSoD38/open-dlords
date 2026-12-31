@@ -18,7 +18,7 @@ constexpr float gravity_scale = 100.0F;
 constexpr float speed_kept_by_a_bounce = 0.8F;
 constexpr float spread_scale = 0.01F;
 constexpr std::int32_t random_extent = 1024;
-constexpr float whole = 255.0F;
+constexpr float max_channel = 255.0F;
 constexpr float faint_share = 0.2F;
 constexpr float dim_share = 0.35F;
 constexpr float half_opaque_share = 0.5F;
@@ -98,11 +98,11 @@ std::array<float, 3> lit(const ParticleLighting& lighting, const Vec3& position)
         const float range = std::max(light.range * level::world_units_per_level_unit, 1.0F);
         const float left = range - formats::length(position - light.position * level::world_units_per_level_unit);
         for (std::size_t part = 0; part < colour.size() && left > 0.0F; ++part) {
-            colour[part] = std::max(colour[part], left * light.colour[part] * whole / range);
+            colour[part] = std::max(colour[part], left * light.colour[part] * max_channel / range);
         }
     }
     for (auto& part : colour) {
-        part = std::trunc(std::min(part, whole)) / whole;
+        part = std::trunc(std::min(part, max_channel)) / max_channel;
     }
     return colour;
 }
@@ -212,7 +212,7 @@ void Emitters::fade(const Emitter& emitter, const data::EmitterKind& kind, Parti
     if ((kind.flags & emitter_flag::slows) != 0) {
         particle.speed = particle.speed * 0.5F * shown + particle.speed * 0.5F;
     }
-    float alpha = std::trunc(std::clamp(shown, 0.0F, 1.0F) * whole);
+    float alpha = std::trunc(std::clamp(shown, 0.0F, 1.0F) * max_channel);
     if ((kind.flags & emitter_flag::faint) != 0) {
         alpha = std::trunc(alpha * faint_share);
     } else if ((kind.flags & emitter_flag::dim) != 0) {
@@ -448,7 +448,7 @@ void Emitters::ring(std::vector<Billboard>& to, const Emitter& emitter, const da
         const std::int32_t frames = std::max<std::int32_t>(frames_of(texture), 1);
         to.push_back({centre + (upright * std::cos(turned) - across * std::sin(turned)) * radius, particle.size,
                       particle.size, texture, static_cast<std::uint16_t>((particle.frame + link) % frames),
-                      static_cast<float>(particle.alpha) / whole, kind.blend, false});
+                      static_cast<float>(particle.alpha) / max_channel, kind.blend, false});
         angle += static_cast<float>(angle_units_per_turn) / static_cast<float>(kind.spread);
     }
 }
@@ -512,8 +512,8 @@ void Emitters::billboards(std::vector<Billboard>& to, const Vec3& camera, float 
                 ring(to, emitter, kind, *particle, centre);
                 continue;
             }
-            to.push_back({centre, particle->size, particle->size, emitter.textures[particle->texture],
-                          particle->frame, static_cast<float>(particle->alpha) / whole, kind.blend, true,
+            to.push_back({centre, particle->size, particle->size, emitter.textures[particle->texture], particle->frame,
+                          static_cast<float>(particle->alpha) / max_channel, kind.blend, true,
                           lighting ? lit(*lighting, particle->position) : std::array{1.0F, 1.0F, 1.0F}});
         }
     }

@@ -162,7 +162,7 @@ public:
     void advance(float seconds) {
         scene.under_water = scene.barriers().under_water(eye());
         scene.advance(seconds, camera.position,
-                      noticed ? std::optional(simulation::member_at(in_world_units(feet()))) : std::nullopt);
+                      noticed ? std::optional(simulation::target_at(in_world_units(feet()))) : std::nullopt);
     }
 
     void step_weather(bool forwards) {
@@ -250,7 +250,7 @@ public:
     }
 
     std::string title() const {
-        const auto whole = [](float number) { return std::to_string(std::lround(number)); };
+        const auto rounded = [](float number) { return std::to_string(std::lround(number)); };
         const auto& level = scene.level();
         const auto& simulation = scene.simulation();
         const auto* effects = scene.effects();
@@ -323,7 +323,7 @@ public:
             }
         }
         return level.name + ", " + std::to_string(level.mesh.drawn_faces) + " faces" + shown + ", at " +
-               whole(camera.position.x) + "," + whole(camera.position.y) + "," + whole(camera.position.z) +
+               rounded(camera.position.x) + "," + rounded(camera.position.y) + "," + rounded(camera.position.z) +
                " - dlview";
     }
 

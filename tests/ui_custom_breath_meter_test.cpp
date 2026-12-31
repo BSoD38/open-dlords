@@ -193,16 +193,16 @@ TEST_CASE("the bubble of the breath meter that bursts is the one farthest to the
     }
     std::ranges::sort(sizes);
     REQUIRE(std::ranges::adjacent_find(sizes) == sizes.end());
-    const auto whole_of = [&](const BreathMeter& meter) {
+    const auto intact_of = [&](const BreathMeter& meter) {
         auto found = of_texture(sprites_of(meter), bubble);
         std::erase_if(found, [&](const Sprite& s) { return !std::ranges::binary_search(sizes, s.target.width); });
         return found;
     };
     std::size_t burst = 0;
-    auto before = whole_of(shown);
+    auto before = intact_of(shown);
     for (int frame = 1; frame <= 21 * 60; ++frame) {
         shown.advance(1.0F / 60.0F, 20.0F - static_cast<float>(frame) / 60.0F, 20.0F, true);
-        const auto now = whole_of(shown);
+        const auto now = intact_of(shown);
         // What was whole a frame ago and is a widening ring now burst in that frame.
         float rightmost_left = 0.0F;
         std::vector<float> gone;

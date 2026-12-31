@@ -890,14 +890,14 @@ TEST_CASE("the items placed on a block are positioned as the overworld's list ha
         for (std::size_t i = 0; i < numbered.size(); ++i) {
             numbered[i].id = static_cast<std::int32_t>(i) + 1;
         }
-        const auto lying = terrain::placed_items_of(numbered, items, models, [](float, float) { return 0.0F; });
+        const auto placed = terrain::placed_items_of(numbered, items, models, [](float, float) { return 0.0F; });
         const auto drawn = terrain::placed_items_of(numbered, block, grid, tables, everywhere_40);
-        REQUIRE(lying.size() == 4);
+        REQUIRE(placed.size() == 4);
         REQUIRE(drawn.items.size() == 2);
-        CHECK(lying[0].object == 1);
-        CHECK(lying[0].position == cup.position);
-        CHECK(lying[0].transform == cup.transform);
-        CHECK(lying[1].object == 4);
+        CHECK(placed[0].object == 1);
+        CHECK(placed[0].position == cup.position);
+        CHECK(placed[0].transform == cup.transform);
+        CHECK(placed[1].object == 4);
         CHECK(drawn.items[0].object == 1);
         CHECK(drawn.items[1].object == 4);
     }
@@ -922,10 +922,10 @@ TEST_CASE("the items placed on a block are positioned as the overworld's list ha
         many.items.assign(0x395, items.item(1));
         const terrain::ItemTables of_many{many, models, [&](std::size_t) { return &stick; }};
         const auto heights = [&](std::int32_t number, std::int32_t id) {
-            const auto lying = terrain::placed_items_of(std::vector{placed_item(number, {1536, 0, 2560}, {}, id)},
-                                                        block, grid, of_many, everywhere_40);
-            REQUIRE(lying.items.size() == 1);
-            return lying.items[0].position.y;
+            const auto placed = terrain::placed_items_of(std::vector{placed_item(number, {1536, 0, 2560}, {}, id)},
+                                                         block, grid, of_many, everywhere_40);
+            REQUIRE(placed.items.size() == 1);
+            return placed.items[0].position.y;
         };
         CHECK(heights(0xD4, 0x158) == 0.0F);
         CHECK(heights(0x395, 700) == 0.0F);

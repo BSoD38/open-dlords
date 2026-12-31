@@ -65,7 +65,7 @@ int scroll_at(std::string_view file, std::size_t sign) {
     return formats::lower(at(file, sign)) == 'n' ? -amount : amount;
 }
 
-void require_whole(const TextureRules& rules) {
+void require_valid(const TextureRules& rules) {
     if (rules.names.size() > TextureRules::max_names) {
         throw FormatError("texture rules: too many names");
     }
@@ -163,12 +163,12 @@ TextureRules TextureRules::parse(std::span<const std::byte> file) {
     if (!reader.at_end()) {
         throw FormatError("texture rules: more data than the names take");
     }
-    require_whole(rules);
+    require_valid(rules);
     return rules;
 }
 
 std::vector<std::byte> TextureRules::serialize() const {
-    require_whole(*this);
+    require_valid(*this);
     auto file = start_imported_file(magic, format_version, source);
     append(file, names.size(), 4);
     for (const auto& named : names) {

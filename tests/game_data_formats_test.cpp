@@ -1038,7 +1038,7 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
             // A human has an Honor of 10, which adds nothing to what it earns.
             const int rolled = fighter.attribute_points;
             growth.earn(fighter, 1000);
-            CHECK(growth.rise(fighter) == 1);
+            CHECK(growth.level_up(fighter) == 1);
             CHECK(fighter.level == 2);
             CHECK(fighter.points == 3);
             CHECK(fighter.attribute_points == rolled + 3);
@@ -1082,7 +1082,7 @@ RELEASE_TEST_CASE("game data: a new Fighter grows by the rule of its release: by
         growth.earn(fighter, 2000);
         CHECK(fighter.level == 1);
         const int before_the_level = fighter.points;
-        CHECK(growth.rise(fighter) == 1);
+        CHECK(growth.level_up(fighter) == 1);
         CHECK(fighter.points == before_the_level + 2500);
     }
 }

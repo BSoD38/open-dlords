@@ -146,7 +146,7 @@ struct World {
     model::Drawable drawable = wall();
     model::AnimationSet animations = sliding({animation::off, animation::turning_on, animation::on});
     std::optional<simulation::Simulation> simulation;
-    std::optional<simulation::Member> member;
+    std::optional<simulation::Target> member;
     double now = 0.0;
 
     World() {
@@ -358,7 +358,7 @@ TEST_CASE("a creature plays what it does, once its model is there") {
         actor.start(set, 300.0F, world.now);
         world.live(2.0F);
         CHECK(actor.playing() == nullptr);
-        world.member = simulation::member_at(creature_at(-2000, 100, 0).position);
+        world.member = simulation::target_at(creature_at(-2000, 100, 0).position);
         SUBCASE("in short frames") {
             world.live(1.0F);
             CHECK(played_by(actor.playing()) == 78);
@@ -381,7 +381,7 @@ TEST_CASE("a character's script finds another creature of its level") {
     world.live(0.1F);
     CHECK(actor.life.behaviour().target == captain.number);
     // The creature keeps away from no member of the party for that, and takes none for its target.
-    world.member = simulation::member_at(creature_at(-2000, 100, 0).position);
+    world.member = simulation::target_at(creature_at(-2000, 100, 0).position);
     world.live(1.0F);
     CHECK(!actor.life.behaviour().has_target);
 }
@@ -394,7 +394,7 @@ TEST_CASE("a creature whose body type cannot stalk walks up to its target, and s
         sleeps.dormant = true;
         auto& actor = world.add(sleeps);
         actor.start(set, 300.0F, world.now);
-        world.member = simulation::member_at(creature_at(-2000, 200, 0).position);
+        world.member = simulation::target_at(creature_at(-2000, 200, 0).position);
         actor.life.wake();
         std::set<std::uint8_t> played;
         for (int i = 0; i < 180; ++i) {
@@ -417,7 +417,7 @@ TEST_CASE("a creature of the Steam release stops 64 units farther from whom it a
         world.start();
         const data::ItemTable no_items;
         world.simulation->set_combat_rules(rules::CombatRules(steam_version), no_items);
-        world.member = simulation::member_at(creature_at(-2000, 200, 0).position);
+        world.member = simulation::target_at(creature_at(-2000, 200, 0).position);
         auto made = creature_at(-2000, 200, 1);
         made.position.z -= 1700.0F;
         made.reach = 1536.0F;
@@ -1482,7 +1482,7 @@ TEST_CASE("the areas of a level have the member of the party and the creatures t
     CHECK(flag(3) == 1);
     CHECK(flag(4) == 0);
     CHECK(flag(5) == 0);
-    world.member = simulation::member_at(feet);
+    world.member = simulation::target_at(feet);
     world.live(1.5F);
     CHECK(flag(3) == 0);
     CHECK(flag(4) == 1);
@@ -2041,7 +2041,7 @@ TEST_CASE("the leader breaks a prop with one swing, whose hit may be broken off,
     // Damage interrupts the swing, but its attack delay goes on.
     CHECK(world.simulation->use(crate, world.now));
     world.live(0.1F);
-    CHECK(!leader.as_member().strikes);
+    CHECK(!leader.as_a_target().strikes);
     leader.lose(5, rules::CombatRules(false));
     world.live(3.0F);
     CHECK(!in_pieces());
@@ -2132,10 +2132,10 @@ struct WorldWithTreasure : World {
         simulation->leader()->start(moves, now);
         simulation->leader()->character = &character;
     }
-    std::vector<std::uint16_t> lying() const {
+    std::vector<std::uint16_t> ground_items() const {
         std::vector<std::uint16_t> numbers;
         for (const auto& item : simulation->items().all()) {
-            numbers.push_back(item.lying.item);
+            numbers.push_back(item.ground_item.item);
         }
         return numbers;
     }
@@ -2167,14 +2167,14 @@ TEST_CASE("a container drops its treasure before it as it opens, where the leade
     const std::vector given{chest};
     world.simulation->add_props(given);
     CHECK(world.simulation->use(1, world.now));
-    CHECK(world.lying() == std::vector<std::uint16_t>{world.potion, world.gold});
+    CHECK(world.ground_items() == std::vector<std::uint16_t>{world.potion, world.gold});
     CHECK(world.character.experience == 50);
     for (const auto& item : world.simulation->items().all()) {
-        const auto way = item.lying.position - world.chest_at;
-        CHECK(item.lying.position.y == doctest::Approx(1.5));
+        const auto way = item.ground_item.position - world.chest_at;
+        CHECK(item.ground_item.position.y == doctest::Approx(1.5));
         CHECK(way.z < -400.0F);
         CHECK(std::hypot(way.x, way.z) == doctest::Approx(800.0).epsilon(0.15));
-        CHECK(item.lying.emitter == level::blue_stars);
+        CHECK(item.ground_item.emitter == level::blue_stars);
         CHECK(!item.seconds_left);
     }
     world.live(1.0F);
@@ -2217,9 +2217,9 @@ TEST_CASE("a character whose script drops an item has it lie beside them, where 
     REQUIRE(world.simulation->add_creature(character, monster(),
                                            simulation::CharacterScript(script.code, 0), world.actions));
     world.live(1.0F);
-    REQUIRE(world.lying() == std::vector<std::uint16_t>{WorldWithTreasure::key});
+    REQUIRE(world.ground_items() == std::vector<std::uint16_t>{WorldWithTreasure::key});
     const auto& item = world.simulation->items().all()[0];
-    const auto way = item.lying.position - character.position;
+    const auto way = item.ground_item.position - character.position;
     CHECK(std::hypot(way.x, way.z) < 520.0F);
     CHECK(!item.seconds_left);
     CHECK(world.simulation->pick_up(item.id));
@@ -2248,26 +2248,26 @@ TEST_CASE("an item that is attached to a prop lies at its bone, turned as the bo
     given.prop.transform = model::world_transform(given.prop.position, given.prop.angles, 2.0F);
     world.simulation->add_props(std::vector{given});
     world.live(frame);
-    CHECK(world.lying().empty());
+    CHECK(world.ground_items().empty());
     world.flags.set(segment, 7, 1);
     world.live(frame);
-    REQUIRE(world.lying() == std::vector<std::uint16_t>{WorldWithTreasure::sword});
+    REQUIRE(world.ground_items() == std::vector<std::uint16_t>{WorldWithTreasure::sword});
     const auto& item = world.simulation->items().all()[0];
-    const auto way = item.lying.position - world.chest_at;
+    const auto way = item.ground_item.position - world.chest_at;
     CHECK(way.y == doctest::Approx(600.0F));
     CHECK(std::hypot(way.x, way.z) == doctest::Approx(200.0F));
-    const auto expected = model::world_transform(item.lying.position, {0.0F, 128.0F + 256.0F, 0.0F}, 1.0F);
+    const auto expected = model::world_transform(item.ground_item.position, {0.0F, 128.0F + 256.0F, 0.0F}, 1.0F);
     for (std::size_t i = 0; i < expected.size(); ++i) {
-        CHECK(std::abs(item.lying.transform[i] - expected[i]) < 0.01F);
+        CHECK(std::abs(item.ground_item.transform[i] - expected[i]) < 0.01F);
     }
     CHECK(!item.seconds_left);
     CHECK(world.simulation->can_be_picked_up(item));
 
     const auto left = world.simulation->state();
     REQUIRE(left.dropped.size() == 1);
-    CHECK(left.dropped[0].angles == item.lying.angles);
+    CHECK(left.dropped[0].angles == item.ground_item.angles);
     world.begin(false, &left);
-    CHECK(world.simulation->items().all()[0].lying.angles == left.dropped[0].angles);
+    CHECK(world.simulation->items().all()[0].ground_item.angles == left.dropped[0].angles);
     CHECK(world.simulation->state().dropped == left.dropped);
     CHECK(world.simulation->pick_up(world.simulation->items().all()[0].id));
     CHECK(world.character.carries(WorldWithTreasure::sword));
@@ -2287,15 +2287,15 @@ TEST_CASE("a prop that breaks drops what it held with stars over it") {
     const std::vector given{crate};
     world.simulation->add_props(given);
     CHECK(world.simulation->use(1, world.now));
-    CHECK(world.lying().empty());
+    CHECK(world.ground_items().empty());
     world.live(1.0F);
-    CHECK(world.lying() == std::vector<std::uint16_t>{world.potion, world.gold});
+    CHECK(world.ground_items() == std::vector<std::uint16_t>{world.potion, world.gold});
     CHECK(!world.simulation->items().all()[0].make);
     CHECK(world.character.experience == 0);
     for (const auto& item : world.simulation->items().all()) {
-        CHECK(length(item.lying.position - world.chest_at) < 600.0F);
-        CHECK(item.lying.position.y < 50.0F);
-        CHECK(item.lying.emitter == level::blue_stars);
+        CHECK(length(item.ground_item.position - world.chest_at) < 600.0F);
+        CHECK(item.ground_item.position.y < 50.0F);
+        CHECK(item.ground_item.emitter == level::blue_stars);
     }
 }
 
@@ -2360,19 +2360,19 @@ TEST_CASE("the dead of the Collector's Edition let fall what they held, and what
     world.begin(false);
     auto& victim = world.add_a_victim();
     world.live(0.1F);
-    CHECK(world.lying().empty());
+    CHECK(world.ground_items().empty());
     victim.crush(true);
     CHECK(!world.simulation->has_lost(world.simulation->actors()[0], 2));
     world.live(0.1F);
-    CHECK(world.lying() == std::vector<std::uint16_t>{world.sword, world.potion, world.gold});
+    CHECK(world.ground_items() == std::vector<std::uint16_t>{world.sword, world.potion, world.gold});
     CHECK(victim.holds.empty());
     CHECK(!victim.can_be_searched());
     CHECK(world.simulation->has_lost(victim, 1));
     for (const auto& item : world.simulation->items().all()) {
-        const float apart = length(item.lying.position - world.chest_at);
+        const float apart = length(item.ground_item.position - world.chest_at);
         CHECK(apart > 200.0F);
         CHECK(apart < 520.0F);
-        CHECK(!item.lying.emitter);
+        CHECK(!item.ground_item.emitter);
         CHECK(item.seconds_left == doctest::Approx(60.0).epsilon(0.01));
     }
 
@@ -2382,12 +2382,12 @@ TEST_CASE("the dead of the Collector's Edition let fall what they held, and what
     world.begin(false, &left);
     world.add_a_victim();
     CHECK(world.simulation->has_lost(world.simulation->actors()[0], 1));
-    CHECK(world.lying().size() == 3);
+    CHECK(world.ground_items().size() == 3);
     world.live(3.5F);
     CHECK(world.simulation->actors()[0].life.gone());
-    CHECK(world.lying() == std::vector<std::uint16_t>{world.sword, world.potion, world.gold, world.key});
+    CHECK(world.ground_items() == std::vector<std::uint16_t>{world.sword, world.potion, world.gold, world.key});
     world.live(1.0F);
-    CHECK(world.lying().size() == 4);
+    CHECK(world.ground_items().size() == 4);
 }
 
 TEST_CASE("what a creature carried of its thefts falls with its treasure when it dies") {
@@ -2397,10 +2397,10 @@ TEST_CASE("what a creature carried of its thefts falls with its treasure when it
     thief->holds = {world.bomb};
     world.live(0.1F);
     CHECK(!thief->life.dead());
-    CHECK(world.lying().empty());
+    CHECK(world.ground_items().empty());
     thief->crush(true);
     world.live(0.1F);
-    CHECK(world.lying() == std::vector<std::uint16_t>{world.sword, world.potion, world.gold, world.bomb});
+    CHECK(world.ground_items() == std::vector<std::uint16_t>{world.sword, world.potion, world.gold, world.bomb});
     CHECK(thief->holds.empty());
 
     world.begin(true);
@@ -2418,7 +2418,7 @@ TEST_CASE("the dead of the Steam Edition keep what they had on them until a memb
     world.live(1.0F);
     auto* body = &world.simulation->actors()[0];
     const std::vector<std::uint16_t> had{world.key, world.sword, world.potion, world.gold};
-    CHECK(world.lying().empty());
+    CHECK(world.ground_items().empty());
     CHECK(body->holds == had);
     CHECK(!world.simulation->has_lost(*body, 1));
     // A corpse cannot be searched while it is still falling.
@@ -2450,16 +2450,16 @@ TEST_CASE("the dead of the Steam Edition keep what they had on them until a memb
     CHECK(body->is_seen());
     world.live(2.0F, 0.5F);
     CHECK(!body->is_seen());
-    CHECK(world.lying().empty());
+    CHECK(world.ground_items().empty());
 }
 
 TEST_CASE("an item that the level has is taken once, with what its trap and its trigger do") {
     WorldWithTreasure world;
     world.add_trap(5, 9);
     const auto placed = [&](std::uint16_t item, std::uint32_t object) {
-        auto lying = *level::lying(item, world.chest_at, {}, world.items, world.item_models).item;
-        lying.object = object;
-        return lying;
+        auto made = *level::ground_item(item, world.chest_at, {}, world.items, world.item_models).item;
+        made.object = object;
+        return made;
     };
     world.items.items[world.sword - 1U].pickup_trigger = 0x8002;
     const std::vector there{placed(world.relic, 5), placed(world.altar, 6), placed(world.bomb, 7),
@@ -2468,7 +2468,7 @@ TEST_CASE("an item that the level has is taken once, with what its trap and its 
     world.simulation->add_items(there);
     const auto id_of = [&](std::uint16_t item) {
         const auto all = world.simulation->items().all();
-        const auto found = std::ranges::find(all, item, [](const auto& one) { return one.lying.item; });
+        const auto found = std::ranges::find(all, item, [](const auto& one) { return one.ground_item.item; });
         REQUIRE(found != all.end());
         return found->id;
     };
@@ -2495,7 +2495,7 @@ TEST_CASE("an item that the level has is taken once, with what its trap and its 
     CHECK(left.dropped.empty());
     world.begin(false, &left);
     world.simulation->add_items(there);
-    CHECK(world.lying() == std::vector<std::uint16_t>{world.altar});
+    CHECK(world.ground_items() == std::vector<std::uint16_t>{world.altar});
     CHECK(world.simulation->state() == left);
 
     world.character.hit_points = 0;
@@ -2509,16 +2509,17 @@ TEST_CASE("an event moves an item that lies in the level, and keeps everybody fr
     world.on_change(9, EventScripts::CircleProp, {first + 5, -4000, 160, 0, this_level, 0, 500, 256});
     world.on_change(10, EventScripts::SetUsable, {first + 5, 0});
     world.begin(false);
-    auto lying = *level::lying(world.relic, world.chest_at, {0, 0, 7}, world.items, world.item_models).item;
-    lying.object = 5;
-    world.simulation->add_items(std::vector{lying});
+    auto item_on_ground =
+        *level::ground_item(world.relic, world.chest_at, {0, 0, 7}, world.items, world.item_models).item;
+    item_on_ground.object = 5;
+    world.simulation->add_items(std::vector{item_on_ground});
     const auto& item = world.simulation->items().all().front();
     const auto changes = world.simulation->items().changes();
     world.flags.set(segment, 9, 1);
     world.live(2.0F * frame);
-    CHECK(length(item.lying.position - Vec3{-3500, 160, 0}) < 0.01F);
-    CHECK(item.lying.angles == Vec3{256, 256, 7});
-    CHECK(length(level::world_position(item.lying.transform, {}) - item.lying.position) < 0.01F);
+    CHECK(length(item.ground_item.position - Vec3{-3500, 160, 0}) < 0.01F);
+    CHECK(item.ground_item.angles == Vec3{256, 256, 7});
+    CHECK(length(level::world_position(item.ground_item.transform, {}) - item.ground_item.position) < 0.01F);
     CHECK(world.simulation->circles(5));
     CHECK(!world.simulation->circles(0));
     CHECK(world.simulation->items().changes() == changes);
@@ -2532,30 +2533,30 @@ TEST_CASE("what lies there for a time goes once nobody is near, or at once when 
     data::ItemTable items;
     items.items.resize(2);
     items.items[1].flags = data::ItemRecord::CannotBePickedUp;
-    simulation::LyingItems lying;
+    simulation::GroundItems ground;
     const auto thing = [](std::uint16_t item) {
-        level::LyingItem made;
+        level::GroundItem made;
         made.item = item;
         return made;
     };
-    lying.drop(thing(1), 5.0F);
-    lying.drop(thing(2), 5.0F);
-    lying.drop(thing(1), std::nullopt);
-    REQUIRE(lying.all().size() == 3);
-    lying.pass_time(4.0F, Vec3{5000, 0, 0}, items);
-    CHECK(lying.all().size() == 3);
+    ground.drop(thing(1), 5.0F);
+    ground.drop(thing(2), 5.0F);
+    ground.drop(thing(1), std::nullopt);
+    REQUIRE(ground.all().size() == 3);
+    ground.pass_time(4.0F, Vec3{5000, 0, 0}, items);
+    CHECK(ground.all().size() == 3);
     SUBCASE("one that nobody can have goes though they stand by it") {
-        lying.pass_time(2.0F, Vec3{2000, 0, 0}, items);
-        CHECK(lying.all().size() == 2);
-        lying.pass_time(60.0F, Vec3{2000, 0, 0}, items);
-        CHECK(lying.all().size() == 2);
-        lying.pass_time(0.1F, Vec3{2100, 0, 0}, items);
-        REQUIRE(lying.all().size() == 1);
-        CHECK(!lying.all()[0].seconds_left);
+        ground.pass_time(2.0F, Vec3{2000, 0, 0}, items);
+        CHECK(ground.all().size() == 2);
+        ground.pass_time(60.0F, Vec3{2000, 0, 0}, items);
+        CHECK(ground.all().size() == 2);
+        ground.pass_time(0.1F, Vec3{2100, 0, 0}, items);
+        REQUIRE(ground.all().size() == 1);
+        CHECK(!ground.all()[0].seconds_left);
     }
     SUBCASE("far away") {
-        lying.pass_time(0.1F, Vec3{18500, 0, 0}, items);
-        CHECK(lying.all().size() == 1);
+        ground.pass_time(0.1F, Vec3{18500, 0, 0}, items);
+        CHECK(ground.all().size() == 1);
     }
 }
 
@@ -2924,13 +2925,13 @@ TEST_CASE("the arrow of a creature flies to the leader and hurts it, and the cre
             world.live(frame);
             arrow_in_hand = arrow_in_hand || !world.simulation->has_lost(actor, arrow_model);
             for (const auto& missile : world.simulation->missiles()) {
-                CHECK(missile.lying.item == arrow);
-                CHECK(missile.lying.model == arrow_model);
+                CHECK(missile.ground_item.item == arrow);
+                CHECK(missile.ground_item.model == arrow_model);
                 // It flies level and straight at the leader, pointing along its way.
-                CHECK(missile.lying.position.x == doctest::Approx(at.x));
-                CHECK(missile.lying.angles.y == doctest::Approx(512.0F));
-                nearest = std::min(nearest, missile.lying.position.z - at.z);
-                farthest = std::max(farthest, missile.lying.position.z - at.z);
+                CHECK(missile.ground_item.position.x == doctest::Approx(at.x));
+                CHECK(missile.ground_item.angles.y == doctest::Approx(512.0F));
+                nearest = std::min(nearest, missile.ground_item.position.z - at.z);
+                farthest = std::max(farthest, missile.ground_item.position.z - at.z);
             }
         }
         CHECK(world.character.hit_points < 1000);
@@ -2941,7 +2942,7 @@ TEST_CASE("the arrow of a creature flies to the leader and hurts it, and the cre
         CHECK(nearest < 1200.0F);
         // No arrow is left lying, whether it hit or not.
         world.live(3.0F);
-        CHECK(std::ranges::count(world.lying(), arrow) == 0);
+        CHECK(std::ranges::count(world.ground_items(), arrow) == 0);
     }
 }
 
@@ -3044,9 +3045,9 @@ TEST_CASE("the leader shoots the arrow of its bow at the foe ahead until that is
             world.live(frame);
             REQUIRE(world.now - from < 60.0);
             for (const auto& missile : world.simulation->missiles()) {
-                CHECK(missile.lying.item == arrow);
+                CHECK(missile.ground_item.item == arrow);
                 // Straight at the creature, which is as tall as the leader.
-                CHECK(missile.lying.position.x == doctest::Approx(at.x));
+                CHECK(missile.ground_item.position.x == doctest::Approx(at.x));
                 CHECK(missile.way.z == doctest::Approx(1.0F));
             }
             if (!in_the_air && !world.simulation->missiles().empty()) {
@@ -3063,7 +3064,7 @@ TEST_CASE("the leader shoots the arrow of its bow at the foe ahead until that is
         CHECK(world.character.carried == std::vector<data::Character::Carried>{{bow, 1, true}});
         // No arrow lies about, whether it hit or flew on.
         world.live(3.0F);
-        CHECK(std::ranges::count(world.lying(), arrow) == 0);
+        CHECK(std::ranges::count(world.ground_items(), arrow) == 0);
     }
 }
 
@@ -3091,7 +3092,7 @@ TEST_CASE("without a foe the leader throws where it looks, keeps its weapons, an
         steering.look = level_look - leader.movement.look();
         world.simulation->set_steering(steering);
         std::optional<Vec3> way;
-        for (int i = 0; i < 300 && world.lying().empty(); ++i) {
+        for (int i = 0; i < 300 && world.ground_items().empty(); ++i) {
             world.live(frame);
             if (!world.simulation->missiles().empty()) {
                 way = world.simulation->missiles().front().way;
@@ -3100,10 +3101,10 @@ TEST_CASE("without a foe the leader throws where it looks, keeps its weapons, an
         REQUIRE(way);
         CHECK(way->x == doctest::Approx(1.0F));
         CHECK(way->y == doctest::Approx(0.0F));
-        REQUIRE(world.lying() == std::vector<std::uint16_t>{knife});
+        REQUIRE(world.ground_items() == std::vector<std::uint16_t>{knife});
         CHECK(world.character.carried.front().amount == 3);
         const auto lies = world.simulation->items().all().front();
-        CHECK(lies.lying.position.x == doctest::Approx(-10.0F * units - 64.0F).epsilon(0.01));
+        CHECK(lies.ground_item.position.x == doctest::Approx(-10.0F * units - 64.0F).epsilon(0.01));
         CHECK(!world.simulation->can_be_picked_up(lies));
         CHECK(!world.simulation->pick_up(lies.id));
         CHECK(world.character.carried == std::vector<data::Character::Carried>{{knife, 3, true}});
@@ -3119,7 +3120,7 @@ TEST_CASE("without a foe the leader throws where it looks, keeps its weapons, an
               doctest::Approx(std::sin(64.0F / 1024.0F * 2.0F * std::numbers::pi_v<float>)).epsilon(0.001));
         // What has flown is gone after its five seconds, though the leader stands near it.
         world.live(8.0F);
-        CHECK(world.lying().empty());
+        CHECK(world.ground_items().empty());
     }
 }
 
@@ -3182,7 +3183,7 @@ TEST_CASE("a thrown weapon flies on past where its target stood, and lies for fi
     world.simulation->set_combat_rules(rules::CombatRules(false), world.items);
     world.simulation->set_loot_rules({world.treasures, world.lists, world.items}, world.item_models);
     // Nothing can hit a member that is not the leader.
-    world.member = simulation::member_at(creature_at(-320, 50, 0).position);
+    world.member = simulation::target_at(creature_at(-320, 50, 0).position);
     auto made = creature_at(-500, 50, 1);
     made.heading = 256.0F;
     made.ranged_weapon = knife;
@@ -3198,7 +3199,7 @@ TEST_CASE("a thrown weapon flies on past where its target stood, and lies for fi
     // It has the knife in its hand from when it takes it, and none for a moment after each throw.
     bool in_hand = false;
     bool empty_handed = false;
-    for (int i = 0; i < 300 && world.lying().empty(); ++i) {
+    for (int i = 0; i < 300 && world.ground_items().empty(); ++i) {
         world.live(frame);
         const bool lost = world.simulation->has_lost(actor, 1);
         empty_handed = empty_handed || (in_hand && lost);
@@ -3206,15 +3207,15 @@ TEST_CASE("a thrown weapon flies on past where its target stood, and lies for fi
     }
     CHECK(in_hand);
     CHECK(empty_handed);
-    REQUIRE(world.lying() == std::vector<std::uint16_t>{knife});
+    REQUIRE(world.ground_items() == std::vector<std::uint16_t>{knife});
     // The wall begins at x = -10, in level units.
-    const auto lies = world.simulation->items().all().front().lying.position;
+    const auto lies = world.simulation->items().all().front().ground_item.position;
     CHECK(lies.x == doctest::Approx(-10.0F * units - 64.0F).epsilon(0.01));
     CHECK(lies.y == doctest::Approx(1.5).epsilon(0.1));
     actor.life.die();
     world.live(4.5F);
-    CHECK(!world.lying().empty());
+    CHECK(!world.ground_items().empty());
     world.live(3.0F);
-    CHECK(world.lying().empty());
+    CHECK(world.ground_items().empty());
     CHECK(world.simulation->missiles().empty());
 }

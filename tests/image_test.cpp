@@ -385,8 +385,8 @@ TEST_CASE("alpha_tested_mip_levels preserves the alpha-test coverage of an image
         CHECK(alphas_of(alpha_tested_mip_levels(row({40, 39}), 41).at(1)) == std::vector<int>{0});
     }
     SUBCASE("an image drawn everywhere has the plain mip levels, and one drawn nowhere transparent ones") {
-        const auto whole = image(2, 2, {10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255, 41, 0, 0, 255});
-        CHECK(alpha_tested_mip_levels(whole, 40) == mip_levels(whole));
+        const auto drawn_everywhere = image(2, 2, {10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255, 41, 0, 0, 255});
+        CHECK(alpha_tested_mip_levels(drawn_everywhere, 40) == mip_levels(drawn_everywhere));
         CHECK(alphas_of(alpha_tested_mip_levels(row({39, 39, 39, 39}), 40).at(1)) == std::vector<int>{0, 0});
         CHECK(alpha_tested_mip_levels(image(1, 1, {1, 2, 3, 4}), 40).size() == 1);
         CHECK(alpha_tested_mip_levels(Image{}, 40) == std::vector<Image>{Image{}});

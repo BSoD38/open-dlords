@@ -77,7 +77,7 @@ public:
         bool operator==(const DoorWaypoint&) const = default;
     };
     // A creature or the party, moved elsewhere in the segment.
-    struct Moved {
+    struct Teleport {
         // None for the party.
         std::optional<formats::SceneObjectId> creature;
         // A level of the segment, or `SceneBounds::terrain`.
@@ -86,7 +86,7 @@ public:
         formats::Vec3 position;
         bool onto_the_ground = false;
 
-        bool operator==(const Moved&) const = default;
+        bool operator==(const Teleport&) const = default;
     };
     // Creatures that an event has spawned around a spot, as a random encounter spawns them.
     struct SpawnRequest {
@@ -107,7 +107,7 @@ public:
         bool operator==(const SpawnRequest&) const = default;
     };
     // The party goes to another segment.
-    struct Journey {
+    struct SegmentChange {
         std::int32_t segment = 0;
         std::int32_t level = formats::SceneBounds::terrain;
         formats::Vec3 position;
@@ -115,7 +115,7 @@ public:
         std::optional<std::int32_t> turned;
         bool on = false;
 
-        bool operator==(const Journey&) const = default;
+        bool operator==(const SegmentChange&) const = default;
     };
     // The treasure in a prop that a party member has opened: a record of D6TREAS.DAT, and the level of the prop's
     // lock or trap.
@@ -234,7 +234,7 @@ public:
         // Doors that stop where they are.
         std::vector<formats::SceneObjectId> stopped;
         std::vector<DoorWaypoint> waypoints;
-        std::vector<Moved> moved;
+        std::vector<Teleport> teleports;
         std::vector<ShownProp> shown;
         // The props and the items that have moved: `prop_position` says where they are.
         std::vector<formats::SceneObjectId> walked;
@@ -319,8 +319,8 @@ public:
     // An event has ended the game.
     bool game_is_over() const { return game_is_over_; }
     // Moves the party as an event does.
-    void move_party(const Moved& moved) { party_move_ = moved; }
-    std::optional<Moved> take_party_move() { return std::exchange(party_move_, std::nullopt); }
+    void move_party(const Teleport& teleport) { party_teleport_ = teleport; }
+    std::optional<Teleport> take_party_teleport() { return std::exchange(party_teleport_, std::nullopt); }
     // Whether the game makes random encounters in the segment, as an event or a pick-up has set it. Empty while the
     // setting of the segment holds.
     std::optional<bool> encounters_on() const { return encounters_on_; }
@@ -332,7 +332,7 @@ public:
     std::vector<Spawner>& spawners() { return spawners_; }
     // Whether one of the occupants, on the level of the last update, is in the box of an area, on or off.
     bool is_occupied(std::int32_t area, std::span<const Occupant> occupants) const;
-    std::optional<Journey> take_journey() { return std::exchange(journey_, std::nullopt); }
+    std::optional<SegmentChange> take_segment_change() { return std::exchange(segment_change_, std::nullopt); }
 
 private:
     using Trigger = formats::SceneTriggers::Trigger;
@@ -466,8 +466,8 @@ private:
     std::array<data::SegmentState::Chessman, data::ChessPuzzle::men> chessmen_{};
     // Of the update under way.
     float seconds_ = 0;
-    std::optional<Moved> party_move_;
-    std::optional<Journey> journey_;
+    std::optional<Teleport> party_teleport_;
+    std::optional<SegmentChange> segment_change_;
     std::optional<bool> encounters_on_;
     std::vector<data::GivenEncounterTable> encounter_tables_;
     std::vector<Spawner> spawners_;

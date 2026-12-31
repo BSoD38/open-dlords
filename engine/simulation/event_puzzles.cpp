@@ -19,7 +19,7 @@ void Simulation::follow_placed_items() {
     std::erase_if(placed_items_, [&](const PlacedItem& item) {
         const bool goes = !is_among(wanted, item);
         if (goes) {
-            lying_.take_from_slot(item.slot);
+            ground_items_.take_from_slot(item.slot);
         }
         return goes;
     });
@@ -29,8 +29,9 @@ void Simulation::follow_placed_items() {
             continue;
         }
         if (const auto made =
-                level::lying(item.item, *prop + item.offset, {0.0F, item.heading, 0.0F}, *items_, *item_models_).item) {
-            lying_.put_in_slot(item.slot, *made);
+                level::ground_item(item.item, *prop + item.offset, {0.0F, item.heading, 0.0F}, *items_, *item_models_)
+                    .item) {
+            ground_items_.put_in_slot(item.slot, *made);
         }
         placed_items_.push_back(item);
     }

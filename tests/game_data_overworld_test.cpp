@@ -910,7 +910,7 @@ RELEASE_TEST_CASE("game data: the monsters placed on the overworld stand on its 
         std::size_t on_the_ground = 0;
         std::size_t under_the_ground = 0;
         std::size_t blocks_with_monsters = 0;
-        std::size_t lying = 0;
+        std::size_t ground_count = 0;
         float lowest_item = std::numeric_limits<float>::max();
         float highest_item = std::numeric_limits<float>::lowest();
         for (std::size_t block = 0; block < Terrain::block_count; ++block) {
@@ -939,7 +939,7 @@ RELEASE_TEST_CASE("game data: the monsters placed on the overworld stand on its 
             CHECK(its_items.refused == 0);
             CHECK(its_items.without_model == 0);
             for (const auto& item : its_items.items) {
-                ++lying;
+                ++ground_count;
                 CHECK(item.radius > 0.0F);
                 const float over = cover_view(item.position);
                 lowest_item = std::min(lowest_item, over);
@@ -954,7 +954,7 @@ RELEASE_TEST_CASE("game data: the monsters placed on the overworld stand on its 
         CHECK(under_the_ground == 2);
         CHECK(blocks_with_monsters == 38);
         CHECK(body_types_measured.size() == 37);
-        CHECK(lying == items_to_make);
+        CHECK(ground_count == items_to_make);
         CHECK(item_models_measured.size() == 4);
         // The items lie on what is built there, whose height differs between the releases.
         CHECK(lowest_item == doctest::Approx(steam ? 297.104F : 266.85F).epsilon(0.001));

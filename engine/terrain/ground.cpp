@@ -153,13 +153,13 @@ std::vector<std::vector<std::uint16_t>> ground_mip_levels(std::span<const std::u
     if (side == 0 || std::size_t{side} * side != pixels.size()) {
         throw formats::FormatError("a ground texture that is not a square");
     }
-    formats::Image whole{side, side, false, {}};
-    whole.rgba.reserve(pixels.size() * 4);
+    formats::Image base{side, side, false, {}};
+    base.rgba.reserve(pixels.size() * 4);
     for (const auto pixel : pixels) {
         const auto rgb = formats::rgb565_to_rgb888(pixel);
-        whole.rgba.insert(whole.rgba.end(), {std::byte{rgb[0]}, std::byte{rgb[1]}, std::byte{rgb[2]}, std::byte{255}});
+        base.rgba.insert(base.rgba.end(), {std::byte{rgb[0]}, std::byte{rgb[1]}, std::byte{rgb[2]}, std::byte{255}});
     }
-    const auto images = formats::mip_levels(whole);
+    const auto images = formats::mip_levels(base);
     std::vector<std::vector<std::uint16_t>> levels{{pixels.begin(), pixels.end()}};
     for (std::size_t level = 1; level < images.size(); ++level) {
         const auto& rgba = images[level].rgba;

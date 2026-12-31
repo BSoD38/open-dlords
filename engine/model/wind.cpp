@@ -13,9 +13,9 @@ constexpr double sway_pace = 256.0;
 } // namespace
 
 Wind wind_at(const WindPace& pace, double seconds) {
-    const double whole = 2.0 * std::numbers::pi;
-    const double angle = pace.gust * seconds * whole / turn;
-    const double within = angle - std::floor(angle / whole) * whole;
+    const double full_turn = 2.0 * std::numbers::pi;
+    const double angle = pace.gust * seconds * full_turn / turn;
+    const double within = angle - std::floor(angle / full_turn) * full_turn;
     Wind wind;
     wind.gust = static_cast<float>(std::sin(within));
     if (pace.gust == 0.0) {
@@ -29,9 +29,9 @@ Wind wind_at(const WindPace& pace, double seconds) {
         const double branch = to > std::numbers::pi ? std::numbers::pi : 0.0;
         return 2.0 / root * (std::atan((pace.calm * std::tan(to / 2.0) - pace.quickening) / root) + branch);
     };
-    const double a_second = pace.gust * whole / turn;
-    const double in_a_gust = whole / root;
-    const double gusts = std::floor(angle / whole);
+    const double a_second = pace.gust * full_turn / turn;
+    const double in_a_gust = full_turn / root;
+    const double gusts = std::floor(angle / full_turn);
     const double phase = sway_pace / a_second * (std::fmod(gusts * in_a_gust, turn * a_second / sway_pace) +
                                                  summed(within) - summed(0.0));
     wind.phase = static_cast<float>(phase - std::floor(phase / turn) * turn);

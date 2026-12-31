@@ -60,8 +60,8 @@ const std::array<DefaultKeys, 20>& default_keys() {
 
 constexpr std::array<std::string_view, 4> skin_names{"plain", "collectors", "steam", "custom"};
 constexpr std::array<std::string_view, ui_role_count> role_names{
-    "vitals", "notices", "asides", "conversation", "loot",   "new_member",
-    "saved_games", "quests", "inventory", "spells", "character", "breath"};
+    "vitals",      "notices", "overhead_texts", "conversation", "loot",      "new_member",
+    "saved_games", "quests",  "inventory",      "spells",       "character", "breath"};
 static_assert(!role_names.back().empty(), "a role of the UI has no name");
 
 template <typename Enum, std::size_t Count>

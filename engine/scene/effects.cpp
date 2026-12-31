@@ -369,7 +369,7 @@ void EmittersOfItems::follow(Effects& effects, const simulation::Simulation& sim
     };
     std::map<std::uint32_t, level::CarriedEmitter> wanted;
     for (const auto& item : simulation.items().all()) {
-        if (const auto emitter = level::carried_emitter(item.lying)) {
+        if (const auto emitter = level::carried_emitter(item.ground_item)) {
             wanted.emplace(item.id, *emitter);
         }
     }

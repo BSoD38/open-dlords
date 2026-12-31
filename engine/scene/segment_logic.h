@@ -5,7 +5,7 @@
 #include "engine/assets/scene_logic.h"
 #include "engine/assets/tables.h"
 #include "engine/data/segment_state.h"
-#include "engine/effects/effect_lives.h"
+#include "engine/effects/active_effects.h"
 #include "engine/level/creatures.h"
 #include "engine/model/animation.h"
 #include "engine/model/playback.h"

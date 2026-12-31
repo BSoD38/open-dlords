@@ -26,7 +26,7 @@ enum class Follows : std::uint8_t {
     Source,
 };
 
-struct Life {
+struct EffectBehaviour {
     // World units a second along the launch direction; 0 for a kind that does not move.
     float speed = 0;
     // Empty: the effect flies until something stops it, or stays until it is ended.
@@ -60,14 +60,14 @@ struct Life {
     // ground height that `ground_at` returns.
     std::optional<float> creeps_under{};
 
-    bool operator==(const Life&) const = default;
+    bool operator==(const EffectBehaviour&) const = default;
 };
 
 inline constexpr float seconds_per_burst_frame = 0.062F;
 
 // Empty for a kind that is not implemented. `burst_frames` is the frame count of the texture of the lit
 // burst, and `other_burst_frames` that of the other burst.
-std::optional<Life> life_of(EffectKind kind, unsigned burst_frames, unsigned other_burst_frames = 0);
+std::optional<EffectBehaviour> behaviour_of(EffectKind kind, unsigned burst_frames, unsigned other_burst_frames = 0);
 
 // What effects need to know about a creature that they are on or follow. World units.
 struct Body {
@@ -174,7 +174,7 @@ struct Effect {
     float seconds_flown = 0;
     // Set once an orb or a homing effect has stopped moving. It stays there, lit, for a moment.
     bool stopped = false;
-    // Unique within one `EffectLives`, from 1.
+    // Unique within one `ActiveEffects`, from 1.
     std::uint32_t id = 0;
     // Where a beam ends; for any other kind, the target position.
     formats::Vec3 end{};
@@ -212,24 +212,24 @@ struct Ending {
     bool operator==(const Ending&) const = default;
 };
 
-class EffectLives {
+class ActiveEffects {
 public:
     // No code was found in the game that ends a missile that hits nothing. Here such a missile is dropped
     // after flying this long.
     static constexpr float max_seconds_flown = 30.0F;
 
-    explicit EffectLives(unsigned burst_frames, unsigned other_burst_frames = 0)
+    explicit ActiveEffects(unsigned burst_frames, unsigned other_burst_frames = 0)
         : burst_frames_(burst_frames), other_burst_frames_(other_burst_frames) {}
     // The effects of a simulation, which are not drawn: each ends exactly where it stopped, and leaves nothing.
-    static EffectLives undrawn(bool steam_version) {
-        EffectLives lives(1, 1);
-        lives.drawn_ = false;
-        lives.steam_version_ = steam_version;
-        return lives;
+    static ActiveEffects undrawn(bool steam_version) {
+        ActiveEffects effects(1, 1);
+        effects.drawn_ = false;
+        effects.steam_version_ = steam_version;
+        return effects;
     }
 
     // A kind that flies starts at `from` and flies towards `to`. Any other kind is put at `to`, or at `from` if its
-    // life is `at_its_source`.
+    // behaviour is `at_its_source`.
     // Returns the effect's id, or nothing for a kind that is not implemented and for a flight or a
     // beam of zero length.
     std::optional<std::uint32_t> launch(EffectKind kind, const formats::Vec3& from, const formats::Vec3& to,
@@ -249,7 +249,7 @@ public:
     // dropped.
     const std::vector<Ending>& endings() const { return endings_; }
     unsigned burst_frames() const { return burst_frames_; }
-    Life life_of(EffectKind kind) const;
+    EffectBehaviour behaviour_of(EffectKind kind) const;
 
 private:
     struct Step {
@@ -258,22 +258,23 @@ private:
         std::optional<std::uint32_t> met{};
     };
 
-    void live(Effect effect, float seconds, const Obstacle& obstacle, const formats::Vec3& camera,
-              const Surroundings& around, std::vector<Effect>& still_alive);
-    // Has a drawn effect go where its flight goes.
-    void go_with_the_flight(Effect effect, const Life& life, const formats::Vec3& camera,
-                            const Surroundings& around, float share, std::vector<Effect>& still_alive);
+    void advance_effect(Effect effect, float seconds, const Obstacle& obstacle, const formats::Vec3& camera,
+                        const Surroundings& around, std::vector<Effect>& still_alive);
+    // Moves a drawn effect along its flight.
+    void follow_flight(Effect effect, const EffectBehaviour& behaviour, const formats::Vec3& camera,
+                       const Surroundings& around, float share, std::vector<Effect>& still_alive);
     // Where the end of a flying kind is put: that of one that leaves another effect goes nearer to the camera.
-    formats::Vec3 where_it_leaves(const Life& life, const formats::Vec3& camera, const formats::Vec3& at) const;
+    formats::Vec3 end_position(const EffectBehaviour& behaviour, const formats::Vec3& camera,
+                               const formats::Vec3& at) const;
     // Records the end of an effect. `then_at` is where the effect that it leaves is put.
-    void leave(const Effect& effect, const Life& life, const formats::Vec3& ended_at, const formats::Vec3& then_at,
-               float seconds_after, const Obstacle& obstacle, const formats::Vec3& camera,
-               const Surroundings& around, std::vector<Effect>& still_alive);
+    void finish(const Effect& effect, const EffectBehaviour& behaviour, const formats::Vec3& ended_at,
+                const formats::Vec3& then_at, float seconds_after, const Obstacle& obstacle,
+                const formats::Vec3& camera, const Surroundings& around, std::vector<Effect>& still_alive);
     // Flies an effect towards `to`, as far as the world, a creature or a guard lets it.
     Step fly(Effect& effect, const formats::Vec3& to, const Obstacle& obstacle, const Surroundings& around);
     // Updates a homing effect. Returns false once its time is over.
-    bool home(Effect& effect, const Life& life, float seconds, const Obstacle& obstacle,
-              const Surroundings& around);
+    bool advance_homing(Effect& effect, const EffectBehaviour& behaviour, float seconds, const Obstacle& obstacle,
+                        const Surroundings& around);
 
     unsigned burst_frames_ = 0;
     unsigned other_burst_frames_ = 0;

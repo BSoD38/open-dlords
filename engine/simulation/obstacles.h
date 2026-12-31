@@ -43,10 +43,10 @@ struct SolidProp {
     formats::Vec3 centre;
     float radius = 0;
 
-    // Where no creature is spawned: see `Obstacles::has_room`. `position` is that of the prop, and `whole` is its
+    // Where no creature is spawned: see `Obstacles::has_room`. `position` is that of the prop, and `full_body` is its
     // cylinder at the full radius of its kind.
     formats::Vec3 position;
-    Body whole;
+    Body full_body;
     bool has_path_map = false;
     bool holds_creatures = false;
 };

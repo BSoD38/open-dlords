@@ -49,10 +49,10 @@ struct Dump {
     static std::string indent(std::size_t depth) { return std::string(depth * 2, ' '); }
 
     void numbers(const Gr2Object& object, const Gr2Member& member) {
-        const bool whole = member.kind != Gr2Kind::Real32 && member.kind != Gr2Kind::Real16;
+        const bool integral = member.kind != Gr2Kind::Real32 && member.kind != Gr2Kind::Real16;
         for (std::uint32_t i = 0; i < member.count; ++i) {
             std::cout << ' ';
-            if (whole) {
+            if (integral) {
                 std::cout << object.integer(member.name, i);
             } else {
                 std::cout << object.real(member.name, i);

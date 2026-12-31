@@ -21,7 +21,7 @@ model::Drawable one_bone() {
 } // namespace
 
 TEST_CASE("the instance of a prop has the model that the prop shows now, and a pose while the prop is turned") {
-    const auto whole = one_bone();
+    const auto unbroken = one_bone();
     const auto pieces = one_bone();
     model::AnimationSet animations;
     for (const auto number : {animation::off, animation::turning_on, animation::on}) {
@@ -29,7 +29,7 @@ TEST_CASE("the instance of a prop has the model that the prop shows now, and a p
     }
     animations.first = animation::off;
     simulation::ModelledProp chest;
-    chest.model = {&whole, &animations, std::nullopt};
+    chest.model = {&unbroken, &animations, std::nullopt};
     auto crate = chest;
     crate.kind.flags = formats::PropRecord::Breakable;
     crate.second_model = simulation::PropModel{&pieces, &animations, std::nullopt};

@@ -84,7 +84,7 @@ using Pixels = std::vector<std::byte>;
 
 // A member of 100,000 hit points on a level of the game.
 struct Visit {
-    static constexpr std::int32_t whole = 100000;
+    static constexpr std::int32_t overview = 100000;
 
     scene::LevelScene scene;
     scene::SegmentLogic logic;
@@ -94,7 +94,7 @@ struct Visit {
           std::size_t level)
         : scene(graphics, pass, game.install, &game.tables, &game.models), logic(game.install, segment) {
         scene.load(game.levels.load(assets::LevelPlace{segment, level}), 0.0F, &logic);
-        character.hit_points = whole;
+        character.hit_points = overview;
         simulation::PartyMember member(30, {}, 0.0F, game.tables.actions);
         member.character = &character;
         scene.simulation().set_leader(std::move(member));
@@ -118,10 +118,10 @@ RELEASE_TEST_CASE("game data: a level scene shows the objects of its level, as t
         const Game game(root);
         const auto level = level_with_everything(game);
         const auto& bounds = level.bsp.models.front();
-        const auto whole = from_above({(bounds.mins.x + bounds.maxs.x) / 2.0F, bounds.maxs.y + 1.0F,
-                                       (bounds.mins.z + bounds.maxs.z) / 2.0F},
-                                      std::max({bounds.maxs.x - bounds.mins.x, bounds.maxs.y - bounds.mins.y,
-                                                bounds.maxs.z - bounds.mins.z}) + 2.0F);
+        const auto overview = from_above(
+            {(bounds.mins.x + bounds.maxs.x) / 2.0F, bounds.maxs.y + 1.0F, (bounds.mins.z + bounds.maxs.z) / 2.0F},
+            std::max({bounds.maxs.x - bounds.mins.x, bounds.maxs.y - bounds.mins.y, bounds.maxs.z - bounds.mins.z}) +
+                2.0F);
         const auto close_to = [](const formats::Vec3& position) {
             constexpr double level_unit = level::world_units_per_level_unit;
             return from_above({position.x / level_unit, position.y / level_unit + 100.0, position.z / level_unit},
@@ -153,7 +153,7 @@ RELEASE_TEST_CASE("game data: a level scene shows the objects of its level, as t
         CHECK(scene->has_water());
         CHECK(!scene->simulation().actors().empty());
         CHECK(scene->effects()->particles() != 0);
-        scene->advance(0.0F, whole.position, std::nullopt);
+        scene->advance(0.0F, overview.position, std::nullopt);
 
         const auto wearer = close_to(std::ranges::find_if(creatures, is_awake_in_gear)->position);
         const auto item = close_to(level.items.items.front().position);
@@ -166,29 +166,29 @@ RELEASE_TEST_CASE("game data: a level scene shows the objects of its level, as t
             (*scene).*part = true;
             CHECK(drawn(*scene, camera) == usual);
         };
-        check_hides("props", &scene::LevelScene::props_shown, whole);
+        check_hides("props", &scene::LevelScene::props_shown, overview);
         check_hides("monsters", &scene::LevelScene::monsters_shown, wearer);
         check_hides("gear", &scene::LevelScene::gear_shown, wearer);
         check_hides("items", &scene::LevelScene::items_shown, item);
-        check_hides("water", &scene::LevelScene::water_shown, whole);
-        const auto first = drawn(*scene, whole);
+        check_hides("water", &scene::LevelScene::water_shown, overview);
+        const auto first = drawn(*scene, overview);
         scene->load(level);
-        scene->advance(0.0F, whole.position, std::nullopt);
-        CHECK(drawn(*scene, whole) == first);
+        scene->advance(0.0F, overview.position, std::nullopt);
+        CHECK(drawn(*scene, overview) == first);
 
         scene->props_shown = scene->monsters_shown = scene->items_shown = false;
-        check_hides("fog", &scene::LevelScene::fog_shown, whole);
-        check_hides("light", &scene::LevelScene::lit, whole);
+        check_hides("fog", &scene::LevelScene::fog_shown, overview);
+        check_hides("light", &scene::LevelScene::lit, overview);
 
         const auto after = [&](const std::function<void(scene::LevelScene&)>& change,
-                               const std::optional<simulation::Member>& member = std::nullopt) {
+                               const std::optional<simulation::Target>& member = std::nullopt) {
             const auto changed = make();
             changed->load(level);
             change(*changed);
             for (int step = 0; step < 45; ++step) {
-                changed->advance(1.0F / 30.0F, whole.position, member);
+                changed->advance(1.0F / 30.0F, overview.position, member);
             }
-            return drawn(*changed, member ? wearer : whole);
+            return drawn(*changed, member ? wearer : overview);
         };
         const auto unchanged = after([](const scene::LevelScene&) {});
         CHECK(after([](const scene::LevelScene&) {}) == unchanged);
@@ -210,8 +210,8 @@ RELEASE_TEST_CASE("game data: a level scene shows the objects of its level, as t
         beside.x += 64.0F;
         auto far_away = beside;
         far_away.y += 1.0e6F;
-        CHECK(after(monsters_alone, simulation::member_at(beside)) !=
-              after(monsters_alone, simulation::member_at(far_away)));
+        CHECK(after(monsters_alone, simulation::target_at(beside)) !=
+              after(monsters_alone, simulation::target_at(far_away)));
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -229,21 +229,21 @@ RELEASE_TEST_CASE("game data: a level scene stops the emitters of nine gates of 
         scene::LevelScene scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
         scene::SegmentLogic logic(game.install, segment);
         scene.load(game.levels.load(assets::LevelPlace{segment, 1}), 0.0F, &logic);
-        const auto emitting_after_a_frame = [&](const std::optional<simulation::Member>& member) {
+        const auto emitting_after_a_frame = [&](const std::optional<simulation::Target>& member) {
             scene.advance(1.0F / 30.0F, {}, member);
             return scene.effects()->emitting();
         };
         const auto at_first = emitting_after_a_frame(std::nullopt);
         const auto drawn = scene.prop_count();
-        const auto lying_at_first = scene.simulation().items().all().size();
+        const auto items_at_first = scene.simulation().items().all().size();
         // An area about where the party arrives sets the state that stops them. The gates are
         // emitters without a model: none is drawn before or after. The same state has three stones appear at the bones
         // of props, two of them with an emitter.
-        const auto arrived = simulation::member_at({5120.0F, 0.0F, 0.0F});
+        const auto arrived = simulation::target_at({5120.0F, 0.0F, 0.0F});
         CHECK(emitting_after_a_frame(arrived) == at_first - 9 + 2);
         std::set<std::uint16_t> stones;
-        for (const auto& item : scene.simulation().items().all() | std::views::drop(lying_at_first)) {
-            stones.insert(item.lying.item);
+        for (const auto& item : scene.simulation().items().all() | std::views::drop(items_at_first)) {
+            stones.insert(item.ground_item.item);
         }
         CHECK(stones == std::set<std::uint16_t>{205, 212, 213});
         logic.flags().set(segment, 6, 1);
@@ -281,13 +281,13 @@ RELEASE_TEST_CASE("game data: two isles and a crystal of the shadow ruins go rou
                 }
             }
             const auto items = simulation.items().all();
-            const auto item = std::ranges::find(items, object, [](const auto& one) { return one.lying.object; });
+            const auto item = std::ranges::find(items, object, [](const auto& one) { return one.ground_item.object; });
             REQUIRE(item != items.end());
-            return item->lying.position;
+            return item->ground_item.position;
         };
         const auto pass = [&](int frames) {
             for (int i = 0; i < frames; ++i) {
-                scene.advance(1.0F / 30.0F, {}, simulation::member_at({5120.0F, 0.0F, 0.0F}));
+                scene.advance(1.0F / 30.0F, {}, simulation::target_at({5120.0F, 0.0F, 0.0F}));
             }
         };
         const auto crystal_was = place_of(crystal);
@@ -348,7 +348,7 @@ RELEASE_TEST_CASE("game data: the fire of three devices reaches a member who sta
             member.character = &character;
             scene.simulation().set_leader(std::move(member));
             for (int i = 0; i < 180 && character.hit_points == 100000; ++i) {
-                scene.advance(1.0F / 30.0F, {}, simulation::member_at(before_it));
+                scene.advance(1.0F / 30.0F, {}, simulation::target_at(before_it));
             }
             CHECK(character.hit_points < 100000);
         }
@@ -390,11 +390,11 @@ RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a memb
             visit.movement().set_position({middle.x, ground ? ground->height : middle.y, middle.z});
             if (flag != 0) {
                 visit.pass_time(0.5F);
-                CHECK(visit.character.hit_points == Visit::whole);
+                CHECK(visit.character.hit_points == Visit::overview);
                 visit.logic.flags().set(segment, flag, 1);
             }
             visit.pass_time(3.0F);
-            CHECK(visit.character.hit_points < Visit::whole);
+            CHECK(visit.character.hit_points < Visit::overview);
         }
         {
             Visit visit(*graphics, target.render_pass(), game, 45, 2);
@@ -405,7 +405,7 @@ RELEASE_TEST_CASE("game data: a pool and the fires of three dungeons harm a memb
             CHECK(visit.character.status_effects.burn.left > 7.0F);
             visit.pass_time(0.4F);
             CHECK(visit.scene.simulation().leader()->dead());
-            const auto moved = visit.logic.events()->take_party_move();
+            const auto moved = visit.logic.events()->take_party_teleport();
             REQUIRE(moved);
             CHECK(moved->level == 1);
         }
@@ -484,7 +484,7 @@ RELEASE_TEST_CASE("game data: the chessmen of the shadow ruins come to the board
             visit.movement().set_position({place.x, ground->height, place.z});
         };
         const auto step_aside = [&] {
-            const auto moved = visit.logic.events()->take_party_move();
+            const auto moved = visit.logic.events()->take_party_teleport();
             visit.movement().set_position(moved ? moved->position : chess.party_start.front());
             visit.pass_time(0.2F);
         };
@@ -554,7 +554,7 @@ RELEASE_TEST_CASE("game data: an event puts the totem over its pylon on the over
         outside.load_whole_view(over);
         const auto placed = [&] {
             const auto items = outside.simulation()->items().all();
-            const auto found = std::ranges::find(items, totem, [](const auto& item) { return item.lying.item; });
+            const auto found = std::ranges::find(items, totem, [](const auto& item) { return item.ground_item.item; });
             return found != items.end() ? &*found : nullptr;
         };
         outside.advance(1.0F / 30.0F, over, std::nullopt);
@@ -564,7 +564,7 @@ RELEASE_TEST_CASE("game data: an event puts the totem over its pylon on the over
         const auto prop = outside.events()->prop_position({pylon});
         REQUIRE(prop);
         REQUIRE(placed() != nullptr);
-        CHECK(length(placed()->lying.position - *prop - formats::Vec3{0.0F, 1280.0F, 0.0F}) < 1.0F);
+        CHECK(length(placed()->ground_item.position - *prop - formats::Vec3{0.0F, 1280.0F, 0.0F}) < 1.0F);
         CHECK(!outside.simulation()->can_be_picked_up(*placed()));
         flags.set(0, 17, 1);
         outside.advance(1.0F / 30.0F, over, std::nullopt);
@@ -767,14 +767,14 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
                                    const std::function<void()>& draw) {
             auto& actor = simulation.actors()[index];
             simulation.leader()->character = &member;
-            const auto lying = simulation.items().all().size();
+            const auto items_before = simulation.items().all().size();
             for (int attacks = 0; !actor.life.dead(); ++attacks) {
                 REQUIRE(attacks < 200);
                 actor.crush(true);
                 advance(0.6F);
             }
             draw();
-            const auto fallen = simulation.items().all().size() - lying;
+            const auto fallen = simulation.items().all().size() - items_before;
             CHECK((fallen == 0) == game.install.is_steam_version());
             CHECK(actor.holds.empty() == !game.install.is_steam_version());
             CHECK(!actor.can_be_searched());
@@ -786,10 +786,11 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
                 ++got;
             }
             CHECK(actor.holds.empty());
-            while (simulation.items().all().size() > lying && simulation.pick_up(simulation.items().all().back().id)) {
+            while (simulation.items().all().size() > items_before &&
+                   simulation.pick_up(simulation.items().all().back().id)) {
                 ++got;
             }
-            CHECK(simulation.items().all().size() == lying);
+            CHECK(simulation.items().all().size() == items_before);
             advance(0.1F);
             draw();
             return got;

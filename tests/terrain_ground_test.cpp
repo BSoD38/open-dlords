@@ -226,9 +226,9 @@ TEST_CASE("the height of the ground at a position is that of the triangle of its
             const auto a = at(0);
             const auto b = at(1);
             const auto c = at(2);
-            const float whole = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-            const float of_b = ((x - a[0]) * (c[1] - a[1]) - (z - a[1]) * (c[0] - a[0])) / whole;
-            const float of_c = ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])) / whole;
+            const float area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            const float of_b = ((x - a[0]) * (c[1] - a[1]) - (z - a[1]) * (c[0] - a[0])) / area;
+            const float of_c = ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
             if (of_b >= 0.0F && of_c >= 0.0F && of_b + of_c <= 1.0F) {
                 return a[2] + (b[2] - a[2]) * of_b + (c[2] - a[2]) * of_c;
             }

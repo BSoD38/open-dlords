@@ -44,7 +44,7 @@ void Growth::earn(data::Character& member, std::int32_t worth) const {
     member.bank += paid;
 }
 
-int Growth::rise(data::Character& member) const {
+int Growth::level_up(data::Character& member) const {
     if (is_dead(member)) {
         return 0;
     }

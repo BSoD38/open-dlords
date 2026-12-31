@@ -44,8 +44,8 @@ constexpr std::uint32_t texts_of_a_quest = 10;
 constexpr std::uint32_t task_of_a_quest = 2;
 constexpr std::int8_t quest_open = 1;
 
-constexpr float aside_width = 360.0F;
-constexpr float aside_padding = 6.0F;
+constexpr float overhead_text_width = 360.0F;
+constexpr float text_padding = 6.0F;
 constexpr ImGuiWindowFlags in_its_place = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
                                           ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
 
@@ -431,8 +431,8 @@ void Ui::show(Play& play) {
     }
     const auto* talk = play.talk();
     talks_ = talk != nullptr;
-    if (plain(Role::Asides)) {
-        show_asides(play);
+    if (plain(Role::OverheadTexts)) {
+        show_overhead_texts(play);
     }
     if (plain(Role::Vitals) || plain(Role::Breath)) {
         show_vitals(play);
@@ -890,17 +890,16 @@ void Ui::show_body(const simulation::Actor& body, Play& play) {
 
 void Ui::show_gains(const Play& play) const {
     auto* behind = ImGui::GetBackgroundDrawList();
-    float y = 2.0F * aside_padding;
+    float y = 2.0F * text_padding;
     for (const auto& [got, seconds_left] : play.gains()) {
         const auto text = got.gold ? std::to_string(got.amount) + " gold"
                                    : (got.amount > 1 ? std::to_string(got.amount) + " x " : "") +
                                          name_of(items_, got.item) + " picked up";
         const auto size = ImGui::CalcTextSize(text.c_str());
-        behind->AddRectFilled({aside_padding, y - aside_padding},
-                              {size.x + 3.0F * aside_padding, y + size.y + aside_padding}, IM_COL32(0, 0, 0, 170),
-                              4.0F);
-        behind->AddText({2.0F * aside_padding, y}, IM_COL32_WHITE, text.c_str());
-        y += size.y + 2.0F * aside_padding;
+        behind->AddRectFilled({text_padding, y - text_padding},
+                              {size.x + 3.0F * text_padding, y + size.y + text_padding}, IM_COL32(0, 0, 0, 170), 4.0F);
+        behind->AddText({2.0F * text_padding, y}, IM_COL32_WHITE, text.c_str());
+        y += size.y + 2.0F * text_padding;
     }
 }
 
@@ -923,31 +922,31 @@ void Ui::show_vitals(const Play& play) const {
         return;
     }
     const auto size = ImGui::CalcTextSize(text.c_str());
-    const ImVec2 corner{2.0F * aside_padding, display.y - size.y - 2.0F * aside_padding};
+    const ImVec2 corner{2.0F * text_padding, display.y - size.y - 2.0F * text_padding};
     auto* behind = ImGui::GetBackgroundDrawList();
-    behind->AddRectFilled({corner.x - aside_padding, corner.y - aside_padding},
-                          {corner.x + size.x + aside_padding, corner.y + size.y + aside_padding},
-                          IM_COL32(0, 0, 0, 170), 4.0F);
+    behind->AddRectFilled({corner.x - text_padding, corner.y - text_padding},
+                          {corner.x + size.x + text_padding, corner.y + size.y + text_padding}, IM_COL32(0, 0, 0, 170),
+                          4.0F);
     behind->AddText(corner, play.leader().dead() ? IM_COL32(255, 96, 96, 255) : IM_COL32_WHITE, text.c_str());
 }
 
-void Ui::show_asides(const Play& play) const {
+void Ui::show_overhead_texts(const Play& play) const {
     const auto& display = ImGui::GetIO().DisplaySize;
     if (display.y <= 0.0F) {
         return;
     }
     auto* behind = ImGui::GetBackgroundDrawList();
-    for (const auto& aside : play.asides()) {
-        const auto at = play.on_screen(aside.above, display.x / display.y);
+    for (const auto& overhead : play.overhead_texts()) {
+        const auto at = play.on_screen(overhead.above, display.x / display.y);
         if (!at) {
             continue;
         }
-        const auto size = ImGui::CalcTextSize(aside.text.c_str(), nullptr, false, aside_width);
-        const ImVec2 corner{at->x * display.x - size.x / 2.0F, at->y * display.y - size.y - 2.0F * aside_padding};
-        behind->AddRectFilled({corner.x - aside_padding, corner.y - aside_padding},
-                              {corner.x + size.x + aside_padding, corner.y + size.y + aside_padding},
+        const auto size = ImGui::CalcTextSize(overhead.text.c_str(), nullptr, false, overhead_text_width);
+        const ImVec2 corner{at->x * display.x - size.x / 2.0F, at->y * display.y - size.y - 2.0F * text_padding};
+        behind->AddRectFilled({corner.x - text_padding, corner.y - text_padding},
+                              {corner.x + size.x + text_padding, corner.y + size.y + text_padding},
                               IM_COL32(0, 0, 0, 170), 4.0F);
-        behind->AddText(ImGui::GetFont(), ImGui::GetFontSize(), corner, IM_COL32_WHITE, aside.text.c_str(), nullptr,
-                        aside_width);
+        behind->AddText(ImGui::GetFont(), ImGui::GetFontSize(), corner, IM_COL32_WHITE, overhead.text.c_str(), nullptr,
+                        overhead_text_width);
     }
 }

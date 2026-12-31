@@ -308,7 +308,7 @@ one: the gates are the way the level opens up.
 
 ## What the code here does
 
-- `odl::level::lying` gives an item the emitter of the table above, and `placed_items` the
+- `odl::level::ground_item` gives an item the emitter of the table above, and `placed_items` the
   smoke that its record asks for. `level::carried_emitter` says where it is.
   `odl::terrain::placed_items_of` does the same for the items of the overworld. Both scenes
   make those emitters with the ones of props, and so run each for three seconds before it is

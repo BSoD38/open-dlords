@@ -122,8 +122,8 @@ Image upload_rg8_snorm(const Device& device, VkExtent2D extent, std::span<const 
             pairs.size() != std::size_t{extent.width} * extent.height * 2) {
         throw RenderError("a texture whose parts do not fit its size");
     }
-    const Level whole{0, 0, extent, std::as_bytes(pairs)};
-    return upload(device, VK_FORMAT_R8G8_SNORM, std::span(&whole, 1));
+    const Level level{0, 0, extent, std::as_bytes(pairs)};
+    return upload(device, VK_FORMAT_R8G8_SNORM, std::span(&level, 1));
 }
 
 Image make_rgb565_texture_array(const Device& device, std::uint32_t size, std::uint32_t count) {

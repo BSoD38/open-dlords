@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/effects/billboard.h"
-#include "engine/effects/effect_lives.h"
+#include "engine/effects/active_effects.h"
 #include "engine/effects/light.h"
 #include "engine/effects/random.h"
 #include "engine/formats/vec3.h"

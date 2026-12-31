@@ -5,7 +5,7 @@
 #include "engine/assets/tables.h"
 #include "engine/camera/follow.h"
 #include "engine/data/segment_table.h"
-#include "engine/effects/effect_lives.h"
+#include "engine/effects/active_effects.h"
 #include "engine/formats/terrain.h"
 #include "engine/formats/terrain_files.h"
 #include "engine/level/fog.h"
@@ -78,7 +78,7 @@ public:
     // What the leader is drawn dressed by. Null without a leader.
     const level::MembersDress* leaders_dress() const { return leader_ ? &leader_->dress : nullptr; }
     // Advances the overworld by `seconds`, with or without a party member in it.
-    void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
+    void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Target>& member);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
               const std::optional<LightBearer>& bearer);
@@ -300,7 +300,7 @@ private:
     // `Simulation::props()`. They stay there when their blocks are unloaded.
     std::map<std::uint32_t, std::size_t> turning_;
     ShownProps shown_props_;
-    // What `LyingItems::changes` was when the items were last shown.
+    // What `GroundItems::changes` was when the items were last shown.
     std::uint32_t item_changes_ = 0;
     bool missiles_shown_ = false;
     EmittersOfItems emitters_of_items_;

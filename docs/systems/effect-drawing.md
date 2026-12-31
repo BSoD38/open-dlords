@@ -126,14 +126,14 @@ A flare is a light and nothing else.
 **A sprite** is added to what is behind it, with a half size of 256 unless the table says
 otherwise. Its texture goes one frame further every 33 ms. The burst's goes one frame every
 62 ms and the burst ends with the last, which is where
-[its life](effect-lights.md#how-the-lit-kinds-live) comes from.
+[its life](effect-lights.md#how-the-lit-kinds-behave) comes from.
 
 **A glow** is drawn before the sprite, by its alpha, with a frame of its texture that is
 picked at random every time it is drawn. It flickers.
 
 **A missile** is drawn while it flies. Its two emitters are at the missile, aimed back along
 its path. When something stops it they emit no more, and the two of its end are made where
-[what it leaves](effect-lights.md#how-the-lit-kinds-live) is put, 256 units nearer the
+[what it leaves](effect-lights.md#how-the-lit-kinds-behave) is put, 256 units nearer the
 camera, with the directions of their kinds.
 
 **An orb** has its two emitters at its own place, aimed level and away from each other, and
@@ -208,7 +208,7 @@ kinds](effect-lights.md#the-kinds-that-are-lit) do beside their names.
 | 101 | 16,384 | | A row of 98 | | 32 with 98 | A burst |
 
 They fly until something stops them, the world or [a creature](#how-an-effect-gives-its-spell),
-as [the lit missiles](effect-lights.md#how-the-lit-kinds-live) do. Only a missile that leaves
+as [the lit missiles](effect-lights.md#how-the-lit-kinds-behave) do. Only a missile that leaves
 something is moved 256 units nearer the camera before it ends: one that leaves nothing makes the
 emitters of its end where it was stopped.
 
@@ -812,7 +812,7 @@ and no darker than 64 of 255 (`00412be0`).
 
 **What stops it.** A particle with flag 0x8 or 0x10 asks the world whether anything is in
 its way from where it was to where it is now, as [a flying effect
-does](effect-lights.md#how-the-lit-kinds-live). With flag 0x8 it bounces: it leaves the
+does](effect-lights.md#how-the-lit-kinds-behave). With flag 0x8 it bounces: it leaves the
 surface the way a mirror would send it, at 0.8 of its speed, and its age starts again. With
 flag 0x10 it ends there.
 
@@ -869,7 +869,7 @@ two seconds then. `odl::scene::EffectsOfStatuses` launches and ends those of a l
 
 **What carries a spell flies in the simulation.** `odl::simulation::SpellFlights` launches the
 effect of a spell, moves it with each step of the simulation, and says where its spell arrives
-and whom it touches with what share of the dose. It draws nothing: an `effects::EffectLives`
+and whom it touches with what share of the dose. It draws nothing: an `effects::ActiveEffects`
 moves its missiles, beams and emitters and an `effects::Flow` its sprites, the same two that
 move a drawn effect. The simulation asks for the drawn effect of each launch among its
 `effect_launches`, with the number of the flight in `Bound::flight`. Such an effect is not moved

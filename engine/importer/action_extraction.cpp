@@ -227,13 +227,13 @@ private:
         }
         const auto& first = calls.front();
         const bool once = first.loops == 1;
-        const bool whole = first.to == Call::To::WholeBody;
+        const bool whole_body = first.to == Call::To::WholeBody;
         const bool with_next = calls.size() == 2 && calls[1].to == Call::To::Next && calls[1].loops == 0;
-        if (first.to == Call::To::Next || first.loops > 1 || (whole && once ? !with_next : calls.size() != 1)) {
+        if (first.to == Call::To::Next || first.loops > 1 || (whole_body && once ? !with_next : calls.size() != 1)) {
             throw FormatError("actions: an action played in a way the importer does not know");
         }
         ActionTable::Play play;
-        play.way = whole ? (once ? Way::Once : Way::Loop) : (once ? Way::Over : Way::Held);
+        play.way = whole_body ? (once ? Way::Once : Way::Loop) : (once ? Way::Over : Way::Held);
         play.animation = play.mirrored = animation_of(first);
         play.ease = first.ease;
         if (with_next) {

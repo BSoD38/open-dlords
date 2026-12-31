@@ -97,7 +97,7 @@ private:
     void show_character(Play& play);
     void show_body(const odl::simulation::Actor& body, Play& play);
     void show_gains(const Play& play) const;
-    void show_asides(const Play& play) const;
+    void show_overhead_texts(const Play& play) const;
     // The plain line of the vitals and of the breath, with what is plain of the two.
     void show_vitals(const Play& play) const;
 

@@ -19,7 +19,7 @@ constexpr float min_range = 1.0F;
 constexpr auto sample_step = static_cast<float>(formats::LevelLightmaps::luxel_size);
 
 // The game computes in integers, truncating the fraction.
-std::int64_t whole(float number) {
+std::int64_t truncated(float number) {
     constexpr float farthest = 1.0e9F;
     return static_cast<std::int64_t>(std::clamp(number, -farthest, farthest));
 }
@@ -33,7 +33,7 @@ std::size_t paint_face(LevelMesh& mesh, const LevelBsp& bsp, const LightmapPatch
     const float full_range = std::max(light.range, min_range);
     const float from_plane = dot(plane.normal, light.position) - plane.distance;
     // The spot's radius is the light's range less its distance from the wall's plane.
-    const auto radius = whole(static_cast<float>(whole(full_range)) - std::abs(from_plane));
+    const auto radius = truncated(static_cast<float>(truncated(full_range)) - std::abs(from_plane));
     if (radius < 1) {
         return 0;
     }
@@ -48,19 +48,19 @@ std::size_t paint_face(LevelMesh& mesh, const LevelBsp& bsp, const LightmapPatch
 
     std::size_t raised = 0;
     for (std::uint32_t row = 0; row < patch.height; ++row) {
-        const auto along_t = std::abs(whole(foot_t - static_cast<float>(row) * sample_step));
+        const auto along_t = std::abs(truncated(foot_t - static_cast<float>(row) * sample_step));
         auto* texel = &mesh.lightmap.rgba[(std::size_t{patch.y + row} * mesh.lightmap.width + patch.x) * 4];
         for (std::uint32_t column = 0; column < patch.width; ++column, texel += 4) {
-            const auto along_s = std::abs(whole(foot_s - static_cast<float>(column) * sample_step));
+            const auto along_s = std::abs(truncated(foot_s - static_cast<float>(column) * sample_step));
             // The game's distance metric between a sample and the foot of the light.
             const auto from_foot = std::max(along_s, along_t) + (std::min(along_s, along_t) >> 1);
             if (from_foot >= radius) {
                 continue;
             }
             const auto left = static_cast<float>(radius - from_foot);
-            const auto red = whole(left * per_unit[0]);
-            const auto green = whole(left * per_unit[1]);
-            const auto blue = whole(left * per_unit[2]);
+            const auto red = truncated(left * per_unit[0]);
+            const auto green = truncated(left * per_unit[1]);
+            const auto blue = truncated(left * per_unit[2]);
             // The game's samples are RGB565.
             const auto given =
                 formats::rgb565_to_rgb888(static_cast<std::uint16_t>((red >> 3) << 11 | (green >> 2) << 5 | blue >> 3));

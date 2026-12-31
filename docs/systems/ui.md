@@ -393,7 +393,7 @@ The UI is made of **parts**. A part shows one **role**, which is what it is for,
 |---|---|---|
 | `Vitals` | `vitals` | The name, the hit points, the mana and the death of the member |
 | `Notices` | `notices` | What the member has just received |
-| `Asides` | `asides` | The text over the head of a character |
+| `OverheadTexts` | `overhead_texts` | The text over the head of a character |
 | `Conversation` | `conversation` | A talk with a character |
 | `Loot` | `loot` | What is on a body that the member searches |
 | `NewMember` | `new_member` | The making of a new member |
@@ -565,7 +565,7 @@ its palette.
 It shows a game of Steam too, for who asks for it: an install of Steam has its art, and
 Steam's rules have all that it shows. It has no place for the mana of Steam. Of the two
 totals that Steam has for a level, the bar of the experience goes by the one that the rules
-ask for and not by the one that Steam shows, so it is full when the member rises.
+ask for and not by the one that Steam shows, so it is full when the member levels up.
 
 ### The member frame
 

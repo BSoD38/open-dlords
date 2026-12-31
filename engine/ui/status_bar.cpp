@@ -46,7 +46,7 @@ void StatusBar::add(std::vector<Sprite>& sprites, const Member& member, double s
                            {x * scale, y * scale, width * scale, texture.height * scale},
                            filter});
     };
-    const auto whole = [&](const Texture& texture, float x, float y) { put(texture, texture.width, x, y); };
+    const auto put_full = [&](const Texture& texture, float x, float y) { put(texture, texture.width, x, y); };
     const auto frame_count = static_cast<std::size_t>(std::max(seconds, 0.0) / seconds_per_frame);
     // A bar that has `part` of `all`, with the frames of its animation.
     const auto bar = [&](std::int64_t part, std::int64_t all, std::span<const Texture> frames, float y) {
@@ -56,9 +56,9 @@ void StatusBar::add(std::vector<Sprite>& sprites, const Member& member, double s
         }
     };
 
-    whole(background, 0.0F, 0.0F);
+    put_full(background, 0.0F, 0.0F);
     if (const auto portrait = portraits.find(member.body_type); portrait != portraits.end()) {
-        whole(portrait->second, 6.0F, 6.0F);
+        put_full(portrait->second, 6.0F, 6.0F);
     }
     // The name is cut to what fits in 122 pixels and centred on 114, by a half that is a whole number.
     const auto name = member.name.substr(0, count_fitting(name_font, member.name, 122.0F));
@@ -68,7 +68,7 @@ void StatusBar::add(std::vector<Sprite>& sprites, const Member& member, double s
     bar(std::int64_t{member.experience} - member.experience_of_level,
         std::int64_t{member.experience_of_next_level} - member.experience_of_level, experience, 39.0F);
     if (member.poisoned) {
-        whole(poison, 157.0F, 30.0F);
+        put_full(poison, 157.0F, 30.0F);
     }
 }
 

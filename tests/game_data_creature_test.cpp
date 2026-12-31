@@ -144,7 +144,7 @@ RELEASE_TEST_CASE("game data: a member of the party gets about in every level, a
                 CAPTURE(i);
                 const auto start = waypoint.position * world_units_per_level_unit;
                 odl::simulation::PartyMovement member(start, static_cast<float>(random() % 1024),
-                                                      odl::simulation::member_at(start).body);
+                                                      odl::simulation::target_at(start).body);
                 ++starts;
                 bool in_a_wall = false;
                 float farthest = 0.0F;
@@ -768,7 +768,7 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
                 }
                 odl::simulation::ActingCreature acting(creature, kind, 300.0F, std::move(script));
                 // Somewhere near, in its sight.
-                std::optional<odl::simulation::Member> member;
+                std::optional<odl::simulation::Target> member;
                 const auto someone = odl::simulation::body_of(MonsterRecord{});
                 for (int turn = 0; turn < 16 && !member; ++turn) {
                     const float angle = static_cast<float>(turn) * std::numbers::pi_v<float> / 8.0F;
@@ -781,7 +781,7 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
                 }
                 std::minstd_rand random;
                 odl::simulation::WorldFlags flags;
-                const auto live = [&](float seconds, const std::optional<odl::simulation::Member>& with) {
+                const auto live = [&](float seconds, const std::optional<odl::simulation::Target>& with) {
                     constexpr float frame = 1.0F / 30.0F;
                     float until_up = std::numeric_limits<float>::infinity();
                     for (float now = 0.0F; now < seconds; now += frame) {

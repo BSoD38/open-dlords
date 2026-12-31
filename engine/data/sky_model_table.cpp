@@ -17,7 +17,7 @@ constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::b
 // Raise whenever the layout or the meaning of a field changes.
 constexpr std::uint32_t format_version = 1;
 
-void require_whole(const SkyModelTable& table) {
+void require_valid(const SkyModelTable& table) {
     if (table.files.size() % SkyModelTable::weathers != 0 || table.skies() > SkyModelTable::max_skies) {
         throw FormatError("sky models: not a model for each weather under a number of skies");
     }
@@ -50,12 +50,12 @@ SkyModelTable SkyModelTable::parse(std::span<const std::byte> file) {
     if (!reader.at_end()) {
         throw FormatError("sky models: more data than the names take");
     }
-    require_whole(table);
+    require_valid(table);
     return table;
 }
 
 std::vector<std::byte> SkyModelTable::serialize() const {
-    require_whole(*this);
+    require_valid(*this);
     auto file = start_imported_file(magic, format_version, source);
     append(file, skies(), 4);
     for (const auto& name : files) {

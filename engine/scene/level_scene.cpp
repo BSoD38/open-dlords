@@ -283,8 +283,8 @@ public:
 
 private:
     struct Loaded {
-        // The whole drawable, until it is moved into the renderer.
-        model::Drawable whole;
+        // Until it is moved into the renderer.
+        model::Drawable drawable;
         // The renderer's index of it.
         std::optional<std::size_t> number;
         // The meshes without their textures, in the model's initial pose, used to compute the bounds.
@@ -299,10 +299,10 @@ private:
 
     static Loaded made_of(model::Drawable drawable) {
         Loaded model;
-        model.whole = std::move(drawable);
-        model.shape.meshes = model.whole.meshes;
-        model.shape.models = model.whole.models;
-        model.shape.animation = model.whole.animation;
+        model.drawable = std::move(drawable);
+        model.shape.meshes = model.drawable.meshes;
+        model.shape.models = model.drawable.models;
+        model.shape.animation = model.drawable.animation;
         model.pose = model.shape.initial_pose();
         return model;
     }
@@ -377,7 +377,7 @@ private:
     // An animated model is added to `moving`, if given: the game keeps an object's animation playing.
     std::size_t number_of(Loaded& model, std::vector<std::size_t>* moving) {
         if (!model.number) {
-            model.number = scene_.object_renderer_.add(std::move(model.whole));
+            model.number = scene_.object_renderer_.add(std::move(model.drawable));
             if (moving != nullptr && model.shape.animation && !model.shape.animation->still()) {
                 moving->push_back(*model.number);
             }
@@ -621,7 +621,7 @@ void LevelScene::show_items() {
     objects_.resize(first_item_);
     lit_objects_.resize(first_item_);
     // `id`: 0 for an item in flight, which is lit anew wherever it is.
-    const auto show = [&](std::uint32_t id, const level::LyingItem& item) {
+    const auto show = [&](std::uint32_t id, const level::GroundItem& item) {
         const auto model = item_model(item.model);
         if (!model) {
             return;
@@ -641,10 +641,10 @@ void LevelScene::show_items() {
         lit_objects_.push_back(std::move(made));
     };
     for (const auto& item : simulation_->items().all()) {
-        show(item.id, item.lying);
+        show(item.id, item.ground_item);
     }
     for (const auto& missile : simulation_->missiles()) {
-        show(0, missile.lying);
+        show(0, missile.ground_item);
     }
     item_changes_ = simulation_->items().changes();
     missiles_shown_ = !simulation_->missiles().empty();
@@ -742,7 +742,7 @@ void LevelScene::show_arrived() {
     }
 }
 
-void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member) {
+void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Target>& member) {
     const auto flickers_before = static_cast<std::uint64_t>(seconds_ * flickers_per_second);
     seconds_ += std::max(seconds, 0.0F);
     if (static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before) {
@@ -864,8 +864,9 @@ void LevelScene::light_what_circles() {
                                                    : std::array{200.0F, 128.0F, 255.0F},
                                360.0F, 32.0F};
     for (const auto& item : simulation_->items().all()) {
-        if (simulation_->circles(item.lying.object) && (segment == augustus || item.lying.item == shadow_crystal)) {
-            renderer_.lights.push_back(light.on_walls(item.lying.position));
+        if (simulation_->circles(item.ground_item.object) &&
+            (segment == augustus || item.ground_item.item == shadow_crystal)) {
+            renderer_.lights.push_back(light.on_walls(item.ground_item.position));
         }
     }
 }
@@ -1284,10 +1285,10 @@ void LevelScene::show_moved() {
     }
     for (std::size_t i = 0; i < shown_items_.size(); ++i) {
         const auto* item = simulation_->items().find(shown_items_[i]);
-        if (item != nullptr && item->lying.object != 0 && has_moved(item->lying.object)) {
+        if (item != nullptr && item->ground_item.object != 0 && has_moved(item->ground_item.object)) {
             const auto& drawable = object_renderer_.drawable(objects_[first_item_ + i].model);
-            put(first_item_ + i, item->lying.transform,
-                level::bounding_sphere_of(drawable, drawable.initial_pose(), item->lying.transform));
+            put(first_item_ + i, item->ground_item.transform,
+                level::bounding_sphere_of(drawable, drawable.initial_pose(), item->ground_item.transform));
         }
     }
 }

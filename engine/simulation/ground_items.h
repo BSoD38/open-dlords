@@ -15,12 +15,12 @@
 namespace odl::simulation {
 
 // The items that lie in a level or on the overworld: docs/systems/treasure.md.
-class LyingItems {
+class GroundItems {
 public:
     struct Item {
         // Unique id of the item while it lies there.
         std::uint32_t id = 0;
-        level::LyingItem lying;
+        level::GroundItem ground_item;
         // Empty for an item that never disappears.
         std::optional<float> seconds_left{};
         // Empty for an item that is made as its record says.
@@ -34,13 +34,13 @@ public:
     };
 
     // Adds the items that the level or overworld has from the start, except those already taken.
-    void place(std::span<const level::LyingItem> items);
-    void drop(const level::LyingItem& item, std::optional<float> seconds_left,
+    void place(std::span<const level::GroundItem> items);
+    void drop(const level::GroundItem& item, std::optional<float> seconds_left,
               std::optional<data::ItemMake> make = std::nullopt, bool flew = false, std::uint32_t held_by = 0);
     std::optional<Item> take(std::uint32_t id);
     // Removes the items that the prop holds.
     void take_from_prop(std::uint32_t object);
-    void put_in_slot(std::int32_t slot, const level::LyingItem& item);
+    void put_in_slot(std::int32_t slot, const level::GroundItem& item);
     void take_from_slot(std::int32_t slot);
     // Moves an item that the level or the overworld has from the start, by its object number, and turns it if it goes
     // round in a circle. False when no such item lies there.

@@ -4,6 +4,6 @@ odl_module(effects
         effect_system.cpp
         emitters.cpp
         light.cpp
-        effect_lives.cpp
+        active_effects.cpp
         stream.cpp
 )

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/effects/effect_lives.h"
+#include "engine/effects/active_effects.h"
 #include "engine/effects/random.h"
 #include "engine/effects/stream.h"
 #include "engine/formats/vec3.h"
@@ -13,7 +13,7 @@
 
 namespace odl::simulation {
 
-// The effects that carry a spell: they fly as `effects::EffectLives` and `effects::Flow` have them fly, and this says
+// The effects that carry a spell: they fly as `effects::ActiveEffects` and `effects::Flow` have them fly, and this says
 // where each spell arrives and whom it touches. The drawn effects copy them (`effects::Bound::flight`). Positions are
 // in world units, and creatures go by their numbers.
 class SpellFlights {
@@ -58,7 +58,7 @@ public:
         formats::Vec3 at;
     };
 
-    explicit SpellFlights(bool steam_version = false) : lives_(effects::EffectLives::undrawn(steam_version)) {}
+    explicit SpellFlights(bool steam_version = false) : effects_(effects::ActiveEffects::undrawn(steam_version)) {}
 
     // Returns the number of the flight. Nothing for a kind that is not implemented, and for a missile or a beam of
     // zero length.
@@ -94,7 +94,7 @@ private:
                           const effects::Surroundings& around);
     void stream(Flying& flying, float seconds, const effects::Obstacle& obstacle, const effects::Surroundings& around);
 
-    effects::EffectLives lives_;
+    effects::ActiveEffects effects_;
     effects::Random random_;
     std::vector<Flying> flying_;
     std::vector<std::pair<std::uint32_t, Launch>> launched_;

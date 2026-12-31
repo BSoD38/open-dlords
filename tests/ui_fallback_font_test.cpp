@@ -226,13 +226,13 @@ TEST_CASE("the characters of a text that fit a width are measured in the font th
     const std::string_view text = "xxxxxxxx\xC3\xAF";
     CHECK(ui::count_fitting(made, text, 50.0F) == 5);
     // With the i, the text is in the fallback font.
-    const float whole = ui::width_of(made, text);
-    CHECK(whole < 90.0F);
-    CHECK(ui::count_fitting(made, text, whole) == text.size());
+    const float full_width = ui::width_of(made, text);
+    CHECK(full_width < 90.0F);
+    CHECK(ui::count_fitting(made, text, full_width) == text.size());
     // Without the i, the x are in the font of the game.
-    const auto fitting = ui::count_fitting(made, text, whole - 1.0F);
+    const auto fitting = ui::count_fitting(made, text, full_width - 1.0F);
     CHECK(fitting < 8);
-    CHECK(ui::width_of(made, text.substr(0, fitting)) <= whole - 1.0F);
+    CHECK(ui::width_of(made, text.substr(0, fitting)) <= full_width - 1.0F);
 }
 
 TEST_CASE("a font of the game lacks the y with two dots, in whose place it has the sharp s") {

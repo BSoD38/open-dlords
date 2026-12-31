@@ -65,9 +65,9 @@ std::optional<std::uint32_t> SpellFlights::launch(const Launch& launch) {
     const effects::EffectKind kind{launch.kind};
     const effects::Bound bound{
         .source = launch.caster, .target = launch.target, .source_socket = launch.socket};
-    const auto number = lives_.launch(kind, launch.from, launch.to, bound);
+    const auto number = effects_.launch(kind, launch.from, launch.to, bound);
     if (number) {
-        flying_.push_back({.number = *number, .launch = launch, .flight = {.effect = lives_.alive().back()}});
+        flying_.push_back({.number = *number, .launch = launch, .flight = {.effect = effects_.alive().back()}});
         launched_.emplace_back(*number, launch);
     }
     return number;
@@ -83,7 +83,7 @@ void SpellFlights::drop_what_is_over() {
 }
 
 void SpellFlights::clear() {
-    lives_.clear();
+    effects_.clear();
     flying_.clear();
     launched_.clear();
     arrivals_.clear();
@@ -119,7 +119,7 @@ void SpellFlights::stream(Flying& flying, float seconds, const effects::Obstacle
         touch(flying, landed.source, landed.creature, share, 0.0F, landed.at);
     }
     if (flight.flow.is_over(*stream)) {
-        lives_.end(flying.number);
+        effects_.end(flying.number);
         flight.over = true;
     }
 }
@@ -129,17 +129,17 @@ void SpellFlights::advance(float seconds, const effects::Obstacle& obstacle, con
     if (flying_.empty() || !(seconds > 0.0F)) {
         return;
     }
-    lives_.advance(seconds, obstacle, {}, around);
+    effects_.advance(seconds, obstacle, {}, around);
     for (auto& flying : flying_) {
         auto& flight = flying.flight;
         if (flight.over) {
             continue;
         }
-        const auto alive = std::ranges::find(lives_.alive(), flying.number, &effects::Effect::id);
-        const auto ending = std::ranges::find(lives_.endings(), flying.number, &effects::Ending::id);
-        const bool ends = ending != lives_.endings().end();
-        const float lasted = alive != lives_.alive().end() ? seconds : std::min(seconds, flight.effect.seconds_left);
-        if (alive != lives_.alive().end()) {
+        const auto alive = std::ranges::find(effects_.alive(), flying.number, &effects::Effect::id);
+        const auto ending = std::ranges::find(effects_.endings(), flying.number, &effects::Ending::id);
+        const bool ends = ending != effects_.endings().end();
+        const float lasted = alive != effects_.alive().end() ? seconds : std::min(seconds, flight.effect.seconds_left);
+        if (alive != effects_.alive().end()) {
             flight.effect = *alive;
         } else {
             flight.over = true;
@@ -149,17 +149,17 @@ void SpellFlights::advance(float seconds, const effects::Obstacle& obstacle, con
             }
         }
         const auto& effect = flight.effect;
-        const auto life = lives_.life_of(effect.kind);
-        const bool flies = life.speed > 0.0F;
+        const auto behaviour = effects_.behaviour_of(effect.kind);
+        const bool flies = behaviour.speed > 0.0F;
         flying.seconds += seconds;
-        if (life.stream) {
+        if (behaviour.stream) {
             stream(flying, seconds, obstacle, around);
         }
         const auto area = area_of(effect.kind.number);
         if (area && flying.seconds > area->after) {
             touch_all_within(flying, area->reach, lasted, flight.flow.cloud_at.value_or(effect.position), around);
         }
-        if (life.beam) {
+        if (behaviour.beam) {
             // As in the game, lightning strikes its target even through a wall.
             const bool strikes = !effects::is_lightning(effect.kind) || flying.seconds > lightning_strikes_after;
             const auto struck = effects::is_lightning(effect.kind) && !effect.met
@@ -169,7 +169,7 @@ void SpellFlights::advance(float seconds, const effects::Obstacle& obstacle, con
                 touch(flying, effect.bound.source, *struck, lasted, 0.0F, effect.end);
             }
         }
-        const bool arrives = !area && !life.stream && !life.beam && !flying.given &&
+        const bool arrives = !area && !behaviour.stream && !behaviour.beam && !flying.given &&
                              (ends || (!flies && flying.seconds > arrives_after(effect.kind.number)));
         if (arrives) {
             const bool sent_back = effect.bound.source != flying.launch.caster;

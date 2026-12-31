@@ -74,7 +74,7 @@ std::optional<effects::EffectKind> launch_named(std::string_view name) {
     const auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), number);
     const effects::EffectKind kind{number};
     const bool a_number = error == std::errc{} && end == name.data() + name.size();
-    return a_number && effects::life_of(kind, 1) ? std::optional(kind) : std::nullopt;
+    return a_number && effects::behaviour_of(kind, 1) ? std::optional(kind) : std::nullopt;
 }
 
 std::optional<LaunchedOn> creature_ahead(std::span<simulation::Actor> actors, const formats::Vec3& eye,
@@ -90,13 +90,13 @@ std::optional<LaunchedOn> creature_ahead(std::span<simulation::Actor> actors, co
 
 void launch(scene::Effects& effects, effects::EffectKind kind, const formats::Vec3& camera, const formats::Vec3& ahead,
             const effects::Obstacle& obstacle, const std::optional<LaunchedOn>& on) {
-    const auto life = effects::life_of(kind, effects.burst_frames()).value_or(effects::Life{});
-    if (on && (life.follows != effects::Follows::Nothing || life.homing || kind.number == bubbles)) {
+    const auto behaviour = effects::behaviour_of(kind, effects.burst_frames()).value_or(effects::EffectBehaviour{});
+    if (on && (behaviour.follows != effects::Follows::Nothing || behaviour.homing || kind.number == bubbles)) {
         effects.launch(kind, camera, on->middle, {on->creature, on->creature, socket_of(kind, *on)});
-    } else if (life.beam || life.stream) {
-        effects.launch(kind, camera + under_the_camera, camera + ahead * (life.beam ? beam_ahead : stream_ahead));
+    } else if (behaviour.beam || behaviour.stream) {
+        effects.launch(kind, camera + under_the_camera, camera + ahead * (behaviour.beam ? beam_ahead : stream_ahead));
     } else {
-        effects.launch(kind, camera, life.speed > 0.0F ? camera + ahead : staying(camera, ahead, obstacle));
+        effects.launch(kind, camera, behaviour.speed > 0.0F ? camera + ahead : staying(camera, ahead, obstacle));
     }
 }
 

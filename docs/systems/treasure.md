@@ -205,7 +205,7 @@ continues up to the capacity, or 1 slot short of it for list items.
   creature leaves, on its body and beside it.
 - `odl::rules::rolled_make` makes a find, and `make_in_a_kit` what a new member is given. An
   `odl::data::ItemMake` goes with the item from where it lies to who carries it.
-- `odl::simulation::LyingItems` has the items that lie in a level or on the overworld: those
+- `odl::simulation::GroundItems` has the items that lie in a level or on the overworld: those
   that are placed there and those that something has dropped.
 - `odl::simulation::Simulation` drops them, has the leader pick one up (`pick_up`), and has it
   take one from a body (`take_from`). What has become of them is in [a saved

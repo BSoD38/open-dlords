@@ -23,7 +23,7 @@ public:
     // of levels gained. The Collector's Edition does this when the character page opens (`004ec760`), the Steam
     // release in every frame (`0050aa10`), where it also turns the banked experience into skill points.
     // `SpellBook::learn_of_the_level` has the spells that a level of the Steam release brings.
-    int rise(data::Character& member) const;
+    int level_up(data::Character& member) const;
     // The total experience of a level. The Steam release goes by `asked` and shows `shown`.
     struct LevelExperience {
         std::int32_t asked = 0;

@@ -13,7 +13,7 @@ odl_module(simulation
         event_harm.cpp
         event_puzzles.cpp
         hit_effects.cpp
-        lying_items.cpp
+        ground_items.cpp
         obstacles.cpp
         party_member.cpp
         party_movement.cpp

@@ -29,7 +29,7 @@ bool valid_file(std::string_view name) {
            usable(name.substr(0, dot)) && usable(name.substr(dot + 1));
 }
 
-void require_whole(const SpriteKindTable& table) {
+void require_valid(const SpriteKindTable& table) {
     if (table.kinds.size() > SpriteKindTable::max_kinds) {
         throw FormatError("sprite kinds: too many kinds");
     }
@@ -69,12 +69,12 @@ SpriteKindTable SpriteKindTable::parse(std::span<const std::byte> file) {
     if (!reader.at_end()) {
         throw FormatError("sprite kinds: more data than the kinds take");
     }
-    require_whole(table);
+    require_valid(table);
     return table;
 }
 
 std::vector<std::byte> SpriteKindTable::serialize() const {
-    require_whole(*this);
+    require_valid(*this);
     auto file = start_imported_file(magic, format_version, source);
     append(file, kinds.size(), 4);
     for (const auto& kind : kinds) {

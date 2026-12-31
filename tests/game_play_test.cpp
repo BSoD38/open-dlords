@@ -537,7 +537,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         play->end_talk();
         wait();
         CHECK(play->talk() == nullptr);
-        CHECK(!play->asides().empty());
+        CHECK(!play->overhead_texts().empty());
 
         // He does not give a second letter to a member who comes back, also in a saved game.
         speak_to(37);
@@ -761,9 +761,9 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
-        const int whole = play->most_hit_points();
-        CHECK(whole > 20);
-        CHECK(play->character().hit_points == whole);
+        const int full_health = play->most_hit_points();
+        CHECK(full_health > 20);
+        CHECK(play->character().hit_points == full_health);
         const auto wait = [&](float seconds, const Controls::Input& input = {}) {
             for (int i = 0; i < static_cast<int>(seconds * 60.0F); ++i) {
                 play->advance(frame, input);
@@ -771,7 +771,7 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         };
         // Beside the messenger, where a new game begins.
         wait(10.0F);
-        CHECK(play->character().hit_points == whole);
+        CHECK(play->character().hit_points == full_health);
 
         // In front of the sewer gate, prop 331, with the state set that makes the goblins attack.
         auto before_the_gate = play->save();
@@ -803,7 +803,7 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         CHECK_THROWS(play->save());
         play->load(before_the_gate);
         CHECK(!play->leader().dead());
-        CHECK(play->character().hit_points == whole);
+        CHECK(play->character().hit_points == full_health);
     }
 }
 
@@ -933,8 +933,8 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger and the guard of F
                 Controls::Input input;
                 input.steering.strikes = true;
                 play->advance(frame, input);
-                const auto asides = play->asides();
-                answered = answered || std::ranges::find(asides, answer, &Play::Aside::text) != asides.end();
+                const auto texts = play->overhead_texts();
+                answered = answered || std::ranges::find(texts, answer, &Play::OverheadText::text) != texts.end();
             }
             CHECK(!whom->life.behaviour().provoked);
             CHECK(!whom->life.fights());
@@ -1324,9 +1324,9 @@ RELEASE_TEST_CASE("game data: in the play scene a member opens a chest on the ov
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
         const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
         const auto dropped = [&] {
-            std::vector<simulation::LyingItems::Item> items;
+            std::vector<simulation::GroundItems::Item> items;
             std::ranges::copy_if(there().items().all(), std::back_inserter(items),
-                                 [](const auto& item) { return item.lying.object == 0; });
+                                 [](const auto& item) { return item.ground_item.object == 0; });
             return items;
         };
         const auto wait = [&](int frames) {
@@ -1370,20 +1370,20 @@ RELEASE_TEST_CASE("game data: in the play scene a member opens a chest on the ov
         // Each is picked up separately, and after a load the other still lies there.
         const auto gold = play->character().gold;
         const auto carried = play->character().carried.size();
-        stand_before(held.front().lying.position, towards_it, 0.0F);
+        stand_before(held.front().ground_item.position, towards_it, 0.0F);
         const auto both = dropped();
         REQUIRE(both.size() == 2);
         // They can lie so close together that the member stands nearer to the second one.
-        const auto away = [&](const simulation::LyingItems::Item& item) {
-            const auto way = item.lying.position - play->leader().movement.feet();
+        const auto away = [&](const simulation::GroundItems::Item& item) {
+            const auto way = item.ground_item.position - play->leader().movement.feet();
             return std::hypot(way.x, way.z);
         };
         const auto& farther = away(both[0]) <= away(both[1]) ? both[1] : both[0];
         play->use_what_is_ahead();
         CHECK(play->gains().size() == 1);
         REQUIRE(dropped().size() == 1);
-        CHECK(dropped().front().lying.item == farther.lying.item);
-        stand_before(farther.lying.position, towards_it, 0.0F);
+        CHECK(dropped().front().ground_item.item == farther.ground_item.item);
+        stand_before(farther.ground_item.position, towards_it, 0.0F);
         REQUIRE(dropped().size() == 1);
         play->use_what_is_ahead();
         CHECK(dropped().empty());
@@ -1945,7 +1945,8 @@ RELEASE_TEST_CASE("game data: in the play scene a member changes its weapons and
             const auto& simulation = std::as_const(*play).simulation();
             run(0.7F);
             REQUIRE(simulation.missiles().size() == 1);
-            CHECK(simulation.missiles().front().lying.item == items.item(static_cast<std::size_t>(bow)).projectile_item);
+            CHECK(simulation.missiles().front().ground_item.item ==
+                  items.item(static_cast<std::size_t>(bow)).projectile_item);
             run(3.0F);
             CHECK(play->leader().can_use_items());
             play->swap_weapons();
@@ -2135,7 +2136,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member with a bow in hand stan
             const auto* base = play->leader().playing().find(model::Playback::Role::Base);
             stood = base != nullptr && base->number == simulation::creature_stance::fighting_with_bow;
         }
-        CHECK(play->leader().as_member().foe.has_value());
+        CHECK(play->leader().as_a_target().foe.has_value());
     }
 }
 
@@ -2555,21 +2556,21 @@ RELEASE_TEST_CASE("game data: in the play scene the ballista of the sewer throws
         bool loaded = false;
         int flown = 0;
         bool was_flying = false;
-        const int whole = play->character().hit_points;
-        for (int i = 0; i < 60 * 60 && play->character().hit_points == whole; ++i) {
+        const int full_health = play->character().hit_points;
+        for (int i = 0; i < 60 * 60 && play->character().hit_points == full_health; ++i) {
             play->advance(frame, {});
             loaded = loaded || holds_the_spear();
             const auto missiles = simulation.missiles();
             CHECK(missiles.size() <= 1);
             for (const auto& missile : missiles) {
-                CHECK(missile.lying.item == spear);
+                CHECK(missile.ground_item.item == spear);
             }
             flown += !missiles.empty() && !was_flying ? 1 : 0;
             was_flying = !missiles.empty();
         }
         CHECK(loaded);
         CHECK(flown > 0);
-        CHECK(play->character().hit_points < whole);
+        CHECK(play->character().hit_points < full_health);
         CHECK(play->character().hit_points > 0);
     }
 }

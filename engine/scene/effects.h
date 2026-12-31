@@ -11,7 +11,7 @@
 #include "engine/effects/effect_system.h"
 #include "engine/effects/light.h"
 #include "engine/effects/lightning.h"
-#include "engine/effects/effect_lives.h"
+#include "engine/effects/active_effects.h"
 #include "engine/formats/vec3.h"
 #include "engine/level/fog.h"
 #include "engine/level/lighting.h"

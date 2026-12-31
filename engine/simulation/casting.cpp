@@ -8,7 +8,7 @@ void Casting::begin(const rules::Cast& cast) {
     steady_for_ = cast.steady_for;
     // The shot of a magic weapon leaves an earlier cast held.
     if (cast.held_for > 0.0F) {
-        held_for_ = whole_ = cast.held_for;
+        held_for_ = duration_ = cast.held_for;
         times_put_off_ = 0;
     }
 }
@@ -34,7 +34,7 @@ void Casting::stop() {
 
 bool Casting::bears(int damage, int most_hit_points) {
     if (held_for_ > 0.0F) {
-        held_for_ += rules::put_off(whole_, damage, most_hit_points, times_put_off_++);
+        held_for_ += rules::put_off(duration_, damage, most_hit_points, times_put_off_++);
         return true;
     }
     return is_steady();

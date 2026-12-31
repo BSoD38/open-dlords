@@ -30,7 +30,7 @@ bool valid_box(const EncounterBox& box) {
            spans(box.min.z, box.max.z);
 }
 
-void require_whole(const EncounterTable& table) {
+void require_valid(const EncounterTable& table) {
     auto cells = table.cell_order;
     std::sort(cells.begin(), cells.end());
     for (std::size_t cell = 0; cell < cells.size(); ++cell) {
@@ -190,12 +190,12 @@ EncounterTable EncounterTable::parse(std::span<const std::byte> file) {
     if (!reader.at_end()) {
         throw FormatError("encounters: more data than the tables take");
     }
-    require_whole(table);
+    require_valid(table);
     return table;
 }
 
 std::vector<std::byte> EncounterTable::serialize() const {
-    require_whole(*this);
+    require_valid(*this);
     auto file = start_imported_file(magic, format_version, source);
     for (const auto cell : cell_order) {
         append(file, cell, 1);

@@ -69,7 +69,7 @@ bool Simulation::may_go_for(const Actor& actor, const Actor& other, bool for_the
 }
 
 // 1.5C `004957e0` and `00494f20`, Steam `004ab0f0` and `004aa800`.
-bool Simulation::look_for_a_target(Actor& actor, const std::optional<Member>& member) {
+bool Simulation::look_for_a_target(Actor& actor, const std::optional<Target>& member) {
     auto& life = actor.life;
     const bool for_the_party =
         life.behaviour().ally || (life.disposition().insane && rules::below(random_, 2) == 0);
@@ -83,7 +83,7 @@ bool Simulation::look_for_a_target(Actor& actor, const std::optional<Member>& me
         within = std::min(within, life.away_from(actor_with(*life.behaviour().target)->as_a_target()) - nearer_by);
     }
     std::optional<std::uint32_t> found;
-    const auto consider = [&](const Member& somebody) {
+    const auto consider = [&](const Target& somebody) {
         if (const auto away = life.notices(somebody, within, paths_)) {
             within = *away;
             found = somebody.number;
@@ -103,8 +103,8 @@ bool Simulation::look_for_a_target(Actor& actor, const std::optional<Member>& me
     return for_the_party;
 }
 
-std::optional<Member> Simulation::target_or_candidate(Actor& actor, float seconds,
-                                                      const std::optional<Member>& member) {
+std::optional<Target> Simulation::target_or_candidate(Actor& actor, float seconds,
+                                                      const std::optional<Target>& member) {
     auto& life = actor.life;
     const auto& behaviour = life.behaviour();
     if (behaviour.target) {
@@ -155,7 +155,7 @@ bool Simulation::can_hurt_the_leader(const Actor& actor) const {
 std::optional<std::uint32_t> Simulation::target_hit_by(const Actor& attacker, float more_reach, bool second) const {
     std::optional<std::uint32_t> met;
     float nearest = std::numeric_limits<float>::infinity();
-    const auto consider = [&](const Member& somebody) {
+    const auto consider = [&](const Target& somebody) {
         const auto away = attacker.life.hit_score_on(somebody, more_reach, second, paths_);
         if (away && *away < nearest) {
             nearest = *away;
@@ -163,7 +163,7 @@ std::optional<std::uint32_t> Simulation::target_hit_by(const Actor& attacker, fl
         }
     };
     if (can_hurt_the_leader(attacker)) {
-        consider(leader_->as_member());
+        consider(leader_->as_a_target());
     }
     if (sides_matter_) {
         for (const auto& other : actors_) {

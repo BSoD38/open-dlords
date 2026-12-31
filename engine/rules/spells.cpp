@@ -57,7 +57,7 @@ constexpr std::uint32_t bits(std::initializer_list<Condition> conditions) {
 }
 constexpr std::uint32_t holds = bits({Condition::Asleep, Condition::Paralysed, Condition::Frozen, Condition::InVines});
 
-SpellEffect blast(const Dice& dice, const DamageTraits& damage_traits, const Growing& radius, float whole_within) {
+SpellEffect blast(const Dice& dice, const DamageTraits& damage_traits, const Growing& radius, float full_within) {
     return {.work = Work::Damage,
             .centre = Centre::Point,
             .whom = Whom::Foes,
@@ -65,7 +65,7 @@ SpellEffect blast(const Dice& dice, const DamageTraits& damage_traits, const Gro
             .grows = true,
             .dice = dice,
             .radius = radius,
-            .whole_within = whole_within,
+            .full_within = full_within,
             .damage_traits = damage_traits};
 }
 
@@ -78,12 +78,12 @@ SpellEffect sting(const Dice& dice) {
     auto effect = bolt(dice, magic);
     effect.centre = Centre::Point;
     effect.radius = {1536};
-    effect.whole_within = 2.0F / 3.0F;
+    effect.full_within = 2.0F / 3.0F;
     return effect;
 }
 
 SpellEffect condition_round(Centre centre, std::optional<Condition> condition, const Dice& seconds,
-                            const Growing& radius, float whole_within, bool grows) {
+                            const Growing& radius, float full_within, bool grows) {
     return {.work = Work::Condition,
             .centre = centre,
             .whom = Whom::ByMind,
@@ -91,7 +91,7 @@ SpellEffect condition_round(Centre centre, std::optional<Condition> condition, c
             .grows = grows,
             .dice = seconds,
             .radius = radius,
-            .whole_within = whole_within,
+            .full_within = full_within,
             .damage_traits = petrification,
             .condition = condition};
 }
@@ -160,7 +160,7 @@ void fill_both(Effects& at) {
     at[19].with_members = true;
     at[19].dosing = Dosing::ByDistance;
     at[19].radius = {5120};
-    at[19].whole_within = 0.5F;
+    at[19].full_within = 0.5F;
     for (const std::size_t spell : {18, 19, 20, 21}) {
         at[spell].grows_by_level = true;
     }
@@ -265,7 +265,7 @@ void fill_collectors(Effects& at) {
 
     at[1].dosing = Dosing::ByDistance;
     at[1].radius = {1792, 1792, 3584};
-    at[1].whole_within = 0.8F;
+    at[1].full_within = 0.8F;
 }
 
 void fill_steam(Effects& at) {
@@ -373,7 +373,7 @@ void fill_steam(Effects& at) {
     at[1].dosing = at[37].dosing = at[72].dosing = at[134].dosing = Dosing::ByDistance;
     at[1].radius = at[37].radius = {2304};
     at[72].radius = {2048};
-    at[1].whole_within = at[37].whole_within = at[72].whole_within = 0.8F;
+    at[1].full_within = at[37].full_within = at[72].full_within = 0.8F;
     at[35].dose = 28;
     at[36].dose = 24;
     at[37].dose = 6;
@@ -389,7 +389,7 @@ void fill_steam(Effects& at) {
     at[83].damage_traits = {DamageType::Fire, true, false};
 }
 
-int whole(float value) { return static_cast<int>(value); }
+int truncated(float value) { return static_cast<int>(value); }
 
 int share(int amount, int percent) { return amount * percent / 100; }
 
@@ -405,8 +405,8 @@ int grown_by_level(int amount, const SpellCaster& caster) {
 Dice shrunk(int count, int sides, int base, int surplus) {
     const auto highest = static_cast<float>(count * sides + base);
     float less = highest * static_cast<float>(surplus) * 0.1F - 0.5F;
-    if (-whole(less) < base) {
-        base += whole(less);
+    if (-truncated(less) < base) {
+        base += truncated(less);
     } else {
         less += static_cast<float>(base);
         base = 0;
@@ -414,7 +414,7 @@ Dice shrunk(int count, int sides, int base, int surplus) {
             less += static_cast<float>(sides);
         }
         if (less < 0 && sides > 1) {
-            sides = std::max(sides + whole(less), 2);
+            sides = std::max(sides + truncated(less), 2);
         }
     }
     return {static_cast<std::uint32_t>(count), static_cast<std::uint32_t>(sides), static_cast<std::uint32_t>(base)};
@@ -459,7 +459,7 @@ int past_shield(int damage, const SpellTarget& target, std::minstd_rand& random)
     const auto& fighter = target.fighter;
     const int rating = by_magic ? 5 : worn_rating(fighter.shield, fighter.shield_left);
     const float left = by_magic ? 100.0F : fighter.shield_left;
-    if (below(random, 100) < 10 * (whole(left) / 10 + 1) || below(random, damage) < rating) {
+    if (below(random, 100) < 10 * (truncated(left) / 10 + 1) || below(random, damage) < rating) {
         return 0;
     }
     for (int i = 0; i < rating; ++i) {
@@ -495,7 +495,7 @@ StreamDoses::Due StreamDoses::pass(int ms) {
         return due;
     }
     if (does_damage_) {
-        due.points = whole(left_ + 0.5F);
+        due.points = truncated(left_ + 0.5F);
         left_ = std::max(left_ - static_cast<float>(*due.points), 0.0F);
     }
     due.applies_statuses = touched_;
@@ -586,10 +586,10 @@ Dice Spells::grown(const Dice& dice, const SpellEffect& effect, const SpellCaste
         return static_cast<float>(amount) * static_cast<float>(over) * 0.1F + 0.5F;
     };
     if (steam_version_) {
-        base += whole(static_cast<float>(rolled + base) * (multiplier(caster) - 1));
-        base += whole(tenths(rolled + base));
+        base += truncated(static_cast<float>(rolled + base) * (multiplier(caster) - 1));
+        base += truncated(tenths(rolled + base));
     } else {
-        base += whole(tenths(rolled + base) * multiplier(caster));
+        base += truncated(tenths(rolled + base) * multiplier(caster));
     }
     return {dice.count, dice.sides, static_cast<std::uint32_t>(base)};
 }
@@ -612,7 +612,7 @@ int Spells::left_at(const SpellEffect& effect, const SpellCaster& caster, const 
         return 0;
     }
     const float edge = radius(effect, caster);
-    const float inner = edge * effect.whole_within;
+    const float inner = edge * effect.full_within;
     // Of an effect round a point the radius of the target counts twice.
     const float gap = std::max(std::max(std::trunc(apart) - target.radius + 512, 0.0F) -
                                    (effect.one_target ? 0 : target.radius),
@@ -620,7 +620,7 @@ int Spells::left_at(const SpellEffect& effect, const SpellCaster& caster, const 
     if (inner >= edge || gap <= inner) {
         return amount;
     }
-    return std::clamp(whole((edge - gap) * static_cast<float>(amount) / (edge - inner)), 0, amount);
+    return std::clamp(truncated((edge - gap) * static_cast<float>(amount) / (edge - inner)), 0, amount);
 }
 
 bool Spells::meets(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target,
@@ -752,7 +752,7 @@ int Spells::by_difficulty(int damage, const SpellCaster& caster, const SpellTarg
         return damage;
     }
     if (caster.power.strength > 1) {
-        return whole(static_cast<float>(damage) * caster.power.strength);
+        return truncated(static_cast<float>(damage) * caster.power.strength);
     }
     return caster.power.strength < 1 && damage > 3 ? damage - below(random, damage / 4 + 2) : damage;
 }
@@ -850,7 +850,7 @@ std::optional<float> Spells::seconds_of_status(const SpellEffect& effect, const 
 }
 
 int Spells::aura(const SpellEffect& effect, const SpellCaster& caster) const {
-    return whole(grown(effect.aura, effect, caster));
+    return truncated(grown(effect.aura, effect, caster));
 }
 
 SpellCure Spells::cure(const SpellEffect& effect, const SpellCaster& caster, int most_hit_points,
@@ -913,7 +913,7 @@ int Spells::poison(const SpellEffect& effect, const SpellCaster& caster, SpellTa
     }
     const float level = static_cast<float>(effect.dice.base) * multiplier(caster);
     const float more = level * static_cast<float>(surplus(effect, caster)) * 0.1F + 0.5F;
-    return poison_of_level(whole(level + more), DamageType::Poison, caster, target, random);
+    return poison_of_level(truncated(level + more), DamageType::Poison, caster, target, random);
 }
 
 // 1.5C `004a7160`, Steam `004c09e0`.
@@ -941,7 +941,7 @@ std::optional<float> Spells::dose(const SpellEffect& effect, const SpellCaster& 
         if (measure >= edge || parts <= 0) {
             return std::nullopt;
         }
-        const float inner = edge * effect.whole_within;
+        const float inner = edge * effect.full_within;
         const float part = std::min((edge - measure) / (edge - inner), 1.0F);
         return effect.dose * part * seconds / parts;
     }

@@ -289,14 +289,14 @@ X86Flow x86_follow_routine(const PeImage& image, std::uint32_t entry) {
         to_follow.pop_back();
         while (met.insert(address).second) {
             if (flow.instructions == followed_instruction_limit) {
-                flow.whole = false;
+                flow.complete = false;
                 return flow;
             }
             Decoded instruction;
             try {
                 instruction = decode(image, address);
             } catch (const FormatError&) {
-                flow.whole = false;
+                flow.complete = false;
                 break;
             }
             ++flow.instructions;
@@ -329,7 +329,7 @@ X86Flow x86_follow_routine(const PeImage& image, std::uint32_t entry) {
                 continue;
             }
             if (opcode == 0xFF && operation >= 2 && operation <= 5) {
-                flow.whole = false;
+                flow.complete = false;
                 if (operation == 4 && instruction.indexed_table) {
                     const auto targets = jump_targets(image, *instruction.indexed_table, entry);
                     to_follow.insert(to_follow.end(), targets.begin(), targets.end());
