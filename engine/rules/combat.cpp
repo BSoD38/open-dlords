@@ -27,6 +27,7 @@ constexpr int plate = 15;
 // A delay that every creature adds to the attack delay of its record (1.5C `0042cbb0`, and `0042c1e0` and `0042c620`
 // for a shot and a throw).
 constexpr double attack_base_delay_ms = 500.0;
+constexpr int min_attack_delay_ms = 200;
 constexpr double shot_base_delay_ms = 1166.0;
 
 double percent(std::minstd_rand& random) { return below(random, 10000) / 100.0; }
@@ -507,6 +508,61 @@ std::array<int, 6> CombatRules::resistances(const data::Character& character, co
     return percent;
 }
 
+CombatRules::Sheet CombatRules::sheet(const data::Character& character, const data::ItemTable& items,
+                                      bool with_gear) const {
+    struct OfHeraldry {
+        int number;
+        Sheet adds;
+    };
+    static constexpr std::array of_heraldries{
+        OfHeraldry{0, {.strike = 2}},
+        OfHeraldry{3, {.speed_percent = 10}},
+        OfHeraldry{6, {.damage_percent = 10}},
+        OfHeraldry{9, {.strike = 2, .parry = 2}},
+        OfHeraldry{11, {.influence = 15}},
+        OfHeraldry{12, {.strike = 2, .speed_percent = 10, .parry = 4}},
+        OfHeraldry{21, {.strike = 3}},
+        OfHeraldry{22, {.damage_percent = 10, .speed_percent = 10}},
+        OfHeraldry{24, {.parry = 4}},
+        OfHeraldry{25, {.strike = 4, .damage_percent = 20, .speed_percent = 20}},
+        OfHeraldry{28, {.strike = 4, .speed_percent = 20}},
+        OfHeraldry{31, {.speed_percent = 20, .parry = 5}},
+        OfHeraldry{32, {.speed_percent = 10}},
+        OfHeraldry{33, {.strike = 2, .damage_percent = 10, .speed_percent = 10}},
+        OfHeraldry{35, {.strike = 2, .damage_percent = 10, .parry = 2}},
+        OfHeraldry{38, {.strike = 1, .damage_percent = 5, .parry = 1}},
+    };
+    const auto fighter = player_fighter(character, items);
+    const int over = fighter.strength - 25;
+    const int least_agile_ms = collectors::attack_interval_ms(0);
+    int interval_ms = collectors::attack_interval_ms(fighter.agility);
+    Sheet sheet{.strike = fighter.dexterity,
+                .damage_percent = std::max(over, 0),
+                .parry = fighter.parry - fighter.worn_parry,
+                .influence = attribute_in_use(character, data::Honor) / 2};
+    if (with_gear) {
+        sheet.strike += (fighter.strike - fighter.dexterity) / 2;
+        sheet.damage_percent += fighter.damage_bonus_percent - over;
+        sheet.parry += fighter.worn_parry;
+        interval_ms = std::max(delay_ms(character, items), min_attack_delay_ms);
+        each_item_that_adds(character, items, steam_version_, [&](const data::ItemRecord& item, const auto& carried) {
+            sheet.influence += item.influence_bonus + bonus_of(carried.make, influence_bonus);
+        });
+    }
+    for (const auto& [number, adds] : of_heraldries) {
+        if ((character.heraldries >> number & 1U) != 0) {
+            sheet.strike += adds.strike;
+            sheet.damage_percent += adds.damage_percent;
+            sheet.speed_percent += adds.speed_percent;
+            sheet.parry += adds.parry;
+            sheet.influence += adds.influence;
+        }
+    }
+    // The whole sum is cut to an integer, towards 0.
+    sheet.speed_percent = (100 * least_agile_ms + (sheet.speed_percent - 100) * interval_ms) / interval_ms;
+    return sheet;
+}
+
 int CombatRules::damage_past_armour(int damage, std::optional<int> attacker_level, const Fighter& target,
                                     std::minstd_rand& random) const {
     return steam_version_ ? past_armour(*this, damage, attacker_level.value_or(target.level), target,
@@ -770,8 +826,7 @@ int CombatRules::delay_ms(const data::Character& character, const data::ItemTabl
 }
 
 float CombatRules::attack_delay(const data::Character& character, const data::ItemTable& items) const {
-    constexpr int min_ms = 200;
-    return static_cast<float>(std::max(delay_ms(character, items), min_ms)) / 1000.0F;
+    return static_cast<float>(std::max(delay_ms(character, items), min_attack_delay_ms)) / 1000.0F;
 }
 
 float CombatRules::shot_delay(const data::Character& character, const data::ItemTable& items, bool thrown) const {

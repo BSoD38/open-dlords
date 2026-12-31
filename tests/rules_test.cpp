@@ -925,6 +925,43 @@ TEST_CASE("a deep fall hurts a player, less with its Athletics, and in the Steam
     CHECK(damage(true, 6655.0F) == std::pair{0, 0});
 }
 
+TEST_CASE("the numbers of a player in the Collector's Edition, without its gear and with it") {
+    using odl::rules::CombatRules;
+    const CombatRules rules(false);
+    odl::data::Character character;
+    character.hit_points = 50;
+    character.attributes = {30, 20, 21, 20, 20, 25};
+    odl::data::ItemTable items;
+    odl::data::ItemRecord armour;
+    armour.category = odl::data::ItemRecord::Armour;
+    armour.strike_bonus = 3;
+    armour.parry_bonus = 2;
+    armour.damage_bonus_percent = -15;
+    armour.influence_bonus = 4;
+    armour.attack_delay = -124;
+    armour.required_strength = 32;
+    items.items = {armour};
+    character.carried = {{1, 1, true}};
+
+    // An attack every 610 ms at an Agility of 20, where the quickest at 12 is every 724.
+    const auto bare = rules.sheet(character, items, false);
+    CHECK(bare == CombatRules::Sheet{21, 5, 18, 5, 12});
+    // It lacks 2 of the Strength that the armour asks for: 2 less strike and parry, and 50 ms.
+    const auto geared = rules.sheet(character, items, true);
+    CHECK(geared == CombatRules::Sheet{21 + 3 - 2, 5 - 15, 35, 5 + 2 - 2, 12 + 4});
+
+    character.heraldries = std::uint64_t{1} << 12 | std::uint64_t{1} << 11;
+    CHECK(rules.sheet(character, items, false) == CombatRules::Sheet{23, 5, 28, 9, 27});
+    character.attributes[odl::data::Strength] = 10;
+    CHECK(rules.sheet(character, {}, true).damage_percent == 0);
+
+    // 100 × 724 / 900 is 80.4.
+    character.heraldries = 0;
+    items.items[0].required_strength = 0;
+    items.items[0].attack_delay = 290;
+    CHECK(rules.sheet(character, items, true).speed_percent == -19);
+}
+
 TEST_CASE("the attack delay of a player goes by its Agility, and it swings quicker with its level in the Steam release "
           "alone") {
     odl::data::Character character;

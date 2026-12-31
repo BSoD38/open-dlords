@@ -236,6 +236,19 @@ public:
     // record of a shield adds none (1.5C `004defe0` and `00418900`, Steam `004fae80` and `0041eb50`).
     std::array<int, 6> resistances(const data::Character& character, const data::ItemTable& items,
                                    const data::Race& race) const;
+    // The numbers of a player on the pages of the Collector's Edition, with those that the heraldries add (1.5C
+    // `004eb090` and `004d8c20`). `speed_percent` is how much quicker than one with an Agility of 12 it attacks.
+    struct Sheet {
+        int strike = 0;
+        int damage_percent = 0;
+        int speed_percent = 0;
+        int parry = 0;
+        int influence = 0;
+
+        bool operator==(const Sheet&) const = default;
+    };
+    // Without its gear a player keeps what the gear adds to its attributes.
+    Sheet sheet(const data::Character& character, const data::ItemTable& items, bool with_gear) const;
     // The player as the attacker of one hit of a melee move (1.5C `00426d60`, Steam `0042b0d0`). `weapon` deals the
     // hit: the empty hand is an item too. `style` is `Move::style`, and `second` is `Hit::second`. It adds the skill
     // of the weapon, or Kung Fu for a style that counts it. The second hit of a move has 10 less strike and half the
