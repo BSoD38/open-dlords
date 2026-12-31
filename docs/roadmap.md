@@ -350,6 +350,14 @@ is built in this phase at the latest.
       ([systems/combat.md](systems/combat.md#what-the-code-here-does)). It is drawn in what it wears
       and holds
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-player-wears-and-holds))
+- [ ] The rest of what the scripts of the NPCs do. An instruction that the engine does not have is
+      passed over and a function that it does not have gives 0, both without a word, so a quest can
+      take the wrong turn unnoticed. Left: the experience, the attributes and the heraldries that a
+      script gives, and how it heals its NPC; further classes; the topics that it turns on and off;
+      the flags and the timers of the world; what an NPC puts on, which way it turns at once, and
+      the props that it moves; whether a player is in a fight or in a given level; and the riddle of
+      script 84. Trade waits for the shop, the choice of a heraldry for its screen, and the sounds
+      for the audio ([systems/npc-scripts.md](systems/npc-scripts.md#instructions))
 - [ ] The rest of a fight hand to hand: the skills that add to an attack as a status does
       (Sneak, Backstab, Critical Strike, Inflict Wounds, Crushing Blow). A player has its
       combos by the direction it steps in, its attack in a jump, their finishers, its second
@@ -391,6 +399,9 @@ is built in this phase at the latest.
       critical hits, the power and the influence
 - [ ] Buying, selling and training, with the [stock of the shops](systems/treasure.md#shop-stock)
       ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
+- [ ] Stealing from an NPC, with the skill for it
+      ([systems/character-growth.md](systems/character-growth.md#the-skills)), and telling the NPC's
+      script of it, as nearly every script has an answer
 - [ ] The growth of a player by the rules of each release. The player that is played earns by its
       kills, levels up, spends its points on attributes and skills on a page of its own, and
       gains experience in the skill of its weapon. Left: further classes, skill experience from
@@ -403,9 +414,11 @@ is built in this phase at the latest.
       frost and the stone that show on a body
 - [x] Spells, cast by players and by creatures, with what they summon
       ([systems/spells.md](systems/spells.md#what-the-code-here-does))
-- [ ] The spells that wait for something else: Time Warp for a clock that goes on in play, and
-      Resurrection for the dead that can be brought back
-- [ ] Props of the overworld that turn, open and break, as those of a level do
+- [ ] A clock that goes on in play, and with it day and night. The hour stays what it was at the start
+      or in the saved game
+- [ ] The spells that wait for something else: Time Warp for that clock, and Resurrection for the dead
+      that can be brought back
+- [x] Props of the overworld that turn, open and break, as those of a level do
       ([systems/prop-animation.md](systems/prop-animation.md#what-the-code-here-does))
 - [ ] Random encounters: the overworld and the levels have them, an event or one of two items
       turns them on and off, a talk holds them off, and each creature is made stronger by the
@@ -432,6 +445,10 @@ is built in this phase at the latest.
 - [x] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in
       that UI layer: both versions' screens, played with the mouse
       ([systems/ui.md](systems/ui.md#the-lock-screen))
+- [ ] A main menu: a new game, the saved games, the options and the way out, shown at the start, on
+      leaving a game and after its end. Without one the program opens the window for a new character,
+      and it takes a restart to make another, or to load another's saved game once the player has
+      a quick save ([systems/ui.md](systems/ui.md#not-there-yet))
 - [ ] Audio and video playback, with the sounds of attacks, casts, doors, props and events
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an
       optional Steamworks backend. Interoperating with the original clients is a non-goal.
