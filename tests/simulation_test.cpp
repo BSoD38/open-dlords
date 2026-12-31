@@ -56,6 +56,18 @@ model::Drawable wall() {
     return drawable;
 }
 
+// Lies level, 1,000 units out to each side.
+model::Drawable platform() {
+    auto drawable = wall();
+    auto& vertices = drawable.meshes.front().vertices;
+    vertices.clear();
+    for (const auto& place :
+         std::initializer_list<Vec3>{{-1000, -1000, 0}, {1000, -1000, 0}, {1000, 1000, 0}, {-1000, 1000, 0}}) {
+        vertices.push_back({place, {}, {}});
+    }
+    return drawable;
+}
+
 // A one-second animation that moves the bone along x through `places`.
 model::Animation slide(const std::vector<float>& places) {
     model::Animation made;
@@ -148,6 +160,20 @@ struct World {
         trigger.active = true;
         trigger.state = state;
         trigger.arguments[0] = creature;
+        tables.triggers.triggers.push_back(trigger);
+    }
+    // Runs one instruction with these arguments when the flag changes.
+    void on_change(std::int16_t state, EventScripts::Opcode opcode, const std::vector<std::int32_t>& arguments) {
+        EventScripts::Instruction instruction{opcode, false, {}, std::nullopt};
+        formats::SceneTriggers::Trigger trigger;
+        for (std::size_t i = 0; i < arguments.size(); ++i) {
+            instruction.arguments.push_back(static_cast<std::uint16_t>(i));
+            trigger.arguments[i] = arguments[i];
+        }
+        trigger.event = std::to_string(scripts.events.size());
+        trigger.active = true;
+        trigger.state = state;
+        scripts.events.push_back({trigger.event, {}, {}, {instruction}});
         tables.triggers.triggers.push_back(trigger);
     }
     void add_switch(std::uint32_t object, std::int16_t state, std::uint8_t of_flags) {
@@ -1698,6 +1724,128 @@ TEST_CASE("a switch that is used turns its prop where its record says so, and wa
     CHECK(!props[0].on());
 }
 
+TEST_CASE("nobody uses what an event or the level has made unusable") {
+    constexpr std::int32_t first = this_level * 100000;
+    World world;
+    world.add_switch(1, 7, formats::SceneSwitches::Switch::turns_prop);
+    world.add_switch(2, 8, formats::SceneSwitches::Switch::turns_prop);
+    world.on_change(9, EventScripts::SetUsable, {first + 1, 0});
+    world.on_change(9, EventScripts::SetUsable, {first + 2, 1});
+    world.start();
+    auto& simulation = *world.simulation;
+    auto second = world.prop(2);
+    second.prop.unusable = true;
+    simulation.add_props(std::vector{world.prop(1), second});
+    CHECK(simulation.can_use(1));
+    CHECK(!simulation.can_use(2));
+    CHECK(!simulation.use(2, world.now));
+    CHECK(!simulation.props()[1].on());
+    world.flags.set(segment, 9, 1);
+    world.live(frame);
+    CHECK(!simulation.can_use(1));
+    CHECK(!simulation.use(1, world.now));
+    CHECK(simulation.can_use(2));
+    CHECK(simulation.use(2, world.now));
+}
+
+TEST_CASE("a prop that events move is in the way where it is now, and goes there as soon as it is made") {
+    constexpr std::int32_t first = this_level * 100000;
+    World world;
+    world.on_change(9, EventScripts::SwapProps, {first + 1, first + 2});
+    world.start();
+    const model::AnimationSet none;
+    auto near = world.prop(1);
+    auto far = world.prop(2, PropRecord::Passable);
+    near.model.animations = far.model.animations = &none;
+    near.model.sphere = level::BoundingSphere{{10, 0, 0}, 5};
+    far.prop.position = {1600, 0, 0};
+    far.prop.transform = model::world_transform(far.prop.position, {}, 1.0F);
+    world.simulation->add_props(std::vector{near, far});
+    REQUIRE(world.simulation->props().size() == 2);
+    const auto at_first = wall_begins(world.simulation->obstacles());
+    REQUIRE(at_first);
+    world.flags.set(segment, 9, 1);
+    world.live(frame);
+    CHECK(wall_begins(world.simulation->obstacles()) == doctest::Approx(*at_first + 1600.0F));
+    CHECK(world.simulation->props()[0].prop().position == formats::Vec3{1600, 0, 0});
+    CHECK(world.simulation->props()[1].prop().position == formats::Vec3{});
+    CHECK(world.simulation->props()[0].shown().sphere->centre == formats::Vec3{110, 0, 0});
+    const auto moved = world.simulation->walked_props();
+    CHECK(std::vector(moved.begin(), moved.end()) == std::vector<std::uint32_t>{1, 2});
+
+    const auto state = world.events->state();
+    world.simulation.reset();
+    world.events.emplace(segment, world.tables, world.scripts, world.flags, &state);
+    world.simulation.emplace(world.bsp, world.waypoints, level::MovingDoors{}, this_level, world.flags, &*world.events);
+    world.simulation->add_props(std::vector{near, far});
+    world.simulation->settle(0.0);
+    CHECK(wall_begins(world.simulation->obstacles()) == doctest::Approx(*at_first + 1600.0F));
+}
+
+TEST_CASE("an isle of shadow that goes round a point carries the leader who stands on it") {
+    constexpr std::int32_t first = this_level * 100000;
+    constexpr Vec3 centre{-4000, 160, 0};
+    const auto is_carried = [&](std::uint16_t kind) {
+        World world;
+        world.drawable = platform();
+        const model::AnimationSet none;
+        // A quarter of a turn a second.
+        world.on_change(9, EventScripts::CircleProp, {first + 1, -4000, 160, 0, this_level, 256, 500, 0});
+        world.start();
+        auto isle = world.prop(1);
+        isle.model.animations = &none;
+        isle.prop.kind = kind;
+        isle.prop.position = centre + Vec3{0, 0, 500};
+        isle.prop.transform = model::world_transform(isle.prop.position, {}, 1.0F);
+        world.simulation->add_props(std::vector{isle});
+        world.simulation->lead({30, isle.prop.position + Vec3{50, 0, 30}, 0.0F, world.actions});
+        world.live(0.5F);
+        CHECK(world.simulation->leader()->movement.feet().y == doctest::Approx(160.0F));
+        world.flags.set(segment, 9, 1);
+        world.live(1.0F);
+        const auto& prop = world.simulation->props()[0].prop();
+        CHECK(length(prop.position - (centre + Vec3{500, 0, 0})) < 30.0F);
+        CHECK(prop.angles.x == (kind == 285 ? 0.0F : prop.angles.y));
+        return length(world.simulation->leader()->movement.feet() - (prop.position + Vec3{50, 0, 30})) < 1.0F;
+    };
+    CHECK(is_carried(285));
+    CHECK(!is_carried(284));
+}
+
+TEST_CASE("a doorway whose door moves is cleared of everybody, and a wall holds who is pushed out of it") {
+    constexpr std::int32_t first = this_level * 100000;
+    World world;
+    // The door goes on moving for as long as flag 8 is set.
+    world.flags.set(segment, 8, 1);
+    world.on_change(9, EventScripts::RotateDoor, {first + 1, 10, 8, 0, 0});
+    world.on_change(0, EventScripts::PushOut, {first + 1, 1, 100000, 1});
+    formats::SceneBounds::Area doorway;
+    doorway.level = this_level;
+    doorway.active = true;
+    doorway.watch = formats::SceneBounds::Watch::Creature;
+    doorway.trigger = 2;
+    doorway.min = {-2400, -1000, -5000};
+    doorway.max = {0, 1000, 5000};
+    world.tables.bounds.areas.push_back(doorway);
+    world.start();
+    auto stands = creature_at(-100, 0, 1);
+    stands.dormant = true;
+    // The wall begins at -160.
+    auto by_the_wall = creature_at(-30, 0, 2);
+    by_the_wall.dormant = true;
+    world.add(stands);
+    world.add(by_the_wall);
+    world.simulation->lead({30, creature_at(-90, 200, 0).position, 0.0F, world.actions});
+    world.live(2.0F * frame);
+    CHECK(world.simulation->actors()[0].creature.position.x == -1600.0F);
+    world.flags.set(segment, 9, 1);
+    world.live(3.0F * frame);
+    CHECK(world.simulation->actors()[0].creature.position.x == doctest::Approx(-2400.0F));
+    CHECK(world.simulation->leader()->movement.feet().x == doctest::Approx(-2400.0F));
+    CHECK(world.simulation->actors()[1].creature.position.x > -480.0F);
+    CHECK(world.simulation->actors()[1].creature.position.x < -160.0F);
+}
+
 TEST_CASE("a switch that an event sets leaves its prop at rest in the new position, without turning there") {
     World world;
     world.animations = sliding({animation::off, animation::turning_on, animation::on, animation::turning_off});
@@ -2352,6 +2500,31 @@ TEST_CASE("an item that the level has is taken once, with what its trap and its 
     world.character.hit_points = 0;
     world.simulation->leader()->lose(1, rules::Fights(false));
     CHECK(!world.simulation->pick_up(id_of(world.altar)));
+}
+
+TEST_CASE("an event moves an item that lies in the level, and keeps everybody from taking it") {
+    constexpr std::int32_t first = this_level * 100000;
+    WorldWithTreasure world;
+    world.on_change(9, EventScripts::CircleProp, {first + 5, -4000, 160, 0, this_level, 0, 500, 256});
+    world.on_change(10, EventScripts::SetUsable, {first + 5, 0});
+    world.begin(false);
+    auto lying = *level::lying(world.relic, world.chest_at, {0, 0, 7}, world.items, world.item_models).item;
+    lying.object = 5;
+    world.simulation->add_items(std::vector{lying});
+    const auto& item = world.simulation->items().all().front();
+    const auto changes = world.simulation->items().changes();
+    world.flags.set(segment, 9, 1);
+    world.live(2.0F * frame);
+    CHECK(length(item.lying.position - Vec3{-3500, 160, 0}) < 0.01F);
+    CHECK(item.lying.angles == Vec3{256, 256, 7});
+    CHECK(length(level::world_position(item.lying.transform, {}) - item.lying.position) < 0.01F);
+    CHECK(world.simulation->circles(5));
+    CHECK(!world.simulation->circles(0));
+    CHECK(world.simulation->items().changes() == changes);
+    CHECK(world.simulation->can_be_picked_up(item));
+    world.flags.set(segment, 10, 1);
+    world.live(frame);
+    CHECK(!world.simulation->can_be_picked_up(item));
 }
 
 TEST_CASE("what lies there for a time goes once nobody is near, or at once when the party is far away") {

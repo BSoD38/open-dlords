@@ -230,6 +230,64 @@ RELEASE_TEST_CASE("game data: a level scene stops the emitters of nine gates of 
     }
 }
 
+RELEASE_TEST_CASE("game data: two isles and a crystal of the shadow ruins go round as an event says, and an isle carries "
+                  "the leader") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root);
+        constexpr std::size_t segment = 45;
+        constexpr std::uint32_t isle = 73, crystal = 139;
+        constexpr formats::Vec3 centre{38912.0F, -1024.0F, 53760.0F};
+        render::OffscreenTarget target(*graphics, picture_size);
+        scene::LevelScene scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+        scene::SegmentLogic logic(game.install, segment);
+        scene.load(game.levels.load(assets::LevelPlace{segment, 1}), 0.0F, &logic);
+        auto& simulation = scene.simulation();
+        const auto place_of = [&](std::uint32_t object) {
+            for (const auto& prop : simulation.props()) {
+                if (prop.prop().object == object) {
+                    return prop.prop().position;
+                }
+            }
+            const auto items = simulation.items().all();
+            const auto item = std::ranges::find(items, object, [](const auto& one) { return one.lying.object; });
+            REQUIRE(item != items.end());
+            return item->lying.position;
+        };
+        const auto pass = [&](int frames) {
+            for (int i = 0; i < frames; ++i) {
+                scene.advance(1.0F / 30.0F, {}, simulation::member_at({5120.0F, 0.0F, 0.0F}));
+            }
+        };
+        const auto crystal_was = place_of(crystal);
+        pass(2);
+        const auto from_the_middle = place_of(isle) - centre;
+        CHECK(std::hypot(from_the_middle.x, from_the_middle.z) == doctest::Approx(6400.0F).epsilon(0.001));
+        CHECK(place_of(crystal) != crystal_was);
+
+        const auto top = simulation.obstacles().surface_at(place_of(isle).x, place_of(isle).z, 4096.0F);
+        REQUIRE(top);
+        const formats::Vec3 on_it{place_of(isle).x, *top, place_of(isle).z};
+        simulation.lead({30, on_it, 0.0F, game.tables.actions});
+        const auto isle_was = place_of(isle);
+        pass(60);
+        CHECK(length(place_of(isle) - isle_was) > 4000.0F);
+        const auto stands = simulation.leader()->movement.feet() - place_of(isle);
+        CHECK(std::hypot(stands.x, stands.z) < 16.0F);
+        CHECK(stands.y == doctest::Approx(on_it.y - isle_was.y).epsilon(0.05));
+
+        const auto over_it = place_of(crystal) * (1.0F / level::world_units_per_level_unit);
+        const auto camera = from_above({over_it.x, over_it.y + 100.0F, over_it.z}, 200.0F);
+        target.render([&](VkCommandBuffer commands, VkExtent2D extent) {
+            scene.draw(commands, extent, camera, std::nullopt);
+        }, blue);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in a level and in the overworld scene the effects on a creature go with it, and fade "
                   "out once it is dead") {
     for (const auto& root : install_dirs<Release>()) {

@@ -1,12 +1,14 @@
 #include "engine/simulation/scene_events.h"
 
 #include "engine/rules/dice.h"
+#include "engine/simulation/prop_animation.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
 #include <iterator>
+#include <numbers>
 #include <string>
 #include <utility>
 
@@ -28,6 +30,11 @@ constexpr int most_steps = 4096;
 
 // A level operand of a prop walk: the target is relative to where the prop is.
 constexpr std::int32_t from_where_it_is = -2;
+
+// In units of angle.
+constexpr float full_turn = 1024.0F;
+
+constexpr std::int32_t action_of(PropAction action) { return static_cast<std::int32_t>(action); }
 
 // The record of that number, counted from 1.
 template <typename Record>
@@ -184,8 +191,8 @@ data::SegmentState SceneEvents::state() const {
         }
     }
     for (const auto& [id, prop] : props_) {
-        if (prop.shown || prop.speed > 0.0F || prop.offset != Vec3{}) {
-            state.props.push_back({SceneObjectId{id}, prop.shown, prop.offset, prop.walks_to, prop.speed});
+        if (prop.now != data::SegmentState::Prop{SceneObjectId{id}}) {
+            state.props.push_back(prop.now);
         }
     }
     state.waiting = waiting_;
@@ -246,11 +253,14 @@ void SceneEvents::resume(const data::SegmentState& state) {
         }
     }
     for (const auto& was : state.props) {
-        props_[was.prop.value] = {std::nullopt, was.offset, was.walks_to, was.speed, was.shown};
+        props_[was.prop.value].now = was;
         if (was.shown) {
             outcome_.shown.push_back({was.prop, *was.shown});
         }
-        if (was.offset != Vec3{}) {
+        if (was.on) {
+            outcome_.switched.push_back({was.prop, *was.on, true});
+        }
+        if (was.offset != Vec3{} || was.in_place_of != SceneObjectId{} || was.circle) {
             outcome_.walked.push_back(was.prop);
         }
     }
@@ -275,6 +285,7 @@ void SceneEvents::begin(data::Character* member) {
 void SceneEvents::update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
                          const std::function<bool(SceneObjectId)>& gone, data::Character* member) {
     begin(member);
+    seconds_ = seconds;
     level_ = level;
     const auto found = std::ranges::find_if(occupants, [](const Occupant& occupant) { return !occupant.creature; });
     member_ = found != occupants.end() ? std::optional(*found) : std::nullopt;
@@ -386,7 +397,13 @@ void SceneEvents::pass_time(float seconds) {
 void SceneEvents::walk_props(float seconds) {
     // A walk ends when less than this distance is left.
     constexpr float near_enough = 1.0F;
-    for (auto& [id, prop] : props_) {
+    for (auto& [id, known] : props_) {
+        auto& prop = known.now;
+        if (auto& circle = prop.circle) {
+            circle->angle = std::fmod(circle->angle + circle->speed * seconds, full_turn);
+            has_moved(prop.prop);
+            continue;
+        }
         if (prop.speed <= 0.0F) {
             continue;
         }
@@ -398,15 +415,66 @@ void SceneEvents::walk_props(float seconds) {
         } else {
             prop.offset = prop.offset + left * (step / length(left));
         }
-        outcome_.walked.push_back(SceneObjectId{id});
+        has_moved(prop.prop);
     }
 }
 
-void SceneEvents::place_prop(SceneObjectId prop, const Vec3& position) { props_[prop.value].made_at = position; }
+void SceneEvents::has_moved(SceneObjectId prop) {
+    if (std::ranges::find(outcome_.walked, prop) == outcome_.walked.end()) {
+        outcome_.walked.push_back(prop);
+    }
+}
+
+void SceneEvents::place_prop(SceneObjectId prop, const Vec3& position) { prop_with(prop).made_at = position; }
+
+std::optional<Vec3> SceneEvents::place_of(const Prop& prop) const {
+    if (prop.now.in_place_of == SceneObjectId{}) {
+        return prop.made_at;
+    }
+    const auto other = props_.find(prop.now.in_place_of.value);
+    return other != props_.end() ? other->second.made_at : std::nullopt;
+}
 
 Vec3 SceneEvents::prop_offset(SceneObjectId prop) const {
     const auto found = props_.find(prop.value);
-    return found != props_.end() ? found->second.offset : Vec3{};
+    if (found == props_.end()) {
+        return {};
+    }
+    const auto position = prop_position(prop);
+    return position && found->second.made_at ? *position - *found->second.made_at : found->second.now.offset;
+}
+
+std::optional<Vec3> SceneEvents::prop_position(SceneObjectId prop) const {
+    if (const auto* circle = circle_of(prop)) {
+        const float angle = circle->angle * (2.0F * std::numbers::pi_v<float> / full_turn);
+        return circle->centre + Vec3{std::sin(angle), 0.0F, std::cos(angle)} * circle->radius;
+    }
+    const auto found = props_.find(prop.value);
+    const auto place = found != props_.end() ? place_of(found->second) : std::nullopt;
+    return place ? std::optional(*place + found->second.now.offset) : std::nullopt;
+}
+
+const data::SegmentState::Circle* SceneEvents::circle_of(SceneObjectId prop) const {
+    const auto found = props_.find(prop.value);
+    return found != props_.end() && found->second.now.circle ? &*found->second.now.circle : nullptr;
+}
+
+std::set<std::uint32_t> SceneEvents::objects_that_move() const {
+    std::set<std::uint32_t> objects;
+    for (auto trigger : tables_.triggers.triggers) {
+        const auto* event = scripts_->find(trigger.event);
+        for (std::size_t i = 0; event != nullptr && i < event->instructions.size(); ++i) {
+            const auto& instruction = event->instructions[i];
+            const auto opcode = instruction.opcode;
+            const std::size_t named = opcode == EventScripts::SwapProps ? 2
+                                      : opcode == EventScripts::WalkProp || opcode == EventScripts::CircleProp ? 1
+                                                                                                               : 0;
+            for (std::size_t each = 0; each < named; ++each) {
+                objects.insert(object_of(operand_of(trigger, instruction, each)).value);
+            }
+        }
+    }
+    return objects;
 }
 
 void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end, data::Character* member) {
@@ -520,6 +588,9 @@ bool SceneEvents::operate_switch(SceneObjectId prop, bool forced) {
 }
 
 bool SceneEvents::operate(SceneObjectId prop, data::Character* member) {
+    if (!usable(prop).value_or(true)) {
+        return false;
+    }
     begin(member);
     const auto trap = std::ranges::find(tables_.traps.traps, prop, &formats::SceneTraps::Trap::object);
     const bool armed = trap != tables_.traps.traps.end() && trap->armed;
@@ -581,7 +652,15 @@ bool SceneEvents::can_operate(SceneObjectId prop) const {
            });
 }
 
+std::optional<bool> SceneEvents::usable(SceneObjectId prop) const {
+    const auto found = props_.find(prop.value);
+    return found != props_.end() ? found->second.now.usable : std::nullopt;
+}
+
 bool SceneEvents::has_turned_on(SceneObjectId prop, bool is_container) const {
+    if (const auto found = props_.find(prop.value); found != props_.end() && found->second.now.on) {
+        return *found->second.now.on;
+    }
     const auto& traps = tables_.traps.traps;
     for (std::size_t i = 0; is_container && i < traps.size(); ++i) {
         if (traps[i].object == prop && !traps[i].armed && as_made_.traps.traps[i].armed) {
@@ -735,9 +814,68 @@ void SceneEvents::take_item(Trigger& trigger, const EventScripts::Instruction& i
 void SceneEvents::attach_item(Trigger& trigger, const EventScripts::Instruction& instruction) {
     const auto prop = operand_of(trigger, instruction, 1);
     if (prop > 0) {
-        outcome_.attached.push_back({SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(prop)),
-                                     operand_of(trigger, instruction, 0)});
+        outcome_.attached.push_back({object_of(prop), operand_of(trigger, instruction, 0)});
     }
+}
+
+void SceneEvents::turn_prop(SceneObjectId prop, bool on) {
+    prop_with(prop).now.on = on;
+    outcome_.switched.push_back({prop, on});
+}
+
+// Opcode 65 (1.5C `00458be2`, Steam `00470c27`).
+void SceneEvents::swap_props(SceneObjectId first, SceneObjectId second) {
+    auto& one = prop_with(first).now;
+    auto& other = prop_with(second).now;
+    const auto takes = [](data::SegmentState::Prop& prop, const data::SegmentState::Prop& from) {
+        const auto place = from.in_place_of == SceneObjectId{} ? from.prop : from.in_place_of;
+        prop.in_place_of = place == prop.prop ? SceneObjectId{} : place;
+        prop.offset = from.offset;
+        prop.walks_to = from.walks_to;
+        prop.speed = from.speed;
+    };
+    const auto was = one;
+    takes(one, other);
+    takes(other, was);
+    has_moved(first);
+    has_moved(second);
+}
+
+// Opcode 91 (1.5C `00454270` and `00453e30`, Steam `00468e40` and `00468a70`).
+void SceneEvents::circle_prop(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    const auto number = [&](std::size_t i) { return static_cast<float>(operand_of(trigger, instruction, i)); };
+    const auto under_way = std::ranges::count_if(props_, [](const auto& entry) {
+        return entry.second.now.circle || entry.second.now.speed > 0.0F;
+    });
+    auto& prop = prop_with(object_of(operand_of(trigger, instruction, 0)));
+    prop.now.circle = {{number(1), number(2), number(3)}, number(6), number(7), number(5),
+                       static_cast<std::int32_t>(under_way)};
+}
+
+// Opcode 89 (1.5C `00457330`, Steam `0046b6c0`).
+void SceneEvents::push_out(Trigger& trigger, const EventScripts::Instruction& instruction, const Actor& actor) {
+    const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
+    const SceneObjectId door{static_cast<std::uint32_t>(operand(0))};
+    const auto* area = record_of(tables_.bounds.areas, operand(1));
+    const bool moves = std::ranges::find(waiting_, std::optional(door), &Waiting::door) != waiting_.end();
+    if (!actor || area == nullptr || !moves) {
+        return;
+    }
+    const auto is_within = [&](float Vec3::* axis) {
+        constexpr float edge = 1.0F;
+        return area->min.*axis + edge < actor->position.*axis && actor->position.*axis < area->max.*axis - edge;
+    };
+    const auto axis = operand(3) == 0 ? &Vec3::z : &Vec3::x;
+    const float half = (area->max.*axis - area->min.*axis) / 2.0F;
+    const float from_the_middle = actor->position.*axis - (area->min.*axis + half);
+    const float away = std::abs(from_the_middle);
+    if (!is_within(&Vec3::x) || !is_within(&Vec3::z) || away <= 0.0F) {
+        return;
+    }
+    const float step = static_cast<float>(operand(2)) * (half / away - 0.5F) * seconds_;
+    Push push{actor->creature, {}};
+    push.by.*axis = std::copysign(std::min(step, half - away), from_the_middle);
+    pushes_.push_back(push);
 }
 
 // Opcodes 106 and 83 (1.5C `004575d0`, Steam `0046f3f0`).
@@ -798,8 +936,7 @@ void SceneEvents::advance_place(Trigger& trigger, const EventScripts::Instructio
 
 void SceneEvents::set_can_be_hurt(Trigger& trigger, const EventScripts::Instruction& instruction) {
     if (const auto creature = operand_of(trigger, instruction, 0); creature > 0) {
-        outcome_.vulnerabilities.push_back({SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(creature)),
-                                            operand_of(trigger, instruction, 1) == 0});
+        outcome_.vulnerabilities.push_back({object_of(creature), operand_of(trigger, instruction, 1) == 0});
     }
 }
 
@@ -830,7 +967,7 @@ void SceneEvents::start_spawner(Trigger& trigger, const EventScripts::Instructio
                     static_cast<std::uint32_t>(operand(8))};
     spawner.effect = operand(10);
     if (operand(12) > 0) {
-        spawner.prop = SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(12)));
+        spawner.prop = object_of(operand(12));
     }
     spawner.effect_height = number(13);
     spawner.delay = seconds(14);
@@ -948,7 +1085,7 @@ SceneEvents::Trigger* SceneEvents::run_to_a_call(Trigger& trigger, const Actor& 
         case EventScripts::WakeCreatures:
             for (std::size_t i = 0; i < instruction.arguments.size(); ++i) {
                 if (operand(i) > 0) {
-                    outcome_.woken.push_back(SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(i))));
+                    outcome_.woken.push_back(object_of(operand(i)));
                 }
             }
             break;
@@ -964,32 +1101,58 @@ SceneEvents::Trigger* SceneEvents::run_to_a_call(Trigger& trigger, const Actor& 
             // hides it (docs/systems/carried-emitters.md#an-event-changes-a-prop). Add each of the others with what
             // it needs: collisions, opacity, what can be used.
             if (operand(1) == 1 && operand(0) > 0) {
-                const auto prop = SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(0)));
-                props_[prop.value].shown = operand(2) != 0;
+                const auto prop = object_of(operand(0));
+                prop_with(prop).now.shown = operand(2) != 0;
                 outcome_.shown.push_back({prop, operand(2) != 0});
             }
             break;
+        case EventScripts::TurnProp:
+            // No trigger asks for another action.
+            if (operand(0) > 0 && (operand(1) == action_of(PropAction::TurnOn) ||
+                                   operand(1) == action_of(PropAction::TurnOff))) {
+                turn_prop(object_of(operand(0)), operand(1) == action_of(PropAction::TurnOn));
+            }
+            break;
+        case EventScripts::BreakProp:
+            if (operand(0) > 0) {
+                turn_prop(object_of(operand(0)), true);
+            }
+            break;
+        case EventScripts::SetUsable:
+            if (operand(0) > 0) {
+                prop_with(object_of(operand(0))).now.usable = operand(1) != 0;
+            }
+            break;
+        case EventScripts::SwapProps:
+            if (operand(0) > 0 && operand(1) > 0) {
+                swap_props(object_of(operand(0)), object_of(operand(1)));
+            }
+            break;
+        case EventScripts::CircleProp:
+            if (operand(0) > 0) {
+                circle_prop(trigger, instruction);
+            }
+            break;
+        case EventScripts::PushOut: push_out(trigger, instruction, actor); break;
         case EventScripts::WalkProp:
             if (operand(0) > 0) {
-                auto& prop = props_[SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(0))).value];
+                auto& prop = prop_with(object_of(operand(0)));
                 if (operand(4) == from_where_it_is) {
-                    prop.walks_to = (prop.speed > 0.0F ? prop.walks_to : prop.offset) + place(1);
-                } else if (prop.made_at) {
-                    prop.walks_to = place(1) - *prop.made_at;
+                    prop.now.walks_to = (prop.now.speed > 0.0F ? prop.now.walks_to : prop.now.offset) + place(1);
+                } else if (const auto from = place_of(prop)) {
+                    prop.now.walks_to = place(1) - *from;
                 } else {
                     break;
                 }
-                prop.speed = static_cast<float>(operand(5));
+                prop.now.speed = static_cast<float>(operand(5));
             }
             break;
         case EventScripts::MoveAreaToProp: {
             auto* area = record_of(tables_.bounds.areas, operand(1));
-            const auto found =
-                props_.find(SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(0))).value);
-            if (area != nullptr && found != props_.end() && found->second.made_at) {
-                const auto& prop = found->second;
+            const auto prop = prop_position(object_of(operand(0)));
+            if (area != nullptr && prop) {
                 const float height = area->max.y - area->min.y;
-                area->min.y = prop.made_at->y + prop.offset.y + static_cast<float>(operand(2));
+                area->min.y = prop->y + static_cast<float>(operand(2));
                 area->max.y = area->min.y + height;
             }
             break;

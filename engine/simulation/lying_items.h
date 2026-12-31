@@ -38,6 +38,9 @@ public:
     std::optional<Item> take(std::uint32_t id);
     // Removes the items that the prop holds.
     void take_from_prop(std::uint32_t object);
+    // Moves an item that the level or the overworld has from the start, by its object number, and turns it if it goes
+    // round in a circle. False when no such item lies there.
+    bool put(std::uint32_t object, const formats::Vec3& position, const data::SegmentState::Circle* circle);
     // Removes the items that disappear. `member` is the position of the party.
     void pass_time(float seconds, const std::optional<formats::Vec3>& member, const data::ItemTable& items);
 

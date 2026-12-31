@@ -101,7 +101,8 @@ SegmentState some_segment() {
     segment.specials = {5};
     segment.traps = {0, 8};
     segment.rolled_traps = {{3, 5, false, 2}, {4, 0, true, 0}};
-    segment.props = {{{331}, std::nullopt, {0, 2048, 0}, {0, 4096, 0}, 1024}, {{200020}, false, {}, {}, 0}};
+    segment.props = {{{331}, std::nullopt, {0, 2048, 0}, {0, 4096, 0}, 1024}, {{200020}, false, {}, {}, 0},
+                     {{200021}, {}, {}, {}, 0, {200022}, SegmentState::Circle{{1, 2, 3}, 4, 5, -6, 7}, false, true}};
     segment.waiting = {{2, 1, SegmentState::Occupant{{1, 2, 3}, odl::formats::SceneObjectId{200007}}, 0.5F, {}, {}},
                        {3, 0, {}, 0, odl::formats::SceneObjectId{200004}, 9}};
     segment.woken = {{100003}};

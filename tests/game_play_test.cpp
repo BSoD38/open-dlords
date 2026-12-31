@@ -1160,7 +1160,14 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin that was struck dead st
         REQUIRE(way_out != props.end());
         const auto place = way_out->position;
         const formats::Vec3 arrival{-45056.0F, 1024.0F, 4736.0F};
-        use(play->save(), {place.x, arrival.y, place.z}, simulation::heading_towards(arrival, place));
+        const auto try_to_leave = [&](data::Save save) {
+            use(std::move(save), {place.x, arrival.y, place.z}, simulation::heading_towards(arrival, place));
+        };
+        // Nobody leaves that way before a townsman has set this flag.
+        try_to_leave(in_town);
+        CHECK(play->level() != nullptr);
+        in_town.flags.push_back({36, 8, 1});
+        try_to_leave(in_town);
         REQUIRE(play->level() == nullptr);
         CHECK(the_dead().contains(*dead.begin()));
         CHECK(there().prop_offset(331) == gate_is_up);

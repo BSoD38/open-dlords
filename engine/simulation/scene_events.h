@@ -15,6 +15,7 @@
 #include <map>
 #include <optional>
 #include <random>
+#include <set>
 #include <span>
 #include <utility>
 #include <vector>
@@ -150,6 +151,15 @@ public:
 
         bool operator==(const Ambush&) const = default;
     };
+    // Someone in the doorway of a door that moves is moved out of it.
+    struct Push {
+        // None for the party member.
+        std::optional<formats::SceneObjectId> creature;
+        // In world units.
+        formats::Vec3 by;
+
+        bool operator==(const Push&) const = default;
+    };
     // What the events have done to the objects of one level of the segment.
     struct Outcome {
         std::vector<formats::SceneObjectId> woken;
@@ -167,7 +177,7 @@ public:
         std::vector<DoorWaypoint> waypoints;
         std::vector<Moved> moved;
         std::vector<ShownProp> shown;
-        // The props that have moved along their walk paths: `prop_offset` says how far.
+        // The props and the items that have moved: `prop_position` says where they are.
         std::vector<formats::SceneObjectId> walked;
         // shortcut: what an event spawns on a level that the party is not on waits until the party is there, and is
         // not saved; spawn it at once when several levels run at a time.
@@ -202,8 +212,10 @@ public:
                 data::Character* member = nullptr);
     // Whether the prop is a switch or has a trap that is still armed.
     bool can_operate(formats::SceneObjectId prop) const;
-    // Whether what has happened so far leaves a prop on: a switch that turns it is on, or its trap or lock has been
-    // dealt with, which opens a container. For a prop that is made after the outcome that told of it.
+    // What an event has said last: whether anybody can use the prop, or pick up the item. Empty while it is as placed.
+    std::optional<bool> usable(formats::SceneObjectId prop) const;
+    // Whether what has happened so far leaves a prop on: an event or a switch has turned it on, or its trap or lock
+    // has been dealt with, which opens a container. For a prop that is made after the outcome that told of it.
     bool has_turned_on(formats::SceneObjectId prop, bool is_container) const;
     // A door has finished the move of its `SentDoor`: see `level::MovingDoors::Arrival`.
     void door_arrived(formats::SceneObjectId door, bool open, bool at_the_end, data::Character* member = nullptr);
@@ -212,13 +224,21 @@ public:
     std::vector<SentDoor> take_doors_under_way(std::uint32_t level);
     // Sets a switch as an event does. Used for the switch that the party's arrival in the segment sets.
     void turn_switch(std::int32_t number, bool on) { turn_by_event(number, on); }
-    // Sets the position where a prop was placed, in world units from the origin of its level, for events that depend
-    // on it. A prop without a known position can still walk relative to where it is.
+    // Sets the position where a prop or an item was placed, in world units from the origin of its level, for events
+    // that depend on it. A prop without a known position can still walk relative to where it is.
     void place_prop(formats::SceneObjectId prop, const formats::Vec3& position);
-    // How far events have moved a prop from where it was placed.
+    // How far events have moved a prop from where it was placed, and where it is now. The position is empty for one
+    // that was not placed, or that has the place of another that was not.
     formats::Vec3 prop_offset(formats::SceneObjectId prop) const;
+    std::optional<formats::Vec3> prop_position(formats::SceneObjectId prop) const;
+    // Null for a prop that does not go round in a circle.
+    const data::SegmentState::Circle* circle_of(formats::SceneObjectId prop) const;
+    // The ids of the objects that some event of the segment moves.
+    std::set<std::uint32_t> objects_that_move() const;
     // What has happened to the objects of a level since the last call. Level 0 is the terrain.
     Outcome take_outcome(std::uint32_t level);
+    // Those on the level of the last update.
+    std::vector<Push> take_pushes() { return std::exchange(pushes_, {}); }
     std::optional<Moved> take_party_move() { return std::exchange(party_move_, std::nullopt); }
     // Whether the game makes random encounters in the segment, as an event or a pick-up has set it. Empty while the
     // setting of the segment holds.
@@ -244,16 +264,10 @@ private:
     using Actor = std::optional<Occupant>;
     using Waiting = data::SegmentState::Waiting;
 
-    // A prop that an event depends on or has moved.
+    // A prop that an event depends on or has changed.
     struct Prop {
         std::optional<formats::Vec3> made_at;
-        // Relative to where it was placed: its current offset, and the offset where its walk ends.
-        formats::Vec3 offset;
-        formats::Vec3 walks_to;
-        // In world units per second. 0 when it stands still.
-        float speed = 0;
-        // The visibility that an event set last.
-        std::optional<bool> shown;
+        data::SegmentState::Prop now;
     };
 
     void resume(const data::SegmentState& state);
@@ -261,6 +275,13 @@ private:
     void begin(data::Character* member);
     void pass_time(float seconds);
     void walk_props(float seconds);
+    Prop& prop_with(formats::SceneObjectId id) { return props_.try_emplace(id.value, Prop{{}, {id}}).first->second; }
+    formats::SceneObjectId object_of(std::int32_t operand) const {
+        return formats::SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand));
+    }
+    // Where the prop was placed whose place this one has.
+    std::optional<formats::Vec3> place_of(const Prop& prop) const;
+    void has_moved(formats::SceneObjectId prop);
     // Runs a trigger and those that it calls.
     void run(Trigger& trigger, const Actor& actor, std::size_t from = 0);
     // Runs a trigger from the instruction `at` until it calls another one, which is returned, or is over.
@@ -284,6 +305,10 @@ private:
     bool has_item(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor) const;
     void take_item(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor);
     void attach_item(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    void turn_prop(formats::SceneObjectId prop, bool on);
+    void swap_props(formats::SceneObjectId first, formats::SceneObjectId second);
+    void circle_prop(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    void push_out(Trigger& trigger, const formats::EventScripts::Instruction& instruction, const Actor& actor);
     // Runs a trigger, then disables it unless its record says that it repeats.
     void fire(Trigger& trigger, const Actor& actor);
     static void has_fired(Trigger& trigger);
@@ -340,6 +365,9 @@ private:
     // Keyed by object id.
     std::map<std::uint32_t, Prop> props_;
     Outcome outcome_;
+    std::vector<Push> pushes_;
+    // Of the update under way.
+    float seconds_ = 0;
     std::optional<Moved> party_move_;
     std::optional<Journey> journey_;
     std::optional<bool> encounters_on_;

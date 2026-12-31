@@ -179,13 +179,12 @@ public:
                                             const data::ItemRecord* weapon = nullptr);
     // `props` are the props of the level that are drawn. Returns, for each entry of `props()`, its index in `props`.
     std::vector<std::size_t> add_props(std::span<const ModelledProp> props);
-    // A prop of the overworld that is drawn, to be given once, when its block is first loaded. True for one that
-    // turns or breaks: it is in `props()` from then on, as the events and the saved state have left it.
-    // shortcut: creatures collide with it where it was placed; move its shape by `prop_offset` once an event makes a
-    // prop walk that also turns.
+    // A prop of the overworld that is drawn, to be given once, when its block is first loaded and all of the block
+    // have been placed. True for one that turns or breaks: it is in `props()` from then on, as the events and the
+    // saved state have left it.
     bool add_prop(const ModelledProp& prop, double now);
 
-    void add_items(std::span<const level::LyingItem> items) { lying_.place(items); }
+    void add_items(std::span<const level::LyingItem> items);
 
     // Adds the leader, the party member that the player controls.
     void lead(PartyMember leader);
@@ -201,6 +200,8 @@ public:
     // nothing can happen.
     bool use(std::uint32_t object, double now);
     bool can_use(std::uint32_t object) const;
+    // False for a prop or an item that nobody can use for now, whatever it is.
+    bool is_usable(std::uint32_t object) const;
     // The lock or the trap that the leader has come to by `use`, and what the attempt at it has come to.
     std::optional<SceneEvents::Attempt> take_attempt();
     void conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome);
@@ -247,10 +248,13 @@ public:
     std::vector<std::pair<std::uint32_t, bool>> take_shown_props() { return std::exchange(shown_props_, {}); }
     // Sets the position where the prop with this number was placed, for events that depend on it.
     void place_prop(std::uint32_t object, const formats::Vec3& position);
-    // `prop_offset` is how far events have moved a prop from where it was placed. `walked_props` are those that moved
-    // in the last update. The scene moves their drawn and solid parts to match.
+    // `prop_offset` is how far events have moved a prop from where it was placed. `walked_props` are the props and the
+    // items that moved in the last update. The scene moves what it draws of them to match, and on the overworld the
+    // solid part of a prop that does not turn.
     formats::Vec3 prop_offset(std::uint32_t object) const;
     std::span<const std::uint32_t> walked_props() const { return walked_props_; }
+    // Whether a prop or an item goes round a point.
+    bool circles(std::uint32_t object) const;
     // The effects of the blows that hit in the last update, and of other damage, and those of the spells launched
     // in it.
     std::span<const BlowEffect> blow_effects() const { return blow_effects_; }
@@ -450,6 +454,7 @@ private:
         float heading = 0;
         // The world transform of its bone for items, if it has that bone.
         std::optional<model::Matrix> gem_base{};
+        bool usable = true;
     };
     static StandingProp standing(const ModelledProp& made);
     // Null for a prop that is not there.
@@ -466,6 +471,10 @@ private:
     void run_events(float seconds, const std::optional<Member>& member);
     void see_to_the_outcome(double now);
     void send(const SceneEvents::SentDoor& sent);
+    // Moves a prop or an item to where the events have it.
+    void follow_events(formats::SceneObjectId object, double now);
+    bool leader_stands_on(const SolidProp& prop) const;
+    void push(const SceneEvents::Push& push);
     void move_solids(float seconds, double now);
     formats::SceneObjectId id_of(std::uint32_t object) const;
     ActiveProp* prop_that_turns(formats::SceneObjectId id);

@@ -470,12 +470,26 @@ release calls. What they do, for those not named above:
 
 ## What the code here does
 
-`odl::simulation::SceneEvents` passes over all of these but the [tests of
-flags](#tests-of-flags) (58, 67, 96 and 101), the [items](#items) (30, 48, 49, 80 and 99),
-opcodes 41, 76, 83, 93, 94 and 106 and those that
-[scene-logic.md](scene-logic.md#what-the-code-here-does) names. What opcode 93 says of a
+`odl::simulation::SceneEvents` does every instruction that a trigger runs, but for these,
+which it passes over:
+
+- the items that events place (50, 51, 53, 72 and 110),
+- the effects, the sounds and the lights (38, 68, 78, 90, 97, 103 and 113),
+- the pools and the fires (39 and 40), the blast (108) and the chessmen (98 and 100),
+- the gift (23), and the end (84 and 109),
+- of the [changes of a prop](carried-emitters.md#an-event-changes-a-prop) (41), all but the
+  first, which shows and hides a prop or starts and stops its emitter.
+
+Of the instructions that no trigger runs it does opcode 105 alone. What opcode 93 says of a
 creature, and what opcode 99 makes at a prop, on a level where the party is not is kept, and
 done when the party comes there.
+
+What an event says of a prop or of an item that lies is in `data::SegmentState::Prop`:
+whether it is shown, on, or can be used, whose place it has, its walk and its circle.
+`Simulation::follow_events` puts the prop where the events have it, and carries the leader
+who stands on an isle of shadow. Not as in the game: opcode 64 has no sound, and does actions
+19 and 21 alone, which are all that the triggers ask for; an item of the overworld that an
+event moves would stay where it was placed, which no trigger does.
 
 `SceneEvents` keeps the spawners, and `odl::simulation::Simulation::run_spawners` runs those
 of the level that the party is on. The others stand still until the party is there. Not as in

@@ -72,7 +72,7 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
                                 model::world_transform(position, object.angles, models.models[number].scale),
                                 object.options[0] != 0 || (kind.flags & formats::PropRecord::StartsOff) != 0,
                                 second_model_of(kind, models), object.options[0] != 0,
-                                object_number});
+                                object_number, object.options[2] != 0});
     }
     return placed;
 }

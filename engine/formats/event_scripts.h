@@ -49,11 +49,16 @@ struct EventScripts {
         RunTrigger = 55,
         MatchFlags = 58,
         MoveActor = 59,
+        TurnProp = 64,
+        SwapProps = 65,
         JumpIfSwitch = 67,
         SpawnCreature = 76,
         SwapItem = 80,
         SetQuest = 83,
         WalkProp = 86,
+        SetUsable = 88,
+        PushOut = 89,
+        CircleProp = 91,
         SetCanBeHurt = 93,
         StartSpawner = 94,
         MoveAreaToProp = 95,
@@ -64,6 +69,7 @@ struct EventScripts {
         RotateDoor = 105,
         JumpIfQuest = 106,
         MoveParty = 111,
+        BreakProp = 112,
     };
 
     struct Instruction {

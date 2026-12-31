@@ -83,6 +83,12 @@ EventScripts events() {
     add("leave", {instruction(EventScripts::ChangeSegment, {0, 1, 2, 3, 4, 5, 6, 7})});
     add("change", {instruction(EventScripts::ChangeProp, {0, 1, 2, 3})});
     add("walk", {instruction(EventScripts::WalkProp, {0, 1, 2, 3, 4, 5})});
+    add("turn prop", {instruction(EventScripts::TurnProp, {0, 1})});
+    add("break prop", {instruction(EventScripts::BreakProp, {0})});
+    add("usable", {instruction(EventScripts::SetUsable, {0, 1})});
+    add("swap props", {instruction(EventScripts::SwapProps, {0, 1})});
+    add("circle", {instruction(EventScripts::CircleProp, {0, 1, 2, 3, 4, 5, 6, 7})});
+    add("push out", {instruction(EventScripts::PushOut, {0, 1, 2, 3})});
     add("area to prop", {instruction(EventScripts::MoveAreaToProp, {0, 1, 2})});
     add("spawn", {instruction(EventScripts::SpawnCreatures, {0, 1, 2, 3, 4, 5, 6, 7, 8})});
     add("spawn one", {instruction(EventScripts::SpawnCreature, {0, 1, 2, 3, 4, 5, 6, 7})});
@@ -1150,6 +1156,151 @@ TEST_CASE("a prop walks to a place of the level once the scene has said where it
     scene.change(9);
     scene.update(this_level, 1.0F);
     CHECK(scene.running->prop_offset(prop) == formats::Vec3{0, 50, -20});
+}
+
+TEST_CASE("an event turns a prop on and off, or breaks it, also for a scene that starts later") {
+    Scene scene;
+    scene.trigger("turn prop", {200020, 19}, 8);
+    scene.trigger("turn prop", {200020, 21}, 9);
+    scene.trigger("turn prop", {200020, 22}, 10);
+    scene.trigger("break prop", {200021}, 10);
+    using Switched = std::vector<std::pair<std::uint32_t, bool>>;
+    CHECK_FALSE((scene.start(), scene.running->has_turned_on(prop, false)));
+    scene.change(8);
+    CHECK(scene.switched() == Switched{{prop.value, true}});
+    CHECK(scene.running->has_turned_on(prop, false));
+    scene.start_again();
+    CHECK(scene.running->has_turned_on(prop, false));
+    CHECK(scene.switched() == Switched{{prop.value, true}});
+    scene.change(9);
+    CHECK(scene.switched() == Switched{{prop.value, false}});
+    CHECK_FALSE(scene.running->has_turned_on(prop, false));
+    scene.change(10);
+    CHECK(scene.switched() == Switched{{200021, true}});
+}
+
+TEST_CASE("nobody uses a prop that an event has said nobody can, until another says otherwise") {
+    Scene scene;
+    scene.add_switch(prop, 3);
+    scene.trigger("usable", {200020, 0}, 8);
+    scene.trigger("usable", {200020, 1}, 9);
+    scene.start();
+    CHECK(!scene.running->usable(prop));
+    scene.change(8);
+    CHECK(scene.running->usable(prop) == false);
+    scene.start_again();
+    CHECK_FALSE(scene.running->operate(prop));
+    CHECK(scene.flag(3) == 0);
+    scene.change(9);
+    CHECK(scene.running->usable(prop) == true);
+    CHECK(scene.running->operate(prop));
+    CHECK(scene.flag(3) == 1);
+}
+
+TEST_CASE("two props that an event swaps have each other's place, also where nobody has been yet") {
+    constexpr SceneObjectId other{200021}, third{200022};
+    Scene scene;
+    scene.trigger("swap props", {200020, 200021}, 8);
+    scene.trigger("swap props", {200021, 200022}, 9);
+    scene.trigger("walk", {200020, 0, 30, 0, -2, 1000}, 10);
+    const formats::Vec3 first_place{100, 0, 0}, second_place{0, 50, 7}, third_place{1, 2, 3};
+    const auto place_them = [&] {
+        scene.running->place_prop(prop, first_place);
+        scene.running->place_prop(other, second_place);
+        scene.running->place_prop(third, third_place);
+    };
+    const auto are_at = [&](const formats::Vec3& one, const formats::Vec3& two, const formats::Vec3& three) {
+        CHECK(scene.running->prop_position(prop) == one);
+        CHECK(scene.running->prop_position(other) == two);
+        CHECK(scene.running->prop_position(third) == three);
+    };
+    scene.start();
+    CHECK(scene.running->objects_that_move() == std::set<std::uint32_t>{200020, 200021, 200022});
+    scene.change(8);
+    CHECK(!scene.running->prop_position(prop));
+    CHECK(scene.running->prop_offset(prop) == formats::Vec3{});
+    CHECK(scene.running->take_outcome(this_level).walked == std::vector{prop, other});
+    place_them();
+    are_at(second_place, first_place, third_place);
+    CHECK(scene.running->prop_offset(prop) == second_place - first_place);
+
+    scene.change(9);
+    are_at(second_place, third_place, first_place);
+    scene.start_again();
+    CHECK(scene.running->take_outcome(this_level).walked == std::vector{prop, other, third});
+    place_them();
+    are_at(second_place, third_place, first_place);
+    scene.change(10);
+    scene.update(this_level, 1.0F);
+    are_at(second_place + formats::Vec3{0, 30, 0}, third_place, first_place);
+
+    // Back where it was placed.
+    scene.change(8);
+    scene.change(9);
+    scene.change(8);
+    CHECK(scene.running->prop_position(prop) == first_place);
+}
+
+TEST_CASE("a prop that an event sets circling goes round a point for good, the more tilted the later it began") {
+    Scene scene;
+    // A quarter of a turn a second one way, and half a turn the other way.
+    scene.trigger("circle", {200020, 1000, 50, 2000, 2, 256, 100, 0}, 9);
+    scene.trigger("circle", {200021, 1000, 80, 2000, 2, -512, 10, 256}, 9);
+    scene.start();
+    scene.running->place_prop(prop, {7, 7, 7});
+    scene.change(9);
+    const auto is_at = [&](SceneObjectId object, const formats::Vec3& place, float tilt) {
+        const auto at = scene.running->prop_position(object);
+        REQUIRE(at);
+        CHECK(length(*at - place) < 0.01F);
+        REQUIRE(scene.running->circle_of(object) != nullptr);
+        CHECK(scene.running->circle_of(object)->tilt() == tilt);
+    };
+    is_at(prop, {1000, 50, 2100}, 0);
+    is_at({200021}, {1010, 80, 2000}, 256 + 128);
+    CHECK(scene.running->circle_of({200022}) == nullptr);
+    scene.update(this_level, 1.0F);
+    scene.update(this_level, 0.0F);
+    is_at(prop, {1100, 50, 2000}, 256);
+    is_at({200021}, {990, 80, 2000}, -256 + 128);
+    CHECK(scene.running->prop_offset(prop) == *scene.running->prop_position(prop) - formats::Vec3{7, 7, 7});
+    CHECK(scene.running->take_outcome(this_level).walked == std::vector<SceneObjectId>{prop, {200021}});
+    scene.start_again();
+    CHECK(scene.running->take_outcome(this_level).walked == std::vector<SceneObjectId>{prop, {200021}});
+    is_at(prop, {1100, 50, 2000}, 256);
+}
+
+TEST_CASE("whoever is in the box of a doorway is pushed out of it for as long as an event has the door on its way") {
+    using Pushes = std::vector<SceneEvents::Push>;
+    Scene scene;
+    constexpr SceneObjectId door{200003};
+    // The box spans 0 to 100. 400 units a second along x, or along z.
+    const auto along_x = scene.trigger("push out", {200003, 1, 400, 1});
+    const auto along_z = scene.trigger("push out", {200003, 2, 400, 0});
+    scene.area(0, along_x, Watch::Creature);
+    scene.area(0, along_z, Watch::Creature);
+    scene.trigger("shut", {200003, 1, 0, 0, 20, 1}, 9);
+    scene.occupants = {{{75, 50, 50}, std::nullopt}, {{48, 50, 10}, sleeper}, {{0.5F, 50, 50}, SceneObjectId{200008}}};
+    scene.update(this_level, 0.1F);
+    CHECK(scene.running->take_pushes().empty());
+
+    scene.change(9);
+    scene.running->take_pushes();
+    scene.update(this_level, 0.1F);
+    // Halfway out: (2 - 0.5) of the speed, but no farther than the edge. One in the middle or at the edge stays.
+    const auto pushes = scene.running->take_pushes();
+    REQUIRE(pushes.size() == 3);
+    CHECK(pushes[0] == SceneEvents::Push{std::nullopt, {25, 0, 0}});
+    CHECK(pushes[1] == SceneEvents::Push{sleeper, {-48, 0, 0}});
+    CHECK(pushes[2].creature == sleeper);
+    CHECK(pushes[2].by.x == 0.0F);
+    CHECK(pushes[2].by.z == doctest::Approx(-10.0F));
+    scene.update(this_level, 0.01F);
+    CHECK(scene.running->take_pushes().front().by.x == doctest::Approx(6.0F));
+
+    scene.running->door_arrived(door, false, true);
+    scene.update(this_level, 0.1F);
+    CHECK(scene.running->take_pushes() == Pushes{});
 }
 
 TEST_CASE("an event takes the box of an area to a height over a prop, and the box stays as high as it was") {

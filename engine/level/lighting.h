@@ -57,6 +57,8 @@ struct CarriedEmitter {
     // In world units.
     formats::Vec3 position;
     data::PropEmitterSetup setup;
+    // The object number of the prop that carries it, for one that was placed by hand on the overworld.
+    std::uint32_t object = 0;
 
     bool operator==(const CarriedEmitter&) const = default;
 };

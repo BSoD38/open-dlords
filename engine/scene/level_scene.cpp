@@ -776,6 +776,7 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
     for (const auto& monster : acting_monsters_) {
         place(monster);
     }
+    show_moved();
     show_active_props();
     show_what_events_say();
     give_own_poses();
@@ -818,6 +819,7 @@ void LevelScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Camera&
             renderer_.lights.push_back(effect.light.on_walls(effect.position));
         }
     }
+    light_what_circles();
     renderer_.draw(commands, extent, to_clip, model_transforms_);
 
     gather_lights(camera, bearer);
@@ -830,6 +832,25 @@ void LevelScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Camera&
     }
     if (effects_) {
         draw_effects(commands, extent, camera, shown_fog);
+    }
+}
+
+// 1.5C `00453e30`, Steam `00468a70`.
+void LevelScene::light_what_circles() {
+    constexpr std::size_t augustus = 40;
+    constexpr std::size_t shadow_ruins = 45;
+    constexpr std::uint16_t shadow_crystal = 212;
+    const auto segment = level_.place ? level_.place->segment : 0;
+    if (segment != augustus && segment != shadow_ruins) {
+        return;
+    }
+    const effects::Light light{segment == augustus ? std::array{224.0F, 224.0F, 255.0F}
+                                                   : std::array{200.0F, 128.0F, 255.0F},
+                               360.0F, 32.0F};
+    for (const auto& item : simulation_->items().all()) {
+        if (simulation_->circles(item.lying.object) && (segment == augustus || item.lying.item == shadow_crystal)) {
+            renderer_.lights.push_back(light.on_walls(item.lying.position));
+        }
     }
 }
 
@@ -1027,11 +1048,12 @@ std::vector<LevelScene::PlacedProp> LevelScene::usable_props() const {
     for (const auto& [object, sphere] : placed_props_) {
         const auto* prop = active_prop(object);
         // Without a leader, as in the viewer, using a broken prop repairs it.
-        if (prop != nullptr && prop->broken() && simulation_->leader() != nullptr) {
+        if ((prop != nullptr && prop->broken() && simulation_->leader() != nullptr) ||
+            !simulation_->is_usable(object)) {
             continue;
         }
         const bool turns = prop != nullptr && prop->can_turn();
-        const auto& shown = turns ? prop->shown().sphere : sphere;
+        const auto& shown = prop != nullptr ? prop->shown().sphere : sphere;
         if (shown && (turns || std::as_const(*simulation_).can_use(object))) {
             usable.push_back({object, level::BoundingSphere{in_world_units(shown->centre),
                                                             shown->radius * level::world_units_per_level_unit}});
@@ -1041,7 +1063,7 @@ std::vector<LevelScene::PlacedProp> LevelScene::usable_props() const {
 }
 
 void LevelScene::use(std::uint32_t object) {
-    if (simulation_->use(object, seconds_)) {
+    if (!simulation_->is_usable(object) || simulation_->use(object, seconds_)) {
         return;
     }
     const auto props = simulation_->props();
@@ -1195,9 +1217,6 @@ std::size_t LevelScene::prop_count() const {
 }
 
 void LevelScene::show_what_events_say() {
-    // shortcut: a prop that an event moves stays where the level has it, and the simulation is not told where the
-    // props of a level are; follow `Simulation::walked_props` as the overworld does once the party gets to a level
-    // with such a prop.
     for (const auto& [object, shown] : simulation_->take_shown_props()) {
         const auto prop = std::ranges::find(showable_props_, object, &Showable::object);
         if (prop == showable_props_.end()) {
@@ -1206,9 +1225,49 @@ void LevelScene::show_what_events_say() {
         if (!prop->emitter) {
             prop->shown = shown;
         } else if (shown && !prop->emitting) {
-            prop->emitting = effects_->add_emitter(*prop->emitter);
+            prop->emitting = effects_->add_emitter(emitter_of(*prop));
         } else if (!shown && prop->emitting) {
             effects_->remove_emitter(*std::exchange(prop->emitting, std::nullopt));
+        }
+    }
+}
+
+level::CarriedEmitter LevelScene::emitter_of(const Showable& prop) const {
+    auto emitter = *prop.emitter;
+    emitter.position = emitter.position + simulation_->prop_offset(prop.object);
+    return emitter;
+}
+
+// The game leaves the light of a prop that an event moves where it was (1.5C `00458be2`).
+void LevelScene::show_moved() {
+    const auto moved = simulation_->walked_props();
+    if (moved.empty()) {
+        return;
+    }
+    const auto has_moved = [&](std::uint32_t object) { return std::ranges::find(moved, object) != moved.end(); };
+    const auto put = [&](std::size_t index, const model::Matrix& transform,
+                         const std::optional<level::BoundingSphere>& sphere) {
+        objects_[index].transform = glm::make_mat4(transform.data());
+        lit_objects_[index].sphere = sphere;
+        find_lights_of(lit_objects_[index]);
+    };
+    for (const auto& prop : showable_props_) {
+        if (prop.emitting && has_moved(prop.object)) {
+            effects_->move_emitter(*prop.emitting, emitter_of(prop).position);
+        }
+    }
+    const auto props = simulation_->props();
+    for (std::size_t i = 0; i < active_props_.size(); ++i) {
+        if (has_moved(props[i].prop().object)) {
+            put(active_props_[i], props[i].prop().transform, props[i].shown().sphere);
+        }
+    }
+    for (std::size_t i = 0; i < shown_items_.size(); ++i) {
+        const auto* item = simulation_->items().find(shown_items_[i]);
+        if (item != nullptr && item->lying.object != 0 && has_moved(item->lying.object)) {
+            const auto& drawable = object_renderer_.drawable(objects_[first_item_ + i].model);
+            put(first_item_ + i, item->lying.transform,
+                level::bounding_sphere_of(drawable, drawable.initial_pose(), item->lying.transform));
         }
     }
 }

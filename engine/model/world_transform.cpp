@@ -49,6 +49,15 @@ Matrix world_transform(const formats::Vec3& position, const formats::Vec3& angle
     return placed;
 }
 
+Matrix put_at(const Matrix& transform, const formats::Vec3& position, const std::optional<formats::Vec3>& angles) {
+    const float scale = std::hypot(transform[0], transform[1], transform[2]);
+    auto put = angles ? world_transform(position, *angles, scale) : transform;
+    put[12] = position.x;
+    put[13] = -position.z;
+    put[14] = position.y;
+    return put;
+}
+
 formats::Vec3 angles_of(const Matrix& transform) {
     const auto row = [&](std::size_t number) {
         const auto* first = &transform[number * 4];

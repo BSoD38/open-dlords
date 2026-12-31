@@ -204,8 +204,8 @@ void OverworldScene::drop(std::uint32_t block) {
     }
     blocks_.erase(block);
     if (const auto dropped = block_emitters_.extract(block)) {
-        for (const auto id : dropped.mapped()) {
-            effects_.remove_emitter(id);
+        for (const auto& emitter : dropped.mapped()) {
+            effects_.remove_emitter(emitter.id);
         }
     }
 }
@@ -287,6 +287,8 @@ void OverworldScene::settle(const terrain::LoadedBlock& block) {
     if (simulation_) {
         for (const auto& prop : block.placed.props) {
             simulation_->place_prop(prop.object, prop.position);
+        }
+        for (const auto& prop : block.placed.props) {
             if (!turning_.contains(prop.object) && simulation_->add_prop(modelled(prop), seconds_)) {
                 turning_.emplace(prop.object, simulation_->props().size() - 1);
                 shown_props_.add(prop.model, prop.second_model, glm::make_mat4(prop.transform.data()));
@@ -344,10 +346,7 @@ void OverworldScene::show_placed(std::uint32_t block) {
         const auto by = simulation_->prop_offset(prop.object);
         prop.position = prop.position + by;
         prop.centre = prop.centre + by;
-        // The transform is in the axes of the model files, Z up.
-        prop.transform[12] += by.x;
-        prop.transform[13] -= by.z;
-        prop.transform[14] += by.y;
+        prop.transform = model::put_at(prop.transform, prop.position);
         if (const auto turning = turning_.find(prop.object); turning != turning_.end()) {
             // The simulation has the collision shape of a prop that turns.
             prop.model = shown[turning->second].model;
@@ -356,10 +355,17 @@ void OverworldScene::show_placed(std::uint32_t block) {
             solids.push_back(std::move(*solid));
         }
     }
-    // shortcut: the lights and emitters of a prop that events move stay where they were created; move them too once a
-    // prop with lights or emitters walks.
+    // The game leaves the light of a prop that an event moves where it was (1.5C `00458be2`).
+    // shortcut: an item that an event moves stays where it was placed; move it as the props once an event does so.
     scenery_.set_placed(block, props, placed.lights, poses);
     simulation_->obstacles().set_props(block | placed_solids, std::move(solids));
+    if (const auto emitters = block_emitters_.find(block); emitters != block_emitters_.end()) {
+        for (const auto& [id, made] : emitters->second) {
+            if (made.object != 0) {
+                effects_.move_emitter(id, made.position + simulation_->prop_offset(made.object));
+            }
+        }
+    }
 }
 
 void OverworldScene::show_changed_props() {
@@ -439,7 +445,8 @@ std::vector<OverworldScene::PlacedProp> OverworldScene::usable_props() const {
     }
     for (const auto& [number, block] : blocks_) {
         for (const auto& prop : block.placed.props) {
-            if (simulation_->can_use(prop.object) || simulation_->can_break(prop.object)) {
+            if (simulation_->can_use(prop.object) ||
+                (simulation_->can_break(prop.object) && simulation_->is_usable(prop.object))) {
                 usable.push_back({prop.object, prop.centre + simulation_->prop_offset(prop.object), prop.radius});
             }
         }
@@ -455,10 +462,14 @@ void OverworldScene::use(std::uint32_t object) {
 
 void OverworldScene::add_emitters(const terrain::LoadedBlock& block) {
     for (const auto* emitters : {&block.scenery.emitters, &block.placed.emitters}) {
-        for (const auto& emitter : *emitters) {
+        for (const auto& made : *emitters) {
+            auto emitter = made;
+            if (simulation_ && made.object != 0) {
+                emitter.position = made.position + simulation_->prop_offset(made.object);
+            }
             if (const auto id = effects_.add_emitter(emitter)) {
                 effects_.warm_up(*id, obstacle());
-                block_emitters_[block.number].push_back(*id);
+                block_emitters_[block.number].push_back({*id, made});
             }
         }
     }

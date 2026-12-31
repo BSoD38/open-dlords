@@ -181,7 +181,7 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
 }
 
 Simulation::StandingProp Simulation::standing(const ModelledProp& made) {
-    StandingProp prop{made.prop.kind, made.prop.position, made.prop.angles.y};
+    StandingProp prop{made.prop.kind, made.prop.position, made.prop.angles.y, std::nullopt, !made.prop.unusable};
     if (const auto bone = made.model.drawable->bone_of("GemBase")) {
         prop.gem_base = model::multiply(made.model.drawable->initial_pose().bones[*bone], made.prop.transform);
     }
@@ -191,13 +191,15 @@ Simulation::StandingProp Simulation::standing(const ModelledProp& made) {
 std::vector<std::size_t> Simulation::add_props(std::span<const ModelledProp> props) {
     std::vector<std::size_t> indices;
     std::vector<SolidProp> still;
+    const auto movable = events_ != nullptr ? events_->objects_that_move() : std::set<std::uint32_t>();
     for (std::size_t i = 0; i < props.size(); ++i) {
         const auto& [placed, kind, model, second_model] = props[i];
         standing_props_[placed.object] = standing(props[i]);
+        place_prop(placed.object, placed.position);
         ActiveProp prop(props[i]);
         auto solid = prop.solid(0.0);
         const bool moves_in_the_way = solid && !solid->body && props[i].model.loops();
-        if (!prop.can_turn() && !moves_in_the_way) {
+        if (!prop.can_turn() && !moves_in_the_way && !movable.contains(id_of(placed.object).value)) {
             if (solid) {
                 still.push_back(std::move(*solid));
             }
@@ -218,18 +220,30 @@ bool Simulation::add_prop(const ModelledProp& made, double now) {
     const bool is_container = (made.kind.flags & formats::PropRecord::Container) != 0;
     standing_props_[object] = standing(made);
     ActiveProp prop(made);
-    if (!prop.can_turn()) {
-        return false;
+    const bool turns = prop.can_turn();
+    if (turns) {
+        const bool broken = std::erase(remembered_broken_, object) != 0 && prop.can_break();
+        if (broken || (events_ != nullptr && events_->has_turned_on(id_of(object), is_container))) {
+            prop.turn(true, now - long_ago);
+        }
+        if (auto solid = prop.solid(now)) {
+            obstacles_.set_props(block_of(props_.size()), {std::move(*solid)});
+        }
+        props_.push_back(std::move(prop));
     }
-    const bool broken = std::erase(remembered_broken_, object) != 0 && prop.can_break();
-    if (broken || (events_ != nullptr && events_->has_turned_on(id_of(object), is_container))) {
-        prop.turn(true, now - long_ago);
+    if (events_ != nullptr) {
+        follow_events(id_of(object), now);
     }
-    if (auto solid = prop.solid(now)) {
-        obstacles_.set_props(block_of(props_.size()), {std::move(*solid)});
+    return turns;
+}
+
+void Simulation::add_items(std::span<const level::LyingItem> items) {
+    lying_.place(items);
+    for (const auto& item : items) {
+        if (item.object != 0) {
+            place_prop(item.object, item.position);
+        }
     }
-    props_.push_back(std::move(prop));
-    return true;
 }
 
 formats::SceneObjectId Simulation::id_of(std::uint32_t object) const {
@@ -245,6 +259,10 @@ void Simulation::place_prop(std::uint32_t object, const formats::Vec3& position)
 
 formats::Vec3 Simulation::prop_offset(std::uint32_t object) const {
     return events_ != nullptr ? events_->prop_offset(id_of(object)) : formats::Vec3{};
+}
+
+bool Simulation::circles(std::uint32_t object) const {
+    return object != 0 && events_ != nullptr && events_->circle_of(id_of(object)) != nullptr;
 }
 
 void Simulation::lead(PartyMember leader) {
@@ -1230,7 +1248,8 @@ void Simulation::drop_from_a_broken_prop(const ActiveProp& prop) {
     if (!treasures_) {
         return;
     }
-    const auto& [kind, model, position, angles, transform, hidden, second, stopped, object] = prop.prop();
+    const auto kind = prop.prop().kind;
+    const auto& position = prop.prop().position;
     const auto record = rules::treasure_of_a_broken_prop(
         kind, events_ != nullptr ? static_cast<std::size_t>(events_->segment()) : 0, random_);
     const bool lucky = leader_->character != nullptr && rules::finds_better_treasure(*leader_->character);
@@ -1250,7 +1269,7 @@ void Simulation::drop_from_a_container(const SceneEvents::Treasure& treasure) {
     if (!treasures_ || container == nullptr) {
         return;
     }
-    const auto& [kind, position, heading, gem_base] = *container;
+    const auto& [kind, position, heading, gem_base, usable] = *container;
     const float raised_by = kind == 454 ? 160.0F : kind == 145 ? 1024.0F : 512.0F;
     auto* character = leader_ ? leader_->character : nullptr;
     const auto found = rules::rolled_treasure(
@@ -1313,6 +1332,7 @@ void Simulation::drop_beside(const Actor& actor, std::span<const std::uint16_t> 
 // Collector's Edition does not ask (`0042a810`); follow it once the original is seen to hand a thrown weapon back.
 bool Simulation::can_be_picked_up(const LyingItems::Item& item) const {
     return items_ != nullptr && !item.flew && item.held_by == 0 &&
+           (item.lying.object == 0 || is_usable(item.lying.object)) &&
            !items_->item(item.lying.item).has(data::ItemRecord::CannotBePickedUp);
 }
 
@@ -1446,6 +1466,10 @@ void Simulation::see_to_the_outcome(double now) {
     }
     for (const auto id : outcome.walked) {
         walked_props_.push_back(id.record());
+        follow_events(id, now);
+    }
+    for (const auto& pushed_out : events_->take_pushes()) {
+        push(pushed_out);
     }
     for (const auto& sent : outcome.doors) {
         send(sent);
@@ -1497,6 +1521,73 @@ void Simulation::send(const SceneEvents::SentDoor& sent) {
     }
 }
 
+void Simulation::follow_events(formats::SceneObjectId id, double now) {
+    // An isle that carries the leader. It is not tilted by its circle.
+    constexpr std::size_t shadow_isle = 285;
+    const auto to = events_->prop_position(id);
+    const auto* circle = events_->circle_of(id);
+    if (!to || lying_.put(id.record(), *to, circle)) {
+        return;
+    }
+    const auto standing = standing_props_.find(id.record());
+    if (standing == standing_props_.end() || (standing->second.position == *to && circle == nullptr)) {
+        return;
+    }
+    auto& [kind, position, heading, gem_base, usable] = standing->second;
+    const auto by = *to - position;
+    position = *to;
+    heading = circle != nullptr ? circle->angle : heading;
+    if (gem_base) {
+        gem_base = model::put_at(*gem_base, level::world_position(*gem_base, {}) + by);
+    }
+    const auto found = std::ranges::find_if(
+        props_, [&](const ActiveProp& prop) { return prop.prop().object == id.record(); });
+    if (found == props_.end()) {
+        return;
+    }
+    const auto block = block_of(static_cast<std::size_t>(found - props_.begin()));
+    const auto was = kind == shadow_isle ? found->solid(now) : std::nullopt;
+    if (was && leader_stands_on(*was)) {
+        leader_->movement.put(leader_->movement.feet() + by);
+    }
+    const auto& angles = found->prop().angles;
+    found->put(*to, circle != nullptr
+                        ? std::optional(Vec3{kind == shadow_isle ? angles.x : circle->tilt(), circle->angle, angles.z})
+                        : std::nullopt);
+    if (auto solid = found->solid(now)) {
+        obstacles_.set_props(block, {std::move(*solid)});
+    }
+}
+
+bool Simulation::leader_stands_on(const SolidProp& prop) const {
+    // 1.5C `004a78a0`.
+    constexpr float at_most_over_it = 128.0F;
+    if (!leader_ || leader_->dead()) {
+        return false;
+    }
+    const auto& feet = leader_->movement.feet();
+    const auto top = level::surface_at(prop.triangles, feet.x, feet.z, feet.y + at_most_over_it);
+    return top && feet.y - *top <= at_most_over_it;
+}
+
+void Simulation::push(const SceneEvents::Push& push) {
+    const auto goes_to = [&](const Body& body, const Vec3& feet) {
+        return slide(paths_, body, feet, push.by, Walk::highest_step);
+    };
+    if (!push.creature) {
+        if (leader_) {
+            leader_->movement.put(goes_to(leader_->movement.body(), leader_->movement.feet()));
+        }
+        return;
+    }
+    const auto found = std::ranges::find_if(
+        actors_, [&](const Actor& actor) { return id_of(actor.creature.object) == *push.creature; });
+    if (found != actors_.end()) {
+        found->life.put(goes_to(found->life.body(), found->life.position()));
+        found->moved = true;
+    }
+}
+
 const Simulation::StandingProp* Simulation::standing_prop(formats::SceneObjectId id) const {
     const auto found = standing_props_.find(id.record());
     return found != standing_props_.end() ? &found->second : nullptr;
@@ -1509,6 +1600,9 @@ ActiveProp* Simulation::prop_that_turns(formats::SceneObjectId id) {
 }
 
 bool Simulation::use(std::uint32_t object, double now) {
+    if (!is_usable(object)) {
+        return false;
+    }
     if (events_ != nullptr && events_->operate(id_of(object), character_of_the_leader())) {
         see_to_the_outcome(now);
         return true;
@@ -1552,7 +1646,13 @@ bool Simulation::can_break(std::uint32_t object) const {
 }
 
 bool Simulation::can_use(std::uint32_t object) const {
-    return events_ != nullptr && events_->can_operate(id_of(object));
+    return events_ != nullptr && is_usable(object) && events_->can_operate(id_of(object));
+}
+
+bool Simulation::is_usable(std::uint32_t object) const {
+    const auto said = events_ != nullptr ? events_->usable(id_of(object)) : std::nullopt;
+    const auto* prop = standing_prop(id_of(object));
+    return said.value_or(prop == nullptr || prop->usable);
 }
 
 // Updates the collision shapes of the props that move.

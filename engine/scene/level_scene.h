@@ -212,6 +212,9 @@ private:
     // Gives the props that turn their models and their poses.
     void show_active_props();
     void show_what_events_say();
+    // Moves what is drawn of the props and the items that events move.
+    void show_moved();
+    level::CarriedEmitter emitter_of(const Showable& prop) const;
     // Gives the acting monsters their poses.
     void give_own_poses();
     // Null for a prop that never moves.
@@ -222,6 +225,7 @@ private:
 
     // The per-frame lights added to those of the level: the party's and those of the effects.
     void gather_lights(const Camera& camera, const std::optional<LightBearer>& bearer);
+    void light_what_circles();
     void light_objects(const std::vector<bool>& visible);
     void draw_objects(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera, const glm::mat4& to_clip,
                       const std::optional<level::Fog>& fog);

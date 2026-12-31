@@ -656,7 +656,6 @@ follows nobody, while its camera is.
 
 It does not yet draw:
 
-- The moving lights of the objects that an event sets circling: no event is run yet.
 - Water as a device without shaders draws it.
 - Only what is visible: every wall of the level is drawn in every frame.
 
@@ -672,9 +671,6 @@ It does not yet draw:
   so how near a wall the party's light can come.
 - The second number that the party's light for models is registered with, 16 times the
   widening of the light for walls. What a special light does with it was not read.
-- The circle of an object that an event sets circling: the unit of its angle and of its
-  speed, and what the routine does besides for a prop of kind 285 in segment 45
-  (`004a7ad0`).
 - The fog while the game changes it step by step (`0049ca10`).
 - The routine that paints a prop's light marks none of the faces it paints. How a face that
   already has its lightmap texture comes to show a light painted later, as the game's events

@@ -339,8 +339,10 @@ void EmittersOfItems::follow(Effects& effects, const simulation::Simulation& sim
             return gone;
         });
         for (const auto& [number, emitter] : wanted) {
-            if (!emitting.contains(number)) {
+            if (const auto was = emitting.find(number); was == emitting.end()) {
                 emitting.emplace(number, effects.add_emitter(emitter));
+            } else if (was->second) {
+                effects.move_emitter(*was->second, emitter.position);
             }
         }
     };

@@ -108,14 +108,16 @@ A member of the party can use any prop near them whose
 75 of the 368 switches of the levels never are, such as the lock of a door. The reach is
 2,048 world units, and 4,096 to speak to a character. Of those in reach with a clear line to
 them, the game takes the one with the smallest sum of distance and angle from where the
-member looks, 1,024 to a full turn. Three things change that (`00494bf0`):
+member looks, 1,024 to a full turn. Four things change that (`00494bf0`):
 
 - An item on the ground less than 512 units away goes before everything else.
 - A prop with object flag `0x20000` can only be used from its front: from up to 90° to
   either side of where it faces, or up to 34° in segment 46.
 - A prop with object flag `0x100000` needs no clear line.
+- A prop or an item with object flag `0x40000` cannot be used at all.
 
-Both flags come from [the options of a placed prop](../formats/level.md#props).
+The flags come from [the options of a placed prop](../formats/level.md#props), and [an
+event](carried-emitters.md#an-event-changes-a-prop) sets and clears the last.
 
 The prop then does what its records say: its [trap](#traps) first, as long as that is
 armed, or else its [switch](#switches). [One that breaks](prop-animation.md#a-prop-that-breaks)
@@ -354,26 +356,13 @@ left them. The state flags of every segment stay as they were.
 
 `odl::simulation::SceneEvents` runs the logic of one segment, on whichever of its levels the
 party is: the areas, the specials that wait for deaths, switches with their rings, the locks
-and the traps of props, and triggers with their events. Of what an event does it does all that
-concerns flags, the records of the tables and dormant creatures, the waits, the doors of
-opcodes 5, 6, 35, 36, 47 and 105, the moves of opcodes 42, 59 and 111, the
-[walk](event-instructions.md#objects-that-move) of opcode 86, the
-[area](event-instructions.md#an-area-that-goes-with-a-prop) of opcode 95, the
-[creatures](random-encounters.md#who-asks-for-creatures) of opcode 27, the
-[creature](event-instructions.md#spawned-by-an-event) of opcode 76, the
-[spawners](event-instructions.md#spawners) of opcode 94, the
-[items](event-instructions.md#items) of opcodes 30, 48, 49, 80 and 99, the
-[switch of the random encounters](../formats/segment-table.md#the-random-encounters) of
-opcode 104, the [quest values](event-instructions.md#quests) of opcodes 83 and 106, the
-[tests of flags](event-instructions.md#tests-of-flags) of opcodes 58, 67, 96 and 101, [who
-cannot be hurt](event-instructions.md#what-cannot-be-hurt) by opcode 93, and of opcode 41
-the [change](carried-emitters.md#an-event-changes-a-prop) that shows and hides a prop or
-starts and stops its emitter. Opcode 105 is there for the sake of the whole, as no trigger
-uses it. It passes over every other instruction. What waits is on a queue as in the game,
-without its limit. What the events cannot do themselves they hand on: the doors to move, the
-waypoints to open or shut the creatures to spawn or to put elsewhere and the props to show go
-to the level that they are on, and where the party is to go goes to [the
-program](party-movement.md#the-game-program).
+and the traps of props, and triggers with their events. Which instructions of an event it
+does, and which it passes over, is in
+[event-instructions.md](event-instructions.md#what-the-code-here-does). What waits is on a
+queue as in the game, without its limit. What the events cannot do themselves they hand on:
+the doors to move, the waypoints to open or shut, the creatures to spawn or to put elsewhere
+and the props to show, to turn or to move go to the level that they are on, and where the
+party is to go goes to [the program](party-movement.md#the-game-program).
 `odl::simulation::WorldFlags` has the state flags, which the [scripts of
 characters](npc-scripts.md#state-a-script-can-read-and-write) share.
 
@@ -387,13 +376,14 @@ event sends at the speed of that event, alone or with a second door, and the sim
 tells the events when one has arrived. A long frame is run in steps of a thirtieth of a
 second.
 
-A prop on a walk is kept as how far it is from where it was made
-(`SceneEvents::prop_offset`), and the scene that has the prop says where that is. The
-overworld draws a prop that is placed by hand where its walk has it, and has it block there:
-the party goes under a gate that has gone up. A walk does not take the lights and the
-emitters of its prop along. On a level the walk is counted and the prop stays, and as nobody
-says where the props of a level were made, opcode 95 and a walk to a place of the level do
-nothing there.
+A prop that an event moves is kept as how far it is from where it was placed
+(`SceneEvents::prop_offset`), and the scene that has the prop says where that is. A prop that
+was [swapped](event-instructions.md#props) counts from where the other one was placed, so two
+props of a level where nobody has been yet can be swapped too, and one that [goes round a
+point](event-instructions.md#objects-that-move) is kept by its circle. The scene draws a prop
+where the events have it, with its emitter, and creatures collide with it there: the party
+goes under a gate that has gone up. The light of the prop stays where it was, as in the game.
+On a level an item that lies there moves in the same way.
 
 `SceneEvents::state` gives [what became of the segment](../formats/engine-saves.md#what-became-of-a-segment),
 and one that is made with it goes on from there. What it says of switches, traps and props goes to

@@ -214,11 +214,16 @@ Scenery placed_scenery_of(std::span<const formats::TerrainPlacement> placements,
         if (placement.kind == formats::TerrainPlacement::Kind::Prop && made(placement) &&
             inside(placement.position, corner)) {
             const auto made_before = scenery.props.size();
+            const auto emitters_before = scenery.emitters.size();
+            const auto object = static_cast<std::uint32_t>(std::max(placement.id, 0));
             make(scenery, {placement.number, placement.position, placement.angles, 1.0F}, corner, grid, tables,
                  shade_at);
             if (scenery.props.size() > made_before) {
-                scenery.props.back().object = static_cast<std::uint32_t>(std::max(placement.id, 0));
+                scenery.props.back().object = object;
                 scenery.props.back().heading = placement.angles.y;
+            }
+            for (auto i = emitters_before; i < scenery.emitters.size(); ++i) {
+                scenery.emitters[i].object = object;
             }
         }
     }

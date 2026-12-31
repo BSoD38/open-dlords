@@ -286,7 +286,11 @@ private:
     std::deque<Arriving> arriving_;
     std::future<SpawnedCreatureModels> brought_;
     Effects effects_;
-    std::map<std::uint32_t, std::vector<effects::Emitters::Id>> block_emitters_;
+    struct BlockEmitter {
+        effects::Emitters::Id id;
+        level::CarriedEmitter made;
+    };
+    std::map<std::uint32_t, std::vector<BlockEmitter>> block_emitters_;
     // The loaded blocks as their files have them, without what the renderers keep: the meshes, the textures, the
     // models and the ground cover.
     std::map<std::uint32_t, terrain::LoadedBlock> blocks_;

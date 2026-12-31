@@ -45,6 +45,8 @@ struct PlacedProp {
     bool emitter_stopped = false;
     // Its number among the objects of its level, by which the scene logic names it: counted from 1.
     std::uint32_t object = 0;
+    // Nobody can use it until an event says otherwise.
+    bool unusable = false;
 
     bool operator==(const PlacedProp&) const = default;
 };

@@ -83,8 +83,7 @@
       the eight kinds, the light each gives the walls, the ground and the models, how long
       each lives and what it leaves ([systems/effect-lights.md](systems/effect-lights.md)).
       Those of the objects that events set circling
-      ([systems/level-drawing.md](systems/level-drawing.md#the-lights-of-what-circles)),
-      which are not drawn before events are run
+      ([systems/level-drawing.md](systems/level-drawing.md#the-lights-of-what-circles))
 - [x] The effects themselves: the list of their textures and the kinds of particle emitter,
       imported from the executables ([formats/effect-table.md](formats/effect-table.md)),
       and how the game draws their sprites, glows, trails and particles
@@ -411,8 +410,10 @@ is built in this phase at the latest.
       by the difficulty and by its encounter. Still to do: the creatures that an event asks for
       on a level where the party is not
       ([systems/random-encounters.md](systems/random-encounters.md#what-the-code-here-does))
-- [ ] The rest of what events do: blasts, pools and fires, messages and what they do to a
-      member ([systems/event-instructions.md](systems/event-instructions.md)), and the screen
+- [ ] The rest of what events do: blasts, pools and fires, effects, messages and what they do
+      to a member
+      ([systems/event-instructions.md](systems/event-instructions.md#what-the-code-here-does)),
+      and the screen
       of a lock or a trap ([systems/scene-logic.md](systems/scene-logic.md#traps))
 - [ ] A party of more than one member
 - [ ] The map that uncovers itself as the party goes

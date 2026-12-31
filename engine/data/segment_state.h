@@ -283,15 +283,38 @@ struct SegmentState {
 
         bool operator==(const Switch&) const = default;
     };
-    // A prop that the events have shown, hidden or moved.
+    // The way of an object that goes round a point for good.
+    struct Circle {
+        // In world units, from the origin of the level of the object.
+        formats::Vec3 centre;
+        float radius = 0;
+        // In units of angle: 0 is towards +z and 256 towards +x.
+        float angle = 0;
+        // In units of angle a second. The sign is the way round.
+        float speed = 0;
+        // How many objects were under way before it, which tilts it.
+        std::int32_t others_before = 0;
+
+        // Its angle about the x axis. 1.5C `00453e30`.
+        float tilt() const { return angle + 128.0F * static_cast<float>(others_before); }
+
+        bool operator==(const Circle&) const = default;
+    };
+    // What the events have done to a prop, or to an item that lies in the world.
     struct Prop {
         formats::SceneObjectId prop;
-        std::optional<bool> shown;
-        // Relative to where it was spawned: its current position, and the destination of its walk.
-        formats::Vec3 offset;
-        formats::Vec3 walks_to;
+        std::optional<bool> shown{};
+        // Relative to where it was placed: its current position, and the destination of its walk.
+        formats::Vec3 offset{};
+        formats::Vec3 walks_to{};
         // In world units a second. It stands still at 0.
         float speed = 0;
+        // The prop that it was swapped with: `offset` and `walks_to` are relative to where that one was placed. 0 for
+        // none.
+        formats::SceneObjectId in_place_of{};
+        std::optional<Circle> circle{};
+        std::optional<bool> usable{};
+        std::optional<bool> on{};
 
         bool operator==(const Prop&) const = default;
     };

@@ -47,6 +47,8 @@ public:
     const model::Playback* playing() const { return turned_ ? &playback_ : nullptr; }
 
     void turn(bool on, double now);
+    // Moves it, and turns it by `angles` if they are given.
+    void put(const formats::Vec3& position, const std::optional<formats::Vec3>& angles);
     void update(double now);
 
     // What creatures collide with at `now`: nothing once it shows its second model, a crate in

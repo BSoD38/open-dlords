@@ -1,5 +1,6 @@
 #include "engine/simulation/active_prop.h"
 
+#include "engine/model/world_transform.h"
 #include "engine/simulation/prop_animation.h"
 
 #include <cstdint>
@@ -41,6 +42,19 @@ void ActiveProp::turn(bool on, double now) {
     const auto without = on ? PropAction::StayOn : PropAction::StayOff;
     act(playback_, *model.animations, has(model, animation) ? action : without, made_.prop.kind, now);
     update(now);
+}
+
+void ActiveProp::put(const formats::Vec3& position, const std::optional<formats::Vec3>& angles) {
+    auto& prop = made_.prop;
+    const auto by = (position - prop.position) * (1.0F / level::world_units_per_level_unit);
+    prop.transform = model::put_at(prop.transform, position, angles);
+    prop.position = position;
+    prop.angles = angles.value_or(prop.angles);
+    for (auto* model : {&made_.model, made_.second_model ? &*made_.second_model : nullptr}) {
+        if (model != nullptr && model->sphere) {
+            model->sphere->centre = model->sphere->centre + by;
+        }
+    }
 }
 
 void ActiveProp::update(double now) {

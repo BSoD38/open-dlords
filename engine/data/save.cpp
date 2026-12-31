@@ -283,7 +283,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Trigger, number, active, last_s
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Area, number, active, inside)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState::Switch, number, on, enabled, unlocked)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::RolledTrap, trap, effect, jammed, times_sprung)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Prop, prop, shown, offset, walks_to, speed)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Circle, centre, radius, angle, speed, others_before)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState::Prop, prop, shown, offset, walks_to, speed, in_place_of,
+                                                circle, usable, on)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Occupant, position, creature)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Vulnerability, creature, can_be_hurt)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::AttachedItem, prop, item, held)

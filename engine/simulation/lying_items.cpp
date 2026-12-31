@@ -1,5 +1,7 @@
 #include "engine/simulation/lying_items.h"
 
+#include "engine/model/world_transform.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -42,6 +44,21 @@ std::optional<LyingItems::Item> LyingItems::take(std::uint32_t id) {
     }
     ++changes_;
     return item;
+}
+
+bool LyingItems::put(std::uint32_t object, const formats::Vec3& position, const data::SegmentState::Circle* circle) {
+    const auto found =
+        std::ranges::find_if(items_, [&](const Item& item) { return object != 0 && item.lying.object == object; });
+    if (found == items_.end()) {
+        return false;
+    }
+    auto& item = found->lying;
+    if (circle != nullptr) {
+        item.angles = {circle->tilt(), circle->angle, item.angles.z};
+    }
+    item.position = position;
+    item.transform = model::put_at(item.transform, position, item.angles);
+    return true;
 }
 
 // 1.5C `0053cda0`, Steam `00570170`.
