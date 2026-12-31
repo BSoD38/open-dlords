@@ -1360,7 +1360,6 @@ Not as in the game:
   none, but none of those would raise it by itself.
 - The four characters that the game lets nobody hurt, or only with one item, can be hurt
   like any other.
-- The blows of a flight are in the rules and nothing gets to them, since no creature flies yet.
 - The bare hands of body types 136, 140 and 141 count as a Kung Fu of 1 in the game and as none here.
 - A claw is lit on a hand that a cast or a status has put an emitter on already, where the game lights none.
 - A blow or a sweep of a creature meets the member that the player leads, and another creature only

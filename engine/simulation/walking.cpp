@@ -3,6 +3,7 @@
 #include "engine/level/creatures.h"
 #include "engine/level/floor.h"
 #include "engine/level/lighting.h"
+#include "engine/simulation/collision.h"
 
 #include <algorithm>
 #include <cmath>
@@ -49,6 +50,7 @@ constexpr float looks_ahead = 3072.0F;
 constexpr float margin = 48.0F;
 // How much closer a step may bring it to an obstacle that it overlaps. This allows for rounding.
 constexpr float slack_of_a_step = 1.0F;
+constexpr float next_to_nothing = 0.01F;
 // The search grid for a way around obstacles, centred on the creature.
 constexpr float cell_size = 256.0F;
 constexpr int cells_to_the_edge = 24;
@@ -118,9 +120,9 @@ bool clear_of(const std::vector<Obstacle>& obstacles, const Vec3& from, const Ve
 
 // Whether a step brings a creature nearer to an obstacle than it was, and closer than `clearance`.
 bool bumps(const Obstacles& obstacles, std::uint32_t number, const Body& body, const Vec3& from, const Vec3& to,
-           float clearance) {
+           float highest_step, float clearance) {
     const float slack = clearance > 0.0F ? 0.0F : slack_of_a_step;
-    return touches(as_wide_as_the_way(obstacles.around(number, body, to, Walk::highest_step, clearance), from,
+    return touches(as_wide_as_the_way(obstacles.around(number, body, to, highest_step, clearance), from,
                                       body.radius + clearance, slack),
                    to);
 }
@@ -159,6 +161,9 @@ struct Search {
     std::uint32_t number = 0;
     Body body;
     Medium medium = Medium::Land;
+    float depth = 0;
+    bool floats = false;
+    float highest_step = Walk::highest_step;
     Vec3 from;
     Vec3 to;
     const Paths& paths;
@@ -213,7 +218,7 @@ std::vector<int> shortest_way(std::vector<Cell>& cells, const Search& search) {
             auto& cell = cells[static_cast<std::size_t>(here + step)];
             if (cell == Cell::Unknown) {
                 const bool open_there =
-                    search.paths.in_the_open(there, search.body.height, search.medium, search.obstacles);
+                    search.paths.in_the_open(there, search.depth, search.medium, search.obstacles);
                 cell = open_there ? Cell::Open : Cell::Taken;
             }
             const bool on_the_dearer_side =
@@ -244,9 +249,11 @@ bool walk(const Search& search, Vec3& feet, const Vec3& place) {
         along = std::min(along + between_footings, length);
         auto next = towards(start, place, along);
         next.y = feet.y;
-        const auto stands = search.paths.footing(next, search.obstacles);
-        if (!stands || !search.paths.allows(*stands, search.body.height, search.medium) ||
-            bumps(search.obstacles, search.number, search.body, feet, *stands, margin)) {
+        const auto stands = search.floats ? search.paths.floated(feet, next, search.body.height, search.highest_step,
+                                                                 search.obstacles)
+                                          : search.paths.footing(next, search.obstacles);
+        if (!stands || !search.paths.allows(*stands, search.depth, search.medium) ||
+            bumps(search.obstacles, search.number, search.body, feet, *stands, search.highest_step, margin)) {
             return false;
         }
         feet = *stands;
@@ -265,7 +272,7 @@ WayOn way_on(const Search& search) {
     std::vector<Cell> cells(static_cast<std::size_t>(cells_across * cells_across));
     const auto take_round = [&](const Vec3& place, float reach) {
         take(cells,
-             as_wide_as_the_way(search.obstacles.around(search.number, search.body, place, Walk::highest_step, reach),
+             as_wide_as_the_way(search.obstacles.around(search.number, search.body, place, search.highest_step, reach),
                                 place, search.body.radius + margin, 0.0F),
              from);
     };
@@ -574,13 +581,16 @@ std::optional<Vec3> Paths::meets(const Vec3& from, const Vec3& to) const {
     return prop ? prop : met;
 }
 
-bool Paths::walkable(const Vec3& feet, const Vec3& place) const {
+bool Paths::walkable(const Vec3& feet, const Vec3& place, bool floats) const {
     if (ground_) {
         return true;
     }
     const float length = flat_distance(feet, place);
     if (!clear({feet.x, feet.y + Walk::eye_height, feet.z}, place)) {
         return false;
+    }
+    if (floats) {
+        return true;
     }
     auto at = feet;
     for (float along = between_footings; along < length; along += between_footings) {
@@ -623,23 +633,39 @@ std::optional<Vec3> Paths::footing(const Vec3& feet, const Obstacles& obstacles)
                                                               : std::nullopt;
 }
 
-bool Paths::allows(const Vec3& feet, float height, Medium medium) const {
-    return !under_water_ || medium == Medium::Both ||
-           under_water_({feet.x, feet.y + height / 2.0F, feet.z}) == (medium == Medium::Water);
+std::optional<Vec3> Paths::floated(const Vec3& from, const Vec3& to, float height, float highest_step,
+                                   const Obstacles& obstacles) const {
+    if (ground_) {
+        return Vec3{to.x, std::max(to.y, ground_(to, obstacles)), to.z};
+    }
+    constexpr float units = 1.0F / level::world_units_per_level_unit;
+    for (const float lift : {std::min(highest_step, height / 2.0F), height}) {
+        const Vec3 up{0.0F, lift, 0.0F};
+        if (level::sweep(*bsp_, (from + up) * units, (to + up) * units, obstacles.doors()).normal) {
+            return std::nullopt;
+        }
+    }
+    return to;
 }
 
-bool Paths::in_the_open(const Vec3& feet, float height, Medium medium, const Obstacles& obstacles) const {
+bool Paths::allows(const Vec3& feet, float depth, Medium medium) const {
+    const bool goes_anywhere = medium == Medium::Both || (ground_ ? !under_water_ : medium == Medium::Land);
+    return goes_anywhere ||
+           (liquid_at({feet.x, feet.y + depth, feet.z}) == Liquid::Water) == (medium == Medium::Water);
+}
+
+bool Paths::in_the_open(const Vec3& feet, float depth, Medium medium, const Obstacles& obstacles) const {
     constexpr float units = 1.0F / level::world_units_per_level_unit;
     if (bsp_ != nullptr) {
         return level::in_open_space(*bsp_, Vec3{feet.x, feet.y + Walk::highest_step, feet.z} * units);
     }
-    return !under_water_ || medium == Medium::Both || allows(*footing(feet, obstacles), height, medium);
+    return !under_water_ || medium == Medium::Both || allows(*footing(feet, obstacles), depth, medium);
 }
 
 bool Walk::go_to(const Vec3& place, const Paths& paths) {
     std::vector<std::size_t> route;
     const bool keeps_on = goal_ && !route_.empty() && paths.kept_to(route_.back());
-    if (keeps_on || !paths.walkable(position, place)) {
+    if (keeps_on || !paths.walkable(position, place, floats.has_value())) {
         const auto from = keeps_on ? std::optional(route_.back()) : paths.nearest(eyes(), medium);
         const auto to = paths.nearest(place, medium);
         auto way = from && to ? paths.route(*from, *to, medium) : std::nullopt;
@@ -649,7 +675,8 @@ bool Walk::go_to(const Vec3& place, const Paths& paths) {
         }
         route = std::move(*way);
         // The first waypoint is skipped only when the creature can walk straight to the next one, as in the game.
-        if (route.empty() || paths.kept_to(*from) || !paths.walkable(position, paths.position(route.back()))) {
+        if (route.empty() || paths.kept_to(*from) ||
+            !paths.walkable(position, paths.position(route.back()), floats.has_value())) {
             route.push_back(*from);
         }
     }
@@ -683,8 +710,22 @@ float Walk::turn_to(float wanted, float seconds) {
     return left - step;
 }
 
+float Walk::steps_over() const {
+    return floats ? floats->highest_step : leaps ? highest_step_in_the_air : highest_step;
+}
+
 float Walk::reach_in(float seconds) const {
     return speed * speed_unit * (leaps ? leap_pace : runs ? run_pace : 1.0F) * seconds;
+}
+
+Vec3 Walk::through_the_air(const Vec3& aim, const Vec3& next, float step, const Paths& paths) const {
+    // The middle of the body goes to the point.
+    const float climb =
+        floats ? std::clamp(next.y - body.height / 2.0F, floats->lowest, floats->highest) - position.y : 0.0F;
+    const float share = std::min(step / std::hypot(distance_to(next), climb), 1.0F);
+    const auto ahead = towards(position, aim, distance_to(next) * share);
+    const auto beside = slide(paths, body, position, ahead - position, steps_over());
+    return climb != 0.0F ? climbed(paths, body, beside, climb * share, steps_over()).feet : beside;
 }
 
 void Walk::look_ahead(const Vec3& next, const Paths& paths) {
@@ -693,7 +734,7 @@ void Walk::look_ahead(const Vec3& next, const Paths& paths) {
     if (goes_after) {
         obstacles.drop_creature(*goes_after);
     }
-    const auto in_the_way = as_wide_as_the_way(obstacles.around(number, body, position, highest_step, looks_ahead),
+    const auto in_the_way = as_wide_as_the_way(obstacles.around(number, body, position, steps_over(), looks_ahead),
                                                position, body.radius + margin, 0.0F);
     // This check uses only the props and creatures at the creature's current height. What blocks it, or what it goes
     // around, may be higher or lower, or be water.
@@ -708,9 +749,16 @@ void Walk::look_ahead(const Vec3& next, const Paths& paths) {
         from = later;
     }
     until_way_ = time_to_search;
-    way_to_come_ = std::async([search = Search{number, body, medium, from, next, paths, std::move(obstacles)}] {
-        return way_on(search);
-    });
+    way_to_come_ = std::async([search = Search{.number = number,
+                                               .body = body,
+                                               .medium = medium,
+                                               .depth = depth(),
+                                               .floats = floats.has_value(),
+                                               .highest_step = steps_over(),
+                                               .from = from,
+                                               .to = next,
+                                               .paths = paths,
+                                               .obstacles = std::move(obstacles)}] { return way_on(search); });
 }
 
 bool Walk::update(float seconds, const Paths& paths) {
@@ -735,7 +783,7 @@ bool Walk::update(float seconds, const Paths& paths) {
         if (until_way_ <= 0.0F) {
             way_on_ = way_to_come_.get();
         }
-    } else if (at_the_detour() || until_look_ <= 0.0F) {
+    } else if (!leaps && (at_the_detour() || until_look_ <= 0.0F)) {
         look_ahead(next, paths);
     }
     if (at_the_detour()) {
@@ -748,15 +796,20 @@ bool Walk::update(float seconds, const Paths& paths) {
     if (!way_on_.barred) {
         const float step = reach_in(seconds);
         const auto ahead = towards(position, aim, step);
-        auto stands = paths.footing(ahead);
+        auto stands = floats || leaps ? through_the_air(aim, next, step, paths) : paths.footing(ahead);
         if (!stands) {
             // shortcut: where a level has no floor in reach, at a cut corner or a gap, it walks straight on; find a
             // way around these too if that becomes noticeable.
             const float climb = (paths.standing_height(next) - position.y) * std::min(step / distance, 1.0F);
             stands = Vec3{ahead.x, position.y + climb, ahead.z};
         }
-        if (!bumps(paths.obstacles(), number, body, position, *stands, 0.0F) &&
-            paths.allows(*stands, body.height, medium)) {
+        // A leap ends on the ground, so the water there counts.
+        const auto comes_down =
+            leaps && paths.level() == nullptr ? Vec3{stands->x, paths.ground(*stands), stands->z} : *stands;
+        const bool stopped_by_a_wall =
+            floats && distance_to(*stands) + std::abs(stands->y - position.y) < next_to_nothing;
+        if (!stopped_by_a_wall && !bumps(paths.obstacles(), number, body, position, *stands, steps_over(), 0.0F) &&
+            paths.allows(position, comes_down, depth(), medium)) {
             position = *stands;
             held_ = 0.0F;
             return true;

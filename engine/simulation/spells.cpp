@@ -269,6 +269,7 @@ void Simulation::have_cast(Actor& actor, std::uint16_t number, std::optional<std
         *spell,
         {.steam_version = fights_->is_steam_version(),
          .body_type = actor.creature.body_type,
+         .flies = actor.life.hovers(),
          .silenced = actor.life.afflictions.has(Condition::Silenced),
          .time_ms = static_cast<int>(spell->cast_time_ms) + static_cast<int>(1000.0F * actor.delay_of_a_cast()),
          .levels_above = static_cast<float>(spell_rules_->surplus(effect, power)) * rules::Spells::multiplier(power)},

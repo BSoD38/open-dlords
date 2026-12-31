@@ -1,4 +1,5 @@
 #include "script_builder.h"
+#include "solid_level.h"
 #include "walled_level.h"
 
 #include "engine/level/floor.h"
@@ -1165,12 +1166,16 @@ TEST_CASE("a monster forgets whom it has no way to once it no longer notices the
     CHECK(minds(1500, -1300, MonsterRecord::Hunts));
 }
 
-TEST_CASE("a push throws a creature back, dead or alive, but through no wall and into no pit") {
-    const auto pushed = [](const Vec3& from, const Vec3& push, bool dead = false) {
+TEST_CASE("a push throws a creature back, dead or alive, but through no wall, and off a ledge") {
+    const auto pushed = [](const Vec3& from, const Vec3& push, bool dead = false, bool bottomless = false) {
         auto still = kind_of(0);
         still.radius = 512;
         still.height = 1600;
         Living living(creature_at(from.x, from.z), still);
+        if (bottomless) {
+            living.bsp.clip_nodes[3].children = {formats::LevelBsp::ClipNode::empty,
+                                                 formats::LevelBsp::ClipNode::empty};
+        }
         if (dead) {
             living.creature.die();
         }
@@ -1185,10 +1190,237 @@ TEST_CASE("a push throws a creature back, dead or alive, but through no wall and
     const auto to_the_wall = pushed({-100, 0, 0}, {8192, 0, 0});
     CHECK(to_the_wall.x >= 0.0F);
     CHECK(to_the_wall.x <= 90.0F * units);
-    const auto to_the_pit = pushed({310, 0, 0}, {8192, 0, 0});
-    CHECK(to_the_pit.x > 60.0F * units);
-    CHECK(to_the_pit.x <= 90.0F * units);
-    CHECK(to_the_pit.y == 0.0F);
+    for (const bool dead : {false, true}) {
+        const auto into_the_pit = pushed({310, 0, 0}, {8192, 0, 0}, dead);
+        CHECK(into_the_pit.x > 90.0F * units);
+        CHECK(into_the_pit.y == doctest::Approx(-500.0F * units));
+    }
+    const auto to_the_abyss = pushed({310, 0, 0}, {8192, 0, 0}, false, true);
+    CHECK(to_the_abyss.x <= 90.0F * units);
+    CHECK(to_the_abyss.y == 0.0F);
+}
+
+TEST_CASE("a creature that is saved in the air falls to the floor") {
+    Living living(creature_at(-200, 0), kind_of(0));
+    auto state = living.creature.state();
+    const float floor = state.position.y;
+    state.position.y += 2000.0F;
+    living.creature.resume(state);
+    CHECK(living.creature.position().y == floor + 2000.0F);
+    // It falls by 12288 * 4 / 3 times the cube of the seconds.
+    living.live(0.2F);
+    CHECK(living.creature.falls());
+    CHECK(is_near(floor + 2000.0F - living.creature.position().y, 131.0F, 80.0F));
+    living.live(0.2F);
+    CHECK(living.creature.position().y > floor);
+    living.live(0.2F);
+    CHECK(!living.creature.falls());
+    CHECK(living.creature.position().y == doctest::Approx(floor));
+}
+
+TEST_CASE("a leap goes on down to a lower floor") {
+    auto made = creature_at(-1000, 300);
+    Living living(made, kind_of(64), std::nullopt, round_the_wall());
+    // The bottom of the pit is a step down.
+    living.bsp.planes[4].distance = -600.0F;
+    living.bsp.planes[6].distance = -40.0F;
+    living.creature.leap(100, rules::leap_of(0, false));
+    living.member = member_at(-420, 300);
+    living.member->feet.y -= 40.0F * units;
+    const float floor = living.creature.position().y;
+    float in_the_air = 0.0F;
+    while (living.now < 6.0F) {
+        living.live(frame / 2.0F);
+        in_the_air += living.creature.leaps() ? frame : 0.0F;
+    }
+    CHECK(std::ranges::count(living.started(), action::jump) == 1);
+    CHECK(std::ranges::count(living.started(), action::land) == 1);
+    CHECK(is_near(in_the_air, 0.64F, 0.07F));
+    CHECK(living.creature.position().y == doctest::Approx(floor - 40.0F * units));
+}
+
+TEST_CASE("a flyer keeps its height over the ground, goes where no floor is, and drops when it dies or is held") {
+    constexpr float flying_height = 1900.0F;
+    auto kind = kind_of(180, MonsterRecord::StartsInTheAir | MonsterRecord::StaysHigh);
+    kind.radius = 285;
+    kind.height = 256;
+    kind.flying_height = static_cast<std::int16_t>(flying_height);
+    Living living(creature_at(200, 500), kind);
+    const float floor = living.creature.position().y;
+    // It rises by 2048 units a second.
+    living.live(0.5F);
+    CHECK(living.creature.flies());
+    CHECK(is_near(living.creature.position().y, floor + 1024.0F, 80.0F));
+    living.live(1.0F);
+    CHECK(living.creature.position().y == doctest::Approx(floor + flying_height));
+
+    // Its target is beyond the pit.
+    living.member = member_at(900, 500);
+    living.creature.notice();
+    float lowest = flying_height;
+    while (living.now < 6.0F) {
+        living.live(frame);
+        lowest = std::min(lowest, living.creature.position().y);
+    }
+    CHECK(lowest > 1000.0F);
+    CHECK(living.from(living.member->feet) < beside_it);
+    CHECK(living.creature.position().y == doctest::Approx(floor + flying_height));
+    CHECK(std::ranges::count(living.started(), action::fly) == 0);
+
+    living.creature.afflictions.rooted = 1.0F;
+    living.live(0.6F);
+    CHECK(living.creature.position().y == doctest::Approx(floor));
+    living.creature.afflictions.rooted = 0.0F;
+    living.live(1.5F);
+    CHECK(living.creature.position().y == doctest::Approx(floor + flying_height));
+    living.creature.die();
+    living.live(0.3F);
+    CHECK(living.creature.falls());
+    living.live(0.4F);
+    CHECK(living.creature.position().y == doctest::Approx(floor));
+}
+
+TEST_CASE("a flyer goes round a wall by the waypoints") {
+    auto kind = kind_of(64, MonsterRecord::StartsInTheAir | MonsterRecord::StaysHigh);
+    kind.flying_height = 1000;
+    Living living(creature_at(-200, 0), kind);
+    living.member = member_at(200, 0);
+    living.creature.notice();
+    living.live(15.0F);
+    CHECK(living.from(living.member->feet) < beside_it);
+    CHECK(living.creature.position().y == doctest::Approx(living.member->feet.y + 1000.0F));
+}
+
+TEST_CASE("a creature of a kind that both walks and flies takes off and lands by its chance, or as its script says") {
+    const auto kind = [](int chance) {
+        auto flyer = kind_of(64, MonsterRecord::LandsAndFlies | MonsterRecord::StaysHigh);
+        flyer.flying_height = 1000;
+        flyer.chances.fly = static_cast<std::int8_t>(chance);
+        return flyer;
+    };
+    Living always(creature_at(-200, 0), kind(100));
+    const float floor = always.creature.position().y;
+    always.live(14.5F);
+    CHECK(!always.creature.flies());
+    CHECK(always.creature.position().y == doctest::Approx(floor));
+    CHECK(always.started() == Started{action::walk});
+    always.live(2.0F);
+    CHECK(always.creature.hovers());
+    CHECK(always.creature.position().y == doctest::Approx(floor + 1000.0F));
+    CHECK(always.started() == Started{action::walk, action::fly});
+    always.live(60.0F);
+    CHECK(always.creature.flies());
+
+    // It is still in the air after a game was saved and loaded.
+    const auto state = always.creature.state();
+    CHECK(state.flies == true);
+    Living loaded(creature_at(-200, 0), kind(0));
+    loaded.creature.resume(state);
+    loaded.live(1.0F);
+    CHECK(loaded.creature.position().y == doctest::Approx(floor + 1000.0F));
+
+    // Of a hundred turns of 15 seconds with a chance of 50, about half change what it does.
+    Living sometimes(creature_at(-200, 0), kind(50));
+    int changes = 0;
+    for (int turn = 0; turn < 100; ++turn) {
+        const bool flew = sometimes.creature.flies();
+        sometimes.live(15.0F);
+        changes += sometimes.creature.flies() != flew ? 1 : 0;
+    }
+    CHECK(is_near(static_cast<float>(changes), 50.0F, 20.0F));
+
+    Living stays(creature_at(-200, 0), kind(100), ScriptBuilder().then(set_mode, {-1}).then(delay, {60000}));
+    stays.live(40.0F);
+    CHECK(!stays.creature.flies());
+
+    constexpr std::uint8_t fly = 0x7C;
+    Living sent_up(creature_at(-200, 0), kind(0),
+                   ScriptBuilder().then(fly, {1}).then(delay, {3000}).then(fly, {0}).then(delay, {30000}));
+    sent_up.live(2.0F);
+    CHECK(sent_up.creature.position().y == doctest::Approx(floor + 1000.0F));
+    sent_up.live(3.0F);
+    CHECK(!sent_up.creature.flies());
+    CHECK(sent_up.creature.position().y == doctest::Approx(floor));
+}
+
+namespace {
+
+// A pool up to a height of -10 whose bottom is at -200, with stairs out of it from x = 200 on.
+formats::LevelBsp pool() {
+    return solid_level({{box({-4000, -300, -4000}, {4000, -200, 4000}), box({200, -300, -4000}, {4000, -160, 4000}),
+                         box({240, -300, -4000}, {4000, -120, 4000}), box({280, -300, -4000}, {4000, -80, 4000}),
+                         box({320, -300, -4000}, {4000, -40, 4000}), box({360, -300, -4000}, {4000, 0, 4000})}},
+                       box({-4000, -200, -4000}, {4000, -10, 4000}));
+}
+
+MonsterRecord swimmer(std::uint32_t flags) {
+    auto kind = kind_of(64, flags);
+    kind.radius = 480;
+    kind.height = 640;
+    return kind;
+}
+
+constexpr float surface = -10.0F * units;
+
+} // namespace
+
+TEST_CASE("a swimmer sinks while it has nothing to do, rises to its target, and does not leave the water") {
+    auto made = creature_at(-100, 0);
+    made.position.y = surface - 1500.0F;
+    Living living(made, swimmer(MonsterRecord::Swims), std::nullopt, {}, pool());
+    living.live(2.0F);
+    CHECK(is_near(living.creature.position().y, made.position.y - 1000.0F, 40.0F));
+    living.live(2.0F);
+    CHECK(living.creature.position().y == doctest::Approx(-199.97F * units));
+
+    // Its target swims.
+    living.member = member_at(0, 0);
+    living.member->feet.y = surface - 500.0F;
+    living.creature.notice();
+    living.live(5.0F);
+    // 0.8 of its height is under water at the surface.
+    CHECK(living.creature.position().y == doctest::Approx(surface - 0.8F * 640.0F).epsilon(0.01));
+
+    Living dead(made, swimmer(MonsterRecord::Swims), std::nullopt, {}, pool());
+    dead.live(frame);
+    dead.creature.die();
+    dead.live(1.0F);
+    CHECK(is_near(dead.creature.position().y, made.position.y - 500.0F, 40.0F));
+
+    // Its target stands on the shore.
+    living.member = member_at(600, 0);
+    float farthest = 0.0F;
+    while (living.now < 20.0F) {
+        living.live(frame);
+        const auto at = living.creature.position();
+        farthest = std::max(farthest, at.x);
+        CHECK(at.y + 320.0F < surface);
+    }
+    CHECK(farthest > 300.0F * units);
+}
+
+TEST_CASE("an amphibious creature swims to the shore and goes on on foot") {
+    auto made = creature_at(-100, 0);
+    made.position.y = surface - 600.0F;
+    Living living(made, swimmer(MonsterRecord::Swims | MonsterRecord::Amphibious), std::nullopt, {}, pool());
+    living.member = member_at(700, 0);
+    living.creature.notice();
+    living.live(12.0F);
+    CHECK(living.from(living.member->feet) < beside_it);
+    CHECK(living.creature.position().y == doctest::Approx(level::rest_before_a_plane * units));
+}
+
+TEST_CASE("a slime stays on top of the water") {
+    auto made = creature_at(-100, 0);
+    made.body_type = 29;
+    made.position.y = surface - 2000.0F;
+    Living living(made, swimmer(MonsterRecord::Swims | MonsterRecord::Amphibious), std::nullopt, {}, pool());
+    living.live(3.0F);
+    CHECK(is_near(living.creature.position().y, surface - 4.0F, 1.0F));
+    living.member = member_at(700, 0);
+    living.creature.notice();
+    living.live(12.0F);
+    CHECK(living.from(living.member->feet) < beside_it);
 }
 
 TEST_CASE("a dormant creature does nothing until something wakes it") {

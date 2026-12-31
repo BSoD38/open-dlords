@@ -26,6 +26,7 @@ constexpr float edge = 256.0F;
 constexpr float overworld_size =
     formats::Terrain::block_size * static_cast<float>(formats::Terrain::blocks_per_side);
 constexpr float under_everything = -1.0e6F;
+constexpr float farthest_floor = 65536.0F;
 constexpr float slope_measured_over = 64.0F;
 constexpr int most_pushes = 4;
 
@@ -162,6 +163,59 @@ Vec3 fallen(const Paths& paths, const Vec3& feet, float drop) {
         return {feet.x, std::max(feet.y - drop, paths.ground(feet)), feet.z};
     }
     return slide_through(paths, feet * units, {}, {0.0F, -drop * units, 0.0F}) * world_units_per_level_unit;
+}
+
+std::optional<float> ground_below(const Paths& paths, const Vec3& feet, float above) {
+    // The overworld gives a creature over it the creature's own height while the props there are not loaded.
+    const auto from = paths.level() == nullptr ? Vec3{feet.x, under_everything, feet.z} : feet;
+    const auto ground = floor_near(paths, from, 0.0F, farthest_floor);
+    const auto prop = paths.obstacles().surface_at(feet.x, feet.z, feet.y + above);
+    return prop && (!ground || *prop > ground->height) ? prop
+           : ground                                    ? std::optional(ground->height)
+                                                       : std::nullopt;
+}
+
+bool has_a_drop_under(const Paths& paths, const Vec3& feet) {
+    constexpr float slack = 1.0F;
+    const auto floor = floor_near(paths, feet, Walk::highest_step, farthest_floor);
+    return floor && feet.y - floor->height > slack;
+}
+
+float depth_in(Liquid liquid, const Paths& paths, const Body& body, const Vec3& feet) {
+    const auto is_in = [&](float height) { return paths.liquid_at(raised(feet, height)) == liquid; };
+    if (!is_in(0.0F)) {
+        return 0.0F;
+    }
+    float under = 0.0F;
+    float over = body.height;
+    if (is_in(over)) {
+        return over;
+    }
+    constexpr int halvings = 12;
+    for (int i = 0; i < halvings; ++i) {
+        const float middle = (under + over) / 2.0F;
+        (is_in(middle) ? under : over) = middle;
+    }
+    return under;
+}
+
+float drop_between(float drop, float from, float to) {
+    return drop * 4.0F / 3.0F * (to * to * to - from * from * from);
+}
+
+Climbed climbed(const Paths& paths, const Body& body, const Vec3& feet, float climb, float highest_step) {
+    constexpr float slack = 1.0F;
+    if (climb > 0.0F) {
+        const float room = headroom(paths, body, feet, climb);
+        return {.feet = raised(feet, room), .hits_its_head = room < climb - slack};
+    }
+    if (const auto floor = floor_near(paths, feet, highest_step, std::max(-climb, slack))) {
+        const float step = floor->height - feet.y;
+        if (headroom(paths, body, feet, step) >= step - slack) {
+            return {.feet = {feet.x, floor->height, feet.z}, .floor = floor};
+        }
+    }
+    return {.feet = fallen(paths, feet, -climb)};
 }
 
 // Whether two lines cross each other, seen from above.

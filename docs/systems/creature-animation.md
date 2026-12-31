@@ -203,7 +203,7 @@ It does not do:
 
 - What asks for an action, but for the walks, the poses of statues, the actions of scripts
   and the stance of a fight that a creature [by itself](creature-behaviour.md) takes.
-- The choice of a creature's stance by whether it hovers or swims.
+- The choice of a creature's stance by whether it swims.
 - The gear of a creature: `act` is for one model, and the head piece worn in place of hair
   has to be given the same `Playback`, as the viewer does.
 

@@ -236,7 +236,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, gr
                                                 answered, reply, gold, lines, shown_quest)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CreatureState, object, position, heading, hit_points, action, lies_for,
                                                 holds, shield_condition, weapon_condition, second_weapon_condition,
-                                                hides, cannot_be_hurt, behaviour, script, afflictions)
+                                                hides, cannot_be_hurt, flies, behaviour, script, afflictions)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Door, door, position, left)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Waypoint, id, shut)
 

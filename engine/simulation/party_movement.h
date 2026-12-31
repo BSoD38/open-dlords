@@ -93,8 +93,6 @@ private:
     // Moves along the ground and stays out of obstacles.
     formats::Vec3 across(const formats::Vec3& by, float highest_step, const Paths& paths) const;
     formats::Vec3 velocity() const;
-    // How far the surface of `liquid` is above the feet. 0 when the feet are not in it.
-    float depth_in(Liquid liquid, const Paths& paths) const;
     // Nobody runs in water (1.5C `00490760`, Steam `004af370`).
     bool can_run(const Steering& steering) const { return steering.runs && !in_water_; }
     Motion motion_now(const Steering& steering) const;

@@ -23,6 +23,7 @@
 #include "engine/rules/kill_quests.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/character_script.h"
+#include "engine/simulation/collision.h"
 #include "engine/simulation/creature_animation.h"
 #include "engine/level/creatures.h"
 #include "engine/level/doors.h"
@@ -402,6 +403,73 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
         CHECK(walked > 30);
         CHECK(steps_into_something == 0);
         CHECK(started == std::set<std::size_t>{0, 1, 77});
+    }
+}
+
+RELEASE_TEST_CASE("game data: a bat flies about every level and a fish swims about its water, and neither gets into a "
+                  "wall") {
+    using odl::formats::Vec3;
+    using odl::simulation::Liquid;
+    using odl::simulation::Medium;
+    constexpr std::size_t bat = 387;
+    constexpr std::size_t fish = 692;
+    constexpr float units = odl::level::world_units_per_level_unit;
+    constexpr float frame = 1.0F / 30.0F;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto monsters = RecordTable::parse(read_file(root / "D6MONS.DAT"), MonsterRecord::size);
+        SolidPropsOfLevels solid_props(root);
+        std::map<std::size_t, int> made;
+        int in_a_wall = 0;
+        int out_of_the_water = 0;
+        int too_low = 0;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
+            odl::simulation::Obstacles obstacles;
+            obstacles.set_props(0, solid_props.of(LevelObjects::parse(read_companion(path, "bol")), bsp));
+            const odl::simulation::Paths paths(bsp, navigation, obstacles);
+            for (const auto number : {bat, fish}) {
+                const auto kind = MonsterRecord::parse(monsters.record(number));
+                const auto medium = number == bat ? Medium::Land : Medium::Water;
+                const auto from = paths.nearest({}, medium);
+                std::minstd_rand random;
+                const auto to = from ? paths.stroll(*from, medium, random) : std::nullopt;
+                if (!to || to == from || !paths.route(*from, *to, medium)) {
+                    continue;
+                }
+                const auto& waypoint = paths.position(*from);
+                odl::level::Creature creature;
+                creature.position = {waypoint.x, paths.standing_height(waypoint), waypoint.z};
+                odl::simulation::ActingCreature acting(creature, kind, 300.0F);
+                odl::simulation::WorldFlags flags;
+                const float tall = acting.tall();
+                float farthest = 0.0F;
+                for (float now = 0.0F; now < 20.0F; now += frame) {
+                    acting.update(frame, {paths, 1, flags, random, std::nullopt});
+                    const auto at = acting.position();
+                    farthest = std::max(farthest, std::hypot(at.x - waypoint.x, at.z - waypoint.z));
+                    in_a_wall += odl::level::in_open_space(bsp, Vec3{at.x, at.y + tall, at.z} * (1.0F / units)) ? 0 : 1;
+                    if (number == fish) {
+                        out_of_the_water += paths.liquid_at(at) == Liquid::Water ? 0 : 1;
+                    } else if (now > 1.0F) {
+                        const auto ground = odl::simulation::ground_below(paths, at, 64.0F);
+                        const bool under_a_ceiling =
+                            odl::simulation::headroom(paths, acting.body(), at, 128.0F) < 128.0F;
+                        too_low += ground && !under_a_ceiling && at.y - *ground < 512.0F ? 1 : 0;
+                    }
+                }
+                ++made[number];
+                CHECK(farthest > 1024.0F);
+            }
+        }
+        CHECK(made[bat] > 30);
+        CHECK(made[fish] > 4);
+        CHECK(in_a_wall == 0);
+        CHECK(out_of_the_water == 0);
+        // For a moment where the floor rises.
+        CHECK(too_low < 60);
     }
 }
 

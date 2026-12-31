@@ -34,8 +34,8 @@ std::int32_t hit_points_of(const formats::MonsterRecord& kind, std::minstd_rand&
     return rolled < beyond_counting ? rolled : instead + static_cast<std::int32_t>(random_below(random, 500));
 }
 
-std::set<std::uint8_t> animations_of(const level::Creature& creature, const std::optional<CharacterScript>& script,
-                                     const data::ActionTable& table) {
+std::set<std::uint8_t> animations_of(const level::Creature& creature, bool lands_and_flies,
+                                     const std::optional<CharacterScript>& script, const data::ActionTable& table) {
     namespace action = level::creature_action;
     std::set<std::size_t> actions{action::stand,     action::walk,      action::run,    action::stalk,
                                   action::step_back, action::flinch,    action::fall_down, action::die,
@@ -43,8 +43,14 @@ std::set<std::uint8_t> animations_of(const level::Creature& creature, const std:
     if (script) {
         actions.merge(script->actions());
     }
+    if (lands_and_flies) {
+        actions.insert(action::fly);
+    }
     auto numbers = simulation::animations_of(actions, creature.body_type, table);
     numbers.insert(creature_stance::fighting);
+    if (lands_and_flies) {
+        numbers.insert(creature_stance::hovering);
+    }
     return numbers;
 }
 
@@ -55,8 +61,10 @@ bool acts(const level::Creature& creature) { return !creature.unseen && !creatur
 Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, std::optional<CharacterScript> script,
              const data::ActionTable& actions)
     : creature(which), life(creature, kind, 0.0F, script), actions_(&actions), animations_(&no_animations),
-      kind_(kind), numbers_(animations_of(creature, script, actions)), action_(which.action),
-      random_(which.number) {
+      kind_(kind),
+      numbers_(
+          animations_of(creature, (kind.flags & formats::MonsterRecord::LandsAndFlies) != 0, script, actions)),
+      action_(which.action), random_(which.number) {
     creature.position = life.position();
     treasure_ = kind.treasures[0];
     bystander_ = (kind.flags & formats::MonsterRecord::Bystander) != 0;
@@ -111,7 +119,6 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
         second = {number, item.stance, item.has(data::ItemRecord::Claw), item.has(data::ItemRecord::Bite),
                   static_cast<float>(item.reach)};
     }
-    // shortcut: a creature never flies; fill in `flies` once creatures can.
     const rules::Attacker who{.body_type = creature.body_type,
                               .kind = creature.kind,
                               .instance = creature.instance,
@@ -143,6 +150,12 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
             ways.push_back(in_the_air);
         }
         shown.insert({level::creature_action::jump, level::creature_action::land});
+    }
+    if ((kind.flags & formats::MonsterRecord::LandsAndFlies) != 0) {
+        for (auto in_flight : std::vector(ways)) {
+            in_flight.flies = true;
+            ways.push_back(in_flight);
+        }
     }
     for (const auto& way : ways) {
         shown.merge(rules::attack_actions(way));
@@ -458,7 +471,9 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
         playback_.wait(seconds);
     }
     const Performer performer{creature.body_type, creature.mirrored,
-                              life.fights() ? creature_stance::fighting : creature_stance::at_ease};
+                              life.hovers()   ? creature_stance::hovering
+                              : life.fights() ? creature_stance::fighting
+                                              : creature_stance::at_ease};
     if (const auto next = life.take_action()) {
         action_ = *next;
         if (action_ == level::creature_action::die) {

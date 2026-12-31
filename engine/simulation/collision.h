@@ -28,6 +28,28 @@ float headroom(const Paths& paths, const Body& body, const formats::Vec3& feet, 
 std::optional<Floor> floor_near(const Paths& paths, const formats::Vec3& feet, float above, float below);
 // The position reached by a body that falls by `drop`. It slides down surfaces that are too steep to be a floor.
 formats::Vec3 fallen(const Paths& paths, const formats::Vec3& feet, float drop);
+// The height of the ground under a place, however far down, or of the prop on it. Nothing where a level has no floor.
+std::optional<float> ground_below(const Paths& paths, const formats::Vec3& feet, float above);
+// Whether a body at `feet` has the floor so far under it that it falls there. False where no floor is under it at all.
+bool has_a_drop_under(const Paths& paths, const formats::Vec3& feet);
+// How far the surface of `liquid` is above the feet, at most the height of the body. 0 when the feet are not in it.
+float depth_in(Liquid liquid, const Paths& paths, const Body& body, const formats::Vec3& feet);
+
+// The highest step that a body gets onto while it falls or jumps.
+inline constexpr float highest_step_in_the_air = 384.0F;
+// `drop_between` for a body that falls without having jumped.
+inline constexpr float drop_in_a_fall = 12288.0F;
+// The distance fallen between two moments of a fall, in seconds since its start. The fall speed is `drop` times the
+// square of twice the time (1.5C `005419f0`).
+float drop_between(float drop, float from, float to);
+// The position reached by a body in the air or in water that moves up by `climb`, or down when that is negative.
+struct Climbed {
+    formats::Vec3 feet;
+    // Set when it comes down on a floor or the top of a prop.
+    std::optional<Floor> floor{};
+    bool hits_its_head = false;
+};
+Climbed climbed(const Paths& paths, const Body& body, const formats::Vec3& feet, float climb, float highest_step);
 // Moves a body that went from `from` to `to` out of the props and creatures that it overlaps. Nothing when there is
 // no room beside them. `number` is the body's own obstacle number.
 std::optional<formats::Vec3> out_of_the_way(const Paths& paths, std::uint32_t number, const Body& body,

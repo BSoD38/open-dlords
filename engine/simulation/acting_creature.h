@@ -122,8 +122,6 @@ struct Landing {
 };
 // A creature and its AI. It strolls along the waypoints of its level or follows its script, wakes, notices the party,
 // chases it and attacks it. See docs/systems/creature-behaviour.md.
-// shortcut: it attacks, shoots, throws, casts, steals, leaps, raises its shield and steps aside or back; add flying,
-// with the chances in its record.
 class ActingCreature {
 public:
     // `radius` is that of its bounding sphere, in world units.
@@ -218,9 +216,14 @@ public:
     // Call when it has played an action to its end.
     void finish(std::size_t action);
 
-    // Below the ground while it hides there, and above it in a leap.
-    formats::Vec3 position() const { return {walk_.position.x, height_ - depth_ + lift_, walk_.position.z}; }
-    bool leaps() const { return in_the_air_for_.has_value(); }
+    // Below the ground while it hides there.
+    formats::Vec3 position() const { return {walk_.position.x, height_ - depth_, walk_.position.z}; }
+    bool leaps() const { return walk_.leaps; }
+    bool falls() const { return in_the_air_for_ && !leaps(); }
+    // Whether its wings, or what else it is held up by, keep it in the air. One that is held or dead falls.
+    bool flies() const { return flies_ && !dead() && rules::can_walk(afflictions); }
+    // Whether it flies and is of a kind that also walks, which has animations of its own for the air.
+    bool hovers() const { return lands_and_flies_ && flies(); }
     float heading() const { return walk_.heading; }
     const Body& body() const { return walk_.body; }
     // The height of its body and the radius in its record, even if it does not collide.
@@ -332,14 +335,21 @@ private:
     void go_on_running_off(float seconds, const Surroundings& around);
     // May leave the ground on its way to its target (1.5C `00497f80`).
     void think_of_a_leap(float seconds, const Surroundings& around, bool pursues);
-    // Goes on with its leap, and lands.
-    // shortcut: the arc ends on the floor under it alone, and a creature in its way does not end it; give the leap
-    // the collision of a body in the air once creatures fall.
-    void fly_on(float seconds);
+    // Has it fly, swim or go on foot, by where it is and what it is able to do.
+    void take_to_its_medium(const Paths& paths);
+    // One of a kind that both walks and flies may take off or land (1.5C `00497f80`).
+    void think_of_flying(float seconds, std::minstd_rand& random);
+    void fall();
+    // Goes on with its leap or its fall, and lands.
+    void go_on_in_the_air(float seconds, const Paths& paths);
+    // Rises or sinks to the height that it flies or swims at.
+    void keep_its_height(float seconds, const Surroundings& around);
     void move(float seconds, const Surroundings& around, const std::optional<formats::Vec3>& sent_to);
     // The destination that its script sends it to, if that is in this level.
     std::optional<formats::Vec3> destination(const Surroundings& around) const;
     bool is_near_enough(const Member& member) const;
+    // The point of its target that it goes for.
+    formats::Vec3 point_of(const Member& target) const;
     // Whether a weapon of this reach gets to the member. `through`: how far into the two bodies it has to get.
     bool gets_to(const Member& member, float reach, float through) const;
     bool is_within(const Member& member, float reach) const;
@@ -371,7 +381,7 @@ private:
     // `walk_.speed` without its afflictions.
     float speed_ = 0;
     Push push_;
-    // Follows the height of the floor under it smoothly, as floors have steps.
+    // Follows the height of its feet smoothly, as floors have steps.
     float height_ = 0;
     std::optional<CharacterScript> script_;
     Behaviour behaviour_;
@@ -429,11 +439,25 @@ private:
     int leap_chance_ = 0;
     rules::Leap leap_;
     float until_leap_roll_ = 0;
-    // The seconds since it left the ground, the height of the floor that it left, and its height over the floor
-    // under it.
+    // The seconds since its leap or its fall began, and where that was.
     std::optional<float> in_the_air_for_;
-    float leapt_from_ = 0;
-    float lift_ = 0;
+    formats::Vec3 left_the_ground_at_;
+    // Whether something else has put it where it is, so that it may have no floor under it.
+    bool unsettled_ = false;
+    Medium medium_ = Medium::Land;
+    // Whether it is of a kind that both walks and flies, whether it is flying unless something holds it, its chance to
+    // take off, in percent, and how high over the ground it flies.
+    bool lands_and_flies_ = false;
+    bool flies_ = false;
+    int fly_chance_ = 0;
+    float flying_height_ = 0;
+    float until_flight_roll_ = 0;
+    // For a body type that stays at the surface of the water: how deep its feet are there.
+    std::optional<float> rides_at_;
+    // The height of its feet that it keeps while it flies, or at the surface of the water, and whether it is wholly
+    // under water.
+    float keeps_at_ = 0;
+    bool submerged_ = false;
     // `claws_lit`, and the seconds until both go out.
     std::array<std::optional<std::uint8_t>, 2> claws_lit_{};
     std::optional<float> until_claws_out_;

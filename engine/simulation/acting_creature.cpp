@@ -26,6 +26,38 @@ constexpr float time_to_stand = 0.25F;
 // World units a second.
 constexpr float climbing_speed = 2048.0F;
 
+// Flying (1.5C `00497f80`, Steam `004b1470`). Speeds are in world units a second.
+constexpr float usual_flying_height = 1536.0F;
+constexpr float time_between_flight_rolls = 15.0F;
+constexpr float too_high_to_land = 1024.0F;
+constexpr float rising_speed_in_flight = 2048.0F;
+constexpr float sinking_speed_in_flight = 1024.0F;
+constexpr float highest_step_in_flight = 64.0F;
+// What flies or swims goes for a point this far under the top of its target.
+constexpr float under_the_top = 128.0F;
+// The fall of a body that is still being pushed: see `drop_in_a_fall`.
+constexpr float drop_in_a_push = 2048.0F;
+constexpr float out_of_the_world = 65536.0F;
+
+// Swimming (1.5C `0048f570` and `005419f0`, Steam `004a99b0` and `00575b10`). It swims once this share of its height is
+// under water, and stays at the surface with a little more than that under.
+constexpr float swims_from = 0.75F;
+constexpr float under_at_the_surface = 0.8F;
+constexpr float sinking_speed_in_water = 500.0F;
+constexpr float rising_speed_in_water = 1500.0F;
+constexpr float rising_speed_of_one_that_rides = 2000.0F;
+constexpr float slack_of_a_swimmer = 128.0F;
+
+// The body types that stay on top of the water: the naga queen and the slimes.
+std::optional<float> riding_depth_of(std::size_t body_type) {
+    switch (body_type) {
+    case 37: return 256.0F;
+    case 29:
+    case 50: return 4.0F;
+    default: return std::nullopt;
+    }
+}
+
 // Sight (1.5C `004957e0`). Angles are in units of angle to either side.
 constexpr float time_between_looks = 0.1F;
 constexpr std::uint32_t looks_at_once = 8;
@@ -128,6 +160,10 @@ ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRec
       hunts_((kind.flags & MonsterRecord::Hunts) != 0),
       bystander_((kind.flags & MonsterRecord::Bystander) != 0), hides_(creature.hides),
       comes_out_by_itself_(creature.comes_out_by_itself), depth_(creature.hides ? tall_ + deep_enough : 0.0F),
+      medium_(medium_of(kind)), lands_and_flies_((kind.flags & MonsterRecord::LandsAndFlies) != 0),
+      flies_((kind.flags & MonsterRecord::StartsInTheAir) != 0), fly_chance_(kind.chances.fly),
+      flying_height_(kind.flying_height > 0 ? static_cast<float>(kind.flying_height) : usual_flying_height),
+      until_flight_roll_(time_between_flight_rolls), rides_at_(riding_depth_of(creature.body_type)),
       until_look_(time_between_looks * static_cast<float>(creature.number % looks_at_once) / looks_at_once),
       doing_(creature.action) {
     behaviour_.mode = creature.dormant ? Behaviour::dormant : Behaviour::goes_about;
@@ -140,7 +176,9 @@ ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRec
     walk_.body = body_of(kind);
     walk_.number = creature.number;
     walk_.turn_rate = turn_rate_of(creature.body_type);
-    walk_.medium = medium_of(kind);
+    if (rides_at_) {
+        walk_.own_depth = *rides_at_ / 2.0F;
+    }
     if (creature.body_type == borloth) {
         walk_.run_pace = run_pace_of_a_borloth;
     }
@@ -164,6 +202,9 @@ data::CreatureState ActingCreature::state() const {
     }
     state.hides = hides_;
     state.cannot_be_hurt = cannot_be_hurt_;
+    if (lands_and_flies_) {
+        state.flies = flies_;
+    }
     state.behaviour = behaviour_;
     if (script_) {
         state.script = script_->state();
@@ -180,6 +221,7 @@ void ActingCreature::resume(const data::CreatureState& was) {
     until_gone_ = was.lies_for;
     hides_ = was.hides;
     cannot_be_hurt_ = was.cannot_be_hurt;
+    flies_ = was.flies.value_or(flies_);
     depth_ = hides_ ? depth_ : 0.0F;
     behaviour_ = was.behaviour;
     afflictions = was.afflictions.value_or(data::Afflictions{});
@@ -256,7 +298,7 @@ bool ActingCreature::stands_for_a_talk(const std::optional<Member>& party_member
 bool ActingCreature::is_ready() const {
     return !dead() && !gone() && !hidden() && behaviour_.mode == Behaviour::goes_about && dares_ &&
            rules::can_act(afflictions) && until_ready_ <= 0.0F && until_free_ <= 0.0F && until_recovered_ <= 0.0F &&
-           row_ == 0 && !guards() && !leaps() && !casting_.under_way() && !casting_.is_steady();
+           row_ == 0 && !guards() && !in_the_air_for_ && !casting_.under_way() && !casting_.is_steady();
 }
 
 bool ActingCreature::is_ready_for(const Member& target) const {
@@ -339,6 +381,7 @@ std::optional<Landing> ActingCreature::take_blow() {
 void ActingCreature::put(const Vec3& feet) {
     walk_.position = feet;
     height_ = feet.y;
+    unsettled_ = true;
 }
 
 bool ActingCreature::speak() {
@@ -445,6 +488,7 @@ void ActingCreature::follow_script(float seconds, const Surroundings& around, co
     };
     script_->update(seconds, {behaviour_, around.flags, around.random, at_destination, member, around.others,
                               walk_.number, sees});
+    flies_ = script_->take_flight().value_or(flies_);
     if (!gait_) {
         if (const auto asked = script_->take_action()) {
             start(*asked);
@@ -480,6 +524,10 @@ bool ActingCreature::is_near_enough(const Member& member) const {
         return false;
     }
     return gets_to(member, reach_, depth_of_a_hit_);
+}
+
+Vec3 ActingCreature::point_of(const Member& target) const {
+    return walk_.floats ? target.feet + Vec3{0.0F, target.body.height - under_the_top, 0.0F} : target.eyes();
 }
 
 bool ActingCreature::gets_to(const Member& member, float reach, float through) const {
@@ -525,6 +573,7 @@ void ActingCreature::attack(const Member& target, const Surroundings& around) {
     who.row = until_next_ <= 0.0F ? row_ : std::uint8_t{0};
     who.distance = distance_;
     who.leaps = leaps();
+    who.flies = hovers();
     const auto& second = strikes_->second;
     const bool with_second = second && who.row == 0 && random_below(random, 3) == 0 &&
                              gets_to(target, second->reach, hit_through_for_a_choice) &&
@@ -695,6 +744,9 @@ void ActingCreature::think_of_a_step(const Surroundings& around) {
 
 void ActingCreature::start_step(Side side, const Surroundings& around) {
     namespace action = level::creature_action;
+    if (walk_.floats) {
+        return;
+    }
     constexpr float quarter_turn = heading_units_per_turn / 4.0F;
     // The game plays action 3 for a step towards the side at -256 units of angle, and action 4 for the other side
     // (1.5C `00497f80`).
@@ -706,7 +758,7 @@ void ActingCreature::start_step(Side side, const Surroundings& around) {
                       heading_units_per_turn;
     const Vec3 to{from.x + std::sin(way) * length_of_a_step, from.y, from.z + std::cos(way) * length_of_a_step};
     const auto stands = around.paths.walkable(from, to) ? around.paths.footing(to) : std::nullopt;
-    if (!stands || !around.paths.allows(*stands, walk_.body.height, walk_.medium)) {
+    if (!stands || !around.paths.allows(from, *stands, walk_.depth(), walk_.medium)) {
         return;
     }
     step_ = Step{to, shown, pace};
@@ -724,7 +776,7 @@ void ActingCreature::take_step(float seconds, const Surroundings& around) {
                                        slide(paths, walk_.body, from, by, Walk::highest_step), Walk::highest_step);
     const auto stands = beside ? paths.footing(*beside) : std::nullopt;
     constexpr float least_share_of_a_stride = 0.5F;
-    if (!stands || !paths.allows(*stands, walk_.body.height, walk_.medium) ||
+    if (!stands || !paths.allows(from, *stands, walk_.depth(), walk_.medium) ||
         walk_.distance_to(*stands) < least_share_of_a_stride * stride) {
         step_.reset();
         until_step_ = time_between_steps;
@@ -837,7 +889,7 @@ void ActingCreature::run_off(const Paths& paths) {
     const auto& from = walk_.position;
     const Vec3 behind{from.x - std::sin(facing) * start_of_a_flight, from.y,
                       from.z - std::cos(facing) * start_of_a_flight};
-    if (!paths.walkable(from, behind) || !walk_.go_to(behind, paths)) {
+    if (!paths.walkable(from, behind, walk_.floats.has_value()) || !walk_.go_to(behind, paths)) {
         walk_.stay();
     }
 }
@@ -867,8 +919,9 @@ void ActingCreature::think_of_a_leap(float seconds, const Surroundings& around, 
     until_leap_roll_ = std::max(until_leap_roll_ - seconds, 0.0F);
     const bool on_foot = gait_ == action::walk || gait_ == action::run;
     const bool sent = script_ && script_->orders().destination;
-    if (leap_chance_ <= 0 || !pursues || leaps() || until_leap_roll_ > 0.0F || !on_foot || step_ || sent ||
-        runs_off_for_ || walk_.left_to_go() <= Walk::arrival || distance_ <= rules::Leap::nearest ||
+    if (leap_chance_ <= 0 || !pursues || in_the_air_for_ || walk_.floats || walk_.held() ||
+        until_leap_roll_ > 0.0F || !on_foot || step_ || sent || runs_off_for_ ||
+        walk_.left_to_go() <= Walk::arrival || distance_ <= rules::Leap::nearest ||
         distance_ >= rules::Leap::farthest) {
         return;
     }
@@ -877,27 +930,125 @@ void ActingCreature::think_of_a_leap(float seconds, const Surroundings& around, 
         return;
     }
     in_the_air_for_ = 0.0F;
-    leapt_from_ = walk_.position.y;
+    left_the_ground_at_ = walk_.position;
     walk_.leaps = true;
     gait_ = action::jump;
     start(action::jump);
 }
 
-void ActingCreature::fly_on(float seconds) {
-    if (!in_the_air_for_) {
+void ActingCreature::take_to_its_medium(const Paths& paths) {
+    const auto& feet = walk_.position;
+    const bool floated = walk_.floats.has_value();
+    walk_.floats.reset();
+    walk_.medium = medium_;
+    if (flies()) {
+        const auto ground = ground_below(paths, feet, highest_step_in_flight);
+        keeps_at_ = ground ? *ground + flying_height_ : feet.y;
+        // On its way it only comes down. What lifts it is `keep_its_height`.
+        walk_.floats = {std::min(keeps_at_, feet.y), feet.y, highest_step_in_flight};
+        walk_.medium = Medium::Both;
+    } else if (medium_ != Medium::Land && !dead() && rules::can_walk(afflictions)) {
+        const float depth = depth_in(Liquid::Water, paths, {walk_.body.radius, tall_}, feet);
+        const float least = rides_at_.value_or(swims_from * tall_);
+        const float slack = floated ? std::min(slack_of_a_swimmer, least / 2.0F) : 0.0F;
+        if (depth > 0.0F && depth >= least - slack) {
+            constexpr float anywhere = std::numeric_limits<float>::infinity();
+            submerged_ = depth >= tall_ && !rides_at_;
+            keeps_at_ = feet.y + depth - rides_at_.value_or(under_at_the_surface * tall_);
+            walk_.floats = {-anywhere, submerged_ ? anywhere : keeps_at_, Walk::highest_step};
+        }
+    }
+    if (walk_.floats && !floated) {
+        in_the_air_for_.reset();
+        walk_.leaps = false;
+    } else if (!walk_.floats && floated) {
+        fall();
+    }
+    if (floated != walk_.floats.has_value()) {
+        step_.reset();
+        walk_.stay();
+        until_choice_ = 0.0F;
+    }
+    if (std::exchange(unsettled_, false) && !walk_.floats && !in_the_air_for_ && has_a_drop_under(paths, feet)) {
+        fall();
+    }
+}
+
+void ActingCreature::think_of_flying(float seconds, std::minstd_rand& random) {
+    if (!lands_and_flies_ || fly_chance_ <= 0 || (until_flight_roll_ -= seconds) > 0.0F) {
         return;
     }
-    *in_the_air_for_ += seconds;
-    lift_ = leapt_from_ + leap_.height(*in_the_air_for_) - walk_.position.y;
-    if (lift_ > 0.0F) {
+    until_flight_roll_ = time_between_flight_rolls;
+    if (behaviour_.mode != Behaviour::goes_about) {
         return;
     }
-    lift_ = 0.0F;
+    const auto roll = static_cast<int>(random_below(random, 100));
+    if (!flies_) {
+        flies_ = roll < fly_chance_;
+    } else if (roll > fly_chance_ && walk_.position.y < keeps_at_ + too_high_to_land) {
+        flies_ = false;
+    }
+}
+
+void ActingCreature::fall() {
+    in_the_air_for_ = 0.0F;
+    left_the_ground_at_ = walk_.position;
+    walk_.leaps = false;
+    walk_.stay();
+}
+
+void ActingCreature::go_on_in_the_air(float seconds, const Paths& paths) {
+    auto& feet = walk_.position;
+    if (leaps() && walk_.held()) {
+        fall();
+    }
+    const float from = *in_the_air_for_;
+    const float to = from + seconds;
+    in_the_air_for_ = to;
+    float climb = leaps() ? leap_.height(to) - leap_.height(from)
+                          : -drop_between(push_.over() ? drop_in_a_fall : drop_in_a_push, from, to);
+    if (falls() && paths.liquid_at(feet) == Liquid::Water) {
+        climb = -sinking_speed_in_water * seconds;
+        in_the_air_for_ = 0.0F;
+    }
+    const auto moved = climbed(paths, walk_.body, feet, climb, highest_step_in_the_air);
+    feet = moved.feet;
+    if (moved.hits_its_head) {
+        fall();
+    }
+    if (left_the_ground_at_.y - feet.y > out_of_the_world) {
+        feet = left_the_ground_at_;
+    } else if (!moved.floor) {
+        return;
+    }
     in_the_air_for_.reset();
     walk_.leaps = false;
-    gait_.reset();
-    if (!dead() && until_free_ <= 0.0F && until_recovered_ <= 0.0F) {
-        start(level::creature_action::land);
+    if (gait_ == level::creature_action::jump) {
+        gait_.reset();
+        if (!dead() && until_free_ <= 0.0F && until_recovered_ <= 0.0F) {
+            start(level::creature_action::land);
+        }
+    }
+}
+
+void ActingCreature::keep_its_height(float seconds, const Surroundings& around) {
+    auto& feet = walk_.position;
+    const float left = keeps_at_ - feet.y;
+    float climb = 0.0F;
+    if (flies()) {
+        const float sinks = walk_.on_its_way() ? 0.0F : sinking_speed_in_flight;
+        climb = std::clamp(left, -sinks * seconds, rising_speed_in_flight * seconds);
+    } else if (!submerged_) {
+        const float rises = rides_at_ ? rising_speed_of_one_that_rides : rising_speed_in_water;
+        climb = std::clamp(left, -sinking_speed_in_water * seconds, rises * seconds);
+    } else if (!walk_.on_its_way()) {
+        const float most = walk_.speed * Walk::speed_unit * seconds;
+        climb = target() && around.member
+                    ? std::clamp(point_of(*around.member).y - tall_ / 2.0F - feet.y, -most, most)
+                    : -sinking_speed_in_water * seconds;
+    }
+    if (climb != 0.0F) {
+        feet = climbed(around.paths, walk_.body, feet, climb, 0.0F).feet;
     }
 }
 
@@ -932,7 +1083,7 @@ std::optional<Vec3> ActingCreature::stay_with_the_followed(const Surroundings& a
         return std::nullopt;
     }
     const Vec3 beside = feet - apart * ((radius + walk_.body.radius + gap_to_the_followed) / away);
-    return around.paths.walkable(walk_.position, beside) ? beside : feet;
+    return around.paths.walkable(walk_.position, beside, walk_.floats.has_value()) ? beside : feet;
 }
 
 void ActingCreature::choose_way(const Surroundings& around, const std::optional<Vec3>& destination,
@@ -940,7 +1091,7 @@ void ActingCreature::choose_way(const Surroundings& around, const std::optional<
     const auto& paths = around.paths;
     walk_.goes_after = pursues_ ? std::optional(around.member->number) : behaviour_.follows;
     if (pursues_) {
-        if (walk_.go_to(around.member->eyes(), paths)) {
+        if (walk_.go_to(point_of(*around.member), paths)) {
             return;
         }
         until_choice_ = time_between_tries;
@@ -1006,6 +1157,9 @@ void ActingCreature::choose_pace() {
 }
 
 std::size_t ActingCreature::gait() const {
+    if (hovers()) {
+        return level::creature_action::fly;
+    }
     if (walk_.runs) {
         return level::creature_action::run;
     }
@@ -1015,25 +1169,44 @@ std::size_t ActingCreature::gait() const {
 }
 
 void ActingCreature::update(float seconds, const Surroundings& around) {
-    act(seconds, around);
-    fly_on(seconds);
-    if (!push_.over()) {
-        be_thrown_back(seconds, around.paths);
+    if (gone()) {
+        return;
     }
-    const float climbed = climbing_speed * seconds;
-    height_ += std::clamp(walk_.position.y - height_, -climbed, climbed);
+    const auto& paths = around.paths;
+    take_to_its_medium(paths);
+    const auto off_the_ground = [this] { return in_the_air_for_ || walk_.floats; };
+    const bool was_off_the_ground = off_the_ground();
+    const float was_at = walk_.position.y;
+    act(seconds, around);
+    if (!push_.over()) {
+        be_thrown_back(seconds, paths);
+    }
+    if (in_the_air_for_) {
+        go_on_in_the_air(seconds, paths);
+    } else if (walk_.floats) {
+        keep_its_height(seconds, around);
+    }
+    const float moved = was_off_the_ground || off_the_ground() ? std::abs(walk_.position.y - was_at) : 0.0F;
+    const float most = climbing_speed * seconds + moved;
+    height_ += std::clamp(walk_.position.y - height_, -most, most);
 }
 
-// shortcut: knockback stops where there is no floor in reach; have it fall once creatures can.
 void ActingCreature::be_thrown_back(float seconds, const Paths& paths) {
     constexpr float in_water = 0.5F;
     const auto& from = walk_.position;
     const auto way = push_.step(seconds) * (paths.liquid_at(from) == Liquid::Water ? in_water : 1.0F);
-    const auto along = slide(paths, walk_.body, from, way, Walk::highest_step);
-    const auto beside = out_of_the_way(paths, walk_.number, walk_.body, from, along, Walk::highest_step);
-    const auto to = beside ? paths.footing(*beside) : std::nullopt;
-    if (to && paths.allows(*to, walk_.body.height, walk_.medium)) {
-        walk_.position = *to;
+    const float highest_step = falls() ? highest_step_in_the_air : walk_.steps_over();
+    const auto along = slide(paths, walk_.body, from, way, highest_step);
+    const auto beside = out_of_the_way(paths, walk_.number, walk_.body, from, along, highest_step);
+    const bool off_the_ground = in_the_air_for_ || walk_.floats;
+    const auto to = !beside || off_the_ground ? beside : paths.footing(*beside);
+    if (to) {
+        if (paths.allows(from, *to, walk_.depth(), walk_.medium)) {
+            walk_.position = *to;
+        }
+    } else if (beside && has_a_drop_under(paths, *beside)) {
+        walk_.position = *beside;
+        fall();
     }
 }
 
@@ -1106,6 +1279,10 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
     }
     if (until_recovered_ > 0.0F) {
         until_recovered_ -= seconds;
+        return;
+    }
+    think_of_flying(seconds, around.random);
+    if (falls()) {
         return;
     }
     if (behaviour_.mode == Behaviour::goes_about && behaviour_.provoked && !behaviour_.ignores &&
@@ -1186,7 +1363,7 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
             until_choice_ = time_between_choices;
             choose_way(around, sent_to, beside);
         } else if (pursues) {
-            walk_.follow(around.member->eyes());
+            walk_.follow(point_of(*around.member));
         }
         choose_pace();
         think_of_a_leap(seconds, around, pursues);

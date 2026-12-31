@@ -143,7 +143,7 @@ struct ScriptState {
 struct CreatureState {
     // Its number among the objects of its level or of the overworld.
     std::uint32_t object = 0;
-    // Position of its feet on the floor, in world units.
+    // Position of its feet, in world units.
     formats::Vec3 position;
     float heading = 0;
     std::int32_t hit_points = 0;
@@ -161,6 +161,8 @@ struct CreatureState {
     bool hides = false;
     // Set by an event. For a creature with a script, `ScriptState::Orders` has it instead.
     bool cannot_be_hurt = false;
+    // Whether it is in the air by its own wings. Empty for a creature of a kind that never changes this.
+    std::optional<bool> flies;
     Behaviour behaviour;
     std::optional<ScriptState> script;
     // Empty when it has none.

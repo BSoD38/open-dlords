@@ -49,8 +49,6 @@ constexpr float ease_of_a_descent = 2.0F;
 constexpr float in_water = 0.66F;
 constexpr float push_in_water = 0.5F;
 
-// The highest step that it can get onto while in the air.
-constexpr float highest_step_in_the_air = 384.0F;
 // Even at low speed, it stays on a floor that drops by up to this much.
 constexpr float keeps_to_the_floor = 32.0F;
 
@@ -61,7 +59,6 @@ constexpr float speed_of_a_running_jump = 1.35F;
 constexpr float drag_of_a_jump = 0.8F;
 constexpr float drag_of_a_running_jump = 0.65F;
 constexpr float drop_in_a_jump = 4096.0F;
-constexpr float drop_in_a_fall = 12288.0F;
 constexpr float jumps_from = 256.0F;
 
 // It slides on ground that is steeper than 45 degrees.
@@ -93,11 +90,6 @@ float eased(float value, float target, float ease, float seconds) {
     return target + (value - target) * std::exp(-ease * seconds);
 }
 
-// The distance fallen between two moments of a fall. The fall speed is `drop` times the square of twice the time.
-float drop_between(float drop, float from, float to) {
-    return drop * 4.0F / 3.0F * (to * to * to - from * from * from);
-}
-
 } // namespace
 
 PartyMovement::PartyMovement(const Vec3& feet, float heading, const Body& body)
@@ -108,26 +100,6 @@ Vec3 PartyMovement::velocity() const {
     const float x = std::sin(angle);
     const float z = std::cos(angle);
     return {x * forward_speed_ + z * sideways_speed_, 0.0F, z * forward_speed_ - x * sideways_speed_};
-}
-
-float PartyMovement::depth_in(Liquid liquid, const Paths& paths) const {
-    const auto is_in = [&](float height) {
-        return paths.liquid_at({feet_.x, feet_.y + height, feet_.z}) == liquid;
-    };
-    if (!is_in(0.0F)) {
-        return 0.0F;
-    }
-    float under = 0.0F;
-    float over = body_.height;
-    if (is_in(over)) {
-        return over;
-    }
-    constexpr int halvings = 12;
-    for (int i = 0; i < halvings; ++i) {
-        const float middle = (under + over) / 2.0F;
-        (is_in(middle) ? under : over) = middle;
-    }
-    return under;
 }
 
 void PartyMovement::ease_speeds(float seconds, const Steering& steering) {
@@ -280,24 +252,17 @@ void PartyMovement::fly(float seconds, const Paths& paths) {
     feet_ = across(velocity() * seconds + push_.step(seconds), highest_step_in_the_air, paths);
     const float climb = jump_ ? jump_->rise * seconds - drop_between(jump_->drag, from, in_the_air_for_)
                               : -drop_between(drop_in_a_fall, from, in_the_air_for_);
-    if (climb > 0.0F) {
-        const float room = headroom(paths, body_, feet_, climb);
-        feet_.y += room;
-        highest_ = std::max(highest_, feet_.y);
-        if (room < climb - next_to_nothing) {
-            jump_.reset();
-            in_the_air_for_ = 0.0F;
-        }
+    const auto moved = climbed(paths, body_, feet_, climb, highest_step_in_the_air);
+    if (moved.floor) {
+        land(*moved.floor);
         return;
     }
-    if (const auto floor = floor_near(paths, feet_, highest_step_in_the_air, std::max(-climb, next_to_nothing))) {
-        if (const float step = floor->height - feet_.y;
-            headroom(paths, body_, feet_, step) >= step - next_to_nothing) {
-            land(*floor);
-            return;
-        }
+    feet_ = moved.feet;
+    highest_ = std::max(highest_, feet_.y);
+    if (moved.hits_its_head) {
+        jump_.reset();
+        in_the_air_for_ = 0.0F;
     }
-    feet_ = fallen(paths, feet_, -climb);
     if (highest_ - feet_.y > out_of_the_world) {
         feet_ = last_footing_;
         land({feet_.y});
@@ -357,7 +322,7 @@ PartyMovement::Motion PartyMovement::motion_now(const Steering& steering) const 
 
 void PartyMovement::step(float seconds, const Steering& steering, const Paths& paths) {
     ease_speeds(seconds, steering);
-    const float depth = depth_in(Liquid::Water, paths);
+    const float depth = depth_in(Liquid::Water, paths, body_, feet_);
     in_water_ = depth > 0.0F;
     const bool swam = swims_;
     swims_ = depth >= body_.height * swims_from - (swam ? slack_of_a_swimmer : 0.0F);
@@ -375,7 +340,7 @@ void PartyMovement::step(float seconds, const Steering& steering, const Paths& p
         }
         grounded_ ? walk(seconds, paths) : fly(seconds, paths);
     }
-    if (const float lava = depth_in(Liquid::Lava, paths); lava > 0.0F) {
+    if (const float lava = depth_in(Liquid::Lava, paths, body_, feet_); lava > 0.0F) {
         land({feet_.y + lava + over_lava});
     }
 }

@@ -278,7 +278,7 @@ the Steam release: over flat ground 0.54 seconds and 667 units at the top, or 0.
 770 units. So a leap covers some 2.2 times the distance that the creature walks in a second, or
 2.5 times. It plays action 6 as it leaves and action 8 as it lands, the second only when no
 blow of its own keeps it busy, and it waits for nothing after it lands. A leap ends as well when
-the body bumps into a creature or a prop, and the creature falls from there.
+the body bumps into a creature or a prop, and the creature [falls](#falling) from there.
 
 **Its blow.** In the air it picks nothing but a blow: the first time that it is free to strike
 and near enough, it starts [the move that its body type has for a
@@ -290,6 +290,65 @@ then lasts 0.48 seconds and tops at 477 units in the Collector's Edition.
 
 Not settled: whether the two distances are seen from above, and what stops a creature from
 taking a step in the air.
+
+## Falling
+
+A creature with no floor under it falls (`005419f0`, Steam `00575b10`): one that a
+[blow](combat.md#the-push) pushed over a ledge, that bumped into something in a leap, or that can no
+longer fly. After t seconds it has come down C × 4/3 × t³ units, and at least 4 units in each frame:
+
+| While it falls | Collector's Edition | Steam |
+|---|---|---|
+| `C` | 12,288 | 8,192 in a level, 2,048 on the overworld |
+| `C` while a blow still pushes it | 2,048 | 2,048 |
+| `C` while [a hold](statuses.md#the-conditions) keeps it still | 12,288 | 4,096, and 2,048 in water |
+
+With [status 30](statuses.md#the-statuses) `C` is 5,324.8. In water a creature sinks 500 units a
+second. The dead and the petrified fall as well. In the air it is set down on whatever is no more
+than 384 units over its feet, half of what it steps over on foot.
+
+A fall harms no creature, however deep it is, and has no animation: the actions of a fall and of a
+landing are the [member's](party-movement.md#jumps-and-falls).
+
+## Flying
+
+Three [flags](../formats/data-tables.md#the-flags-of-a-creature) of its record make a flyer. With
+`0x100` it is in the air from the start. With `0x20000` it both walks and flies. `0x40000` has it keep
+its height while it has a target, and every flyer of the game's table has that one.
+
+**Taking off and landing** (`00497f80`, Steam `004b1470`). Once every 15 seconds a creature with
+`0x20000` and a chance to fly rolls random below 100 against that
+[chance](../formats/data-tables.md#what-a-creature-does-in-a-fight), in
+[mode](#the-modes-of-a-creature) 0 or 1 alone: not a dormant one, nor one whose script has it stay
+(`0048ed70`). On the ground it takes off when the roll is below the chance. In the air it lands when
+the roll is above it and its feet are no more than its flying height and 1,024 units over the
+ground. The script instruction [`fly`](npc-scripts.md#the-npc-itself) switches between the two at
+once.
+
+**Height.** A flyer keeps the [flying height](../formats/data-tables.md) of its record over the ground
+under it. Below that it rises 2,048 units a second, whether it is on its way or not, and it is never
+lower than half of it. Above that it sinks 1,024 a second, but only a kind with a speed of 0 does.
+Any other comes down by its way alone: it goes in a straight line to the next point, and takes the
+height of that point when it is the lower one. Its steps in flight are no higher than 64 units.
+
+**Its actions.** A creature with `0x20000` plays action 88 in the air when it moves and animation 152
+when it does not, also in a fight, and has [blows for the
+air](combat.md#the-moves-of-each-body-type). One that only flies has its flight in the animations of
+its walk.
+
+[A hold](statuses.md#the-conditions) brings a flyer down, and so do petrification and death: it falls.
+
+## Swimming
+
+A creature with flag `0x800` in its record stays in the water, and one with `0x2000` goes into it and
+out of it (`0048f570`, `005419f0`, Steam `004a99b0`, `00575b10`). It swims once 0.75 of its height is
+under water:
+
+- At the surface it rises 1,500 units a second until 0.8 of its height is under.
+- Wholly under water it goes in a straight line to where it is going, up and down as well. It sinks
+  500 units a second while it does not move.
+- The naga queen, body type 37, stays at the surface with her feet 256 units under it, and the slimes,
+  body types 29 and 50, with 4 units. They rise 2,000 units a second.
 
 ## Staying with another creature
 
@@ -532,6 +591,12 @@ draws a number and names the next waypoint.
   of the member that the player leads and gives the thief its pile. The thief carries it in
   `Actor::holds` for as long as it lives, and [leaves it with its
   treasure](treasure.md#what-the-dead-leave) when it dies.
+- `ActingCreature` also has a creature [fall](#falling), [fly](#flying) and [swim](#swimming), in the
+  levels and on the overworld alike. `Walk::floats` moves one that flies or swims through the open
+  space of a level, off its floors, and the [search](#a-way-around) and the waypoints serve it as they
+  do on foot. The step of a body in the air, `odl::simulation::climbed`, is the one of the
+  [member](party-movement.md#jumps-and-falls). Whether a creature that both walks and flies is in the
+  air goes into a saved game.
 - `odl::simulation::Simulation` chooses the target of each creature among the member and the
   [other creatures](#among-creatures), in `engine/simulation/sides.cpp`. While nobody is on the side
   of the party, charmed, insane, hated or the target of another creature, that is always the
@@ -588,8 +653,17 @@ Not as in the game:
   its corners. A step is dropped where the straight line to its end cannot be walked.
 - Where a prop that moves is, creatures learn ten times a second, and as often they look
   whether anything is between them and the member of the party.
-- A leap always rises at 3,200, whatever keys the player holds. It ends where the creature is
-  back at the height of the floor under it, and nothing that it bumps into ends it sooner.
+- A leap always rises at 3,200, whatever keys the player holds.
+- A fall goes by the `C` of the Collector's Edition in both versions, as the member's does, and also
+  for a creature that is held. Status 30 does not slow it. A creature does nothing else while it falls.
+- A creature that falls out of a level is put back where it left the floor. One that a blow pushes to
+  where there is no floor at all, however deep, stops at the edge.
+- A flyer lower than half its flying height rises to it and is not put there at once. One that stands
+  still sinks to its height, whatever its speed is.
+- Each creature counts the 15 seconds between two rolls to take off or land by itself, from when it is
+  made. In the game one clock serves all of them.
+- A swimmer that stops next to its target goes on up or down to the target's height, at its own speed.
+- Water stops no creature that walks in a level.
 - A thief steals from the member that the player leads alone, and nobody is told: there is no
   line of text for it yet. Its pile holds what the item's range gives when [the dead are
   searched](treasure.md#what-the-dead-leave). One that runs off is gone at once when the party
@@ -603,19 +677,12 @@ Not as in the game:
 
 It does not do:
 
-- Fly round its target. It [strikes](combat.md#the-moves-of-each-body-type),
-  [shoots and throws](combat.md#a-missile), [casts](spells.md#what-the-code-here-does),
-  [leaps](#leaping), [steals](#stealing), holds up its [shield](combat.md#a-blow) and [steps aside or
-  back](#steps-aside-and-back). The chances that the game rolls for each are in the [record of the
-  kind](../formats/data-tables.md#what-a-creature-does-in-a-fight).
 - Strike another monster by mistake: a blow or a sweep meets another creature only when one of the
   two is on the side of the party, insane or hated, or is the target of the other. A monster that
   the missile of another one hits does not turn on it.
 - A stroll on the overworld, which nothing there needs. A creature free to stroll stands.
 - Using the switches of the overworld.
-- Swimming and flying: the one creature that swims in a level moves on the floor. The one
-  on the overworld is held in place by its script. The height that a flyer keeps and the
-  [flags](../formats/data-tables.md#the-flags-of-a-creature) for it are read and not used.
+- Draw a creature that swims any differently from one that walks.
 
 ### A way around
 

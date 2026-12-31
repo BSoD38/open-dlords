@@ -74,6 +74,7 @@ enum Opcode : std::uint8_t {
     SetMemberFlag = 0x73,
     AddToMemberFlag = 0x74,
     SubtractFromMemberFlag = 0x75,
+    Fly = 0x7C,
 };
 
 enum Function : std::uint8_t {
@@ -680,6 +681,7 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
         break;
     }
     case Run: state_.orders.runs = operand(0) != 0; break;
+    case Fly: flight_ = operand(0) != 0; break;
     case PlayAction: state_.action = action_of(instruction); break;
     case GoToWaypoint: {
         const auto waypoint = operand(1);

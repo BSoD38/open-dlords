@@ -151,6 +151,8 @@ public:
     bool stands_during_a_talk() const { return state_.linked && (state_.bits & 2U) == 0; }
     // The action that the script last asked for. Returned once.
     std::optional<std::size_t> take_action() { return std::exchange(state_.action, std::nullopt); }
+    // Whether it has its character fly or come down from now on. Returned once.
+    std::optional<bool> take_flight() { return std::exchange(flight_, std::nullopt); }
     // The number of the spell that it casts at its target now. Returned once.
     std::optional<std::uint16_t> take_spell() { return std::exchange(spell_, std::nullopt); }
     // Every action that it may ask for.
@@ -192,6 +194,7 @@ private:
     // The index of the next instruction, while it runs.
     std::optional<std::size_t> next_;
     std::optional<std::uint16_t> spell_;
+    std::optional<bool> flight_;
     data::ScriptState state_;
 };
 

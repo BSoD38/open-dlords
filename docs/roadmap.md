@@ -368,10 +368,11 @@ is built in this phase at the latest.
       [leap](systems/creature-behaviour.md#leaping) and strike in the air, [stay
       with](systems/creature-behaviour.md#staying-with-another-creature) the creature or the
       member that a script names, and [steal gold](systems/creature-behaviour.md#stealing)
-      and run off with it. Left: flying, with its blows, the steps on their way, what a
-      leap bumps into, the line of text and the fade of a theft, going after and fighting
-      other creatures and not the party alone, swimming, and
-      falling, without which a blow cannot push one off a ledge
+      and run off with it. They [fall](systems/creature-behaviour.md#falling), also off a
+      ledge that a blow pushes them over, [fly](systems/creature-behaviour.md#flying) and
+      [swim](systems/creature-behaviour.md#swimming). Left: the steps on their way, the line
+      of text and the fade of a theft, and going after and fighting other creatures and not
+      the party alone
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#what-the-code-here-does))
 - [x] Loot: the [treasure](systems/treasure.md#what-the-code-here-does) that a container, a broken
       prop and the dead hold, and picking up what lies in the world

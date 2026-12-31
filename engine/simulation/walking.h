@@ -94,20 +94,29 @@ public:
     // The first point where the line from `from` to `to` meets a solid of the level, the ground of the overworld or a
     // prop. Nothing when the line is clear.
     std::optional<formats::Vec3> meets(const formats::Vec3& from, const formats::Vec3& to) const;
-    // Whether the straight way from `feet` to `place` has a floor and no wall.
-    bool walkable(const formats::Vec3& feet, const formats::Vec3& place) const;
+    // Whether the straight way from `feet` to `place` has a floor and no wall. A creature that `floats`, in the air or
+    // in water, needs no floor.
+    bool walkable(const formats::Vec3& feet, const formats::Vec3& place, bool floats = false) const;
     // The height of the feet at a waypoint. A waypoint is at eye height above the feet.
     float standing_height(const formats::Vec3& waypoint) const;
     // Where a creature that moves to `feet` stands. Nothing when it is in a wall or has no floor in reach.
     std::optional<formats::Vec3> footing(const formats::Vec3& feet) const { return footing(feet, *obstacles_); }
     // The same, with a copy of the obstacles.
     std::optional<formats::Vec3> footing(const formats::Vec3& feet, const Obstacles& obstacles) const;
-    // Whether a creature of this height may stand there. On the overworld, land creatures go no deeper into water
-    // than half their height, and swimmers stay at least that deep.
-    bool allows(const formats::Vec3& feet, float height, Medium medium) const;
+    // Where a creature of this height that floats from `from` to `to` gets, with a copy of the obstacles. It gets over
+    // what is no higher than `highest_step`. Nothing when a wall is in the way.
+    std::optional<formats::Vec3> floated(const formats::Vec3& from, const formats::Vec3& to, float height,
+                                         float highest_step, const Obstacles& obstacles) const;
+    // Whether water of `depth` over the feet of a creature suits it. On the overworld, land creatures go no deeper
+    // into water than that. Swimmers stay at least that deep, in a level too.
+    bool allows(const formats::Vec3& feet, float depth, Medium medium) const;
+    // Whether a creature may go from `from` to `to`. One that is already where it should not be may go anywhere.
+    bool allows(const formats::Vec3& from, const formats::Vec3& to, float depth, Medium medium) const {
+        return allows(to, depth, medium) || !allows(from, depth, medium);
+    }
     // Whether no level wall is there, or on the overworld, no water that keeps the creature out. Much cheaper than
     // `footing`.
-    bool in_the_open(const formats::Vec3& feet, float height, Medium medium, const Obstacles& obstacles) const;
+    bool in_the_open(const formats::Vec3& feet, float depth, Medium medium, const Obstacles& obstacles) const;
 
 private:
     static const Obstacles no_obstacles;
@@ -139,7 +148,7 @@ private:
     std::vector<Waypoint> waypoints_;
 };
 
-// A walking creature, in world units: 16 per level unit.
+// A walking creature, in world units: 16 per level unit. It also flies and swims.
 struct Walk {
     // The height above its feet from which a creature looks for its way.
     static constexpr float eye_height = 1024.0F;
@@ -170,6 +179,21 @@ struct Walk {
     bool leaps = false;
     float leap_pace = 4.0F;
     Medium medium = Medium::Land;
+    // See `depth`. Half its height when empty.
+    std::optional<float> own_depth;
+    // The depth of water over its feet that it goes no deeper than, or that a swimmer stays in: see `Paths::allows`.
+    float depth() const { return own_depth.value_or(body.height / 2.0F); }
+    // Set while it flies or swims. It then goes up or down towards the next point of its way, but its feet stay
+    // between `lowest` and `highest`.
+    struct Floating {
+        float lowest = 0;
+        float highest = 0;
+        // The highest step that it gets over without a way around.
+        float highest_step = 0;
+    };
+    std::optional<Floating> floats;
+    // The highest step that it gets over now.
+    float steps_over() const;
 
     // False when there is no path. It then stays where it is.
     bool go_to(const formats::Vec3& place, const Paths& paths);
@@ -198,6 +222,9 @@ private:
     void look_ahead(const formats::Vec3& next, const Paths& paths);
     // The distance that it walks in `seconds`.
     float reach_in(float seconds) const;
+    // The position reached with no floor under it, by a step of this length to `aim` on the way to `next`.
+    formats::Vec3 through_the_air(const formats::Vec3& aim, const formats::Vec3& next, float step,
+                                  const Paths& paths) const;
 
     std::optional<formats::Vec3> goal_;
     // The waypoints of its route, last first.
