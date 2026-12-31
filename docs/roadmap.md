@@ -351,14 +351,13 @@ is built in this phase at the latest.
       ([systems/combat.md](systems/combat.md#what-the-code-here-does)). It is drawn in what it wears
       and holds
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-player-wears-and-holds))
-- [ ] The rest of a fight hand to hand: the attack of a player in a jump, and the skills
-      that add to an attack as a status does (Sneak, Backstab, Critical Strike, Inflict
-      Wounds, Crushing Blow). A player has its combos by the direction it steps in, their
-      finishers, its second weapon, and the skills of its weapons, Kung Fu, Parry and Iron
-      Will, and every body type has its own attacks, with its second weapon and in a leap
-      as well ([systems/combat.md](systems/combat.md#the-moves-of-each-body-type)). What is
-      there and what is not is in
-      [systems/combat.md](systems/combat.md#what-the-code-here-does)
+- [ ] The rest of a fight hand to hand: the skills that add to an attack as a status does
+      (Sneak, Backstab, Critical Strike, Inflict Wounds, Crushing Blow). A player has its
+      combos by the direction it steps in, its attack in a jump, their finishers, its second
+      weapon, and the skills of its weapons, Kung Fu, Parry and Iron Will, and every body type
+      has its own attacks, with its second weapon and in a leap as well
+      ([systems/combat.md](systems/combat.md#the-moves-of-each-body-type)). What is there and
+      what is not is in [systems/combat.md](systems/combat.md#what-the-code-here-does)
 - [ ] Shooting and throwing, by players and by creatures: the
       [missiles](systems/combat.md#a-missile), [area damage](systems/combat.md#area-damage).
       Creatures and the player character shoot and throw, magic weapons among them, and a

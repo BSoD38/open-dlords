@@ -1309,6 +1309,13 @@ TEST_CASE("a player opens a combo by how it moves, and ends it by its skill or, 
         CHECK(next_move({.weapon_stance = 6, .footing = Footing::Right}, min_roll).style == 0x33);
         CHECK(next_move({.weapon_stance = 6, .footing = Footing::Back}, min_roll).hits ==
               std::vector<Hit>{{0.2F}, {0.53F, std::nullopt, true}});
+        CHECK(next_move({.weapon_stance = 1, .footing = Footing::Jump}, min_roll) == back);
+        const auto kick = next_move({.weapon_stance = 6, .footing = Footing::Jump}, min_roll);
+        CHECK(kick.style == 0x3B);
+        CHECK(kick.hits == std::vector<Hit>{{0.23F}});
+        CHECK(kick.combo_state == 0);
+        // A combo that can still go on does so in the air.
+        CHECK(next_move({.weapon_stance = 1, .combo_state = 0x3D, .footing = Footing::Jump}, min_roll).style == 0x16);
     }
     SUBCASE("in the Collector's Edition the last move of a combo with a weapon asks for skill") {
         CHECK(clicked({.weapon_stance = 1}) == Styles{0x15, 0x16, 0x17});
@@ -1399,7 +1406,7 @@ TEST_CASE("a player opens a combo by how it moves, and ends it by its skill or, 
         CHECK(odl::rules::attack_actions(PlayerAttacker{.weapon_stance = 1}) == with_one_weapon);
         CHECK(odl::rules::attack_actions(PlayerAttacker{.steam_version = true, .weapon_stance = 1}) == with_one_weapon);
         CHECK(odl::rules::attack_actions(PlayerAttacker{.weapon_stance = 6}) ==
-              Actions{10, 26, 111, 112, 113, 114, 115, 134, 135, 136});
+              Actions{10, 26, 111, 112, 113, 114, 115, 134, 135, 136, 160});
     }
 }
 

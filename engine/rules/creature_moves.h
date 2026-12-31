@@ -101,7 +101,9 @@ struct Attacker {
 };
 
 // How a player character moves when it starts an attack.
-enum class Footing : std::uint8_t { Ahead, Left, Right, Back };
+enum class Footing : std::uint8_t { Ahead, Left, Right, Back, Jump };
+// What the damage of a hit that lands during a jump gains, in percent (1.5C `00426d60`, Steam `0042b0d0`).
+inline constexpr int damage_bonus_of_a_jump = 25;
 
 // What decides the next move of a player character.
 struct PlayerAttacker {

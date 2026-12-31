@@ -215,22 +215,23 @@ any other the combo is over before it. The combo of the fists is over after 0x16
 Fu adds nothing to it: it counts for the combos of the weapon stance 6, which are other
 styles.
 
-**How the player moves** picks the combo, where a creature rolls for it. One that stands,
-walks or runs starts with 0x15. One that steps aside, to either side, starts with 0x1b, whose
-combo goes on with 0x1c and 0x1d, in the weapon stance 2 with 0x1e after them, and ends with
-0x20; that of the fists is over after 0x1c. One that steps back strikes with style 1, which is
-no combo: action 26, S +1, one hit after 0.525 seconds, and in the weapon stance 3 two hits,
-after 0.4 and 0.9. With Kung Fu the three combos are 0x2f for one that goes ahead, 0x37 for a
-step to the left and 0x33 for one to the right, and the attack of a step back hits after 0.2
-and 0.53 seconds. The [hops](player-movement.md#the-moves-of-athletics) of Athletics count as the
-steps of their side. A player in a jump has style 1, or 0x3b with Kung Fu, and its damage is a quarter
-more. One that rolls or climbs a ledge starts no attack (`00443af0`). The attacks of all these
-combos, their hits, their sweeps and their times are those of the body types [in the table
-below](#the-moves-of-each-body-type) that hold their weapon alike: 62 for one hand, 80 for
-both, 101 for a weapon in each hand, 71 for a pole and 136 for Kung Fu. The weapon stance 4
-has the attacks of 3 but for that of a step back, and the fists hit 0.65 and 0.5 seconds after
-0x1b and 0x1c as after 0x15 and 0x16. The finishers of the combos of Kung Fu, 0x2b to 0x2d,
-ask for no skill.
+**How the player moves** picks the combo, where a creature rolls for it. One that stands, walks or
+runs starts with 0x15. One that steps aside, to either side, starts with 0x1b, whose combo goes on
+with 0x1c and 0x1d, in the weapon stance 2 with 0x1e after them, and ends with 0x20; that of the
+fists is over after 0x1c. One that steps back strikes with style 1, which is no combo: action 26, S
++1, one hit after 0.525 seconds, and in the weapon stance 3 two hits, after 0.4 and 0.9. With Kung
+Fu the three combos are 0x2f for one that goes ahead, 0x37 for a step to the left and 0x33 for one
+to the right, and the attack of a step back hits after 0.2 and 0.53 seconds. The
+[hops](player-movement.md#the-moves-of-athletics) of Athletics count as the steps of their side,
+and a flip backwards as a step back. A player in a jump has style 1, or 0x3b with Kung Fu, which
+hits after 0.23 seconds. A hit that lands before the jump is over does 25 % more damage
+(`00426d60`, Steam `0042b0d0`). One that falls strikes as one that stands. One that rolls or climbs
+a ledge starts no attack (`00443af0`). The attacks of all these combos, their hits, their sweeps
+and their times are those of the body types [in the table below](#the-moves-of-each-body-type) that
+hold their weapon alike: 62 for one hand, 80 for both, 101 for a weapon in each hand, 71 for a pole
+and 136 for Kung Fu. The weapon stance 4 has the attacks of 3 but for that of a step back, and the
+fists hit 0.65 and 0.5 seconds after 0x1b and 0x1c as after 0x15 and 0x16. The finishers of the
+combos of Kung Fu, 0x2b to 0x2d, ask for no skill.
 
 **The second hit** of a move, and the second of its two sweeps, is a second attack: S is 10
 less, plus the skill for two weapons of that kind, and the skill of the weapon counts half. In
@@ -1204,8 +1205,6 @@ player when the creature that shot fights for one.
 
 ## Open points
 
-- Whether a player in the air can start an attack at all. The routine that starts one has an attack
-  for a player in a jump; what lets a click through to it was not read.
 - Whether the Steam release counts the time for which an attack keeps a player from walking down
   faster with its level. The routine that starts the attack hands it over whole; the one that counts
   it down was read for the Collector's Edition alone (`0049a4a0`).
@@ -1338,8 +1337,7 @@ Not as in the game:
   or staggers. Heraldries count for the resistances alone. In the Collector's Edition the skill of a
   weapon to throw adds nothing to the strike of its missile. What gear adds to the critical hits,
   the power and the influence counts for nothing.
-- A player in the air starts no attack, so those of a jump and of a hop are left out. There is no
-  killing blow.
+- A player that swims starts no attack until it stops. There is no killing blow.
 - A push goes along the ground alone, also in the air. A creature is not pushed off a ledge: it
   stops where there is no floor within a step. The first creature of a level pushes like any
   other, and monster 744 is not pushed when it dies.

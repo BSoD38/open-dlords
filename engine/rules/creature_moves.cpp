@@ -11,6 +11,7 @@ namespace {
 
 constexpr std::uint8_t no_style = 0xFF;
 constexpr std::uint8_t back_swing = 1;
+constexpr std::uint8_t kick_of_a_jump = 0x3B;
 
 std::size_t action_of(std::uint8_t style) {
     switch (style) {
@@ -233,8 +234,9 @@ Move fist_move(const Attacker& who, const Roll& roll, std::optional<std::uint8_t
     const auto high_kick = [](std::uint8_t style, std::size_t action) {
         return showing(combo(twice(hit(style, 0.2F, 1.46F), 1.03F), 1350, 350), action);
     };
+    const auto jump_kick = hit(kick_of_a_jump, 0.23F);
     if (who.leaps) {
-        return hit(0x3B, 0.23F);
+        return jump_kick;
     }
     switch (who.combo_state) {
     case 0x1F: return low_kick(0x30);
@@ -252,7 +254,9 @@ Move fist_move(const Attacker& who, const Roll& roll, std::optional<std::uint8_t
     default: break;
     }
     if (opener) {
-        return *opener == back_swing ? twice(hit(back_swing, 0.2F), 0.53F) : punch(*opener);
+        return *opener == kick_of_a_jump ? jump_kick
+               : *opener == back_swing   ? twice(hit(back_swing, 0.2F), 0.53F)
+                                         : punch(*opener);
     }
     const auto rolled = roll(4);
     return punch(rolled < 2 ? 0x2F : rolled == 2 ? 0x33 : 0x37);
@@ -825,6 +829,7 @@ Move next_move(const PlayerAttacker& who, const Roll& roll) {
         case Footing::Left: return stance == kung_fu ? 0x37 : 0x1B;
         case Footing::Right: return stance == kung_fu ? 0x33 : 0x1B;
         case Footing::Back: return back_swing;
+        case Footing::Jump: return stance == kung_fu ? kick_of_a_jump : back_swing;
         case Footing::Ahead: break;
         }
         return stance == kung_fu ? 0x2F : 0x15;
@@ -998,7 +1003,7 @@ std::set<std::size_t> attack_actions(PlayerAttacker who) {
     while (!open.empty()) {
         who.combo_state = open.back();
         open.pop_back();
-        for (const auto footing : {Footing::Ahead, Footing::Left, Footing::Right, Footing::Back}) {
+        for (const auto footing : {Footing::Ahead, Footing::Left, Footing::Right, Footing::Back, Footing::Jump}) {
             who.footing = footing;
             for (const auto& move : every_move_of(who)) {
                 if (move.action) {

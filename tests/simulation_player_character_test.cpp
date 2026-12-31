@@ -841,7 +841,7 @@ TEST_CASE("a player swings in the combo of its weapon stance, and each hit lands
     };
     // Each of `clicks` is the seconds before a click. Returns the swing that each click starts, or nothing while the
     // player is not ready.
-    const auto fight = [&](float attack_speed, std::vector<float> clicks, bool jumps = false, std::uint8_t style = 0) {
+    const auto fight = [&](float attack_speed, std::vector<float> clicks, std::uint8_t style = 0) {
         simulation::PlayerCharacter player(30, {0, rest, 0}, 0.0F, table, style);
         CHECK(player.style() == style);
         CHECK(player.animations().contains(175));
@@ -851,11 +851,9 @@ TEST_CASE("a player swings in the combo of its weapon stance, and each hit lands
         player.start(set, now);
         std::vector<std::optional<Swung>> swung;
         for (const float seconds : clicks) {
-            Steering steering;
-            steering.jumps = jumps;
             for (float left = seconds; left > frame / 2.0F; left -= frame) {
                 now += frame;
-                player.update(frame, now, std::exchange(steering, {}), world.paths);
+                player.update(frame, now, {}, world.paths);
                 player.take_hit();
             }
             player.strike(wait, attack_speed);
@@ -899,12 +897,10 @@ TEST_CASE("a player swings in the combo of its weapon stance, and each hit lands
     CHECK(!swung[1]);
     CHECK(is(swung[2], 176, 0.25F, 0.0F));
 
-    CHECK(!fight(1.0F, {0.1F}, true)[0]);
-
     // With a weapon in one hand the combo has three swings, each of which keeps the player busy for less than the
     // attack delay. A click after 0.4 seconds continues the combo, and after the third swing the player waits as after
     // the first.
-    swung = fight(1.0F, {0.1F, 0.3F, 0.15F, 0.45F, 0.45F, 0.2F}, false, 1);
+    swung = fight(1.0F, {0.1F, 0.3F, 0.15F, 0.45F, 0.45F, 0.2F}, 1);
     REQUIRE(swung.size() == 6);
     CHECK(is(swung[0], 175, 0.43F, 256.0F));
     CHECK(!swung[1]);
@@ -912,6 +908,65 @@ TEST_CASE("a player swings in the combo of its weapon stance, and each hit lands
     CHECK(is(swung[3], 177, 0.33F, 0.0F));
     CHECK(!swung[4]);
     CHECK(is(swung[5], 175, 0.43F, 256.0F));
+}
+
+TEST_CASE("a player strikes in the air as it leaps there, a quarter harder while a jump lasts, and not in a roll") {
+    data::ActionTable table;
+    table.actions.resize(200);
+    const World world({ground, box({-4000, -4000, 200}, {4000, -3000, 4000})});
+    // The first hit of a strike `after` seconds of `steering`, whose jump and roll are asked for once.
+    const auto hit = [&](Steering steering, float after, float z = 0.0F) {
+        steering.agility.athletics = 5;
+        simulation::PlayerCharacter player(30, {0, rest, z}, 0.0F, table, 1);
+        double now = 0.0;
+        const auto live = [&] {
+            now += frame;
+            player.update(frame, now, steering, world.paths);
+            steering.jumps = false;
+            steering.rolls.reset();
+        };
+        for (float left = after; left > frame / 2.0F; left -= frame) {
+            live();
+        }
+        player.strike(0.5F, 1.0F);
+        auto landing = player.take_hit();
+        for (float left = 1.0F; left > 0.0F && !landing; left -= frame) {
+            live();
+            landing = player.take_hit();
+        }
+        return landing;
+    };
+    Steering jumps;
+    jumps.jumps = true;
+    auto landing = hit(jumps, 0.1F);
+    REQUIRE(landing);
+    CHECK(landing->style == 1);
+    CHECK(landing->bonus.damage_bonus_percent == 25);
+    // The jump is over when this one lands.
+    landing = hit(jumps, 0.5F);
+    REQUIRE(landing);
+    CHECK(landing->style == 1);
+    CHECK(landing->bonus.damage_bonus_percent == 0);
+
+    auto to_the_left = jumps;
+    to_the_left.left = true;
+    landing = hit(to_the_left, frame);
+    REQUIRE(landing);
+    CHECK(landing->style == 0x1B);
+    auto backwards = jumps;
+    backwards.back = true;
+    landing = hit(backwards, 0.1F);
+    REQUIRE(landing);
+    CHECK(landing->style == 1);
+    CHECK(landing->bonus.damage_bonus_percent == 0);
+    // It walks off the edge and falls.
+    landing = hit(forward(), 1.0F, 4000.0F * units - 256.0F);
+    REQUIRE(landing);
+    CHECK(landing->style == 0x15);
+
+    Steering rolls;
+    rolls.rolls = simulation::Roll::Forward;
+    CHECK(!hit(rolls, 0.1F));
 }
 
 TEST_CASE("the move that ends a combo roots a player and lands more than once, and the Steam release starts it on "

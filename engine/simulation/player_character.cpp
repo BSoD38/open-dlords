@@ -333,7 +333,8 @@ void PlayerCharacter::stagger(const rules::Stagger& stagger, const rules::Combat
 
 // 1.5C `00443af0` handles the click, and `0048ed70` decides who is able to attack.
 bool PlayerCharacter::gets_ready_to_strike() {
-    if (!can_act() || until_recovered_ > 0.0F || !on_its_feet() || (guards_ && !guard_.while_held)) {
+    if (!can_act() || until_recovered_ > 0.0F || movement.stands_firm() ||
+        movement.motion() == PlayerMovement::Motion::Swims || (guards_ && !guard_.while_held)) {
         return false;
     }
     guards_ = false;
@@ -346,9 +347,13 @@ bool PlayerCharacter::gets_ready_to_strike() {
 rules::Footing PlayerCharacter::footing() const {
     using Motion = PlayerMovement::Motion;
     switch (movement.motion()) {
-    case Motion::StepsLeft: return rules::Footing::Left;
-    case Motion::StepsRight: return rules::Footing::Right;
-    case Motion::StepsBack: return rules::Footing::Back;
+    case Motion::StepsLeft:
+    case Motion::HopsLeft: return rules::Footing::Left;
+    case Motion::StepsRight:
+    case Motion::HopsRight: return rules::Footing::Right;
+    case Motion::StepsBack:
+    case Motion::Backflips: return rules::Footing::Back;
+    case Motion::Jumps: return rules::Footing::Jump;
     default: return rules::Footing::Ahead;
     }
 }
@@ -481,6 +486,9 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
             return false;
         }
         landed_.push_back(coming.landing);
+        if (movement.motion() == PlayerMovement::Motion::Jumps) {
+            landed_.back().bonus.damage_bonus_percent += rules::damage_bonus_of_a_jump;
+        }
         return true;
     });
     if (until_shot_ && (*until_shot_ -= seconds) <= 0.0F) {
