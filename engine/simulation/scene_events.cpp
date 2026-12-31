@@ -72,11 +72,8 @@ bool moves_two_doors(std::uint16_t opcode) {
     return opcode == EventScripts::OpenDoors || opcode == EventScripts::ShutDoors;
 }
 
-// Kept out of `SceneEvents::run`, which calls itself through the triggers up to `most_steps` deep and has to stay
-// small on the stack.
-[[gnu::noinline]] void ask_for_creatures(std::vector<SceneEvents::SpawnRequest>& asked_for,
-                                        SceneTriggers::Trigger& trigger,
-                                        const EventScripts::Instruction& instruction) {
+void ask_for_creatures(std::vector<SceneEvents::SpawnRequest>& asked_for, SceneTriggers::Trigger& trigger,
+                       const EventScripts::Instruction& instruction) {
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
     const Vec3 position{static_cast<float>(operand(1)), static_cast<float>(operand(2)),
                         static_cast<float>(operand(3))};
@@ -86,10 +83,9 @@ bool moves_two_doors(std::uint16_t opcode) {
 
 // Opcode 104 (1.5C `00463310`). Its operands: 1 to turn the random encounters of the segment on, 0 off; a table; the
 // level that gets the table, counted from 1. -1 leaves the encounters, or the tables, as they are, and as a level it
-// stands for every record of the segment. Kept out of `SceneEvents::run` as `ask_for_creatures` is.
-[[gnu::noinline]] void change_encounters(std::optional<bool>& on, std::vector<data::GivenEncounterTable>& given,
-                                         SceneTriggers::Trigger& trigger,
-                                         const EventScripts::Instruction& instruction) {
+// stands for every record of the segment.
+void change_encounters(std::optional<bool>& on, std::vector<data::GivenEncounterTable>& given,
+                       SceneTriggers::Trigger& trigger, const EventScripts::Instruction& instruction) {
     constexpr std::int32_t as_it_is = -1;
     constexpr std::int32_t every_record = -1;
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
@@ -644,6 +640,10 @@ void SceneEvents::turn_by_event(std::int32_t number, bool on) {
 
 void SceneEvents::fire(Trigger& trigger, const Actor& actor) {
     run(trigger, actor);
+    has_fired(trigger);
+}
+
+void SceneEvents::has_fired(Trigger& trigger) {
     trigger.active = trigger.active && trigger.repeat == SceneRepeat::Always;
 }
 
@@ -715,15 +715,13 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
                : nullptr;
 }
 
-// Opcodes 30, 48, 49, 80 and 99 (1.5C `004575d0`, Steam `0046f3f0`). Kept out of `run` as `ask_for_creatures` is.
-[[gnu::noinline]] bool SceneEvents::has_item(Trigger& trigger, const EventScripts::Instruction& instruction,
-                                             const Actor& actor) const {
+// Opcodes 30, 48, 49, 80 and 99 (1.5C `004575d0`, Steam `0046f3f0`).
+bool SceneEvents::has_item(Trigger& trigger, const EventScripts::Instruction& instruction, const Actor& actor) const {
     const auto* character = character_of(actor);
     return character != nullptr && character->carries(operand_of(trigger, instruction, 0));
 }
 
-[[gnu::noinline]] void SceneEvents::take_item(Trigger& trigger, const EventScripts::Instruction& instruction,
-                                              const Actor& actor) {
+void SceneEvents::take_item(Trigger& trigger, const EventScripts::Instruction& instruction, const Actor& actor) {
     if (!has_item(trigger, instruction, actor)) {
         return;
     }
@@ -734,7 +732,7 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
     }
 }
 
-[[gnu::noinline]] void SceneEvents::attach_item(Trigger& trigger, const EventScripts::Instruction& instruction) {
+void SceneEvents::attach_item(Trigger& trigger, const EventScripts::Instruction& instruction) {
     const auto prop = operand_of(trigger, instruction, 1);
     if (prop > 0) {
         outcome_.attached.push_back({SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(prop)),
@@ -742,23 +740,22 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
     }
 }
 
-// Opcodes 106 and 83 (1.5C `004575d0`, Steam `0046f3f0`). Kept out of `run` as `ask_for_creatures` is.
-[[gnu::noinline]] bool SceneEvents::quest_holds(Trigger& trigger, const EventScripts::Instruction& instruction,
-                                                const Actor& actor) const {
+// Opcodes 106 and 83 (1.5C `004575d0`, Steam `0046f3f0`).
+bool SceneEvents::quest_holds(Trigger& trigger, const EventScripts::Instruction& instruction,
+                              const Actor& actor) const {
     const auto* value = quest_of(actor, operand_of(trigger, instruction, 0));
     return value != nullptr && *value == operand_of(trigger, instruction, 1);
 }
 
-[[gnu::noinline]] void SceneEvents::set_quest(Trigger& trigger, const EventScripts::Instruction& instruction,
-                                              const Actor& actor) {
+void SceneEvents::set_quest(Trigger& trigger, const EventScripts::Instruction& instruction, const Actor& actor) {
     if (quest_holds(trigger, instruction, actor)) {
         *quest_of(actor, operand_of(trigger, instruction, 0)) =
             static_cast<std::int8_t>(operand_of(trigger, instruction, 2));
     }
 }
 
-// Opcodes 58, 96, 101 and 93 (1.5C `004575d0`, Steam `0046f3f0`). Kept out of `run` as `ask_for_creatures` is.
-[[gnu::noinline]] void SceneEvents::match_flags(Trigger& trigger, const EventScripts::Instruction& instruction) {
+// Opcodes 58, 96, 101 and 93 (1.5C `004575d0`, Steam `0046f3f0`).
+void SceneEvents::match_flags(Trigger& trigger, const EventScripts::Instruction& instruction) {
     std::int32_t number = 0;
     for (std::size_t digit = 0; digit < 4; ++digit) {
         number = number * 10 + flag(operand_of(trigger, instruction, digit));
@@ -768,7 +765,7 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
     }
 }
 
-[[gnu::noinline]] void SceneEvents::check_runes(Trigger& trigger, const EventScripts::Instruction& instruction) {
+void SceneEvents::check_runes(Trigger& trigger, const EventScripts::Instruction& instruction) {
     const auto count = static_cast<std::size_t>(std::clamp(operand_of(trigger, instruction, 0), 1, 5));
     for (std::size_t rune = 1; rune <= count; ++rune) {
         if (flag(operand_of(trigger, instruction, rune)) != 1) {
@@ -778,7 +775,7 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
     }
 }
 
-[[gnu::noinline]] void SceneEvents::advance_place(Trigger& trigger, const EventScripts::Instruction& instruction) {
+void SceneEvents::advance_place(Trigger& trigger, const EventScripts::Instruction& instruction) {
     // The number is in the game's code.
     constexpr std::int32_t puzzle_is_on = 98;
     constexpr std::size_t last = 4;
@@ -799,7 +796,7 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
     }
 }
 
-[[gnu::noinline]] void SceneEvents::set_can_be_hurt(Trigger& trigger, const EventScripts::Instruction& instruction) {
+void SceneEvents::set_can_be_hurt(Trigger& trigger, const EventScripts::Instruction& instruction) {
     if (const auto creature = operand_of(trigger, instruction, 0); creature > 0) {
         outcome_.vulnerabilities.push_back({SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(creature)),
                                             operand_of(trigger, instruction, 1) == 0});
@@ -807,7 +804,7 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
 }
 
 // Opcode 76.
-[[gnu::noinline]] void SceneEvents::spawn_creature(Trigger& trigger, const EventScripts::Instruction& instruction) {
+void SceneEvents::spawn_creature(Trigger& trigger, const EventScripts::Instruction& instruction) {
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
     const auto level = operand(4);
     outcome_.new_creatures.push_back(
@@ -822,7 +819,7 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
 
 // Opcode 94 (1.5C `0045ca10`, Steam `0046bca0`).
 // shortcut: the sounds of a spawner and of its effect are left out; play them with the audio.
-[[gnu::noinline]] void SceneEvents::start_spawner(Trigger& trigger, const EventScripts::Instruction& instruction) {
+void SceneEvents::start_spawner(Trigger& trigger, const EventScripts::Instruction& instruction) {
     constexpr std::int32_t most_living = 25;
     const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
     const auto number = [&](std::size_t i) { return static_cast<float>(operand(i)); };
@@ -845,11 +842,33 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
 }
 
 void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
+    struct Call {
+        Trigger* trigger;
+        std::size_t at;
+    };
+    // Not on the stack: a trigger that calls itself goes `most_steps` deep.
+    std::vector<Call> calls{{&trigger, from}};
+    while (true) {
+        auto& last = calls.back();
+        if (auto* called = run_to_a_call(*last.trigger, actor, last.at)) {
+            calls.push_back({called, 0});
+            continue;
+        }
+        auto& done = *last.trigger;
+        calls.pop_back();
+        if (calls.empty()) {
+            return;
+        }
+        has_fired(done);
+    }
+}
+
+SceneEvents::Trigger* SceneEvents::run_to_a_call(Trigger& trigger, const Actor& actor, std::size_t& at) {
     const auto* event = scripts_->find(trigger.event);
     if (event == nullptr) {
-        return;
+        return nullptr;
     }
-    for (std::size_t at = from; at < event->instructions.size() && steps_left_ > 0;) {
+    while (at < event->instructions.size() && steps_left_ > 0) {
         --steps_left_;
         const auto& instruction = event->instructions[at++];
         const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
@@ -869,7 +888,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
         };
         switch (instruction.opcode) {
         case EventScripts::End:
-        case EventScripts::Stop: return;
+        case EventScripts::Stop: return nullptr;
         case EventScripts::Jump: jump_if(true); break;
         case EventScripts::JumpIfState: jump_if(flag(operand(0)) != 0); break;
         case EventScripts::JumpIfPartyInArea: {
@@ -895,7 +914,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
         case EventScripts::Wait:
             waiting_.push_back({static_cast<std::size_t>(&trigger - tables_.triggers.triggers.data()), at - 1, actor,
                                 static_cast<float>(operand(0)) / 1000.0F, std::nullopt});
-            return;
+            return nullptr;
         case EventScripts::OpenDoor:
         case EventScripts::ShutDoor:
         case EventScripts::OpenDoors:
@@ -904,7 +923,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
         // No trigger of either release runs an event with this opcode.
         case EventScripts::RotateDoor:
             if (send_door(trigger, instruction, at - 1, actor)) {
-                return;
+                return nullptr;
             }
             break;
         case EventScripts::SetState: set_flag(operand(0), operand(1)); break;
@@ -923,7 +942,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
         case EventScripts::DisableSwitch: enable(tables_.switches.switches, false); break;
         case EventScripts::RunTrigger:
             if (auto* called = record_of(tables_.triggers.triggers, operand(0))) {
-                fire(*called, actor);
+                return called;
             }
             break;
         case EventScripts::WakeCreatures:
@@ -990,6 +1009,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
         default: break;
         }
     }
+    return nullptr;
 }
 
 } // namespace odl::simulation

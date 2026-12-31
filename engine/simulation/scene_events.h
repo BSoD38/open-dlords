@@ -261,7 +261,10 @@ private:
     void begin(data::Character* member);
     void pass_time(float seconds);
     void walk_props(float seconds);
+    // Runs a trigger and those that it calls.
     void run(Trigger& trigger, const Actor& actor, std::size_t from = 0);
+    // Runs a trigger from the instruction `at` until it calls another one, which is returned, or is over.
+    Trigger* run_to_a_call(Trigger& trigger, const Actor& actor, std::size_t& at);
     // Null for an actor that is not the party member.
     data::Character* character_of(const Actor& actor) const;
     // The value of a quest of the actor. Null for an actor that is not the party member.
@@ -283,6 +286,7 @@ private:
     void attach_item(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     // Runs a trigger, then disables it unless its record says that it repeats.
     void fire(Trigger& trigger, const Actor& actor);
+    static void has_fired(Trigger& trigger);
     // False when the event has nothing to wait for.
     bool send_door(Trigger& trigger, const formats::EventScripts::Instruction& instruction, std::size_t at,
                    const Actor& actor);

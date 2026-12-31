@@ -60,6 +60,7 @@ EventScripts events() {
     add("switch on", {instruction(EventScripts::EnableSwitch, {0})});
     add("switch off", {instruction(EventScripts::DisableSwitch, {0})});
     add("run", {instruction(EventScripts::RunTrigger, {0})});
+    add("run and set", {instruction(EventScripts::RunTrigger, {0}), instruction(EventScripts::SetState, {1, 2})});
     // Unless flag 0 is set, sets flag 1 and leaves early; then flag 2.
     add("jump if set", {instruction(EventScripts::JumpIfState, {0}, 3), instruction(EventScripts::SetState, {1, 3}),
                         instruction(EventScripts::Stop), instruction(EventScripts::SetState, {2, 3})});
@@ -850,6 +851,16 @@ TEST_CASE("an area that works once runs its trigger once, and an event that runs
     scene.flags.set(segment, 5, 1);
     scene.update();
     CHECK(scene.woken().empty());
+}
+
+TEST_CASE("an event goes on once the trigger that it runs is over") {
+    Scene scene;
+    const auto innermost = scene.trigger("toggle", {4});
+    const auto inner = scene.trigger("run and set", {innermost, 3, 7});
+    scene.trigger("run and set", {inner, 3, 8}, 9);
+    scene.change(9);
+    CHECK(scene.flag(4) == 1);
+    CHECK(scene.flag(3) == 8);
 }
 
 TEST_CASE("an event jumps by a flag or by where the party is, and passes over what is not known") {
