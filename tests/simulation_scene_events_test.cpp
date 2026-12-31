@@ -84,6 +84,7 @@ EventScripts events() {
     add("walk", {instruction(EventScripts::WalkProp, {0, 1, 2, 3, 4, 5})});
     add("area to prop", {instruction(EventScripts::MoveAreaToProp, {0, 1, 2})});
     add("make", {instruction(EventScripts::MakeCreatures, {0, 1, 2, 3, 4, 5, 6, 7, 8})});
+    add("make one", {instruction(EventScripts::MakeCreature, {0, 1, 2, 3, 4, 5, 6, 7})});
     add("encounters", {instruction(EventScripts::SetEncounters, {0, 1, 2})});
     add("quest", {instruction(EventScripts::SetQuest, {0, 1, 2})});
     // Sets one flag unless the quest has the value, and another if it has.
@@ -1120,6 +1121,20 @@ TEST_CASE("an event asks for creatures on a level of the segment or on the terra
     CHECK(scene.running->take_outcome(this_level).made.empty());
     CHECK(scene.running->take_outcome(0).made ==
           std::vector<Made>{{-1, SceneBounds::terrain, {4.0F, 5.0F, 6.0F}, 0, 0, 0, true}});
+}
+
+TEST_CASE("an event asks for one creature on a level of the segment or on the terrain") {
+    Scene scene;
+    scene.trigger("make one", {7, 100, 200, 300, this_level, 512, 90, 0xA8}, 3);
+    scene.trigger("make one", {8, 4, 5, 6, SceneBounds::terrain}, 3);
+    scene.change(3);
+    using New = SceneEvents::NewCreature;
+    CHECK(scene.running->take_outcome(this_level + 1).new_creatures.empty());
+    CHECK(scene.running->take_outcome(this_level).new_creatures ==
+          std::vector<New>{{7, this_level, {100.0F, 200.0F, 300.0F}, 512.0F, 90.0F, 0xA8, false}});
+    CHECK(scene.running->take_outcome(this_level).new_creatures.empty());
+    CHECK(scene.running->take_outcome(0).new_creatures ==
+          std::vector<New>{{8, SceneBounds::terrain, {4.0F, 5.0F, 6.0F}, 0.0F, 0.0F, 0, true}});
 }
 
 TEST_CASE("an event turns the random encounters of its segment on or off and gives its levels a table") {

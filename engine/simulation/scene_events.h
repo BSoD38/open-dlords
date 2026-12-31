@@ -31,13 +31,13 @@ struct SceneTables {
 };
 
 // Runs the scene logic of a segment: docs/systems/scene-logic.md.
-// shortcut: events only do what concerns flags, records of the scene tables, dormant creatures, which creatures can be
-// hurt, doors, walking props, quests and the party's position. Specials about the clock and about items never hold, and
-// a switch needs no key. Add each with what it needs.
+// shortcut: opcodes that `run` has no case for are passed over, specials about the clock and about items never hold,
+// and a switch needs no key. Add each with what it needs.
 class SceneEvents {
 public:
     using Occupant = data::SegmentState::Occupant;
     using Vulnerability = data::SegmentState::Vulnerability;
+    using NewCreature = data::SegmentState::NewCreature;
     struct SwitchedProp {
         formats::SceneObjectId prop;
         bool on = false;
@@ -170,6 +170,7 @@ public:
         // shortcut: what an event makes on a level that the party is not on waits until the party is there, and is
         // not saved; make it at once when several levels run at a time.
         std::vector<MadeCreatures> made;
+        std::vector<NewCreature> new_creatures;
     };
 
     // `scripts` and `flags` have to outlive it. With `state`, it resumes from that state, and each level's outcome
@@ -265,6 +266,7 @@ private:
     // any other starts again from the first.
     void advance_place(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     void set_can_be_hurt(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    void make_creature(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     // Runs a trigger, then disables it unless its record says that it repeats.
     void fire(Trigger& trigger, const Actor& actor);
     // False when the event has nothing to wait for.

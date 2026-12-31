@@ -448,7 +448,7 @@ private:
     void drop_from_a_container(const SceneEvents::Treasure& treasure);
     // A trap sends the missile of its effect at the leader (1.5C `0053bd30`, Steam `0056ef70`).
     void spring(const SceneEvents::Sprung& sprung);
-    // A trap without an effect makes its monster exactly at its prop (1.5C `00465340`, Steam `0047b770`).
+    // A trap without an effect makes its monster exactly at its prop.
     void ambush(const SceneEvents::Ambush& ambush);
     struct PropPlace {
         formats::Vec3 position;
@@ -498,6 +498,8 @@ private:
     void make(const Wanted& wanted);
     struct Made;
     Made& put(std::uint16_t monster, const formats::Vec3& place, float heading, std::uint32_t flags, int stronger);
+    // The number of the creature. Nothing when there is no room for it.
+    std::optional<std::uint32_t> make_one(const SceneEvents::NewCreature& wanted);
     // The place of a cell of the square around `spot`, by its place in the order of the cells. Nothing when no
     // creature can be put there.
     std::optional<formats::Vec3> place_in_a_cell(const formats::Vec3& spot, int tried, float width,

@@ -307,6 +307,26 @@ struct SegmentState {
 
         bool operator==(const Vulnerability&) const = default;
     };
+    // One creature that an event asks for at a spot.
+    struct NewCreature {
+        // Bit of `spawn_flags`: the creature is made there even where there is no room for it.
+        static constexpr std::uint32_t exactly_there = 0x80;
+
+        // Of the table of monsters. Nothing is made for a number that the table does not have.
+        std::int32_t monster = 0;
+        // A level of the segment, or `formats::SceneBounds::terrain`.
+        std::int32_t level = formats::SceneBounds::terrain;
+        // The feet, in world units from the origin of the level.
+        formats::Vec3 position;
+        float heading = 0;
+        // The room that it needs around the spot, in world units.
+        float radius = 0;
+        // See `level::SpawnFlag`, and `exactly_there`.
+        std::uint32_t spawn_flags = 0;
+        bool onto_the_ground = false;
+
+        bool operator==(const NewCreature&) const = default;
+    };
     // An event that resumes once time has passed or a door has finished moving.
     struct Waiting {
         // The index of its trigger, and the index in its event of the instruction it waits at.

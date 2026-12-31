@@ -118,6 +118,14 @@ std::vector<Entry> on_level(std::vector<Entry>& all, std::uint32_t level, Object
     return taken;
 }
 
+// The same for what an event makes, whose `level` is a number of the scene tables.
+template <typename Made>
+std::vector<Made> made_on(std::vector<Made>& all, std::uint32_t level) {
+    return on_level(all, level, [](const Made& made) {
+        return SceneObjectId{static_cast<std::uint32_t>(std::max(made.level, 0)) * SceneObjectId::ids_per_level};
+    });
+}
+
 } // namespace
 
 SceneEvents::SceneEvents(std::int32_t segment, SceneTables tables, const EventScripts& scripts, WorldFlags& flags,
@@ -397,11 +405,6 @@ void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end, d
 }
 
 SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
-    const auto made_elsewhere = std::stable_partition(
-        outcome_.made.begin(), outcome_.made.end(),
-        [&](const MadeCreatures& made) { return static_cast<std::uint32_t>(std::max(made.level, 0)) == level; });
-    std::vector<MadeCreatures> made(outcome_.made.begin(), made_elsewhere);
-    outcome_.made.erase(outcome_.made.begin(), made_elsewhere);
     return {on_level(outcome_.woken, level, std::identity{}),
             on_level(outcome_.vulnerabilities, level, &Vulnerability::creature),
             on_level(outcome_.switched, level, &SwitchedProp::prop),
@@ -415,7 +418,8 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             on_level(outcome_.moved, level, [](const Moved& moved) { return *moved.creature; }),
             on_level(outcome_.shown, level, &ShownProp::prop),
             on_level(outcome_.walked, level, std::identity{}),
-            std::move(made)};
+            made_on(outcome_.made, level),
+            made_on(outcome_.new_creatures, level)};
 }
 
 void SceneEvents::roll(std::size_t trap) {
@@ -709,6 +713,20 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
     }
 }
 
+// Opcode 76.
+[[gnu::noinline]] void SceneEvents::make_creature(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
+    const auto level = operand(4);
+    outcome_.new_creatures.push_back(
+        {operand(0),
+         level,
+         {static_cast<float>(operand(1)), static_cast<float>(operand(2)), static_cast<float>(operand(3))},
+         static_cast<float>(operand(5)),
+         static_cast<float>(operand(6)),
+         static_cast<std::uint32_t>(operand(7)),
+         level == SceneBounds::terrain});
+}
+
 void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
     const auto* event = scripts_->find(trigger.event);
     if (event == nullptr) {
@@ -794,6 +812,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
             }
             break;
         case EventScripts::SetCanBeHurt: set_can_be_hurt(trigger, instruction); break;
+        case EventScripts::MakeCreature: make_creature(trigger, instruction); break;
         case EventScripts::MakeCreatures: ask_for_creatures(outcome_.made, trigger, instruction); break;
         case EventScripts::SetEncounters:
             change_encounters(encounters_on_, encounter_tables_, trigger, instruction);

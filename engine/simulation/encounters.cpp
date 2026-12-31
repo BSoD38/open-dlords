@@ -192,14 +192,35 @@ Simulation::Made& Simulation::put(std::uint16_t monster, const Vec3& place, floa
     return made_[number] = {flags, stronger};
 }
 
+// 1.5C `00465220` and `00465340`, Steam `0047b660` and `0047b770`.
+std::optional<std::uint32_t> Simulation::make_one(const SceneEvents::NewCreature& wanted) {
+    if (!making_ || wanted.monster < 1 || static_cast<std::size_t>(wanted.monster) > making_->monsters->count()) {
+        return std::nullopt;
+    }
+    const auto spot = wanted.onto_the_ground ? on_the_ground(wanted.position).value_or(wanted.position)
+                                             : wanted.position;
+    const bool exactly_there = (wanted.spawn_flags & SceneEvents::NewCreature::exactly_there) != 0;
+    if (!exactly_there &&
+        (data::any_box_holds(making_->places->empty_boxes, making_->segment, level_of_the_place(), spot) ||
+         !is_free(spot, wanted.radius))) {
+        return std::nullopt;
+    }
+    const std::uint32_t flags = exactly_there ? level::Hides | level::KeepsPosition
+                                              : (wanted.spawn_flags & ~level::HidesUntilWoken) | level::Hides;
+    const bool stays = (flags & level::KeepsPosition) != 0;
+    put(static_cast<std::uint16_t>(wanted.monster), stays ? spot : on_the_ground(spot).value_or(spot), wanted.heading,
+        flags, 0);
+    return spawns_.back().number;
+}
+
 void Simulation::ambush(const SceneEvents::Ambush& ambush) {
     constexpr float raise = 160.0F;
-    const auto prop = place_of_a_prop(ambush.prop);
-    if (!prop || !making_ || ambush.monster > making_->monsters->count()) {
-        return;
+    if (const auto prop = place_of_a_prop(ambush.prop)) {
+        make_one({.monster = ambush.monster,
+                  .position = prop->position + Vec3{0.0F, ambush.raised ? raise : 0.0F, 0.0F},
+                  .heading = prop->heading,
+                  .spawn_flags = SceneEvents::NewCreature::exactly_there});
     }
-    const Vec3 above{0.0F, ambush.raised ? raise : 0.0F, 0.0F};
-    put(ambush.monster, prop->position + above, prop->heading, level::KeepsPosition | level::Hides, 0);
 }
 
 std::optional<Vec3> Simulation::place_in_a_cell(const Vec3& spot, int tried, float width,

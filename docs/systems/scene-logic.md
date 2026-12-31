@@ -360,6 +360,7 @@ opcodes 5, 6, 35, 36, 47 and 105, the moves of opcodes 42, 59 and 111, the
 [walk](event-instructions.md#objects-that-move) of opcode 86, the
 [area](event-instructions.md#an-area-that-goes-with-a-prop) of opcode 95, the
 [creatures](random-encounters.md#who-asks-for-creatures) of opcode 27, the
+[creature](event-instructions.md#made-by-an-event) of opcode 76, the
 [switch of the random encounters](../formats/segment-table.md#the-random-encounters) of
 opcode 104, the [quest values](event-instructions.md#quests) of opcodes 83 and 106, the
 [tests of flags](event-instructions.md#tests-of-flags) of opcodes 58, 67, 96 and 101, [who

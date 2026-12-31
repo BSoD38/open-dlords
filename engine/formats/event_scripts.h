@@ -46,6 +46,7 @@ struct EventScripts {
         MatchFlags = 58,
         MoveActor = 59,
         JumpIfSwitch = 67,
+        MakeCreature = 76,
         SetQuest = 83,
         WalkProp = 86,
         SetCanBeHurt = 93,

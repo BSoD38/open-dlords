@@ -12,10 +12,13 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 #include <random>
 #include <set>
+#include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace odl;
@@ -253,6 +256,18 @@ std::vector<level::Spawn> met_within(simulation::Simulation& simulation, double&
     return {};
 }
 
+// A trigger that runs its event when the flag is set.
+formats::SceneTriggers::Trigger when(std::int16_t flag, std::string event, std::initializer_list<std::int32_t> given) {
+    formats::SceneTriggers::Trigger trigger;
+    trigger.event = std::move(event);
+    trigger.active = true;
+    trigger.state = flag;
+    trigger.condition = formats::SceneTriggers::Condition::Rising;
+    trigger.repeat = formats::SceneRepeat::Always;
+    std::ranges::copy(given, trigger.arguments.begin());
+    return trigger;
+}
+
 // An overworld of flat ground, with water wherever `wet` says, and a leader who looks along z.
 struct Open {
     data::EncounterTable places = places_of_monster_1();
@@ -260,9 +275,10 @@ struct Open {
     data::ActionTable actions;
     data::ItemTable items;
     simulation::WorldFlags flags;
-    // The events "make" and "encounters" make creatures and set the encounters by the arguments of their triggers.
+    // Each event does one thing with the arguments of its trigger.
     formats::EventScripts scripts{
         {{"make", {}, {}, {{formats::EventScripts::MakeCreatures, false, {0, 1, 2, 3, 4, 5, 6, 7, 8}, {}}}},
+         {"make one", {}, {}, {{formats::EventScripts::MakeCreature, false, {0, 1, 2, 3, 4, 5, 6, 7}, {}}}},
          {"encounters", {}, {}, {{formats::EventScripts::SetEncounters, false, {0, 1, 2}, {}}}}}};
     simulation::SceneEvents events;
     data::Character character;
@@ -458,17 +474,8 @@ TEST_CASE("a random encounter of a level stands at a waypoint that the leader do
 }
 
 TEST_CASE("an event makes the creatures that it asks for around its spot, while no random encounter starts") {
-    using Trigger = formats::SceneTriggers::Trigger;
-    // Each trigger runs when the flag of its number is set.
     const auto asks = [](std::int16_t flag, std::int32_t monster, std::int32_t spawn_flags, std::int32_t count) {
-        Trigger trigger;
-        trigger.event = "make";
-        trigger.active = true;
-        trigger.state = flag;
-        trigger.condition = formats::SceneTriggers::Condition::Rising;
-        const std::array<std::int32_t, 9> arguments{monster, 520000, 0, 500000, -1, spawn_flags, 0, count, 0};
-        std::ranges::copy(arguments, trigger.arguments.begin());
-        return trigger;
+        return when(flag, "make", {monster, 520000, 0, 500000, -1, spawn_flags, 0, count, 0});
     };
     simulation::SceneTables tables;
     tables.triggers.triggers = {asks(1, 2, level::HidesUntilWoken | level::HidesIndoors, 3), asks(2, -1, 0, 0),
@@ -544,18 +551,9 @@ TEST_CASE("the monster of an ambush is made at the prop of its trap, as high as 
 }
 
 TEST_CASE("an event turns the random encounters of its segment on and off, and gives its places another table") {
-    const auto sets = [](std::int16_t flag, std::int32_t on, std::int32_t table) {
-        formats::SceneTriggers::Trigger trigger;
-        trigger.event = "encounters";
-        trigger.active = true;
-        trigger.state = flag;
-        trigger.condition = formats::SceneTriggers::Condition::Rising;
-        const std::array<std::int32_t, 3> arguments{on, table, -1};
-        std::ranges::copy(arguments, trigger.arguments.begin());
-        return trigger;
-    };
     simulation::SceneTables tables;
-    tables.triggers.triggers = {sets(1, 1, -1), sets(2, -1, 2), sets(3, 0, -1)};
+    tables.triggers.triggers = {when(1, "encounters", {1, -1, -1}), when(2, "encounters", {-1, 2, -1}),
+                                when(3, "encounters", {0, -1, -1})};
     auto off = usual;
     off.on = false;
     Open world({Kind{}, Kind{}}, {}, off, tables, a_dungeon);
@@ -577,6 +575,45 @@ TEST_CASE("an event turns the random encounters of its segment on and off, and g
 
     world.flags.set(a_dungeon, 3, 1);
     CHECK(world.met_within(300.0F).empty());
+}
+
+TEST_CASE("an event makes one creature exactly at its spot, or only where there is room for it") {
+    constexpr std::int32_t exactly = simulation::SceneEvents::NewCreature::exactly_there;
+    const auto asks = [](std::int16_t flag, std::int32_t monster, std::int32_t x, std::int32_t radius,
+                         std::int32_t spawn_flags) {
+        return when(flag, "make one", {monster, x, 70, 500000, -1, 256, radius, spawn_flags});
+    };
+    simulation::SceneTables tables;
+    tables.triggers.triggers = {asks(1, 2, 520000, 500, exactly | level::HidesUntilWoken),
+                                asks(2, 1, 520000, 500, level::HidesUntilWoken | level::HidesIndoors),
+                                asks(3, 1, 521000, 500, level::HidesUntilWoken | level::HidesIndoors),
+                                asks(4, 1, 521000, 800, 0),
+                                asks(5, 1, 530000, 500, level::KeepsPosition),
+                                asks(6, 3, 540000, 500, 0)};
+    Open world({Kind{}, Kind{}}, {}, usual, tables);
+    world.places.empty_boxes = {{overworld, std::nullopt, {516.0F, -9.0F, 487.0F}, {519.0F, 9.0F, 490.0F}}};
+    world.simulation.hold_encounters(true);
+    const auto made_by = [&](std::int32_t flag) {
+        world.flags.set(overworld, flag, 1);
+        return world.met_within(0.1F);
+    };
+
+    const auto exact = made_by(1);
+    REQUIRE(exact.size() == 1);
+    CHECK(exact[0].monster == 2);
+    CHECK(exact[0].position == Vec3{520000.0F, 0.0F, 500000.0F});
+    CHECK(exact[0].angles.y == 256.0F);
+    CHECK(exact[0].flags == (level::Hides | level::KeepsPosition));
+    world.add(exact[0]);
+
+    CHECK(made_by(2).empty());
+    CHECK(made_by(4).empty());
+    const auto beside_it = made_by(3);
+    REQUIRE(beside_it.size() == 1);
+    CHECK(beside_it[0].flags == (level::HidesIndoors | level::Hides));
+    // In a box that keeps the encounters out, and of a kind that the table does not have.
+    CHECK(made_by(5).empty());
+    CHECK(made_by(6).empty());
 }
 
 TEST_CASE("the time to the next random encounter goes on from one scene to the next") {

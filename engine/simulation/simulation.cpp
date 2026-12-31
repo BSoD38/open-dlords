@@ -1440,6 +1440,9 @@ void Simulation::see_to_the_outcome(double now) {
         found->life.put({moved.position.x, ground ? ground->height : moved.position.y, moved.position.z});
         found->moved = true;
     }
+    for (const auto& wanted : outcome.new_creatures) {
+        make_one(wanted);
+    }
     asked_for_.insert(asked_for_.end(), outcome.made.begin(), outcome.made.end());
     if (leader_) {
         for (const auto& made : std::exchange(asked_for_, {})) {
