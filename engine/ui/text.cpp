@@ -115,4 +115,11 @@ std::size_t count_fitting(const Font& font, std::string_view text, float width) 
     return in_fallback && !is_in_fallback(font, fitted) ? count_fitting(font, fitted, width) : fitting;
 }
 
+std::string with_ascii_capitals(std::string text) {
+    std::ranges::transform(text, text.begin(), [](char letter) {
+        return letter >= 'a' && letter <= 'z' ? static_cast<char>(letter - 'a' + 'A') : letter;
+    });
+    return text;
+}
+
 } // namespace odl::ui

@@ -125,6 +125,14 @@ TEST_CASE("of the parts that are built, a lock or a trap has the screen of the v
     }
 }
 
+TEST_CASE("of the parts that are built, the character has the page of the Collector's Edition in a game of it, and the "
+          "plain window in a game of Steam and for who asks") {
+    CHECK(ui_skin_of(Role::Character, {}, false) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::Character, asking(Skin::Plain), false) == Skin::Plain);
+    CHECK(ui_skin_of(Role::Character, {}, true) == Skin::Plain);
+    CHECK(ui_skin_of(Role::Character, asking(Skin::Collectors), true) == Skin::Plain);
+}
+
 TEST_CASE("every role of the UI has a part that shows it in both versions, whatever the player asks for") {
     for (std::size_t i = 0; i < odl::data::ui_role_count; ++i) {
         CAPTURE(i);

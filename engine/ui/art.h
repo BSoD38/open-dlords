@@ -20,6 +20,8 @@ enum class Transparency : std::uint8_t {
 
 // Multiplies each colour of `image` by the alpha of its pixel, which is how the renderer of sprites takes a texture.
 void premultiply(formats::Image& image);
+// The same for a texture that adds its light to what is below it and hides nothing: its pixels keep no alpha.
+void premultiply_to_add(formats::Image& image);
 
 // A bitmap of the game's interface as a texture for sprites: each colour is multiplied by the alpha of its pixel.
 // Throws a FormatError for a file that is not a BMP of 24 or 32 bits.

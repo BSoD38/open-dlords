@@ -12,6 +12,13 @@ void premultiply(formats::Image& image) {
     }
 }
 
+void premultiply_to_add(formats::Image& image) {
+    premultiply(image);
+    for (std::size_t i = 3; i < image.rgba.size(); i += 4) {
+        image.rgba[i] = std::byte{0};
+    }
+}
+
 formats::Image read_art(std::span<const std::byte> bmp, Transparency transparency) {
     auto image = transparency == Transparency::Alpha ? formats::read_bmp_with_alpha(bmp) : formats::read_bmp(bmp);
     if (transparency == Transparency::GreenKey) {

@@ -354,6 +354,9 @@ void Ui::advance(float seconds, const Play& play) {
         breath_meter_->advance(seconds, max_breath - character.under_water_for, max_breath,
                                character.under_water_for > 0.0F && !play.player().dead());
     }
+    if (character_page_) {
+        character_page_->advance(seconds);
+    }
 }
 
 void Ui::prepare(Play& play, VkExtent2D screen) {

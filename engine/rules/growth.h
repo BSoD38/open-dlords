@@ -43,6 +43,8 @@ public:
     // (`004eb250`), one skill point in the Steam release, which opens the skill or adds 100 skill experience
     // (`00453d80`). Nothing for a skill that the player may not learn or raise now (1.5C `004eb830`, Steam `004fdf70`).
     std::optional<int> price_of_skill(const data::Character& character, std::size_t skill) const;
+    // Collector's Edition only. That price, also of a skill that the player may not raise now.
+    int points_for_next_level(const data::Character& character, std::size_t skill) const;
     // The experience that the skill's next level takes.
     int skill_experience_for_next_level(const data::Character& character, std::size_t skill) const;
     bool raise_skill(data::Character& character, std::size_t skill) const;

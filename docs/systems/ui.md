@@ -437,6 +437,8 @@ own, which neither game has, made of the art of the install.
 - [the lock screen](#the-lock-screen) of the Collector's Edition for a lock or a trap, in a
   game of either version;
 - [the lock screen of Steam](#the-lock-screen-of-steam), in a game of Steam;
+- [the character page](ui-pages.md#what-the-code-here-does) of the Collector's Edition, in a game
+  of the Collector's Edition alone;
 - [the custom breath meter](#the-custom-breath-meter), in a game of either version.
 
 ### Which part shows a role
@@ -493,6 +495,7 @@ has of each role already differs between the versions in these:
 - `ui::read_art` reads a bitmap of the interface in one of the three ways above, as
   `ui::Transparency` names them. It gives a texture whose colours are multiplied by their
   alpha, so that a pixel that shows nothing is black and leaves no green at a filtered edge.
+  `ui::premultiply_to_add` makes a texture that adds its light to what is under it.
 - `ui::Sprite` is a rectangle of a texture, in texels, over a rectangle of the screen, in
   pixels from its top left corner, sampled at the nearest texel or filtered. Its colour
   multiplies each texel, and the alpha of that colour lets what is under it through.
@@ -821,7 +824,8 @@ its sprites.
 ## Not there yet
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
-  frame, the two lock screens and the custom breath meter.
+  frame, the two lock screens, the character page of the Collector's Edition and the custom
+  breath meter.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the

@@ -3168,6 +3168,115 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
     }
 }
 
+TEST_CASE("game data: a press on the character page of the Collector's Edition raises an attribute and a skill, and "
+          "its cross closes it") {
+    for (const auto& root : install_dirs<CollectorsEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        const std::unique_ptr<SDL_Window, void (*)(SDL_Window*)> window(
+            SDL_CreateWindow("", 800, 600, SDL_WINDOW_HIDDEN), SDL_DestroyWindow);
+        REQUIRE(window != nullptr);
+        const LoadedGame game(root);
+        // As large as the layout of the page.
+        render::OffscreenTarget target(*graphics, {800, 600}, VK_FORMAT_B8G8R8A8_UNORM);
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
+        Ui ui(game, *graphics, target.render_pass(), {}, VK_FORMAT_B8G8R8A8_UNORM);
+        const auto drawn = [&] {
+            overlay.begin_frame();
+            ui.show(*play);
+            ImGui::Render();
+            CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+            return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                                 {0.0F, 0.0F, 0.0F, 1.0F});
+        };
+        const auto light_of = [](const formats::Image& image, std::size_t left, std::size_t top, std::size_t width,
+                                 std::size_t height) {
+            int light = 0;
+            for (std::size_t y = top; y < top + height; ++y) {
+                for (std::size_t x = left; x < left + width; ++x) {
+                    light += std::to_integer<int>(image.rgba[(y * image.width + x) * 4 + 1]);
+                }
+            }
+            return light;
+        };
+        const auto pressed_at = [&](float x, float y) {
+            for (const bool is_down : {true, false}) {
+                SDL_Event event{};
+                event.type = is_down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+                event.button.windowID = SDL_GetWindowID(window.get());
+                event.button.button = SDL_BUTTON_LEFT;
+                event.button.down = is_down;
+                event.button.x = x;
+                event.button.y = y;
+                overlay.handle(event);
+                ui.handle(event, *play);
+            }
+        };
+        // The places of the two halves of the page.
+        const auto light_of_the_left = [&] { return light_of(drawn(), 8, 68, 183, 455); };
+        const auto light_of_the_right = [&] { return light_of(drawn(), 393, 8, 399, 470); };
+        auto saved = play->save();
+        auto& saved_character = saved.players.front().character.value();
+        saved_character.points = 100000;
+        saved_character.skills.clear();
+        play->load(saved);
+        const auto& character = play->character();
+        CHECK(light_of_the_left() < 1000);
+        CHECK(light_of_the_right() < 1000);
+
+        CHECK(ui.handle(key(SDL_SCANCODE_C, true), *play));
+        CHECK(ui.is_open());
+        CHECK(light_of_the_left() > 100000);
+        CHECK(light_of_the_right() > 100000);
+
+        const int strength = character.attributes[data::Strength];
+        const int price = play->growth().price(character, data::Strength);
+        pressed_at(100.0F, 120.0F);
+        CHECK(character.attributes[data::Strength] == strength + 1);
+        CHECK(character.points == 100000 - price);
+
+        // The first skill of the first group, which the page lists because a Fighter may start it.
+        const auto& rules = game.tables.character_rules;
+        const auto first = std::ranges::find_if(rules.skill_order, [&](std::uint8_t skill) {
+            return rules.skills[skill].group == data::SkillGroup::Weapons && play->growth().may_have(character, skill);
+        });
+        REQUIRE(first != rules.skill_order.end());
+        const int points = character.points;
+        const auto price_of_skill = play->growth().price_of_skill(character, *first);
+        REQUIRE(price_of_skill);
+        const auto without_a_level = light_of(drawn(), 413, 146, 35, 35);
+        pressed_at(430.0F, 160.0F);
+        CHECK(character.skills.at(*first) == 1);
+        CHECK(character.points == points - *price_of_skill);
+        // The icon has its colours now, a level and sparks.
+        CHECK(light_of(drawn(), 413, 146, 35, 35) != without_a_level);
+
+        // Nothing is there.
+        pressed_at(300.0F, 560.0F);
+        CHECK(ui.is_open());
+        pressed_at(775.0F, 35.0F);
+        CHECK(!ui.is_open());
+        CHECK(light_of_the_left() < 1000);
+        CHECK(light_of_the_right() < 1000);
+
+        // A dead player raises nothing.
+        saved.players.front().character->hit_points = 0;
+        play->load(saved);
+        CHECK(ui.handle(key(SDL_SCANCODE_C, true), *play));
+        drawn();
+        pressed_at(100.0F, 120.0F);
+        CHECK(character.points == 100000);
+        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(!ui.is_open());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a chest of a level that the player has opened stays open when it is "
                   "used again") {
     // A trapped chest of the sewer, by its number among the objects of the level.

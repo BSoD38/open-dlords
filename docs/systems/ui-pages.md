@@ -311,7 +311,8 @@ The bitmaps are in `interface/`:
 | `invscrollup`, `invscrolldown`, `invscrollskull` | | The scroll bar |
 | `hsliderleft`, `hsliderright`, `hsliderskull` | | The slider of a quantity |
 | `nethermixbutton` | | A button of the box or of the mixture |
-| `redxbutton_glow` | | The cross while the pointer is on it |
+| `redxbutton_glow` | | The cross while the pointer is on it, but for the page of the character |
+| `REDXCLASS` | 20 × 20 | The same on the page of the character |
 | `stat_add` | | An attribute that can be raised |
 
 ### The pack
@@ -419,10 +420,11 @@ of the equipment do nothing either. The key of the character still goes to that 
 | DAMAGE (5118), with its sign | 177, 496 | 277 | 13 |
 | SPEED (5119), with its sign | 177, 518 | 277 | 10 |
 
-The numbers are those of the fight with everything that is worn. The speed is 100 × (800 −
-the delay that the gear adds) / the attack interval − 100, and the interval 200 at the
-least. When the gear asks for more than its wearer has, PENALTY −n (5049) is centred on 160,
-178, in the font slot 10.
+The numbers are those of the fight with everything that is worn. The speed is 100 × 724 / the
+attack interval − 100, cut to a whole number, and what the heraldries add. 724 is the interval
+at an Agility of 12. The delays of the gear and 25 ms for each point that the wearer falls short
+count in the interval, which is 200 at the least. When the gear asks for more than its wearer
+has, PENALTY −n (5049) is centred on 160, 178, in the font slot 10.
 
 **The player** is drawn between the places (1.5C `004e32a0`): a black rectangle of 113 × 266
 at 104, 173 at an alpha of 144, and in it the model of the player in the pose of the moment,
@@ -484,8 +486,8 @@ reagents make at 29, 389, QUANTITY (5105) at 111, 394, a slider with its arrows 
 
 - The glow is `intf_efx/att_efxa%02d`, 8 bitmaps of 66 ms each.
 - The six numbers are LIFE, STRIKE, DAMAGE, SPEED, PARRY and INFLUENCE. The first has the hit
-  points and the most; the others the number without the gear and with it. DAMAGE and SPEED
-  have their sign.
+  points and the most; the others the number without the gear and with it. What the gear adds to
+  the attributes counts in both. DAMAGE and SPEED have their sign.
 - An attribute answers over 160 × 19 at 23, 111 + 23 × i.
 
 **The right half**, `class_skillspage_05` at R, 8 with R = W − 407:
@@ -504,19 +506,25 @@ reagents make at 29, 389, QUANTITY (5105) at 111, 394, a slider with its arrows 
 | The glow of a skill that can be raised | | 2 left of the icon and 2 above it |
 
 - The icons of the classes are in `ClassIcons/`, of the skills in `skills/` and of the
-  heraldries in `interface/heraldry/`. Their names are tables of the program at `00607634`,
-  `006076c0` and `00607c48`. A class whose quest is not done, and a skill of level 0, has the
-  bitmap with `_bw` after its name.
+  heraldries in `heraldry/`, all in `interface/`. Their names are tables of the program at
+  `00607634`, `006076c0` and `00607c48`. A class whose quest is not done, and a skill of level
+  0, has the bitmap with `_bw` after its name.
 - The skills stand in the order of a table of 45 rows of 10 bytes at `00659140`: the skill, its
   icon, room for flags, whether it needs a class, and the group, −1 for none. A skill that
   needs a class is shown only when a class of the character gives it or it has a level in it.
 - The groups are WEAPONRY, DEFENSE, GENERAL, MAGIC, THIEF and DIABOLIC.
-- The glow is `skill_efxa%02d`, 11 bitmaps of 66 ms each. A skill of the character's classes
-  that cannot be raised now has a golden frame there instead.
+- The glow is `intf_efx/skill_efxa%02d`, 11 bitmaps of 66 ms each. A skill that cannot be raised
+  now, and that a class of the character [learns for less](character-growth.md), has a golden frame
+  over its icon instead, the last bitmap of the table of the skills (`00657f28`). A class whose
+  quest is not done does not count.
 - The cross is 23 × 22 at R + 373, 25, and lit at R + 374, 26.
 
 **The clicks**: an attribute or a skill with the glow is raised at once, for [its
-price](character-growth.md), and sparks fly from it for 200 ms. Nothing takes that back.
+price](character-growth.md), and sparks fly from it. Nothing takes that back.
+
+**The sparks** (1.5C `0052a570`, `0052a320`, `0052a5d0`) are 48 at once and one more each 20 ms for
+200 ms. Each lives for 0.6 to 1.2 s and falls ever faster. It has the two textures of
+`efxgfx/twinkle.al8`, one after the other, which add their light to what is below.
 
 **The texts under the pointer** are in [the frame of a
 description](#the-frame-in-the-collectors-edition). The first line is the title, and the lines
@@ -524,11 +532,15 @@ go on until an empty string:
 
 | Over | Strings from | Where |
 |---|---|---|
-| An attribute i | 8200 + 4 × i, and the price | Right of the left half, at the height of the row |
-| A class c | 8300 + the entry c of a table at `006593d0` | Left end of the right half less 18, below it |
-| A skill s | 8500 + the entry s of a table at `00659304`, none for −1, and the price | The same |
-| A heraldry h | 2400 + h, then 7800 + 3 × h and the two after it | Right of the left half |
-| The upper left corner, 176 × 60 | PERSONAL STATS (5154): the resistances, DEATHS (5155), KILLS (5156) | 12, 202 |
+| An attribute i | 8200 + 4 × i, and the price | 201, at the height of the row |
+| A class c | 8300 + the entry c of a table at `006593d0` | R + 26, 490 |
+| A skill s | 8500 + the entry s of a table at `00659304`, none for −1, and the price when it can be raised or has a level | The same |
+| A heraldry h | 2400 + h, then those of 7800 + 3 × h and the two after it that are not empty | 201, at the height of its icon |
+| The upper left corner, 176 × 60 | PERSONAL STATS (5154), then below | 12, 202 |
+
+The personal stats (1.5C `004e14d0`) are a line for each resistance, `name: a% (b%)` with the names
+from 9900, a with the gear and b without, then an empty line, DEATHS (5155) and KILLS (5156). They
+cover the attributes.
 
 ## The windows of Steam
 
@@ -684,8 +696,23 @@ Record 39 of the texture 10, 562 × 635, at 16, 152. In places of the layout:
 
 ## What the code here does
 
-The pages are not drawn yet: [plain windows](player-movement.md#the-windows) stand in for them.
-What they are built on is there, in `game/`:
+The page of the character of the Collector's Edition is drawn. [Plain
+windows](player-movement.md#the-windows) stand in for the others.
+
+`ui::CharacterPage` (`engine/ui/character_page.h`) draws the page as sprites, from a plain account
+of the player (`CharacterPage::State`). It is scaled by the height of the screen over 600: the left
+half stays at the left edge and the right half at the right one. `under` says what is at a place of
+the screen, and `pressed` what a press there asks for: an attribute or a skill to raise, or the
+cross. `Ui::shown_character` fills the account, with the numbers of `rules::CombatRules::sheet` and
+the prices of `rules::Growth`, and `Ui::press_the_character_page` does what the press asks. A player
+who is dead raises nothing. The page takes the place of the plain window in a game of the
+Collector's Edition alone, as [the rules differ](ui.md#which-parts-can-be-exchanged).
+
+Not as in the game: the personal stats have no DEATHS and KILLS, which the engine does not count, a
+raise makes no sound, and the fight does not count all that the heraldries add to the numbers of the
+page.
+
+What the pages are built on is in `game/`:
 
 - **The pointer** is a `Pointer` (`ui_pointer.h`): its place in pixels of the screen, whether the
   left button is held, and the press, the release or the steps of the wheel of one event.
@@ -700,8 +727,8 @@ What they are built on is there, in `game/`:
   the character are the two windows of Steam. The keys and Esc do what is described above. V and
   the bags are there only while Steam's own part shows the character and the pack.
 - **`ui_pages.cpp`** reads the art of the pages, adds their sprites and does what a press asks.
-  So far it has [the two lock screens](ui.md#the-lock-screen). The button INVENTORY opens the
-  pack on the tab KEYS.
+  So far it has the page of the character and [the two lock screens](ui.md#the-lock-screen). The
+  button INVENTORY opens the pack on the tab KEYS.
 
 Not as in the game: a page takes the wheel, which moves the camera there, and the plain window of
 the pack lists every item for a lock and keeps the choice when it closes.

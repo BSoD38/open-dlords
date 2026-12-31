@@ -1,8 +1,8 @@
 odl_module(ui
     USES formats
     SOURCES
-        art.cpp atlas.cpp custom/breath_meter.cpp fallback_font.cpp item_frame.cpp lock_screen.cpp player_frame.cpp
-        status_bar.cpp steam_lock_screen.cpp text.cpp
+        art.cpp atlas.cpp character_page.cpp custom/breath_meter.cpp fallback_font.cpp item_frame.cpp lock_screen.cpp
+        player_frame.cpp status_bar.cpp steam_lock_screen.cpp text.cpp
 )
 
 # As a system header, so that its code is not held to this project's warnings.

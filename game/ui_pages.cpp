@@ -1,5 +1,8 @@
 #include "ui.h"
 
+#include "engine/formats/al_texture.h"
+#include "engine/rules/combat.h"
+#include "engine/rules/inventory.h"
 #include "engine/ui/atlas.h"
 #include "engine/ui/item_icons.h"
 
@@ -10,6 +13,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -91,6 +95,7 @@ void Ui::load_pages(const Game& game) {
     windows_.set_steam_parts(by_steam(Role::Inventory), by_steam(Role::Character));
     item_icons_.clear();
     load_lock_screen(game);
+    load_character_page(game);
     if (lock_screen_ || steam_lock_screen_) {
         load_item_icons(game);
     }
@@ -101,10 +106,18 @@ void Ui::add_pages(const Play& play, float width, float height) {
     if (shows_lock_screen(play)) {
         add_lock_screen(play, width, height);
     }
+    if (shows_character_page()) {
+        character_page_->add(sprites_, shown_character(play), *item_frame_, pointer_.x, pointer_.y, width, height);
+    }
 }
 
 void Ui::use_pointer(const Pointer& pointer, Play& play) {
-    if (shows_lock_screen(play) && drawn_on_.height != 0 && pointer.pressed == Pointer::Button::Left) {
+    if (drawn_on_.height == 0 || pointer.pressed != Pointer::Button::Left) {
+        return;
+    }
+    if (shows_character_page()) {
+        press_the_character_page(pointer.x, pointer.y, play);
+    } else if (shows_lock_screen(play)) {
         press_the_lock_screen(pointer.x, pointer.y, play);
     }
 }
@@ -203,6 +216,217 @@ void Ui::press_the_lock_screen(float x, float y, Play& play) {
         break;
     }
     }
+}
+
+void Ui::load_character_page(const Game& game) {
+    using data::CharacterRules;
+    using data::IconTable;
+    using ui::CharacterPage;
+    using ui::Transparency;
+    character_page_.reset();
+    if (ui_skin_of(Role::Character, skins_, steam_version_) != data::UiSkin::Collectors) {
+        return;
+    }
+    CharacterPage page;
+    page.left = art(game, CharacterPage::left_file, Transparency::GreenKey);
+    page.right = art(game, CharacterPage::right_file, Transparency::GreenKey);
+    page.plus = art(game, CharacterPage::plus_file, Transparency::Opaque);
+    page.lit_cross = art(game, CharacterPage::lit_cross_file, Transparency::GreenKey);
+    for (std::size_t frame = 0; frame < page.attribute_glow.size(); ++frame) {
+        page.attribute_glow[frame] = art(game, CharacterPage::attribute_glow_file(frame), Transparency::GreenKey);
+    }
+    for (std::size_t frame = 0; frame < page.skill_glow.size(); ++frame) {
+        page.skill_glow[frame] = art(game, CharacterPage::skill_glow_file(frame), Transparency::GreenKey);
+    }
+    const auto sparks = formats::AlTexture::parse(game.install.read(CharacterPage::sparks_file));
+    for (std::size_t frame = 0; frame < page.sparks.size(); ++frame) {
+        auto image = sparks.frame_as_image(frame);
+        ui::premultiply_to_add(image);
+        page.sparks[frame] = texture(image);
+    }
+
+    const auto& icons = game.tables.icons;
+    std::vector<formats::Image> images;
+    const auto read_icons = [&](std::string_view folder, std::span<const std::string> names, bool grey) {
+        for (const auto& name : names) {
+            images.push_back(ui::read_art(game.install.read(IconTable::bitmap_of(folder, name, grey)),
+                                          Transparency::GreenKey));
+        }
+    };
+    // The last icon of the classes and of the skills is the empty golden frame.
+    const std::span classes(icons.class_icons.data(), icons.class_icons.size() - 1);
+    const std::span skills(icons.skill_icons.data(), icons.skill_icons.size() - 1);
+    read_icons(IconTable::class_icon_folder, classes, false);
+    read_icons(IconTable::class_icon_folder, classes, true);
+    read_icons(IconTable::skill_icon_folder, skills, false);
+    read_icons(IconTable::skill_icon_folder, skills, true);
+    read_icons(IconTable::heraldry_icon_folder, icons.heraldry_icons, false);
+    read_icons(IconTable::skill_icon_folder, std::span(&icons.skill_icons.back(), 1), false);
+    const auto atlas = ui::pack(images);
+    const auto number = texture(atlas.image).number;
+    auto place = atlas.places.begin();
+    const auto next_icons = [&](std::size_t count) {
+        std::vector<ui::Region> regions;
+        for (; regions.size() < count; ++place) {
+            regions.push_back({number, *place});
+        }
+        return regions;
+    };
+    const auto in_both_colours = [&](std::size_t count) {
+        const auto coloured = next_icons(count);
+        const auto grey = next_icons(count);
+        std::vector<CharacterPage::Icon> both;
+        for (std::size_t i = 0; i < count; ++i) {
+            both.push_back({coloured[i], grey[i]});
+        }
+        return both;
+    };
+    page.class_icons = in_both_colours(classes.size());
+    page.skill_icons = in_both_colours(skills.size());
+    page.heraldry_icons = next_icons(icons.heraldry_icons.size());
+    page.gold_frame = next_icons(1).front();
+
+    page.label_font = bitmap_font(game, CharacterPage::label_font_slot);
+    page.value_font = bitmap_font(game, CharacterPage::value_font_slot);
+    for (std::size_t word = 0; word < CharacterPage::word_count; ++word) {
+        page.words[word] = name_of(strings_, CharacterPage::word_strings[word]);
+    }
+    const auto read_names = [this](std::span<std::string> names, std::uint32_t first) {
+        for (auto& name : names) {
+            name = name_of(strings_, first++);
+        }
+    };
+    read_names(page.races, CharacterPage::first_race_string);
+    read_names(page.sexes, CharacterPage::first_sex_string);
+    read_names(page.attributes, CharacterPage::first_attribute_string);
+    read_names(page.numbers, CharacterPage::first_number_string);
+    read_names(page.groups, CharacterPage::first_group_string);
+    read_names(page.resistances, CharacterPage::first_resistance_string);
+
+    // The strings from `first` on, up to an empty one.
+    const auto lines_from = [this](std::uint32_t first) {
+        std::vector<std::string> lines;
+        for (auto line = strings_with_places_.find(first);
+             line != strings_with_places_.end() && line->first == first && !line->second.empty(); ++line, ++first) {
+            lines.push_back(line->second);
+        }
+        return lines;
+    };
+    for (std::uint32_t attribute = 0; attribute < CharacterPage::attribute_count; ++attribute) {
+        page.about_attributes.push_back(lines_from(CharacterPage::first_attribute_description + 4 * attribute));
+    }
+    const auto described = [&](std::int32_t first, std::int16_t description) {
+        return description >= 0 ? lines_from(static_cast<std::uint32_t>(first + description))
+                                : std::vector<std::string>{};
+    };
+    for (const auto& each : character_rules_->classes) {
+        page.about_classes.push_back(described(CharacterRules::class_descriptions, each.description));
+    }
+    for (const auto& skill : character_rules_->skills) {
+        page.about_skills.push_back(described(CharacterRules::skill_descriptions, skill.description));
+    }
+    for (std::uint32_t heraldry = 0; heraldry < icons.heraldry_icons.size(); ++heraldry) {
+        std::vector lines{name_of(strings_, CharacterPage::first_heraldry_string + heraldry)};
+        for (std::uint32_t line = 0; line < 3; ++line) {
+            const auto text =
+                strings_with_places_.find(CharacterPage::first_heraldry_description + 3 * heraldry + line);
+            if (text != strings_with_places_.end() && !text->second.empty()) {
+                lines.push_back(text->second);
+            }
+        }
+        page.about_heraldries.push_back(std::move(lines));
+    }
+    character_page_ = std::move(page);
+}
+
+ui::CharacterPage::State Ui::shown_character(const Play& play) const {
+    using data::SkillGroup;
+    using ui::CharacterPage;
+    // From the top of the page.
+    constexpr std::array groups{SkillGroup::Weapons, SkillGroup::Defence, SkillGroup::General,
+                                SkillGroup::Magic,   SkillGroup::Thief,   SkillGroup::Special};
+    static_assert(groups.size() == CharacterPage::group_count);
+    const auto& character = play.character();
+    const auto& growth = play.growth();
+    const rules::CombatRules combat(steam_version_);
+    const bool alive = character.hit_points > 0;
+
+    CharacterPage::State shown{.race = character.race,
+                               .is_female = character.is_female,
+                               .heraldries = character.heraldries,
+                               .level = character.level,
+                               .experience = character.experience,
+                               .points = character.points,
+                               .experience_to_next_level =
+                                   std::max(growth.next_level(character).shown - character.experience, 0),
+                               .classes = character.classes,
+                               .skills = {}};
+    for (std::size_t i = 0; i < shown.attributes.size(); ++i) {
+        const auto attribute = static_cast<data::Attribute>(i);
+        const int price = growth.price(character, attribute);
+        shown.attributes[i] = {rules::attribute_in_use(character, attribute), character.attributes[i], price,
+                               alive && price <= character.points};
+    }
+    const auto bare = combat.sheet(character, *item_table_, false);
+    const auto geared = combat.sheet(character, *item_table_, true);
+    shown.numbers = {{{character.hit_points, play.max_hit_points()},
+                      {bare.strike, geared.strike},
+                      {bare.damage_percent, geared.damage_percent},
+                      {bare.speed_percent, geared.speed_percent},
+                      {bare.parry, geared.parry},
+                      {bare.influence, geared.influence}}};
+    const auto& race = character_rules_->races.at(character.race);
+    auto undressed = character;
+    std::ranges::for_each(undressed.carried, [](auto& carried) { carried.worn = false; });
+    const auto bare_resistances = combat.resistances(undressed, *item_table_, race);
+    const auto resistances = combat.resistances(character, *item_table_, race);
+    for (std::size_t i = 0; i < shown.resistances.size(); ++i) {
+        shown.resistances[i] = {bare_resistances[i], resistances[i]};
+    }
+
+    for (const auto number : character_rules_->skill_order) {
+        const auto& skill = character_rules_->skills[number];
+        const int level = rules::skill_of(character, number);
+        const auto group = std::ranges::find(groups, skill.group);
+        if (group == groups.end() || (level < 1 && !growth.may_have(character, number))) {
+            continue;
+        }
+        const auto price = growth.price_of_skill(character, number);
+        const bool can_raise = alive && price && *price <= character.points;
+        const bool favoured = std::ranges::any_of(character.classes, [&](std::int8_t of_class) {
+            return of_class > 0 && std::ranges::count(character_rules_->classes.at(static_cast<std::size_t>(of_class))
+                                                          .favoured_skills,
+                                                      number, &data::CharacterClass::FavouredSkill::skill) != 0;
+        });
+        shown.skills.push_back({.number = number,
+                                .group = static_cast<std::size_t>(group - groups.begin()),
+                                .level = level,
+                                .price = can_raise || level > 0 ? growth.points_for_next_level(character, number) : 0,
+                                .can_raise = can_raise,
+                                .favoured = favoured});
+    }
+    return shown;
+}
+
+void Ui::press_the_character_page(float x, float y, Play& play) {
+    using Kind = ui::CharacterPage::Spot::Kind;
+    const auto shown = shown_character(play);
+    const auto width = static_cast<float>(drawn_on_.width);
+    const auto height = static_cast<float>(drawn_on_.height);
+    const auto press = character_page_->pressed(shown, x, y, width, height);
+    if (!press) {
+        return;
+    }
+    if (press->kind == Kind::Cross) {
+        windows_.close();
+        return;
+    }
+    if (press->kind == Kind::Attribute) {
+        play.raise(static_cast<data::Attribute>(press->number));
+    } else {
+        play.raise_skill(press->number);
+    }
+    character_page_->throw_sparks(*press, shown, width, height);
 }
 
 void Ui::load_item_icons(const Game& game) {

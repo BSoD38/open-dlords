@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include "engine/formats/byte_reader.h"
+#include "engine/ui/art.h"
 #include "engine/ui/atlas.h"
 #include "engine/ui/item_icons.h"
 
@@ -85,4 +86,17 @@ TEST_CASE("the icons of Steam's items are on three pages, 252 to a page in rows 
     // The last icon that an item names.
     CHECK(SteamItemIcons::place(670).page == 2);
     CHECK(SteamItemIcons::place(670).source == Rect{218, 488, 52, 52});
+}
+
+TEST_CASE("a texture that adds its light has each colour multiplied by its alpha, and no alpha") {
+    Image image{2, 1, true, {}};
+    for (const int byte : {200, 100, 50, 128, 200, 100, 50, 0}) {
+        image.rgba.push_back(static_cast<std::byte>(byte));
+    }
+    ui::premultiply_to_add(image);
+    std::vector<int> bytes;
+    for (const auto byte : image.rgba) {
+        bytes.push_back(std::to_integer<int>(byte));
+    }
+    CHECK(bytes == std::vector{100, 50, 25, 0, 0, 0, 0, 0});
 }

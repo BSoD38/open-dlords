@@ -384,15 +384,16 @@ type](../formats/body-table.md#the-body-types) of his race and sex (`004d7e90`, 
 Wylvan, 33 for an Urgoth, 76 for a Zaur and 75 for a Thrall.
 
 `odl::rules::Growth` is how the player grows, by the rule of its release. It pays a kill and a
-treasure, with Honor in the Steam release; it works the level out and gives what a level
-brings; it tells the price of an attribute and of a skill and whether the player may buy it;
-and it gives the skill experience of a melee hit or a missile of the player that does damage.
-The game program works the level out as each original does: in every frame in the Steam
-release, and when the character page opens in the Collector's Edition. That page opens with
-**C**. It shows the level, the experience and the points, and has a button beside each
-attribute, and beside each skill that the player has or may start. The gear that asks for more
-than its wearer has costs the player of the Collector's Edition strike, parry and time [in the
-fight](combat.md#what-the-code-here-does).
+treasure, with Honor in the Steam release; it works the level out and gives what a level brings;
+it tells the price of an attribute and of a skill and whether the player may buy it; and it
+gives the skill experience of a melee hit or a missile of the player that does damage. The game
+program works the level out as each original does: in every frame in the Steam release, and when
+the character page opens in the Collector's Edition. That page opens with **C**. It is [the page
+of the game](ui-pages.md#the-character-page) in the Collector's Edition. In the Steam release it
+is a plain window that shows the level, the experience and the points, and has a button beside
+each attribute, and beside each skill that the player has or may start. The gear that asks for
+more than its wearer has costs the player of the Collector's Edition strike, parry and time [in
+the fight](combat.md#what-the-code-here-does).
 
 What it wears is [drawn on it](monsters-and-items.md#what-a-player-wears-and-holds) and
 [protects it](combat.md#what-the-code-here-does), and its attacks go by the weapon in its

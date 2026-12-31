@@ -123,6 +123,10 @@ std::optional<int> Growth::price_of_skill(const data::Character& character, std:
     if (steam_version_) {
         return level < character.level ? std::optional(1) : std::nullopt;
     }
+    return points_for_next_level(character, skill);
+}
+
+int Growth::points_for_next_level(const data::Character& character, std::size_t skill) const {
     const auto gained_experience = character.skill_experience.find(static_cast<std::uint8_t>(skill));
     // The price can fall below what is gained already, by a point of Intellect or another class.
     return std::max(skill_experience_for_next_level(character, skill) -

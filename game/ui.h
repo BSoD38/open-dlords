@@ -8,6 +8,7 @@
 #include "engine/render/sprite_renderer.h"
 #include "engine/rules/item_description.h"
 #include "engine/ui/art.h"
+#include "engine/ui/character_page.h"
 #include "engine/ui/custom/breath_meter.h"
 #include "engine/ui/item_frame.h"
 #include "engine/ui/lock_screen.h"
@@ -134,6 +135,12 @@ private:
     // What a lock screen shows of the lock or the trap that the player is at. `to_find` keeps the symbols to find
     // for it, and has room for `rules::LockAttempt::max_to_find`.
     odl::ui::LockScreen::Attempt shown_attempt(const Play& play, std::span<odl::ui::LockScreen::ToFind> to_find) const;
+    // Reads the art and the texts of the character page of the Collector's Edition.
+    void load_character_page(const Game& game);
+    bool shows_character_page() const { return character_page_ && windows_.window() == Role::Character; }
+    void press_the_character_page(float x, float y, Play& play);
+    // What the character page shows of the player.
+    odl::ui::CharacterPage::State shown_character(const Play& play) const;
     void load_item_icons(const Game& game);
     // An icon by its number in the item table, or the one of an unknown item. Nothing without icons.
     std::optional<odl::ui::Region> icon(std::size_t number) const;
@@ -192,6 +199,8 @@ private:
     // There when the Collector's Edition's part shows a lock or a trap, and when Steam's does.
     std::optional<odl::ui::LockScreen> lock_screen_;
     std::optional<odl::ui::SteamLockScreen> steam_lock_screen_;
+    // There when the Collector's Edition's part shows the character.
+    std::optional<odl::ui::CharacterPage> character_page_;
     // The icon of an item for each icon number: in one texture in a game of the Collector's Edition, on the three
     // atlases of the game in one of Steam. Empty when no part shows them.
     std::vector<odl::ui::Region> item_icons_;

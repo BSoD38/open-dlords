@@ -7,6 +7,7 @@
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -61,5 +62,8 @@ float width_of(const Font& font, std::string_view text);
 // How many bytes of `text`, from its first, hold the characters that make a line no wider than `width` at a scale
 // of 1. The character codes below 15 are counted and take no room, as in the game (1.5C `00460260`).
 std::size_t count_fitting(const Font& font, std::string_view text, float width);
+
+// `text` with capitals for the letters a to z alone (1.5C `0048a660`).
+std::string with_ascii_capitals(std::string text);
 
 } // namespace odl::ui

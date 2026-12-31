@@ -37,14 +37,6 @@ std::string file_of(const char* format, std::size_t number) {
     return name.data();
 }
 
-// 1.5C `0048a660`: the letters a to z alone.
-std::string in_capitals(std::string text) {
-    std::ranges::transform(text, text.begin(), [](char letter) {
-        return letter >= 'a' && letter <= 'z' ? static_cast<char>(letter - 'a' + 'A') : letter;
-    });
-    return text;
-}
-
 // The scale of the layout on the screen, and the top left corner of the frame in pixels of the layout.
 struct Placed {
     float scale;
@@ -122,9 +114,11 @@ void LockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, float
     const float odds_word_width = width_of(label_font, words[Odds]);
     write(label_font, words[Odds], 143.0F, 100.0F,
           odds_word_width > odds_word_room ? odds_word_room / odds_word_width : 1.0F);
-    centred(value_font, in_capitals(words[lock ? PickLock : DisarmTrap]), std::trunc(frame.width / 2.0F), 36.0F);
+    centred(value_font, with_ascii_capitals(words[lock ? PickLock : DisarmTrap]), std::trunc(frame.width / 2.0F),
+            36.0F);
     const auto effect = static_cast<std::size_t>(std::clamp(attempt.effect, 0, static_cast<int>(effect_count) - 1));
-    write(value_font, in_capitals(lock ? words[attempt.jammed ? Jammed : Locked] : effects[effect]), 86.0F, 75.0F);
+    write(value_font, with_ascii_capitals(lock ? words[attempt.jammed ? Jammed : Locked] : effects[effect]), 86.0F,
+          75.0F);
     centred(value_font, std::to_string(attempt.level), 103.0F, 100.0F);
     centred(value_font, std::to_string(odds_of(attempt)) + '%', 209.0F, 100.0F);
 
