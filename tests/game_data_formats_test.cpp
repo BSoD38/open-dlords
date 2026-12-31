@@ -622,7 +622,7 @@ RELEASE_TEST_CASE("game data: the options and the keys of the game read, and mak
         CHECK(taken == unbound);
 
         const TemporaryDirectory folder;
-        CHECK(odl::importer::settings_in(folder.path / "settings.json", folder.path / "imported", root, steam) ==
+        CHECK(odl::importer::settings_in(folder.path / "settings.json", root, steam) ==
               odl::importer::import_settings(root, steam));
     }
 }

@@ -189,7 +189,7 @@ TEST_CASE("the settings file") {
         odl::formats::write_file(game.path / "default.kbd",
                                  ByteBuilder().text("bind " + std::string(key) + " run_toggle\n").bytes);
     };
-    const auto use_keys = [&] { return settings_in(file, imported, game.path, false).keys["use"]; };
+    const auto use_keys = [&] { return settings_in(file, game.path, false).keys["use"]; };
     bind_use_to("e");
 
     SUBCASE("is made of the game's keys once, and then left alone") {

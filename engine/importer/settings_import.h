@@ -23,9 +23,8 @@ void take_keys(data::Settings& settings, const formats::KeyScript& script, bool 
 // the keys. A missing file changes nothing.
 data::Settings import_settings(const std::filesystem::path& game_dir, bool steam);
 
-// Reads the player's settings from `file`. A missing file is first moved there from `import_dir`, or else made of the
-// game's own files.
-data::Settings settings_in(const std::filesystem::path& file, const std::filesystem::path& import_dir,
-                           const std::filesystem::path& game_dir, bool steam);
+// Reads the player's settings from `file`. A missing file is first moved there from the folder `imported` beside it, or
+// else made of the game's own files.
+data::Settings settings_in(const std::filesystem::path& file, const std::filesystem::path& game_dir, bool steam);
 
 } // namespace odl::importer

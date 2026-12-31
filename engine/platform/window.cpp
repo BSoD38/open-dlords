@@ -88,13 +88,18 @@ std::filesystem::path in_the_players_folder(const char* name, const char* withou
     return path;
 }
 
+const char* folder_of(bool is_steam_version) { return is_steam_version ? "steam" : "collectors"; }
+
 } // namespace
 
-std::filesystem::path default_import_dir() {
-    return in_the_players_folder("imported", "no folder for the imported data; give one with --import-dir");
+std::filesystem::path default_import_dir(bool is_steam_version) {
+    return in_the_players_folder("imported", "no folder for the imported data; give one with --import-dir") /
+           folder_of(is_steam_version);
 }
 
-std::filesystem::path save_dir() { return in_the_players_folder("saves", "no folder for the saved games"); }
+std::filesystem::path save_dir(bool is_steam_version) {
+    return in_the_players_folder("saves", "no folder for the saved games") / folder_of(is_steam_version);
+}
 
 std::filesystem::path settings_file() { return in_the_players_folder("settings.json", "no folder for the settings"); }
 

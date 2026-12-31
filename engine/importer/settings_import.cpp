@@ -115,10 +115,10 @@ data::Settings import_settings(const std::filesystem::path& game_dir, bool steam
     return settings;
 }
 
-data::Settings settings_in(const std::filesystem::path& file, const std::filesystem::path& import_dir,
-                           const std::filesystem::path& game_dir, bool steam) {
+data::Settings settings_in(const std::filesystem::path& file, const std::filesystem::path& game_dir, bool steam) {
     if (!std::filesystem::exists(file)) {
-        if (const auto misplaced = import_dir / file.filename(); std::filesystem::exists(misplaced)) {
+        const auto misplaced = file.parent_path() / "imported" / file.filename();
+        if (std::filesystem::exists(misplaced)) {
             formats::replace_file(file, formats::read_file(misplaced));
             std::filesystem::remove(misplaced);
         } else {

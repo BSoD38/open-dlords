@@ -142,7 +142,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         return std::nullopt;
     }
     if (options.import_dir.empty()) {
-        options.import_dir = platform::default_import_dir();
+        options.import_dir = platform::default_import_dir(assets::Install(options.game_dir, {}).is_steam_version());
     }
     return options;
 }
@@ -199,12 +199,12 @@ int play(const Options& options) {
     if (!options.load.empty()) {
         start.save = saved_in(options.load, game);
     }
-    const auto settings = importer::settings_in(platform::settings_file(), platform::default_import_dir(),
-                                                options.game_dir, game.install.is_steam_version());
+    const auto settings =
+        importer::settings_in(platform::settings_file(), options.game_dir, game.install.is_steam_version());
     start.random_encounters = static_cast<int>(settings.options.random_encounters);
     start.monster_difficulty = static_cast<int>(settings.options.monster_difficulty);
     Play play(device, target.render_pass(), game, start);
-    const auto saves = platform::save_dir() / (game.install.is_steam_version() ? "steam" : "collectors");
+    const auto saves = platform::save_dir(game.install.is_steam_version());
     Controls controls(settings);
     platform::Overlay overlay(window.handle, device, target.render_pass());
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());

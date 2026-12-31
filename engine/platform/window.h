@@ -31,10 +31,10 @@ float aspect(VkExtent2D size);
 // `options` plus what a device needs to draw to the window. The window must outlive the device.
 render::DeviceOptions for_window(render::DeviceOptions options, const Window& window);
 
-// The folder among the user's files for data imported from the game's executable.
-std::filesystem::path default_import_dir();
-// The folder among the user's files for saved games.
-std::filesystem::path save_dir();
+// The folders among the user's files for data imported from the game's executable and for saved games. Each version of
+// the game has its own.
+std::filesystem::path default_import_dir(bool is_steam_version);
+std::filesystem::path save_dir(bool is_steam_version);
 // The file among the user's files for the engine's settings.
 std::filesystem::path settings_file();
 

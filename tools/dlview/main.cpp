@@ -447,7 +447,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     options.game_dir = fs::path(names[0]);
     options.model = names.size() == 2 ? std::string(names[1]) : std::string();
     if (options.import_dir.empty() && !(options.level && options.no_props)) {
-        options.import_dir = platform::default_import_dir();
+        options.import_dir = platform::default_import_dir(assets::Install(options.game_dir, report).is_steam_version());
     }
     return options;
 }
