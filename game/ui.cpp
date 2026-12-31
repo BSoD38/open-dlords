@@ -7,7 +7,6 @@
 #include "engine/rules/item_quality.h"
 #include "engine/scene/portrait.h"
 #include "engine/ui/fallback_font.h"
-#include "engine/ui/lock_screen.h"
 
 #include <imgui.h>
 
@@ -200,6 +199,28 @@ std::optional<data::UiRole> window_of(SDL_Scancode key) {
     }
 }
 
+using SymbolsToFind = std::array<ui::LockScreen::ToFind, rules::LockAttempt::max_to_find>;
+
+// What the lock screen shows of `lock`. `to_find` keeps the symbols to find for it.
+ui::LockScreen::Attempt shown(const Play::Lock& lock, SymbolsToFind& to_find) {
+    const auto& attempt = lock.attempt;
+    const auto wanted = attempt.to_find();
+    std::ranges::transform(wanted, to_find.begin(), [](const rules::LockAttempt::ToFind& symbol) {
+        return ui::LockScreen::ToFind{symbol.symbol, symbol.found};
+    });
+    return {.effect = lock.at.effect,
+            .level = lock.at.level,
+            .jammed = attempt.jammed(),
+            .chance = attempt.chance(),
+            .inspect_chance = attempt.inspect_chance(),
+            .ring = attempt.ring(),
+            .to_find = std::span(to_find).first(wanted.size()),
+            .countdown = attempt.countdown(),
+            .running = attempt.running(),
+            .automatic = attempt.automatic(),
+            .position = attempt.position()};
+}
+
 bool has_female(std::uint8_t race) { return data::player_body_type(race, true) != data::player_body_type(race, false); }
 
 } // namespace
@@ -222,6 +243,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
     status_bar_.reset();
     player_frame_.reset();
     breath_meter_.reset();
+    lock_screen_.reset();
     portrayed_.reset();
     textures_ = 0;
     if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Collectors) {
@@ -256,6 +278,35 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
                                     .white = texture({1, 1, false, std::vector(4, std::byte{255})}),
                                     .name_font = atlas_font(game, PlayerFrame::name_font_number, true),
                                     .level_font = atlas_font(game, PlayerFrame::level_font_number, false)};
+    }
+    if (ui_skin_of(Role::Lock, skins_, steam_version_) == data::UiSkin::Collectors) {
+        using ui::LockScreen;
+        using ui::Transparency;
+        LockScreen screen;
+        screen.frame = art(game, LockScreen::frame_file, Transparency::GreenKey);
+        screen.button = art(game, LockScreen::button_file, Transparency::GreenKey);
+        screen.grey_frame = art(game, LockScreen::grey_frame_file, Transparency::GreenKey);
+        screen.gold_frame = art(game, LockScreen::gold_frame_file, Transparency::GreenKey);
+        for (std::size_t i = 0; i < screen.countdown.size(); ++i) {
+            screen.countdown[i] = art(game, LockScreen::countdown_files[i], Transparency::GreenKey);
+        }
+        for (std::size_t symbol = 0; symbol < LockScreen::symbol_count; ++symbol) {
+            screen.plain_symbols[symbol] = art(game, LockScreen::plain_symbol_file(symbol), Transparency::Opaque);
+            screen.coloured_symbols[symbol] =
+                art(game, LockScreen::coloured_symbol_file(symbol), Transparency::Opaque);
+        }
+        screen.white = texture({1, 1, false, std::vector(4, std::byte{255})});
+        screen.label_font = bitmap_font(game, LockScreen::label_font_slot);
+        screen.value_font = bitmap_font(game, LockScreen::value_font_slot);
+        screen.hint_font = bitmap_font(game, LockScreen::hint_font_slot);
+        for (std::size_t word = 0; word < LockScreen::word_count; ++word) {
+            screen.words[word] = name_of(strings_, LockScreen::word_strings[word]);
+        }
+        for (std::size_t effect = 0; effect < LockScreen::effect_count; ++effect) {
+            screen.effects[effect] =
+                name_of(strings_, LockScreen::first_effect_string + static_cast<std::uint32_t>(effect));
+        }
+        lock_screen_ = std::move(screen);
     }
     if (ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Custom) {
         using ui::custom::BreathMeter;
@@ -385,7 +436,31 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     if (breath_meter_) {
         breath_meter_->add(sprites_, static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
+    if (const auto* lock = play.lock(); lock != nullptr && lock_screen_) {
+        SymbolsToFind to_find;
+        lock_screen_->add(sprites_, shown(*lock, to_find), static_cast<float>(extent.width),
+                          static_cast<float>(extent.height));
+    }
+    drawn_on_ = extent;
     renderer_.draw(commands, extent, sprites_);
+}
+
+void Ui::press_the_lock_screen(float x, float y, Play& play) {
+    using Action = ui::LockScreen::Action;
+    SymbolsToFind to_find;
+    const auto press = lock_screen_->pressed(shown(*play.lock(), to_find), x, y, static_cast<float>(drawn_on_.width),
+                                             static_cast<float>(drawn_on_.height));
+    if (!press) {
+        return;
+    }
+    switch (press->action) {
+    case Action::Start: play.start_lock(); break;
+    case Action::Bash: play.bash_lock(); break;
+    // shortcut: INVENTORY chooses no lockpick; open the page of what is carried here once the UI has it as a part.
+    case Action::Inventory: break;
+    case Action::Leave: play.leave_lock(); break;
+    case Action::Pick: play.pick_symbol(press->to_find); break;
+    }
 }
 
 bool Ui::handle(const SDL_Event& event, Play& play) {
@@ -415,6 +490,13 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             }
             return true;
         }
+    }
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && lock_screen_ &&
+        play.lock() != nullptr && drawn_on_.height != 0 && !ImGui::GetIO().WantCaptureMouse) {
+        // The place of the mouse is in the units of the window, which a display can have several pixels to.
+        auto* window = SDL_GetWindowFromID(event.button.windowID);
+        const float density = window != nullptr ? std::max(SDL_GetWindowPixelDensity(window), 1.0F) : 1.0F;
+        press_the_lock_screen(event.button.x * density, event.button.y * density, play);
     }
     switch (event.type) {
     case SDL_EVENT_KEY_DOWN:

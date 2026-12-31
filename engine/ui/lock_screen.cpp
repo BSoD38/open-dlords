@@ -16,6 +16,8 @@ constexpr float above_the_lower_edge = 32.0F;
 constexpr Rect shade{24.0F, 65.0F, 308.0F, 146.0F};
 constexpr Rect ring_area{37.0F, 127.0F, 195.0F, 27.0F};
 constexpr float place_step = 28.0F;
+// The width that the frame has for the word of the odds.
+constexpr float odds_word_room = 40.0F;
 constexpr float button_x = 247.0F;
 constexpr float button_y = 106.0F;
 constexpr float button_step = 24.0F;
@@ -40,6 +42,23 @@ std::string in_capitals(std::string text) {
         return letter >= 'a' && letter <= 'z' ? static_cast<char>(letter - 'a' + 'A') : letter;
     });
     return text;
+}
+
+// The scale of the layout on the screen, and the top left corner of the frame in pixels of the layout.
+struct Placed {
+    float scale;
+    float left;
+    float top;
+};
+Placed placed(const Texture& frame, float screen_width, float screen_height) {
+    const float scale = screen_height / layout_height;
+    return {scale, std::trunc(screen_width / scale / 2.0F) - std::trunc(frame.width / 2.0F),
+            layout_height - frame.height - above_the_lower_edge};
+}
+
+// Whether the three buttons above LEAVE are there.
+bool can_start(const LockScreen::Attempt& attempt) {
+    return !attempt.running && attempt.countdown <= 0.0F && !(attempt.effect == 0 && attempt.jammed);
 }
 
 int odds_of(const LockScreen::Attempt& attempt) {
@@ -67,10 +86,8 @@ std::string LockScreen::coloured_symbol_file(std::size_t symbol) {
 
 void LockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, float screen_width,
                      float screen_height) const {
-    const float scale = screen_height / layout_height;
+    const auto [scale, left, top] = placed(frame, screen_width, screen_height);
     const auto filter = scale == std::floor(scale) ? Filter::Nearest : Filter::Linear;
-    const float left = std::trunc(screen_width / scale / 2.0F) - std::trunc(frame.width / 2.0F);
-    const float top = layout_height - frame.height - above_the_lower_edge;
     const auto put = [&](const Texture& texture, float x, float y) {
         sprites.push_back({texture.number,
                            {0.0F, 0.0F, texture.width, texture.height},
@@ -85,9 +102,10 @@ void LockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, float
                            Filter::Nearest,
                            colour});
     };
-    const auto write = [&](const Font& font, std::string_view text, float x, float y) {
+    // `narrowed` multiplies the width of the text.
+    const auto write = [&](const Font& font, std::string_view text, float x, float y, float narrowed = 1.0F) {
         add_text(sprites, font, text, (left + x) * scale, (top + y) * scale, {1.0F, 1.0F, 1.0F, 1.0F},
-                 {scale, scale});
+                 {scale * narrowed, scale});
     };
     // With its middle at `x`, by a half of its width that is a whole number.
     const auto centred = [&](const Font& font, std::string_view text, float x, float y) {
@@ -105,17 +123,19 @@ void LockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, float
     put(frame, 0.0F, 0.0F);
     write(label_font, words[Trap], 37.0F, 75.0F);
     write(label_font, words[Level], 37.0F, 100.0F);
-    write(label_font, words[Odds], 143.0F, 100.0F);
+    // The word of Steam's install is wider than its place.
+    const float odds_word_width = width_of(label_font, words[Odds]);
+    write(label_font, words[Odds], 143.0F, 100.0F,
+          odds_word_width > odds_word_room ? odds_word_room / odds_word_width : 1.0F);
     centred(value_font, in_capitals(words[lock ? PickLock : DisarmTrap]), std::trunc(frame.width / 2.0F), 36.0F);
     const auto effect = static_cast<std::size_t>(std::clamp(attempt.effect, 0, static_cast<int>(effect_count) - 1));
     write(value_font, in_capitals(lock ? words[attempt.jammed ? Jammed : Locked] : effects[effect]), 86.0F, 75.0F);
     centred(value_font, std::to_string(attempt.level), 103.0F, 100.0F);
     centred(value_font, std::to_string(odds_of(attempt)) + '%', 209.0F, 100.0F);
 
-    const bool can_start = !attempt.running && !in_countdown && !(lock && attempt.jammed);
     const std::array<Word, button_count> button_words{lock ? Picklock : Disarm, Bash, Inventory, Leave};
     for (std::size_t i = 0; i < button_count; ++i) {
-        if (can_start || button_words[i] == Leave) {
+        if (can_start(attempt) || button_words[i] == Leave) {
             const float y = button_y + button_step * static_cast<float>(i);
             put(button, button_x, y);
             centred(label_font, words[button_words[i]], button_x + std::trunc(button.width / 2.0F), y + 6.0F);
@@ -155,6 +175,34 @@ void LockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, float
         write(hint_font, words[HintAbove], 72.0F, 163.0F);
         write(hint_font, words[HintBeside], 74.0F, 182.0F);
     }
+}
+
+// 1.5C `0043f0b0` gives the screen its places to press as it draws (`0049d5e0`).
+std::optional<LockScreen::Press> LockScreen::pressed(const Attempt& attempt, float x, float y, float screen_width,
+                                                     float screen_height) const {
+    const auto [scale, left, top] = placed(frame, screen_width, screen_height);
+    const float across = x / scale - left;
+    const float down = y / scale - top;
+    const auto on = [&](const Texture& texture, float texture_x, float texture_y) {
+        return across >= texture_x && across < texture_x + texture.width && down >= texture_y &&
+               down < texture_y + texture.height;
+    };
+    constexpr std::array<Action, button_count> buttons{Action::Start, Action::Bash, Action::Inventory, Action::Leave};
+    for (std::size_t i = 0; i < button_count; ++i) {
+        if ((can_start(attempt) || buttons[i] == Action::Leave) &&
+            on(button, button_x, button_y + button_step * static_cast<float>(i))) {
+            return Press{buttons[i]};
+        }
+    }
+    if (attempt.running && !attempt.automatic) {
+        for (std::size_t i = 0; i < attempt.to_find.size(); ++i) {
+            const float frame_x = to_find_x + to_find_step * static_cast<float>(i);
+            if (!attempt.to_find[i].found && on(gold_frame, frame_x, to_find_y)) {
+                return Press{Action::Pick, i};
+            }
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace odl::ui

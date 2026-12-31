@@ -6,6 +6,7 @@
 #include "engine/render/sprite_renderer.h"
 #include "engine/ui/art.h"
 #include "engine/ui/custom/breath_meter.h"
+#include "engine/ui/lock_screen.h"
 #include "engine/ui/player_frame.h"
 #include "engine/ui/status_bar.h"
 
@@ -97,6 +98,9 @@ private:
     void show_character(Play& play);
     void show_body(const odl::simulation::Actor& body, Play& play);
     void show_lock(const Play::Lock& lock, Play& play);
+    // Does what a press of the left mouse button at `x`, `y` asks of the lock screen, in pixels of the screen that
+    // `draw` last drew on.
+    void press_the_lock_screen(float x, float y, Play& play);
     void show_gains(const Play& play) const;
     void show_overhead_texts(const Play& play) const;
     // The plain line of the vitals and of the breath, with what is plain of the two.
@@ -136,6 +140,10 @@ private:
     odl::formats::Image frame_art_;
     std::optional<odl::level::PlayerOutfit> portrayed_;
     VkExtent2D portrayed_on_{};
+    // There when the Collector's Edition's part shows a lock or a trap.
+    std::optional<odl::ui::LockScreen> lock_screen_;
+    // The size of the screen that `draw` last drew on.
+    VkExtent2D drawn_on_{};
     // There when the custom part shows the breath.
     std::optional<odl::ui::custom::BreathMeter> breath_meter_;
     std::vector<odl::ui::Sprite> sprites_;

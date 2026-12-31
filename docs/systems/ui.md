@@ -419,6 +419,8 @@ own, which neither game has, made of the art of the install.
 - the part of the Collector's Edition for the breath, which shows nothing, as that game
   does, in a game of the Collector's Edition alone;
 - the breath meter of Steam, in a game of Steam and on the player frame alone;
+- [the lock screen](#the-lock-screen) of the Collector's Edition for a lock or a trap, in a
+  game of either version;
 - [the custom breath meter](#the-custom-breath-meter), in a game of either version.
 
 ### Which part shows a role
@@ -464,6 +466,7 @@ has of each role already differs between the versions in these:
 | `Spells` | Steam has mana. The Collector's Edition mixes potions from reagents: [spells](spells.md#what-a-cast-takes) |
 | `Inventory` | Steam learns a spell from a page that is carried |
 | `Quests` | Only Steam's texts have the task of a quest |
+| `Lock` | Under Steam's rules each press of BASH adds to the Bash, and the screen of the Collector's Edition has no bar for it: [what an attempt is](scene-logic.md#the-screen-of-a-lock-or-a-trap) |
 
 ### Drawing
 
@@ -596,9 +599,21 @@ countdown, the ring with its cover and its pointer, the symbols to find and the 
 rectangles of one colour are a white texel that the colour of the sprite multiplies. A
 symbol that the game does not have is left out.
 
-So far nothing shows it. The role `Lock` has its plain window alone, which plays
-[the attempt of the game program](scene-logic.md#what-the-code-here-does). The game program
-does not read the art of the screen, and the part answers no click.
+`Ui` reads its art, its three bitmap fonts and its words when the part of the Collector's
+Edition shows the role `Lock`, which it does unasked in a game of either version: both
+installs have the files. While the player is at a lock or a trap, `Ui::draw` adds its
+sprites from [the attempt of the game program](scene-logic.md#what-the-code-here-does).
+
+`LockScreen::pressed` says what a place of the screen is for, as the game gives the screen
+its places to press while it draws it (1.5C `0049d5e0`): a button that is drawn, over the
+81 × 23 of its bitmap, or a symbol still to find while the pointer runs and the player
+plays, over the 37 × 37 of the gold frame. `Ui::handle` asks it at a press of the left mouse
+button, with the place of the mouse in pixels of the screen, and does to the attempt what
+the answer says. INVENTORY does nothing yet. Esc leaves, as LEAVE does.
+
+In a game of Steam the word for the odds is the one of that install, Difficulty, which is
+wider than the 40 pixels that the frame has for it. A word that is too wide for that place
+is drawn as narrow as the place.
 
 ### The portrait
 
@@ -751,9 +766,8 @@ its sprites.
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
   frame and the custom breath meter.
-- Of [the lock screen](#the-lock-screen): the game program shows the plain window and not
-  the part, which has no click on it and no icon of the lockpick that was chosen. No
-  lockpick can be chosen, and the screen of Steam is not drawn.
+- Of [the lock screen](#the-lock-screen): INVENTORY and the icon of the lockpick that was
+  chosen, so no lockpick can be chosen, and the screen of Steam.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the

@@ -110,6 +110,17 @@ TEST_CASE("of the parts that are built, the breath has Steam's in a game of Stea
     CHECK(ui_skin_of(Role::Breath, asking(Skin::Steam), false) == Skin::Collectors);
 }
 
+TEST_CASE("of the parts that are built, a lock or a trap has the screen of the Collector's Edition in a game of "
+          "either version, and the plain window for who asks") {
+    for (const bool is_steam_version : {false, true}) {
+        CAPTURE(is_steam_version);
+        CHECK(ui_skin_of(Role::Lock, {}, is_steam_version) == Skin::Collectors);
+        CHECK(ui_skin_of(Role::Lock, asking(Skin::Steam), is_steam_version) == Skin::Collectors);
+        CHECK(ui_skin_of(Role::Lock, asking(Skin::Plain), is_steam_version) == Skin::Plain);
+        CHECK(ui_skin_of(Role::Lock, asking({}, {{Role::Lock, Skin::Plain}}), is_steam_version) == Skin::Plain);
+    }
+}
+
 TEST_CASE("every role of the UI has a part that shows it in both versions, whatever the player asks for") {
     for (std::size_t i = 0; i < odl::data::ui_role_count; ++i) {
         CAPTURE(i);

@@ -323,7 +323,9 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   [attempt](scene-logic.md#the-screen-of-a-lock-or-a-trap): the kind, the level and the chance,
   the symbols of the ring by their numbers, the one under the pointer in brackets, and a button
   for each symbol to find. *Pick the lock* or *Disarm* starts the countdown, *Bash* is the button
-  BASH, and *Leave* or Esc gives up. The world goes on behind it.
+  BASH, and *Leave* or Esc gives up. The world goes on behind it. This window is for who asks for
+  the plain part in the settings: unasked, a game of either version has
+  [the lock screen](ui.md#the-lock-screen) of the Collector's Edition.
 - **The settings**, with F1: fullscreen and the resolution, a box for each of the fixes, and the
   skin of each [part of the UI](ui.md#which-part-shows-a-role) that has more than one. A change
   shows at once and goes to [`settings.json`](../formats/configuration.md#what-the-code-here-does).

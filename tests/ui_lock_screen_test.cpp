@@ -156,6 +156,18 @@ TEST_CASE("the screen names the lock or the trap, its level and the odds of the 
         CHECK(odds_of(50, 1, true) == 50);
         CHECK(odds_of(50, 3, true) == 12);
     }
+    SUBCASE("a word for the odds that is wider than the 40 pixels of its place is made as narrow as the place") {
+        auto wordy = screen();
+        wordy.words[LockScreen::Odds] = "HOW LIKELY";
+        std::vector<Sprite> sprites;
+        wordy.add(sprites, {}, 800.0F, 600.0F);
+        const float width = ui::width_of(wordy.label_font, "HOW LIKELY");
+        REQUIRE(width > 40.0F);
+        std::vector<Sprite> narrowed;
+        ui::add_text(narrowed, wordy.label_font, "HOW LIKELY", left + 143.0F, top + 100.0F, opaque,
+                     {40.0F / width, 1.0F});
+        CHECK(!std::ranges::search(sprites, narrowed).empty());
+    }
 }
 
 TEST_CASE("the four buttons of the screen of a lock are there until the player starts, and LEAVE always") {
@@ -292,5 +304,73 @@ TEST_CASE("a symbol to find is blue-grey in a grey frame, and coloured in a gold
         CHECK(shows(hinted, made.hint_font, "< HERE", 74, 182));
         CHECK(with_texture(sprites_of({.to_find = one, .running = true, .automatic = true}), 32).empty());
         CHECK(with_texture(sprites_of({.to_find = std::span(symbols).first(2)}), 32).empty());
+    }
+}
+
+TEST_CASE("a press of the mouse is on a button of the screen of a lock that is drawn, or on the frame of a symbol "
+          "still to find while the pointer runs") {
+    using Action = LockScreen::Action;
+    const auto made = screen();
+    const std::array<LockScreen::ToFind, 3> symbols{{{4, false}, {6, true}, {2, false}}};
+    // `x` and `y` are from the top left corner of the frame, on a screen of 800 by 600 pixels.
+    const auto pressed = [&](const Attempt& attempt, float x, float y) {
+        return made.pressed(attempt, left + x, top + y, 800.0F, 600.0F);
+    };
+    const auto action_at = [&](const Attempt& attempt, float x, float y) {
+        const auto press = pressed(attempt, x, y);
+        REQUIRE(press.has_value());
+        return press->action;
+    };
+
+    // The buttons are 81 by 23, at 247 across and every 24 down from 106.
+    const Attempt waiting{.to_find = symbols};
+    CHECK(action_at(waiting, 247, 106) == Action::Start);
+    CHECK(action_at(waiting, 327, 128) == Action::Start);
+    CHECK(action_at(waiting, 280, 130) == Action::Bash);
+    CHECK(action_at(waiting, 280, 154) == Action::Inventory);
+    CHECK(action_at(waiting, 280, 178) == Action::Leave);
+    CHECK(!pressed(waiting, 246, 110));
+    CHECK(!pressed(waiting, 328, 110));
+    CHECK(!pressed(waiting, 280, 105));
+    CHECK(!pressed(waiting, 280, 129));
+    CHECK(!pressed(waiting, 280, 201));
+    // No symbol can be picked before the pointer runs.
+    CHECK(!pressed(waiting, 40, 170));
+
+    // Once the player has started, and at a lock that is jammed, LEAVE is the one button.
+    const std::array<Attempt, 3> started{{{.to_find = symbols, .countdown = 2.0F},
+                                          {.to_find = symbols, .running = true},
+                                          {.jammed = true, .to_find = symbols}}};
+    for (const auto& attempt : started) {
+        CHECK(!pressed(attempt, 280, 110));
+        CHECK(!pressed(attempt, 280, 134));
+        CHECK(!pressed(attempt, 280, 158));
+        CHECK(action_at(attempt, 280, 182) == Action::Leave);
+    }
+    // A trap is never jammed.
+    CHECK(action_at({.effect = 3, .jammed = true, .to_find = symbols}, 280, 110) == Action::Start);
+
+    // The frames are 37 by 37, at 164 down and every 42 across from 32.
+    const Attempt running{.to_find = symbols, .running = true};
+    const auto first = pressed(running, 32, 164);
+    REQUIRE(first.has_value());
+    CHECK(first->action == Action::Pick);
+    CHECK(first->to_find == 0);
+    const auto third = pressed(running, 152, 200);
+    REQUIRE(third.has_value());
+    CHECK(third->action == Action::Pick);
+    CHECK(third->to_find == 2);
+    CHECK(!pressed(running, 69, 170));
+    CHECK(!pressed(running, 40, 201));
+    // Not the symbol that is found, and none while the player tries by itself.
+    CHECK(!pressed(running, 80, 170));
+    CHECK(!pressed({.to_find = symbols, .running = true, .automatic = true}, 40, 170));
+
+    SUBCASE("on a larger screen the places to press are scaled as the screen of the lock is") {
+        // The frame has its top left corner at 450, 694 there.
+        const auto doubled = made.pressed(running, 450.0F + 2.0F * 120.0F, 694.0F + 2.0F * 170.0F, 1600.0F, 1200.0F);
+        REQUIRE(doubled.has_value());
+        CHECK(doubled->to_find == 2);
+        CHECK(!made.pressed(running, 450.0F + 120.0F, 694.0F + 170.0F, 1600.0F, 1200.0F));
     }
 }

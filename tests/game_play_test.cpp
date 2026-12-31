@@ -2544,8 +2544,8 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->searched() == nullptr);
         CHECK(!ui.is_open());
 
-        // The window of a trap opens when the player uses a trapped chest of the overworld, and takes the keys.
-        // Escape leaves the trap.
+        // The plain window of a trap opens when the player uses a trapped chest of the overworld, and takes the
+        // keys. Escape leaves the trap.
         const auto placements = assets::overworld_files(game.install).placements();
         const auto chest = std::ranges::find(placements, 562, &formats::TerrainPlacement::id);
         REQUIRE(chest != placements.end());
@@ -2555,6 +2555,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         const float faces_it = stands.heading * 6.2831853F / 1024.0F;
         stands.position = chest->position - formats::Vec3{std::sin(faces_it), 0.0F, std::cos(faces_it)} * 1500.0F;
         play->load(before_the_chest);
+        ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Lock, data::UiSkin::Plain}}});
         shown_after(2);
         CHECK(!ui.is_open());
         play->use_what_is_ahead();
@@ -2564,6 +2565,80 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(taken(SDL_SCANCODE_W));
         CHECK(taken(SDL_SCANCODE_W, false));
         CHECK(taken(SDL_SCANCODE_ESCAPE));
+        CHECK(play->lock() == nullptr);
+        CHECK(shown_after(2) == 0);
+        CHECK(!ui.is_open());
+
+        // Unasked, a game of either version has the screen of the Collector's Edition, which is sprites. Its frame
+        // is 350 by 221 pixels of a screen 600 high, in the middle across and 32 above the lower edge.
+        ui.set_skins(game, {});
+        constexpr float scale = 180.0F / 600.0F;
+        constexpr float frame_left = 533.0F - 175.0F;
+        constexpr float frame_top = 600.0F - 221.0F - 32.0F;
+        const auto light_of_the_frame = [&] {
+            const auto sprites = target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                {0.0F, 0.0F, 0.0F, 1.0F});
+            int light = 0;
+            for (auto y = static_cast<std::size_t>(frame_top * scale) + 1; y < 170; ++y) {
+                for (auto x = static_cast<std::size_t>(frame_left * scale) + 1; x < 212; ++x) {
+                    light += std::to_integer<int>(sprites.rgba[(y * sprites.width + x) * 4]);
+                }
+            }
+            return light;
+        };
+        // A press and a release of the left mouse button at `x`, `y` from the top left corner of the frame.
+        const auto pressed_at = [&](float x, float y) {
+            bool by_a_window = true;
+            for (const bool down : {true, false}) {
+                SDL_Event event{};
+                event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+                event.button.windowID = SDL_GetWindowID(window.get());
+                event.button.button = SDL_BUTTON_LEFT;
+                event.button.down = down;
+                event.button.x = (frame_left + x) * scale;
+                event.button.y = (frame_top + y) * scale;
+                overlay.handle(event);
+                by_a_window = ui.handle(event, *play) && by_a_window;
+            }
+            return by_a_window;
+        };
+        CHECK(light_of_the_frame() == 0);
+        play->use_what_is_ahead();
+        REQUIRE(play->lock() != nullptr);
+        CHECK(shown_after(2) == 0);
+        CHECK(ui.is_open());
+        CHECK(taken(SDL_SCANCODE_W));
+        CHECK(taken(SDL_SCANCODE_W, false));
+        CHECK(light_of_the_frame() > 10000);
+        // Its buttons are 81 by 23, at 247 across and every 24 down from 106. The last is LEAVE.
+        CHECK(pressed_at(287, 189));
+        CHECK(play->lock() == nullptr);
+        CHECK(shown_after(2) == 0);
+        CHECK(!ui.is_open());
+        CHECK(light_of_the_frame() == 0);
+
+        // The first button starts the three seconds before the pointer runs. A press on the frame of a symbol to
+        // find, 37 by 37 at 164 down and every 42 across from 32, picks the symbol.
+        play->use_what_is_ahead();
+        shown_after(1);
+        CHECK(pressed_at(287, 117));
+        REQUIRE(play->lock() != nullptr);
+        CHECK(play->lock()->attempt.countdown() > 0.0F);
+        for (int frames = 0; play->lock() != nullptr && frames < 1000; ++frames) {
+            const auto& attempt = play->lock()->attempt;
+            const auto under = attempt.ring()[std::min(static_cast<std::size_t>(attempt.position()), std::size_t{6})];
+            const auto to_find = attempt.to_find();
+            const auto wanted = std::ranges::find(to_find, under, &rules::LockAttempt::ToFind::symbol);
+            if (attempt.running() && wanted != to_find.end() && !wanted->found) {
+                pressed_at(50.0F + 42.0F * static_cast<float>(wanted - to_find.begin()), 182.0F);
+            } else {
+                play->advance(frame, {});
+            }
+        }
+        CHECK(play->lock() == nullptr);
+        // The trap is disarmed: the chest has none at its next use.
+        play->use_what_is_ahead();
         CHECK(play->lock() == nullptr);
         CHECK(shown_after(2) == 0);
         CHECK(!ui.is_open());

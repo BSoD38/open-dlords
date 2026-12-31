@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -100,6 +101,18 @@ struct LockScreen {
 
     // Adds its sprites for a screen of `screen_width` by `screen_height` pixels.
     void add(std::vector<Sprite>& sprites, const Attempt& attempt, float screen_width, float screen_height) const;
+
+    // What the player asks for with a press of the mouse button. The first four are the buttons, from the top.
+    enum class Action : std::uint8_t { Start, Bash, Inventory, Leave, Pick };
+    struct Press {
+        Action action;
+        // For `Pick`: the index into `Attempt::to_find`.
+        std::size_t to_find = 0;
+    };
+    // What a press at `x`, `y` is on, in pixels of that screen: a button that is drawn, or the frame of a symbol
+    // still to find while the pointer runs and the player plays. Nothing elsewhere.
+    std::optional<Press> pressed(const Attempt& attempt, float x, float y, float screen_width,
+                                 float screen_height) const;
 };
 
 } // namespace odl::ui
