@@ -53,11 +53,13 @@ public:
                 std::uint8_t style = 0);
 
     // Starts its animation, once its model is loaded. To be called again when its model changes, which does not
-    // interrupt the animation. The animations have to outlive the member.
+    // interrupt the animation unless `dress_again` came before. The animations have to outlive the member.
     void start(const model::AnimationSet& animations, double now);
-    // Changes its weapon stance, which breaks off a swing. `start` has to follow, with the animations of the new
-    // stance.
-    void change_style(std::uint8_t style);
+    // Its model is built anew from what it wears: everything that the model plays stops, and the next `start` eases
+    // it into standing at ease as the action of standing has it (1.5C `004825a0`, Steam `00498fb0`). A blow that is
+    // on its way still lands. `style` is its weapon stance, and another one breaks off the swing as well. `start`
+    // has to follow, with the animations of the stance.
+    void dress_again(std::uint8_t style);
     // Advances it by `seconds`, up to `now`.
     void update(float seconds, double now, const Steering& steering, const Paths& paths);
 
@@ -162,6 +164,8 @@ private:
     model::Playback playback_;
     // The last action started, of those that last as long as the movement does.
     std::optional<std::size_t> action_;
+    // Whether the next `start` eases it into standing.
+    bool stands_anew_ = false;
     float until_idle_;
     std::size_t idle_row_ = 0;
     std::size_t idle_ = 0;

@@ -145,6 +145,22 @@ asks a routine which animation that is:
 One kind of creature has two more, by what the single creature is. The Steam release has one
 more: in one state a creature stands in 21, an animation of blocking.
 
+### A member that is dressed
+
+The routine that builds the model of a member of the party from what it wears (`004825a0`;
+Steam `00498fb0`) runs [whenever that changes](monsters-and-items.md#the-textures-of-a-member).
+It does this to what the member plays, whatever changed:
+
+- **It stops everything that the model plays**, at once and without easing (`0046fc10`): the
+  animation of the body, what is played over it and what is held over it.
+- **It removes the member's delayed actions of type 60**, which show an item in a socket
+  ([effect-launching.md](effect-launching.md#delayed-actions)). The others stay, so a blow
+  that is on its way still lands.
+- **It ends by putting the member in the state of standing**, with a flag set (`006aaeb8`;
+  Steam `007e36ec`) that makes the idle animation 0 whatever the member is in. The animation
+  eases in over 0.3 seconds from nothing, so the body goes from the pose of its skeleton
+  into standing.
+
 ### Left and right
 
 An object can be mirrored. The states that have a left and a right then swap their two
@@ -174,6 +190,9 @@ such a piece the animation that its body is in.
 - `odl::simulation::act` has a creature do an action by its body type, whether it is mirrored and
   the stance it is in, with what the game does before an action over the body, and at a speed
   for what the whole body is in; `update` takes it back into its stance afterwards.
+- `PartyMember::dress_again` is for [a member that is dressed](#a-member-that-is-dressed): the
+  scenes call it when what the leader wears or its way of holding changes, and the `start` that
+  follows eases the member into standing at ease.
 - The [viewer](../viewer.md#actions) has a body do the actions one after another.
 
 Not as in the game: Granny keeps the four values of a curve as bytes, the code here as they

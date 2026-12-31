@@ -1908,6 +1908,20 @@ RELEASE_TEST_CASE("game data: in the play scene a member changes its weapons and
             const auto with_the_sword = drawn();
             CHECK(play->leader().style() == 1);
 
+            // Armour that comes off leaves the way of holding as it is, and the body eases into standing anew.
+            const auto& carried = play->character().carried;
+            const auto armour = std::ranges::find_if(carried, [&](const auto& each) {
+                return each.worn && items.item(static_cast<std::size_t>(each.item)).category == data::ItemRecord::Armour;
+            });
+            REQUIRE(armour != carried.end());
+            play->take_off(static_cast<std::size_t>(armour - carried.begin()));
+            play->advance(frame, {});
+            CHECK(play->leader().style() == 1);
+            const auto& playing = play->leader().playing().layers;
+            REQUIRE(playing.size() == 1);
+            REQUIRE(playing.front().in);
+            CHECK(playing.front().in->to - playing.front().in->from == doctest::Approx(0.3));
+
             play->put_on(place, rules::Inventory::Hand::Main);
             if (in_hand() != bow) {
                 play->swap_weapons();

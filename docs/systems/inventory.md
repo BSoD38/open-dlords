@@ -115,7 +115,8 @@ first in what it carries is in the main hand, the next one in the second, and
 items add](combat.md#what-the-code-here-does), the bonuses of a find among them.
 
 `Simulation::use_item` has the leader use an item, and `LevelScene::dress_leader` and
-`OverworldScene::dress_leader` show what it wears and holds now. They keep the models they have loaded.
+`OverworldScene::dress_leader` show what it wears and holds now, and have the member [stand
+anew](creature-animation.md#a-member-that-is-dressed). They keep the models they have loaded.
 The game program asks for that every frame, so that a piece that breaks goes off the body too. The list
 of what the member carries ([the windows](party-movement.md#the-windows)) has the buttons.
 
@@ -128,9 +129,6 @@ Not as in the game:
 - In the Steam release a second weapon whose main one breaks or comes off counts as the main one.
 - The ranged weapon of a member whom an original saved game brings is not in the hand until the key is
   pressed.
-- A member that puts something on or takes it off goes on with the animation that it plays. Steam starts
-  its stand action anew when it builds the model from what the member wears (steam `00498fb0`,
-  `0045bb60`), which was not read for the Collector's Edition.
 
 ## Oddities of the original
 
@@ -140,3 +138,6 @@ Not as in the game:
 ## Open points
 
 - Nothing here was compared with the running game.
+- Whether the routine that takes a weapon in hand (`004df580`, Steam `00509580`) breaks off the swing of
+  the member. The dresser that it calls [does not](creature-animation.md#a-member-that-is-dressed). The
+  code here drops the blow that is on its way and starts the row again when the way of holding changes.

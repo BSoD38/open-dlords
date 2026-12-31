@@ -208,10 +208,11 @@ takes of the creature itself, as it stands in the scene with what it wears (stea
   picture of a member that has none yet. The routine that builds the model of a creature
   from what it wears (steam `00498fb0`) marks the picture of that creature as stale, and it
   is taken again two frames after. So the picture is a still of the member as it stood at
-  that moment, and it changes with the gear. That routine also starts the stand action of
-  the member anew (steam `0045bb60`), so the picture after a change of gear is of a member
-  that has just begun to stand. The picture of the creature in the second frame is taken
-  whenever that creature is another than the last.
+  that moment, and it changes with the gear. That routine also has the member
+  [stand anew](creature-animation.md#a-member-that-is-dressed), so the picture after a
+  change of gear is of a member that has just begun to ease from the pose of its skeleton
+  into standing. The picture of the creature in the second frame is taken whenever that
+  creature is another than the last.
 - **Where the camera stands** (steam `00504bf0`). From the feet of the creature it is 3,360
   ahead by the heading of the creature, 132 to its left and 1,424 up. The creature is then
   turned to face 60 units to the left of the camera for as long as the picture takes, and

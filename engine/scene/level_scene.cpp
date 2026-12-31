@@ -660,7 +660,7 @@ void LevelScene::dress_leader(std::uint8_t style, const level::MembersDress& dre
     if (leader.style() == style && leaders_dress_ == dress) {
         return;
     }
-    leader.change_style(style);
+    leader.dress_again(style);
     leaders_dress_ = dress;
     show_after_the_monsters();
 }

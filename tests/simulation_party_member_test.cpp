@@ -1122,7 +1122,8 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         CHECK(!member.can_use_items());
     }
 
-    SUBCASE("another weapon stance breaks its swing off, and another model alone does not") {
+    SUBCASE("dressed again, it stops what its model plays and eases into standing, and its blow still lands") {
+        table.actions[action::stand].plays.front().ease = 0.3F;
         Fighting fighting(table, world);
         auto& member = fighting.member;
         const auto swings = [&] {
@@ -1131,18 +1132,33 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
             fighting.live(frame, collectors.guard());
             REQUIRE(fighting.plays(Role::Over) == 175);
         };
+        // The member as it was made stands at once.
+        CHECK(!member.playing().find(Role::Base)->in);
         swings();
-        member.change_style(member.style());
+        // Another model alone goes on with what the member plays.
         member.start(fighting.set, fighting.now);
         CHECK(fighting.plays(Role::Over) == 175);
-        CHECK(fighting.live(1.0F, collectors.guard()));
-        swings();
-        member.change_style(5);
-        CHECK(member.style() == 5);
+
+        member.dress_again(member.style());
+        CHECK(member.playing().layers.empty());
         member.start(fighting.set, fighting.now);
-        CHECK(fighting.plays(Role::Over) == -1);
-        CHECK(!fighting.live(1.0F, collectors.guard()));
+        REQUIRE(member.playing().layers.size() == 1);
         CHECK(fighting.plays() == 0);
+        const auto& standing = *member.playing().find(Role::Base);
+        REQUIRE(standing.in);
+        CHECK(standing.in->from == doctest::Approx(fighting.now));
+        CHECK(standing.in->to == doctest::Approx(fighting.now + 0.3));
+        CHECK(fighting.live(1.0F, collectors.guard()));
+
+        SUBCASE("another weapon stance breaks its swing off as well") {
+            swings();
+            member.dress_again(5);
+            CHECK(member.style() == 5);
+            member.start(fighting.set, fighting.now);
+            CHECK(fighting.plays(Role::Over) == -1);
+            CHECK(!fighting.live(1.0F, collectors.guard()));
+            CHECK(fighting.plays() == 0);
+        }
     }
 }
 

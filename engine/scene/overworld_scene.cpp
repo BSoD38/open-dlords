@@ -767,7 +767,7 @@ void OverworldScene::dress_leader(std::uint8_t style, const level::MembersDress&
     if (leader_ && leader_->dress == dress && member.style() == style) {
         return;
     }
-    member.change_style(style);
+    member.dress_again(style);
     const auto body_type = member.body_type();
     const auto number = static_cast<std::int32_t>(body_type);
     const auto gear = tables_.gear();

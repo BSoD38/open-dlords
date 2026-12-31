@@ -104,17 +104,22 @@ std::set<std::uint8_t> PartyMember::animations() const {
 
 void PartyMember::start(const model::AnimationSet& animations, double now) {
     animations_ = &animations;
-    if (playback_.layers.empty()) {
-        playback_.play(animations, creature_stance::at_ease, now);
-        action_ = action::stand;
+    if (!playback_.layers.empty()) {
+        return;
     }
+    const Performer at_ease{body_type_, false, creature_stance::at_ease};
+    if (!std::exchange(stands_anew_, false) || !act(playback_, animations, *actions_, action::stand, at_ease, now)) {
+        playback_.play(animations, creature_stance::at_ease, now);
+    }
+    action_ = action::stand;
 }
 
-void PartyMember::change_style(std::uint8_t style) {
+void PartyMember::dress_again(std::uint8_t style) {
+    playback_ = {};
+    stands_anew_ = true;
     if (std::exchange(style_, style) == style) {
         return;
     }
-    playback_ = {};
     row_ = 0;
     row_if_held_ = 0;
     held_row_.reset();
