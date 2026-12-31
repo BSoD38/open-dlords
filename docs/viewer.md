@@ -18,7 +18,7 @@ and with `--overworld` the ground, the water, the ground cover and the props of
 The viewer is built with the rest when CMake finds what it needs:
 
 - the Vulkan headers and loader, and `glslc` to compile the shaders
-- SDL 3
+- SDL 3.2.12 or newer
 - GLM
 
 CMake fetches the Vulkan Memory Allocator itself, unless one is installed, and Dear ImGui.
