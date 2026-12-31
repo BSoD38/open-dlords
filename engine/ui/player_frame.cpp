@@ -36,11 +36,7 @@ constexpr float name_x = 187.0F;
 constexpr float name_y = 61.0F;
 constexpr float level_x = 54.0F;
 constexpr float level_y = 125.0F;
-// The icons of the classes are in rows of `class_icons_in_a_row`, `class_icon_step` apart, from `first_class_icon`
-// on, which is that of class 1. An icon is drawn at `class_icon_scale` of its size.
-constexpr Rect first_class_icon{612.0F, 320.0F, 52.0F, 52.0F};
-constexpr int class_icons_in_a_row = 7;
-constexpr float class_icon_step = 54.0F;
+// The icon of a class is drawn at `class_icon_scale` of its size.
 constexpr float class_icon_x = 75.0F;
 constexpr float class_icon_y = 94.0F;
 constexpr float class_icon_scale = 0.66F;
@@ -101,6 +97,13 @@ int PlayerFrame::shown_class(std::span<const std::int8_t> classes) {
         shown = taken(3);
     }
     return taken(4) > 0 ? taken(4) : shown;
+}
+
+Rect PlayerFrame::class_icon(std::size_t number) {
+    constexpr std::size_t in_a_row = 7;
+    constexpr float step = 54.0F;
+    return {612.0F + step * static_cast<float>((number - 1) % in_a_row),
+            320.0F + step * static_cast<float>((number - 1) / in_a_row), 52.0F, 52.0F};
 }
 
 formats::Image PlayerFrame::shown_portrait(const formats::Image& portrait_image, const formats::Image& frame_art) {
@@ -201,15 +204,14 @@ void PlayerFrame::add(std::vector<Sprite>& sprites, const Player& player, float 
     };
     centred(name_font, shown_name(player.name), name_x, name_y);
     centred(level_font, std::to_string(player.level), level_x, level_y);
-    if (const int place = shown_class(player.classes) - 1; place >= 0) {
+    if (const int shown = shown_class(player.classes); shown > 0) {
+        const auto source = class_icon(static_cast<std::size_t>(shown));
         // The size on the screen is rounded as that of every piece, and then scaled and cut to a whole number.
         sprites.push_back({class_icons.number,
-                           {first_class_icon.x + class_icon_step * static_cast<float>(place % class_icons_in_a_row),
-                            first_class_icon.y + class_icon_step * static_cast<float>(place / class_icons_in_a_row),
-                            first_class_icon.width, first_class_icon.height},
+                           source,
                            {std::round(class_icon_x * across), std::round(class_icon_y * down),
-                            std::trunc(std::round(first_class_icon.width * across) * class_icon_scale),
-                            std::trunc(std::round(first_class_icon.height * down) * class_icon_scale)},
+                            std::trunc(std::round(source.width * across) * class_icon_scale),
+                            std::trunc(std::round(source.height * down) * class_icon_scale)},
                            Filter::Linear});
     }
 }

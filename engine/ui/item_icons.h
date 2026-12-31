@@ -8,6 +8,10 @@
 
 namespace odl::ui {
 
+// Makes the icon at `place` of `image` grey and three quarters as bright, but for 4 texels along its edges (steam
+// `004195d0`).
+void make_grey(formats::Image& image, const Rect& place);
+
 // Where the Steam version has the icons of its items: on three atlases, each a grid of icons in the order of their
 // numbers (steam `004f8050`). The pixels of pure green show nothing.
 struct SteamItemIcons {
@@ -36,8 +40,7 @@ struct SteamItemIcons {
                 {static_cast<float>(cell % icons_in_a_row) * step + inset,
                  static_cast<float>(cell / icons_in_a_row) * step + inset, side, side}};
     }
-    // A page with its icons in grey, for an item that is on the pointer. The edge of an icon keeps its colours (steam
-    // `004195d0`).
+    // A page with its icons in grey, for an item that is on the pointer.
     static formats::Image greyed(formats::Image page);
 };
 

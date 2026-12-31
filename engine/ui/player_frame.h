@@ -29,6 +29,8 @@ struct PlayerFrame {
     // The class whose icon the frame has, of the classes of a player in the order taken: a class number from 1, or 0 or
     // less for none.
     static int shown_class(std::span<const std::int8_t> classes);
+    // The icon of class `number`, from 1, in the texture of `class_icons_file`.
+    static Rect class_icon(std::size_t number);
     // What the frame shows of `portrait_image`, the square image of 128 pixels that the game takes of a player: the
     // part behind its ring, through the round mask that is in `frame_art`, the image of `texture_file`. Its
     // colours are multiplied by its alpha. Throws std::invalid_argument for an image that is too small.

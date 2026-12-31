@@ -1,5 +1,6 @@
 #include "engine/rules/item_description.h"
 
+#include "engine/formats/text.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/item_quality.h"
@@ -24,6 +25,7 @@ using data::Spell;
 using Carried = Character::Carried;
 using Kind = DescriptionLine::Kind;
 using Names = ItemDescriptions::Names;
+using formats::filled;
 
 namespace {
 
@@ -105,24 +107,6 @@ constexpr std::array school_items{Spellbook, CelestialCrystal, NetherSpell, Rune
 std::string text_of(const Names& names, std::uint32_t number) {
     const auto found = names.find(number);
     return found != names.end() ? found->second : "#" + std::to_string(number);
-}
-
-// Puts the values at the places %d, %s and %c of the text, in their order.
-std::string filled(std::string_view text, std::initializer_list<std::string_view> values) {
-    constexpr std::string_view letters = "dsc";
-    std::string whole;
-    const auto* value = values.begin();
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        const bool is_a_place =
-            text[i] == '%' && i + 1 < text.size() && letters.find(text[i + 1]) != std::string_view::npos;
-        if (!is_a_place) {
-            whole += text[i];
-            continue;
-        }
-        ++i;
-        whole += value != values.end() ? *value++ : std::string_view();
-    }
-    return whole;
 }
 
 std::string of_most(int left, int most) { return std::to_string(left) + '/' + std::to_string(most); }

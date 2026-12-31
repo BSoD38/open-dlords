@@ -4,6 +4,7 @@
 #include <charconv>
 #include <concepts>
 #include <cstddef>
+#include <initializer_list>
 #include <locale>
 #include <optional>
 #include <sstream>
@@ -87,6 +88,24 @@ inline std::string utf8_of(std::string_view game_text) {
         append_utf8(utf8, byte >= 0x80 && byte < 0xA0 ? specials[byte - 0x80] : char16_t{byte});
     }
     return utf8;
+}
+
+// Puts the values at the places %d, %s and %c of the text, in their order.
+inline std::string filled(std::string_view text, std::initializer_list<std::string_view> values) {
+    constexpr std::string_view letters = "dsc";
+    std::string whole;
+    const auto* value = values.begin();
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const bool is_a_place =
+            text[i] == '%' && i + 1 < text.size() && letters.find(text[i + 1]) != std::string_view::npos;
+        if (!is_a_place) {
+            whole += text[i];
+            continue;
+        }
+        ++i;
+        whole += value != values.end() ? *value++ : std::string_view();
+    }
+    return whole;
 }
 
 // Parses the whole text as a number. Never returns an infinity or a NaN.
