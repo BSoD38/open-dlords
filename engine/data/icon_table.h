@@ -21,6 +21,8 @@ struct IconTable {
     static constexpr std::string_view heraldry_icon_folder = "interface/heraldry";
     // The icon that the Collector's Edition shows for an icon number that its table does not have.
     static constexpr std::size_t unknown_item_icon = 34;
+    // The frame that the pages of the Collector's Edition put around an item that is worn.
+    static constexpr std::size_t golden_frame_icon = 35;
     static constexpr std::size_t max_icons = 4096;
     static constexpr std::size_t max_file_length = 64;
 

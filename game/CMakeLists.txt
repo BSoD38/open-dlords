@@ -2,6 +2,7 @@ add_library(odl_game
     controls.cpp
     play.cpp
     ui.cpp
+    ui_pack.cpp
     ui_pages.cpp
 )
 target_link_libraries(odl_game

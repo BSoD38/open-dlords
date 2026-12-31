@@ -146,9 +146,14 @@ TEST_CASE("every role of the UI has a part that shows it in both versions, whate
     }
 }
 
-TEST_CASE("of the parts that are built, the pack has Steam's bags in a game of Steam, and the plain window for who "
-          "asks") {
+TEST_CASE("of the parts that are built, the pack has that of the version in play, and the plain window for who asks") {
+    CHECK(ui_skin_of(Role::Inventory, {}, false) == Skin::Collectors);
     CHECK(ui_skin_of(Role::Inventory, {}, true) == Skin::Steam);
-    CHECK(ui_skin_of(Role::Inventory, asking({}, {{Role::Inventory, Skin::Plain}}), true) == Skin::Plain);
-    CHECK(ui_skin_of(Role::Inventory, asking(Skin::Steam), false) != Skin::Steam);
+    CHECK(ui_skin_of(Role::Inventory, asking(Skin::Steam), false) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::Inventory, asking(Skin::Collectors), true) == Skin::Steam);
+    for (const bool is_steam_version : {false, true}) {
+        CAPTURE(is_steam_version);
+        CHECK(ui_skin_of(Role::Inventory, asking({}, {{Role::Inventory, Skin::Plain}}), is_steam_version) ==
+              Skin::Plain);
+    }
 }

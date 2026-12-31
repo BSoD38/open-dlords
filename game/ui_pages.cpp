@@ -113,13 +113,20 @@ void Ui::load_pages(const Game& game) {
     load_lock_screen(game);
     load_character_page(game);
     load_steam_bags(game);
-    if (lock_screen_ || steam_lock_screen_ || steam_bags_) {
+    load_pack(game);
+    if (lock_screen_ || steam_lock_screen_ || steam_bags_ || pack_pages_) {
         load_item_icons(game);
     }
     load_item_frames(game);
 }
 
 void Ui::add_pages(const Play& play, float width, float height) {
+    // The pack that is open for a lock hides the screen of the lock.
+    if (shows_pack()) {
+        add_pack(play, width, height);
+        return;
+    }
+    pack_ = {};
     if (shows_lock_screen(play)) {
         add_lock_screen(play, width, height);
     }
@@ -134,6 +141,10 @@ void Ui::add_pages(const Play& play, float width, float height) {
 
 void Ui::use_pointer(const Pointer& pointer, Play& play) {
     if (drawn_on_.height == 0) {
+        return;
+    }
+    if (shows_pack()) {
+        use_the_pack(pointer, play);
         return;
     }
     if (!windows_.bags().empty() && use_steam_bags(pointer, play)) {

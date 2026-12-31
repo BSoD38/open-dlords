@@ -306,15 +306,17 @@ The bitmaps are in `interface/`:
 |---|---|---|
 | `inventorypage2H` | 347 × 457 | The pack |
 | `equippage2D_01` | 300 × 482 | The worn gear |
-| `tradeqty` | | The quantity box |
-| `alchemist2` | | The panel of a mixture |
+| `tradeqty` | 313 × 166 | The quantity box |
+| `alchemist2` | 313 × 319 | The panel of a mixture |
 | `statpage_05` | 183 × 455 | The attributes |
 | `class_skillspage_05` | 399 × 470 | The classes and the skills |
-| `inventorytabbuttonsilver`, `inventorytabbuttongold` | | A tab, and the open one |
-| `invscrollup`, `invscrolldown`, `invscrollskull` | | The scroll bar |
-| `hsliderleft`, `hsliderright`, `hsliderskull` | | The slider of a quantity |
-| `nethermixbutton` | | A button of the box or of the mixture |
-| `redxbutton_glow` | | The cross while the pointer is on it, but for the page of the character |
+| `inventorytabbuttonsilver`, `inventorytabbuttongold` | 76 × 23 | A tab, and the open one |
+| `invscrollup`, `invscrolldown` | 21 × 12 | The arrows of the scroll bar |
+| `invscrollskull` | 11 × 14 | Its skull |
+| `hsliderleft`, `hsliderright` | 13 × 22 | The arrows of the slider of a quantity |
+| `hsliderskull` | 10 × 10 | Its skull |
+| `nethermixbutton` | 66 × 23 | A button of the box or of the mixture |
+| `redxglow` | 20 × 20 | The cross while the pointer is on it, but for the page of the character |
 | `REDXCLASS` | 20 × 20 | The same on the page of the character |
 | `stat_add` | | An attribute that can be raised |
 
@@ -380,7 +382,9 @@ fit when n is above 15, and the skull stands at the row times 311 / r.
 - of a crystal or a rune shows its charge by two bitmaps (1.5C `004dc3d0`): with c of the
   most m left, the rows from 47 − 28 × c / m on, or 55 − 37 × c / m for a rune, are of its
   own icon, and those above of the next number, which is the empty one. One row at the
-  least while anything is left. The numbers are cut to whole ones.
+  least while anything is left. The numbers are cut to whole ones;
+- of an item that is worn has the golden frame of icon 35 over all (1.5C `004e1fa0`). On the
+  page of the gear only what shows this icon has it, not what shows its `worn_icon`.
 
 **What a click does**
 
@@ -456,7 +460,8 @@ seen from the front.
 
 - The amount is p × most / 90 + 1, and the most at the most. An item that is no stack, a
   crystal, a rune and a rune spell are one, and of spellbooks the most is how many have their
-  charge. The arrows go on by 1 and show for 200 ms.
+  charge. The price is that of the amount, but of crystals and runes it is always that of all.
+  The arrows go on by 1 and show for 200 ms.
 - The arrows answer from their own place to that of the skull: 103 to 103 + their width + p,
   and 128 + p to the right end. The cross is 20 × 20 at 279, 191.
 - Every button closes the box. So does the cross, and that alone does nothing else.
@@ -464,10 +469,23 @@ seen from the front.
 
 ### The mixture
 
-On the tab NETHER, when a reagent was clicked: `alchemist2` at 10, 174, the icon of what the
-reagents make at 29, 389, QUANTITY (5105) at 111, 394, a slider with its arrows at 103 and 220,
-422, and two buttons: CLEAR (5015) at 242, 389 and MIX (5016) at 242, 422. The
-[spells](spells.md) say what comes of it.
+(1.5C `004dcc30`.) On the tab NETHER while no quantity box is open: `alchemist2` at 10, 174.
+
+| What | Font slot | Where |
+|---|---|---|
+| The name of what the reagents make, or the string 5014 | 13 | Centred on 169, 207 |
+| The reagents that were clicked, four in a row | | 29 and 71 more, 232 and 71 more |
+| What they make | | 29, 389 |
+| QUANTITY (5105), and how many, 0 while they make nothing | 5, 13 | 111, 394; ends at 223 |
+| The slider of the quantity box | | 161 lower than there |
+| The button CLEAR (5015) | 5 | 242, 389; centred on 275, 395 |
+| The button MIX (5016) | 5 | 242, 422; centred on 275, 428 |
+
+A click on a reagent takes it out. CLEAR takes out all of them. MIX does that as well, and answers
+only while the reagents make something. The [spells](spells.md) say what comes of it.
+
+**The descriptions** of what is on the panels start right of them, 14 from the mixture and 20 from
+the quantity box, at the top of the icon.
 
 ### The character page
 
@@ -714,8 +732,8 @@ Record 39 of the texture 10, 562 × 635, at 16, 152. In places of the layout:
 
 ## What the code here does
 
-The page of the character of the Collector's Edition and Steam's bags are drawn. [Plain
-windows](player-movement.md#the-windows) stand in for the others.
+The pack and the page of the character of the Collector's Edition and Steam's bags are drawn.
+[Plain windows](player-movement.md#the-windows) stand in for the others.
 
 `ui::CharacterPage` (`engine/ui/character_page.h`) draws the page as sprites, from a plain account
 of the player (`CharacterPage::State`). It is scaled by the height of the screen over 600: the left
@@ -729,6 +747,23 @@ Collector's Edition alone, as [the rules differ](ui.md#which-parts-can-be-exchan
 Not as in the game: the personal stats have no DEATHS and KILLS, which the engine does not count, a
 raise makes no sound, and the fight does not count all that the heraldries add to the numbers of the
 page.
+
+**The pack** of the Collector's Edition is three such parts, each with `under` and `add`:
+`ui::PackPage`, `ui::QuantityBox` and `ui::MixturePanel`, in files of these names. They share
+`ui::PackIcon`, an item with its wear, its charge and its frame, and `ui::AmountSlider`.
+`rules::listed_in` says what a tab lists, and `Ui::use_the_pack` (`game/ui_pack.cpp`) does what a
+press asks. For a lock the page lists the lockpicks alone; closed without a press, it leaves the
+choice as it was.
+
+Not as in the game:
+
+- The wheel scrolls the pack.
+- The arrows of a slider reach every amount. In the game they do nothing for a stack of more than
+  90, where a step of the skull is more than one item.
+- The most of a mixture is what the reagents allow. In the game the recipes that it compares with
+  the reagents before it finds theirs can lower it.
+- The keys of the quick slots do nothing on a page, a discarded duplicate is not named, and nothing
+  makes a sound.
 
 What the pages are built on is in `game/`:
 
@@ -746,7 +781,7 @@ What the pages are built on is in `game/`:
   the bags are there only while Steam's own part shows the character and the pack.
 - **`ui_pages.cpp`** reads the art of the pages, adds their sprites and does what a press asks.
   So far it has the page of the character, the bags and [the two lock
-  screens](ui.md#the-lock-screen). The button INVENTORY opens the pack on the tab KEYS.
+  screens](ui.md#the-lock-screen), and `ui_pack.cpp` has the pack. The button INVENTORY opens the pack on the tab KEYS.
 - **The bags** are what a game of Steam has for the role `Inventory`, unless the settings ask for
   the plain window. `ui::SteamBags` (`engine/ui/steam_bag.h`) draws them and says what a press is
   on, and `ui::SteamItemIcons::greyed` makes the grey icons when the art is read.
@@ -772,7 +807,6 @@ Not as in the game:
 
 ## Open points
 
-- In the Collector's Edition: the sizes of the small bitmaps, which come from the files, and the
-  camera that the player in the page of the gear is seen by.
+- In the Collector's Edition: the camera that the player in the page of the gear is seen by.
 - In Steam: the exact rounding of the damage (`004fe260`).
 - Whether a player of Steam can walk while a window is open.

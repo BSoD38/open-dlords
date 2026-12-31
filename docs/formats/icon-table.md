@@ -34,6 +34,8 @@ Nothing scales an icon when it is loaded.
 - The icon numbers of the item records all lie in the table: 0 to 670. For a number outside
   it, [the lock screen](../systems/ui.md#in-the-collectors-edition) shows icon 34 (1.5C
   `0043f424`), whose file is the one that four numbers share, `iconequipUNKNOWN.bmp`.
+- Icon 35, `iconequipgoldframe.bmp`, is no item but the frame that [the
+  pack](../systems/ui-pages.md#the-pack) puts over what is worn (1.5C `004e1fa0`).
 - The three lockpicks have two icons: one of 66 × 66, and one of 66 × 33 in the field of
   the icon of an item that is worn.
 

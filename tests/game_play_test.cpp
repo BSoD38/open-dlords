@@ -8,6 +8,7 @@
 #include "engine/platform/window.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/inventory.h"
+#include "engine/rules/pack_list.h"
 #include "engine/scene/portrait.h"
 #include "engine/simulation/creature_animation.h"
 #include "game/controls.h"
@@ -87,6 +88,18 @@ void stand_before(Play& play, std::int32_t script) {
         whom->creature.position + formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 900.0F;
     save.players.front().heading = std::fmod(whom->creature.heading + 512.0F, 1024.0F);
     play.load(save);
+}
+
+// The player of `save` faces a chest of the overworld with a trap, near enough to use it.
+data::Save before_a_trapped_chest(const Game& game, data::Save save) {
+    const auto placements = assets::overworld_files(game.install).placements();
+    const auto chest = std::ranges::find(placements, 562, &formats::TerrainPlacement::id);
+    REQUIRE(chest != placements.end());
+    auto& stands = save.players.front();
+    stands.heading = std::fmod(chest->angles.y + 512.0F, 1024.0F);
+    const float faces_it = stands.heading * 6.2831853F / 1024.0F;
+    stands.position = chest->position - formats::Vec3{std::sin(faces_it), 0.0F, std::cos(faces_it)} * 1500.0F;
+    return save;
 }
 
 // Turns the player to the nearest living creature with this body type, and swings.
@@ -2917,14 +2930,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
 
         // The plain window of a trap opens when the player uses a trapped chest of the overworld, and takes the
         // keys. Escape leaves the trap.
-        const auto placements = assets::overworld_files(game.install).placements();
-        const auto chest = std::ranges::find(placements, 562, &formats::TerrainPlacement::id);
-        REQUIRE(chest != placements.end());
-        auto before_the_chest = at_the_start;
-        auto& stands = before_the_chest.players.front();
-        stands.heading = std::fmod(chest->angles.y + 512.0F, 1024.0F);
-        const float faces_it = stands.heading * 6.2831853F / 1024.0F;
-        stands.position = chest->position - formats::Vec3{std::sin(faces_it), 0.0F, std::cos(faces_it)} * 1500.0F;
+        const auto before_the_chest = before_a_trapped_chest(game, at_the_start);
         play->load(before_the_chest);
         ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Lock, data::UiSkin::Plain}}});
         shown_after(2);
@@ -3063,6 +3069,8 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->lock()->attempt.chance() == chance);
         CHECK(light_of_the_icon() != without_the_icon);
         play->choose_for_lock({});
+        ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Lock, data::UiSkin::Collectors},
+                                                  {data::UiRole::Inventory, data::UiSkin::Plain}}});
         shown_after(1);
         CHECK(pressed_at(287, 165));
         CHECK(shown_after(2) > 0);
@@ -3288,6 +3296,187 @@ TEST_CASE("game data: a press on the character page of the Collector's Edition r
         CHECK(character.points == 100000);
         CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
         CHECK(!ui.is_open());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+TEST_CASE("game data: in the Collector's Edition the player puts on, drops, identifies, mends, mixes, uses and keeps "
+          "what is in its pack by presses, and chooses a lockpick from it") {
+    using data::ItemRecord;
+    using rules::PackTab;
+    for (const auto& root : install_dirs<CollectorsEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        const auto& items = game.tables.items;
+        // As large as the layout of the page, whose left edge is then at 445.
+        render::OffscreenTarget target(*graphics, {800, 600});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        IMGUI_CHECKVERSION();
+        const std::unique_ptr<ImGuiContext, void (*)(ImGuiContext*)> gui(ImGui::CreateContext(), ImGui::DestroyContext);
+        ImGui::GetIO().IniFilename = nullptr;
+        ImGui::GetIO().DisplaySize = {800.0F, 600.0F};
+        ImGui::GetIO().Fonts->Build();
+        Ui ui(game, *graphics, target.render_pass(), {}, VK_FORMAT_R8G8B8A8_SRGB);
+        const auto show = [&] {
+            ImGui::NewFrame();
+            ui.show(*play);
+            ImGui::Render();
+            CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+            return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                                 {0.0F, 0.0F, 0.0F, 1.0F});
+        };
+        const auto pressed_at = [&](float x, float y, std::uint8_t button = SDL_BUTTON_LEFT) {
+            for (const bool is_down : {true, false}) {
+                SDL_Event event{};
+                event.type = is_down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+                event.button.button = button;
+                event.button.down = is_down;
+                event.button.x = x;
+                event.button.y = y;
+                ui.handle(event, *play);
+            }
+            show();
+        };
+        const auto open_tab = [&](PackTab tab) {
+            pressed_at(460.0F, 100.0F + 27.0F * static_cast<float>(tab));
+        };
+        // Presses the item where `tab`, which is open, lists it.
+        const auto press_on = [&](PackTab tab, std::int32_t item, std::uint8_t button = SDL_BUTTON_LEFT) {
+            const auto places = rules::listed_in(tab, play->character(), items);
+            const auto place = std::ranges::find(places, item, [&](std::size_t each) {
+                return play->character().carried[each].item;
+            });
+            REQUIRE(place != places.end());
+            const auto index = place - places.begin();
+            REQUIRE(index < 15);
+            pressed_at(560.0F + 71.0F * static_cast<float>(index % 3), 100.0F + 71.0F * static_cast<float>(index / 3),
+                       button);
+        };
+        const auto first = [&](const auto& is_wanted) {
+            std::size_t number = 1;
+            while (!is_wanted(items.item(number))) {
+                ++number;
+            }
+            return static_cast<std::int32_t>(number);
+        };
+        const auto carried_of = [&](std::int32_t item) {
+            const auto& carried = play->character().carried;
+            const auto found = std::ranges::find(carried, item, &data::Character::Carried::item);
+            return found != carried.end() ? *found : data::Character::Carried{.item = 0, .amount = 0};
+        };
+        constexpr std::int32_t lockpick = 198;
+        const auto shield = first([](const ItemRecord& item) { return item.category == ItemRecord::Shield; });
+        const auto weapon = first([](const ItemRecord& item) { return item.category == ItemRecord::Weapon; });
+        const auto armour = first([](const ItemRecord& item) {
+            return item.category == ItemRecord::Armour && item.needs_identifying() && item.durability > 60 &&
+                   item.world_model != 0;
+        });
+        const auto potion = first([](const ItemRecord& item) {
+            return item.category == ItemRecord::Potion && item.use_effect == ItemRecord::RestoreHealth &&
+                   item.has(ItemRecord::Stackable) && item.world_model != 0;
+        });
+        const auto& recipe = game.tables.spells.reagents.front();
+        const auto reagent_of = [&](int kind) {
+            return first([&](const ItemRecord& item) {
+                return item.category == ItemRecord::Reagent && item.kind == kind;
+            });
+        };
+
+        auto saved = play->save();
+        auto& saved_character = saved.players.front().character.value();
+        saved_character.hit_points = 1;
+        saved_character.skills[21] = 1;
+        saved_character.skills[28] = items.item(static_cast<std::size_t>(armour)).identify_level;
+        saved_character.carried = {{shield, 1},
+                                   {.item = armour, .condition = 10, .identified = false},
+                                   {potion, 5},
+                                   {.item = weapon, .duplicate = true}};
+        std::vector<std::int32_t> reagents;
+        for (const auto& part : recipe.parts) {
+            const auto reagent = reagent_of(part.kind);
+            if (std::ranges::find(reagents, reagent) == reagents.end()) {
+                reagents.push_back(reagent);
+                saved_character.carried.push_back({reagent, 90});
+            }
+        }
+        play->load(saved);
+        const auto& character = play->character();
+
+        const auto closed = show().rgba;
+        CHECK(ui.handle(key(SDL_SCANCODE_I, true), *play));
+        CHECK(ui.is_open());
+        CHECK(show().rgba != closed);
+
+        press_on(PackTab::Equip, shield);
+        CHECK(carried_of(shield).worn);
+        CHECK(ui.is_open());
+
+        // The quantity box, whose upper button is at 242, 236 and the lower one, DROP, at 242, 269.
+        press_on(PackTab::Equip, armour, SDL_BUTTON_RIGHT);
+        pressed_at(250.0F, 240.0F);
+        CHECK(carried_of(armour).identified);
+        press_on(PackTab::Equip, armour, SDL_BUTTON_RIGHT);
+        pressed_at(250.0F, 240.0F);
+        CHECK(carried_of(armour).condition == 20);
+        open_tab(PackTab::Potion);
+        press_on(PackTab::Potion, potion, SDL_BUTTON_RIGHT);
+        // Its right arrow, twice. Under the box neither the tabs nor the cross answer, nor does Escape.
+        pressed_at(225.0F, 265.0F);
+        pressed_at(225.0F, 265.0F);
+        open_tab(PackTab::Equip);
+        pressed_at(445.0F + 320.0F, 60.0F);
+        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(ui.is_open());
+        pressed_at(250.0F, 275.0F);
+        CHECK(carried_of(potion).amount == 2);
+
+        press_on(PackTab::Potion, potion);
+        CHECK(character.hit_points > 1);
+        CHECK(!ui.is_open());
+
+        CHECK(ui.handle(key(SDL_SCANCODE_I, true), *play));
+        open_tab(PackTab::Junk);
+        press_on(PackTab::Junk, weapon);
+        CHECK(rules::listed_in(PackTab::Junk, character, items).empty());
+
+        // The reagents that are in the mixture leave the list, and the first that is left moves up.
+        open_tab(PackTab::Nether);
+        const auto listed = rules::listed_in(PackTab::Nether, character, items);
+        CHECK(listed.size() == reagents.size());
+        for (std::size_t i = 0; i < listed.size(); ++i) {
+            pressed_at(560.0F, 100.0F);
+        }
+        CHECK(carried_of(recipe.item).amount == 0);
+        pressed_at(250.0F, 430.0F);
+        CHECK(carried_of(recipe.item).amount == 1);
+        // Without the reagents MIX makes nothing.
+        pressed_at(250.0F, 430.0F);
+        CHECK(carried_of(recipe.item).amount == 1);
+        pressed_at(445.0F + 320.0F, 60.0F);
+        CHECK(!ui.is_open());
+
+        // The button INVENTORY of the screen of a trap opens the pack with the lockpicks alone.
+        saved_character.carried.push_back({lockpick, 2});
+        play->load(before_a_trapped_chest(game, saved));
+        play->advance(frame, {});
+        show();
+        play->use_what_is_ahead();
+        REQUIRE(play->lock() != nullptr);
+        show();
+        pressed_at(225.0F + 287.0F, 347.0F + 165.0F);
+        open_tab(PackTab::Equip);
+        pressed_at(560.0F, 100.0F);
+        CHECK(play->lock()->helper == lockpick);
+        // Closed without a press, it leaves that lockpick.
+        pressed_at(225.0F + 287.0F, 347.0F + 165.0F);
+        pressed_at(445.0F + 320.0F, 60.0F);
+        REQUIRE(play->lock() != nullptr);
+        CHECK(play->lock()->helper == lockpick);
+        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(play->lock() == nullptr);
         CHECK(graphics->validation_messages() == 0);
     }
 }

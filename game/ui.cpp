@@ -349,6 +349,8 @@ ui::Texture Ui::texture(const formats::Image& image) {
 
 void Ui::advance(float seconds, const Play& play) {
     std::erase_if(notices_, [seconds](Notice& notice) { return (notice.seconds_left -= seconds) <= 0.0F; });
+    pack_.scroll.advance(seconds);
+    pack_.slider.advance(seconds);
     if (breath_meter_) {
         const auto& character = play.character();
         const auto max_breath = static_cast<float>(play.max_breath());

@@ -252,9 +252,8 @@ of a find among them.
 `Simulation::drop_carried` drops an item, and what lies there keeps the whole `Carried` for who picks
 it up. `Carried::identified` is false only for a find that has to be identified.
 `Character::identify_fatigue` and `repair_fatigue` say how tired the player is, and
-`recover_from_fatigue` takes that off as the simulation passes time. `Play` has `drop` and
-`mend_with_kit`, which [Steam's bags](ui-pages.md#what-the-code-here-does) call, and `identify` and
-`mend`, which nothing calls yet.
+`recover_from_fatigue` takes that off as the simulation passes time. `Play` has `drop`,
+`mend_with_kit`, `identify` and `mend`, which [the pages](ui-pages.md#what-the-code-here-does) call.
 
 `Carried::duplicate` marks what a player of the Collector's Edition has already. `Simulation` has
 `Inventory::set_duplicates_aside` do that at the end of every update and as the player picks something

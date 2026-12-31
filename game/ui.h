@@ -13,7 +13,10 @@
 #include "engine/ui/custom/breath_meter.h"
 #include "engine/ui/item_frame.h"
 #include "engine/ui/lock_screen.h"
+#include "engine/ui/mixture_panel.h"
+#include "engine/ui/pack_page.h"
 #include "engine/ui/player_frame.h"
+#include "engine/ui/quantity_box.h"
 #include "engine/ui/status_bar.h"
 #include "engine/ui/steam_bag.h"
 #include "engine/ui/steam_lock_screen.h"
@@ -175,6 +178,59 @@ private:
     // those of `ui::ItemFrame::add` or `ui::SteamItemFrame::add`, and the screen is `width` by `height` pixels.
     void add_description(const odl::data::Character& character, const odl::data::Character::Carried& carried, float x,
                          float y, float width, float height);
+
+    // In ui_pack.cpp: the pack of the Collector's Edition, with the panels beside it.
+    struct PackPages {
+        odl::ui::PackPage pack;
+        odl::ui::QuantityBox box;
+        odl::ui::MixturePanel mixture;
+    };
+    // What the pack keeps while it is open on one of its tabs.
+    struct PackInUse {
+        enum class Dragged : std::uint8_t { Nothing, Scroll, Slider };
+
+        std::size_t tab = 0;
+        odl::ui::PackScroll scroll;
+        // Of the quantity box, or of the mixture.
+        odl::ui::AmountSlider slider;
+        // The item that the quantity box is open for, by its number in the table.
+        std::int32_t in_the_box = 0;
+        // The reagents of the mixture, by theirs.
+        std::vector<std::int32_t> reagents;
+        Dragged dragged = Dragged::Nothing;
+    };
+    struct ShownPack {
+        // What the tab lists, as places in `Character::carried`, and the icon of each.
+        std::vector<std::size_t> places;
+        std::vector<odl::ui::PackIcon> icons;
+        // It shows `icons`.
+        odl::ui::PackPage::State state;
+    };
+    struct ShownMixture {
+        // The place of each reagent in `Character::carried`.
+        std::vector<std::size_t> places;
+        std::vector<odl::ui::PackIcon> icons;
+        // Null while the reagents make nothing.
+        const odl::data::SpellRecipe* recipe = nullptr;
+        odl::ui::MixturePanel::State state;
+    };
+    void load_pack(const Game& game);
+    bool shows_pack() const { return pack_pages_ && windows_.window() == Role::Inventory; }
+    bool shows_mixture() const;
+    // Starts anew when the player has opened another tab, and forgets a box whose item is gone.
+    void keep_the_pack_in_step(const Play& play);
+    odl::ui::PackIcon pack_icon(const odl::data::Character::Carried& carried) const;
+    ShownPack shown_pack(const Play& play) const;
+    ShownMixture shown_mixture(const Play& play) const;
+    odl::ui::QuantityBox::State shown_box(const Play& play, std::size_t place) const;
+    // How many the slider goes up to: of the item in the quantity box, or of the mixture.
+    int most_of_the_slider(const Play& play) const;
+    void add_pack(const Play& play, float width, float height);
+    void use_the_pack(const Pointer& pointer, Play& play);
+    void press_an_item(std::size_t place, Pointer::Button button, Play& play);
+    void press_the_box(std::size_t place, Play& play);
+    void press_the_mixture(Play& play);
+
     void show_gains(const Play& play) const;
     void show_overhead_texts(const Play& play) const;
     // The plain line of the vitals and of the breath, with what is plain of the two.
@@ -242,6 +298,9 @@ private:
         float seconds_left = 0;
     };
     std::vector<Notice> notices_;
+    // There when the Collector's Edition's part shows the pack.
+    std::optional<PackPages> pack_pages_;
+    PackInUse pack_;
     // The size of the screen that `draw` last drew on, in pixels, and the pointer on it, at rest.
     VkExtent2D drawn_on_{};
     Pointer pointer_;
