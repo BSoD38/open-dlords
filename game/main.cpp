@@ -217,7 +217,7 @@ int play(const Options& options) {
     start.monster_difficulty = static_cast<int>(settings.options.monster_difficulty);
     Play play(device, target.render_pass(), game, start);
     const auto saves = platform::save_dir(game.install.is_steam_version());
-    Controls controls(settings);
+    Controls controls(settings, game.install.is_steam_version());
     platform::Overlay overlay(window.handle, device, target.render_pass());
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
     if (!start.save) {

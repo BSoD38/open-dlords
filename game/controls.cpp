@@ -16,12 +16,14 @@ constexpr float share_of_a_count = 0.8F * (2.0F - 1.0F / 64.0F) / 7.0F;
 constexpr float turn_of_a_count = 1.5F * share_of_a_count;
 constexpr float pitch_of_a_count = 0.75F * share_of_a_count;
 constexpr float turn_by_keys = 192.0F;
+constexpr float turn_by_keys_in_steam = 400.0F;
 constexpr float pitch_by_keys = 128.0F;
 constexpr float ease_of_keys = 5.0F;
 
 } // namespace
 
-Controls::Controls(const odl::data::Settings& settings) : fixes_(settings.fixes) {
+Controls::Controls(const odl::data::Settings& settings, bool steam_version)
+    : fixes_(settings.fixes), steam_version_(steam_version) {
     constexpr std::array<std::pair<std::string_view, Action>, 20> actions{{
         // Listed first, so that any other action wins a key that is bound to both: an action that the settings file
         // leaves out keeps its default key.
@@ -175,10 +177,11 @@ Controls::Command Controls::handle(const SDL_Event& event) {
 Controls::Input Controls::take(float seconds) {
     const auto rate = [&](float& now, float max_rate, Action more, Action less) {
         const float wanted = (held(more) ? max_rate : 0.0F) - (held(less) ? max_rate : 0.0F);
-        now = wanted + (now - wanted) * std::exp(-ease_of_keys * seconds);
+        // The Steam release turns at the full rate at once (`004069b0`).
+        now = steam_version_ ? wanted : wanted + (now - wanted) * std::exp(-ease_of_keys * seconds);
         return now * seconds;
     };
-    turn(rate(turn_rate_, turn_by_keys, Action::TurnRight, Action::TurnLeft));
+    turn(rate(turn_rate_, steam_version_ ? turn_by_keys_in_steam : turn_by_keys, Action::TurnRight, Action::TurnLeft));
     next_.steering.pitch += rate(pitch_rate_, pitch_by_keys, Action::LookDown, Action::LookUp);
     next_.steering.forward = held(Action::Forward);
     next_.steering.back = held(Action::Back);

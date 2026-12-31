@@ -627,6 +627,42 @@ TEST_CASE("what a player wears is armour to it and adds to its parry, by the rul
     CHECK(steam.player_fighter({}, items).armour_quality == 0);
 }
 
+TEST_CASE("heavy armour slows its wearer in the Steam release, and the skill for it makes up for that") {
+    using odl::data::ItemRecord;
+    // 1 a cloth coat, 2 a plate and 3 a belt.
+    odl::data::ItemTable items;
+    items.items.resize(3);
+    items.items[0].category = items.items[1].category = ItemRecord::Armour;
+    items.items[0].skill = 11;
+    items.items[1].skill = 15;
+    items.items[2].category = ItemRecord::Jewellery;
+    items.items[2].kind = 2;
+    odl::data::Character character;
+    character.attributes[Attribute::Strength] = 20;
+    const odl::rules::CombatRules steam(true);
+    const auto pace = [&](std::initializer_list<std::int32_t> worn) {
+        character.carried.clear();
+        for (const auto item : worn) {
+            character.carried.push_back({item, 1, true});
+        }
+        return steam.pace_in_gear(character, items);
+    };
+    CHECK(pace({}) == 1.0F);
+    CHECK(pace({3}) == 1.0F);
+    // Without the skill every piece costs a tenth, and the plate four tenths more for its weight.
+    CHECK(pace({1}) == doctest::Approx(0.9F));
+    CHECK(pace({2}) == 0.75F);
+    CHECK(pace({1, 2}) == doctest::Approx(0.75F));
+    character.skills[15] = 4;
+    CHECK(pace({2}) == doctest::Approx(1.0F - 0.4F + 0.3F));
+    CHECK(pace({1}) == doctest::Approx(1.3F));
+    character.attributes[Attribute::Strength] = 100;
+    CHECK(pace({2}) == doctest::Approx(1.0F - 0.2F + 0.3F));
+    character.skills[15] = 9;
+    CHECK(pace({1}) == 1.35F);
+    CHECK(odl::rules::CombatRules(false).pace_in_gear(character, items) == 1.0F);
+}
+
 TEST_CASE("gear that asks for more than its wearer has costs strike, parry and time in the Collector's Edition alone") {
     using odl::data::ItemRecord;
     // 1 a cuirass that asks for Heavy Armor 2 and a Strength of 20, 2 a sword that asks for Medium Weapons 1.

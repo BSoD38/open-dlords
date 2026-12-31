@@ -43,7 +43,7 @@ struct Steering {
     bool holds_strike = false;
     // Where it charges to, whatever else is asked for. Steam release only (`00406ba0`).
     std::optional<formats::Vec3> charges_to{};
-    // A multiplier of the speeds on the ground.
+    // A multiplier of the speeds on the ground and of a jump.
     float pace = 1;
     Agility agility{};
     // The turn to the right and the change of pitch downwards, both in units of angle.
@@ -74,12 +74,12 @@ public:
         Swims,
     };
 
-    // Positive pitch looks down: `min_pitch` is the limit upwards.
-    static constexpr float min_pitch = -192.0F;
-    static constexpr float max_pitch = 224.0F;
-
+    // It moves as in the Collector's Edition until `move_as_in`.
     PlayerMovement(const formats::Vec3& feet, float heading, const Body& body);
 
+    // Sets the numbers of a release, and the pitch that a player arrives with in it.
+    void move_as_in(bool steam_version);
+    bool is_steam_version() const;
     void update(float seconds, const Steering& steering, const Paths& paths);
     // Sets the position, when a door or an event moves it. A fall counts from there.
     void set_position(const formats::Vec3& feet);
@@ -110,6 +110,9 @@ public:
     // Above 0 it looks down.
     float pitch() const { return pitch_; }
     Motion motion() const { return motion_; }
+    // Whether the steering has it go at 45 degrees off straight ahead, which it does in the Steam release and with
+    // `Steering::runs_diagonally`.
+    bool goes_diagonally(const Steering& steering) const;
     // While it climbs a ledge: where it will stand on it, and the seconds since its hands took hold.
     struct Climb {
         formats::Vec3 stands;
@@ -126,8 +129,15 @@ public:
     std::optional<float> landed_after() const { return landed_after_; }
 
 private:
+    struct Numbers;
+    static const Numbers numbers_of_collectors;
+    static const Numbers numbers_of_steam;
+
     void step(float seconds, const Steering& steering, const Paths& paths);
     void ease_speeds(float seconds, const Steering& steering);
+    float forward_speed(const Agility& agility) const;
+    // How far the body turns to the side that the steering asks for.
+    float body_turn_towards(const Steering& steering) const;
     void turn_the_body(float seconds, const Steering& steering);
     void tilt_the_body(float seconds, const Steering& steering);
     void walk(float seconds, const Paths& paths);
@@ -152,12 +162,13 @@ private:
     bool can_run(const Steering& steering) const { return steering.runs && !in_water_; }
     Motion motion_now(const Steering& steering) const;
 
+    const Numbers* numbers_;
     formats::Vec3 feet_;
     Body body_;
     float heading_ = 0;
     float body_turn_ = 0;
     float tilt_ = 0;
-    float pitch_ = 60.0F;
+    float pitch_ = 0;
     // In world units a second.
     float forward_speed_ = 0;
     float sideways_speed_ = 0;
@@ -177,8 +188,9 @@ private:
         float ease_rising = 0;
         float ease_descending = 0;
         Motion motion = Motion::Jumps;
-        // The height of its feet when it started.
+        // The height of its feet when it started, and how far the body stays turned.
         float from = 0;
+        float body_turn = 0;
     };
     std::optional<Jump> jump_;
     // The current roll and the seconds left of it. It stays until `left` is `-seconds_after_a_roll`.

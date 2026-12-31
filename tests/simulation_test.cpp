@@ -2875,7 +2875,7 @@ TEST_CASE(
         simulation.set_steering(looks_down);
         live(8.0F);
         CHECK(player.movement.swims());
-        CHECK(player.movement.pitch() == simulation::PlayerMovement::max_pitch);
+        CHECK(player.movement.pitch() == 224.0F);
         CHECK(shown.empty());
         CHECK(player.breath_spent() == 0);
     }
@@ -3280,24 +3280,25 @@ TEST_CASE("the Athletics of a player in the numbers of its version gives it the 
     constexpr std::uint8_t steam_athletics = 32;
     for (const bool steam : {false, true}) {
         CAPTURE(steam);
-        const auto hops_with = [&](std::uint8_t skill) {
+        const auto rolls_with = [&](std::uint8_t skill) {
             World world;
             world.start();
             const data::ItemTable no_items;
             world.simulation->set_combat_rules(rules::CombatRules(steam), no_items);
             data::Character character;
             character.hit_points = 100;
-            character.skills[skill] = 1;
+            character.skills[skill] = 3;
             world.simulation->set_player({30, creature_at(-2000, 0, 0).position, 0.0F, world.actions});
             world.simulation->player()->character = &character;
             world.live(0.5F);
             simulation::Steering steering;
-            steering.left = steering.jumps = true;
+            steering.rolls = simulation::Roll::Left;
             world.simulation->set_steering(steering);
             world.live(frame);
-            return world.simulation->player()->movement.motion() == simulation::PlayerMovement::Motion::HopsLeft;
+            CHECK(world.simulation->player()->movement.is_steam_version() == steam);
+            return world.simulation->player()->movement.motion() == simulation::PlayerMovement::Motion::RollsLeft;
         };
-        CHECK(hops_with(collectors_athletics) == !steam);
-        CHECK(hops_with(steam_athletics) == steam);
+        CHECK(rolls_with(collectors_athletics) == !steam);
+        CHECK(rolls_with(steam_athletics) == steam);
     }
 }

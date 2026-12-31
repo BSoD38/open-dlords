@@ -269,6 +269,7 @@ bool Simulation::circles(std::uint32_t object) const {
 
 void Simulation::set_player(PlayerCharacter player) {
     player_ = std::move(player);
+    player_->movement.move_as_in(combat_rules_ && combat_rules_->is_steam_version());
     obstacles_.set_creature(level::player_number, player_->movement.body(), player_->movement.feet());
 }
 
@@ -433,6 +434,10 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             const auto& character = *player_->character;
             steered.agility = {rules::skill_of(character, combat_rules_->skills().athletics),
                                rules::has_heraldry(character, rules::the_acrobat)};
+            // The haste of a status takes the place of what the gear does.
+            if (!character.status_effects.has(data::Status::Quickened)) {
+                steered.pace *= combat_rules_->pace_in_gear(character, *items_);
+            }
         }
         if (status_rules_ && player_->character != nullptr) {
             steered.pace *= status_rules_->pace(player_->character->status_effects, true);

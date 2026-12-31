@@ -201,6 +201,7 @@ public:
     void add_items(std::span<const level::GroundItem> items);
 
     // Adds the player character.
+    // Comes after the combat rules, by whose release the player moves.
     void set_player(PlayerCharacter player);
     // The player's input from the next update on. Turning and jumping apply only once.
     void set_steering(const Steering& steering) { steering_ = steering; }

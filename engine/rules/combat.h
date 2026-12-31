@@ -260,6 +260,9 @@ public:
     // The delay after a creature's attack, in seconds, and after it shoots or throws.
     float attack_delay(const formats::MonsterRecord& kind, float strength) const;
     float shot_delay(const formats::MonsterRecord& kind, float strength) const;
+    // Steam release: the factor that what a player wears puts on its speed, by its weight, the skill in armour and the
+    // Strength of the player (`0041e760`). 1 in the Collector's Edition.
+    float pace_in_gear(const data::Character& character, const data::ItemTable& items) const;
     // The minimum delay after a player character's attack, in seconds.
     float attack_delay(const data::Character& character, const data::ItemTable& items) const;
     // The same after it shoots a bow, or throws a weapon (1.5C `0042c1e0` and `0042c620`, Steam `00437f40` and

@@ -3,7 +3,7 @@
 How a player character walks, runs, jumps, falls and swims, what it collides with, and what
 a door does to those in its way. Read in the executable of the Collector's Edition (1.5C);
 addresses are its own. The Steam release moves a player by [other
-numbers](#the-steam-release).
+numbers](#the-steam-release), and the engine has a player go by those of the release that is played.
 
 Lengths are in world units, 16 to a unit of a level's files, and angles in units of 1024 to
 the full turn. A player faces along (sin heading, 0, cos heading).
@@ -297,7 +297,7 @@ Not as in the game:
   units, by 8 times what is left a second and 256 at the least. Nothing else changes with it. A
   player that only steps aside, one that goes back, with or without a sideways key, and one that
   jumps go as in the Collector's Edition, and turn their bodies as it has them. It is off unless the
-  player turns it on, and goes for whichever release is played.
+  player turns it on. A player of the Steam release goes so without it.
 - Under water the shift back and up goes along with the lean, where the game eases each by itself.
   The lean ends at 256 units a second in every case, and the camera does not look at the shifted
   body but at where it would be upright.
@@ -439,29 +439,37 @@ numbers differ:
 
 | | Collector's Edition | Steam release |
 |---|---|---|
-| Forward | 2688 | 3072. A skill adds up to 35%. With a sideways key held, 0.7071 × 0.9 of it |
+| Forward | 2688 | 3072, and 2.5% more for each level of Athletics and 10% for The Acrobat, 35% at the most. With a sideways key held, 0.7071 × 0.9 of it |
 | Running | 1.75 times that, 4704 | 1.685 times, 5176 |
-| Back | 1056 | 1760 × 0.9, which is 1584, and 0.7071 of that with a sideways key held |
-| Sideways | 1650, and 750 while going forward or back | The forward speed times 1.1, which is 3379. While going forward 0.7071 × 0.9 of the forward speed, which is 1955; while going back 1700 × 0.7071, which is 1202 |
+| Back | 1056 | 1600 × 0.9 times the [factor of the skill](#on-foot), which is 1584, and 0.7071 of that with a sideways key held |
+| Sideways | 1650, and 750 while going forward or back | 3072 times the factor of the skill, which is 3379. While going forward 0.7071 × 0.9 of the forward speed, which is 1955; while going back 1700 × 0.7071 × 0.9, which is 1082 |
 | The body turns towards the side | By 48 units while going forward, by 64 the other way while going back, not at all alone; 256 units a second | By 128 units while going forward, by 128 the other way while going back, by 256 alone; by 8 times what is left a second, and 256 a second at the least |
 | A speed eases by a factor of e in | A fifth of a second | An eighth while the key is held, a sixteenth once it is let go |
 | Turning by the keys | Eases towards 192 a second | 400 a second, at once |
 | The pitch | From 192 up to 224 down | 248 either way |
-| The pitch on arriving | 60 | 45, and the pitch eases back to 45 for half a second after something that was not read |
+| The pitch on arriving | 60 | 45. It eases back to that for half a second when a player that stands sets off ahead (`0041ac10`), or by a command of its own (`0041aed0`), but for one setting of the camera |
 | In water | 0.66 of the speeds | 0.85 |
 | `C` of a jump | 3277 | 3072 |
 | `C` of a jump from a run | 2662 | 2662 |
 | `C` of a jump back | 4096 | 3481 |
 | `C` of a fall | 12288 | 8192 in a level, and 2048 on the overworld |
-| A jump to the side | Rises by 512 a second | Counts as one from a run, and rises by 3200 |
-| A jump back takes | Athletics 4 | Athletics 5 (`004064b0`) |
+| A jump without a key | Goes ahead at 2688 | Goes straight up |
+| A jump to the side | A hop that rises by 512 a second and takes Athletics 1 | A jump like one from a run: it rises by 3200, goes to the side at 2765, or 4659 at a run, and takes no skill. The body is turned to that side as it is on foot |
+| A flip backwards | Goes at 3840 and takes Athletics 4 | Goes at 5760 and takes Athletics 5 (`004064b0`) |
 | Jumping from above the ground | Up to 256 | Up to 384 |
+| A roll ahead takes | Athletics 2 | Athletics 3 |
+| A roll to the side | Goes at 2250 and takes Athletics 3 | Goes at 2550 and takes Athletics 2 |
+| The speed of a roll eases by a factor of e in | A tenth of a second | An eighth |
+| `C` of the pull while the hands rise to a ledge | 1434 | 358 (`004a6ee0`) |
+| How far the hands may be over a ledge before it is climbed | 128 | 64 |
 
 Nobody runs in water there either (`004af370`, `004a6940`), and a player that goes sideways in
 shallow water plays action 100 too, where the Collector's Edition has it step as on land.
 
-The rises of 2560 and 3200 a second, the sinking of 500, the 512 and the 2048 of a fall and
-the slide down steep ground are the same. The Steam release counts the time in the air in
+The rises of 2560, 3200 and 5120 a second, the speed of a jump from a run, 1.35 times that of the
+run, the sinking of 500, the 512, 1536 and 2048 of a fall, the times of the climb onto a ledge, the
+heights of a step, the test of the walls and the slide down steep ground are the same. The Steam
+release counts the time in the air in
 seconds where the Collector's Edition counts it twice as fast, so its routine holds other
 numbers for the same `C`. It also takes a player up to a creature that it is told to go to,
 and eases the camera, in the routine of the speeds.
@@ -472,17 +480,32 @@ and a sideways key held it goes forward and sideways at the same speed, 1955 eac
 degrees (`00405b90`, `00405f00`, `004061c0`). With a sideways key alone it goes that way
 faster than it goes forward, with its body turned a quarter of a turn. As in the
 Collector's Edition the turn is not in the heading: the routine that draws a player adds it
-(`004a5710`), and `00406ba0` eases it. Which animation the body plays then was not read.
+(`004a5710`), and `00406ba0` eases it. To the side it plays the action of a run too, with a
+sideways key alone as well (`004af370`).
 
-Not set beside each other: the speed of a jump from a run, the heights of a step, the test
-of the walls, how deep the water is where a player starts to swim, and the slope of the
-overworld. [What a liquid does](#in-water) was: the same.
+What the legs play goes at a rate of its own there: a run 1.35 times as fast, 0.9 of that at 45
+degrees, and a step back 1.65 times.
+
+**What a player wears changes its pace there** (`0041e760`), on foot, in a jump and in a roll, and
+the rate of the legs with it. The pace is
+
+```
+1 − 0.1 × max(weight − Strength / 40, 0) + 0.1 × skill
+```
+
+and 0.75 at the least and 1.35 at the most. `weight` is the average over the pieces of armour: 0.5
+for each, and 0 for cloth up to 4 for plate by the skill that it asks for. `skill` is the average of
+the player's level in the skill of a piece, or in that of a heavier kind of armour when it is higher,
+less the grade of the piece, which counts as 1 at the least. The pace of the status Quickened takes
+its place.
+
+In the engine a player that goes at 45 degrees has what Athletics adds in both of its speeds. In the
+game it is in the forward speed alone, so a skilled player goes a little further ahead than aside.
+The pitch does not ease back there when a player sets off.
 
 ## Open points
 
-- Of the Steam release: the routines that were not set beside the Collector's Edition's,
-  and that the engine moves the player of either release by the Collector's
-  Edition's numbers.
-- Whether the climb of the Steam release (`004a6ee0`) has the same numbers.
+- Whether the Steam release has the same slope of the overworld, and the same depth of water where a
+  player starts to swim.
 - Ladders.
 - Which creatures lose 1000 to a door.

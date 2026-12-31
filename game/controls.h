@@ -17,7 +17,8 @@ public:
     enum class Command { None, Use, Doors, SwapWeapon, Cast, Save, Load, Leave };
 
     // Throws for a key name that SDL does not know.
-    explicit Controls(const odl::data::Settings& settings);
+    // The keys turn the player as in the release that it plays.
+    explicit Controls(const odl::data::Settings& settings, bool steam_version = false);
 
     // Returns the command that an event triggers immediately, and accumulates the other input for `take`.
     Command handle(const SDL_Event& event);
@@ -87,6 +88,7 @@ private:
     std::optional<Press> last_press_;
     Input next_;
     odl::data::Fixes fixes_;
+    bool steam_version_ = false;
     // Turn and pitch rates from the keys, in angle units per second.
     float turn_rate_ = 0;
     float pitch_rate_ = 0;

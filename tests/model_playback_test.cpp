@@ -294,6 +294,25 @@ TEST_CASE("Playback plays one animation of a set and queues the one that loops a
     }
 }
 
+TEST_CASE("Playback changes the speed of an animation that loops and leaves it in the same pose") {
+    const auto model = built(boned()).models.front();
+    Files files{{"walk", moving({1, 5, 9, 13})}};
+    data::Model entry;
+    entry.animations = {{1, "walk"}};
+    const auto set = AnimationSet::of(entry, model, reading(files));
+    Playback playback;
+    REQUIRE(playback.play(set, 1, 1.0));
+    playback.set_speed(Role::Base, 2.0F, 3.0);
+    CHECK(playback.find(Role::Base)->speed == 2.0F);
+    CHECK(playback.find(Role::Base)->started == 2.0);
+    playback.set_speed(Role::Base, 0.0F, 4.0);
+    CHECK(playback.find(Role::Base)->speed == 2.0F);
+    REQUIRE(playback.play(set, 1, 5.0, 1));
+    const auto once = playback;
+    playback.set_speed(Role::Base, 2.0F, 6.0);
+    CHECK(playback == once);
+}
+
 TEST_CASE("Playback eases what it plays in and what that replaces out") {
     const auto model = built(boned()).models.front();
     Files files{{"stand", moving({1, 1})}, {"strike", moving({1, 5, 9, 13, 17})}, {"stagger", moving({2, 2})}};

@@ -291,7 +291,8 @@ counted in the attack. There is no penalty for gear that asks for more than its 
   point of Honor over 20, and 5 % + 2 % a level of Bargain; 50 % at the most. Honor works
   alone here.
 - **Athletics**: 10 seconds of breath for each level and one more, with no limit; 2.5 % faster
-  ahead a level, with The Acrobat's tenth 35 % at the most. The flip backwards takes level 5.
+  ahead a level, with The Acrobat's tenth 35 % at the most. The rolls aside take level 2, the
+  roll ahead 3 and the flip backwards 5, and a jump to the side none.
 - **Scout** sees secrets at 1152 + 128 a level, from 1,024 to 2,560, and creatures on the map
   at 4096 × (Scout + 1).
 - **Repair** (`00509890`): a kit mends 5 × (Repair + 5 × its quality).

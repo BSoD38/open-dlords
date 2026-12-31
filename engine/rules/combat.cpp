@@ -72,6 +72,14 @@ double skill_with(const data::ItemRecord& piece, int quality, const data::Charac
     return 0.02 * (asked - 10) * (known <= 0 ? known : std::min(known * 0.5, 5.0));
 }
 
+bool is_piece_of_armour(const data::ItemRecord& item, bool steam_version) {
+    using data::ItemRecord;
+    constexpr std::uint16_t belt = 2;
+    constexpr std::uint16_t bracers = 4;
+    return item.category == ItemRecord::Armour ||
+           (item.category == ItemRecord::Jewellery && (item.kind == belt || (steam_version && item.kind == bracers)));
+}
+
 // What Kung Fu adds to the damage of a punch or a kick.
 int kung_fu_damage(const Fighter& attacker, std::minstd_rand& random) {
     const auto level = static_cast<std::uint32_t>(attacker.kung_fu);
@@ -419,8 +427,6 @@ Fighter CombatRules::creature(const MonsterRecord& kind, float strength, std::mi
 
 Fighter CombatRules::player_fighter(const data::Character& character, const data::ItemTable& items) const {
     using data::ItemRecord;
-    constexpr std::uint16_t belt = 2;
-    constexpr std::uint16_t bracers = 4;
     Fighter fighter;
     fighter.is_player = true;
     fighter.level = character.level;
@@ -441,9 +447,7 @@ Fighter CombatRules::player_fighter(const data::Character& character, const data
     int qualities = 0;
     double skill = 0.9;
     each_item_that_adds(character, items, steam_version_, [&](const ItemRecord& item, const auto& carried) {
-        const bool piece = item.category == ItemRecord::Armour ||
-                           (item.category == ItemRecord::Jewellery &&
-                            (item.kind == belt || (steam_version_ && item.kind == bracers)));
+        const bool piece = is_piece_of_armour(item, steam_version_);
         // Only the Steam release counts a lowered shield as armour.
         const float left = percent_left(item, carried.condition);
         if (steam_version_ && (piece || item.category == ItemRecord::Shield)) {
@@ -596,6 +600,38 @@ std::int32_t CombatRules::max_breath(const data::Character& character) const {
 std::int32_t CombatRules::drowning_damage(const data::Character& character, std::minstd_rand& random) const {
     const int tenth = max_hit_points(character) / 10;
     return std::max(tenth, 1) + 1 + below(random, std::max(tenth, 2));
+}
+
+float CombatRules::pace_in_gear(const data::Character& character, const data::ItemTable& items) const {
+    if (!steam_version_) {
+        return 1.0F;
+    }
+    int worn = 0;
+    int pieces = 0;
+    float weight = 0.0F;
+    float mastery = 0.0F;
+    each_worn(character, items, [&](const data::ItemRecord& item, const data::Character::Carried& carried) {
+        if (!is_piece_of_armour(item, steam_version_)) {
+            return;
+        }
+        ++worn;
+        weight += 0.5F;
+        if (item.skill < cloth || item.skill > plate) {
+            return;
+        }
+        ++pieces;
+        weight += static_cast<float>(item.skill - cloth);
+        // The skill in a heavier kind of armour counts as well.
+        int level = 0;
+        for (int skill = item.skill; skill <= plate; ++skill) {
+            level = std::max(level, skill_of(character, skill));
+        }
+        mastery += static_cast<float>(level - std::max(grade_of(item, carried.make), 1));
+    });
+    const float borne = static_cast<float>(attribute_in_use(character, data::Strength)) / 40.0F;
+    const float burden = std::max((worn > 0 ? weight / static_cast<float>(worn) : 0.0F) - borne, 0.0F);
+    const float ease = pieces > 0 ? mastery / static_cast<float>(pieces) : 0.0F;
+    return std::clamp(1.0F - 0.1F * burden + 0.1F * ease, 0.75F, 1.35F);
 }
 
 std::int32_t CombatRules::fall_damage(const data::Character& character, float height,

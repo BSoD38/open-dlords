@@ -163,6 +163,14 @@ bool PlayerCharacter::on_its_feet() const {
     }
 }
 
+float PlayerCharacter::rate_of_going(const Steering& steering) const {
+    switch (movement.motion()) {
+    case PlayerMovement::Motion::Runs: return steering.pace * (movement.goes_diagonally(steering) ? 1.215F : 1.35F);
+    case PlayerMovement::Motion::StepsBack: return steering.pace * 1.65F;
+    default: return steering.pace;
+    }
+}
+
 // 1.5C `00442420`, Steam `0044ab40`: forward has priority. `back_before_sideways` decides between back and sideways.
 std::optional<std::size_t> PlayerCharacter::step_behind_the_guard(const Steering& steering) const {
     const bool sideways = steering.left != steering.right;
@@ -193,8 +201,14 @@ std::size_t PlayerCharacter::action_now() const {
         }
     }
     const auto motion = movement.motion();
-    if (movement.wades() && (motion == Motion::Walks || motion == Motion::Runs)) {
+    const bool goes_aside = motion == Motion::StepsLeft || motion == Motion::StepsRight;
+    // In the Steam release a player that goes to the side runs, with its body turned that way (`004af370`).
+    const bool runs_aside = movement.is_steam_version() && goes_aside;
+    if (movement.wades() && (motion == Motion::Walks || motion == Motion::Runs || runs_aside)) {
         return action::wade;
+    }
+    if (runs_aside) {
+        return action::run;
     }
     switch (motion) {
     case Motion::Walks: return action::walk;
@@ -578,6 +592,9 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
         }
         action_ = next;
         until_idle_ = min_time_until_idle;
+    }
+    if (movement.is_steam_version() && action_ == next && on_its_feet() && !guards_ && next != action::stand) {
+        playback_.set_speed(model::Playback::Role::Base, rate_of_going(steered), now);
     }
     const bool is_ill = !dead() && statuses.has(data::Condition::Ill);
     const bool coughs = playback_.find(model::Playback::Role::OverlayLoop) != nullptr;

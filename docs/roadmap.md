@@ -316,11 +316,11 @@ is built in this phase at the latest.
 - [x] Climbing ledges, and the moves of the player that take a skill
       ([systems/player-movement.md](systems/player-movement.md#the-moves-of-athletics))
 - [ ] Ladders
-- [ ] The Steam release's own numbers for the player's movement, which the engine moves by the
-      Collector's Edition's
-      ([systems/player-movement.md](systems/player-movement.md#the-steam-release)), for the models
-      of the statuses on a creature ([systems/effect-drawing.md](systems/effect-drawing.md#models))
-      and for the fog after a change of its view distance
+- [x] The Steam release's own numbers for the player's movement
+      ([systems/player-movement.md](systems/player-movement.md#the-steam-release))
+- [ ] The Steam release's own numbers for the models of the statuses on a creature
+      ([systems/effect-drawing.md](systems/effect-drawing.md#models)) and for the fog after a
+      change of its view distance
       ([formats/segment-table.md](formats/segment-table.md#open-points))
 - [x] Going from level to level and to the overworld as the events have it, events that
       move doors one by one, and events that send a prop of the overworld on a walk

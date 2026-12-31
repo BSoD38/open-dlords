@@ -140,6 +140,15 @@ TEST_CASE("the keys of the game steer the player for as long as they are held") 
     CHECK(!controls.take(frame).steering.left);
 }
 
+TEST_CASE("the keys that turn the player reach their full rate at once in the Steam release") {
+    for (const bool steam_version : {false, true}) {
+        Controls controls{data::Settings(), steam_version};
+        controls.handle(key(SDL_SCANCODE_KP_6, true));
+        const float turn = controls.take(frame).steering.turn;
+        CHECK((steam_version ? turn == doctest::Approx(400.0F * frame) : turn < 20.0F * frame));
+    }
+}
+
 TEST_CASE("two quick presses of a movement key ask for one roll that way") {
     using simulation::Roll;
     Controls controls{data::Settings()};
@@ -1933,7 +1942,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player that jumps at the shut 
             CHECK(outside.z > 0.0F);
             CHECK(std::abs(outside.x) < 2048.0F);
         }
-        const auto down_the_passage = runs_and_jumps({250.0F, 0.0F, -1500.0F}, towards_the_gate, 1.5F, frame);
+        const auto down_the_passage = runs_and_jumps({250.0F, 0.0F, -1500.0F}, towards_the_gate, 2.0F, frame);
         CHECK(down_the_passage.z < -3000.0F);
         CHECK(down_the_passage.z > -8500.0F);
         CHECK(std::abs(down_the_passage.x) < 1024.0F);

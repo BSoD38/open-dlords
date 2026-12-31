@@ -34,8 +34,10 @@ struct World {
     explicit World(const std::vector<Planes>& solids, const std::optional<Planes>& water = std::nullopt)
         : bsp(solid_level({solids}, water)) {}
 
-    PlayerMovement player_at(const Vec3& feet, float heading = 0.0F) const {
-        return {feet, heading, simulation::target_at(feet).body};
+    PlayerMovement player_at(const Vec3& feet, float heading = 0.0F, bool steam_version = false) const {
+        PlayerMovement player(feet, heading, simulation::target_at(feet).body);
+        player.move_as_in(steam_version);
+        return player;
     }
 
     formats::LevelBsp bsp;
@@ -295,6 +297,132 @@ TEST_CASE("a jump to a side is a low hop and one backwards a flip, for a player 
     CHECK(std::get<Motion>(leaps(right)) == Motion::Jumps);
 }
 
+TEST_CASE("a player of the Steam release has speeds of its own") {
+    const World world({ground});
+    const auto player = world.player_at({0, rest, 0}, 0.0F, true);
+    const auto speed = [&](const Steering& steering) { return speed_over_a_second(player, steering, world.paths); };
+    const auto is = [](float expected) { return doctest::Approx(expected).epsilon(0.003); };
+    CHECK(speed(forward()) == is(3072.0F));
+    CHECK(speed(forward(true)) == is(3072.0F * 1.685F));
+    auto athletic = forward();
+    athletic.agility = {4, false};
+    CHECK(speed(athletic) == is(3072.0F * 1.1F));
+    athletic.agility = {4, true};
+    CHECK(speed(athletic) == is(3072.0F * 1.2F));
+    athletic.agility = {20, true};
+    CHECK(speed(athletic) == is(3072.0F * 1.35F));
+    athletic.pace = 0.5F;
+    CHECK(speed(athletic) == is(3072.0F * 1.35F / 2.0F));
+
+    Steering back;
+    back.back = back.runs = true;
+    CHECK(speed(back) == is(1440.0F * 1.1F));
+    back.right = true;
+    CHECK(speed(back) == is(std::hypot(1440.0F * 1.1F * 0.7071F, 1082.0F)));
+    Steering right;
+    right.right = right.runs = true;
+    CHECK(speed(right) == is(3072.0F * 1.1F));
+
+    // Forward and to a side it always goes at 45 degrees.
+    auto diagonal = forward();
+    diagonal.right = true;
+    auto goes = player;
+    run(goes, diagonal, world.paths, 2.0F);
+    const auto from = goes.feet();
+    run(goes, diagonal, world.paths, 1.0F);
+    const auto by = goes.feet() - from;
+    CHECK(by.x == doctest::Approx(by.z).epsilon(0.001));
+    CHECK(length(by) == is(3072.0F * 0.9F));
+    CHECK(goes.body_turn() == 128.0F);
+    run(goes, right, world.paths, 1.0F);
+    CHECK(goes.body_turn() == 256.0F);
+    run(goes, back, world.paths, 1.0F);
+    CHECK(goes.body_turn() == -128.0F);
+
+    // It stops sooner than it sets off.
+    auto stops = player;
+    run(stops, forward(), world.paths, 2.0F);
+    const auto stops_at = stops.feet();
+    run(stops, {}, world.paths, 1.0F);
+    CHECK(length(stops.feet() - stops_at) < 3072.0F / 15.0F);
+
+    auto looks = player;
+    CHECK(looks.pitch() == 45.0F);
+    Steering down;
+    down.pitch = 1000.0F;
+    looks.update(frame, down, world.paths);
+    CHECK(looks.pitch() == 248.0F);
+    down.pitch = -1000.0F;
+    looks.update(frame, down, world.paths);
+    CHECK(looks.pitch() == -248.0F);
+}
+
+TEST_CASE("a player of the Steam release leaps to a side as from a run, and falls faster in a level") {
+    const World world({ground});
+    const auto new_player = [&] { return world.player_at({0, rest, 0}, 0.0F, true); };
+    auto player = new_player();
+    run(player, forward(), world.paths, 1.0F);
+    const auto standing = jump(player, {}, world.paths);
+    CHECK(standing.highest == doctest::Approx(779.0F).epsilon(0.02));
+    CHECK(standing.covered < 1.0F);
+
+    Steering right;
+    right.right = right.runs = true;
+    player = new_player();
+    const auto aside = jump(player, right, world.paths);
+    CHECK(aside.highest == doctest::Approx(1169.0F).epsilon(0.02));
+    CHECK(player.feet().x > 2000.0F);
+    CHECK(std::abs(player.feet().z) < 1.0F);
+    player = new_player();
+    right.jumps = true;
+    run(player, right, world.paths, frame);
+    CHECK(player.motion() == Motion::Jumps);
+    right.jumps = false;
+    run(player, right, world.paths, 0.5F);
+    CHECK(player.in_the_air());
+    CHECK(player.body_turn() == doctest::Approx(256.0F).epsilon(0.02));
+
+    Steering back;
+    back.back = true;
+    back.agility.athletics = 4;
+    player = new_player();
+    CHECK(jump(player, back, world.paths).highest < 1000.0F);
+    back.agility.athletics = 5;
+    player = new_player();
+    CHECK(jump(player, back, world.paths).highest == doctest::Approx(2070.0F).epsilon(0.02));
+    CHECK(player.feet().z < -2500.0F);
+
+    using simulation::Roll;
+    const auto rolls = [&](Roll way, int athletics) {
+        auto rolling = new_player();
+        Steering steering;
+        steering.agility.athletics = athletics;
+        steering.rolls = way;
+        rolling.update(frame, steering, world.paths);
+        return rolling.motion() != Motion::Stands;
+    };
+    CHECK(!rolls(Roll::Forward, 2));
+    CHECK(rolls(Roll::Forward, 3));
+    CHECK(!rolls(Roll::Left, 1));
+    CHECK(rolls(Roll::Left, 2));
+
+    // 0.3 seconds after it has left the ground.
+    const simulation::Paths overworld([](const Vec3&, const simulation::Obstacles&) { return 0.0F; },
+                                      [](const Vec3&) { return false; });
+    const auto falls = [&](bool steam_version, const Vec3& from, const simulation::Paths& paths) {
+        auto falling = world.player_at(from, 0.0F, steam_version);
+        falling.update(frame, {}, paths);
+        const float left_at = falling.feet().y;
+        run(falling, {}, paths, 0.3F);
+        return left_at - falling.feet().y;
+    };
+    const Vec3 in_the_level{0, 3000, 0};
+    const Vec3 outdoors{20000, 3000, 20000};
+    CHECK(falls(true, in_the_level, world.paths) == doctest::Approx(4.0F / 3.0F * 8192.0F * 0.027F).epsilon(0.02));
+    CHECK(falls(true, outdoors, overworld) == doctest::Approx(4.0F / 3.0F * 2048.0F * 0.027F).epsilon(0.02));
+    CHECK(falls(false, outdoors, overworld) == doctest::Approx(falls(false, in_the_level, world.paths)));
+}
+
 TEST_CASE("a player with the Athletics for it rolls for a second, and nothing pushes it meanwhile") {
     using simulation::Roll;
     const World world({ground, box({100, 0, -4000}, {200, 200, 4000})});
@@ -357,8 +485,8 @@ struct Climbed {
 };
 
 // Jumps at what is ahead, with forward held until it is down again.
-Climbed jump_at(const World& world, bool runs = false) {
-    Climbed climbed{{}, world.player_at({0, rest, 0})};
+Climbed jump_at(const World& world, bool runs = false, bool steam_version = false) {
+    Climbed climbed{{}, world.player_at({0, rest, 0}, 0.0F, steam_version)};
     auto steering = forward(runs);
     steering.jumps = true;
     for (float left = 5.0F; left > 0.0F; left -= frame) {
@@ -390,6 +518,9 @@ TEST_CASE("a player that jumps at a wall climbs the ledge on it, if its hands re
         auto after = climbed.player;
         run(after, {}, world.paths, 0.5F);
         CHECK(after.feet().y == doctest::Approx(top * units + rest));
+    }
+    for (const float top : {90.0F, 140.0F}) {
+        CHECK(jump_at(ledge(top), false, true).motions == std::vector{Motion::Jumps, Motion::Climbs, Motion::Walks});
     }
     const auto does_not_climb = [](const World& world, bool runs = false) {
         const auto climbed = jump_at(world, runs);
@@ -488,7 +619,7 @@ TEST_CASE("a player does not turn while it jumps, and does not jump again before
     steering.pitch = 1000.0F;
     player.update(frame, steering, world.paths);
     CHECK(player.heading() == 0.0F);
-    CHECK(player.pitch() == PlayerMovement::max_pitch);
+    CHECK(player.pitch() == 224.0F);
     CHECK(player.feet().y - high < 30.0F);
 }
 
@@ -1680,6 +1811,7 @@ TEST_CASE("what a player plays follows from how it moves") {
     };
     table.actions[action::stand].plays = {{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
     loops(action::walk, 1);
+    loops(action::run, 2);
     loops(action::wade, 40);
     loops(action::jump, 7);
     loops(action::hop_left, 30);
@@ -1699,7 +1831,7 @@ TEST_CASE("what a player plays follows from how it moves") {
         set.animations[number].duration = number == 80 ? 2.067F : 1.0F;
     }
     CHECK(player.animations() ==
-          std::set<std::uint8_t>{0, 1, 7, 8, 9, 19, 30, 32, 40, 62, 80, 132, 133, 137, 138, 139, 170});
+          std::set<std::uint8_t>{0, 1, 2, 7, 8, 9, 19, 30, 32, 40, 62, 80, 132, 133, 137, 138, 139, 170});
     double now = 0.0;
     player.start(set, now);
     const auto plays_after = [&](const Steering& steering, float seconds) {
@@ -1803,6 +1935,29 @@ TEST_CASE("what a player plays follows from how it moves") {
     plays_after(aside, 1.0F);
     CHECK(player.drawn().heading == 1024.0F - 48.0F);
     CHECK(plays_after({}, 1.5F) == 0);
+
+    // In the Steam release it runs to a side, and what it plays goes at the pace of its feet.
+    simulation::PlayerCharacter of_steam(30, {0, rest, 0}, 0.0F, table);
+    of_steam.movement.move_as_in(true);
+    of_steam.start(set, now);
+    const auto plays = [&](const Steering& steering) {
+        for (int i = 0; i < 30; ++i) {
+            now += frame;
+            of_steam.update(frame, now, steering, world.paths);
+        }
+        const auto* base = of_steam.playing().find(model::Playback::Role::Base);
+        REQUIRE(base != nullptr);
+        return std::pair{static_cast<int>(base->number), base->speed};
+    };
+    Steering to_the_right;
+    to_the_right.right = true;
+    CHECK(plays(to_the_right) == std::pair{2, 1.0F});
+    CHECK(plays(forward(true)) == std::pair{2, 1.35F});
+    auto slowly = forward(true);
+    slowly.pace = 0.5F;
+    CHECK(plays(slowly) == std::pair{2, 0.675F});
+    CHECK(plays(forward()) == std::pair{1, 1.0F});
+    CHECK(plays({}) == std::pair{0, 1.0F});
 
     player.movement.set_position({0, 3000, 0});
     CHECK(plays_after({}, 0.9F) == 19);

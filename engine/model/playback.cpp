@@ -162,6 +162,15 @@ void Playback::wait(double seconds) {
     }
 }
 
+void Playback::set_speed(Role role, float speed, double now) {
+    for (auto& layer : layers) {
+        if (layer.role == role && layer.loops == 0 && layer.speed != speed && speed > 0.0F) {
+            layer.started = now - (now - layer.started) * static_cast<double>(layer.speed) / static_cast<double>(speed);
+            layer.speed = speed;
+        }
+    }
+}
+
 void Playback::update(double now) {
     std::erase_if(layers, [&](const Layer& layer) { return layer.ends <= now; });
     const bool without_base = find(Role::Base) == nullptr;

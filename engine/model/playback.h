@@ -109,6 +109,8 @@ struct Playback {
     void stop() { layers.clear(); }
     // Puts everything off by `seconds`: called for each frame, it holds the pose still.
     void wait(double seconds);
+    // Has a looping animation go on at another rate from the pose that it shows at `now`.
+    void set_speed(Role role, float speed, double now);
     // Drops the animations and easing that have ended by `now`. If the base has ended, the queued
     // animation becomes the base.
     void update(double now);

@@ -165,6 +165,8 @@ private:
 
     std::size_t action_now() const;
     bool on_its_feet() const;
+    // Steam release: the playback rate of the animation of going, by how it goes (`004af370`).
+    float rate_of_going(const Steering& steering) const;
     rules::Footing footing() const;
     int iron_will(const rules::CombatRules& combat_rules) const;
     bool gets_ready_to_strike();
