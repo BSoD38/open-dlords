@@ -996,6 +996,12 @@ TEST_CASE("a player of the Collector's Edition spends what it earns on attribute
     CHECK(character.skills.at(2) == 2);
     CHECK(character.skill_experience.at(2) == 5);
     CHECK(!growth.add_skill_experience(character, 2, 5, 2));
+    // A price below what is gained already asks for nothing, and gives no points back.
+    auto learned = character;
+    learned.skill_experience[2] = 100000;
+    CHECK(growth.price_of_skill(learned, 2) == 0);
+    CHECK(growth.raise_skill(learned, 2));
+    CHECK(learned.points == character.points);
     CHECK(!growth.add_skill_experience(character, 4, 5, 9));
     CHECK(growth.raise_skill(character, 2));
     CHECK(character.skills.at(2) == 3);

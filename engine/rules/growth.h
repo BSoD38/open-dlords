@@ -54,9 +54,10 @@ public:
     void add_attack_experience(data::Character& character, std::size_t skill, int target_level,
                                std::minstd_rand& random) const;
 
-private:
+    // Whether the player may learn the skill at all, by its classes.
     bool may_have(const data::Character& character, std::size_t skill) const;
 
+private:
     bool steam_version_;
     const data::CharacterRules* rules_;
 };

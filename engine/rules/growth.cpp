@@ -124,8 +124,10 @@ std::optional<int> Growth::price_of_skill(const data::Character& character, std:
         return level < character.level ? std::optional(1) : std::nullopt;
     }
     const auto gained_experience = character.skill_experience.find(static_cast<std::uint8_t>(skill));
-    return skill_experience_for_next_level(character, skill) -
-           (gained_experience != character.skill_experience.end() ? gained_experience->second : 0);
+    // The price can fall below what is gained already, by a point of Intellect or another class.
+    return std::max(skill_experience_for_next_level(character, skill) -
+                        (gained_experience != character.skill_experience.end() ? gained_experience->second : 0),
+                    0);
 }
 
 int Growth::skill_experience_for_next_level(const data::Character& character, std::size_t skill) const {
