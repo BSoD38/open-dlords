@@ -139,6 +139,27 @@ No guard goes up in a jump, in a roll or on a ledge (`00443a40`). No attack star
 ledge, but one does [in a jump](combat.md#an-attack) (`00443af0`). Who rolls or hangs on a ledge is
 not pushed and does not stagger, but is hit as ever.
 
+## Ledges
+
+In a level a player climbs a ledge that it jumps at (`00541140`). In a jump ahead that a wall
+stops the game looks for the ledge up to 256 over the player's head, or as high as the ceiling lets
+it: from there the way ahead has to be free for 768 units, and the ground under the end of it is the
+ledge. The player will stand 192 beyond the edge. A place that is no more than 1280 over the ground
+under the player is not climbed. No skill is asked for.
+
+Then the climb (`0048ffa0`):
+
+1. While the hands are under the ledge the player rises by 3200 a second, less the pull of a drop
+   with a `C` of 1434 that counts from the start of the jump. When that wins, the player lets go.
+2. Action 29 plays, for 1.87 seconds. The body is drawn where the player will stand, lower by the
+   height of a bone in its pose, so that this bone stays at the ledge: the left hand for 1.2 seconds,
+   the right shin until 1.4, and then the toes of the left foot.
+3. The feet, which the camera follows, come after from 0.53 seconds on.
+
+It neither turns nor steers meanwhile. One that dies falls.
+
+A swimmer at the surface climbs onto a bank the same way, when it swims at it and jumps.
+
 ## In water
 
 Nobody runs in water. With its feet in it a player goes forward at 2688, the speed of a walk,
@@ -255,8 +276,16 @@ Not as in the game:
 - It stands and swings in the weapon stance of the weapon that it has when the scene is
   made, and is [dressed](monsters-and-items.md#what-a-player-wears-and-holds) in what it
   wears then. One with empty hands never passes the time with actions 37 and 38.
-- It does not climb ladders, nor pull itself up a ledge. A jump in the water takes it onto a
-  bank instead, one that is no higher than the jump goes.
+- It does not climb ladders.
+- The way to a ledge is looked for with the collision hull alone, where the game has lines without a
+  width for a part of it. The player does not climb where the ceiling over the ledge is too low to
+  stand, where the ledge is steeper than 45 degrees, or where a creature or a prop is in its place.
+- A ledge that is less than some 1,430 over the ground is climbed by a player that stands before it.
+  The game waits until the hands have come down to the ledge, and there the player lands before.
+- The feet go up first and then onto the ledge, by the time and not by the frame, so that they are
+  never in the wall. One that lets go falls from where they are.
+- On the overworld, where nobody climbs, a jump in the water takes the player straight onto a bank
+  that is no higher than the jump goes.
 - Somebody whom a door pushes does not push others.
 - With the setting `run_diagonally` of
   [`settings.json`](../formats/configuration.md#what-the-code-here-does) forward and a sideways key
@@ -451,7 +480,8 @@ overworld. [What a liquid does](#in-water) was: the same.
 - Of the Steam release: the routines that were not set beside the Collector's Edition's,
   and that the engine moves the player of either release by the Collector's
   Edition's numbers.
+- Whether the climb of the Steam release (`004a6ee0`) has the same numbers.
 - What a fall costs. Four floors of `KhadsChamber34` fall away under the player and drop
   it some 10,000 units into a pool.
-- Ladders and ledges.
+- Ladders.
 - Which creatures lose 1000 to a door.

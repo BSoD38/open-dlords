@@ -313,9 +313,9 @@ is built in this phase at the latest.
 - [x] Movement and collision of the player, the camera that follows it, and doors that
       push, crush or wait for who is in their way
       ([systems/player-movement.md](systems/player-movement.md))
-- [x] The moves of the player that take a skill
+- [x] Climbing ledges, and the moves of the player that take a skill
       ([systems/player-movement.md](systems/player-movement.md#the-moves-of-athletics))
-- [ ] Ladders and ledges
+- [ ] Ladders
 - [ ] The Steam release's own numbers for the player's movement, which the engine moves by the
       Collector's Edition's
       ([systems/player-movement.md](systems/player-movement.md#the-steam-release)), for the models

@@ -21,6 +21,11 @@ struct Floor {
 // slides along walls, and climbs steps no higher than `max_step_height`.
 formats::Vec3 slide(const Paths& paths, const Body& body, const formats::Vec3& feet, const formats::Vec3& by,
                     float max_step_height);
+// Where a body at `feet`, which touches a wall ahead of it, stands once it has pulled itself up the ledge on that wall.
+// `step` is how far it goes in this step. Nothing where it finds no ledge in reach with room to stand on, or one so low
+// that it can jump onto it, and nothing on the overworld (1.5C `00541140`).
+std::optional<formats::Vec3> ledge_ahead(const Paths& paths, std::uint32_t number, const Body& body,
+                                         const formats::Vec3& feet, float heading, float step);
 // How far it can move straight up, at most `rise`.
 float headroom(const Paths& paths, const Body& body, const formats::Vec3& feet, float rise);
 // The floor or the top of a prop under a place, at most `below` under it. A prop top may also be at most `above` over

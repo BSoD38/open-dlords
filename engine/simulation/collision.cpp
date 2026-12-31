@@ -117,6 +117,56 @@ Vec3 slide(const Paths& paths, const Body& body, const Vec3& feet, const Vec3& b
     return feet;
 }
 
+std::optional<Vec3> ledge_ahead(const Paths& paths, std::uint32_t number, const Body& body, const Vec3& feet,
+                                float heading, float step) {
+    constexpr float reach_over_its_head = 256.0F;
+    constexpr float under_the_ceiling = 16.0F;
+    constexpr float reach_ahead = 768.0F;
+    constexpr float under_the_edge = 16.0F;
+    // The collision hull of a level is 512 off its walls, and the body stands 192 beyond the edge.
+    constexpr float beyond_the_hull = 512.0F + 192.0F;
+    constexpr float min_height = 1280.0F;
+    // Steeper ground does not hold a player.
+    constexpr float min_ledge_normal = 0.7071F;
+    if (paths.level() == nullptr) {
+        return std::nullopt;
+    }
+    const auto sweep = [&](const Vec3& from, const Vec3& to) {
+        return level::sweep(*paths.level(), from * units, to * units, paths.obstacles().doors());
+    };
+    const float room = headroom(paths, body, feet, reach_over_its_head);
+    const auto top =
+        raised(feet, body.height + (room < reach_over_its_head ? std::max(room - under_the_ceiling, 0.0F) : room));
+    const auto ahead = direction_of(heading) * (reach_ahead + step);
+    if (sweep(top, top + ahead).normal) {
+        return std::nullopt;
+    }
+    const auto edge = sweep(top + ahead, feet + ahead);
+    if (!edge.normal) {
+        return std::nullopt;
+    }
+    const Vec3 under{feet.x, edge.end.y * world_units_per_level_unit - under_the_edge, feet.z};
+    const auto wall = sweep(under, under + ahead);
+    if (!wall.normal) {
+        return std::nullopt;
+    }
+    const auto at = wall.end * world_units_per_level_unit + direction_of(heading) * beyond_the_hull;
+    const Vec3 over{at.x, top.y, at.z};
+    const auto floor = floor_near(paths, over, 0.0F, top.y - feet.y);
+    if (!floor || floor->normal.y < min_ledge_normal) {
+        return std::nullopt;
+    }
+    const Vec3 stands{at.x, floor->height, at.z};
+    const auto below = ground_below(paths, feet, 0.0F);
+    const bool is_high = !below || stands.y - *below > min_height;
+    const bool fits = headroom(paths, {body.radius, 0.0F}, stands, body.height) >= body.height - next_to_nothing;
+    if (!is_high || !fits) {
+        return std::nullopt;
+    }
+    const auto beside = out_of_the_way(paths, number, body, stands, stands, Walk::max_step_height);
+    return beside && flat_length(*beside - stands) < next_to_nothing ? std::optional(stands) : std::nullopt;
+}
+
 float headroom(const Paths& paths, const Body& body, const Vec3& feet, float rise) {
     if (rise <= 0.0F) {
         return 0.0F;

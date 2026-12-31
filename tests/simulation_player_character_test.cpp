@@ -10,6 +10,9 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <string_view>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace odl;
@@ -336,6 +339,140 @@ TEST_CASE("a player with the Athletics for it rolls for a second, and nothing pu
     run(fast, runs.second, world.paths, 0.9F);
     CHECK(slow.feet().z == doctest::Approx(2688.0F * 0.9F).epsilon(0.1));
     CHECK(fast.feet().z == doctest::Approx(4704.0F * 0.9F).epsilon(0.12));
+}
+
+namespace {
+
+// A block with its top `top` level units over the ground, 40 ahead of a player at the origin, under whatever `above` is.
+World ledge(float top, const std::vector<Planes>& above = {}) {
+    std::vector<Planes> solids{ground, box({-4000, 0, 40}, {4000, top, 400})};
+    solids.insert(solids.end(), above.begin(), above.end());
+    return World(solids);
+}
+
+struct Climbed {
+    std::vector<Motion> motions;
+    PlayerMovement player;
+    float seconds_on_the_ledge = 0;
+};
+
+// Jumps at what is ahead, with forward held until it is down again.
+Climbed jump_at(const World& world, bool runs = false) {
+    Climbed climbed{{}, world.player_at({0, rest, 0})};
+    auto steering = forward(runs);
+    steering.jumps = true;
+    for (float left = 5.0F; left > 0.0F; left -= frame) {
+        climbed.player.update(frame, steering, world.paths);
+        steering.jumps = false;
+        if (climbed.motions.empty() || climbed.motions.back() != climbed.player.motion()) {
+            climbed.motions.push_back(climbed.player.motion());
+        }
+        climbed.seconds_on_the_ledge += climbed.player.climb() ? frame : 0.0F;
+        if (!climbed.player.in_the_air()) {
+            break;
+        }
+    }
+    return climbed;
+}
+
+} // namespace
+
+TEST_CASE("a player that jumps at a wall climbs the ledge on it, if its hands reach it and it has room there") {
+    for (const float top : {82.0F, 90.0F, 110.0F, 140.0F, 160.0F}) {
+        CAPTURE(top);
+        const auto world = ledge(top);
+        const auto climbed = jump_at(world);
+        CHECK(climbed.motions == std::vector{Motion::Jumps, Motion::Climbs, Motion::Walks});
+        CHECK(climbed.player.feet().y == doctest::Approx(top * units + rest));
+        CHECK(climbed.player.feet().z == doctest::Approx(40.0F * units + 704.0F).epsilon(0.02));
+        CHECK(climbed.seconds_on_the_ledge == doctest::Approx(1.8667F).epsilon(0.02));
+        CHECK(!climbed.player.landed_after());
+        auto after = climbed.player;
+        run(after, {}, world.paths, 0.5F);
+        CHECK(after.feet().y == doctest::Approx(top * units + rest));
+    }
+    const auto does_not_climb = [](const World& world, bool runs = false) {
+        const auto climbed = jump_at(world, runs);
+        CAPTURE(climbed.player.feet().y);
+        return std::ranges::find(climbed.motions, Motion::Climbs) == climbed.motions.end();
+    };
+    // Low enough to jump onto, and out of reach.
+    CHECK(does_not_climb(ledge(60.0F), true));
+    CHECK(does_not_climb(ledge(180.0F)));
+    // Under a ceiling that is too low to stand there, or to jump at all.
+    CHECK(does_not_climb(ledge(110.0F, {box({-4000, 110.0F + 100.0F, 40}, {4000, 400, 400})})));
+    CHECK(does_not_climb(ledge(110.0F, {box({-4000, 104, -4000}, {4000, 400, 4000})})));
+    CHECK(!does_not_climb(ledge(110.0F, {box({-4000, 110.0F + 106.0F, 40}, {4000, 400, 400})})));
+    // Too steep to stand on.
+    const Planes steep{{{0, 0.6F, -0.8F}, 0.6F * 90.0F - 0.8F * 40.0F, 3}, {{0, 0, -1}, -40, 5}, {{0, 0, 1}, 400, 2}};
+    CHECK(does_not_climb(World({ground, steep})));
+}
+
+TEST_CASE("somebody on a ledge leaves no room to climb it") {
+    auto world = ledge(110.0F);
+    world.obstacles.set_creature(7, {358.0F, height}, {0, 110.0F * units + rest, 40.0F * units + 704.0F});
+    const auto climbed = jump_at(world);
+    CHECK(climbed.motions == std::vector{Motion::Jumps, Motion::Walks});
+}
+
+TEST_CASE("nothing moves a player that climbs until it lets go, and then it falls beside the wall") {
+    const auto world = ledge(140.0F);
+    const auto climbing = [&](float seconds) {
+        auto player = world.player_at({0, rest, 0});
+        auto steering = forward();
+        steering.jumps = true;
+        do {
+            player.update(frame, steering, world.paths);
+            steering.jumps = false;
+        } while (player.motion() != Motion::Climbs);
+        steering.turn = 10.0F;
+        steering.left = true;
+        run(player, steering, world.paths, seconds);
+        return player;
+    };
+    auto player = climbing(0.3F);
+    CHECK(player.heading() == 0.0F);
+    CHECK(!player.can_turn());
+    CHECK(player.in_the_air());
+    const auto from = player.feet();
+    CHECK(from.x == 0.0F);
+    player.push({0, 0, -8000});
+    run(player, {}, world.paths, 0.1F);
+    CHECK(player.feet() == from);
+    for (const float seconds : {0.3F, 0.9F, 1.5F}) {
+        CAPTURE(seconds);
+        auto let_go = climbing(seconds);
+        let_go.break_off();
+        CHECK(!let_go.climb());
+        run(let_go, {}, world.paths, frame);
+        CHECK(let_go.motion() == Motion::Stands);
+        run(let_go, {}, world.paths, 2.0F);
+        CHECK(!let_go.in_the_air());
+        const float at = seconds < 1.2F ? 0.0F : 140.0F * units;
+        CHECK(let_go.feet().y == doctest::Approx(at + rest));
+    }
+    auto carried = climbing(0.9F);
+    carried.set_position({0, 1000, -2000});
+    run(carried, {}, world.paths, 1.0F);
+    CHECK(carried.feet() == Vec3{0, rest, -2000});
+}
+
+TEST_CASE("a player climbs out of the water onto a bank with a jump") {
+    const World world({box({-4000, -464, -4000}, {4000, -400, 4000}), box({-4000, -400, 40}, {4000, 10, 400})},
+                      box({-4000, -400, -4000}, {4000, 0, 40}));
+    auto player = world.player_at({0, -90.0F * units, -500});
+    run(player, forward(), world.paths, 2.0F);
+    CHECK(player.swims());
+    CHECK(player.feet().z < 40.0F * units);
+    auto steering = forward();
+    steering.jumps = true;
+    player.update(frame, steering, world.paths);
+    run(player, forward(), world.paths, 0.2F);
+    CHECK(player.motion() == Motion::Climbs);
+    CHECK(!player.swims());
+    run(player, {}, world.paths, 2.0F);
+    CHECK(player.motion() == Motion::Stands);
+    CHECK(player.feet().y == doctest::Approx(10.0F * units + rest));
 }
 
 TEST_CASE("a player does not turn while it jumps, and does not jump again before it is down") {
@@ -1491,6 +1628,7 @@ TEST_CASE("what a player plays follows from how it moves") {
     loops(action::jump, 7);
     loops(action::hop_left, 30);
     loops(action::roll_forward, 32);
+    table.actions[action::climb].plays = {{PlaybackMode::Once, 80, 80, std::uint8_t{0}, 0.0F, 0.3F}};
     table.actions[action::land].plays = {{PlaybackMode::Once, 8, 8, std::uint8_t{0}, 0.0F, 0.0F}};
     table.actions[action::land_hard].plays = {{PlaybackMode::Once, 19, 19, std::uint8_t{0}, 0.0F, 0.0F}};
     for (const std::uint8_t idle : std::array<std::uint8_t, 5>{32, 33, 37, 38, 39}) {
@@ -1502,10 +1640,10 @@ TEST_CASE("what a player plays follows from how it moves") {
     simulation::PlayerCharacter player(30, {0, rest, 0}, 0.0F, table);
     model::AnimationSet set;
     for (const auto number : player.animations()) {
-        set.animations[number].duration = 1.0F;
+        set.animations[number].duration = number == 80 ? 2.067F : 1.0F;
     }
     CHECK(player.animations() ==
-          std::set<std::uint8_t>{0, 1, 7, 8, 9, 19, 30, 32, 40, 62, 132, 133, 137, 138, 139, 170});
+          std::set<std::uint8_t>{0, 1, 7, 8, 9, 19, 30, 32, 40, 62, 80, 132, 133, 137, 138, 139, 170});
     double now = 0.0;
     player.start(set, now);
     const auto plays_after = [&](const Steering& steering, float seconds) {
@@ -1540,6 +1678,39 @@ TEST_CASE("what a player plays follows from how it moves") {
     CHECK(plays_after({}, 0.2F) == 0);
     CHECK(plays_after({}, 2.0F) == 132);
     CHECK(plays_after(forward(), frame) == 1);
+    // A climb eases into standing by itself.
+    const auto high = ledge(110.0F);
+    simulation::PlayerCharacter climber(30, {0, rest, 0}, 0.0F, table);
+    climber.start(set, 0.0);
+    auto jumps_ahead = forward();
+    jumps_ahead.jumps = true;
+    std::vector<std::string_view> holds_on_with;
+    float climbs_for = 0.0F;
+    for (int i = 1; i <= 300; ++i) {
+        climber.update(frame, static_cast<double>(i) * frame, jumps_ahead, high.paths);
+        jumps_ahead = climber.movement.climb() ? Steering{} : forward();
+        const auto bone = climber.holds_on_with();
+        CHECK(bone.has_value() == climber.movement.climb().has_value());
+        if (!bone) {
+            if (climbs_for > 0.0F) {
+                break;
+            }
+            continue;
+        }
+        climbs_for += frame;
+        CHECK(!climber.can_use_items());
+        CHECK(climber.playing().find(model::Playback::Role::Base)->number == 80);
+        CHECK(climber.drawn().position == climber.movement.climb()->stands);
+        if (holds_on_with.empty() || holds_on_with.back() != *bone) {
+            holds_on_with.push_back(*bone);
+        }
+    }
+    CHECK(holds_on_with == std::vector<std::string_view>{"Bip01 L Hand", "Bip01 R Calf", "Bip01 L Toe0"});
+    CHECK(climber.movement.motion() == Motion::Stands);
+    CHECK(climber.drawn().position.y == doctest::Approx(110.0F * units + rest));
+    CHECK(climber.playing().find(model::Playback::Role::Base)->number == 80);
+    CHECK(climber.playing().find(model::Playback::Role::Next)->number == 0);
+
     // From here on the player plays the game's idle animations in order, none of them on the `Overlay` layer.
     std::vector<int> idles;
     int before = 1;

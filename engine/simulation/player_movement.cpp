@@ -80,6 +80,17 @@ constexpr float speed_of_a_side_roll = 1.5F * sideways_speed;
 // For so long after a roll the speeds still ease as in the roll.
 constexpr float seconds_after_a_roll = 0.2F;
 
+// Ledges (1.5C `0048ffa0`). In the first pose of the climb the hands are this high over the feet. A jump goes on while
+// they are higher over the ledge than `hands_over_a_ledge`, unless the player is as close to the ground.
+constexpr float reach_of_the_hands = 1490.0F;
+constexpr float hands_over_a_ledge = 128.0F;
+constexpr float rise_to_a_ledge = 3200.0F;
+constexpr float pull_on_a_rise_to_a_ledge = 0.35F * drop_in_a_jump;
+// The seconds of the climb between which the feet go up, and then onto the ledge.
+constexpr float climbs_up_from = 0.5333F;
+constexpr float climbs_onto_from = 1.2F;
+constexpr float seconds_of_a_climb = 1.8667F;
+
 // It slides on ground that is steeper than 45 degrees.
 constexpr float steepest = 0.7071F;
 constexpr float slide_speed = 8192.0F;
@@ -105,8 +116,19 @@ constexpr float catching_up = 1.5F;
 constexpr float recognised_as_a_fall = 512.0F;
 constexpr float out_of_the_world = 65536.0F;
 
+// Whether something was in the way of a body that was to go `by` over the ground and got from `from` to `to`.
+bool stopped_short(const Vec3& from, const Vec3& by, const Vec3& to) {
+    return std::hypot(from.x + by.x - to.x, from.z + by.z - to.z) > next_to_nothing;
+}
+
 float eased(float value, float target, float ease, float seconds) {
     return target + (value - target) * std::exp(-ease * seconds);
+}
+
+// From 0 at `from` to 1 at `to`, setting off and arriving gently.
+float share_between(float from, float to, float now) {
+    const float share = std::clamp((now - from) / (to - from), 0.0F, 1.0F);
+    return share * share * (3.0F - 2.0F * share);
 }
 
 // The speed factor for moving backwards and for moving only sideways (1.5C `00403f30`, `00404200`).
@@ -232,6 +254,85 @@ void PlayerMovement::land(const Floor& floor) {
     jump_.reset();
 }
 
+void PlayerMovement::break_off() {
+    rolling_.reset();
+    if (climb_) {
+        climb_.reset();
+        jump_.reset();
+        motion_ = Motion::Stands;
+        leave_the_ground();
+    }
+}
+
+void PlayerMovement::set_position(const Vec3& feet) {
+    feet_ = feet;
+    if (climb_) {
+        break_off();
+    }
+}
+
+void PlayerMovement::reach_for_a_ledge(float step, const Paths& paths) {
+    const auto to = ledge_ahead(paths, level::player_number, body_, feet_, heading_, step);
+    if (!to) {
+        return;
+    }
+    const float rise = to->y - reach_of_the_hands - feet_.y;
+    if (!swims_ && rise < -hands_over_a_ledge && !floor_near(paths, feet_, 0.0F, hands_over_a_ledge)) {
+        return;
+    }
+    // The drop catches up with the rise at this time in the air, and takes the hands no higher.
+    const float rises_until = std::sqrt(rise_to_a_ledge / pull_on_a_rise_to_a_ledge) / 2.0F;
+    const float since = swims_ ? 0.0F : std::min(in_the_air_for_, rises_until);
+    const float max_rise =
+        rise_to_a_ledge * (rises_until - since) - drop_between(pull_on_a_rise_to_a_ledge, since, rises_until);
+    if (rise > max_rise || headroom(paths, body_, feet_, rise) < rise - next_to_nothing) {
+        return;
+    }
+    climb_ = Climbing{feet_, *to};
+    in_the_air_for_ = since;
+    forward_speed_ = 0.0F;
+    sideways_speed_ = 0.0F;
+    push_ = {};
+    buoyed_up_ = 0.0F;
+    in_water_ = swims_ = submerged_ = false;
+}
+
+// shortcut: when a door carries the ledge off meanwhile, the player still ends where the ledge was; have it go along once
+// a door of a level is climbed.
+void PlayerMovement::climb_on(float seconds, const Paths& paths) {
+    auto& climb = *climb_;
+    if (!climb.seconds) {
+        const float left = climb.to.y - reach_of_the_hands - feet_.y;
+        if (left > next_to_nothing) {
+            const float from = in_the_air_for_;
+            in_the_air_for_ += seconds;
+            const float drop = drop_between(pull_on_a_rise_to_a_ledge, from, in_the_air_for_);
+            const float rise = std::min(rise_to_a_ledge * seconds - drop, left);
+            const float room = headroom(paths, body_, feet_, rise);
+            feet_.y += room;
+            if (room < rise - next_to_nothing || rise <= 0.0F) {
+                break_off();
+            }
+            return;
+        }
+        climb.from = feet_;
+        climb.seconds = 0.0F;
+        jump_.reset();
+    }
+    *climb.seconds += seconds;
+    const float up = share_between(climbs_up_from, climbs_onto_from, *climb.seconds);
+    const float onto = share_between(climbs_onto_from, seconds_of_a_climb, *climb.seconds);
+    feet_ = {std::lerp(climb.from.x, climb.to.x, onto), std::lerp(climb.from.y, climb.to.y, up),
+             std::lerp(climb.from.z, climb.to.z, onto)};
+    if (*climb.seconds >= seconds_of_a_climb) {
+        land({climb.to.y});
+        landed_after_.reset();
+        last_footing_ = feet_;
+        motion_ = Motion::Stands;
+        climb_.reset();
+    }
+}
+
 void PlayerMovement::keep_speed_towards(float forward, float sideways) {
     forward_speed_ = forward_speed_ * forward > 0.0F ? forward_speed_ : 0.0F;
     sideways_speed_ = sideways_speed_ * sideways > 0.0F ? sideways_speed_ : 0.0F;
@@ -335,7 +436,10 @@ void PlayerMovement::walk(float seconds, const Paths& paths) {
 void PlayerMovement::fly(float seconds, const Paths& paths) {
     const float from = in_the_air_for_;
     in_the_air_for_ += seconds;
-    feet_ = across(velocity() * seconds + push_.step(seconds), max_step_height_in_the_air, paths);
+    const auto by = velocity() * seconds + push_.step(seconds);
+    const auto to = across(by, max_step_height_in_the_air, paths);
+    const bool is_stopped = stopped_short(feet_, by, to);
+    feet_ = to;
     const float climb = jump_ ? jump_->rise * seconds - drop_between(jump_->drag, from, in_the_air_for_)
                               : -drop_between(drop_in_a_fall, from, in_the_air_for_);
     const auto moved = climbed(paths, body_, feet_, climb, max_step_height_in_the_air);
@@ -357,14 +461,26 @@ void PlayerMovement::fly(float seconds, const Paths& paths) {
         land({feet_.y});
         landed_after_.reset();
     }
+    if (is_stopped && jump_ && jump_->motion == Motion::Jumps) {
+        reach_for_a_ledge(std::hypot(by.x, by.z), paths);
+    }
 }
 
 void PlayerMovement::swim(float seconds, float depth, const Paths& paths) {
     const float float_at = feet_.y + depth - body_.height * swims_from;
-    // shortcut: a jump takes it out of the water onto a bank as high as the jump goes; have it pull itself up once it
-    // can climb ledges.
-    const float reaches = buoyed_up_ > 0.0F ? jump_in_water / ease_of_a_jump_in_water : Walk::max_step_height;
-    feet_ = across(velocity() * (in_water * seconds) + push_.step(seconds) * push_in_water, reaches, paths);
+    // Nobody climbs on the overworld, so there a jump takes it straight onto a bank as high as the jump goes.
+    const float reaches = buoyed_up_ > 0.0F && paths.level() == nullptr ? jump_in_water / ease_of_a_jump_in_water
+                                                                        : Walk::max_step_height;
+    const auto by = velocity() * (in_water * seconds) + push_.step(seconds) * push_in_water;
+    const auto to = across(by, reaches, paths);
+    const bool is_stopped = stopped_short(feet_, by, to);
+    feet_ = to;
+    if (is_stopped && buoyed_up_ > 0.0F && !submerged_ && goes_ahead()) {
+        reach_for_a_ledge(std::hypot(by.x, by.z), paths);
+        if (climb_) {
+            return;
+        }
+    }
     float climb = -pitch_ * forward_speed_ / 256.0F * seconds;
     if (!submerged_) {
         climb = std::min(climb + rise_at_the_surface * seconds, std::max(float_at - feet_.y, -drift * seconds));
@@ -388,6 +504,9 @@ void PlayerMovement::swim(float seconds, float depth, const Paths& paths) {
 }
 
 PlayerMovement::Motion PlayerMovement::motion_now(const Steering& steering) const {
+    if (climb_ && climb_->seconds) {
+        return Motion::Climbs;
+    }
     if (swims_) {
         const bool goes = steering.forward != steering.back || steering.left != steering.right;
         return goes ? Motion::Swims : Motion::Stands;
@@ -414,6 +533,10 @@ PlayerMovement::Motion PlayerMovement::motion_now(const Steering& steering) cons
 }
 
 void PlayerMovement::step(float seconds, const Steering& steering, const Paths& paths) {
+    if (climb_) {
+        climb_on(seconds, paths);
+        return;
+    }
     ease_speeds(seconds, steering);
     const float depth = depth_in(Liquid::Water, paths, body_, feet_);
     in_water_ = depth > 0.0F;

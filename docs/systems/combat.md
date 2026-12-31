@@ -224,7 +224,7 @@ after 0.4 and 0.9. With Kung Fu the three combos are 0x2f for one that goes ahea
 step to the left and 0x33 for one to the right, and the attack of a step back hits after 0.2
 and 0.53 seconds. The [hops](player-movement.md#the-moves-of-athletics) of Athletics count as the
 steps of their side. A player in a jump has style 1, or 0x3b with Kung Fu, and its damage is a quarter
-more. One that rolls starts no attack (`00443af0`). The attacks of all these
+more. One that rolls or climbs a ledge starts no attack (`00443af0`). The attacks of all these
 combos, their hits, their sweeps and their times are those of the body types [in the table
 below](#the-moves-of-each-body-type) that hold their weapon alike: 62 for one hand, 80 for
 both, 101 for a weapon in each hand, 71 for a pole and 136 for Kung Fu. The weapon stance 4

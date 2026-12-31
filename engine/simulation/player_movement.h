@@ -6,6 +6,7 @@
 #include "engine/simulation/push.h"
 #include "engine/simulation/walking.h"
 
+#include <cmath>
 #include <cstdint>
 #include <optional>
 
@@ -50,8 +51,8 @@ struct Steering {
     float pitch = 0;
 };
 
-// How a player character moves, in world units: walking, running, jumping, rolling, falling and swimming. See
-// docs/systems/player-movement.md.
+// How a player character moves, in world units: walking, running, jumping, rolling, falling, swimming and climbing
+// ledges. See docs/systems/player-movement.md.
 class PlayerMovement {
 public:
     enum class Motion : std::uint8_t {
@@ -68,6 +69,7 @@ public:
         RollsForward,
         RollsLeft,
         RollsRight,
+        Climbs,
         Falls,
         Swims,
     };
@@ -80,20 +82,20 @@ public:
 
     void update(float seconds, const Steering& steering, const Paths& paths);
     // Sets the position, when a door or an event moves it.
-    void set_position(const formats::Vec3& feet) { feet_ = feet; }
+    void set_position(const formats::Vec3& feet);
     void face(float heading) { heading_ = heading; }
-    // Nobody turns during a jump.
-    bool can_turn() const { return !jump_; }
-    // Nothing pushes or staggers a player that rolls.
-    bool stands_firm() const { return rolls(); }
+    // Nobody turns during a jump or on a ledge.
+    bool can_turn() const { return !jump_ && !climb_; }
+    // Nothing pushes or staggers a player that rolls or climbs.
+    bool stands_firm() const { return rolls() || climb_; }
     // Knocks it back. `velocity` is the initial velocity.
     void push(const formats::Vec3& velocity) {
         if (!stands_firm()) {
             push_.add(velocity);
         }
     }
-    // Ends a roll at once.
-    void break_off() { rolling_.reset(); }
+    // Ends a roll at once, and lets go of a ledge.
+    void break_off();
 
     const formats::Vec3& feet() const { return feet_; }
     const Body& body() const { return body_; }
@@ -108,6 +110,14 @@ public:
     // Above 0 it looks down.
     float pitch() const { return pitch_; }
     Motion motion() const { return motion_; }
+    // While it climbs a ledge: where it will stand on it, and the seconds since its hands took hold.
+    struct Climb {
+        formats::Vec3 stands;
+        float seconds = 0;
+    };
+    std::optional<Climb> climb() const {
+        return climb_ && climb_->seconds ? std::optional(Climb{climb_->to, *climb_->seconds}) : std::nullopt;
+    }
     bool swims() const { return swims_; }
     // Its feet are in water that is too shallow to swim in.
     bool wades() const { return in_water_ && !swims_; }
@@ -128,11 +138,16 @@ private:
     // The speed that a jump or a roll takes over from the movement before it: none against its own direction.
     void keep_speed_towards(float forward, float sideways);
     bool rolls() const { return rolling_ && rolling_->left > 0.0F; }
+    // Starts to climb the ledge ahead, if there is one that its hands reach. `step` is how far it goes in this step.
+    void reach_for_a_ledge(float step, const Paths& paths);
+    void climb_on(float seconds, const Paths& paths);
     void leave_the_ground();
     void land(const Floor& floor);
     // Moves along the ground and stays out of obstacles.
     formats::Vec3 across(const formats::Vec3& by, float max_step_height, const Paths& paths) const;
     formats::Vec3 velocity() const;
+    // It goes no more than 34 degrees off straight ahead.
+    bool goes_ahead() const { return forward_speed_ > 1.5F * std::abs(sideways_speed_); }
     // Nobody runs in water (1.5C `00490760`, Steam `004af370`).
     bool can_run(const Steering& steering) const { return steering.runs && !in_water_; }
     Motion motion_now(const Steering& steering) const;
@@ -172,6 +187,13 @@ private:
         float left = 0;
     };
     std::optional<Rolling> rolling_;
+    // The ledge that it climbs. `seconds` is empty while its hands still rise towards the ledge.
+    struct Climbing {
+        formats::Vec3 from;
+        formats::Vec3 to;
+        std::optional<float> seconds{};
+    };
+    std::optional<Climbing> climb_;
     float in_the_air_for_ = 0;
     float highest_ = 0;
     // How far below its feet it is drawn.

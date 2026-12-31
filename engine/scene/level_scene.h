@@ -220,6 +220,7 @@ private:
     level::CarriedEmitter emitter_of(const Showable& prop) const;
     // Gives the acting monsters their poses.
     void give_own_poses();
+    void hang_the_player(render::ModelRenderer::Instance& body) const;
     // Null for a prop that never moves.
     const simulation::ActiveProp* active_prop(std::uint32_t object) const;
     void find_lights_of(Lit& object) const;

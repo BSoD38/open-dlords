@@ -1310,6 +1310,18 @@ void LevelScene::show_active_props() {
     }
 }
 
+// Lowers a player that climbs until the bone that it holds on with is at the ledge.
+void LevelScene::hang_the_player(render::ModelRenderer::Instance& body) const {
+    const auto holds_on_with = simulation_->player()->holds_on_with();
+    if (!holds_on_with || body.pose == nullptr) {
+        return;
+    }
+    if (const auto bone = object_renderer_.drawable(body.model).bone_position(*body.pose, *holds_on_with)) {
+        const float height = (body.transform * glm::vec4(bone->x, bone->y, bone->z, 0.0F)).z;
+        body.transform[3].z -= height;
+    }
+}
+
 void LevelScene::give_own_poses() {
     const auto pose_of = [&](const model::Playback* playing, std::size_t model) {
         return playing != nullptr
@@ -1321,6 +1333,9 @@ void LevelScene::give_own_poses() {
             monster.actor ? simulation_->actors()[*monster.actor].playing() : &simulation_->player()->playing();
         auto& object = objects_[monster.object];
         object.pose = pose_of(playing, object.model);
+        if (!monster.actor) {
+            hang_the_player(object);
+        }
         for (const auto index : monster.pieces) {
             auto& piece = pieces_[index];
             piece.pose = pose_of(playing, piece.model);

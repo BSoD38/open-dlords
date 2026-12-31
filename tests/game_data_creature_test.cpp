@@ -124,6 +124,7 @@ RELEASE_TEST_CASE("game data: a player character gets about in every level, and 
         std::size_t swims = 0;
         std::size_t falls = 0;
         std::size_t rolls = 0;
+        std::size_t climbs = 0;
         std::size_t put_back = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
@@ -170,7 +171,9 @@ RELEASE_TEST_CASE("game data: a player character gets about in every level, and 
                         jumps += steering.jumps;
                     }
                     const auto before = player.feet();
+                    const bool was_climbing = player.climb().has_value();
                     player.update(1.0F / 30.0F, steering, paths);
+                    climbs += was_climbing && !player.climb();
                     steering.turn = 0.0F;
                     steering.jumps = false;
                     steering.rolls.reset();
@@ -209,6 +212,7 @@ RELEASE_TEST_CASE("game data: a player character gets about in every level, and 
         CHECK(swims > 1000);
         CHECK(falls > 1000);
         CHECK(rolls > 1000);
+        CHECK(climbs > 5);
         CHECK(put_back <= 3);
     }
 }

@@ -69,6 +69,7 @@ std::set<std::uint8_t> PlayerCharacter::animations(std::uint8_t style) const {
                                action::roll_forward,
                                action::roll_left,
                                action::roll_right,
+                               action::climb,
                                action::land,
                                action::strike,
                                action::swim,
@@ -208,6 +209,7 @@ std::size_t PlayerCharacter::action_now() const {
     case Motion::RollsForward: return action::roll_forward;
     case Motion::RollsLeft: return action::roll_left;
     case Motion::RollsRight: return action::roll_right;
+    case Motion::Climbs: return action::climb;
     case Motion::Falls: return action::fall;
     case Motion::Swims: return action::swim;
     case Motion::Stands: break;
@@ -555,10 +557,12 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
         // Getting up ends in standing by itself.
         action_ = gets_up && shows_it ? std::optional(action::stand) : std::nullopt;
     } else if (!is_staggered && (next != action_ || (landed_after && next == action::stand))) {
+        // A climb ends in standing by itself.
+        const bool climbed = was == PlayerMovement::Motion::Climbs && next == action::stand;
         const bool hopped = was == PlayerMovement::Motion::HopsLeft || was == PlayerMovement::Motion::HopsRight;
         const bool lands = landed_after && next == action::stand && !hopped;
         const auto number = !lands ? next : *landed_after > hard_landing ? action::land_hard : action::land;
-        if (!does(number)) {
+        if (!climbed && !does(number)) {
             does(action::stand);
         }
         action_ = next;
@@ -584,6 +588,15 @@ void PlayerCharacter::update(float seconds, double now, const Steering& steering
     simulation::update(playback_, *animations_, *actions_, performer, now);
 }
 
+// 1.5C `0048ffa0`.
+std::optional<std::string_view> PlayerCharacter::holds_on_with() const {
+    const auto climb = movement.climb();
+    if (!climb) {
+        return std::nullopt;
+    }
+    return climb->seconds < 1.2F ? "Bip01 L Hand" : climb->seconds < 1.4F ? "Bip01 R Calf" : "Bip01 L Toe0";
+}
+
 level::Creature PlayerCharacter::drawn() const {
     level::Creature creature;
     creature.body_type = body_type_;
@@ -591,6 +604,9 @@ level::Creature PlayerCharacter::drawn() const {
     const float moved = movement.body().height * movement.tilt() / 256.0F;
     creature.position = movement.drawn_feet() - direction_of(movement.heading()) * moved;
     creature.position.y += std::abs(moved);
+    if (const auto climb = movement.climb()) {
+        creature.position = climb->stands;
+    }
     creature.pitch = movement.tilt();
     creature.heading = std::fmod(movement.heading() + movement.body_turn() + heading_units_per_turn,
                                  heading_units_per_turn);

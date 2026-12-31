@@ -18,6 +18,7 @@
 #include <random>
 #include <set>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -67,8 +68,10 @@ public:
     // Those that it would play in another weapon stance.
     std::set<std::uint8_t> animations(std::uint8_t style) const;
     const model::Playback& playing() const { return playback_; }
-    // The player as a `level::Creature`, for drawing.
+    // The player as a `level::Creature`, for drawing. While it climbs a ledge it is at the height of the ledge, and has
+    // to be lowered until the bone `holds_on_with` is there.
     level::Creature drawn() const;
+    std::optional<std::string_view> holds_on_with() const;
     Target as_a_target() const {
         return {movement.feet(), movement.body(), character, swings_ && until_ready_ > 0.0F, foe_};
     }
@@ -103,7 +106,9 @@ public:
     // Whether its missile leaves its hand in this update. Returned once.
     bool take_shot() { return std::exchange(shot_leaves_, false); }
     // Whether it can use an item (1.5C `0048ed70`): it is well, its guard is down and no delay is left.
-    bool can_use_items() const { return can_act() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_; }
+    bool can_use_items() const {
+        return can_act() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_ && !movement.climb();
+    }
     // Alive, on its own feet and not in a jump. `update` ignores the steering of any other player.
     bool can_turn() const {
         return !dead() && !works_at_a_prop_ && until_recovered_ <= 0.0F && rules::can_walk(status_effects()) &&
