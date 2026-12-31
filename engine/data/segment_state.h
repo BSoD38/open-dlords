@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/data/status_effects.h"
+#include "engine/data/character.h"
 #include "engine/data/encounter_table.h"
 #include "engine/data/item_make.h"
 #include "engine/formats/scene_tables.h"
@@ -204,6 +205,8 @@ struct LevelState {
         std::optional<ItemMake> make{};
         // The object number of the prop that holds it, which nobody takes it from. 0 for none.
         std::uint32_t held_by = 0;
+        // See `simulation::GroundItems::Item`.
+        std::optional<Character::Carried> carried{};
 
         bool operator==(const Dropped&) const = default;
     };

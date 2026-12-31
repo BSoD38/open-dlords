@@ -2253,6 +2253,76 @@ TEST_CASE("a container drops its treasure before it as it opens, where the playe
     CHECK(world.simulation->state().dropped.empty());
 }
 
+TEST_CASE("what the pack of the Steam version has no room for lies beside the player, who can take it as it was") {
+    WorldWithTreasure world;
+    world.items.items[world.key - 1U].flags = 0;
+    world.begin(true);
+    world.character.give(world.sword, 119);
+    world.character.give(world.potion, 7);
+    world.live(frame);
+    REQUIRE(world.character.carried.size() == 120);
+    CHECK(world.ground_items().empty());
+
+    // A stack grows in a full pack. A key and swords that something gives need a slot.
+    world.character.give(world.potion, 1);
+    world.character.give(world.key);
+    world.character.give(world.sword, 2);
+    world.live(frame);
+    CHECK(world.character.carried.size() == 120);
+    CHECK(world.character.carried.back().amount == 8);
+    REQUIRE(world.ground_items() == std::vector<std::uint16_t>{world.key, world.sword});
+    const auto swords = world.simulation->items().all()[1];
+    CHECK(length(swords.ground_item.position - world.simulation->player()->movement.feet()) < 520.0F);
+    CHECK(swords.seconds_left);
+
+    auto got = world.simulation->pick_up(swords.id);
+    REQUIRE(got);
+    CHECK(got->dropped);
+    REQUIRE(world.ground_items() == std::vector<std::uint16_t>{world.key, world.sword});
+    world.character.carried.pop_back();
+    const auto left = world.simulation->state();
+    world.begin(true, &left);
+    got = world.simulation->pick_up(world.simulation->items().all()[1].id);
+    REQUIRE(got);
+    CHECK(got->amount == 2);
+    // One of the two fits.
+    CHECK(got->dropped);
+    REQUIRE(world.ground_items() == std::vector<std::uint16_t>{world.key, world.sword});
+    CHECK(world.simulation->items().all()[1].carried == data::Character::Carried{.item = world.sword});
+
+    // What cannot lie on the ground stays with the player.
+    world.items.items[world.relic - 1U].world_model = 0;
+    world.character.give(world.relic);
+    world.live(frame);
+    CHECK(world.character.carried.back() == data::Character::Carried{.item = world.relic});
+}
+
+TEST_CASE("a page that something gives a player of the Steam version goes to its book when it can learn it") {
+    WorldWithTreasure world;
+    auto& page = world.items.items[world.relic - 1U];
+    page.category = data::ItemRecord::ArcaneSpell;
+    page.flags = data::ItemRecord::Stackable;
+    page.use_parameter = 9;
+    data::SpellTable spells;
+    spells.spells.push_back({.number = 9, .learned_at_level = 2});
+    world.begin(true);
+    world.simulation->set_spell_rules(spells, world.character_rules);
+    world.character.skills[18] = 1;
+    world.character.give(world.relic);
+    world.live(frame);
+    using Carried = data::Character::Carried;
+    CHECK(world.character.carried == std::vector<Carried>{{.item = world.relic, .slot = data::PackSlot::Potions}});
+    world.character.level = 2;
+    world.character.give(world.relic);
+    world.live(frame);
+    CHECK(world.character.carried ==
+          std::vector<Carried>{{.item = world.relic, .slot = data::PackSlot::Potions},
+                               {.item = world.relic, .learned = true, .slot = data::PackSlot::ArcaneSpells}});
+    world.character.give(world.relic);
+    world.live(frame);
+    CHECK(world.character.carried.front().amount == 2);
+}
+
 TEST_CASE("an NPC whose script drops an item has it lie beside them, where the player can take it") {
     constexpr std::uint8_t drops_an_item = 0x70;
     constexpr std::uint8_t waits = 0x21;
@@ -2379,8 +2449,9 @@ TEST_CASE("what the player finds in the Steam release is made by the level of it
             world.begin(steam, &left);
             CHECK(world.simulation->items().all()[0].make == thing.make);
             REQUIRE(world.simulation->pick_up(world.simulation->items().all()[0].id));
-            CHECK(world.character.carried ==
-                  std::vector<data::Character::Carried>{{world.potion, 3, false, std::nullopt, thing.make}});
+            const auto slot = steam ? std::optional<std::uint16_t>(data::PackSlot::Potions) : std::nullopt;
+            const data::Character::Carried got{.item = world.potion, .amount = 3, .make = thing.make, .slot = slot};
+            CHECK(world.character.carried == std::vector{got});
         }
         CHECK(better);
 
@@ -2585,9 +2656,9 @@ TEST_CASE("what lies there for a time goes once nobody is near, or at once when 
         made.item = item;
         return made;
     };
-    ground.drop(thing(1), 5.0F);
-    ground.drop(thing(2), 5.0F);
-    ground.drop(thing(1), std::nullopt);
+    ground.drop({.ground_item = thing(1), .seconds_left = 5.0F});
+    ground.drop({.ground_item = thing(2), .seconds_left = 5.0F});
+    ground.drop({.ground_item = thing(1)});
     REQUIRE(ground.all().size() == 3);
     ground.pass_time(4.0F, Vec3{5000, 0, 0}, items);
     CHECK(ground.all().size() == 3);
@@ -3161,7 +3232,9 @@ TEST_CASE("the player shoots the arrow of its bow at the foe ahead until that is
         CHECK(player.in_combat());
         // The Steam release makes the creature worth more by its strength, which is 1.25 here.
         CHECK(world.character.experience == (steam ? 74 : 70));
-        CHECK(world.character.carried == std::vector<data::Character::Carried>{{bow, 1, true}});
+        const auto slot = steam ? std::optional<std::uint16_t>(data::PackSlot::Ranged) : std::nullopt;
+        CHECK(world.character.carried ==
+              std::vector<data::Character::Carried>{{.item = bow, .worn = true, .slot = slot}});
         // No arrow lies about, whether it hit or flew on.
         world.live(3.0F);
         CHECK(std::ranges::count(world.ground_items(), arrow) == 0);
@@ -3207,7 +3280,9 @@ TEST_CASE("without a foe the player throws where it looks, keeps its weapons, an
         CHECK(lies.ground_item.position.x == doctest::Approx(-10.0F * units - 64.0F).epsilon(0.01));
         CHECK(!world.simulation->can_be_picked_up(lies));
         CHECK(!world.simulation->pick_up(lies.id));
-        CHECK(world.character.carried == std::vector<data::Character::Carried>{{knife, 3, true}});
+        const auto slot = steam ? std::optional<std::uint16_t>(data::PackSlot::Ranged) : std::nullopt;
+        CHECK(world.character.carried ==
+              std::vector<data::Character::Carried>{{.item = knife, .amount = 3, .worn = true, .slot = slot}});
 
         steering.pitch = -64.0F;
         for (int i = 0; i < 300 && world.simulation->missiles().empty(); ++i) {

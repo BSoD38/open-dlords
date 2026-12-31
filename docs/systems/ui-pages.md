@@ -600,7 +600,8 @@ Record 28, 500 × 598, at 16, 152. The slots are places of the layout, 52 × 52,
 | 6 | Trousers (125) | Shield or second weapon (132) |
 | 7 | Boots (126) | Ranged weapon (133) |
 
-The number is that of the slot in the pack. Ammunition has slot 134, and nothing shows it.
+The number is that of the slot in the pack. Ammunition has slot 134, but [cannot be put
+on](inventory.md#the-places-on-the-body), and nothing shows it.
 
 The texts, from 16, 152:
 

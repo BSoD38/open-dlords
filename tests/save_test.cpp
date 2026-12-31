@@ -84,6 +84,10 @@ Character some_character() {
     character.carried[1].spent = 2;
     character.carried[1].recharging = 0.5F;
     character.carried[2].learned = true;
+    character.carried[2].worn = false;
+    character.carried[0].slot = 119;
+    character.carried[2].slot = 140;
+    character.carried[3].slot = 133;
     character.mana_clock = 0.25F;
     character.ranged_in_hand = true;
     character.quests[82] = 2;
@@ -143,7 +147,8 @@ SegmentState some_segment() {
     level.spawned = {{3, 0x10, 0x10002, {}, 2}, {4, 0x10, 0x10003, {}, 0, {{0, 12.5F, 3.0F}}}};
     level.dropped = {{81, {1, 2, 3}, {0, 128, 0}, 59.5F, false},
                      {546, {-4, 5, 6}, {}, {}, true, odl::data::ItemMake{2, 1, {{7, 3}}}},
-                     {293, {7, 8, 9}, {-31.5F, 700, 12}, {}, false, {}, 9}};
+                     {293, {7, 8, 9}, {-31.5F, 700, 12}, {}, false, {}, 9},
+                     {60, {7, 8, 9}, {}, 60.0F, false, {}, 0, Character::Carried{.item = 60, .amount = 5, .spent = 1}}};
     auto& creature = level.creatures.emplace_back();
     creature.object = 9;
     creature.position = {100, 0, -200};
@@ -398,6 +403,24 @@ TEST_CASE("a saved game that counts the charges of its crystals has as many crys
     CHECK(read() == save);
 }
 
+TEST_CASE("an item of a saved game loses a slot that it cannot have, and keeps none in the Collector's Edition") {
+    auto save = some_save();
+    auto& carried = save.players.front().character->carried;
+    carried = {{.item = 1, .slot = 5}, {.item = 2, .slot = 5},   {.item = 3, .slot = 405},
+               {.item = 4, .slot = 120}, {.item = 5, .worn = true, .slot = 5}, {.item = 6, .slot = 140},
+               {.item = 7, .slot = 389}};
+    auto read = parsed(save.serialize());
+    for (std::size_t i = 1; i < 6; ++i) {
+        carried[i].slot.reset();
+    }
+    CHECK(read == save);
+    save.steam_version = false;
+    read = parsed(save.serialize());
+    carried.front().slot.reset();
+    carried.back().slot.reset();
+    CHECK(read == save);
+}
+
 TEST_CASE("the segments of a saved game have to be ones that the game could have") {
     const auto json = some_save().serialize();
     const auto with = [&](std::string_view old, std::string_view fresh) {
@@ -492,14 +515,16 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     // The Steam release also stores how an item is made, unless that has not been rolled yet (quality 6).
     auto steams = original(0, {500000, 0, 600000});
     steams.release = SavedGame::Release::Steam;
-    steams.members[1].items = {{.number = 191, .condition = 125, .quality = 3, .grade = 5,
+    steams.members[1].items = {{.place = 2, .number = 191, .condition = 125, .quality = 3, .grade = 5,
                                 .bonuses = {{{7, 25}, {3, 5}}}},
-                               {.number = 401, .condition = 200, .quality = 6, .grade = 3},
-                               {.number = 60, .count = 3}};
+                               {.place = 123, .number = 401, .flags = SavedGame::Item::worn, .condition = 200,
+                                .quality = 6, .grade = 3},
+                               {.place = 390, .number = 60, .count = 3}};
     CHECK(Save::from_original(steams, table, {}).players[0].character->carried ==
-          std::vector<Character::Carried>{{191, 1, false, 125, odl::data::ItemMake{3, 5, {{7, 25}, {3, 5}}}},
-                                          {401, 1, false, 200},
-                                          {60, 3, false}});
+          std::vector<Character::Carried>{
+              {.item = 191, .condition = 125, .make = odl::data::ItemMake{3, 5, {{7, 25}, {3, 5}}}, .slot = 2},
+              {.item = 401, .worn = true, .condition = 200, .slot = 123},
+              {.item = 60, .amount = 3, .slot = 390}});
 
     // With the item table: 1 is a crystal that holds 100 charges, 2 a ring with 3, 3 a mixture, 4 a weapon to throw and
     // 5 a potion.
@@ -531,10 +556,12 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     // The Steam release keeps the charges of such a ring alone, and its book in the places from 140 to 339.
     with_charges.release = SavedGame::Release::Steam;
     with_charges.members[1].items = {{.place = 140, .number = 1, .condition = 100, .count = 1, .cooldown_ms = 2500},
-                                     {.place = 139, .number = 3, .count = 1},
+                                     {.place = 119, .number = 3, .count = 1},
                                      {.place = 340, .number = 5, .count = 4}};
     CHECK(Save::from_original(with_charges, table, items).players[0].character->carried ==
-          std::vector<Carried>{{.item = 1, .cooldown = 2.5F, .learned = true}, {.item = 3}, {.item = 5, .amount = 4}});
+          std::vector<Carried>{{.item = 1, .cooldown = 2.5F, .learned = true, .slot = 140},
+                               {.item = 3, .slot = 119},
+                               {.item = 5, .amount = 4, .slot = 340}});
 
     // Levels 1 and 2 have their origin where the footprint of level 0 ends, and their footprints begin one cell
     // before it.
@@ -629,6 +656,7 @@ RELEASE_TEST_CASE("game data: the saved games of the original become ones of thi
                     item.category == ItemRecord::ArcaneSpell || item.category == ItemRecord::Crystal ||
                     item.category == ItemRecord::NetherSpell || item.category == ItemRecord::RuneSpell;
                 CHECK((!carried.learned || is_a_spell || item.category == ItemRecord::ClassAbility));
+                CHECK(carried.slot.has_value() == is_steam);
             }
         }
     }

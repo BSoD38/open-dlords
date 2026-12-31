@@ -850,7 +850,8 @@ void Play::take_from_the_body(std::size_t which) {
 }
 
 void Play::gain(const std::optional<simulation::Simulation::Got>& got) {
-    if (got) {
+    // shortcut: nothing tells the player that the pack is full; show string 5009 once the UI has the game's messages.
+    if (got && !got->dropped) {
         gains_.push_back({*got, gain_seconds});
     }
 }

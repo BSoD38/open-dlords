@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/character.h"
 #include "engine/data/item_make.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
@@ -31,12 +32,14 @@ public:
         std::uint32_t held_by = 0;
         // See `data::SegmentState::PlacedItem`, which it is saved as.
         std::optional<std::int32_t> slot{};
+        // The item as the player carried it. Empty for any other, whose amount is drawn once the player picks it up.
+        std::optional<data::Character::Carried> carried{};
     };
 
     // Adds the items that the level or overworld has from the start, except those already taken.
     void place(std::span<const level::GroundItem> items);
-    void drop(const level::GroundItem& item, std::optional<float> seconds_left,
-              std::optional<data::ItemMake> make = std::nullopt, bool flew = false, std::uint32_t held_by = 0);
+    // Gives the item its `id`.
+    void drop(Item item);
     std::optional<Item> take(std::uint32_t id);
     // Removes the items that the prop holds.
     void take_from_prop(std::uint32_t object);

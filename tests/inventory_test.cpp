@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -15,6 +16,7 @@ namespace {
 using odl::data::Attribute;
 using odl::data::Character;
 using odl::data::ItemRecord;
+using odl::data::PackSlot;
 using odl::rules::Inventory;
 using Hand = Inventory::Hand;
 using Numbers = std::vector<std::int32_t>;
@@ -288,7 +290,7 @@ TEST_CASE("the weapons of a player in the Steam release") {
     SUBCASE("a second one is held when the player says so, by a player with the skill, and not with a shield") {
         CHECK(!rules.can_put_on(character, 1, Hand::Second));
         put_on(rules, character, {buckler, sword});
-        CHECK(!rules.can_put_on(character, 1, Hand::Second));
+        CHECK(!rules.put_on(character, 1, Hand::Second));
         character.skills[8] = 1;
         CHECK(rules.can_put_on(character, 1, Hand::Second));
         CHECK(!rules.can_put_on(character, 2, Hand::Second));
@@ -305,9 +307,12 @@ TEST_CASE("the weapons of a player in the Steam release") {
         character.skills[8] = 1;
         put_on(rules, character, {buckler, claymore});
         CHECK(worn_by(character) == Numbers{claymore});
-        CHECK(!rules.can_put_on(character, 1, Hand::Second));
+        CHECK(rules.put_on(character, 1, Hand::Second));
+        CHECK(worn_by(character) == Numbers{dagger});
+        CHECK(in_hand() == 0);
+        CHECK(odl::rules::carried_in_second_hand(character, items)->item == dagger);
+        CHECK(odl::rules::weapon_stance(character, items, kung_fu) == 3);
         character.skills[49] = 1;
-        CHECK(!rules.can_put_on(character, 1, Hand::Second));
         put_on(rules, character, {sword});
         CHECK(rules.can_put_on(character, 3, Hand::Second));
         rules.put_on(character, 3, Hand::Second);
@@ -331,6 +336,108 @@ TEST_CASE("the weapons of a player in the Steam release") {
         CHECK(in_hand() == sword);
         CHECK(!character.ranged_in_hand);
     }
+}
+
+TEST_CASE("a new item of the Steam version goes to the first empty slot of its bag") {
+    // Item n has category n - 1, and one more is a belt.
+    odl::data::ItemTable items;
+    items.items.resize(25);
+    for (std::uint16_t i = 0; i < 24; ++i) {
+        items.items[i].category = i;
+    }
+    items.items[24].category = ItemRecord::Jewellery;
+    items.items[24].kind = 2;
+    const Inventory rules(true, items);
+    const auto slot_of = [&](std::int32_t item, bool learned = false) {
+        Character character;
+        character.carried = {{.item = item, .learned = learned}};
+        CHECK(rules.put_in_slots(character).empty());
+        return character.carried[0].slot;
+    };
+    const std::vector<int> bags{80,  0,  0,  0,  20,  20,  80,  60, 60, 60, 340, 390,
+                                60,  60, 100, 80, 60, 40, 100, 100, 60, 60, 60,  100};
+    for (std::int32_t category = 0; category < 24; ++category) {
+        CAPTURE(category);
+        CHECK(slot_of(category + 1) == bags[static_cast<std::size_t>(category)]);
+    }
+    CHECK(slot_of(25) == 20);
+    CHECK(slot_of(26) == 100);
+    CHECK(slot_of(ItemRecord::ArcaneSpell + 1, true) == 140);
+    CHECK(slot_of(ItemRecord::Crystal + 1, true) == 180);
+    CHECK(slot_of(ItemRecord::NetherSpell + 1, true) == 220);
+    CHECK(slot_of(ItemRecord::RuneSpell + 1, true) == 260);
+    CHECK(slot_of(ItemRecord::ClassAbility + 1, true) == 300);
+}
+
+TEST_CASE("a bag of the Steam version that is full sends a new item to the junk bag, then anywhere, then nowhere") {
+    auto items = table();
+    items.items[potion - 1].flags = ItemRecord::Stackable;
+    const Inventory rules(true, items);
+    Character character;
+    character.give(potion, 2);
+    character.give(sword);
+    CHECK(rules.put_in_slots(character).empty());
+    CHECK(character.carried == std::vector<Character::Carried>{{.item = potion, .amount = 2, .slot = 60},
+                                                               {.item = sword, .slot = 0}});
+    // A stack grows wherever it is, and an item that does not stack takes a slot for each.
+    character.carried[0].slot = 119;
+    character.give(potion, 3);
+    character.give(sword, 2);
+    CHECK(rules.put_in_slots(character).empty());
+    CHECK(character.carried[0] == Character::Carried{.item = potion, .amount = 5, .slot = 119});
+    CHECK(character.carried.size() == 4);
+    CHECK(character.place_in(1));
+    CHECK(character.place_in(2));
+
+    character.give(sword, 17);
+    character.give(dagger);
+    CHECK(rules.put_in_slots(character).empty());
+    CHECK(character.carried[character.place_in(19).value()].item == sword);
+    CHECK(character.carried[character.place_in(100).value()].item == dagger);
+    // 20 swords, a dagger and the potions leave 98.
+    character.give(mace, 97);
+    CHECK(rules.put_in_slots(character).empty());
+    CHECK(character.place_in(118));
+    CHECK(character.place_in(20));
+    CHECK(!character.place_in(99));
+
+    character.give(mace, 4);
+    character.give(potion, 1);
+    const auto left_over = rules.put_in_slots(character);
+    CHECK(left_over == std::vector<Character::Carried>{{.item = mace, .amount = 3}});
+    CHECK(character.carried.size() == 120);
+    CHECK(character.carried[0].amount == 6);
+    CHECK(rules.put_in_slots(character).empty());
+}
+
+TEST_CASE("what a player of the Steam version wears without a slot gets the one on its body, or a bag") {
+    const auto items = table();
+    const Inventory rules(true, items);
+    Character character;
+    character.carried = {{sword, 1, true}, {dagger, 1, true}, {ring, 1, true}, {ring, 1, true},
+                         {ring, 1, true},  {jacket, 1, true}, {robe, 1, true}, {knives, 50, true}};
+    CHECK(rules.put_in_slots(character).empty());
+    std::vector<int> slots;
+    for (const auto& carried : character.carried) {
+        slots.push_back(carried.slot.value_or(0));
+        CHECK(carried.worn == PackSlot::is_worn(*carried.slot));
+    }
+    CHECK(slots == std::vector<int>{PackSlot::MainHand, PackSlot::SecondHand, PackSlot::FirstRing, PackSlot::SecondRing,
+                                    PackSlot::Jewellery, PackSlot::Torso, PackSlot::Armour, PackSlot::Ranged});
+    CHECK(character.carried.back().amount == 50);
+}
+
+TEST_CASE("the pack of the Collector's Edition has no slots") {
+    const auto items = table();
+    const Inventory rules(false, items);
+    auto character = character_with({sword, ring});
+    character.carried[1].amount = 200;
+    const auto before = character;
+    CHECK(rules.put_in_slots(character).empty());
+    CHECK(character == before);
+    REQUIRE(rules.put_on(character, 0));
+    REQUIRE(rules.take_off(character, 0));
+    CHECK(character == before);
 }
 
 TEST_CASE("what flies from a player's hand is the arrow that its bow names, or the weapon that it throws") {

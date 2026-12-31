@@ -18,6 +18,47 @@
 
 namespace odl::data {
 
+// The slots of Steam's pack (docs/systems/inventory.md#the-slots-of-steams-pack).
+struct PackSlot {
+    enum : std::uint16_t {
+        // The first slot of each bag of 20.
+        Weapons = 0,
+        Armour = 20,
+        Jewellery = 40,
+        Potions = 60,
+        Keys = 80,
+        Junk = 100,
+        // What is worn.
+        Helmet = 120,
+        Necklace,
+        Shoulders,
+        Torso,
+        Belt,
+        Trousers,
+        Boots,
+        Gloves,
+        Bracers,
+        FirstRing,
+        SecondRing,
+        MainHand,
+        SecondHand,
+        Ranged,
+        Hair = 135,
+        // The spells that the player has learned and the abilities of its classes, 40 for each group.
+        ArcaneSpells = 140,
+        Crystals = 180,
+        NetherSpells = 220,
+        RuneSpells = 260,
+        Abilities = 300,
+        Reagents = 340,
+        Runes = 390,
+        Count = 405,
+    };
+
+    static constexpr bool is_worn(std::uint16_t slot) { return slot >= Helmet && slot < ArcaneSpells; }
+    static constexpr bool is_learned(std::uint16_t slot) { return slot >= ArcaneSpells && slot < Reagents; }
+};
+
 // A player character: who it is, what it has and what it has done (docs/systems/character-growth.md). Its texts are
 // UTF-8.
 struct Character {
@@ -44,6 +85,8 @@ struct Character {
         float recharging = 0;
         // Steam release only: a spell or an ability in the player's book, which is not in the pack.
         bool learned = false;
+        // Steam version only: its `PackSlot`, which no other item has. Empty until `rules::Inventory` gives it one.
+        std::optional<std::uint16_t> slot{};
 
         bool operator==(const Carried&) const = default;
     };
@@ -108,17 +151,27 @@ struct Character {
     bool wears(std::int32_t item) const {
         return std::ranges::any_of(carried, [&](const Carried& each) { return each.item == item && each.worn; });
     }
-    // Adds `amount` of an item: to an unworn stack of the same make and in full condition, if there is one.
+    // The index in `carried` of the item in this slot of Steam's pack.
+    std::optional<std::size_t> place_in(std::uint16_t slot) const {
+        const auto found = std::ranges::find(carried, slot, &Carried::slot);
+        return found != carried.end() ? std::optional(static_cast<std::size_t>(found - carried.begin())) : std::nullopt;
+    }
+    // Adds `amount` of an item: to an unworn stack of the same make and in full condition, if there is one that has no
+    // slot. In the Steam version `rules::Inventory::put_in_slots` comes after it.
     void give(std::int32_t item, std::int32_t amount = 1, std::optional<ItemMake> make = std::nullopt) {
-        const Carried given{item, amount, false, std::nullopt, std::move(make)};
+        give(Carried{item, amount, false, std::nullopt, std::move(make)});
+    }
+    void give(Carried given) {
+        given.slot.reset();
         const auto same = std::ranges::find_if(carried, [&](const Carried& each) {
-            return each.item == given.item && !each.worn && !each.learned && !each.condition &&
-                   each.make == given.make;
+            return each.item == given.item && !each.worn && !each.learned && !each.condition && !given.condition &&
+                   !each.slot && each.make == given.make;
         });
         if (same != carried.end()) {
-            same->amount += amount;
+            same->amount += given.amount;
+            same->spent += given.spent;
         } else {
-            carried.push_back(given);
+            carried.push_back(std::move(given));
         }
     }
     // Removes one of the item, if the player has it.

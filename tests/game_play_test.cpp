@@ -639,7 +639,8 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         CHECK(std::ranges::find(topics, "Letter", &simulation::NpcScript::Topic::text) != topics.end());
         CHECK(!play->character().carries(120));
         auto with_the_letter = play->character().carried;
-        with_the_letter.push_back({120, 1, false});
+        with_the_letter.push_back(
+            {.item = 120, .slot = steam ? std::optional<std::uint16_t>(data::PackSlot::Keys) : std::nullopt});
         play->ask("Letter");
         wait();
         CHECK(play->talk()->said.size() == 2);
@@ -2265,9 +2266,15 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
             CHECK(drawn() != with_the_sword);
             CHECK(play->player().style() != 1);
 
-            play->use_item(place + 2);
+            const auto potions = static_cast<std::size_t>(
+                std::ranges::find(carried, potion, &data::Character::Carried::item) - carried.begin());
+            const auto had = carried.at(potions).amount;
+            play->use_item(potions);
             CHECK(play->character().hit_points > 1);
-            CHECK(play->character().carried[place + 2].amount == 1);
+            CHECK(carried.at(potions).amount == had - 1);
+            const auto its_slot = carried.at(potions).slot;
+            constexpr bool is_steam = std::is_same_v<Release, SteamEdition>;
+            CHECK(its_slot.has_value() == is_steam);
             CHECK(!play->player().can_use_items());
             // The swap waits until it has drunk.
             play->swap_weapons();

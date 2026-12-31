@@ -244,6 +244,8 @@ public:
         std::uint16_t item = 0;
         std::int32_t amount = 0;
         bool gold = false;
+        // Steam version: the pack had no room for all of it, and the rest lies beside the player.
+        bool dropped = false;
     };
     // The player picks up an item on the ground, by its id in `items()`, or takes one item from the corpse of a
     // creature, by its index in `Actor::holds`. Nothing when the player cannot take it.
@@ -478,7 +480,8 @@ private:
     // Places a dropped item where it lands: it starts `raised` above `place` and then moves `by` horizontally.
     void drop(std::uint16_t item, const formats::Vec3& place, float raised, const formats::Vec3& by,
               std::optional<float> seconds_left = std::nullopt, bool with_stars = false,
-              std::optional<data::ItemMake> make = std::nullopt, bool flew = false);
+              std::optional<data::ItemMake> make = std::nullopt, bool flew = false,
+              std::optional<data::Character::Carried> carried = std::nullopt);
     // Rolls the quality of a found item. Empty in the Collector's Edition, where every item is made as its record
     // says.
     std::optional<data::ItemMake> make_of_a_find(std::uint16_t item, int level);
@@ -523,7 +526,14 @@ private:
     void drop_carried_items(Actor& actor);
     void drop_corpse_items(const Actor& actor);
     void drop_beside(const Actor& actor, std::span<const std::uint16_t> items);
-    Got give_to_the_player(std::uint16_t item, std::optional<data::ItemMake> make);
+    void drop_beside(const formats::Vec3& feet, std::uint16_t item, std::optional<data::ItemMake> make,
+                     std::optional<data::Character::Carried> carried = std::nullopt);
+    // An item as the player gets it that nobody has carried yet.
+    data::Character::Carried find(std::uint16_t item, std::optional<data::ItemMake> make);
+    Got give_to_the_player(data::Character::Carried given);
+    // Steam version: whatever the player got since the last call goes to its book, to its slot, or to the ground when
+    // the pack is full. Returns whether all of it fits.
+    bool store_new_items();
     formats::Vec3 random_offset(float min, float max);
     void move_doors(float seconds);
     level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,

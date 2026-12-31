@@ -21,7 +21,7 @@ drinks a potion. Read from the executables of both releases. What the worn items
 | Drops an item | `004dd140` | `004f9db0` |
 | Mends an item | `004dd460` | `00509890` |
 | Identifies an item | `004dd300` | |
-| The slot that a new item gets | | `0052cb50`, `0045ed20` |
+| The slot that a new item gets | | `0052cb50`, `0045ed20`, `0045f010` |
 | Moves an item to another slot | | `0044c1a0` |
 
 ## The places on the body
@@ -51,8 +51,12 @@ The Steam release refuses an item when the player
 
 A magic weapon that can be used for attacks asks for none of these.
 
-One item of a stack is put on, and the rest stays in the pack. A weapon to throw is no stack: its
-record is not stackable, so it is one item whatever its count says.
+In the Collector's Edition one item of a stack is put on, and the rest stays in the pack. In the
+Steam release the whole stack goes on; only five helmets there stack at all. A weapon to throw is no
+stack: its record is not stackable, so it is one item whatever its count says.
+
+Ammunition cannot be put on in the Steam release either: it has a slot for it (134), but the routine
+that says what can be worn (`004f99c0`) knows weapons, armour, shields and jewellery alone.
 
 ## The hands
 
@@ -69,12 +73,19 @@ record is not stackable, so it is one item whatever its count says.
 
 **Steam release.** The player picks the hand:
 
-- The second hand needs a weapon in the main one. It takes a weapon of kind 0 that has the flag for
-  it (`0x20`) and is not for two hands, from a player with Dual Weapon (8), or any of kind 0 from
-  one with Dual Two-Hand Weapon (49). The skill of the weapon itself is not asked for. The shield
-  comes off.
-- A weapon for two hands in the main hand takes the second weapon and the shield off.
+- The second hand takes a weapon of kind 0 that has the flag for it (`0x20`) and is not for two
+  hands, from a player with Dual Weapon (8), or any of kind 0 from one with Dual Two-Hand Weapon
+  (49). The skill of the weapon itself is not asked for, and neither is a weapon in the main hand.
+  A shield comes off, and so does a main weapon for two hands, unless the second is for two hands
+  as well.
+- A weapon for two hands in the main hand takes the second weapon and the shield off, and a shield
+  takes such a weapon off.
 - A ranged weapon has a place of its own, and takes nothing off.
+- The main hand can be empty while the second holds a weapon. The first hit of a swing is then one
+  of the bare hand, in the weapon stance of the second weapon (`004f9830`, `00498fb0`).
+- What a new item replaces goes to the slot that the item comes from. What comes off besides, from
+  the other hand, goes [where a new item goes](#the-slots-of-steams-pack). When there is no slot for
+  it, nothing changes, and a sound says so.
 
 ### The melee and the ranged weapon
 
@@ -188,11 +199,12 @@ release the player sees the slots, so an item stays where it is put. Of the 405 
 
 - When its bag is full it goes to the first empty slot of the junk bag, and then to the first
   of all six.
-- **When all 120 are full it falls on the ground** where the player stands.
+- **When all 120 are full it falls on the ground** where the player stands, as what a creature drops
+  does, and INVENTORY FULL (5009) is shown.
 - A spell that the character [can learn](spells.md#learning-mana-and-cooldowns), and does not
   know yet, goes to the slots of the spells at once and not to a bag.
 - An item that stacks adds to the stack that is there, wherever that is but among the spells
-  and the abilities.
+  and the abilities, also when the pack is full. Every other item takes a slot of its own.
 
 **Moving an item to another slot** exchanges the two, whatever is in them; stacks are not
 joined. On a worn slot the item goes to the place that is its own, whichever of them was
@@ -203,10 +215,19 @@ only when that can be worn in its place.
 ## What the code here does
 
 `odl::rules::Inventory` (`engine/rules/inventory.h`) has the rules of either release: `can_put_on`,
-`put_on`, `take_off`, `swap_weapons`, `can_use` and `use`. A player has no slots: the melee weapon
-that comes first in what it carries is in the main hand, the next one in the second, and
-`Character::ranged_in_hand` says whether it holds the ranged one instead. `CombatRules` counts [what
+`put_on`, `take_off`, `swap_weapons`, `can_use` and `use`. `Character::ranged_in_hand` says whether
+the player holds the ranged weapon instead of the melee one. `CombatRules` counts [what
 the worn items add](combat.md#what-the-code-here-does), the bonuses of a find among them.
+
+In the Steam release every item has its slot in `Carried::slot`, what is worn and what is learned as
+well, and `Character::place_in` finds what is in one; `odl::data::PackSlot` names them. In the
+Collector's Edition no item has one, and the melee weapon that comes first in what a player carries
+is in the main hand, the next one in the second.
+
+Whatever gives an item adds it without a slot (`Character::give`). `Simulation` then puts it into the
+book or into its slot, with `Inventory::put_in_slots`, at the end of every update and as the
+player picks something up, and lays what does not fit on the ground beside the player. The kit of a new
+character and an older saved game get their slots in the same way.
 
 `Simulation::use_item` has the player use an item, and `LevelScene::dress_player` and
 `OverworldScene::dress_player` show what it wears and holds now, and have the player [stand
@@ -216,11 +237,9 @@ of what the character carries ([the windows](player-movement.md#the-windows)) ha
 
 Not as in the game:
 
-- Ammunition cannot be put on, which the Steam release has a place for; a bow [shoots the arrow that it
-  names](combat.md#how-a-player-shoots-and-throws) in either release.
+- Nothing tells the player that the pack is full.
 - `Inventory` has what restores health, mana and the crystals and what cures, and
   [`SpellBook`](spells.md#what-the-code-here-does) what casts a spell. Nothing brings the dead back.
-- In the Steam release a second weapon whose main one breaks or comes off counts as the main one.
 - The ranged weapon of a player whom an original saved game brings is not in the hand until the key
   is pressed.
 

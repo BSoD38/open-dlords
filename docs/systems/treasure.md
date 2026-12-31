@@ -217,7 +217,8 @@ Not as in the game:
 - The text of an item is not shown.
 - Of the bonuses of an item, those to the critical hits, the power and the influence add nothing yet
   to who wears it.
-- Items that are made alike are counted together, where the game has a place for each.
+- In the Collector's Edition items that are made alike are counted together, where the game has a place
+  for each.
 - The bodies that are gone after 0.1 seconds lie there as long as any other.
 - A creature rolls its treasure as it dies, not as it is spawned. So nobody can steal any of it.
 - Nothing asks whether a wall is between the player and the item.

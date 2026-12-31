@@ -16,9 +16,9 @@ void GroundItems::place(std::span<const level::GroundItem> items) {
     ++changes_;
 }
 
-void GroundItems::drop(const level::GroundItem& item, std::optional<float> seconds_left,
-                       std::optional<data::ItemMake> make, bool flew, std::uint32_t held_by) {
-    items_.push_back({next_id_++, item, seconds_left, std::move(make), flew, held_by});
+void GroundItems::drop(Item item) {
+    item.id = next_id_++;
+    items_.push_back(std::move(item));
     ++changes_;
 }
 
@@ -28,8 +28,7 @@ void GroundItems::take_from_prop(std::uint32_t object) {
 }
 
 void GroundItems::put_in_slot(std::int32_t slot, const level::GroundItem& item) {
-    items_.push_back({.id = next_id_++, .ground_item = item, .slot = slot});
-    ++changes_;
+    drop({.ground_item = item, .slot = slot});
 }
 
 void GroundItems::take_from_slot(std::int32_t slot) {
@@ -90,10 +89,10 @@ void GroundItems::pass_time(float seconds, const std::optional<formats::Vec3>& p
 
 void GroundItems::put_into(data::LevelState& state) const {
     state.taken = taken_;
-    for (const auto& [id, ground_item, seconds_left, make, flew, held_by, slot] : items_) {
+    for (const auto& [id, ground_item, seconds_left, make, flew, held_by, slot, carried] : items_) {
         if (ground_item.object == 0 && !flew && !slot) {
             state.dropped.push_back({ground_item.item, ground_item.position, ground_item.angles, seconds_left,
-                                     ground_item.emitter == level::blue_stars, make, held_by});
+                                     ground_item.emitter == level::blue_stars, make, held_by, carried});
         }
     }
 }
@@ -106,7 +105,11 @@ void GroundItems::resume(const data::LevelState& state, const data::ItemTable& i
             if (was.stars) {
                 made->emitter = level::blue_stars;
             }
-            drop(*made, was.seconds_left, was.make, false, was.held_by);
+            drop({.ground_item = *made,
+                  .seconds_left = was.seconds_left,
+                  .make = was.make,
+                  .held_by = was.held_by,
+                  .carried = was.carried});
         }
     }
 }

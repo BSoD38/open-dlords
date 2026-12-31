@@ -15,6 +15,7 @@
 #include <limits>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -145,6 +146,7 @@ void to_json(Json& json, const Character::Carried& carried) {
     if (carried.learned) {
         json["learned"] = true;
     }
+    write_if_any(json, "slot", carried.slot);
 }
 
 void from_json(const Json& json, Character::Carried& carried) {
@@ -157,6 +159,7 @@ void from_json(const Json& json, Character::Carried& carried) {
     carried.spent = number_in(json, "spent", std::numeric_limits<std::int32_t>::max());
     carried.recharging = time_in(json, "recharging");
     carried.learned = json.value("learned", false);
+    read_if_any(json, "slot", carried.slot);
 }
 
 void to_json(Json& json, const StatusEffects::Given& given) {
@@ -254,6 +257,7 @@ void to_json(Json& json, const LevelState::Dropped& dropped) {
     if (dropped.held_by != 0) {
         json["held_by"] = dropped.held_by;
     }
+    write_if_any(json, "carried", dropped.carried);
 }
 
 void from_json(const Json& json, LevelState::Dropped& dropped) {
@@ -266,6 +270,7 @@ void from_json(const Json& json, LevelState::Dropped& dropped) {
     json.at("stars").get_to(dropped.stars);
     read_if_any(json, "make", dropped.make);
     dropped.held_by = json.value("held_by", 0U);
+    read_if_any(json, "carried", dropped.carried);
 }
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(LevelState::Summoned, owner, seconds_left, loyal_for)
@@ -466,10 +471,6 @@ ItemMake make_of(const formats::SavedGame::Item& item) {
     return make;
 }
 
-// The places of the Steam release's pack for its spells and abilities (docs/systems/spells.md).
-constexpr std::size_t first_in_the_book = 140;
-constexpr std::size_t first_after_the_book = 340;
-
 // The original counts the charges that are left, where `Carried` counts those that are used.
 void set_charges(Character::Carried& carried, const formats::SavedGame::Item& item, const ItemRecord& record,
                  bool steam_version) {
@@ -520,7 +521,10 @@ Character character_of(const formats::SavedGame::Member& member, const ItemTable
         auto& carried = character.carried.emplace_back();
         carried.item = item.number;
         carried.worn = (item.flags & formats::SavedGame::Item::worn) != 0;
-        carried.learned = steam_version && item.place >= first_in_the_book && item.place < first_after_the_book;
+        if (steam_version) {
+            carried.slot = static_cast<std::uint16_t>(item.place);
+            carried.learned = PackSlot::is_learned(*carried.slot);
+        }
         carried.cooldown = static_cast<float>(std::max(item.cooldown_ms, 0)) / 1000.0F;
         const auto number = static_cast<std::size_t>(std::max<std::int16_t>(item.number, 0));
         const auto* record = number > 0 && number <= items.count() ? &items.item(number) : nullptr;
@@ -548,6 +552,24 @@ Character character_of(const formats::SavedGame::Member& member, const ItemTable
         }
     }
     return character;
+}
+
+// A saved game can say anything. An item without a slot gets a new one once the game goes on.
+void forget_impossible_slots(Save& save) {
+    for (auto& player : save.players) {
+        if (!player.character) {
+            continue;
+        }
+        std::set<std::uint16_t> taken;
+        for (auto& carried : player.character->carried) {
+            if (carried.slot && (!save.steam_version || *carried.slot >= PackSlot::Count ||
+                                 PackSlot::is_worn(*carried.slot) != carried.worn ||
+                                 PackSlot::is_learned(*carried.slot) != carried.learned ||
+                                 !taken.insert(*carried.slot).second)) {
+                carried.slot.reset();
+            }
+        }
+    }
 }
 
 void count_the_crystals(Save& save, const ItemTable& items) {
@@ -631,6 +653,7 @@ Save Save::parse(std::span<const std::byte> json, const ItemTable* items) {
         if (of_the_file < version_with_counted_crystals && items != nullptr) {
             count_the_crystals(save, *items);
         }
+        forget_impossible_slots(save);
         return save;
     } catch (const Json::exception& error) {
         throw formats::FormatError(std::string("saved game: ") + error.what());
@@ -677,6 +700,7 @@ Save Save::from_original(const formats::SavedGame& game, const SegmentTable& seg
                                   static_cast<std::int32_t>(i % formats::SavedGame::flags_per_segment), value});
         }
     }
+    forget_impossible_slots(save);
     return save;
 }
 

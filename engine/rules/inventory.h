@@ -5,16 +5,18 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <random>
+#include <vector>
 
 // What a player character wears, holds and uses (docs/systems/inventory.md).
 namespace odl::rules {
 
 // The weapon in the player's main hand: the worn ranged one while `Character::ranged_in_hand` is set, else the first
-// worn melee weapon. Null when it fights with its fists.
+// worn melee weapon that is not in `PackSlot::SecondHand`. Null when it fights with its fists.
 const data::Character::Carried* carried_in_hand(const data::Character& character, const data::ItemTable& items);
 const data::ItemRecord* weapon_in_hand(const data::Character& character, const data::ItemTable& items);
-// The second worn melee weapon, which is in the other hand. Null when the player wears one or none.
+// The other worn melee weapon. Null when the player holds none in its second hand.
 const data::Character::Carried* carried_in_second_hand(const data::Character& character, const data::ItemTable& items);
 // The melee weapon in the main hand, also while the ranged one is in use. Null when the player wears none.
 const data::ItemRecord* melee_weapon_of(const data::Character& character, const data::ItemTable& items);
@@ -23,10 +25,10 @@ bool holds_ranged_weapon(const data::Character& character, const data::ItemTable
 // names, or the weapon itself. 0 when it holds neither, or a bow that names no arrow. Nothing is used up (1.5C
 // `0042bb00`, Steam `00437850`).
 std::uint16_t missile_in_hand(const data::Character& character, const data::ItemTable& items);
-// Which of a body type's seven weapon stances the player uses (1.5C `004825a0`, Steam `00498fb0`): that of its first
-// worn melee weapon, or the two-dagger stance when a second one is visible. A ranged weapon in hand does not change it.
-// With no melee weapon it is 6 for a player that knows Kung Fu, the skill `kung_fu` of the release
-// (`CombatRules::skills`), and 0 for any other.
+// Which of a body type's seven weapon stances the player uses (1.5C `004825a0`, Steam `00498fb0`): that of its melee
+// weapon in the main hand, or else in the second, or the two-dagger stance when the second one is visible. A ranged
+// weapon in hand does not change it. With no melee weapon it is 6 for a player that knows Kung Fu, the skill `kung_fu`
+// of the release (`CombatRules::skills`), and 0 for any other.
 std::uint8_t weapon_stance(const data::Character& character, const data::ItemTable& items, int kung_fu);
 // The player's level in a skill, 0 without it.
 int skill_of(const data::Character& character, int skill);
@@ -45,15 +47,18 @@ public:
     // `items` has to outlive this object.
     Inventory(bool steam_version, const data::ItemTable& items) : steam_version_(steam_version), items_(&items) {}
 
-    // Whether the player can put on an item that it does not wear yet (Steam `004f9a00` and `004f9ba0`). Only the
-    // Steam release lets the player choose the second hand.
-    // shortcut: refuses ammunition, which the Steam release has a place for; add it once something is found to
-    // read that place, as a bow shoots the arrow that it names.
+    // Steam version: gives each item without a slot the stack or the slot that a new item goes to (`0045ed20`,
+    // `0052cb50`). Removes what the pack has no room for, and returns it. The Collector's Edition has no slots.
+    std::vector<data::Character::Carried> put_in_slots(data::Character& character) const;
+
+    // Whether the player can put on an item that it does not wear yet. Only the Steam release lets the player choose
+    // the second hand.
     bool can_put_on(const data::Character& character, std::size_t place, Hand hand = Hand::Main) const;
-    // Puts on one item of a stack, and takes off what it replaces (1.5C `004df810` and `004df580`, Steam `00509800`
-    // and `00509580`). Does nothing unless `can_put_on`.
-    void put_on(data::Character& character, std::size_t place, Hand hand = Hand::Main) const;
-    void take_off(data::Character& character, std::size_t place) const;
+    // Puts on an item, in the Collector's Edition one of a stack, and takes off what it replaces (1.5C `004df810` and
+    // `004df580`, Steam `00509800` and `00509580`). Returns false when it cannot, as when Steam's pack has no slot for
+    // what comes off.
+    bool put_on(data::Character& character, std::size_t place, Hand hand = Hand::Main) const;
+    bool take_off(data::Character& character, std::size_t place) const;
     // Swaps the melee weapon in hand for the worn ranged weapon, or back (1.5C `00419060`, Steam `00453d80`).
     void swap_weapons(data::Character& character) const;
 
@@ -67,7 +72,14 @@ public:
 
 private:
     const data::ItemRecord* item_at(const data::Character& character, std::size_t place) const;
-    void put_on_weapon(data::Character& character, std::size_t place, Hand hand) const;
+    // Collector's Edition.
+    void put_on_weapon(data::Character& character, std::size_t place) const;
+    std::optional<std::uint16_t> free_slot(const data::Character& character,
+                                           const data::Character::Carried& carried) const;
+    std::optional<std::uint16_t> slot_to_wear(const data::Character& character, std::size_t place,
+                                              std::optional<std::uint16_t> wanted) const;
+    bool wear(data::Character& character, std::size_t place, std::uint16_t slot) const;
+    void come_off(data::Character& character, std::size_t place, std::optional<std::uint16_t> slot) const;
     void fill_other_crystals(data::Character& character, std::size_t place) const;
     bool takes_a_charge(const data::ItemRecord& item) const;
     void limit_health_and_mana(data::Character& character) const;

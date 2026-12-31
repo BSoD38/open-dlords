@@ -5,6 +5,7 @@
 #include "engine/rules/dice.h"
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -13,6 +14,7 @@ namespace odl::rules {
 
 using data::Character;
 using data::ItemRecord;
+using data::PackSlot;
 using Carried = Character::Carried;
 
 namespace {
@@ -20,6 +22,14 @@ namespace {
 constexpr std::uint16_t melee_weapon = 0;
 constexpr std::uint16_t thrown_weapon = 1;
 constexpr std::uint16_t magic_weapon = 3;
+
+// Kinds of jewellery.
+constexpr std::uint16_t trinket = 0;
+constexpr std::uint16_t ring = 1;
+constexpr std::uint16_t belt = 2;
+
+// A skill of the Steam version: the second hand can hold any melee weapon.
+constexpr int dual_two_hand = 49;
 
 const ItemRecord* record_of(const Carried& carried, const data::ItemTable& items) {
     const bool known = carried.item > 0 && static_cast<std::size_t>(carried.item) <= items.count();
@@ -39,7 +49,7 @@ struct Hands {
     Item* ranged = nullptr;
 };
 
-// The worn weapons. The melee weapon that comes first in `carried` is the one in the main hand.
+// The worn weapons. Without a slot, the melee weapon that comes first in `carried` is the one in the main hand.
 template <typename Player>
 auto hands_of(Player& player, const data::ItemTable& items) {
     Hands<std::remove_reference_t<decltype(player.carried.front())>> hands;
@@ -48,7 +58,8 @@ auto hands_of(Player& player, const data::ItemTable& items) {
         if (item == nullptr || item->category != ItemRecord::Weapon) {
             continue;
         }
-        auto*& hand = !is_for_melee(*item) ? hands.ranged : hands.main == nullptr ? hands.main : hands.second;
+        const bool is_second = hands.main != nullptr || carried.slot == PackSlot::SecondHand;
+        auto*& hand = !is_for_melee(*item) ? hands.ranged : is_second ? hands.second : hands.main;
         hand = hand != nullptr ? hand : &carried;
     }
     return hands;
@@ -63,38 +74,114 @@ void remove(Carried*& worn) {
     }
 }
 
-// Items with the same `number` share a place on the body, which has room for `room` of them.
+// Collector's Edition: items with the same `number` share a place on the body, which has room for `room` of them.
 struct PlaceOnBody {
     int number = 0;
     int room = 1;
 };
 
-std::optional<PlaceOnBody> place_on_body(const ItemRecord& item, bool steam_version) {
+std::optional<PlaceOnBody> place_on_body(const ItemRecord& item) {
     constexpr int shields = 100;
     constexpr int jewellery = 200;
-    constexpr std::uint16_t trinket = 0;
-    constexpr std::uint16_t ring = 1;
-    constexpr std::uint16_t torso = 0;
-    constexpr std::uint16_t robes = 2;
-    constexpr std::uint16_t shoulder_pair = 7;
-    constexpr std::uint16_t right_shoulder = 9;
     switch (item.category) {
-    case ItemRecord::Armour:
-        if (steam_version && item.kind == robes) {
-            return PlaceOnBody{torso};
-        }
-        if (steam_version && item.kind >= shoulder_pair && item.kind <= right_shoulder) {
-            return PlaceOnBody{shoulder_pair};
-        }
-        return PlaceOnBody{item.kind};
+    case ItemRecord::Armour: return PlaceOnBody{item.kind};
     case ItemRecord::Shield: return PlaceOnBody{shields};
     case ItemRecord::Jewellery:
-        if (item.kind == trinket) {
-            return steam_version ? std::nullopt : std::optional(PlaceOnBody{jewellery + trinket, 2});
-        }
-        return PlaceOnBody{jewellery + item.kind, item.kind != ring ? 1 : steam_version ? 2 : 4};
+        return PlaceOnBody{jewellery + item.kind, item.kind == trinket ? 2 : item.kind == ring ? 4 : 1};
     default: return std::nullopt;
     }
+}
+
+// The slot of Steam's pack that an item is worn in (`004f9ba0`). `wanted` chooses between the two rings, and between
+// the hands for a weapon that can be in the second one. With `any_second_weapon` every melee weapon can.
+std::optional<std::uint16_t> worn_slot(const ItemRecord& item, std::optional<std::uint16_t> wanted,
+                                       bool any_second_weapon) {
+    constexpr std::array<std::uint16_t, 10> of_armour{
+        PackSlot::Torso,  PackSlot::Trousers, PackSlot::Torso,     PackSlot::Gloves,    PackSlot::Boots,
+        PackSlot::Helmet, PackSlot::Hair,     PackSlot::Shoulders, PackSlot::Shoulders, PackSlot::Shoulders};
+    constexpr std::uint16_t necklace = 3;
+    constexpr std::uint16_t bracers = 4;
+    switch (item.category) {
+    case ItemRecord::Weapon:
+        if (!is_for_melee(item)) {
+            return PackSlot::Ranged;
+        }
+        return wanted == PackSlot::SecondHand && item.kind == melee_weapon &&
+                       (any_second_weapon || item.has(ItemRecord::OffHand))
+                   ? PackSlot::SecondHand
+                   : PackSlot::MainHand;
+    case ItemRecord::Shield: return PackSlot::SecondHand;
+    case ItemRecord::Armour: return item.kind < of_armour.size() ? std::optional(of_armour[item.kind]) : std::nullopt;
+    case ItemRecord::Jewellery:
+        switch (item.kind) {
+        case ring: return wanted == PackSlot::SecondRing ? PackSlot::SecondRing : PackSlot::FirstRing;
+        case belt: return PackSlot::Belt;
+        case necklace: return PackSlot::Necklace;
+        case bracers: return PackSlot::Bracers;
+        default: return std::nullopt;
+        }
+    default: return std::nullopt;
+    }
+}
+
+struct SlotRange {
+    std::uint16_t first = 0;
+    std::uint16_t size = 20;
+};
+
+SlotRange bag_of(const ItemRecord& item) {
+    switch (item.category) {
+    case ItemRecord::Weapon:
+    case ItemRecord::Utility:
+    case ItemRecord::Ammunition: return {PackSlot::Weapons};
+    case ItemRecord::Armour:
+    case ItemRecord::Shield: return {PackSlot::Armour};
+    case ItemRecord::Jewellery: return {item.kind == belt ? PackSlot::Armour : PackSlot::Jewellery};
+    case ItemRecord::ArcaneSpell:
+    case ItemRecord::Potion:
+    case ItemRecord::Scroll:
+    case ItemRecord::Crystal:
+    case ItemRecord::Food:
+    case ItemRecord::Light:
+    case ItemRecord::Tool:
+    case ItemRecord::NetherSpell:
+    case ItemRecord::RuneSpell: return {PackSlot::Potions};
+    case ItemRecord::Special:
+    case ItemRecord::Key:
+    case ItemRecord::Letter: return {PackSlot::Keys};
+    case ItemRecord::Reagent: return {PackSlot::Reagents, PackSlot::Runes - PackSlot::Reagents};
+    case ItemRecord::Rune: return {PackSlot::Runes, PackSlot::Count - PackSlot::Runes};
+    default: return {PackSlot::Junk};
+    }
+}
+
+SlotRange group_in_the_book(const ItemRecord& item) {
+    constexpr std::uint16_t size = 40;
+    switch (item.category) {
+    case ItemRecord::ArcaneSpell: return {PackSlot::ArcaneSpells, size};
+    case ItemRecord::Crystal: return {PackSlot::Crystals, size};
+    case ItemRecord::NetherSpell: return {PackSlot::NetherSpells, size};
+    case ItemRecord::RuneSpell: return {PackSlot::RuneSpells, size};
+    default: return {PackSlot::Abilities, size};
+    }
+}
+
+std::optional<std::uint16_t> first_free(const Character& character, const SlotRange& range) {
+    for (std::uint16_t slot = range.first; slot < range.first + range.size; ++slot) {
+        if (!character.place_in(slot)) {
+            return slot;
+        }
+    }
+    return std::nullopt;
+}
+
+Carried taken_off_the_stack(Carried& stack, const ItemRecord& item) {
+    auto one = stack;
+    one.amount = 1;
+    one.spent = std::min(stack.spent, static_cast<int>(item.quantity));
+    stack.spent -= one.spent;
+    --stack.amount;
+    return one;
 }
 
 } // namespace
@@ -150,13 +237,14 @@ std::uint8_t weapon_stance(const Character& character, const data::ItemTable& it
     constexpr std::uint8_t fists_of_kung_fu = 6;
     constexpr std::uint16_t stance_count = 7;
     const auto hands = hands_of(character, items);
-    if (hands.main == nullptr) {
+    const auto* first = hands.main != nullptr ? hands.main : hands.second;
+    if (first == nullptr) {
         return skill_of(character, kung_fu) > 0 ? fists_of_kung_fu : fists;
     }
     if (hands.second != nullptr && record_of(*hands.second, items)->has(ItemRecord::ShownOnCharacter)) {
         return two_daggers;
     }
-    const auto stance = record_of(*hands.main, items)->stance;
+    const auto stance = record_of(*first, items)->stance;
     return stance < stance_count ? static_cast<std::uint8_t>(stance) : fists;
 }
 
@@ -176,82 +264,152 @@ const ItemRecord* Inventory::item_at(const Character& character, std::size_t pla
     return place < character.carried.size() ? record_of(character.carried[place], *items_) : nullptr;
 }
 
-bool Inventory::can_put_on(const Character& character, std::size_t place, Hand hand) const {
+std::optional<std::uint16_t> Inventory::free_slot(const Character& character, const Carried& carried) const {
+    const auto* item = record_of(carried, *items_);
+    const auto range = item == nullptr ? SlotRange{PackSlot::Junk}
+                       : carried.learned ? group_in_the_book(*item)
+                                         : bag_of(*item);
+    auto slot = first_free(character, range);
+    if (!slot && range.first < PackSlot::Helmet) {
+        slot = first_free(character, {PackSlot::Junk});
+        slot = slot ? slot : first_free(character, {PackSlot::Weapons, PackSlot::Helmet});
+    }
+    return slot;
+}
+
+std::vector<Carried> Inventory::put_in_slots(Character& character) const {
+    std::vector<Carried> left_over;
+    auto& all = character.carried;
+    for (std::size_t place = 0; steam_version_ && place < all.size();) {
+        auto& own = all[place];
+        if (own.slot) {
+            ++place;
+            continue;
+        }
+        const auto* item = record_of(own, *items_);
+        const auto at_own_place = all.begin() + static_cast<std::ptrdiff_t>(place);
+        if (own.worn) {
+            const bool any_second_weapon = skill_of(character, dual_two_hand) > 0;
+            auto slot = item != nullptr ? worn_slot(*item, std::nullopt, any_second_weapon) : std::nullopt;
+            if (slot && character.place_in(*slot)) {
+                // The second ring and the second hand come after the first.
+                slot = worn_slot(*item, static_cast<std::uint16_t>(*slot + 1), any_second_weapon);
+            }
+            own.slot = slot && !character.place_in(*slot) ? slot : std::nullopt;
+            own.worn = own.slot.has_value();
+        }
+        const bool stacks = item == nullptr || item->has(ItemRecord::Stackable);
+        if (!own.slot && stacks && !own.learned) {
+            const auto same = std::ranges::find_if(
+                all, [&](const Carried& each) { return each.slot && !each.learned && each.item == own.item; });
+            if (same != all.end()) {
+                same->amount += own.amount;
+                same->spent += own.spent;
+                all.erase(at_own_place);
+                continue;
+            }
+        }
+        if (!own.slot) {
+            own.slot = free_slot(character, own);
+        }
+        if (!own.slot && !own.learned) {
+            left_over.push_back(std::move(own));
+            all.erase(at_own_place);
+            continue;
+        }
+        // A weapon to throw is one item, whatever its amount says.
+        const bool is_thrown = item != nullptr && item->category == ItemRecord::Weapon && item->kind == thrown_weapon;
+        if (!stacks && !is_thrown && own.amount > 1) {
+            auto one = taken_off_the_stack(own, *item);
+            own.slot.reset();
+            own.worn = false;
+            all.insert(at_own_place, std::move(one));
+        }
+        ++place;
+    }
+    return left_over;
+}
+
+// Steam `004f9d50` and `004f9a00`.
+std::optional<std::uint16_t> Inventory::slot_to_wear(const Character& character, std::size_t place,
+                                                     std::optional<std::uint16_t> wanted) const {
     constexpr int two_hand = 7;
     constexpr int dual_weapon = 8;
     constexpr int throwing = 9;
     constexpr int bow = 10;
     constexpr int shield = 16;
-    constexpr int dual_two_hand = 49;
-    constexpr std::uint16_t belt = 2;
-    constexpr std::uint16_t bracers = 4;
     const auto* item = item_at(character, place);
-    if (item == nullptr || character.carried[place].worn ||
-        (item->category != ItemRecord::Weapon && !place_on_body(*item, steam_version_))) {
-        return false;
-    }
-    if (!steam_version_) {
-        return hand == Hand::Main;
-    }
     const auto has_skill = [&](int skill) { return skill_of(character, skill) > 0; };
+    const auto slot = item != nullptr ? worn_slot(*item, wanted, has_skill(dual_two_hand)) : std::nullopt;
+    if (!slot || (item->has(ItemRecord::FemaleOnly) && !character.is_female)) {
+        return std::nullopt;
+    }
     const bool has_its_skill = item->skill == 0 || has_skill(item->skill);
     const bool in_two_hands = item->has(ItemRecord::TwoHanded);
-    if (item->has(ItemRecord::FemaleOnly) && !character.is_female) {
-        return false;
+    bool can = has_its_skill;
+    switch (*slot) {
+    case PackSlot::MainHand:
+        can = item->kind == magic_weapon || (has_its_skill && (!in_two_hands || has_skill(two_hand)));
+        break;
+    case PackSlot::SecondHand:
+        can = item->category == ItemRecord::Shield
+                  ? has_skill(shield)
+                  : has_skill(dual_two_hand) || (!in_two_hands && has_skill(dual_weapon));
+        break;
+    case PackSlot::Ranged: can = has_skill(item->kind == thrown_weapon ? throwing : bow); break;
+    case PackSlot::Necklace:
+    case PackSlot::FirstRing:
+    case PackSlot::SecondRing: can = true; break;
+    default: break;
     }
-    if (hand == Hand::Second) {
-        const auto* main = hands_of(character, *items_).main;
-        if (item->category != ItemRecord::Weapon || item->kind != melee_weapon || main == nullptr ||
-            (!in_two_hands && record_of(*main, *items_)->has(ItemRecord::TwoHanded))) {
-            return false;
-        }
-        return has_skill(dual_two_hand) ||
-               (item->has(ItemRecord::OffHand) && !in_two_hands && has_skill(dual_weapon));
-    }
-    switch (item->category) {
-    case ItemRecord::Weapon:
-        if (!is_for_melee(*item)) {
-            return has_skill(item->kind == thrown_weapon ? throwing : bow);
-        }
-        return item->kind == magic_weapon || (has_its_skill && (!in_two_hands || has_skill(two_hand)));
-    case ItemRecord::Shield: return has_skill(shield);
-    case ItemRecord::Jewellery: return has_its_skill || (item->kind != belt && item->kind != bracers);
-    default: return has_its_skill;
-    }
+    return can ? slot : std::nullopt;
 }
 
-void Inventory::put_on(Character& character, std::size_t place, Hand hand) const {
+bool Inventory::can_put_on(const Character& character, std::size_t place, Hand hand) const {
+    const auto* item = item_at(character, place);
+    if (item == nullptr || character.carried[place].worn) {
+        return false;
+    }
+    const bool is_weapon = item->category == ItemRecord::Weapon;
+    if (!steam_version_) {
+        return hand == Hand::Main && (is_weapon || place_on_body(*item));
+    }
+    if (hand == Hand::Second) {
+        return is_weapon && slot_to_wear(character, place, PackSlot::SecondHand) == PackSlot::SecondHand;
+    }
+    return slot_to_wear(character, place, std::nullopt).has_value();
+}
+
+bool Inventory::put_on(Character& character, std::size_t place, Hand hand) const {
     if (!can_put_on(character, place, hand)) {
-        return;
+        return false;
     }
     const auto& item = *item_at(character, place);
+    if (steam_version_) {
+        std::optional<std::uint16_t> wanted;
+        if (hand == Hand::Second) {
+            wanted = PackSlot::SecondHand;
+        } else if (character.place_in(PackSlot::FirstRing)) {
+            wanted = PackSlot::SecondRing;
+        }
+        return wear(character, place, *slot_to_wear(character, place, wanted));
+    }
     // An item that comes in numbers, as thrown weapons do, is worn as a whole stack.
     if (auto& stack = character.carried[place]; stack.amount > 1 && item.quantity <= 1) {
-        auto one = stack;
-        one.amount = 1;
-        one.spent = std::min(stack.spent, static_cast<int>(item.quantity));
-        stack.spent -= one.spent;
-        --stack.amount;
+        auto one = taken_off_the_stack(stack, item);
         ++place;
         character.carried.insert(character.carried.begin() + static_cast<std::ptrdiff_t>(place), std::move(one));
     }
     if (item.category == ItemRecord::Weapon) {
-        put_on_weapon(character, place, hand);
+        put_on_weapon(character, place);
         limit_health_and_mana(character);
-        return;
+        return true;
     }
-    if (steam_version_ && item.category == ItemRecord::Shield) {
-        auto hands = hands_of(character, *items_);
-        remove(hands.second);
-        if (hands.main != nullptr && record_of(*hands.main, *items_)->has(ItemRecord::TwoHanded)) {
-            remove(hands.main);
-        }
-    }
-    const auto on_body = *place_on_body(item, steam_version_);
+    const auto on_body = *place_on_body(item);
     int there = 0;
     for (auto& carried : character.carried) {
         const auto* worn = carried.worn ? record_of(carried, *items_) : nullptr;
-        const auto its_place = worn != nullptr ? place_on_body(*worn, steam_version_) : std::nullopt;
+        const auto its_place = worn != nullptr ? place_on_body(*worn) : std::nullopt;
         // The first ones worn stay, and the last one makes room.
         if (its_place && its_place->number == on_body.number && ++there >= on_body.room) {
             carried.worn = false;
@@ -259,10 +417,53 @@ void Inventory::put_on(Character& character, std::size_t place, Hand hand) const
     }
     character.carried[place].worn = true;
     limit_health_and_mana(character);
+    return true;
 }
 
-void Inventory::put_on_weapon(Character& character, std::size_t place, Hand hand) const {
-    // Skills and weapon classes of the Collector's Edition.
+// Steam `00509580` and `00509480`.
+bool Inventory::wear(Character& character, std::size_t place, std::uint16_t slot) const {
+    auto& own = character.carried[place];
+    const auto& item = *item_at(character, place);
+    const auto worn_in = [&](std::uint16_t number) {
+        const auto found = character.place_in(number);
+        return found && *found != place ? &character.carried[*found] : nullptr;
+    };
+    auto* there = worn_in(slot);
+    if (own.worn && there != nullptr) {
+        const auto* other = record_of(*there, *items_);
+        if (other == nullptr || worn_slot(*other, own.slot, skill_of(character, dual_two_hand) > 0) != own.slot) {
+            return false;
+        }
+    } else {
+        auto* main = worn_in(PackSlot::MainHand);
+        Carried* in_the_way = nullptr;
+        if (item.category == ItemRecord::Weapon && item.has(ItemRecord::TwoHanded)) {
+            in_the_way = worn_in(PackSlot::SecondHand);
+        } else if (const auto* held = main != nullptr ? record_of(*main, *items_) : nullptr;
+                   slot == PackSlot::SecondHand && held != nullptr && held->has(ItemRecord::TwoHanded)) {
+            in_the_way = main;
+        }
+        if (in_the_way != nullptr) {
+            const auto free = free_slot(character, *in_the_way);
+            if (!free) {
+                return false;
+            }
+            in_the_way->slot = free;
+            in_the_way->worn = false;
+            there = in_the_way != there ? there : nullptr;
+        }
+    }
+    if (there != nullptr) {
+        there->slot = own.slot;
+        there->worn = own.worn;
+    }
+    own.slot = slot;
+    own.worn = true;
+    limit_health_and_mana(character);
+    return true;
+}
+
+void Inventory::put_on_weapon(Character& character, std::size_t place) const {
     constexpr int light_dual = 7;
     constexpr int medium_dual = 8;
     constexpr std::uint16_t light = 2;
@@ -270,29 +471,19 @@ void Inventory::put_on_weapon(Character& character, std::size_t place, Hand hand
     auto& own = character.carried[place];
     const auto& weapon = *record_of(own, *items_);
     auto [main, second, ranged] = hands_of(character, *items_);
-    const auto take_off_shield = [&] {
-        for (auto& carried : character.carried) {
-            const auto* item = record_of(carried, *items_);
-            carried.worn = carried.worn && (item == nullptr || item->category != ItemRecord::Shield);
-        }
-    };
     if (!is_for_melee(weapon)) {
         remove(ranged);
-        if (!steam_version_) {
-            remove(second);
-            character.ranged_in_hand = main == nullptr;
-        }
+        remove(second);
+        character.ranged_in_hand = main == nullptr;
         own.worn = true;
         return;
     }
-    if (weapon.has(ItemRecord::TwoHanded) && hand == Hand::Main) {
+    if (weapon.has(ItemRecord::TwoHanded)) {
         remove(main);
         remove(second);
-        if (steam_version_) {
-            take_off_shield();
-        }
     }
-    if (!steam_version_ && main != nullptr && weapon.kind == melee_weapon && skill_of(character, light_dual) > 0) {
+    auto hand = Hand::Main;
+    if (main != nullptr && weapon.kind == melee_weapon && skill_of(character, light_dual) > 0) {
         const auto& held = *record_of(*main, *items_);
         const bool can_pair_medium = skill_of(character, medium_dual) > 0;
         if (held.has(ItemRecord::TwoHanded)) {
@@ -307,32 +498,35 @@ void Inventory::put_on_weapon(Character& character, std::size_t place, Hand hand
     }
     if (hand == Hand::Second) {
         remove(second);
-        if (steam_version_) {
-            take_off_shield();
-        } else {
-            remove(ranged);
-        }
+        remove(ranged);
         second = &own;
     } else {
         remove(main);
         main = &own;
     }
     own.worn = true;
-    if (!steam_version_) {
-        character.ranged_in_hand = false;
-    }
+    character.ranged_in_hand = false;
     if (second != nullptr && second < main) {
         std::swap(*main, *second);
     }
 }
 
-void Inventory::take_off(Character& character, std::size_t place) const {
-    const auto* item = item_at(character, place);
-    if (item == nullptr) {
-        return;
+bool Inventory::take_off(Character& character, std::size_t place) const {
+    if (item_at(character, place) == nullptr || !character.carried[place].worn) {
+        return false;
     }
+    const auto slot = steam_version_ ? free_slot(character, character.carried[place]) : std::nullopt;
+    if (steam_version_ && !slot) {
+        return false;
+    }
+    come_off(character, place, slot);
+    return true;
+}
+
+void Inventory::come_off(Character& character, std::size_t place, std::optional<std::uint16_t> slot) const {
+    character.carried[place].slot = slot;
     character.carried[place].worn = false;
-    if (item->category == ItemRecord::Weapon) {
+    if (const auto* item = item_at(character, place); item != nullptr && item->category == ItemRecord::Weapon) {
         const auto hands = hands_of(character, *items_);
         character.ranged_in_hand =
             hands.ranged != nullptr && (steam_version_ ? character.ranged_in_hand : hands.main == nullptr);

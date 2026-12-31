@@ -316,6 +316,7 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
         all_doors_sent_ = false;
     }
     move_solids(seconds, now);
+    store_new_items();
     if (items_ != nullptr) {
         ground_items_.pass_time(seconds,
                                 player_  ? std::optional(player_->movement.feet())
@@ -1262,7 +1263,7 @@ void Simulation::break_prop(std::uint32_t object, double now) {
 // shortcut: an item appears where it lands at once; make it fly there once something else falls through the air.
 void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, const Vec3& by,
                       std::optional<float> seconds_left, bool with_stars, std::optional<data::ItemMake> make,
-                      bool flew) {
+                      bool flew, std::optional<data::Character::Carried> carried) {
     constexpr float over_a_floor = 1.0F;
     const auto from = raised(place, headroom(paths_, {}, place, raised_by));
     auto at = slide(paths_, {}, from, by, 0.0F);
@@ -1279,7 +1280,11 @@ void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, co
         if (with_stars) {
             made->emitter = level::blue_stars;
         }
-        ground_items_.drop(*made, seconds_left, std::move(make), flew);
+        ground_items_.drop({.ground_item = *made,
+                            .seconds_left = seconds_left,
+                            .make = std::move(make),
+                            .flew = flew,
+                            .carried = std::move(carried)});
     }
 }
 
@@ -1297,7 +1302,7 @@ void Simulation::attach(const SceneEvents::AttachedItem& wanted) {
     if (const auto made = level::ground_item(wanted.item, level::world_position(base, {}), model::angles_of(base),
                                              *items_, *item_models_)
                               .item) {
-        ground_items_.drop(*made, std::nullopt, std::nullopt, false, wanted.held ? object : 0);
+        ground_items_.drop({.ground_item = *made, .held_by = wanted.held ? object : 0});
     }
 }
 
@@ -1390,14 +1395,18 @@ void Simulation::drop_corpse_items(const Actor& actor) {
                                            *items_, rulesets_.steam_loot));
 }
 
-// 1.5C `0053d540`, Steam `005709b0`.
 void Simulation::drop_beside(const Actor& actor, std::span<const std::uint16_t> items) {
-    constexpr float raised_by = 256.0F;
     for (const auto item : items) {
-        drop(item, actor.creature.position, raised_by, random_offset(256.0F, 512.0F),
-             rules::seconds_to_lie(items_->item(item)), false,
-             make_of_a_find(item, rules::loot_level(actor.level(), random_)));
+        drop_beside(actor.creature.position, item, make_of_a_find(item, rules::loot_level(actor.level(), random_)));
     }
+}
+
+// 1.5C `0053d540`, Steam `005709b0`.
+void Simulation::drop_beside(const Vec3& feet, std::uint16_t item, std::optional<data::ItemMake> make,
+                             std::optional<data::Character::Carried> carried) {
+    constexpr float raised_by = 256.0F;
+    drop(item, feet, raised_by, random_offset(256.0F, 512.0F), rules::seconds_to_lie(items_->item(item)), false,
+         std::move(make), false, std::move(carried));
 }
 
 // shortcut: an item that has flown is never picked up, as in the Steam release (`004365b0`). The routine of the
@@ -1453,7 +1462,7 @@ std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
         }
         return std::nullopt;
     }
-    return give_to_the_player(taken.item, std::move(picked.make));
+    return give_to_the_player(picked.carried ? std::move(*picked.carried) : find(taken.item, std::move(picked.make)));
 }
 
 std::optional<Simulation::Got> Simulation::take_from(Actor& body, std::size_t which) {
@@ -1463,21 +1472,50 @@ std::optional<Simulation::Got> Simulation::take_from(Actor& body, std::size_t wh
     }
     const auto item = body.holds[which];
     body.holds.erase(body.holds.begin() + static_cast<std::ptrdiff_t>(which));
-    return give_to_the_player(item, make_of_a_find(item, rules::loot_level(body.level(), random_)));
+    return give_to_the_player(find(item, make_of_a_find(item, rules::loot_level(body.level(), random_))));
 }
 
-Simulation::Got Simulation::give_to_the_player(std::uint16_t number, std::optional<data::ItemMake> make) {
-    const auto& item = items_->item(number);
+data::Character::Carried Simulation::find(std::uint16_t item, std::optional<data::ItemMake> make) {
+    const bool steam_version = combat_rules_ && combat_rules_->is_steam_version();
+    return {.item = item,
+            .amount = rules::amount_picked_up(items_->item(item), *player_->character, steam_version, random_),
+            .make = std::move(make)};
+}
+
+Simulation::Got Simulation::give_to_the_player(data::Character::Carried given) {
+    const auto& item = items_->item(static_cast<std::size_t>(given.item));
     auto& character = *player_->character;
-    const auto amount =
-        rules::amount_picked_up(item, character, combat_rules_ && combat_rules_->is_steam_version(), random_);
-    const bool gold = item.category == data::ItemRecord::Gold;
-    if (gold) {
-        character.gold += amount;
-    } else if (!spell_book_ || !spell_book_->learn(character, number)) {
-        character.give(number, amount, std::move(make));
+    Got got{static_cast<std::uint16_t>(given.item), given.amount, item.category == data::ItemRecord::Gold};
+    if (got.gold) {
+        character.gold += got.amount;
+    } else {
+        character.give(std::move(given));
+        got.dropped = !store_new_items();
     }
-    return {number, amount, gold};
+    return got;
+}
+
+// Steam `0045ed20` and `0045f010`.
+bool Simulation::store_new_items() {
+    if (!combat_rules_ || !combat_rules_->is_steam_version() || !player_ || player_->character == nullptr) {
+        return true;
+    }
+    auto& character = *player_->character;
+    for (std::size_t place = 0; spell_book_ && place < character.carried.size();) {
+        const auto& carried = character.carried[place];
+        const bool goes_to_the_book = !carried.slot && !carried.learned && spell_book_->learn_from(character, place);
+        place += goes_to_the_book ? 0 : 1;
+    }
+    const auto left_over = rules::Inventory(true, *items_).put_in_slots(character);
+    for (const auto& carried : left_over) {
+        const auto changes = ground_items_.changes();
+        drop_beside(player_->movement.feet(), static_cast<std::uint16_t>(carried.item), carried.make, carried);
+        if (ground_items_.changes() == changes) {
+            // Without a model it cannot lie on the ground.
+            character.carried.push_back(carried);
+        }
+    }
+    return left_over.empty();
 }
 
 void Simulation::run_events(float seconds, const std::optional<Target>& player) {
