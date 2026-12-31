@@ -1345,7 +1345,6 @@ Not as in the game:
 - The magic weapon of a creature never runs out of charges.
 - A weapon that was thrown cannot be picked up in the Collector's Edition either, which the
   game was [not read](#open-points) to settle.
-- Nothing is repaired.
 - What a creature had that falls beside its body is whole, where the game leaves it as worn as it was.
 - A worn weapon also does less with the damage that a spell on it gives, where the Steam release
   asks for its condition only when no spell does (`0042b0d0`).

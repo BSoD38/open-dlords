@@ -90,6 +90,7 @@ Character some_character() {
     character.carried[3].slot = 133;
     character.carried[3].identified = false;
     character.identify_fatigue = {4, 12.5F};
+    character.repair_fatigue = {30, 1.25F};
     character.mana_clock = 0.25F;
     character.ranged_in_hand = true;
     character.quests[82] = 2;
@@ -502,7 +503,8 @@ TEST_CASE("a saved game of the original says which items are identified, and how
     items.items[0].identify_level = 4;
     items.items[1].quality = ItemRecord::rolled_quality;
     auto game = original(0, {500000, 0, 600000});
-    game.members[1].identify_fatigue = {12, 2500};
+    game.members[1].repair_fatigue = {12, 2500};
+    game.members[1].identify_fatigue = {-1, -1};
     game.members[1].items.clear();
     for (std::int16_t number = 1; number <= 3; ++number) {
         for (const std::uint16_t flags : {std::uint16_t{0}, SavedGame::Item::identified}) {
@@ -510,7 +512,8 @@ TEST_CASE("a saved game of the original says which items are identified, and how
         }
     }
     const auto character = *Save::from_original(game, two_levels(), items).players[0].character;
-    CHECK(character.identify_fatigue == Character::Fatigue{12, 2.5F});
+    CHECK(character.repair_fatigue == Character::Fatigue{12, 2.5F});
+    CHECK(character.identify_fatigue == Character::Fatigue{});
     std::vector<bool> identified;
     for (const auto& carried : character.carried) {
         identified.push_back(carried.identified);

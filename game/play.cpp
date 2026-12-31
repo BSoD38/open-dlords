@@ -332,6 +332,12 @@ void Play::use_item(std::size_t place) { simulation().use_item(place); }
 
 bool Play::identify(std::size_t place) { return !player().dead() && inventory_.identify(character_, place, random_); }
 
+bool Play::mend(std::size_t place) { return !player().dead() && inventory_.mend(character_, place); }
+
+bool Play::mend_with_kit(std::size_t kit, std::size_t place) {
+    return !player().dead() && inventory_.mend_with_kit(character_, kit, place, growth_, random_);
+}
+
 void Play::cast(std::size_t place) {
     if (place < character_.carried.size()) {
         last_cast_ = character_.carried[place].item;

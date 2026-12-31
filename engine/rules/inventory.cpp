@@ -3,6 +3,7 @@
 #include "engine/rules/status_effects.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/dice.h"
+#include "engine/rules/growth.h"
 
 #include <algorithm>
 #include <array>
@@ -32,7 +33,8 @@ constexpr std::uint16_t belt = 2;
 // A skill of the Steam version: the second hand can hold any melee weapon.
 constexpr int dual_two_hand = 49;
 
-// The skill of the Collector's Edition.
+// Skills of the Collector's Edition.
+constexpr int repair = 21;
 constexpr int identifying = 28;
 
 const ItemRecord* record_of(const Carried& carried, const data::ItemTable& items) {
@@ -202,19 +204,21 @@ bool recognises(const Character& character, const data::ItemTable& items, std::i
 
 void recover_from_fatigue(Character& character, float seconds) {
     constexpr float seconds_per_hour = 3600.0F;
-    auto& fatigue = character.identify_fatigue;
-    const int points_per_hour = 5 * (skill_of(character, identifying) + 1);
-    if (fatigue.points <= 0 || points_per_hour <= 0) {
-        return;
-    }
-    fatigue.clock += seconds;
-    const float seconds_per_point = seconds_per_hour / static_cast<float>(points_per_hour);
-    const float gone = std::floor(fatigue.clock / seconds_per_point);
-    fatigue.clock -= gone * seconds_per_point;
-    fatigue.points -= static_cast<int>(gone);
-    if (fatigue.points <= 0) {
-        fatigue = {};
-    }
+    const auto rest = [&](Character::Fatigue& fatigue, int points_per_hour) {
+        if (fatigue.points <= 0 || points_per_hour <= 0) {
+            return;
+        }
+        fatigue.clock += seconds;
+        const float seconds_per_point = seconds_per_hour / static_cast<float>(points_per_hour);
+        const float gone = std::floor(fatigue.clock / seconds_per_point);
+        fatigue.clock -= gone * seconds_per_point;
+        fatigue.points -= static_cast<int>(gone);
+        if (fatigue.points <= 0) {
+            fatigue = {};
+        }
+    };
+    rest(character.repair_fatigue, 10 * skill_of(character, repair));
+    rest(character.identify_fatigue, 5 * (skill_of(character, identifying) + 1));
 }
 
 int skill_of(const Character& character, int skill) {
@@ -748,6 +752,70 @@ bool Inventory::identify(Character& character, std::size_t place, std::minstd_ra
     const auto item = character.carried[place].item;
     for (auto& each : character.carried) {
         each.identified = each.identified || each.item == item;
+    }
+    return true;
+}
+
+int Inventory::worn_off(const Character& character, std::size_t place) const {
+    const auto* item = item_at(character, place);
+    if (item == nullptr) {
+        return 0;
+    }
+    return std::max(item->durability - character.carried[place].condition.value_or(item->durability), 0);
+}
+
+int Inventory::mendable(const Character& character, std::size_t place) const {
+    const int points = 10 * skill_of(character, repair) - character.repair_fatigue.points;
+    return steam_version_ ? 0 : std::clamp(points, 0, worn_off(character, place));
+}
+
+int Inventory::percent_once_mended(const Character& character, std::size_t place) const {
+    const auto* item = item_at(character, place);
+    if (item == nullptr || item->durability == 0) {
+        return 100;
+    }
+    const int left = item->durability - worn_off(character, place) + mendable(character, place);
+    return (200 * left + item->durability) / (2 * item->durability);
+}
+
+void Inventory::mend_by(Character& character, std::size_t place, int points) const {
+    auto& condition = character.carried[place].condition;
+    condition = points < worn_off(character, place) ? std::optional(*condition + points) : std::nullopt;
+}
+
+bool Inventory::mend(Character& character, std::size_t place) const {
+    const int points = mendable(character, place);
+    if (points == 0) {
+        return false;
+    }
+    mend_by(character, place, points);
+    character.repair_fatigue = {character.repair_fatigue.points + points};
+    return true;
+}
+
+bool Inventory::mend_with_kit(Character& character, std::size_t kit, std::size_t place, const Growth& growth,
+                              std::minstd_rand& random) const {
+    constexpr std::uint16_t repair_kit = 1;
+    constexpr int repair_of_steam = 35;
+    const auto* tool = item_at(character, kit);
+    const auto* item = item_at(character, place);
+    const int lost = worn_off(character, place);
+    if (!steam_version_ || tool == nullptr || tool->category != ItemRecord::Tool || tool->kind != repair_kit ||
+        lost == 0 ||
+        (item->category != ItemRecord::Weapon && item->category != ItemRecord::Armour &&
+         item->category != ItemRecord::Shield)) {
+        return false;
+    }
+    const int by_the_kit = 5 * tool->level;
+    const int most = 5 * (skill_of(character, repair_of_steam) + by_the_kit);
+    const int points = std::min(most, lost);
+    if (points == 0) {
+        return false;
+    }
+    mend_by(character, place, points);
+    growth.add_skill_experience(character, repair_of_steam, 5 + below(random, by_the_kit), character.level + 1);
+    if (below(random, most) < points && --character.carried[kit].amount <= 0) {
+        character.carried.erase(character.carried.begin() + static_cast<std::ptrdiff_t>(kit));
     }
     return true;
 }

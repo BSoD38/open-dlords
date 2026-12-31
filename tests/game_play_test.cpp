@@ -2296,7 +2296,8 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
     }
 }
 
-RELEASE_TEST_CASE("game data: in the play scene a player drops an item and identifies one, and a saved game has it") {
+RELEASE_TEST_CASE("game data: in the play scene a player drops an item, identifies one and mends one, and a saved game has "
+                  "it") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -2323,15 +2324,25 @@ RELEASE_TEST_CASE("game data: in the play scene a player drops an item and ident
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         auto save = play->save();
         auto& character = *save.players.front().character;
+        character.skills[21] = 1;
         character.skills[28] = items.item(static_cast<std::size_t>(armour)).identify_level;
         const auto place = character.carried.size();
         character.carried.push_back({.item = armour, .condition = 10, .identified = false});
         character.carried.push_back({.item = potion, .amount = 3});
+        if (steam) {
+            character.carried.push_back({.item = first([](const data::ItemRecord& item) {
+                                             return item.category == data::ItemRecord::Tool && item.kind == 1;
+                                         }),
+                                         .amount = 2});
+        }
         play->load(save);
         const auto& carried = play->character().carried;
 
         CHECK(play->identify(place) == !steam);
         CHECK(carried[place].identified == !steam);
+        CHECK(play->mend(place) == !steam);
+        CHECK(play->mend_with_kit(place + 2, place) == steam);
+        CHECK(carried[place].condition > 10);
         CHECK(!play->drop(place + 1, 4));
         CHECK(play->drop(place + 1, 1));
         const auto worn_down = carried[place];

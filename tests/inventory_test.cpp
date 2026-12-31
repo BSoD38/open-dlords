@@ -1,6 +1,9 @@
 #include <doctest/doctest.h>
 
+#include "character_rules_data.h"
+
 #include "engine/rules/combat.h"
+#include "engine/rules/growth.h"
 #include "engine/rules/inventory.h"
 
 #include <algorithm>
@@ -9,6 +12,7 @@
 #include <initializer_list>
 #include <optional>
 #include <random>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -912,19 +916,142 @@ TEST_CASE("a player recognises what needs no identifying, and what it carries an
     CHECK(!odl::rules::recognises(character, items, mace));
 }
 
-TEST_CASE("what identifying tires a player by goes off with time, and faster with the skill") {
+TEST_CASE("what identifying and mending tire a player by goes off with time, and faster with the skill") {
     Character character;
-    character.identify_fatigue = {10};
-    // Without the skill: one point in 720 seconds.
+    character.identify_fatigue = character.repair_fatigue = {10};
+    // Without the skills: one point in 720 seconds of Identify, and none of Repair.
     odl::rules::recover_from_fatigue(character, 719.0F);
     CHECK(character.identify_fatigue == Character::Fatigue{10, 719.0F});
     odl::rules::recover_from_fatigue(character, 2.0F);
     CHECK(character.identify_fatigue == Character::Fatigue{9, 1.0F});
+    CHECK(character.repair_fatigue == Character::Fatigue{10});
 
-    character.skills = {{28, 3}};
-    character.identify_fatigue = {10};
+    character.skills = {{21, 2}, {28, 3}};
+    character.identify_fatigue = character.repair_fatigue = {10};
     odl::rules::recover_from_fatigue(character, 185.0F);
     CHECK(character.identify_fatigue == Character::Fatigue{9, 5.0F});
+    CHECK(character.repair_fatigue == Character::Fatigue{9, 5.0F});
     odl::rules::recover_from_fatigue(character, 10'000.0F);
     CHECK(character.identify_fatigue == Character::Fatigue{});
+    CHECK(character.repair_fatigue == Character::Fatigue{});
+}
+
+TEST_CASE("a player of the Collector's Edition mends ten points for each level of Repair, and tires by them") {
+    auto items = table();
+    items.items[sword - 1].durability = 200;
+    const Inventory rules(false, items);
+    auto character = character_with({sword, dagger});
+    character.carried[0].condition = 100;
+    CHECK(rules.worn_off(character, 0) == 100);
+    CHECK(rules.mendable(character, 0) == 0);
+    CHECK(rules.percent_once_mended(character, 0) == 50);
+    CHECK(!rules.mend(character, 0));
+
+    character.skills[21] = 3;
+    character.repair_fatigue = {5, 60.0F};
+    CHECK(rules.mendable(character, 0) == 25);
+    CHECK(rules.percent_once_mended(character, 0) == 63);
+    CHECK(rules.mend(character, 0));
+    CHECK(character.carried[0].condition == 125);
+    CHECK(character.repair_fatigue == Character::Fatigue{30});
+    CHECK(rules.mendable(character, 0) == 0);
+    CHECK(!rules.mend(character, 0));
+
+    // No more than has worn off, and nothing of what is whole or does not wear.
+    character.repair_fatigue = {};
+    character.carried[0].condition = 190;
+    CHECK(rules.mendable(character, 0) == 10);
+    CHECK(rules.percent_once_mended(character, 0) == 100);
+    CHECK(rules.mend(character, 0));
+    CHECK(!character.carried[0].condition);
+    CHECK(character.repair_fatigue == Character::Fatigue{10});
+    for (const std::size_t place : {0, 1, 2}) {
+        CAPTURE(place);
+        CHECK(rules.worn_off(character, place) == 0);
+        CHECK(rules.percent_once_mended(character, place) == 100);
+        CHECK(!rules.mend(character, place));
+    }
+
+    // A broken one.
+    character.carried[0].condition = 0;
+    CHECK(rules.mend(character, 0));
+    CHECK(character.carried[0].condition == 20);
+
+    character.repair_fatigue = {};
+    CHECK(Inventory(true, items).mendable(character, 0) == 0);
+    CHECK(!Inventory(true, items).mend(character, 0));
+}
+
+TEST_CASE("a repair kit of the Steam release mends by its level and the skill, and may be used up") {
+    enum : std::size_t { kit, blade };
+    auto items = table();
+    auto& tool = items.items[letter - 1];
+    tool.category = ItemRecord::Tool;
+    tool.kind = 1;
+    tool.level = 2;
+    items.items[sword - 1].durability = 200;
+    auto character_rules = test_character_rules(true);
+    character_rules.skills.resize(36);
+    const odl::rules::Growth growth(true, character_rules);
+    const Inventory rules(true, items);
+    std::minstd_rand random(1);
+    auto worn_down = character_with({letter, sword});
+    worn_down.level = 5;
+    worn_down.carried[kit].amount = 2;
+    worn_down.carried[blade].condition = 100;
+    const auto mend = [&](Character& character) {
+        return rules.mend_with_kit(character, kit, blade, growth, random);
+    };
+
+    SUBCASE("without the skill, and with a kit that mends all that it can, which is always used up") {
+        auto character = worn_down;
+        CHECK(mend(character));
+        CHECK(character.carried == std::vector<Carried>{{letter, 1}, {.item = sword, .condition = 150}});
+        CHECK(character.skill_experience.empty());
+        CHECK(mend(character));
+        CHECK(character.carried == std::vector<Carried>{{sword, 1}});
+        CHECK(character.repair_fatigue == Character::Fatigue{});
+    }
+    SUBCASE("with the skill, which gains from it") {
+        auto character = worn_down;
+        character.skills[35] = 3;
+        CHECK(mend(character));
+        CHECK(character.carried[blade].condition == 165);
+        CHECK(character.skill_experience[35] >= 5);
+        CHECK(character.skill_experience[35] < 15);
+    }
+    SUBCASE("the less it mends, the more often the kit stays") {
+        int used_up = 0;
+        for (int i = 0; i < 1000; ++i) {
+            auto character = worn_down;
+            character.carried[blade].condition = 190;
+            CHECK(mend(character));
+            CHECK(!character.carried.back().condition);
+            used_up += character.carried[kit].amount == 1 ? 1 : 0;
+        }
+        CHECK(used_up == doctest::Approx(200).epsilon(0.2));
+    }
+    SUBCASE("only weapons, armour and shields that have worn, and only with a repair kit") {
+        auto character = worn_down;
+        const auto refuses = [&](const Inventory& by) {
+            const auto before = character;
+            return !by.mend_with_kit(character, kit, blade, growth, random) && character == before;
+        };
+        CHECK(refuses(Inventory(false, items)));
+        for (const auto [category, mends] : {std::pair{ItemRecord::Jewellery, false}, {ItemRecord::Armour, true},
+                                             {ItemRecord::Shield, true}}) {
+            CAPTURE(category);
+            items.items[sword - 1].category = category;
+            character = worn_down;
+            CHECK(refuses(rules) == !mends);
+        }
+        character = worn_down;
+        character.carried[blade].condition.reset();
+        CHECK(refuses(rules));
+        character = worn_down;
+        tool.kind = 0;
+        CHECK(refuses(rules));
+        character.carried.pop_back();
+        CHECK(refuses(rules));
+    }
 }

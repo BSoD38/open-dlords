@@ -12,6 +12,8 @@
 // What a player character wears, holds and uses (docs/systems/inventory.md).
 namespace odl::rules {
 
+class Growth;
+
 // The weapon in the player's main hand: the worn ranged one while `Character::ranged_in_hand` is set, else the first
 // worn melee weapon that is not in `PackSlot::SecondHand`. Null when it fights with its fists.
 const data::Character::Carried* carried_in_hand(const data::Character& character, const data::ItemTable& items);
@@ -38,7 +40,7 @@ inline constexpr int the_acrobat = 3;
 // Whether the player sees what an item does as it finds it: the item needs no identifying, or the player carries an
 // identified one like it (1.5C `0044c320`, Steam `0045eb50`).
 bool recognises(const data::Character& character, const data::ItemTable& items, std::int32_t item);
-// Takes off what identifying has tired a player of the Collector's Edition by (`004386c0`).
+// Takes off what identifying and mending have tired a player of the Collector's Edition by (`004386c0`).
 void recover_from_fatigue(data::Character& character, float seconds);
 // An attribute with the bonuses of the worn items (Steam `004fae80`).
 int attribute_in_use(const data::Character& character, data::Attribute attribute);
@@ -90,6 +92,19 @@ public:
     // with it (1.5C `004dd300`).
     bool identify(data::Character& character, std::size_t place, std::minstd_rand& random) const;
 
+    // The durability points that the item has lost.
+    int worn_off(const data::Character& character, std::size_t place) const;
+    // How many of them the skill of a player of the Collector's Edition mends now, and the condition that the item has
+    // after that, in percent.
+    int mendable(const data::Character& character, std::size_t place) const;
+    int percent_once_mended(const data::Character& character, std::size_t place) const;
+    // Mends them, which tires the player. False when there are none (1.5C `004dd460`).
+    bool mend(data::Character& character, std::size_t place) const;
+    // Mends a weapon, armour or a shield with the repair kit at the place `kit`, which may be used up. False when the
+    // item has lost nothing or cannot be mended (Steam `00509890`).
+    bool mend_with_kit(data::Character& character, std::size_t kit, std::size_t place, const Growth& growth,
+                       std::minstd_rand& random) const;
+
 private:
     const data::ItemRecord* item_at(const data::Character& character, std::size_t place) const;
     // Collector's Edition.
@@ -103,6 +118,7 @@ private:
     void fill_other_crystals(data::Character& character, std::size_t place) const;
     bool takes_a_charge(const data::ItemRecord& item) const;
     bool drops_as_a_whole(const data::ItemRecord& item) const;
+    void mend_by(data::Character& character, std::size_t place, int points) const;
     void limit_health_and_mana(data::Character& character) const;
 
     bool steam_version_;

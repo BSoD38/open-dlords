@@ -364,6 +364,9 @@ void to_json(Json& json, const Character& character) {
     if (character.identify_fatigue.points > 0) {
         json["identify_fatigue"] = character.identify_fatigue;
     }
+    if (character.repair_fatigue.points > 0) {
+        json["repair_fatigue"] = character.repair_fatigue;
+    }
     json["carried"] = character.carried;
     json["ranged_in_hand"] = character.ranged_in_hand;
     auto& quests = json["quests"] = Json::array();
@@ -412,6 +415,7 @@ void from_json(const Json& json, Character& character) {
     character.under_water_for = time_in(json, "under_water_for");
     character.status_effects = json.value("status_effects", StatusEffects{});
     character.identify_fatigue = json.value("identify_fatigue", Character::Fatigue{});
+    character.repair_fatigue = json.value("repair_fatigue", Character::Fatigue{});
     json.at("carried").get_to(character.carried);
     character.ranged_in_hand = json.value("ranged_in_hand", false);
     for (const auto& quest : json.at("quests")) {
@@ -534,8 +538,12 @@ Character character_of(const formats::SavedGame::Member& member, const ItemTable
     character.hit_points = member.hit_points;
     character.mana = member.mana;
     character.gold = member.gold;
-    character.identify_fatigue = {std::clamp(member.identify_fatigue.points, 0, max_number),
-                                  static_cast<float>(std::max(member.identify_fatigue.clock_ms, 0)) / 1000.0F};
+    const auto fatigue_of = [](const formats::SavedGame::Fatigue& fatigue) {
+        return Character::Fatigue{std::clamp(fatigue.points, 0, max_number),
+                                  static_cast<float>(std::max(fatigue.clock_ms, 0)) / 1000.0F};
+    };
+    character.identify_fatigue = fatigue_of(member.identify_fatigue);
+    character.repair_fatigue = fatigue_of(member.repair_fatigue);
     for (const auto& item : member.items) {
         auto& carried = character.carried.emplace_back();
         carried.item = item.number;

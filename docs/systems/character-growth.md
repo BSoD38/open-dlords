@@ -242,7 +242,7 @@ in the Collector's Edition:
 | A theft that works | 1 + random below 4 | The victim's level + 2 |
 | A trap of level t disarmed | t + 5 + random below t + 5, in Disarm Trap and again in Inspect | t + 2 |
 | A lock or a trap of level t [forced open](scene-logic.md#the-steam-release) | t + 2 + random below t + 2, in Bash | t + 2 |
-| A repair | 5 + random below 5 × the quality of the kit, in Repair | The player's level + 1 |
+| A repair | 5 + random below 5 × the `level` of the kit, in Repair | The player's level + 1 |
 
 A class has a list of the skills that its players may have, and any class of the player will
 do. No class has Identify, though its fatigue is still counted down.
@@ -295,7 +295,7 @@ counted in the attack. There is no penalty for gear that asks for more than its 
   roll ahead 3 and the flip backwards 5, and a jump to the side none.
 - **Scout** sees secrets at 1152 + 128 a level, from 1,024 to 2,560, and creatures on the map
   at 4096 × (Scout + 1).
-- **Repair** (`00509890`): a kit mends 5 × (Repair + 5 × its quality).
+- **Repair** (`00509890`): a kit mends 5 × (Repair + 5 × its `level`).
 - **A trainer** raises both numbers of an attribute.
 
 ## The classes
@@ -400,8 +400,8 @@ hand.
 
 Not as in the game:
 
-- Skill experience comes from attacks, from missiles and from a trap that is disarmed: not from a
-  spell, a theft or a repair.
+- Skill experience comes from attacks, from missiles, from a trap that is disarmed and from a
+  repair: not from a spell or a theft.
 - There is no trainer and no award, and a heraldry is not got in play.
 - Most skills do nothing yet. [The fight](combat.md#what-the-code-here-does) says which
   count there, and [what a player may put on](inventory.md) goes by them.

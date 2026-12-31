@@ -110,7 +110,7 @@ struct Character {
         bool operator==(const DialogueState&) const = default;
     };
 
-    // Collector's Edition only: what trying a skill has tired the player by.
+    // Collector's Edition only: what a use of a skill has tired the player by.
     struct Fatigue {
         std::int32_t points = 0;
         // How long the next point has been going off, in seconds.
@@ -156,6 +156,7 @@ struct Character {
     // By script number.
     std::map<std::int32_t, DialogueState> dialogue_states;
     Fatigue identify_fatigue;
+    Fatigue repair_fatigue;
 
     bool carries(std::int32_t item) const {
         return std::ranges::find(carried, item, &Carried::item) != carried.end();

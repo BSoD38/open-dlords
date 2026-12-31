@@ -2733,13 +2733,14 @@ TEST_CASE("reagents that a player with Alchemy drops are more when it picks them
     }
 }
 
-TEST_CASE("a player rests from identifying as time passes") {
+TEST_CASE("a player rests from identifying and mending as time passes") {
     WorldWithTreasure world;
     world.begin(false);
-    world.character.identify_fatigue = {5};
-    world.character.skills = {{28, 143}};
+    world.character.identify_fatigue = world.character.repair_fatigue = {5};
+    world.character.skills = {{21, 72}, {28, 143}};
     world.live(11.0F);
     CHECK(world.character.identify_fatigue.points == 3);
+    CHECK(world.character.repair_fatigue.points == 3);
 }
 
 TEST_CASE("a find that needs it is unidentified, unless the player knows one like it") {

@@ -145,7 +145,7 @@ marks of being worn and of being a duplicate, so it is the same item when somebo
 |---|---|---|
 | Needs | The skill Repair | A repair kit, an item of category 20 and kind 1 |
 | Mends | 10 × Repair, less what was mended lately | 5 × (Repair + 5 × the `level` of the kit) |
-| What | Anything with a `durability` | Weapons, armour and shields that are worn off |
+| What | Anything with a `durability`, which none of its weapons has | Weapons, armour and shields that are worn off |
 | Costs | What was mended counts as tired, and goes off [as the skill says](character-growth.md#the-skills) | The kit, when a random number below what it can mend is less than what it did mend |
 
 Neither mends more than what is worn off, which is `durability` less what the item has left. In
@@ -231,15 +231,17 @@ weapons to the main hand, so that the second ring and the second weapon exchange
 ## What the code here does
 
 `odl::rules::Inventory` (`engine/rules/inventory.h`) has the rules of either release: `can_put_on`,
-`put_on`, `take_off`, `swap_weapons`, `can_use` and `use`; `max_drop` and `drop`; and
-`identify_chance` and `identify`. `Character::ranged_in_hand` says whether the player holds the
-ranged weapon instead of the melee one. `CombatRules` counts [what the worn items
-add](combat.md#what-the-code-here-does), the bonuses of a find among them.
+`put_on`, `take_off`, `swap_weapons`, `can_use` and `use`; `max_drop` and `drop`; `identify_chance`
+and `identify`; and `worn_off`, `mendable`, `percent_once_mended`, `mend` and `mend_with_kit`.
+`Character::ranged_in_hand` says whether the player holds the ranged weapon instead of the melee
+one. `CombatRules` counts [what the worn items add](combat.md#what-the-code-here-does), the bonuses
+of a find among them.
 
 `Simulation::drop_carried` drops an item, and what lies there keeps the whole `Carried` for who picks
 it up. `Carried::identified` is false only for a find that has to be identified.
-`Character::identify_fatigue` says how tired the player is, and `recover_from_fatigue` takes that off
-as the simulation passes time. `Play` has `drop` and `identify`, which nothing calls yet.
+`Character::identify_fatigue` and `repair_fatigue` say how tired the player is, and
+`recover_from_fatigue` takes that off as the simulation passes time. `Play` has `drop`, `identify`,
+`mend` and `mend_with_kit`, which nothing calls yet.
 
 In the Steam release every item has its slot in `Carried::slot`, what is worn and what is learned as
 well, and `Character::place_in` finds what is in one; `odl::data::PackSlot` names them. In the
@@ -261,7 +263,7 @@ of what the character carries ([the windows](player-movement.md#the-windows)) ha
 Not as in the game:
 
 - Nothing tells the player that the pack is full.
-- No shop identifies anything, and nothing is mended. So in the Steam release an unidentified item stays so.
+- No shop identifies or mends anything. So in the Steam release an unidentified item stays so.
 - An item without a model for the ground cannot be dropped.
 - `Inventory` has what restores health, mana and the crystals and what cures, and
   [`SpellBook`](spells.md#what-the-code-here-does) what casts a spell. Nothing brings the dead back.
