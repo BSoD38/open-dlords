@@ -192,6 +192,7 @@ data::SegmentState SceneEvents::state() const {
     state.vulnerabilities = outcome_.vulnerabilities;
     state.encounters_on = encounters_on_;
     state.encounter_tables = encounter_tables_;
+    state.spawners = spawners_;
     return state;
 }
 
@@ -250,6 +251,7 @@ void SceneEvents::resume(const data::SegmentState& state) {
     outcome_.vulnerabilities = state.vulnerabilities;
     encounters_on_ = state.encounters_on;
     encounter_tables_ = state.encounter_tables;
+    spawners_ = state.spawners;
 }
 
 void SceneEvents::begin(data::Character* member) {
@@ -272,6 +274,17 @@ void SceneEvents::update(float seconds, std::int32_t level, std::span<const Occu
 
 bool SceneEvents::inside(const SceneBounds::Area& area, const Occupant& occupant) const {
     return area.level == level_ && watches(area, occupant) && contains(area, occupant.position);
+}
+
+bool SceneEvents::is_occupied(std::int32_t area, std::span<const Occupant> occupants) const {
+    const auto& areas = tables_.bounds.areas;
+    if (area < 1 || static_cast<std::size_t>(area) > areas.size()) {
+        return false;
+    }
+    const auto& box = areas[static_cast<std::size_t>(area) - 1];
+    return box.level == level_ && std::ranges::any_of(occupants, [&](const Occupant& occupant) {
+        return contains(box, occupant.position);
+    });
 }
 
 void SceneEvents::test_areas(std::span<const Occupant> occupants) {
@@ -727,6 +740,30 @@ std::int8_t* SceneEvents::quest_of(const Actor& actor, std::int32_t number) cons
          level == SceneBounds::terrain});
 }
 
+// Opcode 94 (1.5C `0045ca10`, Steam `0046bca0`).
+// shortcut: the sounds of a spawner and of its effect are left out; play them with the audio.
+[[gnu::noinline]] void SceneEvents::start_spawner(Trigger& trigger, const EventScripts::Instruction& instruction) {
+    constexpr std::int32_t most_living = 25;
+    const auto operand = [&](std::size_t i) { return operand_of(trigger, instruction, i); };
+    const auto number = [&](std::size_t i) { return static_cast<float>(operand(i)); };
+    const auto seconds = [&](std::size_t i) { return number(i) / 1000.0F; };
+    Spawner spawner;
+    spawner.area = operand(0);
+    spawner.next = {operand(1), operand(5), {number(2), number(3), number(4)}, number(6), number(7),
+                    static_cast<std::uint32_t>(operand(8))};
+    spawner.effect = operand(10);
+    if (operand(12) > 0) {
+        spawner.prop = SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(12)));
+    }
+    spawner.effect_height = number(13);
+    spawner.delay = seconds(14);
+    spawner.pause = seconds(15);
+    spawner.flag = operand(16);
+    spawner.limit = operand(17) < 0 || operand(17) > most_living ? most_living : operand(17);
+    spawner.counts = operand(18) != 0;
+    spawners_.push_back(std::move(spawner));
+}
+
 void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
     const auto* event = scripts_->find(trigger.event);
     if (event == nullptr) {
@@ -813,6 +850,7 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
             break;
         case EventScripts::SetCanBeHurt: set_can_be_hurt(trigger, instruction); break;
         case EventScripts::MakeCreature: make_creature(trigger, instruction); break;
+        case EventScripts::StartSpawner: start_spawner(trigger, instruction); break;
         case EventScripts::MakeCreatures: ask_for_creatures(outcome_.made, trigger, instruction); break;
         case EventScripts::SetEncounters:
             change_encounters(encounters_on_, encounter_tables_, trigger, instruction);

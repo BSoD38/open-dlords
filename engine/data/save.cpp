@@ -71,7 +71,9 @@ bool is_a_place(const formats::Vec3& position, float heading) {
 bool is_somewhere(const Save::Member& member) { return is_a_place(member.position, member.heading); }
 
 bool are_somewhere(const SegmentState& segment) {
-    return std::ranges::all_of(segment.levels, [](const LevelState& level) {
+    return std::ranges::all_of(segment.spawners, [](const SegmentState::Spawner& spawner) {
+        return is_a_place(spawner.next.position, spawner.next.heading);
+    }) && std::ranges::all_of(segment.levels, [](const LevelState& level) {
         return std::ranges::all_of(level.creatures, [](const CreatureState& creature) {
             return is_a_place(creature.position, creature.heading);
         }) && std::ranges::all_of(level.made, [](const LevelState::Made& made) {
@@ -278,9 +280,13 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Occupant, position, creature)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Vulnerability, creature, can_be_hurt)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Waiting, trigger, at, actor, seconds_left, door, while_set)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GivenEncounterTable, level, table)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::NewCreature, monster, level, position, heading, radius, spawn_flags,
+                                   onto_the_ground)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Spawner, next, area, effect, prop, effect_height, delay, pause, flag,
+                                   limit, counts, seconds_left, effect_shown, made, left_in_group, living)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState, number, triggers, areas, switches, specials, traps, props,
                                                 waiting, woken, vulnerabilities, encounters_on, encounter_tables,
-                                                levels)
+                                                spawners, levels)
 
 void to_json(Json& json, const Character& character) {
     if (!character.id.empty()) {

@@ -327,6 +327,38 @@ struct SegmentState {
 
         bool operator==(const NewCreature&) const = default;
     };
+    // Makes creatures at a spot, one after the other, each once nobody is in an area: see `simulation::Simulation`.
+    struct Spawner {
+        NewCreature next;
+        // The number of the area.
+        std::int32_t area = 0;
+        // The kind of the effect that comes before each creature, -1 for none. It starts from the prop, or from the
+        // spot when `prop` is 0, and goes up by `effect_height`.
+        std::int32_t effect = -1;
+        formats::SceneObjectId prop;
+        float effect_height = 0;
+        // The seconds from the effect to the creature, and from there to the next effect.
+        float delay = 0;
+        float pause = 0;
+        // With `counts`, the flag that is set once all of its creatures are dead. Without, it only runs while the flag
+        // is set. 0 for none.
+        std::int32_t flag = 0;
+        // The most of its creatures that live at a time, 0 for any number. With `counts`, also the number that it
+        // makes. Without `counts` and a flag, it makes as many as the largest group of the monster.
+        std::int32_t limit = 0;
+        bool counts = false;
+
+        float seconds_left = 0;
+        // The effect has been shown, and its creature is due.
+        bool effect_shown = false;
+        std::int32_t made = 0;
+        // How many are left of the group. Empty until the group begins.
+        std::optional<std::int32_t> left_in_group{};
+        // The numbers of its creatures that may still live: see `LevelState::Made`.
+        std::vector<std::uint32_t> living;
+
+        bool operator==(const Spawner&) const = default;
+    };
     // An event that resumes once time has passed or a door has finished moving.
     struct Waiting {
         // The index of its trigger, and the index in its event of the instruction it waits at.
@@ -359,6 +391,7 @@ struct SegmentState {
     // Whether the game makes random encounters in the segment. Empty while the setting of the segment holds.
     std::optional<bool> encounters_on;
     std::vector<GivenEncounterTable> encounter_tables;
+    std::vector<Spawner> spawners;
     // The levels that the party has visited.
     std::vector<LevelState> levels;
 

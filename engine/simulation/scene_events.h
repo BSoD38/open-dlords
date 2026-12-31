@@ -38,6 +38,7 @@ public:
     using Occupant = data::SegmentState::Occupant;
     using Vulnerability = data::SegmentState::Vulnerability;
     using NewCreature = data::SegmentState::NewCreature;
+    using Spawner = data::SegmentState::Spawner;
     struct SwitchedProp {
         formats::SceneObjectId prop;
         bool on = false;
@@ -223,6 +224,10 @@ public:
     void turn_encounters_on() { encounters_on_ = true; }
     // The tables that events have given the levels: see `data::EncounterTable::table_at`.
     std::span<const data::GivenEncounterTable> encounter_tables() const { return encounter_tables_; }
+    // The spawners that events have started. The simulation of the level runs them and removes those that are done.
+    std::vector<Spawner>& spawners() { return spawners_; }
+    // Whether one of the occupants, on the level of the last update, is in the box of an area, on or off.
+    bool is_occupied(std::int32_t area, std::span<const Occupant> occupants) const;
     std::optional<Journey> take_journey() { return std::exchange(journey_, std::nullopt); }
 
 private:
@@ -267,6 +272,7 @@ private:
     void advance_place(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     void set_can_be_hurt(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     void make_creature(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    void start_spawner(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
     // Runs a trigger, then disables it unless its record says that it repeats.
     void fire(Trigger& trigger, const Actor& actor);
     // False when the event has nothing to wait for.
@@ -321,6 +327,7 @@ private:
     std::optional<Journey> journey_;
     std::optional<bool> encounters_on_;
     std::vector<data::GivenEncounterTable> encounter_tables_;
+    std::vector<Spawner> spawners_;
 };
 
 } // namespace odl::simulation

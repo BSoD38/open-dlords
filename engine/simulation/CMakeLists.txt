@@ -19,6 +19,7 @@ odl_module(simulation
         scene_events.cpp
         sides.cpp
         simulation.cpp
+        spawners.cpp
         spells.cpp
         spell_flights.cpp
         summons.cpp

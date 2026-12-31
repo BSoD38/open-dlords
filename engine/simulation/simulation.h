@@ -247,16 +247,6 @@ public:
     std::vector<std::pair<std::uint32_t, bool>> take_shown_props() { return std::exchange(shown_props_, {}); }
     // Sets the position where the prop with this number was placed, for events that depend on it.
     void place_prop(std::uint32_t object, const formats::Vec3& position);
-    // An overworld prop that drops its treasure when it opens.
-    struct Container {
-        // Its record of D6PROP.DAT.
-        std::size_t kind = 0;
-        formats::Vec3 position;
-        float heading = 0;
-    };
-    void add_container(std::uint32_t object, const Container& container) {
-        containers_.insert_or_assign(object, container);
-    }
     // `prop_offset` is how far events have moved a prop from where it was placed. `walked_props` are those that moved
     // in the last update. The scene moves their drawn and solid parts to match.
     formats::Vec3 prop_offset(std::uint32_t object) const;
@@ -450,12 +440,16 @@ private:
     void spring(const SceneEvents::Sprung& sprung);
     // A trap without an effect makes its monster exactly at its prop.
     void ambush(const SceneEvents::Ambush& ambush);
-    struct PropPlace {
+    // A prop that is drawn, where it was placed.
+    struct StandingProp {
+        // Its record of D6PROP.DAT.
+        std::size_t kind = 0;
         formats::Vec3 position;
         float heading = 0;
     };
-    // Of a container, or of a prop that turns or moves.
-    std::optional<PropPlace> place_of_a_prop(formats::SceneObjectId id) const;
+    static StandingProp standing(const ModelledProp& made);
+    // Null for a prop that is not there.
+    const StandingProp* standing_prop(formats::SceneObjectId id) const;
     // A dead creature drops what it carried, and once its corpse is gone, what was still on it.
     void leave_remains(Actor& actor);
     void leave_the_rest(const Actor& actor);
@@ -500,6 +494,12 @@ private:
     Made& put(std::uint16_t monster, const formats::Vec3& place, float heading, std::uint32_t flags, int stronger);
     // The number of the creature. Nothing when there is no room for it.
     std::optional<std::uint32_t> make_one(const SceneEvents::NewCreature& wanted);
+    using Spawner = SceneEvents::Spawner;
+    void run_spawners(float seconds, std::span<const SceneEvents::Occupant> occupants);
+    // False once the spawner is done.
+    bool run(Spawner& spawner, float seconds, std::span<const SceneEvents::Occupant> occupants);
+    // Whether the creature with this number, made in mid-play, is there and alive.
+    bool is_alive(std::uint32_t made_creature) const;
     // The place of a cell of the square around `spot`, by its place in the order of the cells. Nothing when no
     // creature can be put there.
     std::optional<formats::Vec3> place_in_a_cell(const formats::Vec3& spot, int tried, float width,
@@ -547,7 +547,7 @@ private:
     SpellFlights spell_flights_;
     std::optional<effects::Surroundings> flown_through_;
     // Keyed by object number.
-    std::map<std::uint32_t, Container> containers_;
+    std::map<std::uint32_t, StandingProp> standing_props_;
     // `the_open` for the overworld.
     std::int32_t level_ = the_open;
     level::MovingDoors doors_;

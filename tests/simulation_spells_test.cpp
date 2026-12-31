@@ -234,7 +234,13 @@ TEST_CASE("a trap that goes off sends the missile of its effect from above its p
         simulation::SceneEvents events(0, tables, scripts, flags);
         Battle battle(false, &events);
         const auto place = start + Vec3{0.0F, 0.0F, 2000.0F};
-        battle.simulation->add_container(chest, {0, place, 0.0F});
+        const model::Drawable drawable;
+        const model::AnimationSet animations;
+        simulation::ModelledProp prop;
+        prop.prop.object = chest;
+        prop.prop.position = place;
+        prop.model = {&drawable, &animations, std::nullopt};
+        battle.simulation->add_prop(prop, battle.now);
 
         REQUIRE(battle.simulation->use(chest, battle.now));
         const auto attempt = battle.simulation->take_attempt();

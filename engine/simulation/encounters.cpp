@@ -215,7 +215,7 @@ std::optional<std::uint32_t> Simulation::make_one(const SceneEvents::NewCreature
 
 void Simulation::ambush(const SceneEvents::Ambush& ambush) {
     constexpr float raise = 160.0F;
-    if (const auto prop = place_of_a_prop(ambush.prop)) {
+    if (const auto* prop = standing_prop(ambush.prop)) {
         make_one({.monster = ambush.monster,
                   .position = prop->position + Vec3{0.0F, ambush.raised ? raise : 0.0F, 0.0F},
                   .heading = prop->heading,

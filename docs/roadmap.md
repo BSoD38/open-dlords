@@ -411,8 +411,8 @@ is built in this phase at the latest.
       by the difficulty and by its encounter. Still to do: the creatures that an event asks for
       on a level where the party is not
       ([systems/random-encounters.md](systems/random-encounters.md#what-the-code-here-does))
-- [ ] The rest of what events do: the spawners, blasts, pools and fires, messages and what
-      they do to a member
+- [ ] The rest of what events do: blasts, pools and fires, messages and what they do to a
+      member
       ([systems/event-instructions.md](systems/event-instructions.md)), and the keys, the locks
       and what a trap does ([systems/scene-logic.md](systems/scene-logic.md#traps))
 - [ ] A party of more than one member

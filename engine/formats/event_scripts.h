@@ -50,6 +50,7 @@ struct EventScripts {
         SetQuest = 83,
         WalkProp = 86,
         SetCanBeHurt = 93,
+        StartSpawner = 94,
         MoveAreaToProp = 95,
         CheckRunes = 96,
         AdvancePlace = 101,

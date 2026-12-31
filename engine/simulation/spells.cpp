@@ -338,14 +338,14 @@ void Simulation::spring(const SceneEvents::Sprung& sprung) {
         {{}, {115, 15}, {115, 15}, {25, 9}, {25, 9}, {25, 9}, {25, 9}, {111, 3}, {115, 2}, {115, 2}, {111, 3},
          {115, 2}, {111, 3}, {115, 15}}};
     constexpr Vec3 above{0.0F, 512.0F, 0.0F};
-    const auto place = place_of_a_prop(sprung.prop);
-    if (!place || !leader_ || sprung.effect <= 0 || sprung.effect >= formats::SceneTraps::effect_count) {
+    const auto* prop = standing_prop(sprung.prop);
+    if (prop == nullptr || !leader_ || sprung.effect <= 0 || sprung.effect >= formats::SceneTraps::effect_count) {
         return;
     }
     const auto [kind, spell] = missiles[static_cast<std::size_t>(sprung.effect)];
     const auto at = side(Somebody{});
     if (!spell_flights_.launch(
-            {kind, spell, std::nullopt, at.number, std::nullopt, place->position + above, at.chest()})) {
+            {kind, spell, std::nullopt, at.number, std::nullopt, prop->position + above, at.chest()})) {
         work(spell, std::nullopt, middle_of(at), at.number);
     }
 }

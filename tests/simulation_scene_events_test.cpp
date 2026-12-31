@@ -85,6 +85,8 @@ EventScripts events() {
     add("area to prop", {instruction(EventScripts::MoveAreaToProp, {0, 1, 2})});
     add("make", {instruction(EventScripts::MakeCreatures, {0, 1, 2, 3, 4, 5, 6, 7, 8})});
     add("make one", {instruction(EventScripts::MakeCreature, {0, 1, 2, 3, 4, 5, 6, 7})});
+    add("spawner", {instruction(EventScripts::StartSpawner,
+                                {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18})});
     add("encounters", {instruction(EventScripts::SetEncounters, {0, 1, 2})});
     add("quest", {instruction(EventScripts::SetQuest, {0, 1, 2})});
     // Sets one flag unless the quest has the value, and another if it has.
@@ -1135,6 +1137,43 @@ TEST_CASE("an event asks for one creature on a level of the segment or on the te
     CHECK(scene.running->take_outcome(this_level).new_creatures.empty());
     CHECK(scene.running->take_outcome(0).new_creatures ==
           std::vector<New>{{8, SceneBounds::terrain, {4.0F, 5.0F, 6.0F}, 0.0F, 0.0F, 0, true}});
+}
+
+TEST_CASE("an event starts a spawner, which asks whether anybody is in its area, on or off") {
+    Scene scene;
+    const auto box = scene.area(0, 0);
+    scene.tables.bounds.areas[0].active = false;
+    scene.trigger("spawner", {box, 7, 100, 200, 300, this_level, 512, 90, 0x80, 1, 40, 2, 20, -64, 1500, 250, 9, 0, 1},
+                  3);
+    scene.trigger("spawner", {box, 7, 100, 200, 300, this_level, 512, 90, 0, 1, -1, 2, 0, 0, 0, 0, 0, 26, 0}, 3);
+    scene.trigger("spawner", {box, 7, 100, 200, 300, this_level, 512, 90, 0, 1, -1, 2, 0, 0, 0, 0, 0, -1, 0}, 3);
+    scene.change(3);
+    SceneEvents::Spawner expected;
+    expected.next = {7, this_level, {100.0F, 200.0F, 300.0F}, 512.0F, 90.0F, 0x80, false};
+    expected.area = box;
+    expected.effect = 40;
+    expected.prop = SceneObjectId::in_segment(segment, 20);
+    expected.effect_height = -64.0F;
+    expected.delay = 1.5F;
+    expected.pause = 0.25F;
+    expected.flag = 9;
+    expected.counts = true;
+    REQUIRE(scene.running->spawners().size() == 3);
+    CHECK(scene.running->spawners()[0] == expected);
+    CHECK(scene.running->spawners()[1].limit == 25);
+    CHECK(scene.running->spawners()[2].limit == 25);
+    scene.start_again();
+    CHECK(scene.running->spawners().size() == 3);
+
+    scene.update();
+    const std::vector<SceneEvents::Occupant> inside{{{50, 50, 50}, sleeper}};
+    const std::vector<SceneEvents::Occupant> outside{{{150, 50, 50}, std::nullopt}};
+    CHECK(scene.running->is_occupied(box, inside));
+    CHECK_FALSE(scene.running->is_occupied(box, outside));
+    CHECK_FALSE(scene.running->is_occupied(0, inside));
+    CHECK_FALSE(scene.running->is_occupied(box + 1, inside));
+    scene.update(this_level + 1);
+    CHECK_FALSE(scene.running->is_occupied(box, inside));
 }
 
 TEST_CASE("an event turns the random encounters of its segment on or off and gives its levels a table") {

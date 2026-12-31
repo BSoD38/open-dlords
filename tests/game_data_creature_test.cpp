@@ -4,6 +4,7 @@
 #include "engine/data/action_table.h"
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
+#include "engine/data/encounter_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -19,6 +20,7 @@
 #include "engine/formats/scene_tables.h"
 #include "engine/formats/terrain_files.h"
 #include "engine/rules/creature_moves.h"
+#include "engine/rules/encounters.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/kill_quests.h"
 #include "engine/simulation/acting_creature.h"
@@ -470,6 +472,135 @@ RELEASE_TEST_CASE("game data: a bat flies about every level and a fish swims abo
         CHECK(out_of_the_water == 0);
         // For a moment where the floor rises.
         CHECK(too_low < 60);
+    }
+}
+
+RELEASE_TEST_CASE("game data: every creature that an event makes at a spot, or a spawner, has room for it there") {
+    using odl::data::EncounterTable;
+    using odl::data::SegmentTable;
+    using odl::simulation::SceneEvents;
+    using odl::simulation::Simulation;
+    constexpr std::size_t demon_gate_wall = 506;
+    constexpr std::int16_t starts_it = 1;
+    constexpr float frame = 1.0F / 30.0F;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto declarations = game_file(root, R"(events\.dcl)");
+        const auto code = find_file_ignoring_case(declarations.parent_path(), "EVENTS.COD");
+        REQUIRE(code.has_value());
+        const auto scripts = EventScripts::parse(read_file(declarations), read_file(*code));
+        const auto& imported = imported_from(root);
+        const auto segments = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
+        const auto places = EncounterTable::parse(read_file(imported / EncounterTable::file_name));
+        const auto monsters = RecordTable::parse(read_file(root / "D6MONS.DAT"), MonsterRecord::size);
+        const auto terrain = TerrainFiles::find(root);
+        REQUIRE(terrain);
+        const auto placements = TerrainFiles(*terrain).placements();
+        SolidPropsOfLevels solid_props(root);
+
+        struct Level {
+            LevelBsp bsp;
+            LevelNavigation navigation;
+            std::vector<odl::simulation::SolidProp> props;
+        };
+
+        std::size_t made = 0;
+        std::size_t out_of_gate_walls = 0;
+        std::size_t without_a_level = 0;
+        std::vector<std::pair<std::int32_t, std::size_t>> without_room;
+        for (std::int32_t segment = 0; segment < 64; ++segment) {
+            CAPTURE(segment);
+            const auto& levels = segments.segments.at(static_cast<std::size_t>(segment)).levels;
+            std::map<std::int32_t, Level> loaded;
+            const auto scene = load_scene_slot(declarations.parent_path(), segment);
+            for (std::size_t i = 0; i < scene.triggers.triggers.size(); ++i) {
+                CAPTURE(i);
+                auto trigger = scene.triggers.triggers[i];
+                const auto* event = scripts.find(trigger.event);
+                const auto makes = [](const auto& instruction) {
+                    return instruction.opcode == EventScripts::MakeCreature ||
+                           instruction.opcode == EventScripts::StartSpawner;
+                };
+                if (event == nullptr || std::ranges::none_of(event->instructions, makes)) {
+                    continue;
+                }
+                const auto& instruction = *std::ranges::find_if(event->instructions, makes);
+                const bool is_a_spawner = instruction.opcode == EventScripts::StartSpawner;
+                const auto operand = [&](std::size_t number) {
+                    return trigger.arguments.at(instruction.arguments.at(number));
+                };
+                const auto level = operand(is_a_spawner ? 5 : 4);
+
+                trigger.active = true;
+                trigger.state = starts_it;
+                trigger.condition = SceneTriggers::Condition::Rising;
+                odl::simulation::SceneTables alone;
+                alone.triggers.triggers = {trigger};
+                odl::simulation::WorldFlags flags;
+                SceneEvents events(segment, alone, scripts, flags);
+                flags.set(segment, starts_it, 1);
+                if (is_a_spawner) {
+                    flags.set(segment, operand(16), 1);
+                }
+                const bool in_the_open = level == SceneBounds::terrain;
+                if (!in_the_open && static_cast<std::size_t>(level) > levels.size()) {
+                    ++without_a_level;
+                    continue;
+                }
+                std::optional<Simulation> simulation;
+                if (in_the_open) {
+                    simulation.emplace([](const Vec3&, const auto&) { return 0.0F; }, nullptr, flags, &events);
+                } else {
+                    auto& [bsp, navigation, props] = loaded[level];
+                    if (bsp.models.empty()) {
+                        const auto path =
+                            game_file(root, levels[static_cast<std::size_t>(level) - 1].name + R"(\.bsp)");
+                        bsp = LevelBsp::parse(read_file(path));
+                        navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
+                        props = solid_props.of(LevelObjects::parse(read_companion(path, "bol")), bsp);
+                    }
+                    simulation.emplace(bsp, navigation, odl::level::MovingDoors(),
+                                       static_cast<std::uint32_t>(level), flags, &events);
+                    simulation->obstacles().set_props(0, props);
+                }
+                simulation->make_by({&places, &monsters, odl::rules::Encounters(false),
+                                     static_cast<std::uint8_t>(segment), in_the_open, {}});
+                if (is_a_spawner && in_the_open && operand(12) > 0) {
+                    const auto wall = std::ranges::find(placements, operand(12), &TerrainPlacement::id);
+                    REQUIRE(wall != placements.end());
+                    CHECK(wall->kind == TerrainPlacement::Kind::Prop);
+                    CHECK(wall->number == demon_gate_wall);
+                    odl::simulation::ModelledProp prop;
+                    const odl::model::Drawable drawable;
+                    const odl::model::AnimationSet animations;
+                    prop.prop.object = static_cast<std::uint32_t>(wall->id);
+                    prop.prop.kind = demon_gate_wall;
+                    prop.prop.position = wall->position;
+                    prop.model = {&drawable, &animations, std::nullopt};
+                    simulation->add_prop(prop, 0.0);
+                    ++out_of_gate_walls;
+                }
+
+                std::vector<odl::level::Spawn> spawns;
+                for (float now = 0.0F; now < 6.0F && spawns.empty(); now += frame) {
+                    simulation->update(frame, double{now}, std::nullopt);
+                    spawns = simulation->take_spawns();
+                }
+                if (spawns.empty()) {
+                    without_room.emplace_back(segment, i + 1);
+                    continue;
+                }
+                CHECK(spawns.size() == 1);
+                CHECK(spawns[0].monster == operand(is_a_spawner ? 1 : 0));
+                ++made;
+            }
+        }
+        CHECK(made == 97);
+        // The beds of the barracks are too near, in the original as well.
+        CHECK(without_room == std::vector<std::pair<std::int32_t, std::size_t>>{{49, 128}});
+        // Segment 39, which the game does not load.
+        CHECK(without_a_level == 1);
+        CHECK(out_of_gate_walls == 32);
     }
 }
 

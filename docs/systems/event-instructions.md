@@ -260,6 +260,10 @@ the two that [come along](random-encounters.md#how-many) with it. The effect sta
 prop when the trigger names one; for a prop of kind 506, a `Demon Gate Wall`, the creature
 too appears at its height and the offset above it.
 
+One spawner of the 83 never makes anything: that of trigger 128 of segment 49 has its spot
+among the beds of the barracks, where there is [no room](random-encounters.md#a-free-spot) for
+a creature of that size. Nothing waits for its flag.
+
 ### What cannot be hurt
 
 Opcode 93 sets or clears creature flag `0x40` of a creature that is well. With the flag it
@@ -466,9 +470,13 @@ release calls. What they do, for those not named above:
 ## What the code here does
 
 `odl::simulation::SceneEvents` passes over all of these but the [tests of
-flags](#tests-of-flags) (58, 67, 96 and 101), opcodes 41, 76, 83, 93 and 106 and those that
+flags](#tests-of-flags) (58, 67, 96 and 101), opcodes 41, 76, 83, 93, 94 and 106 and those that
 [scene-logic.md](scene-logic.md#what-the-code-here-does) names. What opcode 93 says of a
 creature on a level where the party is not is kept, and done when the party comes there.
+
+`SceneEvents` keeps the spawners, and `odl::simulation::Simulation::run_spawners` runs those
+of the level that the party is on. The others stand still until the party is there.
+
 What the death of a monster settles is in `odl::rules::kill_quests_of`, and
 `odl::simulation::Simulation` does it as the creature dies. The tables of the pools, the
 fires, the beams and the chessmen are

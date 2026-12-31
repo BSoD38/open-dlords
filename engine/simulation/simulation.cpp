@@ -176,14 +176,16 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
     return actors_.size() - 1;
 }
 
+Simulation::StandingProp Simulation::standing(const ModelledProp& made) {
+    return {made.prop.kind, made.prop.position, made.prop.angles.y};
+}
+
 std::vector<std::size_t> Simulation::add_props(std::span<const ModelledProp> props) {
     std::vector<std::size_t> indices;
     std::vector<SolidProp> still;
     for (std::size_t i = 0; i < props.size(); ++i) {
         const auto& [placed, kind, model, second_model] = props[i];
-        if ((kind.flags & formats::PropRecord::Container) != 0) {
-            add_container(placed.object, {placed.kind, placed.position, placed.angles.y});
-        }
+        standing_props_[placed.object] = standing(props[i]);
         ActiveProp prop(props[i]);
         auto solid = prop.solid(0.0);
         const bool moves_in_the_way = solid && !solid->body && props[i].model.loops();
@@ -206,9 +208,7 @@ std::vector<std::size_t> Simulation::add_props(std::span<const ModelledProp> pro
 bool Simulation::add_prop(const ModelledProp& made, double now) {
     const auto object = made.prop.object;
     const bool is_container = (made.kind.flags & formats::PropRecord::Container) != 0;
-    if (is_container) {
-        add_container(object, {made.prop.kind, made.prop.position, made.prop.angles.y});
-    }
+    standing_props_[object] = standing(made);
     ActiveProp prop(made);
     if (!prop.can_turn()) {
         return false;
@@ -1218,11 +1218,11 @@ void Simulation::drop_from_a_container(const SceneEvents::Treasure& treasure) {
     constexpr std::array<std::size_t, 5> slots{2, 0, 3, 1, 4};
     // How far the push carries an item before it lands.
     constexpr float thrown = 800.0F;
-    const auto container = containers_.find(treasure.prop.record());
-    if (!treasures_ || container == containers_.end()) {
+    const auto* container = standing_prop(treasure.prop);
+    if (!treasures_ || container == nullptr) {
         return;
     }
-    const auto& [kind, position, heading] = container->second;
+    const auto& [kind, position, heading] = *container;
     const float raised_by = kind == 454 ? 160.0F : kind == 145 ? 1024.0F : 512.0F;
     auto* character = leader_ ? leader_->character : nullptr;
     const auto found = rules::rolled_treasure(
@@ -1372,6 +1372,7 @@ void Simulation::run_events(float seconds, const std::optional<Member>& member) 
                     return (actor.life.gone() || actor.life.dead()) && actor.creature.object == id.record();
                 }));
     }, character_of_the_leader());
+    run_spawners(seconds, occupants);
 }
 
 // Applies what the events of the segment did in this level.
@@ -1464,14 +1465,9 @@ void Simulation::send(const SceneEvents::SentDoor& sent) {
     }
 }
 
-std::optional<Simulation::PropPlace> Simulation::place_of_a_prop(formats::SceneObjectId id) const {
-    if (const auto container = containers_.find(id.record()); container != containers_.end()) {
-        return PropPlace{container->second.position, container->second.heading};
-    }
-    const auto found =
-        std::ranges::find_if(props_, [&](const ActiveProp& prop) { return id_of(prop.prop().object) == id; });
-    return found != props_.end() ? std::optional(PropPlace{found->prop().position, found->prop().angles.y})
-                                 : std::nullopt;
+const Simulation::StandingProp* Simulation::standing_prop(formats::SceneObjectId id) const {
+    const auto found = standing_props_.find(id.record());
+    return found != standing_props_.end() ? &found->second : nullptr;
 }
 
 ActiveProp* Simulation::prop_that_turns(formats::SceneObjectId id) {

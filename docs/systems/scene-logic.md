@@ -361,6 +361,7 @@ opcodes 5, 6, 35, 36, 47 and 105, the moves of opcodes 42, 59 and 111, the
 [area](event-instructions.md#an-area-that-goes-with-a-prop) of opcode 95, the
 [creatures](random-encounters.md#who-asks-for-creatures) of opcode 27, the
 [creature](event-instructions.md#made-by-an-event) of opcode 76, the
+[spawners](event-instructions.md#spawners) of opcode 94, the
 [switch of the random encounters](../formats/segment-table.md#the-random-encounters) of
 opcode 104, the [quest values](event-instructions.md#quests) of opcodes 83 and 106, the
 [tests of flags](event-instructions.md#tests-of-flags) of opcodes 58, 67, 96 and 101, [who
@@ -425,7 +426,7 @@ has rolled is not saved, so one that waits is rolled again after a load.
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 
 Not there: keys, specials about the clock and about items, the screen of a lock or a trap, the sounds
-of doors and of props, messages, new monsters and everything else that events do. A door of opcode 47
+of doors and of props, messages and everything else that events do. A door of opcode 47
 goes as far as it does in the game at 35 ms a frame, at any frame rate. A creature that an
 event sends to another level stays where it is.
 

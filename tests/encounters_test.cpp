@@ -279,6 +279,8 @@ struct Open {
     formats::EventScripts scripts{
         {{"make", {}, {}, {{formats::EventScripts::MakeCreatures, false, {0, 1, 2, 3, 4, 5, 6, 7, 8}, {}}}},
          {"make one", {}, {}, {{formats::EventScripts::MakeCreature, false, {0, 1, 2, 3, 4, 5, 6, 7}, {}}}},
+         {"spawner", {}, {}, {{formats::EventScripts::StartSpawner, false,
+                               {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18}, {}}}},
          {"encounters", {}, {}, {{formats::EventScripts::SetEncounters, false, {0, 1, 2}, {}}}}}};
     simulation::SceneEvents events;
     data::Character character;
@@ -524,8 +526,15 @@ TEST_CASE("the monster of an ambush is made at the prop of its trap, as high as 
     Open world({Kind{}, Kind{}}, {}, usual, tables);
     world.simulation.hold_encounters(true);
     const auto place = start + Vec3{0.0F, 40.0F, 2000.0F};
+    const model::Drawable drawable;
+    const model::AnimationSet animations;
     for (const auto object : {tomb, crate, unknown}) {
-        world.simulation.add_container(object, {0, place, 300.0F});
+        simulation::ModelledProp prop;
+        prop.prop.object = object;
+        prop.prop.position = place;
+        prop.prop.angles.y = 300.0F;
+        prop.model = {&drawable, &animations, std::nullopt};
+        world.simulation.add_prop(prop, world.now);
     }
 
     REQUIRE(world.simulation.use(tomb, world.now));
@@ -614,6 +623,174 @@ TEST_CASE("an event makes one creature exactly at its spot, or only where there 
     // In a box that keeps the encounters out, and of a kind that the table does not have.
     CHECK(made_by(5).empty());
     CHECK(made_by(6).empty());
+}
+
+namespace {
+
+// What a spawner's trigger says, for one that has its spot at (520000, 500000) and waits while anybody is in area 1,
+// 10,000 units around (560000, 500000).
+struct SpawnerSettings {
+    std::int32_t effect = -1;
+    std::int32_t delay = 0;
+    std::int32_t pause = 0;
+    std::int32_t flag = 0;
+    std::int32_t limit = 0;
+    bool counts = false;
+    std::int32_t prop = 0;
+};
+
+// Flag 1 starts the spawner.
+simulation::SceneTables with_a_spawner(const SpawnerSettings& of) {
+    constexpr auto exactly_there = simulation::SceneEvents::NewCreature::exactly_there;
+    simulation::SceneTables tables;
+    tables.triggers.triggers = {when(1, "spawner", {1, 1, 520000, 0, 500000, -1, 256, 500, exactly_there, 0, of.effect,
+                                                    0, of.prop, 200, of.delay, of.pause, of.flag, of.limit,
+                                                    of.counts ? 1 : 0})};
+    formats::SceneBounds::Area area;
+    area.level = formats::SceneBounds::terrain;
+    area.min = {550000, -5000, 490000};
+    area.max = {570000, 5000, 510000};
+    tables.bounds.areas = {area};
+    return tables;
+}
+
+struct WithASpawner : Open {
+    explicit WithASpawner(const SpawnerSettings& of, const std::vector<Kind>& kinds = {Kind{}})
+        : Open(kinds, {}, usual, with_a_spawner(of)) {
+        simulation.hold_encounters(true);
+    }
+    void start_it() { flags.set(overworld, 1, 1); }
+    // How many creatures it makes within `seconds`, each of which dies at once unless they stay.
+    int made_in(float seconds, bool they_stay = false) {
+        int count = 0;
+        const double end = now + double{seconds};
+        while (now < end) {
+            for (const auto& spawn : met_within(1.5F * frame)) {
+                auto& actor = add(spawn);
+                if (!they_stay) {
+                    actor.life.die();
+                }
+                ++count;
+            }
+        }
+        return count;
+    }
+};
+
+} // namespace
+
+TEST_CASE("the creatures of a spawner that counts come one after the other, and its flag is set once all are dead") {
+    WithASpawner world({.delay = 1000, .pause = 2000, .flag = 5, .limit = 3, .counts = true});
+    CHECK(world.met_within(5.0F).empty());
+    world.start_it();
+    CHECK(world.met_within(0.9F).empty());
+    for (int i = 0; i < 3; ++i) {
+        const auto spawns = world.met_within(i == 0 ? 0.3F : 3.2F);
+        REQUIRE(spawns.size() == 1);
+        CHECK(spawns[0].position == Vec3{520000.0F, 0.0F, 500000.0F});
+        world.add(spawns[0]);
+        CHECK(world.met_within(2.8F).empty());
+    }
+    CHECK(world.met_within(10.0F).empty());
+    const auto actors = world.simulation.actors();
+    REQUIRE(actors.size() == 3);
+    actors[0].life.die();
+    actors[2].life.die();
+    CHECK(world.met_within(10.0F).empty());
+    CHECK(world.flags.get(overworld, 5) == 0);
+    CHECK(world.events.spawners().size() == 1);
+    actors[1].life.die();
+    CHECK(world.met_within(0.1F).empty());
+    CHECK(world.flags.get(overworld, 5) == 1);
+    CHECK(world.events.spawners().empty());
+}
+
+TEST_CASE("a spawner waits while anybody is in its area, and shows its effect before each creature") {
+    constexpr std::int32_t effect = 40;
+    WithASpawner world({.effect = effect, .delay = 1000, .flag = 5, .limit = 2, .counts = true});
+    level::Creature creature;
+    creature.position = {560000.0F, 0.0F, 500000.0F};
+    creature.number = 7;
+    const auto added = world.simulation.add_creature(creature, monster_of(Kind{}), std::nullopt, world.actions);
+    REQUIRE(added);
+    world.start_it();
+    CHECK(world.met_within(5.0F).empty());
+    CHECK(world.simulation.blow_effects().empty());
+    world.simulation.actors()[*added].life.die();
+
+    bool shown = false;
+    for (int i = 0; i < 3 && !shown; ++i) {
+        CHECK(world.met_within(1.5F * frame).empty());
+        shown = !world.simulation.blow_effects().empty();
+    }
+    REQUIRE(shown);
+    const auto& effect_shown = world.simulation.blow_effects()[0];
+    CHECK(effect_shown.kind == effect);
+    CHECK(effect_shown.from == Vec3{520000.0F, 0.0F, 500000.0F});
+    CHECK(effect_shown.to == Vec3{520000.0F, 200.0F, 500000.0F});
+    CHECK(world.met_within(1.1F).size() == 1);
+}
+
+TEST_CASE("a spawner that does not count runs while its flag is set, and has no more alive than its limit") {
+    WithASpawner world({.pause = 1000, .flag = 5, .limit = 2});
+    world.start_it();
+    CHECK(world.made_in(3.0F) == 0);
+    CHECK(world.events.spawners().empty());
+
+    world.flags.set(overworld, 1, 0);
+    world.met_within(0.1F);
+    world.flags.set(overworld, 5, 1);
+    world.start_it();
+    CHECK(world.made_in(5.5F) >= 5);
+    CHECK(world.made_in(10.0F, true) == 2);
+    world.simulation.actors().back().life.die();
+    CHECK(world.made_in(10.0F, true) == 1);
+    world.simulation.actors().back().life.die();
+    world.flags.set(overworld, 5, 0);
+    CHECK(world.made_in(5.0F) == 0);
+    CHECK(world.events.spawners().empty());
+}
+
+TEST_CASE("a spawner without a flag makes the largest group of its monster, then a kind that comes along with it") {
+    WithASpawner world({.pause = 100}, {{.group = {2, 3, 1}, .companion_chance = 100, .companions = {2, 2}},
+                                        {.group = {0, 0, 4}}});
+    world.start_it();
+    std::vector<std::uint16_t> kinds;
+    for (int i = 0; i < 20; ++i) {
+        for (const auto& spawn : world.met_within(0.5F)) {
+            kinds.push_back(spawn.monster);
+        }
+    }
+    CHECK(kinds == std::vector<std::uint16_t>{1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2});
+    CHECK(world.events.spawners().empty());
+}
+
+TEST_CASE("a spawner goes on in a saved game with the creatures that it has made") {
+    const SpawnerSettings settings{.pause = 1000, .flag = 5, .limit = 2, .counts = true};
+    WithASpawner world(settings);
+    world.start_it();
+    const auto first = world.met_within(1.0F);
+    REQUIRE(first.size() == 1);
+    world.add(first[0]);
+    const auto of_the_segment = world.events.state();
+    REQUIRE(of_the_segment.spawners.size() == 1);
+    CHECK(of_the_segment.spawners[0].living == std::vector{first[0].number});
+    const auto of_the_level = world.simulation.state();
+
+    WithASpawner again(settings);
+    simulation::SceneEvents resumed(overworld, with_a_spawner(settings), again.scripts, again.flags, &of_the_segment);
+    CHECK(resumed.state().spawners == of_the_segment.spawners);
+    std::swap(again.events, resumed);
+    again.simulation.resume(of_the_level);
+    const auto back = again.simulation.take_spawns();
+    REQUIRE(back.size() == 1);
+    again.add(back[0]).life.die();
+    const auto second = again.met_within(2.0F);
+    REQUIRE(second.size() == 1);
+    CHECK(again.flags.get(overworld, 5) == 0);
+    again.add(second[0]).life.die();
+    CHECK(again.met_within(2.0F).empty());
+    CHECK(again.flags.get(overworld, 5) == 1);
 }
 
 TEST_CASE("the time to the next random encounter goes on from one scene to the next") {
