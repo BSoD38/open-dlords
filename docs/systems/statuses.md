@@ -22,7 +22,7 @@ code and nothing was tried in the running games.
 | Lands from a fall | `0048f860` | `004a6c20` |
 | Breathes under water | `00496ac0` | `004ac530` |
 | Brings a member back to life | `00419890` | `00426de0` |
-| Makes a monster by its record and the difficulty | `00492b60` | `004a8340` |
+| Sets up a spawned monster by its record and the difficulty | `00492b60` | `004a8340` |
 
 A creature has two separate sets of these. A **status** is the work of a spell and mostly
 good; it has a number from 1 to 31 and a time, and a creature has 16 at the most, a new one
@@ -298,7 +298,7 @@ difficulty's factor f, and in a random encounter
 that + 1 for each creature.
 
 **In the Collector's Edition** f is [0.65, 1 or 1.75](../formats/configuration.md). It changes a
-monster once, when it is made:
+monster once, when it is spawned:
 
 | What | Change | At 1.75 | At 0.65 |
 |---|---|---|---|
@@ -314,14 +314,14 @@ by 1 at any difficulty, the normal one too.
 
 Both games make their Direct3D device without the flag that keeps the precision of the
 processor (behaviour flags `0x44`), so each step of this arithmetic is rounded to a 32-bit
-float, on the thread that made the device, which is taken for the one that makes the
+float, on the thread that made the device, which is taken for the one that spawns the
 monsters. That is where the 4 at 0.65 comes from: 0.65 as a float is a little under 0.65.
 
 **In the Steam release** f is 0.65, 1.25, 2 or 3: the normal difficulty counts as 1.25. From
 there up it is drawn anew at each use (`0047a790`), + 0.25 one time in ten and + 0.25 one
-time in twenty: once for all that changes a monster when it is made (`004a8340`), once for a
+time in twenty: once for all that changes a monster when it is spawned (`004a8340`), once for a
 blow and once for what armour takes off it. What a random encounter adds counts only when
-the monster is made.
+the monster is spawned.
 
 | What | Change |
 |---|---|
@@ -335,7 +335,7 @@ the monster is made.
 On the easiest a blow does up to 1 less against a member below level 4, and a spell up to a
 quarter and 1 less.
 
-A monster whose record has the flag `0x100000` is made as the record says in both releases.
+A monster whose record has the flag `0x100000` is spawned as the record says in both releases.
 The last two rows of the Steam release go for it as for any other.
 
 ## Oddities of the original
@@ -390,7 +390,7 @@ to another level and is [saved](../formats/engine-saves.md#the-character-of-a-me
 
 [The strength of a creature](#the-strength-of-a-creature), by the option `monster_difficulty`
 of [`settings.json`](../formats/configuration.md#what-the-code-here-does):
-`rules::Fights::strength_of_a_creature` gives f, and a creature is made by it once, with
+`rules::Fights::strength_of_a_creature` gives f, and a creature is spawned with it once, with
 what its [encounter](random-encounters.md#each-creature) adds, which a saved game keeps. The
 arithmetic is in 32-bit floats and in the games' order.
 

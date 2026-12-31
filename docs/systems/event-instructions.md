@@ -20,7 +20,7 @@ what [the last section but two](#the-steam-release) lists.
 | Is a door on the queue | `00456010` | `0046a6b0` |
 | Add a beam of light, end one, draw them | `0045e300`, `0045e370`, `0045e3c0` | `0046d520`, `0046d590`, `0046d5f0` |
 | A pool, a fire | `00456200`, `004564c0` | `0046a830`, `0046ef20` |
-| Make a creature with the tests of the spot, or exactly there | `00465220`, `00465340` | `0047b660`, `0047b770` |
+| Spawn a creature with the tests of the spot, or exactly there | `00465220`, `00465340` | `0047b660`, `0047b770` |
 | Set a spawner up, run it for a frame | `0045ca10`, `0045cec0` | `0046bca0`, `0046c110` |
 | Move a chessman, set it free, put the puzzle back | `0045e0d0`, `0045e060`, `0045df00` | `0046d310`, `0046d2a0`, `0046d130` |
 | The push of a blow | `00426890` | `00425d20` |
@@ -222,22 +222,22 @@ stands under a gate that comes down.
 
 ## Creatures
 
-### Made by an event
+### Spawned by an event
 
-Opcode 76 makes one creature of a kind at a spot, by routines of its own and not by the one of
+Opcode 76 spawns one creature of a kind at a spot, by routines of its own and not by the one of
 the [random encounters](random-encounters.md). Its target is the actor, or a living member at
 random when there is none. The operand of [spawn flags](monsters-and-items.md#a-monster) has
 one bit that is not one of them:
 
-- With `0x80` the creature is made exactly there, whatever the other bits say.
-- Without it, nothing is made where a [box keeps encounters
+- With `0x80` the creature is spawned exactly there, whatever the other bits say.
+- Without it, nothing is spawned where a [box keeps encounters
   out](../formats/encounter-table.md) or the spot is not
   [free](random-encounters.md#a-free-spot) within the radius. The creature has noticed the
   party from the start.
 
 ### Spawners
 
-Opcode 94 makes nothing itself. It fills one of 16 records (`030b8ec0`, Steam `032ec420`), which
+Opcode 94 spawns nothing itself. It fills one of 16 records (`030b8ec0`, Steam `032ec420`), which
 the game then runs in each frame, after the queue, and keeps in a saved game. 83 triggers
 use it. A spawner goes round and round:
 
@@ -245,15 +245,15 @@ use it. A spawner goes round and round:
 2. With a limit on its creatures, 1 to 25, it waits while that many of them live.
 3. It waits while any creature at all, the party included, stands in its area.
 4. It launches its effect, if it has one, and waits the delay.
-5. When the area is empty again it makes the creature, as opcode 76 does without an actor,
+5. When the area is empty again it spawns the creature, as opcode 76 does without an actor,
    and sets the timer to its pause.
 
 How it ends depends on two operands, whether it counts and a state flag:
 
-- **It counts**: once it has made as many as its limit and all are dead, it sets the flag and
+- **It counts**: once it has spawned as many as its limit and all are dead, it sets the flag and
   ends.
 - **It does not, and has a flag**: it runs for as long as the flag is set.
-- **It does not, and has none**: it makes as many as the most that the kind's roll [how many
+- **It does not, and has none**: it spawns as many as the most that the kind's roll [how many
   come at once](../formats/data-tables.md#d6monsdat) can give. A try that failed counts.
 
 Each time, the next kind is drawn from the record of the last: by the chance there, one of
@@ -261,7 +261,7 @@ the two that [come along](random-encounters.md#how-many) with it. The effect sta
 prop when the trigger names one; for a prop of kind 506, a `Demon Gate Wall`, the creature
 too appears at its height and the offset above it.
 
-One spawner of the 83 never makes anything: that of trigger 128 of segment 49 has its spot
+One spawner of the 83 never spawns anything: that of trigger 128 of segment 49 has its spot
 among the beds of the barracks, where there is [no room](random-encounters.md#a-free-spot) for
 a creature of that size. Nothing waits for its flag.
 
@@ -374,11 +374,11 @@ and 87 for 673, 64 and 91 for 674.
 
 A monster that was summoned settles nothing. Who killed it makes no difference.
 
-The events of the overworld make most of these monsters: when a member with the quest under
-way comes into an area, the flag is set and the monster is made, and nothing is made while the
-flag is set. All of them [stay](../formats/data-tables.md#the-flags-of-a-creature), so none is
+The events of the overworld spawn most of these monsters: when a member with the quest under
+way comes into an area, the flag is set and the monster is spawned, and nothing is spawned while
+the flag is set. All of them [stay](../formats/data-tables.md#the-flags-of-a-creature), so none is
 lost by going away from it. The flag of monster 807 is 201, which its death does not clear.
-Monster 675 of quest 40 is made in the same way with flag 99, and its death settles nothing:
+Monster 675 of quest 40 is spawned in the same way with flag 99, and its death settles nothing:
 the quest is done once the painting that it stole, item 341, is brought back.
 
 ## Tests of flags

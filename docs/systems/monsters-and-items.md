@@ -9,7 +9,7 @@ otherwise.
 ## A monster
 
 The loader of a level's objects (`005100c0`; Steam `005352a0`) adds the level's origin to
-the position of an `M` record and hands it to the routine that makes a monster (`0049c220`;
+the position of an `M` record and hands it to the routine that spawns a monster (`0049c220`;
 Steam `004ae200`), with the record's number, its angles and its first two option bytes. It
 also gives the monster a creature number: the placed monsters of a segment are numbered
 from 8 in the order they are loaded, up to 200 in a level and 240 on the terrain.
@@ -37,11 +37,11 @@ That routine
 | `0x20` | One that hides does not come out by itself (`0048edc0`), only by an event |
 | `0x40` | Lets a monster hide where there is no terrain |
 
-A monster whose record has flag `0x40` is made and not shown. The second option byte becomes
+A monster whose record has flag `0x40` is spawned and not shown. The second option byte becomes
 the creature's instance number (`00492b60`), which tells the characters of one script apart
 (`myinstance`) and picks the [pose of a statue](creature-behaviour.md#who-does-anything).
 
-The overworld's list is read by another routine (`00530c70`), which makes its monsters by
+The overworld's list is read by another routine (`00530c70`), which spawns its monsters by
 the same one (`00510720` calls it). Their spawn flags and their option are fields of their
 own in a record of the list.
 
@@ -53,7 +53,7 @@ lights it as it lights an object that has no light factors of its own
 [mirrored](#mirrored-monsters). On the overworld a monster fades out and is culled with
 distance as a prop is, by the same routine (`0048df40`).
 
-A monster that has just been made is in animation 0 of its body type, its [idle
+A monster that has just been spawned is in animation 0 of its body type, its [idle
 animation](creature-animation.md#the-idle-animation), in the way to hold a weapon that the
 body type is set up with.
 
@@ -389,7 +389,7 @@ them: [carried-emitters.md](carried-emitters.md#an-item-that-lies-in-the-world).
 
 `odl::level` has these rules:
 
-- `spawned` makes a creature of a record's numbers: its body type, its position, its heading,
+- `spawned` spawns a creature by a record's numbers: its body type, its position, its heading,
   whether it is unseen, hides, is dormant or dead, and the action it starts with.
   `placed_creatures` does so for the monsters of a level. Given the tables of the gear, both
   also say whether the creature is mirrored and what it shows of what it wears.
@@ -423,7 +423,7 @@ bodies have texture swaps, with those swaps.
 
 The monsters of a level are numbered from 8 in the order of the level's records, and those
 of the overworld from 8 in the order of its list. The game counts on through the levels of
-a segment, and numbers the monsters of the overworld as it makes them.
+a segment, and numbers the monsters of the overworld as it spawns them.
 
 The [viewer](../viewer.md#levels) draws the monsters and the items of a level and of the
 overworld. A monster plays animation 0 of its body type, all those of one body type in the same
@@ -487,7 +487,7 @@ dimensions of the one texture of the body that it replaces.
 - A monster of a level that is placed outside the level on its segment's terrain. The code
   here sets every monster of a level down in the level.
 - The creature numbers that the game gives: counted on through the levels of a segment,
-  and on the overworld in the order in which it makes the monsters as the party moves.
+  and on the overworld in the order in which it spawns the monsters as the party moves.
   Which monster is mirrored goes by them.
 - Whether the Steam release differs in any of this. Its routines named above were found,
   and its tables of sockets, hair and texture swaps are those of the Collector's Edition; the

@@ -283,8 +283,8 @@
 - [x] Scene logic, second pass: the locks, the traps and their screen
       ([systems/scene-logic.md](systems/scene-logic.md#traps)), and what every instruction of
       an event does ([systems/event-instructions.md](systems/event-instructions.md))
-- [x] Random encounters: the tables of the executable they are made from, and the routine
-      that makes them ([systems/random-encounters.md](systems/random-encounters.md),
+- [x] Random encounters: the tables of the executable they are spawned from, and the routine
+      that spawns them ([systems/random-encounters.md](systems/random-encounters.md),
       [formats/encounter-table.md](formats/encounter-table.md); when the game decides on
       one is in [formats/segment-table.md](formats/segment-table.md#the-random-encounters))
 - [x] Combat, spell, skill and levelling formulas of both releases, as two rulesets:
@@ -406,7 +406,7 @@ is built in this phase at the latest.
       Resurrection for the dead that can be brought back
 - [ ] Props of the overworld that turn, open and break, as those of a level do
       ([systems/prop-animation.md](systems/prop-animation.md#what-the-code-here-does))
-- [ ] Random encounters: the overworld and the levels make them, an event or one of two
+- [ ] Random encounters: the overworld and the levels have them, an event or one of two
       items turns them on and off, a talk holds them off, and each creature is made stronger
       by the difficulty and by its encounter. Still to do: the creatures that an event asks for
       on a level where the party is not
@@ -489,7 +489,7 @@ is built in this phase at the latest.
       ([systems/scene-logic.md](systems/scene-logic.md#the-steam-release)). Another to
       weigh, read from the code and still to be seen in the running game: a random
       encounter in a level takes the width of its cells and its limit on bystanders from
-      the first monster's record only once a creature of the kind was made, where the Steam
+      the first monster's record only once a creature of the kind was spawned, where the Steam
       release has loaded the monsters of the place ahead
       ([systems/random-encounters.md](systems/random-encounters.md#the-cells)). And one
       that the Steam release put right: a trap that the member opens by the automatic

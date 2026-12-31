@@ -254,7 +254,7 @@ and the others](systems/creature-behaviour.md#a-way-around) on its way. The ligh
 changes smoothly as it goes. What it does is the same each time a level is shown first, and
 with a `--shot` after the same `--seconds`. The items lie at their stored positions, each as
 the model of its item. Both are lit by the level's lights as a prop without light factors of
-its own is. A monster that the game makes unseen is skipped until it comes out.
+its own is. A monster that the game spawns unseen is skipped until it comes out.
 
 The creatures take the camera for a member of the party who stands under it, with the camera
 144 level units over the feet. A monster that

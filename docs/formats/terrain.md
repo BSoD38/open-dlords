@@ -333,10 +333,10 @@ all three of its angles and at the scale of its model: see
 [terrain-drawing.md](../systems/terrain-drawing.md#what-is-placed-by-hand). Five props are
 tilted.
 
-A monster is made by the routine that makes a level's (`00510720` calls `0049c220`), which
+A monster is spawned by the routine that spawns a level's (`00510720` calls `0049c220`), which
 takes the two options as it takes a level's [monster options](level.md#objects-bol). 56 of
 the 95 are set down on the ground, 36 stay at the height they are stored at, on what is
-built there or in it, two of them under the ground, and 3 are made unseen. They are of 37
+built there or in it, two of them under the ground, and 3 are spawned unseen. They are of 37
 body types and are placed on 38 blocks.
 
 An item is made by the routine that makes a level's too (`00510660` calls `0050e1b0`), with

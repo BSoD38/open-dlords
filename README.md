@@ -127,7 +127,7 @@ module includes a header of a module it does not use.
 - [Spells](docs/systems/spells.md)
 - [Statuses, poison, healing, falls, death, and the strength of monsters](docs/systems/statuses.md)
 - [What the instructions of an event do](docs/systems/event-instructions.md)
-- [Random encounters: which creatures the game makes around the party, how many and where](docs/systems/random-encounters.md)
+- [Random encounters: which creatures the game spawns around the party, how many and where](docs/systems/random-encounters.md)
 - [Collector's Edition vs Steam inventory](docs/inventory.md)
 - [Reverse-engineering guide](docs/reverse-engineering.md)
 

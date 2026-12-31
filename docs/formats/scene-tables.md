@@ -268,7 +268,7 @@ here](../systems/event-instructions.md#instructions-that-no-trigger-runs):
 | 18 | Drop an item near a spot; no trigger runs it | item, x, y, z, level |
 | 23 | Give the actor [hit points, an attribute, a heraldry or a skill](../systems/event-instructions.md#a-gift) | what, value, quest value |
 | 25 | Store a weather, from clear to rain and snow, that [nothing reads](../systems/sky-drawing.md#the-steam-releases-sky-of-models) | weather |
-| 27 | [Make creatures](../systems/random-encounters.md#who-asks-for-creatures) at a spot, as a random encounter does | monster, x, y, z, level, spawn flags, cells, count, 0 for a spot set on the ground |
+| 27 | [Spawn creatures](../systems/random-encounters.md#who-asks-for-creatures) at a spot, as a random encounter does | monster, x, y, z, level, spawn flags, cells, count, 0 for a spot set on the ground |
 | 28 | Show a [text](../systems/event-instructions.md#the-text-and-the-end) | text, a time that is not read |
 | 30 | Jump if the actor carries an [item](../systems/event-instructions.md#items) | item |
 | 35, 36 | Open, shut two doors together | door, door, speed, waypoint, sound |
@@ -294,7 +294,7 @@ here](../systems/event-instructions.md#instructions-that-no-trigger-runs):
 | 67 | Jump if a switch is on | switch |
 | 68 | Play a [sound](../systems/event-instructions.md#effects-sounds-and-lights) that has no place | sound |
 | 72 | Place an item at a prop and keep it in a slot | item, prop, x, y, z, slot, angle, whether it stays where it is |
-| 76 | Make a [creature](../systems/event-instructions.md#made-by-an-event) | monster, x, y, z, level, angle, radius, spawn flags, sound, instance |
+| 76 | Spawn a [creature](../systems/event-instructions.md#spawned-by-an-event) | monster, x, y, z, level, angle, radius, spawn flags, sound, instance |
 | 78 | Launch an effect from a place to another | effect, sound, spell, x, y, z, x, y, z, level |
 | 80 | Swap an item of the actor's for another | item, item |
 | 83 | Change a [quest value](../systems/event-instructions.md#quests) of the actor | value's number, old, new |

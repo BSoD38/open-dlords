@@ -1,7 +1,7 @@
 # Random encounters
 
-How the game makes creatures around the party: which monsters, how many and where. When it
-decides to make them is in
+How the game spawns creatures around the party: which monsters, how many and where. When it
+decides to spawn them is in
 [../formats/segment-table.md](../formats/segment-table.md#the-random-encounters), and the
 tables it draws from are in [../formats/encounter-table.md](../formats/encounter-table.md).
 Everything here was read from the Collector's Edition executable and set beside the Steam
@@ -10,8 +10,8 @@ one, which differs where [the last section](#the-steam-release) says.
 | Routine | 1.5C | Steam |
 |---|---|---|
 | Decides on an encounter | `004653f0` | `0047b810` |
-| Makes the creatures | `00464540` | `0047a870` |
-| Counts the creatures made this way | `004637e0` | `004799e0` |
+| Spawns the creatures | `00464540` | `0047a870` |
+| Counts the creatures spawned this way | `004637e0` | `004799e0` |
 | The table of a place | `00463350` | `00479430` |
 | Whether a box where no encounter starts holds the party | `00463690` | `00479840` |
 | Whether a box where none is put holds a spot | `00463540` | `004796a0` |
@@ -20,7 +20,7 @@ one, which differs where [the last section](#the-steam-release) says.
 | Whether a spot is free | `00463bb0` | `00479d80` |
 | Whether a spot is in water | `004644d0` | `0047a6c0` |
 | A living member of the party at random | `00463f30` | `0047a100` |
-| Makes one creature | `00510720` | `005323f0` |
+| Spawns one creature | `00510720` | `005323f0` |
 
 "Random below `n`" means an integer from 0 to `n − 1`, each equally likely.
 
@@ -45,7 +45,7 @@ of the Collector's Edition run it, in 13 segments, 53 of them on the overworld. 
 arguments are the monster, the position, the level, the spawn flags, the cells, the count
 and the flag that leaves the position as it is.
 
-In a network game only the host makes creatures.
+In a network game only the host spawns creatures.
 
 ## Where they are put
 
@@ -126,8 +126,8 @@ The routine first draws the *strength* of the encounter:
 
 A count above 1 that an event asks for gains a number below the size of the party.
 
-Without a count, an encounter makes 12 creatures at the most. On the overworld, for a
-member of level 1 or 2, it makes at most the member's level, plus a number below 2, plus
+Without a count, an encounter spawns 12 creatures at the most. On the overworld, for a
+member of level 1 or 2, it spawns at most the member's level, plus a number below 2, plus
 the member's experience divided by 500, plus a number below the number of members, plus one
 above a difficulty factor of 1: at least 1, and 12 when that sum is 12 or more. One more is
 allowed, up to 12, when the first monster is drawn as [body type](../formats/body-table.md) 21,
@@ -142,12 +142,12 @@ The creatures come in groups. For each group:
    plus the number of members.
 3. The others of the group take the cells that follow, each for a living member drawn at
    random, until the group is whole. It ends early at the count or the limit above, at the
-   last cell, and at 25 creatures made this way that are about.
+   last cell, and at 25 creatures spawned this way that are about.
 4. Above a strength of 2, the strength loses a number below 2.
-5. Without a count, the encounter ends once the groups made are more than the strength. With
-   one, it ends once that many creatures are made.
+5. Without a count, the encounter ends once the groups spawned are more than the strength. With
+   one, it ends once that many creatures are spawned.
 6. Another group comes with the monster's chance for it, in percent: 10 more for each group
-   that the strength is ahead of those made, 10 fewer for each that it is behind, and no
+   that the strength is ahead of those spawned, 10 fewer for each that it is behind, and no
    change to a chance of 100 or of 0. A number below 100 has to be under it. The new group is of the monster that the record names, or
    one time in two of the second it names. Where the chance fails, an encounter with a count
    goes on with the same monster, and one without ends.
@@ -170,7 +170,7 @@ cells ends the encounter at that many cells tried.
 
 The width of the cells, the rat's extra creature and the limit on bystanders below are
 taken from the first monster's record only where the game already holds it in memory: on
-the overworld always, elsewhere when a creature of the kind was made before.
+the overworld always, elsewhere when a creature of the kind was spawned before.
 
 ### Each creature
 
@@ -178,8 +178,8 @@ the overworld always, elsewhere when a creature of the kind was made before.
   is raised for the creature by a tenth of a number below the strength plus one
   (`00603be4`, read by `00492b60`).
   [What it scales](statuses.md#the-strength-of-a-creature) is on a page of its own.
-- It gets flag `0x4000000`, by which the game counts the creatures made this way. The
-  routine that makes it gives it the member as its target (`00510720`, by `005106e0` and
+- It gets flag `0x4000000`, by which the game counts the creatures spawned this way. The
+  routine that spawns it gives it the member as its target (`00510720`, by `005106e0` and
   `0048f0d0`), so it comes at the party from where it stands. `00463880` then puts it among
   the objects of its cell again.
 - On the overworld it joins the list of the overworld's creatures (`00530350`), so that it
@@ -189,11 +189,11 @@ the overworld always, elsewhere when a creature of the kind was made before.
   name, counted at `006b0194`) that nothing was found to read.
 
 A monster with [flag `0x800000`](../formats/data-tables.md#the-flags-of-a-creature), a
-bystander, starts no encounter while more than two bystanders made this way are about.
+bystander, starts no encounter while more than two bystanders spawned this way are about.
 
 ### When they go
 
-A creature made this way is taken away when the party has left it behind (`00497340`,
+A creature spawned this way is taken away when the party has left it behind (`00497340`,
 Steam `004b1110`), unless its monster
 [stays](../formats/data-tables.md#the-flags-of-a-creature): on the terrain once no member is
 within 98,304 world units of it, and in a level once none is within 49,152 and none has a
@@ -204,7 +204,7 @@ strikes those off that do not stay. A saved game has the living ones.
 
 While a member talks with a character,
 [no creature does anything](creature-behaviour.md#who-does-anything) (`00497230`, Steam
-`004acd20`). The same routine holds a creature made this way that no member is within
+`004acd20`). The same routine holds a creature spawned this way that no member is within
 49,152 world units of for as long as the count of a talk is above 0 (`00778b94`). The talk
 sets that count to 0 when it ends, so this comes about only where the count runs outside a
 talk.
@@ -228,7 +228,7 @@ The Steam routine is the same but for this:
   loads every monster of the block's table and of table 2 of the water (`0047c070`); when a
   segment with levels is, every monster of the tables of its levels and of its table of the
   water (`0047c130`). The Collector's Edition loads a monster when the first creature of
-  its kind is made, in the middle of play.
+  its kind is spawned, in the middle of play.
 
 ## What the code here does
 
@@ -239,21 +239,21 @@ monster of the next group (`companion`). `odl::data::EncounterTable` answers wha
 of the tables.
 
 `odl::simulation::Simulation` counts the time and the way of the member, finds the spot and
-the cells, and spawns the creatures (`engine/simulation/encounters.cpp`). A scene says what
-to spawn them by with `spawn_by`, and takes those that were spawned with `take_spawns`. Each
+the cells, and spawns the creatures (`engine/simulation/encounters.cpp`). A scene hands
+it the tables for that with `spawn_by`, and takes the spawned ones with `take_spawns`. Each
 has a number among the objects from 65,536 on, which nothing placed has, and the member as
 its target. It is [taken away](#when-they-go) as in the game.
 
-The overworld and the levels make them. In a level `Paths::place_for_an_encounter` finds
+The overworld and the levels spawn them. In a level `Paths::place_for_an_encounter` finds
 the waypoint. A scene adds a creature to the simulation at once and draws it when its models
 and animations are loaded, which another thread does: a monster that was not seen before is
-drawn a few frames after it is made, where the party does not see it or 36,864 units away.
+drawn a few frames after it is spawned, where the party does not see it or 36,864 units away.
 One that cannot be drawn leaves.
 
-An event that runs opcode 27 has its creatures made by the same routine, also while the
+An event that runs opcode 27 has its creatures spawned by the same routine, also while the
 random ones are held. `SceneEvents` hands the request to the simulation of the level it
 names. One for a level that the party is not on waits until the party comes there, where the
-game makes the creatures at once, and a saved game does not have it.
+game spawns the creatures at once, and a saved game does not have it.
 
 A [saved game](../formats/engine-saves.md#what-became-of-a-segment) has the living ones of every level
 that the party has been on, and those that do not stay are struck off when the party leaves
@@ -277,10 +277,10 @@ The wait, the rest and the way go on from one scene to the next and when a game 
 in the game, which has one set of them for as long as it runs and saves none. `open-dlords`
 keeps them, and gives them to each simulation with `set_encounter_clock`.
 
-A scene makes none at random until its caller lets it, with `hold_encounters` of the
+A scene spawns none at random until its caller lets it, with `hold_encounters` of the
 simulation. `open-dlords` does, reads the options `random_encounters` and
 `monster_difficulty` of [`settings.json`](../formats/configuration.md#what-the-code-here-does),
-and makes none with [`--no-encounters`](party-movement.md#what-the-code-here-does).
+and spawns none with [`--no-encounters`](party-movement.md#what-the-code-here-does).
 
 Not as in the game:
 
@@ -289,7 +289,7 @@ Not as in the game:
   2,048 units.
 - The width of the cells, the rat's extra creature and the limit on bystanders are always
   taken from the first monster's record, as in the Steam release, which has it loaded.
-- A creature made at random that is far from every member is not held outside a talk: the
+- A creature spawned at random that is far from every member is not held outside a talk: the
   count of a talk never runs outside one here.
 - The party has one member, so the member is always the one that is led.
 - The search for a waypoint goes through each once, nearest first. The game's list can take

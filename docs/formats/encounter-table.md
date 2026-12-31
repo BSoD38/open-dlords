@@ -1,6 +1,6 @@
 # The encounter table
 
-The executables hold the tables from which the game makes
+The executables hold the tables from which the game spawns
 [creatures around the party at random](../systems/random-encounters.md): which table of
 monsters a place has, the monsters of each table, the boxes that keep such creatures out,
 and the order in which they take their places. No file of the install has them.
@@ -60,7 +60,7 @@ The last record that fits the place counts, so a segment's record for every leve
 first and those of single levels after it.
 
 - Segments 1, 2, 3 and 34 have [encounters turned on](segment-table.md#the-random-encounters)
-  and no table: the Collector's Edition makes no creatures at random there, and the Steam
+  and no table: the Collector's Edition spawns no creatures at random there, and the Steam
   release only [those of the water](../systems/random-encounters.md#the-steam-release) of
   segment 1.
 - The list names a level 1 of segments 32 and 33 and two levels of segment 39. The game
@@ -128,7 +128,7 @@ The importer (`extract_encounters`) finds the tables without fixed addresses:
    each cell from 0 to 24 once. That is the order of the cells.
 2. It takes the routines that name the address of that order, or of its second entry as
    the Steam release does.
-3. The routine that makes the creatures is the one of them that reads two tables of
+3. The routine that spawns the creatures is the one of them that reads two tables of
    two-byte entries by an index, and that calls a routine which goes through a list of
    boxes, and one which goes through a list of places and reads a grid of 256 tables by an
    index. Those are the boxes where none is put, the list of the levels and the tables of

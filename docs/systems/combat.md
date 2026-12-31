@@ -1266,7 +1266,7 @@ What counts so far:
   creature's blow on a member.
 - **The Steam release**: the levels, the miss and the dodge, the quality of the weapon with
   the Strength, a member's critical blow, the harm of a creature on a member, and what armour
-  takes off. A creature is made with the attributes, the hit points and the wait of that
+  takes off. A creature is spawned with the attributes, the hit points and the wait of that
   release.
 - **The skills of a fight**, by the rule of each release: that of the weapon which deals the
   hit, those for two weapons and for a weapon for two hands on the second hit of a move, Kung

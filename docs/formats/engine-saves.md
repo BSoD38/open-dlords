@@ -150,7 +150,7 @@ not as the tables have them are there.
 | `vulnerabilities` | Creatures of such a level that an event has made [impossible to hurt](../systems/event-instructions.md#what-cannot-be-hurt), or possible to hurt again: the `creature` and `can_be_hurt`, in the order in which it was said |
 | `attached` | Items that an event or a switch has [put at a prop](../systems/event-instructions.md#items) of such a level: the `prop`, the `item`, 0 to take away what the prop holds, and `held` for one that nobody can pick up |
 | `spawners` | The [spawners](../systems/event-instructions.md#spawners) that go on: the kind that comes `next`, what the trigger says of the place, the effect and the times, the `seconds_left` until it goes on, whether its effect has been shown, how many it has `spawned` and are `left_in_group`, and the numbers of those that are `living` |
-| `encounters_on` | Whether the game makes [random encounters](segment-table.md#the-random-encounters) there, once an event or a pick-up has said so |
+| `encounters_on` | Whether the game starts [random encounters](segment-table.md#the-random-encounters) there, once an event or a pick-up has said so |
 | `encounter_tables` | The [tables](encounter-table.md#the-table-of-a-place) that events have given the levels: the `table`, and the `level` counted from 1, none for every level |
 | `levels` | The levels that the party has been on, and 0 for the overworld |
 

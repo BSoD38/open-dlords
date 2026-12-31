@@ -265,7 +265,7 @@ Three routines send change 3, and none of them change 1.
   (`0045f410`, `0045f490`).
 - **A trap that is an ambush** (`0053be80`): where the trap's record names no treasure and
   the prop has a model, it sends the value 1 to the prop, plays action 19 and the prop's
-  sound (`0053b210`) and makes the monster (`00465340`).
+  sound (`0053b210`) and spawns the monster (`00465340`).
 - **A switch that shows the key it took** (`00454d50`). With switch flag `0x08`, a switch
   that goes on with a key makes that item at the bone `GemBase` of its prop (`0053d650`)
   and sends the value 1 for the item, so that nobody picks it up. It removes the item when

@@ -295,7 +295,7 @@ taking a step in the air.
 
 A creature with no floor under it falls (`005419f0`, Steam `00575b10`): one that a
 [blow](combat.md#the-push) pushed over a ledge, that bumped into something in a leap, that can
-no longer fly, or that was [stored](monsters-and-items.md#setting-an-object-down) or made over
+no longer fly, or that was [stored](monsters-and-items.md#setting-an-object-down) or spawned over
 the floor. One that stands still or is dormant falls as well (`00497f80`, `00542dd0`). After t
 seconds it has come down C × 4/3 × t³ units, and at least 4 units in each frame:
 
@@ -663,7 +663,7 @@ Not as in the game:
 - A flyer lower than half its flying height rises to it and is not put there at once. One that stands
   still sinks to its height, whatever its speed is.
 - Each creature counts the 15 seconds between two rolls to take off or land by itself, from when it is
-  made. In the game one clock serves all of them.
+  spawned. In the game one clock serves all of them.
 - A swimmer that stops next to its target goes on up or down to the target's height, at its own speed.
 - Water stops no creature that walks in a level.
 - A thief steals from the member that the player leads alone, and nobody is told: there is no

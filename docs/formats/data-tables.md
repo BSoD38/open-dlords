@@ -102,8 +102,8 @@ two columns name the routines that read the field in the record.
 | 0x128 | u32 | The creature's wait between two things that it does in a fight, in thousandths of a second: added to the wait of a strike, a shot or a spell (`0042cbb0`, `00422e30`, `0048f020`). 100 to 6000. Scaled with the difficulty setting | set-up | set-up |
 | 0x12C | u32 | How near the target has to be for the spell at 0x92. 0 stands for 32768. 8192 to 16384 on the twelve records with such a spell, and 11 on 242 that have none | `00429dc0` | `00435ac0` |
 | 0x130 | u32 | Flags: [below](#the-flags-of-a-creature) |  |  |
-| 0x13C | 3 × u32 | How many of the kind come at once, as a roll: count, sides, base. A [random encounter](../systems/random-encounters.md#how-many) rolls it; an event that makes creatures by and by takes the most that it can give. 1 on 280 records, up to 20 | `00464540`, `00465740`, `0045ca10`, `0045cde0` | `0047a870`, `0047bb20`, `0046bca0`, `0046c030` |
-| 0x148 | i16 | Chance in percent that others come along with the kind. An encounter adds 10 for each group that its [strength](../systems/random-encounters.md#how-many) is ahead of those it has made, unless the chance is 100 | `00464540`, `0045cde0` | `0047a870`, `0046c030` |
+| 0x13C | 3 × u32 | How many of the kind come at once, as a roll: count, sides, base. A [random encounter](../systems/random-encounters.md#how-many) rolls it; an event that spawns creatures by and by takes the most that it can give. 1 on 280 records, up to 20 | `00464540`, `00465740`, `0045ca10`, `0045cde0` | `0047a870`, `0047bb20`, `0046bca0`, `0046c030` |
+| 0x148 | i16 | Chance in percent that others come along with the kind. An encounter adds 10 for each group that its [strength](../systems/random-encounters.md#how-many) is ahead of those it has spawned, unless the chance is 100 | `00464540`, `0045cde0` | `0047a870`, `0046c030` |
 | 0x14A | i16 | The kind that comes along, a record of this table. 187 records name one | `00464540`, `0045cde0` | `0047a870`, `0046c030` |
 | 0x14C | i16 | A second kind, taken in place of the first one time in two. 45 records name one | `00464540`, `0045cde0` | `0047a870`, `0046c030` |
 | 0x14E | i16 | Sound set: a `D6MONSND.DAT` record | `0049b9b0` | `004ad9e0` |
@@ -252,7 +252,7 @@ of the party.
 | `0x40000` | A flyer that keeps its flying height over the ground while it has a target. Without the flag it keeps that height only while it has none | set-up | set-up | 58 |
 | `0x80000` | It can [hide in the ground](../systems/monsters-and-items.md#a-monster) | `0049c220`, `00464540` | `004ae200`, `0047a870` | 4 |
 | `0x100000` | It is exempt from the scaling with the difficulty setting, and gets the creature flags `0x10000001`. Ten records, all below 385 | set-up | set-up | 0 |
-| `0x400000` | It stays: one that the overworld made is not taken away when the party is far, and its entry in the [list of the overworld](terrain.md) keeps flag `0x20` | set-up, `00530350` | set-up, `00562150` | 160 |
+| `0x400000` | It stays: one that the overworld spawned is not taken away when the party is far, and its entry in the [list of the overworld](terrain.md) keeps flag `0x20` | set-up, `00530350` | set-up, `00562150` | 160 |
 | `0x800000` | A bystander: no creature takes it for a target, and an encounter counts it apart from those that fight. In the Steam release a member of the party that was sent to a creature also drops that order once it is near a bystander (`0052d5a0`, `0052d4d0`); nothing was found there that gives a member such an order but a message of the network | `00494f20`, `004637e0`, `00464540` | `004aa800`, `004799e0`, `0047a870` | 7 |
 
 Set-up turns `0x20000` into the creature flag `0x200`, `0x40000` into `0x400` and `0x400000`
@@ -421,7 +421,7 @@ and they are 0 in every record of both releases.
 | `0x400000` | A door that moves does not count the prop as in its way (`00452400`). The Torchpole | the maker | the maker | 1 |
 | `0x800000` | What state the prop is in is kept when its part of the world is unloaded, and in a saved game. Gates, portcullises, wards | `005310e0`, `00531460` | `00562d70`, `005631b0` | 15 |
 | `0x2000000` | On one of the 13 that start switched off: the prop is set on the ground and raised to a height the game computes (`0048f760`) where that is higher | the maker | the maker | 1 |
-| `0x8000000` | Creatures may be made within its bounds, where its path map leaves room. The largest buildings | `00463a80`, `00463bb0` | `00479c50`, `00479d80` | 9 |
+| `0x8000000` | Creatures may be spawned within its bounds, where its path map leaves room. The largest buildings | `00463a80`, `00463bb0` | `00479c50`, `00479d80` | 9 |
 
 The routine that draws the map (`00461500`, Steam `00477e00`) marks only the props with `0x01`,
 `0x10`, `0x1000` or `0x4000`, in three colours: one for a container or a prop that breaks, one

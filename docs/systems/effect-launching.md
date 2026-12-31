@@ -189,7 +189,7 @@ The missiles of the others are queued with no socket: 4, 19, 30 to 32, 38, 72, 7
 ### Spells without a missile
 
 **A spell that calls a creature** (6, 17, 47, 50, 55, 58, 61, 64, 66, 69, 99, 103, 130 to
-133, 139, 141) queues nothing. The creature that it makes appears with kind 65 at its
+133, 139, 141) queues nothing. The creature that it spawns appears with kind 65 at its
 place (`00465740`).
 
 **Every other spell** is applied at once (`0041f7a0`), as is the spell that a missile

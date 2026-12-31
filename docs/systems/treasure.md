@@ -219,7 +219,7 @@ Not as in the game:
   who wears it.
 - Items that are made alike are counted together, where the game has a place for each.
 - The bodies that are gone after 0.1 seconds lie there as long as any other.
-- A creature rolls its treasure as it dies, not as it is made. So nobody can steal any of it.
+- A creature rolls its treasure as it dies, not as it is spawned. So nobody can steal any of it.
 - Nothing asks whether a wall is between the member and the item.
 
 ## Not yet known

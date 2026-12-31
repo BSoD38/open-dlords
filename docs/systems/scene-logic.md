@@ -46,7 +46,7 @@ A segment's logic is a small network:
 - **Triggers** are calls: an event name and its arguments. A trigger runs when an input
   names it, when the state flag it follows changes, or when an event calls it.
 - **Events** are the code: short scripts shared by all segments, such as "open a door, wait,
-  close it" or "if a flag is set, make monsters appear".
+  close it" or "if a flag is set, spawn monsters".
 - **Traps** attach treasure, a trap and an optional ambush to a prop that opens.
 
 ## Every update
@@ -171,9 +171,9 @@ container, operates a switch or picks an item up, so no other creature sets a tr
 1. With the harmless chance the effect mask is cleared.
 2. With no effect left, the state flag of the record is set. Then, with the ambush chance,
    and if an ambush monster is given, the prop opens and drops its treasure as it does when
-   the record is dealt with, the monster is made and the record is done. The monster stands
+   the record is dealt with, the monster is spawned and the record is done. The monster stands
    exactly where the prop is, 160 units higher with flag `0x01` of the record, and looks
-   where the prop looks (`00465340`, Steam `0047b770`). It is made with the
+   where the prop looks (`00465340`, Steam `0047b770`). It is spawned with the
    [spawn flags](monsters-and-items.md#a-monster) `0x18` and, as a creature of a
    [random encounter](random-encounters.md#each-creature) is, with the member as its target
    and the flag by which the game counts such creatures and takes them away. Four records
@@ -360,7 +360,7 @@ opcodes 5, 6, 35, 36, 47 and 105, the moves of opcodes 42, 59 and 111, the
 [walk](event-instructions.md#objects-that-move) of opcode 86, the
 [area](event-instructions.md#an-area-that-goes-with-a-prop) of opcode 95, the
 [creatures](random-encounters.md#who-asks-for-creatures) of opcode 27, the
-[creature](event-instructions.md#made-by-an-event) of opcode 76, the
+[creature](event-instructions.md#spawned-by-an-event) of opcode 76, the
 [spawners](event-instructions.md#spawners) of opcode 94, the
 [items](event-instructions.md#items) of opcodes 30, 48, 49, 80 and 99, the
 [switch of the random encounters](../formats/segment-table.md#the-random-encounters) of
@@ -371,7 +371,7 @@ the [change](carried-emitters.md#an-event-changes-a-prop) that shows and hides a
 starts and stops its emitter. Opcode 105 is there for the sake of the whole, as no trigger
 uses it. It passes over every other instruction. What waits is on a queue as in the game,
 without its limit. What the events cannot do themselves they hand on: the doors to move, the
-waypoints to open or shut the creatures to make or to put elsewhere and the props to show go
+waypoints to open or shut the creatures to spawn or to put elsewhere and the props to show go
 to the level that they are on, and where the party is to go goes to [the
 program](party-movement.md#the-game-program).
 `odl::simulation::WorldFlags` has the state flags, which the [scripts of
@@ -413,7 +413,7 @@ pointer has passed. No screen plays it yet.
 
 `SceneEvents::operate` rolls the record of a prop at its first use. One that is left without
 an effect is dealt with at once, and with the ambush chance it names its monster, which the
-`Simulation` makes at the prop as it makes the creatures of an encounter. A lock or a trap
+`Simulation` spawns at the prop as it spawns the creatures of an encounter. A lock or a trap
 waits: each use gives it out
 (`take_attempt`) until an outcome deals with it (`conclude`), which does to the record what
 [the table above](#what-an-attempt-comes-to) says for the version. `Simulation::conclude`

@@ -342,17 +342,17 @@ over the part of segment 0 whichever came first.
 The loader stores a flag and four numbers straight into globals (1.5C `006b0180` and
 `00614628` to `00614634`, Steam `007f0ec8` and `00757d80` to `00757d8c`): the same five for
 every segment first, then others in the cases of the segments that have their own. They are
-the settings of the creatures that the game makes around the party at random, which its
+the settings of the creatures that the game spawns around the party at random, which its
 event scripts call generated encounters. They are imported, and `dltool segments` lists
 them.
 
 | Stored | `SegmentEncounters` | Meaning |
 |---|---|---|
-| Flag | `on` | 0 where the game makes such creatures, 1 where it makes none |
+| Flag | `on` | 0 where the game spawns such creatures, 1 where it spawns none |
 | Number 1 | `wait` | Milliseconds from one check by the clock to the next |
 | Number 2 | `way` | How far the party walks from one check to the next, in world units |
 | Number 3 | `wait_after_fight` | Milliseconds from the end of a fight to the next check by the clock |
-| Number 4 | `rest` | Milliseconds after creatures were made that do not count towards the next ones |
+| Number 4 | `rest` | Milliseconds after creatures were spawned that do not count towards the next ones |
 
 Both releases store the same:
 
@@ -391,10 +391,10 @@ Steam release has the same three at `0047b810`, `0044ab40` and `0044b830`.
   only when the wait has run out, and only while a count of milliseconds is at 0
   (`00778b94`): the loop of the talk with a character (`0043e300`) sets that count to
   60,000 with each of its turns and to 0 when it ends, and the frame counts it down
-  (`004d0d80`). It sets the wait to number 1 again. Then it makes creatures if all of this
+  (`004d0d80`). It sets the wait to number 1 again. Then it spawns creatures if all of this
   holds:
   - Fewer than 25 creatures with bit `0x04000000` of their flags are about (`004637e0`
-    counts them; the bit is taken for a creature made this way). The routine counts apart
+    counts them; the bit is taken for a creature spawned this way). The routine counts apart
     those of them that fight, which are all but [the
     bystanders](data-tables.md#the-flags-of-a-creature).
   - In segment 0, for a member of level 1 or 2: no more of them fight than the member has
@@ -408,7 +408,7 @@ Steam release has the same three at `0047b810`, `0044ab40` and `0044b830`.
     35 in a level, and on the terrain below four times (15 − members), which is 56 for a
     party of one and 28 for one of eight.
 
-  `00464540` makes the creatures: [random-encounters.md](../systems/random-encounters.md)
+  `00464540` spawns the creatures: [random-encounters.md](../systems/random-encounters.md)
   has how, and [encounter-table.md](encounter-table.md) the tables of the executable that
   it draws them from. The rest is then number 4, and the wait 0. The Steam routine has the
   same tests with the same numbers.
@@ -707,7 +707,7 @@ own. The last two need the first. The settings follow when there are any:
 | u8 | Colour rule of the fog |
 | f32 × 2 | Start and end of the fog |
 | f32 × 2 | Direct3D's fog start and fog end |
-| u8 | 1 where the game makes [random encounters](#the-random-encounters), else 0 |
+| u8 | 1 where the game starts [random encounters](#the-random-encounters), else 0 |
 | i32 × 4 | Their four numbers |
 
 Then comes a u8 level count, at most 15, and the levels. A segment with levels has
@@ -749,8 +749,8 @@ original data: it belongs in the user's data folder and never in the repository.
 ## Open points
 
 - The mist of the Steam release's segment 1, which the engine does not have.
-- Of the random encounters: the tables of the executable that the creatures are made from
-  (`00615028`, `006154c8`, `00615ef0`) and the routine that makes them (`00464540`), and how
+- Of the random encounters: the tables of the executable that the creatures are spawned from
+  (`00615028`, `006154c8`, `00615ef0`) and the routine that spawns them (`00464540`), and how
   the Steam release rests at a fire.
 - The Steam release's fog after a change of its [view
   distance](configuration.md#the-view-distance-of-the-steam-release). Its frame routine
