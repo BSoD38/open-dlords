@@ -223,7 +223,8 @@ takes of the creature itself, as it stands in the scene with what it wears (stea
   feet by the heading that the creature had, and 2,384 up. Its colour is 255, 240, 224 and
   its range 32 times the radius of the creature's bounding sphere. It is a special light,
   so it gives a specular highlight, and [the sums](model-drawing.md#the-sums) are those of
-  any object under such a light, with the usual factors.
+  the scene under such a light, with the usual factors: those of the player's own
+  character for the member that the player controls.
 - **What is drawn.** A square of 128 pixels in the middle of the screen is cleared to
   black, and the creature is drawn there with what it wears and holds: nothing else of the
   scene, and no fog. The view is that of the whole screen, with

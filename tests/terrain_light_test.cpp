@@ -242,6 +242,17 @@ TEST_CASE("an object of the overworld takes every light that reaches it besides 
         // factor, times 0.7.
         check_colour(lit.ambient, {0.8F * 0.1155F, 0.64F * 0.1155F, 0.48F * 0.1155F});
         check_colour(lit.specular, {0.4F, 0.32F, 0.24F});
+
+        // The member that the player controls takes 0.7 of the light itself, and its ambient light without the 0.7.
+        const auto leading = terrain::lights_beside_the_sun(with_it, {}, 0.0F, usual, true);
+        REQUIRE(leading.lights.size() == 4);
+        CHECK(leading.lights[0].source == 1);
+        check_colour(leading.lights[0].colour, {0.931F, 0.7448F, 0.5586F});
+        CHECK(leading.lights[1] == lit.lights[1]);
+        check_colour(leading.ambient, {0.8F * 0.165F, 0.64F * 0.165F, 0.48F * 0.165F});
+        CHECK(leading.specular == lit.specular);
+        // Without a special light it is lit as any object.
+        CHECK(terrain::lights_beside_the_sun(lights, {}, 0.0F, usual, true) == beside);
     }
     SUBCASE("however dim the special light is at the centre") {
         const ObjectLight far_special{{0.0F, 0.0F, -990.0F}, 1000.0F, {1.0F, 1.0F, 1.0F}, true};

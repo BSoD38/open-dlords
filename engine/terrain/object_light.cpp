@@ -8,15 +8,13 @@ namespace odl::terrain {
 namespace {
 
 constexpr float min_range = 1.0F;
-// The share of a special light's intensity at the object's centre that goes into ambient light, and
-// the factor applied to that share for a special main light.
+// The share of a main light's intensity at the object's centre that goes into ambient light.
 constexpr float in_ambient = 0.33F;
-constexpr float ambient_under_a_special_light = 0.7F;
 
 } // namespace
 
 BesideTheSun lights_beside_the_sun(std::span<const ObjectLight> lights, const formats::Vec3& centre, float radius,
-                                   const data::LightFactors& factors) {
+                                   const data::LightFactors& factors, bool leads) {
     BesideTheSun beside;
     std::size_t main = 0;
     level::LightAtCentre special{0.0F, {}, -1.0F};
@@ -39,8 +37,10 @@ BesideTheSun lights_beside_the_sun(std::span<const ObjectLight> lights, const fo
         const auto first = beside.lights.begin();
         const auto of_main = first + static_cast<std::ptrdiff_t>(main);
         std::rotate(first, of_main, of_main + 1);
+        const auto share = level::share_of_special_light(leads);
         for (std::size_t part = 0; part < 3; ++part) {
-            beside.ambient[part] = special.colour[part] * in_ambient * factors.ambient * ambient_under_a_special_light;
+            first->colour[part] *= share.of_the_light;
+            beside.ambient[part] = special.colour[part] * in_ambient * factors.ambient * share.of_its_ambient;
             beside.specular[part] = special.colour[part] * factors.specular;
         }
     }

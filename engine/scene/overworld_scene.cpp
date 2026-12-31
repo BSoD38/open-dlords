@@ -821,6 +821,7 @@ void OverworldScene::dress_leader(std::uint8_t style, const level::MembersDress&
         leader.shown.radius = sphere->radius * level::world_units_per_level_unit;
     }
     leader.shown.model = leaders_body_type;
+    leader.shown.leads = true;
     member.start(*leader.animations, seconds_);
     show_leader();
 }

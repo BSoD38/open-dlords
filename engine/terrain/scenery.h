@@ -58,6 +58,8 @@ struct SceneryProp {
     float widening = 1.0F;
     // See `level::PlacedProp::second_model`.
     std::optional<std::size_t> second_model;
+    // It is the member that the player controls: see `level::share_of_special_light`.
+    bool leads = false;
 
     bool operator==(const SceneryProp&) const = default;
 };

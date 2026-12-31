@@ -49,8 +49,8 @@ struct BesideTheSun {
 };
 
 // `centre` and `radius` are the object's bounding sphere in world units. Overworld lights are never
-// occluded.
+// occluded. `leads`: see `level::share_of_special_light`.
 BesideTheSun lights_beside_the_sun(std::span<const ObjectLight> lights, const formats::Vec3& centre, float radius,
-                                   const data::LightFactors& factors);
+                                   const data::LightFactors& factors, bool leads = false);
 
 } // namespace odl::terrain

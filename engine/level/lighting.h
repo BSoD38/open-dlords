@@ -150,10 +150,20 @@ std::vector<InReach> lights_in_reach(std::span<const PointLight> lights, const f
 inline constexpr float seconds_to_fade = 0.4F;
 void fade(std::vector<InReach>& now, std::span<const InReach> before, float seconds);
 
+// What an object takes of a special main light: of its colour, and of the ambient light that another main light
+// would add. The member that the player controls takes less of the light and all of the ambient light (1.5C
+// `00482b50`, Steam `0049a130`).
+struct ShareOfSpecialLight {
+    float of_the_light = 1.0F;
+    float of_its_ambient = 0.7F;
+};
+constexpr ShareOfSpecialLight share_of_special_light(bool leads) {
+    return leads ? ShareOfSpecialLight{0.7F, 1.0F} : ShareOfSpecialLight{};
+}
+
 // The lighting of an object from all the lights in reach, sorted by intensity at its centre, strongest first. The
-// main light, the strongest special light if there is one, comes before all others. `leads` is for the member that
-// the player leads: of a special main light the game gives it less of the light itself and more of its ambient light
-// than it gives another object (Steam `0049a130`).
+// main light, the strongest special light if there is one, comes before all others. `leads`: see
+// `share_of_special_light`.
 ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const PointLight> lights,
                            const formats::Vec3& centre, float radius, const data::LightFactors& factors,
                            bool leads = false);

@@ -902,8 +902,8 @@ void LevelScene::draw_objects(VkCommandBuffer commands, VkExtent2D extent, const
 }
 
 void LevelScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view) {
-    const auto leader = std::ranges::find_if(acting_monsters_, [](const ActingMonster& m) { return !m.actor; });
-    if (leader == acting_monsters_.end()) {
+    const auto* leader = acting(level::first_party_member);
+    if (leader == nullptr) {
         return;
     }
     const auto& member = *simulation_->leader();
@@ -1080,6 +1080,7 @@ void LevelScene::gather_lights(const Camera& camera, const std::optional<LightBe
 // Culled objects are not drawn, and are left unlit.
 void LevelScene::light_objects(const std::vector<bool>& visible) {
     object_lights_.clear();
+    const auto* leader = acting(level::first_party_member);
     std::vector<level::ObjectLighting> lightings(objects_.size());
     for (std::size_t i = 0; i < objects_.size(); ++i) {
         const auto& object = lit_objects_[i];
@@ -1092,7 +1093,8 @@ void LevelScene::light_objects(const std::vector<bool>& visible) {
              level::lights_in_reach(lights_of_the_frame(), level_.bsp, centre, radius, placements())) {
             lit_by.push_back({lasting_lights_ + light.source, light.share});
         }
-        lightings[i] = level::lighting_by(lit_by, lights_, centre, radius, object.factors);
+        lightings[i] = level::lighting_by(lit_by, lights_, centre, radius, object.factors,
+                                          leader != nullptr && leader->object == i);
         for (const auto& light : lightings[i].lights) {
             const auto& at = lights_[light.source].position;
             object_lights_.push_back({{at.x, at.y, at.z}, light.range, glm::make_vec3(light.colour.data())});

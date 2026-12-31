@@ -496,6 +496,12 @@ TEST_CASE("a special light of the frame is a scenery prop's main light, and the 
         scene.renderer.object_lights = {over(near, false)};
         check_colour(scene.draw(), -0.5F, 0.5F, {98, 69, 45});
     }
+    SUBCASE("the member that the player controls takes 0.7 of the special light, and 0.33 of it as ambient light") {
+        auto leading = dull;
+        leading.leads = true;
+        scene.renderer.set_block(0, {near, apart, leading});
+        check_colour(scene.draw(), -0.5F, -0.5F, {99, 70, 45});
+    }
     SUBCASE("with a special light a prop has the others too") {
         auto red_light = over(near, false);
         red_light.colour = {0.3F, 0.0F, 0.0F};

@@ -211,6 +211,22 @@ TEST_CASE("lighting_of has a special light as the main light, before those that 
         CHECK(plain.lights.size() == 3);
         check_colour(plain.ambient, {0.975F * share, 0.5F * share, 0.5F * share});
         CHECK(plain.specular == level::Colour{});
+        // And the member that the player controls is lit as any object.
+        const auto in_reach = level::lights_in_reach(lights, open, {0, 0, 0}, 0.0F, {});
+        const auto leading = level::lighting_by(in_reach, lights, {0, 0, 0}, 0.0F, usual, true);
+        CHECK(leading.lights[0].colour == plain.lights[0].colour);
+        CHECK(leading.ambient == plain.ambient);
+    }
+    SUBCASE("the member that the player controls takes 0.7 of the special light, and its ambient light whole") {
+        const auto in_reach = level::lights_in_reach(lights, open, {0, 0, 0}, 0.0F, {});
+        const auto leading = level::lighting_by(in_reach, lights, {0, 0, 0}, 0.0F, usual, true);
+        REQUIRE(leading.lights.size() == 4);
+        CHECK(leading.lights[0].source == 3);
+        check_colour(leading.lights[0].colour, times(warm, 1.33F * 0.7F));
+        CHECK(leading.lights[1].colour == lighting.lights[1].colour);
+        check_colour(leading.ambient,
+                     {0.25F * share + 0.975F * share, 0.125F * share + 0.5F * share, 0.0625F * share + 0.5F * share});
+        CHECK(leading.specular == lighting.specular);
     }
     SUBCASE("a special light alone gives its smaller share of ambient light") {
         const auto alone = level::lighting_of(std::span(lights).last(1), open, {0, 0, 0}, 0.0F, usual);

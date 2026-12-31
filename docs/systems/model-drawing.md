@@ -413,6 +413,11 @@ in reach of its bounding sphere, the special one that is the most intense at its
 first. An instance in the sun is given them as a lighting beside the sun, and the shaders
 sum them with the sun's light as above: the sun as the main light, or after a special one.
 
+`odl::level::share_of_special_light` has what an object takes of a special main light, and
+what the player's own character takes of it. A level and the overworld ask for the second
+for the member that the player controls, and so does
+[the portrait](ui.md#the-portrait-on-the-member-frame).
+
 - All of it is computed per pixel, with `N`, `L` and `V` normalised there. A surface of few
   triangles is lit more evenly than in the game. [Leaves](#leaves) are lit per vertex.
 - **Every light in reach lights an object**, not the two brightest, and one that a wall cuts
@@ -689,9 +694,6 @@ with such a name.
 - One more thing the game draws for each group of an object that has a light (`0046a490`).
   It was not read; it may be the object's shadow.
 - A model shown by itself is lit by one distant light of the viewer's own.
-- The scenes sum a special main light on the player's own character as on any object.
-  `level::lighting_by` has the game's sum for it, and
-  [the portrait](ui.md#the-portrait-on-the-member-frame) alone asks for it.
 - The speed the game gives an animation.
 - Root motion, which moves an object along with its animation: `LoopTranslation` and the
   first bit of `AccumulationFlags`.
