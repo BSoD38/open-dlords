@@ -17,7 +17,7 @@ using simulation::Performer;
 using model::Playback;
 using Layer = Playback::Layer;
 using Role = Playback::Role;
-using Way = ActionTable::Way;
+using PlaybackMode = ActionTable::PlaybackMode;
 
 namespace {
 
@@ -38,13 +38,13 @@ constexpr std::size_t nothing = 6;
 ActionTable table_of_actions() {
     ActionTable table;
     table.actions = {
-        {{{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}}, {}},
-        {{{Way::Loop, 1, 1, std::nullopt, 0.0F, 0.0F}}, {}},
-        {{{Way::Over, 10, 10, std::nullopt, 0.0F, 0.0F}},
-         {{{7}, {{Way::Once, 10, 10, std::nullopt, 0.0F, 0.0F}}}}},
-        {{{Way::Once, 50, 50, 55, 0.0F, 0.0F}, {Way::Once, 51, 51, 56, 0.0F, 0.5F}}, {}},
-        {{{Way::Held, 60, 60, std::nullopt, 0.0F, 0.0F}}, {}},
-        {{{Way::Loop, 27, 28, std::nullopt, 0.25F, 0.0F}}, {}},
+        {{{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}}, {}},
+        {{{PlaybackMode::Loop, 1, 1, std::nullopt, 0.0F, 0.0F}}, {}},
+        {{{PlaybackMode::Overlay, 10, 10, std::nullopt, 0.0F, 0.0F}},
+         {{{7}, {{PlaybackMode::Once, 10, 10, std::nullopt, 0.0F, 0.0F}}}}},
+        {{{PlaybackMode::Once, 50, 50, 55, 0.0F, 0.0F}, {PlaybackMode::Once, 51, 51, 56, 0.0F, 0.5F}}, {}},
+        {{{PlaybackMode::OverlayLoop, 60, 60, std::nullopt, 0.0F, 0.0F}}, {}},
+        {{{PlaybackMode::Loop, 27, 28, std::nullopt, 0.25F, 0.0F}}, {}},
         {},
     };
     return table;
@@ -84,7 +84,7 @@ TEST_CASE("act has a creature play the animations of an action") {
     SUBCASE("over the body or, for some body types, with all of it") {
         REQUIRE(simulation::act(playback, set, table, strike, creature, 1.0));
         CHECK(playback.find(Role::Base)->number == 0);
-        CHECK(playback.find(Role::Over)->number == 10);
+        CHECK(playback.find(Role::Overlay)->number == 10);
         playback.stop();
         REQUIRE(simulation::act(playback, set, table, strike, {7, false, 9}, 1.0));
         CHECK(playback == Playback{{Layer{Role::Base, 10, 1.0, 3.0, 1}, Layer{Role::Next, 9, 3.0}}});

@@ -15,7 +15,7 @@ namespace {
 
 using data::SkillGroup;
 
-constexpr std::array<std::int16_t, data::attribute_count> of_a_woman{-2, 2, 0, 1, -1, 0};
+constexpr std::array<std::int16_t, data::attribute_count> female_adjustments{-2, 2, 0, 1, -1, 0};
 constexpr std::int32_t points_of_the_collectors_edition = 10000;
 constexpr std::uint8_t rogue = 4;
 // The messenger quest of the Steam release, which is open from the start.
@@ -72,12 +72,13 @@ data::Character new_character(const data::CharacterRules& rules, const data::Ite
     data::Character character;
     character.name = choice.name;
     character.race = choice.race;
-    character.woman = choice.woman;
+    character.is_female = choice.is_female;
     character.classes[0] = static_cast<std::int8_t>(choice.first_class);
     character.heraldries = std::uint64_t{1} << (choice.heraldry % data::Character::heraldry_count);
     const auto& race = rules.races.at(choice.race);
     for (std::size_t i = 0; i < data::attribute_count; ++i) {
-        character.attributes[i] = static_cast<std::int16_t>(race.attributes[i] + (choice.woman ? of_a_woman[i] : 0));
+        character.attributes[i] =
+            static_cast<std::int16_t>(race.attributes[i] + (choice.is_female ? female_adjustments[i] : 0));
     }
     give(character, rules.kit, items);
     if (choice.first_class < rules.classes.size()) {

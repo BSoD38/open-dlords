@@ -17,7 +17,7 @@ too.
 | Picks the idle animation of a creature | `00449330` | `0045b8e0` |
 | Gives the same to what the creature wears | `00449040` | `0045b0d0` |
 
-## Four ways to play
+## Four playback modes
 
 An object of a model has eight slots for animations that play at once, and Granny blends them
 by their weights. The four routines each take an animation's number, a loop count (0 for
@@ -82,9 +82,9 @@ easing the two into each other as a setting to come.
 
 ## What the game asks for
 
-The rest of the game does not ask for animation numbers. It asks one of two routines for
-an **action**, a number from 0 to 166 (to 168 in the Steam release), for a creature. The
-routine picks the animation's number, the way to play it and the time to ease over. For most
+The rest of the game does not ask for animation numbers. It asks one of two routines for an
+**action**, a number from 0 to 166 (to 168 in the Steam release), for a creature. The
+routine picks the animation's number, the playback mode and the time to ease over. For most
 actions those are fixed; each action belongs to one of the two routines. The [action
 table](../formats/action-table.md) has them all.
 

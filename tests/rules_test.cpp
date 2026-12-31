@@ -49,7 +49,7 @@ TEST_CASE("collectors rules: what attributes and skills cost") {
     using namespace odl::rules::collectors;
     auto rules = test_character_rules();
     rules.races[2].affinities = {3, 0, -1, 0, 0, 0};
-    rules.woman_affinities = {-1, 0, 0, 0, 0, 0};
+    rules.female_affinities = {-1, 0, 0, 0, 0, 0};
     CHECK(attribute_price(rules, {2, false}, Attribute::Intellect, 10) == 1000);
     CHECK(attribute_price(rules, {2, false}, Attribute::Intellect, 20) == 2000);
     CHECK(attribute_price(rules, {2, false}, Attribute::Strength, 22) == 1000);
@@ -963,12 +963,12 @@ TEST_CASE("the harder a hit, the worse and the longer its target staggers, by th
     using odl::rules::DamageTaken;
     using Severity = odl::rules::Stagger::Severity;
     // The distinct results over many rolls, each with its duration in milliseconds.
-    using Ways = std::set<std::pair<std::optional<Severity>, long>>;
+    using Outcomes = std::set<std::pair<std::optional<Severity>, long>>;
     std::minstd_rand random(1);
     // `body_type` defaults to a human one.
-    const auto ways = [&](bool steam, const DamageTaken& damage, bool recently_hurt = false,
-                          std::size_t body_type = 30) {
-        Ways seen;
+    const auto outcomes = [&](bool steam, const DamageTaken& damage, bool recently_hurt = false,
+                              std::size_t body_type = 30) {
+        Outcomes seen;
         for (int i = 0; i < 200; ++i) {
             const auto stagger = CombatRules(steam).stagger(damage, recently_hurt, body_type, random);
             seen.insert(stagger ? std::pair{std::optional(stagger->severity), std::lround(stagger->seconds * 1000.0F)}
@@ -976,29 +976,29 @@ TEST_CASE("the harder a hit, the worse and the longer its target staggers, by th
         }
         return seen;
     };
-    const Ways steadily{{std::nullopt, 0}};
+    const Outcomes steadily{{std::nullopt, 0}};
 
     SUBCASE("the Collector's Edition, by how often the damage divides by 3") {
-        const auto of = [&](std::int32_t lost) { return ways(false, {lost, 1000, 1000}); };
-        CHECK(of(2) == Ways{{Severity::Light, 200}});
-        CHECK(of(3) == Ways{{Severity::Light, 300}, {Severity::Medium, 500}});
-        CHECK(of(9) == Ways{{Severity::Medium, 600}, {Severity::Heavy, 1200}});
-        CHECK(of(27) == Ways{{Severity::Heavy, 1300}});
-        CHECK(of(100000) == Ways{{Severity::Heavy, 1500}});
+        const auto of = [&](std::int32_t lost) { return outcomes(false, {lost, 1000, 1000}); };
+        CHECK(of(2) == Outcomes{{Severity::Light, 200}});
+        CHECK(of(3) == Outcomes{{Severity::Light, 300}, {Severity::Medium, 500}});
+        CHECK(of(9) == Outcomes{{Severity::Medium, 600}, {Severity::Heavy, 1200}});
+        CHECK(of(27) == Outcomes{{Severity::Heavy, 1300}});
+        CHECK(of(100000) == Outcomes{{Severity::Heavy, 1500}});
         // A target hurt a moment ago staggers only from damage that is large compared with its remaining hit points.
-        CHECK(ways(false, {2, 1000, 1000}, true) == steadily);
-        CHECK(ways(false, {1003, 1000, 5000}, true) == Ways{{Severity::Heavy, 1500}});
+        CHECK(outcomes(false, {2, 1000, 1000}, true) == steadily);
+        CHECK(outcomes(false, {1003, 1000, 5000}, true) == Outcomes{{Severity::Heavy, 1500}});
         CHECK(CombatRules(false).seconds_recently_hurt() == 3.0F);
     }
     SUBCASE("the Steam release, by the twentieths of its most hit points") {
-        const auto of = [&](std::int32_t lost) { return ways(true, {lost, 50, 100}); };
+        const auto of = [&](std::int32_t lost) { return outcomes(true, {lost, 50, 100}); };
         CHECK(of(9) == steadily);
-        CHECK(of(10) == Ways{{Severity::Light, 300}});
-        CHECK(of(15) == Ways{{Severity::Medium, 600}});
-        CHECK(of(20) == Ways{{Severity::Medium, 700}, {Severity::Heavy, 1300}});
-        CHECK(of(25) == Ways{{Severity::Heavy, 1400}});
-        CHECK(of(99) == Ways{{Severity::Heavy, 1500}});
-        CHECK(ways(true, {99, 50, 100}, true) == steadily);
+        CHECK(of(10) == Outcomes{{Severity::Light, 300}});
+        CHECK(of(15) == Outcomes{{Severity::Medium, 600}});
+        CHECK(of(20) == Outcomes{{Severity::Medium, 700}, {Severity::Heavy, 1300}});
+        CHECK(of(25) == Outcomes{{Severity::Heavy, 1400}});
+        CHECK(of(99) == Outcomes{{Severity::Heavy, 1500}});
+        CHECK(outcomes(true, {99, 50, 100}, true) == steadily);
         CHECK(CombatRules(true).seconds_recently_hurt() == 0.1F);
     }
     SUBCASE("a medium or heavy hit knocks a goblin down one time in two, and a heavy one a borloth") {
@@ -1010,14 +1010,14 @@ TEST_CASE("the harder a hit, the worse and the longer its target staggers, by th
             const DamageTaken hard{steam ? 20 : 27, 1000, 100};
             for (const std::size_t goblin : {20U, 31U, 155U}) {
                 CAPTURE(goblin);
-                CHECK(ways(steam, harder, false, goblin).contains({Severity::Knockdown, 1750}));
-                CHECK(ways(steam, harder, false, goblin).size() > 1);
-                CHECK(ways(steam, light, false, goblin).contains({Severity::Knockdown, 1750}) == steam);
+                CHECK(outcomes(steam, harder, false, goblin).contains({Severity::Knockdown, 1750}));
+                CHECK(outcomes(steam, harder, false, goblin).size() > 1);
+                CHECK(outcomes(steam, light, false, goblin).contains({Severity::Knockdown, 1750}) == steam);
             }
-            CHECK(ways(steam, hard, false, borloth).contains({Severity::Knockdown, 4000}));
+            CHECK(outcomes(steam, hard, false, borloth).contains({Severity::Knockdown, 4000}));
             // A borloth is one of the big body types, which damage of 3 never staggers.
-            CHECK(ways(steam, harder, false, borloth) == (steam ? ways(steam, harder) : steadily));
-            CHECK(ways(steam, harder) == ways(steam, harder, false, 41));
+            CHECK(outcomes(steam, harder, false, borloth) == (steam ? outcomes(steam, harder) : steadily));
+            CHECK(outcomes(steam, harder) == outcomes(steam, harder, false, 41));
         }
     }
     SUBCASE("a big body type does not stagger from damage below 5 to 9, and damage too slight to stagger is told "
@@ -1025,10 +1025,10 @@ TEST_CASE("the harder a hit, the worse and the longer its target staggers, by th
         constexpr std::size_t ogre = 25;
         for (const bool steam : {false, true}) {
             CAPTURE(steam);
-            CHECK(ways(steam, {4, 1000, 20}, false, ogre) == steadily);
-            CHECK(ways(steam, {7, 1000, 20}, false, ogre).contains({std::nullopt, 0}));
-            CHECK(ways(steam, {7, 1000, 20}, false, ogre).size() > 1);
-            CHECK(!ways(steam, {9, 1000, 20}, false, ogre).contains({std::nullopt, 0}));
+            CHECK(outcomes(steam, {4, 1000, 20}, false, ogre) == steadily);
+            CHECK(outcomes(steam, {7, 1000, 20}, false, ogre).contains({std::nullopt, 0}));
+            CHECK(outcomes(steam, {7, 1000, 20}, false, ogre).size() > 1);
+            CHECK(!outcomes(steam, {9, 1000, 20}, false, ogre).contains({std::nullopt, 0}));
             CHECK(!CombatRules(steam).hit_reaction({4, 1000, 1000}, true, ogre, random).slight);
         }
         CHECK(CombatRules(false).hit_reaction({2, 1000, 1000}, true, 30, random).slight);
@@ -1625,7 +1625,7 @@ TEST_CASE("a new member of the Collector's Edition has its race's attributes and
     const auto urgoth = odl::rules::new_character(rules, no_items, false, {"Grak", 4, false, 3, 3}, random);
     CHECK(urgoth.name == "Grak");
     CHECK(urgoth.race == 4);
-    CHECK(!urgoth.woman);
+    CHECK(!urgoth.is_female);
     CHECK(urgoth.classes == std::array<std::int8_t, 5>{3, 0, 0, 0, 0});
     CHECK(urgoth.heraldries == 8);
     CHECK(urgoth.attributes == std::array<std::int16_t, 6>{20, 8, 9, 9, 20, 10});
@@ -1640,13 +1640,13 @@ TEST_CASE("a new member of the Collector's Edition has its race's attributes and
     CHECK(urgoth.quests == decltype(urgoth.quests){});
     CHECK(urgoth.acquaintances.empty());
 
-    // A woman is weaker and less hardy, cleverer and nimbler.
-    const auto woman = odl::rules::new_character(rules, no_items, false, {"Mara", 4, true}, random);
-    CHECK(woman.woman);
-    CHECK(woman.attributes == std::array<std::int16_t, 6>{18, 10, 9, 10, 19, 10});
-    CHECK(woman.hit_points == 58);
-    CHECK(woman.classes[0] == 1);
-    CHECK(woman.heraldries == 1);
+    // A female is weaker and less hardy, cleverer and nimbler.
+    const auto female = odl::rules::new_character(rules, no_items, false, {"Mara", 4, true}, random);
+    CHECK(female.is_female);
+    CHECK(female.attributes == std::array<std::int16_t, 6>{18, 10, 9, 10, 19, 10});
+    CHECK(female.hit_points == 58);
+    CHECK(female.classes[0] == 1);
+    CHECK(female.heraldries == 1);
 
     CHECK_THROWS_AS(odl::rules::new_character(rules, no_items, false, {"", 8}, random), std::out_of_range);
 }

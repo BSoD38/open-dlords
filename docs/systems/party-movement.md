@@ -38,12 +38,12 @@ command of the Shift keys is named after a run toggle and uses what is ahead.
 Forward and back held together cancel each other, and so do left and right. Two presses of
 forward within 300 ms set a flag of their own, for a move that takes a skill.
 
-The mouse turns the member by 0.34 units for each count to the side, and its look by 0.17
-for each count up or down, at the sensitivities the game ships with
-([the options](../formats/configuration.md#the-mouse), `0049d6a0`). The game spreads a count
-over seven frames, half as much in each as in the one before. The keys turn it by 192 units a second, and its look by 128.
-The look goes from 192 units up to 224 down. A member that jumps does not turn until it
-lands.
+The mouse turns the member by 0.34 units for each count to the side, and its pitch by 0.17 for each
+count up or down, at the sensitivities the game ships with ([the
+options](../formats/configuration.md#the-mouse), `0049d6a0`). The game spreads a count over seven
+frames, half as much in each as in the one before. The keys turn it by 192 units a second, and its
+pitch by 128. The pitch goes from 192 units up to 224 down. A member that jumps does not turn until
+it lands.
 
 ## On foot
 
@@ -116,16 +116,16 @@ plays action 100 of the [action table](../formats/action-table.md) while it does
 from a walk (`00490760`, `0048f570`). Back and to the side it goes as on land.
 
 A member swims where the water comes up to 0.8 of its height, at 0.66 of the speeds of one that
-does not run, and goes up or down with its look: by its speed forward times the look over 256.
-As long as its top is over the surface it also rises by 1500 a second until 0.8 of it is under
-(`005419f0`, Steam `00575b10`). So it stays at the surface while it looks ahead, and goes under
-only when it looks more than 143 units down, which is 50 degrees. With all of it under water
-nothing lifts it, and it sinks by 500 a second only while it does not move. A jump lifts it by
-3072 a second, which shrinks by a factor of e in half a second.
+does not run, and goes up or down with its pitch: by its speed forward times the pitch over
+256. As long as its top is over the surface it also rises by 1500 a second until 0.8 of it is
+under (`005419f0`, Steam `00575b10`). So it stays at the surface while it looks ahead, and goes
+under only when it looks more than 143 units down, which is 50 degrees. With all of it under
+water nothing lifts it, and it sinks by 500 a second only while it does not move. A jump lifts
+it by 3072 a second, which shrinks by a factor of e in half a second.
 
 **Under water the body leans to where the member looks** (`00490760`, Steam `004af370`), but only
 while forward is held, all of it is under the surface, and it neither strikes, shoots nor casts.
-It leans forward by its look and 64 more, from 0 to 256 units (248 in the Steam release), as the
+It leans forward by its pitch and 64 more, from 0 to 256 units (248 in the Steam release), as the
 animation of swimming climbs by itself. The lean changes by 256 units a second, and by 768 during
 an attack, a shot or a cast, which end it. The body turns about its feet, so it is drawn farther
 back and higher, each by its height times the lean over 256, which keeps its head in place.
@@ -236,7 +236,7 @@ Not as in the game:
   The lean ends at 256 units a second in every case, and the camera does not look at the shifted
   body but at where it would be upright.
 - With the setting `tilt_under_water` of `settings.json` the body leans to where the member looks
-  also while it hovers, strikes, shoots or casts under water: by the look itself, up as well as
+  also while it hovers, strikes, shoots or casts under water: by the pitch itself, up as well as
   down. Whom an attack reaches does not change. It is off unless the player turns it on, and goes
   for whichever release is played.
 - The option `--doors-give-up` has a door that crushed somebody go back and stay there.
@@ -370,8 +370,8 @@ The numbers differ:
 | The body turns towards the side | By 48 units while going forward, by 64 the other way while going back, not at all alone; 256 units a second | By 128 units while going forward, by 128 the other way while going back, by 256 alone; by 8 times what is left a second, and 256 a second at the least |
 | A speed eases by a factor of e in | A fifth of a second | An eighth while the key is held, a sixteenth once it is let go |
 | Turning by the keys | Eases towards 192 a second | 400 a second, at once |
-| The look | From 192 up to 224 down | 248 either way |
-| The look on arriving | 60 | 45, and the look eases back to 45 for half a second after something that was not read |
+| The pitch | From 192 up to 224 down | 248 either way |
+| The pitch on arriving | 60 | 45, and the pitch eases back to 45 for half a second after something that was not read |
 | In water | 0.66 of the speeds | 0.85 |
 | `C` of a jump | 3277 | 3072 |
 | `C` of a jump from a run | 2662 | 2662 |

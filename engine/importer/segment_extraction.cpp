@@ -569,7 +569,7 @@ EncounterGlobals find_encounter_globals(const std::vector<LoaderRun>& runs) {
 
 data::SegmentEncounters encounters_from(const LoaderRun& run, const EncounterGlobals& globals) {
     data::SegmentEncounters encounters;
-    std::array<std::int32_t*, 4> numbers{&encounters.wait, &encounters.way, &encounters.wait_after_fight,
+    std::array<std::int32_t*, 4> numbers{&encounters.wait, &encounters.distance, &encounters.wait_after_fight,
                                          &encounters.rest};
     for (const auto& [address, value] : run.stores) {
         if (address == globals.off) {

@@ -726,7 +726,7 @@ std::optional<ChosenSpell> drawn_spell(const MonsterRecord& kind, const data::Sp
         } else if (spell->purpose == Spell::Heals) {
             on = situation.someone_is_hurt ? On::WhoIsHurt : On::Nobody;
         }
-        if (on != On::Nobody && (!spell->needs_a_clear_way || situation.clear_way)) {
+        if (on != On::Nobody && (!spell->needs_clear_line || situation.clear_line)) {
             drawn = spell;
         }
     }

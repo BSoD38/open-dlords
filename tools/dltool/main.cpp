@@ -489,7 +489,7 @@ int cmd_segments(std::span<const std::string> args) {
             std::cout << "\twater " << (settings->water_texture.empty() ? "-" : settings->water_texture) << '\n';
             const auto& encounters = table.segments[number].encounters;
             std::cout << "segment " << number << "\tencounters " << (encounters.on ? "on" : "off") << "\twait "
-                      << encounters.wait << "\tway " << encounters.way << "\tafter a fight "
+                      << encounters.wait << "\tdistance " << encounters.distance << "\tafter a fight "
                       << encounters.wait_after_fight << "\trest " << encounters.rest << '\n';
         }
         const auto print_arrival = [number](const std::string& entry, const odl::data::SegmentArrival& arrival) {
@@ -573,9 +573,9 @@ int cmd_scene_rules(std::span<const std::string> args) {
         std::cout << "  " << row << "\thalf width " << beam.half_width << "\tcolour " << int{beam.colour[0]} << ' '
                   << int{beam.colour[1]} << ' ' << int{beam.colour[2]} << "\topacity " << int{beam.opacity} << '\n';
     }
-    std::cout << "sounds of doors, for the way and the arrival:\n";
+    std::cout << "sounds of doors, for the movement and the arrival:\n";
     for (std::size_t row = 0; row < rules.door_sounds.size(); ++row) {
-        std::cout << "  " << row << '\t' << rules.door_sounds[row].way << '\t' << rules.door_sounds[row].arrival
+        std::cout << "  " << row << '\t' << rules.door_sounds[row].moving << '\t' << rules.door_sounds[row].arrival
                   << '\n';
     }
     print_places("chessmen, where they start:", rules.chess.men_start);
@@ -635,8 +635,8 @@ int cmd_character_rules(std::span<const std::string> args) {
         print_numbers("resists", race.resistances);
         std::cout << '\n';
     }
-    std::cout << "  a woman";
-    print_numbers("affinities", rules.woman_affinities);
+    std::cout << "  female";
+    print_numbers("affinities", rules.female_affinities);
 
     constexpr std::array groups{"hidden", "weapons", "defence", "magic", "thief", "general", "special"};
     std::cout << "\nskills:\n";
@@ -701,7 +701,7 @@ int cmd_spells(std::span<const std::string> args) {
     for (const auto& spell : table.spells) {
         std::cout << name(spell_names, spell.number) << '\t' << schools[static_cast<std::size_t>(spell.school)] << ' '
                   << int{spell.level} << '.' << int{spell.place} << '\t' << purpose(spell.purpose)
-                  << (spell.aims_at_an_enemy ? ", at an enemy" : "") << (spell.needs_a_clear_way ? ", clear way" : "")
+                  << (spell.aims_at_an_enemy ? ", at an enemy" : "") << (spell.needs_clear_line ? ", clear line" : "")
                   << "\t" << spell.cast_time_ms << " ms\taction " << spell.caster_action;
         if (spell.learned_at_level != 0) {
             std::cout << "\tlearned at " << int{spell.learned_at_level};
@@ -846,17 +846,17 @@ int cmd_effects(std::span<const std::string> args) {
 }
 
 void print_plays(const odl::data::ActionTable::Plays& plays) {
-    constexpr std::array ways{"loop", "once", "over", "held"};
+    constexpr std::array modes{"loop", "once", "overlay", "overlay loop"};
     const auto name = [](std::optional<std::uint8_t> animation) {
         return animation ? std::to_string(*animation) : std::string("stance");
     };
     for (const auto& play : plays) {
-        std::cout << '\t' << ways[static_cast<std::size_t>(play.way)] << ' ' << name(play.animation);
+        std::cout << '\t' << modes[static_cast<std::size_t>(play.mode)] << ' ' << name(play.animation);
         if (play.mirrored != play.animation) {
             std::cout << " (mirrored " << name(play.mirrored) << ')';
         }
         std::cout << " ease " << play.ease;
-        if (play.way == odl::data::ActionTable::Way::Once) {
+        if (play.mode == odl::data::ActionTable::PlaybackMode::Once) {
             std::cout << " then " << name(play.next) << " ease " << play.next_ease;
         }
     }
@@ -1027,12 +1027,12 @@ int cmd_attachments(std::span<const std::string> args) {
             std::cout << '\n';
         }
     }
-    // For each model, what the men and women of each race show in its place.
+    // For each model, what the male and female members of each race show in its place.
     const auto list = [](const char* what, const std::vector<odl::data::AttachmentTable::MembersModel>& models) {
         for (const auto& of_a_model : models) {
             std::cout << "member's " << what << ' ' << of_a_model.model << "\tshown as";
-            for (const auto& [man, woman] : of_a_model.shown_as) {
-                std::cout << ' ' << man << '/' << woman;
+            for (const auto& [male, female] : of_a_model.shown_as) {
+                std::cout << ' ' << male << '/' << female;
             }
             std::cout << '\n';
         }

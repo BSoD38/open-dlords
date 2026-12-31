@@ -491,8 +491,8 @@ TEST_CASE("a member of the party shows what it wears by rules of its own") {
         made.attachments.sockets.push_back("Socket" + std::to_string(i));
     }
     const auto gear = made.gear();
-    const auto worn_by = [&](std::vector<std::uint16_t> worn, std::uint8_t people = 2, bool woman = false) {
-        return level::attachments_of_member(0, {people, woman, {}, worn}, gear);
+    const auto worn_by = [&](std::vector<std::uint16_t> worn, std::uint8_t people = 2, bool is_female = false) {
+        return level::attachments_of_member(0, {people, is_female, {}, worn}, gear);
     };
 
     SUBCASE("a helm and shoulder pieces as its people and its sex show them, and the hair that the helm leaves") {

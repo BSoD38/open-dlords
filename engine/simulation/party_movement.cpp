@@ -33,9 +33,9 @@ constexpr float body_turn_on_a_diagonal = 128.0F;
 // the remaining angle, if that is faster (1.5C `00404830`, Steam `00406ba0`).
 constexpr float body_turn_rate = 256.0F;
 constexpr float body_turn_ease_on_a_diagonal = 8.0F;
-// The swimming animation climbs, so the body leans forward by this much more than the look (1.5C `00490760`, Steam
+// The swimming animation climbs, so the body leans forward by this much more than the pitch (1.5C `00490760`, Steam
 // `004af370`). The tilt changes at `body_turn_rate`.
-constexpr float tilt_at_a_level_look = 64.0F;
+constexpr float tilt_at_level_pitch = 64.0F;
 constexpr float max_tilt = 256.0F;
 // The minimum speed when it starts to move: 16 units per frame at 30 frames per second.
 constexpr float min_speed = 480.0F;
@@ -169,9 +169,9 @@ void PartyMovement::turn_the_body(float seconds, const Steering& steering) {
 void PartyMovement::tilt_the_body(float seconds, const Steering& steering) {
     float wanted = 0.0F;
     if (submerged_ && steering.forward) {
-        wanted = std::clamp(look_ + tilt_at_a_level_look, 0.0F, max_tilt);
+        wanted = std::clamp(pitch_ + tilt_at_level_pitch, 0.0F, max_tilt);
     } else if (submerged_ && steering.tilts_under_water) {
-        wanted = look_;
+        wanted = pitch_;
     }
     const float max_step = body_turn_rate * seconds;
     tilt_ += std::clamp(wanted - tilt_, -max_step, max_step);
@@ -276,7 +276,7 @@ void PartyMovement::swim(float seconds, float depth, const Paths& paths) {
     // can climb ledges.
     const float reaches = buoyed_up_ > 0.0F ? jump_in_water / ease_of_a_jump_in_water : Walk::max_step_height;
     feet_ = across(velocity() * (in_water * seconds) + push_.step(seconds) * push_in_water, reaches, paths);
-    float climb = -look_ * forward_speed_ / 256.0F * seconds;
+    float climb = -pitch_ * forward_speed_ / 256.0F * seconds;
     if (!submerged_) {
         climb = std::min(climb + rise_at_the_surface * seconds, std::max(float_at - feet_.y, -drift * seconds));
     } else if (std::hypot(forward_speed_, sideways_speed_) < stands_below) {
@@ -347,7 +347,7 @@ void PartyMovement::step(float seconds, const Steering& steering, const Paths& p
 
 void PartyMovement::update(float seconds, const Steering& steering, const Paths& paths) {
     landed_after_.reset();
-    look_ = std::clamp(look_ + steering.look, highest_look, lowest_look);
+    pitch_ = std::clamp(pitch_ + steering.pitch, min_pitch, max_pitch);
     if (can_turn()) {
         heading_ = std::fmod(heading_ + steering.turn + 2.0F * heading_units_per_turn, heading_units_per_turn);
     }

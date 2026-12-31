@@ -57,13 +57,13 @@ std::optional<Spell> read_spell(ByteReader& reader, Release release) {
     const auto cast_time = reader.read<std::int16_t>();
     const auto learned_at = steam ? reader.read<std::int16_t>() : std::int16_t{0};
     const auto aims = reader.read<std::int16_t>();
-    const auto way = reader.read<std::int16_t>();
+    const auto flags = reader.read<std::int16_t>();
     const auto purpose = reader.read<std::int16_t>();
     const auto action = reader.read<std::int16_t>();
     const auto end = reader.read<std::int16_t>();
     if (!std::all_of(name.begin(), name.end(), [](std::byte b) { return b == std::byte{0}; }) || padding != 0 ||
         !in(level, steam ? 0 : 1, max_level) || !in(place, 0, max_level) || !in(cast_time, 0, max_cast_ms) ||
-        !in(aims, 0, 1) || !in(way, 0, 3) || !in(purpose, 0, Spell::Summons) || !in(action, -1, 0xFF) || end != 0) {
+        !in(aims, 0, 1) || !in(flags, 0, 3) || !in(purpose, 0, Spell::Summons) || !in(action, -1, 0xFF) || end != 0) {
         return std::nullopt;
     }
     Spell spell;
@@ -73,7 +73,7 @@ std::optional<Spell> read_spell(ByteReader& reader, Release release) {
     spell.place = static_cast<std::uint8_t>(place);
     spell.purpose = static_cast<Spell::Purpose>(purpose);
     spell.aims_at_an_enemy = aims != 0;
-    spell.needs_a_clear_way = (way & 1) != 0;
+    spell.needs_clear_line = (flags & 1) != 0;
     spell.cast_time_ms = static_cast<std::uint16_t>(cast_time);
     // One spell that is out of use has no level here.
     spell.learned_at_level = in(learned_at, 0, max_learned_level) ? static_cast<std::uint8_t>(learned_at) : 0;

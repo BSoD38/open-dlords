@@ -168,7 +168,7 @@ void Simulation::push_away(const SceneEvents::Blast& blast) {
     const auto reach = [&](Somebody who) {
         const auto feet = side(who).feet;
         if (lives(who) && !statuses_of(who).stone && length(feet - blast.centre) < blast.radius) {
-            push(who, way_towards(blast.centre, feet) *
+            push(who, direction_towards(blast.centre, feet) *
                           rules::push_of(result, rules::no_striker, fighter_of(who, blast.centre)));
         }
     };

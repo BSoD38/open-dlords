@@ -1296,16 +1296,17 @@ TEST_CASE("an event launches an effect at a prop, from its bone along an angle, 
         return scene.running->take_outcome(level).launched;
     };
     CHECK(launched_by(7, this_level) ==
-          std::vector{Launched{.kind = 121, .level = 2, .prop = prop, .way = {0, 2078, 0}}});
+          std::vector{Launched{.kind = 121, .level = 2, .prop = prop, .direction = {0, 2078, 0}}});
     const auto fire = launched_by(8, this_level);
     REQUIRE(fire.size() == 1);
     CHECK(fire[0].spell == 18);
     CHECK(fire[0].from_its_bone);
-    CHECK(length(fire[0].way - formats::Vec3{2048, 0, 0}) < 0.01F);
+    CHECK(length(fire[0].direction - formats::Vec3{2048, 0, 0}) < 0.01F);
     CHECK(launched_by(9, this_level) ==
-          std::vector{Launched{.kind = 123, .level = 2, .from = {10, 20, 30}, .way = {1, 20, 0}}});
-    CHECK(launched_by(10, 0) == std::vector{Launched{.kind = 33, .spell = 38, .from = {10, 0, 30},
-                                                     .onto_the_ground = true, .way = {0, 128, 0}}});
+          std::vector{Launched{.kind = 123, .level = 2, .from = {10, 20, 30}, .direction = {1, 20, 0}}});
+    CHECK(launched_by(10, 0) ==
+          std::vector{Launched{
+              .kind = 33, .spell = 38, .from = {10, 0, 30}, .onto_the_ground = true, .direction = {0, 128, 0}}});
     CHECK(launched_by(11, this_level).empty());
     // Nobody sees what is launched on another level, and it does not wait for the party.
     CHECK(launched_by(7, 3).empty());
@@ -1424,7 +1425,7 @@ TEST_CASE("an event sends the party to another segment, where a switch takes a p
     CHECK(scene.switched() == std::vector<std::pair<std::uint32_t, bool>>{{prop.value, false}});
 }
 
-TEST_CASE("a door goes on and on while a flag is set, and the event goes on once that is clear") {
+TEST_CASE("a door loops while a flag is set, and the event goes on once that is clear") {
     constexpr SceneObjectId door{200031};
     Scene scene;
     // Towards open at a speed of 6, for as long as flag 4 is set.

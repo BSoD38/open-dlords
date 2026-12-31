@@ -204,18 +204,18 @@ TEST_CASE("a blast pushes everybody near it away, but for one creature and for t
     world.field->add(centre + Vec3{2000.0F, 0.0F, 0.0F}, spared, monster, still);
     world.field->add(centre + Vec3{-2000.0F, 0.0F, 0.0F}, giant, monster, {.body_type = giants, .speed = 0, .strike = 0});
     world.field->live(frame);
-    const auto way_of = [&](std::uint32_t number, const Vec3& from) {
+    const auto direction_of = [&](std::uint32_t number, const Vec3& from) {
         return world.field->actor(number).creature.position - from;
     };
     const auto was = world.field->actor(first).creature.position;
     const auto far = world.field->actor(second).creature.position;
     world.set(1);
     world.field->live(3.0F);
-    const auto pushed = way_of(first, was);
+    const auto pushed = direction_of(first, was);
     CHECK(pushed.z > 1000.0F);
     CHECK(std::abs(pushed.x) < 1.0F);
-    CHECK(way_of(second, far) == Vec3{});
-    CHECK(way_of(giant, centre) == Vec3{-2000.0F, 0.0F, 0.0F});
+    CHECK(direction_of(second, far) == Vec3{});
+    CHECK(direction_of(giant, centre) == Vec3{-2000.0F, 0.0F, 0.0F});
     CHECK(world.field->simulation->leader()->movement.feet().z < start.z - 1000.0F);
 }
 

@@ -17,19 +17,19 @@ struct ActionTable {
     static constexpr std::string_view file_name = "actions.odl";
     static constexpr std::size_t max_actions = 256;
 
-    enum class Way : std::uint8_t {
+    enum class PlaybackMode : std::uint8_t {
         // The whole body, looping until something else is played.
         Loop,
         // The whole body, once, and then the `next` animation, looping.
         Once,
         // Plays once, layered over the current animation, on the bones that it has curves for.
-        Over,
-        // Like `Over`, but loops until something ends it.
-        Held,
+        Overlay,
+        // Like `Overlay`, but loops until something ends it.
+        OverlayLoop,
     };
 
     struct Play {
-        Way way = Way::Loop;
+        PlaybackMode mode = PlaybackMode::Loop;
         // Empty for the creature's stance animation.
         std::optional<std::uint8_t> animation;
         // The animation for a mirrored creature. The same as `animation` for most actions.

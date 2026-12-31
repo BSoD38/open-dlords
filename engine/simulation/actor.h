@@ -78,7 +78,7 @@ public:
     // Wears the weapon of this attack, by the rule of `rules::CombatRules::weapon_after`.
     void wear_weapon(const rules::AttackResult& result, const rules::Fighter& target, int armour, bool second);
     // Poison takes one hit point, which neither wakes nor staggers it.
-    void suffer_poison();
+    void take_poison_damage();
     void heal(std::int32_t hit_points);
     std::int32_t hit_points() const { return hit_points_; }
     std::int32_t max_hit_points() const { return max_hit_points_; }

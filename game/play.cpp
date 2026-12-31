@@ -67,9 +67,9 @@ Arrival first_linked_waypoint(const assets::Level& level) {
         const auto link = std::ranges::find_if(
             waypoint.links, [](std::int16_t to) { return to != formats::LevelNavigation::none; });
         if (link != waypoint.links.end()) {
-            const auto way = level.navigation.nodes[static_cast<std::size_t>(*link)].position - waypoint.position;
+            const auto offset = level.navigation.nodes[static_cast<std::size_t>(*link)].position - waypoint.position;
             return {waypoint.position * level::world_units_per_level_unit,
-                    std::atan2(way.x, way.z) / turn * data::SegmentArrival::heading_units_per_turn};
+                    std::atan2(offset.x, offset.z) / turn * data::SegmentArrival::heading_units_per_turn};
         }
     }
     throw std::runtime_error(level.name + " has nowhere to start");
@@ -86,7 +86,7 @@ Arrival arrival_on_the_overworld(const data::SegmentTable& segments) {
 
 // shortcut: every member gets the default looks; read them from the member once it stores any.
 level::MembersDress dress_of(const data::Character& member, const data::ItemTable& items) {
-    level::MembersDress dress{member.race, member.woman, {}, {}, rules::holds_ranged_weapon(member, items)};
+    level::MembersDress dress{member.race, member.is_female, {}, {}, rules::holds_ranged_weapon(member, items)};
     for (const auto& carried : member.carried) {
         if (carried.worn && carried.item > 0) {
             dress.worn.push_back(static_cast<std::uint16_t>(carried.item));
@@ -245,7 +245,7 @@ void Play::stand(Spot spot, bool onto_the_ground) {
         leader->movement.face(spot.heading);
         dress_leader();
     } else {
-        const auto body_type = data::party_body_type(character_.race, character_.woman);
+        const auto body_type = data::party_body_type(character_.race, character_.is_female);
         const auto style = weapon_stance();
         const auto dress = dress_of(character_, game_.tables.items);
         if (level_ != nullptr) {
@@ -462,7 +462,7 @@ void Play::load(const data::Save& save) {
     const assets::LevelPlace place{save.segment, save.level};
     // The scenes keep the models of the body type that they have been made with.
     const bool stays = (level_ != nullptr || overworld_) && party_place() == place &&
-                       data::party_body_type(character.race, character.woman) == leader().body_type();
+                       data::party_body_type(character.race, character.is_female) == leader().body_type();
     std::optional<assets::Level> level;
     if (!stays && place != assets::LevelPlace{scene::OverworldScene::segment, 0}) {
         level = game_.levels.load(place);
@@ -508,7 +508,7 @@ void Play::follow(float seconds, bool holds_the_swing) {
     const camera::Followed whom{movement.drawn_feet(),
                                 movement.body().height,
                                 movement.heading(),
-                                movement.look(),
+                                movement.pitch(),
                                 movement.motion() == Motion::Walks || movement.motion() == Motion::Runs,
                                 movement.in_the_air()};
     const auto barriers = level_ != nullptr ? level_->barriers() : overworld_->barriers();
@@ -651,7 +651,7 @@ std::vector<Play::OverheadText> Play::overhead_texts() const {
     for (const auto& said : overhead_texts_) {
         const auto& actor = actors[said.actor];
         if (actor.is_seen()) {
-            texts.push_back({actor.creature.position + Vec3{0.0F, actor.life.tall(), 0.0F}, said.text});
+            texts.push_back({actor.creature.position + Vec3{0.0F, actor.life.body_height(), 0.0F}, said.text});
         }
     }
     return texts;
@@ -659,12 +659,12 @@ std::vector<Play::OverheadText> Play::overhead_texts() const {
 
 std::optional<float> Play::in_reach(const Vec3& centre, float radius) const {
     const auto& movement = leader().movement;
-    const auto way = centre - simulation::target_at(movement.feet()).middle();
-    const float flat = std::hypot(way.x, way.z);
-    const float away = length(way) - radius;
+    const auto offset = centre - simulation::target_at(movement.feet()).middle();
+    const float flat = std::hypot(offset.x, offset.z);
+    const float away = length(offset) - radius;
     const float heading = radians(movement.heading());
     const bool beside = away <= movement.body().radius;
-    const bool ahead = way.x * std::sin(heading) + way.z * std::cos(heading) >= flat * in_front;
+    const bool ahead = offset.x * std::sin(heading) + offset.z * std::cos(heading) >= flat * in_front;
     return away <= reach && (beside || ahead) ? std::optional(std::max(away, 0.0F)) : std::nullopt;
 }
 
@@ -687,9 +687,9 @@ Play::Ahead Play::what_is_ahead(bool items_too) {
             if (!simulation().can_be_picked_up(item)) {
                 continue;
             }
-            const auto way = item.ground_item.position - movement.feet();
-            const float flat = std::hypot(way.x, way.z);
-            if (flat < nearest_at_the_feet && std::abs(way.y) <= movement.body().height) {
+            const auto offset = item.ground_item.position - movement.feet();
+            const float flat = std::hypot(offset.x, offset.z);
+            if (flat < nearest_at_the_feet && std::abs(offset.y) <= movement.body().height) {
                 nearest_at_the_feet = flat;
                 item_at_the_feet = item.id;
             } else if (is_nearest(in_reach(item.ground_item.position, 0.0F))) {

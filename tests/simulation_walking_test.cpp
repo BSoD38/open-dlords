@@ -41,18 +41,18 @@ Walk walker_at(float x, float z) {
 }
 
 // Updates `walk` until it arrives or a minute has passed, and returns the positions it went through.
-std::vector<Vec3> way_of(Walk& walk, const simulation::Paths& paths) {
-    std::vector<Vec3> way{walk.position};
+std::vector<Vec3> walked_path(Walk& walk, const simulation::Paths& paths) {
+    std::vector<Vec3> path{walk.position};
     for (int i = 0; i < 1800 && walk.on_its_way(); ++i) {
         walk.update(frame, paths);
-        way.push_back(walk.position);
+        path.push_back(walk.position);
     }
-    return way;
+    return path;
 }
 
-// The number of steps of a straight walk. `way` also holds the start position, and the last update only finds the
+// The number of steps of a straight walk. `path` also holds the start position, and the last update only finds the
 // arrival.
-double steps_of(const std::vector<Vec3>& way) { return static_cast<double>(way.size()) - 2.0; }
+double steps_of(const std::vector<Vec3>& path) { return static_cast<double>(path.size()) - 2.0; }
 
 using Route = std::optional<std::vector<std::size_t>>;
 
@@ -85,9 +85,9 @@ TEST_CASE("a waypoint is found by its id") {
 TEST_CASE("a route is the shortest that the waypoints' flags allow") {
     const auto bsp = walled_level();
     // Two routes from 0 to 3: via 1, and via 2, which is longer.
-    const auto routes = [&](std::uint16_t start, std::uint16_t on_the_short_way) {
+    const auto routes = [&](std::uint16_t start, std::uint16_t on_the_short_path) {
         return simulation::Paths(bsp, waypoints_at({{{0, 64, 200}, {2, 1}, start},
-                                                    {{100, 64, 210}, {0, 3}, on_the_short_way},
+                                                    {{100, 64, 210}, {0, 3}, on_the_short_path},
                                                     {{100, 64, 400}, {0, 3}},
                                                     {{200, 64, 200}, {1, 2}}}));
     };
@@ -139,7 +139,7 @@ TEST_CASE("a shut door is in the way of creatures and of what they see, and an o
     const auto gets_there = [&] {
         auto walk = walker_at(-200, 200);
         walk.go_to({there.x, there.y + Walk::eye_height, there.z}, paths);
-        return way_of(walk, paths).back().x > there.x - 2.0F * Walk::arrival;
+        return walked_path(walk, paths).back().x > there.x - 2.0F * Walk::arrival;
     };
     CHECK(!paths.sees(here, 1600.0F, there, 1600.0F));
     CHECK(paths.route(0, 2, Medium::Land) == std::nullopt);
@@ -255,14 +255,14 @@ TEST_CASE("a creature walks to where it sees and has a floor, and round what is 
         auto walk = walker_at(-300, -100);
         REQUIRE(walk.go_to(on_the_floor(-100, -100), paths));
         CHECK(walk.left_to_go() == 200 * units);
-        const auto way = way_of(walk, paths);
+        const auto path = walked_path(walk, paths);
         CHECK(!walk.on_its_way());
         CHECK(walk.left_to_go() == 0.0F);
         CHECK(walk.distance_to(on_the_floor(-100, -100)) <= Walk::arrival);
         // 64 times 28 world units a second.
-        CHECK(steps_of(way) == doctest::Approx(200 * units / (64 * 28 * frame)).epsilon(0.03));
-        CHECK(std::ranges::all_of(
-            way, [](const Vec3& at) { return at.z == -100 * units && at.y == height_of_the_floor; }));
+        CHECK(steps_of(path) == doctest::Approx(200 * units / (64 * 28 * frame)).epsilon(0.03));
+        CHECK(std::ranges::all_of(path,
+                                  [](const Vec3& at) { return at.z == -100 * units && at.y == height_of_the_floor; }));
     }
     SUBCASE("until it is near enough") {
         auto walk = walker_at(-300, 0);
@@ -279,14 +279,15 @@ TEST_CASE("a creature walks to where it sees and has a floor, and round what is 
         auto walk = walker_at(-300, 0);
         walk.runs = true;
         REQUIRE(walk.go_to(on_the_floor(-100, 0), paths));
-        CHECK(steps_of(way_of(walk, paths)) == doctest::Approx(200 * units / (64 * 28 * 1.75F * frame)).epsilon(0.03));
+        CHECK(steps_of(walked_path(walk, paths)) ==
+              doctest::Approx(200 * units / (64 * 28 * 1.75F * frame)).epsilon(0.03));
     }
     SUBCASE("round the wall") {
         auto walk = walker_at(-200, 20);
         REQUIRE(walk.go_to(on_the_floor(200, 20), paths));
-        const auto way = way_of(walk, paths);
+        const auto path = walked_path(walk, paths);
         CHECK(walk.distance_to(on_the_floor(200, 20)) <= Walk::arrival);
-        for (const auto& at : way) {
+        for (const auto& at : path) {
             CHECK((std::abs(at.x) > 10 * units || at.z > 100 * units));
         }
     }
@@ -296,7 +297,7 @@ TEST_CASE("a creature walks to where it sees and has a floor, and round what is 
             walk.radius = radius;
             REQUIRE(walk.go_to(on_the_floor(200, 20), paths));
             float nearest = 1000 * units;
-            for (const auto& at : way_of(walk, paths)) {
+            for (const auto& at : walked_path(walk, paths)) {
                 nearest = std::min(nearest, std::hypot(at.x + 200 * units, at.z - 200 * units));
             }
             return nearest;
@@ -311,16 +312,15 @@ TEST_CASE("a creature walks to where it sees and has a floor, and round what is 
     SUBCASE("by the nearest waypoint only when it cannot go straight to the one after") {
         auto walk = walker_at(-200, 90);
         REQUIRE(walk.go_to(on_the_floor(200, 20), paths));
-        CHECK(std::ranges::all_of(way_of(walk, paths),
+        CHECK(std::ranges::all_of(walked_path(walk, paths),
                                   [](const Vec3& at) { return at.x > 0.0F || at.z >= 90 * units; }));
 
         const simulation::Paths by_the_end(
             bsp, waypoints_at({{{-200, 64, 200}, {1}}, {{200, 64, 200}, {0, 2}}, {{200, 64, 0}, {1}}}));
         walk = walker_at(-200, -100);
         REQUIRE(walk.go_to(on_the_floor(200, 20), by_the_end));
-        CHECK(std::ranges::all_of(way_of(walk, by_the_end), [](const Vec3& at) {
-            return std::abs(at.x) > 10 * units || at.z > 100 * units;
-        }));
+        CHECK(std::ranges::all_of(walked_path(walk, by_the_end),
+                                  [](const Vec3& at) { return std::abs(at.x) > 10 * units || at.z > 100 * units; }));
         CHECK(!walk.on_its_way());
     }
     SUBCASE("by the nearest waypoint all the same when that one is kept to") {
@@ -329,7 +329,7 @@ TEST_CASE("a creature walks to where it sees and has a floor, and round what is 
         const simulation::Paths keeping(bsp, kept);
         auto walk = walker_at(-200, 90);
         REQUIRE(walk.go_to(on_the_floor(200, 20), keeping));
-        CHECK(std::ranges::any_of(way_of(walk, keeping),
+        CHECK(std::ranges::any_of(walked_path(walk, keeping),
                                   [](const Vec3& at) { return at.x < 0.0F && at.z < 60 * units; }));
         CHECK(!walk.on_its_way());
     }
@@ -343,7 +343,7 @@ TEST_CASE("a creature walks to where it sees and has a floor, and round what is 
             walk.update(frame, keeping);
             REQUIRE(walk.go_to(on_the_floor(-100, 20), keeping));
             float farthest = 0.0F;
-            for (const auto& at : way_of(walk, keeping)) {
+            for (const auto& at : walked_path(walk, keeping)) {
                 farthest = std::max(farthest, at.z);
             }
             CHECK(walk.distance_to(on_the_floor(-100, 20)) <= Walk::arrival);
@@ -353,7 +353,7 @@ TEST_CASE("a creature walks to where it sees and has a floor, and round what is 
         CHECK(farthest_along_the_wall(kept_to_when_dry) > 140 * units);
         CHECK(farthest_along_the_wall(not_picked) > 140 * units);
     }
-    SUBCASE("not at all without a way, and it forgets where it was going") {
+    SUBCASE("not at all without a path, and it forgets where it was going") {
         const simulation::Paths apart(bsp, waypoints_at({{{-200, 64, 0}, {}}, {{200, 64, 0}, {}}}));
         auto walk = walker_at(-200, 20);
         REQUIRE(walk.go_to(on_the_floor(-100, 20), apart));
@@ -388,7 +388,7 @@ TEST_CASE("a creature crosses a pit on the bridge that its waypoints stand for, 
     float highest = 0.0F;
     float lowest = 0.0F;
     float nearest_to_z_0 = 1000 * units;
-    for (const auto& at : way_of(walk, paths)) {
+    for (const auto& at : walked_path(walk, paths)) {
         highest = std::max(highest, at.y);
         lowest = std::min(lowest, at.y);
         if (at.x > 401 * units && at.x < 599 * units) {
@@ -467,7 +467,7 @@ TEST_CASE("a creature turns the shorter way, ever faster for a second, and steps
         walk.update(frame, paths);
     }
     CHECK(std::abs(std::remainder(walk.heading - 256.0F, 1024.0F)) < 128.0F);
-    way_of(walk, paths);
+    walked_path(walk, paths);
     CHECK(walk.heading == doctest::Approx(256.0F));
 }
 
@@ -492,11 +492,11 @@ TEST_CASE("on the overworld a creature walks straight to where it goes, on the f
     auto walk = walker_at(0, 0);
     walk.position = {0, 500, 100};
     REQUIRE(walk.go_to({8000, -77, 100}, paths));
-    const auto way = way_of(walk, paths);
+    const auto path = walked_path(walk, paths);
     CHECK(!walk.on_its_way());
     CHECK(walk.distance_to({8000, 0, 100}) <= Walk::arrival);
-    CHECK(steps_of(way) == doctest::Approx(8000 / (64 * 28 * frame)).epsilon(0.03));
-    CHECK(std::ranges::all_of(way, [](const Vec3& at) { return at.z == 100.0F && at.y == 500.0F + at.x / 4.0F; }));
+    CHECK(steps_of(path) == doctest::Approx(8000 / (64 * 28 * frame)).epsilon(0.03));
+    CHECK(std::ranges::all_of(path, [](const Vec3& at) { return at.z == 100.0F && at.y == 500.0F + at.x / 4.0F; }));
     // The floor query receives the height that the creature comes from.
     REQUIRE(asked.size() >= 2);
     CHECK(asked[0].y == 500.0F);

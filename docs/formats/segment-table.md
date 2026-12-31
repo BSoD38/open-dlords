@@ -350,13 +350,13 @@ them.
 |---|---|---|
 | Flag | `on` | 0 where the game spawns such creatures, 1 where it spawns none |
 | Number 1 | `wait` | Milliseconds from one check by the clock to the next |
-| Number 2 | `way` | How far the party walks from one check to the next, in world units |
+| Number 2 | `distance` | How far the party walks from one check to the next, in world units |
 | Number 3 | `wait_after_fight` | Milliseconds from the end of a fight to the next check by the clock |
 | Number 4 | `rest` | Milliseconds after creatures were spawned that do not count towards the next ones |
 
 Both releases store the same:
 
-| Segments | Encounters | Wait | Way | After a fight | Rest |
+| Segments | Encounters | Wait | Distance | After a fight | Rest |
 |---|---|---|---|---|---|
 | 0 to 3, 48 | On | 5000 | 5120 | 60000 | 30000 |
 | 15, 16, 34, 36 to 39, 41, 46 | On | 10000 | 5120 | 240000 | 30000 |
@@ -372,7 +372,7 @@ numbers of its own (1.5C `006a3384` to `006a3390`, set by `004349c0`; Steam `007
 `007daaf4`, set by `004401f0`), and the game adds one to each of the segment's wherever it
 reads it:
 
-| Option | Wait | Way | After a fight | Rest |
+| Option | Wait | Distance | After a fight | Rest |
 |---|---|---|---|---|
 | Less | +5000 | +5120 | +120000 | +120000 |
 | Normal | 0 | 0 | 0 | 0 |
@@ -417,14 +417,15 @@ Steam release has the same three at `0047b810`, `0044ab40` and `0044b830`.
   over the wait.
 - The frame's own routine (`00442a80`) calls the encounter routine by the clock. While a
   byte is set (`006a33ed`) it does not, and holds the wait at number 3 instead; the routine
-  that moves the party does not add up the way then either. `00442380` sets the byte while
-  a creature outside the party is there and alive, is not a character whose script says to
-  leave it out, and is in a [mode](../systems/creature-behaviour.md#the-modes-of-a-creature)
-  other than going about (1), staying (−1, 8, 9), dormant (13) and passed over (17). A free
-  creature (0) counts only while one of its two timers runs, which a strike sets to its
-  wait and half a second more (`0042cbb0`). That leaves a creature with its shield up, one
-  that is held or was just struck, and one waiting out what it just did: the byte is taken
-  here for a fight going on, which makes number 3 the wait after one.
+  that moves the party does not add up the distance then either. `00442380` sets the byte
+  while a creature outside the party is there and alive, is not a character whose script
+  says to leave it out, and is in a
+  [mode](../systems/creature-behaviour.md#the-modes-of-a-creature) other than going about
+  (1), staying (−1, 8, 9), dormant (13) and passed over (17). A free creature (0) counts
+  only while one of its two timers runs, which a strike sets to its wait and half a second
+  more (`0042cbb0`). That leaves a creature with its shield up, one that is held or was just
+  struck, and one waiting out what it just did: the byte is taken here for a fight going on,
+  which makes number 3 the wait after one.
 - The rest at a fire (`004e8bd0`, the game's screen 18) calls it too, in a network game
   alone: once for each hour of the game's clock that goes by, with one chance in 3, and in
   the way that passes over the wait. It sets the second flag for as long as the party
@@ -767,8 +768,8 @@ original data: it belongs in the user's data folder and never in the repository.
 - How the overworld segments 0 to 3 are built, and the objects placed on the terrain.
 - What the entry numbers 1 to 44 of segment 0 were for, and whether anything in the Steam
   release sets one.
-- How the party's members are spread around the arrival (1.5C `00440d80`), and which way a
-  heading of 0 faces.
+- How the party's members are spread around the arrival (1.5C `00440d80`), and which
+  direction a heading of 0 faces.
 - The height of an arrival on the terrain, which is 0 for every entry.
 - The second box of a level and arguments 5 to 7 and 10 of the level reader, which no
   shipped segment uses.

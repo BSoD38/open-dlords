@@ -212,8 +212,8 @@ TEST_CASE("a portrait looks at the bone of the helm of the turned creature") {
     CHECK(portrait.camera.position.y == doctest::Approx(1474.0));
     CHECK(portrait.camera.position.z == doctest::Approx(5360.0));
 
-    const auto way = 2.0F * std::numbers::pi_v<float> * portrait.turned.heading / 1024.0F;
-    const formats::Vec3 head{1000.0F + 100.0F * std::sin(way), 1850.0F, 2000.0F + 100.0F * std::cos(way)};
+    const auto direction = 2.0F * std::numbers::pi_v<float> * portrait.turned.heading / 1024.0F;
+    const formats::Vec3 head{1000.0F + 100.0F * std::sin(direction), 1850.0F, 2000.0F + 100.0F * std::cos(direction)};
     const auto middle = on_the_portrait(portrait, head, 1.0F);
     CHECK(middle.x == doctest::Approx(0.0F).epsilon(0.001));
     CHECK(middle.y == doctest::Approx(0.0F).epsilon(0.001));

@@ -446,13 +446,14 @@ RELEASE_TEST_CASE("game data: a bat flies about every level and a fish swims abo
                 creature.position = {waypoint.x, paths.standing_height(waypoint), waypoint.z};
                 odl::simulation::ActingCreature acting(creature, kind, 300.0F);
                 odl::simulation::WorldFlags flags;
-                const float tall = acting.tall();
+                const float height = acting.body_height();
                 float farthest = 0.0F;
                 for (float now = 0.0F; now < 20.0F; now += frame) {
                     acting.update(frame, {paths, 1, flags, random, std::nullopt});
                     const auto at = acting.position();
                     farthest = std::max(farthest, std::hypot(at.x - waypoint.x, at.z - waypoint.z));
-                    in_a_wall += odl::level::in_open_space(bsp, Vec3{at.x, at.y + tall, at.z} * (1.0F / units)) ? 0 : 1;
+                    in_a_wall +=
+                        odl::level::in_open_space(bsp, Vec3{at.x, at.y + height, at.z} * (1.0F / units)) ? 0 : 1;
                     if (number == fish) {
                         out_of_the_water += paths.liquid_at(at) == Liquid::Water ? 0 : 1;
                     } else if (now > 1.0F) {
@@ -1173,8 +1174,8 @@ RELEASE_TEST_CASE("game data: the bodies of the party have the animations of a s
         // The body type and the weapon stance, as body type x 10 + stance.
         std::set<std::size_t> without_the_animation;
         for (std::size_t race = 0; race <= 7; ++race) {
-            for (const bool woman : {false, true}) {
-                const auto number = odl::data::party_body_type(race, woman);
+            for (const bool is_female : {false, true}) {
+                const auto number = odl::data::party_body_type(race, is_female);
                 for (std::uint8_t style = 0; style < BodyTable::style_count; ++style) {
                     const auto had = bodies.animations(bodies.body_type(number), style);
                     for (const bool thrown : {false, true}) {
@@ -1230,8 +1231,8 @@ RELEASE_TEST_CASE(
         // The body type and the weapon stance, as body type x 10 + stance.
         std::set<std::size_t> without_the_animation;
         for (std::size_t race = 0; race <= 7; ++race) {
-            for (const bool woman : {false, true}) {
-                const auto number = odl::data::party_body_type(race, woman);
+            for (const bool is_female : {false, true}) {
+                const auto number = odl::data::party_body_type(race, is_female);
                 for (std::uint8_t stance = 0; stance < BodyTable::style_count; ++stance) {
                     const auto had = bodies.animations(bodies.body_type(number), stance);
                     for (const auto action : odl::rules::attack_actions(odl::rules::MemberAttacker{

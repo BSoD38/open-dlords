@@ -22,7 +22,7 @@ constexpr float max_channel = 255.0F;
 constexpr float faint_share = 0.2F;
 constexpr float dim_share = 0.35F;
 constexpr float half_opaque_share = 0.5F;
-// The offset between the lines traced to find which way a surface faces.
+// The offset between the lines traced to find which direction a surface faces.
 constexpr float apart = 8.0F;
 constexpr std::uint32_t circles = emitter_flag::ring | emitter_flag::sphere;
 constexpr std::int32_t angle_units_per_turn = 1024;
@@ -283,8 +283,8 @@ Particle Emitters::emitted(Emitter& emitter, const data::EmitterKind& kind, floa
         particle.position = emitter.position + particle.direction * (particle.speed * seconds_ago);
         particle.position.y -= by_gravity;
         if (const auto distance = rings ? 0 : random_.below(emitter.jitter); distance != 0) {
-            const Vec3 way = any_direction(random_, (kind.flags & emitter_flag::level_jitter) != 0);
-            particle.position = particle.position + way * static_cast<float>(distance);
+            const Vec3 direction = any_direction(random_, (kind.flags & emitter_flag::level_jitter) != 0);
+            particle.position = particle.position + direction * static_cast<float>(distance);
         }
     }
     // The game applies the fade before it sets the speed and the size, so the first fade must change

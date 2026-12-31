@@ -128,14 +128,14 @@ std::optional<std::vector<DoorSounds>> read_door_sounds(ByteReader& reader) {
     // The table has no end marker: what follows it is not a row, or is an empty row.
     while (rows.size() < SceneRules::max_rows && reader.remaining() >= 6) {
         DoorSounds sounds;
-        sounds.way = reader.read<std::uint16_t>();
+        sounds.moving = reader.read<std::uint16_t>();
         const auto middle = reader.read<std::uint16_t>();
         sounds.arrival = reader.read<std::uint16_t>();
-        if (middle != 0 || sounds.way > SceneRules::last_sound || sounds.arrival > SceneRules::last_sound) {
+        if (middle != 0 || sounds.moving > SceneRules::last_sound || sounds.arrival > SceneRules::last_sound) {
             break;
         }
-        const bool silent = sounds.way == 0 && sounds.arrival == 0;
-        const bool has_both = sounds.way != 0 && sounds.arrival != 0;
+        const bool silent = sounds.moving == 0 && sounds.arrival == 0;
+        const bool has_both = sounds.moving != 0 && sounds.arrival != 0;
         if (rows.empty() ? !silent : rows.size() <= rows_with_both_sounds && !has_both) {
             return std::nullopt;
         }

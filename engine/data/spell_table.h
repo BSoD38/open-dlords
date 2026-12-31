@@ -26,7 +26,7 @@ struct Spell {
     Purpose purpose = Attacks;
     bool aims_at_an_enemy = false;
     // A creature casts it only with a clear line to the target.
-    bool needs_a_clear_way = false;
+    bool needs_clear_line = false;
     // Cast time when a creature casts it. For a member, the item gives the cast time.
     std::uint16_t cast_time_ms = 0;
     // Steam release: the member level needed to learn it; 0 for a spell that cannot be learned.

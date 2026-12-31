@@ -685,8 +685,8 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene the effects 
             CHECK(effects.launched()[0].position == feet);
             const auto over_its_head = effects.launched()[1].position;
             CHECK(over_its_head.y > feet.y + 256.0F);
-            CHECK(over_its_head.y < feet.y + 2.0F * actor.life.tall() + 256.0F);
-            CHECK(std::hypot(over_its_head.x - feet.x, over_its_head.z - feet.z) < actor.life.tall());
+            CHECK(over_its_head.y < feet.y + 2.0F * actor.life.body_height() + 256.0F);
+            CHECK(std::hypot(over_its_head.x - feet.x, over_its_head.z - feet.z) < actor.life.body_height());
             CHECK(effects.launched()[2].position.y == feet.y);
             draw();
             actor.life.die();

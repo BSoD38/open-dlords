@@ -156,11 +156,11 @@ TEST_CASE("a nearby trace stops where a trace does, wherever the lines go and th
         // Past the door and back, once by the door's first place and once 2,000 units along.
         for (const float z : {30.0F, 2030.0F, 30.0F}) {
             for (float x = -400.0F; x < 1200.0F; x += 7.0F) {
-                for (const formats::Vec3 way : {formats::Vec3{9, 1, 2}, {-9, 0, 3}, {0, 5, -60}}) {
+                for (const formats::Vec3 offset : {formats::Vec3{9, 1, 2}, {-9, 0, 3}, {0, 5, -60}}) {
                     const formats::Vec3 from{x, 0, z};
-                    const auto end = nearby(from, from + way);
-                    REQUIRE(end == level::trace(bsp, from, from + way, placements));
-                    stopped += end == from + way ? 0 : 1;
+                    const auto end = nearby(from, from + offset);
+                    REQUIRE(end == level::trace(bsp, from, from + offset, placements));
+                    stopped += end == from + offset ? 0 : 1;
                 }
             }
         }

@@ -139,7 +139,7 @@ TEST_CASE("a creature with nothing to do strolls from waypoint to waypoint witho
     CHECK(nearest_to_the_end > 500.0F);
 }
 
-TEST_CASE("a creature stays where it is when it has no speed, or no way") {
+TEST_CASE("a creature stays where it is when it has no speed, or no path") {
     Living still(creature_at(-200, 0), kind_of(0));
     still.live(5.0F);
     CHECK(still.creature.position() == creature_at(-200, 0).position);
@@ -377,7 +377,7 @@ TEST_CASE("a monster notices who is in front of it, or near behind it, unless a 
     CHECK(notices(-200, -2900, MonsterRecord::Hunts));
 }
 
-TEST_CASE("a monster goes after whom it has seen, runs the most of the way and faces them") {
+TEST_CASE("a monster goes after whom it has seen, runs the most of the distance and faces them") {
     Living living(creature_at(-1000, 300), kind_of(64));
     living.target = target_at(-200, 300);
     living.live(0.5F);
@@ -1144,7 +1144,7 @@ TEST_CASE("a monster runs again only a while after it has walked") {
     CHECK(is_near(living.now - walks, 4.0F, 0.2F));
 }
 
-TEST_CASE("a monster forgets whom it has no way to once it no longer notices them, unless they are near") {
+TEST_CASE("a monster forgets whom it has no path to once it no longer notices them, unless they are near") {
     // The waypoint beside it is shut, so it goes nowhere.
     const auto shut_in = waypoints_at({{{300, 64, 0}, {}, 0x01}, {{1500, 64, 0}, {}}, {{-1250, 64, 0}, {}}});
     const auto minds = [&](float x, float then_x, std::uint32_t flags = 0) {
@@ -1183,9 +1183,9 @@ TEST_CASE("a push throws a creature back, dead or alive, but through no wall, an
         living.live(3.0F);
         return living.creature.position() - creature_at(from.x, from.z).position;
     };
-    constexpr float way = (3360.0F - 480.0F) / 2.0F;
-    CHECK(pushed({-1000, 0, 0}, {3360, 0, 0}).x == doctest::Approx(way).epsilon(0.03));
-    CHECK(pushed({-1000, 0, 0}, {0, 0, 3360}, true).z == doctest::Approx(way).epsilon(0.03));
+    constexpr float distance = (3360.0F - 480.0F) / 2.0F;
+    CHECK(pushed({-1000, 0, 0}, {3360, 0, 0}).x == doctest::Approx(distance).epsilon(0.03));
+    CHECK(pushed({-1000, 0, 0}, {0, 0, 3360}, true).z == doctest::Approx(distance).epsilon(0.03));
     // The wall is 90 level units away, and so is the edge of the pit.
     const auto to_the_wall = pushed({-100, 0, 0}, {8192, 0, 0});
     CHECK(to_the_wall.x >= 0.0F);

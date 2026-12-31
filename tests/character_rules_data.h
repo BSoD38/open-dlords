@@ -24,7 +24,7 @@ inline odl::data::CharacterRules test_character_rules(bool steam = false) {
             rules.races[number].resistances[at] = static_cast<std::uint8_t>((number * 7 + at * 11) % 60);
         }
     }
-    rules.woman_affinities = {2, 0, -1, 0, -2, 1};
+    rules.female_affinities = {2, 0, -1, 0, -2, 1};
 
     constexpr std::uint8_t skills = 18;
     for (std::uint8_t number = 0; number < skills; ++number) {
@@ -136,7 +136,7 @@ inline TestTables build_character_rules(std::uint32_t data_address, const odl::d
     for (const auto& race : rules.races) {
         numbers(race.affinities);
     }
-    numbers(rules.woman_affinities);
+    numbers(rules.female_affinities);
     for (const auto& race : rules.races) {
         numbers(race.resistances);
     }

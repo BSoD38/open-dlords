@@ -88,17 +88,17 @@ on the creature it starts (`00421310`). When it is due the game works out how it
   off by up to a sixteenth of the distance beyond that, along both axes of the ground. With no
   second creature it is aimed 16,384 units ahead.
 - **By a party member**: from 0.75 of the member's height up, at the same height of the target
-  that the member has by then, or 49,152 units along the way the member looks. The place it is
-  aimed at is then taken 512 units nearer.
+  that the member has by then, or 49,152 units along the member's view direction. The place it
+  is aimed at is then taken 512 units nearer.
 - **An angle** that is not 0 turns the aim to the side by that much, in units of 1,024 to a turn,
   before it strays.
 - **Where it starts** is the [socket](#spells) that it is queued with, if it has one, and not the
   place it is aimed from.
 
 **In Steam** the target of a member is the one of the cast, or else its target of the moment, and
-the way it looks counts for 65,536 units. An action can also wait for the countdown of [a cast that
-damage puts off](spells.md#a-cast-that-is-struck): types 3, 7 and 50 do when they are queued so, and
-a creature's missile never does.
+its view direction counts for 65,536 units. An action can also wait for the countdown of [a cast
+that damage puts off](spells.md#a-cast-that-is-struck): types 3, 7 and 50 do when they are queued
+so, and a creature's missile never does.
 
 ## Spells
 

@@ -66,7 +66,7 @@ rules::Being Simulation::being_of(Somebody who) const {
                        .kind = actor.creature.kind,
                        .body_type = actor.creature.body_type,
                        .radius = actor.life.record_radius(),
-                       .height = actor.life.tall()};
+                       .height = actor.life.body_height()};
     std::ranges::copy(kind.resistances, being.resistances.begin());
     return being;
 }
@@ -164,7 +164,7 @@ void Simulation::spit_at(const Attack& attack) {
     hurt(attack.by, damage, attack.on);
     effect_launches_.push_back(hit_effect_between(from, to, shown));
     push(attack.by,
-         way_towards(from.feet, to.feet) *
+         direction_towards(from.feet, to.feet) *
              rules::push_of({rules::AttackResult::Outcome::Hit, damage, damage}, attack.target, attack.attacker));
 }
 
@@ -235,13 +235,13 @@ void Simulation::update_statuses(Somebody who, float seconds) {
     }
     if (who.actor == nullptr) {
         if (result.poisoned) {
-            leader_->suffer_poison();
+            leader_->take_poison_damage();
         }
         return;
     }
     auto& actor = *who.actor;
     if (result.poisoned) {
-        actor.suffer_poison();
+        actor.take_poison_damage();
     }
     if (was_owned && !on.owner) {
         actor.life.side_with_party(false);

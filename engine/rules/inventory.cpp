@@ -196,7 +196,7 @@ bool Inventory::can_put_on(const Character& member, std::size_t place, Hand hand
     const auto has_skill = [&](int skill) { return skill_of(member, skill) > 0; };
     const bool has_its_skill = item->skill == 0 || has_skill(item->skill);
     const bool in_two_hands = item->has(ItemRecord::TwoHanded);
-    if (item->has(ItemRecord::FemaleOnly) && !member.woman) {
+    if (item->has(ItemRecord::FemaleOnly) && !member.is_female) {
         return false;
     }
     if (hand == Hand::Second) {

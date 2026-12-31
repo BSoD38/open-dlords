@@ -245,12 +245,12 @@ TEST_CASE("a creature pays for its spells from the pool of the school, which com
 
 TEST_CASE("a creature chooses its spell by its distance, its pool and who needs help") {
     SpellTable spells;
-    const auto add = [&](std::uint16_t number, Spell::Purpose purpose, bool clear_way = false) {
+    const auto add = [&](std::uint16_t number, Spell::Purpose purpose, bool clear_line = false) {
         spells.spells.push_back({.number = number,
                                  .school = SpellSchool::Celestial,
                                  .level = 2,
                                  .purpose = purpose,
-                                 .needs_a_clear_way = clear_way});
+                                 .needs_clear_line = clear_line});
     };
     add(1, Spell::Attacks, true);
     add(2, Spell::Attacks);
@@ -261,7 +261,7 @@ TEST_CASE("a creature chooses its spell by its distance, its pool and who needs 
     kind.body_type = man;
     kind.magic = {0, 9, 0, 0, 0};
     kind.chances.cast = 100;
-    SpellSituation situation{.distance = 4000.0F, .clear_way = true};
+    SpellSituation situation{.distance = 4000.0F, .clear_line = true};
     std::minstd_rand random(2);
     using Chosen = std::set<std::pair<int, bool>>;
     const auto chosen = [&] {
@@ -287,9 +287,9 @@ TEST_CASE("a creature chooses its spell by its distance, its pool and who needs 
     }
     SUBCASE("none when it is silenced, or something stands in the way of the only one") {
         kind.spells = {1};
-        situation.clear_way = false;
+        situation.clear_line = false;
         CHECK(chosen() == Chosen{{0, false}});
-        situation.clear_way = true;
+        situation.clear_line = true;
         situation.silenced = true;
         CHECK(chosen() == Chosen{{0, false}});
     }

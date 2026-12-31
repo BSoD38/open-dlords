@@ -85,7 +85,7 @@ std::optional<std::pair<Vec3, float>> Simulation::spot_in_the_open(float away) c
     const auto inside = [](float at) { return at >= from_the_edge && at < side_of_the_overworld - from_the_edge; };
     for (const float turn : turns) {
         const float heading = leader_->movement.heading() + turn;
-        const auto ahead = leader_->movement.feet() + way_of(heading) * away;
+        const auto ahead = leader_->movement.feet() + direction_of(heading) * away;
         if (!inside(ahead.x) || !inside(ahead.z)) {
             continue;
         }
@@ -105,11 +105,11 @@ std::optional<std::pair<Vec3, float>> Simulation::spot_by_the_waypoints() {
     if (!from) {
         return std::nullopt;
     }
-    const float tall = body_of(MonsterRecord{}).height;
+    const float height = body_of(MonsterRecord{}).height;
     const auto is_good = [&](const Vec3& waypoint) {
         const Vec3 stands{waypoint.x, paths_.standing_height(waypoint), waypoint.z};
         return is_free(stands, room_of_a_creature) &&
-               (length(stands - feet) >= in_sight || !paths_.sees(feet, movement.body().height, stands, tall));
+               (length(stands - feet) >= in_sight || !paths_.sees(feet, movement.body().height, stands, height));
     };
     const auto found = paths_.place_for_an_encounter(*from, is_good, random_);
     if (!found) {
@@ -134,9 +134,9 @@ bool Simulation::is_left_behind(const Actor& actor) const {
     if (away <= near) {
         return false;
     }
-    return paths_.level() == nullptr
-               ? away > far_in_the_open
-               : !paths_.sees(actor.creature.position, actor.life.tall(), movement.feet(), movement.body().height);
+    return paths_.level() == nullptr ? away > far_in_the_open
+                                     : !paths_.sees(actor.creature.position, actor.life.body_height(), movement.feet(),
+                                                    movement.body().height);
 }
 
 void Simulation::update_encounter_clock(float seconds, float walked) {
@@ -153,11 +153,11 @@ void Simulation::update_encounter_clock(float seconds, float walked) {
         clock.wait = seconds_of(timing.wait_after_fight);
         return;
     }
-    // A talk holds the wait (1.5C `00778b94`), and the way, which the party of the game cannot go then.
+    // A talk holds the wait (1.5C `00778b94`), and the distance, which the party of the game cannot go then.
     const bool talk = in_a_talk();
     clock.walked += talk ? 0.0F : walked;
-    const bool by_the_way = clock.walked > static_cast<float>(timing.way);
-    if (by_the_way) {
+    const bool by_distance = clock.walked > static_cast<float>(timing.distance);
+    if (by_distance) {
         clock.walked = 0.0F;
     }
     if (seconds < clock.rest) {
@@ -170,7 +170,7 @@ void Simulation::update_encounter_clock(float seconds, float walked) {
     if (talk) {
         return;
     }
-    if (!by_the_way && seconds < clock.wait) {
+    if (!by_distance && seconds < clock.wait) {
         clock.wait -= seconds;
         return;
     }
@@ -305,7 +305,7 @@ void Simulation::spawn(const EncounterRequest& request) {
         const auto place = place_in_a_cell(spot, tried, width, request.onto_the_ground);
         return place && in_water(*place) == wet ? place : std::nullopt;
     };
-    const float tall = body_of(MonsterRecord{}).height;
+    const float height = body_of(MonsterRecord{}).height;
     int tried = 0;
     int spawned = 0;
     for (int groups = 1;; ++groups) {
@@ -324,7 +324,7 @@ void Simulation::spawn(const EncounterRequest& request) {
                 return;
             }
             place = place_of(tried);
-            if (!place || (!in_the_open && !paths_.sees(*place, tall, spot, tall))) {
+            if (!place || (!in_the_open && !paths_.sees(*place, height, spot, height))) {
                 continue;
             }
             if (counts.all + spawned >= rules::Encounters::max_active) {

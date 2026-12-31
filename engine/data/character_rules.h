@@ -85,7 +85,7 @@ struct CharacterRules {
     SourceId source;
     std::array<Race, race_count> races;
     // On top of those of the race.
-    std::array<std::int8_t, attribute_count> woman_affinities{};
+    std::array<std::int8_t, attribute_count> female_affinities{};
     std::vector<Skill> skills;
     // Skill numbers in the order the game lists them.
     std::vector<std::uint8_t> skill_order;

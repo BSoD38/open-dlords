@@ -340,11 +340,11 @@ percent. Both releases do so, but for the last point below.
   distance, but nearer than 2,048 one time in two. Record 736 only ever casts Heal, on the living
   member that has lost the most hit points, and strikes when none has lost any.
 - **The pick.** It draws as many times as it has spells. A spell counts that its pool pays for, that
-  has a clear way if it asks for one, and whose purpose has somebody to go to: the enemy, or for a spell
-  that heals who needs it most. With a spell in hand it stops one time in three before each further
-  draw, and takes what it draws one time in three.
-- **A clear way** has no wall on the line to the target, and nobody but the target and members of the
-  party within 512 units of the line.
+  has a clear line if it asks for one, and whose purpose has somebody to go to: the enemy, or for a
+  spell that heals who needs it most. With a spell in hand it stops one time in three before each
+  further draw, and takes what it draws one time in three.
+- **A clear line** has no wall on the line to the target, and nobody but the target and members of
+  the party within 512 units of the line.
 - **Who needs healing** the most has the highest most / left + 100 / left, by the hit points, within 8,192
   units and in sight. Those within 101 degrees to either side of where the creature looks come first, and
   it counts itself. Creatures heal creatures, and one that a member has summoned heals the party.

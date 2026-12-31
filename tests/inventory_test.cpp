@@ -206,7 +206,7 @@ TEST_CASE("the Steam release lets a member put on only what it has the skill or 
     items.items[staff - 1].flags |= ItemRecord::FemaleOnly;
     CHECK(!steam.can_put_on(member, 4));
     CHECK(collectors.can_put_on(member, 4));
-    member.woman = true;
+    member.is_female = true;
     CHECK(steam.can_put_on(member, 4));
 }
 

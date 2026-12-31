@@ -1121,24 +1121,25 @@ PeImage image_with_actions(const TestActionCode& shape = {}) {
 }
 
 TEST_CASE("extract_actions") {
-    using Way = ActionTable::Way;
+    using PlaybackMode = ActionTable::PlaybackMode;
     using Play = ActionTable::Play;
 
     SUBCASE("runs both routines for every action, body type and random number") {
         const auto table = extract_actions(image_with_actions(), 6);
         REQUIRE(table.actions.size() == 7);
-        CHECK(table.plays(0, 4) == ActionTable::Plays{Play{Way::Over, 33, 33, std::nullopt, 0.5F, 0.0F}});
+        CHECK(table.plays(0, 4) == ActionTable::Plays{Play{PlaybackMode::Overlay, 33, 33, std::nullopt, 0.5F, 0.0F}});
         REQUIRE(table.actions[0].exceptions.size() == 1);
         CHECK(table.actions[0].exceptions[0].body_types == std::vector<std::uint16_t>{3, 5});
-        CHECK(table.plays(0, 3) == ActionTable::Plays{Play{Way::Once, 33, 33, std::nullopt, 0.25F, 0.125F}});
-        CHECK(table.plays(1, 0) == ActionTable::Plays{Play{Way::Held, 34, 34, std::nullopt, 0.75F, 0.0F}});
-        CHECK(table.plays(2, 0) == ActionTable::Plays{Play{Way::Once, 35, 36, 0, 0.5F, 0.25F}});
+        CHECK(table.plays(0, 3) == ActionTable::Plays{Play{PlaybackMode::Once, 33, 33, std::nullopt, 0.25F, 0.125F}});
+        CHECK(table.plays(1, 0) ==
+              ActionTable::Plays{Play{PlaybackMode::OverlayLoop, 34, 34, std::nullopt, 0.75F, 0.0F}});
+        CHECK(table.plays(2, 0) == ActionTable::Plays{Play{PlaybackMode::Once, 35, 36, 0, 0.5F, 0.25F}});
         CHECK(table.plays(3, 0) ==
-              ActionTable::Plays{Play{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.5F, 0.0F}});
-        CHECK(table.plays(4, 0) == ActionTable::Plays{Play{Way::Once, 41, 41, 43, 0.5F, 0.5F},
-                                                      Play{Way::Once, 42, 42, 44, 0.5F, 0.5F}});
+              ActionTable::Plays{Play{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.5F, 0.0F}});
+        CHECK(table.plays(4, 0) == ActionTable::Plays{Play{PlaybackMode::Once, 41, 41, 43, 0.5F, 0.5F},
+                                                      Play{PlaybackMode::Once, 42, 42, 44, 0.5F, 0.5F}});
         CHECK(table.plays(5, 0).empty());
-        CHECK(table.plays(6, 0) == ActionTable::Plays{Play{Way::Loop, 52, 52, std::nullopt, 0.0F, 0.0F}});
+        CHECK(table.plays(6, 0) == ActionTable::Plays{Play{PlaybackMode::Loop, 52, 52, std::nullopt, 0.0F, 0.0F}});
         CHECK(std::all_of(table.actions.begin() + 1, table.actions.end(),
                           [](const auto& action) { return action.exceptions.empty(); }));
         CHECK(table.source == odl::data::SourceId{});
@@ -1506,9 +1507,9 @@ TEST_CASE("extract_scene_rules") {
         auto unseen = rules;
         unseen.beams[2].opacity = 0;
         refused(unseen, "the kinds of beam");
-        auto one_way = rules;
-        one_way.door_sounds[5].arrival = 0;
-        refused(one_way, "the sounds of the doors");
+        auto moving_only = rules;
+        moving_only.door_sounds[5].arrival = 0;
+        refused(moving_only, "the sounds of the doors");
         auto crooked = rules;
         crooked.chess.squares[2][3].x += 1.0F;
         refused(crooked, "the places of the chessmen");
@@ -2162,7 +2163,7 @@ TEST_CASE("extract_body_textures") {
         CHECK(table.armour_set_of == expected.armour_set_of);
         CHECK(table.armour_set_of_other_body_types == expected.armour_set_of_other_body_types);
 
-        // The armour sets of the other body types, of the elves and of the women.
+        // The armour sets of the other body types, of the elves and of the female body types.
         REQUIRE(table.armour_sets.size() == 3);
         CHECK(table.armour_set_of == std::vector<std::uint16_t>{0, 0, 0, 1, 0, 2, 1});
         CHECK(*table.armour(0, 1, BodyTextureTable::Torso) == TextureSwap{"mTorso", "armour/man/", "mK01Torso"});
@@ -2200,20 +2201,20 @@ TEST_CASE("extract_body_textures") {
 
         REQUIRE(table.members.size() == 2);
         CHECK(table.member(0) == nullptr);
-        const auto* man = table.member(1);
-        const auto* woman = table.member(5);
-        REQUIRE(man != nullptr);
-        REQUIRE(woman != nullptr);
-        CHECK(man->armour[0][0][BodyTextureTable::Torso] == TextureSwap{"mTorso", "armour/man/", "mK00Torso"});
-        CHECK(woman->armour[0][0][BodyTextureTable::Waist] == TextureSwap{"wWaist", "armour/woman/", "wK00Waist"});
-        CHECK(man->armour[0][18] == table.armour_sets[0][17]);
-        CHECK(man->armour[1][7][BodyTextureTable::Hands] == TextureSwap{"eHands", "armour/elf/", "eK07Hands"});
-        CHECK(man->armour[2][7][BodyTextureTable::Hands] == TextureSwap{"wHands", "armour/woman/", "wK07Hands"});
+        const auto* male = table.member(1);
+        const auto* female = table.member(5);
+        REQUIRE(male != nullptr);
+        REQUIRE(female != nullptr);
+        CHECK(male->armour[0][0][BodyTextureTable::Torso] == TextureSwap{"mTorso", "armour/man/", "mK00Torso"});
+        CHECK(female->armour[0][0][BodyTextureTable::Waist] == TextureSwap{"wWaist", "armour/woman/", "wK00Waist"});
+        CHECK(male->armour[0][18] == table.armour_sets[0][17]);
+        CHECK(male->armour[1][7][BodyTextureTable::Hands] == TextureSwap{"eHands", "armour/elf/", "eK07Hands"});
+        CHECK(male->armour[2][7][BodyTextureTable::Hands] == TextureSwap{"wHands", "armour/woman/", "wK07Hands"});
         // The head routine only replaces what has changed since its last call, so each look is requested after a
         // different one.
-        CHECK(man->head[0][0] ==
+        CHECK(male->head[0][0] ==
               std::vector<TextureSwap>{{"Face", "heads/", "FaceFair"}, {"Scalp", "heads/", "ScalpBlack"}});
-        CHECK(woman->head[2][3] ==
+        CHECK(female->head[2][3] ==
               std::vector<TextureSwap>{{"Face", "heads/", "FaceGrey"}, {"Scalp", "heads/", "ScalpRed"}});
         CHECK(extract_body_textures(image_with_attachments(attachments), 4).members.size() == 1);
     }

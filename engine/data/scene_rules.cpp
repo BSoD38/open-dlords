@@ -89,7 +89,7 @@ void SceneRules::require_sense() const {
     }
     if (door_sounds.empty() || door_sounds[0] != DoorSounds{} ||
         !std::all_of(door_sounds.begin(), door_sounds.end(), [](const DoorSounds& sounds) {
-            return sounds.way <= last_sound && sounds.arrival <= last_sound;
+            return sounds.moving <= last_sound && sounds.arrival <= last_sound;
         })) {
         throw FormatError("scene rules: sounds of doors that make no sense");
     }
@@ -119,7 +119,7 @@ SceneRules SceneRules::parse(std::span<const std::byte> file) {
     }
     rules.door_sounds = read_count<DoorSounds>(reader);
     for (auto& sounds : rules.door_sounds) {
-        sounds.way = reader.read<std::uint16_t>();
+        sounds.moving = reader.read<std::uint16_t>();
         sounds.arrival = reader.read<std::uint16_t>();
     }
     for_each_place(rules.chess, [&](Vec3& place) {
@@ -152,7 +152,7 @@ std::vector<std::byte> SceneRules::serialize() const {
     }
     append(file, door_sounds.size(), 2);
     for (const auto& sounds : door_sounds) {
-        append(file, sounds.way, 2);
+        append(file, sounds.moving, 2);
         append(file, sounds.arrival, 2);
     }
     for_each_place(chess, [&](const Vec3& place) {

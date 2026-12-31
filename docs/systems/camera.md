@@ -58,8 +58,8 @@ Steam release's was not compared.
 It goes round a **focus**, 1580 over the member's feet, at the distance the player has set:
 2432 at first, and from 1024 to 8192, by 256 for a press of Delete or End or a notch of the
 wheel (`0049c910`). It is behind the member by the member's heading and over the focus by
-its look. When the member looks up, the camera goes down by half of that angle only, so that
-it does not end in the ground. It looks at the member, at 0.825 of its height.
+its pitch. When the member looks up, the camera goes down by half of that angle only, so
+that it does not end in the ground. It looks at the member, at 0.825 of its height.
 
 Nothing of that happens at once. Each part closes in on where it is to be, and the difference
 shrinks by a factor of e in this many seconds:

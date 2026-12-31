@@ -311,12 +311,12 @@ of the sound that plays, whether that has started, and whether the door is on it
   before does not go on.
 - **Open or shut** (opcodes 5 and 6): once the door is at its end, the waypoint named is
   opened or shut and the event goes on.
-- **The sound** (`0045acf0`). With the first move the game plays the sound for the way of
-  the instruction's [row](../formats/scene-tables.md#the-sounds-of-doors) and keeps its
-  handle. On arrival, a row with a sound for the arrival stops the first and plays that one;
-  a row without one lets the first play out. A sound is played at the middle of the door's
-  box (`00452320`), and not at all when that is more than 24,576 units from the creature
-  that the game follows (`0045ac40`).
+- **The sound** (`0045acf0`). With the first move the game plays the movement sound of the
+  instruction's [row](../formats/scene-tables.md#the-sounds-of-doors) and keeps its handle.
+  On arrival, a row with a sound for the arrival stops the first and plays that one; a row
+  without one lets the first play out. A sound is played at the middle of the door's box
+  (`00452320`), and not at all when that is more than 24,576 units from the creature that
+  the game follows (`0045ac40`).
 - When the door has [crushed somebody](party-movement.md#doors), it goes all the way back
   and then comes again.
 - **Two doors** (35 and 36) move together. The instruction is done when the first has
@@ -484,6 +484,6 @@ same but for the first two of these points. What differs:
 ## Not yet known
 
 - Whether the loader of a segment (`0043a630`) draws anything while it loads.
-- Whether the sound for the way of a door loops.
+- Whether the movement sound of a door loops.
 - Of the screen of a lock or a trap: whether a lockpick wears out. The host puts the item
   back as it came.

@@ -50,9 +50,9 @@ struct Playback {
         // Replaces the base when the base ends.
         Next,
         // Played once over the base, on the bones that it has tracks for.
-        Over,
-        // Like `Over`, but loops until ended.
-        Held,
+        Overlay,
+        // Like `Overlay`, but loops until ended.
+        OverlayLoop,
         // Had one of these roles and is being eased out.
         Leaving,
     };

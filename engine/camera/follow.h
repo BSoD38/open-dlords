@@ -14,7 +14,7 @@ struct Followed {
     // The member faces along (sin heading, 0, cos heading).
     float heading = 0;
     // A positive value looks down.
-    float look = 0;
+    float pitch = 0;
     bool walks_forward = false;
     bool in_the_air = false;
 };

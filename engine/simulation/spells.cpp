@@ -25,12 +25,12 @@ bool are_foes_of(rules::SpellEffect::Whom whom) {
     return whom == Whom::Foes || whom == Whom::ByMind || whom == Whom::ByMindOfBoth;
 }
 
-Vec3 middle_of(const Side& side) { return side.feet + Vec3{0.0F, side.tall / 2.0F, 0.0F}; }
+Vec3 middle_of(const Side& side) { return side.feet + Vec3{0.0F, side.height / 2.0F, 0.0F}; }
 
-// `way` with its heading turned by `units` of angle.
-Vec3 turned(const Vec3& way, float units) {
-    const auto flat = way_of(heading_towards({}, way) + units) * std::hypot(way.x, way.z);
-    return {flat.x, way.y, flat.z};
+// `direction` with its heading turned by `units` of angle.
+Vec3 turned(const Vec3& direction, float units) {
+    const auto flat = direction_of(heading_towards({}, direction) + units) * std::hypot(direction.x, direction.z);
+    return {flat.x, direction.y, flat.z};
 }
 
 // The textures that these kinds of emitter have on a hand, in place of their own.
@@ -177,7 +177,7 @@ rules::SpellTarget Simulation::spell_target(Somebody who, const Vec3& from) {
     return target;
 }
 
-bool Simulation::has_a_clear_way(const Actor& actor, const Target& target) const {
+bool Simulation::has_clear_line(const Actor& actor, const Target& target) const {
     constexpr float width = 512.0F;
     const auto from = side_of(actor).chest();
     const auto to = target.feet + Vec3{0.0F, 0.75F * target.body.height, 0.0F};
@@ -197,9 +197,9 @@ std::optional<std::uint32_t> Simulation::who_is_hurt(const Actor& healer) const 
     std::optional<std::uint32_t> hurt_before_it;
     float max_need = 0.0F;
     float max_need_before_it = 0.0F;
-    const auto consider = [&](std::uint32_t number, const Vec3& feet, float tall, float need) {
+    const auto consider = [&](std::uint32_t number, const Vec3& feet, float height, float need) {
         if (need <= max_need_before_it || length(feet - life.position()) > max_distance ||
-            !paths_.sees(life.position(), life.tall(), feet, tall)) {
+            !paths_.sees(life.position(), life.body_height(), feet, height)) {
             return;
         }
         const float aside = heading_towards(life.position(), feet) - life.heading();
@@ -219,7 +219,7 @@ std::optional<std::uint32_t> Simulation::who_is_hurt(const Actor& healer) const 
     for (const auto& actor : actors_) {
         if (healer.creature.kind != rules::blessed_spirit && actor.is_seen() && !actor.life.dead() &&
             actor.life.behaviour().ally == ally) {
-            consider(actor.creature.number, actor.life.position(), actor.life.tall(),
+            consider(actor.creature.number, actor.life.position(), actor.life.body_height(),
                      rules::need_of_healing(actor.hit_points(), actor.max_hit_points()));
         }
     }
@@ -239,7 +239,7 @@ void Simulation::choose_a_spell(Actor& actor, const std::optional<Target>& targe
     const rules::SpellSituation situation{.steam_version = combat_rules_->is_steam_version(),
                                           .kind = actor.creature.kind,
                                           .distance = target ? actor.life.away_from(*target) : 0.0F,
-                                          .clear_way = target && has_a_clear_way(actor, *target),
+                                          .clear_line = target && has_clear_line(actor, *target),
                                           .someone_is_hurt = hurt.has_value(),
                                           .summoned = static_cast<int>(own),
                                           .silenced = actor.life.status_effects.has(Condition::Silenced),
@@ -279,16 +279,16 @@ std::pair<Vec3, Vec3> Simulation::aim(Somebody by, std::optional<Somebody> at, f
     const bool member = by.actor == nullptr;
     const auto how = rules::aim_of_a_spell(member, combat_rules_->is_steam_version());
     const auto caster = side(by);
-    const auto ahead = way_of(caster.heading);
+    const auto ahead = direction_of(caster.heading);
     const auto from = caster.chest() + ahead * how.starts_ahead;
-    auto to = at ? side(*at).chest() : from + (member ? way_of_the_look() : ahead) * how.without_a_target;
+    auto to = at ? side(*at).chest() : from + (member ? look_direction() : ahead) * how.without_a_target;
     to = from + turned(to - from, turn);
     if (how.strays) {
         const auto [x, z] = rules::stray_of_a_spell(length(to - from), random_);
         to = to + Vec3{x, 0.0F, z};
     }
     const float nearer = std::min(how.nearer, length(to - from) / 2.0F);
-    return {from, to - way_towards(from, to) * nearer};
+    return {from, to - direction_towards(from, to) * nearer};
 }
 
 void Simulation::launch_spells(Somebody by) {
@@ -415,7 +415,7 @@ void Simulation::update_spell_streams(float seconds) {
                 status_rules_->take_poison(statuses_of(*on), applied.poison, random_);
             }
             if (applied.push > 0) {
-                push(*on, way_towards(from, side(*on).feet) *
+                push(*on, direction_towards(from, side(*on).feet) *
                               rules::push_of({rules::AttackResult::Outcome::Hit, applied.push, applied.push}, {},
                                              target.fighter));
             }
@@ -501,12 +501,12 @@ void Simulation::charge(Steering& steering) {
     const auto& movement = leader_->movement;
     if (foe && lives(*foe) && !leader_->dead() && rules::can_walk(leader_->character->status_effects) &&
         !movement.in_the_air()) {
-        const auto way = side(*foe).feet - movement.feet();
-        const float away = std::hypot(way.x, way.z);
+        const auto offset = side(*foe).feet - movement.feet();
+        const float away = std::hypot(offset.x, offset.z);
         const float left = away - being_of(*foe).radius - movement.body().radius;
         if (left >= near_enough && left < charge_->left) {
             charge_->left = left;
-            steering.charges_to = movement.feet() + way * (left / away);
+            steering.charges_to = movement.feet() + offset * (left / away);
             steering.forward = steering.runs = true;
             steering.back = steering.jumps = false;
             return;
@@ -638,7 +638,7 @@ int Simulation::deal_damage(const ArrivedSpell& spell, Somebody on, const rules:
         if (spell.by) {
             pusher = fighter_of(*spell.by, body.feet);
         }
-        push(on, way_towards(spell.by ? side(*spell.by).feet : spell.centre, body.feet) *
+        push(on, direction_towards(spell.by ? side(*spell.by).feet : spell.centre, body.feet) *
                      rules::push_of(result, pusher, target.fighter));
     }
     if (spell.by && done.gives_back > 0) {

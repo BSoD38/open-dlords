@@ -739,8 +739,9 @@ throw is in the hand again after 1.0 s, and the one that flew lies where the wor
 
 **The target** is the foe ahead. The Collector's Edition takes the one that [the stance of a
 fight](#an-attack) goes by, within 24,576 units (`00494910`); the Steam release looks as far
-as the weapon in the hand carries (`004a9e60`). With nobody there the missile flies the way
-the member faces, 32 units of angle above where it looks, and nothing throws its aim off.
+as the weapon in the hand carries (`004a9e60`). With nobody there the missile flies in the
+direction the member faces, 32 units of angle above where it looks, and nothing throws its
+aim off.
 
 A member needs no clear line. Its k for [the aim](#a-missile) is twice its skill with the item
 that flies.

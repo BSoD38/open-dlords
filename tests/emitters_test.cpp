@@ -366,7 +366,8 @@ TEST_CASE("a particle of a sphere circles its emitter at its distance, a little 
     }
 }
 
-TEST_CASE("a particle of a kind drawn as rings is a ring of sprites around the way it flies, which widens and turns") {
+TEST_CASE(
+    "a particle of a kind drawn as rings is a ring of sprites around its direction of flight, which widens and turns") {
     auto kind = jet();
     kind.flags = effects::emitter_flag::cone | effects::emitter_flag::rings;
     kind.max_particles = 2;
@@ -571,7 +572,7 @@ TEST_CASE("a particle of a kind that ends on a hit ends where something stops it
     REQUIRE(emitters.alive().size() == 1);
     CHECK(emitters.alive()[0].kind == 1);
 
-    SUBCASE("and a next kind drawn as rings is aimed the way the surface faces") {
+    SUBCASE("and a next kind drawn as rings is aimed where the surface faces") {
         left.flags |= effects::emitter_flag::rings;
         auto ringed = emitters_of({kind, left});
         REQUIRE(ringed.make(0, {}));

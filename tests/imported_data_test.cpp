@@ -157,14 +157,15 @@ TEST_CASE("ItemTable file") {
 }
 
 TEST_CASE("ActionTable file") {
-    using Way = ActionTable::Way;
+    using PlaybackMode = ActionTable::PlaybackMode;
     ActionTable table;
     table.source = {4321, 0x8877665544332211ULL};
     table.actions.resize(3);
-    table.actions[0].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.5F, 0.0F}};
-    table.actions[2].plays = {{Way::Once, 41, 42, 43, 0.5F, 0.25F}, {Way::Once, 44, 44, std::nullopt, 0.5F, 0.0F}};
-    table.actions[2].exceptions = {{{3, 300}, {{Way::Over, 45, 45, std::nullopt, 0.125F, 0.0F}}},
-                                   {{4}, {{Way::Held, 46, 46, std::nullopt, 0.125F, 0.0F}}}};
+    table.actions[0].plays = {{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.5F, 0.0F}};
+    table.actions[2].plays = {{PlaybackMode::Once, 41, 42, 43, 0.5F, 0.25F},
+                              {PlaybackMode::Once, 44, 44, std::nullopt, 0.5F, 0.0F}};
+    table.actions[2].exceptions = {{{3, 300}, {{PlaybackMode::Overlay, 45, 45, std::nullopt, 0.125F, 0.0F}}},
+                                   {{4}, {{PlaybackMode::OverlayLoop, 46, 46, std::nullopt, 0.125F, 0.0F}}}};
     const auto file = table.serialize();
 
     SUBCASE("survives a round trip") {
@@ -195,7 +196,7 @@ TEST_CASE("ActionTable file") {
         auto endless = file;
         endless[26] = std::byte{1};
         CHECK_THROWS_WITH_AS(ActionTable::parse(endless), "actions: too many actions", FormatError);
-        // The animation number of the first action, which follows its play count and its `Way`.
+        // The animation number of the first action, which follows its play count and its `PlaybackMode`.
         auto past_the_last = file;
         past_the_last[24 + 4 + 2] = std::byte{0};
         CHECK_THROWS_WITH_AS(ActionTable::parse(past_the_last), "actions: an animation's number that is too large",
@@ -214,9 +215,9 @@ TEST_CASE("ActionTable file") {
             wrong.actions[2].exceptions[1].plays[0].next_ease = ease;
             refused(wrong);
         }
-        auto unknown_way = table;
-        unknown_way.actions[0].plays[0].way = static_cast<Way>(4);
-        refused(unknown_way);
+        auto unknown_mode = table;
+        unknown_mode.actions[0].plays[0].mode = static_cast<PlaybackMode>(4);
+        refused(unknown_mode);
         auto of_no_body_type = table;
         of_no_body_type.actions[2].exceptions[0].body_types.clear();
         refused(of_no_body_type);
@@ -1158,12 +1159,12 @@ TEST_CASE("BodyTable file") {
     using Animations = std::vector<Model::Animation>;
     BodyTable table;
     table.source = {4321, 0x8877665544332211ULL};
-    BodyTable::StyleSet men;
-    men[1] = {{9, "man_guard.grn"}, {10, "man_cut.grn"}};
-    men[6] = {{9, "man_fists.grn"}};
-    BodyTable::StyleSet women;
-    women[1] = {{9, "woman_guard.grn"}};
-    table.style_sets = {men, women};
+    BodyTable::StyleSet male;
+    male[1] = {{9, "man_guard.grn"}, {10, "man_cut.grn"}};
+    male[6] = {{9, "man_fists.grn"}};
+    BodyTable::StyleSet female;
+    female[1] = {{9, "woman_guard.grn"}};
+    table.style_sets = {male, female};
     const BodyType wolf{{"wolf_base.grn", 7.6F, {{0, "wolf_idle.grn"}, {15, "wolf_bite.grn"}}, {}, {}, {}}, {}, 0};
     const BodyType guard{
         {"guard.GR2", 7.2F, {{0, "man_idle.grn"}, {9, "man_wait.grn"}, {40, "man_hit.grn"}}, {}, {}, {}}, 1, 0};
@@ -1246,7 +1247,7 @@ TEST_CASE("BodyTable file") {
         crowded.body_types.assign(BodyTable::max_body_types + 1, wolf);
         CHECK_THROWS_WITH_AS(crowded.serialize(), "body table: too many body types", FormatError);
         auto many_sets = table;
-        many_sets.style_sets.assign(BodyTable::max_style_sets + 1, men);
+        many_sets.style_sets.assign(BodyTable::max_style_sets + 1, male);
         CHECK_THROWS_WITH_AS(many_sets.serialize(), "body table: too many sets of styles", FormatError);
     }
 }
@@ -1621,7 +1622,8 @@ TEST_CASE("SceneRules file") {
         refused([](SceneRules& r) { r.trap_symbols[3] = 0b10'0000'1111; }, "scene rules: a trap without five symbols");
         refused([](SceneRules& r) { r.beams[1].half_width = 0; }, "scene rules: a beam without a width");
         refused([](SceneRules& r) { r.door_sounds.clear(); }, "scene rules: sounds of doors that make no sense");
-        refused([](SceneRules& r) { r.door_sounds[2].way = 1024; }, "scene rules: sounds of doors that make no sense");
+        refused([](SceneRules& r) { r.door_sounds[2].moving = 1024; },
+                "scene rules: sounds of doors that make no sense");
         refused([](SceneRules& r) { r.chess.squares[3][3].y = std::numeric_limits<float>::infinity(); },
                 "scene rules: a place of the chessmen that makes no sense");
         refused([](SceneRules& r) { r.pools.resize(257, r.pools[0]); }, "scene rules: a table with too many rows");

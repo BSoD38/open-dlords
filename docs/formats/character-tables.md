@@ -32,7 +32,7 @@ Eight races, in four blocks one after the other:
 |---|---|---|
 | Attributes | 8 × 6 | What a member of the race starts with |
 | Affinities | 8 × 6 | How much cheaper an attribute is, or dearer below 0. The Steam release does not read them |
-| Of a woman | 1 × 6 | On top of the affinities |
+| Female | 1 × 6 | On top of the affinities |
 | Resistances | 8 × 6 | Magic, fire, petrification, poison, ice, gas, in percent |
 
 An attribute row is strength, intellect, dexterity, agility, vitality and honor. What a
@@ -109,7 +109,7 @@ but for the name.
 | 0x28 | 0x2A | Time of a cast in ms, for creatures. A member takes the item's |
 | | 0x2C | The level of a member that can learn it |
 | 0x2A | 0x2E | 1 if it is aimed at an enemy. No reader was found in the Steam release |
-| 0x2C | 0x30 | Bit 0: a creature needs a clear way to its target. Bit 1 is set in some and read nowhere |
+| 0x2C | 0x30 | Bit 0: a creature needs a clear line to its target. Bit 1 is set in some and read nowhere |
 | 0x2E | 0x32 | What a creature casts it for: 0 damage, 2 healing, 7 help, 8 a weapon, 10 summoning |
 | 0x30 | 0x34 | [Action](action-table.md) of the caster |
 | 0x32 | 0x36 | 0 |
@@ -170,7 +170,7 @@ with `ODLH`, then:
 | Type | Meaning |
 |---|---|
 | 8 races | 6 × u8 attributes, 6 × i8 affinities, 6 × u8 resistances |
-| 6 × i8 | The affinities of a woman |
+| 6 × i8 | The female affinities |
 | u8, skills | Number of skills, 64 at the most; for each the factor (float), the skill it builds on, the level asked for, the group (0 hidden, 1 weapons, 2 defence, 3 magic, 4 thief, 5 general, 6 special) and whether only a class starts it, a byte each |
 | bytes | The numbers of the skills in the order of the list |
 | u8, classes | Number of classes, 64 at the most, from class 0 on |
@@ -193,7 +193,7 @@ each:
 | u16 | Number |
 | u8, u8, u8 | School, level, place |
 | u8 | Purpose |
-| u8, u8 | Aimed at an enemy; needs a clear way |
+| u8, u8 | Aimed at an enemy; needs a clear line |
 | u16 | Time of a cast in ms |
 | u8 | Level to learn it at, 0 in the Collector's Edition |
 | i16 | Action, or −1 |

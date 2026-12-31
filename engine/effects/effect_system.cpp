@@ -486,20 +486,20 @@ void add_beam(std::vector<Billboard>& to, const Beam& beam, const Vec3& camera) 
     if (!(reach > 0.0F)) {
         return;
     }
-    const Vec3 way = (beam.to - beam.from) * (1.0F / reach);
+    const Vec3 offset = (beam.to - beam.from) * (1.0F / reach);
     const Vec3 to_camera = camera - beam.from;
-    const Vec3 beside = to_camera - way * dot(to_camera, way);
+    const Vec3 beside = to_camera - offset * dot(to_camera, offset);
     // The game does not draw a beam that the camera looks straight along.
     if (!(length(beside) > 0.0F)) {
         return;
     }
-    const Vec3 across = cross(beside * (1.0F / length(beside)), way);
+    const Vec3 across = cross(beside * (1.0F / length(beside)), offset);
     const int quads = std::max(static_cast<int>(reach / (beam.half_width * beam_quad_lengths)), 1);
     const float half_length = reach / static_cast<float>(quads) * 0.5F;
     for (int quad = 0; quad < quads; ++quad) {
-        const Vec3 centre = beam.from + way * (half_length * static_cast<float>(2 * quad + 1));
+        const Vec3 centre = beam.from + offset * (half_length * static_cast<float>(2 * quad + 1));
         to.push_back({centre, beam.half_width, half_length, beam.texture, 0, beam.opacity, beam.blend, false,
-                      beam.colour, across, way * -1.0F});
+                      beam.colour, across, offset * -1.0F});
     }
 }
 
@@ -724,11 +724,11 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
         shown.seconds_turning += seconds;
         if (shown.seconds_turning >= seconds_between_tangents) {
             shown.seconds_turning -= seconds_between_tangents;
-            const Vec3 way = effect.end - (effect.position + over_its_start);
-            const float max_spread = length(way) * tangent_spread;
+            const Vec3 offset = effect.end - (effect.position + over_its_start);
+            const float max_spread = length(offset) * tangent_spread;
             const auto spread = [&] { return static_cast<float>(random_.below(2049) - 1024) / 1024.0F * max_spread; };
-            shown.start_tangents = {shown.start_tangents[1], way + Vec3{spread(), spread(), spread()}};
-            shown.end_tangent = way * end_tangent_length + Vec3{spread(), spread(), spread()};
+            shown.start_tangents = {shown.start_tangents[1], offset + Vec3{spread(), spread(), spread()}};
+            shown.end_tangent = offset * end_tangent_length + Vec3{spread(), spread(), spread()};
         }
     }
 
@@ -834,19 +834,19 @@ void EffectSystem::lightning(std::vector<Lightning>& to) const {
         }
         const Vec3 start = shown.position + over_its_start;
         const float grown = std::min(shown.seconds / lightning_growing_seconds, 1.0F);
-        const Vec3 way = (shown.end - start) * std::lerp(lightning_first_reach, 1.0F, grown * grown);
+        const Vec3 offset = (shown.end - start) * std::lerp(lightning_first_reach, 1.0F, grown * grown);
         // The start tangent only begins to change once the bolt is fully grown.
         const float turned_to = grown < 1.0F ? 0.0F : shown.seconds_turning / seconds_between_tangents;
         const auto& [tangent, next_tangent] = shown.start_tangents;
-        const float texture_length = min_texture_length + length(way) * texture_length_per_unit;
+        const float texture_length = min_texture_length + length(offset) * texture_length_per_unit;
         const float left = effects_.behaviour_of(shown.kind).seconds.value_or(0.0F) - shown.seconds;
         to.push_back({.start = start,
-                      .end = start + way,
+                      .end = start + offset,
                       .start_tangent = tangent + (next_tangent - tangent) * turned_to,
                       .end_tangent = shown.end_tangent,
                       .texture_length = texture_length,
                       .texture_start =
-                          -scrolling * std::pow(length(way), scrolling_exponent) / texture_length * shown.seconds,
+                          -scrolling * std::pow(length(offset), scrolling_exponent) / texture_length * shown.seconds,
                       .opacity = std::clamp(left / lightning_fading_seconds, 0.0F, 1.0F),
                       .colour = colours->start,
                       .end_colour = colours->end});

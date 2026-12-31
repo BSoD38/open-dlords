@@ -40,14 +40,14 @@ Vec3 upright(const Vec3& normal) {
     return length > next_to_nothing ? Vec3{normal.x / length, 0.0F, normal.z / length} : normal;
 }
 
-// Clips the movement `way` against all planes hit so far.
-Vec3 along(const Vec3& way, const std::array<Vec3, max_planes>& planes, std::size_t count) {
+// Clips the movement `offset` against all planes hit so far.
+Vec3 along(const Vec3& offset, const std::array<Vec3, max_planes>& planes, std::size_t count) {
     const auto clear_of_all = [&](const Vec3& next) {
         return std::all_of(planes.begin(), planes.begin() + static_cast<std::ptrdiff_t>(count),
                            [&](const Vec3& plane) { return dot(next, plane) > -next_to_nothing; });
     };
     for (std::size_t i = count; i-- > 0;) {
-        const auto next = way - planes[i] * dot(way, planes[i]);
+        const auto next = offset - planes[i] * dot(offset, planes[i]);
         if (clear_of_all(next)) {
             return next;
         }
@@ -61,30 +61,30 @@ Vec3 along(const Vec3& way, const std::array<Vec3, max_planes>& planes, std::siz
         return {};
     }
     crease = crease * (1.0F / size);
-    const auto next = crease * dot(way, crease);
+    const auto next = crease * dot(offset, crease);
     return clear_of_all(next) ? next : Vec3{};
 }
 
 // Sweeps the feet and the head together: whichever hits first stops both. For horizontal movement, leaning surfaces
 // count as vertical. In level units.
-Vec3 slide_through(const Paths& paths, Vec3 feet, const Vec3& from_feet_to_head, Vec3 way) {
+Vec3 slide_through(const Paths& paths, Vec3 feet, const Vec3& from_feet_to_head, Vec3 offset) {
     const auto doors = paths.obstacles().doors();
-    const auto wanted = way;
+    const auto wanted = offset;
     std::array<Vec3, max_planes> planes;
-    for (std::size_t count = 0; count < planes.size() && length(way) > next_to_nothing * units;) {
-        const auto below = level::sweep(*paths.level(), feet, feet + way, doors);
+    for (std::size_t count = 0; count < planes.size() && length(offset) > next_to_nothing * units;) {
+        const auto below = level::sweep(*paths.level(), feet, feet + offset, doors);
         const auto head = feet + from_feet_to_head;
-        const auto above = level::sweep(*paths.level(), head, head + way, doors);
+        const auto above = level::sweep(*paths.level(), head, head + offset, doors);
         const bool head_first = above.share < below.share;
         const auto& first = head_first ? above : below;
-        feet = feet + way * first.share;
+        feet = feet + offset * first.share;
         if (!first.normal) {
             break;
         }
         const bool leans = wanted.y == 0.0F && (head_first || first.normal->y < min_floor_normal);
         planes[count++] = leans ? upright(*first.normal) : *first.normal;
-        way = along(way * (1.0F - first.share), planes, count);
-        if (dot(way, wanted) <= 0.0F) {
+        offset = along(offset * (1.0F - first.share), planes, count);
+        if (dot(offset, wanted) <= 0.0F) {
             break;
         }
     }

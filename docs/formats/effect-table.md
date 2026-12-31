@@ -75,7 +75,7 @@ widens, and the range of its speed how fast a ring turns.
 | 0x40 | Circles its emitter on a ring | Done |
 | 0x80 | Circles its emitter on a sphere | Done |
 | 0x100 | With 0x80: circles in a funnel that widens as it rises | Done |
-| 0x200 | Is drawn as a ring of sprites around the way it flies, and its emitter takes the direction it is given | Done |
+| 0x200 | Is drawn as a ring of sprites around its direction of flight, and its emitter takes the direction it is given | Done |
 | 0x400 | Keeps the frame of its texture that it started with | Done |
 | 0x4000 | Is stopped by another test of the world, which was not read | The one test |
 | 0x8000 | Shrinks while it fades | Done |

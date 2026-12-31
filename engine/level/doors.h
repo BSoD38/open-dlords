@@ -94,7 +94,7 @@ public:
         std::optional<float> max_distance = {};
         // The door never arrives: once open it starts again from shut, and when blocked it waits. It moves until
         // `stop` or a new order.
-        bool on_and_on = false;
+        bool loops = false;
     };
     // A door that has finished its order.
     struct Arrival {
@@ -121,7 +121,7 @@ public:
     void open(bool wanted);
     // Whether any door is open or has been sent open.
     bool are_open() const;
-    // Whether any door is still moving. A door with `on_and_on` does not count.
+    // Whether any door is still moving. A door with `loops` does not count.
     bool moving() const { return moving_; }
     // False when none has moved.
     bool update(float seconds, const AskClearance& ask = {});
@@ -153,7 +153,7 @@ private:
         // The distance left to move, for an order with `max_distance`.
         std::optional<float> left = {};
         std::optional<std::size_t> partner = {};
-        bool on_and_on = false;
+        bool loops = false;
     };
     void turn_back(Moving& moving) const;
     void part(std::size_t door);

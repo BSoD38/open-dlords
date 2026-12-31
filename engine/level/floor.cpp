@@ -111,7 +111,7 @@ std::optional<Met> first_solid(const LevelBsp& bsp, std::int32_t node, const Vec
 } // namespace
 
 Sweep sweep(const LevelBsp& bsp, const Vec3& from, const Vec3& to, Placements placements) {
-    Sweep way{to, 1.0F, std::nullopt};
+    Sweep result{to, 1.0F, std::nullopt};
     for (std::size_t i = 0; i < bsp.models.size(); ++i) {
         const Vec3 start = in_the_hull(bsp, i, from, placements);
         const Vec3 end = in_the_hull(bsp, i, to, placements);
@@ -125,14 +125,14 @@ Sweep sweep(const LevelBsp& bsp, const Vec3& from, const Vec3& to, Placements pl
         const float side = met->plane->from_the_front ? 1.0F : -1.0F;
         const float share =
             std::clamp((side * rest_before_a_plane - at_start) / (at_end - at_start), 0.0F, 1.0F);
-        if (!way.normal || share < way.share) {
+        if (!result.normal || share < result.share) {
             const auto normal = plane.normal * side;
-            way.share = share;
-            way.normal = i < placements.size() ? placements[i].to_world(normal) - placements[i].translation : normal;
+            result.share = share;
+            result.normal = i < placements.size() ? placements[i].to_world(normal) - placements[i].translation : normal;
         }
     }
-    way.end = between(from, to, way.share);
-    return way;
+    result.end = between(from, to, result.share);
+    return result;
 }
 
 bool passes_through(const LevelBsp& bsp, std::size_t model, const ModelPlacement& placement, const Vec3& from,

@@ -130,14 +130,14 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
                               .has_second_weapon = second.has_value()};
     life.set_melee_attack({who, combat_rules.attack_delay(kind, strength), second});
     life.set_step_chances(kind.chances.step_aside, kind.chances.step_back);
-    std::vector<rules::Attacker> ways{who};
+    std::vector<rules::Attacker> variants{who};
     if (second) {
         auto with_it = who;
         with_it.weapon = second->weapon;
         with_it.stance = second->stance;
         with_it.claws = second->claws;
         with_it.bites = second->bites;
-        ways.push_back(with_it);
+        variants.push_back(with_it);
     }
     std::set<std::size_t> shown{level::creature_action::step_right, level::creature_action::step_left};
     if (kind.chances.steal > 0) {
@@ -146,20 +146,20 @@ void Actor::arm(const rules::CombatRules& combat_rules, const formats::MonsterRe
     }
     if (kind.chances.leap > 0) {
         life.set_leap(kind.chances.leap, rules::leap_of(creature.body_type, combat_rules.is_steam_version()));
-        for (auto in_the_air : std::vector(ways)) {
+        for (auto in_the_air : std::vector(variants)) {
             in_the_air.leaps = true;
-            ways.push_back(in_the_air);
+            variants.push_back(in_the_air);
         }
         shown.insert({level::creature_action::jump, level::creature_action::land});
     }
     if ((kind.flags & formats::MonsterRecord::LandsAndFlies) != 0) {
-        for (auto in_flight : std::vector(ways)) {
+        for (auto in_flight : std::vector(variants)) {
             in_flight.flies = true;
-            ways.push_back(in_flight);
+            variants.push_back(in_flight);
         }
     }
-    for (const auto& way : ways) {
-        shown.merge(rules::attack_actions(way));
+    for (const auto& variant : variants) {
+        shown.merge(rules::attack_actions(variant));
     }
     numbers_.merge(simulation::animations_of(shown, creature.body_type, *actions_));
 }
@@ -410,7 +410,7 @@ void Actor::wear_weapon(const rules::AttackResult& result, const rules::Fighter&
     }
 }
 
-void Actor::suffer_poison() {
+void Actor::take_poison_damage() {
     if (life.can_be_hurt() && --hit_points_ <= 0) {
         perish();
     }
@@ -442,13 +442,13 @@ void Actor::start(const model::AnimationSet& animations, float radius, double no
 
 Fellow Actor::as_others_see_it() const {
     const auto& behaviour = life.behaviour();
-    return {creature.number, creature.kind,  life.position(),      life.tall(),        hit_points_,
-            is_seen() && !life.dead(), behaviour.provoked, behaviour.ally, life.body().radius, life.gone()};
+    return {creature.number,           creature.kind,      life.position(), life.body_height(), hit_points_,
+            is_seen() && !life.dead(), behaviour.provoked, behaviour.ally,  life.body().radius, life.gone()};
 }
 
 Target Actor::as_a_target() const {
     return {.feet = life.position(),
-            .body = {life.body().radius, life.tall()},
+            .body = {life.body().radius, life.body_height()},
             .strikes = life.strikes(),
             .foe = life.target(),
             .number = creature.number,

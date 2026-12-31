@@ -20,7 +20,7 @@ inline odl::data::SpellTable test_spells(bool steam = false) {
         spell.place = static_cast<std::uint8_t>(row % 2);
         spell.purpose = row % 5 == 0 ? Spell::Summons : row % 3 == 0 ? Spell::Helps : Spell::Attacks;
         spell.aims_at_an_enemy = spell.purpose == Spell::Attacks;
-        spell.needs_a_clear_way = row % 7 == 0;
+        spell.needs_clear_line = row % 7 == 0;
         spell.cast_time_ms = static_cast<std::uint16_t>(700 + 50 * row);
         spell.learned_at_level = steam ? static_cast<std::uint8_t>(row / 2) : std::uint8_t{0};
         spell.caster_action = static_cast<std::int16_t>(row == 11 ? -1 : 30 + row);
@@ -73,7 +73,7 @@ inline TestTables build_spells(std::uint32_t data_address, const odl::data::Spel
         if (steam) {
             data.u16(spell.learned_at_level);
         }
-        data.u16(spell.aims_at_an_enemy ? 1 : 0).u16(spell.needs_a_clear_way ? 3 : 2).u16(spell.purpose);
+        data.u16(spell.aims_at_an_enemy ? 1 : 0).u16(spell.needs_clear_line ? 3 : 2).u16(spell.purpose);
         data.i16(spell.caster_action).u16(0);
     }
 

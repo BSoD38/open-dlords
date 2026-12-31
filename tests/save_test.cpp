@@ -60,7 +60,7 @@ Character some_character() {
     character.id = "0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3";
     character.name = "Ælfwynn";
     character.race = 6;
-    character.woman = true;
+    character.is_female = true;
     character.classes = {2, -17, 0, 0, 0};
     character.heraldries = std::uint64_t{1} << 39 | 2;
     character.attributes = {10, 16, 16, 17, 9, -3};
@@ -403,8 +403,9 @@ TEST_CASE("a character of a saved game has to be one that the game could have") 
     for (const auto& wrong :
          {with(R"("race": 6)", R"("race": 8)"), with(R"("race": 6)", R"("race": -1)"), with("39", "40"),
           with(R"("skill": 63)", R"("skill": 64)"), with(R"("quest": 255)", R"("quest": 256)"),
-          with(R"("name")", R"("title")"), with(R"("status": 31)", R"("status": 32)"), with("-17,", ""), with(R"("flags": 30)", R"("flags": "all")"),
-          with(R"("woman": true)", R"("woman": 1)"), with("0b9e6c1a", "../../..")}) {
+          with(R"("name")", R"("title")"), with(R"("status": 31)", R"("status": 32)"), with("-17,", ""),
+          with(R"("flags": 30)", R"("flags": "all")"), with(R"("is_female": true)", R"("is_female": 1)"),
+          with("0b9e6c1a", "../../..")}) {
         CAPTURE(wrong);
         CHECK_THROWS_AS(parsed(wrong), FormatError);
     }
@@ -450,7 +451,7 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     Character character;
     character.name = "Gr\xC3\xBCn";
     character.race = 1;
-    character.woman = true;
+    character.is_female = true;
     character.classes = {3, -9, 0, 0, 0};
     character.attributes = {12, 17, 15, 15, 9, 10};
     character.level = 3;

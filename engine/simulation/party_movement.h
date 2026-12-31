@@ -20,7 +20,7 @@ struct Steering {
     bool runs = false;
     // Forward and sideways together go at 45 degrees, as in the Steam release.
     bool runs_diagonally = false;
-    // Under water the body also follows the look while the member does not swim forward, as when it fights.
+    // Under water the body also follows the pitch while the member does not swim forward, as when it fights.
     bool tilts_under_water = false;
     // To be set once for each jump, and once for each swing at what is ahead.
     bool jumps = false;
@@ -33,9 +33,9 @@ struct Steering {
     std::optional<formats::Vec3> charges_to{};
     // A multiplier of the speeds on the ground.
     float pace = 1;
-    // The turn to the right and the downward look, both in units of angle.
+    // The turn to the right and the change of pitch downwards, both in units of angle.
     float turn = 0;
-    float look = 0;
+    float pitch = 0;
 };
 
 // How a party member moves, in world units: walking, running, jumping, falling and swimming. See
@@ -45,8 +45,9 @@ class PartyMovement {
 public:
     enum class Motion : std::uint8_t { Stands, Walks, Runs, StepsBack, StepsLeft, StepsRight, Jumps, Falls, Swims };
 
-    static constexpr float highest_look = -192.0F;
-    static constexpr float lowest_look = 224.0F;
+    // Positive pitch looks down: `min_pitch` is the limit upwards.
+    static constexpr float min_pitch = -192.0F;
+    static constexpr float max_pitch = 224.0F;
 
     PartyMovement(const formats::Vec3& feet, float heading, const Body& body);
 
@@ -70,7 +71,7 @@ public:
     // The position to draw it at: after a step up, it rises more slowly than its feet.
     formats::Vec3 drawn_feet() const { return {feet_.x, feet_.y - behind_, feet_.z}; }
     // Above 0 it looks down.
-    float look() const { return look_; }
+    float pitch() const { return pitch_; }
     Motion motion() const { return motion_; }
     bool swims() const { return swims_; }
     // Its feet are in water that is too shallow to swim in.
@@ -102,7 +103,7 @@ private:
     float heading_ = 0;
     float body_turn_ = 0;
     float tilt_ = 0;
-    float look_ = 60.0F;
+    float pitch_ = 60.0F;
     // In world units a second.
     float forward_speed_ = 0;
     float sideways_speed_ = 0;

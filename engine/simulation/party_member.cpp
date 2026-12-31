@@ -232,7 +232,7 @@ int PartyMember::lose(std::int32_t hit_points, const rules::CombatRules& combat_
     return hit_points;
 }
 
-void PartyMember::suffer_poison() {
+void PartyMember::take_poison_damage() {
     if (character != nullptr && !dead() && --character->hit_points == 0) {
         break_off();
         rules::StatusRules(false).die(character->status_effects);
@@ -532,7 +532,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         until_idle_ = min_time_until_idle;
     }
     const bool is_ill = !dead() && statuses.has(data::Condition::Ill);
-    const bool coughs = playback_.find(model::Playback::Role::Held) != nullptr;
+    const bool coughs = playback_.find(model::Playback::Role::OverlayLoop) != nullptr;
     if (is_ill && !coughs) {
         does(rules::action::coughing);
         until_idle_ = min_time_until_idle;
@@ -556,7 +556,7 @@ level::Creature PartyMember::drawn() const {
     creature.body_type = body_type_;
     // The tilt turns the body about its feet. Moving it back and up keeps its head in place (1.5C `00490760`).
     const float moved = movement.body().height * movement.tilt() / 256.0F;
-    creature.position = movement.drawn_feet() - way_of(movement.heading()) * moved;
+    creature.position = movement.drawn_feet() - direction_of(movement.heading()) * moved;
     creature.position.y += std::abs(moved);
     creature.pitch = movement.tilt();
     creature.heading = std::fmod(movement.heading() + movement.body_turn() + heading_units_per_turn,

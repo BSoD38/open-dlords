@@ -92,7 +92,7 @@ Walk walker_at(const Vec3& position, std::uint32_t number = 1) {
     return walk;
 }
 
-struct Way {
+struct WalkedPath {
     std::vector<Vec3> places;
     bool gave_up = false;
 
@@ -113,13 +113,13 @@ struct Way {
 };
 
 // Updates `walk` until it arrives, gives up, or a minute has passed.
-Way way_of(Walk& walk, const simulation::Paths& paths) {
-    Way way{{walk.position}};
+WalkedPath walked_path(Walk& walk, const simulation::Paths& paths) {
+    WalkedPath path{{walk.position}};
     for (int i = 0; i < 1800 && walk.on_its_way(); ++i) {
-        way.gave_up = !walk.update(frame, paths);
-        way.places.push_back(walk.position);
+        path.gave_up = !walk.update(frame, paths);
+        path.places.push_back(walk.position);
     }
-    return way;
+    return path;
 }
 
 } // namespace
@@ -345,10 +345,10 @@ TEST_CASE("a creature steps over what is no higher than half its radius") {
     auto walk = walker_at({0, 0, 0});
     walk.body = dragon;
     REQUIRE(walk.go_to({9000, 0, 0}, paths));
-    CHECK(!way_of(walk, paths).gave_up);
+    CHECK(!walked_path(walk, paths).gave_up);
     CHECK(flat_distance(walk.position, {9000, 0, 0}) <= Walk::arrival);
     REQUIRE(walk.go_to({0, 0, 0}, paths));
-    CHECK(!way_of(walk, paths).gave_up);
+    CHECK(!walked_path(walk, paths).gave_up);
     CHECK(flat_distance(walk.position, {0, 0, 0}) <= Walk::arrival);
 }
 
@@ -398,12 +398,12 @@ TEST_CASE("a creature goes round what is in its way, not much further than it mu
             const auto paths = in_the_open(obstacles);
             auto walk = walker_at({0, 0, 0});
             REQUIRE(walk.go_to(goal, paths));
-            const auto way = way_of(walk, paths);
-            CHECK(!way.gave_up);
+            const auto path = walked_path(walk, paths);
+            CHECK(!path.gave_up);
             CHECK(walk.distance_to(goal) <= Walk::arrival);
-            CHECK(way.nearest_to(middle) > 1299.0F);
-            CHECK(way.nearest_to(middle) < 1700.0F);
-            CHECK(way.length() < 12800.0F);
+            CHECK(path.nearest_to(middle) > 1299.0F);
+            CHECK(path.nearest_to(middle) < 1700.0F);
+            CHECK(path.length() < 12800.0F);
         }
     }
     SUBCASE("a wall, from far away and from where the first look reaches beyond it") {
@@ -413,11 +413,11 @@ TEST_CASE("a creature goes round what is in its way, not much further than it mu
             CAPTURE(start);
             auto walk = walker_at({start, 0, 0});
             REQUIRE(walk.go_to(goal, paths));
-            const auto way = way_of(walk, paths);
-            CHECK(!way.gave_up);
+            const auto path = walked_path(walk, paths);
+            CHECK(!path.gave_up);
             CHECK(walk.distance_to(goal) <= Walk::arrival);
-            CHECK(way.length() < 14000.0F - start);
-            for (const auto& at : way.places) {
+            CHECK(path.length() < 14000.0F - start);
+            for (const auto& at : path.places) {
                 const Vec3 nearest{std::clamp(at.x, 6000.0F, 6200.0F), 0.0F, std::clamp(at.z, -2000.0F, 2000.0F)};
                 CHECK(flat_distance(at, nearest) > 399.0F);
                 // It turns off long before it is at the wall.
@@ -433,11 +433,11 @@ TEST_CASE("a creature goes round what is in its way, not much further than it mu
         auto walk = walker_at({-60 * units, level::rest_before_a_plane * units, -500 * units});
         const Vec3 beyond{-60 * units, 0, 50 * units};
         REQUIRE(walk.go_to(beyond, paths));
-        const auto way = way_of(walk, paths);
-        CHECK(!way.gave_up);
+        const auto path = walked_path(walk, paths);
+        CHECK(!path.gave_up);
         CHECK(walk.distance_to(beyond) <= Walk::arrival);
-        CHECK(way.nearest_to({-60 * units, 0, -200 * units}) > 899.0F);
-        CHECK(std::ranges::max(way.places, {}, &Vec3::x).x < -20 * units);
+        CHECK(path.nearest_to({-60 * units, 0, -200 * units}) > 899.0F);
+        CHECK(std::ranges::max(path.places, {}, &Vec3::x).x < -20 * units);
     }
 }
 
@@ -446,9 +446,9 @@ TEST_CASE("a creature steps onto a low prop and walks over it") {
     const auto paths = in_the_open(obstacles);
     auto walk = walker_at({0, 0, 0});
     REQUIRE(walk.go_to({12000, 0, 0}, paths));
-    const auto way = way_of(walk, paths);
+    const auto path = walked_path(walk, paths);
     CHECK(walk.distance_to({12000, 0, 0}) <= Walk::arrival);
-    for (const auto& at : way.places) {
+    for (const auto& at : path.places) {
         CHECK(at.z == doctest::Approx(0.0F));
         CHECK(at.y == (at.x >= 4000.0F && at.x <= 8000.0F ? 600.0F : 0.0F));
     }
@@ -462,9 +462,9 @@ TEST_CASE("a creature crosses a gap in a level's floor on a prop") {
     auto walk = walker_at({300 * units, level::rest_before_a_plane * units, 0});
     const Vec3 beyond{700 * units, 0, 0};
     REQUIRE(walk.go_to(beyond, paths));
-    const auto way = way_of(walk, paths);
+    const auto path = walked_path(walk, paths);
     CHECK(walk.distance_to(beyond) <= Walk::arrival);
-    for (const auto& at : way.places) {
+    for (const auto& at : path.places) {
         CHECK((at.x < 400 * units || at.x > 600 * units || at.y == 50.0F));
     }
     CHECK(!simulation::Paths(bsp, {}).walkable({300 * units, 0, 0}, beyond));
@@ -516,8 +516,8 @@ TEST_CASE("a creature that cannot get on gives up, and one that can still get ne
     const auto paths = in_the_open(obstacles);
     auto walk = walker_at({-900, 0, 0});
     REQUIRE(walk.go_to({9000, 0, 0}, paths));
-    const auto way = way_of(walk, paths);
-    CHECK(way.gave_up);
+    const auto path = walked_path(walk, paths);
+    CHECK(path.gave_up);
     CHECK(!walk.on_its_way());
     CHECK(walk.position.x > 500.0F);
     CHECK(walk.position.x < 1101.0F);
@@ -525,7 +525,7 @@ TEST_CASE("a creature that cannot get on gives up, and one that can still get ne
     // It cannot get any nearer: after standing still for half a second it gives up.
     const auto there = walk.position;
     REQUIRE(walk.go_to({9000, 0, walk.position.z}, paths));
-    const auto still = way_of(walk, paths);
+    const auto still = walked_path(walk, paths);
     CHECK(still.gave_up);
     CHECK(flat_distance(there, walk.position) < 200.0F);
     CHECK(still.places.size() < 45);
@@ -538,17 +538,17 @@ TEST_CASE("a creature walks out of the prop that it stands in, across its middle
         CAPTURE(goal);
         auto walk = walker_at({300, 0, 0});
         REQUIRE(walk.go_to({goal, 0, 0}, paths));
-        const auto way = way_of(walk, paths);
-        CHECK(!way.gave_up);
+        const auto path = walked_path(walk, paths);
+        CHECK(!path.gave_up);
         CHECK(walk.distance_to({goal, 0, 0}) <= Walk::arrival);
-        CHECK(way.length() < 6400.0F);
+        CHECK(path.length() < 6400.0F);
     }
     // A walker that starts on the rim goes round the nest, as from anywhere else.
     auto walk = walker_at({1350, 0, 0});
     REQUIRE(walk.go_to({-6000, 0, 0}, paths));
-    const auto way = way_of(walk, paths);
+    const auto path = walked_path(walk, paths);
     CHECK(walk.distance_to({-6000, 0, 0}) <= Walk::arrival);
-    CHECK(way.nearest_to({0, 0, 0}) > 1299.0F);
+    CHECK(path.nearest_to({0, 0, 0}) > 1299.0F);
 }
 
 TEST_CASE("a creature that stands in another does not walk through it") {
@@ -557,9 +557,9 @@ TEST_CASE("a creature that stands in another does not walk through it") {
     const auto paths = in_the_open(obstacles);
     auto walk = walker_at({300, 0, 0});
     REQUIRE(walk.go_to({-6000, 0, 0}, paths));
-    CHECK(way_of(walk, paths).nearest_to({0, 0, 0}) > 298.0F);
+    CHECK(walked_path(walk, paths).nearest_to({0, 0, 0}) > 298.0F);
     REQUIRE(walk.go_to({6000, 0, 0}, paths));
-    CHECK(!way_of(walk, paths).gave_up);
+    CHECK(!walked_path(walk, paths).gave_up);
     CHECK(walk.distance_to({6000, 0, 0}) <= Walk::arrival);
 }
 
@@ -571,7 +571,7 @@ TEST_CASE("on the overworld a creature stays on its side of the water's edge") {
     });
     auto walk = walker_at({0, 0, 100});
     REQUIRE(walk.go_to({12000, 0, 100}, paths));
-    const auto round = way_of(walk, paths);
+    const auto round = walked_path(walk, paths);
     CHECK(!round.gave_up);
     CHECK(walk.distance_to({12000, 0, 100}) <= Walk::arrival);
     const auto in_the_lake = [](const Vec3& at) {
@@ -582,13 +582,13 @@ TEST_CASE("on the overworld a creature stays on its side of the water's edge") {
     walk = walker_at({0, 0, 0});
     walk.medium = Medium::Both;
     REQUIRE(walk.go_to({12000, 0, 0}, paths));
-    CHECK(way_of(walk, paths).length() < 12001.0F);
+    CHECK(walked_path(walk, paths).length() < 12001.0F);
     CHECK(walk.distance_to({12000, 0, 0}) <= Walk::arrival);
 
     walk = walker_at({6000, 0, 0});
     walk.medium = Medium::Water;
     REQUIRE(walk.go_to({12000, 0, 0}, paths));
-    const auto swum = way_of(walk, paths);
+    const auto swum = walked_path(walk, paths);
     CHECK(swum.gave_up);
     CHECK(std::ranges::all_of(swum.places, in_the_lake));
     CHECK(walk.position.x > 7000.0F);
@@ -597,16 +597,16 @@ TEST_CASE("on the overworld a creature stays on its side of the water's edge") {
     walk = walker_at({0, 0, 0});
     walk.body.height = 2100.0F;
     REQUIRE(walk.go_to({12000, 0, 0}, paths));
-    CHECK(way_of(walk, paths).length() < 12001.0F);
+    CHECK(walked_path(walk, paths).length() < 12001.0F);
     CHECK(walk.distance_to({12000, 0, 0}) <= Walk::arrival);
 }
 
-TEST_CASE("a creature takes the same way every time, however long the search for it takes") {
+TEST_CASE("a creature takes the same path every time, however long the search for it takes") {
     const auto props = [] {
         return with({box({3000, 0, -3000}, {3200, 2000, 1000}), box({6000, 0, -1000}, {6200, 2000, 4000}),
                      round_prop({9000, 0, 0}, {800, 2000})});
     };
-    const auto way = [&](bool waits) {
+    const auto path = [&](bool waits) {
         const auto obstacles = props();
         const auto paths = in_the_open(obstacles);
         auto walk = walker_at({0, 0, 0});
@@ -621,9 +621,9 @@ TEST_CASE("a creature takes the same way every time, however long the search for
         }
         return places;
     };
-    const auto first = way(false);
+    const auto first = path(false);
     CHECK(flat_distance(first.back(), {12000, 0, 0}) <= Walk::arrival);
-    CHECK(way(true) == first);
+    CHECK(path(true) == first);
 }
 
 TEST_CASE("a creature that something stops stands, and tries again a second later") {

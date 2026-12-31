@@ -55,13 +55,13 @@ struct Doorway {
     // Returns how many times the door reverses within `seconds`.
     int turns_in(float seconds) {
         int turns = 0;
-        float way = 0.0F;
+        float direction = 0.0F;
         for (float left = seconds; left > frame / 2.0F; left -= frame) {
             const float before = door_at();
             run(frame);
             const float moved = door_at() - before;
-            turns += way * moved < 0.0F ? 1 : 0;
-            way = moved != 0.0F ? moved : way;
+            turns += direction * moved < 0.0F ? 1 : 0;
+            direction = moved != 0.0F ? moved : direction;
         }
         return turns;
     }
@@ -261,8 +261,7 @@ TEST_CASE("a creature goes after the leader") {
 TEST_CASE("a door hurts a creature twice a second at most and staggers it, unless its script forbids it") {
     namespace action = level::creature_action;
     auto actions = no_actions();
-    actions.actions[action::flinch].plays = {
-        {data::ActionTable::Way::Once, 40, 40, std::nullopt, 0.0F, 0.0F}};
+    actions.actions[action::flinch].plays = {{data::ActionTable::PlaybackMode::Once, 40, 40, std::nullopt, 0.0F, 0.0F}};
     model::AnimationSet animations;
     animations.animations[40].duration = 0.3F;
     const auto bsp = solid_level({{ground}});

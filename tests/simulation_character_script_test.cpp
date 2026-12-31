@@ -807,7 +807,7 @@ TEST_CASE("a character's script gives and takes items and sets quests, and asks 
         builder.then(PlayAction, {5});
         Running running(builder, 0, 37);
         running.sheet.race = 3;
-        running.sheet.woman = true;
+        running.sheet.is_female = true;
         running.sheet.classes = {2, 9, 0, 0, 0};
         running.member = CharacterScript::Member{5000.0F, true, false, with_a_sheet ? &running.sheet : nullptr};
         running.after(0.0F);

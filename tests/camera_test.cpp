@@ -103,10 +103,10 @@ TEST_CASE("the camera is behind the member it follows, and looks over its should
     CHECK(follower.ahead().y < 0.0F);
     CHECK(length(follower.ahead()) == doctest::Approx(1.0F));
 
-    member.look = 128.0F;
+    member.pitch = 128.0F;
     run(follower, member, {}, 3.0F);
     CHECK(follower.position().y == doctest::Approx(500.0F + 1580.0F + 2432.0F * std::sqrt(0.5F)).epsilon(0.001));
-    member.look = -128.0F;
+    member.pitch = -128.0F;
     run(follower, member, {}, 3.0F);
     CHECK(follower.position().y < 500.0F + 1580.0F);
     CHECK(follower.ahead().y > 0.0F);
@@ -219,7 +219,7 @@ TEST_CASE("the camera stays over the ground, and on the member's side of the wat
     run(follower, member, barriers, 3.0F);
     CHECK(follower.position().y == doctest::Approx(1700.0F).epsilon(0.01));
     member.feet.y = -1000.0F;
-    member.look = 224.0F;
+    member.pitch = 224.0F;
     run(follower, member, barriers, 3.0F);
     CHECK(follower.position().y == doctest::Approx(1300.0F).epsilon(0.01));
 }
@@ -256,7 +256,7 @@ TEST_CASE("the camera comes to rest against what is in its way") {
                 };
                 comes_to_rest(member, low);
                 auto looks_down = member;
-                looks_down.look = 60.0F;
+                looks_down.pitch = 60.0F;
                 comes_to_rest(looks_down, low);
             }
         }
@@ -271,18 +271,18 @@ TEST_CASE("the camera comes to rest against what is in its way") {
                 }
                 return from + (to - from) * ((height - from.y) / (to.y - from.y));
             };
-            member.look = 128.0F;
+            member.pitch = 128.0F;
             comes_to_rest(member, barriers);
         }
     }
     SUBCASE("the surface of the water, from above and from below") {
         for (float surface = 200.0F; surface < 5000.0F; surface += 100.0F) {
-            for (const float look : {-192.0F, -60.0F, 0.0F, 60.0F, 224.0F}) {
+            for (const float pitch : {-192.0F, -60.0F, 0.0F, 60.0F, 224.0F}) {
                 CAPTURE(surface);
-                CAPTURE(look);
+                CAPTURE(pitch);
                 auto barriers = wall_at(-1000.0F);
                 barriers.under_water = [surface](const Vec3& place) { return place.y < surface; };
-                member.look = look;
+                member.pitch = pitch;
                 comes_to_rest(member, barriers);
                 barriers.obstacle = {};
                 comes_to_rest(member, barriers);

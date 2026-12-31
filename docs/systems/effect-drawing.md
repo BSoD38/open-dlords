@@ -294,9 +294,10 @@ the beam is over they emit no more.
 
 **Kind 104** is a beam of a half width of 16 and of the colour 255, 64, 0 alone, without a
 texture, drawn over what is behind it at an opacity of 145 of 255, as one quad. Every frame
-it reaches 49,152 units the way it was aimed, or to where the world stops it, or 512 units
-past where a creature is within 128 units of it. It has no emitters and no end of its own,
-and [nothing in the game launches it](effect-launching.md#the-kinds-that-nothing-launches).
+it reaches 49,152 units in the direction it was aimed, or to where the world stops it, or
+512 units past where a creature is within 128 units of it. It has no emitters and no end of
+its own, and [nothing in the game launches
+it](effect-launching.md#the-kinds-that-nothing-launches).
 
 ### Lightning
 
@@ -313,20 +314,20 @@ target all the same, one behind a wall too.
 
 **Its shape** is a cubic Hermite curve from the one place to the other, cut into 23 equal
 steps of its parameter. The bolt is a strip along those 24 points: each point is widened to
-both sides along the cross product of the way from the point before and the line from the
-camera, with the top of the texture above a bolt that runs to the right. Its half width goes
-in straight lines through these values, and at both ends a transparent tip reaches 0.25% of
-the bolt's length farther:
+both sides along the cross product of the direction from the point before and the line from
+the camera, with the top of the texture above a bolt that runs to the right. Its half width
+goes in straight lines through these values, and at both ends a transparent tip reaches
+0.25% of the bolt's length farther:
 
 | Share of the points | 0 | 0.2 | 0.5 | 0.8 | 1 |
 |---|---|---|---|---|---|
 | Half width | 61.44 | 307.2 | 204.8 | 614.4 | 122.88 |
 
 **It bends** by its two tangents. They are zero when the bolt is made, picked anew within
-the first 190 ms and every 190 ms from then on. The new tangent at the start is the way from
-the start to the end, and the one at the end 0.9 of it, each with up to a fifth of the way's
-length added or taken off on every axis at random. The start turns from its last tangent to
-the new one over the 190 ms, and the end jumps to it.
+the first 190 ms and every 190 ms from then on. The new tangent at the start is the offset
+from the start to the end, and the one at the end 0.9 of it, each with up to a fifth of that
+offset's length added or taken off on every axis at random. The start turns from its last
+tangent to the new one over the 190 ms, and the end jumps to it.
 
 **It grows** over its first 300 ms: it reaches a fifth of the way at once and the rest by the
 square of the share of that time. Until it has grown its start keeps its last tangent. Over
@@ -341,8 +342,8 @@ behind it, multiplied by its alpha, and only where that alpha is 25 of 255 or mo
   to the one of the end, while its opacity goes from 255 to 128 of 255.
 
 The texture repeats along the bolt, once every 0.43953 × length + 1.61217 units, and runs
-towards the bolt's end by 49.2921 × length^0.5169 units a second. The length is that of the
-straight way as far as the bolt has grown.
+towards the bolt's end by 49.2921 × length^0.5169 units a second. The length is the
+straight distance as far as the bolt has grown.
 
 After 350 ms the bolt gets two emitters, of kinds 80 and 81 at 2 and 3 times their size.
 They are moved, aimed and stopped as those of a beam are.
@@ -436,8 +437,8 @@ its two ends:
 - **Its end** is halfway up the creature that the caster fights at that moment, and only if it
   fights none halfway up the one that the spell was cast at. So a stream is not held on one
   target: it swings to the next as soon as the caster turns to that one. Without either it
-  goes the way that the caster faces, from halfway up its body: 4,096 units for a beam,
-  12,384 for a stream and 16,384 for a cloud.
+  goes in the direction that the caster faces, from halfway up its body: 4,096 units for a
+  beam, 12,384 for a stream and 16,384 for a cloud.
 
 ### How an effect gives its spell
 
@@ -595,7 +596,7 @@ The model is animated as a prop that is switched on: the game starts animation 1
 makes the model and 103 once the creature is let go, and the model fades out over the two
 seconds that follow.
 
-**Kind 106** is a missile of 10,000 units a second, with model 0 pointing the way it flies
+**Kind 106** is a missile of 10,000 units a second, with model 0 pointing where it flies
 (`00520330`, `00520500`). From the point 256 units behind it come its trail of smoke and the
 particles of an emitter of kind 35 with texture 98. Where it is stopped it leaves a burst,
 there and not nearer the camera, and an emitter of kind 32 with texture 98. Nothing was found
@@ -677,10 +678,10 @@ particles of kind 82 circle it. One that is stopped stays where it is, for what 
 its ten seconds and two seconds at the least. One that flew for all ten has two more. They
 play a sound that loops (`0051deb0`).
 
-**Kind 34** (`005211c0`) aims its two emitters the way it flies. Every frame it is also
-moved toward the height 128 units under the ground, by as many units a second as it is from
-there and upward by 512 a second at the most. The ground is where the game would set an
-object down (`00445d80`). Nothing ends its flight: stopped, it presses on. After its thirty
+**Kind 34** (`005211c0`) aims its two emitters where it flies. Every frame it is also moved
+toward the height 128 units under the ground, by as many units a second as it is from there
+and upward by 512 a second at the most. The ground is where the game would set an object
+down (`00445d80`). Nothing ends its flight: stopped, it presses on. After its thirty
 seconds it stays for two more.
 
 From 250 ms on each of the three gives its spell every frame to the creatures within reach
@@ -697,9 +698,9 @@ units.
 **Kinds 107, 108 and 112** (`00523640`) are two emitters, of kinds 11 and 47 with texture
 102, 130 or 113, at the place where a creature was hurt. They stay as far from the
 creature's position as they were made, for as long as it lives, and the effect is over when
-both are gone. The first sprays back the way the effect was launched. With `d` that way
-turned round and `r(n)` a random whole number under `n`, the game writes into the
-definition of kind 11 itself, before it makes the emitter:
+both are gone. The first sprays back against the launch direction. With `d` that direction
+reversed and `r(n)` a random whole number under `n`, the game writes into the definition of
+kind 11 itself, before it makes the emitter:
 
 - the direction `(d.x + r(200) / 100 − 1, d.y / 10 + r(25) / 100 − 0.125, d.z + r(200) / 100 − 1)`,
   made of unit length,
@@ -790,13 +791,13 @@ gravity, the length of the frame and 100 in each frame.
 - With flag 0x100 as well, `h` goes from 0 to 1, `4 h` is added to the height of that vector
   and `1,024 h` to the distance: a funnel that widens as it rises.
 
-**Rings.** A particle of a kind with flag 0x200 is drawn as a ring of sprites around the way
-it flies (`00489cd0`): as many as the kind's number at 0x18, evenly round. The radius of
-the ring is the kind's number at 0x1C, at the emitter's scale, times the age of the
-particle, one unit at the least. The ring turns by 200 units a second for each unit of the
-kind's range of speed, one particle's one way and the next one's the other. The sprites take
-the emitter's textures in turn, each the frame after the one before, and do not fade out
-far away. Such a particle leaves at its kind's speed exactly and starts at the emitter.
+**Rings.** A particle of a kind with flag 0x200 is drawn as a ring of sprites around its
+direction of flight (`00489cd0`): as many as the kind's number at 0x18, evenly round. The
+radius of the ring is the kind's number at 0x1C, at the emitter's scale, times the age of
+the particle, one unit at the least. The ring turns by 200 units a second for each unit of
+the kind's range of speed, one particle's one way and the next one's the other. The sprites
+take the emitter's textures in turn, each the frame after the one before, and do not fade
+out far away. Such a particle leaves at its kind's speed exactly and starts at the emitter.
 With `d` the direction of the particle, the ring is in the plane of `(d.z, 0, −d.x)`, which
 is not made of unit length, and of the unit vector across that and `d`: a circle about a
 level direction, which narrows to a line about a vertical one.
@@ -817,8 +818,8 @@ surface the way a mirror would send it, at 0.8 of its speed, and its age starts 
 flag 0x10 it ends there.
 
 **The next kind.** Where a particle ends, an emitter of the kind that follows its own is
-made, if there is one. One that ended at a surface gives it the way the surface faces for
-[its direction](#emitters-and-particles), which only a kind drawn as rings takes.
+made, if there is one. One that ended at a surface gives it the surface normal for [its
+direction](#emitters-and-particles), which only a kind drawn as rings takes.
 
 **Frames.** The texture of a particle goes one frame further 16 times a second, unless flag
 0x400 keeps it still.
@@ -921,8 +922,8 @@ This is what differs from the game:
   among them, effect by effect in the order they were launched: the glow, the sprite, then
   the puffs of the trail. The sprites of the streams and the clouds come next and the
   particles of all the emitters last, which is the game's order of the three.
-- **Which way a surface faces** is worked out from where it stops two more lines beside the
-  particle's path, since what stops a flying effect here only says where.
+- **Which direction a surface faces** is worked out from where it stops two more lines
+  beside the particle's path, since what stops a flying effect here only says where.
 - **A blend mode is a blend state**, and the added mode is an addition outright. The alpha
   test is done in the pixel shader, and the texture coordinates are scaled there to end on
   the last texel.

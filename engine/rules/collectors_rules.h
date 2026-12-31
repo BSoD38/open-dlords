@@ -17,7 +17,7 @@ int bonus_points_for_reaching(int level);
 
 struct Origin {
     std::size_t race = 0;
-    bool woman = false;
+    bool is_female = false;
 };
 
 // The point cost of raising an attribute by one from `value`.

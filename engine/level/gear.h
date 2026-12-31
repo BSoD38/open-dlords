@@ -115,7 +115,7 @@ using WornArmour = std::array<std::uint8_t, data::BodyTextureTable::armour_parts
 // What the game needs to dress a party member, besides its body type.
 struct MembersDress {
     std::uint8_t people = 0;
-    bool woman = false;
+    bool is_female = false;
     data::Look look{};
     // The items it wears, in order.
     std::vector<std::uint16_t> worn{};

@@ -465,7 +465,7 @@ RELEASE_TEST_CASE("game data: the imported random encounters are those the loade
             }
             with_encounters += segment.encounters.on ? 1 : 0;
             CHECK(segment.encounters.wait >= 4000);
-            CHECK(segment.encounters.way >= 3072);
+            CHECK(segment.encounters.distance >= 3072);
             CHECK(segment.encounters.wait_after_fight >= 60000);
             CHECK(segment.encounters.rest >= 15000);
         }

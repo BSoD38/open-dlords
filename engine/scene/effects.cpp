@@ -320,9 +320,9 @@ void launch_effects(Effects& effects, const simulation::Simulation& simulation, 
             effect.shield ? around.socket_of(effect.shield->creature, effect.shield->socket) : std::nullopt;
         if (socket) {
             const auto place = effects::position_of(*socket);
-            const auto way = effect.shield->struck_from - place;
-            const float apart = length(way);
-            from = to = place + (apart > 0.0F ? way * (before_a_shield / apart) : formats::Vec3{});
+            const auto offset = effect.shield->struck_from - place;
+            const float apart = length(offset);
+            from = to = place + (apart > 0.0F ? offset * (before_a_shield / apart) : formats::Vec3{});
         }
         effects.launch(effects::EffectKind{effect.kind}, from, to,
                        {.source = effect.source,

@@ -231,7 +231,7 @@ Everything that belongs to the character itself. The offsets that have been read
 | 1.5C | Steam | Type | Meaning |
 |---|---|---|---|
 | 0x08 | 0x08 | char[0x20] | Name |
-| 0x28 | 0x28 | i16 | Gender: 0 man, 1 woman |
+| 0x28 | 0x28 | i16 | Gender: 0 male, 1 female |
 | 0x2A | 0x2A | i16 | [Race](character-tables.md) |
 | 0x2E | 0x2E | 5 × i8 | Classes in the order taken, negative until the quest for it is done |
 | 0x41 | 0x41 | i16 | Condition: 0 well, 3 and up dead |

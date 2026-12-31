@@ -234,9 +234,9 @@ TEST_CASE("game data: both installs have the art of the status bar of the Collec
         CHECK(6 + font.height <= 26);
         // A member of any race and sex has a portrait, which lies on the background too.
         for (std::size_t race = 0; race < odl::data::CharacterRules::race_count; ++race) {
-            for (const bool woman : {false, true}) {
+            for (const bool is_female : {false, true}) {
                 const auto portrait =
-                    art(StatusBar::portrait_file(odl::data::party_body_type(race, woman)), Transparency::GreenKey);
+                    art(StatusBar::portrait_file(odl::data::party_body_type(race, is_female)), Transparency::GreenKey);
                 CHECK(portrait.width + 6 <= background.width);
                 CHECK(portrait.height + 6 <= background.height);
             }

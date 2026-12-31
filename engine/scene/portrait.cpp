@@ -118,8 +118,8 @@ std::optional<Head> head_seen_from(const Vec3& camera, const model::Drawable& bo
 
 PortraitShot portrait_shot(const Vec3& feet, float heading) {
     constexpr float turn = simulation::heading_units_per_turn;
-    const auto front = feet + simulation::way_of(heading) * in_front;
-    const auto right = simulation::way_of(heading + turn / 4.0F);
+    const auto front = feet + simulation::direction_of(heading) * in_front;
+    const auto right = simulation::direction_of(heading + turn / 4.0F);
     PortraitShot shot{front - right * camera_to_its_left + Vec3{0.0F, camera_height, 0.0F},
                       front + Vec3{0.0F, light_height, 0.0F}};
     shot.heading = std::fmod(simulation::heading_towards(feet, shot.camera) - turned_from_the_camera + turn, turn);

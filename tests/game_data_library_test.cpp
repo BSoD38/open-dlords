@@ -271,8 +271,8 @@ RELEASE_TEST_CASE("game data: the body types of party members stay in memory wit
         };
         const auto& bodies = game.tables.bodies;
         for (std::size_t race = 0; race <= 7; ++race) {
-            for (const bool woman : {false, true}) {
-                const auto number = odl::data::party_body_type(race, woman);
+            for (const bool is_female : {false, true}) {
+                const auto number = odl::data::party_body_type(race, is_female);
                 CAPTURE(number);
                 const auto& body_type = bodies.body_type(number);
                 CHECK(resident.is_resident(resident.file_of(body_type.model.file).value()));

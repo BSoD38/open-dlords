@@ -28,9 +28,9 @@ public:
         constexpr float ease = 2.0F;
         constexpr float min_speed = 480.0F;
         const auto left = velocity_ * std::exp(-ease * seconds);
-        const auto way = (velocity_ - left) * (1.0F / ease);
+        const auto offset = (velocity_ - left) * (1.0F / ease);
         velocity_ = length(left) < min_speed ? formats::Vec3{} : left;
-        return way;
+        return offset;
     }
 
 private:

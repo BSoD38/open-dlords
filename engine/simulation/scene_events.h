@@ -64,7 +64,7 @@ public:
         bool open = false;
         float speed = 0;
         std::optional<float> max_distance;
-        bool on_and_on = false;
+        bool loops = false;
 
         bool operator==(const SentDoor&) const = default;
     };
@@ -176,7 +176,7 @@ public:
         formats::Vec3 from{};
         bool onto_the_ground = false;
         // From where it starts to its target.
-        formats::Vec3 way{};
+        formats::Vec3 direction{};
 
         bool operator==(const Launched&) const = default;
     };

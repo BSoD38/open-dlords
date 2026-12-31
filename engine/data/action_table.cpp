@@ -23,7 +23,8 @@ constexpr std::size_t max_byte = std::numeric_limits<std::uint8_t>::max();
 bool valid(const ActionTable::Plays& plays) {
     return plays.size() <= max_byte && std::all_of(plays.begin(), plays.end(), [](const ActionTable::Play& play) {
                const auto valid_ease = [](float seconds) { return seconds >= 0.0F && seconds <= max_ease_seconds; };
-               return play.way <= ActionTable::Way::Held && valid_ease(play.ease) && valid_ease(play.next_ease);
+               return play.mode <= ActionTable::PlaybackMode::OverlayLoop && valid_ease(play.ease) &&
+                      valid_ease(play.next_ease);
            });
 }
 
@@ -61,7 +62,7 @@ void append_animation(std::vector<std::byte>& file, std::optional<std::uint8_t> 
 ActionTable::Plays read_plays(ByteReader& reader) {
     ActionTable::Plays plays(reader.read<std::uint8_t>());
     for (auto& play : plays) {
-        play.way = static_cast<ActionTable::Way>(reader.read<std::uint8_t>());
+        play.mode = static_cast<ActionTable::PlaybackMode>(reader.read<std::uint8_t>());
         play.animation = read_animation(reader);
         play.mirrored = read_animation(reader);
         play.next = read_animation(reader);
@@ -74,7 +75,7 @@ ActionTable::Plays read_plays(ByteReader& reader) {
 void append_plays(std::vector<std::byte>& file, const ActionTable::Plays& plays) {
     append(file, plays.size(), 1);
     for (const auto& play : plays) {
-        append(file, static_cast<std::uint8_t>(play.way), 1);
+        append(file, static_cast<std::uint8_t>(play.mode), 1);
         append_animation(file, play.animation);
         append_animation(file, play.mirrored);
         append_animation(file, play.next);

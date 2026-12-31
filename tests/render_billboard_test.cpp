@@ -284,9 +284,9 @@ formats::Image lightning_halves(std::uint8_t core, std::uint8_t glow, bool gap =
 // Straight across the view from 0.8 to the left of its centre to 0.8 to the right, red at its
 // start and with a glow that is blue at its end. The texture covers it once.
 effects::Lightning straight_bolt() {
-    const formats::Vec3 way{1600.0F, 0.0F, 0.0F};
-    return {{-800.0F, 0.0F, 1000.0F}, {800.0F, 0.0F, 1000.0F}, way, way, 1600.0F, 0.0F, 1.0F, {1.0F, 0.0F, 0.0F},
-            {0.0F, 0.0F, 1.0F}};
+    const formats::Vec3 tangent{1600.0F, 0.0F, 0.0F};
+    return {{-800.0F, 0.0F, 1000.0F}, {800.0F, 0.0F, 1000.0F}, tangent, tangent, 1600.0F, 0.0F, 1.0F,
+            {1.0F, 0.0F, 0.0F},       {0.0F, 0.0F, 1.0F}};
 }
 
 constexpr render::Colour unlit{0.0F, 0.0F, 0.0F, 1.0F};

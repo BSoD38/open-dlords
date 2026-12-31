@@ -78,7 +78,7 @@ private:
     std::optional<std::uint64_t> pressed_attack_at_;
     Input next_;
     odl::data::Fixes fixes_;
-    // Turn and look rates from the keys, in angle units per second.
+    // Turn and pitch rates from the keys, in angle units per second.
     float turn_rate_ = 0;
-    float look_rate_ = 0;
+    float pitch_rate_ = 0;
 };

@@ -353,7 +353,7 @@ TEST_CASE("a door that rotates endlessly does so whichever way it is sent") {
     CHECK(doors.take_arrivals().empty());
 }
 
-TEST_CASE("a door that is sent to go on and on starts again from shut once it is open, until it is stopped") {
+TEST_CASE("a door that is sent to loop starts again from shut once it is open, until it is stopped") {
     const auto bsp = level_of(world);
     level::MovingDoors doors(bsp, {{1, 7, Door::Kind::Sliding, 1, 40.0F, {}}}, 0.0F);
     const auto height = [&] { return doors.placements()[1].translation.y; };
@@ -383,7 +383,7 @@ TEST_CASE("a door that is sent to go on and on starts again from shut once it is
     CHECK(!doors.update(step));
     CHECK(height() == 32.0F);
 
-    // Sent towards shut with `on_and_on`, the door stays shut.
+    // Sent towards shut with `loops`, the door stays shut.
     doors.send(0, {false, 16.0F, std::nullopt, true});
     for (int i = 0; i < 4; ++i) {
         doors.update(step);

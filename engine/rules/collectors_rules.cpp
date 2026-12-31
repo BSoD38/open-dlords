@@ -42,8 +42,8 @@ int bonus_points_for_reaching(int level) {
 
 int attribute_price(const data::CharacterRules& rules, Origin origin, data::Attribute attribute, int value) {
     int affinity = rules.races.at(origin.race).affinities.at(attribute);
-    if (origin.woman) {
-        affinity += rules.woman_affinities.at(attribute);
+    if (origin.is_female) {
+        affinity += rules.female_affinities.at(attribute);
     }
     return static_cast<int>(1000.0 * std::pow(2.0, 0.1 * (value - human_start - 4 * affinity)));
 }

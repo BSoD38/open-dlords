@@ -114,7 +114,7 @@ float put_off(float held_for, int damage, int max_hit_points, int times);
 struct SpellAim {
     // The aim starts this far in front of the caster. The missile itself starts at `Launch::socket`.
     float starts_ahead = 0;
-    // Without a target, a creature aims this far along its heading, and a member this far along its look.
+    // Without a target, a creature aims this far along its heading, and a member this far along its view direction.
     float without_a_target = 0;
     // The place that is aimed at is moved this much nearer, after the turn and the stray.
     float nearer = 0;
@@ -154,7 +154,7 @@ struct SpellSituation {
     float distance = 0;
     // No wall crosses the line to its target, and nothing but the target and the party is within 512 world units of
     // the line.
-    bool clear_way = false;
+    bool clear_line = false;
     // Someone on its side has a `need_of_healing`. For `blessed_spirit`: a party member has lost hit points.
     bool someone_is_hurt = false;
     // How many of the creatures that it has summoned are alive.

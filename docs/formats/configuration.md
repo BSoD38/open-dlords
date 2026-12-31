@@ -32,10 +32,10 @@ A slider goes from 0 to 100. "In the settings" is the name of the option in the 
 | 2 | TARGET CONE | `target_cone` | 0 | Asked for by way of `00434a40` |
 | 3 | COMPASS | `compass` | 1 | Kept at `00601ddc` |
 | 4 | MOUSE X SENSITIVITY | `mouse_x_sensitivity` | 50 | Times 0.030003, kept between 0.1 and 3 (`00434ad0`): how far the [mouse](#the-mouse) turns the member |
-| 5 | MOUSE Y SENSITIVITY | `mouse_y_sensitivity` | 25 | The same for its look |
+| 5 | MOUSE Y SENSITIVITY | `mouse_y_sensitivity` | 25 | The same for its pitch |
 | 6 | MOUSE X INVERT | `mouse_x_inverted` | 0 | The mouse turns the member the other way |
-| 7 | MOUSE Y INVERT | `mouse_y_inverted` | 0 | The same for its look |
-| 8 | MOUSE Y AXIS LOCK | `mouse_y_locked` | 0 | The mouse does not change the look, unless the key of the camera is held |
+| 7 | MOUSE Y INVERT | `mouse_y_inverted` | 0 | The same for its pitch |
+| 8 | MOUSE Y AXIS LOCK | `mouse_y_locked` | 0 | The mouse does not change the pitch, unless the key of the camera is held |
 | 9 | CAMERA SMOOTHING | `camera_smoothing` | 50 | How fast the [follow camera](../systems/camera.md#following-the-party) closes in |
 | 10 | The size of the screen | `width`, `height` | 2 | 1 to 7: 640×480, 800×600, 1024×768, 1280×960, 1280×1024, 1600×1200, 2048×1536. The screen offers 2, 3, 5, 6 and 7 |
 | 11 | GAMMA | `gamma` | 25 | Passed on as v × 0.015 + v² × 0.0002 + 0.5, which is 1 for 25 (`00434ce0`, to `00413190`) |
@@ -88,7 +88,7 @@ side is turned round if the option says so and multiplied by the sensitivity. Th
 keeps seven numbers for each axis: each frame it halves all seven (`0049d630`), puts the new
 one in the next place, and gives a seventh of their sum times 0.8 (`0049d660`). A count so
 turns the member for seven frames, by half as much in each as in the one before, and in all
-by 0.8 × (2 − 1/64) ÷ 7 = 0.227 of itself: 0.34 units at a sensitivity of 50, and the look
+by 0.8 × (2 − 1/64) ÷ 7 = 0.227 of itself: 0.34 units at a sensitivity of 50, and the pitch
 by 0.17 at one of 25. One up or down goes likewise, unless the lock drops it. The frame's
 number is added to what the keys turn the member by in that frame (`00404830`).
 
@@ -194,7 +194,7 @@ uses what is ahead, and `+cam_swingleft` brings the camera nearer.
 | `+back` | BACKSTEP | S, Down | Goes back |
 | `+moveleft`, `+moveright` | STRAFE LEFT, RIGHT | A, Left; D, Right | Goes sideways |
 | `+lookleft`, `+lookright` | LOOK LEFT, RIGHT | Numpad 4; Numpad 6 | Turns the member |
-| `+lookup`, `+lookdown` | LOOK UP, DOWN | Page Up; Page Down | Changes its look |
+| `+lookup`, `+lookdown` | LOOK UP, DOWN | Page Up; Page Down | Changes its pitch |
 | `jump` | JUMP | Space, Numpad 0 | |
 | `+actionbutton` | ACTION BUTTON | Numpad 1 | [Swings at what is ahead](../systems/combat.md#an-attack) (`00443af0`). The left button of the mouse does the same |
 | `+blockbutton` | BLOCK BUTTON | Numpad 3 | The right button of the mouse does the same |

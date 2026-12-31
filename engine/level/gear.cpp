@@ -331,7 +331,7 @@ std::vector<Attachment> attachments_of_member(std::int32_t body_type, const Memb
     };
     const auto of_its_people = [&](const std::vector<data::AttachmentTable::MembersModel>& models,
                                    const ItemRecord& item) {
-        return data::AttachmentTable::shown_on_a_member(models, item.world_model, dress.people, dress.woman);
+        return data::AttachmentTable::shown_on_a_member(models, item.world_model, dress.people, dress.is_female);
     };
     std::uint16_t helm_kind = 0;
     // The game attaches it after the hair.

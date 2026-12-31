@@ -290,7 +290,7 @@ RELEASE_TEST_CASE("game data: the body types' animations bind to the models they
 RELEASE_TEST_CASE("game data: the imported actions play animations that body types have, but for a few") {
     using odl::data::ActionTable;
     using odl::data::BodyTable;
-    using Way = ActionTable::Way;
+    using PlaybackMode = ActionTable::PlaybackMode;
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
@@ -306,7 +306,7 @@ RELEASE_TEST_CASE("game data: the imported actions play animations that body typ
         }
 
         CHECK(table.actions.size() == (is_steam_edition(root) ? 169 : 167));
-        std::map<Way, std::size_t> ways;
+        std::map<PlaybackMode, std::size_t> modes;
         std::size_t mirrored = 0;
         std::size_t with_exceptions = 0;
         std::set<std::uint8_t> missing;
@@ -316,7 +316,7 @@ RELEASE_TEST_CASE("game data: the imported actions play animations that body typ
             if (action.plays.empty()) {
                 continue;
             }
-            ++ways[action.plays.front().way];
+            ++modes[action.plays.front().mode];
             mirrored += action.plays.front().mirrored != action.plays.front().animation;
             with_exceptions += !action.exceptions.empty();
             if (action.plays.size() > 1) {
@@ -330,15 +330,17 @@ RELEASE_TEST_CASE("game data: the imported actions play animations that body typ
                 }
             }
         }
-        CHECK(ways == std::map<Way, std::size_t>{{Way::Loop, is_steam_edition(root) ? 38 : 36},
-                                                 {Way::Once, 74}, {Way::Over, 39}, {Way::Held, 3}});
+        CHECK(modes == std::map<PlaybackMode, std::size_t>{{PlaybackMode::Loop, is_steam_edition(root) ? 38 : 36},
+                                                           {PlaybackMode::Once, 74},
+                                                           {PlaybackMode::Overlay, 39},
+                                                           {PlaybackMode::OverlayLoop, 3}});
         CHECK(mirrored == 8);
         CHECK(with_exceptions == 19);
         CHECK(by_chance == std::vector<std::size_t>{12});
         // The game asks for a few animations that no body type has a file for.
         CHECK(missing.size() == 14);
         // Every body type stands by using its stance.
-        CHECK(table.plays(odl::level::creature_action::stand, 0).at(0).way == Way::Loop);
+        CHECK(table.plays(odl::level::creature_action::stand, 0).at(0).mode == PlaybackMode::Loop);
         CHECK_FALSE(table.plays(odl::level::creature_action::stand, 0).at(0).animation);
         CHECK(table.plays(odl::level::creature_action::walk, 0).at(0).animation == 1);
     }

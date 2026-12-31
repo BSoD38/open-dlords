@@ -51,7 +51,7 @@ void each_distance(Settings& settings, Field&& field) {
 template <typename Encounters, typename Field>
 void each_number(Encounters& encounters, Field&& field) {
     field(encounters.wait);
-    field(encounters.way);
+    field(encounters.distance);
     field(encounters.wait_after_fight);
     field(encounters.rest);
 }

@@ -90,7 +90,7 @@ public:
         // The item as it is drawn now.
         level::GroundItem ground_item;
         // The direction of its flight, a unit vector.
-        formats::Vec3 way;
+        formats::Vec3 direction;
         float seconds_left = 0;
         // The damage and accuracy of a missile of the leader. A creature keeps those of its own.
         rules::Weapon weapon{};
@@ -167,7 +167,7 @@ public:
     // While paused, no random encounter starts and the time to the next one does not pass, as while one of the game's
     // screens is up (1.5C `006b0184`). Events go on spawning creatures. They are paused until this is called.
     void pause_encounters(bool paused) { encounters_paused_ = paused; }
-    // The time and the way to the next random encounter, in seconds and world units.
+    // The time and the distance to the next random encounter, in seconds and world units.
     struct EncounterClock {
         float wait = 0;
         float rest = 0;
@@ -356,7 +356,7 @@ private:
     void choose_a_spell(Actor& actor, const std::optional<Target>& target);
     // It casts the spell with this number on its target, or on the creature or member that it heals.
     void start_cast(Actor& actor, std::uint16_t number, std::optional<std::uint32_t> on_who_is_hurt = std::nullopt);
-    bool has_a_clear_way(const Actor& actor, const Target& target) const;
+    bool has_clear_line(const Actor& actor, const Target& target) const;
     // The number of the one on its side that most needs healing.
     std::optional<std::uint32_t> who_is_hurt(const Actor& healer) const;
     // The spells of a cast that leave in this update.
@@ -419,8 +419,8 @@ private:
     bool attacks_in_melee(const data::Character& character) const;
     void shoot_magic_with_the_leader();
     float leader_attack_delay(float seconds, bool melee) const;
-    // The unit vector of the leader's look, raised by `above_it` units of angle.
-    formats::Vec3 way_of_the_look(float above_it = 0) const;
+    // The leader's view direction, a unit vector, raised by `above_it` units of angle.
+    formats::Vec3 look_direction(float above_it = 0) const;
     void land(const MemberLanding& landing);
     void reward_attack(rules::AttackResult::Outcome outcome, std::size_t skill, Actor& target);
     // Pays the leader for the death of a creature that it has hurt, once. Nobody is paid for a summoned one.
@@ -542,8 +542,8 @@ private:
         int fighting = 0;
         int bystanders = 0;
     };
-    // Counts the time and the leader's way to the next random encounter, and spawns it when it is due. `walked`: how
-    // far the leader went in these `seconds`, in world units.
+    // Counts the time and the leader's distance to the next random encounter, and spawns it when it is due. `walked`:
+    // how far the leader went in these `seconds`, in world units.
     void update_encounter_clock(float seconds, float walked);
     void spawn(const EncounterRequest& request);
     struct Spawned;

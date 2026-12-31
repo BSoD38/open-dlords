@@ -298,7 +298,7 @@ TEST_CASE("a beam runs from where it was launched to its target, or to where som
         REQUIRE(effects.endings().size() == 1);
         CHECK(effects.endings()[0].at == from);
     }
-    SUBCASE("one kind reaches 49,152 units the way it was aimed, anew every time, until it is ended") {
+    SUBCASE("one kind reaches 49,152 units in the direction it was aimed, anew every time, until it is ended") {
         const auto lasting = effects.launch(EffectKind{104}, from, {0.0F, 100.0F, 1001.0F});
         REQUIRE(lasting);
         REQUIRE(effects.alive().size() == 2);

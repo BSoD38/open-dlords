@@ -82,7 +82,7 @@ inline TestSceneRulesImage build_scene_rules(std::uint32_t data_address, const o
 
     start_table();
     for (const auto& sounds : rules.door_sounds) {
-        data.u16(sounds.way).u16(0).u16(sounds.arrival);
+        data.u16(sounds.moving).u16(0).u16(sounds.arrival);
     }
     data.fill(12, 0);
     end_table();

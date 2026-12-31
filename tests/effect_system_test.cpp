@@ -723,7 +723,7 @@ TEST_CASE("a beam is a strip to where it ends, turned about itself to face the c
 
 TEST_CASE("lightning grows from over its start to where it ends in 0.3 s, bends anew all the time and fades out") {
     const Vec3 start{0.0F, 32.0F, 1000.0F};
-    const Vec3 way{0.0F, -32.0F, 8000.0F};
+    const Vec3 offset{0.0F, -32.0F, 8000.0F};
     EffectSystem effects(table(), frames());
     CHECK(lightning_of(effects).empty());
     REQUIRE(effects.launch(EffectKind{92}, {0.0F, 0.0F, 1000.0F}, {0.0F, 0.0F, 9000.0F}));
@@ -747,7 +747,7 @@ TEST_CASE("lightning grows from over its start to where it ends in 0.3 s, bends 
     SUBCASE("its tangents change every 0.19 s, the one at its start little by little") {
         effects.advance(0.25F, {}, camera);
         auto before = lightning_of(effects).at(0);
-        const float spread = 0.2F * length(way);
+        const float spread = 0.2F * length(offset);
         // What the tangent turns by in a step, from one end of its spread to the other in 0.19 s.
         const float max_turned = 2.0F * spread * step / 0.19F * 1.01F;
         int changes = 0;
@@ -756,8 +756,8 @@ TEST_CASE("lightning grows from over its start to where it ends in 0.3 s, bends 
             effects.advance(step, {}, camera);
             const auto bolt = lightning_of(effects).at(0);
             CHECK(bolt.end.z == doctest::Approx(9000.0F));
-            const Vec3 at_start = bolt.start_tangent - way;
-            const Vec3 at_end = bolt.end_tangent - way * 0.9F;
+            const Vec3 at_start = bolt.start_tangent - offset;
+            const Vec3 at_end = bolt.end_tangent - offset * 0.9F;
             const Vec3 turned = bolt.start_tangent - before.start_tangent;
             for (const auto axis : {&Vec3::x, &Vec3::y, &Vec3::z}) {
                 CHECK(std::abs(at_start.*axis) <= spread * 1.001F);
@@ -1088,7 +1088,7 @@ TEST_CASE("a cloud is sprites that appear around a place, then rise and fade out
     }
 }
 
-TEST_CASE("a missile that is a model points the way it flies, with an emitter and a trail behind it") {
+TEST_CASE("a missile that is a model points where it flies, with an emitter and a trail behind it") {
     const auto flying_to = [](const Vec3& target) {
         EffectSystem effects(table(), frames());
         REQUIRE(effects.launch(EffectKind{106}, {}, target));
@@ -1491,7 +1491,7 @@ TEST_CASE("a swarm is one emitter that goes with it and stays where it stops, un
     emitter = emitter_of_kind(effects, 82);
     CHECK((emitter == nullptr || emitter->seconds_left <= 0.0F));
 
-    SUBCASE("the other swarm has its own textures, and the kind that creeps two emitters aimed the way it goes") {
+    SUBCASE("the other swarm has its own textures, and the kind that creeps two emitters aimed where it goes") {
         EffectSystem others(table(), frames());
         REQUIRE(others.launch(EffectKind{32}, {}, {0.0F, 0.0F, 1.0F}));
         REQUIRE(others.launch(EffectKind{34}, {}, {1.0F, 0.0F, 0.0F}));

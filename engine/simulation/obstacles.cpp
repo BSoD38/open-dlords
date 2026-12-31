@@ -75,11 +75,11 @@ void add_outlines(std::vector<Obstacle>& obstacles, std::span<const Vec3> triang
     }
 }
 
-// The `meets` functions return the fraction of the line from `from` to `from + way` at which it first hits.
-std::optional<float> meets(const Vec3& from, const Vec3& way, const Vec3& a, const Vec3& b, const Vec3& c) {
+// The `meets` functions return the fraction of the line from `from` to `from + direction` at which it first hits.
+std::optional<float> meets(const Vec3& from, const Vec3& direction, const Vec3& a, const Vec3& b, const Vec3& c) {
     const auto side = b - a;
     const auto other_side = c - a;
-    const auto across = cross(way, other_side);
+    const auto across = cross(direction, other_side);
     const float facing = dot(side, across);
     if (facing == 0.0F) {
         return std::nullopt;
@@ -87,14 +87,14 @@ std::optional<float> meets(const Vec3& from, const Vec3& way, const Vec3& a, con
     const auto off = from - a;
     const float u = dot(off, across) / facing;
     const auto over = cross(off, side);
-    const float v = dot(way, over) / facing;
+    const float v = dot(direction, over) / facing;
     const float share = dot(other_side, over) / facing;
     const bool within = u >= 0.0F && v >= 0.0F && u + v <= 1.0F && share >= 0.0F && share <= 1.0F;
     return within ? std::optional(share) : std::nullopt;
 }
 
 // The same for an upright cylinder at `centre`. A cylinder that the line starts in counts only `from_inside`.
-std::optional<float> meets(const Vec3& from, const Vec3& way, const Body& body, const Vec3& centre,
+std::optional<float> meets(const Vec3& from, const Vec3& direction, const Body& body, const Vec3& centre,
                            bool from_inside = false) {
     float enters = 0.0F;
     float leaves = 1.0F;
@@ -105,9 +105,9 @@ std::optional<float> meets(const Vec3& from, const Vec3& way, const Body& body, 
     const float x = from.x - centre.x;
     const float z = from.z - centre.z;
     const float outside = x * x + z * z - body.radius * body.radius;
-    const float flat = way.x * way.x + way.z * way.z;
+    const float flat = direction.x * direction.x + direction.z * direction.z;
     if (flat > 0.0F) {
-        const float half = x * way.x + z * way.z;
+        const float half = x * direction.x + z * direction.z;
         const float root = half * half - flat * outside;
         if (root < 0.0F) {
             return std::nullopt;
@@ -117,8 +117,8 @@ std::optional<float> meets(const Vec3& from, const Vec3& way, const Body& body, 
         return std::nullopt;
     }
     const float top = centre.y + body.height;
-    if (way.y != 0.0F) {
-        keep((centre.y - from.y) / way.y, (top - from.y) / way.y);
+    if (direction.y != 0.0F) {
+        keep((centre.y - from.y) / direction.y, (top - from.y) / direction.y);
     } else if (from.y < centre.y || from.y > top) {
         return std::nullopt;
     }
@@ -237,7 +237,7 @@ std::optional<float> Obstacles::surface_at(float x, float z, float max_height) c
 }
 
 std::optional<Vec3> Obstacles::meets_a_prop(const Vec3& from, const Vec3& to) const {
-    const auto way = to - from;
+    const auto direction = to - from;
     const Obstacle line{from, to};
     std::optional<float> first;
     const auto keep = [&](std::optional<float> share) {
@@ -255,14 +255,14 @@ std::optional<Vec3> Obstacles::meets_a_prop(const Vec3& from, const Vec3& to) co
                 continue;
             }
             if (prop.body) {
-                keep(meets(from, way, *prop.body, prop.centre));
+                keep(meets(from, direction, *prop.body, prop.centre));
             }
             for (std::size_t i = 0; i + 2 < prop.triangles.size(); i += 3) {
-                keep(meets(from, way, prop.triangles[i], prop.triangles[i + 1], prop.triangles[i + 2]));
+                keep(meets(from, direction, prop.triangles[i], prop.triangles[i + 1], prop.triangles[i + 2]));
             }
         }
     }
-    return first ? std::optional(from + way * *first) : std::nullopt;
+    return first ? std::optional(from + direction * *first) : std::nullopt;
 }
 
 std::optional<Obstacles::MetCreature> Obstacles::meets_a_creature(const Vec3& from, const Vec3& to, float radius,

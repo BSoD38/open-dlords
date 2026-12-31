@@ -39,7 +39,7 @@ struct BeamKind {
 
 // Numbers of MONSOUND.DAT, 0 for none.
 struct DoorSounds {
-    std::uint16_t way = 0;
+    std::uint16_t moving = 0;
     std::uint16_t arrival = 0;
 
     bool operator==(const DoorSounds&) const = default;

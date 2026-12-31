@@ -113,9 +113,9 @@ std::optional<Vec3> hand_of(const Bound& bound, const Surroundings& around) {
 }
 
 void point(Effect& effect) {
-    const Vec3 way = effect.end - effect.position;
-    if (const float away = length(way); away > 0.0F) {
-        effect.direction = way * (1.0F / away);
+    const Vec3 offset = effect.end - effect.position;
+    if (const float away = length(offset); away > 0.0F) {
+        effect.direction = offset * (1.0F / away);
     }
 }
 
@@ -151,15 +151,15 @@ std::optional<std::uint32_t> target_of(const Bound& bound, const Surroundings& a
     return body_of(bound.target, around) ? bound.target : std::nullopt;
 }
 
-Vec3 way_back(const Vec3& from, const Vec3& direction, std::optional<std::uint32_t> to, Random& random,
-              const Surroundings& around) {
+Vec3 return_direction(const Vec3& from, const Vec3& direction, std::optional<std::uint32_t> to, Random& random,
+                      const Surroundings& around) {
     if (const auto sender = body_of(to, around)) {
         const auto beside = [&] {
             return static_cast<float>(random.below(beside_who_sent_it) - beside_who_sent_it / 2);
         };
-        const Vec3 way = sender->position + Vec3{beside(), beside(), beside()} - from;
-        if (const float away = length(way); away > 0.0F) {
-            return way * (1.0F / away);
+        const Vec3 offset = sender->position + Vec3{beside(), beside(), beside()} - from;
+        if (const float away = length(offset); away > 0.0F) {
+            return offset * (1.0F / away);
         }
     }
     return direction * -1.0F;
@@ -187,7 +187,7 @@ Vec3 place_on(const Body& body, std::uint32_t creature, std::optional<std::uint8
 }
 
 std::optional<float> surface_over(const Vec3& place, const std::function<bool(const Vec3& place)>& under_water) {
-    constexpr float highest = 16384.0F;
+    constexpr float max_height = 16384.0F;
     constexpr float stride = 64.0F;
     const auto in_water = [&](float height) { return under_water(Vec3{place.x, height, place.z}); };
     if (!in_water(place.y)) {
@@ -195,7 +195,7 @@ std::optional<float> surface_over(const Vec3& place, const std::function<bool(co
     }
     float under = place.y;
     float over = place.y + stride;
-    while (over - place.y < highest && in_water(over)) {
+    while (over - place.y < max_height && in_water(over)) {
         under = over;
         over += stride;
     }
@@ -505,7 +505,7 @@ ActiveEffects::Step ActiveEffects::fly(Effect& effect, const Vec3& to, const Obs
     }
     if (around.guard_of &&
         around.guard_of(met->creature, effect.position, guards_a_flight_within) == Guard::SendsBack) {
-        effect.direction = way_back(met->at, effect.direction, effect.bound.source, random_, around);
+        effect.direction = return_direction(met->at, effect.direction, effect.bound.source, random_, around);
         effect.bound.source = met->creature;
         effect.bound.target.reset();
         return {met->at};

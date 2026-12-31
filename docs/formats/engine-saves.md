@@ -20,7 +20,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
         "id": "0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3",
         "name": "Adventurer",
         "race": 0,
-        "woman": false,
+        "is_female": false,
         "classes": [1, 0, 0, 0, 0],
         "heraldries": [0],
         "attributes": [15, 12, 13, 12, 14, 10],
@@ -88,7 +88,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 |---|---|
 | `id` | A random UUID in lower case, which the character gets the first time that it is saved and keeps. [Its saved games](#what-the-game-program-does) are kept by it. A file without the key is of a character that has none yet |
 | `name` | In UTF-8, as every text of the file |
-| `race`, `woman` | The race, 0 to 7, and the sex |
+| `race`, `is_female` | The race, 0 to 7, and the sex |
 | `classes` | The five places for a class, in the order taken: 0 for none, and below 0 while the quest for the class is open |
 | `heraldries` | The numbers of those that it has |
 | `attributes` | Strength, intellect, dexterity, agility, vitality and honor, without what gear adds |

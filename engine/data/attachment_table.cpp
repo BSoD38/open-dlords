@@ -134,10 +134,10 @@ const AttachmentTable::ShoulderPair* AttachmentTable::shoulder_pair(std::int32_t
 }
 
 std::int32_t AttachmentTable::shown_on_a_member(std::span<const MembersModel> models, std::int32_t model,
-                                                std::size_t people, bool woman) {
+                                                std::size_t people, bool is_female) {
     const auto found = std::find_if(models.begin(), models.end(),
                                     [model](const MembersModel& of_a_model) { return of_a_model.model == model; });
-    return found != models.end() && people < peoples ? found->shown_as[people][woman ? 1 : 0] : model;
+    return found != models.end() && people < peoples ? found->shown_as[people][is_female ? 1 : 0] : model;
 }
 
 bool AttachmentTable::valid_socket(std::string_view name) {

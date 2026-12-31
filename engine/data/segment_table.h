@@ -73,7 +73,7 @@ struct SegmentEncounters {
     // Time between two timed checks.
     std::int32_t wait = 0;
     // Distance that the party walks between two checks, in world units.
-    std::int32_t way = 0;
+    std::int32_t distance = 0;
     // Time from the end of a fight to the next timed check.
     std::int32_t wait_after_fight = 0;
     // After creatures spawn, this much time does not count towards the next check.

@@ -51,18 +51,18 @@ Vec3 behind(float yaw, float pitch, float distance) {
     return {-std::sin(radians(yaw)) * along, up, -std::cos(radians(yaw)) * along};
 }
 
-// The fraction, 0 to 1, of the way from `focus` to `place` that has room for the camera, including what it sees at
+// The fraction, 0 to 1, of the distance from `focus` to `place` that has room for the camera, including what it sees at
 // its edges. The check extends `margin` past `place`. Otherwise something just behind `place` would block the camera
 // in one frame and not in the next (1.5C `0050c4d0`).
-float room_on_the_way(const Vec3& focus, const Vec3& place, const Barriers& barriers) {
-    const auto way = place - focus;
-    const float distance = length(way);
+float room_on_path(const Vec3& focus, const Vec3& place, const Barriers& barriers) {
+    const auto offset = place - focus;
+    const float distance = length(offset);
     if (!barriers.obstacle || distance <= 0.0F) {
         return 1.0F;
     }
-    const auto ahead = way * (1.0F / distance);
-    const float flat = std::hypot(way.x, way.z);
-    const Vec3 right = flat > 0.0F ? Vec3{way.z / flat, 0.0F, -way.x / flat} : Vec3{1.0F, 0.0F, 0.0F};
+    const auto ahead = offset * (1.0F / distance);
+    const float flat = std::hypot(offset.x, offset.z);
+    const Vec3 right = flat > 0.0F ? Vec3{offset.z / flat, 0.0F, -offset.x / flat} : Vec3{1.0F, 0.0F, 0.0F};
     const Vec3 up = cross(ahead, right);
     float room = distance + margin;
     const auto end = focus + ahead * room;
@@ -118,7 +118,7 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
     }
     const float turn = std::remainder(whom.heading + swing_ - yaw_, units_per_turn);
     yaw_ = std::remainder(yaw_ + (stiff ? turn : turn - eased(turn, 0.0F, ease_of_yaw, seconds)), units_per_turn);
-    follow(pitch_, whom.look, ease_of_pitch, stiff);
+    follow(pitch_, whom.pitch, ease_of_pitch, stiff);
     follow(zoomed_, wanted_distance_, ease_of_zoom, at_once);
     const float farther =
         handling_.orbits
@@ -140,16 +140,16 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
     // The raise depends on the room at the unraised position and the full zoom distance. With the current distance it
     // would oscillate without end: rise over a low wall, move back out, come down and be blocked again.
     const auto unraised = focus_raised_by(0.0F);
-    const float room = room_on_the_way(unraised, unraised + behind(yaw_, pitch_, zoomed_), barriers);
+    const float room = room_on_path(unraised, unraised + behind(yaw_, pitch_, zoomed_), barriers);
     follow(raise_, (1.0F - room) * max_raise, ease_of_raise, at_once);
     const auto focus = focus_raised_by(raise_);
-    distance_ *= room_on_the_way(focus, focus + behind(yaw_, pitch_, distance_), barriers);
+    distance_ *= room_on_path(focus, focus + behind(yaw_, pitch_, distance_), barriers);
     const auto place = focus + behind(yaw_, pitch_, distance_);
     if (stiff) {
         position_ = place;
     } else {
         position_ = place + (position_ - place) * std::exp(-ease_of_place * seconds);
-        position_ = focus + (position_ - focus) * room_on_the_way(focus, position_, barriers);
+        position_ = focus + (position_ - focus) * room_on_path(focus, position_, barriers);
     }
     keep_off_the_surface(position_, head, barriers);
     if (barriers.ground) {
@@ -157,12 +157,12 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
     }
 
     const Vec3 aim{whom.feet.x, whom.feet.y + whom.height * looked_at + raise_, whom.feet.z};
-    const auto way = aim - position_;
-    const float flat = std::hypot(way.x, way.z);
+    const auto offset = aim - position_;
+    const float flat = std::hypot(offset.x, offset.z);
     if (flat > 1.0F) {
-        facing_ = std::atan2(way.x, way.z);
+        facing_ = std::atan2(offset.x, offset.z);
     }
-    follow(tilt_, std::atan2(way.y, flat),
+    follow(tilt_, std::atan2(offset.y, flat),
            barriers.ground && !whom.in_the_air ? ease_of_tilt_in_the_open : ease_of_tilt, stiff);
 }
 

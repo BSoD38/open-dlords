@@ -186,8 +186,8 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
             }
         }
         for (std::size_t people = 0; people < peoples_to_pick; ++people) {
-            for (const bool woman : {false, true}) {
-                const auto& body = body_of(odl::data::party_body_type(people, woman));
+            for (const bool is_female : {false, true}) {
+                const auto& body = body_of(odl::data::party_body_type(people, is_female));
                 for (const auto socket :
                      {odl::level::RightHand, odl::level::LeftHand, odl::level::Helm, odl::level::MembersShield,
                       odl::level::RightShoulder, odl::level::LeftShoulder, odl::level::RightUpperArm,
@@ -584,7 +584,7 @@ RELEASE_TEST_CASE("game data: every look that a member of the party picks has it
         // The game has the torso alone of four kinds of armour, or less.
         CHECK(kinds_without_a_file == std::set<int>{2, 9, 11, 12, 16});
         // Of what an item puts on a body, the gloves of kind 2 have no file for five of the
-        // peoples, and the torso of kind 12 has one for the women alone.
+        // peoples, and the torso of kind 12 has one for the female body types alone.
         CHECK(worn_as.size() == 74);
         CHECK(worn_without_a_file == std::set<std::pair<std::size_t, std::size_t>>{{2, BodyTextureTable::Hands},
                                                                                    {12, BodyTextureTable::Torso}});

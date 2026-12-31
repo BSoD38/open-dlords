@@ -14,7 +14,7 @@ namespace odl::rules {
 struct Choice {
     std::string name;
     std::uint8_t race = 0;
-    bool woman = false;
+    bool is_female = false;
     // 1 to 4: Fighter, Mage, Adept, Rogue.
     std::uint8_t first_class = 1;
     // Index of one of the first five heraldries.

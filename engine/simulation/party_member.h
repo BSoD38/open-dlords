@@ -76,7 +76,7 @@ public:
     // Returns what it lost.
     int lose(std::int32_t hit_points, const rules::CombatRules& combat_rules, bool from_a_big_body_type = false);
     // Poison takes one hit point, which neither wakes it nor makes it stagger.
-    void suffer_poison();
+    void take_poison_damage();
     // A hit that does no damage still staggers it, like a hit of 0 damage.
     void feel(const rules::CombatRules& combat_rules);
     // Advances its breathing by `seconds`. `max_breath` is how long it can hold its breath, in seconds. Out of the

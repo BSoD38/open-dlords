@@ -22,7 +22,7 @@ inline constexpr float heading_units_per_turn = 1024.0F;
 
 float heading_towards(const formats::Vec3& from, const formats::Vec3& to);
 // The unit vector along a heading.
-formats::Vec3 way_of(float heading);
+formats::Vec3 direction_of(float heading);
 
 // From 0 to `count` - 1.
 std::size_t random_below(std::minstd_rand& random, std::size_t count);
@@ -39,7 +39,7 @@ using UnderWater = std::function<bool(const formats::Vec3& place)>;
 
 // How a creature proceeds: straight to its destination, first to a `detour` around an obstacle, or not at all
 // (`barred`).
-struct WayOn {
+struct PathResult {
     std::optional<formats::Vec3> detour;
     bool barred = false;
 };
@@ -94,7 +94,7 @@ public:
     // The first point where the line from `from` to `to` meets a solid of the level, the ground of the overworld or a
     // prop. Nothing when the line is clear.
     std::optional<formats::Vec3> meets(const formats::Vec3& from, const formats::Vec3& to) const;
-    // Whether the straight way from `feet` to `place` has a floor and no wall. A creature that `floats`, in the air or
+    // Whether the straight line from `feet` to `place` has a floor and no wall. A creature that `floats`, in the air or
     // in water, needs no floor.
     bool walkable(const formats::Vec3& feet, const formats::Vec3& place, bool floats = false) const;
     // The height of the feet at a waypoint. A waypoint is at eye height above the feet.
@@ -150,7 +150,7 @@ private:
 
 // A walking creature, in world units: 16 per level unit. It also flies and swims.
 struct Walk {
-    // The height above its feet from which a creature looks for its way.
+    // The height above its feet from which a creature looks for its path.
     static constexpr float eye_height = 1024.0F;
     // A creature closer than this has arrived.
     static constexpr float arrival = 32.0F;
@@ -183,7 +183,7 @@ struct Walk {
     std::optional<float> own_depth;
     // The depth of water over its feet that it goes no deeper than, or that a swimmer stays in: see `Paths::allows`.
     float depth() const { return own_depth.value_or(body.height / 2.0F); }
-    // Set while it flies or swims. It then goes up or down towards the next point of its way, but its feet stay
+    // Set while it flies or swims. It then goes up or down towards the next point of its path, but its feet stay
     // between `min_y` and `max_y`.
     struct Floating {
         float min_y = 0;
@@ -218,23 +218,23 @@ struct Walk {
     float turn_to(float wanted, float seconds);
 
 private:
-    // Checks whether the way to `next` is clear. Starts a search for another way if it is not, or may not be.
+    // Checks whether the path to `next` is clear. Starts a search for another path if it is not, or may not be.
     void look_ahead(const formats::Vec3& next, const Paths& paths);
     // The distance that it walks in `seconds`.
     float reach_in(float seconds) const;
-    // The position reached with no floor under it, by a step of this length to `aim` on the way to `next`.
+    // The position reached with no floor under it, by a step of this length to `aim` on the path to `next`.
     formats::Vec3 through_the_air(const formats::Vec3& aim, const formats::Vec3& next, float step,
                                   const Paths& paths) const;
 
     std::optional<formats::Vec3> goal_;
     // The waypoints of its route, last first.
     std::vector<std::size_t> route_;
-    WayOn way_on_;
+    PathResult path_result_;
     float until_look_ = 0;
     // The next search result, computed on another thread. It is taken after a fixed time, so that the speed of the
     // thread does not change the behaviour. The search uses the paths, and a walk that is destroyed waits for it.
-    std::future<WayOn> way_to_come_;
-    float until_way_ = 0;
+    std::future<PathResult> next_path_result_;
+    float until_path_result_ = 0;
     // How long it has been blocked.
     float held_ = 0;
     // Ramps from 0 to 1, or to -1, in the first second of a turn.

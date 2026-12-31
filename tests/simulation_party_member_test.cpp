@@ -229,10 +229,10 @@ TEST_CASE("a member does not turn while it jumps, and does not jump again before
     run(member, {}, world.paths, 0.25F);
     const float high = member.feet().y;
     steering.turn = 100.0F;
-    steering.look = 1000.0F;
+    steering.pitch = 1000.0F;
     member.update(frame, steering, world.paths);
     CHECK(member.heading() == 0.0F);
-    CHECK(member.look() == PartyMovement::lowest_look);
+    CHECK(member.pitch() == PartyMovement::max_pitch);
     CHECK(member.feet().y - high < 30.0F);
 }
 
@@ -246,9 +246,9 @@ TEST_CASE("a push throws a member back until a wall or its own end stops it, on 
         return member.feet();
     };
     // The push carries the member half of the speed it loses before it stops at 480.
-    constexpr float way = (3360.0F - 480.0F) / 2.0F;
-    CHECK(pushed_by({3360, 0, 0}, frame).x == doctest::Approx(way).epsilon(0.02));
-    CHECK(pushed_by({3360, 0, 0}, 1.0F / 200.0F).x == doctest::Approx(way).epsilon(0.02));
+    constexpr float distance = (3360.0F - 480.0F) / 2.0F;
+    CHECK(pushed_by({3360, 0, 0}, frame).x == doctest::Approx(distance).epsilon(0.02));
+    CHECK(pushed_by({3360, 0, 0}, 1.0F / 200.0F).x == doctest::Approx(distance).epsilon(0.02));
     // The vertical part of a push is lost.
     CHECK(pushed_by({3360, 2000, 0}, frame) == pushed_by({3360, 0, 0}, frame));
     // Pushes at the same time add up, to at most 8192.
@@ -263,7 +263,7 @@ TEST_CASE("a push throws a member back until a wall or its own end stops it, on 
     CHECK(at_the_wall.z < 0.0F);
     CHECK(at_the_wall.z > -300.0F * units);
     const auto on_its_way = pushed_by({3360, 0, 0}, frame, forward());
-    CHECK(on_its_way.x == doctest::Approx(way).epsilon(0.02));
+    CHECK(on_its_way.x == doctest::Approx(distance).epsilon(0.02));
     CHECK(on_its_way.z > 7000.0F);
 
     // It stands while it is pushed.
@@ -359,9 +359,9 @@ TEST_CASE("a member swims with its head over the water, dives where it looks and
 
     auto diver = member;
     Steering down = forward();
-    down.look = 500.0F;
+    down.pitch = 500.0F;
     diver.update(frame, down, world.paths);
-    down.look = 0.0F;
+    down.pitch = 0.0F;
     run(diver, down, world.paths, 1.0F);
     CHECK(diver.motion() == Motion::Swims);
     CHECK(diver.feet().y < floats_at - 800.0F);
@@ -383,16 +383,16 @@ TEST_CASE("a member swims with its head over the water, dives where it looks and
 
 TEST_CASE("a member stays at the surface until it looks far down, and then keeps its depth while it swims") {
     const World lake({box({-4000, -1000, -4000}, {4000, -900, 4000})}, box({-4000, -900, -4000}, {4000, 0, 4000}));
-    const auto looks = [](float look) {
+    const auto looks = [](float pitch) {
         Steering steering = forward();
-        steering.look = look - 60.0F;
+        steering.pitch = pitch - 60.0F;
         return steering;
     };
     const float floats_at = -0.8F * height;
-    for (const float look : {60.0F, 130.0F}) {
-        CAPTURE(look);
+    for (const float pitch : {60.0F, 130.0F}) {
+        CAPTURE(pitch);
         auto swimmer = lake.member_at({0, floats_at, 0});
-        swimmer.update(frame, looks(look), lake.paths);
+        swimmer.update(frame, looks(pitch), lake.paths);
         run(swimmer, forward(), lake.paths, 5.0F);
         CHECK(swimmer.feet().y == doctest::Approx(floats_at).epsilon(0.001));
         CHECK(swimmer.tilt() == 0.0F);
@@ -403,15 +403,15 @@ TEST_CASE("a member stays at the surface until it looks far down, and then keeps
     CHECK(diver.feet().y < -height);
 
     Steering levels_out = forward();
-    levels_out.look = -200.0F;
+    levels_out.pitch = -200.0F;
     diver.update(frame, levels_out, lake.paths);
     const float deep = diver.feet().y;
     run(diver, forward(), lake.paths, 2.0F);
-    CHECK(diver.look() == 0.0F);
+    CHECK(diver.pitch() == 0.0F);
     CHECK(diver.feet().y == doctest::Approx(deep));
 
     Steering looks_up = forward();
-    looks_up.look = -192.0F;
+    looks_up.pitch = -192.0F;
     diver.update(frame, looks_up, lake.paths);
     run(diver, forward(), lake.paths, 10.0F);
     CHECK(diver.feet().y == doctest::Approx(floats_at).epsilon(0.001));
@@ -419,10 +419,10 @@ TEST_CASE("a member stays at the surface until it looks far down, and then keeps
 
 TEST_CASE("the body of a member under water leans to where it looks") {
     const World lake({box({-4000, -1000, -4000}, {4000, -900, 4000})}, box({-4000, -900, -4000}, {4000, 0, 4000}));
-    const auto tilt_at = [&](float look, Steering steering) {
+    const auto tilt_at = [&](float pitch, Steering steering) {
         auto member = lake.member_at({0, -400.0F * units, 0});
         auto looks = steering;
-        looks.look = look - 60.0F;
+        looks.pitch = pitch - 60.0F;
         member.update(frame, looks, lake.paths);
         CHECK(std::abs(member.tilt()) <= 256.0F * frame * 1.001F);
         run(member, steering, lake.paths, 1.0F);
@@ -443,7 +443,7 @@ TEST_CASE("the body of a member under water leans to where it looks") {
     simulation::PartyMember swimmer(30, {0, -400.0F * units, 0}, 256.0F, table);
     CHECK(swimmer.drawn().pitch == 0.0F);
     Steering down = forward();
-    down.look = 500.0F;
+    down.pitch = 500.0F;
     swimmer.movement.update(frame, down, lake.paths);
     run(swimmer.movement, forward(), lake.paths, 1.5F);
     const auto feet = swimmer.movement.feet();
@@ -487,9 +487,9 @@ TEST_CASE("a member does not run in water, however deep, and jumps from it as fr
 TEST_CASE("one that is under water sinks, and one in lava stands on it") {
     World world({box({-4000, -1000, -4000}, {4000, -900, 4000})}, box({-4000, -900, -4000}, {4000, -10, 4000}));
     auto diver = world.member_at({0, -400.0F * units, 0});
-    Steering level_look;
-    level_look.look = -60.0F;
-    diver.update(frame, level_look, world.paths);
+    Steering levelled;
+    levelled.pitch = -60.0F;
+    diver.update(frame, levelled, world.paths);
     const float high = diver.feet().y;
     run(diver, {}, world.paths, 1.0F);
     CHECK(diver.feet().y == doctest::Approx(high - 500.0F).epsilon(0.01));
@@ -562,16 +562,16 @@ TEST_CASE("a member gets about on the overworld, and no further than its edge") 
 }
 
 TEST_CASE("a member swings in the combo of its weapon stance, and each hit lands after its time") {
-    using Way = data::ActionTable::Way;
+    using PlaybackMode = data::ActionTable::PlaybackMode;
     namespace action = level::creature_action;
     constexpr float wait = 0.5F;
     data::ActionTable table;
     table.actions.resize(200);
-    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
-    table.actions[action::jump].plays = {{Way::Loop, 7, 7, std::nullopt, 0.0F, 0.0F}};
-    table.actions[101].plays = {{Way::Over, 175, 175, std::nullopt, 0.0F, 0.0F}};
-    table.actions[102].plays = {{Way::Over, 176, 176, std::nullopt, 0.0F, 0.0F}};
-    table.actions[103].plays = {{Way::Over, 177, 177, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::stand].plays = {{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::jump].plays = {{PlaybackMode::Loop, 7, 7, std::nullopt, 0.0F, 0.0F}};
+    table.actions[101].plays = {{PlaybackMode::Overlay, 175, 175, std::nullopt, 0.0F, 0.0F}};
+    table.actions[102].plays = {{PlaybackMode::Overlay, 176, 176, std::nullopt, 0.0F, 0.0F}};
+    table.actions[103].plays = {{PlaybackMode::Overlay, 177, 177, std::nullopt, 0.0F, 0.0F}};
     const World world({ground});
     model::AnimationSet set;
     for (const std::uint8_t number : std::array<std::uint8_t, 5>{0, 7, 175, 176, 177}) {
@@ -604,7 +604,7 @@ TEST_CASE("a member swings in the combo of its weapon stance, and each hit lands
             member.strike(wait, quickness);
             now += frame;
             member.update(frame, now, {}, world.paths);
-            const auto* over = member.playing().find(model::Playback::Role::Over);
+            const auto* over = member.playing().find(model::Playback::Role::Overlay);
             if (over == nullptr || over->started < now - frame / 2.0) {
                 swung.emplace_back();
                 continue;
@@ -659,17 +659,17 @@ TEST_CASE("a member swings in the combo of its weapon stance, and each hit lands
 
 TEST_CASE("the move that ends a combo roots a member and lands more than once, and the Steam release starts it on "
           "a held button") {
-    using Way = data::ActionTable::Way;
+    using PlaybackMode = data::ActionTable::PlaybackMode;
     namespace action = level::creature_action;
     constexpr float wait = 0.5F;
     constexpr std::uint8_t one_weapon = 1;
     constexpr std::uint8_t pair = 3;
     data::ActionTable table;
     table.actions.resize(200);
-    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
-    table.actions[101].plays = {{Way::Over, 175, 175, std::nullopt, 0.0F, 0.0F}};
-    table.actions[102].plays = {{Way::Over, 176, 176, std::nullopt, 0.0F, 0.0F}};
-    table.actions[121].plays = {{Way::Over, 178, 178, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::stand].plays = {{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    table.actions[101].plays = {{PlaybackMode::Overlay, 175, 175, std::nullopt, 0.0F, 0.0F}};
+    table.actions[102].plays = {{PlaybackMode::Overlay, 176, 176, std::nullopt, 0.0F, 0.0F}};
+    table.actions[121].plays = {{PlaybackMode::Overlay, 178, 178, std::nullopt, 0.0F, 0.0F}};
     const World world({ground});
     model::AnimationSet set;
     for (const std::uint8_t number : std::array<std::uint8_t, 4>{0, 175, 176, 178}) {
@@ -689,7 +689,7 @@ TEST_CASE("the move that ends a combo roots a member and lands more than once, a
         return member;
     };
     const auto shown_by = [](const simulation::PartyMember& member) {
-        const auto* over = member.playing().find(model::Playback::Role::Over);
+        const auto* over = member.playing().find(model::Playback::Role::Overlay);
         return over != nullptr ? over->number : -1;
     };
     const rules::MemberAttacker skilled{.steam_version = true, .skilled = true};
@@ -789,17 +789,17 @@ TEST_CASE("the move that ends a combo roots a member and lands more than once, a
 }
 
 TEST_CASE("a light stagger keeps a member from attacking and shows over what it does, and a heavy one stops it") {
-    using Way = data::ActionTable::Way;
+    using PlaybackMode = data::ActionTable::PlaybackMode;
     using Role = model::Playback::Role;
     namespace action = level::creature_action;
     constexpr float wait = 0.5F;
     data::ActionTable table;
     table.actions.resize(200);
-    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
-    table.actions[action::walk].plays = {{Way::Loop, 1, 1, std::nullopt, 0.0F, 0.0F}};
-    table.actions[101].plays = {{Way::Over, 175, 175, std::nullopt, 0.0F, 0.0F}};
-    table.actions[action::wince].plays = {{Way::Over, 42, 42, std::nullopt, 0.0F, 0.0F}};
-    table.actions[action::stagger].plays = {{Way::Once, 43, 43, std::uint8_t{0}, 0.0F, 0.0F}};
+    table.actions[action::stand].plays = {{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::walk].plays = {{PlaybackMode::Loop, 1, 1, std::nullopt, 0.0F, 0.0F}};
+    table.actions[101].plays = {{PlaybackMode::Overlay, 175, 175, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::wince].plays = {{PlaybackMode::Overlay, 42, 42, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::stagger].plays = {{PlaybackMode::Once, 43, 43, std::uint8_t{0}, 0.0F, 0.0F}};
     const World world({ground});
     const rules::CombatRules combat_rules(false);
     data::Character character;
@@ -836,7 +836,7 @@ TEST_CASE("a light stagger keeps a member from attacking and shows over what it 
     CHECK(character.hit_points == 998);
     auto from = member.movement.feet();
     CHECK(!hit_lands_within(0.1F, forward()));
-    CHECK(plays(Role::Over) == 42);
+    CHECK(plays(Role::Overlay) == 42);
     CHECK(plays(Role::Base) == 1);
     CHECK(length(member.movement.feet() - from) > 10.0F);
     CHECK(!hit_lands_within(1.0F));
@@ -865,16 +865,16 @@ TEST_CASE("a light stagger keeps a member from attacking and shows over what it 
 }
 
 TEST_CASE("a member holds its guard up by the rule of each release, goes slowly behind it and stands as in a fight") {
-    using Way = data::ActionTable::Way;
+    using PlaybackMode = data::ActionTable::PlaybackMode;
     using Role = model::Playback::Role;
     namespace action = level::creature_action;
     constexpr float wait = 0.5F;
     data::ActionTable table;
     table.actions.resize(200);
     const auto loops = [&](std::size_t number, std::uint8_t animation) {
-        table.actions[number].plays = {{Way::Loop, animation, animation, std::nullopt, 0.0F, 0.0F}};
+        table.actions[number].plays = {{PlaybackMode::Loop, animation, animation, std::nullopt, 0.0F, 0.0F}};
     };
-    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::stand].plays = {{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
     loops(action::walk, 1);
     loops(action::run, 2);
     loops(action::jump, 7);
@@ -883,11 +883,11 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
     loops(action::guard_to_the_left, 28);
     loops(action::guard_back, 29);
     loops(action::guard_forward, 45);
-    table.actions[101].plays = {{Way::Over, 175, 175, std::nullopt, 0.0F, 0.0F}};
-    table.actions[action::wince].plays = {{Way::Over, 42, 42, std::nullopt, 0.0F, 0.0F}};
+    table.actions[101].plays = {{PlaybackMode::Overlay, 175, 175, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::wince].plays = {{PlaybackMode::Overlay, 42, 42, std::nullopt, 0.0F, 0.0F}};
     for (const std::uint8_t idle : std::array<std::uint8_t, 5>{32, 33, 37, 38, 39}) {
         const auto animation = static_cast<std::uint8_t>(idle + 100);
-        table.actions[idle].plays = {{Way::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
+        table.actions[idle].plays = {{PlaybackMode::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
     }
     const World world({ground});
     const rules::CombatRules collectors(false);
@@ -938,10 +938,10 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
     };
     Steering blocks;
     blocks.blocks = true;
-    const auto going = [&](bool Steering::* way, bool Steering::* other = nullptr) {
+    const auto going = [&](bool Steering::* direction, bool Steering::* other = nullptr) {
         auto steering = blocks;
         steering.runs = true;
-        steering.*way = true;
+        steering.*direction = true;
         if (other != nullptr) {
             steering.*other = true;
         }
@@ -1064,7 +1064,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         member.strike(wait, 1.0F);
         fighting.live(frame, rules, blocks);
         CHECK(!member.guards());
-        CHECK(fighting.plays(Role::Over) == 175);
+        CHECK(fighting.plays(Role::Overlay) == 175);
         CHECK(fighting.live(0.7F, rules, blocks));
         fighting.live(0.2F, rules, blocks);
         CHECK(member.guards());
@@ -1099,7 +1099,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
 
     SUBCASE("it drinks a potion with its guard down, and is busy with it for a time") {
         table.actions[level::creature_action::use_item].plays = {
-            {data::ActionTable::Way::Over, 152, 152, std::nullopt, 0.0F, 0.0F}};
+            {data::ActionTable::PlaybackMode::Overlay, 152, 152, std::nullopt, 0.0F, 0.0F}};
         Fighting fighting(table, world);
         auto& member = fighting.member;
         fighting.live(1.0F, steam.guard(), blocks);
@@ -1109,7 +1109,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         REQUIRE(member.can_use_items());
         member.use_item(1.8F);
         fighting.live(frame, steam.guard());
-        CHECK(fighting.plays(Role::Over) == 152);
+        CHECK(fighting.plays(Role::Overlay) == 152);
         CHECK(!member.can_use_items());
         member.strike(wait, 1.0F);
         CHECK(!fighting.live(1.7F, steam.guard()));
@@ -1130,14 +1130,14 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
             fighting.live(2.0F, collectors.guard());
             member.strike(wait, 1.0F);
             fighting.live(frame, collectors.guard());
-            REQUIRE(fighting.plays(Role::Over) == 175);
+            REQUIRE(fighting.plays(Role::Overlay) == 175);
         };
         // The member as it was made stands at once.
         CHECK(!member.playing().find(Role::Base)->in);
         swings();
         // Another model alone goes on with what the member plays.
         member.start(fighting.set, fighting.now);
-        CHECK(fighting.plays(Role::Over) == 175);
+        CHECK(fighting.plays(Role::Overlay) == 175);
 
         member.dress_again(member.style());
         CHECK(member.playing().layers.empty());
@@ -1155,7 +1155,7 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
             member.dress_again(5);
             CHECK(member.style() == 5);
             member.start(fighting.set, fighting.now);
-            CHECK(fighting.plays(Role::Over) == -1);
+            CHECK(fighting.plays(Role::Overlay) == -1);
             CHECK(!fighting.live(1.0F, collectors.guard()));
             CHECK(fighting.plays() == 0);
         }
@@ -1163,13 +1163,13 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
 }
 
 TEST_CASE("a member coughs without a break for as long as it is ill, and no longer") {
-    using Way = data::ActionTable::Way;
+    using PlaybackMode = data::ActionTable::PlaybackMode;
     using Role = model::Playback::Role;
     namespace action = level::creature_action;
     data::ActionTable table;
     table.actions.resize(200);
-    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
-    table.actions[rules::action::coughing].plays = {{Way::Held, 81, 81, std::nullopt, 0.25F, 0.0F}};
+    table.actions[action::stand].plays = {{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    table.actions[rules::action::coughing].plays = {{PlaybackMode::OverlayLoop, 81, 81, std::nullopt, 0.25F, 0.0F}};
     const World world({ground});
     data::Character character;
     character.hit_points = 1000;
@@ -1195,16 +1195,16 @@ TEST_CASE("a member coughs without a break for as long as it is ill, and no long
 
     ill_for = 5.0F;
     pass(frame);
-    REQUIRE(member.playing().find(Role::Held) != nullptr);
-    const auto cough = *member.playing().find(Role::Held);
+    REQUIRE(member.playing().find(Role::OverlayLoop) != nullptr);
+    const auto cough = *member.playing().find(Role::OverlayLoop);
     CHECK(cough.number == 81);
     pass(4.0F);
-    REQUIRE(member.playing().find(Role::Held) != nullptr);
-    CHECK(member.playing().find(Role::Held)->started == cough.started);
+    REQUIRE(member.playing().find(Role::OverlayLoop) != nullptr);
+    CHECK(member.playing().find(Role::OverlayLoop)->started == cough.started);
 
     ill_for = 0.0F;
     pass(frame);
-    CHECK(member.playing().find(Role::Held) == nullptr);
+    CHECK(member.playing().find(Role::OverlayLoop) == nullptr);
     pass(0.5F);
     CHECK(!shows_a_cough());
 
@@ -1217,15 +1217,15 @@ TEST_CASE("a member coughs without a break for as long as it is ill, and no long
 }
 
 TEST_CASE("a member gets up before a hold ends, falls again when it is held anew, and dies even while it is frozen") {
-    using Way = data::ActionTable::Way;
+    using PlaybackMode = data::ActionTable::PlaybackMode;
     using Role = model::Playback::Role;
     namespace action = level::creature_action;
     data::ActionTable table;
     table.actions.resize(200);
     const auto once = [&](std::size_t number, std::uint8_t animation, std::uint8_t next) {
-        table.actions[number].plays = {{Way::Once, animation, animation, next, 0.0F, 0.0F}};
+        table.actions[number].plays = {{PlaybackMode::Once, animation, animation, next, 0.0F, 0.0F}};
     };
-    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::stand].plays = {{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
     once(action::die, 50, 55);
     once(action::stagger, 43, 0);
     once(rules::action::paralysed, 230, 231);
@@ -1289,24 +1289,24 @@ TEST_CASE("a member gets up before a hold ends, falls again when it is held anew
 }
 
 TEST_CASE("what a member plays follows from how it moves") {
-    using Way = data::ActionTable::Way;
+    using PlaybackMode = data::ActionTable::PlaybackMode;
     namespace action = level::creature_action;
     data::ActionTable table;
     table.actions.resize(200);
     const auto loops = [&](std::size_t number, std::uint8_t animation) {
-        table.actions[number].plays = {{Way::Loop, animation, animation, std::nullopt, 0.0F, 0.0F}};
+        table.actions[number].plays = {{PlaybackMode::Loop, animation, animation, std::nullopt, 0.0F, 0.0F}};
     };
-    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::stand].plays = {{PlaybackMode::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
     loops(action::walk, 1);
     loops(action::wade, 40);
     loops(action::jump, 7);
-    table.actions[action::land].plays = {{Way::Once, 8, 8, std::uint8_t{0}, 0.0F, 0.0F}};
-    table.actions[action::land_hard].plays = {{Way::Once, 19, 19, std::uint8_t{0}, 0.0F, 0.0F}};
+    table.actions[action::land].plays = {{PlaybackMode::Once, 8, 8, std::uint8_t{0}, 0.0F, 0.0F}};
+    table.actions[action::land_hard].plays = {{PlaybackMode::Once, 19, 19, std::uint8_t{0}, 0.0F, 0.0F}};
     for (const std::uint8_t idle : std::array<std::uint8_t, 5>{32, 33, 37, 38, 39}) {
         const auto animation = static_cast<std::uint8_t>(idle + 100);
-        table.actions[idle].plays = {{Way::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
+        table.actions[idle].plays = {{PlaybackMode::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
     }
-    table.actions[34].plays = {{Way::Over, 72, 72, std::nullopt, 0.0F, 0.0F}};
+    table.actions[34].plays = {{PlaybackMode::Overlay, 72, 72, std::nullopt, 0.0F, 0.0F}};
     const World world({ground});
     simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table);
     model::AnimationSet set;
@@ -1335,12 +1335,12 @@ TEST_CASE("what a member plays follows from how it moves") {
     CHECK(plays_after({}, 1.5F) == 0);
     CHECK(plays_after({}, 2.0F) == 132);
     CHECK(plays_after(forward(), frame) == 1);
-    // From here on the member plays the game's idle animations in order, none of them on the `Over` layer.
+    // From here on the member plays the game's idle animations in order, none of them on the `Overlay` layer.
     std::vector<int> idles;
     int before = 1;
     for (int i = 0; i < 60 * 60; ++i) {
         const int plays = plays_after({}, frame);
-        CHECK(member.playing().find(model::Playback::Role::Over) == nullptr);
+        CHECK(member.playing().find(model::Playback::Role::Overlay) == nullptr);
         if (plays != before && plays >= 100) {
             idles.push_back(plays);
         }

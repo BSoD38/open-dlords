@@ -53,7 +53,7 @@ bool read_numbers(ByteReader& reader, Numbers& numbers, std::int32_t min, std::i
 
 struct Races {
     decltype(CharacterRules::races) races;
-    decltype(CharacterRules::woman_affinities) woman_affinities;
+    decltype(CharacterRules::female_affinities) female_affinities;
 };
 
 std::optional<Races> read_races(ByteReader& reader) {
@@ -64,7 +64,7 @@ std::optional<Races> read_races(ByteReader& reader) {
     };
     const bool fits = read_all(&Race::attributes, 1, max_attribute) &&
                       read_all(&Race::affinities, -max_affinity, max_affinity) &&
-                      read_numbers(reader, found.woman_affinities, -max_affinity, max_affinity) &&
+                      read_numbers(reader, found.female_affinities, -max_affinity, max_affinity) &&
                       read_all(&Race::resistances, 0, 100);
     return fits ? std::optional(found) : std::nullopt;
 }
@@ -371,7 +371,7 @@ CharacterRules extract_character_rules(const PeImage& image) {
     CharacterRules rules;
     const auto races = find_table(image, file, "the races", read_races);
     rules.races = races.races;
-    rules.woman_affinities = races.woman_affinities;
+    rules.female_affinities = races.female_affinities;
 
     // The code holds the addresses of a skill's state and required level, not of the start of a row.
     const auto list = find_table(image, file, "the list of skills", read_skill_list, 4);

@@ -83,7 +83,7 @@ Growth::LevelExperience Growth::experience_of_level(int level) const {
 
 int Growth::price(const data::Character& member, data::Attribute attribute) const {
     return steam_version_ ? 1
-                          : collectors::attribute_price(*rules_, {member.race, member.woman}, attribute,
+                          : collectors::attribute_price(*rules_, {member.race, member.is_female}, attribute,
                                                         attribute_in_use(member, attribute));
 }
 

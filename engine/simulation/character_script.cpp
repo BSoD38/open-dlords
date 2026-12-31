@@ -821,7 +821,7 @@ std::int32_t CharacterScript::call(const NpcOperand& function, const Situation& 
     case Quest: return quest(argument(1));
     // With a value of 0, this asks whether nobody has started the quest.
     case QuestOfParty: return quest(argument()) == argument(1) ? 1 : 0;
-    case Gender: return of_member(argument(), [](const data::Character& who) { return who.woman ? 1 : 0; });
+    case Gender: return of_member(argument(), [](const data::Character& who) { return who.is_female ? 1 : 0; });
     case Race: return of_member(argument(), [](const data::Character& who) { return who.race; });
     case ClassInSlot:
         return of_member(-1, [&](const data::Character& who) {

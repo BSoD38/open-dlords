@@ -66,9 +66,9 @@ private:
 formats::Vec3 towards(float column, float row, VkExtent2D size = frame_size) {
     const auto width = static_cast<float>(size.width);
     const auto height = static_cast<float>(size.height);
-    const auto way =
+    const auto direction =
         glm::normalize(glm::vec3{(column / width * 2.0F - 1.0F) * width / height, 1.0F - row / height * 2.0F, 1.0F});
-    return {way.x, way.y, way.z};
+    return {direction.x, direction.y, direction.z};
 }
 
 using Pixel = std::array<std::uint32_t, 2>;
@@ -196,7 +196,9 @@ TEST_CASE("the stars behind the camera and those outside the frame's edges are n
         return;
     }
     SkyScene scene(*graphics);
-    const auto behind = [](const formats::Vec3& way) { return formats::Vec3{-way.x, -way.y, -way.z}; };
+    const auto behind = [](const formats::Vec3& direction) {
+        return formats::Vec3{-direction.x, -direction.y, -direction.z};
+    };
     scene.renderer.set_stars(std::vector<sky::Star>{
         {towards(3.5F, 60.5F), 255},
         {behind(towards(12.5F, 12.5F)), 255},
@@ -703,7 +705,7 @@ TEST_CASE("a model of the sky is lit by one light at the viewer: by the distance
         check_colour(draw(wall_over_the_frame(), light_at_the_viewer(colour, 1250.0F)), 0.0F, 0.0F, {41, 20, 10});
         check_colour(draw(wall_over_the_frame(), light_at_the_viewer(colour, 900.0F)), 0.0F, 0.0F, black);
     }
-    SUBCASE("it is scaled by the cosine of the angle between the normal and the way to the light") {
+    SUBCASE("it is scaled by the cosine of the angle between the normal and the direction to the light") {
         check_colour(draw(wall_over_the_frame({0.0F, 0.6F, -0.8F}), light_at_the_viewer(colour)), 0.0F, 0.0F,
                      {163, 82, 41});
         // The normal of a model's vertex need not be of unit length.

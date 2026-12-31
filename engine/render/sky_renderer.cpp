@@ -73,9 +73,9 @@ struct Corner {
     glm::vec4 light;
 };
 
-glm::vec3 normalized_or(const glm::vec3& way, const glm::vec3& otherwise) {
-    const float length = glm::length(way);
-    return length > 0.0F ? way / length : otherwise;
+glm::vec3 normalized_or(const glm::vec3& direction, const glm::vec3& otherwise) {
+    const float length = glm::length(direction);
+    return length > 0.0F ? direction / length : otherwise;
 }
 
 formats::Vec3 plain(const glm::vec3& v) {

@@ -799,7 +799,7 @@ SceneEvents::SentDoor SceneEvents::order_of(Trigger& trigger, const EventScripts
     }
     if (opcode == EventScripts::RotateDoor) {
         sent.open = operand(3) == 0;
-        sent.on_and_on = true;
+        sent.loops = true;
     }
     return sent;
 }
@@ -809,7 +809,7 @@ bool SceneEvents::send_door(Trigger& trigger, const EventScripts::Instruction& i
     const auto sent = order_of(trigger, instruction);
     std::erase_if(waiting_, [&](const Waiting& waiting) { return waiting.door == sent.door; });
     std::optional<std::int32_t> while_set;
-    if (sent.on_and_on) {
+    if (sent.loops) {
         const auto* flag_of_it = argument(trigger, instruction, 2);
         while_set = flag_of_it != nullptr ? *flag_of_it : 0;
         if (flag(*while_set) == 0) {
@@ -937,15 +937,15 @@ void SceneEvents::launch(Trigger& trigger, const EventScripts::Instruction& inst
         launched.level = operand(9);
         launched.from = place(3);
         launched.onto_the_ground = launched.level == SceneBounds::terrain;
-        launched.way = launched.onto_the_ground ? place(6) : place(6) - launched.from;
+        launched.direction = launched.onto_the_ground ? place(6) : place(6) - launched.from;
     } else if (operand(3) > 0) {
         launched.prop = object_of(operand(3));
         launched.level = static_cast<std::int32_t>(launched.prop->level());
         launched.from_its_bone = instruction.opcode == EventScripts::LaunchFromProp;
         const auto last = static_cast<float>(operand(4));
         const float angle = last * (2.0F * std::numbers::pi_v<float> / full_turn);
-        launched.way = launched.from_its_bone ? Vec3{std::sin(angle), 0.0F, std::cos(angle)} * reach
-                                              : Vec3{0.0F, last, 0.0F};
+        launched.direction =
+            launched.from_its_bone ? Vec3{std::sin(angle), 0.0F, std::cos(angle)} * reach : Vec3{0.0F, last, 0.0F};
     } else {
         return;
     }

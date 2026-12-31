@@ -219,7 +219,7 @@ void MovingDoors::send(std::size_t door, const Order& order, std::optional<std::
             moving.speed = order.speed;
             moving.sent = true;
             moving.left = order.max_distance;
-            moving.on_and_on = order.on_and_on;
+            moving.loops = order.loops;
         }
     }
     if (partner && *partner != door) {
@@ -234,7 +234,7 @@ void MovingDoors::stop(std::size_t door) {
     auto& moving = doors_.at(door);
     moving.course = Course::Stopped;
     moving.sent = false;
-    moving.on_and_on = false;
+    moving.loops = false;
 }
 
 std::vector<data::LevelState::Door> MovingDoors::state() const {
@@ -270,7 +270,7 @@ void MovingDoors::open(bool wanted) {
 bool MovingDoors::are_open() const { return std::ranges::any_of(doors_, &Moving::opens); }
 
 void MovingDoors::turn_back(Moving& moving) const {
-    if (moving.on_and_on) {
+    if (moving.loops) {
         return;
     }
     if (moving.left) {
@@ -290,7 +290,7 @@ bool MovingDoors::arrives(std::size_t door) {
     const bool at_the_end = !moving.door.rotates_endlessly() && moving.course == Course::Forth &&
                             moving.position == (moving.opens ? moving.door.open_at : 0.0F);
     const bool far_enough = moving.left && *moving.left <= 0.0F;
-    if (!moving.sent || moving.on_and_on || !(at_the_end || far_enough)) {
+    if (!moving.sent || moving.loops || !(at_the_end || far_enough)) {
         return false;
     }
     arrivals_.push_back({moving.door.id, moving.opens, at_the_end});
@@ -325,7 +325,7 @@ bool MovingDoors::update(float seconds, const AskClearance& ask) {
             }
             continue;
         }
-        moving_ = moving_ || !(endless || moving.on_and_on);
+        moving_ = moving_ || !(endless || moving.loops);
         const auto placement = door.placement(position);
         if (ask) {
             auto next = placements_;
@@ -345,7 +345,7 @@ bool MovingDoors::update(float seconds, const AskClearance& ask) {
                 continue;
             }
         }
-        const bool starts_again = moving.on_and_on && position == door.open_at;
+        const bool starts_again = moving.loops && position == door.open_at;
         moving.position = starts_again ? 0.0F : position;
         placements_[door.model] = starts_again ? door.placement(0.0F) : placement;
         moved = true;

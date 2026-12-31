@@ -133,7 +133,7 @@ TEST_CASE("a spell puts what it summons ahead of its caster, at the most a group
     // caster stands in the way of the second and the third place, so the last comes in the next row.
     constexpr std::array<std::pair<float, float>, 4> places{{{-2, -2}, {1, -2}, {2, -2}, {-2, -1}}};
     const float away = 1536.0F + field.simulation->leader()->movement.body().height / 2.0F;
-    const Vec3 spot = start + simulation::way_of(64.0F) * away;
+    const Vec3 spot = start + simulation::direction_of(64.0F) * away;
     constexpr float cell = 1280.0F;
     for (std::size_t i = 0; i < spawns.size(); ++i) {
         CHECK(spawns[i].monster == 540);
@@ -221,7 +221,7 @@ TEST_CASE("a monster goes for the leader when that is nearer than a summoned cre
     const auto leaders = field.from_the_leader(foe);
     const auto beside = [&](float nearer) {
         field.actor(ally).life.set_position(field.actor(foe).creature.position +
-                                            simulation::way_of(100.0F) * (leaders - nearer));
+                                            simulation::direction_of(100.0F) * (leaders - nearer));
         field.live(0.5F);
         return field.target_of(foe);
     };
@@ -236,8 +236,8 @@ TEST_CASE("a summoned creature has a wider view than a monster") {
     const auto ally = field.summon_one(beast, {.body_type = 2, .speed = 0});
     field.actor(ally).life.set_position(start);
     field.send_the_leader_away();
-    field.add(start + simulation::way_of(350.0F) * 8000.0F, first, monster, {.speed = 0}, 350.0F);
-    field.add(start + simulation::way_of(440.0F) * 7000.0F, second, monster, {.speed = 0}, 440.0F);
+    field.add(start + simulation::direction_of(350.0F) * 8000.0F, first, monster, {.speed = 0}, 350.0F);
+    field.add(start + simulation::direction_of(440.0F) * 7000.0F, second, monster, {.speed = 0}, 440.0F);
     for (int i = 0; i < 60 && !field.target_of(ally); ++i) {
         field.live(frame);
     }
@@ -531,15 +531,15 @@ TEST_CASE("the sweep of a creature meets each of those beside it") {
     creature.set_melee_attack({{.body_type = lashing}, 4.0F});
     creature.set_target(second);
     const auto beside = [&](float x, float z) { return made.position + Vec3{x, 0.0F, z}; };
-    constexpr float tall = 1648.0F;
+    constexpr float height = 1648.0F;
     const std::vector<simulation::Fellow> others{
-        {first, 0, made.position, tall, 10, true, true},
-        {second, 0, beside(1200.0F, 0.0F), tall, 10, true, true},
-        {second + 1, 0, beside(1000.0F, 700.0F), tall, 10, true, true},
-        {second + 2, 0, beside(1000.0F, -700.0F), tall, 0, false, true},
-        {second + 3, 0, beside(9000.0F, 0.0F), tall, 10, true, true},
+        {first, 0, made.position, height, 10, true, true},
+        {second, 0, beside(1200.0F, 0.0F), height, 10, true, true},
+        {second + 1, 0, beside(1000.0F, 700.0F), height, 10, true, true},
+        {second + 2, 0, beside(1000.0F, -700.0F), height, 0, false, true},
+        {second + 3, 0, beside(9000.0F, 0.0F), height, 10, true, true},
     };
-    const simulation::Target target{.feet = others[1].feet, .body = {300.0F, tall}, .number = second};
+    const simulation::Target target{.feet = others[1].feet, .body = {300.0F, height}, .number = second};
     const auto leader = simulation::target_at(beside(1000.0F, 600.0F));
     std::minstd_rand random;
     simulation::WorldFlags flags;

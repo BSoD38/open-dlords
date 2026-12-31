@@ -92,7 +92,7 @@ SpellTable SpellTable::parse(std::span<const std::byte> file) {
         spell.place = reader.read<std::uint8_t>();
         spell.purpose = static_cast<Spell::Purpose>(reader.read<std::uint8_t>());
         spell.aims_at_an_enemy = reader.read<std::uint8_t>() != 0;
-        spell.needs_a_clear_way = reader.read<std::uint8_t>() != 0;
+        spell.needs_clear_line = reader.read<std::uint8_t>() != 0;
         spell.cast_time_ms = reader.read<std::uint16_t>();
         spell.learned_at_level = reader.read<std::uint8_t>();
         spell.caster_action = reader.read<std::int16_t>();
@@ -117,7 +117,7 @@ std::vector<std::byte> SpellTable::serialize() const {
         append(file, spell.place, 1);
         append(file, spell.purpose, 1);
         append(file, spell.aims_at_an_enemy ? 1 : 0, 1);
-        append(file, spell.needs_a_clear_way ? 1 : 0, 1);
+        append(file, spell.needs_clear_line ? 1 : 0, 1);
         append(file, spell.cast_time_ms, 2);
         append(file, spell.learned_at_level, 1);
         append(file, static_cast<std::uint16_t>(spell.caster_action), 2);

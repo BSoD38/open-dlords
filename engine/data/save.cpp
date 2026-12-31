@@ -309,7 +309,7 @@ void to_json(Json& json, const Character& character) {
     }
     json["name"] = character.name;
     json["race"] = character.race;
-    json["woman"] = character.woman;
+    json["is_female"] = character.is_female;
     json["classes"] = character.classes;
     auto& heraldries = json["heraldries"] = Json::array();
     for (std::size_t number = 0; number < Character::heraldry_count; ++number) {
@@ -363,7 +363,7 @@ void from_json(const Json& json, Character& character) {
     }
     json.at("name").get_to(character.name);
     character.race = static_cast<std::uint8_t>(one_of(json.at("race"), CharacterRules::race_count, "race"));
-    json.at("woman").get_to(character.woman);
+    json.at("is_female").get_to(character.is_female);
     json.at("classes").get_to(character.classes);
     for (const auto& heraldry : json.at("heraldries")) {
         character.heraldries |= std::uint64_t{1} << one_of(heraldry, Character::heraldry_count, "heraldry");
@@ -493,7 +493,7 @@ Character character_of(const formats::SavedGame::Member& member, const ItemTable
     character.name = formats::utf8_of(member.name);
     character.race = static_cast<std::uint8_t>(
         std::clamp<std::int32_t>(member.race, 0, std::int32_t{CharacterRules::race_count} - 1));
-    character.woman = member.gender != 0;
+    character.is_female = member.gender != 0;
     character.classes = member.classes;
     std::ranges::transform(member.attributes, character.attributes.begin(),
                            &formats::SavedGame::Attribute::without_gear);

@@ -46,13 +46,13 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
     if (!what || what->monster > spawning_->monsters->count()) {
         return 0;
     }
-    const float half_the_height = (is_member ? leader_->movement.body().height : creature->life.tall()) / 2.0F;
+    const float half_the_height = (is_member ? leader_->movement.body().height : creature->life.body_height()) / 2.0F;
     const auto middle = (is_member ? leader_->movement.feet() : creature->life.position()) +
                         Vec3{0.0F, half_the_height, 0.0F};
     const float heading = is_member ? leader_->movement.heading() : creature->life.heading();
     std::optional<Vec3> spot;
     for (const float turn : turns) {
-        spot = on_the_ground(middle + way_of(heading + turn) * (half_the_height + before_the_caster));
+        spot = on_the_ground(middle + direction_of(heading + turn) * (half_the_height + before_the_caster));
         if (spot && is_free(*spot, room_of_a_creature)) {
             break;
         }
@@ -64,7 +64,7 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
         return 0;
     }
     const auto kind = formats::MonsterRecord::parse(spawning_->monsters->record(what->monster));
-    const float tall = body_of(formats::MonsterRecord{}).height;
+    const float height = body_of(formats::MonsterRecord{}).height;
     const int count = std::clamp(rules::roll(kind.group, random_), 1, what->count);
     int come = 0;
     for (int tried = 0; tried < static_cast<int>(data::EncounterTable::cell_count) && come < count &&
@@ -72,7 +72,7 @@ int Simulation::summon(std::uint32_t caster, std::size_t spell, int above, float
          ++tried) {
         const auto place = place_in_a_cell(*spot, tried, min_cell_width, true);
         if (!place || in_water(*place) ||
-            (come > 0 && paths_.level() != nullptr && !paths_.sees(*place, tall, *spot, tall))) {
+            (come > 0 && paths_.level() != nullptr && !paths_.sees(*place, height, *spot, height))) {
             continue;
         }
         spawn_at(what->monster, *place, heading, level::Hides, what->stronger).summoned = {caster, what->seconds,

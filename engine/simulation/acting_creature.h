@@ -232,7 +232,7 @@ public:
     float heading() const { return walk_.heading; }
     const Body& body() const { return walk_.body; }
     // The height of its body and the radius in its record, even if it does not collide.
-    float tall() const { return tall_; }
+    float body_height() const { return body_height_; }
     float record_radius() const { return record_radius_; }
     const Behaviour& behaviour() const { return behaviour_; }
     // Whether it is invisible, because it hides in the ground or its script hides it.
@@ -370,8 +370,8 @@ private:
     void start_step(Side side, const Surroundings& around);
     void take_step(float seconds, const Surroundings& around);
     // `beside`: where it goes to stay with the one that it follows.
-    void choose_way(const Surroundings& around, const std::optional<formats::Vec3>& destination,
-                    const std::optional<formats::Vec3>& beside);
+    void choose_path(const Surroundings& around, const std::optional<formats::Vec3>& destination,
+                     const std::optional<formats::Vec3>& beside);
     void choose_pace();
     // The place where it stays with the one of `Behaviour::follows` (1.5C `00495e70`): on its own side of that one,
     // or where that one stands when it cannot walk straight there. Nothing while it has a target, is sent somewhere
@@ -389,7 +389,7 @@ private:
     std::optional<CharacterScript> script_;
     Behaviour behaviour_;
     // The height of its body, even if it does not collide.
-    float tall_ = 0;
+    float body_height_ = 0;
     // The radius in its record, the reach of the weapon in its hand, and that of its melee weapon.
     float record_radius_ = 0;
     float reach_ = 0;

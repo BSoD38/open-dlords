@@ -63,9 +63,9 @@ glm::dvec3 in_doubles(const formats::Vec3& place) {
     return {place.x, place.y, place.z};
 }
 
-glm::vec3 normalized_or(const glm::vec3& way, const glm::vec3& otherwise) {
-    const float length = glm::length(way);
-    return length > 0.0F ? way / length : otherwise;
+glm::vec3 normalized_or(const glm::vec3& direction, const glm::vec3& otherwise) {
+    const float length = glm::length(direction);
+    return length > 0.0F ? direction / length : otherwise;
 }
 
 } // namespace

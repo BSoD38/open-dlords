@@ -233,7 +233,7 @@ TEST_CASE("the mouse turns the leader, or the camera round it, and the keys do s
     auto input = controls.take(frame);
     CHECK(input.steering.turn == doctest::Approx(20.0F * 1.5F * of_a_count));
     CHECK(input.steering.turn == doctest::Approx(6.80357F));
-    CHECK(input.steering.look == doctest::Approx(-5.0F * 0.75F * of_a_count));
+    CHECK(input.steering.pitch == doctest::Approx(-5.0F * 0.75F * of_a_count));
     CHECK(input.swing == 0.0F);
     CHECK(controls.take(frame).steering.turn == 0.0F);
 
@@ -248,15 +248,15 @@ TEST_CASE("the mouse turns the leader, or the camera round it, and the keys do s
     controls.handle(key(SDL_SCANCODE_KP_4, true));
     controls.handle(key(SDL_SCANCODE_PAGEDOWN, true));
     float turned = 0.0F;
-    float looked = 0.0F;
+    float pitched = 0.0F;
     for (int i = 0; i < 120; ++i) {
         input = controls.take(frame);
         turned += input.steering.turn;
-        looked += input.steering.look;
+        pitched += input.steering.pitch;
     }
     CHECK(turned < -300.0F);
     CHECK(turned > -384.0F);
-    CHECK(looked == doctest::Approx(-turned * 128.0F / 192.0F));
+    CHECK(pitched == doctest::Approx(-turned * 128.0F / 192.0F));
 }
 
 RELEASE_TEST_CASE("game data: the play scene has the leader go about with the camera behind it") {
@@ -284,9 +284,9 @@ RELEASE_TEST_CASE("game data: the play scene has the leader go about with the ca
             CHECK(length(play->leader().movement.feet() - placed) < 40.0F);
             const auto from = play->leader().movement.feet();
             const auto behind = [&] {
-                const auto way = play->leader().movement.feet() - play->camera().position();
+                const auto offset = play->leader().movement.feet() - play->camera().position();
                 const float heading = play->leader().movement.heading() * 6.2831853F / 1024.0F;
-                return way.x * std::sin(heading) + way.z * std::cos(heading);
+                return offset.x * std::sin(heading) + offset.z * std::cos(heading);
             };
             CHECK(behind() > 500.0F);
             CHECK(behind() < 2500.0F);
@@ -410,7 +410,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         const auto first = play->character();
         CHECK(first.name == "Adventurer");
         CHECK(first.race == 0);
-        CHECK(!first.woman);
+        CHECK(!first.is_female);
         CHECK(first.classes == std::array<std::int8_t, 5>{1, 0, 0, 0, 0});
         CHECK(first.heraldries == 1);
         CHECK(first.attributes == std::array<std::int16_t, 6>{15, 12, 13, 12, 14, 10});
@@ -429,7 +429,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         auto elf = first;
         elf.name = "Elwen";
         elf.race = 1;
-        elf.woman = true;
+        elf.is_female = true;
         elf.carried = {{120, 1, false}};
         elf.quests[83] = 1;
         elf.acquaintances[37].flags = 2;
@@ -988,7 +988,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         // A goblin approaches with a full-body animation, with nothing held on its upper body.
         const auto& stalks = game.tables.actions.plays(level::creature_action::stalk, goblin);
         REQUIRE(stalks.size() == 1);
-        CHECK(stalks.front().way == data::ActionTable::Way::Loop);
+        CHECK(stalks.front().mode == data::ActionTable::PlaybackMode::Loop);
         CHECK(stalks.front().animation == std::optional<std::uint8_t>(46));
         // The animations seen of the leader's three-swing combo and of a goblin's two chops.
         std::set<int> swung;
@@ -998,7 +998,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
             return playback != nullptr ? playback->find(role) : nullptr;
         };
         const auto over = [&](const model::Playback* playback) {
-            const auto* layer = layer_of(playback, Role::Over);
+            const auto* layer = layer_of(playback, Role::Overlay);
             return layer != nullptr ? int{layer->number} : -1;
         };
         // The goblins' full-body animations, when each was knocked down, and who has bled.
@@ -1016,8 +1016,8 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
                     continue;
                 }
                 chopped.insert(over(actor.playing()));
-                // No goblin has a `Held` layer in any frame.
-                CHECK(layer_of(actor.playing(), Role::Held) == nullptr);
+                // No goblin has a `OverlayLoop` layer in any frame.
+                CHECK(layer_of(actor.playing(), Role::OverlayLoop) == nullptr);
                 const auto* base = layer_of(actor.playing(), Role::Base);
                 if (base == nullptr) {
                     continue;
@@ -1031,7 +1031,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
                     fell[i] = base->started;
                 }
                 // A goblin that was knocked down starts no chop for 1.75 seconds.
-                const auto* chop = layer_of(actor.playing(), Role::Over);
+                const auto* chop = layer_of(actor.playing(), Role::Overlay);
                 if (fell[i] && chop != nullptr && chop->started > *fell[i]) {
                     CHECK(chop->started - *fell[i] >= 1.75 - 2.0 * double{frame});
                 }
@@ -1045,7 +1045,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
                 }
             }
         }
-        // A light hit also plays on the `Over` layer.
+        // A light hit also plays on the `Overlay` layer.
         constexpr int winces = 42;
         swung.erase(-1);
         swung.erase(winces);
@@ -1157,9 +1157,9 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin that was struck dead st
         in_town.members.front().position = {-45056.0F, 1024.0F, 4736.0F};
         play->load(in_town);
         const auto& props = play->level()->props.props;
-        const auto way_out = std::ranges::find(props, 7U, &level::PlacedProp::object);
-        REQUIRE(way_out != props.end());
-        const auto place = way_out->position;
+        const auto exit_prop = std::ranges::find(props, 7U, &level::PlacedProp::object);
+        REQUIRE(exit_prop != props.end());
+        const auto place = exit_prop->position;
         const formats::Vec3 arrival{-45056.0F, 1024.0F, 4736.0F};
         const auto try_to_leave = [&](data::Save save) {
             use(std::move(save), {place.x, arrival.y, place.z}, simulation::heading_towards(arrival, place));
@@ -1228,7 +1228,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member breaks one crate as it 
         CHECK(broken().empty());
         play->advance(frame, strikes);
         CHECK(broken().empty());
-        CHECK(play->leader().playing().find(model::Playback::Role::Over) != nullptr);
+        CHECK(play->leader().playing().find(model::Playback::Role::Overlay) != nullptr);
         CHECK(wait() == 1);
         CHECK(broken() == std::vector{struck});
 
@@ -1375,8 +1375,8 @@ RELEASE_TEST_CASE("game data: in the play scene a member opens a chest on the ov
         REQUIRE(both.size() == 2);
         // They can lie so close together that the member stands nearer to the second one.
         const auto away = [&](const simulation::GroundItems::Item& item) {
-            const auto way = item.ground_item.position - play->leader().movement.feet();
-            return std::hypot(way.x, way.z);
+            const auto offset = item.ground_item.position - play->leader().movement.feet();
+            return std::hypot(offset.x, offset.z);
         };
         const auto& farther = away(both[0]) <= away(both[1]) ? both[1] : both[0];
         play->use_what_is_ahead();
@@ -1968,7 +1968,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member changes its weapons and
             CHECK(in_hand() == claymore);
             run(1.0F);
             CHECK(in_hand() == bow);
-            const auto over = play->leader().playing().find(model::Playback::Role::Over);
+            const auto over = play->leader().playing().find(model::Playback::Role::Overlay);
             CHECK(over == nullptr);
 
             // A saved game has all of it.
@@ -2062,15 +2062,15 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait has the head of a l
         render::OffscreenTarget portrait_target(*graphics, {scene::portrait_size, scene::portrait_size});
         Play play(*graphics, frames.render_pass(), game, quiet());
         for (std::uint8_t race = 0; race < data::CharacterRules::race_count; ++race) {
-            for (const bool woman : {false, true}) {
-                if (woman && data::party_body_type(race, true) == data::party_body_type(race, false)) {
+            for (const bool is_female : {false, true}) {
+                if (is_female && data::party_body_type(race, true) == data::party_body_type(race, false)) {
                     continue;
                 }
                 CAPTURE(race);
-                CAPTURE(woman);
+                CAPTURE(is_female);
                 rules::Choice choice;
                 choice.race = race;
-                choice.woman = woman;
+                choice.is_female = is_female;
                 play.play_as(choice);
                 // Without the helm, which reaches past the head.
                 auto bare = play.save();
@@ -2159,7 +2159,7 @@ RELEASE_TEST_CASE("game data: in the play scene an orbiting camera leaves the le
             return input;
         };
         const auto view = [&] { return play->camera().ahead(); };
-        // The way that the leader faces, against the way that the camera looks over the ground.
+        // The direction that the leader faces, against the direction that the camera looks over the ground.
         const auto faces_away = [&] {
             const float heading = play->leader().movement.heading() * 6.2831853F / 1024.0F;
             const auto ahead = view();

@@ -361,43 +361,43 @@ TEST_CASE("Playback eases what it plays in and what that replaces out") {
     SUBCASE("what plays over the base outweighs it, and is eased out over its last half second") {
         REQUIRE(playback.play_over(set, 10, 1.0, 0.25F));
         CHECK(1.0F == weight(Role::Base, 2.0));
-        CHECK(0.0F == weight(Role::Over, 1.0));
-        CHECK(12.875F == weight(Role::Over, 1.125));
-        CHECK(100.0F == weight(Role::Over, 2.0));
-        CHECK(100.0F == weight(Role::Over, 4.5));
-        CHECK(12.875F == weight(Role::Over, 4.75));
-        CHECK(0.0F == weight(Role::Over, 5.0));
+        CHECK(0.0F == weight(Role::Overlay, 1.0));
+        CHECK(12.875F == weight(Role::Overlay, 1.125));
+        CHECK(100.0F == weight(Role::Overlay, 2.0));
+        CHECK(100.0F == weight(Role::Overlay, 4.5));
+        CHECK(12.875F == weight(Role::Overlay, 4.75));
+        CHECK(0.0F == weight(Role::Overlay, 5.0));
 
         // The current animation has less time left than the replacement takes to ease in.
         REQUIRE(playback.play_over(set, 11, 4.875, 0.25F));
         CHECK(playback.find(Role::Leaving)->ends == 5.0);
-        CHECK(playback.find(Role::Over)->number == 11);
+        CHECK(playback.find(Role::Overlay)->number == 11);
         playback.update(6.0);
         CHECK(playback == Playback{{Layer{Role::Base, 0, 0.0}}});
     }
     SUBCASE("what plays over the base at half the speed lasts twice as long") {
         REQUIRE(playback.play_over(set, 10, 1.0, 0.25F, 0.5F));
-        CHECK(playback.find(Role::Over)->ends == 9.0);
-        CHECK(playback.find(Role::Over)->speed == 0.5F);
-        CHECK(100.0F == weight(Role::Over, 8.5));
-        CHECK(12.875F == weight(Role::Over, 8.75));
+        CHECK(playback.find(Role::Overlay)->ends == 9.0);
+        CHECK(playback.find(Role::Overlay)->speed == 0.5F);
+        CHECK(100.0F == weight(Role::Overlay, 8.5));
+        CHECK(12.875F == weight(Role::Overlay, 8.75));
         REQUIRE(playback.hold_over(set, 11, 1.0, 0.0F, 0.5F));
-        CHECK(playback.find(Role::Held)->speed == 0.5F);
+        CHECK(playback.find(Role::OverlayLoop)->speed == 0.5F);
     }
     SUBCASE("what is held over the base stays until it is let go") {
         REQUIRE(playback.hold_over(set, 11, 1.0, 0.25F));
-        CHECK(6.4375F == weight(Role::Held, 1.125));
-        CHECK(50.0F == weight(Role::Held, 1000.0));
+        CHECK(6.4375F == weight(Role::OverlayLoop, 1.125));
+        CHECK(50.0F == weight(Role::OverlayLoop, 1000.0));
         REQUIRE(playback.play_over(set, 10, 1.5));
-        CHECK(playback.find(Role::Held));
+        CHECK(playback.find(Role::OverlayLoop));
         playback.let_go(2.0, 0.5F);
-        CHECK_FALSE(playback.find(Role::Held));
+        CHECK_FALSE(playback.find(Role::OverlayLoop));
         CHECK(50.0F == weight(Role::Leaving, 2.0));
         CHECK(0.0F == weight(Role::Leaving, 2.5));
 
         REQUIRE(playback.hold_over(set, 11, 3.0));
         playback.let_go(3.5, 0.0F);
-        CHECK_FALSE(playback.find(Role::Held));
+        CHECK_FALSE(playback.find(Role::OverlayLoop));
     }
 }
 

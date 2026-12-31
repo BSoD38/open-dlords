@@ -69,7 +69,7 @@ struct Character {
     std::string id;
     std::string name;
     std::uint8_t race = 0;
-    bool woman = false;
+    bool is_female = false;
     // In the order taken, 0 for none, and below 0 while the quest for one is open.
     std::array<std::int8_t, class_slots> classes{};
     // One bit for each.
@@ -141,16 +141,16 @@ struct Character {
 };
 
 // The index in the body table of a party member of this race and sex (1.5C `004d7e90`).
-constexpr std::size_t party_body_type(std::size_t race, bool woman) {
+constexpr std::size_t party_body_type(std::size_t race, bool is_female) {
     switch (race) {
     case 1:
-    case 7: return woman ? 66 : 65;
+    case 7: return is_female ? 66 : 65;
     case 2: return 49;
     case 3: return 64;
     case 4: return 33;
     case 5: return 76;
     case 6: return 75;
-    default: return woman ? 32 : 30;
+    default: return is_female ? 32 : 30;
     }
 }
 

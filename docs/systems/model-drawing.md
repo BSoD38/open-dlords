@@ -42,7 +42,7 @@ their skeletons. 72 files hold several models; in 10 of them the file's animatio
 that would move a later one.
 
 The routines differ in the weight they give the animation and in how they ease it in and
-out, which [creature-animation.md](creature-animation.md#four-ways-to-play) has with the
+out, which [creature-animation.md](creature-animation.md#four-playback-modes) has with the
 blending of several animations. This section is about one.
 
 Granny ties the animation to the model by names (granny `50016330`):

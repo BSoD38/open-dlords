@@ -93,7 +93,7 @@ CharacterRules CharacterRules::parse(std::span<const std::byte> file) {
         read_bytes_into(reader, race.affinities);
         read_bytes_into(reader, race.resistances);
     }
-    read_bytes_into(reader, rules.woman_affinities);
+    read_bytes_into(reader, rules.female_affinities);
     rules.skills.resize(reader.read<std::uint8_t>());
     for (auto& skill : rules.skills) {
         skill.price_factor = reader.read<float>();
@@ -141,7 +141,7 @@ std::vector<std::byte> CharacterRules::serialize() const {
         append_bytes(file, race.affinities);
         append_bytes(file, race.resistances);
     }
-    append_bytes(file, woman_affinities);
+    append_bytes(file, female_affinities);
     append(file, skills.size(), 1);
     for (const auto& skill : skills) {
         append_float(file, skill.price_factor);

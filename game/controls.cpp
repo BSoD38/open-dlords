@@ -14,9 +14,9 @@ namespace {
 constexpr float share_of_a_count = 0.8F * (2.0F - 1.0F / 64.0F) / 7.0F;
 // In units of angle, 1024 to a full turn.
 constexpr float turn_of_a_count = 1.5F * share_of_a_count;
-constexpr float look_of_a_count = 0.75F * share_of_a_count;
+constexpr float pitch_of_a_count = 0.75F * share_of_a_count;
 constexpr float turn_by_keys = 192.0F;
-constexpr float look_by_keys = 128.0F;
+constexpr float pitch_by_keys = 128.0F;
 constexpr float ease_of_keys = 5.0F;
 
 } // namespace
@@ -85,7 +85,7 @@ Controls::Command Controls::handle(const SDL_Event& event) {
         break;
     case SDL_EVENT_MOUSE_MOTION:
         turn(event.motion.xrel * turn_of_a_count);
-        next_.steering.look += event.motion.yrel * look_of_a_count;
+        next_.steering.pitch += event.motion.yrel * pitch_of_a_count;
         return Command::None;
     case SDL_EVENT_MOUSE_WHEEL:
         next_.zoom += event.wheel.y;
@@ -161,7 +161,7 @@ Controls::Input Controls::take(float seconds) {
         return now * seconds;
     };
     turn(rate(turn_rate_, turn_by_keys, Action::TurnRight, Action::TurnLeft));
-    next_.steering.look += rate(look_rate_, look_by_keys, Action::LookDown, Action::LookUp);
+    next_.steering.pitch += rate(pitch_rate_, pitch_by_keys, Action::LookDown, Action::LookUp);
     next_.steering.forward = held(Action::Forward);
     next_.steering.back = held(Action::Back);
     next_.steering.left = held(Action::Left);

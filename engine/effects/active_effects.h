@@ -104,7 +104,7 @@ struct Surroundings {
     // The height at which the ground holds an object placed at a point.
     std::function<std::optional<float>(const formats::Vec3& place)> ground_at;
     // The first creature, other than `but` and those that nothing flies at, that a ball of this radius touches on
-    // its way from `from` to `to`.
+    // its path from `from` to `to`.
     std::function<std::optional<Met>(const formats::Vec3& from, const formats::Vec3& to, float radius,
                                      std::optional<std::uint32_t> but)>
         creature_on;
@@ -147,8 +147,8 @@ const Flight* flight_of(const Bound& bound, const Surroundings& around);
 std::optional<std::uint32_t> target_of(const Bound& bound, const Surroundings& around);
 // The direction in which something that flew along `direction` goes when a guard at `from` sends it back at the
 // creature `to`: a little beside that one, or back the way it came if that one is not there (1.5C `0051e240`).
-formats::Vec3 way_back(const formats::Vec3& from, const formats::Vec3& direction, std::optional<std::uint32_t> to,
-                       Random& random, const Surroundings& around);
+formats::Vec3 return_direction(const formats::Vec3& from, const formats::Vec3& direction,
+                               std::optional<std::uint32_t> to, Random& random, const Surroundings& around);
 
 // Lightning starts this high over where it is launched.
 inline constexpr float over_the_start_of_lightning = 32.0F;

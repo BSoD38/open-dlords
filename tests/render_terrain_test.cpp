@@ -307,25 +307,25 @@ TEST_CASE("a tile's texture is mapped by the tile's 90-degree rotation steps, mi
         std::array<Rgb, 4> quarters;
     };
     // Unrotated, the texture's left is the tile's lower x and its top the higher z.
-    const std::array<Laid, 6> ways{{{0, false, {red, green, blue_of_texture, white}},
-                                    {1, false, {blue_of_texture, red, white, green}},
-                                    {2, false, {white, blue_of_texture, green, red}},
-                                    {3, false, {green, white, red, blue_of_texture}},
-                                    {0, true, {green, red, white, blue_of_texture}},
-                                    {1, true, {white, green, blue_of_texture, red}}}};
+    const std::array<Laid, 6> cases{{{0, false, {red, green, blue_of_texture, white}},
+                                     {1, false, {blue_of_texture, red, white, green}},
+                                     {2, false, {white, blue_of_texture, green, red}},
+                                     {3, false, {green, white, red, blue_of_texture}},
+                                     {0, true, {green, red, white, blue_of_texture}},
+                                     {1, true, {white, green, blue_of_texture, red}}}};
     TerrainScene scene(*graphics);
     scene.renderer.load({1, 4, {}, nullptr});
     scene.renderer.set_texture(0, four_colours565);
     // One tile fills the frame.
     scene.look_straight_at(3.5 * tile_size, 6.5 * tile_size, static_cast<float>(cell_size));
-    for (const auto& way : ways) {
-        CAPTURE(way.turns);
-        CAPTURE(way.flipped);
+    for (const auto& laid : cases) {
+        CAPTURE(laid.turns);
+        CAPTURE(laid.flipped);
         auto tree = tiles_of_one_texture();
-        tile_at(tree, 3, 6).quarter_turns = way.turns;
-        tile_at(tree, 3, 6).flipped = way.flipped;
+        tile_at(tree, 3, 6).quarter_turns = laid.turns;
+        tile_at(tree, 3, 6).flipped = laid.flipped;
         scene.set_block(level_ground(), tree);
-        check_quarters(scene.draw(), way.quarters);
+        check_quarters(scene.draw(), laid.quarters);
     }
 }
 

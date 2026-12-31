@@ -74,7 +74,7 @@ struct AttachmentTable {
         bool operator==(const ShoulderPair&) const = default;
     };
 
-    // The models that a party member shows in place of an item's model, by race and by whether the member is a woman.
+    // The models that a party member shows in place of an item's model, by race and by whether the member is female.
     struct MembersModel {
         std::int32_t model = 0;
         std::array<std::array<std::int32_t, 2>, peoples> shown_as{};
@@ -104,8 +104,8 @@ struct AttachmentTable {
     std::int32_t shown_as(std::int32_t body_type, std::int32_t model) const;
     const ShoulderPair* shoulder_pair(std::int32_t body_type, std::int32_t model) const;
     // Returns `model` itself if `models` has no replacement. The first match wins.
-    static std::int32_t shown_on_a_member(std::span<const MembersModel> models, std::int32_t model,
-                                          std::size_t people, bool woman);
+    static std::int32_t shown_on_a_member(std::span<const MembersModel> models, std::int32_t model, std::size_t people,
+                                          bool is_female);
 
     static bool valid_socket(std::string_view name);
     static AttachmentTable parse(std::span<const std::byte> file);

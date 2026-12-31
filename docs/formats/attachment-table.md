@@ -130,7 +130,7 @@ people and its sex
 ([monsters-and-items.md](../systems/monsters-and-items.md#what-a-member-wears-and-holds)).
 
 - A list of 24 models of helms, each with the number of a row, and a table of rows: 16
-  peoples to the row, and for each a model for a man and one for a woman.
+  peoples to the row, and for each a male and a female model.
 - A list of 16 models of pairs with their rows, and rows of 16 peoples with a right and
   a left piece for a man and for a woman. One routine gives the right piece and one the
   left.
@@ -212,7 +212,7 @@ The importer (`extract_attachments`) works without fixed addresses:
 | Models shown in place of an item's | u32 count, then three i32 each: body type, model, model shown |
 | Pairs of shoulder pieces | u32 count, then four i32 each: body type, model, right piece, left piece |
 | Hair of the looks | u32 count, then for each body type an i32 number and 84 looks of 6 × u16: the item by the kind of helm, as in the rules of a body type. A look's place is (skin × 7 + way) × 4 + colour |
-| Helms of a member | u32 count, then for each an i32 model and 16 peoples of two i32: the model that a man and that a woman of the people show |
+| Helms of a member | u32 count, then for each an i32 model and 16 peoples of two i32: the model that a male and a female of the people show |
 | Right shoulder pieces of a member | The same |
 | Left shoulder pieces of a member | The same |
 

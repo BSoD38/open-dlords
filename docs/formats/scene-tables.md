@@ -330,8 +330,8 @@ door is an object id made of the level's slot and the door's `d6entid`, and the 
 the door moves in 35 ms. Once the door has opened the game clears bit 0 of the flags of the
 waypoint named, and sets it once the door has shut; a waypoint of 0 names none. The second
 door of opcodes 35 and 36 is looked up in the level of the first. The sound is a row of [a
-table in the executable](#the-sounds-of-doors), which gives a sound for the way and one for
-the arrival.
+table in the executable](#the-sounds-of-doors), which gives a sound for the movement and one
+for the arrival.
 
 Opcode 47 moves a door by the distance at most. A direction of 0 is towards open and any
 other towards shut. The instruction keeps how far the door has gone in the argument after
@@ -342,12 +342,12 @@ and no trigger of either release calls the one event with opcode 105.
 
 #### The sounds of doors
 
-The table has rows of three i16: the sound for the way, a number that is 0 in every row, and
-the sound for the arrival, both numbers of [`MONSOUND.DAT`](data-tables.md#monsounddat). Row
-0 is no sound. The Collector's Edition has 90 rows (`00611718`) and the Steam release rows 0
-to 5 alone (`007558bc`), the same six.
+The table has rows of three i16: the sound for the movement, a number that is 0 in every
+row, and the sound for the arrival, both numbers of
+[`MONSOUND.DAT`](data-tables.md#monsounddat). Row 0 is no sound. The Collector's Edition has
+90 rows (`00611718`) and the Steam release rows 0 to 5 alone (`007558bc`), the same six.
 
-| Row | Way | Arrival | The files | Triggers |
+| Row | Movement | Arrival | The files | Triggers |
 |---|---|---|---|---|
 | 0 | | | | 15 |
 | 1 | 402 | 403 | `susdoor-a.wav`, `gatestop.wav` | 239 |

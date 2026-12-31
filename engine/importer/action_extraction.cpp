@@ -222,7 +222,7 @@ private:
     }
 
     static std::optional<ActionTable::Play> play_of(const std::vector<Call>& calls) {
-        using Way = ActionTable::Way;
+        using PlaybackMode = ActionTable::PlaybackMode;
         if (calls.empty()) {
             return std::nullopt;
         }
@@ -234,7 +234,8 @@ private:
             throw FormatError("actions: an action played in a way the importer does not know");
         }
         ActionTable::Play play;
-        play.way = whole_body ? (once ? Way::Once : Way::Loop) : (once ? Way::Over : Way::Held);
+        play.mode = whole_body ? (once ? PlaybackMode::Once : PlaybackMode::Loop)
+                               : (once ? PlaybackMode::Overlay : PlaybackMode::OverlayLoop);
         play.animation = play.mirrored = animation_of(first);
         play.ease = first.ease;
         if (with_next) {
@@ -263,12 +264,12 @@ private:
 // The animations a creature plays for an action, each with its mirrored variant.
 ActionTable::Plays plays_of(Creature& usual, Creature& mirrored, std::uint32_t action, std::uint32_t body_type) {
     auto plays = usual.plays(action, body_type);
-    const auto other_way = mirrored.plays(action, body_type);
-    if (plays.size() != other_way.size()) {
+    const auto of_mirrored = mirrored.plays(action, body_type);
+    if (plays.size() != of_mirrored.size()) {
         throw FormatError("actions: an action that a mirrored creature does in another way");
     }
     for (std::size_t i = 0; i < plays.size(); ++i) {
-        plays[i].mirrored = other_way[i].animation;
+        plays[i].mirrored = of_mirrored[i].animation;
     }
     return plays;
 }

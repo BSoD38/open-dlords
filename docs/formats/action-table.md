@@ -60,8 +60,8 @@ The importer (`extract_actions`) uses no fixed addresses:
    [body table](body-table.md). Where the routine stores a number in the game's memory, it
    is run again with other numbers there, which finds what it picks at random.
 
-A combination of calls that is none of the four ways, an animation's number past 255 or an
-action of both routines stops the import.
+A combination of calls that is none of the four playback modes, an animation's number past
+255 or an action of both routines stops the import.
 
 `odl::data::ActionTable` reads the imported file; `plays` gives what a body type plays for an
 action.
@@ -82,16 +82,16 @@ An action:
 
 | Type | Meaning |
 |---|---|
-| u8 | Number of ways to do it, 0 for a number that is no action |
-| plays | One for each way |
+| u8 | Number of plays, 0 for a number that is no action |
+| plays | That many |
 | u8 | Number of groups of body types that differ |
-| groups | For each: a u16 with the number of body types, a u16 for each body type, a u8 with the number of ways, and the plays |
+| groups | For each: a u16 with the number of body types, a u16 for each body type, a u8 with the number of plays, and the plays |
 
 A play:
 
 | Type | Meaning |
 |---|---|
-| u8 | 0 for the whole body looping, 1 for the whole body once, 2 for over it once, 3 for held over it |
+| u8 | 0 for the whole body looping, 1 for the whole body once, 2 for an overlay once, 3 for a looping overlay |
 | u16 | The animation's number, `0xFFFF` for the one the creature stands in |
 | u16 | The same for a mirrored creature |
 | u16 | The same for what follows, after an animation of the whole body that is played once |

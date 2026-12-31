@@ -1056,7 +1056,7 @@ RELEASE_TEST_CASE("game data: the Steam release's models of the sky are domes th
                 farthest_from_the_centre = std::max(farthest_from_the_centre, from_the_centre);
                 const float from_the_viewer = std::sqrt(dot(at, at));
                 farthest_from_the_viewer = std::max(farthest_from_the_viewer, from_the_viewer);
-                // The cosine of the angle between the normal and the way to the viewer, where the light is.
+                // The cosine of the angle between the normal and the direction to the viewer, where the light is.
                 const float lit = -dot(vertex.normal, at) / from_the_viewer;
                 min_lit = std::min(min_lit, lit);
                 max_lit = std::max(max_lit, lit);

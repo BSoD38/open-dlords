@@ -15,7 +15,7 @@ constexpr float frames_per_second = 18.0F;
 // The point a stream is aimed at sways from side to side of its target.
 constexpr float sway_reach = 512.0F;
 constexpr float sway_speed = 1024.0F;
-constexpr float grown_at_share_of_the_way = 0.75F;
+constexpr float grown_at_share_of_distance = 0.75F;
 constexpr float lifted_past_share_of_reach = 0.75F;
 constexpr float slowing = 0.25F;
 // A cloud starts at the effect, moves to its target and stays there once it is within this distance.
@@ -217,7 +217,7 @@ std::vector<StreamTouch> Flow::advance(const Stream& stream, const Effect& effec
                 std::fmod(sway_speed * before * share_of_frames + sway_reach, 4.0F * sway_reach);
             const float sway = sway_reach - std::abs(swayed_by - 2.0F * sway_reach);
             const Vec3 swayed = aim + across * sway;
-            grown_at = length(swayed) * grown_at_share_of_the_way;
+            grown_at = length(swayed) * grown_at_share_of_distance;
             if (!stream.upwards) {
                 heading = swayed * (1.0F / length(swayed));
             }
@@ -245,11 +245,10 @@ std::vector<StreamTouch> Flow::advance(const Stream& stream, const Effect& effec
         }
     }
     if (stream.cloud && !arrived) {
-        const Vec3 way = effect.end - *cloud_at;
-        const float left = length(way);
+        const Vec3 to_end = effect.end - *cloud_at;
+        const float left = length(to_end);
         arrived = left < cloud_arrives_within;
-        cloud_at = arrived ? effect.end
-                           : *cloud_at + way * (cloud_speed * seconds_gone_by * share_of_frames / left);
+        cloud_at = arrived ? effect.end : *cloud_at + to_end * (cloud_speed * seconds_gone_by * share_of_frames / left);
     }
 
     Creatures creatures;
@@ -298,7 +297,7 @@ std::vector<StreamTouch> Flow::advance(const Stream& stream, const Effect& effec
                 break;
             case Guard::SendsBack:
                 part.position = from;
-                part.direction = way_back(from, part.direction, part.source, random, around);
+                part.direction = return_direction(from, part.direction, part.source, random, around);
                 part.source = touched;
                 part.flown = 0.0F;
                 lands = false;

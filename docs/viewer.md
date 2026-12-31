@@ -151,7 +151,7 @@ The viewer shows what the files hold, not what the game makes of them:
 
 - An animation for the upper body alone, with `UTP` in its name, leaves the legs in the rest
   pose of the skeleton. The game plays it over the animation the body is in
-  ([systems/creature-animation.md](systems/creature-animation.md#four-ways-to-play)).
+  ([systems/creature-animation.md](systems/creature-animation.md#four-playback-modes)).
 - The model is not drawn at the body type's scale: the camera frames every model the same.
 - The models of the party's body types are shown without what a character wears, and with
   the textures inside the model unless a look is asked for.

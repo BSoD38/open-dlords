@@ -30,7 +30,7 @@ struct Fellow {
     std::uint16_t kind = 0;
     // The position of its feet in world units, and the height of its body.
     formats::Vec3 feet;
-    float tall = 0;
+    float height = 0;
     std::int32_t hit_points = 0;
     // Alive, seen and not gone.
     bool alive = false;

@@ -199,7 +199,7 @@ std::optional<data::UiRole> window_of(SDL_Scancode key) {
     }
 }
 
-bool has_women(std::uint8_t race) { return data::party_body_type(race, true) != data::party_body_type(race, false); }
+bool has_female(std::uint8_t race) { return data::party_body_type(race, true) != data::party_body_type(race, false); }
 
 } // namespace
 
@@ -237,8 +237,8 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
         bar.poison = art(game, StatusBar::poison_file, Transparency::GreenKey);
         bar.name_font = bitmap_font(game, StatusBar::name_font_slot);
         for (std::size_t race = 0; race < data::CharacterRules::race_count; ++race) {
-            for (const bool woman : {false, true}) {
-                const auto body_type = data::party_body_type(race, woman);
+            for (const bool is_female : {false, true}) {
+                const auto body_type = data::party_body_type(race, is_female);
                 if (!bar.portraits.contains(body_type)) {
                     bar.portraits[body_type] = art(game, StatusBar::portrait_file(body_type), Transparency::GreenKey);
                 }
@@ -358,7 +358,7 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
                           .experience_of_level = play.growth().experience_of_level(member.level).asked,
                           .experience_of_next_level = play.growth().next_level(member).asked,
                           .poisoned = member.status_effects.poison > 0,
-                          .body_type = data::party_body_type(member.race, member.woman)},
+                          .body_type = data::party_body_type(member.race, member.is_female)},
                          static_cast<double>(SDL_GetTicksNS()) * 1e-9, static_cast<float>(extent.height));
     }
     if (member_frame_) {
@@ -477,7 +477,7 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     choose_resolution(edited.display, window);
     ImGui::SeparatorText("fixes");
     ImGui::Checkbox("run_diagonally: run at 45 degrees with the body turned", &edited.fixes.run_diagonally);
-    ImGui::Checkbox("tilt_under_water: lean to the look also while hovering and fighting",
+    ImGui::Checkbox("tilt_under_water: lean to the pitch also while hovering and fighting",
                     &edited.fixes.tilt_under_water);
     ImGui::Checkbox("orbit_camera: turn round a leader who stands still", &edited.fixes.orbit_camera);
     ImGui::Checkbox("stiff_camera: follow the mouse without easing", &edited.fixes.stiff_camera);
@@ -516,13 +516,13 @@ void Ui::show_new_member(Play& play) {
     ImGui::PushItemWidth(240.0F);
     ImGui::InputText("Name", name_.data(), name_.size());
     choose("Race", choice_.race, 0, races_offered, strings_, first_race);
-    ImGui::BeginDisabled(!has_women(choice_.race));
-    if (ImGui::RadioButton(name_of(strings_, first_sex).c_str(), !choice_.woman)) {
-        choice_.woman = false;
+    ImGui::BeginDisabled(!has_female(choice_.race));
+    if (ImGui::RadioButton(name_of(strings_, first_sex).c_str(), !choice_.is_female)) {
+        choice_.is_female = false;
     }
     ImGui::SameLine();
-    if (ImGui::RadioButton(name_of(strings_, first_sex + 1).c_str(), choice_.woman)) {
-        choice_.woman = true;
+    if (ImGui::RadioButton(name_of(strings_, first_sex + 1).c_str(), choice_.is_female)) {
+        choice_.is_female = true;
     }
     ImGui::EndDisabled();
     choose("Class", choice_.first_class, 1, classes_offered, strings_, first_class);
@@ -532,7 +532,7 @@ void Ui::show_new_member(Play& play) {
     if (ImGui::Button("Play")) {
         auto choice = choice_;
         choice.name = name_.front() != '\0' ? name_.data() : play.character().name;
-        choice.woman = choice.woman && has_women(choice.race);
+        choice.is_female = choice.is_female && has_female(choice.race);
         play.play_as(choice);
         window_.reset();
     }

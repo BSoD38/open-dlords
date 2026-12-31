@@ -25,12 +25,12 @@ bool is_spared(std::uint8_t segment, const Party& party) {
 
 data::SegmentEncounters Encounters::timing(data::SegmentEncounters of_segment) const {
     struct Added {
-        std::int32_t wait, way, wait_after_fight, rest;
+        std::int32_t wait, distance, wait_after_fight, rest;
     };
     constexpr std::array<Added, 3> by_frequency{{{5000, 5120, 120000, 120000}, {}, {-2000, -3072, -60000, -60000}}};
     const auto& added = by_frequency[static_cast<std::size_t>(std::clamp(frequency_, 0, 2))];
     of_segment.wait += added.wait;
-    of_segment.way += added.way;
+    of_segment.distance += added.distance;
     of_segment.wait_after_fight += added.wait_after_fight;
     of_segment.rest += added.rest;
     return of_segment;
