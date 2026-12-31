@@ -40,6 +40,13 @@ using namespace odl;
 
 namespace {
 
+struct LoadedGame : Game {
+    explicit LoadedGame(const std::filesystem::path& root)
+        : Game(root, imported_from(root), [](const std::string&) {}) {
+        models.keep_all_files();
+    }
+};
+
 SDL_Event key(SDL_Scancode scancode, bool down, bool repeat = false) {
     SDL_Event event{};
     event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
@@ -265,7 +272,7 @@ RELEASE_TEST_CASE("game data: the play scene has the player go about with the ca
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         for (const auto& level : {std::optional<std::string>("Inn21"), std::optional<std::string>()}) {
             CAPTURE(level.value_or("the overworld"));
@@ -371,7 +378,7 @@ RELEASE_TEST_CASE("game data: in the play scene the goblin by Fargrove's gate co
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         // The first place that his script sends him to, and the player beside it.
@@ -403,7 +410,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a player character, and
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         const bool steam = game.install.is_steam_version();
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
@@ -473,7 +480,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         const bool steam = game.install.is_steam_version();
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
@@ -566,7 +573,7 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
@@ -642,7 +649,7 @@ RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messen
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
@@ -758,7 +765,7 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const int full_health = play->max_hit_points();
@@ -814,7 +821,7 @@ RELEASE_TEST_CASE(
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto plays_after = [&](float seconds, const Controls::Input& input) {
@@ -864,7 +871,7 @@ RELEASE_TEST_CASE(
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         auto save = play->save();
@@ -919,7 +926,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger and the guard of F
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const formats::Vec3 by_the_gate{10258.0F * 102.4F - 1200.0F, 0.0F, 13418.0F * 102.4F - 1200.0F};
@@ -961,7 +968,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new character strikes the gobl
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         // The starting fighter wears its kit and holds the kit's weapon in one hand.
@@ -1085,7 +1092,7 @@ RELEASE_TEST_CASE(
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
@@ -1192,7 +1199,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player breaks one crate as it 
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         Start start = quiet();
         start.level = "INTERIOR_AGUSTUS08";
@@ -1259,7 +1266,7 @@ RELEASE_TEST_CASE("game data: in the play scene a game loaded on the map it was 
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto drawn = [&](Play& play) {
             return target
@@ -1322,7 +1329,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player opens a chest on the ov
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         Start start = quiet();
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
@@ -1441,7 +1448,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player breaks a crate on the o
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
@@ -1505,7 +1512,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player at the bottom of the se
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         Start start = quiet();
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
@@ -1589,7 +1596,7 @@ RELEASE_TEST_CASE("game data: in the play scene creatures come at a player who w
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
         const auto made = [&] {
@@ -1664,7 +1671,7 @@ RELEASE_TEST_CASE("game data: in the play scene creatures come at a player who w
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         Start start;
         start.level = "DLTOWNMANORB08";
@@ -1722,7 +1729,7 @@ RELEASE_TEST_CASE("game data: in the play scene an event of the overworld makes 
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         // Trigger 67 of the overworld makes seven creatures there once state 11 is set, the first of monster 594.
@@ -1775,7 +1782,7 @@ RELEASE_TEST_CASE(
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         // Area 44 of the overworld asks for quest 24 and makes monster 647 in its middle, which sets flag 70.
@@ -1844,7 +1851,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player that jumps at the shut 
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         // Prop 331 is in a wall along x, and a passage 1,500 wide leads from it along z.
@@ -1894,7 +1901,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player changes its weapons and
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto& items = game.tables.items;
         // Skills that the Steam release asks for.
@@ -2024,7 +2031,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait of the player is of
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         // The scenes are made to draw into `frames`, and draw the portrait into another target.
         render::OffscreenTarget frames(*graphics, {320, 180});
         render::OffscreenTarget portrait_target(*graphics, {scene::portrait_size, scene::portrait_size});
@@ -2093,7 +2100,7 @@ RELEASE_TEST_CASE("game data: in the play scene the portrait has the head of a p
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget frames(*graphics, {320, 180});
         render::OffscreenTarget portrait_target(*graphics, {scene::portrait_size, scene::portrait_size});
         Play play(*graphics, frames.render_pass(), game, quiet());
@@ -2149,7 +2156,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player with a bow in hand stan
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         auto before_the_gate = play->save();
@@ -2182,7 +2189,7 @@ RELEASE_TEST_CASE("game data: in the play scene an orbiting camera leaves the pl
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto off_the_start = [&, start = play->player().movement.heading()] {
@@ -2278,7 +2285,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         const std::unique_ptr<SDL_Window, void (*)(SDL_Window*)> window(
             SDL_CreateWindow("", 640, 360, SDL_WINDOW_HIDDEN), SDL_DestroyWindow);
         REQUIRE(window != nullptr);
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180}, VK_FORMAT_B8G8R8A8_UNORM);
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         platform::Overlay overlay(window.get(), *graphics, target.render_pass());
@@ -2572,7 +2579,7 @@ RELEASE_TEST_CASE("game data: in the play scene the ballista of the sewer throws
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         auto in_the_sewer = play->save();
@@ -2642,7 +2649,7 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin mage throws its missile
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto& simulation = std::as_const(*play).simulation();
@@ -2691,7 +2698,7 @@ RELEASE_TEST_CASE("game data: in the play scene a player casts every spell that 
         if (graphics == nullptr) {
             return;
         }
-        const Game game(root, imported_from(root), [](const std::string&) {});
+        const LoadedGame game(root);
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         const auto& simulation = std::as_const(*play).simulation();
