@@ -205,7 +205,7 @@ int play(const Options& options) {
     const auto saves = platform::save_dir() / (game.install.is_steam_version() ? "steam" : "collectors");
     Controls controls(settings);
     platform::Overlay overlay(window.handle, device, target.render_pass());
-    Ui ui(game, device, target.render_pass(), settings.ui);
+    Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
     if (!start.save) {
         ui.make_a_member(quick_saves(saves, game));
     }
@@ -276,6 +276,7 @@ int play(const Options& options) {
             SDL_SetWindowRelativeMouseMode(window.handle, !mouse_is_free);
             controls.let_go();
         }
+        ui.prepare(play, target.extent());
         const bool drawn = target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
                 play.draw(commands, extent);

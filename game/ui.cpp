@@ -5,6 +5,7 @@
 #include "engine/formats/text.h"
 #include "engine/formats/text_pak.h"
 #include "engine/rules/item_quality.h"
+#include "engine/scene/portrait.h"
 
 #include <imgui.h>
 
@@ -152,7 +153,8 @@ bool has_women(std::uint8_t race) { return data::party_body_type(race, true) != 
 
 } // namespace
 
-Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass, data::UiChoice skins)
+Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass, data::UiChoice skins,
+       VkFormat colour_format)
     : item_table_(&game.tables.items), character_rules_(&game.tables.character_rules),
       spells_(&game.tables.spells), steam_version_(game.install.is_steam_version()), skins_(std::move(skins)),
       strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
@@ -185,7 +187,10 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
     }
     if (ui_skin_of(Role::Vitals, skins_, steam_version_) == data::UiSkin::Steam) {
         using ui::MemberFrame;
-        member_frame_ = MemberFrame{.texture = art(game, MemberFrame::texture_file, ui::Transparency::Alpha),
+        frame_art_ = ui::read_art(game.install.read(MemberFrame::texture_file), ui::Transparency::Alpha);
+        portrait_target_.emplace(device, VkExtent2D{scene::portrait_size, scene::portrait_size}, colour_format);
+        member_frame_ = MemberFrame{.texture = texture(frame_art_),
+                                    .portrait = {},
                                     .class_icons = art(game, MemberFrame::class_icons_file, ui::Transparency::Alpha),
                                     .white = texture({1, 1, false, std::vector(4, std::byte{255})}),
                                     .name_font = atlas_font(game, MemberFrame::name_font_number),
@@ -241,6 +246,31 @@ void Ui::advance(float seconds, const Play& play) {
         breath_meter_->advance(seconds, most - member.under_water_for, most,
                                member.under_water_for > 0.0F && !play.leader().dead());
     }
+}
+
+void Ui::prepare(Play& play, VkExtent2D screen) {
+    if (!member_frame_ || screen.width == 0 || screen.height == 0) {
+        return;
+    }
+    // shortcut: the picture is stale by what the leader wears alone; when its model can change otherwise (another
+    // leader, another shape), have the scenes say when they rebuild it.
+    auto dress = play.leaders_dress();
+    if (portrayed_ == dress && portrayed_on_.width == screen.width && portrayed_on_.height == screen.height) {
+        return;
+    }
+    const float field_of_view =
+        scene::portrait_field_of_view(static_cast<float>(screen.width), static_cast<float>(screen.height));
+    const auto picture = portrait_target_->render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw_portrait(commands, extent, field_of_view); },
+        {0.0F, 0.0F, 0.0F, 1.0F});
+    const auto shown = ui::MemberFrame::shown_portrait(picture, frame_art_);
+    if (member_frame_->portrait.width > 0.0F) {
+        renderer_.set_texture(member_frame_->portrait.number, shown);
+    } else {
+        member_frame_->portrait = texture(shown);
+    }
+    portrayed_ = std::move(dress);
+    portrayed_on_ = screen;
 }
 
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {

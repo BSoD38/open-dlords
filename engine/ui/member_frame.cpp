@@ -1,8 +1,12 @@
 #include "engine/ui/member_frame.h"
 
+#include "engine/ui/art.h"
+
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 
 namespace odl::ui {
@@ -47,7 +51,14 @@ constexpr float class_icon_scale = 0.66F;
 // Where the portrait goes. The breath that is spent rises over it from its lower edge, in a column that is
 // `breath_inset` narrower on each side, and in two columns beside that one, which end `breath_inset` above the lower
 // edge and reach no higher than `breath_inset` below the upper one.
-constexpr Rect portrait{23.0F, 46.0F, 67.0F, 67.0F};
+constexpr Rect portrait_place{23.0F, 46.0F, 67.0F, 67.0F};
+// The top left corners of what the frame shows of the picture of a member, and of the mask in the frame's texture.
+// Both are as large as the place of the portrait.
+constexpr std::uint32_t portrait_side = 67;
+constexpr std::uint32_t shown_from_x = 31;
+constexpr std::uint32_t shown_from_y = 46;
+constexpr std::uint32_t mask_x = 330;
+constexpr std::uint32_t mask_y = 75;
 constexpr float breath_inset = 8.0F;
 constexpr Colour breath_colour{0.0F, 128.0F / 255.0F, 1.0F, 128.0F / 255.0F};
 
@@ -89,19 +100,42 @@ int MemberFrame::shown_class(std::span<const std::int8_t> classes) {
     return taken(4) > 0 ? taken(4) : shown;
 }
 
+formats::Image MemberFrame::shown_portrait(const formats::Image& picture, const formats::Image& frame_art) {
+    const auto has = [](const formats::Image& image, std::uint32_t x, std::uint32_t y) {
+        return image.width >= x + portrait_side && image.height >= y + portrait_side &&
+               image.rgba.size() == std::size_t{image.width} * image.height * 4;
+    };
+    if (!has(picture, shown_from_x, shown_from_y) || !has(frame_art, mask_x, mask_y)) {
+        throw std::invalid_argument("ui: an image is too small for the portrait of the member frame");
+    }
+    formats::Image shown{portrait_side, portrait_side, true, {}};
+    shown.rgba.reserve(std::size_t{portrait_side} * portrait_side * 4);
+    for (std::uint32_t y = 0; y < portrait_side; ++y) {
+        const auto* colours = &picture.rgba[(std::size_t{shown_from_y + y} * picture.width + shown_from_x) * 4];
+        const auto* mask = &frame_art.rgba[(std::size_t{mask_y + y} * frame_art.width + mask_x) * 4];
+        for (std::uint32_t x = 0; x < portrait_side; ++x) {
+            shown.rgba.insert(shown.rgba.end(), colours + x * 4, colours + x * 4 + 3);
+            shown.rgba.push_back(mask[x * 4 + 3]);
+        }
+    }
+    premultiply(shown);
+    return shown;
+}
+
 void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float screen_width,
                       float screen_height) const {
     const float across = std::min(screen_width, screen_height * widest) / layout_width;
     const float down = screen_height / layout_height;
     // `source` with its top left corner at `x`, `y` of the layout. Each side of its rectangle on the screen is
     // rounded by itself.
-    const auto put = [&](const Rect& source, float x, float y) {
-        sprites.push_back({texture.number,
+    const auto put_of = [&](const Texture& from, const Rect& source, float x, float y) {
+        sprites.push_back({from.number,
                            source,
                            {std::round(x * across), std::round(y * down), std::round(source.width * across),
                             std::round(source.height * down)},
                            Filter::Linear});
     };
+    const auto put = [&](const Rect& source, float x, float y) { put_of(texture, source, x, y); };
     const auto bar = [&](const Piece& piece, std::int64_t part, std::int64_t all) {
         const auto full = static_cast<std::int64_t>(piece.source.width);
         const auto filled = all > 0 ? std::min(full * part / all, full) : 0;
@@ -123,19 +157,23 @@ void MemberFrame::add(std::vector<Sprite>& sprites, const Member& member, float 
                            breath_colour});
     };
 
+    if (portrait.width > 0.0F) {
+        put_of(portrait, {0.0F, 0.0F, portrait_place.width, portrait_place.height}, portrait_place.x,
+               portrait_place.y);
+    }
     if (member.most_breath > 0) {
-        const auto rows = static_cast<std::int64_t>(portrait.height);
+        const auto rows = static_cast<std::int64_t>(portrait_place.height);
         const auto spent = static_cast<float>(std::min(rows - rows * member.breath / member.most_breath, rows));
         if (spent > 0.0F) {
-            const float top = portrait.y + portrait.height - spent;
-            const float side_top = std::max(top, portrait.y + breath_inset);
-            const float side_height = portrait.y + portrait.height - breath_inset - side_top;
+            const float top = portrait_place.y + portrait_place.height - spent;
+            const float side_top = std::max(top, portrait_place.y + breath_inset);
+            const float side_height = portrait_place.y + portrait_place.height - breath_inset - side_top;
             if (side_height > 0.0F) {
-                water(portrait.x, side_top, breath_inset, side_height);
+                water(portrait_place.x, side_top, breath_inset, side_height);
             }
-            water(portrait.x + breath_inset, top, portrait.width - 2.0F * breath_inset, spent);
+            water(portrait_place.x + breath_inset, top, portrait_place.width - 2.0F * breath_inset, spent);
             if (side_height > 0.0F) {
-                water(portrait.x + portrait.width - breath_inset, side_top, breath_inset, side_height);
+                water(portrait_place.x + portrait_place.width - breath_inset, side_top, breath_inset, side_height);
             }
         }
     }

@@ -2047,17 +2047,18 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         if (graphics == nullptr) {
             return;
         }
-        // A window that no screen shows: the frames go to a target of their own.
+        // A window that no screen shows: the frames go to a target of their own, which stores blue before red as
+        // a window does.
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
         const platform::Sdl sdl;
         const std::unique_ptr<SDL_Window, void (*)(SDL_Window*)> window(
             SDL_CreateWindow("", 640, 360, SDL_WINDOW_HIDDEN), SDL_DestroyWindow);
         REQUIRE(window != nullptr);
         const Game game(root, imported_from(root), [](const std::string&) {});
-        render::OffscreenTarget target(*graphics, {320, 180});
+        render::OffscreenTarget target(*graphics, {320, 180}, VK_FORMAT_B8G8R8A8_UNORM);
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
         platform::Overlay overlay(window.get(), *graphics, target.render_pass());
-        Ui ui(game, *graphics, target.render_pass());
+        Ui ui(game, *graphics, target.render_pass(), {}, VK_FORMAT_B8G8R8A8_UNORM);
         Controls controls{data::Settings()};
         // As the game program has it: a window takes an event before the game does.
         const auto taken = [&](SDL_Scancode scancode, bool down = true) {
@@ -2077,6 +2078,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 play->advance(frame, controls.take(frame));
                 overlay.begin_frame();
                 ui.show(*play);
+                ui.prepare(*play, target.extent());
                 target.render(
                     [&](VkCommandBuffer commands, VkExtent2D extent) {
                         play->draw(commands, extent);
@@ -2111,15 +2113,41 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
                 return shade(sprites, 30, 9, 0) > 100 && shade(sprites, 7, 9, 0) > 60;
             };
             if (game.install.is_steam_version()) {
-                // The member frame of Steam: the bar of the hit points, the bar of the mana under it, and
-                // nothing where the portrait goes.
+                // The member frame of Steam: the bar of the hit points, the bar of the mana under it, and the
+                // portrait in the ring.
                 const auto sprites = sprites_of(ui);
                 CHECK(shade(sprites, 35, 12, 0) > 100);
                 CHECK(shade(sprites, 35, 12, 2) < 60);
                 CHECK(shade(sprites, 35, 15, 2) > 100);
                 CHECK(shade(sprites, 35, 15, 0) < 60);
-                CHECK(shade(sprites, 10, 14, 0) + shade(sprites, 10, 14, 2) == 0);
                 CHECK(!has_the_status_bar(ui));
+                // The ring spans the pixels from 4 to 17 across and from 8 to 20 down.
+                const auto light_of_the_ring = [&](const auto& image) {
+                    int light = 0;
+                    for (std::size_t y = 10; y < 19; ++y) {
+                        for (std::size_t x = 6; x < 15; ++x) {
+                            light += shade(image, x, y, 0) + shade(image, x, y, 1) + shade(image, x, y, 2);
+                        }
+                    }
+                    return light;
+                };
+                // Not prepared, the frame has only the edge of its ring there.
+                Ui unprepared(game, *graphics, target.render_pass());
+                CHECK(light_of_the_ring(sprites_of(unprepared)) < 81 * 10);
+                CHECK(light_of_the_ring(sprites) > 81 * 60);
+                // The portrait is taken again when the member wears something else, and for another screen.
+                auto bare = at_the_start;
+                for (auto& carried : bare.members.front().character->carried) {
+                    carried.worn = false;
+                }
+                play->load(bare);
+                ui.prepare(*play, target.extent());
+                const int light_when_bare = light_of_the_ring(sprites_of(ui));
+                CHECK(light_when_bare != light_of_the_ring(sprites));
+                ui.prepare(*play, {1280, 1024});
+                CHECK(light_of_the_ring(sprites_of(ui)) != light_when_bare);
+                play->load(at_the_start);
+                ui.prepare(*play, target.extent());
                 // The level is white over the small plate.
                 CHECK(shade(sprites, 10, 21, 0) > 200);
                 // Without a name and a class, with the experience of the next level, poisoned and afraid: the

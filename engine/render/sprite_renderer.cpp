@@ -122,17 +122,29 @@ void SpriteRenderer::destroy() {
 }
 
 void SpriteRenderer::set_texture(std::uint32_t number, const formats::Image& image) {
-    if (has_texture(number)) {
-        throw RenderError("the sprites have texture " + std::to_string(number) + " already");
+    auto uploaded = upload_texture(device_, formats::mip_levels(image));
+    const bool replaces = has_texture(number);
+    if (replaces) {
+        // The frame in flight may draw with the sets.
+        device_.await_frame();
     }
-    Texture texture;
-    texture.image = upload_texture(device_, formats::mip_levels(image));
+    auto& texture = textures_[number];
     for (std::size_t filter = 0; filter < samplers_.size(); ++filter) {
-        texture.sets[filter] =
-            make_set(device_, pool_, set_layout_, VK_NULL_HANDLE, sampled(samplers_[filter], texture.image));
+        const auto sampled_as = sampled(samplers_[filter], uploaded);
+        if (!replaces) {
+            texture.sets[filter] = make_set(device_, pool_, set_layout_, VK_NULL_HANDLE, sampled_as);
+            continue;
+        }
+        VkWriteDescriptorSet write{};
+        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        write.dstSet = texture.sets[filter];
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.pImageInfo = &sampled_as;
+        vkUpdateDescriptorSets(device_.handle(), 1, &write, 0, nullptr);
     }
+    texture.image = std::move(uploaded);
     texture.size = {static_cast<float>(image.width), static_cast<float>(image.height)};
-    textures_.emplace(number, std::move(texture));
 }
 
 void SpriteRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, std::span<const ui::Sprite> sprites) {

@@ -421,7 +421,7 @@ is built in this phase at the latest.
       of it in the skin that the player asks for ([systems/ui.md](systems/ui.md)). The roles,
       the setting, the choice of a part, the reading of the art and the drawing of sprites
       and of text are there, and the first parts: the status bar of the Collector's Edition,
-      the member frame of Steam but for its portrait, with Steam's breath meter on it, and a
+      the member frame of Steam with its portrait and Steam's breath meter on it, and a
       breath meter of this engine's own.
       Until the other parts of the two skins are, the game program has
       [plain windows](systems/party-movement.md#the-windows) for a new member, a
@@ -528,11 +528,13 @@ is built in this phase at the latest.
       ([systems/event-instructions.md](systems/event-instructions.md#items)). What the Steam
       release alone has wrong goes with these: Divine Aura used up by a single slowness or
       fire, mana and healing that come back faster at a low rate than at a higher one, two
-      bonuses of gear that it shows and never reads, and a bonus to the attack delay that
-      slows its wielder down
+      bonuses of gear that it shows and never reads, a bonus to the attack delay that
+      slows its wielder down, and a portrait on the member frame that shows less of the
+      member the wider the screen is
       ([systems/statuses.md](systems/statuses.md#oddities-of-the-original),
       [systems/combat.md](systems/combat.md#oddities-of-the-original),
-      [systems/inventory.md](systems/inventory.md#oddities-of-the-original))
+      [systems/inventory.md](systems/inventory.md#oddities-of-the-original),
+      [systems/ui.md](systems/ui.md#the-portrait-on-the-member-frame))
 - [ ] A view distance on the overworld longer than the game's, off unless the player asks
       for it: the viewer can already draw the ground and the water to any distance, with the
       fog stretched as far

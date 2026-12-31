@@ -25,8 +25,8 @@ public:
     SpriteRenderer(const SpriteRenderer&) = delete;
     SpriteRenderer& operator=(const SpriteRenderer&) = delete;
 
-    // Sets texture `number`. The colours of `image` are multiplied by their alpha, as `ui::read_art`
-    // gives them. Does not wait for the GPU. A texture cannot be set twice.
+    // Sets texture `number`, in place of the one that it had. The colours of `image` are multiplied by
+    // their alpha, as `ui::read_art` gives them. Waits for the GPU only when it replaces a texture.
     void set_texture(std::uint32_t number, const formats::Image& image);
     bool has_texture(std::uint32_t number) const { return textures_.contains(number); }
 

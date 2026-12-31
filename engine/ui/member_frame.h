@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/formats/image.h"
 #include "engine/ui/sprite.h"
 #include "engine/ui/text.h"
 
@@ -13,7 +14,7 @@
 namespace odl::ui {
 
 // The frame of the member that the player controls in the Steam version, at the top left of the screen: its name,
-// its level, its class, its hit points, its mana, its experience, whether it is poisoned or afraid
+// its portrait, its level, its class, its hit points, its mana, its experience, whether it is poisoned or afraid
 // (steam `00503a90`), and how much of its breath it has spent (steam `00503890`).
 struct MemberFrame {
     // From the folder of the game. Both have an alpha channel.
@@ -28,6 +29,10 @@ struct MemberFrame {
     // The class whose icon the frame has, of the classes of a member in the order taken: a class number from 1,
     // or 0 or less for none.
     static int shown_class(std::span<const std::int8_t> classes);
+    // What the frame shows of `picture`, the square picture of 128 pixels that the game takes of a member: the
+    // part behind its ring, through the round mask that is in `frame_art`, the image of `texture_file`. Its
+    // colours are multiplied by its alpha. Throws std::invalid_argument for an image that is too small.
+    static formats::Image shown_portrait(const formats::Image& picture, const formats::Image& frame_art);
 
     struct Member {
         // Each byte is a character code of the game.
@@ -52,6 +57,8 @@ struct MemberFrame {
     };
 
     Texture texture;
+    // As `shown_portrait` gives it. Nothing is drawn of one that has no size.
+    Texture portrait;
     Texture class_icons;
     // One opaque white texel, for the rectangles of one colour.
     Texture white;

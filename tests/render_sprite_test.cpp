@@ -187,8 +187,12 @@ TEST_CASE("sprites are blended over what is drawn, in their order") {
         check_pixel(drawn, 4, 0, green);
         check_pixel(scene.draw({}), 0, 0, background);
     }
-    SUBCASE("a texture cannot be set twice") {
-        CHECK_THROWS_AS(scene.renderer.set_texture(1, quarters()), render::RenderError);
+    SUBCASE("a texture that is set again takes the place of the one before") {
+        const Sprite second_texel{1, {1, 0, 1, 1}, {0, 0, 4, 4}};
+        check_pixel(scene.draw({second_texel}), 1, 1, {128, 128, 255});
+        scene.renderer.set_texture(1, quarters());
+        check_pixel(scene.draw({second_texel}), 1, 1, green);
+        check_pixel(scene.draw({{1, {0, 1, 1, 1}, {0, 0, 4, 4}}}), 1, 1, white);
     }
 }
 

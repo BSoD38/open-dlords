@@ -335,6 +335,8 @@ has of each role already differs between the versions in these:
   is for a sprite that is drawn smaller than its texture, which would flicker as it moves
   otherwise. Such a sprite does take in the texels beside its rectangle, so it is to be a
   whole texture.
+- `SpriteRenderer::set_texture` with the number of a texture that is there puts the new
+  image in its place, between two frames.
 
 ### Text
 
@@ -381,13 +383,13 @@ ask for and not by the one that Steam shows, so it is full when the member rises
 
 `ui::MemberFrame` (`engine/ui/member_frame.h`) is the part of Steam for the vitals, and
 what a game of Steam has unless the settings ask for another. Of
-[the game's](#the-member-frame-of-steam) it has the frame, the bars of the hit points, of
-the mana and of the experience, the two icons, the name, the level, the icon of the class
-and [the breath](#the-breath-meter-of-steam), which is the part of Steam for the role
-`Breath`. The pieces of the two textures are sprites that are filtered linearly, each side
-of a rectangle rounded to a pixel by itself as in the game. The two [texts](#text) are
-scaled as the pieces and not rounded. The game program reads the two textures and the two
-atlas fonts from the install at its start, the fonts with what
+[the game's](#the-member-frame-of-steam) it has the frame, [the portrait](#the-portrait),
+the bars of the hit points, of the mana and of the experience, the two icons, the name, the
+level, the icon of the class and [the breath](#the-breath-meter-of-steam), which is the
+part of Steam for the role `Breath`. The pieces of the two textures are sprites that are
+filtered linearly, each side of a rectangle rounded to a pixel by itself as in the game.
+The two [texts](#text) are scaled as the pieces and not rounded. The game program reads the
+two textures and the two atlas fonts from the install at its start, the fonts with what
 [`fonts.odl`](../formats/fonts.md#what-the-programs-give-the-fonts) has for their numbers.
 
 ### The portrait
@@ -400,6 +402,13 @@ by it, with what it wears and holds, in the pose that it has. It is drawn into a
 its own, a `render::OffscreenTarget` with the colour format of the frames, which gives the
 picture back as an image. `scene::portrait_field_of_view` gives the field of view for a
 screen, as the game's view has it.
+
+`Ui::prepare` of the game program takes the picture, before the render pass of a frame:
+when the member frame has none, when what the leader wears is no longer what the picture
+was taken of, and when the size of the screen is another. `MemberFrame::shown_portrait`
+cuts the 67 × 67 pixels that the frame shows out of the picture and gives each the alpha of
+the round mask. That is a texture of its own, which the frame draws as any of its pieces,
+before them all.
 
 ### The custom breath meter
 
@@ -453,7 +462,10 @@ its sprites.
   [out of place](#the-breath-meter-of-steam) on any other.
 - In a game of the Collector's Edition neither the breath nor the death of the member
   shows, as in the game.
-- The member frame has no portrait yet. The scene shows through where the portrait goes.
+- The portrait is taken in the frame in which what the leader wears changes, and the game
+  takes it two frames after. It is taken again when the size of the screen changes, which
+  was not read for the game. A member whose model changes with the same gear on keeps the
+  picture that it had.
 - A member without a class has no icon of one on the member frame. The game draws what is
   beside the sheet.
 - In a game of Steam nothing but the empty bar of the hit points says that the member is
@@ -498,8 +510,7 @@ its sprites.
 
 - The widgets, and every part that is not a plain one, but for the status bar, the member
   frame and the custom breath meter.
-- The rest of the member frame of Steam: the portrait, which needs the model of the
-  member rendered into a texture. Then the frame of another creature and the entries of
+- The rest of the member frame of Steam: the frame of another creature and the entries of
   the other members.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
   like. Until the engine has one, a custom part is code of the engine.
