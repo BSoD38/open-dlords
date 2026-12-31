@@ -28,6 +28,16 @@ public:
         std::uint8_t symbol = 0;
         bool found = false;
     };
+    // The numbers of the skills that a version goes by. Only Steam has Bash.
+    struct Skills {
+        int pick_locks = 0;
+        int inspect = 0;
+        int disarm_trap = 0;
+        int bash = 0;
+    };
+    static constexpr Skills skills(bool steam_version) {
+        return steam_version ? Skills{29, 28, 30, 36} : Skills{23, 24, 25, 0};
+    }
 
     // `effect` is 0 for a lock, and the effect of a trap otherwise.
     LockAttempt(bool steam_version, const data::Character& member, int effect, int level, bool jammed,

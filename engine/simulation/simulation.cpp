@@ -1490,9 +1490,24 @@ std::optional<SceneEvents::Attempt> Simulation::take_attempt() {
 }
 
 void Simulation::conclude(const SceneEvents::Attempt& attempt, rules::LockAttempt::Outcome outcome) {
-    if (events_ != nullptr) {
-        events_->conclude(attempt.prop, outcome, fights_ && fights_->is_steam_version(),
-                          character_of_the_leader());
+    using Result = rules::LockAttempt::Outcome;
+    const bool steam = fights_ && fights_->is_steam_version();
+    auto* member = character_of_the_leader();
+    if (events_ == nullptr || !events_->conclude(attempt.prop, outcome, steam, member) || !growth_ ||
+        member == nullptr) {
+        return;
+    }
+    // 1.5C `0053c650`; Steam `0056f8b0`, and `004530d0` for its Bash.
+    const auto skills = rules::LockAttempt::skills(steam);
+    const auto practise = [&](int skill, int least) {
+        const int points = least + static_cast<int>(random_below(random_, static_cast<std::size_t>(least)));
+        growth_->practise(*member, static_cast<std::size_t>(skill), points, attempt.level + 2);
+    };
+    if (outcome == Result::Solved && attempt.effect > 0) {
+        practise(skills.disarm_trap, attempt.level + 5);
+        practise(skills.inspect, attempt.level + 5);
+    } else if (outcome == Result::Bashed && steam) {
+        practise(skills.bash, attempt.level + 2);
     }
 }
 

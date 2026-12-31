@@ -240,6 +240,7 @@ Edition:
 | A spell of level s on such a target | s / 2 + 2 + random below s + 4, in its school | The member's level + 1 |
 | A theft that works | 1 + random below 4 | The victim's level + 2 |
 | A trap of level t disarmed | t + 5 + random below t + 5, in Disarm Trap and again in Inspect | t + 2 |
+| A lock or a trap of level t [forced open](scene-logic.md#the-steam-release) | t + 2 + random below t + 2, in Bash | t + 2 |
 | A repair | 5 + random below 5 × the quality of the kit, in Repair | The member's level + 1 |
 
 A class has a list of the skills that its members may have, and any class of the member will
@@ -397,7 +398,8 @@ What it wears is [drawn on it](monsters-and-items.md#what-a-member-wears-and-hol
 
 Not as in the game:
 
-- Practice comes from blows and missiles alone: not from a spell, a theft, a trap or a repair.
+- Practice comes from blows, from missiles and from a trap that is disarmed: not from a spell, a theft or a
+  repair.
 - There is no trainer and no award, and a heraldry is not got in play.
 - Most skills do nothing yet. [The fight](combat.md#what-the-code-here-does) says which
   count there, and [what a member may put on](inventory.md) goes by them.

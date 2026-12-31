@@ -258,6 +258,54 @@ TEST_CASE("a trap that goes off sends the missile of its effect from above its p
     }
 }
 
+TEST_CASE("a trap that is disarmed is practice for Disarm Trap and Inspect, and Steam's Bash for Bash") {
+    using Result = rules::LockAttempt::Outcome;
+    constexpr std::uint8_t bash = 36;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const auto skills = rules::LockAttempt::skills(steam);
+        const auto disarm_trap = static_cast<std::uint8_t>(skills.disarm_trap);
+        const auto inspect = static_cast<std::uint8_t>(skills.inspect);
+        const auto pick_locks = static_cast<std::uint8_t>(skills.pick_locks);
+        simulation::SceneTables tables;
+        for (const std::uint32_t chest : {1U, 2U, 3U, 4U}) {
+            tables.traps.traps.push_back({.object = {chest}, .effects = chest == 4 ? 1U : 1U << 8, .armed = true,
+                                          .level = 2});
+        }
+        const formats::EventScripts scripts;
+        simulation::WorldFlags flags;
+        simulation::SceneEvents events(0, tables, scripts, flags);
+        Battle battle(steam, &events);
+        battle.character_rules.skills.resize(data::CharacterRules::max_skills);
+        auto& member = battle.character;
+        member.skills = {{disarm_trap, 1}, {inspect, 4}, {pick_locks, 1}, {bash, 1}};
+        const auto comes_to = [&](std::uint32_t chest, Result result) {
+            member.practice.clear();
+            battle.simulation->use(chest, battle.now);
+            const auto attempt = battle.simulation->take_attempt();
+            REQUIRE(attempt);
+            battle.simulation->conclude(*attempt, result);
+            battle.simulation->conclude(*attempt, result);
+        };
+
+        comes_to(1, Result::Missed);
+        CHECK(member.practice.empty());
+        // 7 to 13 points for a trap of level 2, and none for a skill that is two levels above it.
+        comes_to(1, Result::Solved);
+        CHECK(member.practice[disarm_trap] >= 7);
+        CHECK(member.practice[disarm_trap] <= 13);
+        CHECK(member.practice.size() == 1);
+
+        comes_to(2, Result::Bashed);
+        CHECK(member.practice[bash] >= (steam ? 4 : 0));
+        CHECK(member.practice[bash] <= (steam ? 7 : 0));
+        CHECK(member.practice.size() == 1);
+
+        comes_to(4, Result::Solved);
+        CHECK(member.practice.empty());
+    }
+}
+
 TEST_CASE("a stream harms for as long as it touches, and one that drains heals its caster") {
     Battle battle;
     battle.add(start + Vec3{0.0F, 0.0F, 1500.0F}, first, monster, {.hit_points = 30000, .speed = 0, .strike = 0});

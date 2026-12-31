@@ -13,15 +13,6 @@ namespace {
 
 using data::SceneRules;
 
-struct Skills {
-    int pick_locks;
-    int inspect;
-    int disarm_trap;
-    int bash;
-};
-constexpr Skills collectors_skills{23, 24, 25, 0};
-constexpr Skills steam_skills{29, 28, 30, 36};
-
 // In the units that the speed of the pointer is in (1.5C `005d4704`, Steam `006c7198`).
 struct Ring {
     float place;
@@ -60,7 +51,7 @@ std::array<std::uint8_t, size> shuffled(std::minstd_rand& random) {
 LockAttempt::LockAttempt(bool steam_version, const data::Character& member, int effect, int level, bool jammed,
                          const SceneRules& rules, std::minstd_rand& random)
     : steam_version_(steam_version), lock_(effect == 0), level_(level), jammed_(jammed) {
-    const auto& skills = steam_version ? steam_skills : collectors_skills;
+    const auto skills = LockAttempt::skills(steam_version);
     const auto from_skill = [&, bonus = heraldry_bonus(member)](int skill) {
         return 25 * (skill_of(member, skill) - level + 2) + bonus;
     };
