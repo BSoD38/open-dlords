@@ -24,7 +24,7 @@ struct MemberFrame {
     static constexpr std::size_t name_font_number = 31;
     static constexpr std::size_t level_font_number = 20;
     // `name` as the frame has it: every word with a capital for its first letter and small letters after it
-    // (steam `004a2210`). Each byte is a character code of the game.
+    // (steam `004a2210`), both in UTF-8. The letters are those of the character codes of the game.
     static std::string shown_name(std::string_view name);
     // The class whose icon the frame has, of the classes of a member in the order taken: a class number from 1,
     // or 0 or less for none.

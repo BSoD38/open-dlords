@@ -38,9 +38,9 @@ Font font_of(const formats::BitmapFont& font, std::uint32_t texture);
 // a space moves the pen by `space_width`.
 Font font_of(const formats::AtlasFont& font, std::uint32_t texture, int spacing, int space_width, bool filtered);
 
-// Adds the sprites of a line of `text` to `sprites`. Each byte of `text` is a character code of the game. The
-// pen starts at `x`, `y`, in pixels of the screen. `scale` multiplies the size of the glyphs and how far the pen
-// moves.
+// Adds the sprites of a line of `text` to `sprites`. `text` is UTF-8: a character up to U+00FF has the glyph of
+// that character code of the game, and any other character that of '?'. The pen starts at `x`, `y`, in pixels of
+// the screen. `scale` multiplies the size of the glyphs and how far the pen moves.
 void add_text(std::vector<Sprite>& sprites, const Font& font, std::string_view text, float x, float y,
               const Colour& colour = {1.0F, 1.0F, 1.0F, 1.0F}, Scale scale = {});
 
@@ -48,8 +48,8 @@ void add_text(std::vector<Sprite>& sprites, const Font& font, std::string_view t
 // though `add_text` moves the pen for them.
 float width_of(const Font& font, std::string_view text);
 
-// How many characters of `text`, from its first, make a line that is no wider than `width` at a scale of 1. The
-// character codes below 15 are counted and take no room, as in the game (1.5C `00460260`).
+// How many bytes of `text`, from its first, hold the characters that make a line no wider than `width` at a scale
+// of 1. The character codes below 15 are counted and take no room, as in the game (1.5C `00460260`).
 std::size_t count_fitting(const Font& font, std::string_view text, float width);
 
 } // namespace odl::ui

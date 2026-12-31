@@ -335,9 +335,6 @@ void Ui::prepare(Play& play, VkExtent2D screen) {
 
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     sprites_.clear();
-    // shortcut: both parts of the vitals take the name as character codes of the game, and the plain window of a
-    // new member gives it in UTF-8, so a letter outside ASCII shows as two other glyphs; convert it when that
-    // window goes.
     if (status_bar_) {
         const auto& member = play.character();
         // Of what Steam asks for and what it shows, the bar goes by what it asks for: it is full when the member

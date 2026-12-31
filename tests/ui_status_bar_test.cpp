@@ -26,11 +26,12 @@ ui::StatusBar status_bar() {
     }
     bar.poison = {4, 15.0F, 15.0F};
     bar.portraits = {{30, {5, 35.0F, 48.0F}}, {32, {6, 35.0F, 48.0F}}};
-    // 'A' moves the pen by 10, 'b' by 8 and 'c' by 7.
+    // 'A' moves the pen by 10, 'b' and 'e' with an acute accent by 8 and 'c' by 7.
     bar.name_font.texture = 8;
     bar.name_font.glyphs['A'] = {{0, 0, 10, 12}, 10.0F};
     bar.name_font.glyphs['b'] = {{10, 0, 9, 12}, 8.0F};
     bar.name_font.glyphs['c'] = {{20, 0, 7, 12}, 7.0F};
+    bar.name_font.glyphs[0xE9] = {{30, 0, 8, 12}, 8.0F};
     return bar;
 }
 
@@ -138,6 +139,15 @@ TEST_CASE("the status bar has the name of the member, centred on 114 pixels from
         CHECK(cut.back().target.x == 164.0F);
         // 120 of 'A' and 'c' are longer than 122, and nothing after it is tried.
         CHECK(name("AAAAAAAAAAAAcb").size() == 12);
+    }
+    SUBCASE("a letter outside ASCII, in UTF-8, is one glyph, and a name is not cut inside it") {
+        const Sprite accented{8, {30, 0, 8, 12}, {115, 6, 8, 12}, Filter::Nearest};
+        CHECK(name("A\xC3\xA9") ==
+              std::vector<Sprite>{{8, {0, 0, 10, 12}, {105, 6, 10, 12}, Filter::Nearest}, accented});
+        // Eleven 'A' and the letter are 118 pixels long.
+        const auto cut = name("AAAAAAAAAAA\xC3\xA9" "A");
+        CHECK(cut.size() == 12);
+        CHECK(cut.back().source == accented.source);
     }
     SUBCASE("it is scaled with the bar") {
         CHECK(name("Ab", 1200.0F) == std::vector<Sprite>{{8, {0, 0, 10, 12}, {210, 12, 20, 24}, Filter::Nearest},

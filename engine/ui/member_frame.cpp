@@ -1,5 +1,6 @@
 #include "engine/ui/member_frame.h"
 
+#include "engine/formats/text.h"
 #include "engine/ui/art.h"
 
 #include <algorithm>
@@ -62,28 +63,32 @@ constexpr std::uint32_t mask_y = 75;
 constexpr float breath_inset = 8.0F;
 constexpr Colour breath_colour{0.0F, 128.0F / 255.0F, 1.0F, 128.0F / 255.0F};
 
-bool is_capital(unsigned char code) { return (code >= 'A' && code <= 'Z') || (code >= 0xC0 && code <= 0xDF); }
-bool is_small(unsigned char code) { return (code >= 'a' && code <= 'z') || code >= 0xE0; }
+bool is_capital(char32_t code) { return (code >= 'A' && code <= 'Z') || (code >= 0xC0 && code <= 0xDF); }
+bool is_small(char32_t code) { return (code >= 'a' && code <= 'z') || (code >= 0xE0 && code <= 0xFF); }
+// shortcut: a character past the character codes of the game counts as a letter and keeps its case; map its case
+// when a font draws those letters.
+bool is_letter(char32_t code) { return is_capital(code) || is_small(code) || code > 0xFF; }
 
 } // namespace
 
 std::string MemberFrame::shown_name(std::string_view name) {
-    constexpr unsigned char capital_to_small = 0x20;
-    std::string shown(name);
+    constexpr char32_t capital_to_small = 0x20;
+    std::string shown;
     bool starts_a_word = true;
-    for (char& character : shown) {
-        const auto code = static_cast<unsigned char>(character);
+    while (!name.empty()) {
+        char32_t code = formats::take_code_point(name);
         if (starts_a_word) {
+            starts_a_word = !is_letter(code);
             if (is_small(code)) {
-                character = static_cast<char>(code - capital_to_small);
+                code -= capital_to_small;
             }
-            starts_a_word = !is_capital(code) && !is_small(code);
         } else if (is_capital(code)) {
-            character = static_cast<char>(code + capital_to_small);
+            code += capital_to_small;
         } else {
             // An apostrophe is inside a word.
-            starts_a_word = !is_small(code) && code != '\'';
+            starts_a_word = !is_small(code) && code <= 0xFF && code != '\'';
         }
+        formats::append_utf8(shown, code);
     }
     return shown;
 }

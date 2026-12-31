@@ -365,14 +365,18 @@ A line of text is one sprite for each glyph, all of the texture of its font
 - `ui::add_text` adds the sprites of a line, from where the pen starts. The pen is at the
   top of the glyphs of a bitmap font, and each glyph of an atlas font is as far above it as
   its ascent. The pen moves as in the game, and so does `ui::width_of`, which measures a
-  line. `ui::count_fitting` tells how many characters of a text fit in a width.
+  line. `ui::count_fitting` tells how many bytes of a text hold the characters that fit in
+  a width.
 - A scale multiplies the glyphs and the moves of the pen, by one number across and another
   down. The glyphs are filtered when either is not a whole number, or when the font is one
   that Steam filters.
 - The sprites have the colour of the text. It shows in a bitmap font of the mask kind and
   in an atlas font; the glyphs of an indexed font have the colours of their palette, so
   their text is white.
-- Each byte of a text is a character code of the game.
+- A text is UTF-8, as the texts of a member are. A character up to U+00FF has the glyph of
+  that character code of the game: the game's texts are in Windows-1252, and
+  [no font has a glyph](../formats/fonts.md#bitmap-fonts) where that differs from Unicode.
+  Any other character, and a byte that starts none, has the glyph of `?`.
 
 ### The status bar
 
@@ -401,6 +405,8 @@ filtered linearly, each side of a rectangle rounded to a pixel by itself as in t
 The two [texts](#text) are scaled as the pieces and not rounded. The game program reads the
 two textures and the two atlas fonts from the install at its start, the fonts with what
 [`fonts.odl`](../formats/fonts.md#what-the-programs-give-the-fonts) has for their numbers.
+`MemberFrame::shown_name` changes the case of the letters that the game knows. A character
+past U+00FF counts as a letter of its word and keeps its case.
 
 ### The portrait
 
@@ -500,9 +506,8 @@ its sprites.
   beside the sheet.
 - In a game of Steam nothing but the empty bar of the hit points says that the member is
   dead.
-- A name with a letter outside ASCII is drawn wrong on the status bar and on the member
-  frame: the plain window of a new member gives the name in UTF-8, and both take each byte
-  for a character code of the game.
+- A name can hold any character, and the game takes one in its own character codes. A
+  character past U+00FF shows as `?`.
 - The bars of the status bar go on to their next bitmaps every 76 ms by the clock, whatever
   the frames of the screen.
 - The brightness setting does not brighten the art of the Collector's Edition.
@@ -535,6 +540,11 @@ its sprites.
   by the height of the screen over 600, the height of the screen that the game starts with,
   and filtered when that is not a whole number. The game itself never enlarges it, which
   leaves it too small to use on a large screen.
+- **The fallback font is Alegreya**, with Alegreya SC where the font of the game is one of
+  small capitals. Both are under the SIL Open Font License and have Latin for all of Europe,
+  Vietnamese, Greek and Cyrillic. Chinese, Japanese and Korean are left for later. Its
+  glyphs are to be an atlas at the size of the font of the game, scaled as that font is;
+  drawing them from their outlines, sharp at any size, is a later improvement.
 
 ## Not there yet
 
@@ -545,6 +555,10 @@ its sprites.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
   like. Until the engine has one, a custom part is code of the engine.
 - Settings for how the UI is scaled: stretched across as in Steam's game, or not.
+- [The fallback font](#decided) for the characters that a font of the game has no glyph
+  for: those past U+00FF, and of the others Å, Æ, Ï, Ð, Ø, Ý, Þ and their small letters in
+  the fonts that have accents, and every letter above 127 in the fonts that have none. Those
+  of the others show as a gap or as nothing, as in the game.
 - Roles that have no plain part: the quick actions (the hot menu, the action bar), the
   compass and the minimap, the map, the shop, the
   [screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap), the message

@@ -1,5 +1,7 @@
 #include "engine/ui/text.h"
 
+#include "engine/formats/text.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -8,7 +10,11 @@ namespace odl::ui {
 
 namespace {
 
-constexpr unsigned char first_measured_code = 15;
+constexpr char32_t first_measured_code = 15;
+
+const Font::Glyph& glyph_of(const Font& font, char32_t character) {
+    return font.glyphs[character < font.glyphs.size() ? character : U'?'];
+}
 
 } // namespace
 
@@ -45,8 +51,8 @@ void add_text(std::vector<Sprite>& sprites, const Font& font, std::string_view t
               const Colour& colour, Scale scale) {
     const bool whole = scale.x == std::floor(scale.x) && scale.y == std::floor(scale.y);
     const auto filter = font.filtered || !whole ? Filter::Linear : Filter::Nearest;
-    for (const char character : text) {
-        const auto& glyph = font.glyphs[static_cast<unsigned char>(character)];
+    while (!text.empty()) {
+        const auto& glyph = glyph_of(font, formats::take_code_point(text));
         if (glyph.source.width > 0) {
             sprites.push_back({font.texture,
                                glyph.source,
@@ -61,29 +67,28 @@ void add_text(std::vector<Sprite>& sprites, const Font& font, std::string_view t
 
 float width_of(const Font& font, std::string_view text) {
     float width = 0;
-    for (const char character : text) {
-        const auto code = static_cast<unsigned char>(character);
-        if (code >= first_measured_code) {
-            width += font.glyphs[code].advance;
+    while (!text.empty()) {
+        if (const char32_t character = formats::take_code_point(text); character >= first_measured_code) {
+            width += glyph_of(font, character).advance;
         }
     }
     return width;
 }
 
 std::size_t count_fitting(const Font& font, std::string_view text, float width) {
+    const auto size = text.size();
     float line = 0;
-    std::size_t count = 0;
-    for (const char character : text) {
-        const auto code = static_cast<unsigned char>(character);
-        if (code >= first_measured_code) {
-            line += font.glyphs[code].advance;
+    std::size_t fitting = 0;
+    while (!text.empty()) {
+        if (const char32_t character = formats::take_code_point(text); character >= first_measured_code) {
+            line += glyph_of(font, character).advance;
             if (line > width) {
                 break;
             }
         }
-        ++count;
+        fitting = size - text.size();
     }
-    return count;
+    return fitting;
 }
 
 } // namespace odl::ui

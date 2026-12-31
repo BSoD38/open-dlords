@@ -145,8 +145,10 @@ TEST_CASE("the member frame of Steam has the name of the member in white, with i
         CHECK(MemberFrame::shown_name("mac-ARTHUR o'NEIL 2nd") == "Mac-Arthur O'neil 2Nd");
         CHECK(MemberFrame::shown_name(" 'tis") == " 'Tis");
         CHECK(MemberFrame::shown_name("") == "");
-        // The letters from 0xC0 on are capitals up to 0xDF and small ones after.
-        CHECK(MemberFrame::shown_name("\xE9L\xC9" "A") == "\xC9l\xE9" "a");
+        // The letters from U+00C0 on are capitals up to U+00DF and small ones up to U+00FF.
+        CHECK(MemberFrame::shown_name("\xC3\xA9L\xC3\x89" "A") == "\xC3\x89l\xC3\xA9" "a");
+        // U+0141 and U+0142, past the character codes of the game, are inside a word and keep their case.
+        CHECK(MemberFrame::shown_name("\xC5\x81UKASZ \xC5\x82" "EBA") == "\xC5\x81ukasz \xC5\x82" "eba");
         // "aB" is shown as "Ab".
         CHECK(sprites_of({.name = "aB"}) == sprites_of({.name = "Ab"}));
     }

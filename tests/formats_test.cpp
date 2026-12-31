@@ -453,3 +453,36 @@ TEST_CASE("the game's texts become UTF-8") {
     CHECK(utf8_of("it\x92s \x85 \x80") == "it\xE2\x80\x99s \xE2\x80\xA6 \xE2\x82\xAC");
     CHECK(utf8_of("\x81") == "\xC2\x81");
 }
+
+TEST_CASE("a text in UTF-8 is read a character at a time, and a byte that starts no character gives U+FFFD") {
+    const auto points_of = [](std::string_view text) {
+        std::u32string points;
+        while (!text.empty()) {
+            points += odl::formats::take_code_point(text);
+        }
+        return points;
+    };
+    // The first and the last code point of each number of bytes.
+    const std::string_view ends = "\x01\x7F\xC2\x80\xDF\xBF\xE0\xA0\x80\xEF\xBF\xBF\xF0\x90\x80\x80\xF4\x8F\xBF\xBF";
+    CHECK(points_of("Zo\xC3\xA9") == std::u32string{U'Z', U'o', 0xE9});
+    CHECK(points_of(ends) == std::u32string{0x01, 0x7F, 0x80, 0x7FF, 0x800, 0xFFFF, 0x10000, 0x10FFFF});
+    SUBCASE("a code point is written back as the same bytes") {
+        std::string written;
+        for (const char32_t point : points_of(ends)) {
+            odl::formats::append_utf8(written, point);
+        }
+        CHECK(written == ends);
+    }
+    SUBCASE("the bytes after one that starts no character are read as they are") {
+        constexpr char32_t none = 0xFFFD;
+        // A following byte with nothing to follow, and a character that the text or another character cuts short.
+        CHECK(points_of("\xA9" "a") == std::u32string{none, U'a'});
+        CHECK(points_of("a\xC3") == std::u32string{U'a', none});
+        CHECK(points_of("\xE2\x82" "a") == std::u32string{none, none, U'a'});
+        // A code point in more bytes than it takes, half of a surrogate pair, and one past the last code point.
+        CHECK(points_of("\xC1\xA9") == std::u32string{none, none});
+        CHECK(points_of("\xED\xA0\x80") == std::u32string{none, none, none});
+        CHECK(points_of("\xF4\x90\x80\x80") == std::u32string{none, none, none, none});
+        CHECK(points_of("\xFF") == std::u32string{none});
+    }
+}

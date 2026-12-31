@@ -117,6 +117,36 @@ TEST_CASE("a line in a bitmap font is a sprite of the sheet for each glyph, the 
     }
 }
 
+TEST_CASE("a text is UTF-8: a character up to U+00FF has the glyph of that character code, and any other that of "
+          "'?'") {
+    // 'e' with an acute accent is 4 wide and '?' is 6 wide.
+    auto bitmap = bitmap_font();
+    bitmap.glyphs.resize(256);
+    bitmap.glyphs[0xE9].width = 4;
+    bitmap.glyphs['?'].width = 6;
+    const auto font = ui::font_of(bitmap, 7);
+    const Rect accented{54, 126, 4, 9};
+    const Rect unknown{90, 27, 6, 9};
+    const std::string_view accented_twice = "\xC3\xA9\xC3\xA9";
+
+    // U+00E9, U+0141 and U+00E9.
+    CHECK(line(font, "\xC3\xA9\xC5\x81\xC3\xA9", 100, 50) ==
+          std::vector<Sprite>{{7, accented, {100, 50, 4, 9}, Filter::Nearest, white},
+                              {7, unknown, {103, 50, 6, 9}, Filter::Nearest, white},
+                              {7, accented, {108, 50, 4, 9}, Filter::Nearest, white}});
+    CHECK(ui::width_of(font, "\xC3\xA9\xC5\x81") == 8.0F);
+    SUBCASE("a byte that starts no character is drawn as '?'") {
+        CHECK(line(font, "\xA9", 100, 50) ==
+              std::vector<Sprite>{{7, unknown, {100, 50, 6, 9}, Filter::Nearest, white}});
+    }
+    SUBCASE("the bytes that fit in a width end with a whole character") {
+        // The pen is at 3 and at 6 after them.
+        CHECK(ui::count_fitting(font, accented_twice, 6.0F) == 4);
+        CHECK(ui::count_fitting(font, accented_twice, 5.0F) == 2);
+        CHECK(ui::count_fitting(font, accented_twice, 2.0F) == 0);
+    }
+}
+
 TEST_CASE("a line in an atlas font is a sprite of the atlas for each glyph, each as far above the pen as its ascent") {
     const auto font = ui::font_of(atlas_font(), 4, -2, 5, false);
     const Rect a{10, 20, 8, 12};

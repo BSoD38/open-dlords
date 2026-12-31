@@ -43,6 +43,14 @@ The routines that draw and measure text (1.5C `00460030` to `00460440`) read the
 kind, the spacing and the record size. None of them reads the cell width, the number of
 glyphs or the field at 10, and none checks a character code against the number of glyphs.
 
+Nine fonts, `DAKFNT12` to `DAKFNT19` and `DAKFNT21`, have glyphs above 127: 53 of them, at
+their places in Windows-1252. They are ¡, ¨, ª, º, ¿ and the letters from À to ü without Å,
+Æ, Ï, Ð, ×, Ø, Ý, Þ and the small letters of those. 255 has the picture of 223, ß, which is
+what the 0x20 that [Steam adds to a capital](../systems/ui.md#the-member-frame-of-steam)
+makes of 223. `DAKFNT18` has 175 and 239 in place of 191 and 255. The other 13 fonts have
+nothing above 127, and no font has anything from 128 to 160. The record of a character
+without a glyph has a width and shows nothing.
+
 ## Palettes
 
 A `.p16` file is 16,384 bytes: 32 rows of 256 colours, each a u16 in RGB565. The rows hold
@@ -169,8 +177,8 @@ bottom, and becomes one texture.
 
 The images of the 53 files go from 512 × 64 pixels to 2,048 × 256. 30 files hold 92 glyphs,
 the letters, digits and signs from 33 to 125, and 23 hold 145: those and 53 accented letters
-and signs from 161 to 255. The glyphs are not in the order of their codes, and no file has
-one for the space.
+and signs from 161 to 255, the 53 of [`DAKFNT12`](#bitmap-fonts). The glyphs are not in the
+order of their codes, and no file has one for the space.
 
 ### How the game loads and draws them
 

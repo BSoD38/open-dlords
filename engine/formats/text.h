@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <concepts>
+#include <cstddef>
 #include <locale>
 #include <optional>
 #include <sstream>
@@ -30,6 +31,49 @@ constexpr bool starts_with_ignoring_case(std::string_view text, std::string_view
     return same_ignoring_case(text.substr(0, start.size()), start);
 }
 
+// Adds the UTF-8 of `point` to `text`.
+inline void append_utf8(std::string& text, char32_t point) {
+    const auto following = [&](int shift) { text += static_cast<char>(0x80 | ((point >> shift) & 0x3F)); };
+    if (point < 0x80) {
+        text += static_cast<char>(point);
+    } else if (point < 0x800) {
+        text += static_cast<char>(0xC0 | (point >> 6));
+        following(0);
+    } else if (point < 0x10000) {
+        text += static_cast<char>(0xE0 | (point >> 12));
+        following(6);
+        following(0);
+    } else {
+        text += static_cast<char>(0xF0 | (point >> 18));
+        following(12);
+        following(6);
+        following(0);
+    }
+}
+
+// Takes the first character off `utf8`, which is not empty, and gives its code point. A byte that starts no
+// well-formed character is taken off alone and gives U+FFFD.
+constexpr char32_t take_code_point(std::string_view& utf8) {
+    const auto lead = static_cast<unsigned char>(utf8.front());
+    const std::size_t length = lead < 0x80         ? 1
+                               : lead >> 5 == 0x06 ? 2
+                               : lead >> 4 == 0x0E ? 3
+                               : lead >> 3 == 0x1E ? 4
+                                                   : 0;
+    char32_t point = length == 1 ? lead : lead & (0x7F >> length);
+    bool well_formed = length != 0 && length <= utf8.size();
+    for (std::size_t at = 1; well_formed && at < length; ++at) {
+        const auto byte = static_cast<unsigned char>(utf8[at]);
+        well_formed = byte >> 6 == 0x02;
+        point = point << 6 | (byte & 0x3F);
+    }
+    // The least code point that takes each number of bytes: a lower one in as many bytes is not well-formed.
+    constexpr char32_t least[] = {0, 0, 0x80, 0x800, 0x10000};
+    well_formed = well_formed && point >= least[length] && point <= 0x10FFFF && (point < 0xD800 || point > 0xDFFF);
+    utf8.remove_prefix(well_formed ? length : 1);
+    return well_formed ? point : char32_t{0xFFFD};
+}
+
 // The game's texts are in Windows-1252.
 inline std::string utf8_of(std::string_view game_text) {
     // The code points of the bytes 0x80 to 0x9F. An undefined byte keeps its own value.
@@ -40,17 +84,7 @@ inline std::string utf8_of(std::string_view game_text) {
     std::string utf8;
     for (const char c : game_text) {
         const auto byte = static_cast<unsigned char>(c);
-        const char16_t point = byte >= 0x80 && byte < 0xA0 ? specials[byte - 0x80] : char16_t{byte};
-        if (point < 0x80) {
-            utf8 += static_cast<char>(point);
-        } else if (point < 0x800) {
-            utf8 += static_cast<char>(0xC0 | (point >> 6));
-            utf8 += static_cast<char>(0x80 | (point & 0x3F));
-        } else {
-            utf8 += static_cast<char>(0xE0 | (point >> 12));
-            utf8 += static_cast<char>(0x80 | ((point >> 6) & 0x3F));
-            utf8 += static_cast<char>(0x80 | (point & 0x3F));
-        }
+        append_utf8(utf8, byte >= 0x80 && byte < 0xA0 ? specials[byte - 0x80] : char16_t{byte});
     }
     return utf8;
 }

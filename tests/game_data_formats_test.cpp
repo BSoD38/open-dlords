@@ -376,9 +376,11 @@ TEST_CASE("game data: a line of text has a sprite on the glyph of each of its le
     namespace ui = odl::ui;
     const std::string_view words = "Dungeon Lords";
     const std::size_t letters = words.size() - 1;
-    const auto line = [&](const ui::Font& font) {
+    // "Zoe" with an acute accent on its last letter, in UTF-8.
+    const std::string_view name = "Zo\xC3\xA9";
+    const auto line = [](const ui::Font& font, std::string_view text) {
         std::vector<ui::Sprite> sprites;
-        ui::add_text(sprites, font, words, 0.0F, 0.0F);
+        ui::add_text(sprites, font, text, 0.0F, 0.0F);
         return sprites;
     };
     // How many of the sprites have a texel that shows something.
@@ -405,18 +407,30 @@ TEST_CASE("game data: a line of text has a sprite on the glyph of each of its le
         CAPTURE(root.string());
         const auto font = BitmapFont::parse(read_file(game_file(root, R"(dakfnt08\.fnt)")));
         const auto sheet = font.sheet(FontPalette::parse(read_file(game_file(root, R"(dakfnt08\.p16)"))), false);
-        const auto sprites = line(ui::font_of(font, 0));
+        const auto sprites = line(ui::font_of(font, 0), words);
         // The space of a bitmap font is a glyph with a width and no ink.
         CHECK(sprites.size() == words.size());
         CHECK(with_ink(sprites, sheet) == letters);
         CHECK(ui::width_of(ui::font_of(font, 0), words) > 100.0F);
+        // The font of the name on the status bar has the letter with the accent.
+        const auto name_font = BitmapFont::parse(read_file(game_file(root, R"(dakfnt12\.fnt)")));
+        const auto name_sheet =
+            name_font.sheet(FontPalette::parse(read_file(game_file(root, R"(dakfnt12\.p16)"))), false);
+        const auto letters_of_name = line(ui::font_of(name_font, 0), name);
+        CHECK(letters_of_name.size() == 3);
+        CHECK(with_ink(letters_of_name, name_sheet) == 3);
     }
     for (const auto& root : install_dirs<SteamEdition>()) {
         CAPTURE(root.string());
         const auto font = AtlasFont::parse(read_file(game_file(root, R"(dlii_font37\.fnt)")));
-        const auto sprites = line(ui::font_of(font, 0, -2, 5, false));
+        const auto sprites = line(ui::font_of(font, 0, -2, 5, false), words);
         CHECK(sprites.size() == letters);
         CHECK(with_ink(sprites, font.atlas) == letters);
+        // So has the font of the name on the member frame.
+        const auto name_font = AtlasFont::parse(read_file(game_file(root, R"(dlii_font31\.fnt)")));
+        const auto letters_of_name = line(ui::font_of(name_font, 0, -2, 5, false), name);
+        CHECK(letters_of_name.size() == 3);
+        CHECK(with_ink(letters_of_name, name_font.atlas) == 3);
     }
 }
 
