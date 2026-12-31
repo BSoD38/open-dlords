@@ -3,7 +3,8 @@
 An [item record](item-table.md#record-layout-in-the-executable) names its icons by number:
 the icon on the page of what is carried, and another for while the item is worn. Which file
 an icon number is, no data file says. The program of the Collector's Edition holds the file
-names as initialised data.
+names as initialised data. It holds those of the icons of the classes, the skills and the
+heraldries in the same way.
 
 | | Collector's Edition (1.5C) | Steam Edition |
 |---|---|---|
@@ -12,6 +13,12 @@ names as initialised data.
 | Loads them when the game starts | the loop at `00446ec4`, in `00446630` | |
 | Keeps the loaded icons | `006a3924`, by icon number | |
 | Draws an icon from an atlas | | `004f8050` |
+
+| Collector's Edition (1.5C) | Classes | Skills | Heraldries |
+|---|---|---|---|
+| File names | `00607634`, 35 pointers | `006076c0`, 46 pointers | `00607c48`, 40 pointers |
+| Pattern of their paths, `interface/` and | `ClassIcons/%s.bmp` | `skills/%s.bmp` | `heraldry/%s.bmp` |
+| Loop in `00446630` | `00446d97` | `00446e04` | `00446d49` |
 
 ## The icons of the items in the Collector's Edition
 
@@ -29,6 +36,22 @@ Nothing scales an icon when it is loaded.
   `0043f424`), whose file is the one that four numbers share, `iconequipUNKNOWN.bmp`.
 - The three lockpicks have two icons: one of 66 × 66, and one of 66 × 33 in the field of
   the icon of an item that is worn.
+
+## The icons of classes, skills and heraldries
+
+[The character page](../systems/ui-pages.md#the-character-page) draws them. The names lack
+their `.bmp`.
+
+- The first name is that of class 1, of skill 0 and of heraldry 0.
+- The last name of the classes and that of the skills are an empty golden frame, and
+  nothing that a character has. Every other class and skill has a second icon in grey, whose
+  file has `_bw` after the name.
+- An icon of a class is 41 × 39 pixels, one of a skill 35 × 35, and one of a heraldry
+  25 × 36. Pure green shows nothing.
+
+The Steam Edition has none of the three tables. Its window has the icons of classes and
+skills in an atlas, at places that
+[follow from the number](../systems/ui-pages.md#the-class-and-skill-window).
 
 ## The icons of the items in the Steam Edition
 
@@ -61,40 +84,44 @@ The running engine never opens the executable. The import step that writes the
 
 ```sh
 dltool import <game-dir> <out-dir>   # writes <out-dir>/icons.odl among others
-dltool icons <out-dir>/icons.odl     # the path of each icon of an item, by its number
+dltool icons <out-dir>/icons.odl     # the path of each icon, by its number
 ```
 
-The importer (`extract_icons`) finds the table without fixed addresses:
+The importer (`extract_icons`) finds the four tables without fixed addresses, each by the
+pattern of its paths:
 
-1. It looks for the string `interface/icons/%s`. An executable without it has no icon of an
-   item in its table.
+1. It looks for the string of the pattern. An executable without it has no such icons in its
+   table.
 2. For each place where the code holds the address of that string, it looks in the 32 bytes
-   of code before it for the address of a table in the data: pointers to names of bitmaps,
-   one after the other. The table ends before the first pointer to anything else.
-3. In the 64 bytes of code after that place, the loop has to compare its offset into the
-   table with four times the number of names. Otherwise the import fails, and it fails too
-   when the loop names no such table, or when two loops name two.
+   of code before it for the address of a table in the data: one that starts with a pointer
+   to the name of a file.
+3. In the 96 bytes of code after that place, the loop ends with a compare and a jump back.
+   The loops over items and heraldries compare their offset into the table with its size,
+   and those over classes and skills compare their pointer with the end of the table. That
+   gives the number of names.
+4. The import fails when a loop names no such table or does not end like that, when two
+   loops name two tables, and when a pointer of the table is none to the name of a file.
 
 `odl::data::IconTable` reads the imported file.
 
 ### The imported file
 
-`icons.odl` is little-endian: a 28-byte header, then the names in the order of the icon
-numbers.
+`icons.odl` is little-endian: a 24-byte header, then four lists of names: the icons of the
+items, the classes, the skills and the heraldries, each in the order of the numbers.
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLO` |
-| 0x04 | u32 | Format version, 1. A file of another version is imported again |
+| 0x04 | u32 | Format version, 2. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
-| 0x18 | u32 | Number of icons of items, 4,096 at the most; 0 for the Steam Edition |
 
-An icon:
+A list:
 
 | Type | Meaning |
 |---|---|
-| u8, chars | Length of the file's name, then the name as the executable spells it, 64 characters at the most. The file is in `interface/icons/`, and the game's files differ from the name in letter case |
+| u32 | Number of names, 4,096 at the most; 0 for the Steam Edition |
+| names | Each a u8 with the length of the name, then the name as the executable spells it, 64 characters at the most. A name of an item's icon has its `.bmp`, the others do not. The game's files differ from the names in letter case |
 
 Imported files are original data and stay out of the repository.
 

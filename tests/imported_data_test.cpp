@@ -335,17 +335,30 @@ TEST_CASE("IconTable file") {
     IconTable table;
     table.source = {8642, 0x0F1E2D3C4B5A6978ULL};
     table.item_icons = {"icon_tin_cup.bmp", "Salt&Pepper.BMP", "icon_tin_cup.bmp"};
+    table.class_icons = {"class_baker"};
+    table.skill_icons = {"skill_kneading", "skill_whistling"};
+    table.heraldry_icons = {"crest_oven"};
     const auto file = table.serialize();
 
-    SUBCASE("survives a round trip, with the file of each icon of an item under its number") {
-        CHECK(file.size() == 24 + 4 + (1 + 16) + (1 + 15) + (1 + 16));
+    SUBCASE("survives a round trip, with the file of each icon under its number") {
+        CHECK(file.size() == 24 + 4 + (1 + 16) + (1 + 15) + (1 + 16) + 4 + (1 + 11) + 4 + (1 + 14) + (1 + 15) + 4 +
+                                 (1 + 10));
         const auto loaded = IconTable::parse(file);
         CHECK(loaded.source == table.source);
         CHECK(loaded.item_icons == table.item_icons);
+        CHECK(loaded.class_icons == table.class_icons);
+        CHECK(loaded.skill_icons == table.skill_icons);
+        CHECK(loaded.heraldry_icons == table.heraldry_icons);
     }
-    SUBCASE("can be without icons of items, as that of the Steam version") {
-        table.item_icons.clear();
-        CHECK(IconTable::parse(table.serialize()).item_icons.empty());
+    SUBCASE("can be without icons, as that of the Steam version") {
+        const IconTable empty;
+        CHECK(IconTable::parse(empty.serialize()).item_icons.empty());
+    }
+    SUBCASE("gives the path of the icon of a class, a skill or a heraldry, in colour and in grey") {
+        CHECK(IconTable::bitmap_of(IconTable::skill_icon_folder, "skill_kneading") ==
+              "interface/skills/skill_kneading.bmp");
+        CHECK(IconTable::bitmap_of(IconTable::class_icon_folder, "class_baker", true) ==
+              "interface/ClassIcons/class_baker_bw.bmp");
     }
     SUBCASE("rejects other files, other versions and wrong sizes") {
         auto wrong_magic = file;
@@ -362,10 +375,10 @@ TEST_CASE("IconTable file") {
         CHECK_THROWS_WITH_AS(IconTable::parse(longer), "icons: more data than the icons take", FormatError);
         auto endless = file;
         endless[26] = std::byte{1};
-        CHECK_THROWS_WITH_AS(IconTable::parse(endless), "icons: too many icons of items", FormatError);
+        CHECK_THROWS_WITH_AS(IconTable::parse(endless), "icons: too many icons", FormatError);
         auto too_many = table;
-        too_many.item_icons.resize(IconTable::max_item_icons + 1, "icon_tin_cup.bmp");
-        CHECK_THROWS_WITH_AS(too_many.serialize(), "icons: too many icons of items", FormatError);
+        too_many.item_icons.resize(IconTable::max_icons + 1, "icon_tin_cup.bmp");
+        CHECK_THROWS_WITH_AS(too_many.serialize(), "icons: too many icons", FormatError);
     }
     SUBCASE("holds only names of files that stay in the folder of the icons") {
         const std::string too_long(IconTable::max_file_length + 1, 'a');
@@ -374,6 +387,9 @@ TEST_CASE("IconTable file") {
             CAPTURE(name);
             auto senseless = table;
             senseless.item_icons[1] = name;
+            CHECK_THROWS_WITH_AS(senseless.serialize(), "icons: a file name that makes no sense", FormatError);
+            senseless = table;
+            senseless.heraldry_icons[0] = name;
             CHECK_THROWS_WITH_AS(senseless.serialize(), "icons: a file name that makes no sense", FormatError);
         }
         auto written = file;

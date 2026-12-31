@@ -681,12 +681,16 @@ RELEASE_TEST_CASE("game data: the import has the slot, the palette and the colou
     }
 }
 
-TEST_CASE("game data: the import has the bitmap of each icon of an item of the Collector's Edition, and none of "
-          "Steam's, which draws its items from atlases") {
+TEST_CASE("game data: the import has the bitmap of each icon of the Collector's Edition, and none of Steam's, which "
+          "draws its icons from atlases") {
     using odl::data::IconTable;
     using odl::data::ItemTable;
     for (const auto& root : install_dirs<SteamEdition>()) {
-        CHECK(IconTable::parse(read_file(imported_from(root) / IconTable::file_name)).item_icons.empty());
+        const auto table = IconTable::parse(read_file(imported_from(root) / IconTable::file_name));
+        CHECK(table.item_icons.empty());
+        CHECK(table.class_icons.empty());
+        CHECK(table.skill_icons.empty());
+        CHECK(table.heraldry_icons.empty());
     }
     for (const auto& root : install_dirs<CollectorsEdition>()) {
         const auto table = IconTable::parse(read_file(imported_from(root) / IconTable::file_name));
@@ -706,6 +710,30 @@ TEST_CASE("game data: the import has the bitmap of each icon of an item of the C
             CHECK(items.item(number).icon < table.item_icons.size());
             CHECK(items.item(number).worn_icon < table.item_icons.size());
         }
+
+        const auto size_of = [&](std::string_view folder, const std::string& name, bool grey) {
+            const auto art = odl::ui::read_art(install.read(IconTable::bitmap_of(folder, name, grey)),
+                                               odl::ui::Transparency::GreenKey);
+            return std::pair(art.width, art.height);
+        };
+        const auto check = [&](std::string_view folder, const std::vector<std::string>& names, std::uint32_t width,
+                               std::uint32_t height, bool grey_too) {
+            for (std::size_t i = 0; i < names.size(); ++i) {
+                CAPTURE(names[i]);
+                CHECK(size_of(folder, names[i], false) == std::pair(width, height));
+                if (grey_too && i + 1 < names.size()) {
+                    CHECK(size_of(folder, names[i], true) == std::pair(width, height));
+                }
+            }
+        };
+        const auto rules =
+            odl::data::CharacterRules::parse(read_file(imported_from(root) / odl::data::CharacterRules::file_name));
+        CHECK(table.class_icons.size() == rules.classes.size());
+        CHECK(table.skill_icons.size() == rules.skills.size() + 1);
+        CHECK(table.heraldry_icons.size() == 40);
+        check(IconTable::class_icon_folder, table.class_icons, 41, 39, true);
+        check(IconTable::skill_icon_folder, table.skill_icons, 35, 35, true);
+        check(IconTable::heraldry_icon_folder, table.heraldry_icons, 25, 36, false);
     }
 }
 

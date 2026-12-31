@@ -1,11 +1,12 @@
 #include "engine/importer/icon_extraction.h"
 
 #include "engine/formats/byte_reader.h"
-#include "engine/formats/text.h"
 #include "engine/importer/code_search.h"
 #include "engine/importer/x86_machine.h"
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,72 +20,69 @@ using formats::FormatError;
 
 namespace {
 
-constexpr std::string_view path_pattern = "interface/icons/%s";
-constexpr std::string_view extension = ".bmp";
-// In bytes of code, from where the loop hands the pattern to the formatter: how far back it names the table,
-// and how far on it compares its offset into the table with the size of the table.
+// A loop of the game that loads icons.
+struct Loop {
+    // What it builds the path of each icon with.
+    std::string_view pattern;
+    std::string what;
+    std::vector<std::string> IconTable::* names;
+};
+
+// In bytes of code, from where a loop hands its pattern to the formatter: how far back it names its table, and how
+// far on it can end.
 constexpr std::uint32_t named_before = 32;
-constexpr std::uint32_t compared_after = 64;
+constexpr std::uint32_t ends_after = 96;
 
-// The names of bitmaps that the pointers from `address` on point to, up to the first pointer to anything else.
-std::vector<std::string> bitmaps_named_at(const X86Machine& memory, std::uint32_t address) {
-    std::vector<std::string> names;
-    for (;; address += 4) {
-        auto name = memory.pointed_text(address, IconTable::max_file_length);
-        const bool is_a_bitmap =
-            name && name->size() > extension.size() && IconTable::valid_file(*name) &&
-            formats::same_ignoring_case(std::string_view(*name).substr(name->size() - extension.size()), extension);
-        if (!is_a_bitmap) {
-            return names;
-        }
-        if (names.size() == IconTable::max_item_icons) {
-            throw FormatError("icons: more icons of items than the importer takes");
-        }
-        names.push_back(std::move(*name));
-    }
+std::optional<std::string> name_at(const X86Machine& memory, std::uint32_t address) {
+    auto name = memory.pointed_text(address, IconTable::max_file_length);
+    return name && IconTable::valid_file(*name) ? std::move(name) : std::nullopt;
 }
 
-// The 32-bit number at each address of the file of `section` from `first` up to `end`.
-std::vector<std::uint32_t> numbers_between(const PeImage& image, const PeImage::Section& section, std::uint64_t first,
-                                           std::uint64_t end) {
-    first = std::max<std::uint64_t>(first, section.address);
-    end = std::min<std::uint64_t>(end, std::uint64_t{section.address} + section.file_size);
-    std::vector<std::uint32_t> numbers;
-    for (auto at = first; at + 4 <= end; ++at) {
-        numbers.push_back(image.number_at(static_cast<std::uint32_t>(at)));
+// What the loop around `mention` compares its register with before it goes on to the next icon: the size of its table
+// in bytes, or the address after the table. 0 when the loop does not end like that.
+std::uint32_t end_of_loop(const PeImage& image, const PeImage::Section& code, std::uint32_t mention) {
+    constexpr std::uint32_t compare_and_jump = 7;
+    const auto limit = std::min(mention + ends_after, code.address + static_cast<std::uint32_t>(code.file_size));
+    for (auto at = mention + 4; at + compare_and_jump <= limit; ++at) {
+        // CMP r32, imm32; JL
+        if (image.byte_at(at) == 0x81 && image.byte_at(at + 1) >= 0xF8 && image.byte_at(at + 6) == 0x7C) {
+            return image.number_at(at + 2);
+        }
     }
-    return numbers;
+    return 0;
 }
 
-} // namespace
-
-IconTable extract_icons(const PeImage& image) {
-    IconTable table;
+std::vector<std::string> names_loaded_by(const Loop& loop, const PeImage& image) {
+    const auto icons = "the icons of its " + loop.what;
     const X86Machine memory(image);
-    std::optional<std::uint32_t> found;
+    std::optional<std::uint32_t> table;
+    std::vector<std::string> names;
     const auto take_the_table_of = [&](const PeImage::Section& code, std::uint32_t mention) {
-        for (const auto address : numbers_between(image, code, mention - std::min(mention, named_before), mention)) {
+        for (auto at = mention - std::min(mention - code.address, named_before); at < mention; ++at) {
+            const auto address = image.number_at(at);
             const auto* section = image.section_at(address);
-            if (section == nullptr || section->executable || found == address) {
+            if (section == nullptr || section->executable || table == address || !name_at(memory, address)) {
                 continue;
             }
-            auto names = bitmaps_named_at(memory, address);
-            if (names.empty()) {
-                continue;
+            if (table) {
+                throw FormatError("icons: the game loads " + icons + " from more than one table");
             }
-            if (found) {
-                throw FormatError("icons: the game loads the icons of its items from more than one table");
+            table = address;
+            const auto end = end_of_loop(image, code, mention);
+            const auto count = (end > address ? end - address : end) / 4;
+            if (count > IconTable::max_icons) {
+                throw FormatError("icons: the game loads more of " + icons + " than the importer takes");
             }
-            const auto compared = numbers_between(image, code, std::uint64_t{mention} + 4,
-                                                  std::uint64_t{mention} + 4 + compared_after);
-            if (std::ranges::find(compared, 4 * names.size()) == compared.end()) {
-                throw FormatError("icons: the game does not load as many icons of items as its table names");
+            for (std::uint32_t i = 0; i < count; ++i) {
+                auto name = name_at(memory, address + 4 * i);
+                if (!name) {
+                    throw FormatError("icons: the game loads more of " + icons + " than its table names");
+                }
+                names.push_back(std::move(*name));
             }
-            found = address;
-            table.item_icons = std::move(names);
         }
     };
-    const auto patterns = find_text(image, path_pattern);
+    const auto patterns = find_text(image, loop.pattern);
     for (const auto& section : image.sections()) {
         for (const auto pattern : patterns) {
             if (section.executable) {
@@ -94,8 +92,22 @@ IconTable extract_icons(const PeImage& image) {
             }
         }
     }
-    if (!patterns.empty() && !found) {
-        throw FormatError("icons: the game loads the icons of its items in a way that the importer does not know");
+    if (!patterns.empty() && names.empty()) {
+        throw FormatError("icons: the game loads " + icons + " in a way that the importer does not know");
+    }
+    return names;
+}
+
+} // namespace
+
+IconTable extract_icons(const PeImage& image) {
+    const std::array loops{Loop{"interface/icons/%s", "items", &IconTable::item_icons},
+                           Loop{"interface/ClassIcons/%s.bmp", "classes", &IconTable::class_icons},
+                           Loop{"interface/skills/%s.bmp", "skills", &IconTable::skill_icons},
+                           Loop{"interface/heraldry/%s.bmp", "heraldries", &IconTable::heraldry_icons}};
+    IconTable table;
+    for (const auto& loop : loops) {
+        table.*loop.names = names_loaded_by(loop, image);
     }
     return table;
 }

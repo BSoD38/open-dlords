@@ -931,10 +931,20 @@ int cmd_icons(std::span<const std::string> args) {
     if (args.size() != 1) {
         throw std::runtime_error("expected <icons.odl>");
     }
-    const auto table = odl::data::IconTable::parse(read_file(args[0]));
+    using odl::data::IconTable;
+    const auto table = IconTable::parse(read_file(args[0]));
     for (std::size_t icon = 0; icon < table.item_icons.size(); ++icon) {
-        std::cout << icon << '\t' << odl::data::IconTable::item_icon_folder << '/' << table.item_icons[icon] << '\n';
+        std::cout << "item " << icon << '\t' << IconTable::item_icon_folder << '/' << table.item_icons[icon] << '\n';
     }
+    const auto print = [](std::string_view what, std::size_t first, std::string_view folder,
+                          const std::vector<std::string>& icons) {
+        for (std::size_t icon = 0; icon < icons.size(); ++icon) {
+            std::cout << what << ' ' << icon + first << '\t' << IconTable::bitmap_of(folder, icons[icon]) << '\n';
+        }
+    };
+    print("class", 1, IconTable::class_icon_folder, table.class_icons);
+    print("skill", 0, IconTable::skill_icon_folder, table.skill_icons);
+    print("heraldry", 0, IconTable::heraldry_icon_folder, table.heraldry_icons);
     return 0;
 }
 
@@ -1349,7 +1359,7 @@ constexpr Command commands[] = {
     {"skymodels", "<sky_models.odl>", "List the models of the sky of an imported table, a line for each sky",
      cmd_skymodels},
     {"fonts", "<fonts.odl>", "List what the game's program gives each font, of an imported table", cmd_fonts},
-    {"icons", "<icons.odl>", "List the file of each icon of an item, of an imported table", cmd_icons},
+    {"icons", "<icons.odl>", "List the files of the icons of an imported table", cmd_icons},
     {"effects", "<effects.odl>",
      "List the textures, the kinds of particle emitter and the models of the effects of an imported table",
      cmd_effects},
