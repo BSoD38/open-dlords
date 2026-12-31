@@ -355,9 +355,9 @@ void Play::cast_again() {
     }
 }
 
-void Play::mix(const data::SpellRecipe& recipe) {
+void Play::mix(const data::SpellRecipe& recipe, int amount) {
     if (!player().dead()) {
-        spell_book_.mix(character_, recipe);
+        spell_book_.mix(character_, recipe, amount);
     }
 }
 

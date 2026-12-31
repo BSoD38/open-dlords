@@ -14,6 +14,7 @@ odl_module(rules
         kill_quests.cpp
         lock_attempt.cpp
         making.cpp
+        pack_list.cpp
         spell_book.cpp
         spells.cpp
         steam_rules.cpp

@@ -173,6 +173,8 @@ public:
     bool identify(std::size_t place);
     bool mend(std::size_t place);
     bool mend_with_kit(std::size_t kit, std::size_t place);
+    // Collector's Edition: takes a duplicate out of the junk.
+    void keep_duplicate(std::size_t place) { inventory_.keep_duplicate(character_, place); }
     // What the player can cast, mix and learn. `cast_again` repeats the spell of the last `cast`.
     const odl::rules::SpellBook& spell_book() const { return spell_book_; }
     std::vector<odl::rules::SpellBook::Entry> spells() const {
@@ -180,7 +182,7 @@ public:
     }
     void cast(std::size_t place);
     void cast_again();
-    void mix(const odl::data::SpellRecipe& recipe);
+    void mix(const odl::data::SpellRecipe& recipe, int amount);
     void learn(std::size_t place);
     // Swaps the melee weapon in hand for the ranged weapon, or back, once the player is done with what it is doing.
     void swap_weapons();

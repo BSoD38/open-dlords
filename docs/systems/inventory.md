@@ -261,6 +261,10 @@ it up. `Carried::identified` is false only for a find that has to be identified.
 up, and only then `discard_a_duplicate` throws one away: an older saved game loses nothing.
 `keep_duplicate` takes the mark off.
 
+`listed_in` (`engine/rules/pack_list.h`) gives what [a tab of the pack](ui-pages.md#the-pack) of the
+Collector's Edition lists, in its order, and `lockpicks_of` what the pack has when it is open for a
+lock.
+
 In the Steam release every item has its slot in `Carried::slot`, what is worn and what is learned as
 well, and `Character::place_in` finds what is in one; `odl::data::PackSlot` names them. In the
 Collector's Edition no item has one, and the melee weapon that comes first in what a player carries

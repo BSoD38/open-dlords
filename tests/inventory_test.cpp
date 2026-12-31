@@ -824,6 +824,11 @@ TEST_CASE("a player drops nothing that is worn, bound to it, learned, or without
         CHECK(rules.max_drop(character, place) == 0);
         CHECK(!rules.drop(character, place, 1));
     }
+    // What is worn can be parted with, once it is taken off.
+    for (const auto& [place, can] : {std::pair{0, true}, {1, false}, {2, false}, {99, false}}) {
+        CAPTURE(place);
+        CHECK(rules.can_part_with(character, static_cast<std::size_t>(place)) == can);
+    }
     CHECK(rules.max_drop(character, 5) == 1);
     CHECK(character.carried.size() == 6);
 }
@@ -1041,6 +1046,7 @@ TEST_CASE("a player of the Collector's Edition mends ten points for each level o
     character.carried[0].condition = 100;
     CHECK(rules.worn_off(character, 0) == 100);
     CHECK(rules.mendable(character, 0) == 0);
+    CHECK(!rules.asks_for_mending(character, 0));
     CHECK(rules.percent_once_mended(character, 0) == 50);
     CHECK(!rules.mend(character, 0));
 
@@ -1052,6 +1058,7 @@ TEST_CASE("a player of the Collector's Edition mends ten points for each level o
     CHECK(character.carried[0].condition == 125);
     CHECK(character.repair_fatigue == Character::Fatigue{30});
     CHECK(rules.mendable(character, 0) == 0);
+    CHECK(rules.asks_for_mending(character, 0));
     CHECK(!rules.mend(character, 0));
 
     // No more than has worn off, and nothing of what is whole or does not wear.
@@ -1066,6 +1073,7 @@ TEST_CASE("a player of the Collector's Edition mends ten points for each level o
         CAPTURE(place);
         CHECK(rules.worn_off(character, place) == 0);
         CHECK(rules.percent_once_mended(character, place) == 100);
+        CHECK(!rules.asks_for_mending(character, place));
         CHECK(!rules.mend(character, place));
     }
 

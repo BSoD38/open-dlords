@@ -70,6 +70,9 @@ public:
     // Removes the cheapest duplicate when there are more than the player can keep, and returns it (`0044c3c0`).
     std::optional<data::Character::Carried> discard_a_duplicate(data::Character& character) const;
 
+    // Whether the item can leave the player, once it is taken off.
+    bool can_part_with(const data::Character& character, std::size_t place) const;
+
     // Whether the player can put on an item that it does not wear yet. Only the Steam release lets the player choose
     // the second hand.
     bool can_put_on(const data::Character& character, std::size_t place, Hand hand = Hand::Main) const;
@@ -110,6 +113,8 @@ public:
     // after that, in percent.
     int mendable(const data::Character& character, std::size_t place) const;
     int percent_once_mended(const data::Character& character, std::size_t place) const;
+    // Whether the item has lost some and the player has the skill Repair, however tired it is.
+    bool asks_for_mending(const data::Character& character, std::size_t place) const;
     // Mends them, which tires the player. False when there are none (1.5C `004dd460`).
     bool mend(data::Character& character, std::size_t place) const;
     // Mends a weapon, armour or a shield with the repair kit at the place `kit`, which may be used up. False when the

@@ -752,11 +752,16 @@ float Inventory::use(Character& character, std::size_t place, std::minstd_rand& 
     return item.use_effect == ItemRecord::RestoreMagic ? busy_with_a_crystal : busy;
 }
 
-int Inventory::max_drop(const Character& character, std::size_t place) const {
+bool Inventory::can_part_with(const Character& character, std::size_t place) const {
     const auto* item = item_at(character, place);
-    if (item == nullptr || item->has(ItemRecord::QuestItem) || item->has(ItemRecord::BoundToOwner)) {
+    return item != nullptr && !item->has(ItemRecord::QuestItem) && !item->has(ItemRecord::BoundToOwner);
+}
+
+int Inventory::max_drop(const Character& character, std::size_t place) const {
+    if (!can_part_with(character, place)) {
         return 0;
     }
+    const auto* item = item_at(character, place);
     const auto& carried = character.carried[place];
     if (carried.worn || carried.learned) {
         return 0;
@@ -863,6 +868,10 @@ int Inventory::percent_once_mended(const Character& character, std::size_t place
     }
     const int left = item->durability - worn_off(character, place) + mendable(character, place);
     return (200 * left + item->durability) / (2 * item->durability);
+}
+
+bool Inventory::asks_for_mending(const Character& character, std::size_t place) const {
+    return !steam_version_ && skill_of(character, repair) > 0 && worn_off(character, place) > 0;
 }
 
 void Inventory::mend_by(Character& character, std::size_t place, int points) const {

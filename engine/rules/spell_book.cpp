@@ -9,6 +9,8 @@
 #include <array>
 #include <cmath>
 #include <initializer_list>
+#include <iterator>
+#include <set>
 
 namespace odl::rules {
 
@@ -413,17 +415,32 @@ int SpellBook::max_mixtures(const Character& character, const data::SpellRecipe&
     return *max_count;
 }
 
-void SpellBook::mix(Character& character, const data::SpellRecipe& recipe) const {
-    const int mixtures = max_mixtures(character, recipe);
-    if (mixtures < 1) {
+const data::SpellRecipe* SpellBook::recipe_from(const Character& character,
+                                                std::span<const std::int32_t> reagents) const {
+    std::set<std::uint16_t> chosen;
+    for (const auto item : reagents) {
+        if (const auto* record = record_of({item}); record != nullptr) {
+            chosen.insert(record->kind);
+        }
+    }
+    const auto found = std::ranges::find_if(spells_->reagents, [&](const data::SpellRecipe& recipe) {
+        std::set<std::uint16_t> asked;
+        std::ranges::transform(recipe.parts, std::inserter(asked, asked.end()), &data::SpellRecipe::Part::kind);
+        return asked == chosen && max_mixtures(character, recipe) > 0;
+    });
+    return found != spells_->reagents.end() ? &*found : nullptr;
+}
+
+void SpellBook::mix(Character& character, const data::SpellRecipe& recipe, int amount) const {
+    if (amount < 1 || amount > max_mixtures(character, recipe)) {
         return;
     }
     for (const auto& part : recipe.parts) {
         const auto place = *reagent_of(character, *items_, part.kind);
-        character.carried[place].amount -= mixtures - 1;
+        character.carried[place].amount -= amount - 1;
         take_one(character, place);
     }
-    character.give(recipe.item, mixtures);
+    character.give(recipe.item, amount);
 }
 
 bool SpellBook::can_learn(const Character& character, std::int32_t item) const {

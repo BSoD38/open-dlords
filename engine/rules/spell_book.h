@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <random>
+#include <span>
 #include <vector>
 
 // What a player character can cast, what a cast takes and how that comes back (docs/systems/spells.md).
@@ -106,8 +107,11 @@ public:
 
     // How many of the recipe's mixture the player's reagents make. 0 in the Steam release, which mixes nothing.
     int max_mixtures(const data::Character& character, const data::SpellRecipe& recipe) const;
-    // Makes as many as it can (1.5C `004dc9e0` and `004dc8d0`).
-    void mix(data::Character& character, const data::SpellRecipe& recipe) const;
+    // The recipe of a mixture whose reagents are of the kinds of these items and no others, when the player has enough
+    // of each for one. Null for none (1.5C `004dc9e0`).
+    const data::SpellRecipe* recipe_from(const data::Character& character, std::span<const std::int32_t> reagents) const;
+    // Makes `amount` of it, or nothing when that is more than `max_mixtures` (1.5C `004dc8d0`).
+    void mix(data::Character& character, const data::SpellRecipe& recipe, int amount) const;
 
     // Puts the spell or ability of a page, a crystal, a mixture, a rune or a class item into the book of a player that
     // can learn it. Returns false when it cannot, and always in the Collector's Edition (Steam `0052cb50`).

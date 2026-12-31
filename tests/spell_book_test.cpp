@@ -260,10 +260,24 @@ TEST_CASE("reagents make as many mixtures as there are enough for, and a mixture
     auto character = character_with({{reagent, 5}, {second_reagent, 2}});
     const auto& recipe = spells.reagents.front();
     CHECK(book.max_mixtures(character, recipe) == 2);
-    book.mix(character, recipe);
+    using Reagents = std::vector<std::int32_t>;
+    CHECK(book.recipe_from(character, Reagents{reagent, second_reagent}) == &recipe);
+    CHECK(book.recipe_from(character, Reagents{second_reagent, reagent}) == &recipe);
+    CHECK(book.recipe_from(character, Reagents{reagent}) == nullptr);
+    CHECK(book.recipe_from(character, Reagents{reagent, second_reagent, first_stone}) == nullptr);
+    CHECK(book.recipe_from(character, {}) == nullptr);
+    CHECK(book.recipe_from(character_with({{reagent, 1}, {second_reagent, 2}}), Reagents{reagent, second_reagent}) ==
+          nullptr);
+    book.mix(character, recipe, 0);
+    book.mix(character, recipe, 3);
+    CHECK(character.carried.size() == 2);
+    auto spared = character;
+    book.mix(spared, recipe, 1);
+    CHECK(spared.carried == std::vector<Character::Carried>{{reagent, 3}, {second_reagent, 1}, {mixture, 1}});
+    book.mix(character, recipe, 2);
     CHECK(character.carried == std::vector<Character::Carried>{{reagent, 1}, {mixture, 2}});
     CHECK(book.max_mixtures(character, recipe) == 0);
-    book.mix(character, recipe);
+    book.mix(character, recipe, 1);
     CHECK(character.carried.size() == 2);
     CHECK(book.cast(character, 1, {}, random) == Refusal::None);
     CHECK(book.cast(character, 1, {}, random) == Refusal::None);

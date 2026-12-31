@@ -541,7 +541,8 @@ fails after three. Vines and Stun do the same, with a count of their own.
 constants in the code of the game, so nothing imports them.
 
 `odl::rules::SpellBook` has what a player can cast (`entries`) and why it cannot, takes the cost
-(`cast`), lets charges, mana and cooldowns come back (`pass_time`), mixes and learns. `power` gives
+(`cast`), lets charges, mana and cooldowns come back (`pass_time`), mixes and learns. `recipe_from`
+says what the reagents that a player picked make, and `mix` makes as many as asked. `power` gives
 what the player brings to the growth of a spell. A spell that is learned is an item of
 `Character::carried` with `learned` set. Charges are counted as `Carried::spent`, the ones that are
 gone, so that another page or crystal adds a full one.

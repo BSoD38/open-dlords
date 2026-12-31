@@ -980,7 +980,7 @@ void Ui::show_spells(Play& play) {
         }
         ImGui::PushID(&recipe);
         if (ImGui::SmallButton("Mix")) {
-            asked_for = [&play, &recipe] { play.mix(recipe); };
+            asked_for = [&play, &recipe, max_count] { play.mix(recipe, max_count); };
         }
         ImGui::PopID();
         ImGui::SameLine();
