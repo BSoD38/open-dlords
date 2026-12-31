@@ -8,6 +8,7 @@
 #include "engine/level/water.h"
 #include "engine/model/world_transform.h"
 #include "engine/render/model_renderer.h"
+#include "engine/scene/portrait.h"
 #include "engine/simulation/obstacles.h"
 #include "engine/sky/sky.h"
 #include "engine/terrain/day.h"
@@ -849,6 +850,25 @@ void OverworldScene::shade(terrain::SceneryProp& thing) const {
     thing.shade = terrain::smooth_shade_under(
         [&](std::int32_t x, std::int32_t z) { return land_.shade_at(x, z); }, thing.centre.x, thing.centre.z);
     thing.ground = static_cast<float>(land_.height_at(thing.centre.x, thing.centre.z));
+}
+
+void OverworldScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view) {
+    if (!leader_) {
+        return;
+    }
+    const auto& member = *simulation_->leader();
+    const auto portrait = portrait_of({member.drawn(), member.movement.body().height,
+                                       &scenery_.body(leaders_body_type), &leader_->pose, leader_->centre,
+                                       leader_->shown.radius, scenery_.factors, true},
+                                      tables_.bodies, field_of_view, 1.0F);
+    auto turned = leader_->shown;
+    place(turned, portrait.turned, leader_->centre);
+    scenery_.set_monsters(leaders_block, {turned}, leader_->pieces, leader_->dressed, {{&leader_->pose}, {}});
+    auto light = portrait.light;
+    light.position -= glm::vec3(portrait.camera.position);
+    scenery_.draw_monsters_alone(commands, extent, leaders_block, portrait.camera.view_projection,
+                                 portrait.camera.position, {{&light, 1}, portrait.ambient, portrait.specular});
+    show_leader();
 }
 
 void OverworldScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,

@@ -689,6 +689,9 @@ with such a name.
 - One more thing the game draws for each group of an object that has a light (`0046a490`).
   It was not read; it may be the object's shadow.
 - A model shown by itself is lit by one distant light of the viewer's own.
+- The scenes sum a special main light on the player's own character as on any object.
+  `level::lighting_by` has the game's sum for it, and
+  [the portrait](ui.md#the-portrait-on-the-member-frame) alone asks for it.
 - The speed the game gives an animation.
 - Root motion, which moves an object along with its animation: `LoopTranslation` and the
   first bit of `AccumulationFlags`.

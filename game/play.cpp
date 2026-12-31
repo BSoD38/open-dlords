@@ -271,9 +271,13 @@ std::uint8_t Play::way_of_holding() const {
     return rules::way_of_holding(character_, game_.tables.items, rules::Fights(steam_version_).skills().kung_fu);
 }
 
+level::MembersDress Play::leaders_dress() const {
+    return dress_of(character_, game_.tables.items);
+}
+
 void Play::dress_leader() {
     const auto style = way_of_holding();
-    const auto dress = dress_of(character_, game_.tables.items);
+    const auto dress = leaders_dress();
     if (level_ != nullptr) {
         level_->dress_leader(style, dress);
     } else {
@@ -768,6 +772,14 @@ void Play::draw(VkCommandBuffer commands, VkExtent2D extent) {
         level_->draw(commands, extent, camera, bearer);
     } else {
         overworld_->draw(commands, extent, camera, bearer);
+    }
+}
+
+void Play::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view) {
+    if (level_ != nullptr) {
+        level_->draw_portrait(commands, extent, field_of_view);
+    } else {
+        overworld_->draw_portrait(commands, extent, field_of_view);
     }
 }
 

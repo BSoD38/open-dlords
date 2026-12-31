@@ -198,6 +198,46 @@ what is under it through. Nothing is drawn while the breath is whole.
   portrait is, the more so the larger the screen: at 3,840 × 2,160 it is twice as wide and
   as high as the portrait, and reaches far to the right of it and below it.
 
+### The portrait on the member frame
+
+The portrait in [the member frame](#the-member-frame-of-steam) is a picture that Steam
+takes of the creature itself, as it stands in the scene with what it wears (steam
+`00505010`). Lengths are in world units, and angles in units of 1,024 to the full turn.
+
+- **When it is taken.** A routine that runs with every frame (steam `0044b950`) takes the
+  picture of a member that has none yet. The routine that builds the model of a creature
+  from what it wears (steam `00498fb0`) marks the picture of that creature as stale, and it
+  is taken again two frames after. So the picture is a still of the member as it stood at
+  that moment, and it changes with the gear. The picture of the creature in the second
+  frame is taken whenever that creature is another than the last.
+- **Where the camera stands** (steam `00504bf0`). From the feet of the creature it is 3,360
+  ahead by the heading of the creature, 132 to its left and 1,424 up. The creature is then
+  turned to face 60 units to the left of the camera for as long as the picture takes, and
+  has its heading back after. So it is seen from the same side whatever way it faced.
+- **What the camera looks at** is the bone `ArrowHead` of the creature's model, or for a
+  model without it the bone `HelmBase`, where [a helm](../formats/attachment-table.md)
+  goes. For a model with neither it is the point over the feet at 0.925 of the height of
+  the creature. The camera does not roll, and it looks no more than 248 units up or down.
+- **One light is all that lights the creature**, in place of those that the game chooses
+  for [an object](model-drawing.md#the-light) (steam `004a4800`). It is 3,360 ahead of the
+  feet by the heading that the creature had, and 2,384 up. Its colour is 255, 240, 224 and
+  its range 32 times the radius of the creature's bounding sphere. It is a special light,
+  so it gives a specular highlight, and [the sums](model-drawing.md#the-sums) are those of
+  any object under such a light, with the usual factors.
+- **What is drawn.** A square of 128 pixels in the middle of the screen is cleared to
+  black, and the creature is drawn there with what it wears and holds: nothing else of the
+  scene, and no fog. The view is that of the whole screen, with
+  [the zoom](camera.md#the-two-releases) of 1.3. The square is then copied into a texture
+  of 128 × 128, and the frame of the game is drawn over it.
+- **The wider the screen, the less the picture shows.** The focal length of the view is the
+  larger side of the screen over 1.3, in pixels, and the square is 128 pixels on any
+  screen. On a screen 1,280 wide the 67 pixels that the frame shows are 229 units of the
+  creature, a head. On one 1,920 wide they are 152 units, and on one 3,840 wide 76.
+- **How the frame draws it** (steam `00414f80`): 67 × 67 pixels of the picture from 31, 46
+  on, filtered linearly, with the colours of the picture and the alpha of the round mask,
+  which is 67 × 67 at 330, 75 of the frame's texture. The alpha of the picture is not
+  used. The second frame shows the pixels from 31, 36 on.
+
 ## What the code here does
 
 The UI is made of **parts**. A part shows one **role**, which is what it is for, in one
@@ -349,6 +389,17 @@ of a rectangle rounded to a pixel by itself as in the game. The two [texts](#tex
 scaled as the pieces and not rounded. The game program reads the two textures and the two
 atlas fonts from the install at its start, the fonts with what
 [`fonts.odl`](../formats/fonts.md#what-the-programs-give-the-fonts) has for their numbers.
+
+### The portrait
+
+`scene::portrait_of` (`engine/scene/portrait.h`) works out
+[the shot](#the-portrait-on-the-member-frame) for a creature: the creature turned, the
+camera with its view, and the light as the sums of `level::lighting_by` leave it.
+`draw_portrait` of `scene::LevelScene` and of `scene::OverworldScene` draws the leader alone
+by it, with what it wears and holds, in the pose that it has. It is drawn into a target of
+its own, a `render::OffscreenTarget` with the colour format of the frames, which gives the
+picture back as an image. `scene::portrait_field_of_view` gives the field of view for a
+screen, as the game's view has it.
 
 ### The custom breath meter
 

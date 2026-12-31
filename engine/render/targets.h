@@ -29,13 +29,15 @@ struct DrawTimes {
 
 class OffscreenTarget {
 public:
-    OffscreenTarget(const Device& device, VkExtent2D extent);
+    // A pipeline made for the render pass of another target can draw here when both have the same colour format.
+    OffscreenTarget(const Device& device, VkExtent2D extent, VkFormat colour_format = VK_FORMAT_R8G8B8A8_UNORM);
     ~OffscreenTarget();
     OffscreenTarget(const OffscreenTarget&) = delete;
     OffscreenTarget& operator=(const OffscreenTarget&) = delete;
 
     VkRenderPass render_pass() const { return render_pass_; }
     VkExtent2D extent() const { return extent_; }
+    // Waits for the frame in flight before it records, so `draw` may use what that frame's renderers use.
     formats::Image render(const DrawFrame& draw, const Colour& background);
     // Renders a frame and waits for it without reading it back, to time the rendering.
     DrawTimes draw(const DrawFrame& draw, const Colour& background);
@@ -45,6 +47,7 @@ private:
 
     const Device& device_;
     VkExtent2D extent_;
+    VkFormat colour_format_;
     Image colour_;
     Image depth_;
     Buffer pixels_;
@@ -65,6 +68,7 @@ public:
     WindowTarget& operator=(const WindowTarget&) = delete;
 
     VkRenderPass render_pass() const { return render_pass_; }
+    VkFormat colour_format() const { return format_.format; }
     VkExtent2D extent() const { return extent_; }
     void resize(VkExtent2D extent);
     // False when nothing was presented, as with a zero-area window.

@@ -72,6 +72,9 @@ public:
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
               const std::optional<LightBearer>& bearer);
+    // Draws the leader alone, as the Steam version takes its portrait: see `portrait_of`. To be called inside a
+    // render pass of its own, while no frame of `draw` is in flight. Draws nothing without a leader.
+    void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view);
 
     const assets::Level& level() const { return level_; }
     simulation::Simulation& simulation() { return *simulation_; }

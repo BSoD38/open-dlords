@@ -282,26 +282,64 @@ std::size_t SceneryRenderer::count_visible(const View& view, std::size_t first, 
     return static_cast<std::size_t>(std::count(seen.begin(), seen.end(), true));
 }
 
+ModelRenderer::Instance SceneryRenderer::instance_of(const Prop& prop, const glm::dvec3& camera_position) {
+    const glm::dvec3 from_camera = prop.position - camera_position;
+    ModelRenderer::Instance instance;
+    instance.model = prop.model;
+    instance.pose = prop.pose;
+    instance.transform = prop.rotation_scale;
+    // The translation is in model-space axes, as `model::world_transform` produces it.
+    instance.transform[3] = glm::vec4(static_cast<float>(from_camera.x), static_cast<float>(-from_camera.z),
+                                      static_cast<float>(from_camera.y), 1.0F);
+    return instance;
+}
+
+ModelRenderer::Instance SceneryRenderer::worn_by(const ModelRenderer::Instance& body, const Piece& piece) const {
+    if (piece.bone) {
+        return models_.attached(body, piece.model, *piece.bone, piece.scale_relative_to_body);
+    }
+    auto instance = body;
+    instance.model = piece.model;
+    instance.pose = piece.pose;
+    return instance;
+}
+
 std::size_t SceneryRenderer::add_worn_instances(const View& view) {
     const auto first_piece = instances_.size();
     // The models of the pieces with their own skeleton, which are animated like the bodies.
     std::vector<std::uint32_t> animated;
     for (const auto& worn : worn_) {
         const auto& piece = *worn.piece;
-        if (piece.bone) {
-            auto instance = models_.attached(instances_[worn.instance], piece.model, *piece.bone,
-                                             piece.scale_relative_to_body);
-            instances_.push_back(instance);
-        } else {
-            auto instance = instances_[worn.instance];
-            instance.model = piece.model;
-            instance.pose = piece.pose;
-            instances_.push_back(instance);
+        auto instance = worn_by(instances_[worn.instance], piece);
+        instances_.push_back(instance);
+        if (!piece.bone) {
             animated.push_back(piece.model);
         }
     }
     pose(animated);
     return count_visible(view, first_piece, instances_.size());
+}
+
+void SceneryRenderer::draw_monsters_alone(VkCommandBuffer commands, VkExtent2D extent, std::uint32_t block,
+                                          const glm::mat4& view_projection, const glm::dvec3& camera_position,
+                                          const Lighting& lighting) {
+    const auto held = blocks_.find(block);
+    if (held == blocks_.end()) {
+        return;
+    }
+    std::vector<ModelRenderer::Instance> instances;
+    for (const auto& monster : held->second.monsters.props) {
+        instances.push_back(instance_of(monster, camera_position));
+        instances.back().lighting = lighting;
+    }
+    for (const auto& piece : held->second.pieces) {
+        auto instance = worn_by(instances[piece.monster], piece);
+        instances.push_back(instance);
+    }
+    View view;
+    view.world = ModelRenderer::axis_conversion();
+    view.projection = view_projection;
+    models_.draw(commands, extent, view, instances);
 }
 
 void SceneryRenderer::advance(float seconds) {
@@ -382,13 +420,7 @@ void SceneryRenderer::add_instances(const Props& props, const glm::mat4& view_pr
         if (instance_of_prop != nullptr) {
             (*instance_of_prop)[static_cast<std::size_t>(&prop - props.props.data())] = instances_.size();
         }
-        auto& instance = instances_.emplace_back();
-        instance.model = prop.model;
-        instance.pose = prop.pose;
-        instance.transform = prop.rotation_scale;
-        // The translation is in model-space axes, as `model::world_transform` produces it.
-        instance.transform[3] = glm::vec4(static_cast<float>(from_camera.x), static_cast<float>(-from_camera.z),
-                                          static_cast<float>(from_camera.y), 1.0F);
+        auto& instance = instances_.emplace_back(instance_of(prop, camera_position));
         if (!lit) {
             continue;
         }

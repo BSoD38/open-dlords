@@ -8,6 +8,7 @@
 #include "engine/level/water.h"
 #include "engine/model/wind.h"
 #include "engine/model/world_transform.h"
+#include "engine/scene/portrait.h"
 #include "engine/sky/sky.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -898,6 +899,35 @@ void LevelScene::draw_objects(VkCommandBuffer commands, VkExtent2D extent, const
         }
     }
     object_renderer_.draw(commands, extent, view, drawn_);
+}
+
+void LevelScene::draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view) {
+    const auto leader = std::ranges::find_if(acting_monsters_, [](const ActingMonster& m) { return !m.actor; });
+    if (leader == acting_monsters_.end()) {
+        return;
+    }
+    const auto& member = *simulation_->leader();
+    const auto& lit_as = lit_objects_[leader->object];
+    auto body = objects_[leader->object];
+    const auto portrait = portrait_of(
+        {member.drawn(), member.movement.body().height, &object_renderer_.drawable(body.model),
+         body.pose != nullptr ? body.pose : &object_renderer_.pose(body.model), leader->centre,
+         lit_as.sphere ? lit_as.sphere->radius * level::world_units_per_level_unit : 0.0F, lit_as.factors, true},
+        tables_->bodies, field_of_view, level_units_per_world_unit);
+    body.transform = glm::make_mat4(portrait.turned.transform.data());
+    body.lighting = render::Lighting{{&portrait.light, 1}, portrait.ambient, portrait.specular};
+    std::vector<render::ModelRenderer::Instance> drawn{body};
+    for (const auto& piece : pieces_) {
+        if (piece.monster == leader->object && !piece.lost) {
+            drawn.push_back(worn_by(body, piece));
+        }
+    }
+    render::View view;
+    view.world = glm::scale(glm::mat4(1.0F), glm::vec3(level_units_per_world_unit)) *
+                 render::ModelRenderer::axis_conversion();
+    view.projection = glm::translate(portrait.camera.view_projection, glm::vec3(-portrait.camera.position));
+    view.camera_position = portrait.camera.position;
+    object_renderer_.draw(commands, extent, view, drawn);
 }
 
 void LevelScene::draw_effects(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,

@@ -1,0 +1,64 @@
+#pragma once
+
+#include "engine/data/body_table.h"
+#include "engine/data/model_table.h"
+#include "engine/formats/vec3.h"
+#include "engine/level/creatures.h"
+#include "engine/model/drawable.h"
+#include "engine/model/pose.h"
+#include "engine/render/model_renderer.h"
+#include "engine/scene/view.h"
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+
+// How the Steam version takes the portrait of a creature (`00504bf0`, `00505010`):
+// docs/systems/ui.md#the-portrait-on-the-member-frame.
+namespace odl::scene {
+
+// The side of the square picture, in pixels.
+inline constexpr std::uint32_t portrait_size = 128;
+
+// In world units.
+struct PortraitShot {
+    formats::Vec3 camera;
+    formats::Vec3 light;
+    // The heading that the creature is turned to for the shot, in units of 1024 to the full turn.
+    float heading = 0;
+};
+PortraitShot portrait_shot(const formats::Vec3& feet, float heading);
+
+// The field of view of the picture, in radians. The game cuts the picture out of the middle of a view of the whole
+// screen, so the wider the screen is in pixels, the less the picture shows.
+float portrait_field_of_view(float screen_width, float screen_height);
+
+struct PortraitSubject {
+    // As the scene draws it.
+    level::Creature creature;
+    // Its height in world units, for a body without a bone of the head.
+    float height = 0;
+    const model::Drawable* body = nullptr;
+    const model::Pose* pose = nullptr;
+    // Of its bounding sphere: the centre in model space, and the radius in world units.
+    glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
+    float radius = 0;
+    data::LightFactors factors;
+    // Whether the player leads it.
+    bool leads = false;
+};
+
+struct Portrait {
+    // The creature turned for the shot, with the world transform of its body.
+    level::Creature turned;
+    // In scene units.
+    Camera camera;
+    // The only light on the creature, at a position in scene units. Black when it does not reach the creature.
+    render::Light light;
+    glm::vec3 ambient{0.0F};
+    glm::vec3 specular{0.0F};
+};
+// `units` is the number of scene units to the world unit.
+Portrait portrait_of(const PortraitSubject& subject, const data::BodyTable& bodies, float field_of_view, float units);
+
+} // namespace odl::scene

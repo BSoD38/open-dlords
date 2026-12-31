@@ -160,6 +160,11 @@ public:
     void play_as(const odl::rules::Choice& choice);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent);
+    // Draws the leader alone, as the Steam version takes its portrait: see `scene::portrait_of`. To be called inside
+    // a render pass of its own, while no frame of `draw` is in flight.
+    void draw_portrait(VkCommandBuffer commands, VkExtent2D extent, float field_of_view);
+    // What the leader is dressed by.
+    odl::level::MembersDress leaders_dress() const;
     odl::render::Colour clear_colour() const;
 
     const odl::simulation::PartyMember& leader() const { return *simulation().leader(); }

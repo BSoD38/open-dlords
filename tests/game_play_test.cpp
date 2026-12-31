@@ -8,6 +8,7 @@
 #include "engine/platform/window.h"
 #include "engine/rules/fight.h"
 #include "engine/rules/inventory.h"
+#include "engine/scene/portrait.h"
 #include "engine/simulation/creature_animation.h"
 #include "game/controls.h"
 #include "game/play.h"
@@ -1946,6 +1947,63 @@ RELEASE_TEST_CASE("game data: in the play scene a member changes its weapons and
             CHECK(in_hand() == bow);
         }
         CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene the portrait of the leader is of its head alone, lit from the front, "
+                  "on the overworld and in a level") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        // The scenes are made to draw into `frames`, and draw the portrait into another target.
+        render::OffscreenTarget frames(*graphics, {320, 180});
+        render::OffscreenTarget picture(*graphics, {scene::portrait_size, scene::portrait_size});
+        std::optional<formats::Image> first;
+        for (const auto& level : {std::optional<std::string>(), std::optional<std::string>("Inn21")}) {
+            Start start = quiet();
+            start.level = level;
+            Play play(*graphics, frames.render_pass(), game, start);
+            play.advance(frame, {});
+            const auto taken = picture.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) {
+                    play.draw_portrait(commands, extent, scene::portrait_field_of_view(1280.0F, 1024.0F));
+                },
+                {0.0F, 0.0F, 0.0F, 1.0F});
+            const auto brightest_at = [&](std::uint32_t x, std::uint32_t y) {
+                const auto* pixel = &taken.rgba[(std::size_t{y} * taken.width + x) * 4];
+                return std::max({std::to_integer<int>(pixel[0]), std::to_integer<int>(pixel[1]),
+                                 std::to_integer<int>(pixel[2])});
+            };
+            // Nothing of the scene is behind the head.
+            CHECK(brightest_at(2, 2) == 0);
+            CHECK(brightest_at(125, 2) == 0);
+            CHECK(brightest_at(125, 64) == 0);
+            // The camera looks at the bone of the helm, and the face fills most of what a frame shows of the picture.
+            CHECK(brightest_at(64, 64) > 60);
+            int of_the_head = 0;
+            int lit = 0;
+            for (std::uint32_t y = 46; y < 113; ++y) {
+                for (std::uint32_t x = 31; x < 98; ++x) {
+                    of_the_head += brightest_at(x, y) > 0 ? 1 : 0;
+                    lit += brightest_at(x, y) > 128 ? 1 : 0;
+                }
+            }
+            CHECK(of_the_head > 67 * 67 / 2);
+            CHECK(lit > 67 * 67 / 8);
+            if (!first) {
+                first = taken;
+            }
+            // The same picture wherever the leader stands and whatever lights the place, but for the edges.
+            std::size_t apart = 0;
+            for (std::size_t i = 0; i < taken.rgba.size(); ++i) {
+                apart += static_cast<std::size_t>(
+                    std::abs(std::to_integer<int>(taken.rgba[i]) - std::to_integer<int>(first->rgba[i])));
+            }
+            CHECK(apart < taken.rgba.size());
+        }
     }
 }
 

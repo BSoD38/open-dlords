@@ -23,7 +23,9 @@ constexpr float range_per_radius = 20.0F;
 // One world unit: a light of a shorter range is summed as if it had this range.
 constexpr float min_range = 1.0F / world_units_per_level_unit;
 constexpr float main_light_in_ambient = 0.33F;
-constexpr float ambient_under_a_special_light = 0.7F;
+// Of a special main light: what an object takes of its ambient light, and the member that the player leads of the
+// light itself.
+constexpr float share_of_a_special_light = 0.7F;
 // The height, in world units, of a prop whose kind has no size of its own.
 constexpr float height_without_a_size = 512.0F;
 
@@ -287,7 +289,7 @@ void fade(std::vector<InReach>& now, std::span<const InReach> before, float seco
 }
 
 ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const PointLight> lights, const Vec3& centre,
-                           float radius, const data::LightFactors& factors) {
+                           float radius, const data::LightFactors& factors, bool leads) {
     struct Reaching {
         std::size_t source = 0;
         Colour colour{};
@@ -321,6 +323,11 @@ ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const Po
     // lights, each channel takes the maximum over them, not the value of the strongest light, so that nothing jumps
     // when another light becomes the strongest.
     const auto& first = reaching.front();
+    if (first.special && leads) {
+        for (auto& channel : lighting.lights.front().colour) {
+            channel *= share_of_a_special_light;
+        }
+    }
     Colour most{};
     for (const auto& light : reaching | std::views::drop(first.special ? 1 : 0)) {
         for (std::size_t channel = 0; channel < 3; ++channel) {
@@ -331,7 +338,8 @@ ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const Po
     for (std::size_t channel = 0; channel < 3; ++channel) {
         lighting.ambient[channel] = most[channel] * share;
         if (first.special) {
-            lighting.ambient[channel] += first.at_centre.colour[channel] * share * ambient_under_a_special_light;
+            lighting.ambient[channel] +=
+                first.at_centre.colour[channel] * share * (leads ? 1.0F : share_of_a_special_light);
             lighting.specular[channel] = first.at_centre.colour[channel] * factors.specular;
         }
     }

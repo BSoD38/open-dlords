@@ -202,6 +202,19 @@ TEST_CASE("a frame without a model is the clear colour") {
     check_colour(scene.draw(model::Drawable{}), -0.9F, 0.9F, background);
 }
 
+TEST_CASE("a target that stores blue before red, as a window does, is read back with red first") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    render::OffscreenTarget target(*graphics, {4, 4}, VK_FORMAT_B8G8R8A8_UNORM);
+    const auto orange = target.render([](VkCommandBuffer, VkExtent2D) {}, {1.0F, 0.5F, 0.0F, 1.0F});
+    REQUIRE(orange.rgba.size() == 4 * 4 * 4);
+    CHECK(orange.rgba[0] == std::byte{255});
+    CHECK(orange.rgba[2] == std::byte{0});
+    CHECK(graphics->validation_messages() == 0);
+}
+
 TEST_CASE("a frame rendered without readback is recorded once, at the target's extent, and timed") {
     const auto* graphics = device();
     if (graphics == nullptr) {

@@ -6,12 +6,12 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <utility>
 
 namespace odl::render {
 
 namespace {
 
-constexpr VkFormat offscreen_format = VK_FORMAT_R8G8B8A8_UNORM;
 
 VkImageAspectFlags depth_aspects(VkFormat format) {
     const bool stencil = format == VK_FORMAT_D24_UNORM_S8_UINT || format == VK_FORMAT_D32_SFLOAT_S8_UINT;
@@ -23,8 +23,10 @@ Image depth_buffer(const Device& device, VkExtent2D extent) {
     return Image(device, extent, format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, depth_aspects(format));
 }
 
-// `read_back`: the colour attachment is copied out once the pass has ended.
-VkRenderPass make_render_pass(const Device& device, VkFormat colour_format, VkImageLayout shown_as, bool read_back) {
+// The render passes of two targets differ in `shown_as` alone, and in nothing else if they have the same colour
+// format: a pipeline that is made for one of them can then draw into the other. So each has the dependency for
+// copying the colour attachment out once the pass has ended, whether its target does that or not.
+VkRenderPass make_render_pass(const Device& device, VkFormat colour_format, VkImageLayout shown_as) {
     std::array<VkAttachmentDescription, 2> attachments{};
     attachments[0].format = colour_format;
     attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
@@ -72,7 +74,7 @@ VkRenderPass make_render_pass(const Device& device, VkFormat colour_format, VkIm
     info.pAttachments = attachments.data();
     info.subpassCount = 1;
     info.pSubpasses = &subpass;
-    info.dependencyCount = read_back ? 2 : 1;
+    info.dependencyCount = static_cast<std::uint32_t>(dependencies.size());
     info.pDependencies = dependencies.data();
     VkRenderPass pass = VK_NULL_HANDLE;
     check(vkCreateRenderPass(device.handle(), &info, nullptr, &pass), "make a render pass");
@@ -151,15 +153,15 @@ VkPresentModeKHR fastest_present_mode(const Device& device) {
 
 } // namespace
 
-OffscreenTarget::OffscreenTarget(const Device& device, VkExtent2D extent)
-    : device_(device), extent_(extent),
-      colour_(device, extent, offscreen_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+OffscreenTarget::OffscreenTarget(const Device& device, VkExtent2D extent, VkFormat colour_format)
+    : device_(device), extent_(extent), colour_format_(colour_format),
+      colour_(device, extent, colour_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
               VK_IMAGE_ASPECT_COLOR_BIT),
       depth_(depth_buffer(device, extent)),
       pixels_(device, VkDeviceSize{extent.width} * extent.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
               Buffer::Memory::mapped_readback) {
     try {
-        render_pass_ = make_render_pass(device, offscreen_format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, true);
+        render_pass_ = make_render_pass(device, colour_format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         framebuffer_ = make_framebuffer(device, render_pass_, colour_.view(), depth_.view(), extent);
         if (device.nanoseconds_between(0, 0)) {
             VkQueryPoolCreateInfo stamps{};
@@ -192,6 +194,7 @@ void OffscreenTarget::destroy() {
 }
 
 formats::Image OffscreenTarget::render(const DrawFrame& draw, const Colour& background) {
+    device_.await_frame();
     device_.run([&](VkCommandBuffer commands) {
         draw_in_pass(commands, render_pass_, framebuffer_, extent_, draw, background);
         VkBufferImageCopy region{};
@@ -212,6 +215,9 @@ formats::Image OffscreenTarget::render(const DrawFrame& draw, const Colour& back
     image.rgba.assign(pixels_.data(), pixels_.data() + pixels_.size());
     for (std::size_t alpha = 3; alpha < image.rgba.size(); alpha += 4) {
         image.rgba[alpha] = std::byte{0xFF};
+        if (colour_format_ == VK_FORMAT_B8G8R8A8_UNORM) {
+            std::swap(image.rgba[alpha - 3], image.rgba[alpha - 1]);
+        }
     }
     return image;
 }
@@ -247,7 +253,7 @@ WindowTarget::WindowTarget(const Device& device, VkExtent2D extent, bool vsync)
     : device_(device), wanted_(extent), vsync_(vsync) {
     try {
         format_ = choose_format(device);
-        render_pass_ = make_render_pass(device, format_.format, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, false);
+        render_pass_ = make_render_pass(device, format_.format, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 
         VkSemaphoreCreateInfo semaphore{};
         semaphore.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;

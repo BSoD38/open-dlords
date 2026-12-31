@@ -120,6 +120,12 @@ public:
     // `TerrainRenderer::draw`.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& view_projection,
               const glm::dvec3& camera_position);
+    // Draws the monsters of one block alone, with what they wear and hold, lit by `lighting` only, whose
+    // lights are at positions relative to the camera. To be called inside a render pass of its own,
+    // while no frame of `draw` is in flight. Draws nothing for a block that is not loaded.
+    void draw_monsters_alone(VkCommandBuffer commands, VkExtent2D extent, std::uint32_t block,
+                             const glm::mat4& view_projection, const glm::dvec3& camera_position,
+                             const Lighting& lighting);
     // The numbers of props, monsters, items, worn or held pieces and ground cover sprites that the
     // last `draw` did not cull.
     std::size_t visible_props() const {
@@ -244,6 +250,9 @@ private:
     // The number of visible instances in `instances_` from `first` up to `last`, in their current
     // poses.
     std::size_t count_visible(const View& view, std::size_t first, std::size_t last) const;
+    // Without lighting.
+    static ModelRenderer::Instance instance_of(const Prop& prop, const glm::dvec3& camera_position);
+    ModelRenderer::Instance worn_by(const ModelRenderer::Instance& body, const Piece& piece) const;
     // Appends to `instances_` the pieces in `worn_` and returns how many of them are visible. A
     // piece can be visible when its monster's body is not.
     std::size_t add_worn_instances(const View& view);

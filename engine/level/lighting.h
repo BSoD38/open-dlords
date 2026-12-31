@@ -151,9 +151,12 @@ inline constexpr float seconds_to_fade = 0.4F;
 void fade(std::vector<InReach>& now, std::span<const InReach> before, float seconds);
 
 // The lighting of an object from all the lights in reach, sorted by intensity at its centre, strongest first. The
-// main light, the strongest special light if there is one, comes before all others.
+// main light, the strongest special light if there is one, comes before all others. `leads` is for the member that
+// the player leads: of a special main light the game gives it less of the light itself and more of its ambient light
+// than it gives another object (Steam `0049a130`).
 ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const PointLight> lights,
-                           const formats::Vec3& centre, float radius, const data::LightFactors& factors);
+                           const formats::Vec3& centre, float radius, const data::LightFactors& factors,
+                           bool leads = false);
 
 ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp,
                            const formats::Vec3& centre, float radius, const data::LightFactors& factors,

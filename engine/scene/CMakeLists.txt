@@ -5,6 +5,7 @@ odl_module(scene
         level_scene.cpp
         overworld_scene.cpp
         own_poses.cpp
+        portrait.cpp
         segment_logic.cpp
         shown_props.cpp
         sky.cpp
