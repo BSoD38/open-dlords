@@ -196,7 +196,8 @@ props with the object ids 100,005 to 100,010 do not open.
 ### The screen of a lock or a trap
 
 The screen (`0043f9c0`) shows a ring of seven places, each with one of nine symbols, all
-different, and the symbols to find among them:
+different, and the symbols to find among them. How each version draws it is in
+[the UI](ui.md#the-screen-of-a-lock-or-a-trap).
 
 - **How many** goes by the level of the record: one at level 1 or less, two at 2 and 3,
   three at 4 to 6, four at 7 to 10 and five above. For a lock they are drawn at random.
@@ -220,13 +221,14 @@ different, and the symbols to find among them:
 - A click on one whose place the pointer is not on ends the attempt, and so does the
   pointer at the end of the ring. For a trap that is outcome 2. For a lock a number below
   the chance is drawn: above the level and 5 more it is outcome 1, otherwise outcome 2.
-- **The automatic attempt** has the member try by itself. Its chance is the member's
-  Intellect, and 5, and twice what its Strength is above five times the level; between 1
-  and 90. Of the two numbers that a member has for each attribute, these are the second ones
-  (0x49 and 0x45 of its sheet). The pointer starts at once at the speed of that chance, and
-  each symbol to find that it comes to is found with that chance in percent. All found is
-  outcome 4. The first one missed ends the attempt with outcome 3; for a lock it is outcome
-  2 unless a number drawn below the chance is above the level and 5 more.
+- **The automatic attempt**, which the button BASH starts, has the member try by itself.
+  Its chance is the member's Intellect, and 5, and twice what its Strength is above five
+  times the level; between 1 and 90. Of the two numbers that a member has for each
+  attribute, these are the second ones (0x49 and 0x45 of its sheet). The pointer starts at
+  once at the speed of that chance, and each symbol to find that it comes to is found with
+  that chance in percent. All found is outcome 4. The first one missed ends the attempt
+  with outcome 3; for a lock it is outcome 2 unless a number drawn below the chance is
+  above the level and 5 more.
 - Leaving the screen has no outcome, and the record stays as it is.
 
 The numbers of the skills and the heraldries are those of [their names in
@@ -427,8 +429,8 @@ same but for the first two of these points. What differs:
 - **The screen** (`004530d0`) holds the chance between 1 and 99, takes the lockpick from
   three places on the screen itself, has a ring 272 units long, and ends when the member's
   state says so. The skills are the same, by other
-  numbers: 29 for a lock, 30 for a trap and 28 for the second chance. How it shows a jammed lock
-  (`03412760`) was not read.
+  numbers: 29 for a lock, 30 for a trap and 28 for the second chance. A lock is shown as
+  jammed once the state of the member at `03412760` is 2.
 - **The levels of the records.** 105 of the 398 trap records have another level in the
   Steam release, 99 of them a lower one.
 - **The treasure** dropped beside the prop is given the level of the record as well
@@ -448,7 +450,5 @@ same but for the first two of these points. What differs:
 
 - Whether the loader of a segment (`0043a630`) draws anything while it loads.
 - Whether the sound for the way of a door loops.
-- Of the screen of a lock or a trap: the look of it, which the routine that draws it has
-  (`0043f0b0`, Steam `0044cf50`), the width of a place of the ring in the Collector's
-  Edition, which is that of an image and was taken for 28 from the ring's length, and
-  whether a lockpick wears out: the host puts the item back as it came.
+- Of the screen of a lock or a trap: whether a lockpick wears out. The host puts the item
+  back as it came.
