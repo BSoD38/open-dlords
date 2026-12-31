@@ -249,12 +249,15 @@ int PlayerCharacter::lose(std::int32_t hit_points, const rules::CombatRules& com
     if (const auto reaction =
             combat_rules.stagger({hit_points, character->hit_points, combat_rules.max_hit_points(*character)},
                                  recently_hurt, body_type_, random_, iron_will(combat_rules))) {
-        if (!combat_rules.is_steam_version()) {
-            casting_.stop();
-        }
-        stagger(*reaction);
+        stagger(*reaction, combat_rules);
     }
     return hit_points;
+}
+
+void PlayerCharacter::land_after(float height, const rules::CombatRules& combat_rules) {
+    if (lose(combat_rules.fall_damage(*character, height, random_), combat_rules) > 0 && !dead()) {
+        stagger(combat_rules.stagger_of_a_fall(), combat_rules);
+    }
 }
 
 void PlayerCharacter::take_poison_damage() {
@@ -302,16 +305,16 @@ void PlayerCharacter::feel(const rules::CombatRules& combat_rules) {
     }
     if (const auto reaction = combat_rules.stagger({0, character->hit_points, combat_rules.max_hit_points(*character)},
                                                    false, body_type_, random_, iron_will(combat_rules))) {
-        if (!combat_rules.is_steam_version()) {
-            casting_.stop();
-        }
-        stagger(*reaction);
+        stagger(*reaction, combat_rules);
     }
 }
 
 // 1.5C `0041b760`: a light stagger only delays the next attack, and its animation plays over the current one.
-void PlayerCharacter::stagger(const rules::Stagger& stagger) {
+void PlayerCharacter::stagger(const rules::Stagger& stagger, const rules::CombatRules& combat_rules) {
     using Severity = rules::Stagger::Severity;
+    if (!combat_rules.is_steam_version()) {
+        casting_.stop();
+    }
     coming_.clear();
     combo_state_if_held_ = 0;
     swings_ = false;

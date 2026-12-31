@@ -598,6 +598,33 @@ std::int32_t CombatRules::drowning_damage(const data::Character& character, std:
     return std::max(tenth, 1) + 1 + below(random, std::max(tenth, 2));
 }
 
+std::int32_t CombatRules::fall_damage(const data::Character& character, float height,
+                                      std::minstd_rand& random) const {
+    constexpr float harmless = 4096.0F;
+    if (height < harmless) {
+        return 0;
+    }
+    const bool acrobat = has_heraldry(character, the_acrobat);
+    const int by_skill = 512 * skill_of(character, skills().athletics);
+    if (steam_version_) {
+        const float safe = static_cast<float>((acrobat ? 4608 : 3072) + by_skill);
+        const int over = truncated(height - safe);
+        if (over < 1024) {
+            return 0;
+        }
+        const int tenth = std::max(character.hit_points / 10, 1);
+        const float share = static_cast<float>(over) / (3.0F * safe);
+        const int half = truncated(share * static_cast<float>(character.hit_points - tenth)) / 2;
+        return tenth + half + 1 + below(random, std::max(half, 2));
+    }
+    const int over = truncated(height) - 3072 - (acrobat ? 1024 : 0) - by_skill;
+    if (over < 512) {
+        return 0;
+    }
+    const auto dice = static_cast<std::uint32_t>(over / 1024);
+    return roll({dice, dice + 1, static_cast<std::uint32_t>(over % 1024 / 512)}, random);
+}
+
 Weapon CombatRules::weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make,
                            const std::optional<std::int32_t>& condition) const {
     auto damage = item.damage;

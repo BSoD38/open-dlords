@@ -2881,6 +2881,58 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("a player that falls far loses hit points and is down for a while, but not in water or while it levitates") {
+    const auto actions = table_of_actions();
+    const data::ItemTable no_items;
+    simulation::WorldFlags flags;
+    float surface = -1.0F;
+    simulation::Simulation simulation([](const Vec3&, const simulation::Obstacles&) { return 0.0F; },
+                                      [&](const Vec3& place) { return place.y < surface; }, flags, nullptr);
+    simulation.set_combat_rules(rules::CombatRules(false), no_items);
+    simulation.set_player({30, {0.0F, 5120.0F, 0.0F}, 0.0F, actions});
+    auto& player = *simulation.player();
+    data::Character character;
+    character.hit_points = 100;
+    player.character = &character;
+    double now = 0.0;
+    const auto falls = [&] {
+        for (int i = 0; i < 120 && !player.movement.landed_after(); ++i) {
+            now += frame;
+            simulation.update(frame, now, std::nullopt);
+        }
+        CHECK(player.movement.landed_after() == doctest::Approx(5120.0F));
+    };
+    SUBCASE("on hard ground") {
+        falls();
+        // 2 dice of 3.
+        CHECK(character.hit_points <= 98);
+        CHECK(character.hit_points >= 94);
+        CHECK(!player.can_turn());
+        now += frame;
+        simulation.update(1.6F, now, std::nullopt);
+        CHECK(player.can_turn());
+    }
+    SUBCASE("into shallow water") {
+        surface = 64.0F;
+        falls();
+        CHECK(character.hit_points == 100);
+    }
+    SUBCASE("while it levitates") {
+        character.status_effects.statuses = {{data::Status::Levitates, 60.0F}};
+        falls();
+        CHECK(character.hit_points == 100);
+    }
+    SUBCASE("before it is put elsewhere") {
+        now += 0.5;
+        simulation.update(0.5F, now, std::nullopt);
+        CHECK(player.movement.in_the_air());
+        player.movement.set_position({0.0F, 16.0F, 0.0F});
+        now += frame;
+        simulation.update(frame, now, std::nullopt);
+        CHECK(character.hit_points == 100);
+    }
+}
+
 TEST_CASE("the arrow of a creature flies to the player and hurts it, and the creature shows what it has in its hands") {
     constexpr std::size_t bow_model = 2;
     constexpr std::size_t arrow_model = 3;

@@ -430,10 +430,9 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
         }
         auto steered = steering_;
         if (combat_rules_ && player_->character != nullptr) {
-            constexpr int acrobat = 3;
             const auto& character = *player_->character;
             steered.agility = {rules::skill_of(character, combat_rules_->skills().athletics),
-                               rules::has_heraldry(character, acrobat)};
+                               rules::has_heraldry(character, rules::the_acrobat)};
         }
         if (status_rules_ && player_->character != nullptr) {
             steered.pace *= status_rules_->pace(player_->character->status_effects, true);
@@ -458,6 +457,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
             fire_player_missile();
         }
         launch_spells(Combatant{});
+        hurt_by_a_fall();
         update_breath(seconds);
     }
     if (events_ != nullptr) {
@@ -1176,6 +1176,17 @@ bool Simulation::use_item(std::size_t place) {
     }
     player_->use_item(inventory.use(*player_->character, place, random_));
     return true;
+}
+
+void Simulation::hurt_by_a_fall() {
+    const auto& movement = player_->movement;
+    const auto height = movement.landed_after();
+    if (!height || !combat_rules_ || player_->character == nullptr ||
+        player_->character->status_effects.has(data::Status::Levitates) ||
+        depth_in(Liquid::Water, paths_, movement.body(), movement.feet()) > 0.0F) {
+        return;
+    }
+    player_->land_after(*height, *combat_rules_);
 }
 
 // 1.5C `00496ac0`, Steam `004ac530`.

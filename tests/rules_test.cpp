@@ -789,6 +789,37 @@ TEST_CASE(
     CHECK(*amounts.rbegin() == 20);
 }
 
+TEST_CASE("a deep fall hurts a player, less with its Athletics, and in the Steam release by what it has left") {
+    constexpr std::uint16_t athletics = 18;
+    constexpr std::uint16_t athletics_of_steam = 32;
+    odl::data::Character character;
+    character.hit_points = 100;
+    std::minstd_rand random;
+    // The least and the most damage of a fall.
+    const auto damage = [&](bool steam, float height) {
+        const odl::rules::CombatRules rules(steam);
+        std::set<int> amounts;
+        for (int i = 0; i < 4000; ++i) {
+            amounts.insert(rules.fall_damage(character, height, random));
+        }
+        return std::pair{*amounts.begin(), *amounts.rbegin()};
+    };
+    CHECK(damage(false, 4095.0F) == std::pair{0, 0});
+    CHECK(damage(true, 4095.0F) == std::pair{0, 0});
+    CHECK(damage(false, 4096.0F) == std::pair{1, 2});
+    CHECK(damage(false, 3072.0F + 2048.0F + 512.0F) == std::pair{3, 7});
+    // Four times the safe height costs from half of the hit points to all of them.
+    CHECK(damage(true, 4.0F * 3072.0F) == std::pair{56, 100});
+    CHECK(damage(true, 4096.0F) == std::pair{16, 20});
+
+    character.skills = {{athletics, 1}, {athletics_of_steam, 2}};
+    CHECK(damage(false, 4096.0F) == std::pair{1, 1});
+    CHECK(damage(true, 5119.0F) == std::pair{0, 0});
+    character.heraldries = std::uint64_t{1} << odl::rules::the_acrobat;
+    CHECK(damage(false, 5119.0F) == std::pair{0, 0});
+    CHECK(damage(true, 6655.0F) == std::pair{0, 0});
+}
+
 TEST_CASE("the attack delay of a player goes by its Agility, and it swings quicker with its level in the Steam release "
           "alone") {
     odl::data::Character character;

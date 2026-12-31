@@ -80,6 +80,8 @@ public:
     // `rules::is_felt_though_stopped`, whose damage staggers a player that was hurt a moment ago like any other.
     // Returns what it lost.
     int lose(std::int32_t hit_points, const rules::CombatRules& combat_rules, bool from_a_big_body_type = false);
+    // It lands `height` below the highest point of its fall. Requires a character.
+    void land_after(float height, const rules::CombatRules& combat_rules);
     // Poison takes one hit point, which neither wakes it nor makes it stagger.
     void take_poison_damage();
     // A hit that does no damage still staggers it, like a hit of 0 damage.
@@ -166,7 +168,8 @@ private:
     rules::Footing footing() const;
     int iron_will(const rules::CombatRules& combat_rules) const;
     bool gets_ready_to_strike();
-    void stagger(const rules::Stagger& stagger);
+    // In the Collector's Edition it ends a cast.
+    void stagger(const rules::Stagger& stagger, const rules::CombatRules& combat_rules);
     std::optional<std::size_t> step_behind_the_guard(const Steering& steering) const;
     std::size_t next_idle();
 

@@ -81,7 +81,7 @@ public:
     PlayerMovement(const formats::Vec3& feet, float heading, const Body& body);
 
     void update(float seconds, const Steering& steering, const Paths& paths);
-    // Sets the position, when a door or an event moves it.
+    // Sets the position, when a door or an event moves it. A fall counts from there.
     void set_position(const formats::Vec3& feet);
     void face(float heading) { heading_ = heading; }
     // Nobody turns during a jump or on a ledge.
@@ -177,6 +177,8 @@ private:
         float ease_rising = 0;
         float ease_descending = 0;
         Motion motion = Motion::Jumps;
+        // The height of its feet when it started.
+        float from = 0;
     };
     std::optional<Jump> jump_;
     // The current roll and the seconds left of it. It stays until `left` is `-seconds_after_a_roll`.

@@ -32,6 +32,7 @@ std::uint8_t weapon_stance(const data::Character& character, const data::ItemTab
 int skill_of(const data::Character& character, int skill);
 // A heraldry counts only while its owner is alive (1.5C `004eb3e0`, Steam `004fddc0`).
 bool has_heraldry(const data::Character& character, int number);
+inline constexpr int the_acrobat = 3;
 // An attribute with the bonuses of the worn items (Steam `004fae80`).
 int attribute_in_use(const data::Character& character, data::Attribute attribute);
 

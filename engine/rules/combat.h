@@ -246,6 +246,10 @@ public:
     std::int32_t max_breath(const data::Character& character) const;
     // The damage a player takes each time it is hurt by drowning (1.5C `00496ac0`, Steam `004ac530`).
     std::int32_t drowning_damage(const data::Character& character, std::minstd_rand& random) const;
+    // The damage a player takes from landing `height` below the highest point of its fall, and how it staggers from it
+    // (1.5C `0048f860`, Steam `004a6c20`).
+    std::int32_t fall_damage(const data::Character& character, float height, std::minstd_rand& random) const;
+    Stagger stagger_of_a_fall() const { return {Stagger::Severity::Heavy, steam_version_ ? 1.4F : 1.5F}; }
     Weapon weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make = std::nullopt,
                   const std::optional<std::int32_t>& condition = std::nullopt) const;
     // A creature's hit points: `rolled` is from its record's dice.

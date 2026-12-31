@@ -540,7 +540,8 @@ TEST_CASE("a ceiling ends a jump") {
 }
 
 TEST_CASE("a player goes up and down steps, and falls off what is higher") {
-    const World world({ground, box({20, 0, -4000}, {60, 40, 4000}), box({60, 0, -4000}, {400, 80, 4000})});
+    const World world({box({-4000, -124, -4000}, {4000, -60, 4000}), box({-4000, -60, -4000}, {400, 0, 4000}),
+                       box({20, 0, -4000}, {60, 40, 4000}), box({60, 0, -4000}, {400, 80, 4000})});
     auto player = world.player_at({0, rest, 0}, 256.0F);
     float max_behind = 0.0F;
     for (int i = 0; i < 60; ++i) {
@@ -567,8 +568,8 @@ TEST_CASE("a player goes up and down steps, and falls off what is higher") {
     }
     CHECK(seen == std::vector{Motion::Walks, Motion::Falls, Motion::Walks});
     REQUIRE(fallen);
-    CHECK(*fallen == doctest::Approx(80.0F * units));
-    CHECK(player.feet().y == doctest::Approx(rest));
+    CHECK(*fallen == doctest::Approx(140.0F * units));
+    CHECK(player.feet().y == doctest::Approx(rest - 60.0F * units));
 }
 
 TEST_CASE("a player keeps to a slope at its own pace, and slides down one that is too steep") {

@@ -113,7 +113,9 @@ constexpr float max_behind = 192.0F;
 constexpr float min_catch_up_distance = 1556.0F;
 constexpr float catching_up = 1.5F;
 
-constexpr float recognised_as_a_fall = 512.0F;
+// A fall ends a roll once it is this deep, and looks like a fall from the second depth on.
+constexpr float ends_a_roll = 512.0F;
+constexpr float looks_like_a_fall = 1536.0F;
 constexpr float out_of_the_world = 65536.0F;
 
 // Whether something was in the way of a body that was to go `by` over the ground and got from `from` to `to`.
@@ -266,6 +268,7 @@ void PlayerMovement::break_off() {
 
 void PlayerMovement::set_position(const Vec3& feet) {
     feet_ = feet;
+    highest_ = feet.y;
     if (climb_) {
         break_off();
     }
@@ -374,6 +377,7 @@ void PlayerMovement::take_off(const Steering& steering, const Paths& paths) {
         return;
     }
     leave_the_ground();
+    jump.from = feet_.y;
     jump_ = jump;
     keep_speed_towards(jump.forward, jump.sideways);
 }
@@ -453,7 +457,7 @@ void PlayerMovement::fly(float seconds, const Paths& paths) {
         jump_.reset();
         in_the_air_for_ = 0.0F;
     }
-    if (highest_ - feet_.y > recognised_as_a_fall) {
+    if (highest_ - feet_.y > ends_a_roll) {
         rolling_.reset();
     }
     if (highest_ - feet_.y > out_of_the_world) {
@@ -511,11 +515,10 @@ PlayerMovement::Motion PlayerMovement::motion_now(const Steering& steering) cons
         const bool goes = steering.forward != steering.back || steering.left != steering.right;
         return goes ? Motion::Swims : Motion::Stands;
     }
-    if (jump_) {
-        return jump_->motion;
-    }
     if (!grounded_) {
-        return highest_ - feet_.y > recognised_as_a_fall ? Motion::Falls : motion_;
+        // The way down of a backflip alone is deeper than a fall that looks like one.
+        const bool falls = highest_ - feet_.y > looks_like_a_fall && (!jump_ || feet_.y < jump_->from);
+        return falls ? Motion::Falls : jump_ ? jump_->motion : motion_;
     }
     if (rolls()) {
         return rolling_->motion;

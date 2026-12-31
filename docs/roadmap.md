@@ -400,8 +400,8 @@ is built in this phase at the latest.
       ([systems/character-growth.md](systems/character-growth.md#what-the-code-here-does))
 - [x] Statuses and conditions, those that shield, poison, and what a burn or a frost does among them,
       and drowning ([systems/statuses.md](systems/statuses.md#what-the-code-here-does))
-- [ ] What goes with them: healing by itself, resting, falls, coming back from death, and the flames,
-      the frost and the stone that show on a body
+- [ ] What goes with them: healing by itself, resting, coming back from death, and the flames, the
+      frost and the stone that show on a body
 - [x] Spells, cast by players and by creatures, with what they summon
       ([systems/spells.md](systems/spells.md#what-the-code-here-does))
 - [ ] The spells that wait for something else: Time Warp for a clock that goes on in play, and

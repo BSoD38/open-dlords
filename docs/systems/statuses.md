@@ -262,6 +262,9 @@ the highest point.
   them, m, and s + 1 to s more, s being half of d / (3 × R) × the rest. A fall of 4 × R costs
   between half and all.
 
+Who is hurt by it is down for 1.5 seconds, 1.4 in the Steam release, as after a heavy hit.
+Levitation takes the cost away (`00490760`), and so does being put elsewhere on the way down.
+
 No cost was found for a creature that falls. A door that closes on somebody does 1d5 + 1 or
 3d6 + 12 at most every half second.
 
@@ -388,6 +391,9 @@ for it. Breath of Air keeps it full. Not as in the game: items 9998 and 9999, wh
 add nothing, and creatures do not drown. What a player has spent goes with it to another level and
 is [saved](../formats/engine-saves.md#the-character-of-a-player).
 
+[What a fall costs a player](#falls), by the rules of each release (`rules::CombatRules::fall_damage`,
+`PlayerCharacter::land_after`).
+
 [The strength of a creature](#the-strength-of-a-creature), by the option `monster_difficulty`
 of [`settings.json`](../formats/configuration.md#what-the-code-here-does):
 `rules::CombatRules::strength_of_a_creature` gives f, and a creature is spawned with it once,
@@ -414,5 +420,5 @@ both back (`0056c4e0`). Not as in the game:
 - The Collector's Edition empties the statuses when it loads a saved game too. Here they are still there.
 - The flames, the frost and the stone of a body do not show on it, and one that fades with a status is
   drawn as solid as ever. The effects and the emitters of a status show.
-- A player does not rest, does not heal by itself, takes no damage from a fall and cannot be brought
+- A player does not rest, does not heal by itself and cannot be brought
   back.

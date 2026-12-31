@@ -110,8 +110,9 @@ the jump, and a fall begins.
 A player can jump from the ground and from up to 256 above it. In the air it steps up onto
 what is no more than 384 over its feet.
 
-A fall looks like one, action 153's, once it is deeper than 512. A landing plays an action of
-its own, and a harder one after more than 2048.
+A fall looks like one, action 158's, once it is deeper than 1536, also out of a jump. It counts from
+the highest point. A landing plays an action of its own, a harder one after more than 2048, and
+from 4096 on it [costs hit points](statuses.md#falls).
 
 ## The moves of Athletics
 
@@ -265,9 +266,11 @@ Not as in the game:
   the game the two speeds add up, and the roll is over when they cancel each other.
 - In the Collector's Edition no roll starts behind a raised guard, as no jump does. In the game the
   player slides along there and still looks as in its guard.
+- The end of a flip backwards does not look like a fall. In the game it does for the last 370 units,
+  as the way down is that deep.
 - It loses hit points to [the attacks of creatures](combat.md#what-the-code-here-does), to
-  [water](statuses.md#under-water) without breath and to a door that crushes it: not to a fall. One
-  that is struck staggers for as long as a creature would, and stands meanwhile. Without hit points
+  [water](statuses.md#under-water) without breath, to a [fall](statuses.md#falls) and to a door that
+  crushes it. One that is struck staggers for as long as a creature would, and stands meanwhile. Without hit points
   it dies and stays where it fell, and no creature minds it any more. An attack
   [pushes](combat.md#the-push) it, on top of where it goes.
 - It [swings](combat.md#what-the-code-here-does) the weapon of its kit, or its fists, at what
@@ -481,7 +484,5 @@ overworld. [What a liquid does](#in-water) was: the same.
   and that the engine moves the player of either release by the Collector's
   Edition's numbers.
 - Whether the climb of the Steam release (`004a6ee0`) has the same numbers.
-- What a fall costs. Four floors of `KhadsChamber34` fall away under the player and drop
-  it some 10,000 units into a pool.
 - Ladders.
 - Which creatures lose 1000 to a door.

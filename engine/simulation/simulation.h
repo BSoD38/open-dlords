@@ -448,6 +448,8 @@ private:
     bool land(const Missile& missile, std::uint32_t on);
     bool land_on_the_player(const Missile& missile);
     bool land_on(Actor& target, const Missile& missile);
+    // Nobody is hurt that levitates, or that falls into water, however shallow.
+    void hurt_by_a_fall();
     // The player holds its breath while its head is under water, and drowns when the breath runs out.
     void update_breath(float seconds);
     // 1.5C `004187f0`, Steam `004269e0`.
