@@ -30,7 +30,6 @@ constexpr float to_find_y = 164.0F;
 constexpr float to_find_step = 42.0F;
 constexpr float symbol_inset = 5.0F;
 constexpr float shade_alpha = 128.0F / 255.0F;
-constexpr Colour pointer_colour{224.0F / 255.0F, 0.0F, 0.0F, 128.0F / 255.0F};
 
 std::string file_of(const char* format, std::size_t number) {
     std::array<char, 48> name{};
@@ -56,11 +55,6 @@ Placed placed(const Texture& frame, float screen_width, float screen_height) {
     const float scale = screen_height / layout_height;
     return {scale, std::trunc(screen_width / scale / 2.0F) - std::trunc(frame.width / 2.0F),
             layout_height - frame.height - above_the_lower_edge};
-}
-
-// Whether the three buttons above LEAVE are there.
-bool can_start(const LockScreen::Attempt& attempt) {
-    return !attempt.running && attempt.countdown <= 0.0F && !(attempt.effect == 0 && attempt.jammed);
 }
 
 int odds_of(const LockScreen::Attempt& attempt) {
@@ -118,7 +112,6 @@ void LockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, float
     };
     const bool lock = attempt.effect == 0;
     const bool in_countdown = attempt.countdown > 0.0F;
-    const int milliseconds_left = static_cast<int>(std::ceil(attempt.countdown * 1000.0F));
     const float pointer = attempt.position * place_step;
 
     fill(shade, {0.0F, 0.0F, 0.0F, shade_alpha});
@@ -146,14 +139,14 @@ void LockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, float
     }
     const std::array<Word, button_count> button_words{lock ? Picklock : Disarm, Bash, Inventory, Leave};
     for (std::size_t i = 0; i < button_count; ++i) {
-        if (can_start(attempt) || button_words[i] == Leave) {
+        if (attempt.can_start() || button_words[i] == Leave) {
             const float y = button_y + button_step * static_cast<float>(i);
             put(button, button_x, y);
             centred(label_font, words[button_words[i]], button_x + std::trunc(button.width / 2.0F), y + 6.0F);
         }
     }
     // The 3 for the third second before the pointer runs, the 2, the 1, and the GO! while it runs.
-    const int seconds_left = (milliseconds_left - 1) / 1000;
+    const int seconds_left = (attempt.milliseconds_left() - 1) / 1000;
     if (in_countdown ? seconds_left < 3 : attempt.running) {
         const auto& shown = countdown[in_countdown ? static_cast<std::size_t>(2 - seconds_left) : 3];
         put(shown, countdown_x - std::trunc(shown.width / 2.0F), ring_area.y);
@@ -164,11 +157,8 @@ void LockScreen::add(std::vector<Sprite>& sprites, const Attempt& attempt, float
             put(*symbol, ring_area.x + x, ring_area.y);
         }
     }
-    if (!attempt.running || attempt.automatic) {
-        const int alpha = (in_countdown ? milliseconds_left * 255 / 3000 : 255) - attempt.inspect_chance * 255 / 100;
-        if (alpha > 0) {
-            fill(ring_area, {0.0F, 0.0F, 0.0F, static_cast<float>(std::min(alpha, 255)) / 255.0F});
-        }
+    if (const int alpha = attempt.cover_alpha(); alpha > 0) {
+        fill(ring_area, {0.0F, 0.0F, 0.0F, static_cast<float>(std::min(alpha, 255)) / 255.0F});
     }
     if (attempt.running) {
         fill({ring_area.x, ring_area.y, std::clamp(std::trunc(pointer), 1.0F, ring_area.width), ring_area.height},
@@ -200,7 +190,7 @@ std::optional<LockScreen::Press> LockScreen::pressed(const Attempt& attempt, flo
     };
     constexpr std::array<Action, button_count> buttons{Action::Start, Action::Bash, Action::Inventory, Action::Leave};
     for (std::size_t i = 0; i < button_count; ++i) {
-        if ((can_start(attempt) || buttons[i] == Action::Leave) &&
+        if ((attempt.can_start() || buttons[i] == Action::Leave) &&
             on(button, button_x, button_y + button_step * static_cast<float>(i))) {
             return Press{buttons[i]};
         }

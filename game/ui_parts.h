@@ -23,7 +23,7 @@ struct UiPart {
 inline constexpr auto ui_parts = [] {
     using odl::data::UiRole;
     using odl::data::UiSkin;
-    std::array<UiPart, odl::data::ui_role_count + 6> parts{};
+    std::array<UiPart, odl::data::ui_role_count + 7> parts{};
     for (std::size_t i = 0; i < odl::data::ui_role_count; ++i) {
         parts[i] = {static_cast<UiRole>(i), UiSkin::Plain, true};
     }
@@ -33,6 +33,7 @@ inline constexpr auto ui_parts = [] {
     parts[odl::data::ui_role_count + 3] = {UiRole::Vitals, UiSkin::Steam, false};
     parts[odl::data::ui_role_count + 4] = {UiRole::Breath, UiSkin::Steam, false, UiRole::Vitals};
     parts[odl::data::ui_role_count + 5] = {UiRole::Lock, UiSkin::Collectors, true};
+    parts[odl::data::ui_role_count + 6] = {UiRole::Lock, UiSkin::Steam, true};
     return parts;
 }();
 

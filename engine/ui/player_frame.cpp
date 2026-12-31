@@ -2,6 +2,7 @@
 
 #include "engine/formats/text.h"
 #include "engine/ui/art.h"
+#include "engine/ui/steam_layout.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,12 +14,6 @@
 namespace odl::ui {
 
 namespace {
-
-// The screen that the Steam version lays its interface out on. A screen that is wider than 4:3 keeps the layout
-// 4:3, and this part at its left edge (steam `00460ef0`).
-constexpr float layout_width = 1280.0F;
-constexpr float layout_height = 1024.0F;
-constexpr float widest = 4.0F / 3.0F;
 
 // In texels of the texture, and where its top left corner goes in the layout.
 struct Piece {
@@ -133,8 +128,10 @@ formats::Image PlayerFrame::shown_portrait(const formats::Image& portrait_image,
 
 void PlayerFrame::add(std::vector<Sprite>& sprites, const Player& player, float screen_width,
                       float screen_height) const {
-    const float across = std::min(screen_width, screen_height * widest) / layout_width;
-    const float down = screen_height / layout_height;
+    // This part is at the left edge of the screen.
+    const SteamLayout layout(screen_width, screen_height);
+    const float across = layout.across;
+    const float down = layout.down;
     // `source` with its top left corner at `x`, `y` of the layout. Each side of its rectangle on the screen is
     // rounded by itself.
     const auto put_of = [&](const Texture& from, const Rect& source, float x, float y) {

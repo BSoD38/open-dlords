@@ -8,6 +8,7 @@
 #include "engine/scene/portrait.h"
 #include "engine/ui/atlas.h"
 #include "engine/ui/fallback_font.h"
+#include "engine/ui/item_icons.h"
 
 #include <imgui.h>
 
@@ -202,26 +203,6 @@ std::optional<data::UiRole> window_of(SDL_Scancode key) {
 
 using SymbolsToFind = std::array<ui::LockScreen::ToFind, rules::LockAttempt::max_to_find>;
 
-// What the lock screen shows of `lock`. `to_find` keeps the symbols to find for it.
-ui::LockScreen::Attempt shown(const Play::Lock& lock, SymbolsToFind& to_find) {
-    const auto& attempt = lock.attempt;
-    const auto wanted = attempt.to_find();
-    std::ranges::transform(wanted, to_find.begin(), [](const rules::LockAttempt::ToFind& symbol) {
-        return ui::LockScreen::ToFind{symbol.symbol, symbol.found};
-    });
-    return {.effect = lock.at.effect,
-            .level = lock.at.level,
-            .jammed = attempt.jammed(),
-            .chance = attempt.chance(),
-            .inspect_chance = attempt.inspect_chance(),
-            .ring = attempt.ring(),
-            .to_find = std::span(to_find).first(wanted.size()),
-            .countdown = attempt.countdown(),
-            .running = attempt.running(),
-            .automatic = attempt.automatic(),
-            .position = attempt.position()};
-}
-
 bool has_female(std::uint8_t race) { return data::player_body_type(race, true) != data::player_body_type(race, false); }
 
 } // namespace
@@ -245,6 +226,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
     player_frame_.reset();
     breath_meter_.reset();
     lock_screen_.reset();
+    steam_lock_screen_.reset();
     item_icons_.clear();
     portrayed_.reset();
     textures_ = 0;
@@ -309,6 +291,28 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
                 name_of(strings_, LockScreen::first_effect_string + static_cast<std::uint32_t>(effect));
         }
         lock_screen_ = std::move(screen);
+    }
+    if (ui_skin_of(Role::Lock, skins_, steam_version_) == data::UiSkin::Steam) {
+        using ui::SteamLockScreen;
+        SteamLockScreen screen;
+        screen.texture = art(game, SteamLockScreen::texture_file, ui::Transparency::Alpha);
+        screen.highlight = art(game, SteamLockScreen::highlight_file, ui::Transparency::Alpha);
+        screen.white = texture({1, 1, false, std::vector(4, std::byte{255})});
+        screen.title_font = atlas_font(game, SteamLockScreen::title_font_number, false);
+        screen.label_font = atlas_font(game, SteamLockScreen::label_font_number, false);
+        screen.value_font = atlas_font(game, SteamLockScreen::value_font_number, false);
+        screen.caption_font = atlas_font(game, SteamLockScreen::caption_font_number, false);
+        screen.countdown_font = atlas_font(game, SteamLockScreen::countdown_font_number, false);
+        for (std::size_t word = 0; word < SteamLockScreen::word_count; ++word) {
+            screen.words[word] = name_of(strings_, SteamLockScreen::word_strings[word]);
+        }
+        for (std::size_t effect = 0; effect < ui::LockScreen::effect_count; ++effect) {
+            screen.effects[effect] =
+                name_of(strings_, ui::LockScreen::first_effect_string + static_cast<std::uint32_t>(effect));
+        }
+        steam_lock_screen_ = std::move(screen);
+    }
+    if (lock_screen_ || steam_lock_screen_) {
         load_item_icons(game);
     }
     if (ui_skin_of(Role::Breath, skins_, steam_version_) == data::UiSkin::Custom) {
@@ -321,6 +325,18 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
 
 void Ui::load_item_icons(const Game& game) {
     using data::IconTable;
+    if (steam_version_) {
+        using ui::SteamItemIcons;
+        std::array<std::uint32_t, SteamItemIcons::page_count> pages{};
+        for (std::size_t page = 0; page < pages.size(); ++page) {
+            pages[page] = art(game, SteamItemIcons::page_file(page), ui::Transparency::GreenKey).number;
+        }
+        for (std::size_t icon = 0; icon < SteamItemIcons::icon_count; ++icon) {
+            const auto place = SteamItemIcons::place(icon);
+            item_icons_.push_back({pages[place.page], place.source});
+        }
+        return;
+    }
     std::vector<formats::Image> icons;
     for (const auto& file : game.tables.icons.item_icons) {
         icons.push_back(ui::read_art(game.install.read(std::string(IconTable::item_icon_folder) + '/' + file),
@@ -336,15 +352,50 @@ void Ui::load_item_icons(const Game& game) {
     }
 }
 
-// 1.5C `0043f3f6`.
+// 1.5C `0043f3f6`, Steam `0044dc56`. Steam's atlases have no icon of an item that is worn, and Steam shows icon 0
+// for a number that it does not have.
 std::optional<ui::Region> Ui::lock_screen_icon(std::int32_t item) const {
-    if (item == 0 || item_icons_.empty()) {
+    if (item <= 0 || static_cast<std::size_t>(item) > item_table_->count() || item_icons_.empty()) {
         return std::nullopt;
     }
     const auto& record = item_table_->item(static_cast<std::size_t>(item));
-    const std::size_t icon = record.worn_icon != 0 ? record.worn_icon : record.icon;
-    const std::size_t shown = icon < item_icons_.size() ? icon : data::IconTable::unknown_item_icon;
+    const std::size_t icon = !steam_version_ && record.worn_icon != 0 ? record.worn_icon : record.icon;
+    const std::size_t unknown = steam_version_ ? 0 : data::IconTable::unknown_item_icon;
+    const std::size_t shown = icon < item_icons_.size() ? icon : unknown;
     return shown < item_icons_.size() ? std::optional(item_icons_[shown]) : std::nullopt;
+}
+
+ui::LockScreen::Attempt Ui::shown_attempt(const Play& play, std::span<ui::LockScreen::ToFind> to_find) const {
+    const auto& lock = *play.lock();
+    const auto& attempt = lock.attempt;
+    const auto wanted = attempt.to_find();
+    std::ranges::transform(wanted, to_find.begin(), [](const rules::LockAttempt::ToFind& symbol) {
+        return ui::LockScreen::ToFind{symbol.symbol, symbol.found};
+    });
+    ui::LockScreen::Attempt shown{.effect = lock.at.effect,
+                                  .level = lock.at.level,
+                                  .jammed = attempt.jammed(),
+                                  .chance = attempt.chance(),
+                                  .inspect_chance = attempt.inspect_chance(),
+                                  .ring = attempt.ring(),
+                                  .to_find = to_find.first(wanted.size()),
+                                  .countdown = attempt.countdown(),
+                                  .running = attempt.running(),
+                                  .automatic = attempt.automatic(),
+                                  .position = attempt.position(),
+                                  .chosen_item = lock_screen_icon(lock.helper),
+                                  .bash_progress = attempt.bash_progress(),
+                                  .bash_chance = attempt.bash_chance()};
+    const auto& lockpicks = ui::SteamLockScreen::lockpick_items;
+    for (std::size_t place = 0; place < lockpicks.size(); ++place) {
+        if (play.character().carries(lockpicks[place])) {
+            shown.lockpicks[place] = lock_screen_icon(lockpicks[place]);
+            if (lock.helper == lockpicks[place]) {
+                shown.chosen_lockpick = place;
+            }
+        }
+    }
+    return shown;
 }
 
 ui::Font Ui::bitmap_font(const Game& game, std::size_t slot) {
@@ -467,11 +518,17 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     if (breath_meter_) {
         breath_meter_->add(sprites_, static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
-    if (const auto* lock = play.lock(); lock != nullptr && lock_screen_) {
+    if (play.lock() != nullptr && (lock_screen_ || steam_lock_screen_)) {
         SymbolsToFind to_find;
-        auto attempt = shown(*lock, to_find);
-        attempt.chosen_item = lock_screen_icon(lock->helper);
-        lock_screen_->add(sprites_, attempt, static_cast<float>(extent.width), static_cast<float>(extent.height));
+        const auto attempt = shown_attempt(play, to_find);
+        const auto width = static_cast<float>(extent.width);
+        const auto height = static_cast<float>(extent.height);
+        if (lock_screen_) {
+            lock_screen_->add(sprites_, attempt, width, height);
+        } else {
+            const auto under_the_mouse = steam_lock_screen_->pressed(attempt, mouse_x_, mouse_y_, width, height);
+            steam_lock_screen_->add(sprites_, attempt, under_the_mouse, width, height);
+        }
     }
     drawn_on_ = extent;
     renderer_.draw(commands, extent, sprites_);
@@ -480,8 +537,11 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
 void Ui::press_the_lock_screen(float x, float y, Play& play) {
     using Action = ui::LockScreen::Action;
     SymbolsToFind to_find;
-    const auto press = lock_screen_->pressed(shown(*play.lock(), to_find), x, y, static_cast<float>(drawn_on_.width),
-                                             static_cast<float>(drawn_on_.height));
+    const auto attempt = shown_attempt(play, to_find);
+    const auto width = static_cast<float>(drawn_on_.width);
+    const auto height = static_cast<float>(drawn_on_.height);
+    const auto press = lock_screen_ ? lock_screen_->pressed(attempt, x, y, width, height)
+                                    : steam_lock_screen_->pressed(attempt, x, y, width, height);
     if (!press) {
         return;
     }
@@ -489,8 +549,19 @@ void Ui::press_the_lock_screen(float x, float y, Play& play) {
     case Action::Start: play.start_lock(); break;
     case Action::Bash: play.bash_lock(); break;
     case Action::Inventory: window_ = Role::Inventory; break;
-    case Action::Leave: play.leave_lock(); break;
-    case Action::Pick: play.pick_symbol(press->to_find); break;
+    case Action::Leave:
+    case Action::Close: play.leave_lock(); break;
+    case Action::Pick: play.pick_symbol(press->index); break;
+    case Action::Choose: {
+        // A press on the lockpick that is chosen puts it back.
+        const auto& carried = play.character().carried;
+        const auto lockpick = std::ranges::find(carried, ui::SteamLockScreen::lockpick_items[press->index],
+                                                &data::Character::Carried::item);
+        const bool chosen = attempt.chosen_lockpick == press->index || lockpick == carried.end();
+        play.choose_for_lock(chosen ? std::nullopt
+                                    : std::optional(static_cast<std::size_t>(lockpick - carried.begin())));
+        break;
+    }
     }
 }
 
@@ -522,12 +593,23 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             return true;
         }
     }
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && lock_screen_ &&
-        play.lock() != nullptr && drawn_on_.height != 0 && !ImGui::GetIO().WantCaptureMouse) {
-        // The place of the mouse is in the units of the window, which a display can have several pixels to.
-        auto* window = SDL_GetWindowFromID(event.button.windowID);
-        const float density = window != nullptr ? std::max(SDL_GetWindowPixelDensity(window), 1.0F) : 1.0F;
-        press_the_lock_screen(event.button.x * density, event.button.y * density, play);
+    // The place of the mouse is in the units of the window, which a display can have several pixels to.
+    const auto density_of = [](SDL_WindowID id) {
+        auto* window = SDL_GetWindowFromID(id);
+        return window != nullptr ? std::max(SDL_GetWindowPixelDensity(window), 1.0F) : 1.0F;
+    };
+    if (event.type == SDL_EVENT_MOUSE_MOTION) {
+        const float density = density_of(event.motion.windowID);
+        mouse_x_ = event.motion.x * density;
+        mouse_y_ = event.motion.y * density;
+    }
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT &&
+        (lock_screen_ || steam_lock_screen_) && play.lock() != nullptr && drawn_on_.height != 0 &&
+        !ImGui::GetIO().WantCaptureMouse) {
+        const float density = density_of(event.button.windowID);
+        mouse_x_ = event.button.x * density;
+        mouse_y_ = event.button.y * density;
+        press_the_lock_screen(mouse_x_, mouse_y_, play);
     }
     switch (event.type) {
     case SDL_EVENT_KEY_DOWN:

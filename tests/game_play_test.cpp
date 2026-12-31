@@ -2578,21 +2578,25 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(shown_after(2) == 0);
         CHECK(!ui.is_open());
 
-        // Unasked, a game of either version has the screen of the Collector's Edition, which is sprites. Its frame
-        // is 350 by 221 pixels of a screen 600 high, in the middle across and 32 above the lower edge.
-        ui.set_skins(game, {});
-        constexpr float scale = 180.0F / 600.0F;
-        constexpr float frame_left = 533.0F - 175.0F;
-        constexpr float frame_top = 600.0F - 221.0F - 32.0F;
+        // The screen of the Collector's Edition, which a game of Steam has for who asks, is sprites. Its frame is
+        // 350 by 221 pixels of a screen 600 high, in the middle across and 32 above the lower edge.
+        ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Lock, data::UiSkin::Collectors}}});
+        // The pixels of the target to a pixel of the screen's layout, and the top left corner of its frame in pixels
+        // of the target.
+        float across = 180.0F / 600.0F;
+        float down = across;
+        float frame_left = (533.0F - 175.0F) * across;
+        float frame_top = (600.0F - 221.0F - 32.0F) * down;
         // Of what `ui` draws inside a rectangle of the layout, from the top left corner of the frame.
         const auto light_between = [&](float left, float top, float right, float bottom) {
             const auto sprites = target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
                 {0.0F, 0.0F, 0.0F, 1.0F});
-            const auto pixel = [&](float place) { return static_cast<std::size_t>(place * scale); };
             int light = 0;
-            for (auto y = pixel(frame_top + top) + 1; y < pixel(frame_top + bottom); ++y) {
-                for (auto x = pixel(frame_left + left) + 1; x < pixel(frame_left + right); ++x) {
+            for (auto y = static_cast<std::size_t>(frame_top + top * down) + 1;
+                 y < static_cast<std::size_t>(frame_top + bottom * down); ++y) {
+                for (auto x = static_cast<std::size_t>(frame_left + left * across) + 1;
+                     x < static_cast<std::size_t>(frame_left + right * across); ++x) {
                     light += std::to_integer<int>(sprites.rgba[(y * sprites.width + x) * 4]);
                 }
             }
@@ -2602,18 +2606,34 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         // A press and a release of the left mouse button at `x`, `y` from the top left corner of the frame.
         const auto pressed_at = [&](float x, float y) {
             bool by_a_window = true;
-            for (const bool down : {true, false}) {
+            for (const bool is_down : {true, false}) {
                 SDL_Event event{};
-                event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+                event.type = is_down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
                 event.button.windowID = SDL_GetWindowID(window.get());
                 event.button.button = SDL_BUTTON_LEFT;
-                event.button.down = down;
-                event.button.x = (frame_left + x) * scale;
-                event.button.y = (frame_top + y) * scale;
+                event.button.down = is_down;
+                event.button.x = frame_left + x * across;
+                event.button.y = frame_top + y * down;
                 overlay.handle(event);
                 by_a_window = ui.handle(event, *play) && by_a_window;
             }
             return by_a_window;
+        };
+        // Presses the frame of each symbol to find while the pointer is at that symbol of the ring, until the attempt
+        // ends. The middle of the first frame is at `x`, `y`, and each next one is `step` further across.
+        const auto pick_the_symbols = [&](float x, float y, float step) {
+            for (int frames = 0; play->lock() != nullptr && frames < 1000; ++frames) {
+                const auto& attempt = play->lock()->attempt;
+                const auto place = std::min(static_cast<std::size_t>(attempt.position()), std::size_t{6});
+                const auto to_find = attempt.to_find();
+                const auto under = attempt.ring()[place];
+                const auto wanted = std::ranges::find(to_find, under, &rules::LockAttempt::ToFind::symbol);
+                if (attempt.running() && wanted != to_find.end() && !wanted->found) {
+                    pressed_at(x + step * static_cast<float>(wanted - to_find.begin()), y);
+                } else {
+                    play->advance(frame, {});
+                }
+            }
         };
         CHECK(light_of_the_frame() == 0);
         play->use_what_is_ahead();
@@ -2637,17 +2657,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(pressed_at(287, 117));
         REQUIRE(play->lock() != nullptr);
         CHECK(play->lock()->attempt.countdown() > 0.0F);
-        for (int frames = 0; play->lock() != nullptr && frames < 1000; ++frames) {
-            const auto& attempt = play->lock()->attempt;
-            const auto under = attempt.ring()[std::min(static_cast<std::size_t>(attempt.position()), std::size_t{6})];
-            const auto to_find = attempt.to_find();
-            const auto wanted = std::ranges::find(to_find, under, &rules::LockAttempt::ToFind::symbol);
-            if (attempt.running() && wanted != to_find.end() && !wanted->found) {
-                pressed_at(50.0F + 42.0F * static_cast<float>(wanted - to_find.begin()), 182.0F);
-            } else {
-                play->advance(frame, {});
-            }
-        }
+        pick_the_symbols(50.0F, 182.0F, 42.0F);
         CHECK(play->lock() == nullptr);
         // The trap is disarmed: the chest has none at its next use.
         play->use_what_is_ahead();
@@ -2668,14 +2678,14 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         REQUIRE(play->lock() != nullptr);
         const int chance = play->lock()->attempt.chance();
         CHECK(play->lock()->helper == 0);
-        // The lockpick has its icon over the buttons, 66 by 33 at 254, 69, in a game whose import names the files
-        // of the icons. That of Steam names none.
+        // The lockpick has its icon over the buttons at 254, 69: 66 by 33 in a game of the Collector's Edition, and
+        // 52 by 52 from the pages of Steam's icons in a game of Steam.
         const auto light_of_the_icon = [&] { return light_between(254.0F, 69.0F, 320.0F, 102.0F); };
         const int without_the_icon = light_of_the_icon();
         play->choose_for_lock(play->character().carried.size() - 1);
         CHECK(play->lock()->helper == 198);
         CHECK(play->lock()->attempt.chance() > chance);
-        CHECK((light_of_the_icon() != without_the_icon) == !game.install.is_steam_version());
+        CHECK(light_of_the_icon() != without_the_icon);
         play->choose_for_lock({});
         CHECK(play->lock()->helper == 0);
         CHECK(play->lock()->attempt.chance() == chance);
@@ -2697,6 +2707,92 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(play->lock()->attempt.chance() == chance);
         CHECK(taken(SDL_SCANCODE_ESCAPE));
         CHECK(play->lock() == nullptr);
+
+        if (game.install.is_steam_version()) {
+            // Unasked, a game of Steam has the screen of Steam, which is sprites. Its layout is 1280 by 1024 over the
+            // middle of the screen, as wide as four thirds of the height: 240 of the 320 pixels here. Its panel is
+            // 380 by 433 at 760, 296.
+            ui.set_skins(game, {});
+            across = 240.0F / 1280.0F;
+            down = 180.0F / 1024.0F;
+            frame_left = 40.0F + 760.0F * across;
+            frame_top = 296.0F * down;
+            const auto light_of_the_panel = [&] { return light_between(0.0F, 0.0F, 380.0F, 433.0F); };
+            const auto moved_to = [&](float x, float y) {
+                SDL_Event event{};
+                event.type = SDL_EVENT_MOUSE_MOTION;
+                event.motion.windowID = SDL_GetWindowID(window.get());
+                event.motion.x = frame_left + x * across;
+                event.motion.y = frame_top + y * down;
+                ui.handle(event, *play);
+            };
+            skilled.skills[static_cast<std::uint8_t>(rules::LockAttempt::skills(true).bash)] = 6;
+            play->load(with_a_lockpick);
+            shown_after(1);
+            CHECK(light_of_the_panel() == 0);
+            play->use_what_is_ahead();
+            REQUIRE(play->lock() != nullptr);
+            CHECK(shown_after(2) == 0);
+            CHECK(ui.is_open());
+            CHECK(taken(SDL_SCANCODE_W));
+            CHECK(taken(SDL_SCANCODE_W, false));
+            CHECK(light_of_the_panel() > 10000);
+            // Its buttons are 112 by 27, at 225 across and every 26 down from 335: the attempt, BASH and LEAVE. The
+            // button under the mouse is lit.
+            const auto light_of_leave = [&] { return light_between(225.0F, 387.0F, 337.0F, 414.0F); };
+            moved_to(180.0F, 20.0F);
+            const int unlit = light_of_leave();
+            moved_to(281.0F, 400.0F);
+            CHECK(light_of_leave() > unlit);
+            // The lockpicks that the player carries are in three places of 56 by 56, every 54 across from 44, 352:
+            // items 198, 615 and 230. A press on one chooses it, and a press on the chosen one puts it back.
+            const int unaided = play->lock()->attempt.chance();
+            CHECK(pressed_at(72.0F, 380.0F));
+            CHECK(play->lock()->helper == 198);
+            CHECK(play->lock()->attempt.chance() > unaided);
+            pressed_at(126.0F, 380.0F);
+            CHECK(play->lock()->helper == 198);
+            pressed_at(72.0F, 380.0F);
+            CHECK(play->lock()->helper == 0);
+            CHECK(play->lock()->attempt.chance() == unaided);
+            // The cross in the corner of the panel, 17 by 17 at 324, 32, leaves.
+            CHECK(pressed_at(332.0F, 40.0F));
+            CHECK(play->lock() == nullptr);
+            CHECK(shown_after(2) == 0);
+            CHECK(!ui.is_open());
+            CHECK(light_of_the_panel() == 0);
+
+            // BASH breaks at the trap, which fills the bar or ends the attempt.
+            play->use_what_is_ahead();
+            shown_after(1);
+            REQUIRE(play->lock() != nullptr);
+            const auto bashed_at = [&] {
+                const auto* lock = play->lock();
+                return lock == nullptr || lock->attempt.bash_progress() > 0 || lock->attempt.jammed();
+            };
+            for (int presses = 0; presses < 20 && !bashed_at(); ++presses) {
+                pressed_at(281.0F, 374.0F);
+            }
+            CHECK(bashed_at());
+            pressed_at(281.0F, 400.0F);
+            CHECK(play->lock() == nullptr);
+
+            // The first button starts the three seconds before the pointer runs. A press on the frame of a symbol to
+            // find, 56 by 56 at 259 down and every 54 across from 52, picks the symbol.
+            play->load(with_a_lockpick);
+            shown_after(1);
+            play->use_what_is_ahead();
+            shown_after(1);
+            CHECK(pressed_at(281.0F, 348.0F));
+            REQUIRE(play->lock() != nullptr);
+            CHECK(play->lock()->attempt.countdown() > 0.0F);
+            pick_the_symbols(80.0F, 287.0F, 54.0F);
+            CHECK(play->lock() == nullptr);
+            play->use_what_is_ahead();
+            CHECK(play->lock() == nullptr);
+            CHECK(shown_after(2) == 0);
+            CHECK(!ui.is_open());
+        }
         CHECK(graphics->validation_messages() == 0);
     }
 }

@@ -379,11 +379,11 @@ TEST_CASE("a press of the mouse is on a button of the screen of a lock that is d
     const auto first = pressed(running, 32, 164);
     REQUIRE(first.has_value());
     CHECK(first->action == Action::Pick);
-    CHECK(first->to_find == 0);
+    CHECK(first->index == 0);
     const auto third = pressed(running, 152, 200);
     REQUIRE(third.has_value());
     CHECK(third->action == Action::Pick);
-    CHECK(third->to_find == 2);
+    CHECK(third->index == 2);
     CHECK(!pressed(running, 69, 170));
     CHECK(!pressed(running, 40, 201));
     // Not the symbol that is found, and none while the player tries by itself.
@@ -394,7 +394,7 @@ TEST_CASE("a press of the mouse is on a button of the screen of a lock that is d
         // The frame has its top left corner at 450, 694 there.
         const auto doubled = made.pressed(running, 450.0F + 2.0F * 120.0F, 694.0F + 2.0F * 170.0F, 1600.0F, 1200.0F);
         REQUIRE(doubled.has_value());
-        CHECK(doubled->to_find == 2);
+        CHECK(doubled->index == 2);
         CHECK(!made.pressed(running, 450.0F + 120.0F, 694.0F + 170.0F, 1600.0F, 1200.0F));
     }
 }

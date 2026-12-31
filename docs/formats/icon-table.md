@@ -11,6 +11,7 @@ names as initialised data.
 | Pattern of their paths | `interface/icons/%s`, at `0060ff5c` | none |
 | Loads them when the game starts | the loop at `00446ec4`, in `00446630` | |
 | Keeps the loaded icons | `006a3924`, by icon number | |
+| Draws an icon from an atlas | | `004f8050` |
 
 ## The icons of the items in the Collector's Edition
 
@@ -29,10 +30,29 @@ Nothing scales an icon when it is loaded.
 - The three lockpicks have two icons: one of 66 × 66, and one of 66 × 33 in the field of
   the icon of an item that is worn.
 
+## The icons of the items in the Steam Edition
+
 The Steam Edition has neither the pattern nor the names. It draws the icons of its items
 from three atlases of 1,024 × 768, `interface_DL2012/ICONS_DL2012_MASTER_V0_Page_1.bmp` to
-`_Page_3.bmp`. Its install still has a folder `interface/icons`, which its program does not
-name.
+`_Page_3.bmp`, green where they show nothing: the textures 1 to 3 of its table of interface
+textures at `007881e8`. Its install still has a folder `interface/icons`, which its program
+does not name.
+
+One routine draws an icon by its number (steam `004f8050`):
+
+- An atlas has 252 icons, 18 in a row. Icon *n* is in atlas *n* / 252, counted from 0, in
+  cell *n* mod 252 of it.
+- A cell is 54 pixels from the next, across and down. The icon is the 52 × 52 pixels from 2
+  across and 2 down in its cell.
+- For a number whose atlas is none of the three, the routine draws cell 0 of the first.
+- The icon numbers are those of the Collector's Edition: icon 503 is the Lockpicks in both.
+  The atlases have no icon for an item that is worn. The cells 636 to 638, the worn icons
+  of the three lockpicks in the Collector's Edition, and cell 34 show a question mark.
+- [The lock screen](../systems/ui.md#in-steam) draws the icon of the item record, and icon
+  0 for a number outside 0 to 670 (steam `0044dc56`).
+
+Nothing of this is imported: `ui::SteamItemIcons` (`engine/ui/item_icons.h`) has the names
+of the atlases and where an icon is.
 
 ## Getting the table
 
@@ -84,4 +104,3 @@ Imported files are original data and stay out of the repository.
   Edition loads them in the loop before this one (1.5C `00446e69`): 154 pairs of names at
   `00607778`, one in colour and one in grey, by the pattern `interface/spellicons/%s.bmp`.
   Spells and items share the table. Not imported.
-- Where each icon of an item is in the atlases of the Steam Edition.

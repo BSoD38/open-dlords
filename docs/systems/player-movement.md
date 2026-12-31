@@ -327,8 +327,8 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   for each symbol to find. *Pick the lock* or *Disarm* starts the countdown, *Bash* is the button
   BASH, *Inventory* opens what the player carries, and *Leave* or Esc gives up. The world goes on
   behind it, and the player [bends over the prop](scene-logic.md#the-screen-of-a-lock-or-a-trap)
-  meanwhile. This window is for who asks for the plain part in the settings: unasked, a game of
-  either version has [the lock screen](ui.md#the-lock-screen) of the Collector's Edition.
+  meanwhile. This window is for who asks for the plain part in the settings: unasked, a game has
+  [the lock screen](ui.md#the-lock-screen) of its version.
 - **The settings**, with F1: fullscreen and the resolution, a box for each of the fixes, and the
   skin of each [part of the UI](ui.md#which-part-shows-a-role) that has more than one. A change
   shows at once and goes to [`settings.json`](../formats/configuration.md#what-the-code-here-does).

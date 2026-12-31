@@ -4,6 +4,7 @@
 #include "engine/ui/text.h"
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -64,6 +65,7 @@ struct LockScreen {
     };
     // What the screen shows of an attempt: see `rules::LockAttempt`.
     struct Attempt {
+        static constexpr std::size_t lockpick_places = 3;
         // 0 for a lock, otherwise the effect of the trap.
         int effect = 0;
         int level = 0;
@@ -82,7 +84,29 @@ struct LockScreen {
         float position = 0;
         // The icon of the item that the player chose to help, if any.
         std::optional<Region> chosen_item{};
+        // Steam's rules: how far the Bash is and the chance of one press of it, in percent.
+        int bash_progress = 0;
+        int bash_chance = 0;
+        // Steam's screen: the icon of each of its three lockpicks that the player carries, and the place of the one
+        // that the player chose.
+        std::array<std::optional<Region>, lockpick_places> lockpicks{};
+        std::optional<std::size_t> chosen_lockpick{};
+
+        // Whether the player can still start or bash: not during the countdown or the run, and not at a lock that
+        // is jammed.
+        bool can_start() const { return !running && countdown <= 0.0F && !(effect == 0 && jammed); }
+        // The milliseconds until the pointer runs, rounded up.
+        int milliseconds_left() const { return static_cast<int>(std::ceil(countdown * 1000.0F)); }
+        // The alpha, of 255, of the black rectangle that covers the ring: 0 or less for none.
+        int cover_alpha() const {
+            if (running && !automatic) {
+                return 0;
+            }
+            return (countdown > 0.0F ? milliseconds_left() * 255 / 3000 : 255) - inspect_chance * 255 / 100;
+        }
     };
+    // The red rectangle whose right edge is the pointer.
+    static constexpr Colour pointer_colour{224.0F / 255.0F, 0.0F, 0.0F, 128.0F / 255.0F};
 
     Texture frame;
     Texture button;
@@ -105,11 +129,15 @@ struct LockScreen {
     void add(std::vector<Sprite>& sprites, const Attempt& attempt, float screen_width, float screen_height) const;
 
     // What the player asks for with a press of the mouse button. The first four are the buttons, from the top.
-    enum class Action : std::uint8_t { Start, Bash, Inventory, Leave, Pick };
+    // Steam's screen has no `Inventory`. It has `Close`, its cross, which leaves as `Leave` does, and `Choose`, a
+    // lockpick to take or to put back.
+    enum class Action : std::uint8_t { Start, Bash, Inventory, Leave, Pick, Close, Choose };
     struct Press {
         Action action;
-        // For `Pick`: the index into `Attempt::to_find`.
-        std::size_t to_find = 0;
+        // For `Pick` the index into `Attempt::to_find`, for `Choose` the one into `Attempt::lockpicks`.
+        std::size_t index = 0;
+
+        bool operator==(const Press&) const = default;
     };
     // What a press at `x`, `y` is on, in pixels of that screen: a button that is drawn, or the frame of a symbol
     // still to find while the pointer runs and the player plays. Nothing elsewhere.

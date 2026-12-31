@@ -110,12 +110,16 @@ TEST_CASE("of the parts that are built, the breath has Steam's in a game of Stea
     CHECK(ui_skin_of(Role::Breath, asking(Skin::Steam), false) == Skin::Collectors);
 }
 
-TEST_CASE("of the parts that are built, a lock or a trap has the screen of the Collector's Edition in a game of "
-          "either version, and the plain window for who asks") {
+TEST_CASE("of the parts that are built, a lock or a trap has the screen of the version in play, the screen of the "
+          "Collector's Edition in a game of Steam for who asks, and the plain window for who asks") {
+    CHECK(ui_skin_of(Role::Lock, {}, false) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::Lock, {}, true) == Skin::Steam);
+    CHECK(ui_skin_of(Role::Lock, asking(Skin::Collectors), true) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::Lock, asking({}, {{Role::Lock, Skin::Collectors}}), true) == Skin::Collectors);
+    // An install of the Collector's Edition has none of Steam's art.
+    CHECK(ui_skin_of(Role::Lock, asking(Skin::Steam), false) == Skin::Collectors);
     for (const bool is_steam_version : {false, true}) {
         CAPTURE(is_steam_version);
-        CHECK(ui_skin_of(Role::Lock, {}, is_steam_version) == Skin::Collectors);
-        CHECK(ui_skin_of(Role::Lock, asking(Skin::Steam), is_steam_version) == Skin::Collectors);
         CHECK(ui_skin_of(Role::Lock, asking(Skin::Plain), is_steam_version) == Skin::Plain);
         CHECK(ui_skin_of(Role::Lock, asking({}, {{Role::Lock, Skin::Plain}}), is_steam_version) == Skin::Plain);
     }

@@ -419,12 +419,15 @@ is built in this phase at the latest.
       of it in the skin that the player asks for ([systems/ui.md](systems/ui.md)). The roles,
       the setting, the choice of a part, the reading of the art and the drawing of sprites
       and of text are there, and the first parts: the status bar of the Collector's Edition,
-      the player frame of Steam with its portrait and Steam's breath meter on it, and a
-      breath meter of this engine's own. Until the other parts of the two skins are, the game
+      the player frame of Steam with its portrait and Steam's breath meter on it, a breath
+      meter of this engine's own, and the screen of a lock or a trap of each version. Until
+      the other parts of the two skins are, the game
       program has [plain windows](systems/player-movement.md#the-windows) for a new
       character, a conversation, the quests, what is carried and the spells
 - [ ] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in
-      that UI layer: until then every lock opens and every trap is disarmed at the first use
+      that UI layer. Both versions' screens are there, played with the mouse
+      ([systems/ui.md](systems/ui.md#the-lock-screen)). Still to do: the choice of an item that
+      is no lockpick on the screen of the Collector's Edition
 - [ ] Audio and video playback, with the sounds of attacks, casts, doors, props and events
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an
       optional Steamworks backend. Interoperating with the original clients is a non-goal.

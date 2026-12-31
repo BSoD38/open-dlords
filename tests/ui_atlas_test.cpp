@@ -2,6 +2,7 @@
 
 #include "engine/formats/byte_reader.h"
 #include "engine/ui/atlas.h"
+#include "engine/ui/item_icons.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -64,4 +65,24 @@ TEST_CASE("an atlas has each image at the top left of a cell of a grid, the cell
         const std::vector<Image> wide(5, filled(Image::max_dimension / 2, 1, 0));
         CHECK_THROWS_WITH_AS(ui::pack(wide), "atlas: images that do not fit in one", FormatError);
     }
+}
+
+TEST_CASE("the icons of Steam's items are on three pages, 252 to a page in rows of 18, each 52 by 52 and 54 from the "
+          "next") {
+    using odl::ui::Rect;
+    using odl::ui::SteamItemIcons;
+    CHECK(SteamItemIcons::page_file(0) == "interface_DL2012/ICONS_DL2012_MASTER_V0_Page_1.bmp");
+    CHECK(SteamItemIcons::page_file(2) == "interface_DL2012/ICONS_DL2012_MASTER_V0_Page_3.bmp");
+    const auto first = SteamItemIcons::place(0);
+    CHECK(first.page == 0);
+    CHECK(first.source == Rect{2, 2, 52, 52});
+    CHECK(SteamItemIcons::place(17).source == Rect{920, 2, 52, 52});
+    CHECK(SteamItemIcons::place(18).source == Rect{2, 56, 52, 52});
+    CHECK(SteamItemIcons::place(251).page == 0);
+    CHECK(SteamItemIcons::place(251).source == Rect{920, 704, 52, 52});
+    CHECK(SteamItemIcons::place(252).page == 1);
+    CHECK(SteamItemIcons::place(252).source == Rect{2, 2, 52, 52});
+    // The last icon that an item names.
+    CHECK(SteamItemIcons::place(670).page == 2);
+    CHECK(SteamItemIcons::place(670).source == Rect{218, 488, 52, 52});
 }

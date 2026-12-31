@@ -2,6 +2,7 @@ odl_module(ui
     USES formats
     SOURCES
         art.cpp atlas.cpp custom/breath_meter.cpp fallback_font.cpp lock_screen.cpp player_frame.cpp status_bar.cpp
+        steam_lock_screen.cpp
         text.cpp
 )
 

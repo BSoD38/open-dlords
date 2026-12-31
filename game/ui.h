@@ -9,6 +9,7 @@
 #include "engine/ui/lock_screen.h"
 #include "engine/ui/player_frame.h"
 #include "engine/ui/status_bar.h"
+#include "engine/ui/steam_lock_screen.h"
 
 #include <SDL3/SDL.h>
 
@@ -18,6 +19,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -101,8 +103,11 @@ private:
     // Does what a press of the left mouse button at `x`, `y` asks of the lock screen, in pixels of the screen that
     // `draw` last drew on.
     void press_the_lock_screen(float x, float y, Play& play);
+    // What a lock screen shows of the lock or the trap that the player is at. `to_find` keeps the symbols to find
+    // for it, and has room for `rules::LockAttempt::max_to_find`.
+    odl::ui::LockScreen::Attempt shown_attempt(const Play& play, std::span<odl::ui::LockScreen::ToFind> to_find) const;
     void load_item_icons(const Game& game);
-    // The icon that the lock screen shows of item `item`, the number of an item of the table. Nothing for item 0
+    // The icon that a lock screen shows of item `item`, the number of an item of the table. Nothing for item 0
     // and without icons.
     std::optional<odl::ui::Region> lock_screen_icon(std::int32_t item) const;
     void show_gains(const Play& play) const;
@@ -144,13 +149,16 @@ private:
     odl::formats::Image frame_art_;
     std::optional<odl::level::PlayerOutfit> portrayed_;
     VkExtent2D portrayed_on_{};
-    // There when the Collector's Edition's part shows a lock or a trap.
+    // There when the Collector's Edition's part shows a lock or a trap, and when Steam's does.
     std::optional<odl::ui::LockScreen> lock_screen_;
-    // The icon of an item for each icon number, all in one texture. Empty when no part shows them, and in a game
-    // whose import names no file for them.
+    std::optional<odl::ui::SteamLockScreen> steam_lock_screen_;
+    // The icon of an item for each icon number: in one texture in a game of the Collector's Edition, on the three
+    // atlases of the game in one of Steam. Empty when no part shows them.
     std::vector<odl::ui::Region> item_icons_;
-    // The size of the screen that `draw` last drew on.
+    // The size of the screen that `draw` last drew on, and where the mouse last was on it, in pixels.
     VkExtent2D drawn_on_{};
+    float mouse_x_ = -1.0F;
+    float mouse_y_ = -1.0F;
     // There when the custom part shows the breath.
     std::optional<odl::ui::custom::BreathMeter> breath_meter_;
     std::vector<odl::ui::Sprite> sprites_;

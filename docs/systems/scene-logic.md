@@ -421,7 +421,8 @@ ends it, when the player leaves, when it dies and when it is put elsewhere. For 
 as it lasts the player bends over the prop (`PlayerCharacter::work_at_a_prop`): it plays
 action 57 and neither walks, turns nor acts. A medium or heavy stagger and a hold end
 that, and the attempt goes on.
-[The lock screen](ui.md#the-lock-screen) of the Collector's Edition plays it, or
+[The lock screen](ui.md#the-lock-screen) of the Collector's Edition plays it,
+[that of Steam](ui.md#the-lock-screen-of-steam) or
 [a plain window](player-movement.md#the-windows). The viewer answers every attempt
 with outcome 0. A player with the key of the switch on the prop passes the lock or the trap.
 Not there: the screen for an item that lies, whose lock or trap is dealt with as the item is

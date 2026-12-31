@@ -365,7 +365,7 @@ are drawn. A text stands on the line that is given:
 | The cover, then the red rectangle | | 272 × 38 at the most | 52, 205 |
 | A frame for each symbol to find | 142 | 56 × 56 at 411, 226 | 52 and 54 more for each, at 259 down |
 | The symbol to find | | 38 × 38 | 8 across and 8 down in its frame |
-| The three places of the lockpicks | | The icon of the item, 52 × 52 | 44 and 54 more for each, at 352 down |
+| The three places of the lockpicks | | [The icon of the item](../formats/icon-table.md#the-icons-of-the-items-in-the-steam-edition), 52 × 52 | 44 and 54 more for each, at 352 down |
 | The hint | | Atlas font 34 | 126 across, on the lines at 275 and 300 |
 
 - **The words of the buttons** are PICKLOCK or DISARM, BASH and LEAVE, in capitals
@@ -432,6 +432,7 @@ own, which neither game has, made of the art of the install.
 - the breath meter of Steam, in a game of Steam and on the player frame alone;
 - [the lock screen](#the-lock-screen) of the Collector's Edition for a lock or a trap, in a
   game of either version;
+- [the lock screen of Steam](#the-lock-screen-of-steam), in a game of Steam;
 - [the custom breath meter](#the-custom-breath-meter), in a game of either version.
 
 ### Which part shows a role
@@ -615,15 +616,16 @@ rectangles of one colour are a white texel that the colour of the sprite multipl
 symbol that the game does not have is left out.
 
 `Ui` reads its art, its three bitmap fonts and its words when the part of the Collector's
-Edition shows the role `Lock`, which it does unasked in a game of either version: both
-installs have the files. While the player is at a lock or a trap, `Ui::draw` adds its
-sprites from [the attempt of the game program](scene-logic.md#what-the-code-here-does).
+Edition shows the role `Lock`, which it does unasked in a game of the Collector's Edition,
+and in a game of Steam for who asks: both installs have the files. While the player is at a
+lock or a trap, `Ui::draw` adds its sprites from
+[the attempt of the game program](scene-logic.md#what-the-code-here-does).
 
 With the part, `Ui` reads every icon of an item that
 [`icons.odl`](../formats/icon-table.md) names, into one texture. The icon on the screen is
 the one that the game picks for the item (`Ui::lock_screen_icon`), scaled as the screen is.
-The import of a game of Steam names no file, so there the item that was chosen has no icon
-on the screen.
+A game of Steam has [the icons of its atlases](#the-lock-screen-of-steam) instead, 52 × 52,
+and the item that was chosen has the icon that Steam's screen gives it.
 
 `LockScreen::pressed` says what a place of the screen is for, as the game gives the screen
 its places to press while it draws it (1.5C `0049d5e0`): a button that is drawn, over the
@@ -637,6 +639,31 @@ one to put it back. Esc leaves, as LEAVE does.
 In a game of Steam the word for the odds is the one of that install, Difficulty, which is
 wider than the 40 pixels that the frame has for it. A word that is too wide for that place
 is drawn as narrow as the place.
+
+### The lock screen of Steam
+
+`ui::SteamLockScreen` (`engine/ui/steam_lock_screen.h`) draws [the screen of Steam](#in-steam)
+from the same account of an attempt, and is what a game of Steam has unless the settings ask
+for another. It has every piece of the table, in the order of the game, and lights what the
+mouse is over. `ui::SteamLayout` (`engine/ui/steam_layout.h`) has
+[how large the layout is on the screen](#how-large-it-is-on-the-screen), for this part and
+for [the player frame](#the-player-frame). The panel is in the middle area of a wide screen,
+where the player frame is at the left edge of the screen. As on the player frame, each side
+of a piece is rounded to a pixel by itself, and the texts are scaled and not rounded.
+
+`Ui` reads its two textures, its five atlas fonts and its words when the part shows the
+role. With it, `Ui` reads the three atlases of the icons of the items, and keeps a region
+for each of the 671 icon numbers: `ui::SteamItemIcons` (`engine/ui/item_icons.h`) says
+[where an icon is](../formats/icon-table.md#the-icons-of-the-items-in-the-steam-edition).
+The item has the icon of its record, never the one for when it is worn, and icon 0 for a
+number outside 0 to 670 (steam `0044dc56`).
+
+`SteamLockScreen::pressed` says what a place of the screen is for: a button that answers,
+the cross, a symbol still to find while the pointer runs, or the place of a lockpick that
+the character carries, until the player starts. `Ui` keeps the place of the mouse. At each
+frame it asks what the mouse is over, which is lit, and at a press of the left button it
+does what the answer says. A press on the place of a lockpick chooses that lockpick
+(`Play::choose_for_lock`), and a press on the one that is chosen puts it back.
 
 ### The portrait
 
@@ -788,10 +815,9 @@ its sprites.
 ## Not there yet
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
-  frame and the custom breath meter.
-- Of [the lock screen](#the-lock-screen): the icon of the lockpick that was chosen in a
-  game of Steam, whose icons are in atlases; the choice of an item that is no lockpick; and
-  the screen of Steam.
+  frame, the two lock screens and the custom breath meter.
+- Of [the lock screen](#the-lock-screen) of the Collector's Edition: the choice of an item
+  that is no lockpick.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the
