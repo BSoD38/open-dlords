@@ -408,6 +408,7 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             on_level(outcome_.opened, level, std::identity{}),
             on_level(outcome_.treasures, level, &Treasure::prop),
             on_level(outcome_.sprung, level, &Sprung::prop),
+            on_level(outcome_.ambushes, level, &Ambush::prop),
             on_level(outcome_.doors, level, &SentDoor::door),
             on_level(outcome_.stopped, level, std::identity{}),
             on_level(outcome_.waypoints, level, &DoorWaypoint::door),
@@ -417,8 +418,6 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             std::move(made)};
 }
 
-// shortcut: a record that is left without an effect never makes its ambush monster; make it at the prop and drop the
-// treasure, with the ambush chance, once the four records of the game that have one are reached.
 void SceneEvents::roll(std::size_t trap) {
     const auto& record = tables_.traps.traps[trap];
     std::array<int, formats::SceneTraps::effect_count> effects{};
@@ -430,6 +429,10 @@ void SceneEvents::roll(std::size_t trap) {
     }
     if (rules::below(random_, 100) >= record.harmless_chance && count > 0) {
         rolls_[trap] = Roll{effects[static_cast<std::size_t>(rules::below(random_, count))]};
+    } else if (rules::below(random_, 100) < record.ambush_chance && record.ambush_monster > 0) {
+        constexpr std::uint8_t raised = 0x01;
+        outcome_.ambushes.push_back(
+            {record.object, static_cast<std::uint16_t>(record.ambush_monster), (record.flags & raised) != 0});
     }
 }
 

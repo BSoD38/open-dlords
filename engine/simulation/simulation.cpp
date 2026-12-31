@@ -1408,6 +1408,9 @@ void Simulation::see_to_the_outcome(double now) {
     for (const auto& sprung : outcome.sprung) {
         spring(sprung);
     }
+    for (const auto& made : outcome.ambushes) {
+        ambush(made);
+    }
     for (const auto& [id, shown] : outcome.shown) {
         shown_props_.emplace_back(id.record(), shown);
     }
@@ -1458,13 +1461,14 @@ void Simulation::send(const SceneEvents::SentDoor& sent) {
     }
 }
 
-std::optional<formats::Vec3> Simulation::place_of_a_prop(formats::SceneObjectId id) const {
+std::optional<Simulation::PropPlace> Simulation::place_of_a_prop(formats::SceneObjectId id) const {
     if (const auto container = containers_.find(id.record()); container != containers_.end()) {
-        return container->second.position;
+        return PropPlace{container->second.position, container->second.heading};
     }
     const auto found =
         std::ranges::find_if(props_, [&](const ActiveProp& prop) { return id_of(prop.prop().object) == id; });
-    return found != props_.end() ? std::optional(found->prop().position) : std::nullopt;
+    return found != props_.end() ? std::optional(PropPlace{found->prop().position, found->prop().angles.y})
+                                 : std::nullopt;
 }
 
 ActiveProp* Simulation::prop_that_turns(formats::SceneObjectId id) {

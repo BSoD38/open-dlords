@@ -15,6 +15,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <tuple>
 #include <vector>
 
 using namespace odl;
@@ -495,6 +496,51 @@ TEST_CASE("an event makes the creatures that it asks for around its spot, while 
 
     world.flags.set(overworld, 3, 1);
     CHECK(world.met_within(1.0F).empty());
+}
+
+TEST_CASE("the monster of an ambush is made at the prop of its trap, as high as the prop or 160 units above") {
+    constexpr std::uint32_t tomb = 7;
+    constexpr std::uint32_t crate = 8;
+    constexpr std::uint32_t unknown = 9;
+    simulation::SceneTables tables;
+    for (const auto& [object, monster, flags] : {std::tuple<std::uint32_t, std::int16_t, std::uint8_t>{tomb, 2, 1},
+                                                 {crate, 1, 0},
+                                                 {unknown, 3, 0}}) {
+        tables.traps.traps.push_back({.object = {object},
+                                      .effects = 1,
+                                      .armed = true,
+                                      .harmless_chance = 100,
+                                      .ambush_chance = 100,
+                                      .ambush_monster = monster,
+                                      .flags = flags});
+    }
+    Open world({Kind{}, Kind{}}, {}, usual, tables);
+    world.simulation.hold_encounters(true);
+    const auto place = start + Vec3{0.0F, 40.0F, 2000.0F};
+    for (const auto object : {tomb, crate, unknown}) {
+        world.simulation.add_container(object, {0, place, 300.0F});
+    }
+
+    REQUIRE(world.simulation.use(tomb, world.now));
+    CHECK_FALSE(world.simulation.take_attempt());
+    const auto raised = world.simulation.take_spawns();
+    REQUIRE(raised.size() == 1);
+    CHECK(raised[0].monster == 2);
+    CHECK(raised[0].position == place + Vec3{0.0F, 160.0F, 0.0F});
+    CHECK(raised[0].angles.y == 300.0F);
+    CHECK(raised[0].flags == (level::KeepsPosition | level::Hides));
+    CHECK_FALSE(world.simulation.use(tomb, world.now));
+
+    REQUIRE(world.simulation.use(crate, world.now));
+    const auto level_with_the_prop = world.simulation.take_spawns();
+    REQUIRE(level_with_the_prop.size() == 1);
+    CHECK(level_with_the_prop[0].position == place);
+    // It has the leader as its target, as a creature of an encounter has.
+    CHECK(world.add(level_with_the_prop[0]).life.behaviour().has_target);
+
+    // The table of monsters has two.
+    REQUIRE(world.simulation.use(unknown, world.now));
+    CHECK(world.simulation.take_spawns().empty());
 }
 
 TEST_CASE("an event turns the random encounters of its segment on and off, and gives its places another table") {

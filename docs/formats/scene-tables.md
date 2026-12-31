@@ -159,7 +159,7 @@ the lock or the trap on them if any. Trap numbers start at 0, so file record 1 i
 | 28 | i8 | harmless chance | Percent chance that there is no trap after all |
 | 29 | i8 | ambush chance | Percent chance of an ambush, rolled only when there is no trap |
 | 30 | i16 | ambush monster | Number given to the creature spawner; 0 for none |
-| 32 | u8 | flags | Bit 0 raises the spot where the ambush appears |
+| 32 | u8 | flags | Bit 0 raises the spot where the ambush appears by 160 units |
 | 33 | 3 bytes | | 0 |
 
 Effect 0 is [a lock](../systems/scene-logic.md#traps): a mask of `0x0001` with a harmless

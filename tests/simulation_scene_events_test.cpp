@@ -442,6 +442,44 @@ TEST_CASE("the first use of a prop rolls its lock or its trap, which then waits 
     CHECK_FALSE(scene.running->can_operate({200023}));
 }
 
+TEST_CASE("a trap that is left without an effect makes its ambush monster, with the ambush chance") {
+    using Ambush = SceneEvents::Ambush;
+    struct Given {
+        std::uint32_t object;
+        std::uint32_t effects;
+        std::int8_t harmless_chance;
+        std::int8_t ambush_chance;
+        std::int16_t monster;
+        std::uint8_t flags;
+    };
+    Scene scene;
+    for (const auto& given : {Given{200021, 1U, 100, 100, 568, 1}, Given{200022, 0, 0, 100, 9, 0},
+                              Given{200023, 1U, 100, 0, 9, 1}, Given{200024, 1U, 100, 100, 0, 1},
+                              Given{200025, 1U << 3, 0, 100, 9, 1}}) {
+        auto trap = trap_with(given.effects, 2, {given.object});
+        trap.harmless_chance = given.harmless_chance;
+        trap.ambush_chance = given.ambush_chance;
+        trap.ambush_monster = given.monster;
+        trap.flags = given.flags;
+        scene.tables.traps.traps.push_back(trap);
+    }
+    scene.start();
+
+    for (std::uint32_t object = 200021; object <= 200024; ++object) {
+        CHECK(scene.running->operate({object}));
+        CHECK_FALSE(scene.running->take_attempt());
+    }
+    CHECK(scene.running->operate({200025}));
+    CHECK(scene.running->take_attempt());
+    CHECK(scene.running->take_outcome(this_level + 1).ambushes.empty());
+    const auto outcome = scene.running->take_outcome(this_level);
+    CHECK(outcome.ambushes == std::vector<Ambush>{{{200021}, 568, true}, {{200022}, 9, false}});
+    CHECK(outcome.opened == std::vector<SceneObjectId>{{200021}, {200022}, {200023}, {200024}});
+
+    CHECK(scene.running->conclude({200025}, rules::LockAttempt::Outcome::Solved, false));
+    CHECK(scene.running->take_outcome(this_level).ambushes.empty());
+}
+
 TEST_CASE("a record of several effects keeps one of them for good, whichever") {
     std::set<int> kept;
     for (int time = 0; time < 200; ++time) {

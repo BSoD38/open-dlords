@@ -343,7 +343,8 @@ void Simulation::spring(const SceneEvents::Sprung& sprung) {
     }
     const auto [kind, spell] = missiles[static_cast<std::size_t>(sprung.effect)];
     const auto at = side(Somebody{});
-    if (!spell_flights_.launch({kind, spell, std::nullopt, at.number, std::nullopt, *place + above, at.chest()})) {
+    if (!spell_flights_.launch(
+            {kind, spell, std::nullopt, at.number, std::nullopt, place->position + above, at.chest()})) {
         work(spell, std::nullopt, middle_of(at), at.number);
     }
 }

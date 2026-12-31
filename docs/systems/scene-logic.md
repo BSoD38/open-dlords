@@ -170,8 +170,14 @@ container, operates a switch or picks an item up, so no other creature sets a tr
 
 1. With the harmless chance the effect mask is cleared.
 2. With no effect left, the state flag of the record is set. Then, with the ambush chance,
-   and if an ambush monster is given, the treasure drops, the monster appears at the prop
-   and the record is done.
+   and if an ambush monster is given, the prop opens and drops its treasure as it does when
+   the record is dealt with, the monster is made and the record is done. The monster stands
+   exactly where the prop is, 160 units higher with flag `0x01` of the record, and looks
+   where the prop looks (`00465340`, Steam `0047b770`). It is made with the
+   [spawn flags](monsters-and-items.md#a-monster) `0x18` and, as a creature of a
+   [random encounter](random-encounters.md#each-creature) is, with the member as its target
+   and the flag by which the game counts such creatures and takes them away. Four records
+   have an ambush, all in segment 48, each with a treasure, a chance of 100 and the flag.
 3. Otherwise one of the effects in the mask is picked at random and kept.
 
 A record with no effect left is dealt with at once. One whose effect is 0 is **a lock**, and
@@ -403,16 +409,17 @@ once the countdown is over, and a member that tries by itself tries every place 
 pointer has passed. No screen plays it yet.
 
 `SceneEvents::operate` rolls the record of a prop at its first use. One that is left without
-an effect is dealt with at once. A lock or a trap waits: each use gives it out
+an effect is dealt with at once, and with the ambush chance it names its monster, which the
+`Simulation` makes at the prop as it makes the creatures of an encounter. A lock or a trap
+waits: each use gives it out
 (`take_attempt`) until an outcome deals with it (`conclude`), which does to the record what
 [the table above](#what-an-attempt-comes-to) says for the version. `Simulation::conclude`
 adds the practice of the skills, with that of Bash for Steam's outcome 4, and a trap that
 goes off sends its missile at the leader from above its prop. Until a screen is there the
 game program answers every attempt with outcome 0, so every lock opens and every trap is
-disarmed at the first use. Not there: the ambush of a record that is left without an
-effect, the key that passes a lock, and the screen for an item that lies, whose lock or
-trap is dealt with as the item is picked up. What a record has rolled is not saved, so one
-that waits is rolled again after a load.
+disarmed at the first use. Not there: the key that passes a lock, and the screen for an
+item that lies, whose lock or trap is dealt with as the item is picked up. What a record
+has rolled is not saved, so one that waits is rolled again after a load.
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 

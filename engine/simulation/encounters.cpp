@@ -193,6 +193,16 @@ Simulation::Made& Simulation::put(std::uint16_t monster, const Vec3& place, floa
     return made_[number] = {flags, stronger};
 }
 
+void Simulation::ambush(const SceneEvents::Ambush& ambush) {
+    constexpr float raise = 160.0F;
+    const auto prop = place_of_a_prop(ambush.prop);
+    if (!prop || !making_ || ambush.monster > making_->monsters->count()) {
+        return;
+    }
+    const Vec3 above{0.0F, ambush.raised ? raise : 0.0F, 0.0F};
+    put(ambush.monster, prop->position + above, prop->heading, level::KeepsPosition | level::Hides, 0);
+}
+
 std::optional<Vec3> Simulation::place_in_a_cell(const Vec3& spot, int tried, float width,
                                                 bool onto_the_ground) const {
     constexpr float lift = 512.0F;

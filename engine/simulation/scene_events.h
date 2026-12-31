@@ -139,6 +139,15 @@ public:
 
         bool operator==(const Sprung&) const = default;
     };
+    // The monster that a trap without an effect makes at its prop.
+    struct Ambush {
+        formats::SceneObjectId prop;
+        std::uint16_t monster = 0;
+        // The monster is made 160 units above the prop.
+        bool raised = false;
+
+        bool operator==(const Ambush&) const = default;
+    };
     // What the events have done to the objects of one level of the segment.
     struct Outcome {
         std::vector<formats::SceneObjectId> woken;
@@ -149,6 +158,7 @@ public:
         std::vector<formats::SceneObjectId> opened;
         std::vector<Treasure> treasures;
         std::vector<Sprung> sprung;
+        std::vector<Ambush> ambushes;
         std::vector<SentDoor> doors;
         // Doors that stop where they are.
         std::vector<formats::SceneObjectId> stopped;
