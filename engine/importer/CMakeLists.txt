@@ -12,6 +12,7 @@ odl_module(importer
         encounter_extraction.cpp
         fog_colours.cpp
         font_extraction.cpp
+        icon_extraction.cpp
         import.cpp
         item_decoding.cpp
         item_extraction.cpp

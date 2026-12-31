@@ -6,6 +6,7 @@
 #include "engine/data/character_rules.h"
 #include "engine/data/encounter_table.h"
 #include "engine/data/font_table.h"
+#include "engine/data/icon_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/segment_table.h"
 #include "engine/data/settings.h"
@@ -592,6 +593,34 @@ RELEASE_TEST_CASE("game data: the import has the slot, the palette and the colou
             const auto laid_out =
                 odl::ui::font_of(AtlasFont::parse(read_file(*file)), 0, font.spacing, font.space_width, font.filtered);
             CHECK(odl::ui::width_of(laid_out, "Dungeon Lords") > 20.0F);
+        }
+    }
+}
+
+TEST_CASE("game data: the import has the bitmap of each icon of an item of the Collector's Edition, and none of "
+          "Steam's, which draws its items from atlases") {
+    using odl::data::IconTable;
+    using odl::data::ItemTable;
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        CHECK(IconTable::parse(read_file(imported_from(root) / IconTable::file_name)).item_icons.empty());
+    }
+    for (const auto& root : install_dirs<CollectorsEdition>()) {
+        const auto table = IconTable::parse(read_file(imported_from(root) / IconTable::file_name));
+        CHECK(table.item_icons.size() == 671);
+        const odl::assets::Install install(root, [](const std::string&) {});
+        std::set<std::pair<std::uint32_t, std::uint32_t>> sizes;
+        for (const auto& icon : table.item_icons) {
+            CAPTURE(icon);
+            const auto art = odl::ui::read_art(install.read(std::string(IconTable::item_icon_folder) + '/' + icon),
+                                               odl::ui::Transparency::GreenKey);
+            sizes.emplace(art.width, art.height);
+        }
+        CHECK(sizes == std::set<std::pair<std::uint32_t, std::uint32_t>>{{33, 33}, {66, 33}, {66, 66}});
+        const auto items = ItemTable::parse(read_file(imported_from(root) / ItemTable::file_name));
+        for (std::size_t number = 1; number <= items.count(); ++number) {
+            CAPTURE(number);
+            CHECK(items.item(number).icon < table.item_icons.size());
+            CHECK(items.item(number).worn_icon < table.item_icons.size());
         }
     }
 }

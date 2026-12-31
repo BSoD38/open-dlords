@@ -328,7 +328,8 @@ text is at its top left corner unless it is centred:
   has its icon on the screen, whatever its kind: the one that its record has for when it is
   worn if that is not 0, else its icon, and icon 34 for a number outside 0 to 670. The
   icons are bitmaps of `interface/icons/`, green where they show nothing. Their 671 file
-  names are a table of the program (1.5C `00606bb4`, read at `00446ec4`).
+  names are a table of the program, and the import has them in
+  [`icons.odl`](../formats/icon-table.md).
 - **The title and the kind are put in capitals** (1.5C `0048a660`), the letters a to z
   alone. The other words are in capitals in their strings.
 - **The odds are not the chance.** For the player's own attempt they are the chance with 10
@@ -776,9 +777,8 @@ its sprites.
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
   frame and the custom breath meter.
-- Of [the lock screen](#the-lock-screen): the icon of the lockpick that was chosen, which
-  waits for the file names of the icons of the items to be imported; the choice of an item
-  that is no lockpick; and the screen of Steam.
+- Of [the lock screen](#the-lock-screen): the icon of the lockpick that was chosen; the
+  choice of an item that is no lockpick; and the screen of Steam.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the

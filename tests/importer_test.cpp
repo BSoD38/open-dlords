@@ -10,6 +10,7 @@
 #include "effect_code.h"
 #include "encounter_code.h"
 #include "font_code.h"
+#include "icon_code.h"
 #include "character_rules_data.h"
 #include "scene_rules_data.h"
 #include "spell_data.h"
@@ -46,6 +47,7 @@
 #include "engine/importer/effect_extraction.h"
 #include "engine/importer/encounter_extraction.h"
 #include "engine/importer/font_extraction.h"
+#include "engine/importer/icon_extraction.h"
 #include "engine/importer/character_rules_extraction.h"
 #include "engine/importer/scene_rules_extraction.h"
 #include "engine/importer/spell_extraction.h"
@@ -798,6 +800,8 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
     constexpr std::uint32_t spells_at = character_rules_at + 0x2000;
     const auto spells = build_spells(image_base + spells_at + 0x1000, test_spells());
     constexpr std::uint32_t fonts_at = spells_at + 0x2000;
+    constexpr std::uint32_t icons_at = fonts_at + 0x1000;
+    const auto icons = build_icon_code(image_base + icons_at, image_base + icons_at + 0x1000, test_item_icons());
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(third_items_model), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
@@ -835,7 +839,9 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".text18", fonts_at, 0x1000,
                                   build_font_code(image_base + fonts_at, image_base + fonts_at + 0x800,
                                                   test_atlas_fonts(), test_bitmap_fonts()),
-                                  true}});
+                                  true},
+                                 {".text19", icons_at, 0x1000, icons.code, true},
+                                 {".rdata6", icons_at + 0x1000, 0x1000, icons.data, false}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -1265,6 +1271,55 @@ TEST_CASE("extract_fonts") {
         const char* none = "fonts: no routine in the executable loads the bitmap fonts";
         CHECK_THROWS_WITH_AS(extract_fonts(image_with_code(from_hex("C3"))), none, FormatError);
         CHECK_THROWS_WITH_AS(extract_fonts(image_with_fonts(test_atlas_fonts(), {})), none, FormatError);
+    }
+}
+
+PeImage image_with_icons(const std::vector<std::string_view>& icons, const TestIconCode& shape = {}) {
+    const auto built = build_icon_code(code_address, data_address, icons, shape);
+    const auto data_size = std::max<std::uint32_t>(0x1000, static_cast<std::uint32_t>(built.data.size()));
+    return PeImage::parse(build_pe(image_base, {{".text", 0x1000, 0x1000, built.code, true},
+                                                {".rdata", 0x2000, data_size, built.data, false}}));
+}
+
+TEST_CASE("extract_icons") {
+    using odl::data::IconTable;
+    using odl::importer::extract_icons;
+    const char* unknown_way = "icons: the game loads the icons of its items in a way that the importer does not know";
+    const char* other_count = "icons: the game does not load as many icons of items as its table names";
+
+    SUBCASE("reads the names of the bitmaps that the loop builds the paths of the icons of the items from") {
+        const auto table = extract_icons(image_with_icons(test_item_icons()));
+        CHECK(table.item_icons == std::vector<std::string>{"icon_tin_cup.bmp", "Salt&Pepper.BMP",
+                                                           "icon_rope_coil.bmp", "icon_tin_cup.bmp"});
+        CHECK(table.source == odl::data::SourceId{});
+    }
+    SUBCASE("finds no icon of an item in a game that builds no such path") {
+        CHECK(extract_icons(image_with_code(from_hex("C3"))).item_icons.empty());
+    }
+    SUBCASE("reports a loop that names no table of bitmaps") {
+        TestIconCode no_table;
+        no_table.names_the_table = false;
+        CHECK_THROWS_WITH_AS(extract_icons(image_with_icons(test_item_icons(), no_table)), unknown_way, FormatError);
+        CHECK_THROWS_WITH_AS(extract_icons(image_with_icons({})), unknown_way, FormatError);
+        CHECK_THROWS_WITH_AS(extract_icons(image_with_icons({"icon_tin_cup.tga", "icon_rope_coil.bmp"})),
+                             unknown_way, FormatError);
+    }
+    SUBCASE("reports a loop that ends elsewhere than the names of bitmaps do") {
+        TestIconCode one_more;
+        one_more.compared_with = 4 * 5;
+        CHECK_THROWS_WITH_AS(extract_icons(image_with_icons(test_item_icons(), one_more)), other_count, FormatError);
+        // A name that could lead out of the folder ends the names.
+        CHECK_THROWS_WITH_AS(extract_icons(image_with_icons({"icon_tin_cup.bmp", "..\\cup.bmp", "icon_rope_coil.bmp"})),
+                             other_count, FormatError);
+    }
+    SUBCASE("reports a second table, and more names than a table of icons takes") {
+        TestIconCode two_tables;
+        two_tables.loads_a_second_table = true;
+        CHECK_THROWS_WITH_AS(extract_icons(image_with_icons(test_item_icons(), two_tables)),
+                             "icons: the game loads the icons of its items from more than one table", FormatError);
+        const std::vector<std::string_view> too_many(IconTable::max_item_icons + 1, "a.bmp");
+        CHECK_THROWS_WITH_AS(extract_icons(image_with_icons(too_many)),
+                             "icons: more icons of items than the importer takes", FormatError);
     }
 }
 
@@ -2472,6 +2527,12 @@ TEST_CASE("import") {
         CHECK(fonts.source == odl::data::SourceId::of(executable));
         CHECK(fonts.atlas_fonts == test_font_table().atlas_fonts);
         CHECK(fonts.bitmap_fonts == test_font_table().bitmap_fonts);
+
+        using odl::data::IconTable;
+        const auto icons = IconTable::parse(odl::formats::read_file(imported.path / IconTable::file_name));
+        CHECK(icons.source == odl::data::SourceId::of(executable));
+        REQUIRE(icons.item_icons.size() == 4);
+        CHECK(icons.item_icons[1] == "Salt&Pepper.BMP");
 
         const auto sky_models = SkyModelTable::parse(odl::formats::read_file(imported.path / SkyModelTable::file_name));
         CHECK(sky_models.source == odl::data::SourceId::of(executable));

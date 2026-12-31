@@ -15,6 +15,7 @@
 #include "engine/data/effect_table.h"
 #include "engine/data/encounter_table.h"
 #include "engine/data/font_table.h"
+#include "engine/data/icon_table.h"
 #include "engine/data/scene_rules.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/source_id.h"
@@ -327,6 +328,57 @@ TEST_CASE("FontTable file") {
         short_of_one.bitmap_fonts[0].colours.pop_back();
         CHECK_THROWS_WITH_AS(short_of_one.serialize(), "fonts: a bitmap font with a wrong number of colours",
                              FormatError);
+    }
+}
+
+TEST_CASE("IconTable file") {
+    IconTable table;
+    table.source = {8642, 0x0F1E2D3C4B5A6978ULL};
+    table.item_icons = {"icon_tin_cup.bmp", "Salt&Pepper.BMP", "icon_tin_cup.bmp"};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip, with the file of each icon of an item under its number") {
+        CHECK(file.size() == 24 + 4 + (1 + 16) + (1 + 15) + (1 + 16));
+        const auto loaded = IconTable::parse(file);
+        CHECK(loaded.source == table.source);
+        CHECK(loaded.item_icons == table.item_icons);
+    }
+    SUBCASE("can be without icons of items, as that of the Steam version") {
+        table.item_icons.clear();
+        CHECK(IconTable::parse(table.serialize()).item_icons.empty());
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(IconTable::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(IconTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(IconTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(IconTable::parse(longer), "icons: more data than the icons take", FormatError);
+        auto endless = file;
+        endless[26] = std::byte{1};
+        CHECK_THROWS_WITH_AS(IconTable::parse(endless), "icons: too many icons of items", FormatError);
+        auto too_many = table;
+        too_many.item_icons.resize(IconTable::max_item_icons + 1, "icon_tin_cup.bmp");
+        CHECK_THROWS_WITH_AS(too_many.serialize(), "icons: too many icons of items", FormatError);
+    }
+    SUBCASE("holds only names of files that stay in the folder of the icons") {
+        const std::string too_long(IconTable::max_file_length + 1, 'a');
+        for (const char* name : {"", "../icon.bmp", "icons/icon.bmp", "icons\\icon.bmp", ".icon.bmp", "icon..bmp",
+                                 "icon bmp", too_long.c_str()}) {
+            CAPTURE(name);
+            auto senseless = table;
+            senseless.item_icons[1] = name;
+            CHECK_THROWS_WITH_AS(senseless.serialize(), "icons: a file name that makes no sense", FormatError);
+        }
+        auto written = file;
+        written[24 + 4 + 1] = std::byte{'/'};
+        CHECK_THROWS_WITH_AS(IconTable::parse(written), "icons: a file name that makes no sense", FormatError);
     }
 }
 

@@ -9,6 +9,7 @@
 #include "engine/data/effect_table.h"
 #include "engine/data/encounter_table.h"
 #include "engine/data/font_table.h"
+#include "engine/data/icon_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -38,6 +39,7 @@ struct Tables {
     data::EffectTable effects;
     data::EncounterTable encounters;
     data::FontTable fonts;
+    data::IconTable icons;
     data::ItemModelTable item_models;
     data::ItemTable items;
     data::ModelTable models;

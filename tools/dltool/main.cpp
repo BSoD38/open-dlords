@@ -12,6 +12,7 @@
 #include "engine/data/effect_table.h"
 #include "engine/data/encounter_table.h"
 #include "engine/data/font_table.h"
+#include "engine/data/icon_table.h"
 #include "engine/data/scene_rules.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/spell_table.h"
@@ -919,6 +920,17 @@ int cmd_fonts(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_icons(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <icons.odl>");
+    }
+    const auto table = odl::data::IconTable::parse(read_file(args[0]));
+    for (std::size_t icon = 0; icon < table.item_icons.size(); ++icon) {
+        std::cout << icon << '\t' << odl::data::IconTable::item_icon_folder << '/' << table.item_icons[icon] << '\n';
+    }
+    return 0;
+}
+
 int cmd_bodies(std::span<const std::string> args) {
     if (args.size() != 1) {
         throw std::runtime_error("expected <bodies.odl>");
@@ -1330,6 +1342,7 @@ constexpr Command commands[] = {
     {"skymodels", "<sky_models.odl>", "List the models of the sky of an imported table, a line for each sky",
      cmd_skymodels},
     {"fonts", "<fonts.odl>", "List what the game's program gives each font, of an imported table", cmd_fonts},
+    {"icons", "<icons.odl>", "List the file of each icon of an item, of an imported table", cmd_icons},
     {"effects", "<effects.odl>",
      "List the textures, the kinds of particle emitter and the models of the effects of an imported table",
      cmd_effects},
