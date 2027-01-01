@@ -6,6 +6,8 @@
 #include "engine/formats/string_table.h"
 #include "engine/formats/text.h"
 #include "engine/formats/text_pak.h"
+#include "engine/rules/combat.h"
+#include "engine/rules/growth.h"
 #include "engine/rules/item_quality.h"
 #include "engine/rules/pack_list.h"
 #include "engine/scene/portrait.h"
@@ -346,27 +348,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
     figure_ = {};
     textures_ = 0;
     if (skin_of(Role::Vitals) == data::UiSkin::Collectors) {
-        using ui::StatusBar;
-        using ui::Transparency;
-        StatusBar bar;
-        bar.background = art(game, StatusBar::background_file, Transparency::GreenKey);
-        for (std::size_t frame = 0; frame < bar.hit_points.size(); ++frame) {
-            bar.hit_points[frame] = art(game, StatusBar::hit_point_frame_file(frame), Transparency::Opaque);
-        }
-        for (std::size_t frame = 0; frame < bar.experience.size(); ++frame) {
-            bar.experience[frame] = art(game, StatusBar::experience_frame_file(frame), Transparency::Opaque);
-        }
-        bar.poison = art(game, StatusBar::poison_file, Transparency::GreenKey);
-        bar.name_font = bitmap_font(game, StatusBar::name_font_slot);
-        for (std::size_t race = 0; race < data::CharacterRules::race_count; ++race) {
-            for (const bool is_female : {false, true}) {
-                const auto body_type = data::player_body_type(race, is_female);
-                if (!bar.portraits.contains(body_type)) {
-                    bar.portraits[body_type] = art(game, StatusBar::portrait_file(body_type), Transparency::GreenKey);
-                }
-            }
-        }
-        status_bar_ = std::move(bar);
+        status_bar_ = read_status_bar(game);
     }
     if (skin_of(Role::Vitals) == data::UiSkin::Steam) {
         using ui::PlayerFrame;
@@ -410,6 +392,43 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
     } else {
         load_quick_keys(game);
     }
+}
+
+ui::StatusBar Ui::read_status_bar(const Game& game) {
+    using ui::StatusBar;
+    using ui::Transparency;
+    StatusBar bar;
+    bar.background = art(game, StatusBar::background_file, Transparency::GreenKey);
+    for (std::size_t frame = 0; frame < bar.hit_points.size(); ++frame) {
+        bar.hit_points[frame] = art(game, StatusBar::hit_point_frame_file(frame), Transparency::Opaque);
+    }
+    for (std::size_t frame = 0; frame < bar.experience.size(); ++frame) {
+        bar.experience[frame] = art(game, StatusBar::experience_frame_file(frame), Transparency::Opaque);
+    }
+    bar.poison = art(game, StatusBar::poison_file, Transparency::GreenKey);
+    bar.name_font = bitmap_font(game, StatusBar::name_font_slot);
+    for (std::size_t race = 0; race < data::CharacterRules::race_count; ++race) {
+        for (const bool is_female : {false, true}) {
+            const auto body_type = data::player_body_type(race, is_female);
+            if (!bar.portraits.contains(body_type)) {
+                bar.portraits[body_type] = art(game, StatusBar::portrait_file(body_type), Transparency::GreenKey);
+            }
+        }
+    }
+    return bar;
+}
+
+ui::StatusBar::Player Ui::shown_status(const data::Character& character) const {
+    const rules::Growth growth(steam_version_, *character_rules_);
+    // Of what Steam asks for and what it shows, the bar goes by what it asks for: it is full when the player rises.
+    return {.name = character.name,
+            .hit_points = character.hit_points,
+            .max_hit_points = rules::CombatRules(steam_version_).max_hit_points(character),
+            .experience = character.experience,
+            .experience_of_level = growth.experience_of_level(character.level).asked,
+            .experience_of_next_level = growth.next_level(character).asked,
+            .poisoned = character.status_effects.poison > 0,
+            .body_type = data::player_body_type(character.race, character.is_female)};
 }
 
 ui::Font Ui::bitmap_font(const Game& game, std::size_t slot) {
@@ -478,6 +497,9 @@ void Ui::advance(float seconds, const Play& play) {
         new_character_->hero.advance(seconds);
         if (new_character_->typed) {
             new_character_->typed->advance(seconds);
+        }
+        if (new_character_->collectors) {
+            new_character_->collectors->page.advance(seconds);
         }
     }
     if (stopped) {
@@ -585,18 +607,8 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
         steam_notices_->add(sprites_, static_cast<float>(extent.width), static_cast<float>(extent.height));
     }
     if (status_bar_) {
-        const auto& character = play.character();
-        // Of what Steam asks for and what it shows, the bar goes by what it asks for: it is full when the player rises.
-        status_bar_->add(sprites_,
-                         {.name = character.name,
-                          .hit_points = character.hit_points,
-                          .max_hit_points = play.max_hit_points(),
-                          .experience = character.experience,
-                          .experience_of_level = play.growth().experience_of_level(character.level).asked,
-                          .experience_of_next_level = play.growth().next_level(character).asked,
-                          .poisoned = character.status_effects.poison > 0,
-                          .body_type = data::player_body_type(character.race, character.is_female)},
-                         static_cast<double>(SDL_GetTicksNS()) * 1e-9, static_cast<float>(extent.height));
+        status_bar_->add(sprites_, shown_status(play.character()), static_cast<double>(SDL_GetTicksNS()) * 1e-9,
+                         static_cast<float>(extent.height));
     }
     if (player_frame_) {
         const auto& character = play.character();

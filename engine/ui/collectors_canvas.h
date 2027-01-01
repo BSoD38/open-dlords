@@ -46,12 +46,30 @@ public:
     void fill(const Texture& white, const Rect& place, const Colour& colour) const {
         sprites_->push_back({white.number, {0.0F, 0.0F, 1.0F, 1.0F}, on_screen(place), Filter::Nearest, colour});
     }
+    // The edge of `place`, `thickness` wide, on the inside.
+    void outline(const Texture& white, const Rect& place, float thickness, const Colour& colour) const {
+        const auto& [x, y, width, height] = place;
+        fill(white, {x, y, width, thickness}, colour);
+        fill(white, {x, y + height - thickness, width, thickness}, colour);
+        fill(white, {x, y, thickness, height}, colour);
+        fill(white, {x + width - thickness, y, thickness, height}, colour);
+    }
     void write(const Font& font, std::string_view text, float x, float y) const {
         add_text(*sprites_, font, text, x * scale_, y * scale_, {1.0F, 1.0F, 1.0F, 1.0F}, {scale_, scale_});
     }
     // With its middle at `x`, by a half of its width that is a whole number.
     void write_centred(const Font& font, std::string_view text, float x, float y) const {
         write(font, text, x - std::trunc(width_of(font, text) / 2.0F), y);
+    }
+    // A name that the player types, centred at `x`, with the cursor after it.
+    void write_typed(const Font& font, std::string_view name, bool shows_cursor, float x, float y) const {
+        // The glyph of this character code is the cursor.
+        constexpr std::string_view cursor = "\x03";
+        write_centred(font, name, x, y);
+        if (shows_cursor) {
+            const float width = width_of(font, name);
+            write(font, cursor, x - std::trunc(width / 2.0F) + width + 1.0F, y);
+        }
     }
     void write_ending(const Font& font, std::string_view text, float x, float y) const {
         write(font, text, x - width_of(font, text), y);

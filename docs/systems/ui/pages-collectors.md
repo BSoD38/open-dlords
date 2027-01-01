@@ -242,7 +242,8 @@ quantity box, at the top of the icon.
 | The numbers, their names (8100 + i) | 5 | 31, 385 + 23 × i |
 | Two values of each | 13 | Centred on 119 and on 160, 385 + 23 × i |
 
-- The glow is `intf_efx/att_efxa%02d`, 8 bitmaps of 66 ms each.
+- The glow is `intf_efx/att_efxa%02d`, 8 bitmaps of 66 ms each. Each row is three bitmaps ahead of the row above. Here
+  all rows show the same one.
 - The six numbers are LIFE, STRIKE, DAMAGE, SPEED, PARRY and INFLUENCE. The two values of LIFE are the hit points and
   the maximum. The two values of each other number are the number without the gear and with it. What the gear adds to
   the attributes counts in both. DAMAGE and SPEED have their sign.

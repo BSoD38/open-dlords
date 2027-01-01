@@ -131,12 +131,16 @@ TEST_CASE("of the parts that are built, a lock or a trap has the screen of the v
     }
 }
 
-TEST_CASE("of the parts that are built, a new character has Steam's in a game of Steam alone, and the plain window "
-          "else") {
-    CHECK(ui_skin_of(Role::NewCharacter, {}, true) == Skin::Steam);
-    CHECK(ui_skin_of(Role::NewCharacter, asking(Skin::Plain), true) == Skin::Plain);
-    CHECK(ui_skin_of(Role::NewCharacter, {}, false) == Skin::Plain);
-    CHECK(ui_skin_of(Role::NewCharacter, asking(Skin::Steam), false, true) == Skin::Plain);
+TEST_CASE("of the parts that are built, a new character has the part of the version in play alone, and the plain "
+          "window for who asks") {
+    for (const bool is_steam_version : {false, true}) {
+        CAPTURE(is_steam_version);
+        const auto own = is_steam_version ? Skin::Steam : Skin::Collectors;
+        const auto other = is_steam_version ? Skin::Collectors : Skin::Steam;
+        CHECK(ui_skin_of(Role::NewCharacter, {}, is_steam_version) == own);
+        CHECK(ui_skin_of(Role::NewCharacter, asking(other), is_steam_version, true) == own);
+        CHECK(ui_skin_of(Role::NewCharacter, asking(Skin::Plain), is_steam_version) == Skin::Plain);
+    }
 }
 
 TEST_CASE("of the parts that are built, the character has the part of the version in play alone, and the plain window "

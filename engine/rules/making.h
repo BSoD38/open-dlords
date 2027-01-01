@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <random>
 #include <string>
@@ -25,10 +26,12 @@ struct Choice {
     std::uint8_t heraldry = 0;
     data::Look look{};
     bool is_right_handed = false;
-    // Of the Steam version: the points that are left, which are rolled without them, and those that the player has put
-    // into each attribute.
-    std::optional<std::int32_t> attribute_points{};
+    // The points that the player has left. Without them Steam rolls them, and the Collector's Edition gives 10,000.
+    std::optional<std::int32_t> points{};
+    // How many times the player has raised each attribute, and in the Collector's Edition the level of each skill that
+    // it has bought.
     std::array<std::uint8_t, data::attribute_count> put_in{};
+    std::map<std::uint8_t, std::int32_t> skills{};
 
     bool operator==(const Choice&) const = default;
 };
@@ -48,11 +51,14 @@ std::vector<std::uint8_t> offered_heraldries(const data::Character& character, i
 // a third such roll one time in twenty.
 std::int32_t rolled_attribute_points(std::minstd_rand& random);
 
-// Creates a player as either release does, with no points spent but those that `choice` has put in. The player gets the
+// Creates a player as either release does, with no points spent but those that `choice` has spent. The player gets the
 // common kit and the class kit, and equips what can be worn (1.5C `004d7f10` and `0050a0c0`, Steam `004f3db0` and
 // `0052d040`). The Steam version also fills the quick slots from the kits. Throws std::out_of_range for a race that
 // does not exist.
 data::Character new_character(const data::CharacterRules& rules, const data::ItemTable& items, bool steam_version,
                               const Choice& choice, std::minstd_rand& random);
+// The same without the class kit, which the Collector's Edition gives once the character starts to play.
+data::Character unfinished_character(const data::CharacterRules& rules, const data::ItemTable& items,
+                                     bool steam_version, const Choice& choice, std::minstd_rand& random);
 
 } // namespace odl::rules

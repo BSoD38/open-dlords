@@ -286,11 +286,14 @@ private:
     // for it, and has room for `rules::LockAttempt::max_to_find`.
     odl::ui::LockScreen::Attempt shown_attempt(const Play& play, std::span<odl::ui::LockScreen::ToFind> to_find) const;
     // Reads the art and the texts of the character page of the Collector's Edition.
-    void load_character_page(const Game& game);
+    odl::ui::CharacterPage read_character_page(const Game& game);
     bool shows_character_page() const { return character_page_ && windows_.window() == Role::Character; }
     void press_the_character_page(float x, float y, Play& play);
-    // What the character page shows of the player.
-    odl::ui::CharacterPage::State shown_character(const Play& play) const;
+    // What the character page shows of a player.
+    odl::ui::CharacterPage::State shown_character(const odl::data::Character& character) const;
+    odl::ui::StatusBar read_status_bar(const Game& game);
+    // `character` has to outlive it.
+    odl::ui::StatusBar::Player shown_status(const odl::data::Character& character) const;
     // By `data::DamageType`, each without and with the gear.
     std::array<odl::ui::CharacterPage::Pair, odl::ui::CharacterPage::resistance_count>
     resistances_of(const odl::data::Character& character) const;
@@ -431,18 +434,40 @@ private:
     void show_saves(Play& play);
     void list_saves();
 
-    // In ui_new_character.cpp: Steam's screen where the player makes a new character. Its art is read as it opens.
+    // In ui_new_character.cpp: the screen where the player makes a new character. Its art is read as it opens.
     void load_new_character(const Game& game);
+    NewCharacter::Steam read_steam_new_character(const Game& game);
+    odl::ui::NewCharacterPages read_new_character_pages(const Game& game);
     bool shows_new_character() const { return new_character_ && windows_.window() == Role::NewCharacter; }
     void begin_a_new_hero();
-    odl::ui::SteamNewCharacter::State shown_new_character() const;
+    // The first step of the Collector's Edition: the hero that was made last, or the race and the class that were
+    // chosen last. Does nothing on Steam's screen.
+    void show_the_last_hero();
+    bool shows_a_finished_hero() const;
+    // `hero` has to outlive it.
+    odl::ui::NewCharacterPages::State shown_new_character(const odl::data::Character& hero) const;
+    odl::ui::SteamNewCharacter::State shown_steam_new_character() const;
+    // The hero of the Collector's Edition as it is in the present step.
+    odl::data::Character new_hero() const;
     // Draws the backdrop and the hero, and adds the sprites that go over them.
     void draw_new_character(VkCommandBuffer commands, VkExtent2D extent);
     void press_the_new_character(float x, float y, Play& play);
+    void press_the_steam_new_character(float x, float y, Play& play);
+    void press_a_button_of_the_new_character(std::size_t button, Play& play);
+    // Opens a step of the Collector's Edition.
+    void go_to_step(odl::ui::NewCharacterPages::Step step);
+    // Of the Collector's Edition.
+    void raise_for_the_new_hero(const odl::ui::CharacterPage::Spot& raised);
+    void forget_what_was_bought();
+    void choose_the_figure(std::uint8_t race, bool is_female);
     // Goes `step` further in a row of `ui::SteamNewCharacter::Look`, and round at its ends.
     void change_the_look(std::size_t row, int step);
+    void type_the_name();
+    // Ends the typing. Returns false, and goes on with it, while there is no name.
+    bool take_the_typed_name();
     // Returns true for an event of the keyboard that the screen takes.
     bool use_a_key_for_the_new_character(const SDL_Event& event);
+    void play_the_new_hero(Play& play);
     void leave_the_new_character();
 
     // In ui_action_bar.cpp: the action bar of Steam.
@@ -662,6 +687,9 @@ private:
     std::array<char, 32> name_{"Adventurer"};
     // With Steam's screen it has a name once the hero is finished.
     odl::rules::Choice choice_;
+    // shortcut: the hero that was made last, until the program ends; read it from the file of the heroes once there is
+    // one.
+    std::optional<odl::rules::Choice> finished_hero_;
     odl::render::SpriteRenderer renderer_;
     // How many textures the renderer has.
     std::uint32_t textures_ = 0;
@@ -757,7 +785,7 @@ private:
     // What `Play` offers, and the one that Steam's window takes.
     std::vector<std::uint8_t> offered_heraldries_;
     std::uint8_t chosen_heraldry_ = 0;
-    // There once Steam's part has shown the making of a new character.
+    // There once the version's own part has shown the making of a new character.
     std::optional<NewCharacter> new_character_;
     // There when Steam's part shows a body that the player searches.
     std::optional<odl::ui::SteamLootWindow> steam_loot_window_;

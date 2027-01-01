@@ -73,10 +73,7 @@ void GameMenu::add(std::vector<Sprite>& sprites, const State& state, float scree
             canvas.fill(white, picture, black);
         }
         if (slot == state.chosen) {
-            canvas.fill(white, {place.x, place.y, place.width, 1.0F}, outline);
-            canvas.fill(white, {place.x, place.y + place.height - 1.0F, place.width, 1.0F}, outline);
-            canvas.fill(white, {place.x, place.y, 1.0F, place.height}, outline);
-            canvas.fill(white, {place.x + place.width - 1.0F, place.y, 1.0F, place.height}, outline);
+            canvas.outline(white, place, 1.0F, outline);
         }
     }
 }

@@ -209,6 +209,7 @@ void Ui::create_character() {
     load_new_character(*game_);
     if (new_character_) {
         begin_a_new_hero();
+        show_the_last_hero();
     }
 }
 

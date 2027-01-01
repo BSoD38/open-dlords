@@ -137,7 +137,10 @@ void Ui::load_pages(const Game& game) {
     item_icons_.clear();
     load_message_box(game);
     load_lock_screen(game);
-    load_character_page(game);
+    character_page_.reset();
+    if (skin_of(Role::Character) == data::UiSkin::Collectors) {
+        character_page_ = read_character_page(game);
+    }
     load_steam_bags(game);
     load_steam_classes(game);
     load_pack(game);
@@ -177,7 +180,8 @@ void Ui::add_pages(const Play& play, float width, float height) {
         add_talk(play, width, height);
     }
     if (shows_character_page()) {
-        character_page_->add(sprites_, shown_character(play), *item_frame_, pointer_.x, pointer_.y, width, height);
+        character_page_->add(sprites_, shown_character(play.character()), *item_frame_, pointer_.x, pointer_.y, width,
+                             height);
     }
     if (shows_steam_classes()) {
         add_steam_classes(play, width, height);
@@ -435,15 +439,11 @@ void Ui::press_the_lock_screen(float x, float y, Play& play) {
     }
 }
 
-void Ui::load_character_page(const Game& game) {
+ui::CharacterPage Ui::read_character_page(const Game& game) {
     using data::CharacterRules;
     using data::IconTable;
     using ui::CharacterPage;
     using ui::Transparency;
-    character_page_.reset();
-    if (skin_of(Role::Character) != data::UiSkin::Collectors) {
-        return;
-    }
     CharacterPage page;
     page.left = art(game, CharacterPage::left_file, Transparency::GreenKey);
     page.right = art(game, CharacterPage::right_file, Transparency::GreenKey);
@@ -537,7 +537,7 @@ void Ui::load_character_page(const Game& game) {
     for (std::uint32_t heraldry = 0; heraldry < icons.heraldry_icons.size(); ++heraldry) {
         page.about_heraldries.push_back(about_heraldry(heraldry));
     }
-    character_page_ = std::move(page);
+    return page;
 }
 
 std::array<ui::CharacterPage::Pair, ui::CharacterPage::resistance_count>
@@ -555,15 +555,14 @@ Ui::resistances_of(const data::Character& character) const {
     return pairs;
 }
 
-ui::CharacterPage::State Ui::shown_character(const Play& play) const {
+ui::CharacterPage::State Ui::shown_character(const data::Character& character) const {
     using data::SkillGroup;
     using ui::CharacterPage;
     // From the top of the page.
     constexpr std::array groups{SkillGroup::Weapons, SkillGroup::Defence, SkillGroup::General,
                                 SkillGroup::Magic,   SkillGroup::Thief,   SkillGroup::Special};
     static_assert(groups.size() == CharacterPage::group_count);
-    const auto& character = play.character();
-    const auto& growth = play.growth();
+    const rules::Growth growth(steam_version_, *character_rules_);
     const rules::CombatRules combat(steam_version_);
     const bool alive = character.hit_points > 0;
 
@@ -585,7 +584,7 @@ ui::CharacterPage::State Ui::shown_character(const Play& play) const {
     }
     const auto bare = combat.sheet(character, *item_table_, false);
     const auto geared = combat.sheet(character, *item_table_, true);
-    shown.numbers = {{{character.hit_points, play.max_hit_points()},
+    shown.numbers = {{{character.hit_points, combat.max_hit_points(character)},
                       {bare.strike, geared.strike},
                       {bare.damage_percent, geared.damage_percent},
                       {bare.speed_percent, geared.speed_percent},
@@ -619,7 +618,7 @@ ui::CharacterPage::State Ui::shown_character(const Play& play) const {
 
 void Ui::press_the_character_page(float x, float y, Play& play) {
     using Kind = ui::CharacterPage::Spot::Kind;
-    const auto shown = shown_character(play);
+    const auto shown = shown_character(play.character());
     const auto width = static_cast<float>(drawn_on_.width);
     const auto height = static_cast<float>(drawn_on_.height);
     const auto press = character_page_->pressed(shown, x, y, width, height);
@@ -837,7 +836,8 @@ std::optional<ui::Region> Ui::grey_item_icon(std::int32_t item) const {
 void Ui::load_item_frames(const Game& game) {
     item_frame_.reset();
     steam_item_frame_.reset();
-    constexpr std::array roles{Role::Inventory, Role::Character, Role::OverheadTexts, Role::Quests, Role::Conversation};
+    constexpr std::array roles{Role::Inventory, Role::Character,    Role::OverheadTexts,
+                               Role::Quests,    Role::Conversation, Role::NewCharacter};
     if (std::ranges::any_of(roles, [this](Role role) { return skin_of(role) == data::UiSkin::Collectors; })) {
         using ui::ItemFrame;
         ItemFrame frame;

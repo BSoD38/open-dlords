@@ -140,6 +140,19 @@ std::vector<std::uint8_t> offered_heraldries(const data::Character& character, i
 
 data::Character new_character(const data::CharacterRules& rules, const data::ItemTable& items, bool steam_version,
                               const Choice& choice, std::minstd_rand& random) {
+    auto character = unfinished_character(rules, items, steam_version, choice, random);
+    if (choice.first_class < rules.classes.size()) {
+        const auto& of_its_class = rules.classes[choice.first_class];
+        for (auto& carried : character.carried) {
+            carried.worn = carried.worn && std::ranges::count(of_its_class.takes_off, carried.item) == 0;
+        }
+        give(character, of_its_class.kit, items, steam_version);
+    }
+    return character;
+}
+
+data::Character unfinished_character(const data::CharacterRules& rules, const data::ItemTable& items,
+                                     bool steam_version, const Choice& choice, std::minstd_rand& random) {
     data::Character character;
     character.name = choice.name;
     character.race = choice.race;
@@ -154,20 +167,15 @@ data::Character new_character(const data::CharacterRules& rules, const data::Ite
             race.attributes[i] + (choice.is_female ? female_adjustments[i] : 0) + choice.put_in[i]);
     }
     give(character, rules.kit, items, steam_version);
-    if (choice.first_class < rules.classes.size()) {
-        const auto& of_its_class = rules.classes[choice.first_class];
-        for (auto& carried : character.carried) {
-            carried.worn = carried.worn && std::ranges::count(of_its_class.takes_off, carried.item) == 0;
-        }
-        give(character, of_its_class.kit, items, steam_version);
-    }
     const int vitality = character.attributes[data::Vitality];
     if (!steam_version) {
-        character.points = points_of_the_collectors_edition;
-        character.hit_points = collectors::max_hit_points(vitality);
+        character.points = choice.points.value_or(points_of_the_collectors_edition);
+        character.skills = choice.skills;
+        // 1.5C `004eb090`: what the player buys raises the maximum alone.
+        character.hit_points = collectors::max_hit_points(vitality - choice.put_in[data::Vitality]);
         return character;
     }
-    character.attribute_points = choice.attribute_points ? *choice.attribute_points : rolled_attribute_points(random);
+    character.attribute_points = choice.points ? *choice.points : rolled_attribute_points(random);
     for (std::size_t skill = 0; skill < rules.skills.size(); ++skill) {
         if (starts_with(rules, choice.first_class, skill)) {
             character.skills[static_cast<std::uint8_t>(skill)] = 1;

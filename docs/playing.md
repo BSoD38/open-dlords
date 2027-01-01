@@ -82,10 +82,15 @@ Not all of the game's interface is built yet. Until it is, plain windows in Engl
 you can choose them in the settings for the others too. An open window takes the mouse and the keys, except where the
 list says otherwise. Behind some of them [the creatures stand still](systems/ui/message-box.md#what-pauses-while-a-box-or-page-is-open).
 
-- **New character.** Choose a name, a race, a sex, one of the first four classes and one of the first five
-  heraldries. You can also play the ready-made human fighter, or load a saved game. Steam has its own screen for it, where
-  you also put points into the attributes, and see the hero. DONE asks for the name, and then PLAY starts the game. EXIT
-  lists the saved games. Without one it starts the game as the ready-made fighter.
+- **New character.** Each version has [its own screen](systems/ui/new-character.md), where you see the hero, and choose its
+  race, its class, its looks and one of five heraldries.
+  - In the Collector's Edition, MAKE NEW CHARACTER leads through the steps: the looks, 10,000 points for attributes and
+    skills, the heraldry and the name. CONTINUE goes on, and GO BACK returns to the step before and gives the points back.
+    PLAY THIS CHARACTER starts the game.
+  - In Steam everything is on one screen, with a few points for the attributes. DONE asks for the name, and then PLAY
+    starts the game.
+  - EXIT lists the saved games. Without one it starts the game as a ready-made human fighter.
+  - The plain window asks for the same but the points, which you spend in play. It also lists the saved games.
 - **The menu**, which Escape opens. In the Collector's Edition it has [ten
   slots](systems/ui/menus.md#the-menu-in-play-here) for each character, where you save under a name. In Steam it has a
   list, where you save as often as you like, load, and delete a game with a right click. The plain window saves the

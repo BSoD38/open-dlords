@@ -163,11 +163,20 @@ struct CharacterPage {
     // Adds its sprites, and in `description` what it says of what is under the pointer at `x`, `y`.
     void add(std::vector<Sprite>& sprites, const State& state, const ItemFrame& description, float x, float y,
              float screen_width, float screen_height) const;
+    // The three parts of `add`: the two halves, what the page says of `spot` in `description`, and the sparks.
+    void add_halves(std::vector<Sprite>& sprites, const State& state, float screen_width, float screen_height) const;
+    void describe(std::vector<Sprite>& sprites, const Spot& spot, const State& state, const ItemFrame& description,
+                  float screen_width, float screen_height) const;
+    void add_sparks(std::vector<Sprite>& sprites, float screen_height) const;
 
     // Throws sparks from an attribute or a skill that was raised, in place of those that fly (1.5C `0052a570`).
     void throw_sparks(const Spot& raised, const State& state, float screen_width, float screen_height);
+    // The same from all along a row, whose middle is at `x`, `y` in pixels of the layout.
+    void throw_sparks_from_a_row(float x, float y);
     // Moves the glow and the sparks on by `seconds`.
     void advance(float seconds);
+    // Counts the bitmaps of the glow that have been shown.
+    std::size_t glow_frame() const;
 
 private:
     // In pixels of the layout and in seconds.
@@ -182,11 +191,12 @@ private:
         // How long each texture of `sparks` still shows, one after the other.
         std::array<float, 2> left{};
     };
+    void start_the_burst();
     void throw_one_spark();
 
     float glow_clock_ = 0;
     std::vector<Spark> flying_;
-    bool from_an_attribute_ = false;
+    bool from_a_row_ = false;
     float source_x_ = 0;
     float source_y_ = 0;
     // How long more sparks still come, and how long ago the last one came.

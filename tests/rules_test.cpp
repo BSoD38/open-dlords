@@ -1987,6 +1987,28 @@ TEST_CASE("a new character of the Collector's Edition has its race's attributes 
     CHECK_THROWS_AS(odl::rules::new_character(rules, no_items, false, {"", 8}, random), std::out_of_range);
 }
 
+TEST_CASE("in the Collector's Edition a new character keeps what it has bought, and the class kit comes last") {
+    const auto rules = test_character_rules();
+    std::minstd_rand random;
+    const odl::data::ItemTable no_items;
+    odl::rules::Choice choice{"Bran"};
+    const auto before = odl::rules::new_character(rules, no_items, false, choice, random);
+    choice.points = 1234;
+    choice.put_in[odl::data::Vitality] = 3;
+    choice.skills = {{2, 4}};
+    const auto hero = odl::rules::new_character(rules, no_items, false, choice, random);
+    CHECK(hero.points == 1234);
+    CHECK(hero.skills == choice.skills);
+    CHECK(hero.attributes[odl::data::Vitality] == before.attributes[odl::data::Vitality] + 3);
+    // It has to heal up to the maximum that it has bought.
+    CHECK(hero.hit_points == before.hit_points);
+
+    const auto unfinished = odl::rules::unfinished_character(rules, no_items, false, choice, random);
+    REQUIRE(unfinished.carried.size() == rules.kit.size());
+    CHECK(hero.carried.size() == rules.kit.size() + rules.classes[1].kit.size());
+    CHECK(unfinished.skills == hero.skills);
+}
+
 TEST_CASE("the hair that a new character can choose, and the look it starts with, go by its race and sex") {
     using odl::data::Look;
     using odl::rules::first_look;
@@ -2142,7 +2164,7 @@ TEST_CASE("a new character of the Steam release has rolled points, the skills of
 
     // The points that the player has put in are spent, and count for what is worked out of the attributes.
     odl::rules::Choice raised{"Bran"};
-    raised.attribute_points = 5;
+    raised.points = 5;
     raised.put_in[odl::data::Vitality] = 3;
     const auto hardy = odl::rules::new_character(rules, no_items, true, raised, random);
     CHECK(hardy.attribute_points == 5);

@@ -12,7 +12,9 @@
 #include "engine/platform/overlay.h"
 #include "engine/platform/window.h"
 #include "engine/rules/combat.h"
+#include "engine/rules/growth.h"
 #include "engine/rules/inventory.h"
+#include "engine/rules/making.h"
 #include "engine/rules/pack_list.h"
 #include "engine/scene/portrait.h"
 #include "engine/simulation/creature_animation.h"
@@ -36,6 +38,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <set>
 #include <span>
 #include <stdexcept>
@@ -6841,6 +6844,180 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         play.load(dead);
         ui.autosave(play);
         CHECK(!data::has_save(folder.path, autosave));
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+TEST_CASE("game data: in the play scene of the Collector's Edition the player makes a hero step by step with the mouse "
+          "and starts the game with it, and the hero is there for the next game") {
+    for (const auto& root : install_dirs<CollectorsEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        const auto window = hidden_window(800, 600);
+        const LoadedGame game(root);
+        // As large as the layout of the screen.
+        render::OffscreenTarget target(*graphics, {800, 600}, VK_FORMAT_B8G8R8A8_UNORM);
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
+        Ui ui(game, *graphics, target.render_pass(), {}, VK_FORMAT_B8G8R8A8_UNORM);
+        const TemporaryDirectory folder;
+        ui.keep_saves_in(folder.path, [](const std::string& message) { FAIL_CHECK(message); });
+
+        const auto drawn = [&] {
+            overlay.begin_frame();
+            ui.advance(frame, *play);
+            ui.show(*play);
+            ImGui::Render();
+            ui.prepare(*play, target.extent());
+            return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                                 {0.0F, 0.0F, 0.0F, 1.0F});
+        };
+        struct At {
+            float x = 0;
+            float y = 0;
+        };
+        const auto press = [&](At at) {
+            for (const bool is_down : {true, false}) {
+                SDL_Event event{};
+                event.type = is_down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+                event.button.windowID = SDL_GetWindowID(window.get());
+                event.button.button = SDL_BUTTON_LEFT;
+                event.button.down = is_down;
+                event.button.x = at.x;
+                event.button.y = at.y;
+                overlay.handle(event);
+                ui.handle(event, *play);
+            }
+            drawn();
+        };
+        const auto light_of_the_hero = [&] { return light_of(drawn(), 215, 60, 158, 300); };
+        const auto light_of_an_arrow = [&] { return light_of(drawn(), 216, 383, 16, 15); };
+        constexpr At first_button{100.0F, 560.0F};
+        constexpr At second_button{300.0F, 560.0F};
+        constexpr At third_button{490.0F, 560.0F};
+        constexpr At cross{775.0F, 35.0F};
+        constexpr At strength{100.0F, 120.0F};
+        constexpr At first_skill{430.0F, 160.0F};
+        const auto previous = [](int row) { return At{224.0F, 390.0F + 23.0F * static_cast<float>(row)}; };
+        const auto next = [](int row) { return At{366.0F, 390.0F + 23.0F * static_cast<float>(row)}; };
+        const auto heraldry = [](int place) { return At{236.0F + 31.0F * static_cast<float>(place), 400.0F}; };
+        const std::vector<std::int32_t> one_sound{27};
+
+        ui.create_character();
+        const int without_an_arrow = light_of_an_arrow();
+        CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+        CHECK(ui.in_the_menu());
+        CHECK(ui.stops_play());
+        press(next(0));
+        CHECK(ui.sounds().take().empty());
+        press(first_button);
+        CHECK(light_of_an_arrow() != without_an_arrow);
+        // Without a saved game the play goes on behind the screen.
+        press(cross);
+        CHECK(!ui.is_open());
+
+        ui.create_character();
+        drawn();
+        press(first_button);
+        const int light_of_the_human = light_of_the_hero();
+        press(next(2));
+        CHECK(ui.sounds().take() == one_sound);
+        for (int i = 0; i < 4; ++i) {
+            press(next(0));
+        }
+        press(previous(0));
+        CHECK(light_of_the_hero() != light_of_the_human);
+        // Another race is left-handed again, so that one press gives the right hand.
+        press(next(2));
+        press(next(3));
+        press(previous(1));
+        ui.sounds().take();
+        press(strength);
+        CHECK(ui.sounds().take().empty());
+
+        press(second_button);
+        press(strength);
+        press(strength);
+        press(first_skill);
+        CHECK(ui.sounds().take() == std::vector<std::int32_t>{27, 27, 27});
+        // That gives the points back.
+        press(first_button);
+        press(second_button);
+        press(strength);
+        press(first_skill);
+        press(second_button);
+        CHECK(!ui.types_a_name());
+        press(heraldry(3));
+        CHECK(ui.types_a_name());
+        // A hero has to have a name.
+        press(second_button);
+        press(first_button);
+        CHECK(ui.handle(key(SDL_SCANCODE_RETURN, true), *play));
+        CHECK(ui.types_a_name());
+        SDL_Event typed{};
+        typed.type = SDL_EVENT_TEXT_INPUT;
+        typed.text.text = "Durin";
+        CHECK(ui.handle(typed, *play));
+        press(first_button);
+        CHECK(!ui.types_a_name());
+        press(heraldry(2));
+        CHECK(ui.types_a_name());
+        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(!ui.types_a_name());
+        CHECK(ui.in_the_menu());
+        press(second_button);
+        CHECK(!ui.is_open());
+        CHECK(!ui.stops_play());
+
+        const auto made = play->character();
+        const auto& rules = game.tables.character_rules;
+        std::minstd_rand unused;
+        auto expected = rules::new_character(rules, game.tables.items, false, {"Durin", 2, false, 4}, unused);
+        const auto strength_before = expected.attributes[0];
+        const rules::Growth growth(false, rules);
+        CHECK(growth.raise(expected, data::Strength));
+        const auto skill = std::ranges::find_if(rules.skill_order, [&](std::uint8_t number) {
+            return rules.skills[number].group == data::SkillGroup::Weapons && growth.may_have(expected, number);
+        });
+        REQUIRE(skill != rules.skill_order.end());
+        CHECK(growth.raise_skill(expected, *skill));
+        CHECK(made.name == "Durin");
+        CHECK(made.race == 2);
+        CHECK(made.classes.front() == 4);
+        CHECK(made.heraldries == 4);
+        CHECK(made.is_right_handed);
+        CHECK(made.look == data::Look{.skin = 1, .hair_style = 0, .hair_colour = 2});
+        CHECK(made.attributes[0] == strength_before + 1);
+        CHECK(made.attributes == expected.attributes);
+        CHECK(made.skills == expected.skills);
+        CHECK(made.points == expected.points);
+        CHECK(made.hit_points == expected.hit_points);
+        CHECK(made.carried.size() == expected.carried.size());
+
+        // The screen opens with that hero, and comes back to it from the saved games.
+        data::Save saved;
+        saved.players.front().character.emplace().id = data::new_character_id();
+        data::write_save(folder.path, {saved.players.front().character->id}, saved, std::nullopt);
+        play->play_as(rules::Choice{.name = "Other"});
+        ui.create_character();
+        drawn();
+        press(third_button);
+        // A plain window shows from its second frame on.
+        drawn();
+        CHECK(ImGui::GetIO().MetricsRenderWindows > 0);
+        CHECK(ui.in_the_menu());
+        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        drawn();
+        CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+        CHECK(ui.in_the_menu());
+        press(first_button);
+        CHECK(!ui.is_open());
+        CHECK(play->character().name == "Durin");
+        CHECK(play->character().skills == made.skills);
         CHECK(graphics->validation_messages() == 0);
     }
 }

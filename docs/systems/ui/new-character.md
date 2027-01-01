@@ -48,9 +48,12 @@ of each:
 | Thrall | Zaur | 75; 76 |
 
 **Another race makes the hero anew** (`004d7f10`, Steam `004f3db0`). The class stays. Hair style and skin go back to the
-first and the hair colour to that of the figure: 1 for a human woman and an elf man, 2 for an elf woman and a Dwarf, else
-0. In the Collector's Edition the points go back to 10,000. In Steam the name is emptied, while the heraldry and the
-points that were put in stay.
+first, the hand to the left one, and the hair colour to that of the figure: 1 for a human woman and an elf man, 2 for an
+elf woman and a Dwarf, else 0. In the Collector's Edition the points go back to 10,000 and the name stays. In Steam the
+name is emptied, while the heraldry and the points that were put in stay.
+
+The arrows keep a count of their own for the hand, which another race does not reset. So after a right-handed hero the
+next press on the arrow of the hand can seem to do nothing.
 
 ## The screen of the Collector's Edition
 
@@ -72,10 +75,16 @@ background.
 
 | From step | To | Lost |
 |---|---|---|
-| 1 | 0 | The choices: the hero that was made last is shown again |
+| 1 | 0 | With a hero that was made: all choices, as that hero is shown again. Without one: the looks, the hand and the name. The figure and the class stay, but MAKE NEW CHARACTER starts over with the human man, a Fighter |
 | 2, 3 | 1, 2 | What the points were spent on. All 10,000 are there again, and race, class and looks stay |
 | 4 | 3 | The heraldry |
 | 5 | 4 | Nothing |
+
+The name that was typed stays from step to step. The status bar shows it, and step 4 opens with it.
+
+**What the hero has.** In steps 1 to 5 it has only [the kit](../character-growth.md#the-kit) that everyone gets, and the
+numbers on the left count that gear. The heraldry shows from step 4 on. A point of Vitality raises the most hit points
+alone (`004eb090`), so a hero with more Vitality starts the game with less than its most, and has to heal.
 
 **Leaving.** EXIT, the cross and Escape lead back to the main menu in every step but 4, where Escape ends the typing.
 
@@ -94,12 +103,16 @@ Pure green shows nothing in the art of `interface/`.
 | The hero | [The model](#the-hero-on-the-screen) | Seen through the middle |
 | Right half | That of the character page | W − 407, 8 |
 | The status bar at the top | (`00438ba0`) | As in play |
-| The box of the help text | A filled box of 365 × 81 (`0048b700`) | W − 387, H − 102 |
+| The edge of the help text | A hollow frame of 365 × 81, 2 thick, in gold: 213, 190, 115 (`0048b700`) | W − 387, H − 102 |
 | Its lines | Font slot 13, 12 apart | Centred on W − 205, from H − 86 |
 | A button | `CreatePCButton.bmp`, 174 × 23 | 16 + 192 × i, H − 50, i counting the buttons that are shown |
 | Its caption | Font slot 5 | Centred on the button, H − 45 |
 
-The `stat_add` and the glow of an attribute, and the glow of a skill, are there in step 2 alone.
+The `stat_add` and the glow of an attribute, and the glow of a skill, are there in step 2 alone. In the other steps a
+skill that the class favours has its golden frame.
+
+The help is not there in step 0, and not while the text of a class or a skill shows, which has the same place
+(`004d8790`).
 
 **The labels in the middle**, font slot 5, centred on 294:
 
@@ -112,9 +125,12 @@ The `stat_add` and the glow of an attribute, and the glow of a skill, are there 
 | 4 | HAIR STYLE (5125) | 477 | Humans, elves, Dwarfs |
 | 5 | HAIR COLOR (5126) | 500 | Humans, elves, Dwarfs |
 
-**The arrows** are there in step 1: `STAT_LARROW` at 216 and `STAT_RARROW` at 358, both 16 × 15 at 383 + 23 × row. Each has
-the glow of an attribute around it, at 212, 379 + 23 × row. The arrows of the two rows of hair are also drawn for a race
-without hair. They have no glow then, and do nothing.
+**The arrows** are there in step 1: `STAT_LARROW` at 216 and `STAT_RARROW` at 358, both 16 × 15 at 383 + 23 × row. Over
+the two of a row lies one glow, at 212, 379 + 23 × row: `intf_efx/prof_efxa%02d`, 8 bitmaps of 66 ms each (`006a4838`).
+Each row is three bitmaps ahead of the row above. The arrows of the two rows of hair are also drawn for a race without
+hair. They have no glow then, and do nothing.
+
+**The sparks** of an arrow come from all along the row, around 290 and 5 below the top of the arrow, 7 in the first row.
 
 **The heraldries of step 3** lie in the frame of a description, 143 × 118 at 208, 373, over the labels. The icon i is at
 224 + 31 × (i mod 5), 388 + 40 × (i / 5).
@@ -139,7 +155,7 @@ step 3, at 201, 300.
 
 ### The name
 
-(`004d8520`.) The name is typed in the status bar: on a plain rectangle of 120 × 10 at 54, 6, in font slot 13, centred on 114
+(`004d8520`.) The name is typed in the status bar: on a black rectangle of 120 × 10 at 54, 6, in font slot 13, centred on 114
 with its top at 6. A cursor shows for 200 ms and is gone for 200 ms.
 
 - A name has at most 32 characters and is no wider than 120 pixels.
@@ -379,32 +395,41 @@ heraldries. The screen itself keeps nothing else. A window of a heraldry that is
 
 ## What this engine does
 
-**A game of Steam has [the screen of Steam](#the-screen-of-steam).** `ui::SteamNewCharacter`
-(`engine/ui/steam_new_character.h`) draws it and says what answers a press, and `game/ui_new_character.cpp` does what the
-player asks for. It is as in the game, but for these:
+**Each version has its own screen**, [that of the Collector's Edition](#the-screen-of-the-collectors-edition) or
+[that of Steam](#the-screen-of-steam). `ui::NewCharacterPages` (`engine/ui/new_character_pages.h`) and
+`ui::SteamNewCharacter` (`engine/ui/steam_new_character.h`) draw them and say what answers a press. What the player asks
+for is done in `game/ui_new_character.cpp`, for both by the same functions where the versions agree. The screens are as in
+the games, but for these:
 
-- There is no main menu and no file of heroes yet. So the program opens the screen with a new hero to make and its points
-  drawn, and the finished hero is there until the program ends.
-- EXIT and Escape open [the screen that loads a saved game](menus.md#the-menu-in-play-here), and MAIN MENU there leads
-  back, with the choices as they were. Without any saved game they close the screen, and the play goes on as the human
-  Fighter that it began with.
+- There is no main menu, no film and no file of heroes yet. So the program opens the screen first of all. In Steam that is
+  with a new hero to make and its points drawn. In the Collector's Edition it is step 0, where a hero that was made is
+  there until the program ends.
+- EXIT, Escape and the cross open the saved games. In Steam that is [the screen that loads
+  one](menus.md#the-menu-in-play-here), and MAIN MENU there leads back, with the choices as they were. In the Collector's
+  Edition it is a plain list, and Escape leads back to step 0. Without any saved game the screen closes, and the play goes
+  on as the human Fighter that it began with.
 - The play stands still meanwhile.
 - The screen reads its art when it opens, and the models are in memory from the start. Another race is there in the next
   frame: loading it takes 1 to 3 ms.
+- Each press on the arrow of the hand gives the other hand, also after another race.
 
-`rules::rolled_attribute_points` draws the points. What the player puts in is in `rules::Choice`, and
-`rules::new_character` makes the hero of it.
+`rules::rolled_attribute_points` draws the points of Steam. What the player chooses and buys is in `rules::Choice`, and
+`rules::new_character` makes the hero of it. `rules::unfinished_character` is the same without the kit of the class, for
+what the Collector's Edition shows from step 1 on. `rules::Growth` says what a point costs there, as in play.
 
-**The Collector's Edition, and the skin `plain`, have a plain window.** `Ui::show_character_creation` (`game/ui.cpp`) asks
-for the name, the race, the sex, the hand, the skin, the hair style, the hair colour, the class and the heraldry. The
-points are spent in play. The saved games are listed in the same window.
+The Collector's Edition draws its two halves with `ui::CharacterPage` and the bar with `ui::StatusBar`, the same as in
+play.
+
+**The skin `plain` has a plain window.** `Ui::show_character_creation` (`game/ui.cpp`) asks for the name, the race, the
+sex, the hand, the skin, the hair style, the hair colour, the class and the heraldry. The points are spent in play. The
+saved games are listed in the same window.
 
 - `rules::hair_styles_of` gives the number of hair styles of a race and sex, 0 for a race without hair, and
   `rules::first_look` the look that a new hero starts with.
 - `scene::HeroFigure` draws [the hero](#the-hero-on-the-screen) for both versions, straight over what the screen shows, and
   `scene::steam_hero` and `scene::collectors_hero` give the camera and the place. The second keeps the hero at its pixels on
   a screen of any size. The plain window does not show the hero.
-- `rules::offered_heraldries` gives [the offer](#the-choice-of-a-heraldry-in-play) of a rank, and both show that of
+- `rules::offered_heraldries` gives [the offer](#the-choice-of-a-heraldry-in-play) of a rank. All three show that of
   rank 0.
 
 ### The heraldry in play

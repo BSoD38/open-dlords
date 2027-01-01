@@ -1,5 +1,7 @@
 #include "engine/ui/character_page.h"
 
+#include "engine/ui/collectors_canvas.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -152,6 +154,15 @@ std::optional<CharacterPage::Spot> CharacterPage::pressed(const State& state, fl
 
 void CharacterPage::add(std::vector<Sprite>& sprites, const State& state, const ItemFrame& description, float x,
                         float y, float screen_width, float screen_height) const {
+    add_halves(sprites, state, screen_width, screen_height);
+    if (const auto spot = under(state, x, y, screen_width, screen_height)) {
+        describe(sprites, *spot, state, description, screen_width, screen_height);
+    }
+    add_sparks(sprites, screen_height);
+}
+
+void CharacterPage::add_halves(std::vector<Sprite>& sprites, const State& state, float screen_width,
+                               float screen_height) const {
     const auto [scale, right_x] = placed(right, screen_width, screen_height);
     const auto filter = scale == std::floor(scale) ? Filter::Nearest : Filter::Linear;
     const auto put_region = [&](const Region& region, float left_edge, float top) {
@@ -169,7 +180,7 @@ void CharacterPage::add(std::vector<Sprite>& sprites, const State& state, const 
     const auto centred = [&](const Font& font, std::string_view text, float middle, float top) {
         write(font, text, middle - half(width_of(font, text)), top);
     };
-    const auto frame = static_cast<std::size_t>(glow_clock_ / glow_seconds);
+    const auto frame = glow_frame();
 
     put(left, left_x, left_y);
     const auto& race = races[std::min(state.race, race_count - 1)];
@@ -230,8 +241,12 @@ void CharacterPage::add(std::vector<Sprite>& sprites, const State& state, const 
             put_region(gold_frame, place.x, place.y);
         }
     });
+}
 
-    const auto describe = [&](std::span<const std::string> texts, float left_edge, float top, int cost = 0) {
+void CharacterPage::describe(std::vector<Sprite>& sprites, const Spot& spot, const State& state,
+                             const ItemFrame& description, float screen_width, float screen_height) const {
+    const float right_x = placed(right, screen_width, screen_height).right_x;
+    const auto write = [&](std::span<const std::string> texts, float left_edge, float top, int cost = 0) {
         std::vector<FrameLine> lines;
         for (const auto& text : texts) {
             lines.push_back({text});
@@ -244,39 +259,44 @@ void CharacterPage::add(std::vector<Sprite>& sprites, const State& state, const 
     const float beside_the_left = left.width + 18.0F;
     const float in_the_right = right_x + right_margin + 18.0F;
     const float below_the_right = right.height + 20.0F;
-    if (const auto spot = under(state, x, y, screen_width, screen_height)) {
-        const auto number = spot->number;
-        switch (spot->kind) {
-        case Spot::Kind::Attribute:
-            describe(about(about_attributes, number), beside_the_left, row_y(attribute_row.y, number),
-                     state.attributes[number].price);
-            break;
-        case Spot::Kind::Heraldry:
-            each_heraldry(*this, state, [&](std::size_t shown, const Rect& place) {
-                if (shown == number) {
-                    describe(about(about_heraldries, number), beside_the_left, place.y);
-                }
-            });
-            break;
-        case Spot::Kind::Class: describe(about(about_classes, number), in_the_right, below_the_right); break;
-        case Spot::Kind::Skill:
-            describe(about(about_skills, number), in_the_right, below_the_right,
-                     std::ranges::find(state.skills, number, &State::Skill::number)->price);
-            break;
-        case Spot::Kind::Cross: put(lit_cross, right_x + cross.x + 1.0F, cross.y + 1.0F); break;
-        case Spot::Kind::Corner: {
-            // 1.5C `004e14d0`.
-            std::vector<std::string> texts{words[PersonalStats]};
-            for (std::size_t i = 0; i < resistance_count; ++i) {
-                const auto& [bare, geared] = state.resistances[i];
-                texts.push_back(resistances[i] + ": " + std::to_string(geared) + "% (" + std::to_string(bare) + "%)");
+    const auto number = spot.number;
+    switch (spot.kind) {
+    case Spot::Kind::Attribute:
+        write(about(about_attributes, number), beside_the_left, row_y(attribute_row.y, number),
+              state.attributes[number].price);
+        break;
+    case Spot::Kind::Heraldry:
+        each_heraldry(*this, state, [&](std::size_t shown, const Rect& place) {
+            if (shown == number) {
+                write(about(about_heraldries, number), beside_the_left, place.y);
             }
-            describe(texts, corner_x, corner_y);
-            break;
+        });
+        break;
+    case Spot::Kind::Class: write(about(about_classes, number), in_the_right, below_the_right); break;
+    case Spot::Kind::Skill:
+        write(about(about_skills, number), in_the_right, below_the_right,
+              std::ranges::find(state.skills, number, &State::Skill::number)->price);
+        break;
+    case Spot::Kind::Cross:
+        CollectorsCanvas(sprites, CollectorsLayout(screen_width, screen_height))
+            .put(lit_cross, right_x + cross.x + 1.0F, cross.y + 1.0F);
+        break;
+    case Spot::Kind::Corner: {
+        // 1.5C `004e14d0`.
+        std::vector<std::string> texts{words[PersonalStats]};
+        for (std::size_t i = 0; i < resistance_count; ++i) {
+            const auto& [bare, geared] = state.resistances[i];
+            texts.push_back(resistances[i] + ": " + std::to_string(geared) + "% (" + std::to_string(bare) + "%)");
         }
-        }
+        write(texts, corner_x, corner_y);
+        break;
     }
+    }
+}
 
+void CharacterPage::add_sparks(std::vector<Sprite>& sprites, float screen_height) const {
+    const float scale = screen_height / layout_height;
+    const auto filter = scale == std::floor(scale) ? Filter::Nearest : Filter::Linear;
     for (const auto& spark : flying_) {
         const auto& texture = sparks[spark.left[0] > 0.0F ? 0 : 1];
         sprites.push_back({texture.number,
@@ -289,11 +309,11 @@ void CharacterPage::add(std::vector<Sprite>& sprites, const State& state, const 
 }
 
 void CharacterPage::throw_sparks(const Spot& raised, const State& state, float screen_width, float screen_height) {
-    from_an_attribute_ = raised.kind == Spot::Kind::Attribute;
-    if (from_an_attribute_) {
-        source_x_ = 101.0F;
-        source_y_ = row_y(116.0F, raised.number);
+    if (raised.kind == Spot::Kind::Attribute) {
+        throw_sparks_from_a_row(101.0F, row_y(116.0F, raised.number));
+        return;
     }
+    from_a_row_ = false;
     each_skill(*this, state, placed(right, screen_width, screen_height).right_x,
                [&](const State::Skill& skill, const Rect& place) {
                    if (raised == Spot{Spot::Kind::Skill, skill.number}) {
@@ -301,6 +321,17 @@ void CharacterPage::throw_sparks(const Spot& raised, const State& state, float s
                        source_y_ = place.y + 13.0F;
                    }
                });
+    start_the_burst();
+}
+
+void CharacterPage::throw_sparks_from_a_row(float x, float y) {
+    from_a_row_ = true;
+    source_x_ = x;
+    source_y_ = y;
+    start_the_burst();
+}
+
+void CharacterPage::start_the_burst() {
     flying_.clear();
     throws_for_ = burst_seconds;
     since_the_last_ = 0.0F;
@@ -315,7 +346,7 @@ void CharacterPage::throw_one_spark() {
     Spark spark{.across = between(-2.0F, 2.0F), .down = between(-3.2F, 0.8F)};
     spark.x = source_x_ + spark.across / 2.0F;
     spark.y = source_y_ + spark.down / 2.0F;
-    if (from_an_attribute_) {
+    if (from_a_row_) {
         spark.x += between(-83.0F, 83.0F);
         spark.y = source_y_ + spark.down / 5.0F;
         spark.down = between(-2.2F, -0.2F);
@@ -325,6 +356,8 @@ void CharacterPage::throw_one_spark() {
     spark.left = {between(0.2F, 0.4F), between(0.4F, 0.8F)};
     flying_.push_back(spark);
 }
+
+std::size_t CharacterPage::glow_frame() const { return static_cast<std::size_t>(glow_clock_ / glow_seconds); }
 
 // 1.5C `0052a5d0`.
 void CharacterPage::advance(float seconds) {

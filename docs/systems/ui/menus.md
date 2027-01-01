@@ -322,7 +322,8 @@ searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what o
 - A dead player can open the menu. Saving is then refused, with a message. In the game it is not refused.
 - The menu and the naming box are silent, as in the game (`004e9590`).
 - There is no main menu yet, so quitting ends the program. The menu cannot load a game, as in the game itself. The
-  player loads one from the window in which a new game begins, or the quick save with Home.
+  player loads one from the list that EXIT opens on [the screen of a new character](new-character.md#what-this-engine-does),
+  or the quick save with Home.
 
 | In Steam | Does |
 |---|---|
