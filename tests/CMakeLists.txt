@@ -89,6 +89,7 @@ add_executable(odl_tests
     ui_pointer_test.cpp
     ui_atlas_test.cpp
     ui_character_page_test.cpp
+    ui_compass_test.cpp
     ui_custom_breath_meter_test.cpp
     ui_fallback_font_test.cpp
     ui_held_item_test.cpp

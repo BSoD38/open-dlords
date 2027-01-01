@@ -601,6 +601,17 @@ Steam's rules have all that it shows. It has no place for the mana of Steam. Of 
 totals that Steam has for a level, the bar of the experience goes by the one that the rules
 ask for and not by the one that Steam shows, so it is full when the player levels up.
 
+### The compass
+
+`ui::Compass` (`engine/ui/compass.h`) draws the compass of the Collector's Edition (1.5C
+`004332e0`) as two sprites, scaled by the height of the screen over 600: a dial at the top
+right corner, and over its middle one of 32 needles, the one nearest to the heading of the
+player. Needle 0 points to the N of the dial, for the heading 0 along +Z, and needle 8 to
+the E, along +X. The dial does not turn. It is `DLCompassDial_mask.bmp`, whose corners are
+pure green: `DLCompassDial.bmp` has them black, and the game does not load it. Both installs
+have the art. Nothing shows the compass yet: it has no role, and the option
+[`compass`](../formats/configuration.md#gameoptdat-collectors-edition) does nothing.
+
 ### The player frame
 
 `ui::PlayerFrame` (`engine/ui/player_frame.h`) is the part of Steam for the vitals, and
