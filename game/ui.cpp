@@ -46,7 +46,6 @@ constexpr std::uint8_t heraldries_offered = 5;
 constexpr std::uint32_t first_quest_text = 10000;
 constexpr std::uint32_t texts_of_a_quest = 10;
 constexpr std::uint32_t task_of_a_quest = 2;
-constexpr std::int8_t quest_open = 1;
 
 constexpr float overhead_text_width = 360.0F;
 constexpr float text_padding = 6.0F;
@@ -626,13 +625,18 @@ void Ui::show(Play& play) {
         show_talk(*talk, play);
     }
     const auto window = windows_.window();
+    if (window != Role::Quests) {
+        quest_log_.reset();
+    } else if (!quest_log_) {
+        quest_log_ = play.open_quest_log();
+    }
     if (!window || !plain(*window)) {
         return;
     }
     switch (*window) {
     case Role::NewCharacter: show_character_creation(play); break;
     case Role::SavedGames: show_saves(); break;
-    case Role::Quests: show_quests(play.character()); break;
+    case Role::Quests: show_quests(); break;
     case Role::Inventory: show_items(play); break;
     case Role::Spells: show_spells(play); break;
     case Role::Character: show_character(play); break;
@@ -906,22 +910,12 @@ void Ui::show_talk(const Play::Talk& talk, Play& play) {
     ImGui::End();
 }
 
-void Ui::show_quests(const data::Character& character) {
+void Ui::show_quests() {
     bool open = true;
     ImGui::SetNextWindowSize({520.0F, 360.0F}, ImGuiCond_Appearing);
     ImGui::Begin("Quests", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
-    bool any = false;
-    for (std::uint32_t quest = 0; quest < character.quests.size(); ++quest) {
-        const auto value = character.quests[quest];
-        if (value == 0) {
-            continue;
-        }
-        any = true;
+    for (const std::uint32_t quest : *quest_log_) {
         const auto title = first_quest_text + texts_of_a_quest * quest;
-        if (value != quest_open) {
-            ImGui::TextDisabled("%s (%d)", name_of(quests_, title).c_str(), value);
-            continue;
-        }
         ImGui::TextWrapped("%s", name_of(quests_, title).c_str());
         if (const auto task = quests_.find(title + task_of_a_quest); task != quests_.end()) {
             ImGui::Indent();
@@ -929,7 +923,7 @@ void Ui::show_quests(const data::Character& character) {
             ImGui::Unindent();
         }
     }
-    if (!any) {
+    if (quest_log_->empty()) {
         ImGui::TextDisabled("None yet.");
     }
     ImGui::End();

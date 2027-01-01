@@ -7,6 +7,7 @@
 #include "engine/render/model_renderer.h"
 #include "engine/rules/combat.h"
 #include "engine/rules/lock_attempt.h"
+#include "engine/rules/quest_log.h"
 #include "engine/rules/steam_rules.h"
 #include "engine/scene/view.h"
 #include "engine/simulation/collision.h"
@@ -554,6 +555,17 @@ void Play::play_as(data::Character character) {
 }
 
 void Play::play_as(const rules::Choice& choice) { play_as(new_character(choice)); }
+
+std::vector<std::uint8_t> Play::open_quest_log() {
+    const auto listed = [&] {
+        constexpr std::int32_t hides_quest_68 = 3;
+        return rules::listed_quests(character_, flags_.get(0, hides_quest_68) != 0, steam_version_);
+    };
+    // In Steam a quest that ends now is still in the log this time.
+    const auto before = listed();
+    rules::settle_quests_of_the_log(character_);
+    return steam_version_ ? before : listed();
+}
 
 float Play::scene_units() const { return level_ != nullptr ? level_units_per_world_unit : 1.0F; }
 

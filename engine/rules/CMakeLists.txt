@@ -18,6 +18,7 @@ odl_module(rules
         making.cpp
         music.cpp
         pack_list.cpp
+        quest_log.cpp
         quick_slots.cpp
         spell_book.cpp
         spells.cpp

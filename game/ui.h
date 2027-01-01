@@ -144,7 +144,7 @@ private:
     void show_saves();
     void list_saves();
     void show_talk(const Play::Talk& talk, Play& play);
-    void show_quests(const odl::data::Character& character);
+    void show_quests();
     void show_items(Play& play);
     void show_spells(Play& play);
     void show_character(Play& play);
@@ -365,6 +365,8 @@ private:
     // There when Steam's part shows the character.
     std::optional<odl::ui::SteamClasses> steam_classes_;
     std::optional<odl::ui::SteamEquipment> steam_equipment_;
+    // The quests that the log lists, by number. There while the log is open.
+    std::optional<std::vector<std::uint8_t>> quest_log_;
     HeldItem held_item_;
     // The number of the text of the letter that is open, 0 for none.
     std::uint32_t letter_ = 0;

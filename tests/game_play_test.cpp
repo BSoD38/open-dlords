@@ -830,6 +830,34 @@ RELEASE_TEST_CASE("game data: the play scene starts with a player character, and
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene the quest log ends a quest as it opens, and in Steam it lists it a last "
+                  "time") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        using Quests = std::vector<std::uint8_t>;
+        auto character = play->character();
+        character.quests = {};
+        character.quests[4] = 1;
+        character.quests[66] = 1;
+        character.quests[68] = 2;
+        play->play_as(character);
+        CHECK(play->open_quest_log() == (game.install.is_steam_version() ? Quests{4, 66, 68} : Quests{66, 68}));
+        CHECK(play->character().quests[4] == 2);
+        CHECK(play->open_quest_log() == Quests{66, 68});
+
+        auto save = play->save();
+        save.flags.push_back({0, 3, 1});
+        play->load(save);
+        CHECK(play->open_quest_log() == Quests{66});
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter once, and with it the guard of "
                   "Fargrove sends the player away") {
     for (const auto& root : install_dirs<Release>()) {
@@ -3146,12 +3174,19 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(!taken(SDL_SCANCODE_W, false));
 
         ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
+        auto with_a_goal_reached = play->character();
+        with_a_goal_reached.quests[4] = 1;
+        with_a_goal_reached.quests[66] = 1;
+        play->play_as(with_a_goal_reached);
+        shown_after(1);
+        CHECK(play->character().quests[4] == 1);
         for (const auto opens : {SDL_SCANCODE_L, SDL_SCANCODE_I, SDL_SCANCODE_B, SDL_SCANCODE_C}) {
             CAPTURE(opens);
             CHECK(taken(opens));
             CHECK(ui.is_open());
             CHECK(ui.shows_a_page() != game.install.is_steam_version());
             CHECK(shown_after(2) > 0);
+            CHECK(play->character().quests[4] == 2);
             CHECK(taken(opens));
             CHECK(!ui.is_open());
             CHECK(shown_after(1) == 0);

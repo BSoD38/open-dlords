@@ -63,13 +63,14 @@ Both versions do the same (1.5C `004e7d00` for the log and `004e7580` for an ite
 `004602d0`; steam `00502450`, with `00461750`). For each line:
 
 1. Spaces at its start are skipped.
-2. A line that starts with `%`, after an `@` or a `]` if there is one, goes to the next `%`, which
-   is left out. Its width is not looked at.
-3. Otherwise it gets as many characters as [fit](../formats/fonts.md) in the width. The markers
-   are measured with the rest.
-4. If the text goes on, the line ends at its last space, and the spaces at its end are dropped. A
-   word that is longer than a line is cut.
-5. The line ends before the next `%`, `@` or `]` in it.
+2. It gets as many characters of the rest of the text as [fit](../formats/fonts.md) in the width.
+   The markers are measured with the others, and do not end the line yet.
+3. If not all of the rest fits, the line ends at the last space in it. So a word that ends just at
+   the width goes to the next line, and so does the last word before a marker when what follows the
+   marker does not fit with it. Without a space the line is cut where it is full. The spaces at its
+   end are dropped.
+4. After its own `@` or `]` and its own `%`, the line ends before the next marker. If it has a `%`
+   of its own and that next marker is one too, this one is left out.
 
 | | Width | Measured in | Lines at most |
 |---|---|---|---|
@@ -128,7 +129,7 @@ NPCs say depends on whether the player has looked at the log.
 | What | Does |
 |---|---|
 | The command `cam_swinglock`, L by default (`004158f0`) | Opens it with every quest, in play and in a conversation (`0043ebaa`) |
-| `showquest` in the script of an NPC (`004aa7f0`) | Opens it with title 10002 and that quest alone. [The rules of the list](#which-quests-are-listed) still hold: a quest that is not listed gives text 10005 |
+| `showquest` in the script of an NPC (`004aa7f0`) | Opens it with title 10002 and that quest alone, whatever its value. Only a quest that is never listed, or 68 below 2, gives text 10005 |
 | L again, Escape, or a left click on the cross | Closes it |
 | Key code 7, which seems to be the key that jumps | Closes it. *Inferred*, as [for the other pages](ui-menus.md#open-points) |
 | The player leaves play, or the segment changes (`004dbbe0`) | Closes it |
@@ -365,15 +366,21 @@ The panel, its place and its cross are [those of the popup](#the-popup-of-steam)
 | The settling of quest 73 | The player's `pflag` of NPC 43 | Yes |
 | The page, the chosen quest, the popup, the text of an item | Nothing: neither version keeps them | No |
 
-## What the code here lacks
+## What the code here does
+
+- `rules::listed_quests` (`engine/rules/quest_log.h`) has [the quests of the
+  list](#which-quests-are-listed) for each version, and `rules::settle_quests_of_the_log` ends [the
+  three quests](#opening-the-log-settles-three-quests).
+- `Play::open_quest_log` does both as the log opens, in the order of the version in play. `Ui` keeps
+  the list until the log closes, whatever skin shows it. A quest whose goal is reached while the
+  window of Steam is open ends the next time that it opens: Steam ends it at once, and its list shows
+  it all the same.
 
 The window of the quests (`Ui::show_quests` in `game/ui.cpp`) and the window of a letter
-(`Ui::show_letter`) are plain ones.
+(`Ui::show_letter`) are plain ones. What they lack:
 
 | What | Here |
 |---|---|
-| Which quests are listed | Every quest with a value other than 0. Those that are done are grey |
-| The three quests that the log settles | Not done |
 | `showquest` | Opens the whole log, if no window is open. The number is not used |
 | The markers | Taken out of the texts as they are read |
 | A text when an item is picked up | Not shown |

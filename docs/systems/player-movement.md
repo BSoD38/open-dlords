@@ -407,8 +407,8 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   said, then *Continue* (Space or Enter) after a message outside a conversation, the replies to a
   question, or the topics that the player can ask about, those asked before in grey, and
   *Goodbye*.
-- **The quests** that have a value, with the text that the Steam release has for each, and
-  those whose value is not 1 in grey with it. A script that shows a quest opens the list.
+- **The quests** that [the log of the version lists](ui-quests.md#which-quests-are-listed), with
+  the text that the Steam release has for each. A script that shows a quest opens the list.
 - **What the player carries**, with what is left of each thing, how it is made, and its gold. Each
   has the buttons that [apply to it](inventory.md): *Put on*, *Second hand*, *Take off* and *Use*,
   or the seconds until it can be used again. While the player is at a lock or a trap and has not
