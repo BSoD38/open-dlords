@@ -131,11 +131,15 @@ TEST_CASE("of the parts that are built, a lock or a trap has the screen of the v
     }
 }
 
-TEST_CASE("of the parts that are built, the main menu has the plain window alone") {
+TEST_CASE("of the parts that are built, the main menu has that of the version in play, and that of the other version "
+          "or the plain window for who asks") {
+    CHECK(ui_skin_of(Role::MainMenu, {}, false) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::MainMenu, {}, true) == Skin::Steam);
+    CHECK(ui_skin_of(Role::MainMenu, asking(Skin::Collectors), true) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::MainMenu, asking(Skin::Steam), false) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::MainMenu, asking(Skin::Steam), false, true) == Skin::Steam);
     for (const bool is_steam_version : {false, true}) {
-        for (const auto& asked : {UiChoice(), asking(Skin::Collectors), asking(Skin::Steam)}) {
-            CHECK(ui_skin_of(Role::MainMenu, asked, is_steam_version, true) == Skin::Plain);
-        }
+        CHECK(ui_skin_of(Role::MainMenu, asking(Skin::Plain), is_steam_version) == Skin::Plain);
     }
 }
 

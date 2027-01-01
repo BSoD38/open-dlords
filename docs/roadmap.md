@@ -71,12 +71,12 @@ At the end of this phase the whole game can be played in either version.
   a screenshot. They remember what happened in every segment. Saved games of the original can be loaded.
 - **Sound:** [footsteps, voices, attacks, spells, doors, props, events, the interface, ambience, speech and
   music](systems/audio.md).
+- **Main menu:** [a new game, saved games, options and quitting](systems/ui/main-menu.md#what-this-engine-does), in the
+  look of either version.
 - **The interface:** [see below](#the-interface).
 
 ### What is left
 
-- [ ] **Main menu:** a new game, saved games, options and quitting. For now the program opens the window for a new
-      character, and making another one needs a restart ([details](systems/ui/README.md#not-there-yet))
 - [ ] **Shops:** buying, selling and training, with [the stock of the
       shops](systems/treasure.md#shop-stock) ([details](systems/npc-scripts.md#trade-and-training))
 - [ ] **Time:** the clock stands still, so day and night do not change, and the spell Time Warp does nothing
@@ -103,7 +103,7 @@ At the end of this phase the whole game can be played in either version.
       an event sends to a level where the player is not
       ([details](systems/random-encounters.md#what-this-engine-does))
 - [ ] **Saved games:** NPCs and what they carry, saving under a name, and an autosave
-- [ ] **Sound:** what waits for other systems, such as shops, mounts, the time spell and the main menu
+- [ ] **Sound:** what waits for other systems, such as shops, mounts and the time spell
       ([details](systems/audio.md#what-is-done-and-what-is-not))
 - [ ] **Video playback**
 - [ ] **More than one player character**
@@ -116,7 +116,7 @@ Each part of [the interface](systems/ui/README.md) can be shown in the look of e
 
 | | In the game | Read, not built yet |
 |---|---|---|
-| Both versions | [Pack, worn gear, character](systems/ui/pages.md), [lock and trap screen](systems/ui/lock-screen.md), [message box](systems/ui/message-box.md), [mouse pointer](systems/ui/hud.md#the-mouse-pointer), [quest log and letters](systems/ui/quests.md), [conversation, and what an NPC says in passing](systems/ui/conversation.md), [menu in play](systems/ui/menus.md), [new character](systems/ui/new-character.md), [heraldries offered in play](systems/ui/new-character.md#the-heraldry-in-play) | [Main menu](systems/ui/main-menu.md), [options and keys](systems/ui/options.md) |
+| Both versions | [Pack, worn gear, character](systems/ui/pages.md), [lock and trap screen](systems/ui/lock-screen.md), [message box](systems/ui/message-box.md), [mouse pointer](systems/ui/hud.md#the-mouse-pointer), [quest log and letters](systems/ui/quests.md), [conversation, and what an NPC says in passing](systems/ui/conversation.md), [main menu](systems/ui/main-menu.md), [menu in play](systems/ui/menus.md), [new character](systems/ui/new-character.md), [heraldries offered in play](systems/ui/new-character.md#the-heraldry-in-play) | [Options and keys](systems/ui/options.md) |
 | Collector's Edition | [Status bar](systems/ui/player-frame.md), [compass](systems/ui/hud.md#the-compass), [message bar](systems/ui/notices.md), [quick keys](systems/ui/quick-slots.md), [page of the mouse, help](systems/ui/options.md) | [Load screen](systems/ui/menus.md#the-load-screen-of-the-collectors-edition) |
 | Steam | [Player frame, breath meter](systems/ui/player-frame.md), [target](systems/ui/hud.md#the-target-frame-here), [notices, combat text](systems/ui/notices.md), [action bar, cast bar](systems/ui/quick-slots.md), [loot, spellbook](systems/ui/loot-and-spells.md), [saving by itself](systems/ui/menus.md#when-steam-saves-by-itself) | |
 

@@ -24,6 +24,7 @@
 #include "engine/ui/heraldry_page.h"
 #include "engine/ui/item_frame.h"
 #include "engine/ui/lock_screen.h"
+#include "engine/ui/main_menu.h"
 #include "engine/ui/message_bar.h"
 #include "engine/ui/message_box.h"
 #include "engine/ui/mixture_panel.h"
@@ -44,6 +45,7 @@
 #include "engine/ui/steam_heraldry_window.h"
 #include "engine/ui/steam_lock_screen.h"
 #include "engine/ui/steam_loot_window.h"
+#include "engine/ui/steam_main_menu.h"
 #include "engine/ui/steam_message_box.h"
 #include "engine/ui/steam_notices.h"
 #include "engine/ui/steam_quest_log.h"
@@ -408,7 +410,16 @@ private:
     void put_on_a_quick_key(std::size_t key, Play& play);
 
     // In ui_main_menu.cpp: the main menu, and where one game ends and another begins.
-    void show_main_menu();
+    void load_main_menu(const Game& game);
+    bool shows_main_menu() const {
+        return (main_menu_ || steam_main_menu_) && windows_.window() == Role::MainMenu;
+    }
+    void advance_the_main_menu(float seconds);
+    void add_main_menu(float width, float height);
+    void press_the_main_menu(float x, float y);
+    // Opens what the menu has closed for. Once the player is back, the menu of the Collector's Edition begins anew.
+    void follow_the_main_menu();
+    void show_plain_main_menu();
     // The window for a new character begins its game with this, in every skin.
     void begin_the_game(const odl::rules::Choice& choice, Play& play);
     // Closes every window and clears what the parts keep of a game: to be called as one ends, begins or is loaded.
@@ -820,6 +831,13 @@ private:
     // What `Play` offers, and the one that Steam's window takes.
     std::vector<std::uint8_t> offered_heraldries_;
     std::uint8_t chosen_heraldry_ = 0;
+    // There when the Collector's Edition's part shows the main menu, and when Steam's does.
+    std::optional<odl::ui::MainMenu> main_menu_;
+    std::optional<odl::ui::SteamMainMenu> steam_main_menu_;
+    // shortcut: what the engine does not have is grey; take it out once there are network games and films.
+    odl::ui::MainMenu::State main_menu_state_{.unavailable = {odl::ui::MainMenuEntry::Multiplayer}};
+    odl::ui::SteamMainMenu::State steam_main_menu_state_{
+        .unavailable = {odl::ui::MainMenuEntry::Multiplayer, odl::ui::MainMenuEntry::Tutorial}};
     // There once the version's own part has shown the making of a new character.
     std::optional<NewCharacter> new_character_;
     // There when Steam's part shows a body that the player searches.

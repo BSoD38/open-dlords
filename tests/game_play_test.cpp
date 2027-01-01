@@ -7089,11 +7089,11 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         CHECK(!ui.take_chosen_save());
         press(upper_row);
         CHECK(ui.take_chosen_save() == data::save_file(folder.path, left[0].slot));
-        CHECK(screen.light_in(0.0F, 0.0F, 1280.0F, 1024.0F) > 0);
+        const int light_of_the_list = screen.light_in(0.0F, 0.0F, 1280.0F, 1024.0F);
         // MAIN MENU is in its place there.
         press(save_button);
         CHECK(ui.in_the_menu());
-        CHECK(screen.light_in(0.0F, 0.0F, 1280.0F, 1024.0F) == 0);
+        CHECK(screen.light_in(0.0F, 0.0F, 1280.0F, 1024.0F) != light_of_the_list);
 
         ui.open_menu(play);
         press(quit_button);
@@ -7306,6 +7306,95 @@ RELEASE_TEST_CASE("game data: the program goes from the main menu into a game an
     }
 }
 
+RELEASE_TEST_CASE("game data: the main menu of either version leads by clicks to a new character, the saved games, the "
+                  "options and the end of the program, and begins anew each time the player is back") {
+    struct MenuOf {
+        data::UiSkin skin;
+        // The middles of the buttons, from the top of a screen of 1280 by 1024.
+        std::vector<float> to_a_new_game;
+        std::vector<float> to_the_saved_games;
+        float options;
+        float exit;
+        float multiplayer;
+        std::vector<std::int32_t> opening_sounds;
+    };
+    const MenuOf steam{data::UiSkin::Steam, {356}, {412}, 524, 636, 468, {}};
+    const MenuOf collectors{data::UiSkin::Collectors, {448, 448}, {448, 528}, 608, 688, 528, {400, 401, 414}};
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        const auto window = hidden_window(1280, 1024);
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {1280, 1024});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
+        const auto menus = game.install.is_steam_version() ? std::vector{steam, collectors} : std::vector{collectors};
+        for (const auto& menu : menus) {
+            CAPTURE(name_of(menu.skin));
+            Ui ui(game, *graphics, target.render_pass(),
+                  {.skin = data::UiSkin::Plain, .parts = {{data::UiRole::MainMenu, menu.skin}}});
+            const auto pass = [&](float seconds) {
+                ui.advance(seconds, *play);
+                overlay.begin_frame();
+                ui.show(*play);
+                ImGui::Render();
+                return target.render(
+                    [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                    {0.0F, 0.0F, 0.0F, 1.0F});
+            };
+            // Longer than any animation of a menu.
+            const auto wait = [&] { return pass(3.0F); };
+            const auto click = [&](float down) {
+                SDL_Event event{};
+                event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+                event.button.button = SDL_BUTTON_LEFT;
+                event.button.down = true;
+                event.button.x = 640;
+                event.button.y = down;
+                CHECK(ui.handle(event, *play));
+                wait();
+            };
+            const auto come_back = [&] {
+                CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+                pass(frame);
+                ui.sounds().take();
+                wait();
+                CHECK(ui.in_the_menu());
+                CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+                CHECK(ui.sounds().take() == menu.opening_sounds);
+            };
+            const auto is_open = [](const char* title) {
+                const auto* shown = ImGui::FindWindowByName(title);
+                return shown != nullptr && shown->Active;
+            };
+
+            ui.open_main_menu();
+            const auto opened = wait();
+            CHECK(ui.sounds().take() == menu.opening_sounds);
+            CHECK(light_of(opened, 560, static_cast<std::size_t>(menu.exit) - 20, 160, 40) > 0);
+            click(menu.multiplayer);
+            CHECK(ui.sounds().take().empty());
+
+            std::ranges::for_each(menu.to_a_new_game, click);
+            CHECK(is_open("A new character"));
+            come_back();
+            std::ranges::for_each(menu.to_the_saved_games, click);
+            CHECK(is_open("Saved games"));
+            come_back();
+            click(menu.options);
+            come_back();
+            CHECK(!ui.quits());
+            click(menu.exit);
+            CHECK(ui.quits());
+        }
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 TEST_CASE("game data: in the play scene of the Collector's Edition the player makes a hero step by step with the mouse "
           "and starts the game with it, and the hero is there for the next game") {
     for (const auto& root : install_dirs<CollectorsEdition>()) {
@@ -7381,8 +7470,7 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         CHECK(light_of_an_arrow() != without_an_arrow);
         press(cross);
         CHECK(ui.in_the_menu());
-        drawn();
-        CHECK(ImGui::GetIO().MetricsRenderWindows > 0);
+        CHECK(ui.sounds().take() == std::vector<std::int32_t>{400});
 
         ui.create_character();
         drawn();
@@ -7468,9 +7556,6 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         ui.create_character();
         drawn();
         press(third_button);
-        // A plain window shows from its second frame on.
-        drawn();
-        CHECK(ImGui::GetIO().MetricsRenderWindows > 0);
         CHECK(ui.in_the_menu());
         ui.create_character();
         drawn();
@@ -7525,7 +7610,6 @@ TEST_CASE("game data: in the play scene of Steam the player makes a hero with th
         press(exit);
         CHECK(ui.in_the_menu());
         CHECK(ui.stops_play());
-        CHECK(screen.shown() > 0);
         ui.create_character();
         CHECK(screen.shown() == 0);
         press(mage);

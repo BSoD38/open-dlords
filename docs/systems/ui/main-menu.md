@@ -178,8 +178,10 @@ In Steam the button Load Game of the menu in play ends the game too, but it open
 
 ## What this engine does
 
-The program opens with the main menu and comes back to it, so the player can play one game after the other. The menu is
-a plain window in both versions so far (`game/ui_main_menu.cpp`):
+The program opens with the main menu and comes back to it, so the player can play one game after the other. Each version
+has its own menu, and a game of Steam can have that of the Collector's Edition. The other way round it takes [the
+folders of both versions](../rulesets.md#giving-the-game-both-folders). The skin `plain` has a plain window with the
+four entries that work:
 
 | Entry | Leads to | Function of `Ui` |
 |---|---|---|
@@ -187,6 +189,20 @@ a plain window in both versions so far (`game/ui_main_menu.cpp`):
 | Load Game | The saved games of all characters: Steam's screen, or a plain list in the Collector's Edition | `choose_a_save` with the page `OpenWindows::list_before_a_game` |
 | Options | The window of the settings, which Pause opens too | `open_options` |
 | Exit | The end of the program, without a question | `quit` |
+
+The menus look and move as in the games, but for these:
+
+- MULTIPLAYER, and TUTORIAL in Steam, are grey and answer nothing.
+- The version is that of this program, as in "open-dlords 0.0.1". In the Collector's Edition it stands a little higher,
+  at 2, 548, clear of the logo below it. Steam's line with the copyright and the three logos of libraries are left out.
+- The menu of the Collector's Edition keeps its shape on a screen of any size, with black strips beside it or above and
+  below it.
+- No films play when the menu is left alone.
+
+`ui::MainMenu` (`engine/ui/main_menu.h`) and `ui::SteamMainMenu` (`engine/ui/steam_main_menu.h`) draw the menus and say
+what a click is on. `game/ui_main_menu.cpp` reads their art when the program starts and keeps it, and does what the
+player has chosen. The menu of the Collector's Edition tells that only once its portcullis is up, and begins anew each
+time the player is back.
 
 With `--load` or `--level` the program goes straight into play.
 
@@ -217,11 +233,8 @@ loaded game keeps nothing of the one before. Besides the place, the time, the fl
 The difficulty of the monsters and the option for the random encounters are those of the settings when the game begins
 or is loaded.
 
-**Not there yet:**
-
-- the looks of the two games;
-- the films and the credits, as the engine has no decoder for Bink videos;
-- the entries for a network game and the tutorial.
+**Not there yet:** the network game, and the films with the credits and the tutorial, as the engine has no decoder for
+Bink videos.
 
 ## Open points
 

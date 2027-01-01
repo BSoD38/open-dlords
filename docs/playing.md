@@ -84,8 +84,9 @@ Not all of the game's interface is built yet. Until it is, plain windows in Engl
 you can choose them in the settings for the others too. An open window takes the mouse and the keys, except where the
 list says otherwise. Behind some of them [the creatures stand still](systems/ui/message-box.md#what-pauses-while-a-box-or-page-is-open).
 
-- **Main menu**, with New Game, Load Game, Options and Exit. Options opens [the settings](#settings). You come back to
-  the menu when you quit a game and at the end of the story.
+- **Main menu.** Each version has [its own](systems/ui/main-menu.md), with a new game, the saved games, the options and
+  the way out. In the Collector's Edition the first two are behind SINGLEPLAYER. Grey entries are not built yet. The
+  options open [the settings](#settings). You come back to the menu when you quit a game and at the end of the story.
 - **New character.** Each version has [its own screen](systems/ui/new-character.md), where you see the hero, and choose its
   race, its class, its looks and one of five heraldries.
   - In the Collector's Edition, MAKE NEW CHARACTER leads through the steps: the looks, 10,000 points for attributes and

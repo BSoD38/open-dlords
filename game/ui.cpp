@@ -502,6 +502,9 @@ void Ui::advance(float seconds, const Play& play) {
             new_character_->collectors->page.advance(seconds);
         }
     }
+    if (shows_main_menu()) {
+        advance_the_main_menu(seconds);
+    }
     if (stopped) {
         return;
     }
@@ -602,6 +605,8 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
             draw_new_character(commands, extent);
         } else if (shows_menu()) {
             add_menu(static_cast<float>(extent.width), static_cast<float>(extent.height));
+        } else if (shows_main_menu()) {
+            add_main_menu(static_cast<float>(extent.width), static_cast<float>(extent.height));
         }
         add_message_box(static_cast<float>(extent.width), static_cast<float>(extent.height));
         drawn_on_ = extent;
@@ -768,6 +773,9 @@ void Ui::show(Play& play) {
         show_preview();
     }
     if (in_the_menu()) {
+        if (shows_main_menu()) {
+            follow_the_main_menu();
+        }
         show_plain_window(play);
         return;
     }
@@ -854,7 +862,7 @@ void Ui::show_plain_window(Play& play) {
         return;
     }
     switch (*window) {
-    case Role::MainMenu: show_main_menu(); break;
+    case Role::MainMenu: show_plain_main_menu(); break;
     case Role::NewCharacter: show_character_creation(play); break;
     case Role::SavedGames: show_saves(play); break;
     case Role::Quests: show_quests(); break;

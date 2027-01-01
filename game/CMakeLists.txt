@@ -22,6 +22,7 @@ add_library(odl_game
     ui_target.cpp
     ui_tooltip.cpp
 )
+set_source_files_properties(ui_main_menu.cpp PROPERTIES COMPILE_DEFINITIONS "ODL_VERSION=\"${PROJECT_VERSION}\"")
 target_link_libraries(odl_game
     PUBLIC odl::scene odl::platform odl::assets odl::audio odl::camera odl::simulation odl::rules
     PRIVATE odl_warnings

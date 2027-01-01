@@ -148,6 +148,7 @@ void Ui::load_pages(const Game& game) {
     load_steam_spellbook(game);
     load_item_icons(game);
     load_menu(game);
+    load_main_menu(game);
     load_remark_box(game);
     load_item_frames(game);
     load_mouse_page(game);
@@ -245,6 +246,9 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
             press_the_new_character(pointer.x, pointer.y, play);
         }
         return;
+    }
+    if (shows_main_menu() && pointer.pressed == Pointer::Button::Left) {
+        press_the_main_menu(pointer.x, pointer.y);
     }
     if (in_the_menu()) {
         return;

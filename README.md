@@ -14,8 +14,7 @@ The goals are better performance, native builds for Windows, macOS and Linux, an
 versions: their rules, interface and content. Better graphics and modding should follow.
 
 **Status: early.** You can create a character, explore the world, fight, cast spells, talk to NPCs and do quests, with sound
-effects, speech and music. There is no main menu, no trading and no multiplayer yet. [The roadmap](docs/roadmap.md) has
-the details.
+effects, speech and music. There is no trading and no multiplayer yet. [The roadmap](docs/roadmap.md) has the details.
 
 ## You need your own copy of the game
 
