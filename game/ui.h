@@ -125,6 +125,9 @@ public:
     void open_menu(Play& play);
     // Writes the quick save of the player. Tells the player when that fails.
     void save_quickly(Play& play) { save(play, {}, {}, take_screenshot(play)); }
+    // Writes the one autosave of the character over the last one. Does nothing in the Collector's Edition or for a dead
+    // player. A failure is a notice, which holds nothing up.
+    void autosave(Play& play);
     // Whether the player has asked to end the game.
     bool quits() const { return quits_; }
     // Whether the player types a name into a naming box, which needs the text input of SDL.
@@ -368,7 +371,8 @@ private:
     bool attempt(const std::function<void()>& work) const;
     void read_saves();
     std::optional<odl::formats::Image> take_screenshot(Play& play);
-    // Saves the game in `slot`, whose character becomes the player's. Returns false when it cannot, and tells the player.
+    // Saves the game in `slot`, whose character becomes the player's. Returns false when it cannot, and tells the
+    // player, for an autosave without the message box.
     bool save(Play& play, odl::data::SaveSlot slot, std::string name,
               const std::optional<odl::formats::Image>& screenshot);
     void list_slots(std::string_view character_id);
@@ -376,7 +380,7 @@ private:
     void add_menu(float width, float height);
     // Does `does` when the player says YES.
     void ask_in_the_menu(std::string text, std::function<void()> does);
-    void ask_to_quit();
+    void ask_to_quit(Play& play);
     void use_the_menu(const Pointer& pointer, Play& play);
     void list_rows();
     void show_preview();

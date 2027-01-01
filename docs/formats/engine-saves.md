@@ -75,7 +75,7 @@ original cannot read the engine's saved games, and making it do so is not a goal
 |---|---|
 | `version` | 3. Versions 1 and 2 are read as well. Version 1 has no `character`, and up to version 2 the `amount` of a crystal and of a rune stone is the number of its charges. A key that had another name in an older file is read by that name too. A file of any other version is refused |
 | `release` | `collectors` or `steam`: a game continues with the files of the version it was begun with |
-| `name` | What the player typed as the name of the saved game, or as the tag in Steam. Empty for a quick save and in a file without the key |
+| `name` | What the player typed as the name of the saved game, or as the tag in Steam. An autosave has the tag that the game gives it. Empty for a quick save and in a file without the key |
 | `saved_at` | When it was saved, in seconds since the start of 1970 in UTC. In a file without the key it is not known, and a list shows the time of the file |
 | `segment`, `level` | Where the player is. Levels count from 1, and 0 is the overworld |
 | `day` | The day of the game, from 1. 1 in a file without the key |
@@ -258,12 +258,13 @@ saves/collectors/0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3/quick.json
 saves/collectors/0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3/quick.bmp
 saves/collectors/0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3/4.json
 saves/collectors/0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3/4.bmp
+saves/steam/0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3/autosave.json
 saves/steam/…
 ```
 
 `engine/data/save_files.h` lists, writes and deletes saved games. A `SaveSlot` says which saved game is meant: the `id`
-of the character, and the quick save or a number. The menu decides what a number means: a slot in the Collector's
-Edition, or a number in Steam, which keeps counting up.
+of the character, and the quick save, the autosave or a number. The menu decides what a number means: a slot in the
+Collector's Edition, or a number in Steam, which keeps counting up.
 
 - **The names of the files come from the slot alone.** What a player types is stored in the JSON and is never part of a
   path. An `id` that is not a UUID is refused.
@@ -287,8 +288,9 @@ Insert saves the game and Home loads it. These are the keys of the actions `quic
 [`settings.json`](configuration.md#what-this-engine-does) can change. [The
 menu](../systems/ui/menus.md#the-menu-in-play-here) of the Collector's Edition writes the numbered games 0 to 9 of the
 character that is played, one for each slot, and shows their names and pictures. That of Steam gives each new game a
-number above all others, and can also load and delete the games of all characters. So far the clock of the engine stands
-still, so the day and the hour stay those of the file that was loaded.
+number above all others, and can also load and delete the games of all characters. In Steam the program also writes
+[the autosave](../systems/ui/menus.md#the-autosave-here) of the character by itself. So far the clock of the engine
+stands still, so the day and the hour stay those of the file that was loaded.
 
 Home loads the quick save of the character that is played. If the character has none, a window lists the saved games of
 all characters, newest first: in Steam that is the screen of its menu that loads a game. The window in which a new game

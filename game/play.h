@@ -29,6 +29,7 @@
 #include <cstddef>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -125,6 +126,8 @@ public:
     bool talks_by_steam() const;
 
     void advance(float seconds, const Controls::Input& input);
+    // `advance` calls `does` when the player is about to leave a segment, with the player and the scene still there.
+    void set_on_leaving_a_segment(std::function<void()> does) { on_leaving_a_segment_ = std::move(does); }
     // Whether a full page lies over the game. Creatures and random encounters stand still behind it. What stops in a
     // conversation or at a lock needs no call.
     void set_behind_a_page(bool behind) { behind_a_page_ = behind; }
@@ -437,4 +440,5 @@ private:
     std::optional<std::uint32_t> shown_text_;
     std::vector<odl::simulation::Simulation::SoundStart> sounds_;
     std::uint32_t loads_ = 0;
+    std::function<void()> on_leaving_a_segment_;
 };

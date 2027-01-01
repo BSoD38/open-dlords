@@ -584,6 +584,9 @@ void Play::travel(const SceneEvents::SegmentChange& change) {
             return;
         }
     }
+    if (on_leaving_a_segment_) {
+        on_leaving_a_segment_();
+    }
     segments_ = segments_now();
     // The game takes the creatures spawned in mid-play away when the player leaves their segment, but for the kinds
     // that stay (1.5C `00531460`).

@@ -39,6 +39,7 @@ constexpr std::uint32_t steam_overwrite_string = 5280;
 constexpr std::uint32_t steam_leave_string = 5281;
 constexpr std::uint32_t saved_string = 3042;
 constexpr std::uint32_t not_saved_string = 3043;
+constexpr std::uint32_t autosave_string = 3050;
 constexpr std::uint32_t first_place_string = 1700;
 
 std::optional<SDL_DateTime> local_time(std::chrono::sys_seconds at) {
@@ -96,11 +97,16 @@ ui::SteamGameMenu::Row row_of(const data::SaveSummary& save, const std::map<std:
     const auto name = trimmed(std::string_view(named).substr(0, named.find('-')));
     const auto hero = trimmed(std::string_view(untagged).substr(untagged.find('-', untagged.find('-') + 1) + 1));
     const auto& player = save.players.front();
-    return {.name = save.slot.kind == data::SaveSlot::Kind::Quick
-                        ? ui::PlayerFrame::shown_name(name_of(strings, quick_save))
-                        : formats::filled(name, {std::to_string(save.slot.number), save.name}),
-            .time = time_of(save, strings),
-            .hero = formats::filled(hero, {player.name, std::to_string(player.level)})};
+    ui::SteamGameMenu::Row row{.name = {},
+                               .time = time_of(save, strings),
+                               .hero = formats::filled(hero, {player.name, std::to_string(player.level)})};
+    using Kind = data::SaveSlot::Kind;
+    switch (save.slot.kind) {
+    case Kind::Quick: row.name = ui::PlayerFrame::shown_name(name_of(strings, quick_save)); break;
+    case Kind::Autosave: row.name = name_of(strings, autosave_string); break;
+    case Kind::Numbered: row.name = formats::filled(name, {std::to_string(save.slot.number), save.name}); break;
+    }
+    return row;
 }
 
 ui::SteamGameMenu::Preview preview_of(const data::SaveSummary& save, bool is_new,
@@ -281,18 +287,21 @@ std::optional<formats::Image> Ui::take_screenshot(Play& play) {
 }
 
 bool Ui::save(Play& play, data::SaveSlot slot, std::string name, const std::optional<formats::Image>& screenshot) {
+    const bool is_autosave = slot.kind == data::SaveSlot::Kind::Autosave;
     std::optional<data::Save> save;
     try {
         save = play.save();
     } catch (const std::exception& refusal) {
         report_save_(refusal.what());
-        ask({.text = refusal.what()});
+        if (!is_autosave) {
+            ask({.text = refusal.what()});
+        }
         return false;
     }
     save->name = std::move(name);
     slot.character_id = play.character().id;
     const bool saved = attempt([&] { data::write_save(saves_folder_, slot, std::move(*save), screenshot); });
-    if (!saved) {
+    if (!saved && !is_autosave) {
         tell_not_saved(data::save_file(saves_folder_, slot));
     }
     if (steam_version_) {
@@ -300,6 +309,14 @@ bool Ui::save(Play& play, data::SaveSlot slot, std::string name, const std::opti
         tell(saved ? Kind::Everyday : Kind::Failure, name_of(strings_, saved ? saved_string : not_saved_string));
     }
     return saved;
+}
+
+// Steam `0050b690`.
+void Ui::autosave(Play& play) {
+    if (steam_version_ && !play.player().dead()) {
+        save(play, {.character_id = {}, .kind = data::SaveSlot::Kind::Autosave}, name_of(strings_, autosave_string),
+             take_screenshot(play));
+    }
 }
 
 void Ui::list_slots(std::string_view character_id) {
@@ -364,9 +381,12 @@ void Ui::ask_in_the_menu(std::string text, std::function<void()> does) {
 }
 
 // shortcut: the game goes back to its main menu; open that once there is one.
-void Ui::ask_to_quit() {
+void Ui::ask_to_quit(Play& play) {
     ask_in_the_menu(name_of(strings_with_places_, steam_version_ ? steam_quit_string : quit_string),
-                    [this] { quits_ = true; });
+                    [this, &play] {
+                        autosave(play);
+                        quits_ = true;
+                    });
 }
 
 std::string Ui::about_the_chosen(std::uint32_t string) const {
@@ -436,7 +456,7 @@ void Ui::use_the_steam_menu(const Pointer& pointer, Play& play) {
         break;
     // shortcut: MAIN MENU on the screen that loads goes back to the play; open the main menu once there is one.
     case On::Close: windows_.close(); break;
-    case On::Quit: ask_to_quit(); break;
+    case On::Quit: ask_to_quit(play); break;
     case On::Tag: menu_.typed = ui::TypedName{.name = menu_.steam->next.name}; break;
     case On::Up: state.scroll(-1); break;
     case On::Down: state.scroll(1); break;
@@ -462,7 +482,7 @@ void Ui::use_the_menu(const Pointer& pointer, Play& play) {
     switch (press->on) {
     case On::Slot: state.chosen = press->slot; break;
     case On::Resume: windows_.close(); break;
-    case On::Quit: ask_to_quit(); break;
+    case On::Quit: ask_to_quit(play); break;
     case On::Save: {
         const auto type_a_name = [this] {
             const auto& [slots, chosen] = menu_.collectors->state;
@@ -549,7 +569,7 @@ void Ui::show_saves(Play& play) {
         }
         ImGui::SameLine();
         if (ImGui::Button("Quit")) {
-            ask_to_quit();
+            ask_to_quit(play);
         }
         ImGui::Separator();
     }

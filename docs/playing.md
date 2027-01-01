@@ -83,7 +83,9 @@ list says otherwise. Behind some of them [the creatures stand still](systems/ui/
 - **The menu**, which Escape opens. In the Collector's Edition it has [ten
   slots](systems/ui/menus.md#the-menu-in-play-here) for each character, where you save under a name. In Steam it has a
   list, where you save as often as you like, load, and delete a game with a right click. The plain window saves the
-  quick save. Quitting ends the program.
+  quick save. Quitting ends the program. In Steam the game also [saves by
+  itself](systems/ui/menus.md#the-autosave-here) when you go into a town or a dungeon, when you leave it and when you
+  quit. Each character has one autosave.
 - **Saved games** of all characters, with their level and when they were saved. Home opens the list when your character
   has no quick save, and it is in the plain menu too.
 - **Conversation.** Shows what was said, and your replies or the topics you can ask about. Topics you have asked

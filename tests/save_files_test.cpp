@@ -29,6 +29,7 @@ constexpr std::string_view alma = "0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3";
 constexpr std::string_view brom = "5c2d7e90-1b3a-4c6f-8d21-7e9f0a4b6c85";
 
 SaveSlot quick(std::string_view id) { return {std::string(id)}; }
+SaveSlot autosave(std::string_view id) { return {std::string(id), SaveSlot::Kind::Autosave}; }
 SaveSlot numbered(std::string_view id, std::uint32_t number) {
     return {std::string(id), SaveSlot::Kind::Numbered, number};
 }
@@ -133,10 +134,12 @@ TEST_CASE("the saved games of all characters are listed, the newest first") {
     put_saved(numbered(brom, 0), 2);
     put_saved(numbered(alma, 1), 1);
     put_saved(quick(alma), 4);
+    put_saved(autosave(alma), 5);
     CHECK(slots(saves_in(folder.path, no_damage)) ==
-          std::vector{numbered(alma, 1), numbered(brom, 0), numbered(alma, 0), quick(alma)});
+          std::vector{numbered(alma, 1), numbered(brom, 0), numbered(alma, 0), quick(alma), autosave(alma)});
     CHECK(slots(saves_of(folder.path, alma, no_damage)) ==
-          std::vector{numbered(alma, 1), numbered(alma, 0), quick(alma)});
+          std::vector{numbered(alma, 1), numbered(alma, 0), quick(alma), autosave(alma)});
+    CHECK(save_file(folder.path, autosave(alma)) == folder.path / alma / "autosave.json");
 }
 
 TEST_CASE("a quick save from before saved games had a name, a time and a day is listed by the time of its file") {
@@ -192,7 +195,7 @@ TEST_CASE("a damaged or foreign file among the saved games leaves the others lis
 
     // None of these has the name of a saved game.
     for (const auto* name : {"07.json", "+7.json", "-7.json", "7.JSON", "7.json.new", "7 .json", "99999999999.json",
-                             "other.json", "notes.txt"}) {
+                             "other.json", "Autosave.json", "autosave.txt"}) {
         put(folder.path / alma / name, json);
     }
     put(folder.path / "other" / "quick.json", json);
@@ -221,6 +224,7 @@ TEST_CASE("the number of a new saved game is above all that there are, also thos
     const TemporaryDirectory folder;
     CHECK(next_slot(folder.path / "none", alma) == numbered(alma, 1));
     write_save(folder.path, quick(alma), save_of(alma, "Alma", 4), std::nullopt);
+    write_save(folder.path, autosave(alma), save_of(alma, "Alma", 4), std::nullopt);
     write_save(folder.path, numbered(alma, 3), save_of(alma, "Alma", 4), std::nullopt);
     CHECK(next_slot(folder.path, alma) == numbered(alma, 4));
     put(folder.path / brom / "11.json", "nothing of a saved game");
@@ -251,7 +255,7 @@ TEST_CASE("a saved game that cannot be written leaves the old one as it was") {
 
 TEST_CASE("deleting a saved game removes its files and no other") {
     const TemporaryDirectory folder;
-    for (const auto& slot : {quick(alma), numbered(alma, 1), numbered(alma, 11), numbered(brom, 1)}) {
+    for (const auto& slot : {quick(alma), autosave(alma), numbered(alma, 1), numbered(alma, 11), numbered(brom, 1)}) {
         write_save(folder.path, slot, save_of(slot.character_id, "Alma", 4), picture(40));
     }
     put(folder.path / alma / "1.txt", "notes of the player");

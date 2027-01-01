@@ -254,6 +254,7 @@ int play(const Options& options) {
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
     ui.set_compass(settings.options.compass);
     ui.keep_saves_in(saves, report);
+    play.set_on_leaving_a_segment([&] { ui.autosave(play); });
     if (!start.save) {
         ui.create_character();
     }

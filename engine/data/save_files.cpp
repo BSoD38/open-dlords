@@ -18,12 +18,22 @@ namespace odl::data {
 
 namespace {
 
+constexpr std::string_view autosave_name = "autosave";
+
+std::string stem_of(const SaveSlot& slot) {
+    switch (slot.kind) {
+    case SaveSlot::Kind::Quick: return "quick";
+    case SaveSlot::Kind::Autosave: return std::string(autosave_name);
+    case SaveSlot::Kind::Numbered: break;
+    }
+    return std::to_string(slot.number);
+}
+
 std::filesystem::path file_of(const std::filesystem::path& folder, const SaveSlot& slot, const char* extension) {
     if (!is_character_id(slot.character_id)) {
         throw std::invalid_argument("saved game: the id of its character is no UUID");
     }
-    const auto name = slot.kind == SaveSlot::Kind::Quick ? "quick" : std::to_string(slot.number);
-    return folder / slot.character_id / (name + extension);
+    return folder / slot.character_id / (stem_of(slot) + extension);
 }
 
 std::filesystem::path screenshot_file(const std::filesystem::path& folder, const SaveSlot& slot) {
@@ -32,9 +42,12 @@ std::filesystem::path screenshot_file(const std::filesystem::path& folder, const
 
 std::optional<SaveSlot> slot_of(std::string_view character_id, const std::filesystem::path& file) {
     SaveSlot slot{std::string(character_id)};
-    if (const auto number = formats::number_from<std::uint32_t>(formats::text_of(file.stem()))) {
+    const auto name = formats::text_of(file.stem());
+    if (const auto number = formats::number_from<std::uint32_t>(name)) {
         slot.kind = SaveSlot::Kind::Numbered;
         slot.number = *number;
+    } else if (name == autosave_name) {
+        slot.kind = SaveSlot::Kind::Autosave;
     }
     // A number in another form, such as 07, is no slot.
     return save_file({}, slot).filename() == file.filename() ? std::optional(slot) : std::nullopt;

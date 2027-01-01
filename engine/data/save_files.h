@@ -17,11 +17,11 @@ namespace odl::data {
 
 // Where a character has a saved game. Its files are named by this alone, and never by a name that the player types.
 struct SaveSlot {
-    enum class Kind : std::uint8_t { Quick, Numbered };
+    enum class Kind : std::uint8_t { Quick, Autosave, Numbered };
 
     std::string character_id;
     Kind kind = Kind::Quick;
-    std::uint32_t number = 0; // 0 for a quick save
+    std::uint32_t number = 0; // 0 unless `Numbered`
 
     bool operator==(const SaveSlot&) const = default;
 };

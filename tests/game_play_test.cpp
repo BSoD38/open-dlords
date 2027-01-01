@@ -679,7 +679,7 @@ TEST_CASE("the menu of Steam names a saved game by its number and its tag, with 
         {1707, "OLD MILL"},          {3040, "am"},          {3041, "pm"},
         {3044, "Day %d at %d:%02d%s"}, {3045, "Game %d - %s - %s - L %d"}, {3046, "%s (%d)"},
         {3047, "Next %d"},           {3048, "Next %d %s"}, {3049, "Game %d %s - %s - %s - L %d"},
-        {4059, "FAST ONE"}};
+        {3050, "(BY ITSELF)"},       {4059, "FAST ONE"}};
     data::SaveSummary save{.slot = {"", data::SaveSlot::Kind::Numbered, 12},
                            .name = {},
                            .saved_at = {},
@@ -706,6 +706,8 @@ TEST_CASE("the menu of Steam names a saved game by its number and its tag, with 
     CHECK(preview_of(save, true, strings).name == "Next 12 gate");
     save.slot.kind = data::SaveSlot::Kind::Quick;
     CHECK(row_of(save, strings).name == "Fast One");
+    save.slot.kind = data::SaveSlot::Kind::Autosave;
+    CHECK(row_of(save, strings).name == "(BY ITSELF)");
 }
 
 TEST_CASE("the message box names the file that does not load, and not one of another version") {
@@ -1714,12 +1716,23 @@ RELEASE_TEST_CASE(
         const auto try_to_leave = [&](data::Save save) {
             use(std::move(save), {place.x, arrival.y, place.z}, simulation::heading_towards(arrival, place));
         };
+        std::optional<data::Save> on_leaving;
+        play->set_on_leaving_a_segment([&] {
+            on_leaving = play->save();
+            target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                          play->clear_colour());
+        });
         // Nobody leaves that way before a townsman has set this flag.
         try_to_leave(in_town);
         CHECK(play->level() != nullptr);
+        CHECK(!on_leaving);
         in_town.flags.push_back({36, 8, 1});
         try_to_leave(in_town);
         REQUIRE(play->level() == nullptr);
+        REQUIRE(on_leaving);
+        CHECK(on_leaving->segment == 36);
+        const auto left_from = on_leaving->players.front().position;
+        CHECK(std::hypot(left_from.x - place.x, left_from.z - place.z) < 4096.0F);
         CHECK(the_dead().contains(*dead.begin()));
         CHECK(there().prop_offset(331) == gate_is_up);
 
@@ -1727,6 +1740,11 @@ RELEASE_TEST_CASE(
         auto anew = play->save().players.front().character;
         play->play_as(*anew);
         CHECK(the_dead().empty());
+
+        // The game saved on leaving does not lead out of the town again by itself.
+        play->load(*on_leaving);
+        wait();
+        CHECK(play->level() != nullptr);
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -6378,6 +6396,7 @@ TEST_CASE("game data: the menu of the Collector's Edition saves the game in a sl
         press(quit_button);
         press(yes);
         CHECK(ui.quits());
+        CHECK(!data::has_save(folder.path, {play->character().id, data::SaveSlot::Kind::Autosave}));
         CHECK(press_key(SDL_SCANCODE_ESCAPE));
         CHECK(!ui.is_open());
 
@@ -6524,9 +6543,35 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         screen.shown();
         CHECK(!ui.quits());
+
+        // An autosave that cannot be written holds nothing up.
+        int reports = 0;
+        ui.keep_saves_in(folder.path, [&](const std::string&) { ++reports; });
+        const data::SaveSlot autosave{play.character().id, data::SaveSlot::Kind::Autosave};
+        const auto in_the_way = folder.path / play.character().id / "autosave.json.new";
+        std::filesystem::create_directory(in_the_way);
         press(quit_button);
         press(yes);
         CHECK(ui.quits());
+        CHECK(!ui.stops_play());
+        CHECK(reports == 1);
+        CHECK(!data::has_save(folder.path, autosave));
+        std::filesystem::remove(in_the_way);
+        ui.autosave(play);
+        CHECK(data::screenshot_of(folder.path, autosave).has_value());
+        data::delete_save(folder.path, left[0].slot);
+        ui.choose_a_save();
+        press(upper_row);
+        CHECK(ui.take_chosen_save() == data::save_file(folder.path, autosave));
+        press(upper_row, Button::Right);
+        press(yes);
+        CHECK(!data::has_save(folder.path, autosave));
+
+        auto dead = play.save();
+        dead.players.front().character->hit_points = 0;
+        play.load(dead);
+        ui.autosave(play);
+        CHECK(!data::has_save(folder.path, autosave));
         CHECK(graphics->validation_messages() == 0);
     }
 }

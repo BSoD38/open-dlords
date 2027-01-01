@@ -332,7 +332,7 @@ searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what o
 | SAVE GAME | Writes a new saved game and closes. With a chosen row, string 5280 asks first, and the new game takes the place of the old one |
 | LOAD GAME | Asks with string 5281, then opens the screen that loads |
 | RESUME, Escape | Closes the menu |
-| QUIT GAME | Asks with string 5282, then ends the program without saving |
+| QUIT GAME | Asks with string 5282, then writes [the autosave](#the-autosave-here) and ends the program |
 | The button at the right of the preview | Opens the box for the tag, which shows in place of the menu until Enter or Escape |
 | The wheel, the arrows, the keys up and down, the thumb | Move the list |
 
@@ -341,8 +341,8 @@ searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what o
 - **A new number** is above that of every file of every character (`data::next_slot`), also of a file that cannot be
   read. So nothing is ever written over a file here.
 - **The list** has the saved games of all characters, the newest first, as in the plain window. The quick saves are
-  among them, with the name of string 4059 (QUICK SAVE) in place of a number. In the game the highest number comes
-  first, and there is no quick save.
+  among them, with the name of string 4059 (QUICK SAVE) in place of a number, and the autosaves, with that of string
+  3050. In the game the highest number comes first, and there is no quick save.
 - The texts come from [what the files hold](../../formats/engine-saves.md#the-files-of-the-saved-games), put into the
   strings of [the texts of a row and of the preview](#the-texts-of-a-row-and-of-the-preview). So the hour has its `:` in
   the rows too.
@@ -354,11 +354,27 @@ searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what o
 - The title of the box for the tag is string 3009 of the install, as in the Collector's Edition. In the game it is in
   the program.
 - Sound 22 plays when the tag is refused, and the tag stays as it was.
-- [The saving by itself](#when-steam-saves-by-itself) is not built.
 
 Each version has its own menu alone. The ten slots of the Collector's Edition have no room for the numbers of Steam, and
 the art of Steam is only in a Steam install. The plain window has three buttons, to go on, to save the quick save and to
 quit, and the list of all saved games, where a click loads one.
+
+### The autosave here
+
+In a game of Steam, `Ui::autosave` saves the game when the player goes to another segment, and after YES to the
+question of QUIT GAME. The game does so [at the same moments](#when-steam-saves-by-itself), but writes a new file each
+time. Here each character has **one autosave**, which the next one replaces.
+
+- **On the way to another segment** the game is saved before the player leaves, as in the game (`00456c8c`, before
+  `00452730`). So the player is still at the door in the saved game, and its picture shows the place that the player
+  leaves. `Play::set_on_leaving_a_segment` is the call for it.
+- The old autosave stays until the new one is complete.
+- The menu lists the autosave, loads it, deletes it and writes over it like any other saved game. Home does not load it.
+- Text 3042 or 3043 shows among [the notices](notices.md#the-notices-of-steam-here), as in the game. When the file
+  cannot be created, the game shows the message box too (`0053c540`). Here there is no box, so the play and the quitting
+  go on.
+- A dead player gets no autosave. In the game it does.
+- LOAD GAME writes no autosave, as in the game (`0050b8a0`). Closing the window of the program writes none either.
 
 ### The menu of the Collector's Edition
 
