@@ -136,7 +136,7 @@ takes of the creature itself, as it stands in the scene with what it wears (stea
   turned to face 60 units to the left of the camera for as long as the portrait takes, and
   has its heading back after. So it is seen from the same side whatever way it faced.
 - **What the camera looks at** is the bone `ArrowHead` of the creature's model, or for a
-  model without it the bone `HelmBase`, where [a helm](../../formats/attachment-table.md)
+  model without it the bone `HelmBase`, where [a helm](../../formats/tables/attachment-table.md)
   goes. For a model with neither it is the point over the feet at 0.925 of the height of
   the creature. The camera does not roll, and it looks no more than 248 units up or down.
 - **The camera is as far from every body.** The lengths are constants that no routine

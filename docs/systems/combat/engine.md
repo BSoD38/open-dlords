@@ -44,7 +44,7 @@ What counts so far:
 - **What a player wears** (`odl::rules::CombatRules::player_fighter`): the ratings of its armour and what
   its gear adds to the armour, the strike, the damage, the wait and to the parry, which is the dodge
   in the Steam release; there the rating of its shield, its skills of armour and the quality of the
-  pieces as well. The [bonuses of a find](../../formats/item-table.md#item-instances) add to the same
+  pieces as well. The [bonuses of a find](../../formats/tables/item-table.md#item-instances) add to the same
   numbers and to the attributes, but for those named below. In the Collector's Edition a piece that
   asks for more than its wearer has takes [its
   shortfall](../character-growth.md#what-the-attributes-give) off the strike and the parry and adds to

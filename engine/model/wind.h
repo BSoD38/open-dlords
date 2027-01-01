@@ -12,7 +12,7 @@ struct Wind {
     bool operator==(const Wind&) const = default;
 };
 
-// The rates at which a wind advances: docs/formats/model-table.md#leaves.
+// The rates at which a wind advances: docs/formats/tables/model-table.md#leaves.
 struct WindPace {
     // The gust's angular rate, in 1/1024 of a turn per second.
     double gust = 0;

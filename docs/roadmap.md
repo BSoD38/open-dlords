@@ -97,7 +97,7 @@ At the end of this phase the whole game can be played in either version.
 - [ ] **Levelling:** further classes, skill experience from other deeds than fighting, and awards and heraldries won in
       play ([details](systems/character-growth.md#what-the-code-here-does))
 - [ ] **Status effects on the body:** flames, frost and stone. For Steam, also its own numbers for [the
-      models](systems/effects/kinds.md#models) and for [the fog](formats/segment-table.md#open-points) after a change of view distance
+      models](systems/effects/kinds.md#models) and for [the fog](formats/tables/segment-table.md#open-points) after a change of view distance
 - [ ] **Events:** the film at the end ([details](systems/event-instructions.md#what-the-code-here-does)), the lock screen
       for items that lie in the world ([details](systems/scene-logic.md#what-the-code-here-does)), and creatures that an
       event sends to a level where the player is not
@@ -137,7 +137,7 @@ The keys of the quick slots already work, but the player cannot see or fill the 
 - [ ] **Light:** a setting for the original's two lights per model ([details](systems/model-drawing.md#what-the-code-here-does)),
       a sun in the sky ([details](systems/sky-drawing.md#no-sun)), lamps and fires that light the ground of the overworld
       ([details](systems/terrain-drawing.md#lights)), and towns that look like daytime by day
-      ([details](formats/segment-table.md#the-colour-of-the-fog))
+      ([details](formats/tables/segment-table.md#the-colour-of-the-fog))
 - [ ] **Better water**, above and below the surface ([details](systems/level-drawing.md#fog))
 - [ ] **A modern renderer:** better lighting, shadows, high-resolution textures and any aspect ratio
 - [ ] **Mods:** replacing single files, a documented script format and rules in data files

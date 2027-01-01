@@ -1,7 +1,7 @@
 # The encounter table
 
 The executables hold the tables from which the game spawns [creatures around the player at
-random](../systems/random-encounters.md): which table of monsters a place has, the
+random](../../systems/random-encounters.md): which table of monsters a place has, the
 monsters of each table, the boxes that keep such creatures out, and the order in which
 they take their places. No file of the install has them.
 
@@ -40,7 +40,7 @@ one, on each axis.
 A table has a number, and 0 stands for none.
 
 **On the overworld**, segment 0, each of the 16 × 16
-[blocks of the terrain](terrain.md#units-and-axes) has its table: 256 numbers of four bytes,
+[blocks of the terrain](../terrain.md#units-and-axes) has its table: 256 numbers of four bytes,
 row after row from the highest z down, each row from the lowest x up, which is the way the
 map of the world is drawn. The game divides the position by 1024 and then by 128, both
 towards zero. Nine blocks have no table.
@@ -61,7 +61,7 @@ first and those of single levels after it.
 
 - Segments 1, 2, 3 and 34 have [encounters turned on](segment-table.md#the-random-encounters)
   and no table: the Collector's Edition spawns no creatures at random there, and the Steam
-  release only [those of the water](../systems/random-encounters.md#the-steam-release) of
+  release only [those of the water](../../systems/random-encounters.md#the-steam-release) of
   segment 1.
 - The list names a level 1 of segments 32 and 33 and two levels of segment 39. The game
   [loads no level](segment-table.md#the-segments) of those three.
@@ -79,7 +79,7 @@ segments 45 and 49 alone (`00517760`, Steam `0053a3f0`).
 46 tables of the land, numbered from 0, each of six rows of three monsters: the common one,
 the uncommon one and the rare one, as two-byte numbers of
 [`D6MONS.DAT`](data-tables.md#d6monsdat) with 0 for none. Then, apart, three tables of the
-water with four rows each. [How a row and a column are drawn](../systems/random-encounters.md#which-monster)
+water with four rows each. [How a row and a column are drawn](../../systems/random-encounters.md#which-monster)
 is with the routine.
 
 - Tables 0, 2 and 3 are empty. The game never draws from table 0; 2 and 3 are those of
@@ -143,7 +143,7 @@ An executable where this finds nothing stops the import, and so does a record of
 with a box of its own, which the importer does not know.
 
 `odl::data::EncounterTable` reads the imported file. [What it
-answers](../systems/random-encounters.md#what-the-code-here-does) is with the routine.
+answers](../../systems/random-encounters.md#what-the-code-here-does) is with the routine.
 
 ### The imported file
 

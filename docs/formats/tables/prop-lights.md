@@ -49,7 +49,7 @@ keeps a light:
 | Stack | Flags, 0 in every case. Bit 0 would make it a special light |
 
 How such a light then lights what is near it is in
-[model-drawing.md](../systems/model-drawing.md#the-lights-of-an-object). The ranges are
+[model-drawing.md](../../systems/model-drawing.md#the-lights-of-an-object). The ranges are
 2,560 to 32,768 world units.
 
 ### The position
@@ -103,7 +103,7 @@ the prop is in:
 | Stack × 3 | Red, green and blue, each a float up to 255 |
 
 How the samples of the walls change is in
-[level-drawing.md](../systems/level-drawing.md#the-light-that-props-paint).
+[level-drawing.md](../../systems/level-drawing.md#the-light-that-props-paint).
 
 In every case the call follows the one that keeps the light, with the same position, and
 reaches as far as that light: a sixteenth of its range, 160 to 512 level units. The colour
@@ -120,7 +120,7 @@ nothing. Many cases share one call, which is why the routine has so few.
 
 The game sums the light on an object with three factors: one for the diffuse light, one for
 a specular highlight and one for the ambient light
-([model-drawing.md](../systems/model-drawing.md#the-sums)). They are three numbers in the
+([model-drawing.md](../../systems/model-drawing.md#the-sums)). They are three numbers in the
 executable's memory that start as the usual factors. The routines that draw an object put
 the usual factors back when they have drawn it, so the numbers hold something else only for
 the object that is being drawn.
@@ -155,7 +155,7 @@ bushes.
 
 In a segment with terrain, which a number in the executable's memory says (`006a3508`, Steam
 `007dac80`), the routine goes another way. It computes
-[the sunlight](../systems/model-drawing.md#the-sun) for the object and compares the kind of
+[the sunlight](../../systems/model-drawing.md#the-sun) for the object and compares the kind of
 a prop with other numbers:
 
 - A prop of one of nine kinds, the pieces of Fargrove's wall and its gates, gets the
@@ -166,7 +166,7 @@ a prop with other numbers:
   prop, while the player is at a lower z than it.
 
 The doors and the bushes keep the usual factors there. The overworld has 38 props of the
-nine kinds [placed on it](../systems/terrain-drawing.md#the-light-on-a-placed-prop).
+nine kinds [placed on it](../../systems/terrain-drawing.md#the-light-on-a-placed-prop).
 
 ## The emitter of a kind
 
@@ -188,7 +188,7 @@ fires, and columns of shadow and of vapour.
 
 The emitter is made (`0050b6c0`; Steam `0052e7b0`) at a position that the chain of cases
 works out with the lights. The routine gives it the direction straight up, which the game
-takes only for a kind drawn as [rings](../systems/effects/particles.md),
+takes only for a kind drawn as [rings](../../systems/effects/particles.md),
 and none of the 16 is one: each points as its kind does.
 
 - 32 kinds (33 in the Steam release, with its camp fire) have it at a bone of their model.
@@ -197,7 +197,7 @@ and none of the 16 is one: each points as its kind does.
   side.
 - Every other kind has it at the prop's position.
 
-Such an emitter is not as one that an [effect](../systems/effects/README.md) makes:
+Such an emitter is not as one that an [effect](../../systems/effects/README.md) makes:
 
 - Its time does not run down. It emits until the game stops it, and it stays when it has no
   particle left.
@@ -208,15 +208,15 @@ Such an emitter is not as one that an [effect](../systems/effects/README.md) mak
 - It is updated only in a frame that draws its prop (`0048e030`): out of view it stands
   still.
 
-A kind with flag `0x40000` [starts switched off](level.md#props). With an emitter that means
+A kind with flag `0x40000` [starts switched off](../level.md#props). With an emitter that means
 that the prop's model is not drawn, and the emitter emits all the same (`0050bc10`). The
 game stops the emitter of a prop that its level's record hides (`005100c0`, `0050bae0`), and
-starts it when [an event shows the prop](../systems/effects/carried-emitters.md#the-changes)
+starts it when [an event shows the prop](../../systems/effects/carried-emitters.md#the-changes)
 (`004a7f90`).
 
 The game makes emitters of this sort for other things too: an item that lies in the world,
 and the hand or the weapon of a creature
-([carried emitters](../systems/effects/carried-emitters.md)).
+([carried emitters](../../systems/effects/carried-emitters.md)).
 
 One kind, 26, gets its emitter only one time in two, at one of two bones, both by the
 game's random numbers. Neither release places a prop of that kind in a level or on the

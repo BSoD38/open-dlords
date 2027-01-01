@@ -19,9 +19,9 @@ executable.
 | Body types with the textures of a player | 13 | 13 |
 
 Both releases name the same textures for every body type. How the game uses them is in
-[monsters-and-items.md](../systems/monsters-and-items.md#texture-swaps-on-a-body), and for a
+[monsters-and-items.md](../../systems/monsters-and-items.md#texture-swaps-on-a-body), and for a
 player character in [the section on its
-looks](../systems/monsters-and-items.md#the-looks-of-a-player-character).
+looks](../../systems/monsters-and-items.md#the-looks-of-a-player-character).
 
 ## A swap
 
@@ -29,7 +29,7 @@ The game knows a swap by three strings: the start of the name of the texture to 
 a folder, and the name of the substitute texture. The substitute is the file
 `<folder><name>.bmp` in the game's folder, an uncompressed 24-bit BMP. It replaces every
 texture of the body whose name starts with the first string, case-insensitively
-([model-drawing.md](../systems/model-drawing.md#texture-swaps)).
+([model-drawing.md](../../systems/model-drawing.md#texture-swaps)).
 
 The folders are `grn_texture/monster/` and one for each people of the player, such as
 `grn_texture/pchm/`.
@@ -72,7 +72,7 @@ keeps the texture that the part had, which nothing reaches.
 ## The textures of a player character
 
 The player picks one of three skins for the character, and one of four colours of hair
-([monsters-and-items.md](../systems/monsters-and-items.md#the-looks-of-a-player-character)). Two
+([monsters-and-items.md](../../systems/monsters-and-items.md#the-looks-of-a-player-character)). Two
 routines name textures by them: the one above, by the skin, and one for the head.
 
 **The parts of the body.** For a player the routine above is asked for kind 0 too: a part

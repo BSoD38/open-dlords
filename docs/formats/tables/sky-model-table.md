@@ -1,6 +1,6 @@
 # The sky-model table
 
-The Steam release draws [a model of the sky](../systems/sky-drawing.md#the-steam-releases-sky-of-models)
+The Steam release draws [a model of the sky](../../systems/sky-drawing.md#the-steam-releases-sky-of-models)
 behind the stars, the moon and the clouds, and chooses it by the clock and the weather. Its
 executable holds the names of those models in a table of their own. The Collector's Edition
 has no such table and no such models.
@@ -15,7 +15,7 @@ In the Steam release the table is at `0078b080`: 20 pointers to file names of th
 | 1 | At dusk |
 | 2 | At night |
 | 3 | Never: the routine has no way to it. Its four names are those of the dusk |
-| 4 | Under [the red sky](../systems/terrain-drawing.md#the-red-sky) |
+| 4 | Under [the red sky](../../systems/terrain-drawing.md#the-red-sky) |
 
 The weather goes from 0, fair, to 3, overcast. The 20 entries name eight files; a ninth dome
 of the folder is in no entry. Under the red sky every weather has the same model.
@@ -46,7 +46,7 @@ The importer (`extract_sky_models`) finds the table without fixed addresses:
 An executable without such a routine gives an empty table: the Collector's Edition does.
 
 `odl::data::SkyModelTable` reads the imported file, and `odl::sky` holds [the rules that
-choose among its models](../systems/sky-drawing.md#what-the-code-here-does).
+choose among its models](../../systems/sky-drawing.md#what-the-code-here-does).
 
 ### The imported file
 

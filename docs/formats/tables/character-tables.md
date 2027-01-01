@@ -2,8 +2,8 @@
 
 The executables hold the tables that a player is made and grows by, and that of the spells.
 What the game does with them is in
-[../systems/character-growth.md](../systems/character-growth.md) and
-[../systems/spells.md](../systems/spells.md). No file of the install has them.
+[../systems/character-growth.md](../../systems/character-growth.md) and
+[../systems/spells.md](../../systems/spells.md). No file of the install has them.
 
 | Table | 1.5C | Steam | Read by (1.5C, Steam) |
 |---|---|---|---|
@@ -100,7 +100,7 @@ passes a placement too: a place among what is worn, a quick slot, or −1 for ne
 its armour the Fighter looks for the armour of everyone's kit, with a third routine, and
 takes it off. What follows the kit works the player's numbers out anew.
 
-What is put on is in [the making of a player](../systems/character-growth.md#the-kit).
+What is put on is in [the making of a player](../../systems/character-growth.md#the-kit).
 
 ## Spells
 
@@ -124,7 +124,7 @@ but for the name.
 | 0x32 | 0x36 | 0 |
 
 The damage, the reach and the time of a spell are not here: they are constants in the
-routine that applies it, and are on [the page of the spells](../systems/spells.md).
+routine that applies it, and are on [the page of the spells](../../systems/spells.md).
 
 ### What a spell is made of
 

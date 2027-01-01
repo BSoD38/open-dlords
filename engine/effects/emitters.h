@@ -16,7 +16,7 @@
 
 namespace odl::effects {
 
-// The flag bits of an emitter kind (docs/formats/effect-table.md#flags).
+// The flag bits of an emitter kind (docs/formats/tables/effect-table.md#flags).
 namespace emitter_flag {
 inline constexpr std::uint32_t cone = 0x4;
 inline constexpr std::uint32_t bounces = 0x8;

@@ -220,7 +220,7 @@ nothing in the Collector's Edition was found to make.
 
 A prop of some kinds, a torch or a lamp post, paints its light into the lightmap samples
 themselves when the game makes it
-([prop-lights.md](../formats/prop-lights.md#painted-on-the-walls)). The game makes a level's
+([prop-lights.md](../formats/tables/prop-lights.md#painted-on-the-walls)). The game makes a level's
 props after it has loaded the level, so the walls have that light from the first frame on.
 The routine (`0044f560`, Steam `00463490`) is given a position, the range of the light,
 `range` below, and a colour of three numbers up to 255. It finds the level the position is in
@@ -333,7 +333,7 @@ door the routine looks who is near it, and pushes them, takes them along or wait
 [player-movement.md](player-movement.md#doors).
 
 What moves doors is the game's events, by a few
-[instructions](../formats/scene-tables.md#event-scripts-eventsdcl-and-eventscod) that are
+[instructions](../formats/tables/scene-tables.md#event-scripts-eventsdcl-and-eventscod) that are
 carried out a little each frame (`0045ae10`). An event gives a door a speed, and each frame
 the door is moved by the speed × the frame's milliseconds ÷ 35: the speed is what the door
 moves in 35 ms. A frame's time is the mean of the last seven and at most 100 ms (`004608f0`).
@@ -409,7 +409,7 @@ page has the shader path, which any GPU made since 2002 takes. The water of a le
 The same routine loads two textures:
 
 - The environment map: the file of `waterart` that [the segment
-  names](../formats/segment-table.md#settings-of-a-segment), or `skywrapE.bmp` until a
+  names](../formats/tables/segment-table.md#settings-of-a-segment), or `skywrapE.bmp` until a
   segment names one, with a full mip chain down to one pixel. The four images are 32-bit BMP
   files whose fourth byte is an alpha channel the artists made: 0 to 31 in `poolwater00.bmp`,
   21 to 55 in `lavawater00.bmp`, 15 to 46 in `sewerceilingB01.bmp`, and the clouds of
@@ -475,7 +475,7 @@ the textures) uses the same numbers.
 ## Fog
 
 A segment gives its levels two ranges of fog and a rule for the fog's colour
-([segment-table.md](../formats/segment-table.md#settings-of-a-segment)). `left` below
+([segment-table.md](../formats/tables/segment-table.md#settings-of-a-segment)). `left` below
 is how much of its own colour a point keeps; the rest is the colour of the fog.
 
 The first range is for what the game transforms itself: walls and doors. It goes by the
@@ -490,7 +490,7 @@ factor = 1 − (depth − 0.625 start) / (0.625 end − 0.625 start)        betw
 
 Direct3D interpolates the fog of a face's vertices across the face. The Collector's Edition
 shortens the end by the view distance before this
-([segment-table.md](../formats/segment-table.md#settings-of-a-segment)); the Steam release
+([segment-table.md](../formats/tables/segment-table.md#settings-of-a-segment)); the Steam release
 does not, and computes the same sum (`00585720`).
 
 The second range is for what Direct3D transforms, in world units. The vertex shaders of
@@ -520,12 +520,12 @@ near fog of their own, with its fade end at some 2,000 units, and the levels und
 begin to fade at 960.
 
 The colour comes from the rule and the time of day
-([segment-table.md](../formats/segment-table.md#the-colour-of-the-fog)): black in a closed
+([segment-table.md](../formats/tables/segment-table.md#the-colour-of-the-fog)): black in a closed
 level. The framebuffer is cleared to it, and over a level under the sky the game then draws
 [the sky](sky-drawing.md#where-there-is-a-sky) before the level.
 
 While [the camera is under water](sky-drawing.md#under-water) every level has [the same
-fog](../formats/segment-table.md#changes-while-a-segment-runs) in place of its own: the
+fog](../formats/tables/segment-table.md#changes-while-a-segment-runs) in place of its own: the
 colour of rule 4, a dark green at every hour, 0 to 640 for the walls, −25600 to 25600
 for what Direct3D transforms, and an opacity of 170. The walls fade from the camera to a
 depth of 400 level units, in the Collector's Edition nearer by the view distance, and keep
@@ -606,7 +606,7 @@ game. What is not the game's:
 - A prop that the game [sets down](../formats/level.md#props) is where it comes to rest,
   and its lights are where that puts them.
 - The flame of a torch or a fire is the
-  [emitter](../formats/prop-lights.md#the-emitter-of-a-kind) that the prop carries, which
+  [emitter](../formats/tables/prop-lights.md#the-emitter-of-a-kind) that the prop carries, which
   `odl::scene` makes and draws with the [effects](effects/README.md).
 - Occlusion by walls: every prop of the level is drawn in every frame.
 

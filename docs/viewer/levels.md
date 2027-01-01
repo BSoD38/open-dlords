@@ -17,7 +17,7 @@ such as torches paint on them
 ([systems/level-drawing.md](../systems/level-drawing.md#the-light-that-props-paint)). The props
 need [the import](README.md#the-import); with `--no-props` the viewer needs nothing of it, and shows
 the walls as the level's files light them. Of a level that is in several
-[segments](../formats/segment-table.md#the-segments) the viewer shows the one with
+[segments](../formats/tables/segment-table.md#the-segments) the viewer shows the one with
 the object file of the same name, or else the first.
 
 The level's doors are shut, as its files have them, until F opens them: each then slides or

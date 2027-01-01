@@ -85,7 +85,7 @@ and for every texture its dimensions, where its image comes from and the traits 
 gives it. It also prints each animation as it starts.
 
 A tree or a bush is shown with its leaves when the [model
-table](../formats/model-table.md#leaves) or a [body type](#body-types) gives its file some. They are
+table](../formats/tables/model-table.md#leaves) or a [body type](#body-types) gives its file some. They are
 billboards, camera-facing quads with a texture of the game's `sprites` folder, and they
 sway in the wind ([systems/model-drawing.md](../systems/model-drawing.md#leaves)). The wind
 starts with the viewer, so a screenshot taken with `--shot` has it at rest unless
@@ -99,7 +99,7 @@ of another file, and the viewer shows nothing for them.
 The animations that go with a model, for Up and Down, are:
 
 - its own, which is the first;
-- for a model of the [model table](../formats/model-table.md#animations), those of its chain.
+- for a model of the [model table](../formats/tables/model-table.md#animations), those of its chain.
   The viewer then starts with the first of the chain;
 - for the model of a [body type](#body-types), those the game gives the body type;
 - for any other file with `_basemodel` in its name, every other file whose name starts the
@@ -116,7 +116,7 @@ another, as the opening of a chest does, only looks right played once.
 ## Body types
 
 A creature or an NPC is drawn as a body type: a model with the animations the game keeps for
-it, each under a number ([formats/body-table.md](../formats/body-table.md)).
+it, each under a number ([formats/body-table.md](../formats/tables/body-table.md)).
 
 ```sh
 dlview "/path/to/Dungeon Lords" --body 41
@@ -157,7 +157,7 @@ The viewer shows what the files hold, not what the game makes of them:
 ### Actions
 
 The game asks a creature for an action by its number, and a table says which animation that
-is and how it is played ([formats/action-table.md](../formats/action-table.md)).
+is and how it is played ([formats/action-table.md](../formats/tables/action-table.md)).
 
 ```sh
 dlview "/path/to/Dungeon Lords" --body 41 --action 12
@@ -215,7 +215,7 @@ skipped. Where the game scatters its stars and its clouds at random, the viewer 
 the same way in every run. In a frame of 1,440 lines or more a star is more than one pixel,
 so that the stars show as well as on a screen of the game's time.
 
-The models are those the imported [table](../formats/sky-model-table.md) names, read from the
+The models are those the imported [table](../formats/tables/sky-model-table.md) names, read from the
 install's `grn_model` folder. One that the install lacks or that cannot be read is reported
 and skipped, and the sky behind the stars is then the colour of the fog, as the Collector's
 Edition's is.
@@ -242,20 +242,20 @@ The camera of [a model](#running) is the viewer's own.
 ## The import
 
 The viewer needs the names that the executable lists for its textures
-([formats/texture-rules.md](../formats/texture-rules.md#getting-the-rules)), the table of
-body types and that of their [actions](../formats/action-table.md), and for the props of a level or
+([formats/texture-rules.md](../formats/tables/texture-rules.md#getting-the-rules)), the table of
+body types and that of their [actions](../formats/tables/action-table.md), and for the props of a level or
 of the overworld the table of models, the lights that props carry and paint, and how much a
-prop takes of the light on it ([formats/prop-lights.md](../formats/prop-lights.md)), and for
+prop takes of the light on it ([formats/prop-lights.md](../formats/tables/prop-lights.md)), and for
 the items the table of items and that of their models
-([formats/item-model-table.md](../formats/item-model-table.md)), and for what the monsters wear
-the bones and the rules of [formats/attachment-table.md](../formats/attachment-table.md) and
-the texture swaps of [formats/body-texture-table.md](../formats/body-texture-table.md), and for
+([formats/item-model-table.md](../formats/tables/item-model-table.md)), and for what the monsters wear
+the bones and the rules of [formats/attachment-table.md](../formats/tables/attachment-table.md) and
+the texture swaps of [formats/body-texture-table.md](../formats/tables/body-texture-table.md), and for
 the Steam release's sky the names of its models
-([formats/sky-model-table.md](../formats/sky-model-table.md)), and for the effects their
+([formats/sky-model-table.md](../formats/tables/sky-model-table.md)), and for the effects their
 textures, the kinds of particle emitter and their models
-([formats/effect-table.md](../formats/effect-table.md)). Before it shows the first model or
+([formats/effect-table.md](../formats/tables/effect-table.md)). Before it shows the first model or
 level, or the overworld, which needs the segments' settings
-([formats/segment-table.md](../formats/segment-table.md)), it has the importer write them, with
+([formats/segment-table.md](../formats/tables/segment-table.md)), it has the importer write them, with
 the rest of what the importer takes out of the executable. Without `--import-dir` the
 imported files go into `imported/collectors` or `imported/steam`, by the version of the game, in
 the per-user data folder that SDL gives for `open-dlords`. They are written again only when the

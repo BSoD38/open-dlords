@@ -68,7 +68,7 @@ that is not below the number of models, 564 or 575.
 
 A model is drawn at its scale. The scale of a single object starts as that of its model;
 for a prop of the overworld's scenery the game multiplies it by the scale in the prop's
-record of [`TERRDATA.OBJ`](terrain.md#scenery-terrdataobj). Scales run from 2 to 1125.
+record of [`TERRDATA.OBJ`](../terrain.md#scenery-terrdataobj). Scales run from 2 to 1125.
 
 ### Animations
 
@@ -80,7 +80,7 @@ the model has none.
 The numbers are the same from model to model: 100 to 103 for the states of a prop and the
 moves between them, such as a chest that is closed, opening and open, and 90 to 93 for the
 talking and twitching of the head on a chest. A model has seven animations at most. Every
-chain starts with 100, and [prop-animation.md](../systems/prop-animation.md) has when the
+chain starts with 100, and [prop-animation.md](../../systems/prop-animation.md) has when the
 game plays which.
 
 ### Leaves
@@ -96,7 +96,7 @@ model's skeleton:
 - If the model has a second kind, a bone whose name starts with `BLeafBase` gets one of the
   second kind.
 
-The [Granny files](gr2.md) of all models with leaves have such bones: from 22 to 112 named
+The [Granny files](../gr2.md) of all models with leaves have such bones: from 22 to 112 named
 `LeafBase…`, and in `treeT2PineA` alone 47 more named `BLeafBase…`. The Steam release has a
 second model of that file, model 14, with one kind of leaves only, so the `BLeafBase…`
 bones of that one carry none.
@@ -109,7 +109,7 @@ scale of the object / scale of the model × size of the sprite kind
 
 which for a prop of the overworld's scenery is the scale in the prop's record times the size
 of the kind. The sway of the kind plays no part. How the quad is oriented, lit and drawn is
-in [model-drawing.md](../systems/model-drawing.md#leaves).
+in [model-drawing.md](../../systems/model-drawing.md#leaves).
 
 Leaves move with a wind that is the same for all of them. It is two numbers, an amplitude
 and a phase, both in units of 1/1024 of a turn. Once a frame (`0052b9b0`, Steam `005508a0`)
@@ -149,7 +149,7 @@ One creature has leaves as well. The routine that sets up the
 ### Light
 
 Each prop takes the three numbers at 0x54 from its model. They are the factors of
-[the light on a model](../systems/model-drawing.md#the-sums): the first is for the diffuse
+[the light on a model](../../systems/model-drawing.md#the-sums): the first is for the diffuse
 light, the second for the specular highlight, the third for the ambient light. Where there
 is no terrain the game uses a model's numbers only for props of 46 kinds that its code lists
 (`0048d480`), and its usual factors for every other object

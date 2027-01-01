@@ -69,7 +69,7 @@ units.
 | 10 | Non-zero registers the level in the container passed in ECX and skips the last step of loading. Always 0 |
 
 The origin of the level in the world is `(x × 1024, 0, z × 1024)`. Everything in the level's
-files is relative to it: see [level.md](level.md#units-and-axes).
+files is relative to it: see [level.md](../level.md#units-and-axes).
 
 The footprint is the rectangle from `(x + min x, z + min z)` to that corner plus width and
 depth. The game finds the level at a position with it (1.5C `00417510`): it takes the first
@@ -151,7 +151,7 @@ Distances are in world units.
 
 | Setting | Passed | Meaning |
 |---|---|---|
-| Water texture | A number in ECX | Which file of the `waterart` folder is the [environment map of the water](../systems/level-drawing.md#water): the routine picks the name from a table of four (1.5C `00604a38`). A segment that does not call it keeps the texture of the segment before |
+| Water texture | A number in ECX | Which file of the `waterart` folder is the [environment map of the water](../../systems/level-drawing.md#water): the routine picks the name from a table of four (1.5C `00604a38`). A segment that does not call it keeps the texture of the segment before |
 | View distance | One number | The distance of the far plane (1.5C `00612824`, the far plane built by `00460b90`) |
 | Fog | A colour rule in ECX, an opacity in EDX, five numbers | See below |
 
@@ -168,7 +168,7 @@ opacity is 255 in every call.
   the depth in level units (`0040d9a0`). One unit of the two numbers is so 0.625 level
   units: 10 world units, ten of the units of numbers 3 and 4. The Steam release keeps the
   depth otherwise and comes to the same (`00585720`). The sums are in
-  [level-drawing.md](../systems/level-drawing.md#fog).
+  [level-drawing.md](../../systems/level-drawing.md#fog).
 - The Collector's Edition does not use the end as given outside the terrain: `00439460`
   takes `end × view distance ÷ 71680`. The Steam release uses the end as given (`00445cc0`).
 - Numbers 3 and 4 become Direct3D's fog start and fog end (render states 36 and 37), for
@@ -249,9 +249,9 @@ seconds, the last hour wrapping round to the first:
 | Steam Edition | 0 | 0.25 | 0.5 | 0.7 | 0.9 | 1 | 0.9 | 0.7 | 0.5 | 0.25 | 0 |
 
 Two more routines of the Collector's Edition ask for the daylight: `0051ac40`, which makes
-[the light of the day on the terrain](../systems/terrain-drawing.md#the-light-of-the-day),
+[the light of the day on the terrain](../../systems/terrain-drawing.md#the-light-of-the-day),
 and the part of the fog routine that passes 0.8 minus the daylight, and no less than 0, on
-to `0052cf60`: it is the intensity of [the stars](../systems/sky-drawing.md#the-stars).
+to `0052cf60`: it is the intensity of [the stars](../../systems/sky-drawing.md#the-stars).
 
 The colours are 16-bit integers in the data of the executable, from `00604b64` in the
 Collector's Edition and `00754a9c` in the Steam release, and the rules are the cases of a
@@ -259,14 +259,14 @@ switch. The importer takes both from the colour routine itself: see
 [Getting the table](#getting-the-table).
 
 The Steam release adds two things to the routine, neither of which is imported. The engine
-has the first, as [the weather](../systems/sky-drawing.md#the-steam-releases-sky-of-models),
+has the first, as [the weather](../../systems/sky-drawing.md#the-steam-releases-sky-of-models),
 and not the second:
 
 - Under rules 0 and 1, while `008c0088` is 3, the colour is a grey: 0.384, 0.504 and 0.552
   of what the blue would have been. That global holds a number from 0 to 3, which
   `00533680` draws anew at random when the hour changes, one time in twelve. A routine that
   makes a colour for a light (`004a4800`) turns grey with it as well. It is [the
-  weather](../systems/sky-drawing.md#the-steam-releases-sky-of-models), and 3 is an overcast
+  weather](../../systems/sky-drawing.md#the-steam-releases-sky-of-models), and 3 is an overcast
   sky.
 - Rules 7 and 8 blend their colour with that of rule 0 by a weight from 0 to 255
   (`007dadac`). The fog routine sets the weight to 255 for these two rules and a countdown
@@ -280,7 +280,7 @@ and not the second:
 The loader sets up the sky (1.5C `0051b650`, Steam `0053f120`) for exactly the segments it
 gives rule 1, in both releases: 15, 36, 37, 39, 40, 41, 43 and 46. The terrain sets up its
 own. The colour routine treats rules 0 and 1 alike. What the sky is made of is in
-[sky-drawing.md](../systems/sky-drawing.md).
+[sky-drawing.md](../../systems/sky-drawing.md).
 
 ### Changes while a segment runs
 
@@ -300,7 +300,7 @@ fog routine that take the numbers alone.
 | 0 to 3 | While the flag below is set | Colour rule 4, fog 0 to 640, Direct3D fog −7072 to 7072 | Colour rule 4, fog 0 to 1728, Direct3D fog 0 to half the loader's end |
 
 The flag is `006b01e4` in the Collector's Edition and `007f0f2c` in the Steam release, and
-says that [the camera is under water](../systems/sky-drawing.md#under-water): the follow
+says that [the camera is under water](../../systems/sky-drawing.md#under-water): the follow
 camera sets it while the player it follows is wholly under the surface.
 
 The rows of segments 45, 47 and 50 are imported, as settings of the levels they hold for:
@@ -331,11 +331,11 @@ over the part of segment 0 whichever came first.
 
 | Row | In the engine |
 |---|---|
-| Segment 0 | `terrain::under_red_sky`, in [terrain-drawing.md](../systems/terrain-drawing.md#fog) |
-| Segment 46 | `sky::over_level`, in [sky-drawing.md](../systems/sky-drawing.md) |
-| Under water, levels | `level::fog_under_water`, in [level-drawing.md](../systems/level-drawing.md#fog) |
-| Under water, terrain | `terrain::under_water`, in [terrain-drawing.md](../systems/terrain-drawing.md#fog) |
-| Segment 1 | Not there: the engine draws the one terrain and [does not tell its four segments apart](../systems/terrain-drawing.md#open-points) |
+| Segment 0 | `terrain::under_red_sky`, in [terrain-drawing.md](../../systems/terrain-drawing.md#fog) |
+| Segment 46 | `sky::over_level`, in [sky-drawing.md](../../systems/sky-drawing.md) |
+| Under water, levels | `level::fog_under_water`, in [level-drawing.md](../../systems/level-drawing.md#fog) |
+| Under water, terrain | `terrain::under_water`, in [terrain-drawing.md](../../systems/terrain-drawing.md#fog) |
+| Segment 1 | Not there: the engine draws the one terrain and [does not tell its four segments apart](../../systems/terrain-drawing.md#open-points) |
 
 ### The random encounters
 
@@ -367,7 +367,7 @@ Both releases store the same:
 | 44, 49 | Off | 5000 | 5120 | 60000 | 30000 |
 | The others | Off | 10000 | 5120 | 240000 | 30000 |
 
-The option [RANDOM ENCOUNTERS](configuration.md#gameoptdat-collectors-edition) keeps four
+The option [RANDOM ENCOUNTERS](../configuration.md#gameoptdat-collectors-edition) keeps four
 numbers of its own (1.5C `006a3384` to `006a3390`, set by `004349c0`; Steam `007daae8` to
 `007daaf4`, set by `004401f0`), and the game adds one to each of the segment's wherever it
 reads it:
@@ -407,7 +407,7 @@ Steam release has the same three at `0047b810`, `0044ab40` and `0044b830`.
     35 in a level, and on the terrain below four times (15 − players), which is 56 for one
     player and 28 for eight.
 
-  `00464540` spawns the creatures: [random-encounters.md](../systems/random-encounters.md)
+  `00464540` spawns the creatures: [random-encounters.md](../../systems/random-encounters.md)
   has how, and [encounter-table.md](encounter-table.md) the tables of the executable that
   it draws them from. The rest is then number 4, and the wait 0. The Steam routine has the
   same tests with the same numbers.
@@ -419,7 +419,7 @@ Steam release has the same three at `0047b810`, `0044ab40` and `0044b830`.
   that moves the player does not add up the distance then either. `00442380` sets the byte
   while a creature outside the player is there and alive, is not a character whose script
   says to leave it out, and is in a
-  [mode](../systems/creature-behaviour.md#the-modes-of-a-creature) other than going about
+  [mode](../../systems/creature-behaviour.md#the-modes-of-a-creature) other than going about
   (1), staying (−1, 8, 9), dormant (13) and passed over (17). A free creature (0) counts
   only while one of its two timers runs, which a strike sets to its wait and half a second
   more (`0042cbb0`). That leaves a creature with its shield up, one that is held or was just
@@ -470,15 +470,15 @@ segments](encounter-table.md#the-table-of-a-place) come back from a saved game.
 
 The zoom is the same for every segment: 1.6 in the Collector's Edition (`0040cbf0`) and
 1.3 in the Steam release (`0040f8b0`). The size of the screen is divided by it in
-[the game's perspective](../systems/camera.md#the-perspective).
+[the game's perspective](../../systems/camera.md#the-perspective).
 
 The rest the loader stores straight into globals, with no routine or string to find them by
 in another build of the game:
 
 - The size of a lightmap sample at `0060070c`: 64 for every segment with levels, which is
-  the constant of [level.md](level.md#lightmaps-lf-and-ls), and 128 for the terrain.
+  the constant of [level.md](../level.md#lightmaps-lf-and-ls), and 128 for the terrain.
 - `006a3510`, set with the sky and for the terrain, without which `00401590` draws
-  nothing: it draws [the stars](../systems/sky-drawing.md#the-stars). `006a3514`, which
+  nothing: it draws [the stars](../../systems/sky-drawing.md#the-stars). `006a3514`, which
   has the screen cleared to black under the sky.
 
 ## Where the player arrives
@@ -492,7 +492,7 @@ a heading for the segment that is being loaded:
 | Heading | `0315e7d0` | `0347af00` |
 
 The heading counts 1024 to a full turn, as the
-[angles of a level's objects](level.md#units-and-axes) do.
+[angles of a level's objects](../level.md#units-and-axes) do.
 
 - **Segment 0** goes by the entry number (1.5C `006a33d0`): 44 positions with a heading, for
   the numbers 0 to 44 without 5, all at height 0. Any other number leaves the position as it
@@ -753,7 +753,7 @@ original data: it belongs in the user's data folder and never in the repository.
   (`00615028`, `006154c8`, `00615ef0`) and the routine that spawns them (`00464540`), and how
   the Steam release rests at a fire.
 - The Steam release's fog after a change of its [view
-  distance](configuration.md#the-view-distance-of-the-steam-release). Its frame routine
+  distance](../configuration.md#the-view-distance-of-the-steam-release). Its frame routine
   (`00453d80`) compares the distance in tiles with the one it saw last, and on a change
   sets the fog again (`0044deb0`): the loader's two starts, an end of 100 times the tiles
   and Direct3D's end at the far plane, which is 1,024 times the tiles. A segment loaded

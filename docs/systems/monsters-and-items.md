@@ -15,11 +15,11 @@ from 8 in the order they are loaded, up to 200 in a level and 240 on the terrain
 
 That routine
 
-1. reads the monster's record of [`D6MONS.DAT`](../formats/data-tables.md#d6monsdat) by
+1. reads the monster's record of [`D6MONS.DAT`](../formats/tables/data-tables.md#d6monsdat) by
    its number (`0049b9b0`). It does not check the number against the file. The code here
    refuses a number without a record;
 2. makes an object of the record's body type (`0047dff0`): the model and the scale that the
-   [body table](../formats/body-table.md) gives that number;
+   [body table](../formats/tables/body-table.md) gives that number;
 3. clears the angles about X and Z. A monster keeps its heading and nothing else;
 4. sets the monster down on the ground under it, unless its spawn flags say otherwise:
    [below](#setting-an-object-down);
@@ -61,7 +61,7 @@ type is set up with.
 ### The roll
 
 A monster's record has sixteen pieces of gear: a placement, a chance in percent and an item
-([data-tables.md](../formats/data-tables.md#d6monsdat)). The routines that copy the
+([data-tables.md](../formats/tables/data-tables.md#d6monsdat)). The routines that copy the
 record's numbers into a new creature (`00492700`, `00492790`) go through the pieces in
 order. A piece with placement 0 is skipped. For every other piece the game rolls a number
 from 0 to 99, and the creature gets the item when the roll is below the chance, which the
@@ -72,9 +72,9 @@ placement that both come up, it keeps the later. It has ten items at the most.
 
 The routine that dresses a creature (`0047e580`; Steam `004994a0`) goes through the items the
 creature has and attaches each that has the flag `0x200` of the [item
-table](../formats/item-table.md#flags), by the item's category and kind. An attachment point
+table](../formats/tables/item-table.md#flags), by the item's category and kind. An attachment point
 on the body is a socket, a number that stands for a bone
-([attachment-table.md](../formats/attachment-table.md#sockets)).
+([attachment-table.md](../formats/tables/attachment-table.md#sockets)).
 
 | Item | Where |
 |---|---|
@@ -95,17 +95,17 @@ their own for that body type. It then makes an object of that model and finds th
 socket in the body's model by its name. A creature has sixteen such objects at the most.
 
 Which socket a body type's shield and shoulders have, and which models it shows in place of
-others, is in the [attachment table](../formats/attachment-table.md).
+others, is in the [attachment table](../formats/tables/attachment-table.md).
 
 ### Texture swaps on a body
 
 Body armour, leg armour, gloves, boots and a belt are not meshes attached to the body.
 Each names a variant in its
-[item record](../formats/item-table.md#record-layout-in-the-executable), and the routine
+[item record](../formats/tables/item-table.md#record-layout-in-the-executable), and the routine
 that dresses a creature notes the variant of each part as it goes through the items,
 whether the item has the flag `0x200` or not. Of two items for one part the later
 counts. It then swaps some of the body's textures for others
-([body-texture-table.md](../formats/body-texture-table.md)):
+([body-texture-table.md](../formats/tables/body-texture-table.md)):
 
 - **A body type that the game dresses as the player**: body types 78, 80, 81 and 82, each of
   which has the armour textures of one of the player's body types. For each of the five parts
@@ -134,7 +134,7 @@ calls it in one place, when it has removed every monster and freed their models.
 A body type that the game dresses as the player has no hair of its own in its model. Once
 the items are attached, the dresser has another routine (`00482500`; Steam `00498f30`) give
 the creature the hair of its body type, by what the helm it shows leaves of the hair
-([attachment-table.md](../formats/attachment-table.md#the-rules-of-a-body-type)). The hair
+([attachment-table.md](../formats/tables/attachment-table.md#the-rules-of-a-body-type)). The hair
 is an item, and the game attaches it as it attaches any other: at socket 23, or in the place
 of the body's own hair when the item has the flag `0x80000`. Two of those four body types
 have hair.
@@ -144,7 +144,7 @@ have hair.
 The game draws a piece at the transform of its bone (`0048dad0`, `00472fa0`): in the pose the
 body has at that moment, multiplied by the body's world transform. The piece's axes are the
 bone's, divided by the scale of the body and multiplied by the scale that the [item-model
-table](../formats/item-model-table.md) gives the piece's model. So a sword is as long in the
+table](../formats/tables/item-model-table.md) gives the piece's model. So a sword is as long in the
 hand of a small body as in that of a large one.
 
 A piece worn in place of hair has no bone. Its model has the body's skeleton, and the game
@@ -156,7 +156,7 @@ the body ([creature-animation.md](creature-animation.md#what-a-creature-wears)).
 The routine that makes a creature's object (`0047dff0`; Steam `00495510`) marks the object of a
 monster as mirrored when the monster's creature number is odd, unless its body type is one of a
 list that the routine holds: 51 body types
-([attachment-table.md](../formats/attachment-table.md#the-rules-of-a-body-type)). The numbers
+([attachment-table.md](../formats/tables/attachment-table.md#the-rules-of-a-body-type)). The numbers
 below 8 are the player's, and a player character is mirrored by a mark on its character sheet instead.
 
 A mirrored object has its first axis negated when its matrix is built (`004735d0`), and its
@@ -190,7 +190,7 @@ first character is at `0311d820`.
 
 The peoples are numbered 0 the humans, 1 the elves, 2 the dwarves, 3 the wylvan, 4 the
 urgoth, 5 the zaur and 6 the thralls. A people and a sex make a body type of the
-[body table](../formats/body-table.md) (`004d7e90`): 30 and 32 the man and the woman of
+[body table](../formats/tables/body-table.md) (`004d7e90`): 30 and 32 the man and the woman of
 the humans, 65 and 66 those of the elves, 49 the dwarf, 64 the wylvan, 33 the urgoth,
 76 the zaur and 75 the thrall.
 
@@ -213,7 +213,7 @@ of the five parts of the body from what the player wears, as the dresser of a cr
 kind that is not from 0 to 18 counts as 0, a part that wears nothing. For each part it asks the
 routine that names the texture of a kind of armour for the player's body type, its skin, the kind
 and the part, and has the file `<folder><name>.bmp` put in the place of the texture
-([body-texture-table.md](../formats/body-texture-table.md#the-textures-of-a-player-character)).
+([body-texture-table.md](../formats/tables/body-texture-table.md#the-textures-of-a-player-character)).
 It then has a second routine (`00481390`; Steam `00497db0`) do the same for the textures of the
 head, by the body type, the skin and the colour of the hair.
 
@@ -259,12 +259,12 @@ The same routine attaches what the player shows of the items it wears, those wit
 
 A player shows no single shoulder piece, no hair that is an item it wears, no key and no
 gem. Once the items are attached, the routine gives the player [the hair of its
-looks](../formats/attachment-table.md#the-hair-of-a-look) by what its helm leaves of the
+looks](../formats/tables/attachment-table.md#the-hair-of-a-look) by what its helm leaves of the
 hair. A player whose body type is 1 has no armour on its body and no shoulder pieces.
 
 The routine that attaches a piece does not look the model of a player's piece up by the body
 type. A helm and a shoulder piece have a model for each people and each sex
-([attachment-table.md](../formats/attachment-table.md#the-models-of-a-player-character)),
+([attachment-table.md](../formats/tables/attachment-table.md#the-models-of-a-player-character)),
 which three routines give (`00510860`, `005108a0`, `005108e0`; Steam `00532560`, `005325a0`,
 `005325e0`): the model that the item names is the one that lies in the world, and the one of
 the people fits the head and the shoulders of its body. Any other piece has the model that
@@ -302,7 +302,7 @@ same.
 The routine that gives a creature the hair of its body type (`00482500`) reads the skin, the
 way and the colour from the record of a creature whose number is below 8, a player
 character, and takes three zeros for any other. The routine that picks the hair gives an
-item by them ([attachment-table.md](../formats/attachment-table.md#the-hair-of-a-look)), and
+item by them ([attachment-table.md](../formats/tables/attachment-table.md#the-hair-of-a-look)), and
 the game attaches it as it does [the hair of a monster's body
 type](#the-hair-of-a-body-type).
 
@@ -357,9 +357,9 @@ The loader hands an `I` record to the routine that makes an item lie in the worl
 flags.
 
 - The number is an item's, from 1 to the number of items of the
-  [item table](../formats/item-table.md).
+  [item table](../formats/tables/item-table.md).
 - The item lies as the model that its record names, a number of the
-  [item-model table](../formats/item-model-table.md), at the scale which that table gives
+  [item-model table](../formats/tables/item-model-table.md), at the scale which that table gives
   the model. A number past the table is refused.
 - It lies at the record's position, rotated by all three of its angles, as a
   [prop](model-drawing.md#the-transform-of-a-prop) is.
@@ -440,7 +440,7 @@ of a player in a body's textures, each with its colours alone, so a texture keep
 in both releases. For the thirteen body types with the textures of a player, every substitute of
 a bare part and of a head is a file that the game ships and replaces one texture of the body's
 model, whatever the skin and the colour. The exceptions are those of the
-[table](../formats/body-texture-table.md#the-textures-of-a-player-character): a few kinds of
+[table](../formats/tables/body-texture-table.md#the-textures-of-a-player-character): a few kinds of
 armour without a file, and the thrall guard's own model.
 
 With the rolls of the code here, 129 of the 254 monsters that the levels of the
@@ -461,7 +461,7 @@ dimensions of the one texture of the body that it replaces.
   overworld a piece worn in place of its hair is left out. A player whose body type is 1 is
   dressed as any other.
 - Whether a script, an event or the console can give [the one item that would end the
-  game](../formats/body-texture-table.md#armour-textures) by the file
+  game](../formats/tables/body-texture-table.md#armour-textures) by the file
   it asks for. The shops, the treasures and what the monsters carry do not.
 - The looks were compared with the names in the code and the files, not with the game
   on the screen.

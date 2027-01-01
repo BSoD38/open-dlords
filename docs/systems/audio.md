@@ -39,7 +39,7 @@ in IMA ADPCM. `DL_Theme.mp3` is an MP3 stream in a RIFF container. The films are
 not part of this page.
 
 A sound is named by its **cue**, its number in
-[`MONSOUND.DAT`](../formats/data-tables.md#monsounddat). The two versions have the same 742
+[`MONSOUND.DAT`](../formats/tables/data-tables.md#monsounddat). The two versions have the same 742
 cues; the one difference is that cue 529 is resident in Steam.
 
 ## Categories
@@ -102,14 +102,14 @@ The counts are of triggers, the same in both versions.
 | 97, effect | 1 | 62 (42), 19 (32) |
 | 94, spawner | 9; 11 for its effect | 60 (13); 54 (46), 63 (13) |
 | 76, spawn | 8 | none set |
-| 5, 6, 35, 36, 47, 105, doors | 3; 4 for 35, 36, 105; 6 for 47 | a row of [the sounds of doors](../formats/scene-tables.md#the-sounds-of-doors) |
+| 5, 6, 35, 36, 47, 105, doors | 3; 4 for 35, 36, 105; 6 for 47 | a row of [the sounds of doors](../formats/tables/scene-tables.md#the-sounds-of-doors) |
 
 Opcode 64 plays the sound of the prop itself. The scripts of the NPCs have `playsfx` and
 `playefx`.
 
 ### Creatures
 
-The sixteen groups of [`D6MONSND.DAT`](../formats/data-tables.md#d6monsnddat) are the voices
+The sixteen groups of [`D6MONSND.DAT`](../formats/tables/data-tables.md#d6monsnddat) are the voices
 of a creature. One of the cues of a group is picked at random, and the group is then quiet for
 its cooldown plus a random part of the same length (`00497ef0`).
 
@@ -133,7 +133,7 @@ replaced at random by the cue 2 higher. A creature does not play the same cue tw
 
 ### Loops
 
-- A **prop** of a kind with a [range of sound](../formats/data-tables.md#d6propdat) plays its
+- A **prop** of a kind with a [range of sound](../formats/tables/data-tables.md#d6propdat) plays its
   sound again and again while the player is nearer to it than that range (`00454300`). The
   sound comes from above the prop, by the height in its record, or by 512 units for a kind
   that does not give its size. A prop that is hidden or switched off sounds too, and one that

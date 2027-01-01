@@ -173,8 +173,8 @@ Move showing(Move move, std::size_t action) {
     return move;
 }
 
-// The weapon stance that gives a human-shaped body type the swings of a player character (docs/formats/body-table.md,
-// "Styles"): 1, 2, 3, 5 or 6. 0 for a body type that does not fight like a player.
+// The weapon stance that gives a human-shaped body type the swings of a player character
+// (docs/formats/tables/body-table.md, "Styles"): 1, 2, 3, 5 or 6. 0 for a body type that does not fight like a player.
 int stance_of(std::size_t body_type) {
     switch (body_type) {
     case 0x3E:

@@ -15,7 +15,7 @@
 namespace odl::data {
 
 // A kind of particle emitter, as the game's executable sets it up
-// (docs/formats/effect-table.md).
+// (docs/formats/tables/effect-table.md).
 struct EmitterKind {
     enum class Blend : std::uint8_t { Additive, Alpha, Multiply };
 

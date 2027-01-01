@@ -7,7 +7,7 @@
 #include "model_sun.glsl"
 #include "model_lighting.glsl"
 
-// A corner of a leaf: docs/formats/model-table.md#leaves.
+// A corner of a leaf: docs/formats/tables/model-table.md#leaves.
 // xyz: the leaf's bind position; w: the size of the quad in model units
 layout(location = 0) in vec4 bind_position_and_size;
 layout(location = 1) in vec3 corner_and_lead; // xy: corner of a centred unit quad; z: phase lead on the wind

@@ -2,7 +2,7 @@
 
 The game has a creature do things by the number of an **action**: walk, strike, be hit, die.
 What it plays for each, how, and over how many seconds it eases it in is code in two
-routines of the executables. [creature-animation.md](../systems/creature-animation.md) has
+routines of the executables. [creature-animation.md](../../systems/creature-animation.md) has
 how the game uses them.
 
 | | 1.5C | Steam |

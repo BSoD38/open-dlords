@@ -82,7 +82,7 @@ text is at its top left corner unless it is centred:
   worn if that is not 0, else its icon, and icon 34 for a number outside 0 to 670. The
   icons are bitmaps of `interface/icons/`, green where they show nothing. Their 671 file
   names are a table of the program, and the import has them in
-  [`icons.odl`](../../formats/icon-table.md). The three lockpicks have a second icon, 66 × 33,
+  [`icons.odl`](../../formats/tables/icon-table.md). The three lockpicks have a second icon, 66 × 33,
   which ends 4 pixels above the first button. The buttons are drawn after the icon, so until
   the player starts they cover what a higher icon has below its upper 37 pixels.
 - **The title and the kind are put in capitals** (1.5C `0048a660`), the letters a to z
@@ -118,7 +118,7 @@ are drawn. A text stands on the line that is given:
 | The cover, then the red rectangle | | 272 × 38 at the most | 52, 205 |
 | A frame for each symbol to find | 142 | 56 × 56 at 411, 226 | 52 and 54 more for each, at 259 down |
 | The symbol to find | | 38 × 38 | 8 across and 8 down in its frame |
-| The three places of the lockpicks | | [The icon of the item](../../formats/icon-table.md#the-icons-of-the-items-in-the-steam-edition), 52 × 52 | 44 and 54 more for each, at 352 down |
+| The three places of the lockpicks | | [The icon of the item](../../formats/tables/icon-table.md#the-icons-of-the-items-in-the-steam-edition), 52 × 52 | 44 and 54 more for each, at 352 down |
 | The hint | | Atlas font 34 | 126 across, on the lines at 275 and 300 |
 
 - **The words of the buttons** are PICKLOCK or DISARM, BASH and LEAVE, in capitals
@@ -169,7 +169,7 @@ lock or a trap, `Ui::draw` adds its sprites from
 [the attempt of the game program](../scene-logic.md#what-the-code-here-does).
 
 With the part, `Ui` reads every icon of an item that
-[`icons.odl`](../../formats/icon-table.md) names, into one texture. The icon on the screen is
+[`icons.odl`](../../formats/tables/icon-table.md) names, into one texture. The icon on the screen is
 the one that the game picks for the item (`Ui::lock_screen_icon`), scaled as the screen is.
 A game of Steam has [the icons of its atlases](#the-lock-screen-of-steam) instead, 52 × 52,
 and the item that was chosen has the icon that Steam's screen gives it.
@@ -203,7 +203,7 @@ of a piece is rounded to a pixel by itself, and the texts are scaled and not rou
 `Ui` reads its two textures, its five atlas fonts and its words when the part shows the
 role. With it, `Ui` reads the three atlases of the icons of the items, and keeps a region
 for each of the 671 icon numbers: `ui::SteamItemIcons` (`engine/ui/item_icons.h`) says
-[where an icon is](../../formats/icon-table.md#the-icons-of-the-items-in-the-steam-edition).
+[where an icon is](../../formats/tables/icon-table.md#the-icons-of-the-items-in-the-steam-edition).
 The item has the icon of its record, never the one for when it is worn, and icon 0 for a
 number outside 0 to 670 (steam `0044dc56`).
 

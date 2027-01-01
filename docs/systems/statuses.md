@@ -229,7 +229,7 @@ The clock behind it **runs on while nothing is missing**, and only the loading o
 it. After a minute of good health the first wound closes at once by up to a minute's worth.
 
 **In the Steam release** it is (Vitality + level) / 10 a second, five times as fast in camp,
-times what the gear adds: the sum of [its numbers](../formats/item-table.md#regeneration). It stops
+times what the gear adds: the sum of [its numbers](../formats/tables/item-table.md#regeneration). It stops
 during a cast and for 5 seconds after an attack or a missile that meets somebody, even one that
 misses, and after a cast begun at a foe, whether the player or its foe did it (`03412360`). It starts
 anew then.

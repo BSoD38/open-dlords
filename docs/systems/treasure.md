@@ -1,7 +1,7 @@
 # Treasure and shops
 
 How the game decides what chests, broken props, dead creatures and shops hold. The tables behind it are in [the data
-tables](../formats/data-tables.md).
+tables](../formats/tables/data-tables.md).
 
 **Source:** the code of the Collector's Edition. Rolling a record, and what containers, broken props and the dead drop, were
 compared with Steam; the differences are pointed out.
@@ -90,7 +90,7 @@ attached to a bone, then its treasure. Of what was attached, these are lost: wha
 owner, ammunition, thrown weapons, what cannot be picked up, and two times in three what the
 shops never run out of. Beside the body fall:
 
-- an item with a text or a [trigger](../formats/item-table.md) of its own for when it is
+- an item with a text or a [trigger](../formats/tables/item-table.md) of its own for when it is
   picked up;
 - whatever there is no more room for;
 - everything of body types 53, 56, 85, 156 and 157, which are gone 0.1 seconds after they have
@@ -129,7 +129,7 @@ was [shot or thrown](combat/missiles.md#how-a-missile-flies). It goes at once wh
 
 In the Collector's Edition every item is as its record says, and whole. In the Steam release the
 weapons, the armour, the shields and the jewellery have [quality 6 in the item
-table](../formats/item-table.md), which stands for one that is rolled. The roll goes by a level:
+table](../formats/tables/item-table.md), which stands for one that is rolled. The roll goes by a level:
 
 | Found | Level |
 |---|---|
@@ -161,7 +161,7 @@ One of quality 2 or better has bonuses, with t = 1, or 2 for quality 4 and 3 for
   fourth. Above 5 any of them comes up, but a weapon never has the fourth.
 - The attributes are any but Honor. What is of the gear is the parry, the strike, critical
   hits, the attack delay, the influence or the power. The [numbers of the
-  bonuses](../formats/item-table.md#item-instances) are with the item's record.
+  bonuses](../formats/tables/item-table.md#item-instances) are with the item's record.
 
 **The kit of a new character** (`0052cf40`) is not rolled: an item of quality 6 gets its lowest
 quality, and grade 1, or 2 when that quality is above 2.
@@ -178,7 +178,7 @@ quality, and grade 1, or 2 when that quality is above 2.
 - **A trigger** sets a state flag: 4 sets flag 65 of segment 49, 6 flag 23 of segment 48, 7 flag 37
   of segment 0, 8 flag 136 of segment 45 and 9 flag 23 of segment 9. Trigger 3 sets flag 130 of
   segment 45, for one item that is placed there. Trigger 2 switches [random
-  encounters](../formats/segment-table.md) on.
+  encounters](../formats/tables/segment-table.md) on.
 
 ## Shop stock
 

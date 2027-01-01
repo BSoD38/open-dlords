@@ -109,7 +109,7 @@ struct SceneRules {
     std::vector<Ladder> ladders;
     std::vector<Passage> passages;
     // The strings of D6STRING.DAT that replace those of some passages by the flags of their segment, from number 1:
-    // docs/formats/scene-tables.md.
+    // docs/formats/tables/scene-tables.md.
     std::array<std::uint16_t, other_passage_strings> other_strings_of_passages{};
 
     static SceneRules parse(std::span<const std::byte> file);

@@ -29,7 +29,7 @@ a few small tables in the executable.
 
 Both releases have the same sockets, the same rules for every body type and the same tables of
 models. How the game uses them is in
-[monsters-and-items.md](../systems/monsters-and-items.md#what-a-monster-wears-and-holds).
+[monsters-and-items.md](../../systems/monsters-and-items.md#what-a-monster-wears-and-holds).
 
 ## Sockets
 
@@ -77,13 +77,13 @@ A body type is an entry of the [body table](body-table.md).
   They are 0 for any other creature. With those at 0, seven body types have hair: an item for
   a bare head, most of them another under a helm of kind 1, and none under a helm of kind 4.
   The game gives this hair to the creatures that it [dresses as the
-  player](../systems/monsters-and-items.md#the-hair-of-a-body-type).
+  player](../../systems/monsters-and-items.md#the-hair-of-a-body-type).
 
 ## The hair of a look
 
 The player picks the skin of a player character, one of seven or three ways to wear its hair,
 and one of four colours
-([monsters-and-items.md](../systems/monsters-and-items.md#the-looks-of-a-player-character)).
+([monsters-and-items.md](../../systems/monsters-and-items.md#the-looks-of-a-player-character)).
 The routine that picks the hair gives other items for them on seven body types:
 
 | Body type | Hair |
@@ -126,7 +126,7 @@ For a player character the attaching routine looks up neither of those tables. I
 three routines of its own for the model of a helm and for those of the two pieces of a
 pair of shoulder pieces, each with the model that the item names, the player's people and
 its sex
-([monsters-and-items.md](../systems/monsters-and-items.md#what-a-player-wears-and-holds)).
+([monsters-and-items.md](../../systems/monsters-and-items.md#what-a-player-wears-and-holds)).
 
 - A list of 24 models of helms, each with the number of a row, and a table of rows: 16
   peoples to the row, and for each a male and a female model.

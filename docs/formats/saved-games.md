@@ -115,11 +115,11 @@ The header is 27 × i32: an offset and a count for each part.
 | 18, 19 | Areas | i32 number, i16, 3 × u8 |
 | 20, 21 | Specials | i32 number, i16, 3 × u8 |
 | 22, 23 | Switches | i32 number, i16, 3 × u8, i16 |
-| 24, 25 | Traps | i32 number, then of [the record](scene-tables.md) the effects, the effect picked, the status, the state, how often the trap has gone off, and the 6 bytes at 22 |
+| 24, 25 | Traps | i32 number, then of [the record](tables/scene-tables.md) the effects, the effect picked, the status, the state, how often the trap has gone off, and the 6 bytes at 22 |
 | 14, 15 | Settings and the queue of events | See below |
 
 The parts stand in the file in the order of this table. The five
-[tables of the scene](scene-tables.md) begin with their count again, and hold for every record
+[tables of the scene](tables/scene-tables.md) begin with their count again, and hold for every record
 what the game changes of it as it runs (`00515020`, `00538860`).
 
 **Objects.** i32 number of the next one, i32 how many there are, i32, 16 × i32 where each
@@ -144,18 +144,18 @@ After them come i32 count and as many records of 0x24 bytes: the objects that
 
 **Creatures.** Up to 32 pairs of numbers as i32 count, 32 × i32 and 32 × i32. The rest is not
 there for the overworld: i32 the number after the last one, and for each creature its number,
-its position and turn, its copy of the [monster record](data-tables.md) (0xC8 or 0x1E0 bytes),
+its position and turn, its copy of the [monster record](tables/data-tables.md) (0xC8 or 0x1E0 bytes),
 its [statuses](../systems/statuses.md) (0x78 or 0x120), the block of numbers that a member has
 too (0x12C or 0x160), its timers, and where it is on its way. An i16 that is not −1 has 0x12
 bytes after it: the creatures that go together with it.
 
 **Scripts.** i32 count, 128 × i32 which script is whose, and for each everything that
 [an NPC script](../systems/npc-scripts.md#what-a-saved-game-has) has: the stock of a trader in
-[records of an item](item-table.md#item-instances) with a price each, flags, timers, the queue
+[records of an item](tables/item-table.md#item-instances) with a price each, flags, timers, the queue
 of actions with their arguments, and the handlers.
 
 **Settings.** i32 number of the segment; the switch and the four numbers of the
-[random encounters](segment-table.md#the-random-encounters); 8 × i32; the direction and the
+[random encounters](tables/segment-table.md#the-random-encounters); 8 × i32; the direction and the
 place of the four [chessmen](../systems/event-instructions.md#the-chessmen); i32 count and 32
 × 32 bytes of beams; the eight places of the segment that
 [hold an item](../systems/event-instructions.md#items); the 16
@@ -197,7 +197,7 @@ bytes of the event and i32 the trigger that it is of.
 | 64 × 256 × u8 ★ | [State flags](../systems/scene-logic.md) of each segment |
 | 32 × i32 ★ | `wtimer`, in milliseconds |
 | 256 × i32 ★ | `globalflag` |
-| 64 × 40 bytes | [The encounter table of each level](encounter-table.md#the-table-of-a-place) |
+| 64 × 40 bytes | [The encounter table of each level](tables/encounter-table.md#the-table-of-a-place) |
 | 64 × i32, 64 × 3 floats, 8 × i32, 8 × 3 floats ★ | Always 0: no routine writes them |
 | i32 | Fountains |
 | 32 bytes each | What drinking from each of them has done (`005163f0`, `00539ee0`) |
@@ -232,7 +232,7 @@ Everything that belongs to the character itself. The offsets that have been read
 |---|---|---|---|
 | 0x08 | 0x08 | char[0x20] | Name |
 | 0x28 | 0x28 | i16 | Gender: 0 male, 1 female |
-| 0x2A | 0x2A | i16 | [Race](character-tables.md) |
+| 0x2A | 0x2A | i16 | [Race](tables/character-tables.md) |
 | 0x2E | 0x2E | 5 × i8 | Classes in the order taken, negative until the quest for it is done |
 | 0x41 | 0x41 | i16 | Condition: 0 well, 3 and up dead |
 | 0x43 | 0x43 | 6 × 2 × i16 | Each attribute: with gear, and without |
@@ -249,7 +249,7 @@ Everything that belongs to the character itself. The offsets that have been read
 | 0x3A0 | 0x3BA | 256 bytes | Quests |
 | 0x7C8 | not read | i32, i32 | How tired [mending](../systems/inventory.md#mending) has made the player, and the milliseconds towards the next point that goes off |
 | 0x7D0 | not read | i32, i32 | The same for [identifying](../systems/inventory.md#identifying) |
-| 0x844 | 0x85E | records | The pack: 256 places of 20 bytes, or 405 of 48. See [an item](item-table.md#item-instances) |
+| 0x844 | 0x85E | records | The pack: 256 places of 20 bytes, or 405 of 48. See [an item](tables/item-table.md#item-instances) |
 | | 0x550E | 24 × 3 × i32 | The quick slots, two rows of twelve: 1 for one with an item, the place in the pack, and the number of the item. The place is −1 once the item is gone, and the slot waits for another of the same number (`004f9530`, `004f95a0`) |
 
 [Character growth](../systems/character-growth.md) says what these numbers do.
@@ -259,7 +259,7 @@ Everything that belongs to the character itself. The offsets that have been read
 - **The clock, the flags and the timers** come back, twice: from `D6WORLD.DAT` and then from
   the state.
 - **The encounter tables** come back only for [segments 45 and
-  49](encounter-table.md#the-table-of-a-place).
+  49](tables/encounter-table.md#the-table-of-a-place).
 - **On the overworld** the members are put inside the blocks that are loaded around the
   position of the state (`00532640`).
 - **A network game** takes from the state no more than the world needs. The members' own

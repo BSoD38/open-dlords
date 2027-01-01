@@ -49,11 +49,11 @@ once and, when more than one player is in the game, sends it to the others.
 | Target | The object that it is aimed at, or 0 |
 | Spell | The number of a spell that the effect carries, or -1 |
 | A flag | 0 or 1 |
-| Where on the source | `0x40000000` plus a [socket](../../formats/attachment-table.md#sockets) of the source's body, `0x20000000` plus the number of an item, 0 or -1 |
+| Where on the source | `0x40000000` plus a [socket](../../formats/tables/attachment-table.md#sockets) of the source's body, `0x20000000` plus the number of an item, 0 or -1 |
 
 The spell is what the effect does where it ends: the routine that [applies a
 spell](#spells) takes it from there. It is the number of a record of the game's [table of
-spells](../../formats/character-tables.md#spells).
+spells](../../formats/tables/character-tables.md#spells).
 
 ## Delayed actions
 
@@ -229,7 +229,7 @@ In Steam:
 ## Weapons and items
 
 **A weapon that shoots magic** (`0042bd10`) uses one of its charges and queues a missile by the
-[kind of its charges](../../formats/item-table.md), both for a creature and for a player. Both
+[kind of its charges](../../formats/tables/item-table.md), both for a creature and for a player. Both
 releases have the same table:
 
 | Number | Kinds queued | Spell | After |
@@ -253,7 +253,7 @@ The same routine has one case of its own: one item, in the hand of one kind of c
 launches kind 21 at a creature of another kind, if there is one in the level.
 
 **An item that is invoked** casts its spell through the routine above (`00424070`). An item
-with 1 for [its invoking](../../formats/item-table.md) is special: in two levels it launches
+with 1 for [its invoking](../../formats/tables/item-table.md) is special: in two levels it launches
 kind 128 from its user at one creature of the level, or 8,192 units ahead when that creature
 is not there.
 
@@ -341,7 +341,7 @@ ends the case: its status 28 launches kind 40 alone (`004667c0`).
 The routine that gives a creature a [condition](../statuses.md#the-conditions) puts a kind on it
 too (`0041dae0`): 12 for condition 0, 16 for 1, 10 for 2, 18 for 8 and 30 for 13.
 The conditions are a list of their own and not the six types that a creature
-[resists](../../formats/data-tables.md#d6monsdat): the routine that gives one (`0041ddc0`) takes
+[resists](../../formats/tables/data-tables.md#d6monsdat): the routine that gives one (`0041ddc0`) takes
 one of each. The pairs that were read: conditions 0, 3, 8 and 13 are rolled against the
 resistance to petrification, 7 against gas and 12 against ice (`0041e8c0`, `0041f7a0`,
 `00425250`). They sit at socket 10, and that of 13 at 24. The Steam release's routine also launches
@@ -363,11 +363,11 @@ the kind and the spell that the missile carries:
 
 **A [prop that breaks](../prop-animation.md#a-prop-that-breaks)** launches the kind that a table of
 two entries gives for the number at 0x32 of the prop's
-[record](../../formats/data-tables.md#d6propdat), 512 units above it (`0053b420`): kind 113
+[record](../../formats/tables/data-tables.md#d6propdat), 512 units above it (`0053b420`): kind 113
 for the first and nothing for the second, each with a sound.
 
 **An event** of a level launches the effect that its trigger names
-([scene tables](../../formats/scene-tables.md)). Six opcodes take an effect, a sound and a
+([scene tables](../../formats/tables/scene-tables.md)). Six opcodes take an effect, a sound and a
 spell among their arguments and [launch it as they
 run](../event-instructions.md#effects-sounds-and-lights) (`004545a0`):
 

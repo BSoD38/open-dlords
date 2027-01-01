@@ -1,7 +1,7 @@
 # Drawing a model
 
 How the game draws a model: its pose, its textures and its light. What the name of a texture changes is in [the texture
-rules](../formats/texture-rules.md), and how models are stored is in [the Granny format](../formats/gr2.md).
+rules](../formats/tables/texture-rules.md), and how models are stored is in [the Granny format](../formats/gr2.md).
 
 `odl::model` and `odl::render` implement this page, and [the viewer](../viewer/README.md) shows the result.
 
@@ -33,8 +33,8 @@ several parts whose bones rest apart is whole once its animation poses it.
 
 All but three of the files with a model have an animation of their own, and a model can have
 more in other files. An object keeps them by number: the [model
-table](../formats/model-table.md#animations) lists those of a prop, the [body
-table](../formats/body-table.md#the-numbers) those of a creature. Four routines start one
+table](../formats/tables/model-table.md#animations) lists those of a prop, the [body
+table](../formats/tables/body-table.md#the-numbers) those of a creature. Four routines start one
 (`0046f6a0`, `004701e0`, `004704e0`, `00470770`). Each takes the animation's number and a
 loop count, 0 for looping without end, and each plays it on the instance of the file's
 **first model**. The other models of a file get no animation and stay in the rest pose of
@@ -177,7 +177,7 @@ the axes and the position of step 1, in model space, the file's coordinate syste
    Each angle is wrapped into one turn first. A 90-degree rotation about X takes Y to Z, one
    about Z takes X to Y, and one about Y takes Z to X.
 3. Each axis is multiplied by the model's scale. The scale is the
-   [model table's](../formats/model-table.md#scale), kept with the model's file when it is
+   [model table's](../formats/tables/model-table.md#scale), kept with the model's file when it is
    loaded (`0050e610`) and copied to every object made of it.
 4. The position (x, y, z) of the object becomes (x, −z, y), which the 90-degree rotation of
    the world matrix takes back to (x, y, z).
@@ -236,7 +236,7 @@ the box's diagonal the radius. A mesh whose name starts with `NOCOLL_`, or whose
 does, is excluded from the box; no prop that a level places has such a mesh.
 
 Until its bounds are computed, an object has a bounding sphere made from the radius and
-height of its kind (`00483350`; [data-tables.md](../formats/data-tables.md#d6propdat)), and
+height of its kind (`00483350`; [data-tables.md](../formats/tables/data-tables.md#d6propdat)), and
 an object without a model keeps that. One kind of prop, a large bush that no level places,
 has its radius set to twice the larger of the two afterwards (`0050e7e0`).
 
@@ -271,7 +271,7 @@ a file.
 
 The routine that makes a prop has a case for each of 64 kinds in which it hands a light to
 the routine that keeps one (`0048ab20`, from 17 places in `0050e7e0`): a position, a colour
-and a range of 2,560 to 32,768 world units. [prop-lights.md](../formats/prop-lights.md) has
+and a range of 2,560 to 32,768 world units. [prop-lights.md](../formats/tables/prop-lights.md) has
 what the cases do. The torches, braziers, lanterns, candles and fire stones carry such a
 light, and so do windows, tapestries, thrones and the islands of the shadow realm.
 
@@ -327,7 +327,7 @@ The factors are 1.33, 0.5 and 0.5 in the Collector's Edition and 1.33, 0.5 and 0
 Steam release, which so has everything take more of the ambient light. In a level, a prop of
 one of 46 kinds that the code lists (`0048d480`) takes the three numbers of its model
 instead, and a prop of one of 11 more has its `b` set to 0
-([prop-lights.md](../formats/prop-lights.md#the-light-factors-of-a-kind)). Bushes are of the
+([prop-lights.md](../formats/tables/prop-lights.md#the-light-factors-of-a-kind)). Bushes are of the
 46: with 0.6 for `a` and 1.9 for `c` a bush is lit more evenly than an object beside it.
 
 A model that no light reaches is black, whatever its texture. A texture with the unlit trait
@@ -395,7 +395,7 @@ that a wall cuts off or lets through, and `odl::level::lighting_by` weights the 
 the object. `odl::level::lighting_of` is the first and the last of these at once, for an
 object that keeps nothing between frames. `odl::level::point_lights` makes the lights of a
 level's files. `odl::level::carried_lights` makes the lights of a placed prop from the
-imported table ([prop-lights.md](../formats/prop-lights.md#getting-the-table)), with
+imported table ([prop-lights.md](../formats/tables/prop-lights.md#getting-the-table)), with
 `odl::level::bone_world_position` for the world-space position of a bone.
 `PropLightTable::factors_of` of that table gives the factors of a prop, by its kind and its
 model, as the game has them where there is no terrain.
@@ -540,8 +540,8 @@ near one, since the near one wrote no depth. That is what the comparison in the 
 
 ## Leaves
 
-A model that the [model table](../formats/model-table.md#leaves) gives leaves has a
-billboard, a quad with the texture of a [sprite kind](../formats/sprite-kinds.md), at each of
+A model that the [model table](../formats/tables/model-table.md#leaves) gives leaves has a
+billboard, a quad with the texture of a [sprite kind](../formats/tables/sprite-kinds.md), at each of
 its leaf bones. The game draws them after the meshes of the object (`0052b670`, Steam
 `005504b0`), each quad by itself (`0052b280`, Steam `005500e0`):
 
@@ -553,7 +553,7 @@ its leaf bones. The game draws them after the meshes of the object (`0052b670`, 
   vertical, its top is `d × x` instead, `x` being the world's X axis, and its right
   `top × d`. The quad rotates in its own plane where the one rule takes over from the other.
 - The wind rolls it about `d` and offsets it along its own right and top, by the two numbers
-  of [the wind](../formats/model-table.md#leaves).
+  of [the wind](../formats/tables/model-table.md#leaves).
 - The first row of its texture is at its top.
 - It is drawn with the shaders and the lights of its object, as a surface whose normal points
   from its centre to the camera. So a whole leaf takes the object's main light by how the

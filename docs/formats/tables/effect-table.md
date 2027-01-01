@@ -1,6 +1,6 @@
 # The effect table
 
-The game [draws its effects](../systems/effects/README.md) with textures that it knows by a
+The game [draws its effects](../../systems/effects/README.md) with textures that it knows by a
 number, with particle emitters of 90 kinds and with 30 models. None of the three lists is in
 a data file: the executable holds the names of the texture files in a routine, sets up the
 kinds of emitter in another and has the models in a table. The importer takes them out, into
@@ -20,7 +20,7 @@ one table.
 An effect texture has a number from 1 to 140. The routine that names them writes the path
 of a file under the install into a buffer, for the numbers it knows, and leaves the buffer
 alone for the others: 76 numbers have a file. The files are [AL8 and AL4
-textures](al-texture.md) in one folder of the install, four of them AL4, most with several
+textures](../al-texture.md) in one folder of the install, four of them AL4, most with several
 frames. The folder holds four files that no number names.
 
 The Steam release has one more number, 141, whose file is in a folder of its own. Its naming
@@ -58,7 +58,7 @@ A record of the table in the game's memory, as the set-up routine fills it:
 The two releases have the same 90 kinds, but for two kinds that the Steam release draws lit.
 
 Six kinds have particles that [circle their
-emitter](../systems/effects/particles.md), and for those some numbers
+emitter](../../systems/effects/particles.md), and for those some numbers
 mean something else: the number at 0x18 is how far out the particles are, the speed is how
 fast they go round, in 1,024ths of a turn a second, and of the direction the game uses the
 first number alone, once the vector is of unit length. One kind is drawn as rings of sprites:
@@ -92,7 +92,7 @@ widens, and the range of its speed how fast a ring turns.
 | 0x8000000 | Is drawn from the farthest of its emitter to the nearest | Done |
 
 The flags 0x2 and 0x40000 are set for some kinds, and nothing was found to read them. The
-[drawing page](../systems/effects/particles.md) has what each flag does
+[drawing page](../../systems/effects/particles.md) has what each flag does
 in full.
 
 ## The models
@@ -112,7 +112,7 @@ one that plays once the model is loaded:
 | The others | 0: that of the model's own file |
 
 The scale in the table shows nowhere: an effect draws its model at [a scale of its
-kind](../systems/effects/kinds.md#models). Nothing was found to use models 23 and 24, and
+kind](../../systems/effects/kinds.md#models). Nothing was found to use models 23 and 24, and
 model 29 is the pointer over the creature that is aimed at (`005253d0`).
 
 ## Getting the table

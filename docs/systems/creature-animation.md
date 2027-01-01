@@ -1,6 +1,6 @@
 # Creature animation
 
-Which animation a creature plays, and when. Every [body type](../formats/body-table.md) has a numbered list of
+Which animation a creature plays, and when. Every [body type](../formats/tables/body-table.md) has a numbered list of
 animations; how a single one moves the model is explained in [model drawing](model-drawing.md#playing-an-animation).
 
 **Source:** the code of the Collector's Edition (1.5C). Steam does the same, except that its routines also take a speed.
@@ -85,7 +85,7 @@ The rest of the game does not ask for animation numbers. It asks one of two rout
 **action**, a number from 0 to 166 (to 168 in the Steam release), for a creature. The
 routine picks the animation's number, the playback mode and the time to ease over. For most
 actions those are fixed; each action belongs to one of the two routines. The [action
-table](../formats/action-table.md) has them all.
+table](../formats/tables/action-table.md) has them all.
 
 ### States (`00449fb0`)
 
@@ -180,8 +180,8 @@ such a piece the animation that its body is in.
 
 ## What the code here does
 
-- The [body table](../formats/body-table.md#getting-the-table) gives each body type's animations
-  by number and the styles, and the [action table](../formats/action-table.md) what the
+- The [body table](../formats/tables/body-table.md#getting-the-table) gives each body type's animations
+  by number and the styles, and the [action table](../formats/tables/action-table.md) what the
   actions play.
 - `odl::model::Playback` is what a model plays at once: the animations with their weights
   and their easing, as the four routines start them. It depends on the time alone, so that a

@@ -92,7 +92,7 @@ fit when n is above 15, and the skull stands at the row times 311 / r.
 
 **An icon**
 
-- is the bitmap of [the icon table](../../formats/icon-table.md), 34 for a number that is not in
+- is the bitmap of [the icon table](../../formats/tables/icon-table.md), 34 for a number that is not in
   it, at its own size;
 - has the wear of armour, belts and shields over it (1.5C `004e1f40`): red 240 at an alpha
   of 64, 4 inside the icon at the left, the right and the bottom, and as high as the part

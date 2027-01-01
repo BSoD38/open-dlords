@@ -12,7 +12,7 @@ the code, read [the parts of the code](code-parts.md) and then the page of the s
 - [The parts of the code](code-parts.md)
 - [Reverse-engineering guide](reverse-engineering.md)
 - [What files the two versions have](inventory.md)
-- [File formats](formats/README.md)
+- [File formats](formats/README.md), and [the tables](formats/tables/README.md) of items, models, segments and so on
 
 ## How the game works
 

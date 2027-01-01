@@ -86,12 +86,12 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
 - Some tables are not loaded from files but built by very long routines of constant stores,
   which the decompiler gives up on. Read them with `Disasm` and get their result with
   `Emulate`. The importer must then be able to get the same result without Ghidra, as it
-  does for the item table; see [formats/item-table.md](formats/item-table.md).
+  does for the item table; see [formats/item-table.md](formats/tables/item-table.md).
 - Other tables exist only as the arguments of calls, spread over the cases of a switch,
   such as the levels of each segment. Do not read them out of the decompiler's text: run the
   routine once for each case with every call replaced by a stub that notes its arguments.
   The importer's interpreter does this; see
-  [formats/segment-table.md](formats/segment-table.md#getting-the-table). The stub has to
+  [formats/segment-table.md](formats/tables/segment-table.md#getting-the-table). The stub has to
   take the arguments off the stack when the real routine would, which the operand of that
   routine's `RET` tells, and has to answer what keeps the caller on the path of interest.
 - `Xrefs` knows the references of analysed functions alone. A routine that is reached only
@@ -108,25 +108,25 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
 - A routine without strings cannot be told by the size of the numbers it is given: the Steam
   loader passes 1024 to the routine that reads the model of the sky, a number as good as a
   view distance. Tell it by something it has to do, such as the routines it calls; see step
-  7 in [formats/segment-table.md](formats/segment-table.md#getting-the-table).
+  7 in [formats/segment-table.md](formats/tables/segment-table.md#getting-the-table).
 - A routine that works from the game's objects can still be run without them. Point what it
   loads at unmapped addresses: the address of the read that fails tells which object it
   wanted and which field. Put the value there and run it again. To learn which global a
   result goes to, feed in numbers that cannot be mistaken for each other. The importer finds
   where the player arrives this way; see steps 8 to 12 in
-  [formats/segment-table.md](formats/segment-table.md#getting-the-table).
+  [formats/segment-table.md](formats/tables/segment-table.md#getting-the-table).
 - What a routine hands to Direct3D can be read without a device. Leave the device's pointer
   at zero and map the first page of memory: the pointers the routine follows all read as
   zero, and the call of the device's method names a routine at address 0. Take that call
   for the method and read its arguments from the stack; a method of a COM object takes them
   off itself. The importer reads the colour of the fog this way; see steps 13 to 16 in
-  [formats/segment-table.md](formats/segment-table.md#getting-the-table).
+  [formats/segment-table.md](formats/tables/segment-table.md#getting-the-table).
 - An executable has no list of where its routines start. To find the routine around an
   instruction, take the addresses below it that some `CALL` targets and run from each: the
   first of them from which a run arrives at the instruction is the entry. An address inside
   the routine also arrives there, so do not take the nearest. The importer finds the frame
   routine this way from its call of the colour routine; see step 17 in
-  [formats/segment-table.md](formats/segment-table.md#getting-the-table).
+  [formats/segment-table.md](formats/tables/segment-table.md#getting-the-table).
 - Text from `D6STRING.DAT` does not show up as strings in the code. The loader (1.5C
   `004450e0`) keeps one pointer per string in arrays, a block of string numbers each, and
   code refers to those pointers. To name one, find its array in the loader. Strings 5000

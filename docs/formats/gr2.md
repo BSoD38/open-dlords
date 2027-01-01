@@ -21,7 +21,7 @@ them decodes to an image and every curve of their animations is read.
   Collector's Edition has 1 of its own and the Steam release 10 (sky domes and a test
   dungeon).
 - A model and each of its animations are separate files, the animations named
-  `<Model>_<group>_<action>.gr2`. The [model table](model-table.md) says which files a prop
+  `<Model>_<group>_<action>.gr2`. The [model table](tables/model-table.md) says which files a prop
   uses. It names many of them `.grn`, which the game opens as `.gr2`.
 - The Collector's Edition ships `granny2.dll` 2.4.0.11 and the Steam release 2.7.0.6. The
   files were written by exporters 2.2.0.6, 2.4.0.11 and 2.7.0.6.
@@ -376,7 +376,7 @@ relative to its parent. `InverseWorldTransform` is the inverse bind matrix, a 4�
 translation in the thirteenth to fifteenth.
 
 The largest skeleton has 282 bones. The bones that carry the
-[leaves](model-table.md#leaves) of the trees are named `LeafBase…` and `BLeafBase…`.
+[leaves](tables/model-table.md#leaves) of the trees are named `LeafBase…` and `BLeafBase…`.
 
 ### Materials and textures
 
@@ -438,7 +438,7 @@ From the executable of the Collector's Edition:
   different names, of which 15 have no image file there.
 - The name also decides the pixel format of the Direct3D texture and how the texture is
   drawn: alpha-blended, alpha-tested, double-sided, unlit or scrolling (1.5C `0046e6a0`).
-  See [texture-rules.md](texture-rules.md). A texture keeps its alpha only when its name
+  See [texture-rules.md](tables/texture-rules.md). A texture keeps its alpha only when its name
   makes it alpha-tested or alpha-blended.
 
 ### Animations

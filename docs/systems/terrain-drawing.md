@@ -177,7 +177,7 @@ units.
 ## The light of the day
 
 `0051ac40` makes the colour the ground is multiplied by (Steam `0053e960`). With `d` the
-[daylight](../formats/segment-table.md#the-colour-of-the-fog) from 0 to 1 and `n` = 1 − d:
+[daylight](../formats/tables/segment-table.md#the-colour-of-the-fog) from 0 to 1 and `n` = 1 − d:
 
 ```
 light = 160 d + 96, between 32 and 255
@@ -248,7 +248,7 @@ rock. The model table gives none of their models an animation, and the animation
 file of a tree or a bush holds it still, so a prop of the scenery is static. What moves of
 a tree is its leaves.
 
-- **Scale.** The scale of [the model](../formats/model-table.md) times the scale in the file.
+- **Scale.** The scale of [the model](../formats/tables/model-table.md) times the scale in the file.
   The Steam release takes 0.5 for the scale in the file at one place, from 836,608 to
   844,800 along X and from 1,548,288 to 1,559,552 along Z (`00563820`). A fern and a tree of
   its files stand there, the tree with a scale of 2.02.
@@ -349,9 +349,9 @@ an item and a monster): they have no place where props are halved and widen no t
 The models of 15 have animations, a chest's lid and a flag's cloth among them, and such a
 prop [starts in its first one](prop-animation.md#a-new-prop) and loops it. Ten of the
 placed models move so. Nineteen kinds have an
-[emitter](../formats/prop-lights.md#the-emitter-of-a-kind), for the fire of a camp or the
+[emitter](../formats/tables/prop-lights.md#the-emitter-of-a-kind), for the fire of a camp or the
 flame of a torch, a lantern or a fire pot, and most of those carry a
-[light](../formats/prop-lights.md). 112 props are of them.
+[light](../formats/tables/prop-lights.md). 112 props are of them.
 
 A prop whose bounding sphere has a radius of 4,096 units or more is also put on a list of 256
 at the most (`00530290`). [A frame](#which-props-a-frame-draws) takes from it the props whose
@@ -363,7 +363,7 @@ prop is drawn and fades as one of the scenery.
 
 [The sun](model-drawing.md#the-sun) lights a placed prop as it lights the scenery. What the
 prop takes of it is by the [light
-factors](../formats/prop-lights.md#the-light-factors-of-a-kind) that the game sets where
+factors](../formats/tables/prop-lights.md#the-light-factors-of-a-kind) that the game sets where
 there is terrain: the usual ones, but for nine kinds, the pieces of Fargrove's wall and its
 gates, which take those of their models, 1.33, 0 and 0.5. 38 placed props are of the nine. In
 the Collector's Edition those are what every prop has under a sun, which gives no specular
@@ -377,7 +377,7 @@ gate, while the player is at a lower z than it (`0048d480`).
 
 The sprites of the scenery are the grass, the scrub and the flowers: 1,010,990 of them in the
 overworld of the Collector's Edition and 1,147,148 in that of the Steam release, of thirteen
-[kinds](../formats/sprite-kinds.md#ground-cover). A sprite is a vertical billboard at the
+[kinds](../formats/tables/sprite-kinds.md#ground-cover). A sprite is a vertical billboard at the
 position where it was put.
 
 | | Collector's Edition | Steam Edition |
@@ -395,7 +395,7 @@ frame. A group whose bounding sphere, about the centre of its square, lies outsi
 the view frustum is culled, and so is a sprite by a bounding sphere of its own (`0052b1d0`).
 
 A sprite is a quad centred on the sprite's position, as wide and as high as [its kind and
-its record](../formats/sprite-kinds.md#ground-cover) make it. It is vertical and rotated
+its record](../formats/tables/sprite-kinds.md#ground-cover) make it. It is vertical and rotated
 about the up axis to lie perpendicular to the camera's view direction: with `d` the
 camera's view direction projected onto the horizontal plane and normalised, the width runs
 along `(−d.z, 0, d.x)`, which is to the left of the texture. A camera that looks up or down
@@ -463,7 +463,7 @@ groups, not sorted by depth, and write their depth as the others do.
 ## Fog
 
 The terrain's segments have their own
-[ranges of fog](../formats/segment-table.md#the-settings-in-each-release), and the
+[ranges of fog](../formats/tables/segment-table.md#the-settings-in-each-release), and the
 [two sums](level-drawing.md#fog) are those of a level. In world units:
 
 | | Ground, by view-space depth | Water and models, by distance | View distance |
@@ -475,7 +475,7 @@ The ground is clear up to 25 cells from the camera and fully fogged at 64, in th
 release at 30 and at 102. The end of the first range is used as the segment gives it: on the
 terrain the Collector's Edition does not shorten it by the view distance.
 
-The colour follows [rule 0](../formats/segment-table.md#the-colour-of-the-fog) and the
+The colour follows [rule 0](../formats/tables/segment-table.md#the-colour-of-the-fog) and the
 hour. On coming under [the red sky](#the-red-sky) the game's frame routine (`00442b90`)
 sets rule 5 and the ranges of the Collector's Edition, in both releases, and on leaving it
 the rule and the ranges of the segment again.
@@ -597,7 +597,7 @@ and to the width of its trees is in `odl::terrain::Rules`; a prop has its width 
 same steps: those of the list that lie in the block, by their three angles and at the scale
 of their models. A prop of a kind that starts switched off is counted and not made. A prop of
 a kind that the game lights by its model where there is terrain has the model's light factors
-with it; the kinds come from [the import](../formats/prop-lights.md#getting-the-table). The
+with it; the kinds come from [the import](../formats/tables/prop-lights.md#getting-the-table). The
 block loader makes the placed props with the scenery, and a model comes once for both.
 
 The light of the day is one sun for the whole overworld, not a light kept for each prop.
@@ -697,7 +697,7 @@ settings, `under_water` what a camera under water makes of them, and `fog_of` gi
 of the terrain in world units. An `OverworldScene` is told whether the camera is under water
 as [a level's scene](level-drawing.md#what-the-code-here-does) is, and the water then wins
 over the red sky; in the game [the one that came last
-does](../formats/segment-table.md#changes-while-a-segment-runs). `stretched` gives the fog
+does](../formats/tables/segment-table.md#changes-while-a-segment-runs). `stretched` gives the fog
 of a view with a longer view distance than the game's: its start and end are scaled by the
 same factor, so that the same share of the view is clear. The fog under water is not
 stretched. Nothing in the files limits the view to the game's distance, which comes from its
@@ -723,7 +723,7 @@ It does not yet draw:
   was not read; the code here scrolls it as a level's.
 - How the four segments of the terrain share it out. The code here draws the one terrain as
   segment 0, and so has neither segment 1's rule 7 in the Steam release nor [its
-  mist](../formats/segment-table.md#the-colour-of-the-fog).
+  mist](../formats/tables/segment-table.md#the-colour-of-the-fog).
 - Why the Steam release blends the ground towards a fixed pale blue under a light source.
   The sums were read from the code and have not been compared with the running game: they
   tint the ground under the player at every hour, half as much at noon as at midnight.

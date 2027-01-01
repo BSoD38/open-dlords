@@ -261,7 +261,7 @@ release.
 
 | Flag | Meaning |
 |---|---|
-| `0x01` | A prop: a model, which the prop's [`D6PROP.DAT`](data-tables.md#d6propdat) record names in the [model table](model-table.md). The scale multiplies the model's own |
+| `0x01` | A prop: a model, which the prop's [`D6PROP.DAT`](tables/data-tables.md#d6propdat) record names in the [model table](tables/model-table.md). The scale multiplies the model's own |
 | `0x02` | Without `0x01`: a sprite, a billboard that turns to face the camera |
 | `0x04` | Set on every prop of 19 kinds and on nothing else: the larger trees (16, 18, 21 to 23, 60, 65 to 70, 73 and 74), the volcano (507) and the spires of rock (508 to 511). 12,893 props of the Collector's Edition and 7,129 of the Steam release. Neither release reads it: the routine that makes a block's objects tests `0x01` and `0x02` and nothing else of the word |
 
@@ -275,9 +275,9 @@ prop.
 
 Sprites are the ground cover: grass, scrub and flowers. Their kinds are a table inside the
 executable that gives the texture and the size of each; see
-[sprite-kinds.md](sprite-kinds.md). The terrain uses the kinds 6, 8 to 14 and 24 to 28.
+[sprite-kinds.md](tables/sprite-kinds.md). The terrain uses the kinds 6, 8 to 14 and 24 to 28.
 Trees and rocks are props. The leaves of a tree are sprites again, which the game draws at
-bones of the tree's model: see [model-table.md](model-table.md#leaves).
+bones of the tree's model: see [model-table.md](tables/model-table.md#leaves).
 
 | | Collector's Edition | Steam |
 |---|---|---|

@@ -28,7 +28,7 @@ have no body type.
 | The body type of a player character | `00493520` | not looked up |
 
 How the game plays the animations is in
-[systems/creature-animation.md](../systems/creature-animation.md).
+[systems/creature-animation.md](../../systems/creature-animation.md).
 
 ## What the set-up does
 

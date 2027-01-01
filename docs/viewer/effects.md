@@ -18,7 +18,7 @@ their beams, their lightning, their streams and the particles of their emitters
 
 The viewer also makes the emitter that a prop carries, the flame of a torch or a fire or a
 column of shadow, for the props of a level and for those of the overworld's loaded blocks
-([formats/prop-lights.md](../formats/prop-lights.md#the-emitter-of-a-kind)). A level's emitters
+([formats/prop-lights.md](../formats/tables/prop-lights.md#the-emitter-of-a-kind)). A level's emitters
 are run for 3 seconds before its first frame, and those of a block of the overworld as it is
 loaded, as the game runs each when it makes its prop. A prop that starts switched off shows
 its emitter without its model, and one that its level's record hides has its emitter stopped
@@ -28,7 +28,7 @@ that the game gives it, stars or smoke
 The emitters stay when the props are hidden with their key; `--no-props` leaves them out
 with the props.
 
-`--emit` with the number of a kind of the [effect table](../formats/effect-table.md), 0 to 89,
+`--emit` with the number of a kind of the [effect table](../formats/tables/effect-table.md), 0 to 89,
 makes an emitter of that kind 2,048 world units ahead of the camera, or where something
 stops the way there, with the textures of its kind. It emits for as long as its kind says,
 and the key 6 makes it again where the camera then looks. It is there to look at the kinds
@@ -38,7 +38,7 @@ lit. A lit particle takes the lights of the level around its emitter, the player
 them, and over the overworld the light of the hour.
 
 The textures, the kinds of particle emitter and the models are those of the imported
-[table](../formats/effect-table.md); a texture or a model is read from the install when an
+[table](../formats/tables/effect-table.md); a texture or a model is read from the install when an
 effect first shows it. One that the install lacks or that cannot be read is reported once,
 and what it would show is left out.
 

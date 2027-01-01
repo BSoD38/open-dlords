@@ -28,7 +28,7 @@ A slider goes from 0 to 100. "In the settings" is the name of the option in the 
 | Index | On the screen | In the settings | Default | What the game does with it |
 |---|---|---|---|---|
 | 0 | MONSTER DIFFICULTY: 0 easy, 1 normal, 2 hard | `monster_difficulty` | 1 | Sets a factor to 0.65, 1 or 1.75 (`00434970`, kept at `00603be8`). [What it does](../systems/statuses.md#the-strength-of-a-creature) is done when a monster is spawned (`00492b60`, by way of `00603be4`) |
-| 1 | RANDOM ENCOUNTERS: 0 less, 1 normal, 2 more | `random_encounters` | 1 | Sets four numbers (`006a3384` to `006a3390`, `004349c0`): 5120, 120000, 5000 and 120000 for less, 0 for normal, −3072, −60000, −2000 and −60000 for more. The game adds each to one of the four numbers of [a segment's random encounters](segment-table.md#the-random-encounters) |
+| 1 | RANDOM ENCOUNTERS: 0 less, 1 normal, 2 more | `random_encounters` | 1 | Sets four numbers (`006a3384` to `006a3390`, `004349c0`): 5120, 120000, 5000 and 120000 for less, 0 for normal, −3072, −60000, −2000 and −60000 for more. The game adds each to one of the four numbers of [a segment's random encounters](tables/segment-table.md#the-random-encounters) |
 | 2 | TARGET CONE | `target_cone` | 0 | Asked for by way of `00434a40` |
 | 3 | COMPASS | `compass` | 1 | Kept at `00601ddc` |
 | 4 | MOUSE X SENSITIVITY | `mouse_x_sensitivity` | 50 | Times 0.030003, kept between 0.1 and 3 (`00434ad0`): how far the [mouse](#the-mouse) turns the player |
@@ -58,7 +58,7 @@ register, its address is passed to the file routines alone, and of the second co
 screen keeps (`006a32b0`) only the gamma is read. The routine of the sliders acts for the
 five volumes and the gamma (`00433960`). The Steam release is the same, with the two numbers
 at `007daa68` and `007daa6c` (`00441260`, `004410c0`). How far the game draws is the
-[segment's](segment-table.md#the-settings-in-each-release) view distance.
+[segment's](tables/segment-table.md#the-settings-in-each-release) view distance.
 
 ### `config.dat`, Steam release
 
@@ -258,7 +258,7 @@ sets the number with every segment: 104 on the terrain, 64 for most segments, 48
 The two keys change it by 8 a press, between 48 and 104, and a number above 104 becomes 104
 at a press of "out" (`004b4aa0`). The frame routine (`00453d80`) compares the number with
 the one it saw last, and on a change sets the far plane to it and [the fog
-again](segment-table.md#open-points). The number is not saved and has nothing to do with
+again](tables/segment-table.md#open-points). The number is not saved and has nothing to do with
 option 18. The Collector's Edition has no such keys.
 
 The same routine has modes that tune the fog, the brightness, the sky and the field of view

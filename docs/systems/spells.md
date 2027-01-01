@@ -1,7 +1,7 @@
 # Spells
 
 What it takes to cast a spell, what each spell does, and how it grows stronger with the caster. The list of spells with their
-levels and ingredients is in [the character tables](../formats/character-tables.md#spells). How a spell looks is in [launching
+levels and ingredients is in [the character tables](../formats/tables/character-tables.md#spells). How a spell looks is in [launching
 effects](effects/launching.md), and what a status or a condition does is in [statuses](statuses.md).
 
 **Source:** the code of both versions; nothing was tried in the running games.
@@ -229,7 +229,7 @@ The Healer adds a fifth and random below 2 to an amount.
 | 95 Purify | 1d6 + 4 off the level of poison, 3d5 + 15 off illness |
 | 91 Resurrection | [Brings back to life](statuses.md#death-and-coming-back) |
 
-Items heal and cure by [a way of their own](../formats/item-table.md#use-effects).
+Items heal and cure by [a way of their own](../formats/tables/item-table.md#use-effects).
 
 ### Streams, beams and clouds
 
@@ -331,7 +331,7 @@ it](creature-behaviour.md#on-the-side-of-the-player).
 
 Whenever it is ready to attack, a creature with a target tries these in turn and does the first that
 comes up: to steal, its first spell for close quarters, its second, one of its up to 16 others, to raise
-its shield, and to strike. The [record](../formats/data-tables.md#d6monsdat) has the chance of each in
+its shield, and to strike. The [record](../formats/tables/data-tables.md#d6monsdat) has the chance of each in
 percent. Both releases do so, but for the last point below.
 
 - **A spell for close quarters** is cast on a target within its own range, or at any distance up to

@@ -107,7 +107,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `bank` | The experience of the Steam release that has bought no skill point yet. 0 in a file without the key |
 | `hit_points`, `gold` | |
 | `under_water_for` | The seconds for which it has [held its breath](../systems/statuses.md#under-water). 0 in a file without the key |
-| `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn. One that has worn has `condition`, what is left of its durability, and one that is not made as its record says has `make`: its `quality`, its `grade` and its `bonuses`, each with its [kind](item-table.md#item-instances) and its amount. One that was [used](../systems/inventory.md#using-an-item) has `cooldown`, the seconds until it can be used again. One that has lost [charges](../systems/spells.md#what-a-cast-takes) has `spent`, how many of them, and one that gets charges back has `recharging`, the seconds that count towards the next. `learned` is `true` for a spell or an ability in the book of a player of the Steam release, `identified` is `false` for one that has yet to be [identified](../systems/inventory.md#identifying), `duplicate` is `true` for one that a player of the Collector's Edition [has already](../systems/inventory.md#a-second-one-of-an-item), and `slot` is its [slot in the pack](../systems/inventory.md#the-slots-of-steams-pack) there. An item without one, as in an older file, or with one that it cannot have, gets that of a new item once the game goes on |
+| `carried` | Each item by its [number](tables/item-table.md), how many of it, and whether it is worn. One that has worn has `condition`, what is left of its durability, and one that is not made as its record says has `make`: its `quality`, its `grade` and its `bonuses`, each with its [kind](tables/item-table.md#item-instances) and its amount. One that was [used](../systems/inventory.md#using-an-item) has `cooldown`, the seconds until it can be used again. One that has lost [charges](../systems/spells.md#what-a-cast-takes) has `spent`, how many of them, and one that gets charges back has `recharging`, the seconds that count towards the next. `learned` is `true` for a spell or an ability in the book of a player of the Steam release, `identified` is `false` for one that has yet to be [identified](../systems/inventory.md#identifying), `duplicate` is `true` for one that a player of the Collector's Edition [has already](../systems/inventory.md#a-second-one-of-an-item), and `slot` is its [slot in the pack](../systems/inventory.md#the-slots-of-steams-pack) there. An item without one, as in an older file, or with one that it cannot have, gets that of a new item once the game goes on |
 | `quick_slots` | What is on the quick slots: the `slot`, counted from 0, and the number of the `item`, which the player need not carry any more. Steam has 24 of them, in two rows of twelve, and the Collector's Edition the first 8, its quick keys. Nothing for an empty one, and no `quick_slots` in an older file |
 | `identify_fatigue`, `repair_fatigue` | How tired [identifying](../systems/inventory.md#identifying) and [mending](../systems/inventory.md#mending) have made a player of the Collector's Edition: the `points`, and in `clock` the seconds that count towards the next one that goes off. Neither is there for one that is rested |
 | `ranged_in_hand` | Whether it holds [its ranged weapon](../systems/inventory.md#the-melee-and-the-ranged-weapon) and not the melee one. `false` in a file without the key |
@@ -142,7 +142,7 @@ rules can reckon with: 0 to 1,000,000, 16 for the level of a poison and 3 for a 
 
 `odl::data::SegmentState`, in `engine/data/segment_state.h`. A list that is empty and a value
 that is as in a fresh object are left out. The records of the
-[scene tables](scene-tables.md) are named by their numbers, from 1, and only those that are
+[scene tables](tables/scene-tables.md) are named by their numbers, from 1, and only those that are
 not as the tables have them are there.
 
 | Key | Meaning |
@@ -162,9 +162,9 @@ not as the tables have them are there.
 | `placed_items` | Items that events have [placed over props](../systems/event-instructions.md#items) and that nobody has taken: the `slot`, the `item`, the `prop`, the `offset` from it, the `heading`, and whether the item is `usable`, that is, can be picked up |
 | `chessmen` | The four [chessmen](../systems/event-instructions.md#the-chessmen): the `direction` each goes, 1 or -1, and the `square` he is on, from 0, or -1 before his first move |
 | `spawners` | The [spawners](../systems/event-instructions.md#spawners) that go on: the kind that comes `next`, what the trigger says of the place, the effect, the two sounds and the times, the `seconds_left` until it goes on, whether its effect has been shown, how many it has `spawned` and are `left_in_group`, and the numbers of those that are `living` |
-| `encounters_on` | Whether the game starts [random encounters](segment-table.md#the-random-encounters) there, once an event or a pick-up has said so |
+| `encounters_on` | Whether the game starts [random encounters](tables/segment-table.md#the-random-encounters) there, once an event or a pick-up has said so |
 | `stops_healing` | Whether [nothing heals](../systems/event-instructions.md#the-text-and-the-end) there |
-| `encounter_tables` | The [tables](encounter-table.md#the-table-of-a-place) that events have given the levels: the `table`, and the `level` counted from 1, none for every level |
+| `encounter_tables` | The [tables](tables/encounter-table.md#the-table-of-a-place) that events have given the levels: the `table`, and the `level` counted from 1, none for every level |
 | `levels` | The levels that the player has been on, and 0 for the overworld |
 
 | Key of a level | Meaning |
@@ -218,7 +218,7 @@ conversation. Three keys are not in an older file:
 
 `Save::from_original` takes the player that is played, with the position and the heading; the
 day and the time of the day; and the state flags. The level is the first of the segment [whose
-footprint](segment-table.md) holds the position.
+footprint](tables/segment-table.md) holds the position.
 
 Of the player's sheet it takes the name, the race and the sex, the classes, the attributes
 without gear, the skills with their experience, the level, the experience, the points, the bank

@@ -58,7 +58,7 @@ The totals:
   status 9, + 5 with status 12, + 10 in vines.
 
 **What a player wears** (`004defe0`). The sheet's armour is the rating, 0x6A of [the
-item](../../formats/item-table.md), of the armour and the belt that it wears. The rating of a
+item](../../formats/tables/item-table.md), of the armour and the belt that it wears. The rating of a
 shield is kept apart, for the guard that is held up. What the gear adds to the armour, the
 strike, the parry, the damage and the wait is the sum of 0xA6 to 0xAE over everything worn,
 and of the weapons the one in the hand alone adds anything. [Gear that asks for more than its
@@ -95,7 +95,7 @@ Backstab counts for nothing without Sneak, and neither asks for hiding.
 strikes everybody within an arc; a kick has +100 %; the finisher of bare hands +300 or
 +400 %. The finisher with a weapon needs level 5 in its skill.
 
-**The damage** is the roll of the weapon, 0x7A of [the item](../../formats/item-table.md), and the
+**The damage** is the roll of the weapon, 0x7A of [the item](../../formats/tables/item-table.md), and the
 damage in percent on top, with the fraction as a chance of one more. A punch or a kick of Kung
 Fu, styles 0x2b to 0x2d and 0x2f to 0x3b, adds a roll from 1 to Kung Fu + 1 and half of Kung
 Fu, once the attack is past the armour. For those styles Kung Fu also stands for the skill of

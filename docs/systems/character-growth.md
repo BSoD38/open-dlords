@@ -9,7 +9,7 @@ versions work very differently:
   attributes and skills, and hit points and mana depend on the level and the class.
 
 Sharing a kill, the races, the heraldries and the awards work the same in both. The numbers come from [the character
-tables](../formats/character-tables.md), and what they do in a fight is in [combat](combat/README.md) and [spells](spells.md).
+tables](../formats/tables/character-tables.md), and what they do in a fight is in [combat](combat/README.md) and [spells](spells.md).
 
 **Source:** the code of both versions; nothing was tried in the running games.
 
@@ -38,7 +38,7 @@ Both releases share it out in the same way:
 
 1. A creature keeps who of the player has damaged it. The living among them count, by the
    player each belongs to.
-2. The worth of the creature, field 0x9C of [its record](../formats/data-tables.md), is
+2. The worth of the creature, field 0x9C of [its record](../formats/tables/data-tables.md), is
    divided by the number of those players.
 3. That share is divided by the number of living characters of the player, and **each of
    them gets it, whether it struck or not**. What the divisions leave over is lost.
@@ -300,7 +300,7 @@ counted in the attack. There is no penalty for gear that asks for more than its 
 
 A player has up to five classes, in the order in which it took them. In the Collector's
 Edition a class asks for six attributes and for some skills ([the
-table](../formats/character-tables.md#classes)), which a script checks with
+table](../formats/tables/character-tables.md#classes)), which a script checks with
 [`checkclass`](npc-scripts.md), and gives no number of its own: only the cheaper skills and
 the right to start those that are for classes. In the Steam release `checkclass` asks for a
 free place alone, and the scripts ask for a level of 10 or 20 in its stead.
@@ -377,7 +377,7 @@ it](../formats/engine-saves.md#the-character-of-a-player). `odl::rules::new_char
 as either release does, with its points unspent and with its kit, of which it wears what the
 game puts on. In the Steam release the spells, potions and scrolls of the kit are on [the quick
 slots](ui/quick-slots.md). The game program starts with a human man, a Fighter with The Lady &
-the Lion, who is drawn as [the body type](../formats/body-table.md#the-body-types) of his race
+the Lion, who is drawn as [the body type](../formats/tables/body-table.md#the-body-types) of his race
 and sex (`004d7e90`, Steam `004f3d30`): 30 and 32 for a man and a woman of the humans, 65 and 66
 of the elves, 49 for a Dwarf, 64 for a Wylvan, 33 for an Urgoth, 76 for a Zaur and 75 for a
 Thrall.

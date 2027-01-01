@@ -39,16 +39,16 @@ Nothing scales an icon when it is loaded.
 - A name is made of letters, digits, `_`, `.` and, in six names, `&`.
 - 626 of the icons are 66 × 66 pixels, 28 are 33 × 33, and 17 are 66 wide and 33 high.
 - The icon numbers of the item records all lie in the table: 0 to 670. For a number outside
-  it, [the lock screen](../systems/ui/lock-screen.md#in-the-collectors-edition) shows icon 34 (1.5C
+  it, [the lock screen](../../systems/ui/lock-screen.md#in-the-collectors-edition) shows icon 34 (1.5C
   `0043f424`), whose file is the one that four numbers share, `iconequipUNKNOWN.bmp`.
 - Icon 35, `iconequipgoldframe.bmp`, is no item but the frame that [the
-  pack](../systems/ui/pages-collectors.md#the-pack) puts over what is worn (1.5C `004e1fa0`).
+  pack](../../systems/ui/pages-collectors.md#the-pack) puts over what is worn (1.5C `004e1fa0`).
 - The three lockpicks have two icons: one of 66 × 66, and one of 66 × 33 in the field of
   the icon of an item that is worn.
 
 ## The icons of classes, skills and heraldries
 
-[The character page](../systems/ui/pages-collectors.md#the-character-page) draws them. The names lack
+[The character page](../../systems/ui/pages-collectors.md#the-character-page) draws them. The names lack
 their `.bmp`.
 
 - The first name is that of class 1, of skill 0 and of heraldry 0.
@@ -60,7 +60,7 @@ their `.bmp`.
 
 The Steam Edition has none of the three tables. Its window has the icons of classes and
 skills in an atlas, at places that
-[follow from the number](../systems/ui/pages-steam.md#the-class-and-skill-window).
+[follow from the number](../../systems/ui/pages-steam.md#the-class-and-skill-window).
 
 ## The small icons of the quick keys
 
@@ -98,7 +98,7 @@ One routine draws an icon by its number (steam `004f8050`):
 - The icon numbers are those of the Collector's Edition: icon 503 is the Lockpicks in both.
   The atlases have no icon for an item that is worn. The cells 636 to 638, the worn icons
   of the three lockpicks in the Collector's Edition, and cell 34 show a question mark.
-- [The lock screen](../systems/ui/lock-screen.md#in-steam) draws the icon of the item record, and icon
+- [The lock screen](../../systems/ui/lock-screen.md#in-steam) draws the icon of the item record, and icon
   0 for a number outside 0 to 670 (steam `0044dc56`).
 
 Nothing of this is imported: `ui::SteamItemIcons` (`engine/ui/item_icons.h`) has the names

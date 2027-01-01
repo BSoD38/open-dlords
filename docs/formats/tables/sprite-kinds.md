@@ -23,7 +23,7 @@ Records of 96 bytes, kind 0 first. A record whose name is empty follows the last
 
 | Offset | Type | Meaning |
 |---|---|---|
-| 0x00 | char[80] | Name of a file in `sprites/`, upper case, zero-padded: an `.AL8` [texture](al-texture.md) or a `.BMP` |
+| 0x00 | char[80] | Name of a file in `sprites/`, upper case, zero-padded: an `.AL8` [texture](../al-texture.md) or a `.BMP` |
 | 0x50 | u16 | 1, or 2 on kinds 3 and 4. No routine that reads it has been found |
 | 0x52 | 6 bytes | `FF FF FF 00 FF FF` in every record. Not read either |
 | 0x58 | f32 | Size |
@@ -37,7 +37,7 @@ are drawn with it.
 ### Ground cover
 
 The scenery of the overworld names a kind in each sprite record of
-[`TERRDATA.OBJ`](terrain.md#scenery-terrdataobj). It uses the kinds 6, 8 to 14 and 24 to
+[`TERRDATA.OBJ`](../terrain.md#scenery-terrdataobj). It uses the kinds 6, 8 to 14 and 24 to
 28: grass, scrub and flowers, and their swamp variants. The routines in the table above
 make and draw these sprites, and only the loader of the scenery has them made.
 
@@ -59,7 +59,7 @@ make and draw these sprites, and only the loader of the scenery has them made.
   release, an eighth more or less with the gust. Flowers sway least, grass less than scrub.
 
 How the game draws them is in
-[the ground cover](../systems/terrain-drawing.md#the-ground-cover).
+[the ground cover](../../systems/terrain-drawing.md#the-ground-cover).
 
 ### Leaves
 

@@ -10,8 +10,8 @@ The files that make up a level (`.bsp`, `.twd`, `.lf`, `.ls`, `.lgt`, `.rgb`, `.
 
 The scene tables numbered by segment (`D6BOUNnn`, `D6LINKnn`, `D6SPECnn`, `D6SWITnn`,
 `D6TRAPnn`, `D6TRIGnn`) and the event scripts (`EVENTS.DCL`, `EVENTS.COD`) are decoded too,
-see [scene-tables.md](scene-tables.md). Which levels make up a segment is in the executables
-and imported from them, see [segment-table.md](segment-table.md).
+see [scene-tables.md](tables/scene-tables.md). Which levels make up a segment is in the executables
+and imported from them, see [segment-table.md](tables/segment-table.md).
 
 ## Overworld
 
@@ -31,7 +31,7 @@ not confirmed yet; the engine here must stream segments in the background instea
 
 The record tables (`D6NPC`, `D6MONS`, `D6TREAS`, `D6TRLIST`, `D6MONSND`, `D6PROP`),
 `MONSOUND.DAT` and the unused `D6ITEM.DAT` and `D6HELM.DAT` are described in
-[data-tables.md](data-tables.md). Still only surveyed:
+[data-tables.md](tables/data-tables.md). Still only surveyed:
 
 | File | Size (1.5C / Steam) | Notes |
 |---|---|---|

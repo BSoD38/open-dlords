@@ -6,7 +6,7 @@ alpha-blended, alpha-tested, double-sided, lit, or scrolling, and a list of name
 executable covers textures that were not named that way.
 
 One routine does the reading. The game runs it for every
-[texture of a Granny file](gr2.md#how-the-game-uses-the-textures) that comes with its pixels
+[texture of a Granny file](../gr2.md#how-the-game-uses-the-textures) that comes with its pixels
 and for every image file it loads from `CacheTex/`, with the file name without its folders.
 
 | | Collector's Edition (1.5C) | Steam Edition |
@@ -103,7 +103,7 @@ and canopies of trees.
 
 Read in the Collector's Edition only. The whole of how a model is drawn, with the pose, the
 world transform and the render states, is in
-[model-drawing.md](../systems/model-drawing.md).
+[model-drawing.md](../../systems/model-drawing.md).
 
 A model is drawn one triangle group after the other, each with the texture of its material
 (`00470ef0`).
@@ -173,7 +173,7 @@ the four with the foliage flag are not among them.
 Of the textures that come with their pixels in the Collector's Edition, 1,620 have alpha and
 keep it, 130 have alpha that the game drops, and 29 are alpha-tested or alpha-blended
 without having any. What the game draws of those 29 is not defined: see
-[model-drawing.md](../systems/model-drawing.md#textures-drawn-by-an-alpha-they-do-not-have).
+[model-drawing.md](../../systems/model-drawing.md#textures-drawn-by-an-alpha-they-do-not-have).
 
 ## Getting the rules
 

@@ -2,7 +2,7 @@
 
 Part of [effects](README.md), which lists the other pages on the subject.
 
-An emitter is made of a [kind](../../formats/effect-table.md#the-kinds-of-emitter), at a place,
+An emitter is made of a [kind](../../formats/tables/effect-table.md#the-kinds-of-emitter), at a place,
 with a scale and up to three textures that take the place of its kind's. The scale
 multiplies the kind's size, speed, their ranges, the distance from the emitter and the
 gravity. The game holds 128 emitters and 4,096 particles.
@@ -97,4 +97,4 @@ farthest depth, 39,322 units, and fades out from there to the farthest.
 of one of these kinds, as its record says. That emitter lasts: its time does not run down,
 its particles leave no next kind, and the game runs it for 3 seconds as it makes the prop
 and from then on only in the frames that draw the prop. Which emitter a kind of prop has and
-where is on the page of the [prop lights](../../formats/prop-lights.md#the-emitter-of-a-kind).
+where is on the page of the [prop lights](../../formats/tables/prop-lights.md#the-emitter-of-a-kind).

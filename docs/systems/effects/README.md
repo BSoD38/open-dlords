@@ -14,7 +14,7 @@ trail, particles, a beam, a ring or a model. The pages about them:
 | [Launching effects](launching.md) | What starts each kind |
 
 All of it was read from the code of the Collector's Edition (1.5C). From the Steam version come the lists behind
-the [effect table](../../formats/effect-table.md), the effects on a creature, and [how the effects of spells fly and
+the [effect table](../../formats/tables/effect-table.md), the effects on a creature, and [how the effects of spells fly and
 whom they meet](kinds.md#how-an-effect-gives-its-spell).
 
 ## Billboards
@@ -61,8 +61,8 @@ colour alone, at an opacity, over what is behind it.
 
 ## What each kind shows
 
-The numbers are those of [effect textures](../../formats/effect-table.md#the-textures) and of
-[kinds of emitter](../../formats/effect-table.md#the-kinds-of-emitter).
+The numbers are those of [effect textures](../../formats/tables/effect-table.md#the-textures) and of
+[kinds of emitter](../../formats/tables/effect-table.md#the-kinds-of-emitter).
 
 | Kind | Glow | Sprite | Trail | Emitters with it | Emitters where it ends |
 |---|---|---|---|---|---|

@@ -45,7 +45,7 @@ Of the skills of a player, k being the level and c the chance of the weapon's ow
 **A weapon with a strike effect** (0x5C) works for a creature, and for a player whose Magic
 Weaponry (skill 34, 25 in the Steam release) reaches the item's level: a burn or a frost, and
 [an effect that shows](../effects/launching.md#hits-and-what-they-do). The attack of a
-[claw](../../formats/item-table.md#attack-flags) has such an effect of its own on some body types.
+[claw](../../formats/tables/item-table.md#attack-flags) has such an effect of its own on some body types.
 
 | From | Number shown | Sprite of the fire | Frost |
 |---|---|---|---|

@@ -5,7 +5,8 @@
 
 namespace odl::data {
 
-// The rolled quality of an individual item, in the Steam release only (docs/formats/item-table.md#item-instances).
+// The rolled quality of an individual item, in the Steam release only
+// (docs/formats/tables/item-table.md#item-instances).
 struct ItemMake {
     struct Bonus {
         // What the bonus adds to: 1 to 6 are the attributes, 7 is armour, and so on.

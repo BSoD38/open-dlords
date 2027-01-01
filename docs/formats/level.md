@@ -23,11 +23,11 @@ throws `FormatError` on a file that breaks them. The readers parse all 82 levels
 installs.
 
 The scene tables (`D6BOUNnn.DAT` and the like) belong to a segment, not to a level, see
-[scene-tables.md](scene-tables.md). How the game draws what these files hold is in
+[scene-tables.md](tables/scene-tables.md). How the game draws what these files hold is in
 [level-drawing.md](../systems/level-drawing.md).
 
 Where a level is placed in the world, and which `.bol` file it gets, depends on the segment
-that loads it: see [segment-table.md](segment-table.md).
+that loads it: see [segment-table.md](tables/segment-table.md).
 
 ## Units and axes
 
@@ -432,8 +432,8 @@ over every `.bol` of an install, those without a `.bsp` of their name too, the p
 The loader (`005100c0`) adds the level's origin to a record's position and makes a prop of
 it (`0050e7e0`):
 
-- The number picks a record of [`D6PROP.DAT`](data-tables.md#d6propdat), and that record's
-  model number a model of the [model table](model-table.md). The prop gets an object of
+- The number picks a record of [`D6PROP.DAT`](tables/data-tables.md#d6propdat), and that record's
+  model number a model of the [model table](tables/model-table.md). The prop gets an object of
   that model at the model's scale. A record without a model number makes a prop with nothing
   to draw; no placed prop is of such a record.
 - A prop whose record has flag `0x20` is **set down on the ground** when it is placed in
@@ -444,7 +444,7 @@ it (`0050e7e0`):
   1,351 props it was measured for. The game then sets the prop down with its code for moving
   objects through a level (`00445d80`, `00416170`), without raising it afterwards: see
   [monsters-and-items.md](../systems/monsters-and-items.md#setting-an-object-down). It does
-  so before it makes the prop's [lights](prop-lights.md), which are so where the prop comes
+  so before it makes the prop's [lights](tables/prop-lights.md), which are so where the prop comes
   to rest. The Steam release has the same rule (`00533980`).
 - A prop with option byte 0 set is made and never drawn, and an emitter that its kind names
   is stopped. It is [in the world all the same](../systems/effects/carried-emitters.md#the-changes):
@@ -453,7 +453,7 @@ it (`0050e7e0`):
   prop (`0048e030`) does not draw its model. For a kind without an emitter the game clears
   the byte of the prop that says it is shown. Something has to switch such a prop on, and a
   saved game keeps for each prop whether it is shown (`00512f80`). For a kind with an emitter
-  it marks the emitter, and the [emitter](prop-lights.md#the-emitter-of-a-kind) emits all
+  it marks the emitter, and the [emitter](tables/prop-lights.md#the-emitter-of-a-kind) emits all
   the same: such a prop is an emitter without a model. 283 of the 3,650 props of the
   Collector's Edition are of nine such kinds, and 236 of them, of seven kinds, have an
   emitter: 213 gates of shadow, and fires and vapours. None of them has option byte 0 set.
@@ -489,7 +489,7 @@ computes (`0048f760`); no level places one, and the code here has no rule for it
 What the game makes of an `M` and of an `I` record, and where it puts it, is in
 [monsters-and-items.md](../systems/monsters-and-items.md). A monster is drawn as the body type
 of its `D6MONS.DAT` record, an item as the model that its record of the
-[item table](item-table.md) names in the [item-model table](item-model-table.md).
+[item table](tables/item-table.md) names in the [item-model table](tables/item-model-table.md).
 
 The levels' monsters are of 74 body types. 138 of the Collector's Edition's 254 are rotated from
 the heading 0, and 8 are made unseen. Its 33 items lie as 23 models; the 40 of the Steam

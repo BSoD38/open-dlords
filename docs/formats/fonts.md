@@ -267,7 +267,7 @@ fonts:
 
 An executable in which no routine loads a bitmap font is not imported. The Collector's
 Edition has no atlas fonts in its table. The program that writes the [item
-table](item-table.md#getting-the-table) writes this one to `fonts.odl`, and
+table](tables/item-table.md#getting-the-table) writes this one to `fonts.odl`, and
 `odl::data::FontTable` reads it.
 
 ```sh

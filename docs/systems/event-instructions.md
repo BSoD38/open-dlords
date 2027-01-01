@@ -3,7 +3,7 @@
 An event is a short script that a trigger starts. This page explains the instructions that give, take, move, hurt
 and test things. The ones for doors, flags, switches, waiting and travelling are in [scene
 logic](scene-logic.md#events), along with how events run. The operands are in [the table of
-opcodes](../formats/scene-tables.md#event-scripts-eventsdcl-and-eventscod).
+opcodes](../formats/tables/scene-tables.md#event-scripts-eventsdcl-and-eventscod).
 
 **Source:** the code of both versions, the Collector's Edition (`004575d0`) and Steam (`0046f3f0`), instruction by instruction.
 They do the same, with [a few exceptions](#the-steam-release).
@@ -52,7 +52,7 @@ does not count.
   like any found item, into a stack or a free entry, with the line of text for it. A sword
   that was held is no longer in the hand.
 - **Make an item at a bone of a prop** (99): the bone is a
-  [socket's](../formats/attachment-table.md#sockets),
+  [socket's](../formats/tables/attachment-table.md#sockets),
   20 for `GemBase` in all fifteen triggers, and the item takes its place and its rotation. It
   can be picked up like any other. The angle among the operands is not read.
 
@@ -99,7 +99,7 @@ with a sound and a spell:
 Opcode 68 plays a sound that has no place: everybody hears it in full. Opcode 113 plays one
 at a prop, at the middle of its height, in full within 1,024 units and fading out to 49,152
 (`00401a20`). The sounds of both are loaded with the segment, like [those of
-doors](../formats/scene-tables.md#the-sounds-of-doors).
+doors](../formats/tables/scene-tables.md#the-sounds-of-doors).
 
 Opcode 90 gives a prop with an emitter the light that the game gives a torch, at the
 emitter: one [for the models](model-drawing.md#the-lights-that-props-carry), with a range of
@@ -107,7 +107,7 @@ emitter: one [for the models](model-drawing.md#the-lights-that-props-carry), wit
 [painted on the walls](level-drawing.md#the-light-that-props-paint). It stays until the
 segment is loaded again. All 17 triggers give a radius of 160.
 
-**Beams of light.** Opcode 103 joins a [socket](../formats/attachment-table.md#sockets) of
+**Beams of light.** Opcode 103 joins a [socket](../formats/tables/attachment-table.md#sockets) of
 one prop to one of another with a beam that stays, both ends raised by a number of units. It
 keeps the two places, so the beam does not follow the props. The type picks a row of a table
 (`00611fe8`, Steam `00756498`):
@@ -227,7 +227,7 @@ one bit that is not one of them:
 
 - With `0x80` the creature is spawned exactly there, whatever the other bits say.
 - Without it, nothing is spawned where a [box keeps encounters
-  out](../formats/encounter-table.md) or the spot is not
+  out](../formats/tables/encounter-table.md) or the spot is not
   [free](random-encounters.md#a-free-spot) within the radius. The creature has noticed the
   player from the start.
 
@@ -250,7 +250,7 @@ How it ends depends on two operands, whether it counts and a state flag:
   ends.
 - **It does not, and has a flag**: it runs for as long as the flag is set.
 - **It does not, and has none**: it spawns as many as the most that the kind's roll [how many
-  come at once](../formats/data-tables.md#d6monsdat) can give. A try that failed counts.
+  come at once](../formats/tables/data-tables.md#d6monsdat) can give. A try that failed counts.
 
 Each time, the next kind is drawn from the record of the last: by the chance there, one of
 the two that [come along](random-encounters.md#how-many) with it. The effect starts from a
@@ -372,7 +372,7 @@ A monster that was summoned settles nothing. Who killed it makes no difference.
 
 The events of the overworld spawn most of these monsters: when a player with the quest under way
 comes into an area, the flag is set and the monster is spawned, and nothing is spawned while the
-flag is set. All of them [stay](../formats/data-tables.md#the-flags-of-a-creature), so none is
+flag is set. All of them [stay](../formats/tables/data-tables.md#the-flags-of-a-creature), so none is
 lost by going away from it. The flag of monster 807 is 201, which its death does not clear.
 Monster 675 of quest 40 is spawned in the same way with flag 99, and its death settles nothing:
 the quest is done once the painting that it stole, item 341, is brought back.
@@ -397,7 +397,7 @@ Opcodes 58 and 96 only ever write the value for "yes". Something else has to cle
   Collector's Edition it is a window that holds the game until a key or its button; in the
   Steam release a panel over the game until it is closed, and `QUESTTEXT.PAK` has the texts.
   There is one of it: a second text takes the place of the first. All the triggers that have
-  it are [blank records](../formats/scene-tables.md#triggers-d6trignndat), so no event of the
+  it are [blank records](../formats/tables/scene-tables.md#triggers-d6trignndat), so no event of the
   game shows a text this way. The text of an item that is picked up or used is shown the same
   way.
 - **The end of the game** (84): the player leaves the world, state flag 7 of segment 14 is
@@ -409,7 +409,7 @@ Opcodes 58 and 96 only ever write the value for "yes". Something else has to cle
     sets flag 6, which trigger 20 follows.
   - **Segment 35** ends the game when a chest is opened, prop 19 of its one level
     (`DUNGC180AT512`): the chest's record in the [table of props that
-    open](../formats/scene-tables.md#traps-d6trapnndat) sets flag 28, which trigger 42
+    open](../formats/tables/scene-tables.md#traps-d6trapnndat) sets flag 28, which trigger 42
     follows. No trigger of either release loads that segment.
 
   The Steam release puts a letter for the language before the name of the film, always `E`
@@ -495,7 +495,7 @@ trigger has them do; and a beam joins the sockets 7 and 20 alone, the two that t
 name.
 
 `Simulation::apply_hazard_to_the_player` does the pools and the fires, by the rows that the importer
-has [read](../formats/scene-tables.md#tables-of-the-executable), `Simulation::push_away` the blast,
+has [read](../formats/tables/scene-tables.md#tables-of-the-executable), `Simulation::push_away` the blast,
 and `Simulation::fully_heal_the_player` the healing of a gift. Opcode 109 stops `Simulation::heal`
 and the cures of a player. Not as in the game:
 

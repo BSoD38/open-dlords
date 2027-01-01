@@ -32,7 +32,7 @@ a Town Guard and a Venom Stinger. So the encounter tables cannot simply be excha
 
 - The tables of the Collector's Edition name monsters that a game of Steam has too, under the same
   numbers. With both folders, its encounters in a game of Steam are drawn from them.
-- [Five tables](../formats/encounter-table.md#the-tables) of the Steam release name its new
+- [Five tables](../formats/tables/encounter-table.md#the-tables) of the Steam release name its new
   monsters. A game of the Collector's Edition keeps its own tables under the rules of Steam, with or
   without the other folder.
 

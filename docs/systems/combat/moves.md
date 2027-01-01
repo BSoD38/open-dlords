@@ -5,7 +5,7 @@ Every attack that a creature can make, by its body type. It is a table to look t
 Part of [combat](README.md), which lists the other pages on the subject.
 
 The routine that starts an attack (`0042cbb0`, Steam `004389d0`) picks the attack of a creature by
-its **body type**: its entry in the [body table](../../formats/body-table.md), which is a model with
+its **body type**: its entry in the [body table](../../formats/tables/body-table.md), which is a model with
 its animations. Many records of the monster table share one: body type 20 is that of the goblins.
 Both releases have the same attacks with the same times for every body type of a monster. An
 attack has
@@ -334,6 +334,6 @@ its hit, and "waits" is the least wait before the next attack.
 |  | in a leap |  |  | 0x3b | 160 | 0.23 |  |  |  |
 
 "In a leap" is a creature that is in the air from its leap, and "in flight" one that flies. A
-record is that of [the monster table](../../formats/data-tables.md), an instance the number of the
+record is that of [the monster table](../../formats/tables/data-tables.md), an instance the number of the
 creature in its level, and a weapon the number of its item. A bite is flag `0x4` of the attacks
 of the item, and the target's distance is in world units. Body types 4 and 5 play no action.

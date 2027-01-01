@@ -1,7 +1,7 @@
 # Prop animation
 
 Which animation a prop plays, and when: a chest opens, a lever goes down, a crate falls apart, a blade swings. Every
-model has [a numbered list of animations](../formats/model-table.md#animations); how a single one moves the model is explained
+model has [a numbered list of animations](../formats/tables/model-table.md#animations); how a single one moves the model is explained
 in [model drawing](model-drawing.md#playing-an-animation).
 
 **Source:** the code of the Collector's Edition (1.5C). The routine that plays an action is the same in Steam.
@@ -37,7 +37,7 @@ Most chests have 100 to 102 and cannot be shut again; levers and cabinets have a
 ## A new prop
 
 The game makes an object of the model that the prop's record of
-[`D6PROP.DAT`](../formats/data-tables.md#d6propdat) names, at the model's scale, and has it
+[`D6PROP.DAT`](../formats/tables/data-tables.md#d6propdat) names, at the model's scale, and has it
 play the first animation that the table lists for the model, or the animation of the
 model's own file where the table lists none (`0046f6a0`: looping without end, not eased).
 So a new prop is off, and what it shows is the start of animation 100 and not of its own

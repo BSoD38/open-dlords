@@ -1,7 +1,7 @@
 # Emitters on items and creatures, and changes to a prop
 
 Torches, fires and other props can carry a particle emitter that lasts as long as the prop
-([how](../../formats/prop-lights.md#the-emitter-of-a-kind)). This page is about the other emitters of that sort: on items that lie
+([how](../../formats/tables/prop-lights.md#the-emitter-of-a-kind)). This page is about the other emitters of that sort: on items that lie
 in the world, and on the hands and weapons of creatures. It also covers the message with which an event changes a
 prop, which can start and stop the prop's emitter.
 
@@ -26,7 +26,7 @@ prop, which can start and stop the prop's emitter.
 ## Lasting emitters
 
 The game has 256 emitters at a time (`00a004a0`). The routine that makes one takes the
-[kind of emitter](../../formats/effect-table.md#the-kinds-of-emitter) in ECX, a pointer to the
+[kind of emitter](../../formats/tables/effect-table.md#the-kinds-of-emitter) in ECX, a pointer to the
 position in EDX, and on the stack a pointer to a direction, three effect textures that
 replace the kind's, each -1 to keep the kind's, a scale, and 1 for an emitter that lasts.
 What it gives back is the emitter's number. Other routines take that number:
@@ -49,7 +49,7 @@ first, at scale 1. With the flag 1 it sends [change 4](#the-changes) instead, so
 player's game makes the emitter.
 
 The routine that makes an item lie in the world calls it with the flag 0, by the model the
-item lies as ([item-table.md](../../formats/item-table.md), record offset 0x2C) and for a few
+item lies as ([item-table.md](../../formats/tables/item-table.md), record offset 0x2C) and for a few
 items by their number. It takes the first row that fits:
 
 | The item | Kind of emitter | Texture | What is seen |
@@ -89,7 +89,7 @@ bytes:
 |---|---|---|
 | 0x00 | i32 | The creature |
 | 0x04 | i32 | Kind of emitter |
-| 0x08 | i32 | The place: a [socket](../../formats/attachment-table.md#sockets) of the body, or the hand that holds the weapon |
+| 0x08 | i32 | The place: a [socket](../../formats/tables/attachment-table.md#sockets) of the body, or the hand that holds the weapon |
 | 0x0C | i32 | The weapon, an item number, or 0 for an emitter at a socket |
 | 0x10 | i16 | Number of the emitter |
 | 0x12 | u16 | Bit 0: in use. Bit 1: stopped, and waiting for its last particle |
@@ -101,7 +101,7 @@ bytes:
 **Making one** (`00529520`) takes the creature in ECX, the kind of emitter in EDX, and on
 the stack the place, three effect textures, a sound or -1, and the item number of a weapon
 or 0. An emitter that the creature already has at that place is freed first. The sound is a
-number of [`MONSOUND.DAT`](../../formats/data-tables.md#monsounddat): the maker has it loop
+number of [`MONSOUND.DAT`](../../formats/tables/data-tables.md#monsounddat): the maker has it loop
 at the creature (`00401be0`) and keeps its handle. The game's table of the sounds it has
 loaded is at `009c8060`.
 
@@ -109,7 +109,7 @@ loaded is at `009c8060`.
 blade, in the left hand for place 1 (`0052dd40`) and else in the right (`0052dc00`). The
 blade lies on the line through the bones `HandRBase` and `HandR`, or `HandLBase` and
 `HandL`. A table (`00664368`) gives where on that line it starts and how long it is, by the
-item's blade shape ([item-table.md](../../formats/item-table.md), record offset 0xA2), 104 and
+item's blade shape ([item-table.md](../../formats/tables/item-table.md), record offset 0xA2), 104 and
 748 units for an item without one, and the emitter is 128 units short of the tip.
 
 **Each frame** (`005296d0`, `00529780`) every emitter in use moves to where its socket or
@@ -178,7 +178,7 @@ textures 110 and 106 for status 22. The routines that end those statuses stop it
 The routine that carries out an attack (`0042cbb0`) asks for hand emitters for the [lit
 claws](../combat/moves.md) of thirteen body types.
 
-It also asks for one along a weapon that has a [strike effect](../../formats/item-table.md#flags),
+It also asks for one along a weapon that has a [strike effect](../../formats/tables/item-table.md#flags),
 item flag `0x10000`: the emitter is of the kind that the item's record names as its strike
 effect (offset 0x5C), with the weapon's item number, sound 17 and sound 18 to keep, for the time
 of the attack and a quarter of a second. It is asked for on the right hand, place 0, and
@@ -271,7 +271,7 @@ Three routines send change 3, and none of them change 1.
 ### An event changes a prop
 
 These [event
-opcodes](../../formats/scene-tables.md#event-scripts-eventsdcl-and-eventscod) send the change:
+opcodes](../../formats/tables/scene-tables.md#event-scripts-eventsdcl-and-eventscod) send the change:
 
 | Opcode | Arguments | Change |
 |---|---|---|

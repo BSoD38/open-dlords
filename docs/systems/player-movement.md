@@ -90,7 +90,7 @@ row through either of the two at random. It passes over 37 and 38 while it has n
 hand. The Steam release has the same table.
 
 Each of the five takes the whole body, so the action that the player sets off with takes its
-place at once. Action 34, which the [action table](../formats/action-table.md) plays over the
+place at once. Action 34, which the [action table](../formats/tables/action-table.md) plays over the
 body, is not among them.
 
 ## Jumps and falls
@@ -164,7 +164,7 @@ A swimmer at the surface climbs onto a bank the same way, when it swims at it an
 ## Ladders
 
 A ladder is one prop or two, one over the other, with flag `0x1000` in the [table of
-props](../formats/data-tables.md). [A table](../formats/scene-tables.md) in the executable says for
+props](../formats/tables/data-tables.md). [A table](../formats/tables/scene-tables.md) in the executable says for
 each of the 22 where a player's feet are at its bottom, at its top, and beside the top, where the
 player leaves it. A prop with the flag and without a row there cannot be climbed.
 
@@ -187,7 +187,7 @@ does not stop the climb. A fall does not count from it while the player climbs.
 ## In water
 
 Nobody runs in water. With its feet in it a player goes forward at 2688, the speed of a walk,
-plays action 100 of the [action table](../formats/action-table.md) while it does, and jumps as
+plays action 100 of the [action table](../formats/tables/action-table.md) while it does, and jumps as
 from a walk (`00490760`, `0048f570`). Back and to the side it goes as on land.
 
 A player swims where the water comes up to 0.8 of its height, at 0.66 of the speeds of one that

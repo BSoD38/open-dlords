@@ -57,7 +57,7 @@ has a rating, or that a spell shields (`00418690`). An attack that the shield bl
 units of angle, and nothing else came up that it does first: a leap, a spell or a theft.
 
 1. It holds a shield with a rating, and random below 100 is below the chance of
-   [its record](../../formats/data-tables.md#what-a-creature-does-in-a-fight), 0x11E.
+   [its record](../../formats/tables/data-tables.md#what-a-creature-does-in-a-fight), 0x11E.
 2. n is 1, and 1 more when its target is swinging or shooting, 2 more when that target has this
    very creature for its own, and another 1 for both. The guard goes up when random below n is
    not 0: never before one that minds somebody else and does not strike, and four times in five
@@ -91,7 +91,7 @@ to 0 for a swing, and passes no time with the actions of one that waits.
 **What it strikes with** is the weapon in its hand. A hand that holds nothing holds item 1,
 the fist: 1 to 2 damage, a reach of 1,536, the skill Fist.
 
-**The weapon stance** is one of the seven [styles of a body type](../../formats/body-table.md#styles),
+**The weapon stance** is one of the seven [styles of a body type](../../formats/tables/body-table.md#styles),
 and the game works it out whenever it dresses a player (`004825a0`, Steam `00498fb0`). It is the
 stance, 0x24 of the item, of the first melee weapon it wears: of kind 0, or a magic weapon of kind 3
 with flag `0x20000`. It is 3, two daggers, when a weapon that shows is in the second hand, whatever

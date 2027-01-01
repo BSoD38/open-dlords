@@ -375,7 +375,7 @@ and nothing is kept of them.
   of the player's, as a topic does that they ask about, and `onreply` goes on by it. Leaving the
   conversation picks the last reply first.
 - `givegold` and `takegold` move gold between the player's sheet and the NPC, which starts
-  with the gold of its [record](../formats/data-tables.md#d6npcdat), and `gold` reads
+  with the gold of its [record](../formats/tables/data-tables.md#d6npcdat), and `gold` reads
   either. Gold and items that are given or taken make [lines of the
   conversation](ui/conversation.md#what-a-line-says). The player is also told of an item that it gets
   as of [any other](inventory.md#what-the-code-here-does).

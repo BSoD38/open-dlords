@@ -8,7 +8,7 @@ dlview "/path/to/Dungeon Lords" --overworld
 and the roads of its tiles, in the light of the hour, and its water, both in the fog, as
 the game draws them ([systems/terrain-drawing.md](../systems/terrain-drawing.md)). The camera
 flies over it. It starts where the player arrives by the first of the game's [entries to
-the overworld](../formats/segment-table.md#where-the-player-arrives), a little above the
+the overworld](../formats/tables/segment-table.md#where-the-player-arrives), a little above the
 ground, and looks along the entry's heading, the way a player character faces by its own
 in a level
 ([systems/level-drawing.md](../systems/level-drawing.md#the-light-the-player-carries)).

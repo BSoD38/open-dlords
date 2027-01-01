@@ -213,8 +213,8 @@ best witness, because it prints most fields next to a label.
 | 0x6E | u16 | Strength the item requires | code |
 | 0x72 | u16 | Ammunition kind the weapon uses up: 0 none, 1 arrows, 4 magic charges | code |
 | 0x74 | u16 | Item number of the arrow a bow fires. The bow's tooltip shows that arrow's damage and effects | code |
-| 0x76 | u16 | Accuracy, 0 to 8, on weapons and ammunition. Counted twice in the attacker's total of the [hit roll](../systems/combat/README.md#the-chance-to-hit), in melee and for missiles | code |
-| 0x7A | 3 × u32 | Damage as a roll: count, sides, base. Rolled by the routine that rolls [treasure](../systems/treasure.md) | code |
+| 0x76 | u16 | Accuracy, 0 to 8, on weapons and ammunition. Counted twice in the attacker's total of the [hit roll](../../systems/combat/README.md#the-chance-to-hit), in melee and for missiles | code |
+| 0x7A | 3 × u32 | Damage as a roll: count, sides, base. Rolled by the routine that rolls [treasure](../../systems/treasure.md) | code |
 | 0x86 | u32 | [Attack flags](#attack-flags) | code |
 | 0x8A | 4 × {u16, u16, u16} | Effects on a hit: effect, chance in percent, strength | code |
 | 0xA2 | u16 | Blade shape, 1 to 4: picks the part of the weapon that hits and leaves a trail | code |
@@ -259,7 +259,7 @@ The Steam Edition has no item with 5, 6 or 8.
 ### Regeneration
 
 In the Collector's Edition items shorten the time in which a player [heals by
-itself](../systems/statuses.md#healing-by-itself): an interval of *a* seconds combined with
+itself](../../systems/statuses.md#healing-by-itself): an interval of *a* seconds combined with
 one of *b* gives *a* × *b* / (*a* + *b*), first among the items worn and then with the
 natural interval. The combined interval of the items is never less than 50 ms. The Steam
 release takes the number for a factor instead.
@@ -313,7 +313,7 @@ Bits of the u32 at 0x86.
 | Bit | Meaning |
 |---|---|
 | 0x4 | A bite or a sting. The routine that starts an attack (`1.5C` `0042cbb0`) picks the movement of some kinds of creature by it. Set on 26 natural attacks |
-| 0x8 | A claw: as 0x4, and the attack of [some body types](../systems/combat/damage.md#what-a-hit-may-add) carries an effect of its own. Set on 17 natural attacks |
+| 0x8 | A claw: as 0x4, and the attack of [some body types](../../systems/combat/damage.md#what-a-hit-may-add) carries an effect of its own. Set on 17 natural attacks |
 | 0x100 | Axe. A Dwarf wielding one gets +1 strike and 10 points more damage percentage; any other player character gets −2 strike. Set on 16 weapons |
 
 ## Categories
@@ -380,7 +380,7 @@ differently, so a skill number has to be read with the strings of its own releas
 
 An item in an inventory is a small record that starts from the table (Steam `0045e6f0`): 20
 bytes in the Collector's Edition, 48 in the Steam release. A player's pack has 256 or 405
-places for them, and [a saved game](saved-games.md) holds them as they are.
+places for them, and [a saved game](../saved-games.md) holds them as they are.
 
 | Offset | Type | Meaning |
 |---|---|---|
@@ -391,7 +391,7 @@ places for them, and [a saved game](saved-games.md) holds them as they are.
 | 0x0C | float | Time towards the next charge of an item that recharges |
 | 0x10 | 4 bytes | 1.5C: not read. Steam: i32, how long the item's cooldown is |
 | 0x14 | i32 | Steam: what is left of the cooldown |
-| 0x18 | u16 | Steam: quality, from 0xCE. An item whose quality there is 6 [rolls its own](../systems/treasure.md#how-a-find-is-made) |
+| 0x18 | u16 | Steam: quality, from 0xCE. An item whose quality there is 6 [rolls its own](../../systems/treasure.md#how-a-find-is-made) |
 | 0x1A | i16 | Steam: its grade, from 0xD0. A number above 1 multiplies the damage and the price |
 | 0x1C | 5 × i16 | Steam: kinds of up to five bonuses, from 0xD2 |
 | 0x26 | 5 × i16 | Steam: their amounts, from 0xDC |
@@ -405,7 +405,7 @@ When a player character receives a weapon, armour, shield, jewellery or key of w
 already hold a copy, the new one is marked as a duplicate (`1.5C` `0044bdb0`). Duplicates are
 left out of the ordinary inventory lists, and a character keeps at most 18: one more replaces
 the cheapest of them, or is refused when it is cheaper still. They are what the tab JUNK of
-[the pack](../systems/ui/pages-collectors.md#the-pack) lists, and cannot be put on. Dropping one takes the
+[the pack](../../systems/ui/pages-collectors.md#the-pack) lists, and cannot be put on. Dropping one takes the
 mark off.
 
 ## Changes in the Steam release
@@ -425,7 +425,7 @@ mark off.
 | 0xA8 strike bonus | 73 | |
 
 Seven items are added: three repair kits (949 to 951) and the four class abilities (952 to
-955) that [`setclass`](../systems/npc-scripts.md#differences-between-the-releases) hands out.
+955) that [`setclass`](../../systems/npc-scripts.md#differences-between-the-releases) hands out.
 Weapons that wear out and kits to repair them, cooldowns, mana costs on the spell items and
 item quality are all new in this release.
 

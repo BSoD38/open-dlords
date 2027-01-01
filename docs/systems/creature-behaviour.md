@@ -234,7 +234,7 @@ creature for its own. When random below n + 1 is 0 it takes no step, and if its 
 farther than 6,000 units away it closes in again. Else it stops closing in, but for body type 9, and
 
 - one time in four it steps back, when random below 100 is below the chance at 0x120 of [its
-  record](../formats/data-tables.md#what-a-creature-does-in-a-fight);
+  record](../formats/tables/data-tables.md#what-a-creature-does-in-a-fight);
 - the other three it steps aside, when random below 100 is below the chance at 0x11F, to
   either side one time in two.
 
@@ -260,7 +260,7 @@ in twenty alone, and thinks of a step the other times.
 
 ## Leaping
 
-A creature whose [record](../formats/data-tables.md#what-a-creature-does-in-a-fight) has a
+A creature whose [record](../formats/tables/data-tables.md#what-a-creature-does-in-a-fight) has a
 chance to leap, 20, 25 or 35 in the game's table, leaps at its target on its way there
 (`00497f80`, Steam `004b1470`). Every quarter of a second it rolls random below 100 against that
 chance, while all of this holds:
@@ -314,20 +314,20 @@ a landing are the [player's](player-movement.md#jumps-and-falls).
 
 ## Flying
 
-Three [flags](../formats/data-tables.md#the-flags-of-a-creature) of its record make a flyer. With
+Three [flags](../formats/tables/data-tables.md#the-flags-of-a-creature) of its record make a flyer. With
 `0x100` it is in the air from the start. With `0x20000` it both walks and flies. `0x40000` has it keep
 its height while it has a target, and every flyer of the game's table has that one.
 
 **Taking off and landing** (`00497f80`, Steam `004b1470`). Once every 15 seconds a creature with
 `0x20000` and a chance to fly rolls random below 100 against that
-[chance](../formats/data-tables.md#what-a-creature-does-in-a-fight), in
+[chance](../formats/tables/data-tables.md#what-a-creature-does-in-a-fight), in
 [mode](#the-modes-of-a-creature) 0 or 1 alone: not a dormant one, nor one whose script has it stay
 (`0048ed70`). On the ground it takes off when the roll is below the chance. In the air it lands when
 the roll is above it and its feet are no more than its flying height and 1,024 units over the
 ground. The script instruction [`fly`](npc-scripts.md#the-npc-itself) switches between the two at
 once.
 
-**Height.** A flyer keeps the [flying height](../formats/data-tables.md) of its record over the ground
+**Height.** A flyer keeps the [flying height](../formats/tables/data-tables.md) of its record over the ground
 under it. Below that it rises 2,048 units a second, whether it is on its way or not, and it is never
 lower than half of it. Above that it sinks 1,024 a second, but only a kind with a speed of 0 does.
 Any other comes down by its way alone: it goes in a straight line to the next point, and takes the
@@ -374,7 +374,7 @@ A creature that a script has follow another forgets it once that one is gone, an
 ## Stealing
 
 Nine records of the monster table have a chance to steal, [field
-0x11D](../formats/data-tables.md#what-a-creature-does-in-a-fight). A thief tries before it
+0x11D](../formats/tables/data-tables.md#what-a-creature-does-in-a-fight). A thief tries before it
 picks anything else (`00429dc0`, `0042ac30`; Steam `00435ac0`, `004369b0`), unless it was
 [summoned](spells.md#summoning), when it is free to strike and at the start of a combo:
 random below 100 is below its chance, its target is within 1,664 units, and the search of an
@@ -468,7 +468,7 @@ level 2 of segment 47, where the loader takes the flag from every waypoint in wa
 The routine that moves it (`00497f80`) goes by these rules:
 
 - It walks 28 world units a second for each unit of its record's
-  [speed](../formats/data-tables.md#d6monsdat), and runs 1.75 times as fast, body type 73 three
+  [speed](../formats/tables/data-tables.md#d6monsdat), and runs 1.75 times as fast, body type 73 three
   times. It runs when its script says so or [after somebody](#going-after-somebody), and
   never when its record has flag `0x08`.
 - It has arrived within 32 world units. It stands a quarter of a second later.
@@ -485,12 +485,12 @@ The routine that moves it (`00497f80`) goes by these rules:
 ## Collisions
 
 A creature is an upright cylinder of 0.7 times the radius of its
-[record](../formats/data-tables.md#d6monsdat), and as high as that says. Two creatures
+[record](../formats/tables/data-tables.md#d6monsdat), and as high as that says. Two creatures
 collide where their cylinders meet (`004681c0`). One with flag `0x20` in its record collides
 with nothing.
 
 **Props** are solid in the levels and on the overworld (`00542dd0`, `004d1a50`): a kind with
-[flag `0x800`](../formats/data-tables.md#d6propdat) as an upright cylinder of its radius,
+[flag `0x800`](../formats/tables/data-tables.md#d6propdat) as an upright cylinder of its radius,
 which is taken times 0.7 as well, any other by the triangles of its model (`004684a0`), but
 for the meshes and models named `NOCOLL_`. The Steam release [widens the trees of the
 overworld](terrain-drawing.md#a-prop) by their scale. Nothing collides with a kind with flag
@@ -511,7 +511,7 @@ another creature only steps away from it.
 ## Hurt
 
 A creature starts with the hit points that its record of [the monster
-table](../formats/data-tables.md) has rolled (`00492b60`). A roll of 32,500 or more counts as
+table](../formats/tables/data-tables.md) has rolled (`00492b60`). A roll of 32,500 or more counts as
 32,000 and up to 499: such a creature is as good as unkillable. A
 [door](player-movement.md#doors) and [the attacks of the
 player](combat/engine.md) take some away here.

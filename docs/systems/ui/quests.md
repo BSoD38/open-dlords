@@ -262,7 +262,7 @@ There is no time limit. These end it, and the text of an item with it:
 
 ## The items that have a text
 
-The number of the text is [`pickup_text` of the item](../../formats/item-table.md), the same in both
+The number of the text is [`pickup_text` of the item](../../formats/tables/item-table.md), the same in both
 versions. All of them are of category 15.
 
 | Item | Text | | Item | Text |

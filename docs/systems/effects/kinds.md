@@ -105,7 +105,7 @@ that it is over.
   way of a frame, made 256 units longer, against the posed model of every creature near it,
   widened by 256 units (`0050d4f0`, Steam `0052ff40`), and stops the missile 256 units short of
   where they touch. It passes its caster, the dead and [the
-  bystanders](../../formats/data-tables.md#the-flags-of-a-creature). A prop that has a radius
+  bystanders](../../formats/tables/data-tables.md#the-flags-of-a-creature). A prop that has a radius
   stops it as well. A missile that the world stopped still has the target it was launched at.
 - **Kinds 98 to 100, 111, 115 and 126** apply it at the place that is moved 256 units nearer
   the camera, the one where they leave their burst.
@@ -145,7 +145,7 @@ guard with, a shield or a status, and faces where the thing comes from: within 1
 [The attack of a weapon](../combat/README.md) has an arc of 128.
 
 It sends the thing back (`00418690`) if it holds an item with [the flag for
-it](../../formats/item-table.md#flags), has status 29, or is of body type 63, 149 or 150. Statuses
+it](../../formats/tables/item-table.md#flags), has status 29, or is of body type 63, 149 or 150. Statuses
 27 and 28 only stop it.
 
 - **What is sent back** counts from then on as cast by the one that guards, and has no target.
@@ -157,7 +157,7 @@ it](../../formats/item-table.md#flags), has status 29, or is of body type 63, 14
 ## Models
 
 Some kinds show one of the 30 models of the [effect
-table](../../formats/effect-table.md#the-models), at a scale of the kind:
+table](../../formats/tables/effect-table.md#the-models), at a scale of the kind:
 
 | Kinds | Models | Scale | How long |
 |---|---|---|---|
@@ -172,7 +172,7 @@ table](../../formats/effect-table.md#the-models), at a scale of the kind:
 
 All but kind 106 are on a creature and go with it every frame (`005205e0`, `005209c0`). The
 effect has the creature, and with it one of the
-[sockets](../../formats/attachment-table.md#sockets) of its body if [what launched
+[sockets](../../formats/tables/attachment-table.md#sockets) of its body if [what launched
 it](launching.md#statuses-and-conditions) names one. The model is where the socket
 is, or at the creature's position without one, and turned about the vertical as the creature
 is. Where a socket is (`0051f1b0`):
@@ -244,7 +244,7 @@ that the kind is given is never used.
 
 **Kind 30** stands where its socket is across the ground, 64 units under the creature's
 position and turned as the creature is (`00520b30`, `00520d00`). Its scale is the radius of
-the creature's kind, the one of its [record](../../formats/data-tables.md#d6monsdat), times
+the creature's kind, the one of its [record](../../formats/tables/data-tables.md#d6monsdat), times
 0.01953125.
 The model is animated as a prop that is switched on: the game starts animation 101 as it
 makes the model and 103 once the creature is let go, and the model fades out over the two

@@ -12,7 +12,7 @@ viewer](../viewer/README.md#the-sky) shows the result. Lengths are in world unit
 
 The sky is three things, drawn in this order before anything else of a frame, over a
 framebuffer cleared to [the colour of the
-fog](../formats/segment-table.md#the-colour-of-the-fog):
+fog](../formats/tables/segment-table.md#the-colour-of-the-fog):
 
 1. [The stars](#the-stars) (`00401590`, from the frame routine `00442b90`).
 2. [The moon](#the-moon) (`0051a950`).
@@ -38,7 +38,7 @@ The camera is under water while the player it follows is: one that is in water d
 swim, with its feet at least its height below the surface. The follow camera (`0051c1c0`,
 Steam `00540370`) says so anew each frame in a flag (`006b01e4`, Steam `007f0f2c`), which the
 routines of the sky test, and the frame routine [for the
-fog](../formats/segment-table.md#changes-while-a-segment-runs).
+fog](../formats/tables/segment-table.md#changes-while-a-segment-runs).
 
 ### The game's perspective
 
@@ -67,7 +67,7 @@ where the ground hides them.
 
 The intensity of the stars, `intensity` below, is `0.8 − daylight`, and nothing is drawn when
 that is 0 or less (`00439460`): the stars come out as [the
-daylight](../formats/segment-table.md#the-colour-of-the-fog) falls under four fifths and are
+daylight](../formats/tables/segment-table.md#the-colour-of-the-fog) falls under four fifths and are
 brightest at night, at 0.8. A star is a grey blended with the colour of the fog. Each of red,
 green and blue is
 
@@ -193,7 +193,7 @@ off unless the player asks for it.
 ## Where there is a sky
 
 The terrain's four segments have a sky, and so have the eight segments of levels that
-[the loader sets it up for](../formats/segment-table.md#the-colour-of-the-fog): 15, 36, 37,
+[the loader sets it up for](../formats/tables/segment-table.md#the-colour-of-the-fog): 15, 36, 37,
 39, 40, 41, 43 and 46. In segment 46 the frame routine takes it away on every level but
 the first.
 
@@ -202,7 +202,7 @@ moon nor stars, and lights the clouds red.
 
 The Collector's Edition checks the player's position alone, in every segment (`00401590`,
 `0051a950`, `0051ac40`). A level is placed in the world where [its segment puts
-it](../formats/segment-table.md#arguments-of-the-level-reader), and every level under the sky
+it](../formats/tables/segment-table.md#arguments-of-the-level-reader), and every level under the sky
 lies inside that rectangle. So in the Collector's Edition no level has a moon or stars, and
 the clouds over every one of them are in the red sky's light at all hours, though they are
 the usual clouds: the images change in the first segment alone. The Steam release also checks
@@ -243,7 +243,7 @@ as it does for the ground.
 The Steam release draws a model of the sky first, before the stars (Steam `00533680`, which
 the frame routine calls wherever [there is a sky](#where-there-is-a-sky)). The model is a
 dome: half a sphere of 480 triangles with one texture of 256 by 256 texels, seen from
-inside. Its file is one of [a table of names](../formats/sky-model-table.md) in the
+inside. Its file is one of [a table of names](../formats/tables/sky-model-table.md) in the
 executable, by the sky and the weather.
 
 **The sky** goes by the clock, and by the place:
@@ -271,7 +271,7 @@ The dice are cast in the routine that draws the dome, so only under a sky, and o
 many hours have gone by since it last ran.
 
 Both releases keep what is left of an older weather, which does nothing either. The event
-script `@SETWEATHER` of [`EVENTS.DCL`](../formats/scene-tables.md), "Set Weather Conditions
+script `@SETWEATHER` of [`EVENTS.DCL`](../formats/tables/scene-tables.md), "Set Weather Conditions
 0-Clear 1-Rain 2-Snow", has one opcode of its own, 25, which stores its argument in a number
 (`006921e4`, Steam `007c9944`). The routine that scatters the stars when the game starts
 (`004014a0`, Steam `00401f30`) sets that number to 0, with a few more beside it and a time
@@ -325,7 +325,7 @@ texture.
 
 While [the camera is under water](#under-water) the dome is drawn all the same, the only part
 of the sky that is. The colour of its light is then that of [the fog under
-water](../formats/segment-table.md#the-colour-of-the-fog), rule 4, times 3, 1.35 and 0.5 for
+water](../formats/tables/segment-table.md#the-colour-of-the-fog), rule 4, times 3, 1.35 and 0.5 for
 red, green and blue and times 1.9: 45.6, 61.56 and 26.6 of 255 at every hour and in every
 weather, a dim green.
 
@@ -334,7 +334,7 @@ Collector's Edition, and the sums are taken to be the same. The shaders themselv
 not read in the Steam release.
 
 **The fog under an overcast sky.** While the weather is 3, the two [colour rules of the
-fog](../formats/segment-table.md#the-colour-of-the-fog) that go by the day, 0 and 1, give
+fog](../formats/tables/segment-table.md#the-colour-of-the-fog) that go by the day, 0 and 1, give
 another colour (Steam `004455c0`): the rule's blue at that daylight times 0.384, 0.504 and
 0.552 for red, green and blue, a grey with a little blue in it. The other rules keep their
 colour.

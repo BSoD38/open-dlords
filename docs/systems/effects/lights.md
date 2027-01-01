@@ -101,7 +101,7 @@ stopped where that step crosses a solid of the level or the ground of the overwo
 what one more routine finds within 256 units of it (`0050d4f0`), a creature at the least. A
 test on what was found can turn the effect round instead of stopping it (`004187f0`); it was
 not read, and one shield of the game [sends missiles
-back](../../formats/item-table.md#flags).
+back](../../formats/tables/item-table.md#flags).
 
 **A missile** (111, 115, 126) flies until it is stopped. It then leaves the kind of the
 table above and ends with the next frame. What it leaves is not put where it stopped but

@@ -52,7 +52,7 @@ A short bow has a reach of 2,560 and a range of 16,384, so a goblin with one sho
 between the two, and has its blade in its hand again for whoever comes nearer.
 
 **A second melee weapon**, of gear placement 2, is carried by 65 of the [records of this
-game](../../formats/data-tables.md): the bite of a hound, a rat or a ghoul beside its claws, for
+game](../../formats/tables/data-tables.md): the bite of a hound, a rat or a ghoul beside its claws, for
 one. The creature strikes with it in place of the first one time in three (`0042cbb0`, Steam
 `004389d0`): when it starts a combo, and when it is near enough to strike with it by the test
 above, with the reach of that item. The game rolls for it then alone. Body type 16 never takes

@@ -1,7 +1,7 @@
 # Scene logic: areas, switches, traps, triggers and events
 
 How areas, switches, traps, triggers and events work together in a level or on the overworld. How they are stored is in [the
-scene tables](../formats/scene-tables.md).
+scene tables](../formats/tables/scene-tables.md).
 
 **Source:** the code of the Collector's Edition. Steam loads the same tables. Its routines for the event queue, the doors and
 moving the player were compared and [do the same](#the-steam-release).
@@ -103,7 +103,7 @@ a flag number. Those with no flag of their own hold 0, a flag nothing writes.
 
 ## Using a prop
 
-A player character can use any prop near them whose [record](../formats/data-tables.md) has
+A player character can use any prop near them whose [record](../formats/tables/data-tables.md) has
 flag `0x04` (`00417b50`, Steam `0041d900`), and it need not be drawn: 75 of the 368 switches
 of the levels never are, such as the lock of a door. The props compete with the items on the
 ground, with the [NPCs](npc-scripts.md#who-can-be-spoken-to) and, in Steam, with the
@@ -233,12 +233,12 @@ different, and the symbols to find among them. How each version draws it is in
   three at 4 to 6, four at 7 to 10 and five above. For a lock they are drawn at random.
   Each effect of a trap has five symbols of its own, of which the first ones are taken, so
   a kind of trap always asks for the same (`0043eda0`; [the
-  table](../formats/scene-tables.md#tables-of-the-executable) has a word of nine bits for
+  table](../formats/tables/scene-tables.md#tables-of-the-executable) has a word of nine bits for
   each effect).
 - **The chance** of the player is 25 for each level that its skill is above the record's,
   and 50 more: Pick Locks (23) for a lock and Disarm Trap (25) for a trap. Three
   heraldries add to it (`004eb3e0`): 10 for the Thief (17), 10 for the Jester (27) and 5
-  for the Knave of Cups (39). A [lockpick](../formats/item-table.md#kinds) chosen on the
+  for the Knave of Cups (39). A [lockpick](../formats/tables/item-table.md#kinds) chosen on the
   screen adds 25 for each of its levels. The chance is held between 0 and 100. An item of
   another kind can be chosen as well, and leaves the chance as it is: after a lockpick,
   with what the lockpick added.
@@ -335,7 +335,7 @@ what is left of it.
 
 What the instructions do that work neither doors nor flags is in
 [event-instructions.md](event-instructions.md), and the format page has [a
-table](../formats/scene-tables.md#event-scripts-eventsdcl-and-eventscod) of them all. The
+table](../formats/tables/scene-tables.md#event-scripts-eventsdcl-and-eventscod) of them all. The
 editor's description of each event, kept in `EVENTS.DCL`, says what it is for; `dltool events` prints them.
 
 ## Doors
@@ -352,7 +352,7 @@ of the sound that plays, whether that has started, and whether the door is on it
 - **Open or shut** (opcodes 5 and 6): once the door is at its end, the waypoint named is
   opened or shut and the event goes on.
 - **The sound** (`0045acf0`). With the first move the game plays the movement sound of the
-  instruction's [row](../formats/scene-tables.md#the-sounds-of-doors), once and without a
+  instruction's [row](../formats/tables/scene-tables.md#the-sounds-of-doors), once and without a
   loop, and keeps its handle.
   On arrival, a row with a sound for the arrival stops the first and plays that one; a row
   without one lets the first play out. A sound is played at the middle of the door's box
@@ -386,7 +386,7 @@ Opcode 111 does the same with every player character (`004571b0`).
 Opcode 42 asks for another segment, and the game's main loop changes to it. The routine that does
 (`004442f0`) unloads the segment (`0043d4d0`), runs the loader (`0043a630`) and places the
 player, and fades nothing itself. The arrival is in
-[segment-table.md](../formats/segment-table.md#what-the-game-does-with-it). The scene tables of a
+[segment-table.md](../formats/tables/segment-table.md#what-the-game-does-with-it). The scene tables of a
 segment are read from their files each time it is loaded (`0045c810`). For one that the player
 has been in, [what became of it](../formats/saved-games.md#the-state-of-a-segment) is read next
 (`00515fd0`) and goes over them: its areas, switches and triggers are as the player left them.
@@ -529,7 +529,7 @@ same but for the first two of these points. What differs:
   on (`0052edb0`).
 - **Arriving.** A player that is placed after a change of segment looks 45 units down in the
   Steam release and 60 in the Collector's Edition (`00449380`, `00440d80`).
-- The table of [the sounds of doors](../formats/scene-tables.md#the-sounds-of-doors) is
+- The table of [the sounds of doors](../formats/tables/scene-tables.md#the-sounds-of-doors) is
   shorter.
 
 ## Not yet known

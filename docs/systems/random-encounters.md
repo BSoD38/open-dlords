@@ -1,8 +1,8 @@
 # Random encounters
 
 How the game makes creatures appear around the player: which ones, how many and where. When it does so is in [the segment
-table](../formats/segment-table.md#the-random-encounters), and the lists of monsters are in [the encounter
-table](../formats/encounter-table.md).
+table](../formats/tables/segment-table.md#the-random-encounters), and the lists of monsters are in [the encounter
+table](../formats/tables/encounter-table.md).
 
 **Source:** the code of the Collector's Edition, compared with Steam, which has [a few differences](#the-steam-release).
 
@@ -63,7 +63,7 @@ lies at least 4,096 units inside the four by four blocks of terrain that are loa
 free within 1,024 units once set on the ground, and has no player within 28,672 units. With
 none there is no encounter.
 
-A monster with [flag `0x80000`](../formats/data-tables.md#the-flags-of-a-creature), which
+A monster with [flag `0x80000`](../formats/tables/data-tables.md#the-flags-of-a-creature), which
 can hide in the ground, comes nearer on the overworld: a second spot is looked for in the
 same way at 10,240 units, with no least distance from the players, and is taken when there
 is one and no box keeps creatures out of it.
@@ -72,7 +72,7 @@ An event gives the spot itself, and the creatures face against the player's head
 
 Then, for both:
 
-- A spot inside one of [the boxes where none is put](../formats/encounter-table.md#the-boxes)
+- A spot inside one of [the boxes where none is put](../formats/tables/encounter-table.md#the-boxes)
   ends the encounter.
 - The spot is set on the ground, unless the event says not to.
 - Whether the spot is in water is noted, and counts only in segments 0, 44, 45, 47, 48 and
@@ -87,7 +87,7 @@ A spot is free for a creature (`00463bb0`, with a radius of 544) when:
 - the level there is the one the encounter is in, or there is none on the overworld, and
   the spot is inside the level's solid;
 - it is not within the bounds of a prop with [a path map of its
-  own](../formats/data-tables.md#the-flags-of-a-prop) (flag `0x80`), unless the prop has flag
+  own](../formats/tables/data-tables.md#the-flags-of-a-prop) (flag `0x80`), unless the prop has flag
   `0x8000000` too and its path map leaves room there (`00463a80`, `00463960`);
 - no other object of the cells around it is in the way: a prop that collides, or a creature
   that is not dead. Each counts as an upright cylinder with the radius and the height of its
@@ -100,9 +100,9 @@ A spot is free for a creature (`00463bb0`, with a radius of 544) when:
 A number below 100 is drawn for the column of the table: below 60 the first, below 90 the
 second, otherwise the third. Then:
 
-- **In water**, one of the four rows of [a table of the water](../formats/encounter-table.md#the-tables)
+- **In water**, one of the four rows of [a table of the water](../formats/tables/encounter-table.md#the-tables)
   is drawn: table 0 in segment 44, table 1 in segment 49 and table 2 in the others.
-- **Elsewhere**, the place has [a table](../formats/encounter-table.md#the-table-of-a-place):
+- **Elsewhere**, the place has [a table](../formats/tables/encounter-table.md#the-table-of-a-place):
   the block of the overworld, or the level of the segment. One of its six rows is drawn.
   Table 0, or one past 45, ends the encounter.
 
@@ -128,12 +128,12 @@ Without a count, an encounter spawns 12 creatures at the most. On the overworld,
 of level 1 or 2, it spawns at most the player's level, plus a number below 2, plus the player's
 experience divided by 500, plus a number below the number of players, plus one above a
 difficulty factor of 1: at least 1, and 12 when that sum is 12 or more. One more is allowed, up
-to 12, when the first monster is drawn as [body type](../formats/body-table.md) 21, the rat.
+to 12, when the first monster is drawn as [body type](../formats/tables/body-table.md) 21, the rat.
 
 The creatures come in groups. For each group:
 
 1. The first creature of the monster takes the next free cell.
-2. The monster's [roll for how many come at once](../formats/data-tables.md#d6monsdat) is
+2. The monster's [roll for how many come at once](../formats/tables/data-tables.md#d6monsdat) is
    made. If the most it can give is above 1 and the strength is above 1, one is added, and
    a number below the strength; above a strength of 2, also a number below the strength
    plus the number of players.
@@ -156,7 +156,7 @@ An encounter of strength 0 is therefore one group, and one of strength 2 up to t
 The creatures stand in a square of five cells by five around the spot, which is the middle
 of its middle cell. A cell is 1,280 world units wide, or the monster's radius and 256 more
 where that is larger. They take the cells in
-[the order the executable gives](../formats/encounter-table.md#the-order-of-the-cells), a
+[the order the executable gives](../formats/tables/encounter-table.md#the-order-of-the-cells), a
 spiral from the middle outwards.
 
 A cell is passed over when its spot, set on the ground from 512 units above, is not
@@ -185,14 +185,14 @@ the overworld always, elsewhere when a creature of the kind was spawned before.
 - The name of the first creature of each group is kept in a list (`030b4d60`, 23 bytes a
   name, counted at `006b0194`) that nothing was found to read.
 
-A monster with [flag `0x800000`](../formats/data-tables.md#the-flags-of-a-creature), a
+A monster with [flag `0x800000`](../formats/tables/data-tables.md#the-flags-of-a-creature), a
 bystander, starts no encounter while more than two bystanders spawned this way are about.
 
 ### When they go
 
 A creature spawned this way is taken away when the player has left it behind (`00497340`,
 Steam `004b1110`), unless its monster
-[stays](../formats/data-tables.md#the-flags-of-a-creature): on the terrain once no player is
+[stays](../formats/tables/data-tables.md#the-flags-of-a-creature): on the terrain once no player is
 within 98,304 world units of it, and in a level once none is within 49,152 and none has a
 [clear line](creature-behaviour.md) to it.
 
@@ -215,11 +215,11 @@ The Steam routine is the same but for this:
   1 and one more above 2. As the host of a network game the routine goes by the setting of
   the session instead (`0047a720`).
 - **Water** counts in segment 1 as well, which gives that segment its only encounters: it
-  has [no table for its land](../formats/encounter-table.md#the-table-of-a-place).
+  has [no table for its land](../formats/tables/encounter-table.md#the-table-of-a-place).
 - **A monster that hides in the ground** comes nearer in segments 0 to 3, not in segment 0
   alone, and the creatures of those four segments join the list of the overworld's.
 - **Five tables** have other monsters: see
-  [the tables](../formats/encounter-table.md#the-tables).
+  [the tables](../formats/tables/encounter-table.md#the-tables).
 - **The monsters are loaded ahead.** When a block of terrain is loaded, the Steam release
   loads every monster of the block's table and of table 2 of the water (`0047c070`); when a
   segment with levels is, every monster of the tables of its levels and of its table of the
@@ -258,7 +258,7 @@ the segment.
 An event that runs opcode 104 turns the random encounters of its segment on or off and
 gives its levels a table, and the pick-up of an item with
 [trigger 2](treasure.md#picking-an-item-up) turns them on
-([the switch](../formats/segment-table.md#the-random-encounters)). `SceneEvents` keeps both
+([the switch](../formats/tables/segment-table.md#the-random-encounters)). `SceneEvents` keeps both
 for the simulations of the segment, which ask it at each check, and a saved game has them.
 The tables that events gave are kept for every segment, where the game puts back those of
 segments 45 and 49 alone from a saved game: no event of another segment gives one.
