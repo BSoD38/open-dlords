@@ -44,10 +44,6 @@ constexpr std::uint32_t first_spell = 9000;
 constexpr std::uint8_t races_offered = 7;
 constexpr std::uint8_t classes_offered = 4;
 constexpr std::uint8_t heraldries_offered = 5;
-// From this id on, the text pak has ten ids per quest: the title and, in the Steam release, the task two ids later.
-constexpr std::uint32_t first_quest_text = 10000;
-constexpr std::uint32_t texts_of_a_quest = 10;
-constexpr std::uint32_t task_of_a_quest = 2;
 
 constexpr float overhead_text_width = 360.0F;
 constexpr float text_padding = 6.0F;
@@ -314,7 +310,8 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
       strings_with_places_(names_in<formats::StringTable>(game, "D6STRING.DAT", true)),
       items_(names_in<formats::StringTable>(game, "iname.dat")),
       monsters_(names_in<formats::StringTable>(game, "mname.dat")),
-      quests_(names_in<formats::TextPak>(game, game.install.is_steam_version() ? "QUESTTEXT.PAK" : "TEXTPAK.000")),
+      quests_(names_in<formats::TextPak>(game, game.install.is_steam_version() ? "QUESTTEXT.PAK" : "TEXTPAK.000",
+                                         true)),
       descriptions_(steam_version_, *item_table_, *spells_, strings_with_places_, items_),
       renderer_(device, render_pass), device_(&device), colour_format_(colour_format),
       portrait_target_(device, VkExtent2D{scene::portrait_size, scene::portrait_size}, colour_format) {
@@ -661,9 +658,7 @@ void Ui::show(Play& play) {
     const auto refusal = play.use_pressed_quick_slot();
     sounds_.cast(refusal);
     tell_why_not(refusal);
-    if (play.take_shown_quest() && !windows_.window()) {
-        windows_.open(Role::Quests);
-    }
+    take_texts(play);
     // Whatever closed the window: a key, its cross, another window, a change of the skins.
     if (shows_steam_equipment() != play.bonus_points().has_value()) {
         shows_steam_equipment() ? play.open_equipment_window() : play.close_equipment_window();
@@ -671,11 +666,12 @@ void Ui::show(Play& play) {
     held_item_.check(play.character());
     if (windows_.bags().empty() && !shows_steam_equipment()) {
         held_item_.let_go();
-        letter_ = 0;
     }
-    if (letter_ != 0) {
-        show_letter();
+    if (windows_.text() && plain(Role::Quests)) {
+        show_text();
     }
+    // The plain windows are drawn over the sprites.
+    const bool under_a_page = shows_text_page();
     const auto* talk = play.talk();
     talks_ = talk != nullptr;
     stands_in_a_talk_ = talks_ && !play.goes_by_steam(data::RuleGroup::Conversation);
@@ -696,7 +692,7 @@ void Ui::show(Play& play) {
     }
     const auto* body = play.searched();
     searches_ = body != nullptr;
-    if (body != nullptr && plain(Role::Loot)) {
+    if (body != nullptr && plain(Role::Loot) && !under_a_page) {
         show_body(*body, play);
     }
     const auto* lock = play.lock();
@@ -705,12 +701,12 @@ void Ui::show(Play& play) {
     if (at_a_lock_ && shows_pack()) {
         play.choose_for_lock({});
     }
-    if (lock != nullptr && plain(Role::Lock)) {
+    if (lock != nullptr && plain(Role::Lock) && !under_a_page) {
         show_lock(*lock, play);
     }
     if (talk == nullptr) {
         lines_shown_ = 0;
-    } else if (plain(Role::Conversation)) {
+    } else if (plain(Role::Conversation) && !under_a_page) {
         show_talk(*talk, play);
     }
     const auto window = windows_.window();
@@ -718,6 +714,7 @@ void Ui::show(Play& play) {
         quest_log_.reset();
     } else if (!quest_log_) {
         quest_log_ = play.open_quest_log();
+        text_scroll_ = 0;
     }
     if (!window || !plain(*window)) {
         return;
@@ -1003,18 +1000,22 @@ void Ui::show_talk(const Play::Talk& talk, Play& play) {
     ImGui::End();
 }
 
+void Ui::show_quest(std::uint32_t quest) const {
+    const auto [name, task] = texts_of_quest(quest);
+    ImGui::TextWrapped("%s", unmarked(name).c_str());
+    if (!task.empty()) {
+        ImGui::Indent();
+        ImGui::TextWrapped("%s", task.c_str());
+        ImGui::Unindent();
+    }
+}
+
 void Ui::show_quests() {
     bool open = true;
     ImGui::SetNextWindowSize({520.0F, 360.0F}, ImGuiCond_Appearing);
     ImGui::Begin("Quests", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
-    for (const std::uint32_t quest : *quest_log_) {
-        const auto title = first_quest_text + texts_of_a_quest * quest;
-        ImGui::TextWrapped("%s", name_of(quests_, title).c_str());
-        if (const auto task = quests_.find(title + task_of_a_quest); task != quests_.end()) {
-            ImGui::Indent();
-            ImGui::TextWrapped("%s", task->second.c_str());
-            ImGui::Unindent();
-        }
+    for (const auto quest : *quest_log_) {
+        show_quest(quest);
     }
     if (quest_log_->empty()) {
         ImGui::TextDisabled("None yet.");
@@ -1025,16 +1026,20 @@ void Ui::show_quests() {
     }
 }
 
-// shortcut: a plain window for the text that Steam shows in one of its own (`005030e0`); draw that one with the other
-// windows of texts.
-void Ui::show_letter() {
+void Ui::show_text() {
+    const auto number = windows_.text()->number;
     bool open = true;
     ImGui::SetNextWindowSize({520.0F, 360.0F}, ImGuiCond_Appearing);
-    ImGui::Begin("A letter", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
-    ImGui::TextWrapped("%s", name_of(quests_, letter_).c_str());
+    ImGui::Begin(shows_item_text() ? "A letter" : "A new quest", &open,
+                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+    if (shows_item_text()) {
+        ImGui::TextWrapped("%s", unmarked(name_of(quests_, number)).c_str());
+    } else {
+        show_quest(number);
+    }
     ImGui::End();
     if (!open) {
-        letter_ = 0;
+        windows_.close();
     }
 }
 

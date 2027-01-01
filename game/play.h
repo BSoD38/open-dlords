@@ -164,6 +164,8 @@ public:
     std::vector<odl::simulation::Simulation::SoundStart> take_sounds() { return std::exchange(sounds_, {}); }
     // The quest that an NPC has shown the player since the last call.
     std::optional<std::int32_t> take_shown_quest() { return std::exchange(shown_quest_, std::nullopt); }
+    // The number of the text of an item that the player has picked up since the last call.
+    std::optional<std::uint32_t> take_shown_text() { return std::exchange(shown_text_, std::nullopt); }
     // Call it when the quest log opens. Returns the numbers of the quests that it lists until it closes.
     std::vector<std::uint8_t> open_quest_log();
     // Gives the character an id if it has none. Throws when the player is dead, or when the current level belongs to no
@@ -391,6 +393,7 @@ private:
     std::vector<odl::simulation::Notice> notices_;
     std::vector<odl::simulation::HitReport> hit_reports_;
     std::optional<std::int32_t> shown_quest_;
+    std::optional<std::uint32_t> shown_text_;
     std::vector<odl::simulation::Simulation::SoundStart> sounds_;
     std::uint32_t loads_ = 0;
 };

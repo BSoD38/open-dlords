@@ -376,7 +376,11 @@ void Ui::press_an_item(std::size_t place, Pointer::Button button, Play& play) {
         }
     } else {
         windows_.close();
-        sounds_.cast(play.use_or_cast(place));
+        if (const auto text = record_of(*item_table_, carried.item).pickup_text; text != 0) {
+            open_text({OpenWindows::Text::Of::Item, text});
+        } else {
+            sounds_.cast(play.use_or_cast(place));
+        }
     }
 }
 

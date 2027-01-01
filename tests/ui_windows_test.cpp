@@ -136,6 +136,38 @@ TEST_CASE("Steam has one window at a time and beside it the bags in the order in
     CHECK(bags_of(windows) == Bags{5});
 }
 
+TEST_CASE("a text is a page in place of the window, which Escape closes before the bags and no key of a window but that of "
+          "the quest log for a new quest") {
+    using Text = OpenWindows::Text;
+    constexpr Text letter{Text::Of::Item, 1020};
+    constexpr Text new_quest{Text::Of::Quest, 5};
+    OpenWindows windows;
+    windows.open(Role::Inventory);
+    windows.open_text(letter);
+    CHECK(windows.text() == letter);
+    CHECK(!windows.window());
+    CHECK(windows.any());
+    CHECK(windows.has_a_page(false));
+    CHECK(!windows.toggle(Role::Quests));
+    CHECK(!windows.toggle(Role::Inventory));
+    CHECK(windows.text() == letter);
+    CHECK(windows.escape());
+    CHECK(!windows.any());
+
+    windows.open_text(new_quest);
+    CHECK(!windows.toggle(Role::Inventory));
+    CHECK(windows.toggle(Role::Quests));
+    CHECK(!windows.any());
+
+    OpenWindows with_a_bag;
+    with_a_bag.set_steam_parts(true, true);
+    with_a_bag.toggle_bag(5);
+    with_a_bag.open_text(letter);
+    CHECK(with_a_bag.escape());
+    CHECK(!with_a_bag.text());
+    CHECK(bags_of(with_a_bag) == Bags{5});
+}
+
 TEST_CASE("whoever opens the message box gets the first answer, once the box has closed") {
     OpenWindows windows;
     std::optional<Answer> answer;

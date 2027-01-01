@@ -146,6 +146,7 @@ void Ui::load_pages(const Game& game) {
     }
     load_remark_box(game);
     load_item_frames(game);
+    load_text_page(game);
 }
 
 void Ui::add_pages(const Play& play, float width, float height) {
@@ -174,6 +175,9 @@ void Ui::add_pages(const Play& play, float width, float height) {
         add_steam_equipment(play, width, height);
     }
     describe_steam_bag(play, width, height);
+    if (shows_text_page()) {
+        add_text_page(width, height);
+    }
     add_held_item(play, width, height);
 }
 
@@ -185,6 +189,10 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
         if (pointer.pressed == Pointer::Button::Left) {
             press_the_message_box(pointer.x, pointer.y);
         }
+        return;
+    }
+    if (shows_text_page()) {
+        use_the_text_page(pointer);
         return;
     }
     if (shows_pack()) {
@@ -758,7 +766,8 @@ void Ui::load_item_frames(const Game& game) {
                ui_skin_of(Role::Character, skins_, steam_version_) == skin ||
                ui_skin_of(Role::OverheadTexts, skins_, steam_version_) == skin;
     };
-    if (shown_by(data::UiSkin::Collectors)) {
+    if (shown_by(data::UiSkin::Collectors) ||
+        ui_skin_of(Role::Quests, skins_, steam_version_) == data::UiSkin::Collectors) {
         using ui::ItemFrame;
         ItemFrame frame;
         for (std::size_t piece = 0; piece < ItemFrame::piece_count; ++piece) {
@@ -1032,7 +1041,12 @@ void Ui::use_from_the_pack(std::size_t place, Play& play) {
     } else if (is_used) {
         sounds_.cast(play.use_or_cast(place));
     } else if (item.pickup_text != 0) {
-        letter_ = letter_ != item.pickup_text ? item.pickup_text : 0;
+        const OpenWindows::Text text{OpenWindows::Text::Of::Item, item.pickup_text};
+        if (windows_.text() == text) {
+            windows_.close();
+        } else {
+            open_text(text);
+        }
     }
 }
 

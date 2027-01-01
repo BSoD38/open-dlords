@@ -7,6 +7,7 @@ add_library(odl_game
     ui_hits.cpp
     ui_pack.cpp
     ui_pages.cpp
+    ui_quests.cpp
     ui_talk.cpp
 )
 target_link_libraries(odl_game

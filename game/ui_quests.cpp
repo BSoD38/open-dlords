@@ -1,0 +1,102 @@
+#include "ui.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace odl;
+
+namespace {
+
+using Text = OpenWindows::Text;
+
+// The numbers in the text pak. From the first of a quest on, each quest has ten.
+constexpr std::uint32_t log_title = 10000;
+constexpr std::uint32_t new_quest_title = 10002;
+constexpr std::uint32_t no_quests = 10005;
+constexpr std::uint32_t first_quest_text = 10000;
+constexpr std::uint32_t texts_of_a_quest = 10;
+constexpr std::uint32_t task_of_a_quest = 2;
+
+} // namespace
+
+Ui::QuestTexts Ui::texts_of_quest(std::uint32_t quest) const {
+    const auto number = first_quest_text + texts_of_a_quest * quest;
+    const auto task = quests_.find(number + task_of_a_quest);
+    return {name_of(quests_, number), task != quests_.end() ? task->second : std::string()};
+}
+
+void Ui::take_texts(Play& play) {
+    if (const auto text = play.take_shown_text()) {
+        open_text({Text::Of::Item, *text});
+    }
+    if (const auto quest = play.take_shown_quest()) {
+        open_text({Text::Of::Quest, static_cast<std::uint32_t>(*quest)});
+        // 1.5C `004e8100`: the page for one quest ends those whose goal is reached too.
+        if (!steam_version_) {
+            play.open_quest_log();
+        }
+    }
+}
+
+void Ui::open_text(Text text) {
+    windows_.open_text(text);
+    text_scroll_ = 0;
+}
+
+void Ui::load_text_page(const Game& game) {
+    using ui::TextPage;
+    text_page_.reset();
+    if (ui_skin_of(Role::Quests, skins_, steam_version_) != data::UiSkin::Collectors) {
+        return;
+    }
+    text_page_ = TextPage{.cross = art(game, TextPage::cross_file, ui::Transparency::GreenKey),
+                          .lit_cross = art(game, TextPage::lit_cross_file, ui::Transparency::GreenKey),
+                          .giver_font = item_frame_->text_font,
+                          .text_font = bitmap_font(game, TextPage::text_font_slot)};
+}
+
+std::vector<std::string> Ui::texts_of_the_page() const {
+    const auto& text = windows_.text();
+    if (text && text->of == Text::Of::Item) {
+        return {name_of(quests_, text->number)};
+    }
+    std::vector<std::string> texts{name_of(quests_, text ? new_quest_title : log_title)};
+    const auto add = [&](std::uint32_t quest) {
+        auto [name, task] = texts_of_quest(quest);
+        // Steam has the two apart, and the Collector's Edition has them in one with a colon between.
+        texts.push_back(task.empty() ? std::move(name) : '@' + name + ": " + task);
+    };
+    if (text) {
+        add(text->number);
+    } else if (quest_log_) {
+        std::ranges::for_each(*quest_log_, add);
+    }
+    if (texts.size() == 1) {
+        texts.push_back(name_of(quests_, no_quests));
+    }
+    return texts;
+}
+
+void Ui::add_text_page(float width, float height) {
+    const auto texts = texts_of_the_page();
+    text_page_->add(sprites_, {.texts = texts, .of_item = shows_item_text(), .scrolled = text_scroll_}, *item_frame_,
+                    pointer_.x, pointer_.y, width, height);
+}
+
+void Ui::use_the_text_page(const Pointer& pointer) {
+    const auto texts = texts_of_the_page();
+    const ui::TextPage::State state{.texts = texts, .of_item = shows_item_text(), .scrolled = text_scroll_};
+    if (pointer.wheel != 0) {
+        const auto most = static_cast<int>(text_page_->max_scroll(state));
+        text_scroll_ = static_cast<std::size_t>(std::clamp(static_cast<int>(text_scroll_) - pointer.wheel, 0, most));
+    } else if (pointer.pressed == Pointer::Button::Left &&
+               text_page_->is_on_the_cross(state, pointer.x, pointer.y, static_cast<float>(drawn_on_.width),
+                                           static_cast<float>(drawn_on_.height))) {
+        windows_.close();
+    }
+}

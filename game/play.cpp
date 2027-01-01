@@ -892,7 +892,12 @@ void Play::use_what_is_ahead() {
     if (prop) {
         use(*prop);
     } else if (item) {
-        simulation().pick_up(*item);
+        // 1.5C `0042a810`, Steam `004365b0`.
+        const auto picked_up = simulation().items().find(*item)->ground_item.item;
+        if (const auto text = game_.tables.items.item(picked_up).pickup_text;
+            simulation().pick_up(*item) && text != 0) {
+            shown_text_ = text;
+        }
     } else if (!creature) {
         return;
     } else if (auto& actor = simulation().actors()[*creature]; !actor.life.dead()) {

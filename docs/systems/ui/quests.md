@@ -362,28 +362,35 @@ The panel, its place and its cross are the same as [those of the popup](#the-pop
 
 ## What this engine does
 
-- `rules::listed_quests` (`engine/rules/quest_log.h`) has [the quests of the list](#which-quests-are-listed) for each
-  version, and `rules::settle_quests_of_the_log` changes [the three quests](#opening-the-log-changes-three-quests).
-- `Play::open_quest_log` does both when the log opens, in the order of the version in play. `Ui` keeps the list until
-  the log closes, whatever skin shows it. A quest whose goal is reached while the window of Steam is open ends the next
-  time that the window opens. Steam ends such a quest at once, and its list still shows the quest.
-- `ui::lines_of` (`engine/ui/marked_text.h`) [breaks a text into lines](#how-a-text-is-broken-into-lines) for both
-  versions. The limit on the number of lines, and the empty lines of Steam, are left to the part that draws them. No
-  part uses `ui::lines_of` yet.
-- `ui::ItemFrame::add_frame` draws the frame of the Collector's Edition around any text. So far only the description of
-  an item uses it.
+- `rules::listed_quests` (`engine/rules/quest_log.h`) has [the quests of the
+  list](#which-quests-are-listed) for each version, and `rules::settle_quests_of_the_log` ends [the
+  three quests](#opening-the-log-changes-three-quests).
+- `Play::open_quest_log` does both as the log opens, in the order of the version in play. `Ui` keeps
+  the list until the log closes, whatever skin shows it. A quest whose goal is reached while the
+  window of Steam is open ends the next time that it opens: Steam ends it at once, and its list shows
+  it all the same.
+- `ui::lines_of` (`engine/ui/marked_text.h`) [breaks a text into
+  lines](#how-a-text-is-broken-into-lines) for both versions. What limits them, and the empty lines of
+  Steam, are left to the part that draws them.
+- `OpenWindows::Text` (`game/ui_windows.h`) is what is open of a new quest and the text of an item. It is a page in
+  place of the window. Escape closes it, and with the page of the Collector's Edition its cross does too. The key of
+  the quest log closes a new quest and not the text of an item, and the keys of the other windows do nothing behind it.
+- `Play::take_shown_text` gives the text of an item that was picked up, and `Play::take_shown_quest` the quest that
+  an NPC shows. `game/ui_quests.cpp` opens them, and a press on the item in the pack does it too.
 
-The window of the quests (`Ui::show_quests` in `game/ui.cpp`) and the window of a letter
-(`Ui::show_letter`) are plain ones. What they lack:
+`ui::TextPage` (`engine/ui/text_page.h`) is the page of the Collector's Edition for [the
+log](#the-quest-log-of-the-collectors-edition), a new quest and [the text of an
+item](#the-text-of-an-item-in-the-collectors-edition). A game of Steam can have it too. Not as in the game:
 
-| What | Here |
-|---|---|
-| `showquest` | Opens the whole log, if no window is open. The number is not used |
-| The markers | Taken out of the texts as they are read |
-| A text when an item is picked up | Not shown |
-| A click on a letter in the pack | Shown from the bags of Steam. In the Collector's Edition the pack closes and nothing is shown |
-| Event 28 | Not done |
-| A role for the text of an item | There is none |
+- The mouse wheel scrolls a page that has more than 28 lines.
+- A page that would run off the lower edge of a screen of 600 is shorter, and scrolls as well. So the last line and the
+  cross are always on the screen.
+- The pointer stays where it is as a page opens.
+- A new quest is shown whatever its number. The game gives text 10005 for a quest that no log lists, and no script
+  shows one.
+
+The plain windows of the quests and of a text (`Ui::show_quests` and `Ui::show_text` in `game/ui.cpp`) are for who
+asks for them. Event 28 is not done, as no event of the game has it.
 
 ## Open points
 

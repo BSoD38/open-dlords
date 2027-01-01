@@ -3831,6 +3831,7 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
             return item.category == ItemRecord::Potion && item.use_effect == ItemRecord::RestoreHealth &&
                    item.has(ItemRecord::Stackable) && item.world_model != 0;
         });
+        const auto letter = first([](const ItemRecord& item) { return item.pickup_text != 0; });
         const auto& recipe = game.tables.spells.reagents.front();
         const auto reagent_of = [&](int kind) {
             return first([&](const ItemRecord& item) {
@@ -3846,7 +3847,8 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
         saved_character.carried = {{shield, 1},
                                    {.item = armour, .condition = 10, .identified = false},
                                    {potion, 5},
-                                   {.item = weapon, .duplicate = true}};
+                                   {.item = weapon, .duplicate = true},
+                                   {.item = letter}};
         std::vector<std::int32_t> reagents;
         for (const auto& part : recipe.parts) {
             const auto reagent = reagent_of(part.kind);
@@ -3923,6 +3925,15 @@ TEST_CASE("game data: in the Collector's Edition the player puts on, takes off, 
         open_tab(PackTab::Junk);
         press_on(PackTab::Junk, weapon);
         CHECK(rules::listed_in(PackTab::Junk, character, items).empty());
+
+        // A letter closes the pack and opens its text.
+        open_tab(PackTab::Letters);
+        press_on(PackTab::Letters, letter);
+        CHECK(ui.is_open());
+        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(!ui.is_open());
+        CHECK(carried_of(letter).amount == 1);
+        CHECK(ui.handle(key(SDL_SCANCODE_I, true), *play));
 
         // The reagents that are in the mixture leave the list, and the first that is left moves up.
         open_tab(PackTab::Nether);
@@ -4087,12 +4098,15 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         CHECK(screen.shown() == 0);
         CHECK(light_of_the_line() > 0);
 
-        // A letter opens its text and closes it again.
-        screen.press(Button::Right, screen.middle_of(PackSlot::Keys));
-        screen.shown();
-        CHECK(screen.shown() > 0);
+        // A letter opens its text, which Escape closes before the bags.
+        const auto light_of_the_text = [&] { return screen.light_in(440.0F, 320.0F, 600.0F, 400.0F); };
+        CHECK(light_of_the_text() == 0);
         screen.press(Button::Right, screen.middle_of(PackSlot::Keys));
         CHECK(screen.shown() == 0);
+        CHECK(light_of_the_text() > 0);
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
+        CHECK(light_of_the_text() == 0);
+        CHECK(ui.is_open());
 
         screen.press(Button::Right, screen.middle_of(first_potion + 3));
         for (int i = 0; i < 180; ++i) {
@@ -5273,6 +5287,113 @@ RELEASE_TEST_CASE("game data: in the play scene the compass of the Collector's E
         CHECK(light() == nothing);
         ui.set_compass(true);
         CHECK(light() == to_the_east);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the quest log, a quest that an NPC shows and the letter that the player picks up have the page "
+                  "of the Collector's Edition over the play scene") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        constexpr std::uint16_t summons = 120;
+        const LoadedGame game(root);
+        // As large as the layout of the page.
+        render::OffscreenTarget target(*graphics, {800, 600});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        IMGUI_CHECKVERSION();
+        const std::unique_ptr<ImGuiContext, void (*)(ImGuiContext*)> gui(ImGui::CreateContext(), ImGui::DestroyContext);
+        ImGui::GetIO().IniFilename = nullptr;
+        ImGui::GetIO().DisplaySize = {800.0F, 600.0F};
+        ImGui::GetIO().Fonts->Build();
+        Ui ui(game, *graphics, target.render_pass(),
+              {.skin = {}, .parts = {{data::UiRole::Quests, data::UiSkin::Collectors}}});
+        const auto show = [&] {
+            play->advance(frame, {});
+            ImGui::NewFrame();
+            ui.show(*play);
+            ImGui::Render();
+            CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
+            return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                                 {0.0F, 0.0F, 0.0F, 1.0F});
+        };
+        // Of the first lines below the title, where no other part draws.
+        const auto light = [&] { return light_of(show(), 300, 85, 320, 45); };
+        const auto takes_the_key = [&](SDL_Scancode scancode) { return ui.handle(key(scancode, true), *play); };
+        const auto turn_the_wheel = [&](int steps) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_MOUSE_WHEEL;
+            event.wheel.integer_y = steps;
+            ui.handle(event, *play);
+            return show().rgba;
+        };
+        // The cross is as far down as the page has lines.
+        const auto press_down_the_page = [&](float x) {
+            for (float y = 90.0F; y < 600.0F && ui.is_open(); y += 20.0F) {
+                SDL_Event event{};
+                event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+                event.button.button = SDL_BUTTON_LEFT;
+                event.button.down = true;
+                event.button.x = x;
+                event.button.y = y;
+                CHECK(ui.handle(event, *play));
+            }
+        };
+
+        auto save = play->save();
+        auto& quests = save.players.front().character->quests;
+        quests = {};
+        quests[1] = 1;
+        play->load(save);
+        CHECK(light() == 0);
+        CHECK(takes_the_key(SDL_SCANCODE_L));
+        CHECK(light() > 0);
+        CHECK(ui.shows_a_page() != game.install.is_steam_version());
+        const auto short_log = show().rgba;
+        CHECK(turn_the_wheel(-1) == short_log);
+        press_down_the_page(600.0F);
+        CHECK(ui.is_open());
+        press_down_the_page(640.0F);
+        CHECK(!ui.is_open());
+        CHECK(light() == 0);
+
+        for (std::size_t quest = 1; quest < 60; ++quest) {
+            quests[quest] = 1;
+        }
+        play->load(save);
+        CHECK(takes_the_key(SDL_SCANCODE_L));
+        const auto upper_end = show().rgba;
+        CHECK(turn_the_wheel(-1) != upper_end);
+        CHECK(turn_the_wheel(1) == upper_end);
+        CHECK(turn_the_wheel(-1000) != upper_end);
+        CHECK(takes_the_key(SDL_SCANCODE_L));
+        CHECK(light() == 0);
+
+        quests = {};
+        auto& level = save.segments.front().levels.front();
+        const auto npc = std::ranges::find_if(level.creatures, [](const auto& each) { return each.script.has_value(); });
+        REQUIRE(npc != level.creatures.end());
+        npc->script->shown_quest = 5;
+        play->load(save);
+        CHECK(light() > 0);
+        CHECK(takes_the_key(SDL_SCANCODE_L));
+        CHECK(light() == 0);
+
+        npc->script->shown_quest.reset();
+        auto& letter = level.dropped.emplace_back();
+        letter.item = summons;
+        letter.position = save.players.front().position;
+        play->load(save);
+        CHECK(light() == 0);
+        play->use_what_is_ahead();
+        CHECK(light() > 0);
+        CHECK(play->character().carries(summons));
+        CHECK(takes_the_key(SDL_SCANCODE_L));
+        CHECK(ui.is_open());
+        press_down_the_page(592.0F);
+        CHECK(!ui.is_open());
         CHECK(graphics->validation_messages() == 0);
     }
 }

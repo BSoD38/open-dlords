@@ -40,6 +40,7 @@ inline constexpr auto ui_parts = [] {
         {UiRole::Notices, UiSkin::Collectors, true},
         {UiRole::OverheadTexts, UiSkin::Collectors, true},
         {UiRole::OverheadTexts, UiSkin::Steam, false},
+        {UiRole::Quests, UiSkin::Collectors, true},
         {UiRole::Compass, UiSkin::Collectors, true},
         {UiRole::MessageBox, UiSkin::Collectors, true},
         {UiRole::MessageBox, UiSkin::Steam, false},

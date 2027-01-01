@@ -32,6 +32,7 @@
 #include "engine/ui/steam_lock_screen.h"
 #include "engine/ui/steam_message_box.h"
 #include "engine/ui/steam_notices.h"
+#include "engine/ui/text_page.h"
 
 #include <SDL3/SDL.h>
 
@@ -176,12 +177,13 @@ private:
     void show_saves();
     void list_saves();
     void show_talk(const Play::Talk& talk, Play& play);
+    void show_quest(std::uint32_t quest) const;
     void show_quests();
     void show_items(Play& play);
     void show_spells(Play& play);
     void show_character(Play& play);
     void show_body(const odl::simulation::Actor& body, Play& play);
-    void show_letter();
+    void show_text();
     void show_message_box();
     void show_lock(const Play::Lock& lock, Play& play);
     // In ui_pages.cpp, for the pages with the game's own art: reads the art that `skins_` asks for, and adds the sprites
@@ -340,6 +342,29 @@ private:
     // Has the part for the notices show `text`, which is of `kind` in Steam. One that `waits` lets the bar of the
     // Collector's Edition finish what it shows.
     void tell(odl::ui::SteamNotices::Kind kind, std::string text, bool waits = false);
+
+    // In ui_quests.cpp: the quest log, a new quest and the text of an item.
+    struct QuestTexts {
+        // In the Collector's Edition the task is in it, after who gave it and a colon.
+        std::string name;
+        // Steam's alone, and empty for a quest that no log lists.
+        std::string task;
+    };
+    QuestTexts texts_of_quest(std::uint32_t quest) const;
+    // Opens what an NPC or an item that is picked up shows the player.
+    void take_texts(Play& play);
+    void open_text(OpenWindows::Text text);
+    void load_text_page(const Game& game);
+    bool shows_text_page() const {
+        return text_page_ && (windows_.text() || windows_.window() == Role::Quests);
+    }
+    bool shows_item_text() const {
+        return windows_.text() && windows_.text()->of == OpenWindows::Text::Of::Item;
+    }
+    std::vector<std::string> texts_of_the_page() const;
+    void add_text_page(float width, float height);
+    void use_the_text_page(const Pointer& pointer);
+
     void show_notices() const;
     void show_overhead_texts(const Play& play) const;
     // The plain line of the vitals and of the breath, with what is plain of the two.
@@ -359,6 +384,7 @@ private:
     Names strings_with_places_;
     Names items_;
     Names monsters_;
+    // The text pak, with its markers.
     Names quests_;
     odl::rules::ItemDescriptions descriptions_;
     OpenWindows windows_;
@@ -433,9 +459,10 @@ private:
     std::optional<odl::ui::SteamEquipment> steam_equipment_;
     // The quests that the log lists, by number. There while the log is open.
     std::optional<std::vector<std::uint8_t>> quest_log_;
+    // There when the Collector's Edition's part shows the quests.
+    std::optional<odl::ui::TextPage> text_page_;
+    std::size_t text_scroll_ = 0;
     HeldItem held_item_;
-    // The number of the text of the letter that is open, 0 for none.
-    std::uint32_t letter_ = 0;
     // What the plain part tells the player, oldest first.
     struct Notice {
         std::string text;
