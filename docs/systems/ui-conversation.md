@@ -278,15 +278,14 @@ Collector's Edition is also in the files of Steam, and not the other way round.
 
 ## What the code here does
 
-`odl::simulation::NpcScript` has the topics, the replies and the lines with whose they are,
-`Play::Talk` what the window shows, and `SpokenLines` which remark is shown and for how long. The window is a plain one
-with the text, the topics and the replies, and a remark is a plain text over the head of its
-speaker. Not as in the game:
+`odl::simulation::NpcScript` has the topics in the order of the game with the kind of each, the
+replies, and the lines with whose they are, `Play::Talk` what the window shows, and `SpokenLines`
+which remark is shown and for how long. The window is a plain one with the text, the topics and the
+replies, and a remark is a plain text over the head of its speaker. Not as in the game:
 
 - The lines of `setpcdata` do not come, as the instruction does nothing yet. An `@` begins no row.
-- The topics not asked about yet are in the order of the alphabet, with no empty row before them,
-  and nothing says which of the topics are ready-made. `enablelexiop` and `disablelexiop` do
-  nothing.
+- The topics are buttons side by side, with no empty row among them, and those on offer look like
+  the new ones.
 - A `msg` outside a conversation opens the window and waits for the player.
 - A remark goes at the end of its recording or its time, without the 2,000 ms more, and one that
   is due in a conversation is heard only.

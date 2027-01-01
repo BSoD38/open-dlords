@@ -160,7 +160,9 @@ and trade.
 | `priorityqa` | The same, queued with priority |
 | `onreply $label…` | Jumps to the label matching the chosen reply. Most scripts give one label more than the question has replies |
 | `talkkey "keyword"` | Tests the keyword the player used, ignoring case. A `&` in the keyword ends it and makes the rest of what the player typed irrelevant; no shipped keyword uses this |
-| `clearlexiop`, `addlexiop "text"`, `enablelexiop "text"`, `disablelexiop(who) "text"` | Maintain the list of ready-made things the player can say to this NPC |
+| `addlexiop "text"` | Adds a ready-made [topic](ui-conversation.md#what-the-window-lists) that every player can ask this NPC about, switched on. Only for a text that is among the keywords of the script, ignoring case, and up to 16 (`004c6100`) |
+| `disablelexiop(who) "text"`, `enablelexiop "text"` | Switch a ready-made topic off and on again (`004c5fb0`; Steam `004e7550`): `enablelexiop` for the current player character, `disablelexiop` for them (−1) or for everybody (−2). No script names anybody else |
+| `clearlexiop` | Switches all of them off for everybody (`004c5f60`) |
 | `npcaddnewkey(who)(npc) "keyword"` | Adds a keyword, marked as new, to the list the current player character knows for NPC `npc` |
 | `talkmode(n)` | Non-zero puts the NPC into conversation |
 | `cleardialog` | Empties the dialogue text buffers |
@@ -189,7 +191,7 @@ and trade.
 
 | Keyword | Effect |
 |---|---|
-| `giveitem(item)`, `takeitem(item)` | Gives an item to, or takes one from, the current player character |
+| `giveitem(item)`, `takeitem(item)` | Gives an item to, or takes one from, the current player character. Two items are special (`004caed0`, Steam `004e8950`): for 332 and 258 it takes 914 and 913 if the player carries that. `takeitem(258)`, the Sword of Flame, which only script 64 takes, also switches off the ready-made topic that is the tenth keyword of the script. That is the return of the sword in the Collector's Edition. In the script of Steam it is "CRUSADER CLASS", so the sword can be returned there again and again for 500 gold each, until the conversation ends |
 | `givegold(n)` | Gives `n` gold and deducts it from the NPC's own gold, not below zero: an NPC gives what it does not have. A line of the conversation names the amount (`004c7a60`, Steam `004e3670`) |
 | `takegold(n)` | Takes up to `n` gold, limited by what the NPC has, and adds it to the NPC's. A line of the conversation names the amount |
 | `expbonus(who)(n)` | Awards experience: negative `who` the current player character, 0 every player, positive the current player's group |
@@ -345,10 +347,11 @@ and nothing is kept of them.
   until told that it is over. The text is in UTF-8 and without the `~` marks, and each word between
   two marks becomes a topic that the player knows for this NPC. `cleardialog` empties the
   conversation.
-- While `talkmode` is on and `interrupt` is 0, the player is offered topics: those of
-  `addlexiop` first, then the ones they know that the script has a `talkkey` for, the ones not
-  asked about before the others and each group by the alphabet. Asking runs `act-talk`, and
-  ending the conversation runs `act-donetalk`.
+- While `talkmode` is on and `interrupt` is 0, the player is offered topics, in [the order of the
+  game](ui-conversation.md#what-the-window-lists) and each with its kind: ready-made, new, or
+  asked about. Asking runs `act-talk`, and ending the conversation runs `act-donetalk`.
+  `clearlexiop` forgets the ready-made ones. There is no limit to their number, nor to that of the
+  topics that a player knows.
 - `giveitem`, `takeitem`, `haveitem`, `partyhaveitem`, `setqflag`, `qflag`, `partyqflag`,
   `setpflag`, `partysetpflag`, `pflag`, `setnpcpflag`, `npcpflag`, `npcaddnewkey`, `gender`,
   `race` and `class` read and write that sheet. `showquest` says which quest to show.
@@ -366,8 +369,8 @@ and nothing is kept of them.
 
 - `qa` and `priorityqa` hand over the question as a line, and its replies. The script is
   suspended until the player has picked one: reading on is no answer. The pick becomes a line
-  of the player's, as a topic does that they ask about, and `onreply` goes on by it. Leaving the conversation picks the last reply
-  first.
+  of the player's, as a topic does that they ask about, and `onreply` goes on by it. Leaving the
+  conversation picks the last reply first.
 - `givegold` and `takegold` move gold between the player's sheet and the NPC, which starts
   with the gold of its [record](../formats/data-tables.md#d6npcdat), and `gold` reads
   either. Gold and items that are given or taken make [lines of the
@@ -384,11 +387,11 @@ and nothing is kept of them.
   it](creature-behaviour.md#staying-with-another-creature).
 
 The game shows the lines, the replies and the topics in [a
-window](player-movement.md#the-windows). Still passed over: `enablelexiop` and `disablelexiop`,
-trade and training, what a script does to the player's body and classes, `equipitem`
-and `incombat`. `playsfx` follows the NPC, and the sound of `playefx` is where its effect goes
-to, as in the game (`004caed0`). How far a script has come is kept with [what became of its
-segment](../formats/engine-saves.md#what-became-of-a-segment).
+window](player-movement.md#the-windows). Still passed over: trade and training, what a script does
+to the player's body and classes, `equipitem` and `incombat`. `takeitem` takes the item that it
+names and no other in its place. `playsfx` follows the NPC, and the sound of `playefx` is where its
+effect goes to, as in the game (`004caed0`). How far a script has come is kept with [what became of
+its segment](../formats/engine-saves.md#what-became-of-a-segment).
 
 ## Not yet known
 

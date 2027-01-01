@@ -913,7 +913,8 @@ void Ui::show_talk(const Play::Talk& talk, Play& play) {
         for (std::size_t i = 0; i < talk.topics.size(); ++i) {
             const auto& topic = talk.topics[i];
             ImGui::PushID(static_cast<int>(i));
-            ImGui::PushStyleColor(ImGuiCol_Text, style.Colors[topic.asked ? ImGuiCol_TextDisabled : ImGuiCol_Text]);
+            const bool asked = topic.kind == simulation::NpcScript::Topic::Kind::Asked;
+            ImGui::PushStyleColor(ImGuiCol_Text, style.Colors[asked ? ImGuiCol_TextDisabled : ImGuiCol_Text]);
             if (ImGui::Button(topic.text.c_str())) {
                 play.ask(topic.text);
             }

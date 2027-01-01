@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <ranges>
 
 namespace odl::simulation {
 
@@ -58,7 +59,9 @@ enum Opcode : std::uint8_t {
     AddToMessage = 0x4F,
     OutMessage = 0x50,
     OfferTopic = 0x51,
+    WithholdTopic = 0x52,
     OfferNoTopics = 0x53,
+    OfferAgain = 0x54,
     SideWith = 0x59,
     SetFacing = 0x5A,
     Greet = 0x5B,
@@ -164,6 +167,7 @@ constexpr std::int32_t no_facing = -1;
 constexpr float position_unit = range_unit / 10.0F;
 // A script that executes this many instructions without a wait continues in the next update.
 constexpr int max_run_steps = 1000;
+constexpr std::int32_t sword_of_flame = 258;
 
 std::int32_t wrapped(std::int64_t number) { return static_cast<std::int32_t>(static_cast<std::uint32_t>(number)); }
 
@@ -180,6 +184,10 @@ std::uint32_t bit(std::int32_t number) { return 1U << (static_cast<std::uint32_t
 const Fellow* fellow(const NpcScript::Situation& situation, std::uint32_t number) {
     const auto found = std::ranges::find(situation.creatures, number, &Fellow::number);
     return found != situation.creatures.end() ? &*found : nullptr;
+}
+
+bool is_among(const std::vector<std::string>& texts, std::string_view text) {
+    return std::ranges::any_of(texts, [&](const auto& each) { return formats::same_ignoring_case(each, text); });
 }
 
 // Only for a letter from a to z, as the game does it.
@@ -246,7 +254,7 @@ void NpcScript::update(float seconds, const Situation& situation) {
         run(*std::exchange(state_.awaits, std::nullopt), situation);
     }
     if (auto topic = std::exchange(state_.asked, std::nullopt); topic && state_.talks) {
-        if (auto* character = character_of(situation)) {
+        if (auto* character = character_of(situation); character != nullptr && !is_among(state_.offered, *topic)) {
             for (auto& known : character->dialogue_states[number_].topics) {
                 known.asked = known.asked || formats::same_ignoring_case(known.word, *topic);
             }
@@ -359,6 +367,18 @@ std::string_view NpcScript::text(const NpcOperand& operand) const {
     return operand.value >= 0 && index < texts.size() ? std::string_view(texts[index]) : std::string_view();
 }
 
+const std::string* NpcScript::keyword_for(std::string_view topic) const {
+    const auto found = std::ranges::find_if(
+        texts_.keywords, [&](const std::string& keyword) { return formats::same_ignoring_case(keyword, topic); });
+    return found != texts_.keywords.end() ? &*found : nullptr;
+}
+
+void NpcScript::withhold(std::string_view topic) {
+    if (is_among(state_.offered, topic) && !is_among(state_.withheld, topic)) {
+        state_.withheld.emplace_back(topic);
+    }
+}
+
 void NpcScript::show(std::string_view marked, bool overhead, const Situation& situation,
                      std::optional<std::int32_t> message) {
     Line line{{}, overhead, message};
@@ -442,21 +462,20 @@ std::vector<NpcScript::Topic> NpcScript::topics(const data::Character& character
         return topics;
     }
     for (const auto& offered : state_.offered) {
-        topics.push_back({offered, false});
+        if (!is_among(state_.withheld, offered)) {
+            topics.push_back({offered, Topic::Kind::Offered});
+        }
     }
-    const auto own = static_cast<std::ptrdiff_t>(topics.size());
     if (const auto known = character.dialogue_states.find(number_); known != character.dialogue_states.end()) {
-        for (const auto& topic : known->second.topics) {
-            const auto answered = std::ranges::find_if(texts_.keywords, [&](const std::string& keyword) {
-                return formats::same_ignoring_case(keyword, topic.word);
-            });
-            if (answered != texts_.keywords.end()) {
-                topics.push_back({*answered, topic.asked});
+        for (const auto& topic : std::views::reverse(known->second.topics)) {
+            const auto* keyword = keyword_for(topic.word);
+            if (keyword != nullptr && !is_among(state_.offered, *keyword)) {
+                topics.push_back({*keyword, topic.asked ? Topic::Kind::Asked : Topic::Kind::New});
             }
         }
     }
-    std::ranges::sort(topics.begin() + own, topics.end(), {}, [](const Topic& topic) {
-        return std::pair(topic.asked, formats::lower(topic.text));
+    std::ranges::stable_sort(topics, {}, [](const Topic& topic) {
+        return std::pair(topic.kind, topic.kind == Topic::Kind::Asked ? formats::lower(topic.text) : std::string());
     });
     return topics;
 }
@@ -523,8 +542,21 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
     case HoldTopics: state_.holds_topics = operand(0) != 0; break;
     case TakeBackMessages: take_back(); break;
     case ClearConversation: add({.kind = Line::Kind::Cleared}); break;
-    case OfferNoTopics: state_.offered.clear(); break;
-    case OfferTopic: state_.offered.emplace_back(text(operands[0])); break;
+    case OfferNoTopics:
+        state_.offered.clear();
+        state_.withheld.clear();
+        break;
+    // 1.5C `004c6100`.
+    case OfferTopic:
+        if (const auto* keyword = keyword_for(text(operands[0]))) {
+            state_.offered.push_back(*keyword);
+        }
+        break;
+    case WithholdTopic: withhold(text(operands[1])); break;
+    case OfferAgain:
+        std::erase_if(state_.withheld,
+                      [&](const auto& each) { return formats::same_ignoring_case(each, text(operands[0])); });
+        break;
     case TeachTopic:
         if (character != nullptr) {
             character->learn(operand(1) == itself ? number_ : operand(1), text(operands[2]));
@@ -539,6 +571,11 @@ bool NpcScript::step(const NpcInstruction& instruction, const Situation& situati
         break;
     case TakeItem:
         if (character != nullptr) {
+            // 1.5C `004caed0`, Steam `004e8950`. Only script 64 takes it: in 1.5C that keyword is the return of the
+            // sword, in Steam another topic.
+            if (operand(0) == sword_of_flame) {
+                withhold(text({NpcOperand::Kind::Keyword, 9, 0, {}}));
+            }
             character->take(operand(0));
             add({.kind = Line::Kind::ItemTaken, .number = operand(0)});
         }

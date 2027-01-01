@@ -129,6 +129,8 @@ struct ScriptState {
     bool holds_topics = false;
     // The topics that it offers to everyone.
     std::vector<std::string> offered;
+    // Those of `offered` that it holds back for now.
+    std::vector<std::string> withheld;
     // Where the script continues once the player has read what the NPC said.
     std::optional<std::size_t> awaits;
     bool read = false;

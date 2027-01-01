@@ -190,12 +190,14 @@ keep either. Nor what a creature has cast: it has its whole pool again.
 `script` has the state of the interpreter: what the script waits for, its handlers, flags and timers,
 its orders, its gold, and the conversation. What is as at the start is left out. `lines` are those that
 nobody has taken yet, which are none in a game that is saved in play. Each has its `text`, whether it is
-a remark (`overhead`), the number of its `message`, and two keys that an older file does not have:
+a remark (`overhead`), and the number of its `message`. `offered` are the ready-made topics of the
+conversation. Three keys are not in an older file:
 
 | Key | Meaning | Without it |
 |---|---|---|
-| `kind` | 0 for a line of the NPC, 1 for one of the player. Of the game: 2 and 3 for an item given and taken, 4 and 5 for gold given and taken, 6 for experience. 7 empties the conversation | 0 |
-| `number` | The number of the item, or the amount | 0 |
+| `withheld` | Those of `offered` that are switched off | None are |
+| `kind` of a line | 0 for a line of the NPC, 1 for one of the player. Of the game: 2 and 3 for an item given and taken, 4 and 5 for gold given and taken, 6 for experience. 7 empties the conversation | 0 |
+| `number` of a line | The number of the item, or the amount | 0 |
 
 ## Rules
 

@@ -187,6 +187,7 @@ SegmentState some_segment() {
     script.orders.facing = 512.0F;
     script.orders.runs = true;
     script.offered = {"Letter"};
+    script.withheld = {"Letter"};
     script.awaits = 12;
     script.asked = "Fargrove";
     script.replies = {"YES", "NO"};
@@ -341,7 +342,7 @@ TEST_CASE("a player of a saved game from before there were quick slots has nothi
     CHECK(parsed(json.replace(json.find("\"quick_slots\""), 13, "\"other\"")) == save);
 }
 
-TEST_CASE("a line of a saved game from before lines said whose they are is the NPC's") {
+TEST_CASE("a saved game from before lines said whose they are has those of the NPC, and holds back no topic") {
     auto save = some_save();
     auto json = save.serialize();
     const auto lines = json.find("\"lines\"");
@@ -351,7 +352,12 @@ TEST_CASE("a line of a saved game from before lines said whose they are is the N
             json.replace(json.find(key, lines), key.size(), "\"other\"");
         }
     }
-    save.segments[0].levels[0].creatures[0].script->lines = {{"Halt!", true}, {}};
+    const std::string_view withheld = "\"withheld\"";
+    REQUIRE(json.find(withheld) != std::string::npos);
+    json.replace(json.find(withheld), withheld.size(), "\"other\"");
+    auto& script = *save.segments[0].levels[0].creatures[0].script;
+    script.lines = {{"Halt!", true}, {}};
+    script.withheld.clear();
     CHECK(parsed(json) == save);
 }
 

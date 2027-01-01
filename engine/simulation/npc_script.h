@@ -51,7 +51,7 @@ class NpcScript {
 public:
     struct Texts {
         std::vector<std::string> messages;
-        // What `talkkey` compares with.
+        // What `talkkey` compares with. A topic is spelled as it is here.
         std::vector<std::string> keywords;
     };
 
@@ -76,8 +76,11 @@ public:
     using Command = std::variant<Place, ShownEffect, Sound>;
 
     struct Topic {
+        // `Offered`: by the script itself, whatever the player has heard or asked.
+        enum class Kind : std::uint8_t { Offered, New, Asked };
+
         std::string text;
-        bool asked = false;
+        Kind kind = Kind::New;
 
         bool operator==(const Topic&) const = default;
     };
@@ -157,8 +160,8 @@ public:
     bool waits_to_be_read() const { return state_.awaits.has_value(); }
     // The replies to the question that it waits for an answer to. Empty when what it said last is no question.
     std::span<const std::string> replies() const { return state_.replies; }
-    // The topics that the player can ask about now: first those that the NPC offers, then those not yet asked, then
-    // those already asked. The last two groups are sorted alphabetically.
+    // The topics that the player can ask about now, in the order of `Topic::Kind`: the offered ones as the script has
+    // them, the new ones from the last learned, and those already asked by the alphabet.
     std::vector<Topic> topics(const data::Character& character) const;
     // The lines that were said since the last call, oldest first, and the quest that it has shown.
     std::vector<Line> take_lines() { return std::exchange(state_.lines, {}); }
@@ -215,6 +218,10 @@ private:
     std::int32_t call(const formats::NpcOperand& function, const Situation& situation) const;
     // The text of a message or keyword operand. Empty when the script does not have it.
     std::string_view text(const formats::NpcOperand& operand) const;
+    // The script's keyword for a topic. Null without one: the script then has no answer.
+    const std::string* keyword_for(std::string_view topic) const;
+    // Holds back one of the topics that the script offers.
+    void withhold(std::string_view topic);
     // Shows a text to the player, who learns the topics marked in it. `message` is as in `Line`.
     void show(std::string_view marked, bool overhead, const Situation& situation,
               std::optional<std::int32_t> message = std::nullopt);

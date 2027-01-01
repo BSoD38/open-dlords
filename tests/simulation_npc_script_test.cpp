@@ -56,7 +56,9 @@ enum Opcode : std::uint8_t {
     AddToMessage = 0x4F,
     OutMessage = 0x50,
     OfferTopic = 0x51,
+    WithholdTopic = 0x52,
     OfferNoTopics = 0x53,
+    OfferAgain = 0x54,
     SideWith = 0x59,
     Greet = 0x5B,
     TeachTopic = 0x5C,
@@ -779,7 +781,7 @@ TEST_CASE("a player asks an NPC about what it has spoken of, and ends the conver
     script.then(SetMode, {7}).then(Goodbye).then(End);
     Running running(script, 0, 37,
                     {{"I carry a ~letter~ for ~Fargrove~, and ~nothing~ else.", "A town.", "Rumours"},
-                     {"Letter", "FARGROVE"}});
+                     {"Letter", "FARGROVE", "RUMOURS"}});
     running.meet();
     running.after(0.0F);
     CHECK(!running.script.talks());
@@ -796,15 +798,16 @@ TEST_CASE("a player asks an NPC about what it has spoken of, and ends the conver
     running.script.read_on();
     running.after(0.0F);
     CHECK(!running.script.waits_to_be_read());
-    // Topics: first what the script offers itself, then the player's words that it has an answer for, in alphabetical
-    // order.
-    CHECK(running.script.topics(running.sheet) == Topics{{"Rumours", false}, {"FARGROVE", false}, {"Letter", false}});
+    using Kind = Topic::Kind;
+    CHECK(running.script.topics(running.sheet) ==
+          Topics{{"RUMOURS", Kind::Offered}, {"FARGROVE", Kind::New}, {"Letter", Kind::New}});
 
     running.script.take_lines();
     running.script.ask("fargrove");
     running.after(0.0F);
     CHECK(running.script.take_lines() == Lines{{.text = "Fargrove", .kind = Line::Kind::Player}, {"A town.", false, 1}});
-    CHECK(running.script.topics(running.sheet) == Topics{{"Rumours", false}, {"Letter", false}, {"FARGROVE", true}});
+    CHECK(running.script.topics(running.sheet) ==
+          Topics{{"RUMOURS", Kind::Offered}, {"Letter", Kind::New}, {"FARGROVE", Kind::Asked}});
     // Asking counts as having read what was said.
     running.script.ask("LETTER");
     running.after(0.0F);
@@ -831,7 +834,81 @@ TEST_CASE("a player asks an NPC about what it has spoken of, and ends the conver
     running.after(0.0F);
     running.script.read_on();
     running.after(0.0F);
-    CHECK(running.script.topics(stranger) == Topics{{"Rumours", false}});
+    CHECK(running.script.topics(stranger) == Topics{{"RUMOURS", Kind::Offered}});
+}
+
+TEST_CASE("the topics of an NPC are those on offer, then the new ones from the last learned, then those asked about") {
+    using Kind = Topic::Kind;
+    const auto topics_after = [](const ScriptBuilder& switching, std::vector<std::string> asked = {}) {
+        auto script = ScriptBuilder()
+                          .then(SetGreetingRange, {0})
+                          .then(OfferNoTopics)
+                          .then(OfferTopic, {message(0)})
+                          .then(OfferTopic, {message(1)})
+                          .then(OfferTopic, {message(2)});
+        script.code.insert(script.code.end(), switching.code.begin(), switching.code.end());
+        script.then(Talk, {1}).then(Delay, {1000}).then(End);
+        Running running(script, 0, 37,
+                        {{"TRAINING", "ARMOUR", "NOT ANSWERED"}, {"Armour", "Bread", "Cheese", "Dates", "Training"}});
+        for (const auto* learned : {"cheese", "armour", "bread", "dates", "gossip"}) {
+            running.sheet.learn(37, learned);
+        }
+        running.meet();
+        running.after(0.0F);
+        for (const auto& topic : asked) {
+            running.script.ask(topic);
+            running.after(0.0F);
+        }
+        return running.script.topics(running.sheet);
+    };
+    const Topic training{"Training", Kind::Offered};
+    const Topic armour{"Armour", Kind::Offered};
+    const Topics learned{{"Dates", Kind::New}, {"Bread", Kind::New}, {"Cheese", Kind::New}};
+    const auto with = [&](Topics offered) {
+        offered.insert(offered.end(), learned.begin(), learned.end());
+        return offered;
+    };
+    CHECK(topics_after({}) == with({training, armour}));
+    CHECK(topics_after({}, {"Dates", "Armour", "Bread"}) == Topics{training,
+                                                                   armour,
+                                                                   {"Cheese", Kind::New},
+                                                                   {"Bread", Kind::Asked},
+                                                                   {"Dates", Kind::Asked}});
+
+    // One that is held back is no learned one either, and comes back in its place.
+    const auto withhold = [](std::int32_t text) {
+        return ScriptBuilder()
+            .then(WithholdTopic, {word(-2), message(text)})
+            .then(WithholdTopic, {word(-1), message(text)});
+    };
+    CHECK(topics_after(withhold(1)) == with({training}));
+    CHECK(topics_after(withhold(0)) == with({armour}));
+    CHECK(topics_after(withhold(0).then(OfferAgain, {message(1)})) == with({armour}));
+    CHECK(topics_after(withhold(0).then(OfferAgain, {message(0)})) == with({training, armour}));
+    CHECK(topics_after(withhold(0).then(OfferNoTopics).then(OfferTopic, {message(0)})) ==
+          Topics{training,
+                 {"Dates", Kind::New},
+                 {"Bread", Kind::New},
+                 {"Armour", Kind::New},
+                 {"Cheese", Kind::New}});
+}
+
+TEST_CASE("an NPC that takes the Sword of Flame holds back the topic that is the tenth keyword of its script") {
+    const auto topics_after_taking = [](std::int32_t item) {
+        Running running(ScriptBuilder()
+                            .then(SetGreetingRange, {0})
+                            .then(OfferTopic, {message(0)})
+                            .then(OfferTopic, {message(1)})
+                            .then(TakeItem, {item})
+                            .then(Talk, {1})
+                            .then(End),
+                        0, 64, {{"J", "B"}, {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"}});
+        running.meet();
+        running.after(0.0F);
+        return running.script.topics(running.sheet);
+    };
+    CHECK(topics_after_taking(257).size() == 2);
+    CHECK(topics_after_taking(258) == Topics{{"B", Topic::Kind::Offered}});
 }
 
 TEST_CASE("an NPC's script teaches a player topics for other NPCs too") {

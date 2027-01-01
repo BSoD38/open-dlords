@@ -254,8 +254,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState::Line, text, overhea
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, greets_within, lets_go_beyond, linked,
                                                 left, goes, alone, spoken_to, attacked, said_goodbye, flags,
                                                 player_flags, bits, timers, orders, action, talks, holds_topics,
-                                                offered, awaits, read, overhead, done, asked, keyword, in_parts,
-                                                replies, answered, reply, gold, lines, shown_quest)
+                                                offered, withheld, awaits, read, overhead, done, asked, keyword,
+                                                in_parts, replies, answered, reply, gold, lines, shown_quest)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CreatureState, object, position, heading, hit_points, action, lies_for,
                                                 holds, shield_condition, weapon_condition, second_weapon_condition,
                                                 hides, cannot_be_hurt, flies, behaviour, script, status_effects)

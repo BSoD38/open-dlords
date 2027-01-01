@@ -931,8 +931,11 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         // In Steam those go about whom the player has not spoken to.
         CHECK(anybody_moves(*play) == steam);
         CHECK(std::ranges::find(heard, "ec000200_037.wav") != heard.end());
-        const auto topics = play->talk()->topics;
-        CHECK(std::ranges::find(topics, "Letter", &simulation::NpcScript::Topic::text) != topics.end());
+        using Topic = simulation::NpcScript::Topic;
+        // The last that he spoke of comes first.
+        CHECK(play->talk()->topics == std::vector<Topic>{{"Temple Of The Circene", Topic::Kind::New},
+                                                         {"Celestial Order", Topic::Kind::New},
+                                                         {"Letter", Topic::Kind::New}});
         CHECK(!play->character().carries(120));
         auto with_the_letter = play->character().carried;
         with_the_letter.push_back(
