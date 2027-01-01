@@ -98,9 +98,8 @@ At the end of this phase the whole game can be played in either version.
       play ([details](systems/character-growth.md#what-this-engine-does))
 - [ ] **Status effects on the body:** flames, frost and stone. For Steam, also its own numbers for [the
       models](systems/effects/kinds.md#models) and for [the fog](formats/tables/segment-table.md#open-points) after a change of view distance
-- [ ] **Events:** the film at the end ([details](systems/event-instructions.md#what-this-engine-does)), the lock screen
-      for items that lie in the world ([details](systems/scene-logic.md#what-this-engine-does)), and creatures that an
-      event sends to a level where the player is not
+- [ ] **Events:** the film at the end ([details](systems/event-instructions.md#what-this-engine-does)), and creatures that
+      an event sends to a level where the player is not
       ([details](systems/random-encounters.md#what-this-engine-does))
 - [ ] **Saved games:** NPCs and what they carry, saving under a name, and an autosave
 - [ ] **Sound:** animations, attacks, spells, effects and voices ([details](systems/audio.md#what-is-done-and-what-is-not))

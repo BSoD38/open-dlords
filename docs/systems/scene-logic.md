@@ -460,9 +460,11 @@ action 57 and neither walks, turns nor acts. A medium or heavy stagger and a hol
 [that of Steam](ui/lock-screen.md#the-lock-screen-of-steam) or [a plain window](../playing.md#the-windows). The viewer
 answers every attempt with outcome 0. A player with the key of the switch on the prop passes the lock or the trap.
 
-Not there: the screen for an item that lies, whose lock or trap is dealt with as the item is picked up. What a record
-has rolled is saved with the segment, as the game saves it: a lock or a trap that waits keeps its effect, stays jammed
-and has gone off as often as before when the player comes back or a game is loaded.
+The game can also open the screen for an item that lies on the ground (1.5C `004a95c0`), but no record of either version
+is on one. Here a lock or a trap on such an item would be dealt with as the item is picked up, without the screen.
+
+What a record has rolled is saved with the segment, as the game saves it: a lock or a trap that waits keeps its effect,
+stays jammed and has gone off as often as before when the player comes back or a game is loaded.
 
 The keys of [the switches](#switches) follow the rules above, for the player character. A switch that lacks its key
 stays as it is. `SceneEvents::take_notices` tells the player that a key is asked for, used or given back, as the game

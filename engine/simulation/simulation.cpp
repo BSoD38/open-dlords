@@ -1594,8 +1594,7 @@ bool Simulation::pick_up(std::uint32_t id) {
         }
         if (taken.object != 0) {
             events_->operate(object, player_->character);
-            // shortcut: a lock or a trap on an item that lies is dealt with as the item is picked up; show its screen
-            // first, as the game does (1.5C `004a95c0`), once a record of the game is found on such an item.
+            // No lock or trap of either game is on an item that lies, so its screen (1.5C `004a95c0`) is left out.
             if (const auto attempt = events_->take_attempt()) {
                 conclude(*attempt, rules::LockAttempt::Outcome::Solved);
             }
