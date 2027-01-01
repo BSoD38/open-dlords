@@ -40,7 +40,7 @@ struct GameMenu {
         // In UTF-8.
         std::string name{};
         std::string date{};
-        // Of any size.
+        // Of any size. Black without one.
         Texture picture{};
     };
     struct State {

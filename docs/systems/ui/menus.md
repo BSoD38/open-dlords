@@ -297,13 +297,43 @@ is the main menu. In Steam, Load Game in play sets state 10, which is the load s
 
 ## What this engine does
 
+### The menu in play here
+
+Escape opens the menu when there is nothing else for it to close: no window, no conversation, no lock, no body that is
+searched, and in Steam no target. `Ui::open_menu` (`game/ui_menu.cpp`) is what opens it. It closes every window and ends
+a conversation first, as the menu button of Steam's action bar does.
+
+| In the Collector's Edition | Does |
+|---|---|
+| A press on a slot | Chooses it. The choice stays until the program ends, or until the player changes the skins |
+| SAVE GAME | Opens the naming box. If the slot has a file, string 3008 asks first, and NO leads back to the menu |
+| Enter in the naming box | Writes the file and closes the menu. An empty name keeps the name that the slot has |
+| Escape in the naming box | Closes the box and the menu, and nothing is saved |
+| RESUME PLAY, Escape | Closes the menu |
+| QUIT PLAYING | Asks with string 3017, then ends the program without saving |
+
+- **Each character has ten slots of its own.** The game has ten for all characters. The slots are the files `0.json` to
+  `9.json` of [the folder of the character](../../formats/engine-saves.md#the-files-of-the-saved-games).
+- **A file that cannot be read looks like an empty slot**, and the reason is printed to the terminal. SAVE GAME asks for
+  such a slot too, so nothing is written over the file without a question.
+- When the file cannot be written, the old one stays, and [the message
+  box](message-box.md#what-this-engine-does-with-a-box) says so.
+- The picture of the new saved game is taken when the menu opens, from the scene without the interface.
+- A dead player can open the menu. Saving is then refused, with a message. In the game it is not refused.
+- The menu and the naming box are silent, as in the game (`004e9590`).
+- There is no main menu yet, so quitting ends the program. The menu cannot load a game, as in the game itself. The
+  player loads one from the window in which a new game begins, or the quick save with Home.
+- The plain window has three buttons, to go on, to save the quick save and to quit, and the list of all saved games,
+  where a click loads one. A game of Steam cannot have the menu of the Collector's Edition: its ten slots have no room
+  for the numbers of Steam.
+
 ### The menu of the Collector's Edition
 
 `ui::GameMenu` (`engine/ui/game_menu.h`) draws
 [the menu that lies over the game](#the-menu-in-play-of-the-collectors-edition) (1.5C `004e9390`, `0052c0e0`,
 `0052c1b0`, `00540a60`). It is given ten slots, each either empty or with a name, a date and a picture, and the number
-of the chosen slot. The game program does not show it yet. The layout is 600 high, and the horizontal positions are
-measured from its left edge where it is 800 wide. On a wider screen they keep their distance from the middle.
+of the chosen slot. The layout is 600 high, and the horizontal positions are measured from its left edge where it is 800
+wide. On a wider screen they keep their distance from the middle.
 
 | What | Where |
 |---|---|
@@ -316,7 +346,8 @@ measured from its left edge where it is 800 wide. On a wider screen they keep th
 | A white outline of 1 pixel around the chosen slot | 0, 0 |
 
 An empty slot is black where the picture would be: the game copies the picture of a slot without asking whether the slot
-has one, and the picture of an empty slot is all 0. There are no more than ten slots, and nothing scrolls.
+has one, and the picture of an empty slot is all 0. A saved game without a picture is black there too. There are no more
+than ten slots, and nothing scrolls.
 
 `GameMenu::pressed` says which button or slot a press is on. It does not choose the slot: that is the job of whoever
 holds the state.
@@ -325,7 +356,7 @@ holds the state.
 
 `ui::NameBox` (`engine/ui/name_box.h`) is [the box where the player types the name of a saved
 game](#the-naming-box) (1.5C `004db680`, with the limits that `004e8fb0` gives
-it). The game program does not show it yet.
+it). It shows in place of the menu, as in the game.
 
 | What | Where, in a layout of 800 × 600 |
 |---|---|
@@ -378,6 +409,5 @@ description.
 
 - Whether key code 7 is the key that jumps, as it seems to be. The page loops of both versions also close at this key
   code of the routine that gives them their keys (1.5C `0043dc20`). *Inferred.*
-- Which sounds the boxes and the buttons play.
 - What the picture of a saved game shows of the interface. It is a copy of the screen, taken before the menu is drawn,
   so the bars should be on it. *Inferred.*

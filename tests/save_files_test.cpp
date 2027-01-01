@@ -206,6 +206,17 @@ TEST_CASE("a damaged or foreign file among the saved games leaves the others lis
     CHECK(screenshot_of(folder.path, quick(alma)) == std::nullopt);
 }
 
+TEST_CASE("a slot has a saved game also when its file cannot be read") {
+    const TemporaryDirectory folder;
+    write_save(folder.path, quick(alma), save_of(alma, "Alma", 4), std::nullopt);
+    put(folder.path / alma / "3.json", "nothing of a saved game");
+    CHECK(has_save(folder.path, quick(alma)));
+    CHECK(has_save(folder.path, numbered(alma, 3)));
+    CHECK(!has_save(folder.path, numbered(alma, 4)));
+    CHECK(!has_save(folder.path, quick(brom)));
+    CHECK(!has_save(folder.path, quick("")));
+}
+
 TEST_CASE("a saved game that cannot be written leaves the old one as it was") {
     const TemporaryDirectory folder;
     write_save(folder.path, quick(alma), save_of(alma, "Alma", 4), picture(40));

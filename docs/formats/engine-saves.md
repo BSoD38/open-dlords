@@ -276,18 +276,20 @@ Edition, or a number in Steam, which keeps counting up.
 - **Deleting** removes the JSON and the picture of that one slot. The folder stays.
 - **A list** shows the newest game first. For each game it has the name, when it was saved, the day and the hour, the
   segment, and each player with the level (`SaveSummary`).
-  - A file that cannot be read is reported and left out.
+  - A file that cannot be read is reported and left out. `has_save` says whether a slot has a file all the same, and is
+    asked before anything is written there.
   - A file whose name is not the name of a slot, such as `07.json`, is skipped.
   - A file that is damaged in its `segments` is listed, and refused when it is loaded.
 
 ## What the game program does
 
 Insert saves the game and Home loads it. These are the keys of the actions `quick_save` and `quick_load`, which
-[`settings.json`](configuration.md#what-this-engine-does) can change. Nothing writes a numbered game yet, and nothing
-shows the name and the picture: the [menus](../systems/ui/menus.md) will. So far the clock of the engine stands still,
-so the day and the hour stay those of the file that was loaded.
+[`settings.json`](configuration.md#what-this-engine-does) can change. [The
+menu](../systems/ui/menus.md#the-menu-in-play-here) of the Collector's Edition writes the numbered games 0 to 9 of the
+character that is played, one for each slot, and shows their names and pictures. So far the clock of the engine stands
+still, so the day and the hour stay those of the file that was loaded.
 
-Home loads the quick save of the character that is played. If the character has none, a window lists the quick saves of
+Home loads the quick save of the character that is played. If the character has none, a window lists the saved games of
 all characters, newest first. The window in which a new game begins lists them too. `--load <file>` starts from any file
 of either format, wherever it is.
 

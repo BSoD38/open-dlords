@@ -55,7 +55,7 @@ start, and you can change most of them there. All commands for moving are in [pl
 | F | Opens or closes all doors of the level (for testing) |
 | Insert, Home | [Saves, and loads](formats/engine-saves.md#what-the-game-program-does) the quick save |
 | Pause | Opens the settings |
-| Escape | Closes a window, ends a conversation, or clears the target in Steam. Otherwise it quits the game |
+| Escape | Closes a window, ends a conversation, or clears the target in Steam. Otherwise it opens the menu, where you save and quit |
 
 ## Settings
 
@@ -78,8 +78,11 @@ list says otherwise. Behind some of them [the creatures stand still](systems/ui/
 
 - **New character.** Choose a name, a race, a sex, one of the first four classes and one of the first five
   heraldries. You can also play the ready-made human fighter, or load a saved game.
-- **Saved games** of all characters, with their level and when they were saved. Home opens it when your character has no quick
-  save.
+- **The menu**, which Escape opens. In the Collector's Edition it has [ten
+  slots](systems/ui/menus.md#the-menu-in-play-here) for each character, where you save under a name. The plain window
+  saves the quick save. Quitting ends the program.
+- **Saved games** of all characters, with their level and when they were saved. Home opens the list when your character
+  has no quick save, and it is in the plain menu too.
 - **Conversation.** Shows what was said, and your replies or the topics you can ask about. Topics you have asked
   about are grey. By the [rules](systems/rulesets.md) of Steam you can still move, and walking away ends the
   conversation.

@@ -14,10 +14,7 @@
 #include "engine/ui/pointer_file.h"
 
 #include <algorithm>
-#include <array>
-#include <chrono>
 #include <cstdint>
-#include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <functional>
@@ -36,8 +33,6 @@ namespace {
 
 // In seconds. Caps a frame's time step, so that the player does not walk on through a longer stall.
 constexpr float max_frame_seconds = 0.1F;
-// Twice the preview in the menu of the Steam version, which is 200 by 160 on a screen of 1280 by 1024.
-constexpr VkExtent2D screenshot_size{400, 320};
 
 struct Options {
     std::filesystem::path game_dir;
@@ -78,13 +73,14 @@ int usage() {
                  "on a QWERTY keyboard: W, S, A and D or the arrows to go forward, back, left and right,\n"
                  "Space to jump, Shift to use what is ahead or to speak to the character there, 1 of the\n"
                  "number pad to strike and 3 to raise the guard, Delete and End to have the camera\n"
-                 "nearer or farther, Escape to leave. The mouse turns and looks up and down, and round\n"
+                 "nearer or farther, Escape to open the menu. The mouse turns and looks up and down, and round\n"
                  "the player with Ctrl held; its wheel has the camera nearer or farther, its left button\n"
                  "strikes at what is ahead and its right one raises the guard. F opens and shuts the\n"
                  "doors of a level. Insert saves the game and Home goes back to where the character was\n"
                  "saved, or shows the saved games of all characters if it has none. L shows the quests and\n"
                  "I what the player carries. Escape shuts a window, ends a conversation or, in the Steam\n"
-                 "release, clears the target before it leaves. Tab makes the next foe the target there.\n"
+                 "release, clears the target before it opens the menu, which saves the game and ends it.\n"
+                 "Tab makes the next foe the target there.\n"
                  "1 to 8 use what is on the quick slots, and with Steam's 1 to = and F1 to F12 do.\n\n"
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
                  "forward and a sideways key together run at 45 degrees, as in the Steam release, and\n"
@@ -174,18 +170,6 @@ data::Save saved_in(const std::filesystem::path& file, const Game& game) {
     return data::Save::read(formats::read_file(file), game.tables.segments, game.tables.items);
 }
 
-// In local time, to the minute.
-std::string text_of(std::chrono::sys_seconds saved_at) {
-    SDL_DateTime time;
-    if (!SDL_TimeToDateTime(SDL_SECONDS_TO_NS(saved_at.time_since_epoch().count()), &time, true)) {
-        return "?";
-    }
-    std::array<char, 32> text{};
-    std::snprintf(text.data(), text.size(), "%04d-%02d-%02d %02d:%02d", time.year, time.month, time.day, time.hour,
-                  time.minute);
-    return text.data();
-}
-
 // A failure is reported, given to `tell`, and the game continues.
 template <typename Work>
 void or_say_why_not(const Work& work, const std::function<void(const std::exception&)>& tell = {}) {
@@ -215,16 +199,6 @@ std::optional<Pointers> read_pointers(const assets::Install& install) {
         pointers = Pointers{read(ui::PointerFile::arrow_file), read(ui::PointerFile::hourglass_file)};
     });
     return pointers;
-}
-
-std::vector<Ui::SavedGame> saved_games(const std::filesystem::path& folder, const data::ReportDamagedSave& report) {
-    std::vector<Ui::SavedGame> games;
-    for (const auto& save : data::saves_in(folder, report)) {
-        const auto& player = save.players.front();
-        games.push_back({data::save_file(folder, save.slot), player.name + ", level " + std::to_string(player.level) +
-                                                                 ", saved " + text_of(save.saved_at)});
-    }
-    return games;
 }
 
 int play(const Options& options) {
@@ -279,9 +253,9 @@ int play(const Options& options) {
     }
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
     ui.set_compass(settings.options.compass);
-    render::OffscreenTarget screenshots(device, screenshot_size, target.colour_format());
+    ui.keep_saves_in(saves, report);
     if (!start.save) {
-        ui.create_character(saved_games(saves, report));
+        ui.create_character();
     }
     const auto load = [&](const std::filesystem::path& file) {
         or_say_why_not(
@@ -291,24 +265,9 @@ int play(const Options& options) {
             },
             [&](const std::exception& error) { ui.tell_not_loaded(file, error); });
     };
-    const auto save_quickly = [&] {
-        std::optional<data::Save> save;
-        or_say_why_not([&] { save = play.save(); },
-                       [&](const std::exception& refusal) { ui.ask({.text = refusal.what()}); });
-        if (!save) {
-            return;
-        }
-        std::optional<formats::Image> screenshot;
-        or_say_why_not([&] {
-            screenshot = screenshots.render(
-                [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw(commands, extent); }, play.clear_colour());
-        });
-        const data::SaveSlot quick_save{play.character().id};
-        or_say_why_not([&] { data::write_save(saves, quick_save, std::move(*save), screenshot); },
-                       [&](const std::exception&) { ui.tell_not_saved(data::save_file(saves, quick_save)); });
-    };
     // True while a window has the mouse cursor. Otherwise the mouse turns the player.
     bool mouse_is_free = true;
+    bool types = false;
 
     std::uint64_t shown = 0;
     Uint64 last = SDL_GetTicksNS();
@@ -346,22 +305,20 @@ int play(const Options& options) {
                 play.cycle_target();
                 break;
             case Controls::Command::Save:
-                save_quickly();
+                ui.save_quickly(play);
                 break;
             case Controls::Command::Load:
-                or_say_why_not([&] {
-                    const data::SaveSlot quick_save{play.character().id};
-                    if (!quick_save.character_id.empty() &&
-                        std::filesystem::exists(data::save_file(saves, quick_save))) {
-                        load(data::save_file(saves, quick_save));
-                    } else {
-                        ui.choose_a_save(saved_games(saves, report));
-                    }
-                });
+                if (const data::SaveSlot quick_save{play.character().id}; data::has_save(saves, quick_save)) {
+                    load(data::save_file(saves, quick_save));
+                } else {
+                    ui.choose_a_save();
+                }
                 break;
             case Controls::Command::Menu:
                 // Steam `00453d80`
-                running = play.clear_target() && running;
+                if (!play.clear_target()) {
+                    ui.open_menu(play);
+                }
                 break;
             case Controls::Command::Leave:
                 running = false;
@@ -384,7 +341,7 @@ int play(const Options& options) {
         }
         // shortcut: the film and the credits are left out; play them once the engine plays films, and go back to a
         // main menu once there is one.
-        running = running && !play.is_over();
+        running = running && !play.is_over() && !ui.quits();
         game_audio.advance(passed, play, ui.in_the_menu());
         ui.advance(passed, play);
         overlay.begin_frame();
@@ -431,6 +388,9 @@ int play(const Options& options) {
         if (std::exchange(mouse_is_free, ui.is_open()) != ui.is_open()) {
             SDL_SetWindowRelativeMouseMode(window.handle, !mouse_is_free);
             controls.let_go();
+        }
+        if (std::exchange(types, ui.types_a_name()) != ui.types_a_name()) {
+            types ? SDL_StartTextInput(window.handle) : SDL_StopTextInput(window.handle);
         }
         ui.prepare(play, target.extent());
         const bool drawn = target.render(

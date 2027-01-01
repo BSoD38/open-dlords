@@ -59,13 +59,15 @@ TEST_CASE("every window of the Collector's Edition is a page, and of those of St
     }
 }
 
-TEST_CASE("no key opens a window over the creation of a character, and Esc closes it") {
-    OpenWindows windows;
-    windows.open(Role::NewCharacter);
-    CHECK(!windows.toggle(Role::Inventory));
-    CHECK(windows.window() == Role::NewCharacter);
-    CHECK(windows.escape());
-    CHECK(!windows.any());
+TEST_CASE("no key opens a window over the creation of a character or over the menu, and Esc closes them") {
+    for (const auto window : {Role::NewCharacter, Role::SavedGames}) {
+        OpenWindows windows;
+        windows.open(window);
+        CHECK(!windows.toggle(Role::Inventory));
+        CHECK(windows.window() == window);
+        CHECK(windows.escape());
+        CHECK(!windows.any());
+    }
 }
 
 TEST_CASE("the pack of the Collector's Edition opens on a tab, and its key closes it on any") {

@@ -1,9 +1,12 @@
 #include "drawing.h"
 #include "installs.h"
+#include "temporary_directory.h"
 
 #include "engine/assets/overworld.h"
 #include "engine/assets/sound_library.h"
 #include "engine/data/character_id.h"
+#include "engine/data/save_files.h"
+#include "engine/formats/io.h"
 #include "engine/formats/text.h"
 #include "engine/importer/settings_import.h"
 #include "engine/platform/overlay.h"
@@ -640,6 +643,27 @@ TEST_CASE("each kind of line of a conversation has its text, with the name of it
     CHECK(text(Line::Kind::GoldTaken) == "7 coins out");
     CHECK(text(Line::Kind::Experience) == "xp 7");
     CHECK(text(Line::Kind::Cleared).empty());
+}
+
+TEST_CASE("the menu of the Collector's Edition has the hours of a saved game from 12 to 11, before and after noon") {
+    const std::map<std::uint32_t, std::string> strings{{1004, "May"},
+                                                       {3004, "%s%2d %4d 12:%02d night"},
+                                                       {3005, "%s%2d %4d %2d:%02d noon"},
+                                                       {3006, "%s%2d %4d %2d:%02d after"},
+                                                       {3007, "%s%2d %4d %2d:%02d before"}};
+    const auto at = [&](int hour) {
+        SDL_DateTime time{};
+        time.year = 2027;
+        time.month = 5;
+        time.day = 3;
+        time.hour = hour;
+        time.minute = 4;
+        return date_of(time, strings);
+    };
+    CHECK(at(0) == "May 3 2027 12:04 night");
+    CHECK(at(9) == "May 3 2027  9:04 before");
+    CHECK(at(12) == "May 3 2027 12:04 noon");
+    CHECK(at(23) == "May 3 2027 11:04 after");
 }
 
 TEST_CASE("the message box names the file that does not load, and not one of another version") {
@@ -3241,7 +3265,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         }
 
         CHECK(!ui.shows_a_page());
-        ui.create_character({});
+        ui.create_character();
         CHECK(ui.is_open());
         CHECK(ui.shows_a_page());
         CHECK(shown_after(2) > 0);
@@ -3298,7 +3322,14 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(settings_shown() == 0);
 
         // A click on a saved game is reported once. The window stays until that game is loaded.
-        ui.choose_a_save({{"quick.json", "Brom, level 3"}});
+        const TemporaryDirectory folder;
+        const auto brom = data::new_character_id();
+        data::Save saved;
+        saved.players.front().character.emplace().id = brom;
+        data::write_save(folder.path, {brom}, saved, std::nullopt);
+        ui.keep_saves_in(folder.path, [](const std::string& message) { FAIL_CHECK(message); });
+        ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
+        ui.choose_a_save();
         CHECK(shown_after(2) > 0);
         CHECK(!ui.take_chosen_save());
         auto& io = ImGui::GetIO();
@@ -3308,12 +3339,13 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
             shown_after(1);
         }
-        CHECK(ui.take_chosen_save() == "quick.json");
+        CHECK(ui.take_chosen_save() == data::save_file(folder.path, {brom}));
         CHECK(ui.sounds().take().size() == (game.install.is_steam_version() ? 0 : 1));
         CHECK(!ui.take_chosen_save());
         CHECK(ui.is_open());
         ui.close_window();
         CHECK(!ui.is_open());
+        ui.set_skins(game, {});
 
         // A conversation opens its window by itself. Space goes to it, and Escape ends the conversation.
         stand_before(*play, 37);
@@ -4831,7 +4863,7 @@ RELEASE_TEST_CASE("game data: the key of a quick slot uses or casts what the slo
 
         CHECK(drinks([&] { screen.press_key(SDL_SCANCODE_L); }) == is_steam_version);
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
-        CHECK(!drinks([&] { ui.create_character({}); }));
+        CHECK(!drinks([&] { ui.create_character(); }));
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         const bool drinks_in_a_conversation = drinks([&] {
             stand_before(*play, 37);
@@ -5585,7 +5617,7 @@ RELEASE_TEST_CASE("game data: the message box over the play scene closes by its 
         CHECK(!ui.stops_play());
 
         // A message has the box of the Collector's Edition in both versions, over a window that waits under it.
-        ui.choose_a_save({{"quick.json", "Brom, level 3"}});
+        ui.create_character();
         CHECK(plain_windows() > 0);
         ui.tell_not_loaded("quick.json", data::SaveVersionError("version 9"));
         CHECK(ui.sounds().take() == Sounds{25});
@@ -5669,6 +5701,144 @@ RELEASE_TEST_CASE("game data: the message box over the play scene closes by its 
         CHECK(light() == 0);
         CHECK(plain_windows() > 0);
         CHECK(plain_before == 0);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+TEST_CASE("game data: the menu of the Collector's Edition saves the game in a slot with a name, and asks before it writes "
+          "over a file, also one that cannot be read, and before it ends the game") {
+    for (const auto& root : install_dirs<CollectorsEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const LoadedGame game(root);
+        render::OffscreenTarget target(*graphics, {800, 600});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
+        const std::unique_ptr<ImGuiContext, void (*)(ImGuiContext*)> gui(ImGui::CreateContext(), ImGui::DestroyContext);
+        ImGui::GetIO().IniFilename = nullptr;
+        ImGui::GetIO().DisplaySize = {800.0F, 600.0F};
+        ImGui::GetIO().Fonts->Build();
+        Ui ui(game, *graphics, target.render_pass());
+        const TemporaryDirectory folder;
+        int reports = 0;
+        ui.keep_saves_in(folder.path, [&](const std::string&) { ++reports; });
+
+        struct At {
+            float x = 0;
+            float y = 0;
+        };
+        constexpr At save_button{400.0F, 312.0F};
+        constexpr At resume_button{400.0F, 342.0F};
+        constexpr At quit_button{400.0F, 372.0F};
+        constexpr At third_slot{30.0F, 304.0F};
+        constexpr At fifth_slot{30.0F, 458.0F};
+        constexpr At yes{288.0F, 468.0F};
+        constexpr At no{513.0F, 468.0F};
+        // A message box closes within the time of a frame here.
+        const auto shown = [&] {
+            ui.advance(0.6F, *play);
+            ImGui::NewFrame();
+            ui.show(*play);
+            ImGui::Render();
+            return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                                 {0.0F, 0.0F, 0.0F, 1.0F});
+        };
+        const auto press = [&](At at) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+            event.button.button = SDL_BUTTON_LEFT;
+            event.button.down = true;
+            event.button.x = at.x;
+            event.button.y = at.y;
+            CHECK(ui.handle(event, *play));
+            shown();
+        };
+        const auto press_key = [&](SDL_Scancode scancode) { return ui.handle(key(scancode, true), *play); };
+        const auto type = [&](const char* text) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_TEXT_INPUT;
+            event.text.text = text;
+            CHECK(ui.handle(event, *play));
+        };
+        const auto asks = [&] { return ui.stops_play(); };
+        const auto file_of = [&](std::uint32_t slot) {
+            return data::save_file(folder.path, {play->character().id, data::SaveSlot::Kind::Numbered, slot});
+        };
+        const auto name_in = [&](std::uint32_t slot) { return data::Save::parse(formats::read_file(file_of(slot))).name; };
+        shown();
+
+        ui.open_menu(*play);
+        CHECK(ui.shows_a_page());
+        CHECK(!ui.stops_play());
+        press(third_slot);
+        press(save_button);
+        CHECK(ui.types_a_name());
+        // A key that opens a window in play is only typed here.
+        CHECK(press_key(SDL_SCANCODE_I));
+        type("Gates");
+        CHECK(press_key(SDL_SCANCODE_BACKSPACE));
+        CHECK(press_key(SDL_SCANCODE_RETURN));
+        CHECK(!ui.types_a_name());
+        CHECK(!ui.is_open());
+        CHECK(name_in(2) == "Gate");
+        CHECK(data::screenshot_of(folder.path, {play->character().id, data::SaveSlot::Kind::Numbered, 2}).has_value());
+
+        // The slot is still the chosen one. Enter on nothing keeps the name that it has.
+        const auto save_over_it = [&] {
+            ui.open_menu(*play);
+            press(save_button);
+            CHECK(asks());
+            press(no);
+            CHECK(!asks());
+            CHECK(!ui.types_a_name());
+            press(save_button);
+            press(yes);
+            CHECK(ui.types_a_name());
+        };
+        save_over_it();
+        CHECK(press_key(SDL_SCANCODE_KP_5));
+        CHECK(press_key(SDL_SCANCODE_RETURN));
+        CHECK(!ui.is_open());
+        CHECK(name_in(2) == "Gate");
+
+        // What cannot be written leaves the old file, and the player is told.
+        std::filesystem::create_directory(folder.path / play->character().id / "2.json.new");
+        save_over_it();
+        type("way");
+        CHECK(press_key(SDL_SCANCODE_RETURN));
+        CHECK(asks());
+        CHECK(reports == 1);
+        press(yes);
+        CHECK(!ui.is_open());
+        CHECK(name_in(2) == "Gate");
+
+        formats::write_file(file_of(4), std::as_bytes(std::span(std::string_view("nothing of a saved game"))));
+        ui.open_menu(*play);
+        CHECK(reports == 2);
+        press(fifth_slot);
+        press(save_button);
+        CHECK(asks());
+        press(no);
+        press(resume_button);
+        CHECK(!ui.is_open());
+        CHECK(formats::read_file(file_of(4)).size() == 23);
+
+        ui.open_menu(*play);
+        press(quit_button);
+        press(no);
+        CHECK(!ui.quits());
+        press(quit_button);
+        press(yes);
+        CHECK(ui.quits());
+        CHECK(press_key(SDL_SCANCODE_ESCAPE));
+        CHECK(!ui.is_open());
+
+        ui.set_skins(game, {.skin = data::UiSkin::Plain, .parts = {}});
+        ui.open_menu(*play);
+        shown();
+        shown();
+        CHECK(ImGui::GetIO().MetricsRenderWindows > 0);
         CHECK(graphics->validation_messages() == 0);
     }
 }

@@ -127,6 +127,11 @@ std::vector<SaveSummary> saves_in(const std::filesystem::path& folder, const Rep
     return saves;
 }
 
+bool has_save(const std::filesystem::path& folder, const SaveSlot& slot) {
+    std::error_code error;
+    return is_character_id(slot.character_id) && (std::filesystem::exists(save_file(folder, slot), error) || error);
+}
+
 std::optional<formats::Image> screenshot_of(const std::filesystem::path& folder, const SaveSlot& slot) {
     const auto file = screenshot_file(folder, slot);
     try {

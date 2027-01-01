@@ -90,20 +90,27 @@ inline std::string utf8_of(std::string_view game_text) {
     return utf8;
 }
 
-// Puts the values at the places %d, %s and %c of the text, in their order.
+// Puts the values at the places %d, %s and %c of the text, in their order. A place can have a width of one digit, as in
+// %2d and %02d, and a shorter value gets spaces or zeros before it.
 inline std::string filled(std::string_view text, std::initializer_list<std::string_view> values) {
     constexpr std::string_view letters = "dsc";
     std::string whole;
     const auto* value = values.begin();
     for (std::size_t i = 0; i < text.size(); ++i) {
-        const bool is_a_place =
-            text[i] == '%' && i + 1 < text.size() && letters.find(text[i + 1]) != std::string_view::npos;
-        if (!is_a_place) {
+        const bool with_zeros = text.substr(i).starts_with("%0");
+        std::size_t letter = i + (with_zeros ? 2 : 1);
+        std::size_t width = 0;
+        if (letter < text.size() && text[letter] >= '1' && text[letter] <= '9') {
+            width = static_cast<std::size_t>(text[letter++] - '0');
+        }
+        if (text[i] != '%' || letter >= text.size() || letters.find(text[letter]) == std::string_view::npos) {
             whole += text[i];
             continue;
         }
-        ++i;
-        whole += value != values.end() ? *value++ : std::string_view();
+        i = letter;
+        const auto filling = value != values.end() ? *value++ : std::string_view();
+        whole.append(width - std::min(width, filling.size()), with_zeros ? '0' : ' ');
+        whole += filling;
     }
     return whole;
 }

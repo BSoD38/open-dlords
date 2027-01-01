@@ -144,6 +144,7 @@ void Ui::load_pages(const Game& game) {
     if (lock_screen_ || steam_lock_screen_ || steam_bags_ || pack_pages_ || steam_equipment_) {
         load_item_icons(game);
     }
+    load_menu(game);
     load_remark_box(game);
     load_item_frames(game);
     load_text_page(game);
@@ -151,6 +152,10 @@ void Ui::load_pages(const Game& game) {
 }
 
 void Ui::add_pages(const Play& play, float width, float height) {
+    if (shows_menu()) {
+        add_menu(width, height);
+        return;
+    }
     // The pack that is open for a lock hides the screen of the lock.
     if (shows_pack()) {
         add_pack(play, width, height);
@@ -196,6 +201,10 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
         if (pointer.pressed == Pointer::Button::Left) {
             press_the_message_box(pointer.x, pointer.y);
         }
+        return;
+    }
+    if (shows_menu()) {
+        use_the_menu(pointer, play);
         return;
     }
     if (shows_text_page()) {

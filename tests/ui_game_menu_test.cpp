@@ -93,6 +93,14 @@ TEST_CASE("the menu of the Collector's Edition has five slots at each side, with
     CHECK(pictures[1].target == Rect{518, 449, 64, 64});
 }
 
+TEST_CASE("a saved game without a picture is black in its place in the menu of the Collector's Edition") {
+    GameMenu::State state;
+    state.slots[0] = {.name = "By the Well", .date = "May  3"};
+    const auto sprites = sprites_of(state);
+    CHECK(has(sprites, filled({20, 141, 64, 64}, black)));
+    CHECK(shows(sprites, made_menu().text_font, "By the Well", 102, 148));
+}
+
 TEST_CASE("the menu of the Collector's Edition keeps its places about the middle of a wide screen") {
     // 1066 pixels of the layout, whose half is 533, at 1.8 pixels of the screen each.
     const auto sprites = sprites_of({.chosen = 5}, 1920, 1080);

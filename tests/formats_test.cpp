@@ -47,6 +47,15 @@ TEST_CASE("number_from takes a number only when it is the whole text") {
     CHECK_FALSE(number_from<std::uint8_t>("256").has_value());
 }
 
+TEST_CASE("the values of a text go to its places, and a place with a width fills up a shorter value") {
+    CHECK(filled("%s has %d of %c", {"Mira", "7", "x", "more"}) == "Mira has 7 of x");
+    CHECK(filled("%2d, %02d:%4s", {"7", "5", "12345"}) == " 7, 05:12345");
+    CHECK(filled("%s and %2d", {}) == " and   ");
+    for (const auto* text : {"100%", "5% of 2", "%2", "%0", "%x %12d"}) {
+        CHECK(filled(text, {"7"}) == text);
+    }
+}
+
 TEST_CASE("case is ignored in the letters A to Z alone") {
     CHECK(lower("Inn21.BSP") == "inn21.bsp");
     CHECK(same_ignoring_case("INN", "inn"));

@@ -25,6 +25,9 @@ public:
     // Those of `Role::Character` are two windows of Steam.
     static constexpr std::size_t equipment = 0;
     static constexpr std::size_t classes_and_skills = 1;
+    // Those of `Role::SavedGames`.
+    static constexpr std::size_t list_to_load = 0;
+    static constexpr std::size_t menu_in_play = 1;
 
     // The text of an item, by its number in the text pak, or a quest that an NPC has just given.
     struct Text {
@@ -154,7 +157,8 @@ public:
             close_text();
         }
         const bool has_pages = window == Role::Character && steam_character_;
-        if (window_ == Role::NewCharacter || (page != 0 && !has_pages)) {
+        const bool in_a_menu = window_ == Role::NewCharacter || window_ == Role::SavedGames;
+        if (in_a_menu || (page != 0 && !has_pages)) {
             return false;
         }
         if (window == Role::Inventory && !bags_.empty()) {

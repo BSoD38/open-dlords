@@ -178,6 +178,13 @@ TEST_CASE("of the parts that are built, the quests have that of the version in p
     CHECK(ui_skin_of(Role::Quests, asking(Skin::Steam), false) == Skin::Collectors);
 }
 
+TEST_CASE("of the parts that are built, the saved games have that of the version in play alone, and the plain window for "
+          "who asks") {
+    CHECK(ui_skin_of(Role::SavedGames, {}, false) == Skin::Collectors);
+    CHECK(ui_skin_of(Role::SavedGames, asking(Skin::Collectors), true) != Skin::Collectors);
+    CHECK(ui_skin_of(Role::SavedGames, asking(Skin::Plain), false) == Skin::Plain);
+}
+
 TEST_CASE("every role of the UI has a part that shows it in both versions, whatever the player asks for") {
     for (std::size_t i = 0; i < odl::data::ui_role_count; ++i) {
         CAPTURE(i);

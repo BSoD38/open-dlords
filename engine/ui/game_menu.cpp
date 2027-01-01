@@ -62,9 +62,12 @@ void GameMenu::add(std::vector<Sprite>& sprites, const State& state, float scree
         const auto place = slot_place(middle, slot);
         const Rect picture{place.x + 1.0F, place.y + 1.0F, picture_side, picture_side};
         canvas.fill(white, {place.x + 77.0F, place.y, 189.0F, place.height}, half_black);
-        if (const auto& saved = state.slots[slot]) {
+        const auto& saved = state.slots[slot];
+        if (saved) {
             canvas.write(text_font, saved->name, place.x + 83.0F, place.y + 8.0F);
             canvas.write(text_font, saved->date, place.x + 83.0F, place.y + 24.0F);
+        }
+        if (saved && saved->picture.width > 0.0F) {
             canvas.stretch(saved->picture, picture);
         } else {
             canvas.fill(white, picture, black);

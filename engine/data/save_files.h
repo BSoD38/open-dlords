@@ -55,6 +55,8 @@ std::filesystem::path save_file(const std::filesystem::path& folder, const SaveS
 std::vector<SaveSummary> saves_in(const std::filesystem::path& folder, const ReportDamagedSave& report);
 std::vector<SaveSummary> saves_of(const std::filesystem::path& folder, std::string_view character_id,
                                   const ReportDamagedSave& report);
+// Whether the slot has a file. It may be one that cannot be read, which no list has.
+bool has_save(const std::filesystem::path& folder, const SaveSlot& slot);
 // Empty when there is none that can be read.
 std::optional<formats::Image> screenshot_of(const std::filesystem::path& folder, const SaveSlot& slot);
 

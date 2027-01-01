@@ -71,7 +71,7 @@ is whose look it has.
 | `Conversation` | `conversation` | A talk with a character |
 | `Loot` | `loot` | What is on a body that the player searches |
 | `NewCharacter` | `new_character` | The making of a new character |
-| `SavedGames` | `saved_games` | The list of saved games |
+| `SavedGames` | `saved_games` | The menu in play, which saves the game and ends it, and the list of saved games |
 | `Quests` | `quests` | The quests |
 | `Inventory` | `inventory` | What the player carries and wears |
 | `Spells` | `spells` | What the player can cast, mix and learn |
@@ -116,6 +116,8 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
 - [the page of the Collector's Edition](quests.md#what-this-engine-does) for the quests and the text of an item, in a game
   of either version;
 - [the quest log and the panel of Steam](quests.md#what-this-engine-does), in a game of Steam;
+- [the menu in play](menus.md#the-menu-in-play-here) of the Collector's Edition for the saved games, in a game of the
+  Collector's Edition alone. The list that loads a game is plain there;
 - [the message box](message-box.md#the-box-of-the-collectors-edition-here) of the Collector's Edition, in a game of either version;
 - [the message box of Steam](message-box.md#the-box-of-steam-here), in a game of Steam. It shows the questions. A
   message has the box of the Collector's Edition there too, as in the game;
@@ -232,8 +234,8 @@ part shows in the game. The code here already differs between the versions for t
 ## Not there yet
 
 - The widgets, and every part that is not a plain one, except these: the status bar, the player frame, the compass, the
-  two lock screens and the two message boxes; the pack and the character page of the Collector's Edition; the bags, the
-  two windows of the character, the cast bar and the notices of Steam; and the custom breath meter.
+  two lock screens and the two message boxes; the pack, the character page and the menu of the Collector's Edition; the
+  bags, the two windows of the character, the cast bar and the notices of Steam; and the custom breath meter.
 - The rest of the player frame of Steam: the frame of another creature and the entries of the other players.
 - Custom parts as mods of their own, written against an API for scripts, in Lua or the like. Until the engine has such
   an API, a custom part is code of the engine.

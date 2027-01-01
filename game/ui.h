@@ -2,11 +2,13 @@
 
 #include "play.h"
 #include "ui_held_item.h"
+#include "ui_menu.h"
 #include "ui_parts.h"
 #include "ui_pointer.h"
 #include "ui_sounds.h"
 #include "ui_windows.h"
 
+#include "engine/data/save_files.h"
 #include "engine/render/sprite_renderer.h"
 #include "engine/rules/item_description.h"
 #include "engine/ui/art.h"
@@ -100,16 +102,26 @@ public:
     Ui(const Ui&) = delete;
     Ui& operator=(const Ui&) = delete;
 
-    struct SavedGame {
-        std::filesystem::path file;
-        std::string label;
-    };
-
-    // Opens the window where the player creates the character of a new game, or goes on with one of `saves`.
-    void create_character(std::vector<SavedGame> saves) { open(Role::NewCharacter, std::move(saves)); }
+    // Where the saved games are. `report` gets why one cannot be read, written or deleted. Without this call there are
+    // none.
+    void keep_saves_in(std::filesystem::path folder, odl::data::ReportDamagedSave report) {
+        saves_folder_ = std::move(folder);
+        report_save_ = std::move(report);
+    }
+    // Opens the window where the player creates the character of a new game, or goes on with a saved one.
+    void create_character();
     // shortcut: the window for a new character stands in for the main menu; ask the menu once there is one.
     bool in_the_menu() const { return windows_.window() == Role::NewCharacter; }
-    void choose_a_save(std::vector<SavedGame> saves) { open(Role::SavedGames, std::move(saves)); }
+    // Opens the list of the saved games of all characters, to load one.
+    void choose_a_save();
+    // Opens the menu in play. What else is open closes, and a conversation ends.
+    void open_menu(Play& play);
+    // Writes the quick save of the player. Tells the player when that fails.
+    void save_quickly(Play& play) { save(play, {}, {}, take_screenshot(play)); }
+    // Whether the player has asked to end the game.
+    bool quits() const { return quits_; }
+    // Whether the player types a name into a naming box, which needs the text input of SDL.
+    bool types_a_name() const { return menu_.typed.has_value(); }
     // The file of the saved game that the player has chosen since the last call.
     std::optional<std::filesystem::path> take_chosen_save() { return std::exchange(chosen_save_, std::nullopt); }
     // To be called once a saved game is loaded: the window that it was chosen in stays open until then.
@@ -174,13 +186,7 @@ private:
     // Reads a bitmap of the game's interface and gives it to the renderer.
     odl::ui::Texture art(const Game& game, std::string_view file, odl::ui::Transparency transparency);
     odl::ui::Texture texture(const odl::formats::Image& image);
-    void open(Role window, std::vector<SavedGame> saves) {
-        windows_.open(window);
-        saves_ = std::move(saves);
-    }
     void show_character_creation(Play& play);
-    void show_saves();
-    void list_saves();
     void show_talk(const Play::Talk& talk, Play& play);
     void show_quest(std::uint32_t quest) const;
     void show_quests();
@@ -323,6 +329,32 @@ private:
     void press_the_box(std::size_t place, Play& play);
     void press_the_mixture(Play& play);
 
+    // In ui_menu.cpp: the menu in play.
+    void load_menu(const Game& game);
+    bool shows_menu() const {
+        return windows_.window() == Role::SavedGames && menu_.collectors &&
+               windows_.page() == OpenWindows::menu_in_play;
+    }
+    // Returns false and reports the failure when `work` throws.
+    bool attempt(const std::function<void()>& work) const;
+    void read_saves();
+    std::optional<odl::formats::Image> take_screenshot(Play& play);
+    // Saves the game in `slot`, whose character becomes the player's. Returns false when it cannot, and tells the player.
+    bool save(Play& play, odl::data::SaveSlot slot, std::string name,
+              const std::optional<odl::formats::Image>& screenshot);
+    void list_slots(std::string_view character_id);
+    odl::data::SaveSlot chosen_slot(const Play& play) const;
+    void add_menu(float width, float height);
+    // Does `does` when the player says YES.
+    void ask_in_the_menu(std::string text, std::function<void()> does);
+    void ask_to_quit();
+    void use_the_menu(const Pointer& pointer, const Play& play);
+    // Returns true for an event of the keyboard that the menu takes.
+    bool use_a_menu_key(const SDL_Event& event, Play& play);
+    void close_the_name_box(odl::ui::TypedName::Answer answer, Play& play);
+    void show_saves(Play& play);
+    void list_saves();
+
     // In ui_talk.cpp: the box for what a character says in passing.
     void load_remark_box(const Game& game);
     void add_remark_box(const Play& play, float width, float height);
@@ -406,7 +438,12 @@ private:
     Names quests_;
     odl::rules::ItemDescriptions descriptions_;
     OpenWindows windows_;
-    std::vector<SavedGame> saves_;
+    std::filesystem::path saves_folder_;
+    odl::data::ReportDamagedSave report_save_ = [](const std::string&) {};
+    // The newest first.
+    std::vector<odl::data::SaveSummary> saves_;
+    Menu menu_;
+    bool quits_ = false;
     std::optional<std::filesystem::path> chosen_save_;
     UiSounds sounds_{steam_version_};
     std::minstd_rand random_{std::random_device{}()};
@@ -452,6 +489,8 @@ private:
     // For the portrait of the player frame: what the play draws the player into, and the image of the frame's texture,
     // which has the mask.
     odl::render::OffscreenTarget portrait_target_;
+    // For the pictures of the saved games.
+    odl::render::OffscreenTarget screenshots_;
     ImageOfThePlayer portrait_;
     odl::formats::Image frame_art_;
     // There when the part of either version shows the message box: a message of Steam has the box of the Collector's

@@ -355,7 +355,7 @@ far the player makes out a hidden prop.
 is an ally, and its state has its hit points. In a game of the Collector's Edition the target is the foe ahead. Nothing
 draws the target yet, and no click sets or clears it.
 
-Escape leaves the game when there is no target to clear, as there is no menu yet.
+Escape opens [the menu](menus.md#the-menu-in-play-here) when there is no target to clear.
 
 Not as in the game: the game picks whom a swing may meet as the swing starts, and prefers that creature as the attack
 lands (`004389d0`, `0042b0d0`). This engine only prefers the target.

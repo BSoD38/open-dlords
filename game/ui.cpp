@@ -48,6 +48,8 @@ constexpr std::uint8_t heraldries_offered = 5;
 constexpr float overhead_text_width = 360.0F;
 constexpr float text_padding = 6.0F;
 constexpr float notice_seconds = 5.0F;
+// Twice the preview in the menu of the Steam version, which is 200 by 160 on a screen of 1280 by 1024.
+constexpr VkExtent2D screenshot_size{400, 320};
 constexpr ImGuiWindowFlags in_its_place = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
                                           ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
 
@@ -314,7 +316,8 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
                                          true)),
       descriptions_(steam_version_, *item_table_, *spells_, strings_with_places_, items_),
       renderer_(device, render_pass), device_(&device), colour_format_(colour_format),
-      portrait_target_(device, VkExtent2D{scene::portrait_size, scene::portrait_size}, colour_format) {
+      portrait_target_(device, VkExtent2D{scene::portrait_size, scene::portrait_size}, colour_format),
+      screenshots_(device, screenshot_size, colour_format) {
     set_skins(game, std::move(skins));
 }
 
@@ -469,6 +472,9 @@ void Ui::advance(float seconds, const Play& play) {
     if (character_page_) {
         character_page_->advance(seconds);
     }
+    if (menu_.typed) {
+        menu_.typed->advance(seconds);
+    }
 }
 
 void Ui::prepare(Play& play, VkExtent2D screen) {
@@ -588,6 +594,9 @@ void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
 bool Ui::handle(const SDL_Event& event, Play& play) {
     const bool had_mouse = is_open();
     const bool had_keys = takes_keys();
+    if (windows_.box() == nullptr && !ImGui::GetIO().WantTextInput && use_a_menu_key(event, play)) {
+        return true;
+    }
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !ImGui::GetIO().WantTextInput) {
         const auto key = event.key.scancode;
         const auto asked_for = window_of(key);
@@ -721,12 +730,13 @@ void Ui::show(Play& play) {
         text_scroll_ = 0;
         chosen_quest_.reset();
     }
-    if (!window || !plain(*window)) {
+    // The list to load a game from is plain in the Collector's Edition too.
+    if (!window || (window == Role::SavedGames ? shows_menu() : !plain(*window))) {
         return;
     }
     switch (*window) {
     case Role::NewCharacter: show_character_creation(play); break;
-    case Role::SavedGames: show_saves(); break;
+    case Role::SavedGames: show_saves(play); break;
     case Role::Quests: show_quests(); break;
     case Role::Inventory: show_items(play); break;
     case Role::Spells: show_spells(play); break;
@@ -849,32 +859,6 @@ void Ui::show_character_creation(Play& play) {
         list_saves();
     }
     ImGui::End();
-}
-
-void Ui::show_saves() {
-    const auto& display = ImGui::GetIO().DisplaySize;
-    bool open = true;
-    ImGui::SetNextWindowPos({display.x / 2.0F, display.y / 2.0F}, ImGuiCond_Always, {0.5F, 0.5F});
-    ImGui::Begin("Saved games", &open, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
-    if (saves_.empty()) {
-        ImGui::TextDisabled("No character has a saved game yet.");
-    }
-    if (!open) {
-        windows_.close();
-    }
-    list_saves();
-    ImGui::End();
-}
-
-void Ui::list_saves() {
-    for (const auto& save : saves_) {
-        ImGui::PushID(&save);
-        if (ImGui::Button(save.label.c_str())) {
-            sounds_.chose_a_save();
-            chosen_save_ = save.file;
-        }
-        ImGui::PopID();
-    }
 }
 
 void Ui::show_lock(const Play::Lock& lock, Play& play) {
