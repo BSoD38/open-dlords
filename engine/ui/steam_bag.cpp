@@ -25,10 +25,6 @@ Rect bag_place(std::size_t opened_before) {
             631.0F - 278.0F * static_cast<float>(opened_before % bags_in_a_column), panel.width, panel.height};
 }
 
-bool is_on(const Rect& place, float x, float y) {
-    return x >= place.x && x < place.x + place.width && y >= place.y && y < place.y + place.height;
-}
-
 } // namespace
 
 Rect SteamBags::slot_place(std::size_t opened_before, std::size_t slot) {
@@ -84,14 +80,14 @@ std::optional<SteamBags::Press> SteamBags::pressed(std::span<const std::size_t> 
         const std::size_t bag = bags[opened_before];
         auto place = bag_place(opened_before);
         place.height += opened_before == 0 ? gold_panel.height : 0.0F;
-        if (!is_on(place, across, down)) {
+        if (!contains(place, across, down)) {
             continue;
         }
-        if (is_on(cross, across - place.x, down - place.y)) {
+        if (contains(cross, across - place.x, down - place.y)) {
             return Press{Press::On::Cross, bag};
         }
         for (std::size_t slot = 0; slot < slot_count; ++slot) {
-            if (is_on(slot_place(opened_before, slot), across, down)) {
+            if (contains(slot_place(opened_before, slot), across, down)) {
                 return Press{Press::On::Slot, bag, slot};
             }
         }

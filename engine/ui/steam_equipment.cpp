@@ -3,8 +3,6 @@
 #include "engine/ui/player_frame.h"
 #include "engine/ui/steam_canvas.h"
 
-#include <string_view>
-
 namespace odl::ui {
 
 namespace {
@@ -39,10 +37,6 @@ constexpr float description_bottom = 924.0F;
 
 Rect in_row(const Rect& first, std::size_t row) {
     return {first.x, first.y + row_step * static_cast<float>(row), first.width, first.height};
-}
-
-bool is_on(const Rect& place, float x, float y) {
-    return x >= place.x && x < place.x + place.width && y >= place.y && y < place.y + place.height;
 }
 
 } // namespace
@@ -141,28 +135,28 @@ std::optional<SteamEquipment::Spot> SteamEquipment::pressed(const State& state, 
     const SteamLayout layout(screen_width, screen_height);
     const float across = (x - layout.margin) / layout.across;
     const float down = y / layout.down;
-    if (!is_on({window_x, window_y, window.width, window.height}, across, down)) {
+    if (!contains({window_x, window_y, window.width, window.height}, across, down)) {
         return std::nullopt;
     }
-    if (is_on(cross, across, down)) {
+    if (contains(cross, across, down)) {
         return Spot{Kind::Cross};
     }
     for (std::size_t i = 0; i < attribute_count; ++i) {
-        if (is_on(in_row(attribute_row, i), across, down)) {
+        if (contains(in_row(attribute_row, i), across, down)) {
             return Spot{Kind::Attribute, i};
         }
-        if (state.points && state.attributes[i].put_in > 0 && is_on(in_row(arrow_down, i), across, down)) {
+        if (state.points && state.attributes[i].put_in > 0 && contains(in_row(arrow_down, i), across, down)) {
             return Spot{Kind::ArrowDown, i};
         }
-        if (state.points.value_or(0) > 0 && is_on(in_row(arrow_up, i), across, down)) {
+        if (state.points.value_or(0) > 0 && contains(in_row(arrow_up, i), across, down)) {
             return Spot{Kind::ArrowUp, i};
         }
-        if (!state.points && is_on(in_row(number_row, i), across, down)) {
+        if (!state.points && contains(in_row(number_row, i), across, down)) {
             return Spot{Kind::Number, i};
         }
     }
     for (std::size_t i = 0; i < slot_count; ++i) {
-        if (is_on(slot_place(i), across, down)) {
+        if (contains(slot_place(i), across, down)) {
             return Spot{Kind::Slot, i};
         }
     }

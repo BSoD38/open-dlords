@@ -1,14 +1,13 @@
 #include "engine/ui/steam_classes.h"
 
 #include "engine/formats/text.h"
-#include "engine/ui/steam_layout.h"
+#include "engine/ui/steam_canvas.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace odl::ui {
@@ -47,10 +46,6 @@ Rect cell(std::size_t number, std::size_t in_a_row, const Rect& first, float ste
 Rect skill_icon(std::size_t number) { return cell(number, 11, {614.0F, 4.0F, icon_side, icon_side}, 37.0F, 37.0F); }
 
 Rect heraldry_icon(std::size_t number) { return cell(number, 14, {2.0F, 2.0F, 35.0F, 44.0F}, 36.0F, 46.0F); }
-
-bool contains(const Rect& place, float x, float y) {
-    return x >= place.x && x < place.x + place.width && y >= place.y && y < place.y + place.height;
-}
 
 // Calls `use` with the number of each class, which is below 0 while its quest is open, and with the place of its icon.
 template <typename Use>
@@ -98,60 +93,45 @@ float percent_of(int experience, int for_next_level) {
 
 void SteamClasses::add(std::vector<Sprite>& sprites, const State& state, const std::optional<Spot>& lit,
                        float screen_width, float screen_height) const {
-    const SteamLayout layout(screen_width, screen_height);
-    const auto put = [&](const Texture& from, const Rect& source, float x, float y) {
-        sprites.push_back(
-            {from.number, source, layout.on_screen({x, y, source.width, source.height}), Filter::Linear});
-    };
-    // A line of white text that stands on `y`.
-    const auto write = [&](const Font& font, std::string_view text, float x, float y) {
-        add_text(sprites, font, text, x * layout.across + layout.margin, y * layout.down, {1.0F, 1.0F, 1.0F, 1.0F},
-                 {layout.across, layout.down});
-    };
-    const auto half_of = [](const Font& font, std::string_view text) {
-        return std::trunc(width_of(font, text) / 2.0F);
-    };
-    const auto centred = [&](const Font& font, std::string_view text, float middle, float y) {
-        write(font, text, middle - half_of(font, text), y);
-    };
+    const SteamCanvas canvas(sprites, {screen_width, screen_height});
     const auto& worded = PlayerFrame::shown_name;
 
-    put(texture, window, window_x, window_y);
-    const float heading_x = 122.0F - half_of(name_font, state.heading[0]);
-    write(name_font, state.heading[0], heading_x, 186.0F);
-    write(label_font, state.heading[1], heading_x, 203.0F);
+    canvas.put(texture.number, window, window_x, window_y);
+    const float heading_x = 122.0F - SteamCanvas::half_of(name_font, state.heading[0]);
+    canvas.write(name_font, state.heading[0], heading_x, 186.0F);
+    canvas.write(label_font, state.heading[1], heading_x, 203.0F);
     if (lit && lit->kind == Spot::Kind::Cross) {
-        put(texture, lit_cross, cross.x, cross.y);
+        canvas.put(texture.number, lit_cross, cross.x, cross.y);
     }
 
     each_class(state, [&](int number, const Rect& place) {
         const auto known = static_cast<std::size_t>(std::abs(number));
-        centred(title_font, worded(classes.at(known)), place.x + 24.0F, 245.0F);
-        put(number > 0 ? texture : grey, PlayerFrame::class_icon(known), place.x, place.y);
+        canvas.write_centred(title_font, worded(classes.at(known)), place.x + 24.0F, 245.0F);
+        canvas.put((number > 0 ? texture : grey).number, PlayerFrame::class_icon(known), place.x, place.y);
     });
-    centred(label_font, worded(words[SkillPoints]), 202.0F, 398.0F);
-    put(texture, points_box, 254.0F, 380.0F);
-    centred(points_font, std::to_string(state.points), 270.0F, 397.0F);
+    canvas.write_centred(label_font, worded(words[SkillPoints]), 202.0F, 398.0F);
+    canvas.put(texture.number, points_box, 254.0F, 380.0F);
+    canvas.write_centred(points_font, std::to_string(state.points), 270.0F, 397.0F);
 
     for (std::size_t group = 0; group < groups.size(); ++group) {
-        write(title_font, worded(groups[group]), 56.0F, 445.0F + group_step * static_cast<float>(group));
+        canvas.write(title_font, worded(groups[group]), 56.0F, 445.0F + group_step * static_cast<float>(group));
     }
     each_skill(state, [&](const State::Skill& skill, const Rect& place) {
-        put(texture, skill_box, place.x, place.y);
-        put(texture, skill_icon(skill.number), place.x + icon_inset, place.y + icon_inset);
+        canvas.put(texture.number, skill_box, place.x, place.y);
+        canvas.put(texture.number, skill_icon(skill.number), place.x + icon_inset, place.y + icon_inset);
         const auto level = std::to_string(skill.level);
-        write(level_font, level, place.x + icon_side - width_of(level_font, level), place.y + icon_side);
+        canvas.write(level_font, level, place.x + icon_side - width_of(level_font, level), place.y + icon_side);
         if (skill.experience > 0) {
             auto bar = skill_bar;
             const float share = percent_of(skill.experience, skill.experience_for_next_level) / 100.0F;
             bar.width = std::min(std::trunc(share * bar.width + 1.0F), bar.width);
-            put(texture, bar, place.x + icon_inset, place.y + bar_y);
+            canvas.put(texture.number, bar, place.x + icon_inset, place.y + bar_y);
         }
     });
 
-    write(title_font, worded(words[Heraldry]), 56.0F, 723.0F);
+    canvas.write(title_font, worded(words[Heraldry]), 56.0F, 723.0F);
     each_heraldry(state, [&](std::size_t number, const Rect& place) {
-        put(heraldry_icons, heraldry_icon(number), place.x, place.y);
+        canvas.put(heraldry_icons.number, heraldry_icon(number), place.x, place.y);
     });
 }
 

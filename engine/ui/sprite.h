@@ -15,6 +15,10 @@ struct Rect {
     bool operator==(const Rect&) const = default;
 };
 
+inline bool contains(const Rect& place, float x, float y) {
+    return x >= place.x && x < place.x + place.width && y >= place.y && y < place.y + place.height;
+}
+
 // A texture that the renderer has under `number`. Its size is in texels.
 struct Texture {
     std::uint32_t number = 0;

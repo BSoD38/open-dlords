@@ -23,10 +23,6 @@ struct CollectorsLayout {
         : scale(screen_height / height), width(std::trunc(screen_width / scale)) {}
 };
 
-inline bool contains(const Rect& place, float x, float y) {
-    return x >= place.x && x < place.x + place.width && y >= place.y && y < place.y + place.height;
-}
-
 // Adds sprites at places in pixels of that layout.
 class CollectorsCanvas {
 public:

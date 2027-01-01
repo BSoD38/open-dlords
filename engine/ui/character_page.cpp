@@ -47,10 +47,6 @@ std::string file_of(const char* format, std::size_t number) {
 
 float half(float length) { return std::trunc(length / 2.0F); }
 
-bool contains(const Rect& place, float x, float y) {
-    return x >= place.x && x < place.x + place.width && y >= place.y && y < place.y + place.height;
-}
-
 // The scale of the layout on the screen, and the left edge of the right half in pixels of the layout.
 struct Placed {
     float scale;
