@@ -57,6 +57,9 @@ std::vector<SaveSummary> saves_of(const std::filesystem::path& folder, std::stri
                                   const ReportDamagedSave& report);
 // Whether the slot has a file. It may be one that cannot be read, which no list has.
 bool has_save(const std::filesystem::path& folder, const SaveSlot& slot);
+// A slot of the character for a new game of the Steam version: its number is above that of every numbered game of all
+// characters, readable or not. It has no file, and its folder need not be there.
+SaveSlot next_slot(const std::filesystem::path& folder, std::string_view character_id);
 // Empty when there is none that can be read.
 std::optional<formats::Image> screenshot_of(const std::filesystem::path& folder, const SaveSlot& slot);
 

@@ -132,6 +132,27 @@ bool has_save(const std::filesystem::path& folder, const SaveSlot& slot) {
     return is_character_id(slot.character_id) && (std::filesystem::exists(save_file(folder, slot), error) || error);
 }
 
+SaveSlot next_slot(const std::filesystem::path& folder, std::string_view character_id) {
+    SaveSlot next{std::string(character_id), SaveSlot::Kind::Numbered};
+    std::error_code error;
+    using Entries = std::filesystem::directory_iterator;
+    for (Entries character(folder, error); character != Entries(); character.increment(error)) {
+        const auto id = formats::text_of(character->path().filename());
+        if (!is_character_id(id)) {
+            continue;
+        }
+        for (Entries file(character->path(), error); file != Entries(); file.increment(error)) {
+            if (const auto slot = slot_of(id, file->path())) {
+                next.number = std::max(next.number, slot->number);
+            }
+        }
+    }
+    do {
+        ++next.number;
+    } while (has_save(folder, next));
+    return next;
+}
+
 std::optional<formats::Image> screenshot_of(const std::filesystem::path& folder, const SaveSlot& slot) {
     const auto file = screenshot_file(folder, slot);
     try {

@@ -323,9 +323,42 @@ a conversation first, as the menu button of Steam's action bar does.
 - The menu and the naming box are silent, as in the game (`004e9590`).
 - There is no main menu yet, so quitting ends the program. The menu cannot load a game, as in the game itself. The
   player loads one from the window in which a new game begins, or the quick save with Home.
-- The plain window has three buttons, to go on, to save the quick save and to quit, and the list of all saved games,
-  where a click loads one. A game of Steam cannot have the menu of the Collector's Edition: its ten slots have no room
-  for the numbers of Steam.
+
+| In Steam | Does |
+|---|---|
+| The pointer over a row | Shows the preview of that game. Otherwise the preview is of the chosen row, or without one of the game that would be saved |
+| A left press on a row | Chooses it, and on the chosen row no row is chosen any more |
+| A right press on a row | Chooses it and asks with string 5279, then deletes that saved game |
+| SAVE GAME | Writes a new saved game and closes. With a chosen row, string 5280 asks first, and the new game takes the place of the old one |
+| LOAD GAME | Asks with string 5281, then opens the screen that loads |
+| RESUME, Escape | Closes the menu |
+| QUIT GAME | Asks with string 5282, then ends the program without saving |
+| The button at the right of the preview | Opens the box for the tag, which shows in place of the menu until Enter or Escape |
+| The wheel, the arrows, the keys up and down, the thumb | Move the list |
+
+- **Overwriting writes the new file first**, and removes the old one only when that has worked. The game does it the
+  other way round. The new saved game has a new number, as in the game.
+- **A new number** is above that of every file of every character (`data::next_slot`), also of a file that cannot be
+  read. So nothing is ever written over a file here.
+- **The list** has the saved games of all characters, the newest first, as in the plain window. The quick saves are
+  among them, with the name of string 4059 (QUICK SAVE) in place of a number. In the game the highest number comes
+  first, and there is no quick save.
+- The texts come from [what the files hold](../../formats/engine-saves.md#the-files-of-the-saved-games), put into the
+  strings of [the texts of a row and of the preview](#the-texts-of-a-row-and-of-the-preview). So the hour has its `:` in
+  the rows too.
+- **The screen that loads** begins with the first row chosen. A press on the chosen row loads that game, and a right
+  press asks whether to delete it. The play stands still meanwhile. MAIN MENU and Escape go back to the play, as there
+  is no main menu yet. Home opens this screen too when the character has no quick save.
+- After saving, also with Insert, text 3042 or 3043 shows among [the notices](notices.md#the-notices-of-steam-here).
+  When the saving has failed, the message box says so as well.
+- The title of the box for the tag is string 3009 of the install, as in the Collector's Edition. In the game it is in
+  the program.
+- Sound 22 plays when the tag is refused, and the tag stays as it was.
+- [The saving by itself](#when-steam-saves-by-itself) is not built.
+
+Each version has its own menu alone. The ten slots of the Collector's Edition have no room for the numbers of Steam, and
+the art of Steam is only in a Steam install. The plain window has three buttons, to go on, to save the quick save and to
+quit, and the list of all saved games, where a click loads one.
 
 ### The menu of the Collector's Edition
 
@@ -380,9 +413,10 @@ it). It shows in place of the menu, as in the game.
 
 `ui::SteamGameMenu` (`engine/ui/steam_game_menu.h`) draws
 [the menu with the saved games](#the-menu-and-the-saved-games-of-steam) (steam `00505f30`, `00505e00`). With
-`State::in_play` false it draws the screen that loads a game. The game program does not show it yet. It has the pieces,
-the fonts and the places of [the panel](#the-panel-of-steams-menu) and of [its texts](#the-texts-of-a-row-and-of-the-preview), in the
-middle area of a wide screen. It is given finished texts: the rows, and the preview of one game.
+`State::in_play` false it draws the screen that loads a game. It has the pieces, the fonts and the places of [the
+panel](#the-panel-of-steams-menu) and of [its texts](#the-texts-of-a-row-and-of-the-preview), in the middle area of a
+wide screen. The game program makes the rest of a wide screen black behind the screen that loads. The part is given
+finished texts: the rows, and the preview of one game.
 
 - `SteamGameMenu::previewed` says which row the preview has to show: the row under the pointer, or else the chosen row.
   Without either, the preview is of the game that would be saved.
@@ -396,9 +430,8 @@ middle area of a wide screen. It is given finished texts: the rows, and the prev
 ### The naming box of Steam
 
 `ui::SteamNameBox` (`engine/ui/steam_name_box.h`) is [the box for the tag of a saved
-game](#naming-a-saved-game-in-steam-the-tag) (steam `004f4700`). The game program does not show it yet. The field
-around the name is drawn by `ui::add_steam_frame` (`engine/ui/item_frame.h`), as is the frame of a
-description.
+game](#naming-a-saved-game-in-steam-the-tag) (steam `004f4700`). The field around the name is drawn by
+`ui::add_steam_frame` (`engine/ui/item_frame.h`), as is the frame of a description.
 
 - Typing works as in [the naming box of the Collector's Edition](#the-naming-box-of-the-collectors-edition), with room
   for 18 characters and 240 pixels of the layout.

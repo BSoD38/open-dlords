@@ -112,7 +112,7 @@ public:
     void create_character();
     // shortcut: the window for a new character stands in for the main menu; ask the menu once there is one.
     bool in_the_menu() const { return windows_.window() == Role::NewCharacter; }
-    // Opens the list of the saved games of all characters, to load one.
+    // Opens the list of the saved games of all characters, to load one: in Steam a screen of its own.
     void choose_a_save();
     // Opens the menu in play. What else is open closes, and a conversation ends.
     void open_menu(Play& play);
@@ -167,8 +167,11 @@ public:
     // For `Play::set_behind_a_page`. A conversation and a lock are not among them.
     bool shows_a_page() const { return windows_.has_a_page(steam_version_); }
     // Whether the message box stops the whole play, with its clock: 1.5C `0049eed0`, `0049f2d0`, steam `004b76e0`.
-    // Behind a question of Steam it goes on as behind a page.
-    bool stops_play() const { return windows_.box() != nullptr && !is_steam_question(); }
+    // Behind a question of Steam it goes on as behind a page. Steam's screen that loads a game stops it too.
+    bool stops_play() const {
+        return (windows_.box() != nullptr && !is_steam_question()) ||
+               (menu_.steam && shows_menu() && !menu_.steam->state.in_play);
+    }
 
 private:
     using Role = odl::data::UiRole;
@@ -329,11 +332,11 @@ private:
     void press_the_box(std::size_t place, Play& play);
     void press_the_mixture(Play& play);
 
-    // In ui_menu.cpp: the menu in play.
+    // In ui_menu.cpp: the menu in play, and Steam's screen that loads a game.
     void load_menu(const Game& game);
     bool shows_menu() const {
-        return windows_.window() == Role::SavedGames && menu_.collectors &&
-               windows_.page() == OpenWindows::menu_in_play;
+        return windows_.window() == Role::SavedGames &&
+               (menu_.steam || (menu_.collectors && windows_.page() == OpenWindows::menu_in_play));
     }
     // Returns false and reports the failure when `work` throws.
     bool attempt(const std::function<void()>& work) const;
@@ -348,7 +351,16 @@ private:
     // Does `does` when the player says YES.
     void ask_in_the_menu(std::string text, std::function<void()> does);
     void ask_to_quit();
-    void use_the_menu(const Pointer& pointer, const Play& play);
+    void use_the_menu(const Pointer& pointer, Play& play);
+    void list_rows();
+    void show_preview();
+    // What the pointer is over in Steam's menu, and nothing while a question is open.
+    std::optional<odl::ui::SteamGameMenu::Press> lit_in_the_menu() const;
+    void use_the_steam_menu(const Pointer& pointer, Play& play);
+    // The question with the number `string` about the chosen saved game.
+    std::string about_the_chosen(std::uint32_t string) const;
+    void save_in_a_new_file(Play& play);
+    void delete_the_chosen_save();
     // Returns true for an event of the keyboard that the menu takes.
     bool use_a_menu_key(const SDL_Event& event, Play& play);
     void close_the_name_box(odl::ui::TypedName::Answer answer, Play& play);

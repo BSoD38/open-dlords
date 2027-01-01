@@ -286,12 +286,13 @@ Edition, or a number in Steam, which keeps counting up.
 Insert saves the game and Home loads it. These are the keys of the actions `quick_save` and `quick_load`, which
 [`settings.json`](configuration.md#what-this-engine-does) can change. [The
 menu](../systems/ui/menus.md#the-menu-in-play-here) of the Collector's Edition writes the numbered games 0 to 9 of the
-character that is played, one for each slot, and shows their names and pictures. So far the clock of the engine stands
+character that is played, one for each slot, and shows their names and pictures. That of Steam gives each new game a
+number above all others, and can also load and delete the games of all characters. So far the clock of the engine stands
 still, so the day and the hour stay those of the file that was loaded.
 
 Home loads the quick save of the character that is played. If the character has none, a window lists the saved games of
-all characters, newest first. The window in which a new game begins lists them too. `--load <file>` starts from any file
-of either format, wherever it is.
+all characters, newest first: in Steam that is the screen of its menu that loads a game. The window in which a new game
+begins lists them too. `--load <file>` starts from any file of either format, wherever it is.
 
 A character without an `id`, such as a character of the original, gets one when it is saved. So if you load the same
 file again and save, you get another folder.

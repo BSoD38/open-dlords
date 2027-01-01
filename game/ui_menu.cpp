@@ -5,6 +5,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -13,9 +14,11 @@
 #include <exception>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -31,6 +34,12 @@ constexpr std::uint32_t overwrite_string = 3008;
 // and never asks.
 constexpr std::uint32_t quit_string = 3017;
 constexpr std::uint32_t steam_quit_string = 5282;
+constexpr std::uint32_t steam_delete_string = 5279;
+constexpr std::uint32_t steam_overwrite_string = 5280;
+constexpr std::uint32_t steam_leave_string = 5281;
+constexpr std::uint32_t saved_string = 3042;
+constexpr std::uint32_t not_saved_string = 3043;
+constexpr std::uint32_t first_place_string = 1700;
 
 std::optional<SDL_DateTime> local_time(std::chrono::sys_seconds at) {
     SDL_DateTime time;
@@ -62,7 +71,53 @@ std::optional<ui::TypedName::Key> name_key_of(const SDL_KeyboardEvent& key) {
     }
 }
 
+std::string_view trimmed(std::string_view text) {
+    const auto first = text.find_first_not_of(' ');
+    return first == std::string_view::npos ? std::string_view()
+                                           : text.substr(first, text.find_last_not_of(' ') - first + 1);
+}
+
+std::string time_of(const data::SaveSummary& save, const std::map<std::uint32_t, std::string>& strings) {
+    const int minutes = static_cast<int>(save.hour * 60.0F) % (24 * 60);
+    const int hour = minutes / 60;
+    return formats::filled(name_of(strings, 3044),
+                           {std::to_string(save.day), std::to_string(hour % 12 == 0 ? 12 : hour % 12),
+                            std::to_string(minutes % 60), name_of(strings, hour < 12 ? 3040 : 3041)});
+}
+
 } // namespace
+
+// The game takes the texts of a row out of the name of its file, as in "Save %d - %s - %s - Lvl %d": the name, the
+// time, and after the second dash the hero.
+ui::SteamGameMenu::Row row_of(const data::SaveSummary& save, const std::map<std::uint32_t, std::string>& strings) {
+    constexpr std::uint32_t quick_save = 4059;
+    const auto untagged = name_of(strings, 3045);
+    const auto named = save.name.empty() ? untagged : name_of(strings, 3049);
+    const auto name = trimmed(std::string_view(named).substr(0, named.find('-')));
+    const auto hero = trimmed(std::string_view(untagged).substr(untagged.find('-', untagged.find('-') + 1) + 1));
+    const auto& player = save.players.front();
+    return {.name = save.slot.kind == data::SaveSlot::Kind::Quick
+                        ? ui::PlayerFrame::shown_name(name_of(strings, quick_save))
+                        : formats::filled(name, {std::to_string(save.slot.number), save.name}),
+            .time = time_of(save, strings),
+            .hero = formats::filled(hero, {player.name, std::to_string(player.level)})};
+}
+
+ui::SteamGameMenu::Preview preview_of(const data::SaveSummary& save, bool is_new,
+                                      const std::map<std::uint32_t, std::string>& strings) {
+    ui::SteamGameMenu::Preview preview;
+    preview.name = is_new ? formats::filled(name_of(strings, save.name.empty() ? 3047 : 3048),
+                                            {std::to_string(save.slot.number), save.name})
+                          : row_of(save, strings).name;
+    preview.time = time_of(save, strings);
+    preview.place = ui::PlayerFrame::shown_name(
+        name_of(strings, first_place_string + static_cast<std::uint32_t>(save.segment)));
+    for (const auto& player : save.players) {
+        preview.party.push_back(
+            formats::filled(name_of(strings, 3046), {player.name, std::to_string(player.level)}));
+    }
+    return preview;
+}
 
 std::string date_of(const SDL_DateTime& time, const std::map<std::uint32_t, std::string>& strings) {
     const auto month = name_of(strings, first_month_string + static_cast<std::uint32_t>(time.month) - 1);
@@ -82,10 +137,11 @@ void Ui::load_menu(const Game& game) {
         windows_.close();
     }
     menu_ = {};
-    if (ui_skin_of(Role::SavedGames, skins_, steam_version_) == data::UiSkin::Collectors) {
+    using ui::NameBox;
+    using ui::Transparency;
+    const auto skin = ui_skin_of(Role::SavedGames, skins_, steam_version_);
+    if (skin == data::UiSkin::Collectors) {
         using ui::GameMenu;
-        using ui::NameBox;
-        using ui::Transparency;
         GameMenu menu;
         for (std::size_t i = 0; i < GameMenu::button_count; ++i) {
             menu.buttons[i] = art(game, GameMenu::button_files[i], Transparency::GreenKey);
@@ -98,6 +154,31 @@ void Ui::load_menu(const Game& game) {
                                             .box = {.box = art(game, NameBox::box_file, Transparency::GreenKey),
                                                     .font = bitmap_font(game, NameBox::font_slot),
                                                     .title = name_of(strings_, NameBox::title_string)}};
+    }
+    if (skin == data::UiSkin::Steam) {
+        using ui::SteamGameMenu;
+        using ui::SteamNameBox;
+        SteamGameMenu menu;
+        menu.texture = art(game, SteamGameMenu::texture_file, Transparency::Alpha);
+        menu.button_texture = art(game, SteamGameMenu::button_file, Transparency::Alpha);
+        menu.backdrop = art(game, SteamGameMenu::backdrop_file, Transparency::Opaque);
+        menu.title_font = atlas_font(game, SteamGameMenu::title_font_number, false);
+        menu.name_font = atlas_font(game, SteamGameMenu::name_font_number, true);
+        menu.text_font = atlas_font(game, SteamGameMenu::text_font_number, true);
+        menu.party_font = atlas_font(game, SteamGameMenu::party_font_number, true);
+        menu.word_font = atlas_font(game, SteamGameMenu::word_font_number, false);
+        menu.lit_word_font = atlas_font(game, SteamGameMenu::lit_word_font_number, false);
+        const auto word_of = [this](std::uint32_t string) { return name_of(strings_, string); };
+        std::ranges::transform(SteamGameMenu::title_strings, menu.titles.begin(), word_of);
+        std::ranges::transform(SteamGameMenu::hint_strings, menu.hints.begin(), word_of);
+        std::ranges::transform(SteamGameMenu::word_strings, menu.words.begin(), word_of);
+        menu_.steam = Menu::Steam{.menu = std::move(menu),
+                                  .box = {.texture = art(game, SteamNameBox::texture_file, Transparency::Alpha),
+                                          .frame = art(game, SteamNameBox::frame_file, Transparency::Alpha),
+                                          .white = texture({1, 1, false, std::vector(4, std::byte{255})}),
+                                          .title_font = atlas_font(game, SteamNameBox::title_font_number, false),
+                                          .name_font = atlas_font(game, SteamNameBox::name_font_number, true),
+                                          .title = word_of(NameBox::title_string)}};
     }
 }
 
@@ -124,6 +205,13 @@ void Ui::create_character() {
 void Ui::choose_a_save() {
     read_saves();
     windows_.open(Role::SavedGames, OpenWindows::list_to_load);
+    if (menu_.steam) {
+        menu_.steam->state = {.in_play = false};
+        list_rows();
+        if (!saves_.empty()) {
+            menu_.steam->state.chosen = 0;
+        }
+    }
 }
 
 void Ui::open_menu(Play& play) {
@@ -135,6 +223,48 @@ void Ui::open_menu(Play& play) {
     windows_.open(Role::SavedGames, OpenWindows::menu_in_play);
     if (menu_.collectors) {
         list_slots(play.character().id);
+    }
+    if (menu_.steam) {
+        const auto& character = play.character();
+        const auto* level = play.level();
+        menu_.steam->next = {.slot = {character.id},
+                             .name = {},
+                             .saved_at = {},
+                             .day = play.day(),
+                             .hour = play.hour(),
+                             .segment = level != nullptr && level->place ? level->place->segment : 0,
+                             .players = {{character.name, character.level}}};
+        menu_.steam->state = {};
+        list_rows();
+    }
+}
+
+void Ui::list_rows() {
+    auto& [menu, box, state, next, previewed, picture] = *menu_.steam;
+    state.rows.clear();
+    std::ranges::transform(saves_, std::back_inserter(state.rows),
+                           [this](const data::SaveSummary& save) { return row_of(save, strings_with_places_); });
+    state.scroll(0);
+    state.preview.reset();
+    next.slot = data::next_slot(saves_folder_, next.slot.character_id);
+}
+
+void Ui::show_preview() {
+    auto& [menu, box, state, next, previewed, picture] = *menu_.steam;
+    const auto row = ui::SteamGameMenu::previewed(state, lit_in_the_menu());
+    if (!row && !state.in_play) {
+        state.preview.reset();
+        return;
+    }
+    const auto& save = row ? saves_[*row] : next;
+    if (state.preview && previewed == save.slot) {
+        return;
+    }
+    previewed = save.slot;
+    state.preview = preview_of(save, !row, strings_with_places_);
+    if (const auto screenshot = row ? data::screenshot_of(saves_folder_, save.slot) : menu_.screenshot) {
+        show_image(picture, *screenshot);
+        state.preview->picture = picture;
     }
 }
 
@@ -160,11 +290,15 @@ bool Ui::save(Play& play, data::SaveSlot slot, std::string name, const std::opti
     }
     save->name = std::move(name);
     slot.character_id = play.character().id;
-    if (!attempt([&] { data::write_save(saves_folder_, slot, std::move(*save), screenshot); })) {
+    const bool saved = attempt([&] { data::write_save(saves_folder_, slot, std::move(*save), screenshot); });
+    if (!saved) {
         tell_not_saved(data::save_file(saves_folder_, slot));
-        return false;
     }
-    return true;
+    if (steam_version_) {
+        using Kind = ui::SteamNotices::Kind;
+        tell(saved ? Kind::Everyday : Kind::Failure, name_of(strings_, saved ? saved_string : not_saved_string));
+    }
+    return saved;
 }
 
 void Ui::list_slots(std::string_view character_id) {
@@ -187,7 +321,30 @@ void Ui::list_slots(std::string_view character_id) {
     }
 }
 
+std::optional<ui::SteamGameMenu::Press> Ui::lit_in_the_menu() const {
+    return windows_.box() != nullptr
+               ? std::nullopt
+               : ui::SteamGameMenu::pressed(menu_.steam->state, pointer_.x, pointer_.y,
+                                            static_cast<float>(drawn_on_.width), static_cast<float>(drawn_on_.height));
+}
+
 void Ui::add_menu(float width, float height) {
+    if (menu_.steam) {
+        const auto& steam = *menu_.steam;
+        if (menu_.typed) {
+            steam.box.add(sprites_, *menu_.typed, width, height);
+            return;
+        }
+        if (!steam.state.in_play) {
+            // The backdrop is 4:3.
+            sprites_.push_back({.texture = steam.box.white.number,
+                                .source = {0.0F, 0.0F, 1.0F, 1.0F},
+                                .target = {0.0F, 0.0F, width, height},
+                                .colour = {0.0F, 0.0F, 0.0F, 1.0F}});
+        }
+        steam.menu.add(sprites_, steam.state, lit_in_the_menu(), width, height);
+        return;
+    }
     const auto& [menu, box, state, pictures] = *menu_.collectors;
     if (menu_.typed) {
         box.add(sprites_, *menu_.typed, width, height);
@@ -211,7 +368,86 @@ void Ui::ask_to_quit() {
                     [this] { quits_ = true; });
 }
 
-void Ui::use_the_menu(const Pointer& pointer, const Play& play) {
+std::string Ui::about_the_chosen(std::uint32_t string) const {
+    const auto& state = menu_.steam->state;
+    return formats::filled(name_of(strings_with_places_, string), {"\"", state.rows[*state.chosen].name, "\""});
+}
+
+// The new file is written first, and the old one goes once that is done.
+void Ui::save_in_a_new_file(Play& play) {
+    const auto& [menu, box, state, next, previewed, picture] = *menu_.steam;
+    const auto replaced = state.chosen ? std::optional(saves_[*state.chosen].slot) : std::nullopt;
+    if (save(play, data::next_slot(saves_folder_, play.character().id), next.name, menu_.screenshot) && replaced) {
+        attempt([&] { data::delete_save(saves_folder_, *replaced); });
+    }
+    windows_.close();
+}
+
+void Ui::delete_the_chosen_save() {
+    auto& state = menu_.steam->state;
+    attempt([&] { data::delete_save(saves_folder_, saves_[*state.chosen].slot); });
+    state.chosen.reset();
+    read_saves();
+    list_rows();
+}
+
+// Steam `0050b8a0`.
+void Ui::use_the_steam_menu(const Pointer& pointer, Play& play) {
+    auto& state = menu_.steam->state;
+    const auto width = static_cast<float>(drawn_on_.width);
+    const auto height = static_cast<float>(drawn_on_.height);
+    if (state.held_thumb) {
+        pointer.held ? state.hold_thumb(pointer.y, height) : state.held_thumb.reset();
+        return;
+    }
+    state.scroll(-pointer.wheel);
+    const auto press = ui::SteamGameMenu::pressed(state, pointer.x, pointer.y, width, height);
+    if (!press || !pointer.pressed) {
+        return;
+    }
+    using On = ui::SteamGameMenu::Press::On;
+    if (pointer.pressed == Pointer::Button::Right) {
+        if (press->on == On::Row) {
+            state.chosen = press->row;
+            ask_in_the_menu(about_the_chosen(steam_delete_string), [this] { delete_the_chosen_save(); });
+        }
+        return;
+    }
+    switch (press->on) {
+    case On::Row:
+        if (state.chosen != press->row) {
+            state.chosen = press->row;
+        } else if (state.in_play) {
+            state.chosen.reset();
+        } else {
+            chosen_save_ = data::save_file(saves_folder_, saves_[press->row].slot);
+        }
+        break;
+    case On::Save:
+        if (state.chosen) {
+            ask_in_the_menu(about_the_chosen(steam_overwrite_string), [this, &play] { save_in_a_new_file(play); });
+        } else {
+            save_in_a_new_file(play);
+        }
+        break;
+    case On::Load:
+        ask_in_the_menu(name_of(strings_with_places_, steam_leave_string), [this] { choose_a_save(); });
+        break;
+    // shortcut: MAIN MENU on the screen that loads goes back to the play; open the main menu once there is one.
+    case On::Close: windows_.close(); break;
+    case On::Quit: ask_to_quit(); break;
+    case On::Tag: menu_.typed = ui::TypedName{.name = menu_.steam->next.name}; break;
+    case On::Up: state.scroll(-1); break;
+    case On::Down: state.scroll(1); break;
+    case On::Thumb: state.hold_thumb(pointer.y, height); break;
+    }
+}
+
+void Ui::use_the_menu(const Pointer& pointer, Play& play) {
+    if (menu_.steam && !menu_.typed) {
+        use_the_steam_menu(pointer, play);
+        return;
+    }
     if (menu_.typed || pointer.pressed != Pointer::Button::Left) {
         return;
     }
@@ -249,10 +485,16 @@ data::SaveSlot Ui::chosen_slot(const Play& play) const {
 
 bool Ui::use_a_menu_key(const SDL_Event& event, Play& play) {
     if (!menu_.typed) {
-        return false;
+        const auto key = event.type == SDL_EVENT_KEY_DOWN ? event.key.scancode : SDL_SCANCODE_UNKNOWN;
+        if (!menu_.steam || !shows_menu() || (key != SDL_SCANCODE_UP && key != SDL_SCANCODE_DOWN)) {
+            return false;
+        }
+        menu_.steam->state.scroll(key == SDL_SCANCODE_UP ? -1 : 1);
+        return true;
     }
     if (event.type == SDL_EVENT_TEXT_INPUT) {
-        menu_.collectors->box.type(*menu_.typed, event.text.text);
+        menu_.steam ? menu_.steam->box.type(*menu_.typed, event.text.text)
+                    : menu_.collectors->box.type(*menu_.typed, event.text.text);
         return true;
     }
     if (event.type != SDL_EVENT_KEY_DOWN) {
@@ -265,9 +507,19 @@ bool Ui::use_a_menu_key(const SDL_Event& event, Play& play) {
     return true;
 }
 
-// 1.5C `004e92c0`.
+// 1.5C `004e92c0`, steam `0050b8a0`.
 void Ui::close_the_name_box(ui::TypedName::Answer answer, Play& play) {
     auto name = std::exchange(menu_.typed, std::nullopt)->name;
+    if (menu_.steam) {
+        // Escape keeps the tag too.
+        if (ui::SteamNameBox::takes(name)) {
+            menu_.steam->next.name = std::move(name);
+            menu_.steam->state.preview.reset();
+        } else {
+            sounds_.refused_a_tag();
+        }
+        return;
+    }
     if (answer == ui::TypedName::Answer::Done) {
         const auto& [slots, chosen] = menu_.collectors->state;
         if (name.empty() && slots[chosen]) {

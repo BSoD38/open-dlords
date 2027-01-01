@@ -292,7 +292,8 @@ public:
     }
     // Whether the view is under water, by the head of the player.
     bool under_water() const { return level_ != nullptr ? level_->under_water : overworld_->under_water; }
-    // From 0 to 24.
+    // From 1, and from 0 to 24.
+    std::int32_t day() const { return day_; }
     float hour() const { return hour_; }
 
 private:

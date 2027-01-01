@@ -55,6 +55,8 @@ public:
     // The player picks something else for the character of a new game.
     void chose(bool changed) { play_in_collectors(skill, changed); }
     void chose_a_save() { play_in_collectors(save_button, true); }
+    // Steam alone: the tag of a saved game has a character that it cannot have.
+    void refused_a_tag() { play(error); }
     // Both versions have these for the message box of the Collector's Edition.
     void told() { play(bell); }
     void answered() { play(box_button); }

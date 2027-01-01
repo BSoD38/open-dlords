@@ -666,6 +666,41 @@ TEST_CASE("the menu of the Collector's Edition has the hours of a saved game fro
     CHECK(at(23) == "May 3 2027 11:04 after");
 }
 
+TEST_CASE("the menu of Steam names a saved game by its number and its tag, with the hour, the hero, the place and the "
+          "party") {
+    const std::map<std::uint32_t, std::string> strings{
+        {1707, "OLD MILL"},          {3040, "am"},          {3041, "pm"},
+        {3044, "Day %d at %d:%02d%s"}, {3045, "Game %d - %s - %s - L %d"}, {3046, "%s (%d)"},
+        {3047, "Next %d"},           {3048, "Next %d %s"}, {3049, "Game %d %s - %s - %s - L %d"},
+        {4059, "FAST ONE"}};
+    data::SaveSummary save{.slot = {"", data::SaveSlot::Kind::Numbered, 12},
+                           .name = {},
+                           .saved_at = {},
+                           .day = 3,
+                           .hour = 21.25F,
+                           .segment = 7,
+                           .players = {{"Mira", 4}, {"Odo", 2}}};
+    auto row = row_of(save, strings);
+    CHECK(row.name == "Game 12");
+    CHECK(row.time == "Day 3 at 9:15pm");
+    CHECK(row.hero == "Mira - L 4");
+    auto preview = preview_of(save, false, strings);
+    CHECK(preview.name == "Game 12");
+    CHECK(preview.time == row.time);
+    CHECK(preview.place == "Old Mill");
+    CHECK(preview.party == std::vector<std::string>{"Mira (4)", "Odo (2)"});
+    CHECK(preview_of(save, true, strings).name == "Next 12");
+
+    save.name = "gate";
+    save.hour = 0.5F;
+    row = row_of(save, strings);
+    CHECK(row.name == "Game 12 gate");
+    CHECK(row.time == "Day 3 at 12:30am");
+    CHECK(preview_of(save, true, strings).name == "Next 12 gate");
+    save.slot.kind = data::SaveSlot::Kind::Quick;
+    CHECK(row_of(save, strings).name == "Fast One");
+}
+
 TEST_CASE("the message box names the file that does not load, and not one of another version") {
     const std::map<std::uint32_t, std::string> strings{{3001, "No way in~%s"}, {3002, "Too new"}};
     const std::filesystem::path file = "saves/abc/quick.json";
@@ -5839,6 +5874,143 @@ TEST_CASE("game data: the menu of the Collector's Edition saves the game in a sl
         shown();
         shown();
         CHECK(ImGui::GetIO().MetricsRenderWindows > 0);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+TEST_CASE("game data: the menu of Steam saves the game under a new number, asks before it writes over a saved game, "
+          "deletes one or leaves the game, and has a screen that loads one") {
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        SteamScreen screen(*graphics, root);
+        using Button = SteamScreen::Button;
+        using At = SteamScreen::At;
+        auto& ui = screen.ui;
+        auto& play = *screen.play;
+        constexpr At save_button{600.0F, 715.0F};
+        constexpr At load_button{600.0F, 765.0F};
+        constexpr At quit_button{600.0F, 865.0F};
+        constexpr At tag_button{835.0F, 155.0F};
+        constexpr At upper_row{600.0F, 365.0F};
+        constexpr At second_row{600.0F, 425.0F};
+        constexpr At yes{490.0F, 810.0F};
+        constexpr At no{790.0F, 810.0F};
+        // OK of a message, which has the box of the Collector's Edition.
+        constexpr At ok{449.0F, 799.0F};
+
+        const TemporaryDirectory folder;
+        const auto other = folder.path / data::new_character_id();
+        std::filesystem::create_directory(other);
+        formats::write_file(other / "7.json", std::as_bytes(std::span(std::string_view("nothing of a saved game"))));
+        ui.keep_saves_in(folder.path, [](const std::string&) {});
+        const auto press = [&](At at, Button button = Button::Left) {
+            screen.move_to(at);
+            screen.shown();
+            screen.put(button, true, at);
+            screen.shown();
+        };
+        const auto type = [&](const char* text) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_TEXT_INPUT;
+            event.text.text = text;
+            CHECK(ui.handle(event, play));
+        };
+        const auto slot = [&](std::uint32_t number) {
+            return data::SaveSlot{play.character().id, data::SaveSlot::Kind::Numbered, number};
+        };
+        const auto has = [&](std::uint32_t number) { return data::has_save(folder.path, slot(number)); };
+        screen.shown();
+
+        ui.open_menu(play);
+        CHECK(ui.shows_a_page());
+        CHECK(!ui.stops_play());
+        press(tag_button);
+        CHECK(ui.types_a_name());
+        type("a?");
+        CHECK(screen.press_key(SDL_SCANCODE_RETURN));
+        CHECK(ui.sounds().take() == std::vector<std::int32_t>{22});
+        press(tag_button);
+        type("gate");
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
+        CHECK(!ui.types_a_name());
+        press(save_button);
+        CHECK(!ui.is_open());
+        CHECK(data::Save::parse(formats::read_file(data::save_file(folder.path, slot(8)))).name == "gate");
+        CHECK(data::screenshot_of(folder.path, slot(8)).has_value());
+        ui.open_menu(play);
+        press(save_button);
+        CHECK(has(9));
+
+        // The newest game is the uppermost, when they are not of the same second.
+        auto older = data::Save::parse(formats::read_file(data::save_file(folder.path, slot(8))));
+        older.saved_at -= std::chrono::hours(1);
+        const auto json = older.serialize();
+        formats::write_file(data::save_file(folder.path, slot(8)), std::as_bytes(std::span(json)));
+        const auto ask_to_overwrite = [&](At row) {
+            ui.open_menu(play);
+            press(row);
+            press(save_button);
+        };
+        ask_to_overwrite(second_row);
+        press(no);
+        CHECK(ui.is_open());
+        CHECK(has(8));
+        CHECK(!has(10));
+        press(save_button);
+        press(yes);
+        CHECK(!ui.is_open());
+        CHECK(!has(8));
+        CHECK(has(9));
+        CHECK(has(10));
+
+        // What cannot be written leaves the old game where it was, and the player is told.
+        std::filesystem::create_directory(folder.path / play.character().id / "11.json.new");
+        ask_to_overwrite(upper_row);
+        press(yes);
+        CHECK(ui.stops_play());
+        CHECK(has(9));
+        CHECK(has(10));
+        CHECK(!has(11));
+        press(ok);
+        ui.advance(0.6F, play);
+        CHECK(!ui.is_open());
+
+        ui.open_menu(play);
+        for (const auto answer : {no, yes}) {
+            press(upper_row, Button::Right);
+            CHECK(has(9));
+            CHECK(has(10));
+            press(answer);
+            CHECK(ui.is_open());
+        }
+        const auto left = data::saves_of(folder.path, play.character().id, [](const std::string&) {});
+        REQUIRE(left.size() == 1);
+
+        press(load_button);
+        press(no);
+        CHECK(!ui.stops_play());
+        press(load_button);
+        press(yes);
+        CHECK(ui.stops_play());
+        CHECK(!ui.take_chosen_save());
+        press(upper_row);
+        CHECK(ui.take_chosen_save() == data::save_file(folder.path, left[0].slot));
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
+        CHECK(!ui.is_open());
+
+        ui.open_menu(play);
+        press(quit_button);
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
+        screen.shown();
+        CHECK(!ui.quits());
+        press(quit_button);
+        press(yes);
+        CHECK(ui.quits());
         CHECK(graphics->validation_messages() == 0);
     }
 }

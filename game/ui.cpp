@@ -668,6 +668,9 @@ void Ui::show(Play& play) {
         }
         return;
     }
+    if (menu_.steam && shows_menu()) {
+        show_preview();
+    }
     const auto refusal = play.use_pressed_quick_slot();
     sounds_.cast(refusal);
     tell_why_not(refusal);

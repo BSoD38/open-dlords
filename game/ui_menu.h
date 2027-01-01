@@ -1,9 +1,12 @@
 #pragma once
 
+#include "engine/data/save_files.h"
 #include "engine/formats/image.h"
 #include "engine/ui/game_menu.h"
 #include "engine/ui/name_box.h"
 #include "engine/ui/sprite.h"
+#include "engine/ui/steam_game_menu.h"
+#include "engine/ui/steam_name_box.h"
 #include "engine/ui/typed_name.h"
 
 #include <SDL3/SDL.h>
@@ -18,7 +21,14 @@
 // D6STRING.DAT with the places for their values.
 std::string date_of(const SDL_DateTime& time, const std::map<std::uint32_t, std::string>& strings);
 
-// What `Ui` keeps of the menu in play.
+// The texts of a saved game in Steam's menu (steam `00505850`, `00505350`). `strings` are as above. `is_new` is for the
+// game that would be saved.
+odl::ui::SteamGameMenu::Row row_of(const odl::data::SaveSummary& save,
+                                   const std::map<std::uint32_t, std::string>& strings);
+odl::ui::SteamGameMenu::Preview preview_of(const odl::data::SaveSummary& save, bool is_new,
+                                           const std::map<std::uint32_t, std::string>& strings);
+
+// What `Ui` keeps of the menu in play, and of Steam's screen that loads a game.
 struct Menu {
     struct Collectors {
         odl::ui::GameMenu menu;
@@ -28,8 +38,22 @@ struct Menu {
         std::array<odl::ui::Texture, odl::ui::GameMenu::slot_count> pictures{};
     };
 
+    struct Steam {
+        odl::ui::SteamGameMenu menu;
+        odl::ui::SteamNameBox box;
+        // Has a row for each of `Ui::saves_`.
+        odl::ui::SteamGameMenu::State state{};
+        // What the next saved game would be. Its name is the tag.
+        odl::data::SaveSummary next{};
+        // The saved game that the preview is of, and its picture, which has no size before the first one.
+        std::optional<odl::data::SaveSlot> previewed{};
+        odl::ui::Texture picture{};
+    };
+
     // There when the Collector's Edition's part shows the saved games.
     std::optional<Collectors> collectors;
+    // There when Steam's part does.
+    std::optional<Steam> steam;
     // While the naming box is open.
     std::optional<odl::ui::TypedName> typed;
     // Of the scene, from when the menu opened.

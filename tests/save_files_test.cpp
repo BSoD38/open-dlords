@@ -217,6 +217,23 @@ TEST_CASE("a slot has a saved game also when its file cannot be read") {
     CHECK(!has_save(folder.path, quick("")));
 }
 
+TEST_CASE("the number of a new saved game is above all that there are, also those that cannot be read") {
+    const TemporaryDirectory folder;
+    CHECK(next_slot(folder.path / "none", alma) == numbered(alma, 1));
+    write_save(folder.path, quick(alma), save_of(alma, "Alma", 4), std::nullopt);
+    write_save(folder.path, numbered(alma, 3), save_of(alma, "Alma", 4), std::nullopt);
+    CHECK(next_slot(folder.path, alma) == numbered(alma, 4));
+    put(folder.path / brom / "11.json", "nothing of a saved game");
+    put(folder.path / brom / "012.json", "no number of a slot");
+    put(folder.path / "other" / "20.json", "");
+    CHECK(next_slot(folder.path, alma) == numbered(alma, 12));
+    CHECK(next_slot(folder.path, "") == numbered("", 12));
+    // Above the highest number it begins anew, at the first one that is free.
+    put(folder.path / alma / "4294967295.json", "");
+    put(folder.path / alma / "0.json", "");
+    CHECK(next_slot(folder.path, alma) == numbered(alma, 1));
+}
+
 TEST_CASE("a saved game that cannot be written leaves the old one as it was") {
     const TemporaryDirectory folder;
     write_save(folder.path, quick(alma), save_of(alma, "Alma", 4), picture(40));
