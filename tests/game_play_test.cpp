@@ -7083,6 +7083,11 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         const auto heraldry = [](int place) { return At{236.0F + 31.0F * static_cast<float>(place), 400.0F}; };
         const std::vector<std::int32_t> one_sound{27};
 
+        const auto close_the_help = [&] {
+            CHECK(!ui.in_the_menu());
+            CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        };
+
         ui.create_character();
         const int without_an_arrow = light_of_an_arrow();
         CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
@@ -7094,6 +7099,7 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         CHECK(light_of_an_arrow() != without_an_arrow);
         // Without a saved game the play goes on behind the screen.
         press(cross);
+        close_the_help();
         CHECK(!ui.is_open());
 
         ui.create_character();
@@ -7146,6 +7152,7 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         CHECK(!ui.types_a_name());
         CHECK(ui.in_the_menu());
         press(second_button);
+        close_the_help();
         CHECK(!ui.is_open());
         CHECK(!ui.stops_play());
 
@@ -7191,6 +7198,7 @@ TEST_CASE("game data: in the play scene of the Collector's Edition the player ma
         CHECK(ImGui::GetIO().MetricsRenderWindows == 0);
         CHECK(ui.in_the_menu());
         press(first_button);
+        close_the_help();
         CHECK(!ui.is_open());
         CHECK(play->character().name == "Durin");
         CHECK(play->character().skills == made.skills);
