@@ -29,25 +29,57 @@ middle of its width. A record is one of the table at `007883c8`. Numbers of text
 
 ## What stands still meanwhile
 
-| | Collector's Edition | Steam version |
+In a game alone. In a network game everything goes on.
+
+| Open | Collector's Edition | Steam version |
 |---|---|---|
-| Any page, the lock screen, a conversation, the menu, the naming box, in a game alone | Creatures neither notice, walk nor strike; their timers and statuses go on. No random encounter starts. Everything else goes on: the player, projectiles, spells, events, props | The same, for the pages, the menu, the lock screen, the naming box |
-| The same in a network game | Everything goes on | Everything goes on |
-| The windows and the bags of Steam | | Everything goes on |
-| A box with YES, NO or OK of the Collector's Edition | Everything stands still: it has a loop of its own | The same box, the same |
+| Any page, the menu, the naming box | The creatures and the random encounters | The same, where Steam has a page: the menu, the help, the moon bridge, the naming box |
+| The lock screen | The creatures | The creatures |
+| A conversation, or a message of an NPC outside of one | The creatures. [Their time](random-encounters.md#what-the-code-here-does) holds the encounters back | It is no page: [the creatures stand](creature-behaviour.md#who-does-anything) for the talk alone |
+| The windows and the bags of Steam, a body that is searched | | Nothing |
+| A box with YES, NO or OK of the Collector's Edition | Everything: it has a loop of its own | The same box, the same |
 | The question box of Steam | | As the menu that it lies over |
 
-- Each frame of a page sets a number to 2 in a game alone (1.5C `004dbb40`, `00777e50`; steam
-  `005092a0`, `008b8540`). The routine that lets a creature act does nothing more while it is 2,
-  unless the player is in a conversation (1.5C `00497f80` at `00498852`; steam `004b1470` at
-  `004b1ef3`).
-- While a page is open another number holds back the random encounters (1.5C `004ecf40`,
-  `006b0184`, `004653f0`; steam `0050cf00`, `007f0ecc`, `0047b810`).
-- The frame of a page still reads the keys that walk (1.5C `00442420`, steam `0044ab40`), so the
-  player can walk behind a page. *Inferred from the code.*
+- **The creatures.** Each frame of a page (1.5C `004dbb40`, steam `005092a0`) sets a number to 2
+  (`00777e50`, `008b8540`), at which the routine of a creature returns half way (1.5C `00497f80` at
+  `00498852`; steam `004b1470` at `004b1ef3`).
+- **The random encounters.** The routines that open a page (1.5C `004ecf40` and, for the camp,
+  `004e8bd0`; steam `0050cf00`) set another number (`006b0184`, `007f0ecc`), at which the encounter
+  routine does nothing and counts none of its times (`004653f0`, `0047b810`). The lock screen (1.5C
+  `0043f9c0`, steam `004530d0`) and the conversation of the Collector's Edition (`0043e300`) have the
+  frames of a page and are not opened by these, so encounters start behind a lock screen, unless the
+  pack is open over it.
+- **All else goes on**, as a page runs the same frame as play (1.5C `00442a80`, steam `0044b830`): the
+  player with its statuses, its poison and its healing, missiles, spells, streams, scripts of NPCs,
+  areas, events, spawners, doors, effects, things on the ground and the hour. The frame of a page also
+  reads the keys that walk (1.5C `00442420`, steam `0044ab40`), so the player can walk behind a page.
+  *Inferred from the code.*
 
-This is not what [ui-pages.md](ui-pages.md) and the lock screens of [ui.md](ui.md) say, that the
-world goes on behind them.
+### What a creature still does
+
+| Goes on | Stands still |
+|---|---|
+| A hit that is under way lands. A missile, a spell or a hand that steals does what it was about to: they are [delayed actions](effect-launching.md#delayed-actions) (1.5C `0044ae80`, steam `0045d0a0`) | Noticing anybody, and beginning an attack, a shot or a cast |
+| Its animation. So one that was walking should walk on the spot: *inferred* | Walking, turning, leaping, falling, being thrown back |
+| The time in which its combo can go on, the time until its next step aside, and its raised guard, which comes down (1.5C `00424c50`) | The wait after an attack, and a stagger (1.5C `0319fddc`, `0319fde0`) |
+| Its statuses (1.5C `00452210`, steam `00466e10`), and its fire or wound with the damage (`0041a810`, `004299b0`) | Holds and conditions (1.5C `00496db0`, steam `004ac850`), and poison (`00497090`, `004acb80`) |
+| One under the ground wakes when the player comes near (`0048ee50`), has the player as its target and rises | The second that it then waits |
+| Its magic comes back. It runs off or flees for no longer than it would, and one that runs off vanishes once it is far | |
+| One that was summoned leaves when its time is over. One that has died disappears | |
+
+In a conversation of the Collector's Edition the NPC that speaks gets past that return, and so does
+any whose script has [`bflag`](npc-scripts.md) 1 set. Only the latter then go about (`00497230`).
+
+### What the code here does
+
+- `Simulation::hold_creatures` holds the creatures as above, and `Simulation::pause_encounters` the
+  encounters. `Play` does the first at a lock and in a conversation of the Collector's Edition, and
+  both while `Play::set_behind_a_page` says so.
+- The game program says so by `OpenWindows::has_a_page`. In a game of the Collector's Edition each
+  window counts, whatever its skin: the quests, the pack, the spells, the character. In a game of
+  Steam none of these does. In both the saved games and the new character count, as they stand in for
+  the menu.
+- The window of the settings that F1 opens holds nobody, as the keys stay with the player.
 
 ## The boxes of the Collector's Edition
 

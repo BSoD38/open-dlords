@@ -231,8 +231,10 @@ public:
     void die(StatusEffects& on) const;
     // 1.5C `00419890`, Steam `00426de0`.
     void come_back(StatusEffects& on) const;
-    // Call it once a frame. A fire and a poison do damage once a call at most.
-    StatusUpdate update(StatusEffects& on, const Being& victim, float seconds, std::minstd_rand& random) const;
+    // Call it once a frame. A fire and a poison do damage once a call at most. While `only_statuses`, the holds, the
+    // conditions and the poison stand still, as those of a creature behind a page (1.5C `00498852`, Steam `004b1ef3`).
+    StatusUpdate update(StatusEffects& on, const Being& victim, float seconds, std::minstd_rand& random,
+                        bool only_statuses = false) const;
 
     // What a hit that did damage adds, with `victim` as it is after that damage (1.5C `00425250` and `00426d60`, Steam
     // `0042a2a0` and `0042b0d0`). Takes time off the touches of the attacker.

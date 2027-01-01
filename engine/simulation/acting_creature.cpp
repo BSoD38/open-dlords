@@ -530,7 +530,7 @@ void ActingCreature::recover(float seconds, const Surroundings& around) {
     if (behaviour_.mode != Behaviour::waking) {
         return;
     }
-    until_awake_ -= seconds;
+    until_awake_ -= around.held ? 0.0F : seconds;
     depth_ = std::max(depth_ - rising_speed * seconds, 0.0F);
     if (until_awake_ <= 0.0F && depth_ <= 0.0F) {
         behaviour_.mode = behaviour_.stays_awake_in_place ? Behaviour::stays : Behaviour::goes_about;
@@ -1196,6 +1196,9 @@ void ActingCreature::update(float seconds, const Surroundings& around) {
     const bool was_off_the_ground = off_the_ground();
     const float was_at = walk_.position.y;
     act(seconds, around);
+    if (around.held) {
+        return;
+    }
     if (!push_.over()) {
         be_thrown_back(seconds, paths);
     }
@@ -1238,8 +1241,10 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
     }
     walk_.speed = speed_ * status_rules_.pace(status_effects, false);
     dares_ = rules::dares(status_effects, around.random);
-    until_ready_ -= status_effects.has(data::Status::Slowed) ? 0.5F * seconds : seconds;
-    until_free_ -= seconds;
+    if (!around.held) {
+        until_ready_ -= status_effects.has(data::Status::Slowed) ? 0.5F * seconds : seconds;
+        until_free_ -= seconds;
+    }
     until_step_ = std::max(until_step_ - seconds, 0.0F);
     stands_for_ -= seconds;
     if (combo_state_ != 0 && until_next_ <= 0.0F) {
@@ -1277,7 +1282,11 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         follow_script(seconds, around, destination(around));
     }
     recover(seconds, around);
-    if (stands_for_a_talk(around.player())) {
+    if (around.held || stands_for_a_talk(around.player())) {
+        until_shield_ -= seconds;
+        if (guards()) {
+            hold_its_guard(seconds);
+        }
         return;
     }
     if (behaviour_.mode == Behaviour::dormant || behaviour_.mode == Behaviour::waking) {
@@ -1312,12 +1321,7 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         if (target() && around.target) {
             walk_.turn_to(heading_towards(walk_.position, around.target->feet), seconds);
         }
-        until_guard_falls_ -= seconds;
-        step_.reset();
-        if (!guards()) {
-            until_shield_ = time_after_a_guard;
-            start(level::creature_action::stand);
-        }
+        hold_its_guard(seconds);
         return;
     }
     if (tries_to_steal(around)) {
@@ -1344,6 +1348,15 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         return;
     }
     move(seconds, around, destination(around));
+}
+
+void ActingCreature::hold_its_guard(float seconds) {
+    until_guard_falls_ -= seconds;
+    step_.reset();
+    if (!guards()) {
+        until_shield_ = time_after_a_guard;
+        start(level::creature_action::stand);
+    }
 }
 
 bool ActingCreature::raises_shield(const Surroundings& around) {

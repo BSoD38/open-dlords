@@ -103,6 +103,9 @@ public:
     bool goes_by_steam(odl::data::RuleGroup group) const;
 
     void advance(float seconds, const Controls::Input& input);
+    // Whether a full page lies over the game. Creatures and random encounters stand still behind it. What stops in a
+    // conversation or at a lock needs no call.
+    void set_behind_a_page(bool behind) { behind_a_page_ = behind; }
     // Makes the player pick up the item at its feet, or else use the nearest thing in front of it: a prop, an item, a
     // character to speak to, or a corpse to search. Using the corpse again while searching it takes everything.
     void use_what_is_ahead();
@@ -346,6 +349,7 @@ private:
     // Gives the simulation of a scene what the player has set, and the clock of the encounters.
     void set_up(odl::simulation::Simulation& simulation);
     bool swaps_weapons_ = false;
+    bool behind_a_page_ = false;
     // The item whose spell was cast last. 0 for none.
     std::int32_t last_cast_ = 0;
     std::minstd_rand random_{std::random_device{}()};

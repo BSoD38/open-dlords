@@ -306,6 +306,10 @@ void Simulation::update(float seconds, double now, const std::optional<Target>& 
         if (alive) {
             alive->talks = in_a_talk();
         }
+        in_a_conversation_ = std::ranges::any_of(actors_, [](const Actor& actor) {
+            const auto* script = actor.life.script();
+            return script != nullptr && script->talks();
+        });
         step(taken, now - left, player_ ? alive : player);
     }
     for (const auto& [number, launch] : spell_flights_.take_launched()) {
@@ -524,11 +528,13 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
         }
         const auto target = target_or_candidate(actor, seconds, player);
         const bool minds_the_player = target && target->number == level::player_number;
-        if (!actor.life.stands_for_a_talk(player)) {
+        const bool held = is_held(actor);
+        if (!held && !actor.life.stands_for_a_talk(player)) {
             fighting_.at_the_player |= minds_the_player && actor.life.is_ready_for(*target);
             choose_a_spell(actor, target);
         }
-        actor.update(seconds, now, paths_, level_, *flags_, target, fellows_, minds_the_player ? std::nullopt : player);
+        actor.update(seconds, now, paths_, level_, *flags_, target, fellows_, minds_the_player ? std::nullopt : player,
+                     held);
         while (const auto landing = actor.life.take_hit()) {
             strike(actor, *landing);
         }

@@ -36,6 +36,27 @@ TEST_CASE("each key opens its window in place of the one that is open, and close
     CHECK(windows.window() == Role::Character);
 }
 
+TEST_CASE("every window of the Collector's Edition is a page, and of those of Steam only what stands in for the menu") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        OpenWindows windows;
+        windows.set_steam_parts(steam, steam);
+        CHECK(!windows.has_a_page(steam));
+        for (const auto window : {Role::Quests, Role::Inventory, Role::Spells, Role::Character}) {
+            CAPTURE(static_cast<int>(window));
+            windows.open(window);
+            REQUIRE(windows.any());
+            CHECK(windows.has_a_page(steam) != steam);
+            windows.escape();
+        }
+        for (const auto window : {Role::SavedGames, Role::NewCharacter}) {
+            windows.open(window);
+            CHECK(windows.has_a_page(steam));
+            windows.escape();
+        }
+    }
+}
+
 TEST_CASE("no key opens a window over the creation of a character, and Esc closes it") {
     OpenWindows windows;
     windows.open(Role::NewCharacter);

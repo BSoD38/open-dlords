@@ -458,7 +458,7 @@ Target Actor::as_a_target() const {
 
 void Actor::update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
                    const std::optional<Target>& target, std::span<const Fellow> others,
-                   const std::optional<Target>& untargeted_player) {
+                   const std::optional<Target>& untargeted_player, bool held) {
     const bool was_seen = is_seen();
     crushing_.update(seconds);
     until_steady_ -= seconds;
@@ -466,7 +466,7 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
     if (life.dead() && !holds.empty()) {
         life.set_corpse_time(rules::corpse_duration(steam_loot_));
     }
-    life.update(seconds, {paths, level, flags, random_, target, others, untargeted_player});
+    life.update(seconds, {paths, level, flags, random_, target, others, untargeted_player, held});
     if ((missile_ != 0 || magic_weapon_ != 0) && !life.dead()) {
         hold();
     }

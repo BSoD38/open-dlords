@@ -545,8 +545,8 @@ void StatusRules::come_back(StatusEffects& on) const {
     on = std::move(back);
 }
 
-StatusUpdate StatusRules::update(StatusEffects& on, const Being& victim, float seconds,
-                                 std::minstd_rand& random) const {
+StatusUpdate StatusRules::update(StatusEffects& on, const Being& victim, float seconds, std::minstd_rand& random,
+                                 bool only_statuses) const {
     StatusUpdate result;
     const bool alive = is_alive(on, victim);
     const auto count_down = [&](float& left) { left = std::max(left - seconds, 0.0F); };
@@ -598,6 +598,10 @@ StatusUpdate StatusRules::update(StatusEffects& on, const Being& victim, float s
         }
     }
 
+    count_down(on.flees);
+    if (only_statuses) {
+        return result;
+    }
     count_down(on.rooted);
     if (on.rooted <= 0) {
         on.hold_action = 0;
@@ -613,7 +617,6 @@ StatusUpdate StatusRules::update(StatusEffects& on, const Being& victim, float s
     if (steam_version_) {
         count_down(left_of(on, Condition::Blind));
     }
-    count_down(on.flees);
     if (on.owned_for > 0) {
         count_down(on.owned_for);
         if (on.owned_for <= 0) {

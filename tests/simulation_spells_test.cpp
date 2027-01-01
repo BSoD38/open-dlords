@@ -588,6 +588,52 @@ TEST_CASE("no creature begins a cast while an NPC talks with the player") {
     CHECK(battle.comes_true(20.0F, [&] { return caster.pool[0] < 1000; }));
 }
 
+TEST_CASE("a spell that is being cast leaves and flies while the creatures are held, and none begins another cast") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        Battle battle(steam);
+        battle.add(start + ahead, first, monster, {.speed = 0, .spell = spell::magic_missile, .strike = 0});
+        const auto& caster = battle.actor(first);
+        REQUIRE(battle.comes_true(20.0F, [&] { return caster.life.casting().under_way(); }));
+        battle.simulation->hold_creatures(true);
+        battle.live(5.0F);
+        CHECK(battle.character.hit_points < 100000);
+        CHECK(!battle.comes_true(10.0F, [&] { return caster.life.casting().under_way(); }));
+        battle.simulation->hold_creatures(false);
+        CHECK(battle.comes_true(20.0F, [&] { return caster.life.casting().under_way(); }));
+    }
+}
+
+TEST_CASE("the conditions and the poison of a held creature stand still, but neither its statuses and its fire nor the "
+          "poison of the player") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        Battle battle(steam);
+        battle.add(start + ahead, first, monster, {.hit_points = 30000, .speed = 0, .strike = 0});
+        auto& on = battle.on(first);
+        on.statuses.push_back({Status::Hated, 2.0F});
+        on.conditions[static_cast<std::size_t>(Condition::Paralysed)] = on.held = 3.0F;
+        on.burn.left = 30.0F;
+        on.burn.strength = 10;
+        on.burn.size = 512.0F;
+        on.poison = battle.on(me).poison = 5;
+        on.next_poison = battle.on(me).next_poison = 1.0F;
+        const auto hit_points = battle.hit_points_of(first);
+        battle.simulation->hold_creatures(true);
+        battle.live(4.0F);
+        CHECK(!on.has(Status::Hated));
+        CHECK(battle.hit_points_of(first) < hit_points);
+        CHECK(on.has(Condition::Paralysed));
+        CHECK(on.held == 3.0F);
+        CHECK(on.next_poison == 1.0F);
+        CHECK(battle.character.hit_points < 100000);
+        battle.simulation->hold_creatures(false);
+        battle.live(4.0F);
+        CHECK(!on.has(Condition::Paralysed));
+        CHECK(on.next_poison != 1.0F);
+    }
+}
+
 TEST_CASE("the player drinks nothing while damage delays its cast in the Steam version") {
     Battle battle(true);
     const auto number = static_cast<std::uint16_t>(battle.items.items.size() + 1);

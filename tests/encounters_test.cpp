@@ -830,6 +830,22 @@ TEST_CASE("no random encounter starts while a character talks with the player") 
     CHECK(!world.met_within(120.0F).empty());
 }
 
+TEST_CASE("the time to a random encounter stands still while they are paused, and not while the creatures are held") {
+    Open world({Kind{}});
+    simulation::Simulation::EncounterClock clock{.wait = 10.0F, .rest = 0.0F, .since_rest = 100.0F, .walked = 0.0F};
+    world.simulation.set_encounter_clock(clock);
+    CHECK(world.met_within(5.0F).empty());
+    const auto before = clock;
+    world.simulation.pause_encounters(true);
+    CHECK(world.met_within(100.0F).empty());
+    CHECK(clock.wait == before.wait);
+    CHECK(clock.since_rest == before.since_rest);
+    world.simulation.pause_encounters(false);
+    world.simulation.hold_creatures(true);
+    CHECK(world.met_within(4.0F).empty());
+    CHECK(!world.met_within(2.0F).empty());
+}
+
 TEST_CASE("the encounters go by other tables once they are given") {
     Open world({{.group = {0, 0, 1}}, {.group = {0, 0, 1}}, {.group = {0, 0, 1}}});
     auto others = world.places;

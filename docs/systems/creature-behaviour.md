@@ -35,7 +35,9 @@ does nothing more for it (`00497230`, Steam `004acd20`): it neither notices, nor
 strikes. The main loop takes it for a talk when the player's activity is `0x21` (10 in the
 Steam release) or the mode of the talk is not 0. Two kinds of NPC go on: one that no player
 is [linked](npc-scripts.md#who-is-greeted) to, and one with `bflag` 1 set. The scripts run
-all the same. What a creature that is held shows was not read.
+all the same. In the Collector's Edition a talk is a page as well, behind which [less of a
+creature goes on](ui-menus.md#what-a-creature-still-does): of these two kinds only the second
+does, and nobody while the mode alone makes it a talk.
 
 The overworld shows 92 monsters in each release. Of these 23 are dormant, and the other 69
 are all NPCs with a script, seven of them with a speed of 0.

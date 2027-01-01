@@ -262,7 +262,6 @@ void Play::set_up(simulation::Simulation& simulation) {
     const auto& tables = steam_version_ && !steam_encounters ? *game_.other_version : game_.tables;
     simulation.set_encounter_rules(rules::Encounters(steam_encounters, random_encounters_, monster_difficulty_),
                                    &tables.encounters);
-    simulation.pause_encounters(no_random_encounters_);
     simulation.set_encounter_clock(encounter_clock_);
 }
 
@@ -614,6 +613,10 @@ void Play::advance(float seconds, const Controls::Input& input) {
     }
     simulation().set_steering(steering);
     simulation().set_damage_stops_healing(input.damage_stops_healing);
+    // The conversations of the Collector's Edition and the locks of both versions run as pages do (1.5C `0043e300`,
+    // `0043f9c0`, Steam `004530d0`), but leave the random encounters alone.
+    simulation().hold_creatures(behind_a_page_ || lock_ || (talk_ && !steam_version_));
+    simulation().pause_encounters(no_random_encounters_ || behind_a_page_);
     if (level_ != nullptr) {
         level_->advance(seconds, camera_position(), std::nullopt);
     } else {

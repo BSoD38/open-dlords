@@ -113,6 +113,8 @@ public:
     // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot or the
     // debug window of the settings.
     bool is_open() const { return takes_keys() || searches_ || settings_open_; }
+    // For `Play::set_behind_a_page`. A conversation and a lock are not among them.
+    bool shows_a_page() const { return windows_.has_a_page(steam_version_); }
 
 private:
     using Role = odl::data::UiRole;

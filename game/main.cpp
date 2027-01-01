@@ -337,6 +337,7 @@ int play(const Options& options) {
         if (pointers) {
             pointers->arrow.advance(passed, window.handle);
         }
+        play.set_behind_a_page(ui.shows_a_page());
         play.advance(passed, controls.take(passed));
         // shortcut: the film and the credits are left out; play them once the engine plays films, and go back to a
         // main menu once there is one.

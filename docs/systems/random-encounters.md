@@ -268,14 +268,15 @@ Each creature is made [stronger](statuses.md#what-the-code-here-does) by the ten
 are drawn for it, and a saved game has them.
 
 While an NPC talks with the player, or has a line for them to read, none starts and the
-wait stands still; the rest goes on.
+wait stands still; the rest goes on. Behind [a page](ui-menus.md#what-stands-still-meanwhile) none
+starts either, and no time passes, the rest included.
 
 The wait, the rest and the distance go on from one scene to the next and when a game is
 loaded, as in the game, which has one set of them for as long as it runs and saves none.
 `open-dlords` keeps them, and gives them to each simulation with `set_encounter_clock`.
 
 A scene spawns none at random until its caller lets it, with `pause_encounters` of the
-simulation. `open-dlords` does, reads the options `random_encounters` and
+simulation. `open-dlords` does while no page is open, reads the options `random_encounters` and
 `monster_difficulty` of [`settings.json`](../formats/configuration.md#what-the-code-here-does),
 and spawns none with [`--no-encounters`](player-movement.md#what-the-code-here-does).
 

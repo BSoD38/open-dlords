@@ -117,7 +117,7 @@ std::optional<Target> Simulation::target_or_candidate(Actor& actor, float second
         return std::nullopt;
     }
     bool spares_the_player = behaviour.ally;
-    if (sides_matter_ && life.looks_for_a_target() && life.looks_within(seconds)) {
+    if (sides_matter_ && !is_held(actor) && life.looks_for_a_target() && life.looks_within(seconds)) {
         spares_the_player = look_for_a_target(actor, player);
     }
     if (behaviour.target) {

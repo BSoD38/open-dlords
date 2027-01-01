@@ -27,6 +27,11 @@ public:
     // In the order in which they were opened.
     std::span<const std::size_t> bags() const { return bags_; }
     bool any() const { return window_ || !bags_.empty(); }
+    // Whether the window is a full page of the game or stands in for one. Of a game of Steam only the menu is, which
+    // the saved games and the new character stand in for.
+    bool has_a_page(bool steam_version) const {
+        return window_ && (!steam_version || window_ == Role::SavedGames || window_ == Role::NewCharacter);
+    }
 
     // Whether Steam's parts show the pack and the character. A window whose part changes is closed.
     void set_steam_parts(bool pack, bool character) {

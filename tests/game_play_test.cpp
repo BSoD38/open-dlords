@@ -127,6 +127,22 @@ void strike_at_the_nearest(Play& play, std::size_t body_type) {
     play.advance(frame, input);
 }
 
+// Whether any creature moves within a second.
+bool anybody_moves(Play& play) {
+    const auto places = [&] {
+        std::vector<formats::Vec3> at;
+        for (const auto& actor : std::as_const(play).simulation().actors()) {
+            at.push_back(actor.creature.position);
+        }
+        return at;
+    };
+    const auto before = places();
+    for (int i = 0; i < 60; ++i) {
+        play.advance(frame, {});
+    }
+    return places() != before;
+}
+
 // The green light of all pixels of a part of the image.
 int light_of(const formats::Image& image, std::size_t left, std::size_t top, std::size_t width, std::size_t height) {
     int light = 0;
@@ -856,6 +872,8 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         REQUIRE(play->talk() != nullptr);
         CHECK(play->talk()->said.size() == 1);
         CHECK(!play->talk()->more_to_read);
+        // In Steam those go about whom the player has not spoken to.
+        CHECK(anybody_moves(*play) == steam);
         CHECK(std::ranges::find(heard, "ec000200_037.wav") != heard.end());
         const auto topics = play->talk()->topics;
         CHECK(std::ranges::find(topics, "Letter", &simulation::NpcScript::Topic::text) != topics.end());
@@ -1703,6 +1721,14 @@ RELEASE_TEST_CASE("game data: a play goes by the rules of the version that the p
         };
         // The rules are kept when a saved game is loaded.
         to_the_chest();
+        CHECK(!anybody_moves(*play));
+        play->leave_lock();
+        CHECK(anybody_moves(*play));
+        play->set_behind_a_page(true);
+        CHECK(!anybody_moves(*play));
+        play->set_behind_a_page(false);
+        play->use_what_is_ahead();
+        REQUIRE(play->lock() != nullptr);
         CHECK(moves_by_steam() != steam);
         CHECK(play->lock()->attempt.is_steam_version() != steam);
         // The player stays at the trap for as long as the rules of the locks are the same.
@@ -3093,8 +3119,10 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             }
         }
 
+        CHECK(!ui.shows_a_page());
         ui.create_character({});
         CHECK(ui.is_open());
+        CHECK(ui.shows_a_page());
         CHECK(shown_after(2) > 0);
         CHECK(taken(SDL_SCANCODE_W));
         CHECK(!controls.take(frame).steering.forward);
@@ -3111,6 +3139,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CAPTURE(opens);
             CHECK(taken(opens));
             CHECK(ui.is_open());
+            CHECK(ui.shows_a_page() != game.install.is_steam_version());
             CHECK(shown_after(2) > 0);
             CHECK(taken(opens));
             CHECK(!ui.is_open());

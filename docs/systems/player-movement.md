@@ -399,7 +399,8 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
 - **A new character.** A game that is not loaded begins with the choice of a name, a race,
   a sex where the race has two, one of the first four classes and one of the first five
   heraldries, or of the human Fighter that is there already, or of a saved game of another
-  NPC. The world goes on behind it.
+  NPC. The world goes on behind it, [but for the
+  creatures](ui-menus.md#what-stands-still-meanwhile).
 - **The saved games** of all NPCs, with the level of each and when it was saved, for a player that
   F9 finds no saved game of.
 - **A conversation** opens when an NPC has something to say to the player: what it has
@@ -428,9 +429,10 @@ English, that take nothing from it. Each is the plain part of a [role of the UI]
   the symbols of the ring by their numbers, the one under the pointer in brackets, and a button
   for each symbol to find. *Pick the lock* or *Disarm* starts the countdown, *Bash* is the button
   BASH, *Inventory* opens what the player carries, and *Leave* or Esc gives up. The world goes on
-  behind it, and the player [bends over the prop](scene-logic.md#the-screen-of-a-lock-or-a-trap)
-  meanwhile. This window is for who asks for the plain part in the settings: unasked, a game has
-  [the lock screen](ui.md#the-lock-screen) of its version.
+  behind it, [but for the creatures](ui-menus.md#what-stands-still-meanwhile), and the player
+  [bends over the prop](scene-logic.md#the-screen-of-a-lock-or-a-trap) meanwhile. This window is
+  for who asks for the plain part in the settings: unasked, a game has [the lock
+  screen](ui.md#the-lock-screen) of its version.
 - **The settings**, with F1: fullscreen and the resolution, the volumes, a button that plays a
   [sound](audio.md) by its number, a box for each of the fixes, the version
   that each [group of rules](rulesets.md) is of, and the

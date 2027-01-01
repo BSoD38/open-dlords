@@ -281,7 +281,8 @@ void Simulation::stop_hiding(Combatant who) {
 void Simulation::update_statuses(Combatant who, float seconds) {
     auto& on = statuses_of(who);
     const bool was_owned = on.owner.has_value();
-    const auto result = status_rules_->update(on, being_of(who), seconds, random_);
+    const bool held = who.actor != nullptr && is_held(*who.actor);
+    const auto result = status_rules_->update(on, being_of(who), seconds, random_, held);
     if (result.damage > 0) {
         hurt(who, result.damage, std::nullopt, true);
     }

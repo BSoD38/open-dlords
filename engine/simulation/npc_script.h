@@ -167,9 +167,10 @@ public:
     std::int32_t number() const { return number_; }
     // Whether the player character is linked to the NPC and has not walked away since.
     bool is_with_player() const { return state_.linked && !state_.left; }
-    // Whether the NPC stands still while a player talks with somebody: one that a player is linked to, unless its bit 1
-    // is set (1.5C `00497230`).
-    bool stands_during_a_talk() const { return state_.linked && (state_.bits & 2U) == 0; }
+    // Whether its bit 1 is set, which has the NPC go about while a player talks with somebody.
+    bool goes_about_during_a_talk() const { return (state_.bits & 2U) != 0; }
+    // Whether the NPC stands still then: one that a player is linked to, without that bit (1.5C `00497230`).
+    bool stands_during_a_talk() const { return state_.linked && !goes_about_during_a_talk(); }
     // The action that the script last asked for. Returned once.
     std::optional<std::size_t> take_action() { return std::exchange(state_.action, std::nullopt); }
     // Whether it has its NPC fly or come down from now on. Returned once.

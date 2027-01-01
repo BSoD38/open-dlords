@@ -42,10 +42,10 @@ public:
     // `radius` is that of its bounding sphere, in world units.
     void start(const model::AnimationSet& animations, float radius, double now);
     bool is_started() const;
-    // Advances it by `seconds`, up to `now`. `target`, `others` and `untargeted_player`: see `Surroundings`.
+    // Advances it by `seconds`, up to `now`. The rest from `target` on: see `Surroundings`.
     void update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
                 const std::optional<Target>& target, std::span<const Fellow> others = {},
-                const std::optional<Target>& untargeted_player = std::nullopt);
+                const std::optional<Target>& untargeted_player = std::nullopt, bool held = false);
     Fellow as_others_see_it() const;
     // As the target of another creature.
     Target as_a_target() const;

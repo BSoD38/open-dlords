@@ -41,6 +41,12 @@ bool Simulation::in_a_talk() const {
     });
 }
 
+bool Simulation::is_held(const Actor& actor) const {
+    const auto* script = actor.life.script();
+    return creatures_held_ && !(in_a_conversation_ && script != nullptr &&
+                                (script->talks() || script->goes_about_during_a_talk()));
+}
+
 Simulation::SpawnCounts Simulation::count_spawned() const {
     SpawnCounts counts;
     for (const auto& actor : actors_) {

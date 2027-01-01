@@ -66,6 +66,8 @@ struct Surroundings {
     std::span<const Fellow> others{};
     // The player character, while `target` is another creature or nobody.
     std::optional<Target> untargeted_player{};
+    // See `Simulation::hold_creatures`.
+    bool held = false;
 
     const std::optional<Target>& player() const { return untargeted_player ? untargeted_player : target; }
 };
@@ -316,6 +318,7 @@ public:
 
 private:
     void stand_held();
+    void hold_its_guard(float seconds);
     void act(float seconds, const Surroundings& around);
     void be_thrown_back(float seconds, const Paths& paths);
     // What it knows about somebody: how far away they are, whether it had a clear line to them at its last look, and

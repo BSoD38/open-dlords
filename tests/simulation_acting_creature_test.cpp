@@ -60,6 +60,7 @@ struct Living {
     simulation::WorldFlags flags;
     std::optional<simulation::Target> target;
     std::vector<simulation::Fellow> others;
+    bool held = false;
     // Each action that the creature has started, with its start time.
     std::vector<std::pair<float, std::size_t>> actions;
     // When each of its hits landed, and how many of them were those of a sweep.
@@ -78,7 +79,7 @@ struct Living {
 
     void live(float seconds) {
         for (const float until = now + seconds; now < until; now += frame) {
-            creature.update(frame, {paths, this_level, flags, random, target, others});
+            creature.update(frame, {paths, this_level, flags, random, target, others, {}, held});
             if (const auto started = creature.take_action()) {
                 actions.emplace_back(now, *started);
             }
@@ -773,6 +774,12 @@ TEST_CASE("a monster loses its guard when it staggers, dies or counters an attac
         living.creature.stagger(0.3F);
         living.live(frame);
         CHECK(living.started() == Started{action::stagger_medium});
+    });
+    // A raised shield comes down while the creature is held, and is not raised again.
+    with_its_shield_up([&](Living& living) {
+        living.held = true;
+        living.live(5.0F);
+        CHECK(living.started() == Started{action::stand});
     });
     with_its_shield_up([&](Living& living) {
         living.creature.die();

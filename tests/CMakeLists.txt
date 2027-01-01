@@ -49,6 +49,7 @@ add_executable(odl_tests
     simulation_creature_animation_test.cpp
     simulation_event_damage_test.cpp
     simulation_event_puzzles_test.cpp
+    simulation_held_creatures_test.cpp
     simulation_obstacles_test.cpp
     simulation_player_character_test.cpp
     simulation_prop_animation_test.cpp
