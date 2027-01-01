@@ -318,6 +318,8 @@ public:
     // Steam version the target lasts while it is within 32,768 units and in sight, whatever its angle. In the
     // Collector's Edition it is the foe ahead.
     const Actor* target() const;
+    // The index in `actors()` of the creature that an attack of the player would meet now with this reach, foe or not.
+    std::optional<std::size_t> met_within(float reach) const;
     // Steam version only. Returns whether there was a target.
     bool clear_target();
     // Steam version only. Makes the next of the foes ahead of a player who faces `heading` the target. Does nothing

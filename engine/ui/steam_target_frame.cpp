@@ -3,6 +3,8 @@
 #include "engine/ui/player_frame.h"
 #include "engine/ui/steam_frame.h"
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace odl::ui {
@@ -48,6 +50,26 @@ void SteamTargetFrame::add(std::vector<Sprite>& sprites, const Creature& creatur
     canvas.write_centred(name_font, PlayerFrame::shown_name(creature.name), name_x, steam_frame::name_line);
     canvas.write_centred(level_fonts[level_font_of(creature)], std::to_string(creature.level),
                          creature.is_npc ? 532.0F : 531.0F, steam_frame::level_line);
+}
+
+void SteamTargetName::add(std::vector<Sprite>& sprites, std::string_view name, bool is_hostile, const Place& place,
+                          float screen_width, float screen_height) const {
+    constexpr float min_distance = 256.0F;
+    constexpr float min_scale = 0.05F;
+    constexpr float max_scale = 8.0F;
+    constexpr Colour red{1.0F, 64.0F / 255.0F, 64.0F / 255.0F, 1.0F};
+    constexpr Colour green{64.0F / 255.0F, 1.0F, 64.0F / 255.0F, 1.0F};
+    const float scale = std::min(3584.0F / (0.75F * place.distance), max_scale);
+    if (place.distance <= min_distance || scale < min_scale) {
+        return;
+    }
+    SteamLayout layout(screen_width, screen_height);
+    // The name goes anywhere on a wide screen, not only over its middle area.
+    layout.margin = 0.0F;
+    const float half_width = std::trunc(width_of(font, name) * scale / 2.0F);
+    const float x = std::round(place.x / layout.across - 8.0F * scale) - half_width;
+    const float y = std::round(place.y / layout.down) - std::trunc(20.0F * scale);
+    SteamCanvas(sprites, layout).write(font, name, x, y, is_hostile ? red : green, scale);
 }
 
 } // namespace odl::ui

@@ -671,6 +671,28 @@ std::optional<std::uint32_t> Simulation::foe_ahead(float reach) const {
     return foe;
 }
 
+// 1.5C `00417e90`, Steam `0041dc40`.
+std::optional<std::size_t> Simulation::met_within(float reach) const {
+    if (!combat_rules_ || !player_) {
+        return std::nullopt;
+    }
+    std::optional<std::size_t> met;
+    float nearest = std::numeric_limits<float>::infinity();
+    for (std::size_t i = 0; i < actors_.size(); ++i) {
+        const auto& actor = actors_[i];
+        const auto away =
+            actor.life.hit_score_from(player_->as_a_target(), player_->movement.heading(), reach, paths_);
+        if (away && combat_rules_->is_steam_version() && actor.creature.number == player_->target) {
+            return i;
+        }
+        if (away && *away < nearest) {
+            nearest = *away;
+            met = i;
+        }
+    }
+    return met;
+}
+
 const Actor* Simulation::target() const {
     const auto found = std::ranges::find_if(
         actors_, [&](const Actor& actor) { return player_ && actor.creature.number == player_->target; });
@@ -1229,27 +1251,9 @@ void Simulation::land(const PlayerLanding& landing) {
     const auto weapon = in_hand != nullptr ? combat_rules_->weapon(held, in_hand->make, in_hand->condition)
                                            : combat_rules_->weapon(held);
     const bool steam = combat_rules_->is_steam_version();
-    Actor* met = nullptr;
-    if (landing.swept) {
-        met = *landing.swept < actors_.size() && !actors_[*landing.swept].life.dead() ? &actors_[*landing.swept]
-                                                                                    : nullptr;
-    } else {
-        const float reach = static_cast<float>(held.reach) + landing.bonus.more_reach;
-        float nearest = std::numeric_limits<float>::infinity();
-        for (auto& actor : actors_) {
-            const auto away =
-                actor.life.hit_score_from(player_->as_a_target(), player_->movement.heading(), reach, paths_);
-            // `0041dc40`
-            if (away && steam && actor.creature.number == player_->target) {
-                met = &actor;
-                break;
-            }
-            if (away && *away < nearest) {
-                nearest = *away;
-                met = &actor;
-            }
-        }
-    }
+    const auto index =
+        landing.swept ? landing.swept : met_within(static_cast<float>(held.reach) + landing.bonus.more_reach);
+    Actor* met = index && *index < actors_.size() && !actors_[*index].life.dead() ? &actors_[*index] : nullptr;
     if (met == nullptr) {
         return;
     }

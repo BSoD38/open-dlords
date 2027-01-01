@@ -253,6 +253,7 @@ int play(const Options& options) {
     }
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
     ui.set_compass(settings.options.compass);
+    play.show_target_cone(settings.options.target_cone);
     ui.keep_saves_in(saves, report);
     play.set_on_leaving_a_segment([&] { ui.autosave(play); });
     if (!start.save) {
@@ -359,6 +360,7 @@ int play(const Options& options) {
                     ui.set_skins(game, changed->ui);
                 }
                 ui.set_compass(changed->options.compass);
+                play.show_target_cone(changed->options.target_cone);
                 controls.set_fixes(changed->fixes);
                 game_audio.set_volumes(changed->options);
                 if (changed->rules != settings.rules) {
@@ -374,6 +376,7 @@ int play(const Options& options) {
                 kept.options.sound_volume = settings.options.sound_volume;
                 kept.options.ambient_volume = settings.options.ambient_volume;
                 kept.options.compass = settings.options.compass;
+                kept.options.target_cone = settings.options.target_cone;
                 kept.display = settings.display;
                 kept.fixes = settings.fixes;
                 kept.rules = settings.rules;

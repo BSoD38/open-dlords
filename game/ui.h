@@ -168,7 +168,7 @@ public:
     // Whether the compass is there, in the skin that has one: the option `compass` of the settings.
     void set_compass(bool shown) { compass_shown_ = shown; }
     // Lays out the debug window that Pause opens, which offers the display, the volumes, the fixes, the rules and the
-    // skins of `settings`, and the compass.
+    // skins of `settings`, the compass, and the cone over the target.
     // Returns the settings that the player has changed, if any. `window` is on the display whose modes it lists.
     // shortcut: a stand-in until the game has a screen for its settings.
     std::optional<odl::data::Settings> show_settings(const odl::data::Settings& settings, SDL_Window* window);
@@ -668,6 +668,8 @@ private:
     std::optional<odl::ui::SteamCastBar> steam_cast_bar_;
     // There in a game of Steam, and of no role: the Collector's Edition has neither its art nor a target that lasts.
     std::optional<odl::ui::SteamTargetFrame> steam_target_frame_;
+    // Over the head of the same creature. Loaded with the frame.
+    odl::ui::SteamTargetName target_name_;
     // What its portrait was taken of.
     struct PortraitOf {
         std::uint32_t creature = 0;

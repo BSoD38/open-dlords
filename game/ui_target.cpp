@@ -25,6 +25,7 @@ void Ui::load_target_frame(const Game& game) {
     std::ranges::transform(SteamTargetFrame::level_font_numbers, frame.level_fonts.begin(),
                            [&](std::size_t number) { return atlas_font(game, number, false); });
     steam_target_frame_ = std::move(frame);
+    target_name_.font = atlas_font(game, ui::SteamTargetName::font_number, false);
 }
 
 // Steam `0044ca60`, `00453d80`.
@@ -69,8 +70,17 @@ void Ui::add_target_frame(const Play& play, float width, float height) {
     const int mana = 100 * actor->level();
     const auto& creature = actor->creature;
     const auto& life = actor->life;
+    const auto name = name_of_creature(creature.kind);
+    if (play.shows_target_cone()) {
+        const auto over =
+            creature.position + formats::Vec3{0.0F, life.body_height() + ui::SteamTargetName::above_the_head, 0.0F};
+        if (const auto at = play.on_screen(over, width / height)) {
+            target_name_.add(sprites_, name, life.behaviour().provoked,
+                             {at->x * width, at->y * height, length(over - play.camera().position())}, width, height);
+        }
+    }
     steam_target_frame_->add(sprites_,
-                             {.name = name_of_creature(creature.kind),
+                             {.name = name,
                               .level = actor->level(),
                               .level_of_the_player = play.character().level,
                               .is_npc = life.script() != nullptr,

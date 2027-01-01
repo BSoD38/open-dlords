@@ -106,6 +106,9 @@ public:
     std::size_t emitting() const;
     // Beams that no effect of a creature or a spell makes, for the next `draw`.
     std::vector<effects::Beam> beams;
+    // Puts the pointer that marks the target over a head whose top is at `head`, for the next `draw`, or takes it away.
+    // The pointer is a sprite in the Steam version, and a model in the Collector's Edition.
+    void point_at(const std::optional<formats::Vec3>& head);
     // To be called inside the render pass, after drawing what the effects go on top of.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const render::BillboardRenderer::View& view,
               const std::optional<level::Fog>& fog, const ModelLightingAt& lighting_at,
@@ -121,6 +124,7 @@ private:
 
     void light_the_frame(bool flicker_anew);
     void act(const effects::EffectModel& shown, std::size_t index);
+    void pose(const effects::EffectModel& shown);
     void show_the_frame(const formats::Vec3& camera);
     void gather_billboards(const render::BillboardRenderer::View& view, const effects::LightingAt& lighting_at);
     void load_texture(std::uint16_t number);
@@ -137,6 +141,7 @@ private:
     render::ModelRenderer model_renderer_;
     const assets::ModelLibrary* models_;
     std::vector<effects::Billboard> billboards_;
+    std::optional<effects::Billboard> pointer_;
     std::vector<effects::Lightning> lightning_;
     std::vector<effects::EffectModel> shown_models_;
     std::set<std::uint16_t> unreadable_;

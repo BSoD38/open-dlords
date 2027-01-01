@@ -9,6 +9,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <iterator>
@@ -39,6 +40,10 @@ void keep(std::map<Of, std::optional<Id>>& kept, std::span<const Of> wanted, Sta
 // The game picks a new flicker for the light of an effect in every frame it draws.
 constexpr double flickers_per_second = 60.0;
 
+// The pointer over the target, in the effect table of the Steam version and in that of the Collector's Edition.
+constexpr std::uint16_t pointer_texture = 141;
+constexpr std::uint16_t pointer_model = 29;
+
 } // namespace
 
 std::optional<std::array<float, 16>> socket_transform(const model::Drawable& body, std::span<const model::Matrix> bones,
@@ -64,7 +69,16 @@ Effects::Effects(const render::Device& device, VkRenderPass render_pass, const a
     : install_(install), table_(table),
       textures_(models != nullptr ? models->effect_textures() : assets::EffectTextures(install, table)),
       effects_(table, textures_.frame_counts()),
-      renderer_(device, render_pass), model_renderer_(device, render_pass), models_(models) {}
+      renderer_(device, render_pass), model_renderer_(device, render_pass), models_(models) {
+    if (models_ == nullptr) {
+        return;
+    }
+    if (install_.is_steam_version()) {
+        load_texture(pointer_texture);
+    } else {
+        load_model(pointer_model);
+    }
+}
 
 Effects::ModelLighting Effects::ModelLighting::of(const level::ObjectLighting& lighting,
                                                   std::span<const level::PointLight> lights) {
@@ -128,6 +142,7 @@ void Effects::clear() {
     billboards_.clear();
     lightning_.clear();
     shown_models_.clear();
+    pointer_.reset();
     acting_.clear();
     beams.clear();
 }
@@ -169,6 +184,9 @@ void Effects::gather_billboards(const render::BillboardRenderer::View& view, con
     };
     const glm::vec3 camera(view.camera_position / double{view.world_unit});
     billboards_.clear();
+    if (pointer_) {
+        billboards_.push_back(*pointer_);
+    }
     effects_.billboards(billboards_, {camera.x, camera.y, camera.z}, lighting_at, in_view);
     for (const auto& beam : beams) {
         effects::add_beam(billboards_, beam, {camera.x, camera.y, camera.z});
@@ -196,17 +214,49 @@ void Effects::show_the_frame(const formats::Vec3& camera) {
         return std::ranges::none_of(shown_models_, [&](const auto& shown) { return shown.effect == acting.first; });
     });
     for (const auto& shown : shown_models_) {
-        const auto index = load_model(shown.number);
-        if (!index) {
-            continue;
-        }
-        const auto& drawable = model_renderer_.drawable(*index);
-        if (shown.turned) {
-            act(shown, *index);
-        } else if (drawable.animation && !drawable.animation->still()) {
-            model_renderer_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), *index);
-        }
+        pose(shown);
     }
+}
+
+void Effects::pose(const effects::EffectModel& shown) {
+    const auto index = load_model(shown.number);
+    if (!index) {
+        return;
+    }
+    const auto& drawable = model_renderer_.drawable(*index);
+    if (shown.turned) {
+        act(shown, *index);
+    } else if (drawable.animation && !drawable.animation->still()) {
+        model_renderer_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), *index);
+    }
+}
+
+// 1.5C `005253d0`, Steam `00547b10`.
+void Effects::point_at(const std::optional<formats::Vec3>& head) {
+    pointer_.reset();
+    std::erase_if(shown_models_, [](const auto& shown) { return shown.number == pointer_model; });
+    if (!head) {
+        return;
+    }
+    if (install_.is_steam_version()) {
+        constexpr float half_size = 128.0F;
+        constexpr float max_rise = 256.0F;
+        // It rises for half a second and sinks for half a second.
+        const auto rise = max_rise * (1.0F - std::abs(static_cast<float>(std::fmod(seconds_, 1.0)) * 2.0F - 1.0F));
+        pointer_ = effects::Billboard{.centre = *head + formats::Vec3{0.0F, half_size + rise, 0.0F},
+                                      .half_width = half_size,
+                                      .half_height = half_size,
+                                      .texture = pointer_texture,
+                                      .opacity = 224.0F / 255.0F,
+                                      .blend = effects::Blend::Alpha};
+        return;
+    }
+    shown_models_.push_back({.number = pointer_model,
+                             .position = *head + formats::Vec3{0.0F, 256.0F, 0.0F},
+                             .angles = {},
+                             .scale = 3.0F,
+                             .opacity = 191.0F / 255.0F});
+    pose(shown_models_.back());
 }
 
 // Turns a model on and off as the game does for a prop (1.5C `0044a9a0`).

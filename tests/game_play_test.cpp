@@ -5782,7 +5782,8 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
 }
 
 RELEASE_TEST_CASE("game data: in the play scene Steam's target frame is of the foe that the player has as its target "
-                  "or of the character that it speaks to, and a game of the Collector's Edition has none") {
+                  "or of the character that it speaks to, and a game of the Collector's Edition has none, and the cone "
+                  "is over the target while its option is on") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -5817,6 +5818,23 @@ RELEASE_TEST_CASE("game data: in the play scene Steam's target frame is of the f
         const auto* target = simulation.target();
         REQUIRE(target != nullptr);
         CHECK((light_of_the_bar() > 0) == is_steam_version);
+        // The cone in the scene, and the name that only Steam has over the head too.
+        const auto scene = [&] {
+            return screen.target
+                .render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                        play->clear_colour())
+                .rgba;
+        };
+        const auto light_of_the_name = [&] { return screen.light_in(320.0F, 140.0F, 960.0F, 850.0F); };
+        const auto without_a_cone = scene();
+        const int without_a_name = light_of_the_name();
+        play->show_target_cone(true);
+        CHECK(scene() != without_a_cone);
+        CHECK((light_of_the_name() > without_a_name) == is_steam_version);
+        play->show_target_cone(false);
+        CHECK(scene() == without_a_cone);
+        CHECK(light_of_the_name() == without_a_name);
+
         const int without_a_portrait = light_of_the_portrait();
         screen.ui.prepare(*play, screen.target.extent());
         const int of_the_foe = light_of_the_portrait();
@@ -5835,6 +5853,11 @@ RELEASE_TEST_CASE("game data: in the play scene Steam's target frame is of the f
         play->load(at_the_start);
         stand_before(*play, 37);
         show();
+        // In the Collector's Edition the cone is over an NPC to speak to as well.
+        const auto before_the_npc = scene();
+        play->show_target_cone(true);
+        CHECK((scene() != before_the_npc) == !is_steam_version);
+        play->show_target_cone(false);
         play->use_what_is_ahead();
         show();
         REQUIRE(play->talk() != nullptr);

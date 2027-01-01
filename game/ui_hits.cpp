@@ -158,16 +158,13 @@ Ui::NameAhead Ui::name_of_what_is_ahead(const Play& play) const {
         return {.name = descriptions_.name(shown)};
     }
     if (creature) {
-        constexpr std::int32_t named_with_a_flag = 88;
-        constexpr std::int32_t its_flag = 6;
         constexpr std::int32_t looks_like_a_chest = 139;
         constexpr std::size_t chest = 32;
         const auto& actor = play.simulation().actors()[*creature];
         const auto* script = actor.life.script();
         const bool has_a_creature_for_its_target =
             actor.life.target().value_or(level::player_number) != level::player_number;
-        if (script == nullptr || actor.life.dead() || has_a_creature_for_its_target ||
-            (script->number() == named_with_a_flag && play.flags().get(0, its_flag) == 0)) {
+        if (script == nullptr || actor.life.dead() || has_a_creature_for_its_target || play.is_kept_secret(*script)) {
             return {};
         }
         return {.name = script->number() == looks_like_a_chest ? name_of_prop_kind(chest)

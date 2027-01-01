@@ -108,6 +108,7 @@ void take_keys(data::Settings& settings, const formats::KeyScript& script, bool 
 
 data::Settings import_settings(const std::filesystem::path& game_dir, bool steam) {
     data::Settings settings;
+    settings.options.target_cone = steam;
     if (const auto options = formats::find_file_ignoring_case(game_dir, steam ? "config.dat" : "gameopt.dat")) {
         settings.options = formats::GameOptions::parse(formats::read_file(*options));
     }

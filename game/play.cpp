@@ -1041,7 +1041,46 @@ std::optional<glm::vec2> Play::on_screen(const Vec3& place, float aspect) const 
     return glm::vec2(clip.x, clip.y) / clip.w * 0.5F + 0.5F;
 }
 
+bool Play::is_kept_secret(const simulation::NpcScript& script) const {
+    constexpr std::int32_t secret_script = 88;
+    constexpr std::int32_t its_flag = 6;
+    return script.number() == secret_script && flags_.get(0, its_flag) == 0;
+}
+
+// 1.5C `00442700`, Steam `0044b450`.
+const simulation::Actor* Play::under_the_cone() const {
+    const auto& here = simulation();
+    if (!target_cone_shown_ || player().dead()) {
+        return nullptr;
+    }
+    if (steam_version_) {
+        return here.target();
+    }
+    constexpr std::uint16_t melee = 0;
+    const auto* weapon = rules::weapon_in_hand(character_, game_.tables.items);
+    if (weapon != nullptr && weapon->kind == melee && !character_.spell_is_ready) {
+        constexpr float reach = 16384.0F;
+        const auto met = here.met_within(reach);
+        if (met && here.actors()[*met].life.behaviour().provoked) {
+            return &here.actors()[*met];
+        }
+    }
+    if (const auto* foe = here.target()) {
+        return foe;
+    }
+    const auto ahead = what_is_ahead().creature;
+    const auto* script = ahead ? here.actors()[*ahead].life.script() : nullptr;
+    const bool is_marked = script != nullptr && !here.actors()[*ahead].life.dead() && !is_kept_secret(*script);
+    return is_marked ? &here.actors()[*ahead] : nullptr;
+}
+
 void Play::draw(VkCommandBuffer commands, VkExtent2D extent) {
+    if (auto* effects = level_ != nullptr ? level_->effects() : &overworld_->effects()) {
+        const auto* whom = under_the_cone();
+        effects->point_at(whom != nullptr ? std::optional(whom->creature.position +
+                                                          Vec3{0.0F, whom->life.body_height(), 0.0F})
+                                          : std::nullopt);
+    }
     const auto camera = view(platform::aspect(extent));
     const auto& movement = player().movement;
     const scene::LightBearer bearer{movement.drawn_feet() * scene_units(), radians(movement.heading())};

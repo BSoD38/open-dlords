@@ -399,7 +399,8 @@ take their place. Any other keys stay as they are written.
 
 If there is no file, the game program writes one (`odl::importer::settings_in`). It takes the options from
 `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd` binds to the command of that version.
-After that the file is the player's. These are not taken over from `default.kbd`:
+Without an options file each option has its default, and `target_cone` has the one of the version that is played. After
+that the file is the player's, and it is the same file for both versions. These are not taken over from `default.kbd`:
 
 - an action that `default.kbd` gives no key keeps the engine's key;
 - Steam has no command for `camera`, which keeps Control, and no command that holds the block up, so `block` keeps
@@ -407,15 +408,15 @@ After that the file is the player's. These are not taken over from `default.kbd`
 - the buttons of the mouse.
 
 In the game, Pause opens a plain [window of the settings](../playing.md#the-windows). It changes `display`, `fixes`,
-`rules`, `ui` and, among the `options`, `compass` and the five volumes. The changes apply at once and are written to the
-file. The rest of what the engine reads from the file is kept as it is there.
+`rules`, `ui` and, among the `options`, `compass`, `target_cone` and the five volumes. The changes apply at once and are
+written to the file. The rest of what the engine reads from the file is kept as it is there.
 
 If there is a `settings.json` in the folder `imported` and none in its proper place yet, the file is moved there.
 `--import-dir` does not change where the file is.
 
 The [game program](../playing.md) takes its keys, fixes, rules, display and skins from the file. Of the options it takes
-`compass` and the five volumes, and `random_encounters` and `monster_difficulty` when it starts. It does nothing with
-the other options yet.
+`compass`, `target_cone` and the five volumes, and `random_encounters` and `monster_difficulty` when it starts. It does
+nothing with the other options yet.
 
 ## Open points
 

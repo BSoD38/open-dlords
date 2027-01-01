@@ -140,6 +140,12 @@ public:
     // See `Simulation::clear_target`.
     bool clear_target() { return simulation().clear_target(); }
     void cycle_target();
+    // The option `target_cone` of the settings: a cone over the head of the target, and in Steam its name too. In the
+    // Collector's Edition the cone is also over an NPC that the use key would speak to.
+    void show_target_cone(bool shown) { target_cone_shown_ = shown; }
+    bool shows_target_cone() const { return target_cone_shown_; }
+    // An NPC that the game neither names nor marks until an event sets a flag for it.
+    bool is_kept_secret(const odl::simulation::NpcScript& script) const;
     // Opens or closes every door of the level.
     void move_doors();
     const Talk* talk() const { return talk_ ? &*talk_ : nullptr; }
@@ -379,6 +385,8 @@ private:
     // The factor from world units to the units of the current scene.
     float scene_units() const;
     glm::dvec3 camera_position() const;
+    // Null for nobody.
+    const odl::simulation::Actor* under_the_cone() const;
     odl::scene::Camera view(float aspect) const;
 
     const odl::render::Device& device_;
@@ -406,6 +414,7 @@ private:
     std::int32_t pressed_item_ = 0;
     bool casts_ready_spell_ = false;
     bool behind_a_page_ = false;
+    bool target_cone_shown_ = false;
     // The item whose spell was cast last. 0 for none.
     std::int32_t last_cast_ = 0;
     std::minstd_rand random_{std::random_device{}()};

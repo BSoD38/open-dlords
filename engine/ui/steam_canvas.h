@@ -22,9 +22,9 @@ public:
     }
     // A line of text that stands on `y`.
     void write(const Font& font, std::string_view text, float x, float y,
-               const Colour& colour = {1.0F, 1.0F, 1.0F, 1.0F}) const {
+               const Colour& colour = {1.0F, 1.0F, 1.0F, 1.0F}, float scale = 1.0F) const {
         add_text(*sprites_, font, text, x * layout_.across + layout_.margin, y * layout_.down, colour,
-                 {layout_.across, layout_.down});
+                 {layout_.across * scale, layout_.down * scale});
     }
     // With its middle at `x`, by a half of its width that is a whole number.
     void write_centred(const Font& font, std::string_view text, float x, float y) const {

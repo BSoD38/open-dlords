@@ -50,4 +50,25 @@ struct SteamTargetFrame {
     void add(std::vector<Sprite>& sprites, const Creature& creature, float screen_width, float screen_height) const;
 };
 
+// The name that the Steam version writes over the head of whom that frame is of (steam `0056a880`).
+struct SteamTargetName {
+    static constexpr std::size_t font_number = 41;
+    // How far over the top of the head it is, in world units.
+    static constexpr float above_the_head = 384.0F;
+
+    struct Place {
+        // On the screen, in pixels.
+        float x = 0;
+        float y = 0;
+        // From the camera, in world units.
+        float distance = 0;
+    };
+
+    Font font;
+
+    // Adds its sprites for a screen of this size in pixels. `name` is in UTF-8.
+    void add(std::vector<Sprite>& sprites, std::string_view name, bool is_hostile, const Place& place,
+             float screen_width, float screen_height) const;
+};
+
 } // namespace odl::ui

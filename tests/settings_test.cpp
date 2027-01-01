@@ -211,7 +211,9 @@ TEST_CASE("the settings are made of the game's own files") {
     using odl::importer::import_settings;
     const TemporaryDirectory game;
     CHECK(import_settings(game.path, false) == Settings());
-    CHECK(import_settings(game.path, true) == Settings());
+    Settings of_steam;
+    of_steam.options.target_cone = true;
+    CHECK(import_settings(game.path, true) == of_steam);
 
     ByteBuilder options;
     for (const std::uint32_t value : {0U, 1U, 0U, 1U, 50U, 25U, 0U, 0U, 0U, 50U, 3U, 25U, 1U, 0U, 50U, 100U, 100U, 5U,
@@ -226,7 +228,7 @@ TEST_CASE("the settings are made of the game's own files") {
     CHECK(settings.options.music_volume == 5);
     CHECK(settings.keys.find("use")->second == Keys{"E"});
     // The Steam release has its options in another file.
-    CHECK(import_settings(game.path, true).options == Settings().options);
+    CHECK(import_settings(game.path, true).options == of_steam.options);
 
     odl::formats::write_file(game.path / "GameOpt.DAT", ByteBuilder().fill(10, 0).bytes);
     CHECK_THROWS_AS(import_settings(game.path, false), FormatError);

@@ -858,6 +858,9 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     if (ui_skin_of(Role::Compass, edited.ui, steam_version_, has_both_versions_) == data::UiSkin::Collectors) {
         ImGui::Checkbox("compass: show the dial", &edited.options.compass);
     }
+    ImGui::Checkbox(steam_version_ ? "target_cone: a cone and the name over the target"
+                                   : "target_cone: a cone over the foe or the NPC ahead",
+                    &edited.options.target_cone);
     ImGui::PopItemWidth();
     ImGui::End();
     return edited != settings ? std::optional(std::move(edited)) : std::nullopt;

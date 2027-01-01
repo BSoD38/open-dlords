@@ -166,20 +166,39 @@ The target is a creature, stored as its number, −1 for none (`03412cbc`).
 
 ### The marks over the target
 
-Both marks are drawn only with the option [target cone](../../formats/configuration.md#configdat-steam) on, and
-only for the creature of the target frame. The name is drawn on the screen after the scene, so a wall does not hide it.
-It is not drawn in a frame in which its anchor is off the screen.
+Both versions can put a cone over the head of the target, and Steam writes the target's name over it. An option turns
+the marks on and off: [`target_cone`](../../formats/configuration.md#options). It is on in Steam and off in the
+Collector's Edition unless the player changes it (`004402b0`, `00434a40`).
 
-| | |
+**In Steam** the cone is only over the target. The name is over the creature of the target frame, so it is also over
+the character that the player speaks to (`0044cb04`). The name is drawn on the screen after the scene, so a wall does
+not hide it. It is not drawn in a frame in which its anchor is off the screen.
+
+| The name (`0056a880`) | |
 |---|---|
-| Name (`0056a880`) | Font 41. Red 255, 64, 64 for a foe, green 64, 255, 64 for a player or an NPC that is not provoked |
-| Its anchor | The feet + the height of the body + 256, centred, raised by 20 × the scale |
-| Its scale | 3,584 / (0.75 × distance from the camera), 8 at the most. Nothing is drawn below 0.05, or nearer than 256 |
-| Cone (`00547b10`) | A model that is part of the scene. It bobs up and down by 0 to 256 at 512 a second |
+| Text | The name of the creature, in font 41 |
+| Colour | Red 255, 64, 64 for a foe; green 64, 255, 64 for a player or an NPC that is not provoked |
+| Anchor | The feet + the height of the body + 384 |
+| Place | Its middle is 8 × the scale to the left of the anchor, and its line 20 × the scale above it |
+| Scale | 3,584 / (0.75 × the distance from the camera to the anchor), 8 at the most. Nothing is drawn below 0.05, or at a distance of 256 or less |
 
-The Collector's Edition has only the cone, and it is off unless the player turns it on (`00434a40`, `005253d0`). The
-cone is over the foe ahead within 24,576, or within 16,384 with a bow or a weapon to throw (`00494910`, `00417e90`).
-Without a foe it is over the NPC that the use key would speak to.
+**In the Collector's Edition** there is only the cone. It is over the first of these that there is (`00442700`):
+
+1. With a melee weapon in the main hand and no spell ready: whom an attack with a reach of 16,384 would meet
+   (`00417e90`). An NPC that is not provoked does not count.
+2. The foe ahead within 24,576 (`00494910`).
+3. The NPC that the use key would speak to (`006a3578`). An NPC with script 88 does not count while flag 6 of segment 0
+   is not set.
+
+The height of the body is that of [the collision cylinder](../creature-behaviour.md#collisions), which can be taller
+than the model. A wall hides the cone of either version, and no light changes its colour.
+
+| The cone | Collector's Edition (`005253d0`) | Steam (`00547b10`) |
+|---|---|---|
+| Drawn as | [Effect model](../../formats/tables/effect-table.md) 29, `TargetPointer_V3.GR2`, purple, at 3 times its size: about 68 wide and 90 high | A sprite that faces the camera, 256 × 256, with effect texture 141 |
+| Opacity | 191 of 255 | 224 of 255 |
+| Place | Its tip is 256 over the top of the body | Its middle is 128 over the top of the body, and 0 to 256 more as it bobs |
+| Motion | It turns, by the animation of its model, which lasts 10 seconds | It bobs, by 512 a second |
 
 ### The tooltip under the pointer
 
@@ -328,7 +347,8 @@ player on the minimap and the dots of the others (steam `00477930`, from `00477e
 [The compass](#the-compass-here) shows in a game of the Collector's Edition, and in a game of Steam if the player asks
 for it. So does [the name of what is ahead](#the-name-of-what-is-ahead-here). A game of Steam has [the target
 frame](#the-target-frame-here). Of the rest of this page, [the pointer](#the-pointer-here) and the rules of [the
-target](#the-target-here) are built. The marks over the target and the tooltip are not.
+target](#the-target-here) are built, and so are [the marks over the target](#the-marks-over-the-target-here). The
+tooltip is not.
 
 `Play::what_is_ahead` says what the use key takes now, for the heading that the use gives the player.
 `Simulation::what_is_ahead` chooses it by [the rules of the game](../scene-logic.md#using-a-prop). Three things differ
@@ -391,6 +411,20 @@ Not as in the game:
   where the camera of the game would show a patch of its skin.
 - What the creature wears is as it was when the portrait was taken. A change of it does not take the portrait again.
 - There is no breath, because there are no other players, and no frame of a shopkeeper, because there is no shop yet.
+
+### The marks over the target here
+
+Both marks follow [the rules above](#the-marks-over-the-target). The option `target_cone` turns them on and off, in the
+file or in the window that Pause opens (`Play::show_target_cone`).
+
+- **The cone** is part of the scene. `Play::under_the_cone` finds the creature for it, and `scene::Effects::point_at`
+  puts the sprite or the model over its head, in a level and in the overworld alike. The texture or the model is loaded
+  with the scene and stays.
+- **The name** is a text of the interface. `Ui::add_target_frame` gives its place on the screen, and
+  `ui::SteamTargetName` (`engine/ui/steam_target_frame.h`) draws it.
+
+Each version has its own marks. They belong to no role, so the settings cannot put the marks of one version into a game
+of the other.
 
 ### The compass here
 

@@ -22,8 +22,9 @@ of a file under the install into a buffer. For other numbers it leaves the buffe
 The files are [AL8 and AL4 textures](../al-texture.md) in one folder of the install. Four of them are AL4, and most have
 several frames. The folder holds four files that no number names.
 
-Steam has one more number, 141, whose file is in a folder of its own. Its naming routine also takes the number and the
-buffer in other registers than the routine of the Collector's Edition does.
+Steam has one more number, 141, whose file is in a folder of its own. It is
+[the cone over the target](../../systems/ui/hud.md#the-marks-over-the-target). Its naming routine also takes the number
+and the buffer in other registers than the routine of the Collector's Edition does.
 
 The game loads a texture the first time something asks for it, and keeps it. It makes the two textures of the bursts,
 99 and 100, at a quarter of their size.
@@ -114,7 +115,8 @@ plays once the model is loaded:
 
 The scale in the table has no visible effect: an effect draws its model at
 [a scale of its kind](../../systems/effects/kinds.md#models). Nothing has been found that uses models 23 and 24. Model
-29 is the pointer over the creature that is aimed at (`005253d0`).
+29 is [the cone over the target](../../systems/ui/hud.md#the-marks-over-the-target) in the Collector's Edition
+(`005253d0`).
 
 ## Getting the table
 
