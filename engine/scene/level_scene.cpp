@@ -556,6 +556,9 @@ void LevelScene::start(float doors, SegmentLogic* logic, const data::LevelState*
             simulation_->set_loot_rules({*tables_->treasures, *tables_->treasure_lists, tables_->items},
                                         tables_->item_models);
         }
+        if (tables_->monster_sounds) {
+            simulation_->set_voices(rules::CreatureVoices(*tables_->monster_sounds));
+        }
         if (place && tables_->monsters) {
             const auto& segment = tables_->segments.segment(place->segment);
             simulation_->set_spawning({&tables_->encounters, &*tables_->monsters, rules::Encounters(steam_version_),

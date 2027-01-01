@@ -218,7 +218,8 @@ struct MonsterSoundRecord {
     static constexpr std::size_t group_count = 16;
 
     struct Group {
-        std::uint8_t parameter = 0;
+        // In seconds.
+        std::uint8_t cooldown = 0;
         std::vector<std::uint16_t> sounds;
     };
 

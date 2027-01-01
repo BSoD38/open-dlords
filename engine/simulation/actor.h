@@ -117,6 +117,8 @@ public:
     void crush(bool heavy);
     // The blood effect for damage taken since the last call. Nothing when it took none, or its kind shows none.
     std::optional<std::uint8_t> take_blood() { return std::exchange(hurt_, false) ? blood_ : std::nullopt; }
+    // Whether damage has hurt it since the last call, or an attack that did none has staggered it.
+    bool take_pain() { return std::exchange(in_pain_, false); }
 
     const std::set<std::uint8_t>& animations() const { return numbers_; }
     // Null while it is in the default pose of its model, as creatures that only stand are.
@@ -175,6 +177,7 @@ private:
     std::int32_t max_hit_points_ = 1;
     std::optional<std::uint8_t> blood_;
     bool hurt_ = false;
+    bool in_pain_ = false;
     std::int32_t worth_ = 0;
     bool hurt_by_a_player_ = false;
     bool bystander_ = false;

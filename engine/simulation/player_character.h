@@ -137,6 +137,9 @@ public:
     void enter_combat() { until_out_of_combat_ = combat_timeout; }
     // Whether it has lost hit points a moment ago, by anything but poison.
     bool recently_damaged() const { return recently_damaged_for_ > 0.0F; }
+    // Whether damage has hurt or killed it since the last call, or an attack that did none has staggered it. Poison
+    // only counts when it kills.
+    bool take_pain() { return std::exchange(in_pain_, false); }
     // Raises the guard by the rules of a release while the block button is `held`. The guard goes up once the player is
     // on its feet and the attack delay is over. Staggering lowers it. A guard raised by a press lowers by itself after
     // a time.
@@ -229,6 +232,7 @@ private:
     float until_free_ = 0;
     float until_out_of_combat_ = 0;
     float recently_damaged_for_ = 0;
+    bool in_pain_ = false;
     Casting casting_;
     // Whether it could not walk at the last update, and for how many seconds more. `hold_action_` is the action of the
     // hold while its pose shows.

@@ -49,6 +49,7 @@ struct Fighting {
     std::int8_t strike = 100;
     std::int8_t leap = 0;
     std::int8_t steal = 0;
+    std::int16_t sounds = 0;
 };
 
 // An overworld of flat ground without random encounters, and a player who looks along z.
@@ -118,6 +119,7 @@ struct Field {
         kind.chances.strike = how.strike;
         kind.chances.leap = how.leap;
         kind.chances.steal = how.steal;
+        kind.sound_set = how.sounds;
         if (how.spell != 0) {
             kind.magic.fill(1000);
             kind.near_spells[0] = {how.spell, 0, 100};

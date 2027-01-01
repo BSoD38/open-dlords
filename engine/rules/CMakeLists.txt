@@ -26,4 +26,5 @@ odl_module(rules
         steam_rules.cpp
         summoning.cpp
         treasure.cpp
+        voices.cpp
 )

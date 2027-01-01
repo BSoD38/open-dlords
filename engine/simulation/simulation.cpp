@@ -589,8 +589,10 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
         if (const auto blood = actor.take_blood()) {
             effect_launches_.push_back(blood_of(side_of(actor), *blood));
         }
+        update_voice(actor, seconds, target, held);
         if (actor.take_death() && !actor.life.gone()) {
             fighting_.death = true;
+            play_voice(actor, rules::CreatureVoices::Dies);
             reward_kill(actor);
             update_kill_quests(actor);
             drop_carried_items(actor);
@@ -611,6 +613,7 @@ void Simulation::step(float seconds, double now, const std::optional<Target>& pl
     }
     update_spell_streams(seconds);
     if (player_) {
+        update_voice_of_the_player(seconds);
         update_encounter_clock(seconds, length(player_->movement.feet() - started_at));
     }
 }
@@ -1374,7 +1377,10 @@ void Simulation::update_breath(float seconds) {
         effect_launches_.push_back({bubbles, mouth, mouth, std::nullopt, std::nullopt, level::player_number});
         break;
     case PlayerCharacter::Breath::Drowns:
-        player_->lose(combat_rules_->drowning_damage(*player_->character, random_), *combat_rules_);
+        const int damage = combat_rules_->drowning_damage(*player_->character, random_);
+        if (player_->lose(damage, *combat_rules_) > 0 && voices_) {
+            start_sound(rules::sound_of_drowning(*player_->character), head, level::player_number);
+        }
         break;
     }
 }

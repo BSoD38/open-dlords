@@ -137,6 +137,9 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
     if (tables_.treasures && tables_.treasure_lists) {
         simulation_->set_loot_rules({*tables_.treasures, *tables_.treasure_lists, tables_.items}, tables_.item_models);
     }
+    if (tables_.monster_sounds) {
+        simulation_->set_voices(rules::CreatureVoices(*tables_.monster_sounds));
+    }
     if (tables_.monsters) {
         simulation_->set_spawning({&tables_.encounters, &*tables_.monsters, rules::Encounters(steam_version_),
                                    static_cast<std::uint8_t>(segment), true,

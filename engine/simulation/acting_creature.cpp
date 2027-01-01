@@ -659,6 +659,7 @@ void ActingCreature::attack(const Target& target, const Surroundings& around) {
     if (move.action) {
         start(*move.action);
     }
+    begun_attack_ = move;
 }
 
 void ActingCreature::choose_weapon(const Target& target) {

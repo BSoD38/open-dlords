@@ -17,6 +17,7 @@
 #include "engine/rules/spell_book.h"
 #include "engine/rules/spells.h"
 #include "engine/rules/treasure.h"
+#include "engine/rules/voices.h"
 #include "engine/simulation/active_prop.h"
 #include "engine/simulation/actor.h"
 #include "engine/simulation/animation_sounds.h"
@@ -178,6 +179,8 @@ public:
         treasures_.emplace(treasures);
         item_models_ = &models;
     }
+    // Sets the sounds of the monsters. Without this call the creatures and the player have no voice.
+    void set_voices(const rules::CreatureVoices& voices) { voices_ = voices; }
     // Sets what the pools and the fires of the events do. The rules have to outlive this object. Without this call
     // these do nothing, and nobody climbs the ladders of the segment.
     void set_scene_rules(const data::SceneRules& rules, std::size_t segment = 0) {
@@ -648,6 +651,10 @@ private:
     void sound_the_animations(const Actor& actor, float seconds, double now);
     void sound_the_animations(const PlayerCharacter& player, float seconds, double now);
     void play_cues(const AnimationSounds::Creature& creature, const formats::Vec3& feet, float seconds, double now);
+    // A sound of a group of the creature's voice (`rules::CreatureVoices::Group`), whatever its cooldown.
+    void play_voice(const Actor& actor, std::size_t group);
+    void update_voice(Actor& actor, float seconds, const std::optional<Target>& target, bool held);
+    void update_voice_of_the_player(float seconds);
     void start_event_sound(const SceneEvents::Sound& sound);
     void start_door_sound(const level::MovingDoors::Leg& leg);
     // What the events did to the player in this update.
@@ -778,6 +785,8 @@ private:
     std::vector<SoundStart> sounds_;
     std::optional<AnimationSounds> animation_sounds_;
     std::vector<Dust> dust_;
+    std::optional<rules::CreatureVoices> voices_;
+    float until_cough_ = 0;
     // The row of `data::SceneRules::door_sounds` for each door that an event has sent, by the door's id.
     std::map<std::uint32_t, std::size_t> sounds_of_doors_;
     Fighting fighting_;

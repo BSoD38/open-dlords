@@ -249,6 +249,7 @@ int PlayerCharacter::lose(std::int32_t hit_points, const rules::CombatRules& com
     }
     character->hit_points = std::max(character->hit_points - hit_points, 0);
     recently_damaged_for_ = combat_timeout;
+    in_pain_ = true;
     if (dead()) {
         coming_.clear();
         casting_.stop();
@@ -278,6 +279,7 @@ void PlayerCharacter::land_after(float height, const rules::CombatRules& combat_
 
 void PlayerCharacter::take_poison_damage() {
     if (character != nullptr && !dead() && --character->hit_points == 0) {
+        in_pain_ = true;
         break_off();
         rules::StatusRules(false).die(character->status_effects);
     }
@@ -316,7 +318,11 @@ PlayerCharacter::Breath PlayerCharacter::breathe(float seconds, bool under_water
 }
 
 void PlayerCharacter::feel(const rules::CombatRules& combat_rules) {
-    if (character == nullptr || dead() || casting_.is_steady() || movement.stands_firm()) {
+    if (character == nullptr || dead()) {
+        return;
+    }
+    in_pain_ = true;
+    if (casting_.is_steady() || movement.stands_firm()) {
         return;
     }
     if (const auto reaction = combat_rules.stagger({0, character->hit_points, combat_rules.max_hit_points(*character)},

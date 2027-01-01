@@ -68,6 +68,14 @@ Tables Tables::read(const Install& install, const std::filesystem::path& import_
     tables.treasures = unless_unreadable(install, "D6TREAS.DAT", records_of(formats::TreasureRecord::size));
     tables.treasure_lists =
         unless_unreadable(install, "D6TRLIST.DAT", records_of(formats::TreasureListRecord::size));
+    tables.monster_sounds = unless_unreadable(install, "D6MONSND.DAT", [](const std::vector<std::byte>& file) {
+        const auto records = formats::RecordTable::parse(file, formats::MonsterSoundRecord::size);
+        std::vector<formats::MonsterSoundRecord> sets;
+        for (std::size_t i = 1; i <= records.count(); ++i) {
+            sets.push_back(formats::MonsterSoundRecord::parse(records.record(i)));
+        }
+        return sets;
+    });
     tables.scripts = unless_unreadable(install, "NPCDATA.PAK", &formats::NpcPak::parse);
     return tables;
 }

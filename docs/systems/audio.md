@@ -105,20 +105,53 @@ Opcode 64 plays the sound of the prop itself. The scripts of the NPCs have `play
 
 ### Creatures
 
-The sixteen groups of [`D6MONSND.DAT`](../formats/tables/data-tables.md#creature-sounds-d6monsnddat) are the voices of a creature. The
-game picks one cue of a group at random. The group is then quiet for its cooldown, plus a random time of up to the same
-length (`00497ef0`).
+A creature calls out when it walks or fights, when it is hurt and when it dies. Its sounds are in
+sixteen groups of [`D6MONSND.DAT`](../formats/tables/data-tables.md#creature-sounds-d6monsnddat), and the game plays one
+sound of a group at random. The sound follows the creature.
 
-| Group | When |
-|---|---|
-| 0 | Moving, with a target near |
-| 1 | Now and then while it stays in one state, 1 time in 5 |
-| 2 | Hurt |
-| 3 | Dies |
-| 4 | Attacks |
-| 5 | One place in the code of effects (`00424070`) |
+| Group | When | Keeps to the cooldown |
+|---|---|---|
+| 0 | It walks, with a target nearer than 16,000 units. Monster 744, which never walks, calls while it stands | Yes |
+| 1 | It has a target nearer than 16,000 units: 1 time in 5, whatever it is doing | Yes |
+| 2 | It is hurt and lives | Yes |
+| 3 | It dies | No |
+| 4 | It starts a melee attack: 1 time in 2, and always for some body types | No |
+| 5 | It uses an item, in the Collector's Edition alone | No |
+| Others | It casts a spell, for some body types (`00423d9f`, Steam `004350d4`) | No |
 
-It is not known when groups 8 and up play.
+The exact rules:
+
+- The cooldown of a group is the number of seconds in the table, plus a random part of up to the
+  same length (`00497ef0`).
+- All creatures of one monster kind share the cooldown, because the game loads the sounds once for
+  each kind (`0049b9b0`). Each of them counts it down in its own update (`00497eb0`), so ten goblins
+  wait a tenth of the time of one.
+- The cooldown of groups 0 and 1 starts as soon as the last one is over, whether the creature was
+  heard or not.
+- Group 1 is silent while an NPC speaks a line, and both 0 and 1 are silent while the creatures are
+  held, as behind a page of the game.
+- Group 2 also plays when an attack does no damage but staggers the creature. Damage by poison is
+  silent until it kills.
+- The body types that shout with every attack are the ones that
+  [fight like a player](combat/moves.md), and 16, 34, 36, 44, 51, 59, 60, 63, 69, 72, 73, 74, 79, 83,
+  85, 146, 149, 150, 151, 156 and 157. Types 79 and 83 shout every second time with style 15.
+  Shooting and throwing are silent.
+- A terrain monster with the flag 0x08 would call without a target
+  ([terrain](../formats/terrain.md)), but the files set it on none.
+
+In this engine `CreatureVoices` keeps the cooldowns, and `Simulation::play_voice` plays any group of a
+creature at once.
+
+| Group | 1.5C | Steam |
+|---|---|---|
+| 0 | `004998ea`, `0049911d` | `004b27f1`, `004b2fe4` |
+| 1 | `00498e0c` | `004b24b7` |
+| 2 | `0041c553` | `00428b22` |
+| 3 | `0041c089` | `00428674` |
+| 4 | `00432b36` | `0043f740` |
+| 5 | `0042479d` | |
+
+Group 8 is set in 17 of the 120 records. What plays it, and the groups from 9 up, was not found.
 
 ### Animations
 
@@ -184,7 +217,27 @@ The engine has no time spell, so it leaves out the loop of the time spell and th
 make the [emitter along a weapon with a strike effect](effects/carried-emitters.md#an-attack), and cue 17 waits for the
 sounds of casts.
 
-### The player
+### The player's voice
+
+The player cries out when it is hurt and when it dies. The cues depend on its sex and race (`004176c0`,
+Steam `0041d440`). Below, `s` is 0 for a man and 1 for a woman, and `r` is the number of the race from 0.
+
+| When | Cue |
+|---|---|
+| Hurt, 2 times in 3 | 700 + 3 × (`s` + 2`r`), plus 0 to 2 at random |
+| Hurt, 1 time in 3 | 660 + 3`s`, plus 0 to 2 at random: a gasp, the same for all races |
+| Dies | 630 + 2`s` + 4`r` |
+| Hurt because its breath has run out | 681, or 679 for a woman, beside the cry (`00496ac0`, Steam `004ac530`) |
+| Ill | A cough at once, then every 1 to 3 seconds: 667, or 668 for a woman. 1 time in 4 it is a heavy breath, 662 or 665 (`00496db0`) |
+
+- There is no cooldown: every time that the player is hurt is heard. As for a creature, that includes an
+  attack that only staggers, and leaves out the damage of poison.
+- The eighth race, Grendol, is hurt without a cry of its own, because its cues would be 742 to 747 and the
+  list ends at 741. It dies with cues that belong to another race and to the gasps
+  ([faults](../original-faults.md#wrong-in-both)). No one can choose this race.
+- The cues 680 and 682, for a death in lava, are used nowhere.
+
+### The player in a liquid
 
 A loop plays while the player is in a liquid, or up to 1,512 units over the surface of one. The cue is:
 
@@ -447,5 +500,5 @@ number.
 
 ## Open points
 
-- When groups 8 and up of `D6MONSND.DAT` play.
-- The full list of the cues of attacks, of the player's voice and of the code of effects.
+- Groups 8 and up of `D6MONSND.DAT`.
+- The cues of attacks and of the code of effects are not all listed.

@@ -219,7 +219,7 @@ MonsterSoundRecord MonsterSoundRecord::parse(std::span<const std::byte> record) 
     sounds.name = c_string(reader.read_bytes(20));
     for (auto& group : sounds.groups) {
         const auto count = reader.read<std::uint8_t>();
-        group.parameter = reader.read<std::uint8_t>();
+        group.cooldown = reader.read<std::uint8_t>();
         reader.read<std::uint16_t>();
         if (count > 3) {
             throw FormatError("monster sound table: more than three sounds in a group");

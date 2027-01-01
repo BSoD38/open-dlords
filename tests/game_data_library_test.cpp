@@ -158,6 +158,7 @@ RELEASE_TEST_CASE("game data: the tables are those of one import, and go without
         CHECK(tables.scripts);
         CHECK(tables.treasures);
         CHECK(tables.treasure_lists);
+        CHECK(tables.monster_sounds);
         for (const auto& source :
              {tables.actions.source, tables.attachments.source, tables.bodies.source, tables.body_textures.source,
               tables.effects.source, tables.item_models.source, tables.items.source, tables.prop_lights.source,
@@ -180,7 +181,8 @@ RELEASE_TEST_CASE("game data: the tables are those of one import, and go without
         CHECK(!lacking.scripts);
         CHECK(!lacking.treasures);
         CHECK(!lacking.treasure_lists);
-        CHECK(reports.size() == 6);
+        CHECK(!lacking.monster_sounds);
+        CHECK(reports.size() == 7);
     }
 }
 

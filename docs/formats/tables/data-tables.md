@@ -378,7 +378,7 @@ A group is made of:
 - three u16 sound numbers, of which the first `count` are set.
 
 The sound numbers refer to `MONSOUND.DAT`. [Audio](../../systems/audio.md#creatures) says when each group is played.
-Groups 0 to 4 and 8 are the ones in common use. What plays group 8 is not decoded.
+Only the cooldowns of the groups 0, 1 and 2 count. Groups 0 to 4 and 8 are the ones in common use.
 
 ## Sound list: MONSOUND.DAT
 

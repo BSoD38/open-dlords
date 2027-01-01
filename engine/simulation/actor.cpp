@@ -323,6 +323,7 @@ std::optional<rules::AttackResult> Actor::be_struck(const rules::CombatRules& co
         hurt_by_a_player_ = hurt_by_a_player_ || attacker.is_player;
         lose(result.damage, from_a_big_body_type);
     } else if (from_a_big_body_type && result.throws_sparks()) {
+        in_pain_ = true;
         if (const auto stagger =
                 combat_rules.stagger({0, hit_points_, max_hit_points_}, false, creature.body_type, random_)) {
             life.stagger(stagger->seconds, stagger->severity);
@@ -356,6 +357,7 @@ int Actor::lose(std::int32_t hit_points, bool from_a_big_body_type) {
     }
     hit_points_ -= hit_points;
     hurt_ = true;
+    in_pain_ = true;
     if (hit_points_ <= 0) {
         die();
         return hit_points;

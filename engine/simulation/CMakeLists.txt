@@ -27,6 +27,7 @@ odl_module(simulation
         spell_flights.cpp
         spoken_lines.cpp
         summons.cpp
+        voices.cpp
         walking.cpp
         what_is_ahead.cpp
 )

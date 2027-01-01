@@ -95,6 +95,8 @@ Steam also moves differently, and it is not settled which of these are fixes:
 - Quests 4, 71 and 73 end only when the player opens the quest log after reaching the goal, and two NPCs talk
   differently until then ([details](systems/ui/quests.md#opening-the-log-changes-three-quests)).
 - A conversation cannot be scrolled back ([details](systems/ui/conversation.md#what-was-said)).
+- The eighth race, Grendol, which no player can choose, has no cries: its sounds would come after the end of the
+  list. Here they are silent too ([details](systems/audio.md#the-players-voice)).
 
 ## Drawn wrongly
 

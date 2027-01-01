@@ -739,6 +739,33 @@ Move next_move(const Attacker& who, const Roll& roll) {
     return move;
 }
 
+bool always_shouts(std::size_t body_type, std::uint8_t style) {
+    switch (body_type) {
+    case 0x10:
+    case 0x22:
+    case 0x24:
+    case 0x2C:
+    case 0x33:
+    case 0x3B:
+    case 0x3C:
+    case 0x3F:
+    case 0x45:
+    case 0x48:
+    case 0x49:
+    case 0x4A:
+    case 0x55:
+    case 0x92:
+    case 0x95:
+    case 0x96:
+    case 0x97:
+    case 0x9C:
+    case 0x9D: return true;
+    case 0x4F:
+    case 0x53: return style != 0xF;
+    default: return stance_of(body_type) != 0;
+    }
+}
+
 std::optional<ClawLight> claw_light_of(const Attacker& who, const Move& move) {
     if (!who.claws) {
         return std::nullopt;

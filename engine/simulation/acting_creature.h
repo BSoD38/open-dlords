@@ -281,6 +281,10 @@ public:
     // The action that it starts in this update. Returned once. Its animation plays at `action_rate`.
     std::optional<std::size_t> take_action() { return std::exchange(action_, std::nullopt); }
     float action_rate() const { return action_rate_; }
+    // The attack that it starts in this update. Returned once.
+    std::optional<rules::Move> take_begun_attack() { return std::exchange(begun_attack_, std::nullopt); }
+    // Whether it goes somewhere on its feet or its wings.
+    bool walks() const { return gait_ && !leaps(); }
     // The next hit of its attack that lands in this update. Each is returned once.
     std::optional<Landing> take_hit();
     // Whether its hand gets to the gold of its target in this update. Returned once.
@@ -475,6 +479,7 @@ private:
         Landing hit;
     };
     std::vector<Coming> coming_;
+    std::optional<rules::Move> begun_attack_;
     std::vector<Landing> landed_;
     // A step aside or back that is under way: its destination, its action, and its speed as a multiple of the
     // walking speed.

@@ -133,6 +133,10 @@ using Roll = std::function<std::size_t(std::size_t below)>;
 // The move that the creature starts (1.5C `0042cbb0`, Steam `004389d0`: the same in both).
 Move next_move(const Attacker& who, const Roll& roll);
 
+// Whether a creature of this body type shouts with every attack of this style. Any other shouts every second time at
+// random (1.5C `0042cbb0`, Steam `004389d0`: the same in both).
+bool always_shouts(std::size_t body_type, std::uint8_t style);
+
 // The light of a weapon with claws: a creature of thirteen body types lights each of its two claws up before it
 // strikes with it, and both go out a while after an attack (1.5C `0042cbb0`, Steam `004389d0`: the same in both).
 struct ClawLight {

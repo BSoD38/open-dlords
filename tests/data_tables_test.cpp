@@ -190,7 +190,7 @@ TEST_CASE("MonsterSoundRecord") {
         const auto data = ByteBuilder().u32(15).fixed_text("NAGA", 20).u8(2).u8(3).u16(0).u16(270).u16(271).u16(0).pad_to(184).bytes;
         const auto sounds = MonsterSoundRecord::parse(data);
         CHECK(sounds.name == "NAGA");
-        CHECK(sounds.groups[0].parameter == 3);
+        CHECK(sounds.groups[0].cooldown == 3);
         CHECK(sounds.groups[0].sounds == std::vector<std::uint16_t>{270, 271});
         CHECK(sounds.groups[1].sounds.empty());
     }

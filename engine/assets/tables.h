@@ -59,6 +59,8 @@ struct Tables {
     std::optional<formats::RecordTable> characters;
     std::optional<formats::RecordTable> treasures;
     std::optional<formats::RecordTable> treasure_lists;
+    // Of D6MONSND.DAT, from record 1 on.
+    std::optional<std::vector<formats::MonsterSoundRecord>> monster_sounds;
     std::optional<formats::NpcPak> scripts;
 
     // Fills `import_dir` when it does not hold an import of this game. Throws when the game cannot
