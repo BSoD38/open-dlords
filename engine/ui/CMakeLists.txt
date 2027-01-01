@@ -4,7 +4,7 @@ odl_module(ui
         amount_slider.cpp art.cpp atlas.cpp character_page.cpp compass.cpp custom/breath_meter.cpp fallback_font.cpp
         gear_page.cpp item_frame.cpp item_icons.cpp lock_screen.cpp message_box.cpp mixture_panel.cpp pack_icon.cpp
         pack_page.cpp player_frame.cpp quantity_box.cpp status_bar.cpp steam_bag.cpp steam_cast_bar.cpp
-        steam_classes.cpp steam_equipment.cpp steam_lock_screen.cpp text.cpp
+        steam_classes.cpp steam_equipment.cpp steam_lock_screen.cpp steam_notices.cpp text.cpp
 )
 
 # As a system header, so that its code is not held to this project's warnings.

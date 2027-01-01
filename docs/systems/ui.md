@@ -638,6 +638,25 @@ spell and the part, for a cast with [a countdown](spells.md#a-cast-that-is-struc
 in the game. Damage puts the cast off, and so sets the bar back. No part of the UI shows it
 yet.
 
+### The notices of Steam
+
+`ui::SteamNotices` (`engine/ui/steam_notices.h`) shows the short texts that tell the player what
+happened, as the game does (steam `0056ab10`). It is not plugged into the game yet. It takes
+finished texts, each of a kind, and `advance` passes the time of a frame. The lines are those of [the
+layout](#how-large-it-is-on-the-screen).
+
+| Kind | Atlas font | The text stands on | Shows for | Then nothing for |
+|---|---|---|---|---|
+| `Everyday` | 28, gold | The line at 888 | 2 seconds, or 1 while more than two are held | 0.2 seconds |
+| `Failure` | 29, red | The same | The same | The same |
+| `Great` | 27, white | The line at 262 | 3.5 seconds | 0.5 seconds |
+
+The great ones have a queue of their own, and the other two share one. A queue shows one text at a
+time, in the order in which they came, and holds ten: what comes while it is full is dropped
+(`0056a750`, `0056a7b0`). A text is centred on the middle of the layout and comes and goes at once,
+without a fade. A frame ends one text of a queue at the most, however long it is, so after a long
+one the texts that wait still show.
+
 ### The lock screen
 
 `ui::LockScreen` (`engine/ui/lock_screen.h`) draws
