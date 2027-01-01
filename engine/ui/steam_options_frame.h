@@ -53,8 +53,6 @@ struct SteamOptionsFrame {
     std::string defaults_word;
     std::string main_menu_word;
     std::string more_word;
-    // Otherwise the word of `Button::OtherPage` is grey.
-    bool has_other_page = true;
 
     // The button at `across`, `down`, in pixels of Steam's layout.
     static std::optional<Button> button_at(Page page, float across, float down);

@@ -358,14 +358,18 @@ So nobody sees this text. It may be left from a demo: *a guess*.
 
 ## What this engine does
 
-Options in the main menu opens the page of the settings of the version in play. A game of the Collector's Edition also
-has the page of the mouse and the help, with their three keys. The key Pause opens [a plain
-window](../../playing.md#settings) at any time. What changes on any of them is written to
-[`settings.json`](../../formats/configuration.md#what-this-engine-does). The pages of the keys are built, but the game
-does not open them yet, so the keys can be changed only in that file.
+Options in the main menu opens the page of the settings or the page of the keys, in the look of the version in play. A
+game of the Collector's Edition also has the page of the mouse and the help, with their three keys. The key Pause opens
+[a plain window](../../playing.md#settings) at any time. What changes on any of them is written to
+[`settings.json`](../../formats/configuration.md#what-this-engine-does).
 
-**The page of the settings** is the role `options` of [the UI](README.md), with a part for each version. Each part shows
-only a game of its own version. The plain part is the window that Pause opens.
+**The page of the settings and the page of the keys** are the role `options` of [the UI](README.md), with a part for
+each version. Each part shows only a game of its own version. The plain part is the window that Pause opens, which does
+not have the keys. KEYBOARD leads from the settings to the keys, and SETTINGS or OPTIONS leads back. Options in the main
+menu opens the page that was open last, as in the game. EXIT, MAIN MENU and Escape lead from both pages to the main
+menu.
+
+On the page of the settings:
 
 - **A change applies at once**, also while a thumb moves. The file is written when the thumb is let go.
 - **A volume is heard**, as in the game: its sound plays when the thumb is let go at another value, in both versions.
@@ -378,12 +382,26 @@ only a game of its own version. The plain part is the window that Pause opens.
   screen to this engine's own default of 1,280 × 720. An option that is not on the page stays.
 - **MORE is not in the game.** It opens the plain window over the page, for [the settings that have no
   place](#settings-without-a-place) on it.
-- **KEYBOARD is grey** until the game can open the page of the keys.
-- EXIT, MAIN MENU and Escape lead back to the main menu.
 
-`game/ui_options.cpp` opens the page, keeps its values the same as `Ui::options_`, and takes its changes. They go the
-same way as those of the page of the mouse, below. `Ui::holds_a_slider` holds the file back, and `Ui::take_volume_sound`
-is what the game program plays on the bus of that volume.
+On the page of the keys:
+
+- **A click on a field opens the box** that asks for a key. The next key that goes down is the new key, and it does
+  nothing else, whatever it is the key of.
+- **Only Backspace and Pause close the box** without a change. Escape can be given to a command. A key that cannot be
+  taken leaves the box open.
+- **Another command that had the key loses it.** The page then names that command and the key, until the next click: in
+  Steam below the title, and in the Collector's Edition in place of the last line below the buttons. It names only a
+  command that has a row. The original says nothing.
+- **A change applies at once** and is written to the file.
+- **DEFAULTS** sets the keys that the version ships with, also for the actions without a row. The options stay.
+- **Escape leads back** when no box is open, also when it is the key of a command.
+- **The command of the menu can be left without a key.** Then no key opens the menu in play. The main menu that the
+  program starts with still leads to this page.
+
+`game/ui_options.cpp` opens both pages, keeps their values the same as `Ui::options_` and `Ui::keys_`, and takes their
+changes. They go the same way as those of the page of the mouse, below. `Ui::holds_a_slider` holds the file back, and
+`Ui::take_volume_sound` is what the game program plays on the bus of that volume. `Ui::take_the_key_to_bind` gets each
+event before the rest of the program does.
 
 **The page of the mouse** is `ui::MousePage` (`engine/ui/mouse_page.h`): what it looks like, what the pointer is on, and
 the values until it closes. **The help** is `ui::HelpPage` (`engine/ui/help_page.h`), with the table of its pages.
@@ -406,7 +424,7 @@ is the settings, `ui::KeysPage` (`engine/ui/keys_page.h`) the keys, and `ui::Opt
 
 - **The parts only draw and say what a click does.** `OptionsPage::State` tells which option has changed and which thumb
   was let go, and the caller applies, writes and plays it. `KeysPage::State` tells which field waits for a key, and the
-  caller takes the key.
+  caller takes the key. Its `note` takes the place of the last line below the buttons.
 - **An option can be unavailable.** It stays on the page, grey, and answers nothing. The original has no such state.
 
 **The two pages of Steam** are `ui::SteamOptionsPage` and `ui::SteamKeysPage` (`engine/ui/steam_options_page.h`,
@@ -449,7 +467,8 @@ the order of the page, each with the number of its label and the
 
 ### Settings without a place
 
-These settings of this engine are not on the pages of either version. All but the keys are in the plain window:
+These settings of this engine are not on the pages of either version. All but the keys are in the plain window, and the
+keys can be changed only in the file:
 
 | Setting | What it is |
 |---|---|

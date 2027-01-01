@@ -13,8 +13,10 @@
 #include <vector>
 
 using namespace odl;
+using ui::KeysPage;
 using ui::Option;
 using ui::OptionsScreen;
+using ui::SteamKeysPage;
 using ui::SteamOptionsFrame;
 using ui::SteamOptionsPage;
 
@@ -91,15 +93,6 @@ std::optional<VolumeSound> sound_of(Option volume) {
     }
 }
 
-// What the pointer is on. The button of the keys has no page to lead to.
-std::optional<SteamOptionsPage::Spot> under(const SteamOptionsPage::State& state, const Pointer& pointer, float width,
-                                            float height) {
-    const auto spot = SteamOptionsPage::pressed(state, pointer.x, pointer.y, width, height);
-    constexpr SteamOptionsPage::Spot keys{.kind = SteamOptionsPage::Spot::Kind::Button,
-                                          .button = SteamOptionsFrame::Button::OtherPage};
-    return spot == keys ? std::nullopt : spot;
-}
-
 } // namespace
 
 std::set<ScreenSize> sizes_of_the_display(SDL_Window* window) {
@@ -123,6 +116,7 @@ void Ui::open_options() {
         load_settings_page(*game_);
     }
     std::visit([](auto& shown) { shown.state.dragged.reset(); }, *settings_page_);
+    fill_the_keys_page();
 }
 
 void Ui::load_settings_page(const Game& game) {
@@ -141,6 +135,7 @@ void Ui::load_settings_page(const Game& game) {
     }
     std::visit([&](auto& shown) { shown.state.unavailable = without_effect(steam_version_); }, *settings_page_);
     fill_the_settings_page();
+    fill_the_keys_page();
 }
 
 SettingsPage::Collectors Ui::read_settings_page(const Game& game) {
@@ -148,7 +143,7 @@ SettingsPage::Collectors Ui::read_settings_page(const Game& game) {
     using ui::Transparency;
     const auto word_of = [this](std::uint32_t string) { return name_of(strings_, string); };
     SettingsPage::Collectors shown;
-    auto& [page, screen, state] = shown;
+    auto& [page, screen, state, keys, keys_state] = shown;
     page.wide_box = art(game, OptionsPage::wide_box_file, Transparency::GreenKey);
     page.narrow_box = art(game, OptionsPage::narrow_box_file, Transparency::GreenKey);
     page.wide_rail = art(game, OptionsPage::wide_rail_file, Transparency::Opaque);
@@ -174,7 +169,11 @@ SettingsPage::Collectors Ui::read_settings_page(const Game& game) {
     for (std::size_t of = 0; of < screen.lines.size(); ++of) {
         std::ranges::transform(OptionsScreen::line_strings[of], screen.lines[of].begin(), word_of);
     }
-    screen.has_other_page = false;
+    keys.fields = art(game, KeysPage::fields_file, Transparency::GreenKey);
+    keys.box = art(game, KeysPage::box_file, Transparency::GreenKey);
+    keys.command_font = bitmap_font(game, KeysPage::command_font_slot);
+    keys.request_font = bitmap_font(game, KeysPage::request_font_slot);
+    std::ranges::transform(KeysPage::request_strings, keys.request.begin(), word_of);
     return shown;
 }
 
@@ -182,7 +181,7 @@ SettingsPage::Steam Ui::read_steam_settings_page(const Game& game) {
     using ui::Transparency;
     const auto word_of = [this](std::uint32_t string) { return name_of(strings_, string); };
     SettingsPage::Steam shown;
-    auto& [page, frame, state] = shown;
+    auto& [page, frame, state, keys, keys_state] = shown;
     page.texture = art(game, SteamOptionsPage::texture_file, Transparency::Alpha);
     std::ranges::transform(SteamOptionsPage::heading_strings, page.headings.begin(), word_of);
     for (const auto& [option, label] : SteamOptionsPage::label_strings) {
@@ -204,7 +203,10 @@ SettingsPage::Steam Ui::read_steam_settings_page(const Game& game) {
     frame.defaults_word = word_of(SteamOptionsFrame::defaults_string);
     frame.main_menu_word = word_of(SteamOptionsFrame::main_menu_string);
     frame.more_word = more_word;
-    frame.has_other_page = false;
+    keys.texture = art(game, SteamKeysPage::texture_file, Transparency::Alpha);
+    keys.box = art(game, SteamKeysPage::box_file, Transparency::Alpha);
+    std::ranges::transform(SteamKeysPage::heading_strings, keys.headings.begin(), word_of);
+    std::ranges::transform(SteamKeysPage::box_strings, keys.box_lines.begin(), word_of);
     return shown;
 }
 
@@ -239,29 +241,63 @@ void Ui::fill_the_settings_page() {
         *settings_page_);
 }
 
+void Ui::fill_the_keys_page() {
+    std::vector<ui::KeyRow> rows;
+    for (const auto& command : key_commands(steam_version_)) {
+        auto& row = rows.emplace_back(ui::KeyRow{shown_command(command), {}, command.action.empty()});
+        if (const auto bound = keys_.find(command.action); bound != keys_.end()) {
+            for (std::size_t key = 0; key < std::min(bound->second.size(), row.keys.size()); ++key) {
+                row.keys[key] = short_key_name(bound->second[key]);
+            }
+        }
+    }
+    std::visit([&](auto& shown) { shown.keys_state.rows = std::move(rows); }, *settings_page_);
+}
+
+std::string Ui::shown_command(const KeyCommand& command) const {
+    return command.label != 0 ? name_of(strings_, command.label) : command.own_label;
+}
+
 void Ui::add_settings_page(float width, float height) {
     if (const auto* own = std::get_if<SettingsPage::Collectors>(&*settings_page_)) {
-        own->page.add(sprites_, own->state, own->screen, width, height);
+        shows_the_keys_ ? own->keys.add(sprites_, own->keys_state, own->screen, width, height)
+                        : own->page.add(sprites_, own->state, own->screen, width, height);
         return;
     }
-    const auto& [page, frame, state] = std::get<SettingsPage::Steam>(*settings_page_);
-    page.add(sprites_, state, under(state, pointer_, width, height), frame, width, height);
+    const auto& [page, frame, state, keys, keys_state] = std::get<SettingsPage::Steam>(*settings_page_);
+    if (shows_the_keys_) {
+        const auto lit = SteamKeysPage::pressed(keys_state, pointer_.x, pointer_.y, width, height);
+        keys.add(sprites_, keys_state, lit, frame, width, height);
+    } else {
+        const auto lit = SteamOptionsPage::pressed(state, pointer_.x, pointer_.y, width, height);
+        page.add(sprites_, state, lit, frame, width, height);
+    }
+}
+
+template <typename Button>
+void Ui::press_an_options_button(Button button) {
+    if (button == Button::OtherPage) {
+        shows_the_keys_ = !shows_the_keys_;
+    } else if (button == Button::Defaults && shows_the_keys_) {
+        keys_ = default_keys(steam_version_);
+        fill_the_keys_page();
+    } else if (button == Button::Defaults) {
+        set_the_defaults();
+    } else if (button == Button::More) {
+        settings_open_ = true;
+    } else {
+        windows_.go_back();
+    }
 }
 
 void Ui::use_the_settings_page(const Pointer& pointer) {
+    if (shows_the_keys_) {
+        use_the_keys_page(pointer);
+        return;
+    }
     const auto width = static_cast<float>(drawn_on_.width);
     const auto height = static_cast<float>(drawn_on_.height);
     const bool is_pressed = pointer.pressed == Pointer::Button::Left;
-    const auto press = [this](auto button) {
-        using Button = decltype(button);
-        if (button == Button::Defaults) {
-            set_the_defaults();
-        } else if (button == Button::More) {
-            settings_open_ = true;
-        } else if (button != Button::OtherPage) {
-            windows_.go_back();
-        }
-    };
     const auto take_from = [&](auto& state) {
         if (!pointer.held) {
             state.release();
@@ -282,10 +318,9 @@ void Ui::use_the_settings_page(const Pointer& pointer) {
         }
     };
     if (auto* own = std::get_if<SettingsPage::Collectors>(&*settings_page_)) {
-        const auto button = OptionsScreen::pressed({width, height}, OptionsScreen::Settings, pointer.x, pointer.y);
-        if (is_pressed && button != OptionsScreen::Button::OtherPage) {
-            if (const auto pressed = own->page.press(own->state, pointer.x, pointer.y, width, height)) {
-                press(*pressed);
+        if (is_pressed) {
+            if (const auto button = own->page.press(own->state, pointer.x, pointer.y, width, height)) {
+                press_an_options_button(*button);
             }
         }
         ui::OptionsPage::drag(own->state, pointer.x, width, height);
@@ -293,14 +328,88 @@ void Ui::use_the_settings_page(const Pointer& pointer) {
         return;
     }
     auto& state = std::get<SettingsPage::Steam>(*settings_page_).state;
-    if (const auto spot = under(state, pointer, width, height); spot && is_pressed) {
+    if (const auto spot = SteamOptionsPage::pressed(state, pointer.x, pointer.y, width, height); spot && is_pressed) {
         state.press(*spot, pointer.x, width, height);
         if (spot->kind == SteamOptionsPage::Spot::Kind::Button) {
-            press(spot->button);
+            press_an_options_button(spot->button);
         }
     }
     state.drag(pointer.x, width, height);
     take_from(state);
+}
+
+void Ui::use_the_keys_page(const Pointer& pointer) {
+    const auto width = static_cast<float>(drawn_on_.width);
+    const auto height = static_cast<float>(drawn_on_.height);
+    const bool is_pressed = pointer.pressed == Pointer::Button::Left;
+    if (is_pressed) {
+        std::visit([](auto& shown) { shown.keys_state.note.clear(); }, *settings_page_);
+    }
+    if (auto* own = std::get_if<SettingsPage::Collectors>(&*settings_page_)) {
+        if (is_pressed) {
+            if (const auto button = KeysPage::press(own->keys_state, pointer.x, pointer.y, width, height)) {
+                press_an_options_button(*button);
+            }
+        }
+    } else {
+        auto& state = std::get<SettingsPage::Steam>(*settings_page_).keys_state;
+        if (!pointer.held) {
+            state.release();
+        }
+        state.scroll(-pointer.wheel);
+        if (const auto spot = SteamKeysPage::pressed(state, pointer.x, pointer.y, width, height); spot && is_pressed) {
+            state.press(*spot, pointer.y, height);
+            if (spot->kind == SteamKeysPage::Spot::Kind::Button) {
+                press_an_options_button(spot->button);
+            }
+        }
+        state.drag(pointer.y, height);
+    }
+    for (const auto number :
+         std::visit([](auto& shown) { return std::exchange(shown.keys_state.sounds, {}); }, *settings_page_)) {
+        sounds_.play(number);
+    }
+}
+
+bool Ui::take_the_key_to_bind(const SDL_Event& event) {
+    if (event.type != SDL_EVENT_KEY_DOWN || !shows_settings_page() || !shows_the_keys_) {
+        return false;
+    }
+    auto& waiting = std::visit([](auto& shown) -> auto& { return shown.keys_state.waiting; }, *settings_page_);
+    if (!waiting) {
+        return false;
+    }
+    const auto key = event.key.scancode;
+    if (event.key.repeat) {
+        return true;
+    }
+    if (key == SDL_SCANCODE_BACKSPACE || key == SDL_SCANCODE_PAUSE) {
+        waiting.reset();
+    } else if (can_be_bound(key, steam_version_)) {
+        bind(*std::exchange(waiting, std::nullopt), SDL_GetScancodeName(key));
+    }
+    return true;
+}
+
+void Ui::bind(const ui::KeyField& field, const std::string& key) {
+    const auto commands = key_commands(steam_version_);
+    data::Settings changed;
+    changed.keys = std::move(keys_);
+    const auto losers = changed.bind(commands.at(field.row).action, field.key, key);
+    keys_ = std::move(changed.keys);
+    fill_the_keys_page();
+    const auto loser = std::ranges::find_if(commands, [&](const KeyCommand& command) {
+        return std::ranges::find(losers, command.action) != losers.end();
+    });
+    if (loser != commands.end()) {
+        const auto has_lost = shown_command(*loser) + " HAS LOST ";
+        std::visit(
+            [&](auto& shown) {
+                shown.keys_state.note =
+                    (steam_version_ ? ui::PlayerFrame::shown_name(has_lost) : has_lost) + short_key_name(key);
+            },
+            *settings_page_);
+    }
 }
 
 void Ui::set_the_defaults() {

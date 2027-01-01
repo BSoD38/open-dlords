@@ -1,6 +1,7 @@
 #pragma once
 
 #include "controls.h"
+#include "key_rows.h"
 #include "play.h"
 #include "ui_held_item.h"
 #include "ui_menu.h"
@@ -189,6 +190,8 @@ public:
     void set_skins(const Game& game, odl::data::UiChoice skins);
     // To be called with the options of the settings at the start and after each change.
     void set_options(const odl::formats::GameOptions& options) { options_ = options; }
+    // The same with their keys.
+    void set_keys(const decltype(odl::data::Settings::keys)& keys) { keys_ = keys; }
     // `loading` is called before the window for a new character starts its game, which takes a while.
     void set_before_a_new_game(std::function<void()> loading) { before_a_new_game_ = std::move(loading); }
     // In ui_cursor.cpp. Where the game puts the cursor as it frees the mouse for what is open, in pixels of a screen of
@@ -203,6 +206,9 @@ public:
     std::optional<odl::data::Settings> show_settings(const odl::data::Settings& settings, SDL_Window* window);
     // Whether the player holds a thumb of the page of the settings, whose changes go into the file once it is let go.
     bool holds_a_slider() const;
+    // Gives the key that the event presses to the box of the page of the keys, while that asks for one. To be called
+    // before anything else gets the event. Returns whether the box has taken it.
+    bool take_the_key_to_bind(const SDL_Event& event);
     // To be played once the settings of the last `show_settings` apply.
     std::optional<VolumeSound> take_volume_sound() { return std::exchange(volume_sound_, std::nullopt); }
     // Whether a window has the mouse. It also has the keyboard, unless it is the window of a corpse's loot, that of a
@@ -524,7 +530,7 @@ private:
     bool use_a_key_for_the_new_character(const SDL_Event& event);
     void play_the_new_hero(Play& play);
 
-    // In ui_options.cpp: the page of the settings. Its art is read as it first opens.
+    // In ui_options.cpp: the page of the settings and that of the keys. Their art is read as one of them first opens.
     void load_settings_page(const Game& game);
     SettingsPage::Collectors read_settings_page(const Game& game);
     SettingsPage::Steam read_steam_settings_page(const Game& game);
@@ -532,9 +538,18 @@ private:
     // Has the page show `options_`, and offer the sizes of the display with `present`, that of the screen.
     void keep_the_settings_page_in_step(const ScreenSize& present, SDL_Window* window);
     void fill_the_settings_page();
+    // Has the page show `keys_`.
+    void fill_the_keys_page();
+    std::string shown_command(const KeyCommand& command) const;
+    // Of the page that is open of the two.
     void add_settings_page(float width, float height);
     void use_the_settings_page(const Pointer& pointer);
+    void use_the_keys_page(const Pointer& pointer);
+    // `Button` is that of either version.
+    template <typename Button>
+    void press_an_options_button(Button button);
     void set_the_defaults();
+    void bind(const odl::ui::KeyField& field, const std::string& key);
 
     // In ui_action_bar.cpp: the action bar of Steam.
     void load_action_bar(const Game& game);
@@ -768,6 +783,7 @@ private:
     std::optional<odl::ui::Compass> compass_;
     // What the settings have, with what the player has changed on a page of the game since.
     odl::formats::GameOptions options_;
+    decltype(odl::data::Settings::keys) keys_ = odl::data::Settings().keys;
     // What an image of the player was last taken of, and for which screen.
     struct ImageOfThePlayer {
         std::optional<odl::level::PlayerOutfit> dress;
@@ -870,6 +886,8 @@ private:
     std::optional<NewCharacter> new_character_;
     // There once the version's own part has shown the settings.
     std::optional<SettingsPage::Either> settings_page_;
+    // Which of the two pages was open last.
+    bool shows_the_keys_ = false;
     // What its resolution can be, from the narrowest on, and the index of the present one.
     std::vector<ScreenSize> sizes_;
     std::size_t present_size_ = 0;

@@ -260,6 +260,7 @@ int play(const Options& options) {
     }
     Ui ui(game, device, target.render_pass(), settings.ui, target.colour_format());
     ui.set_options(settings.options);
+    ui.set_keys(settings.keys);
     play.show_target_cone(settings.options.target_cone);
     ui.keep_saves_in(saves, report);
     const auto before_a_game = [&] {
@@ -284,6 +285,7 @@ int play(const Options& options) {
     bool types = false;
     // The settings have changed since they were last in the file.
     bool is_unwritten = false;
+    bool has_new_keys = false;
 
     std::uint64_t shown = 0;
     Uint64 last = SDL_GetTicksNS();
@@ -295,6 +297,9 @@ int play(const Options& options) {
             }
             if (pointers && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT) {
                 pointers->arrow.press();
+            }
+            if (ui.take_the_key_to_bind(event)) {
+                continue;
             }
             overlay.handle(event);
             const auto action = controls.action_of(event);
@@ -381,6 +386,11 @@ int play(const Options& options) {
                 play.show_target_cone(changed->options.target_cone);
                 controls.set_options(changed->options);
                 controls.set_fixes(changed->fixes);
+                if (changed->keys != settings.keys) {
+                    ui.set_keys(changed->keys);
+                    controls.set_keys(*changed);
+                    has_new_keys = true;
+                }
                 game_audio.set_volumes(changed->options);
                 if (changed->rules != settings.rules) {
                     play.set_rules(changed->rules);
@@ -400,6 +410,9 @@ int play(const Options& options) {
                 kept.fixes = settings.fixes;
                 kept.rules = settings.rules;
                 kept.ui = settings.ui;
+                if (has_new_keys) {
+                    kept.keys = settings.keys;
+                }
                 const auto json = kept.serialize();
                 formats::replace_file(settings_file, std::as_bytes(std::span(json)));
             });

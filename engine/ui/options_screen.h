@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace odl::ui {
 
@@ -50,12 +51,12 @@ struct OptionsScreen {
     std::array<std::string, button_art_count> words;
     std::string more_word;
     std::array<std::array<std::string, line_count>, page_count> lines;
-    // Otherwise the word of `Button::OtherPage` is grey.
-    bool has_other_page = true;
 
     // What a click at `x`, `y` is on, in pixels of the screen.
     static std::optional<Button> pressed(const CollectorsScreen& screen, Page page, float x, float y);
-    void add(std::vector<Sprite>& sprites, const CollectorsScreen& screen, Page page) const;
+    // `note`, in UTF-8, takes the place of the last line unless it is empty.
+    void add(std::vector<Sprite>& sprites, const CollectorsScreen& screen, Page page,
+             std::string_view note = {}) const;
 };
 
 } // namespace odl::ui

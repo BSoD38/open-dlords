@@ -98,6 +98,17 @@ TEST_CASE("a click on a field of the keys of 1.5C opens the box that asks for a 
     CHECK(state.waiting == KeyField{1, 0});
 }
 
+TEST_CASE("a note takes the place of the last line below the keys of 1.5C") {
+    const auto shared = made_options_screen();
+    auto state = with_rows(1);
+    CHECK(shows(sprites_of(state), shared.label_font, "THERE", 405 - 15, 569));
+    state.note = "GO 0 LOST A";
+    const auto sprites = sprites_of(state);
+    CHECK(shows(sprites, shared.label_font, "GO 0 LOST A", 405 - 33, 569));
+    CHECK(shows(sprites, shared.label_font, "HERE", 405 - 12, 557));
+    CHECK(!shows(sprites, shared.label_font, "THERE", 405 - 15, 569));
+}
+
 TEST_CASE("a row of the keys of 1.5C that is not available is grey and answers nothing") {
     const auto shared = made_options_screen();
     auto state = with_rows(3);

@@ -877,11 +877,12 @@ std::optional<data::Settings> Ui::show_settings(const data::Settings& settings, 
     const ScreenSize present{settings.display.width, settings.display.height};
     const auto size = std::exchange(chosen_size_, std::nullopt).value_or(present);
     keep_the_settings_page_in_step(size, window);
-    if (!settings_open_ && options_ == settings.options && size == present) {
+    if (!settings_open_ && options_ == settings.options && keys_ == settings.keys && size == present) {
         return std::nullopt;
     }
     auto edited = settings;
     edited.options = options_;
+    edited.keys = keys_;
     std::tie(edited.display.width, edited.display.height) = size;
     if (!settings_open_) {
         return edited;

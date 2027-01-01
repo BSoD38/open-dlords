@@ -33,8 +33,8 @@ Steam](systems/ui/README.md#what-this-engine-does) in a game of the Collector's 
 
 These are the keys that the game comes with, by their place on a QWERTY keyboard. They are in
 [`settings.json`](formats/configuration.md#what-this-engine-does), which is made from the original's own settings on the
-first start, and you can change them there, except O and Pause. All commands for moving are in [player
-movement](systems/player-movement.md#the-commands).
+first start. You can change all but O and Pause, in the game or in that file: [Options in the main menu](#settings) has
+a page for the keys. All commands for moving are in [player movement](systems/player-movement.md#the-commands).
 
 | Key | What it does |
 |---|---|
@@ -67,6 +67,10 @@ movement](systems/player-movement.md#the-commands).
 Options in the main menu opens [the page of the settings](systems/ui/options.md#what-this-engine-does) of your version,
 with the difficulty, the random encounters, the mouse, the resolution and the volumes. What is grey there does nothing
 yet. A new difficulty holds from the next game that you begin or load. Its button MORE opens the window below.
+
+Its button KEYBOARD opens the page of the keys. Click on a field and press the new key, or Backspace to leave it as it
+was. If another command had that key, it loses it, and the page says which one. DEFAULTS brings back the keys that the
+game comes with.
 
 Pause opens a window with the settings, while the game goes on. Every change applies at once and is saved in
 `settings.json`:

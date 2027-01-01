@@ -59,7 +59,7 @@ void KeysPage::add(std::vector<Sprite>& sprites, const State& state, const Optio
                    float screen_height) const {
     const CollectorsScreen screen(screen_width, screen_height);
     const auto canvas = CollectorsCanvas::on(sprites, screen);
-    shared.add(sprites, screen, OptionsScreen::Keys);
+    shared.add(sprites, screen, OptionsScreen::Keys, state.note);
     for (std::size_t row = 0; row < row_count; ++row) {
         canvas.put(fields, column_of(row).fields_x, row_y(row));
     }

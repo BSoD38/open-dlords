@@ -59,7 +59,7 @@ float drop_of(const State& state, std::size_t row) { return row_step * static_ca
 } // namespace
 
 void SteamKeysPage::State::scroll(int count) {
-    if (!asked) {
+    if (!waiting) {
         first = static_cast<std::size_t>(
             std::clamp(static_cast<int>(first) + count, 0, static_cast<int>(last_first(*this))));
     }
@@ -68,7 +68,7 @@ void SteamKeysPage::State::scroll(int count) {
 void SteamKeysPage::State::press(const Spot& spot, float y, float screen_height) {
     switch (spot.kind) {
     case Kind::Field:
-        asked = spot.field;
+        waiting = spot.field;
         sounds.push_back(Frame::click_sound);
         break;
     case Kind::Up: scroll(-1); break;
@@ -94,7 +94,7 @@ void SteamKeysPage::State::release() { held_thumb.reset(); }
 
 std::optional<Spot> SteamKeysPage::pressed(const State& state, float x, float y, float screen_width,
                                            float screen_height) {
-    if (state.asked || state.held_thumb) {
+    if (state.waiting || state.held_thumb) {
         return std::nullopt;
     }
     const SteamLayout layout(screen_width, screen_height);
@@ -155,14 +155,14 @@ void SteamKeysPage::add(std::vector<Sprite>& sprites, const State& state, const 
         canvas.put(texture.number, thumb, thumb_x, thumb_y + way);
     }
 
-    if (!state.asked) {
+    if (!state.waiting) {
         frame.add_buttons(sprites, Frame::Page::Keys,
                           lit && lit->kind == Kind::Button ? std::optional(lit->button) : std::nullopt, screen_width,
                           screen_height);
         return;
     }
     canvas.put(box.number, box_piece, box_x, box_y);
-    canvas.write_centred(frame.value_font, worded(state.rows.at(state.asked->row).label), box_middle, command_line);
+    canvas.write_centred(frame.value_font, worded(state.rows.at(state.waiting->row).label), box_middle, command_line);
     for (std::size_t i = 0; i < box_lines.size(); ++i) {
         canvas.write_centred(frame.label_font, worded(box_lines[i]), box_middle, box_line_places[i]);
     }

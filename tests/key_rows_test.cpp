@@ -60,6 +60,11 @@ TEST_CASE("the keys pages have a short name for a key, and take those of their v
                 CHECK(can_be_bound(SDL_GetScancodeFromName(key.c_str()), steam_version));
             }
         }
+        for (int code = 0; code < SDL_SCANCODE_COUNT; ++code) {
+            const auto key = static_cast<SDL_Scancode>(code);
+            CAPTURE(code);
+            CHECK((!can_be_bound(key, steam_version) || SDL_GetScancodeFromName(SDL_GetScancodeName(key)) == key));
+        }
         CHECK(can_be_bound(SDL_SCANCODE_CAPSLOCK, steam_version) == steam_version);
         CHECK(!can_be_bound(SDL_SCANCODE_BACKSPACE, steam_version));
         CHECK(!can_be_bound(SDL_SCANCODE_PAUSE, steam_version));

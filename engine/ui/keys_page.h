@@ -33,6 +33,8 @@ struct KeysPage {
         std::vector<KeyRow> rows{};
         // The box asks for this key. The caller empties it once it has taken a key or the player has aborted.
         std::optional<KeyField> waiting{};
+        // Takes the place of the last line below the buttons unless it is empty. In UTF-8.
+        std::string note{};
         // The numbers of the sounds to start now. The caller empties it.
         std::vector<std::int32_t> sounds{};
     };

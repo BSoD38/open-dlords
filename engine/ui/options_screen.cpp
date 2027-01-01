@@ -22,10 +22,15 @@ std::optional<OptionsScreen::Button> OptionsScreen::pressed(const CollectorsScre
     return std::nullopt;
 }
 
-void OptionsScreen::add(std::vector<Sprite>& sprites, const CollectorsScreen& screen, Page page) const {
+void OptionsScreen::add(std::vector<Sprite>& sprites, const CollectorsScreen& screen, Page page,
+                        std::string_view note) const {
     add_backdrop(sprites, screen, white, backdrop);
     const auto canvas = CollectorsCanvas::on(sprites, screen);
-    add_menu_lines(canvas, title_font, label_font, lines[page]);
+    auto shown = lines[page];
+    if (!note.empty()) {
+        shown.back() = note;
+    }
+    add_menu_lines(canvas, title_font, label_font, shown);
     for (std::size_t button = 0; button < button_count(page); ++button) {
         const bool is_more = static_cast<Button>(button) == Button::More;
         const std::size_t art = button == 0 ? page : is_more ? art_of_more : button + 1;

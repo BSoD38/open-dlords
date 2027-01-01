@@ -53,8 +53,7 @@ void SteamOptionsFrame::add_buttons(std::vector<Sprite>& sprites, Page page, std
         const bool is_lit = lit == buttons[row];
         const auto place = place_of_button(page, row);
         canvas.put(button_texture.number, steam_button_piece(row, is_lit), place.x, place.y);
-        canvas.write_centred(is_lit ? lit_word_font : word_font, *words[row], word_middle, place.y + word_drop,
-                             row == 0 && !has_other_page ? steam_grey : Colour{1.0F, 1.0F, 1.0F, 1.0F});
+        canvas.write_centred(is_lit ? lit_word_font : word_font, *words[row], word_middle, place.y + word_drop);
     }
 }
 

@@ -327,7 +327,7 @@ TEST_CASE("a click on a key of Steam's page opens the box that asks for it, and 
     const auto spot = pressed(state, 846, 152 + 22 * 30);
     REQUIRE(spot == KeySpot{KeyKind::Field, {29, 1}});
     state.press(*spot, 812, 1024);
-    CHECK(state.asked == KeyField{29, 1});
+    CHECK(state.waiting == KeyField{29, 1});
     CHECK(state.sounds == Sounds{23});
     CHECK(pressed(state, 700, 160) == std::nullopt);
     state.scroll(-1);

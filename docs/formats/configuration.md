@@ -443,6 +443,11 @@ file. The rest of what the engine reads from the file is kept as it is there. In
 mouse](../systems/ui/options.md#what-this-engine-does) of the Collector's Edition changes both sensitivities,
 `mouse_y_inverted` and `mouse_y_locked` when it closes, and the key of `mouse_y_lock` changes `mouse_y_locked`.
 
+In the main menu, [the page of the settings](../systems/ui/options.md#what-this-engine-does) changes `display` and
+`options`, and the page of the keys changes `keys`. Both write at once. The keys of all actions are written then, so a
+change that was made to `keys` in the file while the program runs is lost. Until the player changes a key in the game,
+such a change stays in the file, and it holds from the next start.
+
 If there is a `settings.json` in the folder `imported` and none in its proper place yet, the file is moved there.
 `--import-dir` does not change where the file is.
 
@@ -466,4 +471,4 @@ frames. `mouse_y_locked` and `camera_smoothing` do nothing in a game of Steam, a
   Steam (`00477870`, `004778d0`).
 - What three flags of the Steam mouse routine are for: a left press released within 150 ms (`007dac50`), a second press
   within 200 ms (`008b8604`), and a flag that a count up or down clears (`007dab24`).
-- The engine does nothing with some of the options, and its game program opens no screen to change the keys.
+- The engine does nothing with some of the options.

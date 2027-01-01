@@ -45,7 +45,7 @@ struct SteamKeysPage {
         // The uppermost row that shows.
         std::size_t first = 0;
         // The box asks for this key, and nothing else answers. Taking the key and closing the box are up to the caller.
-        std::optional<KeyField> asked{};
+        std::optional<KeyField> waiting{};
         // A line under the title, in UTF-8.
         std::string note{};
         // How far down its way the thumb is while the player holds it, in pixels of the layout.

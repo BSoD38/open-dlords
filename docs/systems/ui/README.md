@@ -83,7 +83,7 @@ is whose look it has.
 | `Lock` | `lock` | The lock or the trap that the player is at |
 | `Compass` | `compass` | Where the player faces |
 | `MessageBox` | `message_box` | A question, or an error that the player is told of |
-| `Options` | `options` | [The settings](options.md#what-this-engine-does), from the main menu |
+| `Options` | `options` | [The settings and the keys](options.md#what-this-engine-does), from the main menu |
 
 The skins are `plain`, `collectors`, `steam` and `custom`:
 
@@ -131,7 +131,8 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
 - [the main menu](main-menu.md#what-this-engine-does) of the Collector's Edition and that of Steam, each in a game of
   either version;
 - [the screen of a new character](new-character.md#what-this-engine-does) of each version, in a game of that version;
-- [the page of the settings](options.md#what-this-engine-does) of each version, in a game of that version;
+- [the pages of the settings and of the keys](options.md#what-this-engine-does) of each version, in a game of that
+  version;
 - [the message box](message-box.md#the-box-of-the-collectors-edition-here) of the Collector's Edition, in a game of either version;
 - [the message box of Steam](message-box.md#the-box-of-steam-here), in a game of either version. It shows the
   questions. A message has the box of the Collector's Edition there too, as in the game;

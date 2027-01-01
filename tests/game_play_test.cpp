@@ -20,6 +20,7 @@
 #include "engine/scene/portrait.h"
 #include "engine/simulation/creature_animation.h"
 #include "game/controls.h"
+#include "game/key_rows.h"
 #include "game/play.h"
 #include "game/surrounding_sounds.h"
 #include "game/ui.h"
@@ -7244,7 +7245,7 @@ TEST_CASE("game data: the menu of Steam saves the game under a new number, asks 
 }
 
 RELEASE_TEST_CASE("game data: the page of the settings changes an option at once, holds the file back while a thumb is "
-                  "held, sets the defaults of its version and leads back to the main menu") {
+                  "held, sets the defaults of its version and leads to the page of the keys and the main menu") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -7270,6 +7271,7 @@ RELEASE_TEST_CASE("game data: the page of the settings changes an option at once
         settings.display = {.fullscreen = true, .width = 1000, .height = 700};
         ui.set_options(settings.options);
 
+        formats::Image drawn;
         // Like a frame of the program. Returns whether the player has changed a setting.
         const auto pass = [&] {
             ui.advance(frame, *play);
@@ -7281,7 +7283,7 @@ RELEASE_TEST_CASE("game data: the page of the settings changes an option at once
                 settings = *changed;
                 ui.set_options(settings.options);
             }
-            target.render(
+            drawn = target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
                 {0.0F, 0.0F, 0.0F, 1.0F});
             return changed.has_value();
@@ -7351,9 +7353,8 @@ RELEASE_TEST_CASE("game data: the page of the settings changes an option at once
         CHECK(heard->number == 431);
         CHECK(heard->bus == audio::Bus::Effects);
 
-        // The gamma does nothing, and there is no page of the keys.
+        // The gamma does nothing.
         click(at({603, 208}, {115, 310}));
-        click(keys_button);
         CHECK(ui.sounds().take().empty());
         CHECK(!pass());
 
@@ -7373,6 +7374,86 @@ RELEASE_TEST_CASE("game data: the page of the settings changes an option at once
         CHECK(settings.options == expected);
         CHECK(settings.display == data::Display{.fullscreen = true});
         CHECK(!pass());
+
+        // The second key of JUMP, in row 8, or 6 in Steam, and the first one of FORWARD.
+        using Keys = std::vector<std::string>;
+        const auto key_of_jump = at({274, 347}, {800, 345});
+        const auto light_of_jump = [&] {
+            return is_steam_version ? light_of(drawn, 760, 332, 80, 24) : light_of(drawn, 220, 341, 44, 14);
+        };
+        const auto light_of_forward = [&] {
+            return is_steam_version ? light_of(drawn, 664, 152, 80, 24) : light_of(drawn, 172, 165, 44, 14);
+        };
+        // Below the title of Steam, and the last line of 1.5C.
+        const auto light_of_the_note = [&] {
+            return is_steam_version ? light_of(drawn, 500, 96, 280, 22) : light_of(drawn, 280, 568, 250, 14);
+        };
+        const auto press = [&](SDL_Scancode scancode, bool repeat = false) {
+            return ui.take_the_key_to_bind(key(scancode, true, repeat));
+        };
+        click(keys_button);
+        CHECK(!pass());
+        CHECK(!press(SDL_SCANCODE_X));
+        const int jump_before = light_of_jump();
+        const int forward_before = light_of_forward();
+        const int note_before = light_of_the_note();
+        ui.sounds().take();
+        for (const auto aborts : {SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_PAUSE}) {
+            click(key_of_jump);
+            CHECK(ui.sounds().take() == std::vector<std::int32_t>{23});
+            CHECK(press(aborts));
+            CHECK(!press(aborts));
+        }
+        CHECK(!pass());
+        CHECK(light_of_jump() == jump_before);
+
+        click(key_of_jump);
+        CHECK(press(SDL_SCANCODE_PRINTSCREEN));
+        CHECK(press(SDL_SCANCODE_W, true));
+        CHECK(!ui.take_the_key_to_bind(key(SDL_SCANCODE_W, false)));
+        CHECK(!pass());
+        CHECK(press(SDL_SCANCODE_W));
+        CHECK(!press(SDL_SCANCODE_W));
+        CHECK(pass());
+        CHECK(settings.keys["jump"] == Keys{"Space", "W"});
+        CHECK(settings.keys["forward"] == Keys{"Up"});
+        CHECK(light_of_jump() != jump_before);
+        CHECK(light_of_forward() != forward_before);
+        CHECK(light_of_the_note() != note_before);
+        CHECK(!pass());
+
+        // Escape can be the key of a command, and leads back all the same.
+        click(key_of_jump);
+        CHECK(!pass());
+        CHECK(light_of_the_note() == note_before);
+        CHECK(press(SDL_SCANCODE_ESCAPE));
+        CHECK(pass());
+        CHECK(settings.keys["jump"] == Keys{"Space", "Escape"});
+        CHECK(settings.keys["menu"].empty());
+        CHECK(!shows_window(main_menu));
+        escape();
+        pass();
+        CHECK(shows_window(main_menu));
+
+        // The page of the keys was open last.
+        ui.open_options();
+        if (is_steam_version) {
+            SDL_Event turn{};
+            turn.type = SDL_EVENT_MOUSE_WHEEL;
+            turn.wheel.windowID = SDL_GetWindowID(window.get());
+            turn.wheel.integer_y = -2;
+            ui.handle(turn, *play);
+            click(key_of_jump);
+            CHECK(press(SDL_SCANCODE_X));
+            CHECK(pass());
+            CHECK(settings.keys["attack"] == Keys{"Keypad 1", "X"});
+        }
+        click(at({400, 343}, {640, 944}));
+        CHECK(pass());
+        CHECK(settings.keys == default_keys(is_steam_version));
+        CHECK(settings.options == expected);
+        click(at({400, 313}, {640, 894}));
+        pass();
 
         click(more_button);
         pass();
