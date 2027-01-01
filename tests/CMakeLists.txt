@@ -109,6 +109,7 @@ add_executable(odl_tests
     ui_help_page_test.cpp
     ui_heraldry_test.cpp
     ui_item_frame_test.cpp
+    ui_keys_page_test.cpp
     ui_lock_screen_test.cpp
     ui_gear_page_test.cpp
     ui_main_menu_test.cpp
@@ -117,6 +118,7 @@ add_executable(odl_tests
     ui_message_box_test.cpp
     ui_mouse_page_test.cpp
     ui_name_box_test.cpp
+    ui_options_page_test.cpp
     ui_pack_page_test.cpp
     ui_player_frame_test.cpp
     ui_pointer_file_test.cpp

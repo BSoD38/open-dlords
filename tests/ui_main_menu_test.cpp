@@ -229,7 +229,7 @@ TEST_CASE("a bar of 1.5C whose entry is not available has a grey word and answer
     CHECK(pressed(state, 400, 310) == std::nullopt);
     CHECK(pressed(state, 400, 360) == Entry::Options);
     const auto sprites = sprites_of(state);
-    CHECK(shows(sprites, made_menu().word_font, "CROWD", 381, 308, {0.35F, 0.35F, 0.35F, 1}));
+    CHECK(shows(sprites, made_menu().word_font, "CROWD", 381, 308, {0.5F, 0.5F, 0.5F, 1}));
     CHECK(shows(sprites, made_menu().word_font, "KNOBS", 381, 356));
 }
 

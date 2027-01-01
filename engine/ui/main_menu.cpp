@@ -17,7 +17,6 @@ using enum MainMenuEntry;
 using State = MainMenu::State;
 using Stage = State::Stage;
 
-constexpr float layout_width = 800.0F;
 constexpr std::size_t portcullis_frames = MainMenu::frame_counts[MainMenu::Portcullis];
 constexpr std::size_t fire_frames = MainMenu::frame_counts[MainMenu::LeftFire];
 constexpr std::size_t bar_frames = MainMenu::frame_counts[MainMenu::FirstBar];
@@ -52,8 +51,6 @@ constexpr WordPath from_the_right{224.0F, 198.0F, 170.0F, 144.0F, 122.0F, 107.0F
                                   102.0F, 103.0F, 104.0F, 103.0F, 102.0F, 101.0F};
 // The edge of the post that a bar comes from. It hides the part of a word that is behind it.
 constexpr std::array<float, MainMenu::bar_count> post_edges{324.0F, 484.0F, 321.0F, 488.0F};
-constexpr Colour black{0.0F, 0.0F, 0.0F, 1.0F};
-constexpr Colour grey_word{0.35F, 0.35F, 0.35F, 1.0F};
 
 // Empty for an entry that leads out of the menu.
 std::span<const MainMenuEntry> entries_of(MainMenuEntry list) {
@@ -107,19 +104,6 @@ std::optional<std::size_t> bar_frame(const State& state) {
     default: return std::nullopt;
     }
 }
-
-// The layout of 800 by 600 in the middle of a screen that has room for all of it.
-struct Placement {
-    CollectorsLayout layout;
-    // In pixels of the layout.
-    float left;
-    float top;
-
-    Placement(float screen_width, float screen_height)
-        : layout(screen_width, std::min(screen_height, screen_width * CollectorsLayout::height / layout_width)),
-          left(std::floor((screen_width - layout_width * layout.scale) / 2.0F) / layout.scale),
-          top(std::floor((screen_height - CollectorsLayout::height * layout.scale) / 2.0F) / layout.scale) {}
-};
 
 // Leaves of `sprites` what is between `left` and `right`, in pixels of the screen.
 void cut_off(std::span<Sprite> sprites, float left, float right) {
@@ -205,12 +189,10 @@ std::optional<MainMenuEntry> MainMenu::pressed(const State& state, float x, floa
     if (state.stage != Stage::WaitsForAClick) {
         return std::nullopt;
     }
-    const Placement placement(screen_width, screen_height);
-    const float across = x / placement.layout.scale - placement.left;
-    const float down = y / placement.layout.scale - placement.top;
+    const CollectorsScreen screen(screen_width, screen_height);
     const auto entries = entries_of(state.list);
     for (std::size_t bar = 0; bar < entries.size(); ++bar) {
-        if (contains({click_x, click_tops[bar], click_width, click_height}, across, down)) {
+        if (contains({click_x, click_tops[bar], click_width, click_height}, screen.across(x), screen.down(y))) {
             return state.unavailable.contains(entries[bar]) ? std::nullopt : std::optional(entries[bar]);
         }
     }
@@ -218,18 +200,13 @@ std::optional<MainMenuEntry> MainMenu::pressed(const State& state, float x, floa
 }
 
 void MainMenu::add(std::vector<Sprite>& sprites, const State& state, float screen_width, float screen_height) const {
-    const Placement placement(screen_width, screen_height);
-    const auto& [layout, left, top] = placement;
-    const CollectorsCanvas canvas(sprites, layout);
+    const CollectorsScreen screen(screen_width, screen_height);
+    const auto canvas = CollectorsCanvas::on(sprites, screen);
     const auto put = [&](std::size_t animation, std::size_t frame) {
-        canvas.put(animations[animation].at(frame), left + places[animation].x, top + places[animation].y);
+        canvas.put(animations[animation].at(frame), places[animation].x, places[animation].y);
     };
 
-    sprites.push_back({.texture = white.number,
-                       .source = {0.0F, 0.0F, 1.0F, 1.0F},
-                       .target = {0.0F, 0.0F, screen_width, screen_height},
-                       .colour = black});
-    canvas.put(backdrop, left, top);
+    add_backdrop(sprites, screen, white, backdrop);
     if (const auto frame = portcullis_frame(state)) {
         put(Portcullis, *frame);
     }
@@ -237,7 +214,7 @@ void MainMenu::add(std::vector<Sprite>& sprites, const State& state, float scree
     put(LeftFire, fire_frame);
     put(RightFire, fire_frame);
     // The line reaches into the black part of the left fire.
-    canvas.write(version_font, version, left + version_place.x, top + version_place.y);
+    canvas.write(version_font, version, version_place.x, version_place.y);
 
     const auto frame = bar_frame(state);
     if (!frame) {
@@ -254,17 +231,12 @@ void MainMenu::add(std::vector<Sprite>& sprites, const State& state, float scree
         const bool comes_from_the_left = bar % 2 == 0;
         const auto& path = comes_from_the_left ? from_the_left : from_the_right;
         const float middle = first_bar_x + path[shown - first_frame_with_a_word];
-        const auto entry = entries[bar];
         const auto first = sprites.size();
-        canvas.write_centred(word_font, words.at(entry), left + middle, top + click_tops[bar] + word_drop);
-        const auto word = std::span(sprites).subspan(first);
-        const float post = (left + post_edges[bar]) * layout.scale;
-        cut_off(word, comes_from_the_left ? post : 0.0F, comes_from_the_left ? screen_width : post);
-        if (state.unavailable.contains(entry)) {
-            for (auto& glyph : word) {
-                glyph.colour = grey_word;
-            }
-        }
+        canvas.write_centred(word_font, words.at(entries[bar]), middle, click_tops[bar] + word_drop,
+                             state.unavailable.contains(entries[bar]) ? grey_text : white_text);
+        const float post = screen.left + post_edges[bar] * screen.scale;
+        cut_off(std::span(sprites).subspan(first), comes_from_the_left ? post : 0.0F,
+                comes_from_the_left ? screen_width : post);
     }
 }
 

@@ -26,14 +26,16 @@ that is given. Numbers in the columns "Text" are those of `D6STRING.DAT`.
 
 - **A choice** has an arrow at either side. In the Collector's Edition it stops at its first and its last value. In
   Steam it goes round, except for the resolution, which stops.
-- **A slider** goes from 0 to 100. The player drags the thumb, or clicks on the arrows at its ends for one step.
+- **A slider** goes from 0 to 100. The player drags the thumb. The bitmaps show an arrow at either end, but a click
+  there, or on the rail, does nothing in either version.
 - **Everything applies at once.** In the Collector's Edition also while the thumb moves. In Steam a slider applies when
   the thumb is let go, and the volumes and the gamma also while it moves.
 - **Every change writes both files**, the options and the keys (`gameopt.dat` or `config.dat`, and `default.kbd`).
 - **The resolution waits.** The main menu and the options of the Collector's Edition are always 800 × 600, and the new
   size comes with the next game. Steam wants a restart, and says so in a tooltip (5289) while the pointer is on it.
-- **A volume is heard.** When its thumb is let go, the game plays a sound of that kind: 431 for the master volume and the
-  effects, 698 for the speech and 503 for the ambient sounds. The music is heard anyway.
+- **A volume is heard.** When its thumb is let go, the game plays a sound of that kind: 431 for the master volume and
+  the effects, 698 for the speech and 503 for the ambient sounds. The music is heard anyway. The Collector's Edition
+  plays nothing if the value did not change while the thumb was held.
 - **DEFAULTS** sets every option of the page back, the resolution too: 800 × 600, and in Steam 1,280 × 1,024.
 - The Collector's Edition does not apply the difficulty and the encounters for a player who has joined a network game.
 - Escape closes the screen in Steam. In the Collector's Edition no key does anything, except while a key is being set.
@@ -113,7 +115,8 @@ DISTANCE keep their keys, unless the player edits `default.kbd`.
 ## The screen of the Collector's Edition
 
 The backdrop is `savegfx/dl_blank.bmp`, the castle gate of [the main menu](main-menu.md) without its moving parts. The
-other bitmaps are in `savegfx/` too. Every arrow, button and field makes [sound](../audio.md#interface) 23.
+other bitmaps are in `savegfx/` too. In the boxes and the buttons, pure green is transparent. Every arrow, button and
+field makes [sound](../audio.md#interface) 23, an arrow also when its choice is already at the end. A thumb is silent.
 
 **The buttons** are 93 × 23 at 357, with the word in the font of slot 5.
 
@@ -130,7 +133,16 @@ and 569 in the font of slot 6 (4035 and 4036, or 4038 and 4039).
 
 The label is in the font of slot 6, and the value in the font of slot 1, 6 below y. Both are centred on the column
 "Centre". The box is `conf_opboxL.bmp` (145 × 21) or `conf_opboxS.bmp` (101 × 21), at 2 left of the left arrow and 1
-above y. It has the arrows in it. An arrow can be clicked on 20 × 20 pixels.
+above y. It has the arrows in it, and it is drawn over the label. An arrow can be clicked on 20 × 20 pixels.
+
+The words of the values are texts too. The left arrow goes towards the first:
+
+| Option | Texts of its values |
+|---|---|
+| Monster difficulty | 4002 to 4004: EASY, NORMAL, HARD |
+| Random encounters | 4005 to 4007: LESS, NORMAL, MORE |
+| Screen resolution | 4010 to 4014 |
+| All the others | 4008 and 4009: OFF, ON |
 
 | Option | Left arrow | Right arrow | y | Centre | Label at | Box |
 |---|---|---|---|---|---|---|
@@ -147,8 +159,11 @@ above y. It has the arrows in it. An arrow can be clicked on 20 × 20 pixels.
 ### The sliders
 
 The rail is `conf_sliderL.bmp` (214 × 22) or `conf_sliderS.bmp` (122 × 22). The thumb is a skull,
-`HSLIDERSKULL`. Its left edge is at the start of its way, plus the value times the width of the way over 100. The number
-is in the middle of the rail in the font of slot 1. The gamma shows its factor there, with two decimals.
+`HSLIDERSKULL` (10 wide). Its left edge is at the start of its way, plus the value times the width of the way over 100,
+rounded. While it is dragged, it keeps its distance to the pointer.
+
+The number lies over the thumb, in the font of slot 1. It is 1 below the y of the thumb, and centred on the middle of
+the way plus 5, half of the thumb. The gamma shows its factor there, with two decimals.
 
 | Option | Centre of the label, y | Rail | Way of the thumb: from, width, y |
 |---|---|---|---|
@@ -173,10 +188,11 @@ Two columns have 16 rows each, 22 pixels apart. The last two rows on the right a
 | The label, in the font of slot 6, ends at | 145 | 644 | 165 |
 | The box `conf_keybox.bmp`, 137 × 21 | 148 | 646 | 160 |
 | The first key and the second key, in the font of slot 1 | 173, 221 | 672, 720 | 167 |
-| Where a click sets the first key, and the second, 20 × 20 | 151, 264 | 650, 763 | 161 |
+| Where a click sets the first key, and the second, 20 × 20 | 150, 264 | 649, 763 | 161 |
 
 The box that asks for a key is `keydlg.bmp`, 196 × 128 at 299, 284. Four lines are centred on 403: the command at 305 in
-the font of slot 11, then texts 4015, 4016 and 4017 at 344, 358 and 372 in the font of slot 13.
+the font of slot 11, then texts 4015, 4016 and 4017 at 344, 358 and 372 in the font of slot 13. No button and no field
+answers while it is open.
 
 ## The screen of Steam
 
@@ -318,10 +334,10 @@ So nobody sees this text. It may be left from a demo: *a guess*.
 
 ## What this engine does
 
-A game of the Collector's Edition has the page of the mouse and the help, with their three keys. There is no screen for
-the options or the keys yet. The key Pause opens [a plain window](../../playing.md#settings) in play. Its changes apply
-at once and are written to [`settings.json`](../../formats/configuration.md#what-this-engine-does). The keys can be
-changed only in that file.
+A game of the Collector's Edition has the page of the mouse and the help, with their three keys. The screen of its
+options is built, but the game does not open it yet. The key Pause opens [a plain window](../../playing.md#settings) in
+play. Its changes apply at once and are written to
+[`settings.json`](../../formats/configuration.md#what-this-engine-does). The keys can be changed only in that file.
 
 **The page of the mouse** is `ui::MousePage` (`engine/ui/mouse_page.h`): what it looks like, what the pointer is on, and
 the values until it closes. **The help** is `ui::HelpPage` (`engine/ui/help_page.h`), with the table of its pages.
@@ -336,6 +352,17 @@ Collector's Edition, so they look the same with every skin.
   program applies and writes them. A screen for the options can change `Ui::options_` in the same way.
 - **Z writes the lock to the file**, unlike the game, so the lock stays as the player left it.
 - **The help of a new game** opens as the game begins (`Ui::begin_the_game`), whatever screen the character was made on.
+
+**The screen of the options of the Collector's Edition** is three parts. `ui::OptionsPage` (`engine/ui/options_page.h`)
+is the settings, `ui::KeysPage` (`engine/ui/keys_page.h`) the keys, and `ui::OptionsScreen`
+(`engine/ui/options_screen.h`) what both have: the backdrop, the three buttons and the lines below. On a wide screen the
+layout of 800 × 600 is in the middle, with black beside it.
+
+- **The parts only draw and say what a click does.** `OptionsPage::State` tells which option has changed and which thumb
+  was let go, and the caller applies, writes and plays it. `KeysPage::State` tells which field waits for a key, and the
+  caller takes the key.
+- **An option can be unavailable.** It stays on the page, grey, and answers nothing. The original has no such state.
+- **The two empty rows of the keys** can show two more commands.
 
 | Option of the original | In this engine |
 |---|---|
@@ -369,14 +396,16 @@ These settings of this engine have no place on the pages of either version:
 |---|---|---|
 | The screen of the options, with both pages | `00436460` | `005078a0` |
 | Draws it | – | `005073c0` |
-| Lays out the settings: labels, values, places of clicks | – | `00440ed0`, `004414f0`, `004419a0`, `00441c90` |
+| Lays out the settings: labels, values, places of clicks | `00435840`, `00435cb0`, `00435520` | `00440ed0`, `004414f0`, `004419a0`, `00441c90` |
 | Something drawn for each object that has a light, and only with SHADOWS on | `0046a490` | |
+| Drags a thumb; draws the number of a slider | `00433b40`, `00433960` | |
 | Steps a choice | `00433930` | `00441da0`, `00441de0` for the resolution |
 | A slider is let go: the sounds | `00434c80` | `00440440` |
 | Applies all options | `00434dd0` | `00441260` |
 | The defaults; sets them | `00601e30`, `00434ef0` | `00752848`, `004413c0` |
 | Writes the options, and the keys | `004333a0`, `00437c00` | `00440010`, `004443d0` |
 | Draws the page of the keys | `00435e10` | `004424f0` |
+| The places of clicks on the page of the keys | `00435630` | |
 | The commands of the page | `00602558` | `00752e50` |
 | The keys that can be taken | `00601e88`, 87 keys | `007528b0`, 72 keys |
 | Takes a key from the other commands | `00435ff0` | `00440660` |
