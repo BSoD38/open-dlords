@@ -24,26 +24,29 @@ struct UiPart {
 inline constexpr auto ui_parts = [] {
     using odl::data::UiRole;
     using odl::data::UiSkin;
-    std::array<UiPart, odl::data::ui_role_count + 15> parts{};
+    constexpr auto built = std::to_array<UiPart>({
+        {UiRole::Vitals, UiSkin::Collectors, true},
+        {UiRole::Breath, UiSkin::Collectors, false},
+        {UiRole::Breath, UiSkin::Custom, true},
+        {UiRole::Vitals, UiSkin::Steam, false},
+        {UiRole::Breath, UiSkin::Steam, false, UiRole::Vitals},
+        {UiRole::Lock, UiSkin::Collectors, true},
+        {UiRole::Lock, UiSkin::Steam, true},
+        {UiRole::Character, UiSkin::Collectors, false},
+        {UiRole::Inventory, UiSkin::Steam, false},
+        {UiRole::Character, UiSkin::Steam, false},
+        {UiRole::Inventory, UiSkin::Collectors, false},
+        {UiRole::Notices, UiSkin::Steam, false},
+        {UiRole::Compass, UiSkin::Collectors, true},
+        {UiRole::MessageBox, UiSkin::Collectors, true},
+        {UiRole::MessageBox, UiSkin::Steam, false},
+    });
+    std::array<UiPart, odl::data::ui_role_count + built.size()> parts{};
     for (std::size_t i = 0; i < odl::data::ui_role_count; ++i) {
         parts[i] = {static_cast<UiRole>(i), UiSkin::Plain, true};
     }
-    parts[odl::data::ui_role_count] = {UiRole::Vitals, UiSkin::Collectors, true};
-    parts[odl::data::ui_role_count + 1] = {UiRole::Breath, UiSkin::Collectors, false};
-    parts[odl::data::ui_role_count + 2] = {UiRole::Breath, UiSkin::Custom, true};
-    parts[odl::data::ui_role_count + 3] = {UiRole::Vitals, UiSkin::Steam, false};
-    parts[odl::data::ui_role_count + 4] = {UiRole::Breath, UiSkin::Steam, false, UiRole::Vitals};
-    parts[odl::data::ui_role_count + 5] = {UiRole::Lock, UiSkin::Collectors, true};
-    parts[odl::data::ui_role_count + 6] = {UiRole::Lock, UiSkin::Steam, true};
-    parts[odl::data::ui_role_count + 7] = {UiRole::Character, UiSkin::Collectors, false};
-    parts[odl::data::ui_role_count + 8] = {UiRole::Inventory, UiSkin::Steam, false};
-    parts[odl::data::ui_role_count + 9] = {UiRole::Character, UiSkin::Steam, false};
-    parts[odl::data::ui_role_count + 10] = {UiRole::Inventory, UiSkin::Collectors, false};
-    parts[odl::data::ui_role_count + 11] = {UiRole::Notices, UiSkin::Steam, false};
-    parts[odl::data::ui_role_count + 12] = {UiRole::Compass, UiSkin::Collectors, true};
-    parts[odl::data::ui_role_count + 13] = {UiRole::MessageBox, UiSkin::Collectors, true};
-    parts[odl::data::ui_role_count + 14] = {UiRole::MessageBox, UiSkin::Steam, false};
     parts[static_cast<std::size_t>(UiRole::Compass)] = {UiRole::Compass, UiSkin::Steam, false};
+    std::ranges::copy(built, parts.begin() + odl::data::ui_role_count);
     return parts;
 }();
 
