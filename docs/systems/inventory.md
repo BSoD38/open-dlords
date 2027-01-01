@@ -273,7 +273,8 @@ Whatever gives an item adds it without a slot (`Character::give`). `Simulation` 
 book or into its slot, with `Inventory::put_in_slots`, at the end of every update and as the
 player picks something up, and lays what does not fit on the ground beside the player. The kit of a new
 character and an older saved game get their slots in the same way. `Inventory::move` moves an item
-from slot to slot, and `Play::move_item` has the player do it, for the bags.
+from slot to slot, and `Play::move_item` has the player do it, for the bags and the equipment
+window.
 
 `Simulation::use_item` has the player use an item, and `LevelScene::dress_player` and
 `OverworldScene::dress_player` show what it wears and holds now, and have the player [stand

@@ -442,9 +442,8 @@ own, which neither game has, made of the art of the install.
 - [the pack](ui-pages.md#what-the-code-here-does) of the Collector's Edition, in a game of the
   Collector's Edition alone;
 - [the bags of Steam](ui-pages.md#what-the-code-here-does) for the pack, in a game of Steam;
-- the two windows of Steam for the character, in a game of Steam: [the classes and the
-  skills](ui-pages.md#what-the-code-here-does), and the equipment, which is not drawn yet and has the
-  plain window in its place;
+- the two windows of Steam for the character, in a game of Steam: [the equipment, and the classes and
+  the skills](ui-pages.md#what-the-code-here-does);
 - [the custom breath meter](#the-custom-breath-meter), in a game of either version.
 
 ### Which part shows a role
@@ -832,8 +831,8 @@ its sprites.
 ## Not there yet
 
 - The widgets, and every part that is not a plain one, but for the status bar, the player
-  frame, the two lock screens, the character page of the Collector's Edition, the bags of Steam
-  and the custom breath meter.
+  frame, the two lock screens, the pack and the character page of the Collector's Edition, the
+  bags and the two windows of the character of Steam, and the custom breath meter.
 - The rest of the player frame of Steam: the frame of another creature and the entries of
   the other players.
 - A custom part as a mod by itself, written against an API for scripts, in Lua or the

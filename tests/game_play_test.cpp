@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <map>
@@ -131,6 +132,125 @@ void change_from(const level::PlayerOutfit& before, Play& play) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
+
+std::unique_ptr<SDL_Window, void (*)(SDL_Window*)> hidden_window(int width, int height) {
+    std::unique_ptr<SDL_Window, void (*)(SDL_Window*)> window(SDL_CreateWindow("", width, height, SDL_WINDOW_HIDDEN),
+                                                              SDL_DestroyWindow);
+    REQUIRE(window != nullptr);
+    return window;
+}
+
+// A game of Steam with its windows, on a screen with half of its layout across and down. Places are in pixels of the
+// layout. Needs a `platform::Sdl`.
+struct SteamScreen {
+    using Button = Pointer::Button;
+    struct At {
+        float x = 0;
+        float y = 0;
+    };
+    // Beside the bags and the equipment window.
+    static constexpr At beside{200.0F, 800.0F};
+
+    SteamScreen(const render::Device& graphics, const std::filesystem::path& root)
+        : game(root), target(graphics, {640, 512}),
+          play(std::make_unique<Play>(graphics, target.render_pass(), game, quiet())),
+          overlay(window.get(), graphics, target.render_pass()), ui(game, graphics, target.render_pass()) {}
+
+    // The number of the first item that `is_wanted`.
+    template <typename Wanted>
+    std::int32_t first_item(Wanted is_wanted) const {
+        std::size_t number = 1;
+        while (!is_wanted(game.tables.items.item(number))) {
+            ++number;
+        }
+        return static_cast<std::int32_t>(number);
+    }
+    data::Character::Carried in_slot(std::uint16_t slot) const {
+        const auto place = play->character().place_in(slot);
+        return place ? play->character().carried[*place] : data::Character::Carried{};
+    }
+
+    // Returns the number of visible plain windows.
+    int shown() {
+        play->advance(frame, {});
+        overlay.begin_frame();
+        ui.advance(frame, *play);
+        ui.show(*play);
+        target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                ui.draw(commands, extent, *play);
+                overlay.draw(commands);
+            },
+            play->clear_colour());
+        return ImGui::GetIO().MetricsRenderWindows;
+    }
+    // Of what `ui` draws inside a rectangle.
+    int light_in(float left, float top, float right, float bottom) {
+        const auto drawn = target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+            {0.0F, 0.0F, 0.0F, 1.0F});
+        int light = 0;
+        for (auto y = static_cast<std::size_t>(top / 2.0F); y < static_cast<std::size_t>(bottom / 2.0F); ++y) {
+            for (auto x = static_cast<std::size_t>(left / 2.0F); x < static_cast<std::size_t>(right / 2.0F); ++x) {
+                light += std::to_integer<int>(drawn.rgba[(y * drawn.width + x) * 4]);
+            }
+        }
+        return light;
+    }
+    int light_on_the_pointer() {
+        move_to(beside);
+        return light_in(beside.x + 4.0F, beside.y + 4.0F, beside.x + 40.0F, beside.y + 40.0F);
+    }
+
+    bool send(SDL_Event event) {
+        event.motion.windowID = SDL_GetWindowID(window.get());
+        return ui.handle(event, *play);
+    }
+    bool press_key(SDL_Scancode scancode) { return ui.handle(key(scancode, true), *play); }
+    void move_to(At at) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_MOUSE_MOTION;
+        event.motion.x = at.x / 2.0F;
+        event.motion.y = at.y / 2.0F;
+        CHECK(send(event));
+    }
+    void put(Button button, bool down, At at) {
+        SDL_Event event{};
+        event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+        event.button.button = button == Button::Left ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
+        event.button.down = down;
+        event.button.x = at.x / 2.0F;
+        event.button.y = at.y / 2.0F;
+        CHECK(send(event));
+    }
+    void press(Button button, At at) {
+        put(button, true, at);
+        put(button, false, at);
+    }
+    void drag(std::uint16_t from, At to) {
+        put(Button::Left, true, middle_of(from));
+        move_to(to);
+        put(Button::Left, false, to);
+    }
+    // Of a slot of the equipment window, or of the bags when the key has opened them.
+    static At middle_of(std::uint16_t slot) {
+        using ui::SteamBags;
+        const auto bag = std::ranges::find(opened, slot / SteamBags::slot_count) - opened.begin();
+        const auto place = data::PackSlot::is_worn(slot)
+                               ? ui::SteamEquipment::slot_place(slot - data::PackSlot::Helmet)
+                               : SteamBags::slot_place(static_cast<std::size_t>(bag), slot % SteamBags::slot_count);
+        return {place.x + 26.0F, place.y + 26.0F};
+    }
+
+    // The order in which the key opens the bags.
+    static constexpr std::array<std::size_t, 6> opened{0, 1, 3, 4, 5, 2};
+    const std::unique_ptr<SDL_Window, void (*)(SDL_Window*)> window = hidden_window(640, 512);
+    const LoadedGame game;
+    render::OffscreenTarget target;
+    const std::unique_ptr<Play> play;
+    platform::Overlay overlay;
+    Ui ui;
+};
 
 } // namespace
 
@@ -3494,44 +3614,32 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         }
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
         const platform::Sdl sdl;
-        const std::unique_ptr<SDL_Window, void (*)(SDL_Window*)> window(
-            SDL_CreateWindow("", 640, 512, SDL_WINDOW_HIDDEN), SDL_DestroyWindow);
-        REQUIRE(window != nullptr);
-        const LoadedGame game(root);
-        // Half of Steam's layout across and down.
-        render::OffscreenTarget target(*graphics, {640, 512});
-        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, quiet());
-        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
-        Ui ui(game, *graphics, target.render_pass());
+        SteamScreen screen(*graphics, root);
+        const auto& play = screen.play;
+        auto& ui = screen.ui;
+        const auto& items = screen.game.tables.items;
 
-        const auto& items = game.tables.items;
-        const auto first = [&](const auto& is_wanted) {
-            std::size_t number = 1;
-            while (!is_wanted(items.item(number))) {
-                ++number;
-            }
-            return static_cast<std::int32_t>(number);
-        };
-        const auto armour = first([](const ItemRecord& item) {
+        const auto armour = screen.first_item([](const ItemRecord& item) {
             return item.category == ItemRecord::Armour && item.durability > 60 && item.invoke == 0;
         });
-        const auto potion = first([](const ItemRecord& item) {
+        const auto potion = screen.first_item([](const ItemRecord& item) {
             return item.category == ItemRecord::Potion && item.use_effect == ItemRecord::RestoreHealth &&
                    item.has(ItemRecord::Stackable) && item.world_model != 0;
         });
-        const auto kit =
-            first([](const ItemRecord& item) { return item.category == ItemRecord::Tool && item.kind == 1; });
-        const auto letter = first([](const ItemRecord& item) {
+        const auto kit = screen.first_item(
+            [](const ItemRecord& item) { return item.category == ItemRecord::Tool && item.kind == 1; });
+        const auto letter = screen.first_item([](const ItemRecord& item) {
             return item.category == ItemRecord::Letter && item.pickup_text != 0 && item.invoke == 0;
         });
-        const auto scroll = first([](const ItemRecord& item) { return item.category == ItemRecord::Scroll; });
+        const auto scroll =
+            screen.first_item([](const ItemRecord& item) { return item.category == ItemRecord::Scroll; });
         auto save = play->save();
         auto& character = *save.players.front().character;
         // Without Scribe, which can spare a scroll.
         for (std::uint8_t skill = 0; skill < 26; ++skill) {
             character.skills[skill] = 5;
         }
-        const auto page = first([&](const ItemRecord& item) {
+        const auto page = screen.first_item([&](const ItemRecord& item) {
             const auto number = static_cast<std::int32_t>(&item - items.items.data()) + 1;
             return item.category == ItemRecord::ArcaneSpell && play->spell_book().can_learn(character, number);
         });
@@ -3545,201 +3653,340 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         character.carried.push_back({.item = scroll, .amount = 2, .slot = first_potion + 3});
         character.carried.push_back({.item = letter, .slot = PackSlot::Keys});
         play->load(save);
-        const auto in_slot = [&](std::uint16_t slot) {
-            const auto place = play->character().place_in(slot);
-            return place ? play->character().carried[*place] : data::Character::Carried{};
-        };
 
-        // Returns the number of visible plain windows.
-        const auto shown = [&] {
-            play->advance(frame, {});
-            overlay.begin_frame();
-            ui.advance(frame, *play);
-            ui.show(*play);
-            target.render(
-                [&](VkCommandBuffer commands, VkExtent2D extent) {
-                    ui.draw(commands, extent, *play);
-                    overlay.draw(commands);
-                },
-                play->clear_colour());
-            return ImGui::GetIO().MetricsRenderWindows;
-        };
-        // Of what `ui` draws inside a rectangle of the layout.
-        const auto light_in = [&](float left, float top, float right, float bottom) {
-            const auto drawn = target.render(
-                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
-                {0.0F, 0.0F, 0.0F, 1.0F});
-            int light = 0;
-            for (auto y = static_cast<std::size_t>(top / 2.0F); y < static_cast<std::size_t>(bottom / 2.0F); ++y) {
-                for (auto x = static_cast<std::size_t>(left / 2.0F); x < static_cast<std::size_t>(right / 2.0F); ++x) {
-                    light += std::to_integer<int>(drawn.rgba[(y * drawn.width + x) * 4]);
-                }
-            }
-            return light;
-        };
-        struct At {
-            float x = 0;
-            float y = 0;
-        };
-        const auto send = [&](SDL_Event event) {
-            event.motion.windowID = SDL_GetWindowID(window.get());
-            return ui.handle(event, *play);
-        };
-        const auto move_to = [&](At at) {
-            SDL_Event event{};
-            event.type = SDL_EVENT_MOUSE_MOTION;
-            event.motion.x = at.x / 2.0F;
-            event.motion.y = at.y / 2.0F;
-            CHECK(send(event));
-        };
-        const auto put = [&](Button button, bool down, At at) {
-            SDL_Event event{};
-            event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
-            event.button.button = button == Button::Left ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
-            event.button.down = down;
-            event.button.x = at.x / 2.0F;
-            event.button.y = at.y / 2.0F;
-            CHECK(send(event));
-        };
-        const auto press = [&](Button button, At at) {
-            put(button, true, at);
-            put(button, false, at);
-        };
-        // The order in which the key opens the bags.
-        constexpr std::array<std::size_t, 6> opened{0, 1, 3, 4, 5, 2};
-        const auto middle_of = [&](std::uint16_t slot) {
-            const auto bag = std::ranges::find(opened, slot / SteamBags::slot_count) - opened.begin();
-            const auto place = SteamBags::slot_place(static_cast<std::size_t>(bag), slot % SteamBags::slot_count);
-            return At{place.x + 26.0F, place.y + 26.0F};
-        };
-        const auto drag = [&](std::uint16_t from, At to) {
-            put(Button::Left, true, middle_of(from));
-            move_to(to);
-            put(Button::Left, false, to);
-        };
-        constexpr At beside{200.0F, 700.0F};
-        const auto light_on_the_pointer = [&] {
-            move_to(beside);
-            return light_in(beside.x + 4.0F, beside.y + 4.0F, beside.x + 40.0F, beside.y + 40.0F);
-        };
-
-        shown();
-        CHECK(light_in(600.0F, 0.0F, 1280.0F, 1024.0F) == 0);
-        CHECK(ui.handle(key(SDL_SCANCODE_I, true), *play));
+        screen.shown();
+        CHECK(screen.light_in(600.0F, 0.0F, 1280.0F, 1024.0F) == 0);
+        CHECK(screen.press_key(SDL_SCANCODE_I));
         CHECK(ui.is_open());
-        CHECK(shown() == 0);
-        CHECK(light_in(622.0F, 75.0F, 1270.0F, 922.0F) > 100000);
+        CHECK(screen.shown() == 0);
+        CHECK(screen.light_in(622.0F, 75.0F, 1270.0F, 922.0F) > 100000);
 
         // Within a bag, from one bag to another, and by a second press onto an item, which goes the other way.
-        drag(first_potion, middle_of(first_potion + 5));
-        CHECK(in_slot(first_potion + 5).item == potion);
-        CHECK(in_slot(first_potion + 5).amount == 3);
-        CHECK(in_slot(first_potion).item == 0);
-        drag(PackSlot::Armour, middle_of(PackSlot::Junk + 19));
-        CHECK(in_slot(PackSlot::Junk + 19).item == armour);
-        press(Button::Left, middle_of(first_potion + 5));
-        CHECK(light_on_the_pointer() > 0);
-        press(Button::Left, middle_of(PackSlot::Junk + 19));
-        CHECK(light_on_the_pointer() == 0);
-        CHECK(in_slot(PackSlot::Junk + 19).item == potion);
-        CHECK(in_slot(first_potion + 5).item == armour);
-        press(Button::Left, middle_of(first_potion + 5));
-        press(Button::Left, middle_of(PackSlot::Junk + 19));
+        screen.drag(first_potion, screen.middle_of(first_potion + 5));
+        CHECK(screen.in_slot(first_potion + 5).item == potion);
+        CHECK(screen.in_slot(first_potion + 5).amount == 3);
+        CHECK(screen.in_slot(first_potion).item == 0);
+        screen.drag(PackSlot::Armour, screen.middle_of(PackSlot::Junk + 19));
+        CHECK(screen.in_slot(PackSlot::Junk + 19).item == armour);
+        screen.press(Button::Left, screen.middle_of(first_potion + 5));
+        CHECK(screen.light_on_the_pointer() > 0);
+        screen.press(Button::Left, screen.middle_of(PackSlot::Junk + 19));
+        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(screen.in_slot(PackSlot::Junk + 19).item == potion);
+        CHECK(screen.in_slot(first_potion + 5).item == armour);
+        screen.press(Button::Left, screen.middle_of(first_potion + 5));
+        screen.press(Button::Left, screen.middle_of(PackSlot::Junk + 19));
 
         // The slot of what is on the pointer is darker. Losing the focus and closing the bags let go of it.
         const auto light_of_the_slot = [&](std::uint16_t slot) {
-            const auto [x, y] = middle_of(slot);
-            return light_in(x - 20.0F, y - 20.0F, x + 20.0F, y + 20.0F);
+            const auto [x, y] = screen.middle_of(slot);
+            return screen.light_in(x - 20.0F, y - 20.0F, x + 20.0F, y + 20.0F);
         };
-        move_to(beside);
+        screen.move_to(screen.beside);
         const int before = light_of_the_slot(PackSlot::Junk + 19);
-        put(Button::Left, true, middle_of(PackSlot::Junk + 19));
-        move_to(beside);
+        screen.put(Button::Left, true, screen.middle_of(PackSlot::Junk + 19));
+        screen.move_to(screen.beside);
         CHECK(light_of_the_slot(PackSlot::Junk + 19) != before);
         SDL_Event lost{};
         lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
-        send(lost);
-        put(Button::Left, false, middle_of(first_potion));
-        CHECK(light_on_the_pointer() == 0);
-        press(Button::Left, middle_of(PackSlot::Junk + 19));
-        CHECK(light_on_the_pointer() > 0);
-        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        screen.send(lost);
+        screen.put(Button::Left, false, screen.middle_of(first_potion));
+        CHECK(screen.light_on_the_pointer() == 0);
+        screen.press(Button::Left, screen.middle_of(PackSlot::Junk + 19));
+        CHECK(screen.light_on_the_pointer() > 0);
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         CHECK(!ui.is_open());
-        shown();
-        CHECK(ui.handle(key(SDL_SCANCODE_I, true), *play));
-        shown();
-        CHECK(light_on_the_pointer() == 0);
-        press(Button::Left, middle_of(first_potion));
-        CHECK(in_slot(PackSlot::Junk + 19).item == armour);
+        screen.shown();
+        CHECK(screen.press_key(SDL_SCANCODE_I));
+        screen.shown();
+        CHECK(screen.light_on_the_pointer() == 0);
+        screen.press(Button::Left, screen.middle_of(first_potion));
+        CHECK(screen.in_slot(PackSlot::Junk + 19).item == armour);
 
         // The kit mends what is pressed until a right press.
-        press(Button::Right, middle_of(first_potion + 1));
-        CHECK(light_on_the_pointer() > 0);
-        press(Button::Left, middle_of(first_potion + 5));
-        CHECK(in_slot(first_potion + 5).item == potion);
-        press(Button::Left, middle_of(PackSlot::Junk + 19));
-        CHECK(in_slot(PackSlot::Junk + 19).condition > 10);
-        CHECK(in_slot(first_potion + 1).item == kit);
-        press(Button::Right, middle_of(PackSlot::Junk + 19));
-        CHECK(light_on_the_pointer() == 0);
+        screen.press(Button::Right, screen.middle_of(first_potion + 1));
+        CHECK(screen.light_on_the_pointer() > 0);
+        screen.press(Button::Left, screen.middle_of(first_potion + 5));
+        CHECK(screen.in_slot(first_potion + 5).item == potion);
+        screen.press(Button::Left, screen.middle_of(PackSlot::Junk + 19));
+        CHECK(screen.in_slot(PackSlot::Junk + 19).condition > 10);
+        CHECK(screen.in_slot(first_potion + 1).item == kit);
+        screen.press(Button::Right, screen.middle_of(PackSlot::Junk + 19));
+        CHECK(screen.light_on_the_pointer() == 0);
 
         // A spell goes to the book, and a line says so.
-        CHECK(shown() == 0);
+        CHECK(screen.shown() == 0);
         const int without_a_line = ImGui::GetIO().MetricsRenderVertices;
-        press(Button::Right, middle_of(first_potion + 2));
-        CHECK(in_slot(first_potion + 2).item == 0);
+        screen.press(Button::Right, screen.middle_of(first_potion + 2));
+        CHECK(screen.in_slot(first_potion + 2).item == 0);
         CHECK(std::ranges::any_of(play->character().carried,
                                   [&](const auto& carried) { return carried.item == page && carried.learned; }));
-        shown();
+        screen.shown();
         CHECK(ImGui::GetIO().MetricsRenderVertices > without_a_line);
 
         // A letter opens its text and closes it again.
-        press(Button::Right, middle_of(PackSlot::Keys));
-        shown();
-        CHECK(shown() > 0);
-        press(Button::Right, middle_of(PackSlot::Keys));
-        CHECK(shown() == 0);
+        screen.press(Button::Right, screen.middle_of(PackSlot::Keys));
+        screen.shown();
+        CHECK(screen.shown() > 0);
+        screen.press(Button::Right, screen.middle_of(PackSlot::Keys));
+        CHECK(screen.shown() == 0);
 
-        press(Button::Right, middle_of(first_potion + 3));
+        screen.press(Button::Right, screen.middle_of(first_potion + 3));
         for (int i = 0; i < 180; ++i) {
             play->advance(frame, {});
         }
-        CHECK(in_slot(first_potion + 3).amount == 1);
-        press(Button::Right, middle_of(first_potion + 5));
+        CHECK(screen.in_slot(first_potion + 3).amount == 1);
+        screen.press(Button::Right, screen.middle_of(first_potion + 5));
         CHECK(play->character().hit_points > 1);
-        CHECK(in_slot(first_potion + 5).amount == 2);
+        CHECK(screen.in_slot(first_potion + 5).amount == 2);
 
         // The whole stack is dropped, wherever the pointer is.
-        press(Button::Left, middle_of(first_potion + 5));
-        press(Button::Right, beside);
-        CHECK(in_slot(first_potion + 5).item == 0);
+        screen.press(Button::Left, screen.middle_of(first_potion + 5));
+        screen.press(Button::Right, screen.beside);
+        CHECK(screen.in_slot(first_potion + 5).item == 0);
         CHECK(std::ranges::any_of(std::as_const(*play).simulation().items().all(), [&](const auto& each) {
             return each.carried && each.carried->item == potion && each.carried->amount == 2;
         }));
 
         // The cross of the bag that was opened last closes it. The description of an item is left of its slot, beside
         // the one bag that is left.
-        for (std::size_t bag = opened.size(); --bag > 1;) {
+        for (std::size_t bag = screen.opened.size(); --bag > 1;) {
             const auto corner = SteamBags::slot_place(bag, 0);
-            press(Button::Left, {corner.x + 263.0F, corner.y - 17.0F});
+            screen.press(Button::Left, {corner.x + 263.0F, corner.y - 17.0F});
         }
-        CHECK(shown() == 0);
-        const auto light_beside_the_bags = [&] { return light_in(700.0F, 75.0F, 940.0F, 1024.0F); };
-        move_to(beside);
+        CHECK(screen.shown() == 0);
+        const auto light_beside_the_bags = [&] { return screen.light_in(700.0F, 75.0F, 940.0F, 1024.0F); };
+        screen.move_to(screen.beside);
         CHECK(light_beside_the_bags() == 0);
-        press(Button::Left, middle_of(PackSlot::Armour));
+        screen.press(Button::Left, screen.middle_of(PackSlot::Armour));
         CHECK(light_beside_the_bags() == 0);
         play->move_item(PackSlot::Junk + 19, PackSlot::Armour);
-        move_to(middle_of(PackSlot::Armour));
+        screen.move_to(screen.middle_of(PackSlot::Armour));
         CHECK(light_beside_the_bags() > 1000);
 
-        // The plain windows of the character and of the pack, which has what is worn.
-        CHECK(ui.handle(key(SDL_SCANCODE_C, true), *play));
-        shown();
-        CHECK(shown() == 2);
-        CHECK(ui.handle(key(SDL_SCANCODE_ESCAPE, true), *play));
+        CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         CHECK(!ui.is_open());
-        CHECK(shown() == 0);
+        CHECK(screen.shown() == 0);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+TEST_CASE("game data: in a game of Steam the player puts on and takes off what it wears between its bags and the "
+          "equipment window") {
+    using Button = Pointer::Button;
+    using data::ItemRecord;
+    using data::PackSlot;
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        SteamScreen screen(*graphics, root);
+        const auto& play = screen.play;
+        constexpr std::uint16_t a_helmet = 5;
+        const auto helmet = screen.first_item([](const ItemRecord& item) {
+            return item.category == ItemRecord::Armour && item.kind == a_helmet && !item.has(ItemRecord::FemaleOnly);
+        });
+        const auto melee_weapon = [&](bool two_handed) {
+            return screen.first_item([&](const ItemRecord& item) {
+                return item.category == ItemRecord::Weapon && item.kind == 0 && item.skill > 0 &&
+                       item.has(ItemRecord::TwoHanded) == two_handed;
+            });
+        };
+        const auto sword = melee_weapon(false);
+        const auto two_handed = melee_weapon(true);
+        const auto shield =
+            screen.first_item([](const ItemRecord& item) { return item.category == ItemRecord::Shield; });
+        const auto potion =
+            screen.first_item([](const ItemRecord& item) { return item.category == ItemRecord::Potion; });
+        auto save = play->save();
+        auto& character = *save.players.front().character;
+        for (std::uint8_t skill = 0; skill < 26; ++skill) {
+            character.skills[skill] = 5;
+        }
+        character.attribute_points = 0;
+        character.carried = {{.item = sword, .worn = true, .slot = PackSlot::MainHand},
+                             {.item = two_handed, .slot = PackSlot::Weapons},
+                             {.item = shield, .slot = PackSlot::Armour},
+                             {.item = helmet, .slot = PackSlot::Armour + 1},
+                             {.item = potion, .slot = PackSlot::Potions}};
+        play->load(save);
+
+        const auto light_of_the_window = [&] { return screen.light_in(16.0F, 152.0F, 516.0F, 750.0F); };
+        screen.shown();
+        CHECK(light_of_the_window() == 0);
+        CHECK(screen.press_key(SDL_SCANCODE_I));
+        CHECK(screen.press_key(SDL_SCANCODE_C));
+        CHECK(screen.shown() == 0);
+        CHECK(light_of_the_window() > 100000);
+
+        // By a drag and by two presses, from a bag and to another slot of it.
+        const auto wears = [&](std::uint16_t slot, std::int32_t item) {
+            return screen.in_slot(slot).item == item && screen.in_slot(slot).worn;
+        };
+        const auto has = [&](std::uint16_t slot, std::int32_t item) {
+            return screen.in_slot(slot).item == item && !screen.in_slot(slot).worn;
+        };
+        screen.move_to(screen.beside);
+        const int without_a_helmet = light_of_the_window();
+        screen.drag(PackSlot::Armour + 1, screen.middle_of(PackSlot::Helmet));
+        CHECK(wears(PackSlot::Helmet, helmet));
+        CHECK(screen.in_slot(PackSlot::Armour + 1).item == 0);
+        screen.move_to(screen.beside);
+        const int with_a_helmet = light_of_the_window();
+        CHECK(with_a_helmet != without_a_helmet);
+        screen.press(Button::Left, screen.middle_of(PackSlot::Helmet));
+        CHECK(screen.light_on_the_pointer() > 0);
+        // It is grey in its slot.
+        CHECK(light_of_the_window() != with_a_helmet);
+        screen.press(Button::Left, screen.middle_of(PackSlot::Armour + 7));
+        CHECK(has(PackSlot::Armour + 7, helmet));
+        screen.drag(PackSlot::Armour + 7, screen.middle_of(PackSlot::Helmet));
+
+        // What cannot be worn there stays where it was, and what is worn is not dropped.
+        screen.drag(PackSlot::Potions, screen.middle_of(PackSlot::Helmet));
+        CHECK(has(PackSlot::Potions, potion));
+        screen.drag(PackSlot::Helmet, screen.middle_of(PackSlot::Gloves));
+        CHECK(wears(PackSlot::Helmet, helmet));
+        screen.press(Button::Right, screen.middle_of(PackSlot::Helmet));
+        screen.press(Button::Left, screen.middle_of(PackSlot::Helmet));
+        screen.press(Button::Right, screen.beside);
+        CHECK(screen.light_on_the_pointer() == 0);
+        CHECK(wears(PackSlot::Helmet, helmet));
+
+        // A weapon for two hands and a shield take each other off.
+        screen.drag(PackSlot::Armour, screen.middle_of(PackSlot::SecondHand));
+        CHECK(wears(PackSlot::SecondHand, shield));
+        CHECK(wears(PackSlot::MainHand, sword));
+        screen.drag(PackSlot::Weapons, screen.middle_of(PackSlot::MainHand));
+        CHECK(wears(PackSlot::MainHand, two_handed));
+        CHECK(has(PackSlot::Weapons, sword));
+        CHECK(has(PackSlot::Armour, shield));
+        CHECK(screen.in_slot(PackSlot::SecondHand).item == 0);
+        screen.drag(PackSlot::Armour, screen.middle_of(PackSlot::SecondHand));
+        CHECK(wears(PackSlot::SecondHand, shield));
+        CHECK(has(PackSlot::Weapons + 1, two_handed));
+        CHECK(screen.in_slot(PackSlot::MainHand).item == 0);
+
+        // The bags close and leave the window, where an item, an attribute and a number have a description.
+        CHECK(screen.press_key(SDL_SCANCODE_I));
+        screen.shown();
+        const auto light_above_the_belt = [&] { return screen.light_in(110.0F, 480.0F, 430.0F, 560.0F); };
+        const auto light_at_the_right = [&] { return screen.light_in(700.0F, 700.0F, 1260.0F, 924.0F); };
+        screen.move_to(screen.beside);
+        const int undescribed = light_above_the_belt();
+        CHECK(light_at_the_right() == 0);
+        CHECK(play->move_item(PackSlot::Helmet, PackSlot::Armour));
+        screen.move_to(screen.middle_of(PackSlot::Belt));
+        CHECK(light_above_the_belt() == undescribed);
+        screen.move_to(screen.middle_of(PackSlot::SecondHand));
+        CHECK(screen.light_in(520.0F, 300.0F, 1280.0F, 700.0F) > 1000);
+        CHECK(light_at_the_right() == 0);
+        screen.move_to({100.0F, 232.0F});
+        CHECK(light_at_the_right() > 1000);
+        screen.move_to({300.0F, 232.0F});
+        CHECK(light_at_the_right() > 1000);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+TEST_CASE("game data: in a game of Steam the points that the player puts into its attributes can be taken back until "
+          "the equipment window closes, and are neither lost nor spent twice") {
+    using Button = Pointer::Button;
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        SteamScreen screen(*graphics, root);
+        const auto& play = screen.play;
+        const auto& character = play->character();
+        auto save = play->save();
+        auto& saved = *save.players.front().character;
+        saved.attribute_points = 2;
+        const auto attributes = saved.attributes;
+        auto raised = attributes;
+        ++raised[data::Agility];
+        ++raised[data::Strength];
+
+        const auto arrow = [](float x, data::Attribute attribute) {
+            return SteamScreen::At{x, 232.0F + 18.0F * static_cast<float>(attribute)};
+        };
+        const auto put_in = [&](data::Attribute attribute) { screen.press(Button::Left, arrow(330.0F, attribute)); };
+        const auto take_back = [&](data::Attribute attribute) {
+            screen.press(Button::Left, arrow(270.0F, attribute));
+        };
+        const auto open_with = [&](const data::Save& loaded) {
+            play->load(loaded);
+            CHECK(screen.press_key(SDL_SCANCODE_C));
+            screen.shown();
+            REQUIRE(play->bonus_points());
+        };
+        const auto choose = [&] {
+            put_in(data::Agility);
+            put_in(data::Agility);
+            // There is no third one.
+            put_in(data::Honor);
+            take_back(data::Agility);
+            take_back(data::Honor);
+            put_in(data::Strength);
+            CHECK(play->bonus_points()->left(character) == 0);
+            CHECK(character.attributes == attributes);
+        };
+
+        const data::UiChoice plain{.skin = {}, .parts = {{data::UiRole::Character, data::UiSkin::Plain}}};
+        const std::array<std::function<void()>, 6> closings{
+            [&] { screen.put(Button::Left, true, {470.0F, 182.0F}); },
+            [&] { CHECK(screen.press_key(SDL_SCANCODE_C)); },
+            [&] { CHECK(screen.press_key(SDL_SCANCODE_ESCAPE)); },
+            [&] { CHECK(screen.press_key(SDL_SCANCODE_V)); },
+            [&] { CHECK(screen.press_key(SDL_SCANCODE_L)); },
+            [&] { screen.ui.set_skins(screen.game, plain); }};
+        for (std::size_t i = 0; i < closings.size(); ++i) {
+            CAPTURE(i);
+            open_with(save);
+            choose();
+            closings[i]();
+            screen.shown();
+            CHECK(!play->bonus_points());
+            CHECK(character.attributes == raised);
+            CHECK(character.attribute_points == 0);
+            screen.press_key(SDL_SCANCODE_ESCAPE);
+            CHECK(!screen.ui.is_open());
+            screen.shown();
+            CHECK(character.attributes == raised);
+        }
+        screen.ui.set_skins(screen.game, {});
+
+        // The dead raise them too.
+        auto of_the_dead = save;
+        of_the_dead.players.front().character->hit_points = 0;
+        open_with(of_the_dead);
+        choose();
+        screen.press_key(SDL_SCANCODE_ESCAPE);
+        screen.shown();
+        CHECK(character.attributes == raised);
+        CHECK(character.attribute_points == 0);
+
+        // A game that is saved with the window open has the points unspent, and what was put in goes to no other
+        // player.
+        open_with(save);
+        choose();
+        const auto within = play->save();
+        CHECK(within.players.front().character->attributes == attributes);
+        CHECK(within.players.front().character->attribute_points == 2);
+        play->load(within);
+        screen.shown();
+        REQUIRE(play->bonus_points());
+        CHECK(play->bonus_points()->left(character) == 2);
+        screen.press_key(SDL_SCANCODE_ESCAPE);
+        screen.shown();
+        CHECK(character.attributes == attributes);
+        CHECK(character.attribute_points == 2);
         CHECK(graphics->validation_messages() == 0);
     }
 }

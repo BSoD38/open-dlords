@@ -483,8 +483,12 @@ void Ui::show(Play& play) {
     if (play.take_shown_quest() && !windows_.window()) {
         windows_.open(Role::Quests);
     }
+    // Whatever closed the window: a key, its cross, another window, a change of the skins.
+    if (shows_steam_equipment() != play.bonus_points().has_value()) {
+        shows_steam_equipment() ? play.open_equipment_window() : play.close_equipment_window();
+    }
     held_item_.check(play.character());
-    if (windows_.bags().empty()) {
+    if (windows_.bags().empty() && !shows_steam_equipment()) {
         held_item_.let_go();
         letter_ = 0;
     }
@@ -518,10 +522,7 @@ void Ui::show(Play& play) {
         show_talk(*talk, play);
     }
     const auto window = windows_.window();
-    // shortcut: the equipment window of Steam's part for the character is not drawn, so the plain one stands in for it;
-    // take it out as its page is there.
-    const bool stands_in = window == Role::Character && !character_page_ && !shows_steam_classes();
-    if (!window || (!plain(*window) && !stands_in)) {
+    if (!window || !plain(*window)) {
         return;
     }
     switch (*window) {
@@ -530,15 +531,7 @@ void Ui::show(Play& play) {
     case Role::Quests: show_quests(play.character()); break;
     case Role::Inventory: show_items(play); break;
     case Role::Spells: show_spells(play); break;
-    case Role::Character:
-        show_character(play);
-        // shortcut: Steam's bags do not show what is worn, so the plain list of the pack puts it on and takes it off;
-        // remove this with the equipment window.
-        if (steam_bags_) {
-            ImGui::SetNextWindowPos({560.0F, 60.0F}, ImGuiCond_Appearing);
-            show_items(play);
-        }
-        break;
+    case Role::Character: show_character(play); break;
     default: break;
     }
 }

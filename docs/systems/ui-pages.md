@@ -653,6 +653,12 @@ Record 28, 500 × 598, at 16, 152. The slots are places of the layout, 52 × 52,
 The number is that of the slot in the pack. Ammunition has slot 134, but [cannot be put
 on](inventory.md#the-places-on-the-body), and nothing shows it.
 
+[The presses](#what-the-pointer-does) on a slot are those of the bags, also the right one. The slot
+under the pointer has the same record 27 over it, 1 across and 1 down, and the description of its item
+has its left edge 62 right of that of the slot and its lower edge at the top of the slot.
+
+Between the slots the game draws the player itself, in what it wears (`00504870`, `00504a20`).
+
 The texts, from 16, 152:
 
 | What | Font | Where |
@@ -694,10 +700,22 @@ points were put into that attribute since the window opened.
 - What was put in counts with the value that is shown, and with nothing else yet.
 - **Closing the window makes it final** (steam `004ff8a0`): each attribute rises by what was
   put into it, with the gear and without, and the numbers of the character are worked out
-  again. There is no button for it.
+  again. There is no button for it. Whatever closes the window does this: its cross, its key, Esc,
+  another window, a conversation, a shop (`0044c380`).
+- Death closes nothing. The arrows answer a dead player too, and so does the closing.
+- The window stays open through a change of the level, with what was put in.
+- **A saved game loses what is put in**: the points are off those of the player from the press on, and
+  the attributes rise only as the window closes. So do the points of who leaves the game with the
+  window open.
 
-The texts under the pointer: an attribute has the strings from 8200 + 5 × i, a number those
-from 8800 + 4 × i, until an empty one, the first as the title and the others in the font 33.
+What answers the pointer, from 16, 152: the row of an attribute, 190 × 17 at 52, 72 + 18 × i; that of
+a number, 190 × 17 at 272, 72 + 18 × i; the arrow down, 27 × 17 at 242, 72 + 18 × i, and the one up at
+302; the cross, 17 × 17 at 446, 22, which the record 29 lights, from 18, 612.
+
+The texts under the pointer: an attribute has the strings from 8200 + 5 × i, also on its arrows, and a
+number those from 8800 + 4 × i, until an empty one, the first as the title and the others in the font
+33 (`004f8f40`, `004f8ff0`). The frame ends at 1260 to the right and at 924 below. It is over the bags,
+as all of this window is.
 
 ### The class and skill window
 
@@ -750,9 +768,9 @@ Record 39 of the texture 10, 562 × 635, at 16, 152. In places of the layout:
 
 ## What the code here does
 
-The pack and the page of the character of the Collector's Edition, Steam's bags and Steam's window of
-the classes and the skills are drawn. [Plain windows](player-movement.md#the-windows) stand in for the
-others.
+The pack and the page of the character of the Collector's Edition are drawn, and so are Steam's bags,
+its equipment window and its window of the classes and the skills. [Plain
+windows](player-movement.md#the-windows) stand in for the others.
 
 `ui::CharacterPage` (`engine/ui/character_page.h`) draws the page as sprites, from a plain account
 of the player (`CharacterPage::State`). It is scaled by the height of the screen over 600: the left
@@ -793,6 +811,22 @@ press asks. The text goes over the bags. Not as in the game: a raise makes no so
 dead raises nothing, and Skill Level may not exceed Hero Level is among the lines of what the player
 picked up.
 
+`ui::SteamEquipment` (`engine/ui/steam_equipment.h`) is the equipment window of a game of Steam, unless
+the settings ask for the plain window. `add` draws it from a plain account of the player
+(`SteamEquipment::State`), `describe` adds the text of an attribute or a number, and `pressed` says what is
+at a place of the screen. `Ui::shown_equipment` fills the account, with the six numbers of
+`rules::CombatRules::fight_numbers`. Its slots are slots of the pack, so what holds for the bags holds for
+them (`Ui::use_steam_slots`).
+
+**The points that are put in** are a `rules::BonusPoints`, which `Play` has while the window is open. The
+character keeps its points until the window closes: then the attributes rise and the points go, in one
+step. `Ui::show` compares once a frame whether the window is still open, so it does not matter what closed
+it. A game that is saved meanwhile has all points unspent, and a game that is loaded starts without any
+put in.
+
+Not as in the game: the window does not show the player between its slots, the arrows make no sound,
+and a saved game does not lose the points that are put in.
+
 What the pages are built on is in `game/`:
 
 - **The pointer** is a `Pointer` (`ui_pointer.h`): its place in pixels of the screen, whether the
@@ -808,9 +842,9 @@ What the pages are built on is in `game/`:
   the character are the two windows of Steam. The keys and Esc do what is described above. V and
   the bags are there only while Steam's own part shows the character and the pack.
 - **`ui_pages.cpp`** reads the art of the pages, adds their sprites and does what a press asks.
-  So far it has the page of the character, the window of the classes, the bags and [the two lock
-  screens](ui.md#the-lock-screen), and `ui_pack.cpp` has the pack. The button INVENTORY opens the pack on
-  the tab KEYS.
+  So far it has the page of the character, the equipment window, the window of the classes, the bags and
+  [the two lock screens](ui.md#the-lock-screen), and `ui_pack.cpp` has the pack. The button INVENTORY
+  opens the pack on the tab KEYS.
 - **The bags** are what a game of Steam has for the role `Inventory`, unless the settings ask for
   the plain window. `ui::SteamBags` (`engine/ui/steam_bag.h`) draws them and says what a press is
   on, and `ui::make_grey` makes the grey icons when the art is read, as those of the classes.
@@ -818,8 +852,8 @@ What the pages are built on is in `game/`:
   says which move, drop, mending or use an event of the mouse asks for, and `Ui::perform` has the
   player do it. It lets go of an item that is no longer in its slot. `Ui::add_held_item` draws it
   after all pages.
-- **What is worn** shows in no bag. Until the equipment window is drawn, the plain window of the
-  character has the plain list of the pack beside it, to put gear on and take it off.
+- **What is worn** shows in no bag, but in the equipment window alone. Who asks for the plain window
+  of the character needs that of the pack too, to put gear on.
 
 Not as in the game:
 
@@ -828,8 +862,8 @@ Not as in the game:
 - The plain window of the pack lists every item for a lock and keeps the choice when it closes.
 - The bags do not choose a lockpick. So in a game of Steam the button INVENTORY of the plain lock
   screen and of that of the Collector's Edition helps only beside the plain window of the pack.
-- The pointer lets go of what it holds when the last bag closes and when the window of the program
-  loses the focus. The item stays in its slot.
+- The pointer lets go of what it holds when neither a bag nor the equipment window is open and when the
+  window of the program loses the focus. The item stays in its slot.
 - The text of an item is in a plain window, which closes with the bags. The line of a learned spell
   is among those of what the player picked up.
 - A press that the game answers with a sound alone gives none.

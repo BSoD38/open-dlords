@@ -20,6 +20,7 @@
 #include "engine/ui/status_bar.h"
 #include "engine/ui/steam_bag.h"
 #include "engine/ui/steam_classes.h"
+#include "engine/ui/steam_equipment.h"
 #include "engine/ui/steam_lock_screen.h"
 
 #include <SDL3/SDL.h>
@@ -152,12 +153,21 @@ private:
     void add_steam_bags(const Play& play, float width, float height);
     // Adds what the pointer holds, over all pages.
     void add_held_item(const Play& play, float width, float height);
-    // Returns true for an event that the bags take from what is under them.
-    bool use_steam_bags(const Pointer& pointer, Play& play);
+    // Returns true for an event that the bags or the equipment window take from what is under them.
+    bool use_steam_slots(const Pointer& pointer, Play& play);
     // Does what the player asks for with a press over the slots of its pack.
     void perform(const HeldItem::Asked& asked, Play& play);
     // What a right press on the item at `place` of `Character::carried` does.
     void use_from_the_pack(std::size_t place, Play& play);
+    // Steam's equipment window: reads its art and its texts, adds its sprites, does what a press on `spot` asks for,
+    // and says what it shows of the player.
+    void load_steam_equipment(const Game& game);
+    bool shows_steam_equipment() const {
+        return steam_equipment_ && windows_.window() == Role::Character && windows_.page() == OpenWindows::equipment;
+    }
+    void add_steam_equipment(const Play& play, float width, float height);
+    void press_the_steam_equipment(const odl::ui::SteamEquipment::Spot& spot, Play& play);
+    odl::ui::SteamEquipment::State shown_equipment(const Play& play) const;
     // What a lock screen shows of the lock or the trap that the player is at. `to_find` keeps the symbols to find
     // for it, and has room for `rules::LockAttempt::max_to_find`.
     odl::ui::LockScreen::Attempt shown_attempt(const Play& play, std::span<odl::ui::LockScreen::ToFind> to_find) const;
@@ -301,9 +311,10 @@ private:
     std::optional<odl::ui::SteamItemFrame> steam_item_frame_;
     // There when Steam's part shows the pack.
     std::optional<odl::ui::SteamBags> steam_bags_;
-    HeldItem held_item_;
     // There when Steam's part shows the character.
     std::optional<odl::ui::SteamClasses> steam_classes_;
+    std::optional<odl::ui::SteamEquipment> steam_equipment_;
+    HeldItem held_item_;
     // The number of the text of the letter that is open, 0 for none.
     std::uint32_t letter_ = 0;
     // Texts for the player beside `Play::gains`, oldest first.

@@ -10,6 +10,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -26,6 +28,29 @@ using SymbolsToFind = std::array<ui::LockScreen::ToFind, rules::LockAttempt::max
 // The `data::PackSlot` of a slot of a bag of the Steam version.
 HeldItem::Slot slot_of(std::size_t bag, std::size_t slot) {
     return static_cast<HeldItem::Slot>(bag * ui::SteamBags::slot_count + slot);
+}
+
+// The same of a slot of the equipment window.
+HeldItem::Slot worn_slot(std::size_t slot) {
+    return static_cast<HeldItem::Slot>(data::PackSlot::Helmet + slot);
+}
+
+constexpr std::uint32_t level_string = 5194;
+
+// The strings from `first` on, up to an empty one.
+std::vector<std::string> texts_from(const std::map<std::uint32_t, std::string>& strings, std::uint32_t first) {
+    std::vector<std::string> texts;
+    for (auto text = strings.find(first); text != strings.end() && text->first == first && !text->second.empty();
+         ++text, ++first) {
+        texts.push_back(text->second);
+    }
+    return texts;
+}
+
+std::string with_decimals(double value, int decimals) {
+    std::array<char, 32> text{};
+    std::snprintf(text.data(), text.size(), "%.*f", decimals, value);
+    return text.data();
 }
 
 } // namespace
@@ -95,7 +120,6 @@ std::vector<ui::FrameLine> frame_lines(std::span<const rules::DescriptionLine> l
 
 std::array<std::string, 2> steam_heading(const data::Character& character,
                                          const std::map<std::uint32_t, std::string>& strings) {
-    constexpr std::uint32_t level_string = 5194;
     constexpr std::uint32_t first_class_string = 1400;
     const auto& worded = ui::PlayerFrame::shown_name;
     const auto level = name_of(strings, level_string) + ' ' + std::to_string(character.level) + " - " +
@@ -115,7 +139,8 @@ void Ui::load_pages(const Game& game) {
     load_steam_bags(game);
     load_steam_classes(game);
     load_pack(game);
-    if (lock_screen_ || steam_lock_screen_ || steam_bags_ || pack_pages_) {
+    load_steam_equipment(game);
+    if (lock_screen_ || steam_lock_screen_ || steam_bags_ || pack_pages_ || steam_equipment_) {
         load_item_icons(game);
     }
     load_item_frames(game);
@@ -143,6 +168,9 @@ void Ui::add_pages(const Play& play, float width, float height) {
     if (shows_steam_classes()) {
         describe_steam_classes(play, width, height);
     }
+    if (shows_steam_equipment()) {
+        add_steam_equipment(play, width, height);
+    }
     add_held_item(play, width, height);
 }
 
@@ -154,7 +182,7 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
         use_the_pack(pointer, play);
         return;
     }
-    if (!windows_.bags().empty() && use_steam_bags(pointer, play)) {
+    if (use_steam_slots(pointer, play)) {
         return;
     }
     if (pointer.pressed != Pointer::Button::Left) {
@@ -350,20 +378,12 @@ void Ui::load_character_page(const Game& game) {
     read_names(page.groups, CharacterPage::first_group_string);
     read_names(page.resistances, CharacterPage::first_resistance_string);
 
-    // The strings from `first` on, up to an empty one.
-    const auto lines_from = [this](std::uint32_t first) {
-        std::vector<std::string> lines;
-        for (auto line = strings_with_places_.find(first);
-             line != strings_with_places_.end() && line->first == first && !line->second.empty(); ++line, ++first) {
-            lines.push_back(line->second);
-        }
-        return lines;
-    };
     for (std::uint32_t attribute = 0; attribute < CharacterPage::attribute_count; ++attribute) {
-        page.about_attributes.push_back(lines_from(CharacterPage::first_attribute_description + 4 * attribute));
+        page.about_attributes.push_back(
+            texts_from(strings_with_places_, CharacterPage::first_attribute_description + 4 * attribute));
     }
     const auto described = [&](std::int32_t first, std::int16_t description) {
-        return description >= 0 ? lines_from(static_cast<std::uint32_t>(first + description))
+        return description >= 0 ? texts_from(strings_with_places_, static_cast<std::uint32_t>(first + description))
                                 : std::vector<std::string>{};
     };
     for (const auto& each : character_rules_->classes) {
@@ -615,7 +635,7 @@ void Ui::load_item_icons(const Game& game) {
             pages[page] = texture(images[page]).number;
         }
         // The grey pages have the numbers after those of the pages, which `grey_item_icon` relies on.
-        for (std::size_t page = 0; steam_bags_ && page < pages.size(); ++page) {
+        for (std::size_t page = 0; (steam_bags_ || steam_equipment_) && page < pages.size(); ++page) {
             texture(SteamItemIcons::greyed(std::move(images[page])));
         }
         for (std::size_t icon = 0; icon < SteamItemIcons::icon_count; ++icon) {
@@ -757,6 +777,103 @@ void Ui::add_steam_bags(const Play& play, float width, float height) {
     }
 }
 
+void Ui::load_steam_equipment(const Game& game) {
+    using ui::SteamEquipment;
+    steam_equipment_.reset();
+    if (ui_skin_of(Role::Character, skins_, steam_version_) != data::UiSkin::Steam) {
+        return;
+    }
+    SteamEquipment window;
+    window.texture = art(game, SteamEquipment::texture_file, ui::Transparency::Alpha);
+    window.highlight = art(game, ui::SteamBags::highlight_file, ui::Transparency::Alpha);
+    window.name_font = atlas_font(game, SteamEquipment::name_font_number, true);
+    window.level_font = atlas_font(game, SteamEquipment::level_font_number, false);
+    window.label_font = atlas_font(game, SteamEquipment::label_font_number, false);
+    window.value_font = atlas_font(game, SteamEquipment::value_font_number, false);
+    window.attribute_font = atlas_font(game, SteamEquipment::attribute_font_number, false);
+    for (std::size_t word = 0; word < window.words.size(); ++word) {
+        window.words[word] = name_of(strings_, SteamEquipment::word_strings[word]);
+    }
+    for (std::uint32_t i = 0; i < SteamEquipment::attribute_count; ++i) {
+        window.attributes[i] = name_of(strings_, SteamEquipment::first_attribute_string + i);
+        window.about_attributes[i] =
+            texts_from(strings_with_places_, SteamEquipment::first_attribute_description + 5 * i);
+    }
+    for (std::uint32_t i = 0; i < SteamEquipment::number_count; ++i) {
+        window.numbers[i] = name_of(strings_, SteamEquipment::first_number_string + i);
+        window.about_numbers[i] = texts_from(strings_with_places_, SteamEquipment::first_number_description + 4 * i);
+    }
+    steam_equipment_ = std::move(window);
+}
+
+ui::SteamEquipment::State Ui::shown_equipment(const Play& play) const {
+    const auto& character = play.character();
+    const auto& points = play.bonus_points();
+    const rules::CombatRules combat(steam_version_);
+    ui::SteamEquipment::State shown{.heading = steam_heading(character, strings_),
+                                    .points = points && points->offered() ? std::optional(points->left(character))
+                                                                          : std::nullopt,
+                                    .hit_points = character.hit_points,
+                                    .max_hit_points = play.max_hit_points(),
+                                    .mana = character.mana,
+                                    .max_mana = play.max_mana(),
+                                    .armour = combat.player_fighter(character, *item_table_).armour,
+                                    .experience = character.experience};
+    for (std::size_t i = 0; i < shown.attributes.size(); ++i) {
+        const auto attribute = static_cast<data::Attribute>(i);
+        const int put_in = points ? points->put_in(attribute) : 0;
+        shown.attributes[i] = {rules::attribute_in_use(character, attribute) + put_in, put_in};
+    }
+    const auto numbers = combat.fight_numbers(character, *item_table_);
+    const auto range = [](const rules::CombatRules::FightNumbers::Damage& damage) {
+        return std::to_string(damage.least) + '-' + std::to_string(damage.most);
+    };
+    shown.numbers = {'(' + name_of(strings_, level_string) + ' ' + std::to_string(character.level) + ")  " +
+                         std::to_string(numbers.strike) + '%',
+                     range(numbers.damage) + (numbers.second_damage ? '/' + range(*numbers.second_damage) : ""),
+                     with_decimals(numbers.critical, 2) + '%',
+                     (numbers.speed < 0 ? "" : "+") + std::to_string(numbers.speed),
+                     with_decimals(numbers.parry, 2) + '/' + with_decimals(numbers.dodge, 2),
+                     with_decimals(numbers.protection, 1) + '%'};
+    for (std::size_t i = 0; i < shown.icons.size(); ++i) {
+        const auto slot = worn_slot(i);
+        if (const auto place = character.place_in(slot)) {
+            const auto item = character.carried[*place].item;
+            shown.icons[i] = held_item_.item() == slot ? grey_item_icon(item) : item_icon(item);
+        }
+    }
+    return shown;
+}
+
+void Ui::add_steam_equipment(const Play& play, float width, float height) {
+    using ui::SteamEquipment;
+    const auto shown = shown_equipment(play);
+    const auto lit = SteamEquipment::pressed(shown, pointer_.x, pointer_.y, width, height);
+    steam_equipment_->add(sprites_, shown, lit, width, height);
+    if (!lit) {
+        return;
+    }
+    steam_equipment_->describe(sprites_, *lit, *steam_item_frame_, width, height);
+    const auto& character = play.character();
+    const auto place = lit->kind == SteamEquipment::Spot::Kind::Slot ? character.place_in(worn_slot(lit->number))
+                                                                     : std::nullopt;
+    if (place) {
+        const auto slot = SteamEquipment::slot_place(lit->number);
+        add_description(character, character.carried[*place], slot.x + 62.0F, -slot.y, width, height);
+    }
+}
+
+void Ui::press_the_steam_equipment(const ui::SteamEquipment::Spot& spot, Play& play) {
+    using Kind = ui::SteamEquipment::Spot::Kind;
+    const auto attribute = static_cast<data::Attribute>(spot.number);
+    switch (spot.kind) {
+    case Kind::Cross: windows_.close(); break;
+    case Kind::ArrowUp: play.put_in_bonus_point(attribute); break;
+    case Kind::ArrowDown: play.take_back_bonus_point(attribute); break;
+    default: break;
+    }
+}
+
 void Ui::add_held_item(const Play& play, float width, float height) {
     const auto held = held_item_.item();
     const auto place = held ? play.character().place_in(*held) : std::nullopt;
@@ -769,20 +886,33 @@ void Ui::add_held_item(const Play& play, float width, float height) {
     }
 }
 
-bool Ui::use_steam_bags(const Pointer& pointer, Play& play) {
+bool Ui::use_steam_slots(const Pointer& pointer, Play& play) {
     using On = ui::SteamBags::Press::On;
-    const auto on = ui::SteamBags::pressed(windows_.bags(), pointer.x, pointer.y, static_cast<float>(drawn_on_.width),
-                                           static_cast<float>(drawn_on_.height));
-    if (on && on->on == On::Cross && pointer.pressed == Pointer::Button::Left) {
-        windows_.toggle_bag(on->bag);
+    using Kind = ui::SteamEquipment::Spot::Kind;
+    const auto width = static_cast<float>(drawn_on_.width);
+    const auto height = static_cast<float>(drawn_on_.height);
+    const auto on_a_bag = ui::SteamBags::pressed(windows_.bags(), pointer.x, pointer.y, width, height);
+    const auto on_the_window =
+        shows_steam_equipment()
+            ? ui::SteamEquipment::pressed(shown_equipment(play), pointer.x, pointer.y, width, height)
+            : std::nullopt;
+    if (on_a_bag && on_a_bag->on == On::Cross && pointer.pressed == Pointer::Button::Left) {
+        windows_.toggle_bag(on_a_bag->bag);
         return true;
     }
-    const auto over = on && on->on == On::Slot ? std::optional(slot_of(on->bag, on->slot)) : std::nullopt;
+    std::optional<HeldItem::Slot> over;
+    if (on_a_bag && on_a_bag->on == On::Slot) {
+        over = slot_of(on_a_bag->bag, on_a_bag->slot);
+    } else if (on_the_window && on_the_window->kind == Kind::Slot) {
+        over = worn_slot(on_the_window->number);
+    } else if (on_the_window && pointer.pressed == Pointer::Button::Left) {
+        press_the_steam_equipment(*on_the_window, play);
+    }
     const auto asked = held_item_.use(pointer, over, play.character());
     if (asked) {
         perform(*asked, play);
     }
-    return on || asked;
+    return on_a_bag || on_the_window || asked;
 }
 
 void Ui::perform(const HeldItem::Asked& asked, Play& play) {
