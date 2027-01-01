@@ -1637,6 +1637,24 @@ TEST_CASE("extract_scene_rules") {
         auto of_two_levels = rules;
         of_two_levels.ladders[0].props[1].value = 200008;
         refused(of_two_levels, "the ladders");
+        auto no_prop = rules;
+        no_prop.passages[1].prop.value = 100000;
+        refused(no_prop, "the passages");
+        auto outside_the_levels = rules;
+        outside_the_levels.passages[2].prop.value = 1600002;
+        refused(outside_the_levels, "the passages");
+        auto on_the_overworld = rules;
+        on_the_overworld.passages[0].prop.value = 200061;
+        refused(on_the_overworld, "the passages");
+        auto unknown_segment = rules;
+        unknown_segment.passages[1].segment = 64;
+        refused(unknown_segment, "the passages");
+        auto far_string = rules;
+        far_string.passages[1].string = 3756;
+        refused(far_string, "the passages");
+        auto twice = rules;
+        twice.passages.push_back({99, {3}, 3512});
+        refused(twice, "the passages");
     }
 }
 

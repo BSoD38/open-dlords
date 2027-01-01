@@ -1664,8 +1664,9 @@ TEST_CASE("SceneRules file") {
 
     SUBCASE("survives a round trip") {
         constexpr std::size_t ladders = 2 + (2 + 2 * 4 + 3 * 12) + (2 + 4 + 3 * 12);
+        constexpr std::size_t passages = 2 + 3 * 7 + 6 * 2;
         CHECK(file.size() == start + (2 + 2 * hazard) + (2 + 3 * hazard) + 14 * 2 + (2 + 3 * 8) + (2 + 8 * 4) + 28 * 12 +
-                                 ladders);
+                                 ladders + passages);
         CHECK(SceneRules::parse(file) == rules);
     }
     SUBCASE("rejects other files, other versions and wrong sizes") {
@@ -1709,6 +1710,14 @@ TEST_CASE("SceneRules file") {
         refused([](SceneRules& r) { r.pools.resize(257, r.pools[0]); }, "scene rules: a table with too many rows");
         refused([](SceneRules& r) { r.ladders[0].props.clear(); }, "scene rules: a ladder that makes no sense");
         refused([](SceneRules& r) { r.ladders[1].top.y = 0.0F; }, "scene rules: a ladder that makes no sense");
+        refused([](SceneRules& r) { r.passages[0].segment = 1; }, "scene rules: a passage that makes no sense");
+        refused([](SceneRules& r) { r.passages[1].prop.value = 200000; },
+                "scene rules: a passage that makes no sense");
+        refused([](SceneRules& r) { r.passages[2].string = 0; }, "scene rules: a passage that makes no sense");
+        refused([](SceneRules& r) { r.other_strings_of_passages[5] = 0; },
+                "scene rules: a passage that makes no sense");
+        refused([](SceneRules& r) { r.passages.resize(257, r.passages[0]); },
+                "scene rules: a table with too many rows");
     }
 }
 

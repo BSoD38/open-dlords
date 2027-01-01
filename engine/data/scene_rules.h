@@ -74,8 +74,20 @@ struct Ladder {
     bool operator==(const Ladder&) const = default;
 };
 
-// Tables used by event instructions, by the trap screen and by ladders. The importer takes them from the game
-// executable.
+// A door, a gate or a stair that has a text of its own, which says where it leads.
+struct Passage {
+    std::uint8_t segment = 0;
+    // On the overworld the number of a placement.
+    formats::SceneObjectId prop;
+    // Of D6STRING.DAT.
+    std::uint16_t string = 0;
+
+    bool makes_sense() const;
+    bool operator==(const Passage&) const = default;
+};
+
+// Tables used by event instructions, by the trap screen, by ladders and by the names of passages. The importer takes
+// them from the game executable.
 struct SceneRules {
     static constexpr std::string_view file_name = "scene_rules.odl";
     static constexpr std::size_t trap_effects = 14;
@@ -83,6 +95,7 @@ struct SceneRules {
     static constexpr std::size_t symbols_per_effect = 5;
     static constexpr std::size_t max_rows = 256;
     static constexpr std::uint16_t last_sound = 1023;
+    static constexpr std::size_t other_passage_strings = 6;
 
     SourceId source;
     std::vector<Hazard> pools;
@@ -94,6 +107,10 @@ struct SceneRules {
     std::vector<DoorSounds> door_sounds;
     ChessPuzzle chess;
     std::vector<Ladder> ladders;
+    std::vector<Passage> passages;
+    // The strings of D6STRING.DAT that replace those of some passages by the flags of their segment, from number 1:
+    // docs/formats/scene-tables.md.
+    std::array<std::uint16_t, other_passage_strings> other_strings_of_passages{};
 
     static SceneRules parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;

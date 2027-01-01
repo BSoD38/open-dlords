@@ -10,6 +10,8 @@
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_objects.h"
 #include "engine/formats/scene_tables.h"
+#include "engine/formats/string_table.h"
+#include "engine/formats/terrain.h"
 #include "engine/formats/terrain_files.h"
 #include "engine/model/drawable.h"
 #include "engine/simulation/scene_events.h"
@@ -266,16 +268,20 @@ RELEASE_TEST_CASE("game data: every prop that an event or a switch puts an item 
 }
 
 RELEASE_TEST_CASE("game data: the imported segment table gives the levels that the scene tables count on") {
+    using odl::data::SceneRules;
     using odl::data::SegmentTable;
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
         const auto table = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
+        const auto passages = SceneRules::parse(read_file(imported / SceneRules::file_name)).passages;
+        const auto prop_kinds = load_table(root, R"(d6prop\.dat)", PropRecord::size);
         const auto level_directory = game_file(root, R"(.*\.bsp)").parent_path();
         const auto scene_directory = game_file(root, R"(events\.dcl)").parent_path();
 
         std::size_t level_total = 0;
         std::size_t named_objects = 0;
+        std::size_t passages_of_levels = 0;
         std::vector<std::string> outside_their_footprint;
         std::vector<std::size_t> scenes_without_levels;
         for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
@@ -341,9 +347,19 @@ RELEASE_TEST_CASE("game data: the imported segment table gives the levels that t
                     ++named_objects;
                 }
             }
+            for (const auto& [segment, prop, string] : passages) {
+                if (segment == number) {
+                    CAPTURE(prop.value);
+                    REQUIRE(objects.has(prop, LevelObjects::Kind::Prop));
+                    const auto kind = objects.levels[prop.level() - 1].objects[prop.record() - 1].number;
+                    CHECK((PropRecord::parse(prop_kinds.record(kind)).flags & PropRecord::Usable) != 0);
+                    ++passages_of_levels;
+                }
+            }
         }
         CHECK(level_total == 54);
         CHECK(named_objects == (is_steam_edition(root) ? 723 : 721));
+        CHECK(passages_of_levels == 67);
         CHECK(outside_their_footprint == std::vector<std::string>{"NAGA_CHAMBER_FINAL26"});
         CHECK(scenes_without_levels == std::vector<std::size_t>{32, 39});
     }
@@ -599,6 +615,28 @@ RELEASE_TEST_CASE("game data: the imported scene rules have the rows that the tr
         CHECK(rules.chess.squares[0][1].z - rules.chess.squares[0][0].z == doctest::Approx(-2560.0F));
         CHECK(rules.ladders.size() == 22);
         CHECK(std::ranges::count(rules.ladders, 0, &odl::data::Ladder::segment) == 10);
+
+        const auto strings = StringTable::parse(read_file(game_file(root, R"(d6string\.dat)")));
+        const auto kinds = load_table(root, R"(d6prop\.dat)", PropRecord::size);
+        const auto terrain = TerrainFiles::find(root);
+        REQUIRE(terrain.has_value());
+        const auto placements = TerrainFiles(*terrain).placements();
+        CHECK(rules.passages.size() == 90);
+        std::set<std::uint32_t> named(rules.other_strings_of_passages.begin(), rules.other_strings_of_passages.end());
+        for (const auto& passage : rules.passages) {
+            CAPTURE(passage.prop.value);
+            named.insert(passage.string);
+            if (passage.segment == 0) {
+                const auto placed = std::ranges::find(placements, static_cast<std::int32_t>(passage.prop.value),
+                                                      &TerrainPlacement::id);
+                REQUIRE(placed != placements.end());
+                REQUIRE(placed->kind == TerrainPlacement::Kind::Prop);
+                const auto kind = PropRecord::parse(kinds.record(static_cast<std::size_t>(placed->number)));
+                CHECK((kind.flags & PropRecord::Usable) != 0);
+            }
+        }
+        CHECK(named.size() == 96);
+        CHECK(std::ranges::all_of(named, [&](std::uint32_t string) { return strings.find(string) != nullptr; }));
 
         const auto declarations = game_file(root, R"(events\.dcl)");
         const auto code = find_file_ignoring_case(declarations.parent_path(), "EVENTS.COD");

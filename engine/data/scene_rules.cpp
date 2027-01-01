@@ -17,7 +17,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'R'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 2;
+constexpr std::uint32_t format_version = 3;
 
 template <typename Puzzle, typename Use>
 void for_each_place(Puzzle& chess, Use use) {
@@ -92,8 +92,14 @@ bool Ladder::makes_sense() const {
            bottom.z == top.z && bottom.y < top.y;
 }
 
+bool Passage::makes_sense() const {
+    return string != 0 && prop.record() != 0 && (prop.level() == 0) == (segment == 0) &&
+           prop.level() <= static_cast<std::uint32_t>(formats::scene_max_level);
+}
+
 void SceneRules::require_sense() const {
-    if (std::max({pools.size(), fires.size(), beams.size(), door_sounds.size(), ladders.size()}) > max_rows) {
+    if (std::max({pools.size(), fires.size(), beams.size(), door_sounds.size(), ladders.size(), passages.size()}) >
+        max_rows) {
         throw FormatError("scene rules: a table with too many rows");
     }
     if (!makes_sense(pools, pool_kinds) || !makes_sense(fires, fire_kinds)) {
@@ -121,6 +127,10 @@ void SceneRules::require_sense() const {
     });
     if (!std::all_of(ladders.begin(), ladders.end(), [](const Ladder& ladder) { return ladder.makes_sense(); })) {
         throw FormatError("scene rules: a ladder that makes no sense");
+    }
+    if (!std::all_of(passages.begin(), passages.end(), [](const Passage& passage) { return passage.makes_sense(); }) ||
+        std::ranges::count(other_strings_of_passages, 0) != 0) {
+        throw FormatError("scene rules: a passage that makes no sense");
     }
 }
 
@@ -157,6 +167,15 @@ SceneRules SceneRules::parse(std::span<const std::byte> file) {
         for (auto* place : {&ladder.bottom, &ladder.top, &ladder.beside_the_top}) {
             read_place(reader, *place);
         }
+    }
+    rules.passages = read_count<Passage>(reader);
+    for (auto& passage : rules.passages) {
+        passage.segment = reader.read<std::uint8_t>();
+        passage.prop.value = reader.read<std::uint32_t>();
+        passage.string = reader.read<std::uint16_t>();
+    }
+    for (auto& string : rules.other_strings_of_passages) {
+        string = reader.read<std::uint16_t>();
     }
     if (!reader.at_end()) {
         throw FormatError("scene rules: more data than the tables take");
@@ -197,6 +216,15 @@ std::vector<std::byte> SceneRules::serialize() const {
         for (const auto& place : {ladder.bottom, ladder.top, ladder.beside_the_top}) {
             append_place(file, place);
         }
+    }
+    append(file, passages.size(), 2);
+    for (const auto& passage : passages) {
+        append(file, passage.segment, 1);
+        append(file, passage.prop.value, 4);
+        append(file, passage.string, 2);
+    }
+    for (const auto string : other_strings_of_passages) {
+        append(file, string, 2);
     }
     return file;
 }

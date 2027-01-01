@@ -18,6 +18,7 @@ using data::ChessPuzzle;
 using data::DoorSounds;
 using data::Hazard;
 using data::Ladder;
+using data::Passage;
 using data::SceneRules;
 using formats::ByteReader;
 using formats::FormatError;
@@ -35,6 +36,9 @@ constexpr std::uint32_t outside_every_level = 0xFFFFFFFF;
 constexpr std::size_t props_of_a_ladder = 4;
 // The number of door rows, after the silent first row, that have both sounds.
 constexpr std::size_t rows_with_both_sounds = 5;
+constexpr std::uint32_t first_passage_string = 3500;
+// In place of a segment. The number of such a row is that of another string, from 1, and not of a prop.
+constexpr std::uint32_t another_string = 99;
 
 // Each of these reads a table, or returns nothing if the data is not such a table.
 
@@ -221,6 +225,45 @@ std::optional<std::vector<Ladder>> read_ladders(ByteReader& reader) {
     return std::nullopt;
 }
 
+struct Passages {
+    std::vector<Passage> rows;
+    decltype(SceneRules::other_strings_of_passages) other_strings{};
+};
+
+std::optional<Passages> read_passages(ByteReader& reader) {
+    Passages passages;
+    while (passages.rows.size() < SceneRules::max_rows) {
+        const auto segment = reader.read<std::uint32_t>();
+        if (segment == end_of_rows) {
+            const bool complete = !passages.rows.empty() && std::ranges::count(passages.other_strings, 0) == 0;
+            return complete ? std::optional(std::move(passages)) : std::nullopt;
+        }
+        const auto number = reader.read<std::uint32_t>();
+        const auto offset = reader.read<std::uint32_t>();
+        if (offset >= SceneRules::max_rows) {
+            return std::nullopt;
+        }
+        const auto string = static_cast<std::uint16_t>(first_passage_string + offset);
+        if (segment == another_string) {
+            if (number < 1 || number > passages.other_strings.size() || passages.other_strings[number - 1] != 0) {
+                return std::nullopt;
+            }
+            passages.other_strings[number - 1] = string;
+            continue;
+        }
+        if (segment >= data::SegmentTable::segment_count) {
+            return std::nullopt;
+        }
+        const Passage passage{static_cast<std::uint8_t>(segment),
+                              formats::SceneObjectId::in_segment(static_cast<std::int32_t>(segment), number), string};
+        if (!passage.makes_sense()) {
+            return std::nullopt;
+        }
+        passages.rows.push_back(passage);
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 SceneRules extract_scene_rules(const PeImage& image) {
@@ -233,6 +276,9 @@ SceneRules extract_scene_rules(const PeImage& image) {
     rules.door_sounds = find_table(image, "scene rules", "the sounds of the doors", read_door_sounds);
     rules.chess = find_table(image, "scene rules", "the places of the chessmen", read_chess);
     rules.ladders = find_table(image, "scene rules", "the ladders", read_ladders);
+    auto passages = find_table(image, "scene rules", "the passages", read_passages);
+    rules.passages = std::move(passages.rows);
+    rules.other_strings_of_passages = passages.other_strings;
     rules.require_sense();
     return rules;
 }

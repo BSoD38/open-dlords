@@ -30,6 +30,8 @@ inline odl::data::SceneRules test_scene_rules() {
     }
     rules.ladders = {{36, {{100007}, {100008}}, {640.0F, -900.0F, 32.0F}, {640.0F, 1200.0F, 32.0F}, {900.0F, 1200.0F, 32.0F}},
                      {0, {{55}}, {70000.0F, 0.0F, 80000.0F}, {70000.0F, 5000.0F, 80000.0F}, {70000.0F, 5000.0F, 81000.0F}}};
+    rules.passages = {{0, {61}, 3504}, {33, {100009}, 3500}, {33, {1500002}, 3511}};
+    rules.other_strings_of_passages = {3502, 3501, 3503, 3505, 3510, 3506};
     return rules;
 }
 
@@ -113,6 +115,18 @@ inline TestSceneRulesImage build_scene_rules(std::uint32_t data_address, const o
         place(ladder.bottom);
         place(ladder.top);
         place(ladder.beside_the_top);
+    }
+    data.u32(0xFFFFFFFF);
+    end_table();
+
+    start_table();
+    for (const auto& passage : rules.passages) {
+        // The game names an object of the first level without the number of the level.
+        const auto prop = passage.prop.level() == 1 ? passage.prop.record() : passage.prop.value;
+        data.u32(passage.segment).u32(prop).u32(passage.string - 3500U);
+    }
+    for (std::size_t i = 0; i < rules.other_strings_of_passages.size(); ++i) {
+        data.u32(99).u32(static_cast<std::uint32_t>(i + 1)).u32(rules.other_strings_of_passages[i] - 3500U);
     }
     data.u32(0xFFFFFFFF);
     end_table();

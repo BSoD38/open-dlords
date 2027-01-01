@@ -591,6 +591,15 @@ int cmd_scene_rules(std::span<const std::string> args) {
         }
         print_places(": bottom, top and beside the top", std::array{ladder.bottom, ladder.top, ladder.beside_the_top});
     }
+    std::cout << "passages, by segment, prop and string:\n";
+    for (const auto& passage : rules.passages) {
+        std::cout << "  " << int{passage.segment} << '\t' << passage.prop.value << '\t' << passage.string << '\n';
+    }
+    std::cout << "other strings of passages:";
+    for (const auto string : rules.other_strings_of_passages) {
+        std::cout << ' ' << string;
+    }
+    std::cout << '\n';
     return 0;
 }
 

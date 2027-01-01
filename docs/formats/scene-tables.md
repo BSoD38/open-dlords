@@ -387,6 +387,7 @@ tables of the executable:
 | [The sounds of doors](#the-sounds-of-doors) | `00611718` | `007558bc` | Rows of three i16 |
 | [The places of the chessmen](../systems/event-instructions.md#the-chessmen) | `00611e98` | `00756348` | 28 positions of three floats: 4 where the men start, 8 for the party, 4 squares for each of the men |
 | [The ladders](../systems/player-movement.md#ladders) | `00604d60` | `00754ca8` | 22 rows of 60 bytes; −1 ends them |
+| [The names of passages](#the-names-of-passages) | `006052c8` | `00755210` | 96 rows of 12 bytes; −1 ends them |
 
 But for the sounds of doors the two releases have the same rows. The importer finds each
 table by the shape of its rows and takes it only where the code holds its address, and
@@ -394,10 +395,11 @@ writes them all to `scene_rules.odl`. It stops at an executable in which one of 
 missing or could be in two places.
 
 The file starts as every [imported file](README.md) does, with the magic `ODLR`. Then come
-the pools and the fires, the symbols, the beams, the sounds of doors, the places and the
-ladders. Each table but the symbols and the places starts with the number of its rows as a u16. A
-ladder is its segment and the number of its props as a byte each, the props as a u32 each, and its
-three places as three floats each.
+the pools and the fires, the symbols, the beams, the sounds of doors, the places, the
+ladders and the passages. Each table but the symbols and the places starts with the number of its
+rows as a u16. A ladder is its segment and the number of its props as a byte each, the props as a
+u32 each, and its three places as three floats each. A passage is its segment as a byte, its prop
+as a u32 and its string as a u16; after the passages come the six other strings as a u16 each.
 
 A row of the ladders holds, in 4 bytes each:
 
@@ -413,6 +415,38 @@ A row of the ladders holds, in 4 bytes each:
 The places are those of the feet of a player, from the origin of the level. On the
 overworld the heights count from the first prop. Twelve ladders are in levels of the segments 15,
 36, 38, 44, 49 and 50, of which 15 and 36 have the same level, and ten are on the overworld.
+
+### The names of passages
+
+A door, a gate or a stair of this table is named by where it leads, where any other prop has the
+name of its kind (1.5C `00439980`, `004e6900`, steam `00446350`, `00446520`). A row holds three
+i32:
+
+| Offset | Holds |
+|---|---|
+| 0 | The segment, 0 for the overworld, or 99 for another string |
+| 4 | The prop: an object id in a level, the number of a placement on the overworld. For another string its number, 1 to 6 |
+| 8 | The string, counted from 3500 of `D6STRING.DAT` |
+
+90 rows name a prop, 23 of them on the overworld, and each prop is one that a player can
+[use](../systems/scene-logic.md#using-a-prop). In segments 4 to 12 the prop is 1, the first object
+of the first level; the importer writes the whole object id, 100001.
+
+The other six strings stand in for the string of a passage by the flags of its segment, which the
+code of both versions tests by the number of the prop (1.5C `00439950`, steam `00446310`):
+
+| Segment | Prop | While | Shown |
+|---|---|---|---|
+| 0 | 421 | Flag 33 is 0 | Nothing |
+| 0 | 121 | Flag 1 is 0 | The name of its kind |
+| 0 | 201, 202, 212 | Flag 2, 3, 5 is 0 | Other string 1, 2, 3 |
+| 6 | 100005 to 100010 | Flag 21 is 0 | Other string 6 |
+| 16 | 100002 | Flag 37 is 0 | Other string 4 |
+| 43 | 100004 | Always | Other string 5 |
+| 49 | 100001 | Flag 67 is 1 | Other string 1 |
+
+`SceneRules::passages` and `SceneRules::other_strings_of_passages` hold the table. Nothing shows
+the names yet, and the conditions are not in the engine.
 
 ## Differences between the releases
 
