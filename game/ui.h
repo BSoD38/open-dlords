@@ -14,6 +14,8 @@
 #include "engine/ui/art.h"
 #include "engine/ui/character_page.h"
 #include "engine/ui/compass.h"
+#include "engine/ui/conversation.h"
+#include "engine/ui/conversation_page.h"
 #include "engine/ui/custom/breath_meter.h"
 #include "engine/ui/gear_page.h"
 #include "engine/ui/item_frame.h"
@@ -383,7 +385,19 @@ private:
     // The place in `Character::carried` of what the pointer holds, when it fits a quick slot.
     std::optional<std::size_t> held_for_a_quick_slot(const Play& play) const;
 
-    // In ui_talk.cpp: the box for what a character says in passing.
+    // In ui_talk.cpp: the window of a conversation with what was said, and the box for what a character says in
+    // passing.
+    void load_talk(const Game& game);
+    bool shows_talk(const Play& play) const { return play.talk() != nullptr && conversation_page_; }
+    void keep_the_talk_in_step(const Play& play);
+    odl::ui::Conversation shown_talk(const Play& play) const;
+    std::vector<odl::ui::SaidLine> shown_lines(const Play& play) const;
+    void add_talk(const Play& play, float width, float height);
+    // Returns true for an event that the window takes from what is under it.
+    bool use_the_talk(const Pointer& pointer, Play& play);
+    void press_in_the_talk(SDL_Scancode key, Play& play);
+    // Whether the key of a window does not open it because of the conversation.
+    bool talk_keeps_shut(Role window) const;
     void load_remark_box(const Game& game);
     void add_remark_box(const Play& play, float width, float height);
 
@@ -479,6 +493,9 @@ private:
     bool talks_ = false;
     // By the rules of the Collector's Edition the player stands still in a conversation.
     bool stands_in_a_talk_ = false;
+    // `Play::Talk::speaker` of the conversation that the scroll is of.
+    std::optional<std::size_t> speaker_;
+    odl::ui::TopicScroll talk_scroll_;
     bool searches_ = false;
     bool at_a_lock_ = false;
     bool settings_open_ = false;
@@ -570,6 +587,8 @@ private:
     std::optional<odl::ui::SteamCombatText> steam_combat_text_;
     // Of the last hits: `Play::loads` and the level, which is that of the overworld outside the levels.
     std::pair<std::uint32_t, std::optional<odl::assets::LevelPlace>> scene_of_the_hits_;
+    // There when the Collector's Edition's part shows a conversation.
+    std::optional<odl::ui::ConversationPage> conversation_page_;
     // There when the Collector's Edition's part shows what a character says in passing, and when Steam's does.
     std::optional<odl::ui::RemarkBox> remark_box_;
     std::optional<odl::ui::SteamRemarkBox> steam_remark_box_;

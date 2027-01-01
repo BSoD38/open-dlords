@@ -3382,20 +3382,52 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(!ui.is_open());
         ui.set_skins(game, {});
 
-        // A conversation opens its window by itself. Space goes to it, and Escape ends the conversation.
-        stand_before(*play, 37);
-        shown_after(3);
-        play->use_what_is_ahead();
-        CHECK(shown_after(3) > 0);
-        CHECK(ui.is_open());
-        REQUIRE(play->talk() != nullptr);
-        // By the rules of Steam the keys still control the player.
-        const bool stands = !play->goes_by_steam(data::RuleGroup::Conversation);
-        CHECK(taken(SDL_SCANCODE_SPACE) == stands);
-        CHECK(taken(SDL_SCANCODE_SPACE, false) == stands);
-        shown_after(4);
-        REQUIRE(play->talk() != nullptr);
-        CHECK(play->player().movement.in_the_air() != stands);
+        // A conversation opens its window by itself, in either version by the rules of either.
+        const auto speak = [&] {
+            stand_before(*play, 37);
+            shown_after(3);
+            play->use_what_is_ahead();
+            shown_after(3);
+            REQUIRE(play->talk() != nullptr);
+            CHECK(ui.is_open());
+            return ImGui::GetIO().MetricsRenderWindows;
+        };
+        const auto light_of_the_topics = [&] {
+            const auto image = target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                {0.0F, 0.0F, 0.0F, 1.0F});
+            return light_of(image, 215, 108, 50, 50);
+        };
+        for (const auto rules : {data::GameVersion::Collectors, data::GameVersion::Steam}) {
+            const bool stands = rules == data::GameVersion::Collectors;
+            CAPTURE(stands);
+            play->set_rules({{data::RuleGroup::Conversation, rules}});
+            CHECK(light_of_the_topics() == 0);
+            CHECK(speak() == 0);
+            CHECK(light_of_the_topics() > 0);
+            // By the rules of Steam, to use the same NPC again ends the conversation and begins no other.
+            play->use_what_is_ahead();
+            shown_after(4);
+            CHECK((play->talk() != nullptr) == stands);
+
+            speak();
+            if (stands) {
+                CHECK(taken(SDL_SCANCODE_B));
+                CHECK(shown_after(1) == 0);
+            }
+            // The keys go to the page, which Space closes, or still control the player.
+            CHECK(taken(SDL_SCANCODE_SPACE) == stands);
+            CHECK(taken(SDL_SCANCODE_SPACE, false) == stands);
+            shown_after(4);
+            CHECK(play->player().movement.in_the_air() != stands);
+            CHECK((play->talk() == nullptr) == stands);
+            play->end_talk();
+            shown_after(4);
+        }
+
+        // The plain window, and Escape, which ends the conversation.
+        ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::Conversation, data::UiSkin::Plain}}});
+        CHECK(speak() > 0);
         CHECK(taken(SDL_SCANCODE_ESCAPE));
         CHECK(shown_after(4) == 0);
         CHECK(play->talk() == nullptr);
@@ -3418,6 +3450,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         ui.set_skins(game, {.skin = {}, .parts = {{data::UiRole::OverheadTexts, data::UiSkin::Plain}}});
         CHECK(light_of_the_box() == 0);
         ui.set_skins(game, {});
+        play->set_rules({});
 
         // The window of a corpse takes the mouse, and the keys still control the player.
         auto with_a_body = at_the_start;
@@ -5314,7 +5347,9 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
         SteamScreen screen(*graphics, root);
         const auto& play = screen.play;
         auto& ui = screen.ui;
-        ui.set_skins(screen.game, {.skin = {}, .parts = {{data::UiRole::Notices, data::UiSkin::Collectors}}});
+        // The panel of a conversation would reach into the bar.
+        ui.set_skins(screen.game, {.skin = {}, .parts = {{data::UiRole::Notices, data::UiSkin::Collectors},
+                                                         {data::UiRole::Conversation, data::UiSkin::Plain}}});
         // Of the bar, in pixels of Steam's layout.
         const auto light = [&] { return screen.light_in(520.0F, 976.0F, 760.0F, 1008.0F); };
         // In a game of Steam the action bar is under it.

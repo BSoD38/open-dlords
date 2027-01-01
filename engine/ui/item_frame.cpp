@@ -56,6 +56,9 @@ void ItemFrame::add_frame(const CollectorsCanvas& canvas, const Rect& place, std
             lower_edge - pieces[Bottom].height);
     });
 
+    if (title.empty()) {
+        return;
+    }
     const float middle = left + 16.0F + half(width);
     const auto& plate = pieces[TitlePlate];
     const float title_width = width_of(text_font, title);

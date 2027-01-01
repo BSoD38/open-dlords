@@ -467,6 +467,7 @@ void Ui::advance(float seconds, const Play& play) {
     }
     pack_.scroll.advance(seconds);
     pack_.slider.advance(seconds);
+    talk_scroll_.advance(seconds);
     if (breath_meter_) {
         const auto& character = play.character();
         const auto max_breath = static_cast<float>(play.max_breath());
@@ -629,6 +630,8 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
         } else if (key == SDL_SCANCODE_ESCAPE && talks_) {
             play.end_talk();
             return true;
+        } else if (asked_for && talk_keeps_shut(asked_for->window)) {
+            return true;
         } else if (asked_for && windows_.toggle(asked_for->window, asked_for->page)) {
             if (asked_for->window == Role::Character && windows_.window() == Role::Character) {
                 sounds_.raised(play.open_character_page());
@@ -639,6 +642,7 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
             }
             return true;
         }
+        press_in_the_talk(key, play);
     }
     if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
         held_item_.let_go();
@@ -696,8 +700,7 @@ void Ui::show(Play& play) {
     // The plain windows are drawn over the sprites.
     const bool under_a_page = shows_text_page();
     const auto* talk = play.talk();
-    talks_ = talk != nullptr;
-    stands_in_a_talk_ = talks_ && !play.goes_by_steam(data::RuleGroup::Conversation);
+    keep_the_talk_in_step(play);
     if (plain(Role::OverheadTexts)) {
         show_overhead_texts(play);
     }

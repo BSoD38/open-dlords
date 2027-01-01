@@ -91,7 +91,8 @@ class Play {
 public:
     // A conversation between the player and a character.
     struct Talk {
-        // The character's creature kind.
+        // The index of the character's simulation actor, and its creature kind.
+        std::size_t speaker = 0;
         std::uint16_t kind = 0;
         // Topics that the player can ask about. Empty for a question outside a conversation.
         std::vector<odl::simulation::NpcScript::Topic> topics;

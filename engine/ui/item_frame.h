@@ -81,7 +81,8 @@ struct ItemFrame {
     // attribute or the skill costs, 0 for a frame without the bar for it.
     void add(std::vector<Sprite>& sprites, std::span<const FrameLine> lines, float x, float y, float screen_width,
              float screen_height, int cost = 0) const;
-    // Adds the frame alone around `place`, in pixels of the layout, with `title` on its plate (1.5C `004e65b0`).
+    // Adds the frame alone around `place`, in pixels of the layout, with `title` on its plate (1.5C `004e65b0`), and no
+    // plate for an empty title.
     // `alpha` is that of the black behind the text.
     void add_frame(const CollectorsCanvas& canvas, const Rect& place, std::string_view title, float alpha) const;
 };

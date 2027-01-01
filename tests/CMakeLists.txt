@@ -99,6 +99,7 @@ add_executable(odl_tests
     ui_atlas_test.cpp
     ui_character_page_test.cpp
     ui_compass_test.cpp
+    ui_conversation_page_test.cpp
     ui_custom_breath_meter_test.cpp
     ui_fallback_font_test.cpp
     ui_game_menu_test.cpp

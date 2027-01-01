@@ -147,6 +147,7 @@ void Ui::load_pages(const Game& game) {
     load_menu(game);
     load_remark_box(game);
     load_item_frames(game);
+    load_talk(game);
     load_text_page(game);
     load_steam_quests(game);
 }
@@ -164,6 +165,9 @@ void Ui::add_pages(const Play& play, float width, float height) {
     pack_ = {};
     if (shows_lock_screen(play)) {
         add_lock_screen(play, width, height);
+    }
+    if (shows_talk(play)) {
+        add_talk(play, width, height);
     }
     if (shows_character_page()) {
         character_page_->add(sprites_, shown_character(play), *item_frame_, pointer_.x, pointer_.y, width, height);
@@ -220,6 +224,9 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
         return;
     }
     if (use_action_bar(pointer, play) || use_steam_slots(pointer, play)) {
+        return;
+    }
+    if (shows_talk(play) && use_the_talk(pointer, play)) {
         return;
     }
     if (pointer.pressed != Pointer::Button::Left) {
@@ -783,7 +790,7 @@ std::optional<ui::Region> Ui::grey_item_icon(std::int32_t item) const {
 void Ui::load_item_frames(const Game& game) {
     item_frame_.reset();
     steam_item_frame_.reset();
-    constexpr std::array roles{Role::Inventory, Role::Character, Role::OverheadTexts, Role::Quests};
+    constexpr std::array roles{Role::Inventory, Role::Character, Role::OverheadTexts, Role::Quests, Role::Conversation};
     if (std::ranges::any_of(roles, [this](Role role) {
             return ui_skin_of(role, skins_, steam_version_) == data::UiSkin::Collectors;
         })) {

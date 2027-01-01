@@ -96,7 +96,7 @@ shows every pixel. Every text is in capitals.
 | Black with an alpha of 128, 308 × 211, drawn in the scene (`0040f2c0`) | Always | 19, 61 |
 | `TalkPage_v3.bmp`, 345 × 285 | Always | 0, 0 |
 | The name of the NPC's kind (`0041cd20`), `It` (3000) without one, slot 13 | Always | Centred on 173, top at 33 |
-| Up to 14 rows of text, 12 apart, each cut to a width of 273 | | 29, the first top at 74 |
+| Up to 14 topics, 12 apart, or the replies, 20 apart (`004c8ad0`), each cut to a width of 273 | | 29, the first top at 74 |
 | MORE (5071) with a mark on each side, slot 13 | Rows above the first, and the thumb is not dragged | Centred on 162, top at 62 |
 | MORE (5073) or NEW (5072) with a mark on each side, slot 13. NEW when a topic not asked about yet is below | Rows below the last, and the thumb is not dragged | Centred on 162, top at 250 |
 | `scrollBar_V3.bmp`, 22 × 203 | Always | 303, 65 |
@@ -121,7 +121,8 @@ The thumb follows the topics even while replies are listed.
 
 | Where | Rectangle | Effect |
 |---|---|---|
-| A row | 29 and the top of the row, 277 × 11 | Picks the reply or asks about the topic |
+| A topic | 29 and the top of the row, 277 × 11 | Asks about the topic |
+| A reply | 29 and the top of the row, 277 × 19 | Picks the reply |
 | The MORE above, the MORE or NEW below | 11 high and 22 wider than the text | Scrolls one row |
 | The scroll bar above the thumb | 303, 65, 22 × (13 + t) | One row up |
 | The thumb | 307, 81 + t, 14 × 14 | Drags it while the button is held: topics only |
@@ -201,8 +202,8 @@ The panel has [the frame of an item](item-description.md#the-frame-in-the-collec
 title, around 12, 360 with a width of 397 and a height of 191. On the screen it starts at 4, 351 and is 437 × 232. The
 inside is black with an alpha of 128 (`0044c940`, called each frame by `0044ceb0`).
 
-The text starts at 31. There are up to 14 rows, 14 apart, the newest with its top at 555 and the
-oldest at 373. An empty row follows each line and takes only 4. A line is wrapped at 391.
+The text starts at 31. There are up to 14 rows, 14 apart, from a top at 555 up to one at 373. An empty row follows each
+line, the newest too, and takes only 4, so the newest text has its top at 551. A line is wrapped at 391.
 
 | Row | Font slot |
 |---|---|
@@ -277,8 +278,11 @@ have the art of the Collector's Edition, but the Collector's Edition does not ha
 
 `odl::simulation::NpcScript` has the topics, in the order of the game and with the kind of each, the replies, and the
 lines with who said them. `Play::Talk` has the topics and the replies of the window, `Play::said` what was said, and
-`SpokenLines` which remark is shown and for how long. The window is a plain one with the text, the topics and the
-replies.
+`SpokenLines` which remark is shown and for how long.
+
+A conversation is in the window of the Collector's Edition, `ui::ConversationPage`, in a game of either version, with
+the panel of what was said. What the windows share is in `engine/ui/conversation.h`: which topics are in view, and how
+what was said is split into rows. The plain window has the text, and the topics or the replies as buttons.
 
 A remark is in the box of the version in play, `ui::RemarkBox` or `ui::SteamRemarkBox`. A game of Steam can also have
 the box of the Collector's Edition. The plain part shows a remark over the head of its speaker, and not at all while the
@@ -293,7 +297,14 @@ another.
 Differences from the game:
 
 - The lines of `setpcdata` do not appear, as the instruction does nothing yet. An `@` does not begin a row.
-- The topics are buttons side by side, with no empty row among them, and the topics on offer look like the new ones.
+- The mouse wheel scrolls the topics.
+- The keys that scroll the page and end the conversation are always W, S, the arrows, Space, 0 of the keypad and Shift,
+  also when the player has set others in `settings.json`.
+- The pointer is not put on the page when a conversation begins.
+- With a question open, closing picks the last reply under the rules of the Collector's Edition and the first one under
+  those of Steam, also after a press on a scroll button.
+- In the plain window, the topics are buttons side by side, with no empty row among them, and the topics on offer look
+  like the new ones.
 - Under the rules of Steam, opening a window does not end a conversation.
 - What was said is kept as 128 lines, not rows.
 

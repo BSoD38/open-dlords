@@ -780,7 +780,7 @@ void Play::listen(float seconds) {
         script->read_on();
         if (!talking_ && script->in_a_talk()) {
             talking_ = i;
-            talk_ = Talk{kind, script->topics(character_), {script->replies().begin(), script->replies().end()}};
+            talk_ = Talk{i, kind, script->topics(character_), {script->replies().begin(), script->replies().end()}};
         }
     }
     while (said_.size() > max_said) {

@@ -113,6 +113,8 @@ The skins are `plain`, `collectors`, `steam` and `custom`:
   text](notices.md#the-combat-text-of-steam-here), in a game of Steam;
 - [the box of a remark](conversation.md#the-box-of-a-remark) of the Collector's Edition, in a game of either
   version, and that of Steam, in a game of Steam;
+- [the page of the Collector's Edition](conversation.md#the-window-of-the-collectors-edition) for a conversation, with
+  what was said, in a game of either version;
 - [the page of the Collector's Edition](quests.md#what-this-engine-does) for the quests and the text of an item, in a game
   of either version;
 - [the quest log and the panel of Steam](quests.md#what-this-engine-does), in a game of Steam;
