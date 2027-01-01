@@ -68,6 +68,7 @@ struct Character {
         return number >= 0 && number < std::int32_t{quest_count};
     }
     static constexpr std::size_t heraldry_count = 40;
+    static constexpr std::size_t quick_slot_count = 24;
 
     struct Carried {
         std::int32_t item = 0;
@@ -152,6 +153,9 @@ struct Character {
     float under_water_for = 0;
     StatusEffects status_effects;
     std::vector<Carried> carried;
+    // The number of the item on each quick slot, 0 for none. The player need not carry that item any more. The
+    // Collector's Edition has only the first 8 slots.
+    std::array<std::int32_t, quick_slot_count> quick_slots{};
     // Whether the worn ranged weapon is in hand instead of the melee weapon.
     bool ranged_in_hand = false;
     std::array<std::int8_t, quest_count> quests{};

@@ -180,7 +180,7 @@ bytes of the event and i32 the trigger that it is of.
 | 8 × i32 | The leader of each group |
 | 8 × i32 | What each member is doing |
 | 2 × 8 × i32 | Two numbers that go with it, such as the item in use |
-| 8 × 2 × i16 | **1.5C only.** The items of the quick keys, 1 to 8 (`00443e00`): place in the pack and number. Steam has them in the sheet |
+| 8 × 2 × i16 | **1.5C only.** The items of the quick keys, 1 to 8 (`00443e00`): place in the pack, −1 for an empty key, and number. A key is empty too once its place has another item or none. Steam has them in [the sheet](#the-sheet) |
 | 8 × i32 | The object that each member has open, such as a chest |
 | 8 × i32 | Experience on its way to each member |
 | 8 × i32 | The leader that each member follows |
@@ -214,7 +214,7 @@ the second number is the heading, 1024 to a full turn. It is not kept below one.
 | 0x78 or 0x120 | [Statuses](../systems/statuses.md) |
 | u32, i16, i32 | Flags of the creature |
 | 3 floats | Position it was last safe at |
-| 2 × i32 | The item in use: place and number |
+| 2 × i32 | The spell that was made ready last: place in the pack and number (`00439e30`, `0044df90`). A key of 1.5C makes it ready again (`00443e00`); nothing in Steam reads it |
 | 2 × i32 | 0 |
 | 0x12C or 0x160 | Numbers of the creature that change: its condition, what it is doing, whom it fights |
 | 3 floats, i32 | Speed |
@@ -250,6 +250,7 @@ Everything that belongs to the character itself. The offsets that have been read
 | 0x7C8 | not read | i32, i32 | How tired [mending](../systems/inventory.md#mending) has made the player, and the milliseconds towards the next point that goes off |
 | 0x7D0 | not read | i32, i32 | The same for [identifying](../systems/inventory.md#identifying) |
 | 0x844 | 0x85E | records | The pack: 256 places of 20 bytes, or 405 of 48. See [an item](item-table.md#item-instances) |
+| | 0x550E | 24 × 3 × i32 | The quick slots, two rows of twelve: 1 for one with an item, the place in the pack, and the number of the item. The place is −1 once the item is gone, and the slot waits for another of the same number (`004f9530`, `004f95a0`) |
 
 [Character growth](../systems/character-growth.md) says what these numbers do.
 
@@ -314,10 +315,12 @@ ask for versions 130 and 560 further on, after they have refused every file that
 - **Steam**: three files that the game wrote are read to the last byte, and every offset in
   their headers is where the reader stands. The level, the most hit points and the most mana
   in them are those that `odl::rules::steam` works out, and their items are ones that the item
-  table has. All three are of one character of level 1 or 2, a Rogue, on the overworld.
+  table has. All three are of one character of level 1 or 2, a Rogue, on the overworld. Five of
+  its quick slots are filled, four with an item of the pack and one that waits.
 - **The Collector's Edition**: one file, read to the last byte in the same way, by a reader
   that was made from the code alone. The most hit points in it are those that
-  `odl::rules::collectors` works out. It is of one new character on the overworld.
+  `odl::rules::collectors` works out. It is of one new character on the overworld, with nothing
+  on the quick keys.
 - **The parts of a level**, which are its objects, creatures, scripts and conversation, come
   from the code of both releases alone: no file with one was at hand.
 
@@ -332,5 +335,6 @@ ask for versions 130 and 560 further on, after they have refused every file that
 The reader refuses a file with a version it does not know, with a part that is not where the
 header says, or with a byte left over. It gives out the title, the party, the screenshot, the
 flags and timers of the world, which segments the party has been in and how much each holds,
-and what is known of each member. The engine saves in [a format of its own](engine-saves.md),
+the quick keys of 1.5C, and what is known of each member. Of version 200 it gives no quick slots
+and no experience that is not turned into skill points, as Steam. The engine saves in [a format of its own](engine-saves.md),
 which such a file can be loaded into.

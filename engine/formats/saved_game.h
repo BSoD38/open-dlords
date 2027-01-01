@@ -93,8 +93,14 @@ struct SavedGame {
         Fatigue repair_fatigue; // Collector's Edition only
         Fatigue identify_fatigue;
         std::vector<Item> items;
+        std::array<std::int32_t, 24> quick_slots{}; // Steam release only: item numbers, 0 for an empty slot
         Vec3 position;
         float heading = 0; // 1024 units to a full turn; not wrapped, so it can exceed 1024
+    };
+
+    struct QuickKey {
+        std::int16_t place = -1; // index in the pack, -1 for an empty key
+        std::int16_t item = 0;
     };
 
     // Record counts from the state file of a segment that the party has visited.
@@ -132,6 +138,7 @@ struct SavedGame {
 
     std::int32_t segment = 0;
     Vec3 position;
+    std::array<QuickKey, 8> quick_keys{}; // Collector's Edition only: those of the leader
     std::int32_t played = 0; // the slot of the leader
     std::int32_t clock = 0; // game time in seconds
     std::vector<std::byte> flags; // state flags, `flags_per_segment` for each segment in order

@@ -17,6 +17,7 @@ constexpr std::size_t encounter_places = 64;
 constexpr std::size_t moved_creature = 0x12;
 constexpr std::int32_t no_event = -1;
 constexpr std::size_t event_queue = 128;
+constexpr std::int32_t version_without_quick_slots = 200;
 
 // Offsets in a member's sheet that differ between the two releases.
 struct SheetLayout {
@@ -36,7 +37,6 @@ struct Layout {
     std::size_t terrain_files;
     std::size_t terrain_offsets;
     std::size_t terrain_sizes;
-    std::size_t member_lists;
     std::size_t sheet_size;
     SheetLayout sheet;
     std::size_t statuses;
@@ -52,7 +52,6 @@ constexpr Layout collectors{
     .terrain_files = 2,
     .terrain_offsets = 0x328,
     .terrain_sizes = 0x330,
-    .member_lists = 12,
     .sheet_size = 0x8094,
     .sheet = {.gold = 0xA9, .experience = 0xAD, .skill_points = 0xB1, .level = 0xB5, .skills = 0xEF, .pack = 0x844, .pack_places = 256},
     .statuses = 0x78,
@@ -68,7 +67,6 @@ constexpr Layout steam{
     .terrain_files = 4,
     .terrain_offsets = 0x340,
     .terrain_sizes = 0x360,
-    .member_lists = 11,
     .sheet_size = 0xBABE,
     .sheet = {.gold = 0xBB, .experience = 0xBF, .skill_points = 0xC7, .level = 0xCF, .skills = 0x109, .pack = 0x85E, .pack_places = 405},
     .statuses = 0x120,
@@ -382,6 +380,13 @@ SavedGame::Member read_sheet(std::span<const std::byte> bytes, const Layout& lay
         member.max_mana = sheet.read<std::int16_t>();
         member.banked_experience = read_at<std::int32_t>(sheet, 0xC3);
         member.attribute_points = read_at<std::int32_t>(sheet, 0xCB);
+        sheet.seek(0x550E);
+        for (auto& slot : member.quick_slots) {
+            const bool is_filled = sheet.read<std::int32_t>() == 1;
+            sheet.read_bytes(4);
+            const auto item = sheet.read<std::int32_t>();
+            slot = is_filled ? item : 0;
+        }
     } else {
         sheet.seek(0x7C8);
         for (auto* fatigue : {&member.repair_fatigue, &member.identify_fatigue}) {
@@ -476,7 +481,14 @@ SavedGame SavedGame::parse(std::span<const std::byte> file) {
     require_here(reader, state_offset);
     game.segment = reader.read<std::int32_t>();
     game.position = read_vec3(reader);
-    reader.read_bytes(4 + layout.member_lists * per_member + 4);
+    reader.read_bytes(4 + 8 * per_member);
+    if (game.release == Release::Collectors) {
+        for (auto& key : game.quick_keys) {
+            key.place = reader.read<std::int16_t>();
+            key.item = reader.read<std::int16_t>();
+        }
+    }
+    reader.read_bytes(3 * per_member + 4);
     game.played = reader.read<std::int32_t>();
     reader.read_bytes(4 + party_size * 12 + 4 + 5 * per_member + party_size * 12 + 4);
     game.clock = reader.read<std::int32_t>();
@@ -496,8 +508,12 @@ SavedGame SavedGame::parse(std::span<const std::byte> file) {
     for (std::size_t slot = 0; slot < party_size; ++slot) {
         if (member_kept[slot] != 0) {
             require_here(reader, member_offsets[slot]);
-            game.members.push_back(read_member(reader, layout, game.release));
-            game.members.back().slot = static_cast<std::int32_t>(slot);
+            auto& member = game.members.emplace_back(read_member(reader, layout, game.release));
+            member.slot = static_cast<std::int32_t>(slot);
+            if (game.version == version_without_quick_slots) {
+                member.banked_experience = 0;
+                member.quick_slots = {};
+            }
         }
     }
     require_all_read(reader);

@@ -29,7 +29,6 @@ struct Sizes {
     std::size_t archive_header;
     std::size_t terrain_offsets;
     std::size_t terrain_sizes;
-    std::size_t member_lists;
     std::size_t sheet;
     std::size_t statuses;
     std::size_t creature_kind;
@@ -38,8 +37,8 @@ struct Sizes {
     std::int32_t level_segment;
 };
 
-constexpr Sizes collectors{150, 0x50C, 0x328, 0x330, 12, 0x8094, 0x78, 200, 300, 0x14, 1};
-constexpr Sizes steam{201, 0x554, 0x340, 0x360, 11, 0xBABE, 0x120, 0x1E0, 0x160, 0x30, 4};
+constexpr Sizes collectors{150, 0x50C, 0x328, 0x330, 0x8094, 0x78, 200, 300, 0x14, 1};
+constexpr Sizes steam{201, 0x554, 0x340, 0x360, 0xBABE, 0x120, 0x1E0, 0x160, 0x30, 4};
 
 void put(std::vector<std::byte>& bytes, std::size_t at, const std::vector<std::byte>& value) {
     std::copy(value.begin(), value.end(), bytes.begin() + static_cast<std::ptrdiff_t>(at));
@@ -166,6 +165,8 @@ std::vector<std::byte> sheet(const Sizes& sizes, bool with_mana) {
         put(bytes, 0xBB, ByteBuilder().i32(700).i32(8125).i32(9).i32(3).i32(4).i16(5).bytes);
         put(bytes, 0x85E + 404 * 0x30, ByteBuilder().i16(12).u16(5).i32(80).i32(3).f32(2.5F).i32(3000).i32(1500).u16(4)
                                        .i16(2).i16(7).i16(20).fill(6, 0).i16(30).i16(-4).fill(6, 0).bytes);
+        put(bytes, 0x550E, ByteBuilder().i32(1).i32(404).i32(12).i32(0).i32(5).i32(60).i32(1).i32(-1).i32(237).bytes);
+        put(bytes, 0x550E + 23 * 12, ByteBuilder().i32(1).i32(3).i32(99).i32(1).i32(4).i32(98).bytes);
     } else {
         put(bytes, 0xA9, ByteBuilder().i32(700).i32(8125).i32(3).i16(5).bytes);
         put(bytes, 0x7C8, ByteBuilder().i32(11).i32(12000).i32(4).i32(5000).bytes);
@@ -198,7 +199,11 @@ std::vector<std::byte> saved_game(const Sizes& sizes) {
 
     here(0x10);
     file.i32(5).f32(1.5F).f32(-2).f32(3).i32(2);
-    file.fill(sizes.member_lists * 0x20 + 4, 7).i32(6).fill(4 + 0x60 + 4 + 5 * 0x20 + 0x60 + 4, 7);
+    file.fill(8 * 0x20, 7);
+    if (!is_steam) {
+        file.i16(255).i16(12).fill(6 * 4, 0xFF).i16(3).i16(60);
+    }
+    file.fill(3 * 0x20 + 4, 7).i32(6).fill(4 + 0x60 + 4 + 5 * 0x20 + 0x60 + 4, 7);
     file.i32(2 * 86400 + 15 * 3600).i32(7);
     for (std::int16_t character = 0; character < 160; ++character) {
         file.i16(static_cast<std::int16_t>(character == 9 ? 3 : 0));
@@ -281,6 +286,11 @@ TEST_CASE("a saved game of either release is read to its last byte") {
 
         CHECK(game.segment == 5);
         CHECK(game.position == Vec3{1.5F, -2, 3});
+        CHECK(game.quick_keys[0].place == (is_steam ? -1 : 255));
+        CHECK(game.quick_keys[0].item == (is_steam ? 0 : 12));
+        CHECK(game.quick_keys[1].place == -1);
+        CHECK(game.quick_keys[7].place == (is_steam ? -1 : 3));
+        CHECK(game.quick_keys[7].item == (is_steam ? 0 : 60));
         CHECK(game.played == 6);
         CHECK(game.clock == 2 * 86400 + 15 * 3600);
         CHECK(game.flags.size() == SavedGame::segments * SavedGame::flags_per_segment);
@@ -335,7 +345,25 @@ TEST_CASE("a saved game of either release is read to its last byte") {
         CHECK(member.items[0].bonuses[1].kind == (is_steam ? 20 : 0));
         CHECK(member.items[0].bonuses[1].amount == (is_steam ? -4 : 0));
         CHECK(member.items[0].bonuses[4].kind == 0);
+        std::array<std::int32_t, 24> quick_slots{};
+        if (is_steam) {
+            quick_slots[0] = 12;
+            quick_slots[2] = 237;
+            quick_slots[23] = 99;
+        }
+        CHECK(member.quick_slots == quick_slots);
     }
+}
+
+TEST_CASE("a saved game of version 200 has no quick slots and no experience in the bank") {
+    auto sizes = steam;
+    sizes.version = 200;
+    const auto game = SavedGame::parse(saved_game(sizes));
+    REQUIRE(game.members.size() == 2);
+    const auto& member = game.members[1];
+    CHECK(member.experience == 8125);
+    CHECK(member.banked_experience == 0);
+    CHECK(member.quick_slots == std::array<std::int32_t, 24>{});
 }
 
 TEST_CASE("a saved game that is cut short, too long or at odds with itself is refused") {
@@ -392,6 +420,10 @@ RELEASE_TEST_CASE("game data: the saved games hold numbers that the rules come t
             CHECK(game.release == (is_steam ? SavedGame::Release::Steam : SavedGame::Release::Collectors));
             REQUIRE(game.members.size() == game.listed.size());
             CHECK(std::ranges::count(game.members, game.played, &SavedGame::Member::slot) == 1);
+            for (const auto& key : game.quick_keys) {
+                CHECK(key.place >= -1);
+                CHECK(key.place < 256);
+            }
             for (const auto& listed : game.listed) {
                 const auto member = std::ranges::find(game.members, listed.slot, &SavedGame::Member::slot);
                 REQUIRE(member != game.members.end());
@@ -413,6 +445,10 @@ RELEASE_TEST_CASE("game data: the saved games hold numbers that the rules come t
                     CHECK(rules::max_mana(classes, member->level, member->attributes[1].in_use) == member->max_mana);
                 } else {
                     CHECK(odl::rules::collectors::max_hit_points(vitality) == member->max_hit_points);
+                }
+                for (const auto item : member->quick_slots) {
+                    CHECK(item >= 0);
+                    CHECK(static_cast<std::size_t>(item) <= items.count());
                 }
                 for (const auto& item : member->items) {
                     CAPTURE(item.place);

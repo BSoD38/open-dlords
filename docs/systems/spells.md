@@ -368,6 +368,8 @@ One clock runs for all creatures.
   Else it stays an item, and a click casts nothing. The abilities of a class always go into the
   book. The book is the places 140 to 339 of the pack: 40 for each school, in the order Arcane,
   Celestial, Nether and Rune, and 40 for abilities.
+- **A quick slot** takes a spell from the book alone, and not a page, a mixture or a rune of the
+  pack, learned or not (`004f97e0`). So nothing casts from a page that is not learned.
 - **A new level** teaches every spell of the first class's school up to that level (`004fd460`): Rune for a
   Fighter, Arcane for a Mage, Celestial for an Adept and Nether for a Rogue.
 - **Mana.** c is the item's cost, L the player's level and s the spell's level. A cast costs
@@ -529,10 +531,6 @@ fails after three. Vines and Stun do the same, with a count of their own.
   never reaches.
 - Steam: a player whose Charge is stopped by something in its way runs on the spot, until the target
   is gone or the player casts again.
-
-## Open points
-
-- Whether a quick slot of the Steam release takes a page that is not learned, and casts from it.
 
 ## What the code here does
 

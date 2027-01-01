@@ -373,6 +373,11 @@ void to_json(Json& json, const Character& character) {
         json["repair_fatigue"] = character.repair_fatigue;
     }
     json["carried"] = character.carried;
+    for (std::size_t slot = 0; slot < character.quick_slots.size(); ++slot) {
+        if (const auto item = character.quick_slots[slot]; item != 0) {
+            json["quick_slots"].push_back({{"slot", slot}, {"item", item}});
+        }
+    }
     json["ranged_in_hand"] = character.ranged_in_hand;
     auto& quests = json["quests"] = Json::array();
     for (std::size_t quest = 0; quest < character.quests.size(); ++quest) {
@@ -422,6 +427,10 @@ void from_json(const Json& json, Character& character) {
     character.identify_fatigue = json.value("identify_fatigue", Character::Fatigue{});
     character.repair_fatigue = json.value("repair_fatigue", Character::Fatigue{});
     json.at("carried").get_to(character.carried);
+    for (const auto& slot : json.value("quick_slots", Json::array())) {
+        character.quick_slots[one_of(slot.at("slot"), Character::quick_slot_count, "quick slot")] =
+            number_in(slot, "item");
+    }
     character.ranged_in_hand = json.value("ranged_in_hand", false);
     for (const auto& quest : json.at("quests")) {
         quest.at("value").get_to(character.quests[one_of(quest.at("quest"), Character::quest_count, "quest")]);
@@ -589,6 +598,24 @@ Character character_of(const formats::SavedGame::Member& member, const ItemTable
     return character;
 }
 
+std::array<std::int32_t, Character::quick_slot_count> quick_slots_of(const formats::SavedGame& game,
+                                                                     const formats::SavedGame::Member& member,
+                                                                     const ItemTable& items) {
+    auto slots = member.quick_slots;
+    // A key whose place holds another item or none is empty in the original, whatever number it still has.
+    for (std::size_t number = 0; number < game.quick_keys.size(); ++number) {
+        const auto& key = game.quick_keys[number];
+        if (std::ranges::any_of(member.items, [&](const formats::SavedGame::Item& item) {
+                return std::cmp_equal(item.place, key.place) && item.number == key.item;
+            })) {
+            slots[number] = key.item;
+        }
+    }
+    std::ranges::replace_if(
+        slots, [&](std::int32_t item) { return item < 0 || static_cast<std::size_t>(item) > items.count(); }, 0);
+    return slots;
+}
+
 // A saved game can say anything. An item without a slot gets a new one once the game goes on.
 void forget_impossible_slots(Save& save) {
     for (auto& player : save.players) {
@@ -724,6 +751,7 @@ Save Save::from_original(const formats::SavedGame& game, const SegmentTable& seg
     }
     save.players = {{position, std::fmod(member->heading, float{SegmentArrival::heading_units_per_turn}),
                      character_of(*member, items, save.steam_version)}};
+    save.players.front().character->quick_slots = quick_slots_of(game, *member, items);
     if (!is_somewhere(save.players.front())) {
         throw formats::FormatError("saved game: its players are nowhere");
     }

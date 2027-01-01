@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
@@ -90,6 +91,8 @@ Character some_character() {
     character.carried[3].slot = 133;
     character.carried[3].identified = false;
     character.carried[0].duplicate = true;
+    character.quick_slots[0] = 120;
+    character.quick_slots[23] = 237;
     character.identify_fatigue = {4, 12.5F};
     character.repair_fatigue = {30, 1.25F};
     character.mana_clock = 0.25F;
@@ -323,6 +326,14 @@ TEST_CASE("a player of a saved game from before it could swap weapons has its me
     CHECK(parsed(json.replace(at, kept.size(), R"("other": 1)")) == save);
 }
 
+TEST_CASE("a player of a saved game from before there were quick slots has nothing on them") {
+    auto save = some_save();
+    auto json = save.serialize();
+    CHECK(count_of(json, "\"quick_slots\"") == 1);
+    save.players.front().character->quick_slots = {};
+    CHECK(parsed(json.replace(json.find("\"quick_slots\""), 13, "\"other\"")) == save);
+}
+
 TEST_CASE("a saved game from before some keys were renamed is read by their old names") {
     const auto save = some_save();
     auto json = save.serialize();
@@ -399,6 +410,8 @@ TEST_CASE("a saved game with numbers beyond what play gives is brought back to w
     character.mana_clock = 1e6F;
     change(R"("amount": 3)", R"("amount": 2147483647)");
     character.carried[1].amount = 1'000'000;
+    change(R"("item": 237)", R"("item": -237)");
+    character.quick_slots[23] = 0;
     CHECK(parsed(json) == save);
     CHECK(parsed(save.serialize()) == save);
 }
@@ -469,7 +482,8 @@ TEST_CASE("a character of a saved game has to be one that the game could have") 
           with(R"("skill": 63)", R"("skill": 64)"), with(R"("quest": 255)", R"("quest": 256)"),
           with(R"("name")", R"("title")"), with(R"("status": 31)", R"("status": 32)"), with("-17,", ""),
           with(R"("flags": 30)", R"("flags": "all")"), with(R"("is_female": true)", R"("is_female": 1)"),
-          with("0b9e6c1a", "../../..")}) {
+          with("0b9e6c1a", "../../.."), with(R"("slot": 23)", R"("slot": 24)"), with(R"("slot": 23)", R"("slot": -1)"),
+          with(R"("item": 237)", R"("item": "all")")}) {
         CAPTURE(wrong);
         CHECK_THROWS_AS(parsed(wrong), FormatError);
     }
@@ -536,6 +550,32 @@ TEST_CASE("a saved game of the Collector's Edition says what the player set asid
         CHECK(!character.carried[0].duplicate);
         CHECK(character.carried[1].duplicate == !steam);
     }
+}
+
+TEST_CASE("a saved game of the original says what is on the quick slots of the player") {
+    odl::data::ItemTable items;
+    items.items.resize(5);
+    std::array<std::int32_t, Character::quick_slot_count> expected{};
+    const auto slots_of = [&](const SavedGame& game) {
+        return Save::from_original(game, two_levels(), items).players[0].character->quick_slots;
+    };
+    auto game = original(0, {500000, 0, 600000});
+    game.members[1].items = {{.place = 3, .number = 1}, {.place = 4, .number = 2}, {.place = 5, .number = 6},
+                             {.place = 9, .number = 5}};
+    // The second key has an item that is not at its place any more, and the third one that the game does not have.
+    game.quick_keys = {{{3, 1}, {4, 3}, {5, 6}, {-1, 1}, {}, {}, {}, {9, 5}}};
+    expected[0] = 1;
+    expected[7] = 5;
+    CHECK(slots_of(game) == expected);
+
+    // A slot of the Steam release waits for an item that the player has no more.
+    game = original(0, {500000, 0, 600000});
+    game.release = SavedGame::Release::Steam;
+    game.members[1].quick_slots = {1, 0, 6, -1, 5};
+    game.members[1].quick_slots[23] = 4;
+    expected = {1, 0, 0, 0, 5};
+    expected[23] = 4;
+    CHECK(slots_of(game) == expected);
 }
 
 TEST_CASE("a saved game of the original becomes one of this engine") {
@@ -702,7 +742,11 @@ RELEASE_TEST_CASE("game data: the saved games of the original become ones of thi
             const auto save = Save::read(file, table, items);
             CHECK(save.steam_version == is_steam);
             CHECK((save.level == 0) == (save.segment == 0));
-            const auto flags = SavedGame::parse(file).flags;
+            const auto game = SavedGame::parse(file);
+            const auto& quick_slots = save.players[0].character->quick_slots;
+            CHECK((!is_steam || quick_slots == std::ranges::find(game.members, game.played,
+                                                                 &SavedGame::Member::slot)->quick_slots));
+            const auto& flags = game.flags;
             CHECK(save.flags.size() == flags.size() - static_cast<std::size_t>(std::ranges::count(flags, std::byte{0})));
             const auto json = save.serialize();
             CHECK(Save::read(std::as_bytes(std::span(json)), table, {}) == save);

@@ -102,13 +102,14 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `hit_points`, `gold` | |
 | `under_water_for` | The seconds for which it has [held its breath](../systems/statuses.md#under-water). 0 in a file without the key |
 | `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn. One that has worn has `condition`, what is left of its durability, and one that is not made as its record says has `make`: its `quality`, its `grade` and its `bonuses`, each with its [kind](item-table.md#item-instances) and its amount. One that was [used](../systems/inventory.md#using-an-item) has `cooldown`, the seconds until it can be used again. One that has lost [charges](../systems/spells.md#what-a-cast-takes) has `spent`, how many of them, and one that gets charges back has `recharging`, the seconds that count towards the next. `learned` is `true` for a spell or an ability in the book of a player of the Steam release, `identified` is `false` for one that has yet to be [identified](../systems/inventory.md#identifying), `duplicate` is `true` for one that a player of the Collector's Edition [has already](../systems/inventory.md#a-second-one-of-an-item), and `slot` is its [slot in the pack](../systems/inventory.md#the-slots-of-steams-pack) there. An item without one, as in an older file, or with one that it cannot have, gets that of a new item once the game goes on |
+| `quick_slots` | What is on the quick slots: the `slot`, counted from 0, and the number of the `item`, which the player need not carry any more. Steam has 24 of them, in two rows of twelve, and the Collector's Edition the first 8, its quick keys. Nothing for an empty one, and no `quick_slots` in an older file |
 | `identify_fatigue`, `repair_fatigue` | How tired [identifying](../systems/inventory.md#identifying) and [mending](../systems/inventory.md#mending) have made a player of the Collector's Edition: the `points`, and in `clock` the seconds that count towards the next one that goes off. Neither is there for one that is rested |
 | `ranged_in_hand` | Whether it holds [its ranged weapon](../systems/inventory.md#the-melee-and-the-ranged-weapon) and not the melee one. `false` in a file without the key |
 | `status_effects` | [Its status effects](#status-effects). Nothing in a file without the key |
 | `quests` | The values that are not 0, of 256 |
 | `dialogue_states` | For the NPCs of each [script](../systems/npc-scripts.md) that had to do with the player: the 32 bits that the script keeps of it (`pflag`), and what the player can ask them about, in the order learned, with whether they have asked |
 
-A race, a heraldry, a skill, a quest or a status that the game has no number for is refused, and so is an
+A race, a heraldry, a skill, a quest, a status or a quick slot that the game has no number for is refused, and so is an
 `id` that is no UUID: it becomes the name of a folder.
 
 ### Status effects
@@ -182,8 +183,8 @@ keep either. Nor what a creature has cast: it has its whole pool again.
 
 - **Only what differs.** What the game's own files say is not in it: no name of a file, no
   record of a table, no flag that is 0.
-- **What belongs to a player is under that player**, whoever plays it. That goes for what a
-  player has seen of the maps and for the quick keys as soon as the engine has them, so that
+- **What belongs to a player is under that player**, whoever plays it. That goes for the quick
+  slots, and for what a player has seen of the maps as soon as the engine has that, so that
   the host's file has them for [every player of a network
   game](saved-games.md#what-the-other-players-of-a-network-game-lose).
 - **A key that the program does not know is left alone**, so an addition that an older program
@@ -200,8 +201,10 @@ footprint](segment-table.md) holds the position.
 Of the player's sheet it takes the name, the race and the sex, the classes, the attributes
 without gear, the skills with their experience, the level, the experience, the points, the bank
 of the Steam release, the hit points, the mana, the gold and what it carries, with the
-condition, the make, the charges and the cooldown of each, and whether it is identified. Of the
-Collector's Edition it takes how tired the player is, and which items are duplicates. Its heraldries and quests, and what
+condition, the make, the charges and the cooldown of each, and whether it is identified. It takes
+what is on the quick slots, without a number that no item has. Of the Collector's Edition those are
+the quick keys whose item is still at its place, and it takes how tired the player is, and which items
+are duplicates. Its heraldries and quests, and what
 the characters know of it, are left out: [the reader](saved-games.md) does not give them yet,
 so a game of the original does not go on with its quests where they were. The other players and
 what became of the segments are left out too.
