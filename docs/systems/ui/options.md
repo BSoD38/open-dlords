@@ -305,12 +305,12 @@ window](../../playing.md#settings) in play. Its changes apply at once and are wr
 
 | Option of the original | In this engine |
 |---|---|
-| The five volumes, and the compass | Work, and are in the window |
+| The five volumes, the compass and the target cone | Work, and are in the window |
 | Monster difficulty, random encounters | Are read from the file when the program starts |
 | Screen resolution | Is not used. `display` has the size of the window, or the display mode with `fullscreen`, and changes at once without a restart |
 | View distance, tree & grass detail | Do nothing, as in the original |
 | Mouse sensitivity, both inverts, the Y axis lock, camera smoothing | Are kept in the file and do nothing. The mouse and the camera act as at the defaults of the Collector's Edition |
-| Target cone, gamma, shadows, toon shader | Are kept in the file and do nothing |
+| Gamma, shadows, toon shader | Are kept in the file and do nothing |
 | Point-and-click mode, shield block mode, auto-swap | Are kept in the file and do nothing |
 
 These settings of this engine have no place on the pages of either version:

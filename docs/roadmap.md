@@ -116,12 +116,12 @@ Each part of [the interface](systems/ui/README.md) can be shown in the look of e
 
 | | In the game | Read, not built yet |
 |---|---|---|
-| Both versions | [Pack, worn gear, character](systems/ui/pages.md), [lock and trap screen](systems/ui/lock-screen.md), [message box](systems/ui/message-box.md), [mouse pointer](systems/ui/hud.md#the-mouse-pointer), [quest log and letters](systems/ui/quests.md), [conversation, and what an NPC says in passing](systems/ui/conversation.md), [menu in play](systems/ui/menus.md), [heraldries offered in play](systems/ui/new-character.md#the-heraldry-in-play) | [New character](systems/ui/new-character.md) |
-| Collector's Edition | [Status bar](systems/ui/player-frame.md), [compass](systems/ui/hud.md#the-compass), [message bar](systems/ui/notices.md), [quick keys](systems/ui/quick-slots.md) | |
-| Steam | [Player frame, breath meter](systems/ui/player-frame.md), [target](systems/ui/hud.md#the-target-frame-here), [notices, combat text](systems/ui/notices.md), [action bar, cast bar](systems/ui/quick-slots.md), [loot, spellbook](systems/ui/loot-and-spells.md), [saving by itself](systems/ui/menus.md#when-steam-saves-by-itself) | |
+| Both versions | [Pack, worn gear, character](systems/ui/pages.md), [lock and trap screen](systems/ui/lock-screen.md), [message box](systems/ui/message-box.md), [mouse pointer](systems/ui/hud.md#the-mouse-pointer), [quest log and letters](systems/ui/quests.md), [conversation, and what an NPC says in passing](systems/ui/conversation.md), [menu in play](systems/ui/menus.md), [heraldries offered in play](systems/ui/new-character.md#the-heraldry-in-play) | [Main menu](systems/ui/main-menu.md), [options and keys](systems/ui/options.md) |
+| Collector's Edition | [Status bar](systems/ui/player-frame.md), [compass](systems/ui/hud.md#the-compass), [message bar](systems/ui/notices.md), [quick keys](systems/ui/quick-slots.md) | [New character](systems/ui/new-character.md), [page of the mouse, help](systems/ui/options.md) |
+| Steam | [Player frame, breath meter](systems/ui/player-frame.md), [target](systems/ui/hud.md#the-target-frame-here), [notices, combat text](systems/ui/notices.md), [action bar, cast bar](systems/ui/quick-slots.md), [loot, spellbook](systems/ui/loot-and-spells.md), [saving by itself](systems/ui/menus.md#when-steam-saves-by-itself), [new character](systems/ui/new-character.md) | |
 
 - [ ] Build the parts that were read
-- [ ] Read and build the rest: the map, the shop, the main menu and the options
+- [ ] Read and build the rest: the map and the shop
 
 ## Phase 4: beyond the original
 

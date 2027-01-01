@@ -180,8 +180,9 @@ In Steam the button Load Game of the menu in play ends the game too, but it open
 
 There is no main menu yet.
 
-- The program opens the window for a new character instead (`Ui::create_character`). It is over a world that is loaded
-  already, and it lists the saved games too. The theme plays while it is open (`Ui::in_the_menu`).
+- The program opens [the screen or the window for a new character](new-character.md#what-this-engine-does) instead
+  (`Ui::create_character`). It is over a world that is loaded already, and leads to the saved games too. The theme plays
+  while it is open (`Ui::in_the_menu`).
 - Quitting from the menu in play and the end of the game end the program.
 - Load Game of Steam's menu in play goes back to the game when the player chooses nothing.
 - No film is played. The engine has no decoder for Bink videos.
