@@ -106,6 +106,7 @@ add_executable(odl_tests
     ui_quantity_box_test.cpp
     ui_sounds_test.cpp
     ui_status_bar_test.cpp
+    ui_steam_action_bar_test.cpp
     ui_steam_bag_test.cpp
     ui_steam_cast_bar_test.cpp
     ui_steam_classes_test.cpp

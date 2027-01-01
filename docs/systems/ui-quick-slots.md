@@ -182,8 +182,8 @@ On a slot, from its corner:
 
 | What | Texture, record or font | Where |
 |---|---|---|
-| How many, for potions and scrolls (8, 9), `***` from 1,000 on | Font 43, white | Ends at 42, on the line at 14 |
-| The key plate, record 79, with the key: 1 to 9, 0, −, =, f1 to f12 | Font 43, white | 1, 36. The text is centred on 5, on the line at 45 |
+| How many, for potions and scrolls (8, 9), `***` from 1,000 on | Font 20, white | Ends at 42, on the line at 14 |
+| The key plate, record 79, with the key: 1 to 9, 0, −, =, f1 to f12 | Font 20, white. Font 43, the same in red, for Sneak in a fight, and for [a spell that touches](#the-shade-of-a-slot) while the target is too far off | 1, 36. The text is centred on 5, on the line at 45 |
 | [The shade](#the-shade-of-a-slot) | 7 | 4, 4 |
 | The square of a slot under the pointer | 6, 27: 50 × 50 at 90, 63 | 1, 1 |
 | The square of a slot that has just been used, for 100 ms | 6, 26: 50 × 50 at 32, 63 | 1, 1 |
@@ -196,10 +196,11 @@ On a slot, from its corner:
 - A button whose window or bag is open has its piece 246 further right in the texture. An open
   one and the one under the pointer have a glow, record 46: 52 × 56 at 6, 150, at −8, −8 from
   the button.
-- **The glow comes and goes** on the equipment while there are attribute points (sheet
-  +0xCB), on the skills while there are skill points (+0xC7), and on the spellbook from when a new
-  level brings a spell (`004fd460`) until it is opened (`005008c0`). It takes 2 seconds to come, 2 to
-  go, and rests for 1.
+- **The glow comes and goes** on an open window. So it does on the equipment while there are attribute
+  points (sheet +0xCB), on the skills while there are skill points (+0xC7), and on the spellbook from
+  when a new level brings a spell (`004fd460`) until it is opened (`005008c0`). It takes a second to
+  come, a second to go, and stays away for a third (`008bf128`). The glow of an open bag and the one
+  under the pointer stay.
 
 ### The shade of a slot
 

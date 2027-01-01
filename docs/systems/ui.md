@@ -639,6 +639,23 @@ spell and the part, for a cast with [a countdown](spells.md#a-cast-that-is-struc
 in the game. Damage puts the cast off, and so sets the bar back. No part of the UI shows it
 yet.
 
+### The action bar of Steam
+
+`ui::SteamActionBar` (`engine/ui/steam_action_bar.h`) draws [the
+bar](ui-quick-slots.md#the-action-bar-of-steam) at the lower edge of the screen, and `pressed` says which
+slot or button a point is on (steam `004f9f90`). It is not plugged into the game yet.
+
+- It is given plain values for each frame: for a slot its icon, its count, the part of its wait that is
+  left and whether it can be used, and for a button whether its window or bag is open. It knows no
+  items and no spells.
+- The letters on the buttons of the windows are given with its art. The keys of the slots are part of it,
+  as no one can change them in the game.
+- `State::seconds` can be the time of any clock. The glow of the buttons follows from it.
+- The cast bar is [a part of its own](#the-cast-bar-of-steam). The routine of the game draws it under the
+  action bar.
+- The bar has nothing of the experience, and no place on it but its slots and buttons answers the
+  pointer, as in the game.
+
 ### The notices of Steam
 
 `ui::SteamNotices` (`engine/ui/steam_notices.h`) shows the short texts that tell the player what
