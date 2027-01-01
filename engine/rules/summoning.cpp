@@ -54,7 +54,32 @@ double scaled(double value, double for_a_level, const Summoner& by) {
     return by.factor * std::max(value + by.above * more, value / 10.0);
 }
 
+const Kind* kind_of(std::size_t spell) {
+    const auto kind = std::ranges::find(kinds, spell, &Kind::spell);
+    return kind != kinds.end() ? &*kind : nullptr;
+}
+
+int more_of(const Kind& kind, const Summoner& by) {
+    return kind.spell == spell_that_minds_the_body && by.body_type == body_type_that_summons_one ? 1 : kind.more;
+}
+
+double steam_seconds_for_a_player(const Kind& kind, const Summoner& by) {
+    constexpr double stay_for_a_level = 6.0;
+    return scaled(kind.steam_seconds, stay_for_a_level, by);
+}
+
 } // namespace
+
+std::optional<SummoningRange> steam_summoning_range(std::size_t spell, const Summoner& by) {
+    const auto* kind = kind_of(spell);
+    if (kind == nullptr) {
+        return std::nullopt;
+    }
+    auto who = by;
+    who.above = std::max(by.above, 0);
+    return SummoningRange{kind->count, kind->count + more_of(*kind, by) - 1,
+                          static_cast<float>(steam_seconds_for_a_player(*kind, who))};
+}
 
 std::optional<Summoning> summoning(bool steam_version, std::size_t spell, const Summoner& by,
                                    std::minstd_rand& random) {
@@ -63,10 +88,9 @@ std::optional<Summoning> summoning(bool steam_version, std::size_t spell, const 
     constexpr int own_before_none_comes = 11;
     constexpr int all_before_none_comes = 17;
     constexpr double stay_for_a_level = 60.0;
-    constexpr double steam_stay_for_a_level = 6.0;
     constexpr double loyalty_for_a_level = 75.0;
-    const auto kind = std::ranges::find(kinds, spell, &Kind::spell);
-    if (kind == kinds.end() || (!steam_version && kind->seconds == 0)) {
+    const auto* kind = kind_of(spell);
+    if (kind == nullptr || (!steam_version && kind->seconds == 0)) {
         return std::nullopt;
     }
     auto who = by;
@@ -74,8 +98,7 @@ std::optional<Summoning> summoning(bool steam_version, std::size_t spell, const 
     who.factor = by.is_player ? by.factor : 1.0F;
 
     Summoning made{.monster = kind->monster};
-    const int more = spell == spell_that_minds_the_body && by.body_type == body_type_that_summons_one ? 1 : kind->more;
-    const int drawn = kind->count + below(random, more);
+    const int drawn = kind->count + below(random, more_of(*kind, by));
     made.count = steam_version ? drawn : static_cast<int>(scaled(drawn, kind->step / 10.0, who));
     if (by.own > own_before_one_comes || by.of_players > all_before_one_comes) {
         made.count = 1;
@@ -83,9 +106,12 @@ std::optional<Summoning> summoning(bool steam_version, std::size_t spell, const 
     if (made.count < 1 || by.own > own_before_none_comes || by.of_players > all_before_none_comes) {
         return std::nullopt;
     }
-    const double seconds = steam_version ? kind->steam_seconds : kind->seconds;
-    made.seconds = static_cast<float>(
-        by.is_player ? scaled(seconds, steam_version ? steam_stay_for_a_level : stay_for_a_level, who) : seconds);
+    if (!by.is_player) {
+        made.seconds = static_cast<float>(steam_version ? kind->steam_seconds : kind->seconds);
+    } else {
+        made.seconds = static_cast<float>(steam_version ? steam_seconds_for_a_player(*kind, who)
+                                                        : scaled(kind->seconds, stay_for_a_level, who));
+    }
     if (!steam_version && by.is_player && kind->loyal_for > 0) {
         made.loyal_for = static_cast<float>(scaled(kind->loyal_for, loyalty_for_a_level, who));
     }

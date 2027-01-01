@@ -5,6 +5,7 @@
 #include "engine/rules/inventory.h"
 #include "engine/ui/atlas.h"
 #include "engine/ui/item_icons.h"
+#include "engine/ui/marked_text.h"
 
 #include <algorithm>
 #include <array>
@@ -105,7 +106,8 @@ std::vector<ui::FrameLine> frame_lines(std::span<const rules::DescriptionLine> l
         case Kind::NameOfQuality4: return Style::BlueTitle;
         case Kind::NameOfQuality5: return Style::PurpleTitle;
         case Kind::Plain: return Style::Plain;
-        case Kind::Detail: return Style::Gold;
+        case Kind::Detail:
+        case Kind::Sentence: return Style::Gold;
         case Kind::Hint: return Style::Green;
         case Kind::Warning: return Style::Red;
         }
@@ -113,7 +115,7 @@ std::vector<ui::FrameLine> frame_lines(std::span<const rules::DescriptionLine> l
     };
     std::vector<ui::FrameLine> shown;
     for (const auto& line : lines) {
-        shown.push_back({line.text, style_of(line.kind)});
+        shown.push_back({line.text, style_of(line.kind), line.kind == Kind::Sentence});
     }
     return shown;
 }
@@ -839,6 +841,26 @@ void Ui::add_description(const data::Character& character, const data::Character
     } else if (item_frame_) {
         item_frame_->add(sprites_, frame_lines(lines), x, y, width, height);
     }
+}
+
+bool Ui::add_spell_description(const data::Character& character, const data::Character::Carried& carried,
+                               rules::SpellDescriptions::On on, float width, float height) {
+    constexpr float sentence_width = 300.0F;
+    const auto lines = spell_descriptions_.lines(character, carried, on);
+    if (lines.empty() || !steam_item_frame_) {
+        return false;
+    }
+    auto shown = frame_lines(lines);
+    if (const auto sentence = shown.back(); sentence.as_written) {
+        shown.pop_back();
+        // It is not the font that the sentence is drawn in.
+        const auto& measured_in = steam_item_frame_->fonts[ui::FrameLine::Plain];
+        for (const auto part : ui::wrapped(measured_in, sentence.text, sentence_width)) {
+            shown.push_back({part, sentence.style, true});
+        }
+    }
+    steam_item_frame_->add(sprites_, shown, -1260.0F, -899.0F, width, height);
+    return true;
 }
 
 void Ui::load_steam_bags(const Game& game) {

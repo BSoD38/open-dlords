@@ -27,6 +27,8 @@ struct DescriptionLine {
         Hint,
         // What the character lacks, or that the item is worn.
         Warning,
+        // What a spell does. It is broken into lines and shown as written.
+        Sentence,
     };
 
     std::string text;
@@ -48,6 +50,10 @@ public:
           item_names_(&item_names) {}
 
     std::string name(const data::Character::Carried& carried) const;
+    // The name as the first line of a description.
+    DescriptionLine title(const data::Character::Carried& carried) const;
+    // Steam: the reagent and the mana that a cast of what the item teaches takes from `character`.
+    std::vector<DescriptionLine> cost(const data::Character& character, const data::Character::Carried& carried) const;
     // The name and then what `character` can learn of the item, from what its record, its make and its condition say
     // (1.5C `004e08a0`, Steam `00509d70`).
     // shortcut: without the prices of a shop and the marks of mending and identifying for money; add them with shops.

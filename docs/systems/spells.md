@@ -527,7 +527,8 @@ fails. Vines and Stun do the same, each with a count of its own.
   player's own keys say. The run ends within 256 units of where the two bodies touch. The target is then the one that
   the player fights, and the player is free to act. Nobody is damaged by the run.
 - **Strikes** (29, 39, 40, 46 and 82) are one hit. In place of the weapon's roll a strike does 8, 7, 10, 7 or 9 and
-  random below 6, 6, 9, 6 or 7, grown by the skill.
+  random below 6, 6, 9, 6 or 7. That number grows, as a whole, by the multiplier and the skill (`00420e60`). So does the
+  damage of the Spitting Shield.
 - **Spells for a weapon** do not grow: 7 lasts 60 seconds, 96 and 107 last 30, and 117 lasts 20. 107 and 117 give + 10
   strike and + 25 % damage.
 - **Streams** do their damage once a second: n / 2 rolls of 1 or 2, + the rest + 1.

@@ -105,8 +105,10 @@ struct WeaponSpell {
     float seconds = 0;
 };
 
-// What Freezing Touch, Burning Hands and of Crystal add to a hit, scaled as the spell (docs/systems/spells.md).
-// The base values, their steps and the spell levels: `chill` 5, 2, 1; `burn` 10, 10, 2; `strength` 2, 10, 2.
+// What Rune Warrior adds to every resistance, in percent.
+inline constexpr int resistance_of_rune_warrior = 30;
+
+// What Freezing Touch, Burning Hands and of Crystal add to a hit, each grown by its `TouchGrowth`.
 struct Touch {
     // Seconds.
     float chill = 5;

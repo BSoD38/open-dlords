@@ -29,6 +29,7 @@
 #include "engine/rules/growth.h"
 #include "engine/rules/item_description.h"
 #include "engine/rules/making.h"
+#include "engine/rules/spell_description.h"
 #include "engine/ui/art.h"
 #include "engine/ui/custom/breath_meter.h"
 #include "engine/ui/fallback_font.h"
@@ -346,6 +347,7 @@ RELEASE_TEST_CASE("game data: every item has a description of texts that the gam
         const auto strings = names_in(R"(d6string\.dat)");
         const auto item_names = names_in(R"(iname\.dat)");
         const odl::rules::ItemDescriptions descriptions(is_steam_edition(root), items, spells, strings, item_names);
+        const odl::rules::SpellDescriptions of_spells(items, spells, strings, descriptions);
 
         std::vector<odl::data::Character::Carried> samples{{}, {.amount = 7, .condition = 1, .spent = 2}};
         for (std::int16_t quality = 1; quality <= 5; ++quality) {
@@ -362,6 +364,15 @@ RELEASE_TEST_CASE("game data: every item has a description of texts that the gam
             }
             ++described;
             CAPTURE(number);
+            if (is_steam_edition(root)) {
+                const odl::data::Character::Carried carried{.item = static_cast<std::int32_t>(number)};
+                for (const auto& line : of_spells.lines({}, carried, odl::rules::SpellDescriptions::On::SpellBook)) {
+                    CAPTURE(line.text);
+                    REQUIRE(line.text.find('#') == std::string::npos);
+                    // Nothing is missing between two words.
+                    REQUIRE(line.text.find("  ") == std::string::npos);
+                }
+            }
             for (auto carried : samples) {
                 carried.item = static_cast<std::int32_t>(number);
                 for (const bool identified : {false, true}) {

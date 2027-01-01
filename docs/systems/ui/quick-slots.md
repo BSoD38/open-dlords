@@ -266,8 +266,13 @@ frame notes the areas that react, and the first one that holds the pointer is ta
 
 **The description** of what a slot has is drawn with its right edge at 1260 and its lower edge at 899 (`00508060`). It
 has the name, the mana, the time of the cast ("instant" up to 500 ms) and the cooldown, or what is left of the cooldown
-(5240 to 5244, 5274). Then it says what the spell or the item does. The description of the weapon is that of an item,
-from 308, with its lower edge at 966.
+(5240 to 5244, 5274), in whole seconds or minutes and one more. Then it says what the spell or the item does. These are
+[the lines of the spellbook](loot-and-spells.md#the-description-of-a-spell), with two differences:
+
+- An item of the pack shows no mana. When it has to be worn for its spell, and is not, a red line says so (5275).
+- The potions have a sentence of their own, with what they give back: 2700 to 2703.
+
+The description of the weapon is that of an item, from 308, with its lower edge at 966.
 
 ### What a key or a press does
 
@@ -419,8 +424,8 @@ What differs from the game:
   the pointer is always grey and the shield always gold.
 - There is no option Auto-swap, so the piece in place of the weapon is shown only while the player fights with its
   fists.
-- The description of a spell on a slot is that of its item. The mana, the time of the cast and the cooldown are not in
-  it.
+- The description of a potion on a slot is that of the item in the pack. The time of its use, the cooldown and the
+  sentence are not in it.
 - In a game of Steam with parts of the Collector's Edition, the status bar, the message bar, the compass and the page of a
   conversation lie over the bar. Where they meet, the bar still takes the press.
 

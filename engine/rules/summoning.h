@@ -44,6 +44,15 @@ inline constexpr int max_summoned_before_the_last = 16;
 std::optional<Summoning> summoning(bool steam_version, std::size_t spell, const Summoner& by,
                                    std::minstd_rand& random);
 
+// Steam: how many a spell summons for a player with few summoned creatures, and how long they stay. Empty for a spell
+// that summons nobody.
+struct SummoningRange {
+    int least = 0;
+    int most = 0;
+    float seconds = 0;
+};
+std::optional<SummoningRange> steam_summoning_range(std::size_t spell, const Summoner& by);
+
 // Whether a creature that is no longer loyal and has no target breaks free. It is asked again after each
 // `seconds_between_escapes` (1.5C `00497340`).
 bool breaks_free(std::minstd_rand& random);

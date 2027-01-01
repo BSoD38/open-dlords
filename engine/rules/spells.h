@@ -31,6 +31,15 @@ struct ScalingValue {
     float max = 0;
 };
 
+// A value of `Touch` grows as a spell of `level` does.
+struct TouchGrowth {
+    ScalingValue value;
+    int level = 0;
+};
+inline constexpr TouchGrowth chill_of_a_touch{{5, 2}, 1};
+inline constexpr TouchGrowth burn_of_a_touch{{10, 10, 50}, 2};
+inline constexpr TouchGrowth strength_of_a_touch{{2, 10}, 2};
+
 // What a spell does (1.5C `0041f7a0`, Steam `00430270`). What a `Work` does not name stays at its default.
 struct SpellEffect {
     enum class Work : std::uint8_t {
@@ -281,6 +290,11 @@ class Spells {
 public:
     // In units of 1024 to a full turn.
     static constexpr float arc_of_a_shield = 160;
+    // How long the damage of a spell burns at most, slows and paralyses, and in Steam freezes.
+    static constexpr float max_seconds_burning = 5;
+    static constexpr float seconds_slowed = 6;
+    static constexpr float seconds_paralysed = 2;
+    static constexpr float steam_seconds_frozen = 8;
 
     Spells(const CombatRules& combat_rules, const data::SpellTable& spells);
 
@@ -294,7 +308,15 @@ public:
     static float multiplier(const SpellCaster& caster);
     float scaled(const ScalingValue& value, const SpellEffect& effect, const SpellCaster& caster) const;
     formats::Dice scaled(const formats::Dice& dice, const SpellEffect& effect, const SpellCaster& caster) const;
+    // A single number that grows as a roll does (Steam `00420e60`).
+    int grown(int value, const SpellEffect& effect, const SpellCaster& caster) const;
     float radius(const SpellEffect& effect, const SpellCaster& caster) const;
+    struct Range {
+        int least = 0;
+        int most = 0;
+    };
+    // Of the roll of `SpellEffect::dice`, before anything lessens it, with what a Healer adds to healing.
+    Range range(const SpellEffect& effect, const SpellCaster& caster) const;
     // `apart` is the distance between the centre of the spell and the target's.
     bool reaches(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target, float apart) const;
     bool meets(const SpellEffect& effect, const SpellCaster& caster, const SpellTarget& target,
@@ -328,6 +350,7 @@ public:
     // with `StreamDamageMode::PerSecondByDistance` `measure` is the distance to the target.
     std::optional<float> stream_damage_in_frame(const SpellEffect& effect, const SpellCaster& caster, float seconds,
                                                 float measure = 0, float parts = 1) const;
+    formats::Dice stream_tick_dice(int points) const;
     // `flags` starts anew in each frame.
     SpellDamage stream_tick_damage(const SpellEffect& effect, const SpellCaster& caster, SpellTarget& target,
                                    int points, StreamFlags& flags, std::minstd_rand& random) const;

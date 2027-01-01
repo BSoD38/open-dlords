@@ -328,6 +328,7 @@ Ui::Ui(const Game& game, const render::Device& device, VkRenderPass render_pass,
                         ? quests_
                         : names_in<formats::TextPak>(game.other_version->install, steam_text_pak, true)),
       descriptions_(steam_version_, *item_table_, *spells_, strings_with_places_, items_),
+      spell_descriptions_(*item_table_, *spells_, strings_with_places_, descriptions_),
       renderer_(device, render_pass), device_(&device), colour_format_(colour_format),
       portrait_target_(device, VkExtent2D{scene::portrait_size, scene::portrait_size}, colour_format),
       screenshots_(device, screenshot_size, colour_format) {

@@ -90,7 +90,9 @@ Simulation::Attack Simulation::adjusted_by_statuses(Attack attack) {
     if (const auto touch = attack.missile ? std::nullopt : status_rules_->touch_weapon(of_attacker)) {
         auto effect = spell_rules_->effect(touch->spell);
         effect.scales = true;
-        attack.weapon.damage = spell_rules_->scaled(touch->damage, effect, spell_caster(attack.by, effect));
+        const int damage =
+            spell_rules_->grown(rules::roll(touch->damage, random_), effect, spell_caster(attack.by, effect));
+        attack.weapon.damage = {.base = static_cast<std::uint32_t>(damage)};
     }
     return attack;
 }
@@ -110,14 +112,16 @@ std::optional<rules::AttackResult> Simulation::resolve(const Attack& attack, con
 }
 
 rules::Touch Simulation::touch_of(Combatant who) {
-    const auto scaled = [&](float base, float step, int level) {
+    const auto scaled = [&](const rules::TouchGrowth& growth) {
         rules::SpellEffect effect;
-        effect.level = level;
+        effect.level = growth.level;
         effect.scales = true;
         effect.skill = combat_rules_->is_steam_version() ? 18 : 30;
-        return spell_rules_->scaled(rules::ScalingValue{base, step}, effect, spell_caster(who, effect));
+        return spell_rules_->scaled(growth.value, effect, spell_caster(who, effect));
     };
-    return {.chill = scaled(5, 2, 1), .burn = scaled(10, 10, 2), .strength = scaled(2, 10, 2)};
+    return {.chill = scaled(rules::chill_of_a_touch),
+            .burn = scaled(rules::burn_of_a_touch),
+            .strength = scaled(rules::strength_of_a_touch)};
 }
 
 void Simulation::apply_side_effects(const Attack& attack, const rules::AttackResult& result) {
@@ -208,9 +212,8 @@ void Simulation::spit_at(const Attack& attack) {
     auto effect = spell_rules_->effect(of_the_shield);
     effect.level = 5;
     effect.scales = combat_rules_->is_steam_version();
-    const int damage = rules::roll(
-        spell_rules_->scaled(status_rules_->spitting_shield_damage(), effect, spell_caster(attack.on, effect)),
-        random_);
+    const int damage = spell_rules_->grown(rules::roll(status_rules_->spitting_shield_damage(), random_), effect,
+                                           spell_caster(attack.on, effect));
     const auto from = side(attack.on);
     const auto to = side(attack.by);
     if (const int lost = hurt(attack.by, damage, attack.on); lost > 0) {

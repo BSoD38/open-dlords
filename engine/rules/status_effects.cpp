@@ -93,7 +93,7 @@ int resistance(DamageType type, const StatusEffects& on, const Being& victim, co
                std::minstd_rand& random) {
     int percent = std::min(victim.resistances[static_cast<std::size_t>(type)], 100);
     if (on.has(Status::RuneWarrior)) {
-        percent += 30;
+        percent += resistance_of_rune_warrior;
     }
     const auto ward = [&] {
         int min_percent = 90 + below(random, 20);

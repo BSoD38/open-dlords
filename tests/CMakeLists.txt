@@ -77,6 +77,7 @@ add_executable(odl_tests
     inventory_test.cpp
     item_description_test.cpp
     spell_book_test.cpp
+    spell_description_test.cpp
     scene_test.cpp
     segment_test.cpp
     settings_test.cpp

@@ -98,8 +98,10 @@ void Ui::describe_action_bar(const Play& play, float width, float height) {
         const auto place = rules::place_of_quick_slot(character, lit->number, *item_table_, steam_version_);
         const data::Character::Carried gone{.item = rules::item_on_quick_slot(character, lit->number, *item_table_,
                                                                               steam_version_)};
-        if (gone.item != 0) {
-            add_description(character, place ? character.carried[*place] : gone, -1260.0F, -899.0F, width, height);
+        const auto& shown = place ? character.carried[*place] : gone;
+        if (gone.item != 0 && !add_spell_description(character, shown, rules::SpellDescriptions::On::ActionBar, width,
+                                                     height)) {
+            add_description(character, shown, -1260.0F, -899.0F, width, height);
         }
     }
 }

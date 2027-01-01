@@ -23,6 +23,7 @@ odl_module(rules
         quest_log.cpp
         quick_slots.cpp
         spell_book.cpp
+        spell_description.cpp
         spells.cpp
         steam_rules.cpp
         summoning.cpp

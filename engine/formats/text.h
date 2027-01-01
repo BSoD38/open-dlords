@@ -90,18 +90,23 @@ inline std::string utf8_of(std::string_view game_text) {
     return utf8;
 }
 
-// Puts the values at the places %d, %s and %c of the text, in their order. A place can have a width of one digit, as in
-// %2d and %02d, and a shorter value gets spaces or zeros before it.
+// Puts the values at the places %d, %s, %c and %f of the text, in their order. A place can have a width of one digit, as
+// in %2d and %02d, and a shorter value gets spaces or zeros before it. The digits behind a point, as in %.1f, are up to
+// the value.
 inline std::string filled(std::string_view text, std::initializer_list<std::string_view> values) {
-    constexpr std::string_view letters = "dsc";
+    constexpr std::string_view letters = "dscf";
+    const auto is_digit = [&](std::size_t at) { return at < text.size() && text[at] >= '0' && text[at] <= '9'; };
     std::string whole;
     const auto* value = values.begin();
     for (std::size_t i = 0; i < text.size(); ++i) {
         const bool with_zeros = text.substr(i).starts_with("%0");
         std::size_t letter = i + (with_zeros ? 2 : 1);
         std::size_t width = 0;
-        if (letter < text.size() && text[letter] >= '1' && text[letter] <= '9') {
+        if (is_digit(letter) && text[letter] != '0') {
             width = static_cast<std::size_t>(text[letter++] - '0');
+        }
+        if (letter < text.size() && text[letter] == '.') {
+            letter += is_digit(letter + 1) ? 2 : 1;
         }
         if (text[i] != '%' || letter >= text.size() || letters.find(text[letter]) == std::string_view::npos) {
             whole += text[i];

@@ -50,6 +50,7 @@ TEST_CASE("number_from takes a number only when it is the whole text") {
 TEST_CASE("the values of a text go to its places, and a place with a width fills up a shorter value") {
     CHECK(filled("%s has %d of %c", {"Mira", "7", "x", "more"}) == "Mira has 7 of x");
     CHECK(filled("%2d, %02d:%4s", {"7", "5", "12345"}) == " 7, 05:12345");
+    CHECK(filled("%.1f or %1.f of 5.", {"2.5", "3"}) == "2.5 or 3 of 5.");
     CHECK(filled("%s and %2d", {}) == " and   ");
     for (const auto* text : {"100%", "5% of 2", "%2", "%0", "%x %12d"}) {
         CHECK(filled(text, {"7"}) == text);

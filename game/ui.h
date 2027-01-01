@@ -11,6 +11,7 @@
 #include "engine/data/save_files.h"
 #include "engine/render/sprite_renderer.h"
 #include "engine/rules/item_description.h"
+#include "engine/rules/spell_description.h"
 #include "engine/ui/art.h"
 #include "engine/ui/character_page.h"
 #include "engine/ui/compass.h"
@@ -288,6 +289,10 @@ private:
     // those of `ui::ItemFrame::add` or `ui::SteamItemFrame::add`, and the screen is `width` by `height` pixels.
     void add_description(const odl::data::Character& character, const odl::data::Character::Carried& carried, float x,
                          float y, float width, float height);
+    // The same for a spell of Steam, at the place that the action bar and the spellbook have for it. Returns false, and
+    // adds nothing, for an item that casts no spell.
+    bool add_spell_description(const odl::data::Character& character, const odl::data::Character::Carried& carried,
+                               odl::rules::SpellDescriptions::On on, float width, float height);
 
     // In ui_pack.cpp: the pack of the Collector's Edition, with the panels beside it.
     struct PackPages {
@@ -533,6 +538,7 @@ private:
     Names steam_strings_;
     Names steam_quests_;
     odl::rules::ItemDescriptions descriptions_;
+    odl::rules::SpellDescriptions spell_descriptions_;
     OpenWindows windows_;
     std::filesystem::path saves_folder_;
     odl::data::ReportDamagedSave report_save_ = [](const std::string&) {};

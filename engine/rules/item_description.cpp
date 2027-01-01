@@ -194,6 +194,11 @@ public:
         return std::move(lines_);
     }
 
+    std::vector<DescriptionLine> cost() && {
+        add_cost();
+        return std::move(lines_);
+    }
+
 private:
     std::string text(std::uint32_t number) const { return text_of(strings_, number); }
     void add(std::string text, Kind kind = Kind::Plain) { lines_.push_back({std::move(text), kind}); }
@@ -605,6 +610,11 @@ private:
             }
             can_be_learned = has_the_skill && has_the_level;
         }
+        add_cost();
+        return can_be_learned;
+    }
+
+    void add_cost() {
         const auto* recipe =
             item_.category == ItemRecord::NetherSpell ? recipe_of(spells_.reagents, item_.use_parameter) : nullptr;
         if (spell_ != nullptr && recipe != nullptr && !recipe->parts.empty()) {
@@ -618,7 +628,6 @@ private:
         if (cost > 0) {
             add(text(Mana) + ' ' + std::to_string(cost));
         }
-        return can_be_learned;
     }
 
     bool steam_version_;
@@ -666,16 +675,26 @@ std::string ItemDescriptions::name(const Carried& carried) const {
     return name;
 }
 
+DescriptionLine ItemDescriptions::title(const Carried& carried) const {
+    const auto* item = record_of(*items_, carried.item);
+    return {name(carried), steam_version_ && item != nullptr
+                               ? kind_of_name(carried.make ? carried.make->quality : item->quality)
+                               : Kind::Name};
+}
+
+std::vector<DescriptionLine> ItemDescriptions::cost(const Character& character, const Carried& carried) const {
+    const auto* item = record_of(*items_, carried.item);
+    return item != nullptr
+               ? Writer(steam_version_, *items_, *spells_, *strings_, character, carried, *item).cost()
+               : std::vector<DescriptionLine>{};
+}
+
 std::vector<DescriptionLine> ItemDescriptions::lines(const Character& character, const Carried& carried) const {
     const auto* item = record_of(*items_, carried.item);
-    DescriptionLine first{name(carried), Kind::Name};
+    std::vector<DescriptionLine> lines{title(carried)};
     if (item == nullptr) {
-        return {std::move(first)};
+        return lines;
     }
-    if (steam_version_) {
-        first.kind = kind_of_name(carried.make ? carried.make->quality : item->quality);
-    }
-    std::vector<DescriptionLine> lines{std::move(first)};
     std::ranges::move(Writer(steam_version_, *items_, *spells_, *strings_, character, carried, *item).lines(),
                       std::back_inserter(lines));
     return lines;
