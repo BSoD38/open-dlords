@@ -191,7 +191,7 @@ What is drawn on a slot, with positions from the corner of the slot:
 | The key plate, record 79, with the key: 1 to 9, 0, −, =, f1 to f12 | Font 20, white. Font 43, the same in red, for Sneak in a fight, and for [a spell that touches](#the-shade-of-a-slot) while the target is too far off | 1, 36. The text is centred on 5, on the line at 45 |
 | [The shade](#the-shade-of-a-slot) | 7 | 4, 4 |
 | The square of a slot under the pointer | 6, 27: 50 × 50 at 90, 63 | 1, 1 |
-| The square of a slot that has just been used, for 100 ms | 6, 26: 50 × 50 at 32, 63 | 1, 1 |
+| The square of a slot that a press of the pointer has just used, for 100 ms | 6, 26: 50 × 50 at 32, 63 | 1, 1 |
 
 - An empty slot of the second row has no key plate and no area that reacts to the pointer, except while the pointer
   holds something that fits.
@@ -251,14 +251,17 @@ Without the pointer the bar is used by its keys alone.
 |---|---|
 | Left press on a spell of the spellbook | The spell goes on the pointer |
 | Release on a slot after a drag, or a second left press there, with something that fits | The slot takes it, and what the slot had goes on the pointer. An item stays where it is in the pack |
-| Left press on a slot with something, with nothing that fits on the pointer | Uses it |
-| Right press on a slot with something, with nothing on the pointer | Takes it off the slot, onto the pointer |
+| Left press on a slot with something that the player has, with nothing that fits on the pointer | Uses it. What is on the pointer stays there |
+| Right press on a slot with something that the player has, with nothing on the pointer | Takes it off the slot, onto the pointer. A shaded slot whose item is gone cannot be emptied this way |
 | Right press anywhere with a spell or the content of a slot on the pointer | The pointer lets it go. So two right presses empty a slot |
 | Right press with an item of the pack on the pointer | Drops the item on the ground (`004f9db0`), over the bar too |
 | A press on a slot while the pointer mends or identifies | A sound |
 | Left press on the weapon | Changes between the melee and the ranged weapon, as Q does |
 | Left press on a button of a window or a bag | Opens it, and closes it again (`00453cd0`, `0044c3e0`) |
 | Left press on the buttons of the modes | Turns shield block mode on or off (`0041af10`, in point-and-click mode only), and point-and-click mode (`0041b1a0`) |
+
+**Where areas meet**, the bar answers first, before the bags and the windows, although these are drawn over it. Each
+frame notes the areas that react, and the first one that holds the pointer is taken (`004b5aa0`).
 
 **The description** of what a slot has is drawn with its right edge at 1260 and its lower edge at 899 (`00508060`). It
 has the name, the mana, the time of the cast ("instant" up to 500 ms) and the cooldown, or what is left of the cooldown
@@ -342,11 +345,11 @@ is open holds it back. Once a frame, `Play::use_pressed_quick_slot` uses the ite
 pack does (`Play::use_or_cast`). `Play::advance` empties the slots of the Collector's Edition whose item is gone. The
 code here differs from the games:
 
-- Nothing puts an item on a slot yet, and nothing shows the slots. The slots are filled by a saved game, also by a saved
-  game of the original games, and by [the kit](#when-a-slots-item-moves-or-is-used-up) of a new character in Steam.
+- Nothing puts an item on a slot yet. The slots are filled by a saved game, also by a saved game of the original games,
+  and by [the kit](#when-a-slots-item-moves-or-is-used-up) of a new character in Steam. Nothing shows the slots of the
+  Collector's Edition.
 - A key with a spell that attacks casts the spell at once in the Collector's Edition too: no spell is [made
   ready](#a-spell-that-is-ready).
-- No spell of Steam starts [the second of waiting](#the-shade-of-a-slot) in which no other spell can be cast or used.
 
 A slot here has the number of the item, not its place in the pack, which differs from both games:
 
@@ -360,8 +363,29 @@ A number that no item has counts as an empty slot. The Steam version does not ch
 ### The action bar of Steam here
 
 `ui::SteamActionBar` (`engine/ui/steam_action_bar.h`) draws [the bar](#the-action-bar-of-steam) at the lower edge of the
-screen, and its `pressed` says which slot or button a point is on (steam `004f9f90`). It is not plugged into the game
-yet.
+screen, and its `pressed` says which slot or button a point is on (steam `004f9f90`). Every game of Steam has the bar.
+It is under every other part of the UI, and like the cast bar it belongs to no role.
+
+`game/ui_action_bar.cpp` connects it to the game. `rules::state_of_quick_slot` says [which slots are
+shaded](#the-shade-of-a-slot), and `simulation::Casting::steady_for` how much is left of the second after a cast. In
+that second neither a spell nor an item can be used. The bar answers the pointer while a window, a bag or a conversation
+shows it. At a lock and in the menu it does not.
+
+What differs from the game:
+
+- The button of the spellbook opens the plain window of the spells. Those of the map and the menu do nothing yet.
+- With the plain pack, each of the six buttons of the bags opens and closes that one window. With the plain window of
+  the character, the button of the classes opens it too.
+- The two buttons of the modes do nothing. The game has neither a point-and-click mode nor a shield block mode yet, so
+  the pointer is always grey and the shield always gold.
+- There is no option Auto-swap, so the piece in place of the weapon is shown only while the player fights with its
+  fists.
+- The description of a spell on a slot is that of its item. The mana, the time of the cast and the cooldown are not in
+  it.
+- In a game of Steam with parts of the Collector's Edition, the status bar, the message bar and the compass lie over
+  the bar.
+
+How the part is built:
 
 - It is given plain values for each frame: for a slot its icon, its count, how much of its wait is left and whether it
   can be used, and for a button whether its window or bag is open. It knows nothing about items or spells.

@@ -354,6 +354,7 @@ TEST_CASE("a worn item with a spell and a magic weapon hold charges, which come 
         CHECK(book.cast(character, 0, {}, random) == Refusal::None);
         book.pass_time(character, 61, {});
         CHECK(refusal(book, character) == (steam ? Refusal::None : Refusal::NoCharge));
+        CHECK(refusal(book, character, {.on_cooldown = steam}) == (steam ? Refusal::OnCooldown : Refusal::NoCharge));
         character.carried[0].worn = false;
         character.carried[0].spent = 0;
         CHECK(refusal(book, character) == (steam ? Refusal::NotWorn : Refusal::None));

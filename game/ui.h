@@ -26,6 +26,7 @@
 #include "engine/ui/quantity_box.h"
 #include "engine/ui/remark_box.h"
 #include "engine/ui/status_bar.h"
+#include "engine/ui/steam_action_bar.h"
 #include "engine/ui/steam_bag.h"
 #include "engine/ui/steam_cast_bar.h"
 #include "engine/ui/steam_classes.h"
@@ -367,6 +368,18 @@ private:
     void show_saves(Play& play);
     void list_saves();
 
+    // In ui_action_bar.cpp: the action bar of Steam.
+    void load_action_bar(const Game& game);
+    // Only while the pointer is shown: without a window the mouse turns the player.
+    bool action_bar_answers() const {
+        return steam_action_bar_ && is_open() && !shows_a_page() && !at_a_lock_ && !stands_in_a_talk_;
+    }
+    odl::ui::SteamActionBar::State shown_action_bar(const Play& play) const;
+    void add_action_bar(const Play& play, float width, float height);
+    void describe_action_bar(const Play& play, float width, float height);
+    // Returns true for an event that the bar takes from what is under it.
+    bool use_action_bar(const Pointer& pointer, Play& play);
+
     // In ui_talk.cpp: the box for what a character says in passing.
     void load_remark_box(const Game& game);
     void add_remark_box(const Play& play, float width, float height);
@@ -567,5 +580,15 @@ private:
     std::optional<odl::ui::custom::BreathMeter> breath_meter_;
     // There in a game of Steam. It is of no role, as the Collector's Edition shows nothing of a cast.
     std::optional<odl::ui::SteamCastBar> steam_cast_bar_;
+    // There in a game of Steam, and of no role: the install of the Collector's Edition does not have its art.
+    std::optional<odl::ui::SteamActionBar> steam_action_bar_;
+    struct UsedSlot {
+        std::size_t slot = 0;
+        float seconds_left = 0;
+    };
+    // The quick slot that the pointer used a moment ago.
+    std::optional<UsedSlot> used_slot_;
+    // A new level has brought a spell since the spellbook was last open.
+    bool has_new_spell_ = false;
     std::vector<odl::ui::Sprite> sprites_;
 };

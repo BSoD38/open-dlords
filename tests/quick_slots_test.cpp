@@ -243,6 +243,46 @@ TEST_CASE("a quick slot with a number that no item has counts as empty") {
     }
 }
 
+TEST_CASE("a quick slot of Steam is shaded without what its item needs, and while the item cools down") {
+    using odl::rules::CasterState;
+    using odl::rules::SpellBook;
+    Player player{true};
+    const auto potion = player.make(ItemRecord::Potion);
+    player.record(potion).cooldown_ms = 4000;
+    const auto ring = player.make(ItemRecord::Jewellery);
+    player.record(ring).invoke = ItemRecord::by_charges;
+    player.carry({.item = potion, .cooldown = 1.0F});
+    player.carry({.item = ring});
+    player.carry({.item = player.make(ItemRecord::RuneSpell), .learned = true});
+    player.carry({.item = player.make(ItemRecord::ClassAbility), .learned = true});
+    for (std::size_t place = 0; place < 4; ++place) {
+        REQUIRE(player.put(place, place));
+    }
+    const odl::data::Spell touch{.number = 115};
+    const odl::data::Spell sneak{.number = odl::rules::sneak};
+    const std::array spells{SpellBook::Entry{.place = 2, .spell = &touch, .casts = {}, .mana = 30},
+                            SpellBook::Entry{.place = 3, .spell = &sneak, .casts = {}}};
+    using State = odl::rules::QuickSlotState;
+    const auto state = [&](std::size_t slot, const CasterState& now = {}) {
+        return odl::rules::state_of_quick_slot(player.character, slot, player.items, spells, now);
+    };
+    const State usable{.is_usable = true};
+    const State out_of_place{.is_out_of_place = true};
+    CHECK(state(4) == State{});
+    CHECK(state(0) == State{.is_usable = true, .wait = 0.25F});
+    CHECK(state(1) == State{});
+    player.character.carried[1].worn = true;
+    CHECK(state(1) == usable);
+    player.character.mana = 29;
+    CHECK(state(2) == State{});
+    player.character.mana = 30;
+    CHECK(state(2) == usable);
+    CHECK(state(2, {.target_in_reach = false}) == out_of_place);
+    CHECK(state(2, {.has_a_target = false, .target_in_reach = false}) == usable);
+    CHECK(state(3) == usable);
+    CHECK(state(3, {.in_combat = true}) == out_of_place);
+}
+
 RELEASE_TEST_CASE("game data: the kit of each class fills quick slots of Steam with what can be used from there") {
     using odl::formats::read_file;
     for (const auto& root : install_dirs<Release>()) {

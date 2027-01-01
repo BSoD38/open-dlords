@@ -390,6 +390,7 @@ void Ui::set_skins(const Game& game, data::UiChoice skins) {
         using ui::SteamCastBar;
         steam_cast_bar_ = SteamCastBar{.texture = art(game, SteamCastBar::texture_file, ui::Transparency::Alpha),
                                        .name_font = atlas_font(game, SteamCastBar::name_font_number, true)};
+        load_action_bar(game);
     }
 }
 
@@ -461,6 +462,9 @@ void Ui::advance(float seconds, const Play& play) {
         steam_notices_->advance(seconds);
     }
     advance_hits(seconds);
+    if (used_slot_ && (used_slot_->seconds_left -= seconds) <= 0.0F) {
+        used_slot_.reset();
+    }
     pack_.scroll.advance(seconds);
     pack_.slider.advance(seconds);
     if (breath_meter_) {
@@ -534,6 +538,9 @@ void Ui::show_image(ui::Texture& shown, const formats::Image& image) {
 
 void Ui::draw(VkCommandBuffer commands, VkExtent2D extent, const Play& play) {
     sprites_.clear();
+    if (steam_action_bar_) {
+        add_action_bar(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
+    }
     add_hits(play, static_cast<float>(extent.width), static_cast<float>(extent.height));
     if (steam_notices_) {
         steam_notices_->add(sprites_, static_cast<float>(extent.width), static_cast<float>(extent.height));
@@ -697,7 +704,11 @@ void Ui::show(Play& play) {
     if (plain(Role::Vitals) || plain(Role::Breath)) {
         show_vitals(play);
     }
+    bool has_risen = false;
     for (const auto& notice : play.take_notices()) {
+        has_risen = has_risen || notice.kind == simulation::Notice::Kind::Level;
+        // The notices of a new level come before those of its spells.
+        has_new_spell_ = has_new_spell_ || (has_risen && notice.kind == simulation::Notice::Kind::NewSpell);
         const auto name = notice.kind == simulation::Notice::Kind::Stolen ? name_of(monsters_, notice.thief)
                                                                           : descriptions_.name(notice.item);
         tell(steam_kind_of(notice.kind), text_of(notice, name, play.character().gold, strings_with_places_),
@@ -726,6 +737,7 @@ void Ui::show(Play& play) {
         show_talk(*talk, play);
     }
     const auto window = windows_.window();
+    has_new_spell_ = has_new_spell_ && window != Role::Spells;
     if (window != Role::Quests) {
         quest_log_.reset();
     } else if (!quest_log_) {

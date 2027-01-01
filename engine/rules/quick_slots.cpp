@@ -1,7 +1,5 @@
 #include "engine/rules/quick_slots.h"
 
-#include "engine/rules/spell_book.h"
-
 #include <algorithm>
 
 namespace odl::rules {
@@ -92,6 +90,29 @@ std::optional<int> count_on_quick_slot(const Character& character, std::size_t s
     const auto* spell = book.spell_of(carried);
     // Only the count of a rune spell looks at the spell.
     return book.casts_left(character, carried, spell != nullptr ? *spell : data::Spell{});
+}
+
+QuickSlotState state_of_quick_slot(const Character& character, std::size_t slot, const data::ItemTable& items,
+                                   std::span<const SpellBook::Entry> spells, const CasterState& now) {
+    const auto place = place_of_quick_slot(character, slot, items, true);
+    if (!place) {
+        return {};
+    }
+    const auto& carried = character.carried[*place];
+    const auto& item = *record_of(carried.item, items);
+    const auto entry = std::ranges::find(spells, *place, &SpellBook::Entry::place);
+    const auto spell = entry != spells.end() ? entry->spell->number : std::uint16_t{0};
+    const bool is_used_up =
+        (item.category == ItemRecord::Potion || item.category == ItemRecord::Scroll) && carried.amount < 1;
+    const bool lacks_mana = entry != spells.end() && entry->mana > character.mana;
+    const bool has_to_be_worn =
+        item.invoke == ItemRecord::by_charges && item.category != ItemRecord::Special && !carried.worn;
+    const bool is_out_of_place =
+        (spell == sneak && now.in_combat) || (is_a_touch(spell) && now.has_a_target && !now.target_in_reach);
+    const float whole = static_cast<float>(item.cooldown_ms) / 1000.0F;
+    return {.is_usable = !is_used_up && !lacks_mana && !has_to_be_worn && !is_out_of_place,
+            .is_out_of_place = is_out_of_place,
+            .wait = whole > 0.0F ? std::clamp(carried.cooldown / whole, 0.0F, 1.0F) : 0.0F};
 }
 
 void empty_gone_quick_slots(Character& character, const data::ItemTable& items, bool steam_version) {

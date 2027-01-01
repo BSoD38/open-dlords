@@ -68,7 +68,8 @@ rules::CasterState Simulation::state_of_the_caster() const {
     return {.held = rules::is_helpless(on),
             .silenced = on.has(Condition::Silenced),
             .ill = on.has(Condition::Ill),
-            .busy = !player_->can_use_items() || player_->casting().is_steady() || player_->casting().is_held(),
+            .busy = !player_->can_use_items(),
+            .on_cooldown = player_->casting().is_steady() || player_->casting().is_held(),
             .in_combat = player_->in_combat(),
             .has_a_target = has_a_target,
             .target_in_reach = has_a_target && target->life.hit_score_from(

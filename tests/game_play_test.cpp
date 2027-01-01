@@ -3493,7 +3493,8 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             }
             return light;
         };
-        const auto light_of_the_frame = [&] { return light_between(0.0F, 0.0F, 350.0F, 221.0F); };
+        // Above the action bar of Steam.
+        const auto light_of_the_frame = [&] { return light_between(0.0F, 0.0F, 350.0F, 200.0F); };
         // A press and a release of the left mouse button at `x`, `y` from the top left corner of the frame.
         const auto pressed_at = [&](float x, float y) {
             bool by_a_window = true;
@@ -4100,7 +4101,7 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         play->load(save);
 
         screen.shown();
-        CHECK(screen.light_in(600.0F, 0.0F, 1280.0F, 1024.0F) == 0);
+        CHECK(screen.light_in(600.0F, 0.0F, 1280.0F, 900.0F) == 0);
         CHECK(screen.press_key(SDL_SCANCODE_I));
         CHECK(ui.is_open());
         CHECK(screen.shown() == 0);
@@ -4209,7 +4210,7 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         CHECK(screen.shown() == 0);
         ui.advance(4.0F, *play);
         // Below the box for what an NPC says in passing.
-        const auto light_beside_the_bags = [&] { return screen.light_in(700.0F, 260.0F, 940.0F, 1024.0F); };
+        const auto light_beside_the_bags = [&] { return screen.light_in(700.0F, 260.0F, 940.0F, 900.0F); };
         screen.move_to(screen.beside);
         CHECK(light_beside_the_bags() == 0);
         screen.press(Button::Left, screen.middle_of(PackSlot::Armour));
@@ -4221,6 +4222,46 @@ TEST_CASE("game data: in a game of Steam the player moves, drops, learns, mends,
         CHECK(screen.press_key(SDL_SCANCODE_ESCAPE));
         CHECK(!ui.is_open());
         CHECK(screen.shown() == 0);
+
+        // The buttons of the action bar open and close the windows, and the one of the map does nothing yet. Steam's
+        // equipment window is open for as long as there are `bonus_points`.
+        character.quick_slots = {potion};
+        play->load(save);
+        const auto on_the_bar = [](float x) { return SteamScreen::At{x, 992.0F}; };
+        CHECK(screen.press_key(SDL_SCANCODE_C));
+        CHECK(screen.shown() == 0);
+        CHECK(play->bonus_points());
+        screen.press(Button::Left, on_the_bar(106.0F));
+        CHECK(screen.shown() == 0);
+        CHECK(!play->bonus_points());
+        screen.press(Button::Left, on_the_bar(62.0F));
+        screen.shown();
+        CHECK(screen.shown() > 0);
+        screen.press(Button::Left, on_the_bar(179.0F));
+        screen.press(Button::Left, on_the_bar(23.0F));
+        screen.shown();
+        CHECK(screen.shown() == 0);
+        CHECK(play->bonus_points());
+
+        // A slot is used, and has another square for a moment.
+        const auto potion_slot = on_the_bar(333.0F);
+        const auto light_of_the_potion = [&] { return screen.light_in(307.0F, 966.0F, 359.0F, 1018.0F); };
+        screen.press(Button::Left, potion_slot);
+        screen.shown();
+        CHECK(play->character().hit_points > 1);
+        CHECK(screen.in_slot(first_potion).amount == 2);
+        const int while_used = light_of_the_potion();
+        ui.advance(0.2F, *play);
+        CHECK(light_of_the_potion() != while_used);
+
+        screen.put(Button::Left, true, on_the_bar(23.0F));
+        CHECK(!ui.is_open());
+        CHECK(screen.press_key(SDL_SCANCODE_I));
+        for (float button = 1062.0F; button < 1260.0F; button += 39.0F) {
+            CHECK(ui.is_open());
+            screen.put(Button::Left, true, on_the_bar(button));
+        }
+        CHECK(!ui.is_open());
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -5160,16 +5201,20 @@ RELEASE_TEST_CASE("game data: in the play scene a game of Steam shows its notice
             bool plain = false;
             bool operator==(const Shown&) const = default;
         };
+        const auto drawn = [&] {
+            return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
+                                 {0.0F, 0.0F, 0.0F, 1.0F});
+        };
+        // In a game of Steam the action bar is there.
+        const int light_without_a_bar = light_of(drawn(), 262, 488, 116, 16);
         const auto shown = [&] {
             overlay.begin_frame();
             ui.show(*play);
             ImGui::Render();
-            const auto sprites = target.render(
-                [&](VkCommandBuffer commands, VkExtent2D extent) { ui.draw(commands, extent, *play); },
-                {0.0F, 0.0F, 0.0F, 1.0F});
+            const auto sprites = drawn();
             return Shown{.low = light_of(sprites, 220, 432, 200, 16) > 0,
                          .high = light_of(sprites, 220, 118, 200, 16) > 0,
-                         .bar = light_of(sprites, 262, 488, 116, 16) > 0,
+                         .bar = light_of(sprites, 262, 488, 116, 16) != light_without_a_bar,
                          .plain = ImGui::GetIO().MetricsRenderVertices > 0};
         };
         auto by_a_body = play->save();
@@ -5246,7 +5291,8 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
         ui.set_skins(screen.game, {.skin = {}, .parts = {{data::UiRole::Notices, data::UiSkin::Collectors}}});
         // Of the bar, in pixels of Steam's layout.
         const auto light = [&] { return screen.light_in(520.0F, 976.0F, 760.0F, 1008.0F); };
-        CHECK(light() == 0);
+        // In a game of Steam the action bar is under it.
+        const int without_a_bar = light();
 
         // The goblins at the sewer gate, which attack.
         const auto at_the_start = play->save();
@@ -5272,14 +5318,15 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
             show();
         };
         hurt_a_goblin();
-        CHECK(light() > 0);
+        CHECK(light() != without_a_bar);
         CHECK(screen.light_over_the_heads() == 0);
         ui.advance(1.0F, *play);
         play->load(at_the_start);
-        CHECK(light() == 0);
+        CHECK(light() == without_a_bar);
 
         // The name of a door says where it leads, on a wider bar than that of an NPC, which goes in a conversation.
         const auto light_at_the_end = [&] { return screen.light_in(460.0F, 976.0F, 510.0F, 1008.0F); };
+        const int without_an_end = light_at_the_end();
         constexpr std::uint32_t door_of_the_inn = 118;
         const auto placements = assets::overworld_files(screen.game.install).placements();
         const auto door = std::ranges::find(placements, door_of_the_inn, &formats::TerrainPlacement::id);
@@ -5295,18 +5342,18 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
         };
         REQUIRE(std::ranges::any_of(std::array{0.0F, 256.0F, 512.0F, 768.0F}, is_ahead_from));
         show();
-        CHECK(light_at_the_end() > 0);
+        CHECK(light_at_the_end() != without_an_end);
         stand_before(*play, 37);
         show();
-        CHECK(light() > 0);
-        CHECK(light_at_the_end() == 0);
+        CHECK(light() != without_a_bar);
+        CHECK(light_at_the_end() == without_an_end);
         play->advance(frame, {});
         play->use_what_is_ahead();
         play->advance(frame, {});
         show();
         REQUIRE(play->talk() != nullptr);
         // By the rules of Steam the use key still works in a conversation.
-        CHECK((light() > 0) == screen.game.install.is_steam_version());
+        CHECK((light() != without_a_bar) == screen.game.install.is_steam_version());
         play->end_talk();
         play->load(at_the_start);
 
@@ -5314,7 +5361,7 @@ RELEASE_TEST_CASE("game data: in the play scene a hit of the player shows at onc
         if (screen.game.install.is_steam_version()) {
             ui.set_skins(screen.game, {});
             hurt_a_goblin();
-            CHECK(light() == 0);
+            CHECK(light() == without_a_bar);
             CHECK(screen.light_over_the_heads() > 0);
             play->load(before_the_gate);
             show();

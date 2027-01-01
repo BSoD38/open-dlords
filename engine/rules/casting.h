@@ -80,6 +80,9 @@ struct Cast {
     bool operator==(const Cast&) const = default;
 };
 
+// Steam `00424440`: `Cast::steady_for` of a cast that launches something.
+inline constexpr float steady_after_a_launch = 1.0F;
+
 struct Caster {
     bool steam_version = false;
     bool is_player = false;

@@ -20,9 +20,6 @@ constexpr std::size_t one_hand_then_the_other = 0x2D;
 constexpr std::size_t call_with_both_arms = 0x2F;
 constexpr std::size_t stream_from_both_hands = 0x32;
 
-// Steam `00424440`.
-constexpr float steady_after_a_launch = 1.0F;
-
 float in_seconds(int ms) { return static_cast<float>(ms) / 1000.0F; }
 
 template <typename Value, typename Each>

@@ -141,7 +141,7 @@ void Ui::load_pages(const Game& game) {
     load_steam_classes(game);
     load_pack(game);
     load_steam_equipment(game);
-    if (lock_screen_ || steam_lock_screen_ || steam_bags_ || pack_pages_ || steam_equipment_) {
+    if (steam_version_ || lock_screen_ || pack_pages_) {
         load_item_icons(game);
     }
     load_menu(game);
@@ -184,6 +184,7 @@ void Ui::add_pages(const Play& play, float width, float height) {
         add_steam_equipment(play, width, height);
     }
     describe_steam_bag(play, width, height);
+    describe_action_bar(play, width, height);
     if (shows_text_page()) {
         add_text_page(width, height);
     }
@@ -218,7 +219,7 @@ void Ui::use_pointer(const Pointer& pointer, Play& play) {
         use_the_pack(pointer, play);
         return;
     }
-    if (use_steam_slots(pointer, play)) {
+    if (use_action_bar(pointer, play) || use_steam_slots(pointer, play)) {
         return;
     }
     if (pointer.pressed != Pointer::Button::Left) {
@@ -782,13 +783,10 @@ std::optional<ui::Region> Ui::grey_item_icon(std::int32_t item) const {
 void Ui::load_item_frames(const Game& game) {
     item_frame_.reset();
     steam_item_frame_.reset();
-    const auto shown_by = [this](data::UiSkin skin) {
-        return ui_skin_of(Role::Inventory, skins_, steam_version_) == skin ||
-               ui_skin_of(Role::Character, skins_, steam_version_) == skin ||
-               ui_skin_of(Role::OverheadTexts, skins_, steam_version_) == skin;
-    };
-    if (shown_by(data::UiSkin::Collectors) ||
-        ui_skin_of(Role::Quests, skins_, steam_version_) == data::UiSkin::Collectors) {
+    constexpr std::array roles{Role::Inventory, Role::Character, Role::OverheadTexts, Role::Quests};
+    if (std::ranges::any_of(roles, [this](Role role) {
+            return ui_skin_of(role, skins_, steam_version_) == data::UiSkin::Collectors;
+        })) {
         using ui::ItemFrame;
         ItemFrame frame;
         for (std::size_t piece = 0; piece < ItemFrame::piece_count; ++piece) {
@@ -800,7 +798,7 @@ void Ui::load_item_frames(const Game& game) {
         frame.cost_word = name_of(strings_, ItemFrame::cost_string);
         item_frame_ = std::move(frame);
     }
-    if (shown_by(data::UiSkin::Steam)) {
+    if (steam_version_) {
         using ui::SteamItemFrame;
         SteamItemFrame frame;
         frame.texture = art(game, SteamItemFrame::texture_file, ui::Transparency::Alpha);

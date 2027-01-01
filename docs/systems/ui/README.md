@@ -247,8 +247,9 @@ part shows in the game. The code here already differs between the versions for t
   for each of its two styles, whatever the weight of the font of the game.
 - The plain windows are drawn by Dear ImGui in a font of its own, without the fallback font. So the box where a name is
   typed does not show the letters that this font lacks. The name itself keeps them.
-- Roles that are still to come: the quick actions (the hot menu, the action bar), the
-  minimap, the map, the shop, the main menu, the options and the keys.
+- Roles that are still to come: the hot menu of the Collector's Edition, the minimap, the map, the shop, the main menu,
+  the options and the keys. [The action bar of Steam](quick-slots.md#the-action-bar-of-steam-here) has no role: only a
+  game of Steam can show it, and nothing else can take its place there.
 - `Inventory` is one role for what is carried and what is worn, and `Character` one role for
   the attributes and the skills. Both versions have a page for each.
 - Taking the art of the Steam skin from a second install, for a game of the Collector's Edition.

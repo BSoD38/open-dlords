@@ -17,6 +17,8 @@ namespace odl::rules {
 
 // The number of the spell Sneak.
 inline constexpr std::uint16_t sneak = 145;
+// Steam: the spells that reach only a target near enough to touch (`004f9ed0`).
+constexpr bool is_a_touch(std::uint16_t spell) { return spell == 45 || spell == 115 || spell == 122; }
 
 // Why a player cannot cast.
 enum class Refusal : std::uint8_t {
@@ -48,6 +50,8 @@ struct CasterState {
     bool ill = false;
     // The player is in another action or cast.
     bool busy = false;
+    // Steam: the player is within a second of its last cast, or damage can still delay that cast.
+    bool on_cooldown = false;
     // Within 5 seconds of a hit dealt or taken.
     bool in_combat = false;
     // The creature that the player aims at, or else the enemy ahead of it.

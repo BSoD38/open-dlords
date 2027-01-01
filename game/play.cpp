@@ -388,8 +388,12 @@ rules::Refusal Play::use_or_cast(std::size_t place) {
     if (game_.tables.items.item(static_cast<std::size_t>(carried.item)).use_effect == 0) {
         return rules::Refusal::None;
     }
-    if (player().can_use_items() && !inventory_.can_use(character_, place)) {
+    const auto now = simulation().state_of_the_caster();
+    if (!now.busy && !inventory_.can_use(character_, place)) {
         return rules::Refusal::NoCharge;
+    }
+    if (!now.busy && now.on_cooldown) {
+        return rules::Refusal::OnCooldown;
     }
     return simulation().use_item(place) ? rules::Refusal::None : rules::Refusal::Busy;
 }

@@ -1337,7 +1337,7 @@ void Simulation::update_kill_quests(const Actor& dead) {
 
 bool Simulation::use_item(std::size_t place) {
     if (!combat_rules_ || !player_ || player_->character == nullptr || !player_->can_use_items() ||
-        player_->casting().is_held()) {
+        player_->casting().is_steady() || player_->casting().is_held()) {
         return false;
     }
     const rules::Inventory inventory(combat_rules_->is_steam_version(), *items_);

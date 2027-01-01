@@ -37,6 +37,8 @@ public:
     bool under_way() const { return !coming_.empty(); }
     // Whether the caster cannot begin another cast, however ready it is to attack.
     bool is_steady() const { return steady_for_ > 0.0F; }
+    // For how many more seconds the caster `is_steady`. Below 0 when it is not.
+    float steady_for() const { return steady_for_; }
     // Steam: whether damage can still delay the cast. Until then its caster uses nothing else.
     bool is_held() const { return held_for_ > 0.0F; }
     // How far a cast that `is_held` is. Damage sets it back.

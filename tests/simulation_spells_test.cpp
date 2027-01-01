@@ -752,7 +752,7 @@ TEST_CASE("the conditions and the poison of a held creature stand still, but nei
     }
 }
 
-TEST_CASE("the player drinks nothing while damage delays its cast in the Steam version") {
+TEST_CASE("the player drinks nothing while damage delays its cast, and within a second of one, in the Steam version") {
     Battle battle(true);
     const auto number = static_cast<std::uint16_t>(battle.items.items.size() + 1);
     ItemRecord potion;
@@ -775,6 +775,12 @@ TEST_CASE("the player drinks nothing while damage delays its cast in the Steam v
     CHECK(!battle.simulation->use_item(0));
     CHECK(battle.comes_true(1.0F, [&] { return battle.simulation->use_item(0); }));
     CHECK(!player.casting().is_held());
+
+    battle.character.carried = {{.item = number, .amount = 1}};
+    battle.simulation->player()->cast({.steady_for = 1.0F});
+    CHECK(battle.simulation->state_of_the_caster().on_cooldown);
+    CHECK(!battle.simulation->use_item(0));
+    CHECK(battle.comes_true(1.5F, [&] { return battle.simulation->use_item(0); }));
 }
 
 TEST_CASE("a player that goes to another level leaves its casts, its charge and the flying spells behind") {

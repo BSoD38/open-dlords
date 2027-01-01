@@ -465,8 +465,8 @@ caster begins no other cast (`00433a50`) and uses no item (`00435460`). A weapon
   72, 79, 80, 90, 91, 99, 102, 103, 129 to 134, 138, 139 and 141. The missiles of a creature do not wait for the
   countdown: damage delays only its spells without a missile.
 - **Every cast** that launches something, also one without a countdown, and every shot of a [weapon that shoots
-  magic](effects/launching.md#weapons-and-items) keeps the caster from staggering and from casting again for one second.
-  Only 111, 113, 114, 117 and 140 do not.
+  magic](effects/launching.md#weapons-and-items) keeps the caster from staggering for one second, and from casting
+  again and using an item (`00433a50`, `00435460`). Only 111, 113, 114, 117 and 140 do not.
 
 ### How a spell scales in Steam
 

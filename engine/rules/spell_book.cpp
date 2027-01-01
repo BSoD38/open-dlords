@@ -228,7 +228,7 @@ Refusal SpellBook::refusal_of(const Character& character, const Carried& carried
     }
 
     if (spell.number == rune_charge) {
-        return Refusal::None;
+        return now.on_cooldown ? Refusal::OnCooldown : Refusal::None;
     }
     if (item.invoke == ItemRecord::by_charges && item.category != ItemRecord::Special && !carried.worn) {
         return Refusal::NotWorn;
@@ -242,7 +242,7 @@ Refusal SpellBook::refusal_of(const Character& character, const Carried& carried
     if (spell.number == sneak && now.in_combat) {
         return Refusal::InCombat;
     }
-    if (carried.cooldown > 0.0F) {
+    if (carried.cooldown > 0.0F || now.on_cooldown) {
         return Refusal::OnCooldown;
     }
     if (is_one_of(spell.number, {7, 96, 107}) && !can_be_enchanted(melee_weapon_of(character, *items_))) {
@@ -251,7 +251,7 @@ Refusal SpellBook::refusal_of(const Character& character, const Carried& carried
     if (is_one_of(spell.number, {11, 12, 14, 34, 45, 63, 67, 77, 80, 84, 115, 122}) && !now.has_a_target) {
         return Refusal::NoTarget;
     }
-    if (is_one_of(spell.number, {45, 115, 122}) && !now.target_in_reach) {
+    if (is_a_touch(spell.number) && !now.target_in_reach) {
         return Refusal::OutOfReach;
     }
     const bool passes_silence = item.category == ItemRecord::Potion || is_one_of(spell.number, {129, 142, 143, sneak});
