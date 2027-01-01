@@ -2588,6 +2588,60 @@ TEST_CASE("a shield wears from the hits on it that are harder than it is, and br
     CHECK(!odl::rules::wears_out_its_shield(63));
 }
 
+TEST_CASE("a critical hit of a player in the Steam release does twice the damage") {
+    using odl::rules::CombatRules;
+    odl::rules::Fighter player;
+    player.is_player = true;
+    player.dexterity = 700;
+    odl::rules::Fighter creature;
+    creature.dexterity = 700;
+    const odl::rules::Weapon club{{0, 0, 100}, 0, 1};
+    int critical = 0;
+    std::minstd_rand random(1);
+    for (int i = 0; i < 1000; ++i) {
+        const auto result = CombatRules(true).resolve_attack(player, club, creature, random);
+        critical += result.critical ? 1 : 0;
+        CHECK(result.critical == (result.force > 150));
+        CHECK(!CombatRules(false).resolve_attack(player, club, creature, random).critical);
+        CHECK(!CombatRules(true).resolve_attack(creature, club, player, random).critical);
+    }
+    // 103% of the attacks that hit, which 95% at the least do.
+    CHECK(critical > 900);
+}
+
+TEST_CASE("the Steam release says that a shield blocked only for a counter and for what came through as nothing") {
+    using Outcome = odl::rules::AttackResult::Outcome;
+    const odl::rules::CombatRules combat_rules(true);
+    std::minstd_rand random(1);
+    odl::rules::Fighter attacker;
+    attacker.dexterity = 1000;
+    odl::rules::Fighter guard;
+    guard.guards = true;
+    guard.shield = 2;
+    const auto said = [&](std::uint32_t damage, auto expected) {
+        int blocked = 0;
+        int says = 0;
+        for (int i = 0; i < 10000; ++i) {
+            const auto result = combat_rules.resolve_attack(attacker, {{0, 0, damage}, 0, 1}, guard, random);
+            blocked += result.outcome == Outcome::Blocked ? 1 : 0;
+            says += result.says_block ? 1 : 0;
+            CHECK((!result.says_block || result.outcome == Outcome::Blocked));
+            CHECK((!result.countered || result.says_block));
+        }
+        CHECK(blocked > 0);
+        CHECK(about(says, expected(blocked)));
+    };
+    attacker.is_player = true;
+    said(100, [](int blocked) { return blocked / 2; });
+    attacker.is_player = false;
+    guard.is_player = true;
+    said(100, [](int) { return 0; });
+    guard.shield_left = 50.0F;
+    said(100, [](int) { return 0; });
+    attacker.weakened = true;
+    said(1, [](int blocked) { return blocked * 16 / 100; });
+}
+
 TEST_CASE("a worn shield of the Steam release lets a share of some attacks through, and is less armour") {
     using Outcome = odl::rules::AttackResult::Outcome;
     const odl::rules::CombatRules combat_rules(true);

@@ -1364,7 +1364,8 @@ Not as in the game:
   or staggers. Heraldries count for the resistances alone. In the Collector's Edition the skill of a
   weapon to throw adds nothing to the strike of its missile. What gear adds to the critical hits,
   the power and the influence counts for nothing.
-- A player that swims starts no attack until it stops. There is no killing blow.
+- A player that swims starts no attack until it stops. Only the [effect 13](#what-a-hit-may-add) of a
+  weapon gives a killing blow.
 - A push goes along the ground alone, also in the air. A creature is not pushed off a ledge: it
   stops where there is no floor within a step. The first creature of a level pushes like any
   other, and monster 744 is not pushed when it dies.

@@ -281,10 +281,12 @@ AttackResult resolve_steam_attack(const CombatRules& rules, const Fighter& attac
     }
     damage += damage * attacker.damage_bonus_percent / 100.0;
     damage += kung_fu_damage(attacker, random);
+    bool critical = false;
     if (attacker.weakened) {
         damage *= 0.75;
     } else if (attacker.is_player && below(random, 10000) < critical_chance(attacker.dexterity)) {
         damage *= 2.0;
+        critical = true;
     }
     if (!attacker.is_player && target.is_player && factor > 1.0) {
         damage *= factor;
@@ -295,16 +297,25 @@ AttackResult resolve_steam_attack(const CombatRules& rules, const Fighter& attac
     if (target.guards && target.shield > 0) {
         const bool countered = !missile && !target.is_player && below(random, 2) == 0;
         const bool stopped = countered || (missile && worn_rating(target.shield, target.shield_left) > 0);
-        damage = stopped ? 0.0 : damage * share_let_through(target, random) / 100.0;
+        const int share = stopped ? 0 : share_let_through(target, random);
+        damage = damage * share / 100.0;
         if (damage < 1.0) {
-            return {AttackResult::Outcome::Blocked, 0, on_shield, on_shield, 0, countered};
+            return {.outcome = AttackResult::Outcome::Blocked,
+                    .force = on_shield,
+                    .on_shield = on_shield,
+                    .countered = countered,
+                    .says_block = countered || share > 0};
         }
     }
     const auto force = std::max(static_cast<int>(damage), 0);
 
     const int more_armour = std::max(target.armour_percent - 5 * weapon.accuracy - attacker.kung_fu, -75);
-    return {AttackResult::Outcome::Hit, past_armour(rules, force, attacker.level, target, more_armour, random), force,
-            on_shield, force};
+    return {.outcome = AttackResult::Outcome::Hit,
+            .damage = past_armour(rules, force, attacker.level, target, more_armour, random),
+            .force = force,
+            .on_shield = on_shield,
+            .on_armour = force,
+            .critical = critical};
 }
 
 steam::Classes classes_of(const data::Character& character) {

@@ -95,6 +95,17 @@ Simulation::Attack Simulation::adjusted_by_statuses(Attack attack) {
     return attack;
 }
 
+std::optional<rules::AttackResult> Simulation::resolve(const Attack& attack, const std::optional<float>& beyond) {
+    auto& target = *attack.on.actor;
+    const int before = target.hit_points();
+    auto result = target.be_struck(*combat_rules_, attack.attacker, attack.weapon, attack.target, beyond,
+                                   side(attack.by).number);
+    if (result) {
+        result->lost = before - target.hit_points();
+    }
+    return result;
+}
+
 rules::Touch Simulation::touch_of(Combatant who) {
     const auto scaled = [&](float base, float step, int level) {
         rules::SpellEffect effect;
@@ -116,8 +127,10 @@ void Simulation::apply_side_effects(const Attack& attack, const rules::AttackRes
         if (const auto kind = rules::hit_effect_of(attack.item, attack.attacker); kind && result.shows_hit_effect()) {
             effect_launches_.push_back(hit_effect_between(by, on, *kind));
         }
+        report(attack, result, false);
         return;
     }
+    bool killed = false;
     auto& of_attacker = statuses_of(attack.by);
     auto& of_target = statuses_of(attack.on);
     auto effect = rules::strike_effect_of(
@@ -132,10 +145,11 @@ void Simulation::apply_side_effects(const Attack& attack, const rules::AttackRes
             random_);
         effect = taken.shown;
         if (heals) {
-            heal(attack.by, status_rules_->healing_of_bloodlust(result.damage, random_));
+            heal(attack.by, status_rules_->healing_of_bloodlust(result.damage, random_), true);
         }
         if (taken.kills) {
             hurt(attack.on, max_hit_points_of(attack.on), attack.by);
+            killed = !lives(attack.on);
         }
     }
     if (const auto kind = rules::effect_kind_of(effect); kind && result.shows_hit_effect()) {
@@ -150,6 +164,37 @@ void Simulation::apply_side_effects(const Attack& attack, const rules::AttackRes
     if (attack.avenged && result.damage > 0) {
         hurt(attack.by, status_rules_->vengeance_damage(result.damage, random_), std::nullopt);
     }
+    report(attack, result, killed);
+}
+
+// 1.5C `004ac060`, Steam `004c6270`.
+void Simulation::report(Combatant by, Combatant on, HitReport::Kind kind, std::int32_t amount, bool critical) {
+    const bool is_damage = kind == HitReport::Kind::Damage;
+    const bool by_the_player = by.actor == nullptr;
+    const bool is_shown = combat_rules_->is_steam_version() ? by_the_player || (is_damage && on.actor == nullptr)
+                                                            : by_the_player && is_damage;
+    if (!is_shown) {
+        return;
+    }
+    const int left = on.actor != nullptr ? on.actor->hit_points() : player_->character->hit_points;
+    hit_reports_.push_back(
+        {kind, side(by).number, side(on).number, amount, std::max(left, 0), max_hit_points_of(on), critical});
+}
+
+void Simulation::report(const Attack& attack, const rules::AttackResult& result, bool killed) {
+    using Outcome = rules::AttackResult::Outcome;
+    using Kind = HitReport::Kind;
+    if (result.lost > 0) {
+        report(attack.by, attack.on, Kind::Damage, result.lost, result.critical || killed);
+    } else if (result.says_block) {
+        report(attack.by, attack.on, Kind::Blocked);
+    } else if (result.outcome == Outcome::Missed) {
+        report(attack.by, attack.on, Kind::Missed);
+    } else if (result.outcome == Outcome::Dodged) {
+        report(attack.by, attack.on, Kind::Dodged);
+    } else if (result.outcome == Outcome::Parried) {
+        report(attack.by, attack.on, Kind::Parried);
+    }
 }
 
 void Simulation::spit_at(const Attack& attack) {
@@ -163,7 +208,9 @@ void Simulation::spit_at(const Attack& attack) {
         random_);
     const auto from = side(attack.on);
     const auto to = side(attack.by);
-    hurt(attack.by, damage, attack.on);
+    if (const int lost = hurt(attack.by, damage, attack.on); lost > 0) {
+        report(attack.on, attack.by, HitReport::Kind::Damage, lost);
+    }
     effect_launches_.push_back(hit_effect_between(from, to, shown));
     push(attack.by,
          direction_towards(from.feet, to.feet) *
@@ -187,7 +234,7 @@ int Simulation::hurt(Combatant on, std::int32_t damage, std::optional<Combatant>
     return lost;
 }
 
-void Simulation::heal(Combatant who, std::int32_t hit_points) {
+void Simulation::heal(Combatant who, std::int32_t hit_points, bool reported) {
     if (events_ != nullptr && events_->stops_healing()) {
         return;
     }
@@ -196,6 +243,9 @@ void Simulation::heal(Combatant who, std::int32_t hit_points) {
     } else if (!player_->dead()) {
         auto& left = player_->character->hit_points;
         left = std::max(left, std::min(left + hit_points, max_hit_points_of(who)));
+        if (reported) {
+            report(who, who, HitReport::Kind::Healed, hit_points);
+        }
     }
 }
 

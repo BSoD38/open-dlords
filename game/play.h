@@ -19,6 +19,7 @@
 #include "engine/rules/making.h"
 #include "engine/scene/level_scene.h"
 #include "engine/scene/overworld_scene.h"
+#include "engine/simulation/hit_report.h"
 #include "engine/simulation/notice.h"
 #include "engine/simulation/player_character.h"
 #include "engine/simulation/scene_events.h"
@@ -141,6 +142,8 @@ public:
     // What the player has to be told of since the last call, oldest first. What it picks up is there after the next
     // `advance`.
     std::vector<odl::simulation::Notice> take_notices() { return std::exchange(notices_, {}); }
+    // The hits of the last `advance` that the game shows, oldest first.
+    std::vector<odl::simulation::HitReport> take_hit_reports() { return std::exchange(hit_reports_, {}); }
     // Projects a world position to screen coordinates, from 0 (left, top) to 1, for a screen of aspect ratio `aspect`
     // (width over height). Nothing when the position is off screen.
     std::optional<glm::vec2> on_screen(const odl::formats::Vec3& place, float aspect) const;
@@ -368,6 +371,7 @@ private:
     std::optional<std::size_t> searched_;
     std::optional<Lock> lock_;
     std::vector<odl::simulation::Notice> notices_;
+    std::vector<odl::simulation::HitReport> hit_reports_;
     std::optional<std::int32_t> shown_quest_;
     std::vector<odl::simulation::Simulation::SoundStart> sounds_;
     std::uint32_t loads_ = 0;

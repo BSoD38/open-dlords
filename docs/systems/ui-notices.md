@@ -85,17 +85,20 @@ n + h + 25 wide and centred on W / 2.
 - **The text** is CRITICAL (5179) for [a killing blow](combat.md#the-killing-blow), else DIES
   (5180) when no hit points are left, else the damage.
 
-Only what the player itself does comes here (`004ac0c0`, `004ac060`):
+The damage is that of the attack, also when the target had less left. The hit points left are
+read after all that the hit did, the killing blow included. Only what the player itself does comes
+here (`004ac0c0`, `004ac060`):
 
 | Hit | Where |
 |---|---|
 | Melee | `00426d60`, at `0042873b` |
 | Missile | `00428ba0`, at `00429828` |
-| Spell on one target | `0041cf30`, at `0041d24e` |
+| Spell on one target, and each tick of a stream | `0041cf30`, at `0041d24e` |
 | Spell on an area, for each target: the last one is seen | `0041d300`, at `0041d6c3` |
 | [Spitting Shield](statuses.md) of the player, on whom it blocks | `00426d60`, at `004283f6` |
 
-A miss, a parry, a block, damage to the player and healing show nothing.
+A miss, a parry, a block, damage to the player and healing show nothing. Neither does what nobody
+deals: burning, poison, traps, falls, and the burst of an item that is picked up.
 
 ### What gives a notice
 
@@ -186,20 +189,34 @@ milliseconds, which gives 100 × t² whatever the frame rate, but for a small re
 ### What gives a combat text
 
 "Over a player" and "over a creature" are the target. A text is shown to the player who
-attacks, and to the player who is hit by a creature (`004c6270`, `004c61f0`). A hit that nobody
-dealt, as a trap, a fall or poison, shows nothing.
+attacks, and to the player who is hit by a creature (`004c6270`, `004c61f0`). What creatures do to
+each other shows nothing, and neither does what nobody deals: burning, poison, vengeance, traps,
+falls, drowning, and the burst of an item that is picked up.
 
 | What happened | Text | Font | Whose attack | Where |
 |---|---|---|---|---|
-| Damage above 0 | The number | 28, gold, over a creature; 29, red, over a player | The player's, and those on the player | Melee `0042b0d0`, missile `0042d9b0`, spell on one `0042ee40`, spell on an area `0042f340` |
+| Damage above 0: what armour and [Divine Aura](statuses.md) left of it, also when the target had less left (`00427eb0`) | The number | 28, gold, over a creature; 29, red, over a player | The player's, and those on the player | Melee `0042b0d0`, missile `0042d9b0`, spell on one and each tick of a stream `0042ee40`, spell on an area `0042f340` |
 | Damage of a critical hit, or of a killing blow; in melee also of an attack out of [sneaking](combat.md#who-hits) | The number and `(2x)` | 27, white | The same, but no spell | `0042d306`, `0042ebfa` |
 | Damage that [Spitting Shield](statuses.md) does to whom it blocks | The number | As damage | The attacker is the target here | `0042cfc9` |
-| The attack was blocked, or the shield left less than 1 | Block (5255) | 28 | The player's | `0042d06c`, `0042d183`, `0042eb03` |
+| A creature blocked and strikes back at once | Block (5255) | 28 | The player's | `0042d06c` |
+| A worn shield let less than 1 through | The same | 28 | The player's | `0042d183`, `0042eb03` |
 | Missed, dodged, parried | 5217, 5218, 5219 | 28 | The player's | `0042d7f9`, `0042eda1` |
-| The player was healed by a spell, an item or a hit that steals life | `+` and the number, before it is cut to the maximum | 30, pale blue | | `0041f950` |
+| The player was healed by a spell, an item or a hit that steals life | `+` and the number, after a disease took its share and before it is cut to the maximum | 30, pale blue | | `0041f950` |
 | An ability cannot be used now, or needs a target | 6800, 6801 | 29 | Over the player | `00453d80`, at `004560a3` |
 
-What comes back by itself with time shows nothing.
+Any other block is silent: a shield that [stops all of an
+attack](combat.md#the-damage-of-an-attack) by the roll of its condition (`0042d0c8`) or of its
+rating (`0042d10b`) says nothing. So is an attack that armour stops.
+
+A killing blow marks the number of the attack that dealt it, and adds nothing to it. A target that
+the damage itself killed gets no mark, unless the hit was critical.
+
+What comes of one hit is added in this order: the damage of Spitting Shield, the healing of a hit or
+a spell that steals life, and the damage of the hit. What a stream gives back (`004300f0`) comes
+after the damage of its tick.
+
+Hit points that come back by themselves with time, or from a fire, a pool or an event that heals,
+show nothing.
 
 ## Where the versions differ
 
@@ -207,7 +224,7 @@ What comes back by itself with time shows nothing.
 |---|---|---|
 | Strings that only Steam has | | 5217 to 5219, 5222 to 5224, 5245, 5255, 5278, 6800, 6801 |
 | The text for gold | Has a place for the total | Has none |
-| An attack that does nothing | Says nothing | Says why: missed, dodged, parried, blocked |
+| An attack that does nothing | Says nothing | Says why: missed, dodged, parried, and for some blocks |
 | Fonts | Bitmap fonts, which a Steam install has as well | Atlas fonts, which only a Steam install has |
 | Art | `HitDamage*.bmp`, which a Steam install has as well | None |
 
@@ -224,6 +241,16 @@ An item from an NPC shows there and as a notice, and experience as well.
 The plain part lists [what the player is told of](inventory.md#what-the-code-here-does), for 5
 seconds each, at the top left of the screen. The looks of the two versions are not drawn, and there
 is no combat text.
+
+`Simulation::take_hit_reports` gives what the game would show of the hits, by the rules of its version
+on this page: an `odl::simulation::HitReport` (`engine/simulation/hit_report.h`) says who hit whom,
+the damage, the miss, the block or the healing, what the target has left, and whether the number is
+marked. `Play::take_hit_reports` passes on those of the last frame. Nothing draws them yet.
+
+Not as in the game:
+
+- A potion that heals is not reported.
+- An attack out of sneaking has no mark, because it does no more damage here either.
 
 ## Open points
 

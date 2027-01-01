@@ -407,8 +407,9 @@ void Simulation::update_spell_streams(float seconds) {
             statuses_of(*on).aura = target.divine_aura;
             const int lost = deal_damage(spell, *on, target, done);
             provoke(*on, by);
-            if (by && lost > 0) {
-                heal(*by, rules::Spells::given_back(effect, lost, random_));
+            const int given_back = by && lost > 0 ? rules::Spells::given_back(effect, lost, random_) : 0;
+            if (given_back > 0) {
+                heal(*by, given_back, true);
             }
         }
         if (due.applies_statuses && lives(*on)) {
@@ -651,7 +652,10 @@ int Simulation::deal_damage(const ArrivedSpell& spell, Combatant on, const rules
                      rules::push_of(result, pusher, target.fighter));
     }
     if (spell.by && done.gives_back > 0) {
-        heal(*spell.by, done.gives_back);
+        heal(*spell.by, done.gives_back, true);
+    }
+    if (spell.by && lost > 0) {
+        report(*spell.by, on, HitReport::Kind::Damage, lost);
     }
     return lost;
 }
@@ -692,7 +696,7 @@ void Simulation::cure(Combatant who, const rules::SpellCure& what) {
     auto& on = statuses_of(who);
     const auto being = being_of(who);
     if (what.points > 0) {
-        heal(who, status_rules_->healed(on, what.points, random_));
+        heal(who, status_rules_->healed(on, what.points, random_), true);
     }
     if (who.actor == nullptr && events_ != nullptr && events_->stops_healing()) {
         return;

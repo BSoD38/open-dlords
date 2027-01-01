@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
@@ -22,6 +23,8 @@ using data::ItemRecord;
 using data::Status;
 using formats::Vec3;
 using rules::Refusal;
+using simulation::HitReport;
+using Kind = simulation::HitReport::Kind;
 
 namespace {
 
@@ -654,6 +657,178 @@ TEST_CASE("vengeance reflects a part of the damage of a spell and of an attack")
 
     battle.add(start - Vec3{0.0F, 0.0F, 1200.0F}, second, monster, {.hit_points = 100000}, 0.0F);
     CHECK(battle.comes_true(10.0F, [&] { return battle.hit_points_of(second) < 100000; }));
+}
+
+namespace {
+
+// What the game shows of the hits over `seconds`. In each frame the damage has to be what `hurt` lost, and the last
+// report has to say what it has left.
+std::vector<HitReport> shown_hits(Battle& battle, float seconds, std::uint32_t hurt) {
+    const auto hit_points = [&] { return hurt == me ? battle.character.hit_points : battle.hit_points_of(hurt); };
+    std::vector<HitReport> shown;
+    for (float left = seconds; left > 0.0F; left -= frame) {
+        const auto before = hit_points();
+        battle.live(frame);
+        const auto reports = battle.simulation->take_hit_reports();
+        std::int32_t lost = 0;
+        for (const auto& report : reports) {
+            CHECK(report.on == hurt);
+            lost += report.amount;
+        }
+        CHECK(lost == before - hit_points());
+        if (!reports.empty()) {
+            CHECK(reports.back().left == hit_points());
+        }
+        shown.insert(shown.end(), reports.begin(), reports.end());
+    }
+    return shown;
+}
+
+std::ptrdiff_t of_kind(const std::vector<HitReport>& reports, HitReport::Kind kind) {
+    return std::ranges::count(reports, kind, &HitReport::kind);
+}
+
+} // namespace
+
+TEST_CASE("the game shows the damage of the player's attacks, and the Steam version also their misses and what is "
+          "critical") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        Battle battle(steam);
+        battle.items.items[Battle::club - 1U].reach = 1536;
+        battle.add(start + Vec3{0.0F, 0.0F, 1200.0F}, first, monster, {.hit_points = 30000, .speed = 0, .strike = 0});
+        std::vector<HitReport> shown;
+        for (int i = 0; i < 400; ++i) {
+            battle.actor(first).life.set_position(start + Vec3{0.0F, 0.0F, 1200.0F});
+            battle.simulation->set_steering({.strikes = true});
+            const auto now = shown_hits(battle, 0.25F, first);
+            shown.insert(shown.end(), now.begin(), now.end());
+        }
+        CHECK(of_kind(shown, Kind::Damage) > 10);
+        CHECK((of_kind(shown, Kind::Missed) > 0) == steam);
+        CHECK(std::ranges::any_of(shown, &HitReport::critical) == steam);
+        const auto max = battle.actor(first).max_hit_points();
+        CHECK(std::ranges::all_of(shown, [&](const HitReport& report) {
+            return report.by == me && (report.kind == Kind::Damage) == (report.amount > 0) &&
+                   report.max_hit_points == max;
+        }));
+    }
+}
+
+TEST_CASE("a killing blow shows as critical, with the damage of the attack and nothing left") {
+    constexpr std::uint8_t killing_blow = 13;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        Battle battle(steam);
+        auto& club = battle.items.items[Battle::club - 1U];
+        club.reach = 1536;
+        club.damage = {0, 0, 5};
+        club.hit_effects[0] = {killing_blow, 100, 0};
+        battle.add(start + Vec3{0.0F, 0.0F, 1200.0F}, first, monster, {.hit_points = 100, .speed = 0, .strike = 0});
+        std::vector<HitReport> shown;
+        REQUIRE(battle.comes_true(60.0F, [&] {
+            battle.actor(first).life.set_position(start + Vec3{0.0F, 0.0F, 1200.0F});
+            battle.simulation->set_steering({.strikes = true});
+            shown = battle.simulation->take_hit_reports();
+            return battle.actor(first).life.dead();
+        }));
+        REQUIRE(!shown.empty());
+        CHECK(shown.back().critical);
+        CHECK(shown.back().left == 0);
+        CHECK(shown.back().amount > 0);
+        CHECK(shown.back().amount < 50);
+    }
+}
+
+TEST_CASE("the Steam version shows the damage that creatures do to the player, and nobody sees what they do to each "
+          "other") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        Battle battle(steam);
+        battle.character.status_effects.statuses = {{Status::DivineAura, 1000.0F}};
+        battle.character.status_effects.aura = 5;
+        battle.add(start + Vec3{0.0F, 0.0F, 1200.0F}, first, monster, {.speed = 0});
+        if (steam) {
+            CHECK(of_kind(shown_hits(battle, 20.0F, me), Kind::Damage) > 0);
+        }
+        battle.live(10.0F);
+        CHECK(battle.character.hit_points < 100000);
+        battle.simulation->take_hit_reports();
+        battle.send_the_player_away();
+        const auto ally = battle.summon_one(beast, {.body_type = 2, .hit_points = 30000});
+        battle.actor(ally).life.set_position(battle.actor(first).creature.position + Vec3{0.0F, 0.0F, 1200.0F});
+        battle.live(0.1F);
+        battle.simulation->take_hit_reports();
+        const auto before = battle.hit_points_of(ally);
+        CHECK(battle.comes_true(20.0F, [&] { return battle.hit_points_of(ally) < before; }));
+        CHECK(battle.simulation->take_hit_reports().empty());
+    }
+}
+
+TEST_CASE("a spell shows its damage as an attack does, and what nobody casts, burning and poison show none") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        Battle battle(steam);
+        battle.add(start + ahead, first, monster, {.hit_points = 30000, .speed = 0, .strike = 0});
+        battle.add(start + ahead * 3.0F, second, monster, {.hit_points = 30000, .speed = 0, .strike = 0});
+        const auto reports_of = [&](std::optional<std::uint32_t> by, std::uint32_t on) {
+            const auto at = on == me ? start : battle.actor(on).creature.position;
+            battle.simulation->apply_spell(spell::magic_missile, by, at + Vec3{0.0F, 800.0F, 0.0F}, on);
+            return battle.simulation->take_hit_reports();
+        };
+        const auto max = battle.actor(first).max_hit_points();
+        const auto mine = reports_of(me, first);
+        const auto left = battle.hit_points_of(first);
+        CHECK(left < max);
+        CHECK(mine == std::vector<HitReport>{{Kind::Damage, me, first, max - left, left, max, false}});
+        CHECK(reports_of(first, me).size() == (steam ? 1 : 0));
+        CHECK(reports_of(first, second).empty());
+        CHECK(battle.hit_points_of(second) < battle.actor(second).max_hit_points());
+        CHECK(reports_of(std::nullopt, first).empty());
+        CHECK(battle.hit_points_of(first) < left);
+
+        const auto before = battle.hit_points_of(first);
+        battle.on(first).burn.left = 10.0F;
+        battle.on(first).burn.strength = 10;
+        battle.on(first).poison = 5;
+        battle.live(8.0F);
+        CHECK(battle.hit_points_of(first) < before);
+        CHECK(battle.simulation->take_hit_reports().empty());
+    }
+}
+
+TEST_CASE("the Steam version shows a healing in full, and not what comes back with time") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        Battle battle(steam);
+        battle.character.attributes[data::Vitality] = 40;
+        const int max = rules::CombatRules(steam).max_hit_points(battle.character);
+        battle.character.hit_points = max;
+        battle.apply_spell(spell::heal, me, me);
+        const auto shown = battle.simulation->take_hit_reports();
+        REQUIRE(shown.size() == (steam ? 1 : 0));
+        if (steam) {
+            CHECK(shown == std::vector<HitReport>{{Kind::Healed, me, me, shown.front().amount, max, max, false}});
+            CHECK(shown.front().amount > 0);
+        }
+        battle.character.hit_points = 1;
+        battle.live(20.0F);
+        CHECK(battle.character.hit_points > 1);
+        CHECK(battle.simulation->take_hit_reports().empty());
+    }
+}
+
+TEST_CASE("a shield that spits shows the damage that it does to whom it blocks") {
+    // The Steam version, where the guard stays up while it is held.
+    Battle battle(true);
+    battle.character.status_effects.statuses = {{Status::SpittingShield, 1000.0F}};
+    battle.character.carried = {{.item = Battle::shield, .worn = true}};
+    battle.add(start + Vec3{0.0F, 0.0F, 1200.0F}, first, monster, {.hit_points = 30000});
+    battle.simulation->set_steering({.blocks = true});
+    battle.live(1.0F);
+    battle.simulation->take_hit_reports();
+    CHECK(of_kind(shown_hits(battle, 20.0F, first), Kind::Damage) > 0);
+    CHECK(battle.character.hit_points == 100000);
 }
 
 TEST_CASE("a creature that the player possesses fights for it for half a minute") {

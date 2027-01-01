@@ -102,6 +102,12 @@ struct AttackResult {
     int on_armour = 0;
     // Steam release only: a creature blocked the whole attack and strikes back at once.
     bool countered = false;
+    // Steam release only: the game says "Block".
+    bool says_block = false;
+    // Steam release only: a critical hit of the player.
+    bool critical = false;
+    // What a divine aura left of `damage`, once the target has lost it.
+    int lost = 0;
 
     bool meets_shield() const { return outcome == Outcome::Blocked || on_shield > 0; }
     bool throws_sparks() const { return meets_shield() || outcome == Outcome::Absorbed; }

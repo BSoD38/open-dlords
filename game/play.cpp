@@ -622,6 +622,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
     }
     std::ranges::move(simulation().take_sounds(), std::back_inserter(sounds_));
     std::ranges::move(simulation().take_notices(), std::back_inserter(notices_));
+    hit_reports_ = simulation().take_hit_reports();
     if (steam_version_) {
         level_up();
     }

@@ -1351,10 +1351,14 @@ RELEASE_TEST_CASE("game data: in the play scene a new character strikes the gobl
         std::set<int> done;
         std::vector<std::optional<double>> fell(actors.size());
         std::set<std::uint32_t> bled;
+        bool shows_a_kill = false;
         float fought = 0.0F;
         for (; dead() < 3; fought += frame) {
             REQUIRE(fought < 240.0F);
             strike_at_the_nearest(*play, goblin);
+            shows_a_kill = shows_a_kill || std::ranges::any_of(play->take_hit_reports(), [](const auto& report) {
+                return report.by == level::player_number && report.amount > 0 && report.left == 0;
+            });
             swung.insert(over(&play->player().playing()));
             for (std::size_t i = 0; i < actors.size(); ++i) {
                 const auto& actor = actors[i];
@@ -1397,6 +1401,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new character strikes the gobl
         swung.erase(light_staggers);
         chopped.erase(-1);
         CHECK(swung == std::set<int>{175, 176, 177});
+        CHECK(shows_a_kill);
         // The second chop follows only if the first has not knocked the player out of reach.
         CHECK(chopped.contains(121));
         chopped.erase(121);

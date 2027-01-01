@@ -925,8 +925,7 @@ bool Simulation::land_on(Actor& target, const Missile& missile) {
                               .weapon = creature != nullptr ? creature->missile_weapon() : missile.weapon,
                               .target = fighter_of({&target}, shooter.feet),
                               .missile = true});
-    const auto result =
-        target.be_struck(*combat_rules_, attack.attacker, attack.weapon, attack.target, beyond, shooter.number);
+    const auto result = resolve(attack, beyond);
     if (!result) {
         return false;
     }
@@ -957,7 +956,7 @@ bool Simulation::land_on_the_player(const Missile& missile) {
                                               .weapon = actor.missile_weapon(),
                                               .target = fighter_of({}, actor.creature.position),
                                               .missile = true});
-    const auto result = combat_rules_->resolve_missile(
+    auto result = combat_rules_->resolve_missile(
         attack.attacker, attack.weapon, attack.target,
         length(feet - actor.creature.position) - static_cast<float>(flying.range), actor.random());
     player_->enter_combat();
@@ -965,7 +964,7 @@ bool Simulation::land_on_the_player(const Missile& missile) {
     if (combat_rules_->is_steam_version()) {
         wear_player_equipment(result);
     }
-    hurt({}, result.damage, std::nullopt);
+    result.lost = hurt({}, result.damage, std::nullopt);
     apply_side_effects(attack, result);
     if (std::ranges::find(pushing, missile.ground_item.item) != pushing.end()) {
         if (result.throws_sparks()) {
@@ -1035,8 +1034,7 @@ void Simulation::strike_another(Actor& actor, Actor& struck, const Landing& land
                                               .attacker = rules::with_style(actor.fighter(), landing.bonus),
                                               .weapon = actor.weapon(landing.second_weapon),
                                               .target = fighter_of({&struck}, from)});
-    const auto result = struck.be_struck(*combat_rules_, attack.attacker, attack.weapon, attack.target, std::nullopt,
-                                         actor.creature.number);
+    const auto result = resolve(attack);
     if (!result) {
         return;
     }
@@ -1054,11 +1052,11 @@ void Simulation::strike_the_player(Actor& actor, const Landing& landing) {
                                               .attacker = rules::with_style(actor.fighter(), landing.bonus),
                                               .weapon = actor.weapon(landing.second_weapon),
                                               .target = fighter_of({}, from)});
-    const auto result = combat_rules_->resolve_attack(attack.attacker, attack.weapon, attack.target, actor.random());
+    auto result = combat_rules_->resolve_attack(attack.attacker, attack.weapon, attack.target, actor.random());
     player_->enter_combat();
     const bool is_felt = rules::is_felt_though_stopped(actor.creature.body_type);
     actor.wear_weapon(result, attack.target, wear_player_equipment(result), landing.second_weapon);
-    hurt({}, result.damage, std::nullopt, is_felt);
+    result.lost = hurt({}, result.damage, std::nullopt, is_felt);
     apply_side_effects(attack, result);
     if (result.throws_sparks() && is_felt) {
         player_->feel(*combat_rules_);
@@ -1151,7 +1149,7 @@ void Simulation::land(const PlayerLanding& landing) {
                                               .attacker = attacker,
                                               .weapon = weapon,
                                               .target = fighter_of({met}, player_->movement.feet())});
-    if (const auto result = met->be_struck(*combat_rules_, attack.attacker, attack.weapon, attack.target)) {
+    if (const auto result = resolve(attack)) {
         apply_side_effects(attack, *result);
         player_->enter_combat();
         combat_rules_->wear_weapon(*player_->character, *items_, *result, target, random_, second != nullptr);
@@ -1235,6 +1233,7 @@ bool Simulation::use_item(std::size_t place) {
     if (!inventory.can_use(*player_->character, place)) {
         return false;
     }
+    // shortcut: no report of what a potion heals, as `use` does not say it; have it do so for the text of Steam.
     player_->use_item(inventory.use(*player_->character, place, random_));
     return true;
 }

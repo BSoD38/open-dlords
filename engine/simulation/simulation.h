@@ -20,6 +20,7 @@
 #include "engine/simulation/actor.h"
 #include "engine/simulation/carried_effects.h"
 #include "engine/simulation/ground_items.h"
+#include "engine/simulation/hit_report.h"
 #include "engine/simulation/notice.h"
 #include "engine/simulation/player_character.h"
 #include "engine/simulation/scene_events.h"
@@ -268,6 +269,8 @@ public:
     // What the player has to be told of since the last call, oldest first. All the experience is one notice. What
     // events and NPCs give is there after the next update.
     std::vector<Notice> take_notices() { return std::exchange(notices_, {}); }
+    // The hits since the last call that the game shows, oldest first.
+    std::vector<HitReport> take_hit_reports() { return std::exchange(hit_reports_, {}); }
     // The player drops this much of an item that it carries, by its index in `Character::carried`, up to
     // `rules::Inventory::max_drop`. It lands beside the player. False when it cannot be dropped.
     bool drop_carried(std::size_t place, std::int32_t amount);
@@ -386,14 +389,18 @@ private:
     rules::Fighter fighter_of(Combatant who, const formats::Vec3& struck_from, float half_the_arc = 128.0F) const;
     // The attack as the status effects of both change it.
     Attack adjusted_by_statuses(Attack attack);
+    // On a creature: `Actor::be_struck`, and what it lost by that.
+    std::optional<rules::AttackResult> resolve(const Attack& attack, const std::optional<float>& beyond = std::nullopt);
     // What an attack does besides its damage and its push, and its visual effects.
     void apply_side_effects(const Attack& attack, const rules::AttackResult& result);
     void spit_at(const Attack& attack);
+    void report(Combatant by, Combatant on, HitReport::Kind kind, std::int32_t amount = 0, bool critical = false);
+    void report(const Attack& attack, const rules::AttackResult& result, bool killed);
     rules::Touch touch_of(Combatant who);
     // Takes hit points and returns how many. `by`: who is hurt in turn by one that takes vengeance. `felt`: see
     // `Actor::be_hurt`.
     int hurt(Combatant on, std::int32_t damage, std::optional<Combatant> by, bool felt = false, bool bleeds = true);
-    void heal(Combatant who, std::int32_t hit_points);
+    void heal(Combatant who, std::int32_t hit_points, bool reported = false);
     void push(Combatant who, const formats::Vec3& velocity);
     void provoke(Combatant who, std::optional<Combatant> by);
     // In the Steam version an attack and a cast end that.
@@ -709,6 +716,7 @@ private:
     std::map<std::uint32_t, std::size_t> sounds_of_doors_;
     Fighting fighting_;
     std::vector<Notice> notices_;
+    std::vector<HitReport> hit_reports_;
     float until_props_move_ = 0;
     std::vector<Actor> actors_;
     // The creatures as they were when the update began.
